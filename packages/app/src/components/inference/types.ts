@@ -417,6 +417,8 @@ export interface OverlayData {
 }
 
 export interface ScatterGraphProps {
+  /** A compact read view. Colors are keyed by the displayed hardware. */
+  atlasColors?: ReadonlyMap<string, string>;
   chartId: string;
   modelLabel: string;
   data: InferenceData[];

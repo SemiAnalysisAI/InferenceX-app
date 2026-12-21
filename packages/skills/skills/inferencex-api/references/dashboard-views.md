@@ -5,6 +5,15 @@ Use `/api/v1/views/*` for dashboard-calculated values. Read the deployed
 these routes become available only after the corresponding app change deploys.
 Do not assume an installed skill proves server availability.
 
+## Performance Atlas preview
+
+Use the same `/api/v1/views/inference` read with the chart's model, scenario,
+precision, run, X-axis and metric. The preview cookie and `uiv` affect layout
+only. To reproduce the overview, take the highest observed Y per series and
+rank those peaks, keeping one per hardware key and up to five keys. Prefer
+peaks with published run links when available. The API returns all systems;
+the muted curves and active highlight are display choices.
+
 ## A100 unofficial runs
 
 Use `gpus=a100` with `model=DeepSeek-V4.1-Flash&scenario=agentic-traces&unofficialrun=42940055863`

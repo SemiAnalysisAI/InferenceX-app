@@ -28,6 +28,8 @@ import { GitHubStars } from './GithubStars';
 import { InferenceXWordmark } from './inferencex-wordmark';
 import { SiteSearchButton } from './site-search-button';
 import { useLanguageHref } from './use-language-href';
+import { useAtlas } from '@/components/atlas/use-atlas';
+import AtlasNav from '@/components/atlas/nav';
 
 const DASHBOARD_TABS = DASHBOARD_ROUTES.map((route) => route.path);
 
@@ -175,7 +177,23 @@ export const Header = () => {
     track('header_mobile_menu_toggled', { placement: 'header' });
   }, []);
 
+  const atlas = useAtlas();
   if (isEmbedPathname(pathname)) return null;
+  if (atlas)
+    return (
+      <AtlasNav
+        variant={atlas}
+        locale={isZh ? 'zh' : 'en'}
+        path={pathname}
+        actions={
+          <>
+            <SiteSearchButton />
+            <LanguageToggle pathname={pathname} router={router} />
+            <ModeToggle />
+          </>
+        }
+      />
+    );
 
   return (
     <header

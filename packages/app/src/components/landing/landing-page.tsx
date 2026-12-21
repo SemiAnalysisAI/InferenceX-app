@@ -1,4 +1,6 @@
 import { Card } from '@/components/ui/card';
+import { AtlasGate } from '@/components/atlas/gate';
+import { AtlasLanding } from '@/components/atlas/launches';
 import { AgentXCompareHero } from '@/components/compare/agentx-compare-hero';
 import { SupportersBar } from '@/components/quotes/supporters-bar';
 import { LandingPageAnalytics } from '@/components/landing/landing-analytics';
@@ -25,37 +27,43 @@ const SHOW_QUICK_COMPARISONS = false;
 export function LandingPage({ locale = 'en' }: { locale?: Locale } = {}) {
   const t = STRINGS[locale];
   return (
-    <main className="relative">
-      <LandingPageAnalytics />
-      <NudgeEngine
-        scope="landing"
-        modalBodies={{ 'landing-news-modal': <LandingNewsFeed locale={locale} /> }}
-      />
-      <div className="container mx-auto flex flex-col gap-6 px-4 lg:px-8">
-        <SupportersBar locale={locale} placement="landing_section" />
+    <AtlasGate
+      fallback={
+        <main className="relative">
+          <LandingPageAnalytics />
+          <NudgeEngine
+            scope="landing"
+            modalBodies={{ 'landing-news-modal': <LandingNewsFeed locale={locale} /> }}
+          />
+          <div className="container mx-auto flex flex-col gap-6 px-4 lg:px-8">
+            <SupportersBar locale={locale} placement="landing_section" />
 
-        <div className="contents" {...analyticsPlacement('landing_hero')}>
-          <AgentXCompareHero locale={locale} headingLevel="h1" surface="landing" />
-        </div>
+            <div className="contents" {...analyticsPlacement('landing_hero')}>
+              <AgentXCompareHero locale={locale} headingLevel="h1" surface="landing" />
+            </div>
 
-        <LatestNews locale={locale} />
+            <LatestNews locale={locale} />
 
-        {SHOW_QUICK_COMPARISONS && (
-          <section className="flex flex-col gap-6" {...analyticsPlacement('landing_section')}>
-            <Card data-testid="landing-quick-comparisons">
-              <h2 className="text-lg font-semibold">{t.quickComparisons}</h2>
-              <p className="mt-2 mb-4 max-w-3xl text-sm leading-6 text-muted-foreground">
-                {t.quickComparisonsDesc}
-              </p>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {FAVORITE_PRESETS.filter((preset) => !preset.hidden).map((preset) => (
-                  <CuratedViewCard key={preset.id} preset={preset} />
-                ))}
-              </div>
-            </Card>
-          </section>
-        )}
-      </div>
-    </main>
+            {SHOW_QUICK_COMPARISONS && (
+              <section className="flex flex-col gap-6" {...analyticsPlacement('landing_section')}>
+                <Card data-testid="landing-quick-comparisons">
+                  <h2 className="text-lg font-semibold">{t.quickComparisons}</h2>
+                  <p className="mt-2 mb-4 max-w-3xl text-sm leading-6 text-muted-foreground">
+                    {t.quickComparisonsDesc}
+                  </p>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {FAVORITE_PRESETS.filter((preset) => !preset.hidden).map((preset) => (
+                      <CuratedViewCard key={preset.id} preset={preset} />
+                    ))}
+                  </div>
+                </Card>
+              </section>
+            )}
+          </div>
+        </main>
+      }
+    >
+      <AtlasLanding locale={locale} />
+    </AtlasGate>
   );
 }
