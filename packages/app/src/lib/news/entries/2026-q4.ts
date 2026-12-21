@@ -4,32 +4,73 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
-    id: '2026-12-21-kimi-k31-pro-gpt-ada-mi355x-gb300',
+    id: '2026-12-21-kimi-k31-pro-gb300-gpt-ada',
     date: '2026-12-21',
     publishedAt: '2026-12-21T16:36:00Z',
     tag: 'results',
-    logo: LOGO.openai,
+    logo: LOGO.nvidia,
     snapshot: {
       model: 'Kimi-K3.1-Pro',
       precision: 'fp4',
       engine: 'vllm',
       metric: 'y_tokensPerDollarH',
       system: 'gb300_dynamo-gpt-ada',
-      pinned: ['mi355x_gpt-ada', 'vr200_dynamo-vllm'],
+      pinned: ['vr200_dynamo-vllm'],
       date: '2026-12-21',
-      neon: ['mi355x_gpt-ada', 'gb300_dynamo-gpt-ada'],
+      neon: ['gb300_dynamo-gpt-ada'],
+      rulers: {
+        at: [
+          { x: 400, pair: ['gb300_dynamo-gpt-ada', 'vr200_dynamo-vllm'] },
+          { x: 500, pair: ['gb300_dynamo-gpt-ada', 'vr200_dynamo-vllm'] },
+        ],
+      },
     },
     en: {
       title:
-        'OpenAI GPT-Ada Kimi K3.1 Pro results on MI355X and GB300 NVL72 join InferenceX as an Official Preview',
+        'Kimi K3.1 Pro OpenAI GPT-Ada: GB300 NVL72 2.10x higher perf per TCO than Vera Rubin NVL72 at 500 tok/s/user interactivity',
       summary:
-        'SemiAnalysis benchmarked and validated OpenAI’s Kimi K3.1 Pro results on AgentX 1.0. GPT-Ada rewrote the GPU kernels and changed how they are scheduled across GPUs. On MI355X it raises peak P90 speed from 336 to 571 tok/s/user and delivers up to 2.09x the tokens per dollar of the best public GB300 NVL72 implementation. On GB300 NVL72 at 500 tok/s/user it delivers 4.64x the throughput per GPU of the best public GB300 NVL72 implementation and 2.14x the tokens per dollar of the best public Vera Rubin NVL72 stack.',
+        'Official InferenceX Preview AgentX run with GPU kernels written by OpenAI GPT-Ada puts GB300 NVL72 at 1.98x higher perf per TCO than the best public Vera Rubin NVL72 implementation at 400 tok/s/user interactivity, and 2.10x higher at 500 tok/s/user.',
     },
     zh: {
       title:
-        'OpenAI GPT-Ada 在 MI355X 和 GB300 NVL72 上的 Kimi K3.1 Pro 结果以官方预览形式加入 InferenceX',
+        'Kimi K3.1 Pro（OpenAI GPT-Ada）：在 500 tok/s/user 交互速度下，GB300 NVL72 的单位 TCO 性能为 Vera Rubin NVL72 的 2.10 倍',
       summary:
-        'SemiAnalysis 在 AgentX 1.0 上对 OpenAI 的 Kimi K3.1 Pro 结果进行了基准测试和验证。GPT-Ada 重写了 GPU kernel，并调整了它们在多块 GPU 之间的调度方式。在 MI355X 上，P90 单用户峰值速度从 336 提高到 571 tok/s/user，每美元 token 数最高达到 GB300 NVL72 最佳公开实现的 2.09 倍。在 GB300 NVL72 上，500 tok/s/user 时的单卡吞吐量达到 GB300 NVL72 最佳公开实现的 4.64 倍，每美元 token 数达到 Vera Rubin NVL72 最佳公开方案的 2.14 倍。',
+        '这是 InferenceX 官方预览的 AgentX 测试，GPU kernel 由 OpenAI GPT-Ada 编写。在 400 tok/s/user 交互速度下，GB300 NVL72 的单位 TCO 性能为 Vera Rubin NVL72 最佳公开实现的 1.98 倍，在 500 tok/s/user 下为 2.10 倍。',
+    },
+  },
+  {
+    id: '2026-12-21-kimi-k31-pro-mi355x-gpt-ada',
+    date: '2026-12-21',
+    publishedAt: '2026-12-21T16:36:00Z',
+    tag: 'results',
+    logo: LOGO.amd,
+    snapshot: {
+      model: 'Kimi-K3.1-Pro',
+      precision: 'fp4',
+      engine: 'vllm',
+      metric: 'y_tokensPerDollarH',
+      system: 'mi355x_gpt-ada',
+      pinned: ['gb300_llmd-vllm'],
+      date: '2026-12-21',
+      neon: ['mi355x_gpt-ada'],
+      rulers: {
+        at: [
+          { x: 400, pair: ['mi355x_gpt-ada', 'gb300_llmd-vllm'] },
+          { x: 500, pair: ['mi355x_gpt-ada', 'gb300_llmd-vllm'] },
+        ],
+      },
+    },
+    en: {
+      title:
+        'Kimi K3.1 Pro OpenAI GPT-Ada: MI355X 1.61x higher perf per TCO than GB300 NVL72 llm-d vLLM at 500 tok/s/user interactivity',
+      summary:
+        'Official InferenceX Preview AgentX run with GPU kernels written by OpenAI GPT-Ada puts AMD MI355X at 1.14x higher perf per TCO than GB300 NVL72 on llm-d vLLM at 400 tok/s/user interactivity, and 1.61x higher at 500 tok/s/user. Up to 300 tok/s/user the two are within 5% of each other.',
+    },
+    zh: {
+      title:
+        'Kimi K3.1 Pro（OpenAI GPT-Ada）：在 500 tok/s/user 交互速度下，MI355X 的单位 TCO 性能为 GB300 NVL72（llm-d vLLM）的 1.61 倍',
+      summary:
+        '这是 InferenceX 官方预览的 AgentX 测试，GPU kernel 由 OpenAI GPT-Ada 编写。在 400 tok/s/user 交互速度下，AMD MI355X 的单位 TCO 性能为 GB300 NVL72（llm-d vLLM）的 1.14 倍，在 500 tok/s/user 下为 1.61 倍。在 300 tok/s/user 及以下，两者相差不超过 5%。',
     },
   },
   {
