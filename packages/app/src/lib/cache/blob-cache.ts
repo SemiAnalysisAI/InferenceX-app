@@ -105,56 +105,77 @@ export async function blobSet(key: string, json: string): Promise<void> {
   await blobSetBytes(`${key}.json.br`, body);
 }
 
+/** A `blobPurge` that reached its deadline. Its message says what it deleted and left. */
+export class BlobPurgeTimeLimitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'BlobPurgeTimeLimitError';
+  }
+}
+
 /**
- * Delete cached blobs, optionally within a key prefix, keeping the key subtrees
- * in `keep` and, when `uploadedBefore` is given, every blob uploaded at or after
- * it. No-op when unconfigured. Deletes go out in small batches, and a
- * rate-limited call waits for Blob's `retryAfter` and is sent again, so a purge
- * of thousands of blobs finishes instead of failing on the limit.
+ * Delete cached blobs, optionally within a key prefix, keeping every blob
+ * uploaded at or after `uploadedBefore` when it is given. No-op when
+ * unconfigured. Deletes go out in small batches, and a rate-limited call waits
+ * for Blob's `retryAfter` and is sent again, so a purge of thousands of blobs
+ * finishes instead of failing on the limit. With a `deadline` (epoch ms) it
+ * starts no call and no wait that would pass it, and rejects with a
+ * `BlobPurgeTimeLimitError` instead.
  */
 export async function blobPurge(
   keyPrefix = '',
-  keep: string[] = [],
   uploadedBefore?: Date,
+  deadline?: number,
 ): Promise<number> {
   if (!blobEnabled()) return 0;
   const prefix = `${getPrefix()}${keyPrefix}`;
-  const kept = keep.map((key) => `${getPrefix()}${key}`);
+  let deleted = 0;
+  let listed = false;
+  let listedLeft = 0;
+  let cursor: string | undefined;
+  const stopBeyond = (waitMs: number) => {
+    if (deadline === undefined || Date.now() + waitMs < deadline) return;
+    throw new BlobPurgeTimeLimitError(
+      `Blob purge of ${prefix} stopped at its time limit after deleting ${deleted} blobs. ${listedLeft} listed blobs are left${
+        listed && !cursor ? '' : ', and listing did not finish'
+      }.`,
+    );
+  };
   let waitsLeft = PURGE_RATE_LIMIT_WAITS;
   const withRateLimitRetry = async <A, T>(
     operation: (arg: A) => Promise<T>,
     arg: A,
   ): Promise<T> => {
     for (;;) {
+      stopBeyond(0);
       try {
         return await operation(arg);
       } catch (error) {
         if (!(error instanceof BlobServiceRateLimited) || waitsLeft === 0) throw error;
         waitsLeft -= 1;
+        const waitMs = (error.retryAfter || 60) * 1000;
+        stopBeyond(waitMs);
         const { promise, resolve } = Promise.withResolvers<void>();
-        setTimeout(resolve, (error.retryAfter || 60) * 1000);
+        setTimeout(resolve, waitMs);
         await promise;
       }
     }
   };
-  let deleted = 0;
-  let cursor: string | undefined;
 
   do {
     const result = await withRateLimitRetry(list, { prefix, cursor });
+    listed = true;
+    cursor = result.hasMore ? result.cursor : undefined;
     const urls = result.blobs
-      .filter(
-        (b) =>
-          (!uploadedBefore || b.uploadedAt < uploadedBefore) &&
-          !kept.some((k) => b.pathname.startsWith(k)),
-      )
+      .filter((b) => !uploadedBefore || b.uploadedAt < uploadedBefore)
       .map((b) => b.url);
+    listedLeft = urls.length;
     for (let start = 0; start < urls.length; start += PURGE_BATCH_SIZE) {
       const batch = urls.slice(start, start + PURGE_BATCH_SIZE);
       await withRateLimitRetry(del, batch);
       deleted += batch.length;
+      listedLeft -= batch.length;
     }
-    cursor = result.hasMore ? result.cursor : undefined;
   } while (cursor);
 
   return deleted;

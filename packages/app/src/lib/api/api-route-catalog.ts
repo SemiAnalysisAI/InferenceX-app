@@ -952,7 +952,7 @@ export const apiRouteCatalog = [
       en: 'Secret-protected cache invalidation mutation for operators; it is not a public application contract.',
       zh: '供运维人员使用的密钥保护缓存失效写操作；它不是公开应用契约。',
     },
-    sourceSha256: 'f52ae03aea2ccf9107a62dc8a7cf0e5f631be7059b2de221d636625ab68ef519',
+    sourceSha256: '07820a7d1a7e47226bf45dfff81c917eef67aa4f323d5c6648d1ad77973c58a7',
   },
   {
     source: 'src/app/api/v1/latest-images/route.ts',
@@ -2277,7 +2277,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/cache/api-cache.ts',
-    sourceSha256: 'fb76d75740366f9df9b2a85059f71314c399f1741a5c9b054d5ffd7691dde18f',
+    sourceSha256: '0853074e21822bdd7dbc2474fb216918757bfacde49ccc77f90e918fc2447468',
     reviewArea: {
       en: 'Public CDN tags, cache lifetimes, Blob key dimensions, and purge behavior.',
       zh: '公开 CDN 标签、缓存时长、Blob 键维度和清除行为。',
@@ -2293,7 +2293,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/cache/blob-cache.ts',
-    sourceSha256: 'c0dbff210e9a59e87e056062bafc16ed8b5678c95108800576ff17e3d331ed39',
+    sourceSha256: 'af257c09e2369a9312ab9cbb58b49f9d094fe1dc12be8626816cc4cd90ec24b0',
     reviewArea: {
       en: 'Blob cache read, write, prefix migration, and purge behavior.',
       zh: 'Blob 缓存读取、写入、前缀迁移和清除行为。',
