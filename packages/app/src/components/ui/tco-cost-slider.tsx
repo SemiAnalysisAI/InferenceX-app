@@ -1,16 +1,9 @@
 'use client';
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type RefObject,
-} from 'react';
+import { useCallback, useEffect, useRef, type CSSProperties, type RefObject } from 'react';
 
 import { rangeProgressStyle } from '@/components/ui/control-styles';
-import { twoDecimalValue } from '@/components/ui/editable-tco-badges';
+import { lineTextColour, twoDecimalValue } from '@/components/ui/editable-tco-badges';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
@@ -32,29 +25,10 @@ function formatRate(value: number, twoDecimals: boolean): string {
   return twoDecimals ? value.toFixed(2) : Number(value.toFixed(4)).toString();
 }
 
-/**
- * Colour of the plotted curve for a chip, read from the chart next to the price table, so the
- * slider matches the line it moves. Returns null when no solid-coloured curve for the chip is
- * found (for example gradient strokes, or a table with no line chart).
- */
-export function lineColourFor(anchor: Element | null, base: string | undefined): string | null {
-  if (!anchor || !base) return null;
-  const key = CSS.escape(base);
-  const selector = `.roofline-path[data-hw-key="${key}"], .roofline-path[data-hw-key^="${key}_"]`;
-  for (let el = anchor.parentElement; el; el = el.parentElement) {
-    if (!el.querySelector('.roofline-path')) continue;
-    const paths = [...el.querySelectorAll<SVGPathElement>(selector)];
-    const path = paths.find((candidate) => candidate.style.opacity !== '0') ?? paths[0];
-    const stroke = path?.getAttribute('stroke');
-    return stroke && !stroke.startsWith('url(') ? stroke : null;
-  }
-  return null;
-}
-
 /** The slider popover for one TCO price. Mounted only while open. */
 export default function TcoCostSlider({
   anchorRef,
-  base,
+  lineColour = null,
   onOpenChange,
   id,
   testId,
@@ -71,8 +45,8 @@ export default function TcoCostSlider({
   onDragChange,
 }: {
   anchorRef: RefObject<HTMLSpanElement | null>;
-  /** Chip key used to find the matching curve colour. */
-  base?: string;
+  /** Stroke of the curve this price moves; null falls back to the brand colour. */
+  lineColour?: string | null;
   onOpenChange: (open: boolean) => void;
   id: string;
   testId: string;
@@ -89,7 +63,6 @@ export default function TcoCostSlider({
   onDragChange: (dragging: boolean) => void;
 }) {
   const t = STRINGS[useLocale()];
-  const [lineColour] = useState(() => lineColourFor(anchorRef.current, base));
   const min = twoDecimals ? 0.1 : 0.01;
   const step = twoDecimals ? 0.01 : 0.005;
   const parsed = Number(value);
@@ -159,7 +132,7 @@ export default function TcoCostSlider({
               'shrink-0 font-semibold tabular-nums',
               lineColour ? null : overridden ? 'text-brand' : 'text-foreground',
             )}
-            style={lineColour ? { color: lineColour } : undefined}
+            style={lineColour ? { color: lineTextColour(lineColour) } : undefined}
           >
             ${shownPrice}
           </span>

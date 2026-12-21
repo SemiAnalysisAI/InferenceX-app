@@ -1,7 +1,7 @@
 // @test-environment jsdom
 import { afterEach, describe, expect, it } from 'bun:test';
 
-import { lineColourFor } from '@/components/ui/tco-cost-slider';
+import { lineColourFor } from '@/components/ui/editable-tco-badges';
 
 afterEach(() => {
   document.body.innerHTML = '';

@@ -337,3 +337,39 @@ describe('TCO cost slider', () => {
     expect(tcoSliderMax('0.25', false)).toBe(1);
   });
 });
+
+describe('custom price colour', () => {
+  it('colours a custom price like its curve and keeps published prices plain', () => {
+    act(() =>
+      root.render(
+        <div>
+          <svg>
+            <path className="roofline-path" data-hw-key="gb300_dynamo-sglang" stroke="#c00" />
+          </svg>
+          <TcoPriceTable
+            items={[
+              { base: 'gb300', label: 'GB300', value: '1.50', overridden: true },
+              { base: 'mi355x', label: 'MI355X', value: '1.50', overridden: true },
+              { base: 'b300', label: 'B300', value: '2.26' },
+            ]}
+            editable
+            testId="table"
+            cellTestId="cell"
+            inputIdPrefix="cost-input"
+          />
+        </div>,
+      ),
+    );
+    const gb300 = container.querySelector<HTMLInputElement>('[data-testid="cost-input-gb300"]');
+    const mi355x = container.querySelector<HTMLInputElement>('[data-testid="cost-input-mi355x"]');
+    const b300 = container.querySelector<HTMLInputElement>('[data-testid="cost-input-b300"]');
+    expect(gb300?.getAttribute('style')).toContain(
+      'color-mix(in oklab, #c00 70%, var(--foreground))',
+    );
+    expect(gb300?.classList.contains('text-brand')).toBe(false);
+    expect(mi355x?.style.color).toBe('');
+    expect(mi355x?.classList.contains('text-brand')).toBe(true);
+    expect(b300?.style.color).toBe('');
+    expect(b300?.classList.contains('text-foreground')).toBe(true);
+  });
+});
