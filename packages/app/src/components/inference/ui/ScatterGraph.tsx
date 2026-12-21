@@ -680,6 +680,8 @@ const ScatterGraph = React.memo(
     onShowTable,
     showAllHardwareTypes = false,
     hardwareConfigOverride,
+    legendHardware,
+    compactPreview = false,
     overlayData,
     transitionDuration = 300,
     niceAxes = true,
@@ -3932,13 +3934,15 @@ const ScatterGraph = React.memo(
         return {
           chartId,
           annotations: compactPowerX ? [] : current.knownIssueAnnotations,
+          compactPreview,
+          previewLabel: locale === 'zh' ? '预览' : 'Preview',
           background: current.getCssColor('--background'),
           foreground: current.getCssColor('--foreground'),
           mutedForeground: current.getCssColor('--muted-foreground'),
           topInset: betterCornerTopInset(betterDirection),
           ...current.noticeActions,
         };
-      });
+      }, `${compactPreview}:${locale}`);
 
       const perfRulerLayer = zoomRedrawLayer('perf-ruler', drawPerfRuler);
 
@@ -4106,6 +4110,8 @@ const ScatterGraph = React.memo(
       );
       return result;
     }, [
+      compactPreview,
+      locale,
       displayedRooflines,
       betterCorner,
       betterDirection,
@@ -4445,7 +4451,15 @@ const ScatterGraph = React.memo(
           currentZoomRenderContext(display.svg, display.ctx),
         );
       }
-    }, [getDisplaySelection, knownIssueAnnotations, compactPowerX, getCssColor, resolveColor]);
+    }, [
+      getDisplaySelection,
+      knownIssueAnnotations,
+      compactPowerX,
+      compactPreview,
+      locale,
+      getCssColor,
+      resolveColor,
+    ]);
 
     useLayoutEffect(() => {
       if (overlayData) return;
@@ -4723,10 +4737,12 @@ const ScatterGraph = React.memo(
                         .filter((x): x is NonNullable<typeof x> => x !== null)
                     : []),
                   ...Object.entries(hardwareConfig)
-                    .filter(([key]) =>
-                      showAllHardwareTypes
-                        ? effectiveActiveHwTypes.has(key)
-                        : hwTypesWithData.has(key),
+                    .filter(
+                      ([key]) =>
+                        (legendHardware === undefined || legendHardware.has(key)) &&
+                        (showAllHardwareTypes
+                          ? effectiveActiveHwTypes.has(key)
+                          : hwTypesWithData.has(key)),
                     )
                     .toSorted(
                       ([a], [b]) =>

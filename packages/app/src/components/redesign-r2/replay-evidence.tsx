@@ -10,6 +10,7 @@ import {
   useInferenceFilters,
 } from '@/components/inference/InferenceContext';
 import type { MetricConfigKey } from '@/components/inference/metric-registry';
+import { isPreviewResult } from '@/components/ui/official-preview-notice';
 import { getHardwareConfig } from '@/lib/catalog/constants';
 import { getModelLabel } from '@/lib/catalog/data-mappings';
 import { useLocale } from '@/lib/i18n/use-locale';
@@ -17,8 +18,10 @@ import { track } from '@/lib/analytics/analytics';
 
 import { ReplaySeriesToggle, useReplaySeriesToggle } from './replay-dashboard-series';
 import {
+  formatReplayMetric,
   formatReplayNumber,
   replayDataDate,
+  replayMetricUnit,
   replayEvidence,
   replayPeak,
   replayRunUrl,
@@ -30,9 +33,6 @@ const COPY = {
     loading: 'Loading measured results…',
     noData: 'No measured point matches this comparison.',
     at: 'at',
-    perGpu: 'tok/s/GPU',
-    perMw: 'tok/s/MW',
-    perDollar: '$/1M tok',
     userSpeed: 'tok/s/user',
     series: 'series shown',
     settings: 'Settings',
@@ -42,6 +42,7 @@ const COPY = {
     cost: 'Cost',
     power: 'Power',
     data: 'Data',
+    preview: 'Preview: results may change as validation continues.',
     run: 'Open run',
     export: 'Export',
     cite: 'Cite',
@@ -51,7 +52,7 @@ const COPY = {
     current: 'Latest',
     baseline: 'Baseline',
     noShared: 'No measured point at the same concurrency; no delta calculated.',
-    throughputDelta: 'Throughput Δ',
+    throughputDelta: 'Result Δ',
     speedDelta: 'User-speed Δ',
     conditions: 'Measured configuration',
   },
@@ -59,9 +60,6 @@ const COPY = {
     loading: '正在加载实测结果……',
     noData: '此对比没有匹配的实测点。',
     at: '@',
-    perGpu: 'tok/s/GPU',
-    perMw: 'tok/s/MW',
-    perDollar: '$/百万 tok',
     userSpeed: 'tok/s/用户',
     series: '条曲线',
     settings: '设置',
@@ -71,6 +69,7 @@ const COPY = {
     cost: '成本',
     power: '功耗',
     data: '数据日期',
+    preview: '预览：验证和发布期间结果可能调整。',
     run: '打开运行记录',
     export: '导出',
     cite: '引用',
@@ -80,17 +79,11 @@ const COPY = {
     current: '最新',
     baseline: '基线',
     noShared: '相同并发数下没有实测点，因此不计算差值。',
-    throughputDelta: '吞吐量变化',
+    throughputDelta: '结果变化',
     speedDelta: '单用户速度变化',
     conditions: '实测配置',
   },
 } as const;
-
-function metricUnit(metric: string, t: Record<'perGpu' | 'perMw' | 'perDollar', string>): string {
-  if (metric === 'y_tpPerMw') return t.perMw;
-  if (metric === 'y_tokensPerDollarH') return t.perDollar;
-  return t.perGpu;
-}
 
 export function ReplayResultStatement() {
   const locale = useLocale();
@@ -109,7 +102,8 @@ export function ReplayResultStatement() {
         <>
           <span className="r2-result-value">
             {getHardwareConfig(peak.point.hwKey, peak.point.model).label} ·{' '}
-            {formatReplayNumber(peak.point.y, locale)} {metricUnit(selectedYAxisMetric, t)}
+            {formatReplayMetric(peak.point.y, selectedYAxisMetric as MetricConfigKey, locale)}{' '}
+            {replayMetricUnit(selectedYAxisMetric as MetricConfigKey, locale)}
           </span>
           <span className="r2-result-context">
             {t.at} {formatReplayNumber(peak.point.x, locale)} {speedUnit} ·{' '}
@@ -195,6 +189,7 @@ export function ReplayProvenance({ sharePath }: { sharePath?: string }) {
   const [copied, setCopied] = useState<'cite' | 'link' | null>(null);
   const date = replayDataDate(graphs);
   const runUrl = replayRunUrl(graphs);
+  const hasPreview = graphs.some((graph) => graph.data.some(isPreviewResult));
   const copy = async (kind: 'cite' | 'link') => {
     const path = sharePath ?? `${window.location.pathname}${window.location.search}`;
     const url = new URL(path, window.location.origin);
@@ -238,6 +233,11 @@ export function ReplayProvenance({ sharePath }: { sharePath?: string }) {
         {copied === 'link' ? <Check aria-hidden /> : <Copy aria-hidden />}
         {copied === 'link' ? t.copied : t.copy}
       </button>
+      {hasPreview ? (
+        <span className="r2-preview-footnote" data-testid="replay-preview-note">
+          {t.preview}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -246,12 +246,14 @@ function EvidenceRow({
   measurement,
   label,
   locale,
+  metric,
   valueUnit,
   speedUnit,
 }: {
   measurement: NonNullable<ReturnType<typeof replayEvidence>>['current'];
   label: string;
   locale: 'en' | 'zh';
+  metric: MetricConfigKey;
   valueUnit: string;
   speedUnit: string;
 }) {
@@ -265,7 +267,7 @@ function EvidenceRow({
         {point.precision?.toUpperCase()} · {point.framework}
       </span>
       <span>
-        {formatReplayNumber(point.y, locale)} {valueUnit}
+        {formatReplayMetric(point.y, metric, locale)} {valueUnit}
       </span>
       <span>
         {formatReplayNumber(point.x, locale)} {speedUnit}
@@ -289,7 +291,7 @@ export function ReplayEvidencePanel() {
   const { selectedYAxisMetric, selectedXAxisMode } = useInferenceDisplay();
   const evidence = replayEvidence(graphs);
   if (!evidence) return null;
-  const valueUnit = metricUnit(selectedYAxisMetric, t);
+  const valueUnit = replayMetricUnit(selectedYAxisMetric as MetricConfigKey, locale);
   const speedUnit =
     selectedXAxisMode === 'interactivity' ? t.userSpeed : locale === 'zh' ? '秒/请求' : 's/request';
   return (
@@ -299,6 +301,7 @@ export function ReplayEvidencePanel() {
         measurement={evidence.current}
         label={t.current}
         locale={locale}
+        metric={selectedYAxisMetric as MetricConfigKey}
         valueUnit={valueUnit}
         speedUnit={speedUnit}
       />
@@ -307,6 +310,7 @@ export function ReplayEvidencePanel() {
           measurement={evidence.baseline}
           label={t.baseline}
           locale={locale}
+          metric={selectedYAxisMetric as MetricConfigKey}
           valueUnit={valueUnit}
           speedUnit={speedUnit}
         />

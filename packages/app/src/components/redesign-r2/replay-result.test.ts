@@ -2,9 +2,11 @@ import { describe, expect, test } from 'bun:test';
 
 import type { InferenceData, RenderableGraph } from '@/components/inference/types';
 import {
+  formatReplayMetric,
   replayCuratedHardware,
   replayDataDate,
   replayEvidence,
+  replayMetricUnit,
   replayPeak,
   replayScopedDashboardHardware,
   replaySeriesCount,
@@ -30,6 +32,17 @@ function graph(data: InferenceData[]): RenderableGraph {
 }
 
 describe('Benchmark Replay measured-result transformations', () => {
+  test('uses compact tokens per dollar, never dollars per million for cost', () => {
+    expect(formatReplayMetric(2108136965, 'y_tokensPerDollarH', 'en')).toBe('2.11B');
+    expect(replayMetricUnit('y_tokensPerDollarH', 'en')).toBe('tok/$1 TCO');
+    expect(replayMetricUnit('y_tokensPerDollarH', 'zh')).toBe('tok/$1 TCO');
+    expect(replayMetricUnit('y_tpPerGpu', 'en')).toBe('tok/s/chip');
+    expect(replayMetricUnit('y_tpPerGpu', 'zh')).toBe('tok/s/chip');
+    expect(replayMetricUnit('y_tpPerMw', 'en')).toBe('tok/s/MW');
+    expect(replayMetricUnit('y_tpPerMw', 'zh')).toBe('tok/s/MW');
+    expect(formatReplayMetric(80462.508, 'y_tpPerGpu', 'en')).toBe('80,463');
+    expect(formatReplayMetric(5234.21, 'y_tpPerMw', 'en')).toBe('5,234');
+  });
   test('reports the maximum measured point in the newest plotted date', () => {
     const graphs = [
       graph([

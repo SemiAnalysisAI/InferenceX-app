@@ -552,6 +552,10 @@ html[data-uiv='3'] .r2-replay-stage {
   text-decoration: none;
   cursor: pointer;
 }
+.r2-provenance .r2-preview-footnote {
+  flex: 1 0 100%;
+  margin-right: 0;
+}
 .r2-provenance svg {
   width: 12px;
   height: 12px;
@@ -673,6 +677,9 @@ html[data-uiv] [data-slot='dashboard-navigation'] {
 html[data-uiv] main > .container:has(.r2-dashboard-chart) {
   gap: 8px;
   padding-top: 12px;
+}
+html[data-uiv] main > .container:has(.r2-dashboard-chart) [data-testid='supporters-bar'] {
+  display: none;
 }
 .r2-dashboard-chart {
   gap: 8px !important;

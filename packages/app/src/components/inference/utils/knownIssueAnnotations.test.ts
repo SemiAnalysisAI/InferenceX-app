@@ -343,6 +343,25 @@ describe('renderKnownIssueAnnotations on phone-width plots', () => {
     expect(detail).not.toContain('Results may change');
   });
 
+  it('collapses only the visible preview badge and keeps its warning accessible', () => {
+    renderKnownIssueAnnotations(
+      g,
+      defs,
+      baseOptions({
+        annotations: [veraRubinPreview],
+        compactPreview: true,
+        previewLabel: 'Preview',
+      }),
+    );
+    const notice = g.select<SVGGElement>('.known-issue-annotation');
+    const texts = notice.selectAll<SVGTextElement, unknown>('text').nodes();
+    expect(texts[0].textContent).toBe('Preview');
+    expect(texts[1].getAttribute('visibility')).toBe('hidden');
+    expect(notice.attr('aria-label')).toBe(veraRubinPreview.preview!.summary);
+    expect(notice.select('title').text()).toContain('Results may change');
+    expect(Number(notice.select('rect').attr('height'))).toBe(28);
+  });
+
   it('keeps the full preview sentence when the plot is wide enough', () => {
     renderKnownIssueAnnotations(g, defs, baseOptions({ annotations: [veraRubinPreview] }));
     expect(g.select('.known-issue-annotation').text()).toContain(

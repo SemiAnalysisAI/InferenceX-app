@@ -1,4 +1,6 @@
+import { METRIC_REGISTRY, type MetricConfigKey } from '@/components/inference/metric-registry';
 import type { InferenceData, RenderableGraph } from '@/components/inference/types';
+import { compactAxisTickFormat } from '@/lib/charts/chart-rendering';
 
 export interface ReplayMeasurement {
   point: InferenceData;
@@ -120,4 +122,26 @@ export function formatReplayNumber(value: number, locale: 'en' | 'zh'): string {
   return value.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US', {
     maximumFractionDigits,
   });
+}
+
+/** Keep the measured direction: tokens per dollar is the reciprocal of dollars per million. */
+export function replayMetricUnit(metric: MetricConfigKey, locale: 'en' | 'zh'): string {
+  const key = metric.slice(2) as keyof typeof METRIC_REGISTRY;
+  const definition = METRIC_REGISTRY[key];
+  if (!definition) return '';
+  const label = locale === 'zh' ? definition.labelZh : definition.label;
+  if (/tokensPerDollar|TokensPerDollar/.test(metric)) return 'tok/$1 TCO';
+  if (metric.includes('costPerMillion')) return '$/1M tok';
+  return /[（(](?<unit>[^()（）]*)[)）]$/.exec(label)?.groups?.unit ?? '';
+}
+
+export function formatReplayMetric(
+  value: number,
+  metric: MetricConfigKey,
+  locale: 'en' | 'zh',
+): string {
+  if (/tokensPerDollar|TokensPerDollar/.test(metric)) {
+    return compactAxisTickFormat([0, value])(value);
+  }
+  return formatReplayNumber(value, locale);
 }

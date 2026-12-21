@@ -2083,6 +2083,12 @@ export default function ChartDisplay({
                             modelLabel={graph.model}
                             data={graph.data}
                             clippedData={graph.clippedData}
+                            legendHardware={
+                              replayCuratedDashboard
+                                ? new Set(graph.data.map((point) => point.hwKey))
+                                : undefined
+                            }
+                            compactPreview={Boolean(replayVariant)}
                             onShowTable={() => handleViewModeChange(graphIndex, 'table')}
                             xLabel={resolvedXLabel}
                             yLabel={yMetricLabel(graph.chartDefinition)}
