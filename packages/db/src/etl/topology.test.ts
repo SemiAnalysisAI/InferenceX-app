@@ -213,7 +213,7 @@ describe('shared benchmark and eval topology', () => {
         prefill_tp: 8,
         prefill_num_workers: 2,
         decode_tp: 8,
-        decode_num_workers: 0,
+        decode_num_workers: 1,
       },
       expected: { disagg: true, numPrefillGpu: 16, numDecodeGpu: 8 },
     },

@@ -10,8 +10,8 @@ export type ConfigTopology = Omit<
 
 /**
  * Whether a row names two different registered chips for its pools and also says how
- * many chips each pool has: explicit positive role counts, or a per-role topology the
- * counts follow from. A row with only a deployment total (`num_gpus`) does not say how
+ * many chips each pool has: explicit positive role counts, or a per-role topology with
+ * worker counts that the pool sizes follow from. A row with only a deployment total (`num_gpus`) does not say how
  * the chips divide between the two types, so it is not mixed-pool evidence: mirroring the
  * total into both pools would invent a 50:50 mix and double the deployment.
  */
@@ -20,7 +20,10 @@ export function hasKnownMixedPools(src: Record<string, any>): boolean {
   return (
     ((roleChipCount(src.num_prefill_gpu) ?? 0) > 0 &&
       (roleChipCount(src.num_decode_gpu) ?? 0) > 0) ||
-    ('prefill_tp' in src && 'decode_tp' in src)
+    ('prefill_tp' in src &&
+      'decode_tp' in src &&
+      (parseInt2(src.prefill_num_workers) ?? 0) > 0 &&
+      (parseInt2(src.decode_num_workers) ?? 0) > 0)
   );
 }
 

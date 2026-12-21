@@ -5,6 +5,7 @@ import {
   buildFleetSchedule,
   computeFleetStats,
   deploymentSpecsFor,
+  fleetProgression,
   fleetTokPerChip,
   formatCompact,
   HOURS_PER_MONTH,
@@ -263,20 +264,20 @@ describe('deploymentSpecsFor', () => {
 });
 
 describe('fleetTokPerChip', () => {
-  // 100 chips, half prefill and half decode: 900 input tok/s per prefill chip and
-  // 100 output tok/s per decode chip are 450 and 50 per chip of the deployment.
+  // 800 total tok/s per chip with 7/8 of the tokens input: 1400 input tok/s per prefill
+  // chip and 200 output tok/s per decode chip are 700 and 100 per chip of the deployment.
   const disagg = {
-    value: 500,
-    inputTputValue: 900,
-    outputTputValue: 100,
-    inputTokenShare: 0.9,
+    value: 800,
+    inputTputValue: 1400,
+    outputTputValue: 200,
+    inputTokenShare: 0.875,
     nearestPoints: [{ disagg: true } as GPUDataPoint],
   } as unknown as InterpolatedResult;
 
   it('rebases a disaggregated pool rate to every chip of the deployment', () => {
-    expect(fleetTokPerChip(disagg, 'total', 500)).toBe(500);
-    expect(fleetTokPerChip(disagg, 'output', 500)).toBeCloseTo(50, 9);
-    expect(fleetTokPerChip(disagg, 'input', 500)).toBeCloseTo(450, 9);
+    expect(fleetTokPerChip(disagg, 'total', 800)).toBe(800);
+    expect(fleetTokPerChip(disagg, 'output', 800)).toBe(100);
+    expect(fleetTokPerChip(disagg, 'input', 800)).toBe(700);
   });
 
   it('gives a fleet only the output its decode chips can serve', () => {
@@ -288,19 +289,19 @@ describe('fleetTokPerChip', () => {
       interactivity: 50,
     })!;
     expect(stats.gpus).toBe(100);
-    // 50 decode chips at 100 tok/s, not 100 chips at 100 tok/s.
-    expect(stats.fleetTokPerSec).toBeCloseTo(5000, 6);
-    expect(stats.concurrentUsers).toBe(100);
+    // 50 decode chips at 200 tok/s, not 100 chips at 200 tok/s.
+    expect(stats.fleetTokPerSec).toBe(10_000);
+    expect(stats.concurrentUsers).toBe(200);
   });
 
   it('keeps the reported rate for aggregated results and for an unknown token mix', () => {
     const aggregated = { ...disagg, nearestPoints: [{ disagg: false } as GPUDataPoint] };
-    expect(fleetTokPerChip(aggregated, 'output', 500)).toBe(100);
-    expect(fleetTokPerChip(aggregated, 'input', 500)).toBe(900);
+    expect(fleetTokPerChip(aggregated, 'output', 800)).toBe(200);
+    expect(fleetTokPerChip(aggregated, 'input', 800)).toBe(1400);
     const unknownMix = { ...disagg, inputTokenShare: undefined };
-    expect(fleetTokPerChip(unknownMix, 'output', 500)).toBe(100);
+    expect(fleetTokPerChip(unknownMix, 'output', 800)).toBe(200);
     const noPoints = { ...disagg, nearestPoints: undefined } as unknown as InterpolatedResult;
-    expect(fleetTokPerChip(noPoints, 'output', 500)).toBe(100);
+    expect(fleetTokPerChip(noPoints, 'output', 800)).toBe(200);
   });
 });
 
@@ -312,10 +313,11 @@ const step = (
   date,
   result: {
     value,
-    outputTputValue: value / 10,
-    inputTokenShare: 0.9,
+    hwKey: deploymentSpecs.power === 1.52 ? 'sn50_even' : 'sn50_decode_heavy',
+    outputTputValue: value / 8,
+    inputTokenShare: 0.875,
     cacheHitRate: 0,
-    nearestPoints: [{ deploymentSpecs, outputThroughput: value / 10 } as GPUDataPoint],
+    nearestPoints: [{ deploymentSpecs, outputThroughput: value / 8 } as GPUDataPoint],
   } as unknown as InterpolatedResult,
 });
 
@@ -347,8 +349,29 @@ describe('buildFleetSchedule over mixed-hardware steps with different pool ratio
     expect(schedule.provisionedMw).toBeCloseTo((657 * 1.52) / 1000, 9);
     // The 1:3 step is another set of chips: the fleet stays on its last 1:1 step.
     expect(schedule.steps).toHaveLength(2);
-    expect(schedule.steps.at(-1)!.outputTokPerSec).toBeCloseTo(657 * 1200 * 0.1, 6);
-    expect(schedule.concurrentUsersNow).toBe(Math.floor((657 * 1200 * 0.1) / 50));
+    expect(schedule.steps.at(-1)!.outputTokPerSec).toBe(657 * 150);
+    expect(schedule.concurrentUsersNow).toBe(1971);
+  });
+
+  it('narrows the progression its labels come from to the same steps', () => {
+    const all = {
+      baseGpu: 'sn50',
+      hwKeysUsed: ['sn50_even', 'sn50_decode_heavy'],
+      steps: [
+        step('2026-06-01', 1000, even),
+        step('2026-07-01', 1200, even),
+        step('2026-08-01', 1500, decodeHeavy),
+      ],
+    };
+    const kept = fleetProgression(all, options.specs, 'costh');
+    expect(kept.steps.map(({ date }) => date)).toEqual(['2026-06-01', '2026-07-01']);
+    expect(kept.hwKeysUsed).toEqual(['sn50_even']);
+    expect(kept.baseGpu).toBe('sn50');
+    // Nothing to leave out: the progression itself comes back.
+    const sameMix = { ...all, steps: all.steps.slice(0, 2) };
+    expect(fleetProgression(sameMix, options.specs, 'costh')).toBe(sameMix);
+    const singleChip = { steps: [{ date: '2026-06-01', result: {} as InterpolatedResult }] };
+    expect(fleetProgression(singleChip, options.specs, 'costh')).toBe(singleChip);
   });
 
   it('uses every step when the pool ratio never changes', () => {
@@ -357,6 +380,6 @@ describe('buildFleetSchedule over mixed-hardware steps with different pool ratio
       options,
     )!;
     expect(schedule.steps).toHaveLength(2);
-    expect(schedule.concurrentUsersNow).toBe(Math.floor((657 * 1500 * 0.1) / 50));
+    expect(schedule.concurrentUsersNow).toBe(2463);
   });
 });

@@ -137,14 +137,43 @@ function sameDeployment(
 }
 
 /**
- * The lifecycle of one fleet: bought at the opening step and kept, so its chip count,
- * hourly expense and every later step describe the same chips.
+ * The steps of a chip's progression that one fleet, bought at the opening step, can run.
  *
- * Steps on one chip type always do. A mixed-hardware step whose prefill and decode pools
- * are in a different ratio from the opening step is a different set of chips; the opening
- * fleet cannot run it, so such steps are left out and the fleet keeps its last step that
- * it can run. The schedule never combines one deployment's chip count with another's
- * rates or expense.
+ * Steps on one chip type all can. A mixed-hardware step whose prefill and decode pools
+ * are in a different ratio from the opening step is a different set of chips, so it is
+ * left out and the fleet keeps its last step that it can run. Returns the progression
+ * itself when nothing is left out, with `hwKeysUsed` narrowed to the kept steps otherwise.
+ * Callers label and size a fleet from the returned progression, so labels, chip count,
+ * rates and expense all describe one deployment.
+ */
+export function fleetProgression<
+  T extends {
+    steps: readonly { date: string; result: InterpolatedResult }[];
+    hwKeysUsed?: string[];
+  },
+>(progression: T, specs: DeploymentSpecs, costProvider: CostProvider): T {
+  const opening = progression.steps[0];
+  if (!opening) return progression;
+  const openingSpecs = deploymentSpecsFor(opening.result, specs);
+  const steps = progression.steps.filter(({ result }) =>
+    sameDeployment(deploymentSpecsFor(result, specs), openingSpecs, costProvider),
+  );
+  if (steps.length === progression.steps.length) return progression;
+  const kept = new Set(steps.map(({ result }) => result.hwKey));
+  return {
+    ...progression,
+    steps,
+    ...(progression.hwKeysUsed
+      ? { hwKeysUsed: progression.hwKeysUsed.filter((hwKey) => kept.has(hwKey)) }
+      : {}),
+  };
+}
+
+/**
+ * The lifecycle of one fleet: bought at the opening step and kept, so its chip count,
+ * hourly expense and every later step describe the same chips. Steps the opening fleet
+ * cannot run (`fleetProgression`) are left out, so the schedule never combines one
+ * deployment's chip count with another's rates or expense.
  */
 export function buildFleetSchedule(
   allSteps: readonly { date: string; result: InterpolatedResult }[],
@@ -153,10 +182,11 @@ export function buildFleetSchedule(
     cacheReadRatio: number;
   },
 ) {
-  const openingSpecs = allSteps[0] && deploymentSpecsFor(allSteps[0].result, options.specs);
-  const progression = allSteps.filter(({ result }) =>
-    sameDeployment(deploymentSpecsFor(result, options.specs), openingSpecs!, options.costProvider),
-  );
+  const progression = fleetProgression(
+    { steps: allSteps },
+    options.specs,
+    options.costProvider,
+  ).steps;
   const first = progression[0];
   const last = progression.at(-1);
   if (!first || !last || !Number.isFinite(options.anchorMs)) return null;
@@ -172,7 +202,7 @@ export function buildFleetSchedule(
   return {
     gpus: opening.gpus,
     costPerHour: opening.costPerHour,
-    provisionedMw: (opening.gpus * openingSpecs!.power) / 1000,
+    provisionedMw: (opening.gpus * deploymentSpecsFor(first.result, options.specs).power) / 1000,
     concurrentUsersNow: latest.concurrentUsers,
     steps: progression.map(({ date, result }) => ({
       month: (Date.parse(`${date}T00:00:00Z`) - options.anchorMs) / MS_PER_MONTH,

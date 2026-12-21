@@ -52,7 +52,7 @@ import { readUrlParams, writeUrlParams } from '@/lib/routing/url-state';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { getDisplayLabel } from '@/lib/shared/utils';
 
-import { buildFleetSchedule, formatCompact } from './fleet';
+import { buildFleetSchedule, fleetProgression, formatCompact } from './fleet';
 import FleetLifecycleChart, {
   type LifecycleChartSeries,
   type LifecycleMetric,
@@ -610,10 +610,13 @@ export default function FleetLifecycle({
   const { fleets, unplottable } = useMemo(() => {
     if (!mw || !Number.isFinite(anchorMs)) return { fleets: [], unplottable: [] };
     const absent: string[] = [];
-    const sized = visibleProgressions.flatMap((progression) => {
+    const sized = visibleProgressions.flatMap((allSteps) => {
+      const specs = getGpuSpecs(allSteps.baseGpu, tcoBasis);
+      // Labels and figures both come from the steps one fleet can run.
+      const progression = fleetProgression(allSteps, specs, costProvider);
       const fleet = buildFleetSchedule(progression.steps, {
         mw,
-        specs: getGpuSpecs(progression.baseGpu, tcoBasis),
+        specs,
         costProvider,
         costType,
         interactivity: targetValue,

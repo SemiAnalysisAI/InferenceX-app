@@ -155,7 +155,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-fleet-view',
-    sourceSha256: 'ec169649e6b5d96b4f535c221ca3b194d791b0276b497cb610bfc7e7452434dd',
+    sourceSha256: '0fbef4982845fc3e75cddcd1d7e89f01554d90c86a41cec5c8156c9244696bf6',
   },
   {
     source: 'src/app/api/v1/views/gpu-metrics/route.ts',
