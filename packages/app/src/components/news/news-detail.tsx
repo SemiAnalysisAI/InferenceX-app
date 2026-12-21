@@ -38,6 +38,8 @@ import { NewsChart } from './news-chart-lazy';
 import { NewsClickTracking } from './news-click-tracking';
 import { NewsLogo } from './news-logo';
 import { NewsSupporters } from './news-supporters';
+import { AtlasGate } from '@/components/atlas/gate';
+import { EvidenceLink } from '@/components/atlas/launches';
 
 export interface NewsPageProps {
   params: Promise<{ slug: string }>;
@@ -145,11 +147,23 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
             <span className="font-medium text-foreground">{NEWS_TAGS[entry.tag][locale]}</span>
             <time dateTime={entry.date}>{formatBlogDate(entry.date, locale)}</time>
           </div>
-          <NewsSupporters locale={locale} />
+          <AtlasGate fallback={<NewsSupporters locale={locale} />}>
+            <div className="atlas-step">{locale === 'zh' ? '01 / 测试结果' : '01 / Result'}</div>
+          </AtlasGate>
           <Heading as="h1" level="title" className="text-balance">
             {title}
           </Heading>
           {!chartModel && <p className={READING_DEK_CLASS}>{summary}</p>}
+          {chartModel && (
+            <AtlasGate>
+              <div className="atlas-story-links">
+                <span className="atlas-step">
+                  {locale === 'zh' ? '02 / 图表' : '02 / Evidence'}
+                </span>
+                <EvidenceLink entry={entry} locale={locale} />
+              </div>
+            </AtlasGate>
+          )}
         </header>
         {href &&
           (chartModel ? (

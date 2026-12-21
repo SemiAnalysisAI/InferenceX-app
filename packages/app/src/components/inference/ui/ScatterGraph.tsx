@@ -687,6 +687,7 @@ const ScatterGraph = React.memo(
     xExtentOverride,
     yExtentOverride,
     plotHeight,
+    atlasColors,
     queryEnergyOmitted = 0,
     utilizationBaseline,
     onUtilizationHiddenChange,
@@ -711,18 +712,18 @@ const ScatterGraph = React.memo(
     const {
       selectedYAxisMetric,
       hideNonOptimal: preferOptimalOnly,
-      showPointLabels,
+      showPointLabels: preferPointLabels,
       highContrast,
       logScale,
       scaleType,
       isLegendExpanded,
       useAdvancedLabels,
       showConcurrencyLabels,
-      showGradientLabels,
+      showGradientLabels: gradientLabels,
       neonAvailable,
       neonEnabled,
       neonKeys,
-      showLineLabels,
+      showLineLabels: preferLineLabels,
       showOffloadingLabel,
       showFrameworkLabel,
       showParetoFrontier,
@@ -732,6 +733,9 @@ const ScatterGraph = React.memo(
       utilization,
       tokenBasis,
     } = useInferenceDisplay();
+    const showPointLabels = !atlasColors && preferPointLabels;
+    const showGradientLabels = !atlasColors && gradientLabels;
+    const showLineLabels = !atlasColors && preferLineLabels;
     const {
       setBestPerSku,
       toggleHwType,
@@ -1015,12 +1019,16 @@ const ScatterGraph = React.memo(
       [effectiveOfficialHwTypes],
     );
     const stableHcKeys = useMemo(() => [...hwTypesWithData], [hwTypesWithData]);
-    const { resolveColor, getCssColor } = useThemeColors({
+    const { resolveColor: themeColor, getCssColor } = useThemeColors({
       highContrast,
       identifiers: activeHwKeys,
       activeKeys: activeOfficialKeys,
       hcKeys: stableHcKeys,
     });
+    const resolveColor = useCallback(
+      (id: string, key?: string) => atlasColors?.get(id) ?? themeColor(id, key),
+      [atlasColors, themeColor],
+    );
 
     const legendChangelogs = useMemo(
       () =>
@@ -3931,7 +3939,7 @@ const ScatterGraph = React.memo(
         const current = interactionRef.current;
         return {
           chartId,
-          annotations: compactPowerX ? [] : current.knownIssueAnnotations,
+          annotations: compactPowerX || atlasColors ? [] : current.knownIssueAnnotations,
           background: current.getCssColor('--background'),
           foreground: current.getCssColor('--foreground'),
           mutedForeground: current.getCssColor('--muted-foreground'),
@@ -4144,6 +4152,7 @@ const ScatterGraph = React.memo(
       powerRole,
       powerXSurface,
       compactPowerX,
+      atlasColors,
       powerXEnergy,
       headroomShading,
       groupedData,
@@ -4599,7 +4608,7 @@ const ScatterGraph = React.memo(
         <D3Chart<InferenceData>
           ref={chartRef}
           // PowerX drops the interaction hint under its charts; /infx/inference keeps it.
-          instructions={minimalChrome || powerXSurface ? '' : undefined}
+          instructions={minimalChrome || powerXSurface || atlasColors ? '' : undefined}
           chartId={chartId}
           height={plotHeight}
           data={drawnPointsData}
@@ -4632,386 +4641,402 @@ const ScatterGraph = React.memo(
             ) : undefined
           }
           legendElement={
-            <>
-              {compactPowerX && (
-                <PowerXChartNotices annotations={knownIssueAnnotations} {...noticeActions} />
-              )}
-              {!minimalChrome && (
-                <InlineNudgeSlot slot={NUDGE_SLOTS.inferenceLegend} className="mb-2" />
-              )}
-              <EngineComparisonConflictNotice />
-              <ChartLegend
-                variant="sidebar"
-                busy={scopePickPending}
-                // Touch browsers can keep a tapped row hovered, dimming the other selected curves.
-                onItemHover={neon ? undefined : handleLegendHover}
-                onItemHoverEnd={handleLegendHoverEnd}
-                onItemRemove={showAllHardwareTypes ? undefined : handleRemoveHwType}
-                legendItems={[
-                  ...(overlayData && unofficialRunInfos.length > 0
-                    ? unofficialRunInfos
-                        .map((info, idx) => {
-                          const hasPoints = overlayData.data.some(
-                            (d) =>
-                              overlayRunIndex(d.run_url ?? null, runIndexByUrl) === idx &&
-                              selectedPrecisions.includes(d.precision),
-                          );
-                          if (!hasPoints) return null;
-                          const branch = info.branch || `run ${info.id}`;
-                          return {
-                            name: `✕ unofficial-run-${info.id}`,
-                            label: getInferenceRunLabel(
-                              powerXEnergy ? `${legendT.unofficialRun} #${info.id}` : `✕ ${branch}`,
-                              overlayData.data.filter(
-                                (point) =>
-                                  overlayRunIndex(point.run_url ?? null, runIndexByUrl) === idx &&
-                                  selectedPrecisions.includes(point.precision),
+            atlasColors ? undefined : (
+              <>
+                {compactPowerX && (
+                  <PowerXChartNotices annotations={knownIssueAnnotations} {...noticeActions} />
+                )}
+                {!minimalChrome && (
+                  <InlineNudgeSlot slot={NUDGE_SLOTS.inferenceLegend} className="mb-2" />
+                )}
+                <EngineComparisonConflictNotice />
+                <ChartLegend
+                  variant="sidebar"
+                  busy={scopePickPending}
+                  // Touch browsers can keep a tapped row hovered, dimming the other selected curves.
+                  onItemHover={neon ? undefined : handleLegendHover}
+                  onItemHoverEnd={handleLegendHoverEnd}
+                  onItemRemove={showAllHardwareTypes ? undefined : handleRemoveHwType}
+                  legendItems={[
+                    ...(overlayData && unofficialRunInfos.length > 0
+                      ? unofficialRunInfos
+                          .map((info, idx) => {
+                            const hasPoints = overlayData.data.some(
+                              (d) =>
+                                overlayRunIndex(d.run_url ?? null, runIndexByUrl) === idx &&
+                                selectedPrecisions.includes(d.precision),
+                            );
+                            if (!hasPoints) return null;
+                            const branch = info.branch || `run ${info.id}`;
+                            return {
+                              name: `✕ unofficial-run-${info.id}`,
+                              label: getInferenceRunLabel(
+                                powerXEnergy
+                                  ? `${legendT.unofficialRun} #${info.id}`
+                                  : `✕ ${branch}`,
+                                overlayData.data.filter(
+                                  (point) =>
+                                    overlayRunIndex(point.run_url ?? null, runIndexByUrl) === idx &&
+                                    selectedPrecisions.includes(point.precision),
+                                ),
                               ),
-                            ),
-                            color: overlayRunColor(idx),
-                            lineDasharray:
-                              powerCompareMode === 'none'
-                                ? overlayRooflineDasharray(idx)
+                              color: overlayRunColor(idx),
+                              lineDasharray:
+                                powerCompareMode === 'none'
+                                  ? overlayRooflineDasharray(idx)
+                                  : undefined,
+                              title: legendT.unofficialTitle(branch),
+                              isRemovable: !powerXEnergy,
+                              isHighlighted: true,
+                              hw: `overlay-run-${info.id}`,
+                              isActive: true,
+                              neonSelected: neon
+                                ? neonKeys.includes(`overlay-run-${info.id}`)
                                 : undefined,
-                            title: legendT.unofficialTitle(branch),
-                            isRemovable: !powerXEnergy,
-                            isHighlighted: true,
-                            hw: `overlay-run-${info.id}`,
-                            isActive: true,
-                            neonSelected: neon
-                              ? neonKeys.includes(`overlay-run-${info.id}`)
+                              onClick: () => {
+                                if (neon) toggleNeon(`overlay-run-${info.id}`);
+                              },
+                              onShowPoints: powerXEnergy
+                                ? undefined
+                                : () => {
+                                    setPointsTableTarget({
+                                      kind: 'overlay',
+                                      runIndex: idx,
+                                      runId: info.id,
+                                      branch,
+                                    });
+                                    track('inference_legend_points_table_opened', {
+                                      gpu: `overlay-run-${info.id}`,
+                                      framework: 'overlay',
+                                    });
+                                  },
+                              tooltip: (
+                                <div className="font-normal text-xs">
+                                  <div className="font-medium text-destructive">
+                                    {legendT.unofficialRun}
+                                  </div>
+                                  <div>
+                                    {legendT.branch}: {branch}
+                                  </div>
+                                  {info.url && (
+                                    <a
+                                      href={info.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="underline"
+                                    >
+                                      {legendT.viewWorkflow}
+                                    </a>
+                                  )}
+                                </div>
+                              ),
+                            };
+                          })
+                          .filter((x): x is NonNullable<typeof x> => x !== null)
+                      : []),
+                    ...Object.entries(hardwareConfig)
+                      .filter(([key]) =>
+                        showAllHardwareTypes
+                          ? effectiveActiveHwTypes.has(key)
+                          : hwTypesWithData.has(key),
+                      )
+                      .toSorted(
+                        ([a], [b]) =>
+                          getModelSortIndex(a) - getModelSortIndex(b) || a.localeCompare(b),
+                      )
+                      .map(([key, hwConfig]: [string, any]) => {
+                        const aggregated = roleSplitHwKeys !== null && !roleSplitHwKeys.has(key);
+                        const isActive =
+                          !aggregated &&
+                          (showAllHardwareTypes ? true : effectiveOfficialHwTypes.has(key));
+                        const blocked = isActive ? undefined : blockedHwToggles.get(key);
+                        return {
+                          name: hwConfig.name,
+                          label: aggregated
+                            ? `${getDisplayLabel(hwConfig)} · ${legendT.aggregatedTag}`
+                            : getDisplayLabel(hwConfig),
+                          color: resolveColor(key),
+                          lineDasharray:
+                            powerCompareMode === 'none' ? frameworkDasharray(key) : undefined,
+                          title: hwConfig.gpu,
+                          isHighlighted: legendChangelogs.get(key)?.runId === selectedRunId,
+                          hw: key,
+                          isActive,
+                          neonSelected: neon && isActive ? neonKeys.includes(key) : undefined,
+                          blockedReason: aggregated
+                            ? legendT.aggregatedRoleReason
+                            : blocked
+                              ? describeEngineComparisonConflict(
+                                  { kind: 'blocked', ...blocked },
+                                  locale,
+                                )
                               : undefined,
-                            onClick: () => {
-                              if (neon) toggleNeon(`overlay-run-${info.id}`);
-                            },
-                            onShowPoints: powerXEnergy
-                              ? undefined
-                              : () => {
-                                  setPointsTableTarget({
-                                    kind: 'overlay',
-                                    runIndex: idx,
-                                    runId: info.id,
-                                    branch,
-                                  });
-                                  track('inference_legend_points_table_opened', {
-                                    gpu: `overlay-run-${info.id}`,
-                                    framework: 'overlay',
-                                  });
-                                },
-                            tooltip: (
-                              <div className="font-normal text-xs">
-                                <div className="font-medium text-destructive">
-                                  {legendT.unofficialRun}
-                                </div>
-                                <div>
-                                  {legendT.branch}: {branch}
-                                </div>
-                                {info.url && (
-                                  <a
-                                    href={info.url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="underline"
-                                  >
-                                    {legendT.viewWorkflow}
-                                  </a>
-                                )}
-                              </div>
-                            ),
-                          };
-                        })
-                        .filter((x): x is NonNullable<typeof x> => x !== null)
-                    : []),
-                  ...Object.entries(hardwareConfig)
-                    .filter(([key]) =>
-                      showAllHardwareTypes
-                        ? effectiveActiveHwTypes.has(key)
-                        : hwTypesWithData.has(key),
-                    )
-                    .toSorted(
-                      ([a], [b]) =>
-                        getModelSortIndex(a) - getModelSortIndex(b) || a.localeCompare(b),
-                    )
-                    .map(([key, hwConfig]: [string, any]) => {
-                      const aggregated = roleSplitHwKeys !== null && !roleSplitHwKeys.has(key);
-                      const isActive =
-                        !aggregated &&
-                        (showAllHardwareTypes ? true : effectiveOfficialHwTypes.has(key));
-                      const blocked = isActive ? undefined : blockedHwToggles.get(key);
-                      return {
-                        name: hwConfig.name,
-                        label: aggregated
-                          ? `${getDisplayLabel(hwConfig)} · ${legendT.aggregatedTag}`
-                          : getDisplayLabel(hwConfig),
-                        color: resolveColor(key),
-                        lineDasharray:
-                          powerCompareMode === 'none' ? frameworkDasharray(key) : undefined,
-                        title: hwConfig.gpu,
-                        isHighlighted: legendChangelogs.get(key)?.runId === selectedRunId,
-                        hw: key,
-                        isActive,
-                        neonSelected: neon && isActive ? neonKeys.includes(key) : undefined,
-                        blockedReason: aggregated
-                          ? legendT.aggregatedRoleReason
-                          : blocked
-                            ? describeEngineComparisonConflict(
-                                { kind: 'blocked', ...blocked },
-                                locale,
-                              )
-                            : undefined,
-                        onClick:
-                          neon && isActive
-                            ? () => toggleNeon(key)
-                            : showAllHardwareTypes || aggregated
-                              ? () => {}
-                              : () => {
-                                  handleToggleHwType(key);
-                                  track('latency_hw_type_toggled', { gpu: key });
-                                },
-                        onShowPoints: powerXEnergy
-                          ? undefined
-                          : () => {
-                              setPointsTableTarget({ kind: 'official', hwKey: key });
-                              track('inference_legend_points_table_opened', {
-                                gpu: key,
-                                framework: hwConfig.framework ?? '',
-                              });
-                            },
-                        tooltip: legendChangelogs.has(key)
-                          ? formatChangelogDescription(
-                              legendChangelogs.get(key)!.entries.map((entry) => entry.description),
-                            )
-                          : null,
-                      };
-                    }),
-                  ...powerVariantLegendItems,
-                ]}
-                disableActiveSort={false}
-                isLegendExpanded={isLegendExpanded}
-                onExpandedChange={(expanded) => {
-                  setIsLegendExpanded(expanded);
-                  track('latency_legend_expanded', { enabled: expanded });
-                }}
-                switches={[
-                  ...(selectedYAxisMetric === 'y_inputTputPerGpu'
-                    ? []
-                    : [
-                        {
-                          id: 'scatter-log-scale',
-                          label: legendT.logScale,
-                          checked: logScale,
-                          onCheckedChange: (checked: boolean) => {
-                            setLogScale(checked);
-                            track('latency_log_scale_toggled', { enabled: checked });
-                          },
-                        },
-                      ]),
-                  ...(paretoDirection
-                    ? [
-                        {
-                          id: 'scatter-hide-non-optimal',
-                          label: legendT.optimalOnly,
-                          checked: hideNonOptimal,
-                          onCheckedChange: (checked: boolean) => {
-                            setHideNonOptimal(checked);
-                            track('latency_hide_non_optimal_toggled', { enabled: checked });
-                          },
-                          ...(showPowerEnvelope || selectedScenario === Scenario.AgenticTraces
-                            ? {
-                                infoTooltip: showPowerEnvelope
-                                  ? legendT.powerBoundaryInfo
-                                  : legendT.optimalInfo,
-                              }
-                            : {}),
-                        },
-                        {
-                          id: `${chartId}-pareto-frontier`,
-                          label: legendT.paretoFrontier,
-                          advanced: true,
-                          checked: showParetoFrontier,
-                          infoTooltip: legendT.paretoFrontierInfo,
-                          onCheckedChange: (checked: boolean) => {
-                            setShowParetoFrontier(checked);
-                            track('inference_pareto_frontier_toggled', { enabled: checked });
-                          },
-                        },
-                      ]
-                    : []),
-                  {
-                    id: 'scatter-point-labels',
-                    label: legendT.labels,
-                    advanced: true,
-                    checked: showPointLabels,
-                    onCheckedChange: (checked: boolean) => {
-                      setShowPointLabels(checked);
-                      track('latency_point_labels_toggled', { enabled: checked });
-                    },
-                  },
-                  {
-                    id: 'scatter-high-contrast',
-                    label: legendT.highContrast,
-                    advanced: true,
-                    checked: highContrast,
-                    onCheckedChange: (checked: boolean) => {
-                      setHighContrast(checked);
-                      track('latency_high_contrast_toggled', { enabled: checked });
-                    },
-                  },
-                  {
-                    id: 'scatter-parallelism-labels',
-                    label: legendT.parallelismLabels,
-                    checked: useAdvancedLabels,
-                    onCheckedChange: (checked: boolean) => {
-                      setUseAdvancedLabels(checked);
-                      track('latency_advanced_labels_toggled', { enabled: checked });
-                      if (checked && !showGradientLabels) {
-                        window.dispatchEvent(
-                          new CustomEvent(GRADIENT_NUDGE_EVENT, {
-                            detail: {
-                              enableGradient: () => {
-                                setShowGradientLabels(true);
-                                setUseAdvancedLabels(false);
-                                track('latency_gradient_labels_toggled', {
-                                  enabled: true,
-                                  source: 'nudge',
+                          onClick:
+                            neon && isActive
+                              ? () => toggleNeon(key)
+                              : showAllHardwareTypes || aggregated
+                                ? () => {}
+                                : () => {
+                                    handleToggleHwType(key);
+                                    track('latency_hw_type_toggled', { gpu: key });
+                                  },
+                          onShowPoints: powerXEnergy
+                            ? undefined
+                            : () => {
+                                setPointsTableTarget({ kind: 'official', hwKey: key });
+                                track('inference_legend_points_table_opened', {
+                                  gpu: key,
+                                  framework: hwConfig.framework ?? '',
                                 });
                               },
+                          tooltip: legendChangelogs.has(key)
+                            ? formatChangelogDescription(
+                                legendChangelogs
+                                  .get(key)!
+                                  .entries.map((entry) => entry.description),
+                              )
+                            : null,
+                        };
+                      }),
+                    ...powerVariantLegendItems,
+                  ]}
+                  disableActiveSort={false}
+                  isLegendExpanded={isLegendExpanded}
+                  onExpandedChange={(expanded) => {
+                    setIsLegendExpanded(expanded);
+                    track('latency_legend_expanded', { enabled: expanded });
+                  }}
+                  switches={[
+                    ...(selectedYAxisMetric === 'y_inputTputPerGpu'
+                      ? []
+                      : [
+                          {
+                            id: 'scatter-log-scale',
+                            label: legendT.logScale,
+                            checked: logScale,
+                            onCheckedChange: (checked: boolean) => {
+                              setLogScale(checked);
+                              track('latency_log_scale_toggled', { enabled: checked });
                             },
-                          }),
-                        );
-                      }
-                    },
-                  },
-                  {
-                    id: 'scatter-gradient-labels',
-                    label: legendT.gradientLabels,
-                    checked: showGradientLabels,
-                    onCheckedChange: (checked: boolean) => {
-                      setShowGradientLabels(checked);
-                      track('latency_gradient_labels_toggled', { enabled: checked });
-                    },
-                  },
-                  ...(canUseNeon
-                    ? [
-                        {
-                          id: 'scatter-neon',
-                          label: legendT.neon,
-                          advanced: true,
-                          checked: neonEnabled,
-                          infoTooltip: legendT.neonInfo,
-                          onCheckedChange: (checked: boolean) => {
-                            setNeonEnabled(checked);
-                            track('inference_neon_toggled', { enabled: checked });
                           },
-                        },
-                      ]
-                    : []),
-                  {
-                    id: 'scatter-line-labels',
-                    label: legendT.lineLabels,
-                    advanced: true,
-                    checked: showLineLabels,
-                    onCheckedChange: (checked: boolean) => {
-                      setShowLineLabels(checked);
-                      track('latency_line_labels_toggled', { enabled: checked });
-                    },
-                  },
-                  {
-                    id: 'scatter-framework-label',
-                    label: legendT.frameworkLabel,
-                    infoTooltip: compactPowerX ? legendT.compactFrameworkInfo : undefined,
-                    advanced: true,
-                    checked: showFrameworkLabel,
-                    onCheckedChange: (checked: boolean) => {
-                      setShowFrameworkLabel(checked);
-                      track('latency_framework_label_toggled', { enabled: checked });
-                    },
-                  },
-                  {
-                    id: 'scatter-offloading-label',
-                    label: legendT.offloadingLabel,
-                    advanced: true,
-                    checked: showOffloadingLabel,
-                    onCheckedChange: (checked: boolean) => {
-                      setShowOffloadingLabel(checked);
-                      track('latency_offloading_label_toggled', { enabled: checked });
-                    },
-                  },
-                  {
-                    id: 'scatter-perf-ruler',
-                    label: legendT.perfRuler,
-                    advanced: true,
-                    checked: perfRulerMode,
-                    infoTooltip: legendT.perfRulerInfo,
-                    onCheckedChange: (checked: boolean) => {
-                      setPerfRulerMode(checked);
-                      if (!checked) {
-                        setPerfRulerState(clearPerfRulers);
-                        persistedRulers?.discardPending();
-                      }
-                      track('latency_perf_ruler_toggled', { enabled: checked });
-                    },
-                  },
-                  {
-                    id: 'scatter-concurrency-labels',
-                    label: legendT.concurrencyLabels,
-                    advanced: true,
-                    checked: showConcurrencyLabels,
-                    onCheckedChange: (checked: boolean) => {
-                      setShowConcurrencyLabels(checked);
-                      track('latency_concurrency_labels_toggled', { enabled: checked });
-                    },
-                  },
-                ]}
-                onAdvancedExpandedChange={(expanded) => {
-                  track('latency_advanced_controls_toggled', { enabled: expanded });
-                }}
-                reset={{
-                  id: 'scatter-reset-filter',
-                  label: powerXEnergy ? legendT.showAll : undefined,
-                  disabled:
-                    effectiveOfficialHwTypes.size >= hwTypesWithData.size &&
-                    activeOverlayHwTypes.size >= scopedOverlayHwTypes.size &&
-                    quickFilterCount === 0,
-                  onClick: () => {
-                    resetUnifiedSelection();
-                    clearQuickFilters();
-                    track('latency_legend_filter_reset');
-                  },
-                }}
-                actions={[
-                  ...(perfRulerState.rulers.length > 0
-                    ? [
-                        {
-                          id: 'scatter-clear-perf-rulers',
-                          label: legendT.clearPerfRulers(perfRulerState.rulers.length),
-                          onClick: () => {
-                            track('latency_perf_ruler_cleared', {
-                              count: perfRulerState.rulers.length,
-                            });
-                            setPerfRulerState(clearPerfRulers);
-                            persistedRulers?.discardPending();
+                        ]),
+                    ...(paretoDirection
+                      ? [
+                          {
+                            id: 'scatter-hide-non-optimal',
+                            label: legendT.optimalOnly,
+                            checked: hideNonOptimal,
+                            onCheckedChange: (checked: boolean) => {
+                              setHideNonOptimal(checked);
+                              track('latency_hide_non_optimal_toggled', { enabled: checked });
+                            },
+                            ...(showPowerEnvelope || selectedScenario === Scenario.AgenticTraces
+                              ? {
+                                  infoTooltip: showPowerEnvelope
+                                    ? legendT.powerBoundaryInfo
+                                    : legendT.optimalInfo,
+                                }
+                              : {}),
                           },
-                        },
-                      ]
-                    : []),
-                  {
-                    id: 'scatter-quick-filters',
-                    label: legendT.quickFilters(quickFilterCount),
+                          {
+                            id: `${chartId}-pareto-frontier`,
+                            label: legendT.paretoFrontier,
+                            advanced: true,
+                            checked: showParetoFrontier,
+                            infoTooltip: legendT.paretoFrontierInfo,
+                            onCheckedChange: (checked: boolean) => {
+                              setShowParetoFrontier(checked);
+                              track('inference_pareto_frontier_toggled', { enabled: checked });
+                            },
+                          },
+                        ]
+                      : []),
+                    {
+                      id: 'scatter-point-labels',
+                      label: legendT.labels,
+                      advanced: true,
+                      checked: showPointLabels,
+                      onCheckedChange: (checked: boolean) => {
+                        setShowPointLabels(checked);
+                        track('latency_point_labels_toggled', { enabled: checked });
+                      },
+                    },
+                    {
+                      id: 'scatter-high-contrast',
+                      label: legendT.highContrast,
+                      advanced: true,
+                      checked: highContrast,
+                      onCheckedChange: (checked: boolean) => {
+                        setHighContrast(checked);
+                        track('latency_high_contrast_toggled', { enabled: checked });
+                      },
+                    },
+                    {
+                      id: 'scatter-parallelism-labels',
+                      label: legendT.parallelismLabels,
+                      checked: useAdvancedLabels,
+                      onCheckedChange: (checked: boolean) => {
+                        setUseAdvancedLabels(checked);
+                        track('latency_advanced_labels_toggled', { enabled: checked });
+                        if (checked && !showGradientLabels) {
+                          window.dispatchEvent(
+                            new CustomEvent(GRADIENT_NUDGE_EVENT, {
+                              detail: {
+                                enableGradient: () => {
+                                  setShowGradientLabels(true);
+                                  setUseAdvancedLabels(false);
+                                  track('latency_gradient_labels_toggled', {
+                                    enabled: true,
+                                    source: 'nudge',
+                                  });
+                                },
+                              },
+                            }),
+                          );
+                        }
+                      },
+                    },
+                    {
+                      id: 'scatter-gradient-labels',
+                      label: legendT.gradientLabels,
+                      checked: showGradientLabels,
+                      onCheckedChange: (checked: boolean) => {
+                        setShowGradientLabels(checked);
+                        track('latency_gradient_labels_toggled', { enabled: checked });
+                      },
+                    },
+                    ...(canUseNeon
+                      ? [
+                          {
+                            id: 'scatter-neon',
+                            label: legendT.neon,
+                            advanced: true,
+                            checked: neonEnabled,
+                            infoTooltip: legendT.neonInfo,
+                            onCheckedChange: (checked: boolean) => {
+                              setNeonEnabled(checked);
+                              track('inference_neon_toggled', { enabled: checked });
+                            },
+                          },
+                        ]
+                      : []),
+                    {
+                      id: 'scatter-line-labels',
+                      label: legendT.lineLabels,
+                      advanced: true,
+                      checked: showLineLabels,
+                      onCheckedChange: (checked: boolean) => {
+                        setShowLineLabels(checked);
+                        track('latency_line_labels_toggled', { enabled: checked });
+                      },
+                    },
+                    {
+                      id: 'scatter-framework-label',
+                      label: legendT.frameworkLabel,
+                      infoTooltip: compactPowerX ? legendT.compactFrameworkInfo : undefined,
+                      advanced: true,
+                      checked: showFrameworkLabel,
+                      onCheckedChange: (checked: boolean) => {
+                        setShowFrameworkLabel(checked);
+                        track('latency_framework_label_toggled', { enabled: checked });
+                      },
+                    },
+                    {
+                      id: 'scatter-offloading-label',
+                      label: legendT.offloadingLabel,
+                      advanced: true,
+                      checked: showOffloadingLabel,
+                      onCheckedChange: (checked: boolean) => {
+                        setShowOffloadingLabel(checked);
+                        track('latency_offloading_label_toggled', { enabled: checked });
+                      },
+                    },
+                    {
+                      id: 'scatter-perf-ruler',
+                      label: legendT.perfRuler,
+                      advanced: true,
+                      checked: perfRulerMode,
+                      infoTooltip: legendT.perfRulerInfo,
+                      onCheckedChange: (checked: boolean) => {
+                        setPerfRulerMode(checked);
+                        if (!checked) {
+                          setPerfRulerState(clearPerfRulers);
+                          persistedRulers?.discardPending();
+                        }
+                        track('latency_perf_ruler_toggled', { enabled: checked });
+                      },
+                    },
+                    {
+                      id: 'scatter-concurrency-labels',
+                      label: legendT.concurrencyLabels,
+                      advanced: true,
+                      checked: showConcurrencyLabels,
+                      onCheckedChange: (checked: boolean) => {
+                        setShowConcurrencyLabels(checked);
+                        track('latency_concurrency_labels_toggled', { enabled: checked });
+                      },
+                    },
+                  ]}
+                  onAdvancedExpandedChange={(expanded) => {
+                    track('latency_advanced_controls_toggled', { enabled: expanded });
+                  }}
+                  reset={{
+                    id: 'scatter-reset-filter',
+                    label: powerXEnergy ? legendT.showAll : undefined,
+                    disabled:
+                      effectiveOfficialHwTypes.size >= hwTypesWithData.size &&
+                      activeOverlayHwTypes.size >= scopedOverlayHwTypes.size &&
+                      quickFilterCount === 0,
                     onClick: () => {
-                      setQuickFiltersOpen(true);
-                      track('inference_quick_filters_dialog_opened', { source: 'scatter_legend' });
+                      resetUnifiedSelection();
+                      clearQuickFilters();
+                      track('latency_legend_filter_reset');
                     },
-                  },
-                ]}
-                hideAtomFootnote
-                readOnly={minimalChrome}
-                collapsible={!minimalChrome}
-                enableTooltips={true}
-              />
-            </>
+                  }}
+                  actions={[
+                    ...(perfRulerState.rulers.length > 0
+                      ? [
+                          {
+                            id: 'scatter-clear-perf-rulers',
+                            label: legendT.clearPerfRulers(perfRulerState.rulers.length),
+                            onClick: () => {
+                              track('latency_perf_ruler_cleared', {
+                                count: perfRulerState.rulers.length,
+                              });
+                              setPerfRulerState(clearPerfRulers);
+                              persistedRulers?.discardPending();
+                            },
+                          },
+                        ]
+                      : []),
+                    {
+                      id: 'scatter-quick-filters',
+                      label: legendT.quickFilters(quickFilterCount),
+                      onClick: () => {
+                        setQuickFiltersOpen(true);
+                        track('inference_quick_filters_dialog_opened', {
+                          source: 'scatter_legend',
+                        });
+                      },
+                    },
+                  ]}
+                  hideAtomFootnote
+                  readOnly={minimalChrome}
+                  collapsible={!minimalChrome}
+                  enableTooltips={true}
+                />
+              </>
+            )
           }
         />
+        {atlasColors && knownIssueAnnotations.length > 0 && (
+          <details className="atlas-notes">
+            <summary>
+              {locale === 'zh' ? '数据说明' : 'Data notes'} ({knownIssueAnnotations.length})
+            </summary>
+            <PowerXChartNotices annotations={knownIssueAnnotations} {...noticeActions} />
+          </details>
+        )}
         <QuickFiltersDialog
           open={quickFiltersOpen}
           onOpenChange={setQuickFiltersOpen}

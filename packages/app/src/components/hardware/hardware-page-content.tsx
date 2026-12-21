@@ -11,6 +11,7 @@ import type { Locale } from '@/lib/i18n/i18n';
 import { cn } from '@/lib/shared/utils';
 
 import { HardwareHero } from './hardware-hero';
+import { ScorecardKey } from '@/components/atlas/hardware';
 
 const HARDWARE_PROSE_CLASS = cn(
   BLOG_PROSE_CLASS,
@@ -40,6 +41,7 @@ export function HardwarePageContent({ locale, meta, headings, content }: Hardwar
       <HashScroll />
       <div className={cn(READING_PAGE_CLASS, 'flex flex-col gap-8 pb-16 lg:gap-10')}>
         <HardwareHero meta={meta} locale={locale} />
+        <ScorecardKey locale={locale} />
 
         <div
           className={cn(

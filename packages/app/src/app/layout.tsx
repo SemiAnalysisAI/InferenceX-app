@@ -1,5 +1,7 @@
 import '@/lib/runtime/polyfills';
 import './globals.css';
+import '@/components/atlas/atlas.css';
+import { atlasPrepaint } from '@/components/atlas/prepaint';
 
 import type { Metadata } from 'next';
 import { DM_Sans } from 'next/font/google';
@@ -184,6 +186,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body className={`${dm_sans.variable} antialiased relative min-h-screen flex flex-col`}>
+        <script id="atlas-prepaint" dangerouslySetInnerHTML={{ __html: atlasPrepaint }} />
         {LANDING_BANNER_ENABLED && (
           <>
             <style

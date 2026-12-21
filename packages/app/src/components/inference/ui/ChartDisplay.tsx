@@ -197,6 +197,11 @@ import WorkflowInfoDisplay from './WorkflowInfoDisplay';
 import { FocusCurveGlow } from './focus-curve-glow';
 import { useFirstChartRenderTiming } from './use-first-chart-render-timing';
 import { useCenterOnEnter } from '@/hooks/useCenterOnEnter';
+import { useUrlState } from '@/hooks/useUrlState';
+import { useAtlas } from '@/components/atlas/use-atlas';
+import { AtlasControls, atlasMetrics } from '@/components/atlas/controls';
+import { AtlasChart } from '@/components/atlas/chart';
+import { Provenance } from '@/components/atlas/provenance';
 
 /** The table's rows: all-in metrics keep the points the chart cannot draw. */
 const tableRows = (source: Pick<OverlayData, 'data' | 'clippedData' | 'tableData'>) =>
@@ -390,10 +395,19 @@ export function formatTokenLength(value: number): string {
 }
 
 export default function ChartDisplay({
+  atlasHome = false,
   embedded = false,
   centerOnEnter = false,
   headerLevel = 'title',
-}: { embedded?: boolean; centerOnEnter?: boolean; headerLevel?: 'title' | 'card' } = {}) {
+}: {
+  atlasHome?: boolean;
+  embedded?: boolean;
+  centerOnEnter?: boolean;
+  headerLevel?: 'title' | 'card';
+} = {}) {
+  const atlas = useAtlas();
+  const { hasUrlParam } = useUrlState();
+  const [full, setFull] = useState(false);
   const locale = useLocale();
   const t = STRINGS[locale];
   const chartRootRef = useRef<HTMLDivElement>(null);
@@ -1442,6 +1456,16 @@ export default function ChartDisplay({
     [powerXTab, renderableGraphs],
   );
 
+  const atlasLayout = atlas > 0 && (atlasHome || (centerOnEnter && !powerXSurface && !embedded));
+  const overview =
+    atlasLayout &&
+    !full &&
+    !isUnofficialRunRequested &&
+    (atlasHome || !hasUrlParam('i_focus')) &&
+    !video &&
+    selectedGPUs.length === 0 &&
+    (selectedXAxisMode === 'interactivity' || selectedXAxisMode === 'e2e') &&
+    atlasMetrics.some((m) => m.key === selectedYAxisMetric);
   const displayGraphs =
     isFirstLoad || isDerivedXAxisLoading
       ? [
@@ -1493,6 +1517,20 @@ export default function ChartDisplay({
             const selectedFooterRows = isGpuComparison
               ? visibleDateComparisonRows(footerOfficialRows, footerOverlayRows)
               : visibleComparisonRows(footerOfficialRows, footerOverlayRows);
+            if (overview) {
+              const rows = visibleComparisonRows(graph.data, footerOverlay).officialRows;
+              if (rows.length > 0)
+                return (
+                  <AtlasChart
+                    key={graphIndex}
+                    chartId={`chart-${graphIndex}`}
+                    graph={graph}
+                    rows={rows}
+                    home={atlasHome}
+                    expand={() => setFull(true)}
+                  />
+                );
+            }
             const hasAtomSeries = [
               ...selectedFooterRows.officialRows,
               ...selectedFooterRows.overlayRows,
@@ -2110,6 +2148,17 @@ export default function ChartDisplay({
                       getViewMode(graphIndex) !== 'table' &&
                       renderBreakdownPanels()}
                     <ChartNotices chartId={`chart-${graphIndex}`} notices={footerNotices} />
+                    {atlas > 0 && !powerXSurface && (
+                      <Provenance
+                        chartId={`chart-${graphIndex}`}
+                        graph={graph}
+                        embedded={embedded || minimalChrome}
+                        rows={[
+                          ...selectedFooterRows.officialRows,
+                          ...selectedFooterRows.overlayRows,
+                        ]}
+                      />
+                    )}
                     {replayAvailable && !minimalChrome && (
                       <ReplayLauncher
                         ref={(handle) => {
@@ -2128,13 +2177,115 @@ export default function ChartDisplay({
           });
 
   useCenterOnEnter(chartRootRef, '[data-testid="chart-figure"]', {
-    enabled: centerOnEnter && !embedded && !minimalChrome && !powerXSurface,
+    enabled: !atlas && centerOnEnter && !embedded && !minimalChrome && !powerXSurface,
     ready: !isFirstLoad && !isDerivedXAxisLoading && renderableGraphs.length > 0,
     // Half the gap-4 between the controls card and the chart.
     topPadding: 8,
   });
 
-  const neonTipVisible = showNeonTip && !neonEnabled && neonAvailable;
+  const config = !minimalChrome && (
+    <section className="relative z-20">
+      <Card className={powerXLayout ? 'p-3 md:p-4' : undefined}>
+        <div className="flex flex-col gap-4">
+          {!embedded && (
+            <>
+              {powerXLayout ? (
+                <DashboardSectionHeader
+                  headingAs="h1"
+                  title={POWERX_VOCAB[locale].title}
+                  className="sr-only"
+                />
+              ) : (
+                <DashboardSectionHeader
+                  title={t.inferencePerformance}
+                  level={headerLevel}
+                  description={t.inferencePerformanceDesc}
+                  actions={<ShareButton />}
+                />
+              )}
+              <ChartControls
+                scenarioInFooter={!powerXSurface}
+                drafterHelp={drafterHelp}
+                showXAxisMode
+                // Run date and Compare history pick benchmark runs; the video scenario reads
+                // VideoGenX History, so neither applies to it.
+                runContext={
+                  video === null && selectedGPUs.length === 0 ? <WorkflowInfoDisplay /> : undefined
+                }
+                hideGpuComparison={video !== null}
+                powerXControls={
+                  powerXLayout && powerXMounted
+                    ? (slots) => (
+                        <PowerXChartConfig
+                          panelId={powerXPanelId}
+                          actions={
+                            <ShareButton className="max-md:border-transparent max-md:shadow-none dark:max-md:border-transparent dark:max-md:bg-transparent" />
+                          }
+                          selection={powerXSelection}
+                          onSelectionChange={setPowerXSelection}
+                          role={storedPowerRole}
+                          roleSplit={powerRoleSplit}
+                          onRoleChange={handlePowerRoleChange}
+                          agenticTokenBasis={isAgenticScenario ? tokenBasis : undefined}
+                          queryEnergyOmitted={queryEnergyOmitted}
+                          utilization={{
+                            value: utilization,
+                            onChange: setUtilization,
+                            idleWindow: selectionHasIdleWindow,
+                          }}
+                          slots={slots}
+                          video={video !== null}
+                          breakdown={{
+                            view: powerXBreakdownView,
+                            onViewChange: changePowerXBreakdownView,
+                            pues: powerXBreakdownPues,
+                          }}
+                        />
+                      )
+                    : undefined
+                }
+              />
+            </>
+          )}
+          {embedded && (
+            <div className="w-full max-w-sm">
+              <XAxisModeSelector />
+            </div>
+          )}
+          {embedded && selectedGPUs.length === 0 && <WorkflowInfoDisplay />}
+          {selectedGPUs.length > 0 && (
+            <ComparisonChangelog
+              changelogs={changelogs}
+              selectedGPUs={selectedGPUs}
+              selectedPrecisions={selectedPrecisions}
+              modelDbKeys={modelDbKeys}
+              selectedScenario={selectedScenario}
+              defaultExpanded={!embedded}
+              loading={changelogsLoading}
+              deferred={!changelogsEnabled}
+              onExpandedChange={(expanded) => {
+                if (expanded) setChangelogOpened(true);
+              }}
+              totalDatesQueried={totalDatesQueried}
+              selectedDates={selectedDates}
+              selectedDateRange={selectedDateRange}
+              onAddDate={(date) => {
+                setSelectedDates((prev) => (prev.includes(date) ? prev : [...prev, date]));
+              }}
+              onRemoveDate={(date) => {
+                setSelectedDates((prev) => prev.filter((d) => d !== date));
+              }}
+              onAddAllDates={(dates) => {
+                setSelectedDates((prev) => [...new Set([...prev, ...dates])]);
+              }}
+              firstAvailableDate={dateRangeAvailableDates[0]}
+            />
+          )}
+        </div>
+      </Card>
+    </section>
+  );
+  const neonTipVisible = !atlas && showNeonTip && !neonEnabled && neonAvailable;
   return (
     <div
       ref={chartRootRef}
@@ -2163,109 +2314,12 @@ export default function ChartDisplay({
           }}
         />
       )}
-      {!minimalChrome && (
-        <section className="relative z-20">
-          <Card className={powerXLayout ? 'p-3 md:p-4' : undefined}>
-            <div className="flex flex-col gap-4">
-              {!embedded && (
-                <>
-                  {powerXLayout ? (
-                    <DashboardSectionHeader
-                      headingAs="h1"
-                      title={POWERX_VOCAB[locale].title}
-                      className="sr-only"
-                    />
-                  ) : (
-                    <DashboardSectionHeader
-                      title={t.inferencePerformance}
-                      level={headerLevel}
-                      description={t.inferencePerformanceDesc}
-                      actions={<ShareButton />}
-                    />
-                  )}
-                  <ChartControls
-                    scenarioInFooter={!powerXSurface}
-                    drafterHelp={drafterHelp}
-                    showXAxisMode
-                    // Run date and Compare history pick benchmark runs; the video scenario reads
-                    // VideoGenX History, so neither applies to it.
-                    runContext={
-                      video === null && selectedGPUs.length === 0 ? (
-                        <WorkflowInfoDisplay />
-                      ) : undefined
-                    }
-                    hideGpuComparison={video !== null}
-                    powerXControls={
-                      powerXLayout && powerXMounted
-                        ? (slots) => (
-                            <PowerXChartConfig
-                              panelId={powerXPanelId}
-                              actions={
-                                <ShareButton className="max-md:border-transparent max-md:shadow-none dark:max-md:border-transparent dark:max-md:bg-transparent" />
-                              }
-                              selection={powerXSelection}
-                              onSelectionChange={setPowerXSelection}
-                              role={storedPowerRole}
-                              roleSplit={powerRoleSplit}
-                              onRoleChange={handlePowerRoleChange}
-                              agenticTokenBasis={isAgenticScenario ? tokenBasis : undefined}
-                              queryEnergyOmitted={queryEnergyOmitted}
-                              utilization={{
-                                value: utilization,
-                                onChange: setUtilization,
-                                idleWindow: selectionHasIdleWindow,
-                              }}
-                              slots={slots}
-                              video={video !== null}
-                              breakdown={{
-                                view: powerXBreakdownView,
-                                onViewChange: changePowerXBreakdownView,
-                                pues: powerXBreakdownPues,
-                              }}
-                            />
-                          )
-                        : undefined
-                    }
-                  />
-                </>
-              )}
-              {embedded && (
-                <div className="w-full max-w-sm">
-                  <XAxisModeSelector />
-                </div>
-              )}
-              {embedded && selectedGPUs.length === 0 && <WorkflowInfoDisplay />}
-              {selectedGPUs.length > 0 && (
-                <ComparisonChangelog
-                  changelogs={changelogs}
-                  selectedGPUs={selectedGPUs}
-                  selectedPrecisions={selectedPrecisions}
-                  modelDbKeys={modelDbKeys}
-                  selectedScenario={selectedScenario}
-                  defaultExpanded={!embedded}
-                  loading={changelogsLoading}
-                  deferred={!changelogsEnabled}
-                  onExpandedChange={(expanded) => {
-                    if (expanded) setChangelogOpened(true);
-                  }}
-                  totalDatesQueried={totalDatesQueried}
-                  selectedDates={selectedDates}
-                  selectedDateRange={selectedDateRange}
-                  onAddDate={(date) => {
-                    setSelectedDates((prev) => (prev.includes(date) ? prev : [...prev, date]));
-                  }}
-                  onRemoveDate={(date) => {
-                    setSelectedDates((prev) => prev.filter((d) => d !== date));
-                  }}
-                  onAddAllDates={(dates) => {
-                    setSelectedDates((prev) => [...new Set([...prev, ...dates])]);
-                  }}
-                  firstAvailableDate={dateRangeAvailableDates[0]}
-                />
-              )}
-            </div>
-          </Card>
-        </section>
+      {atlasLayout ? (
+        <AtlasControls home={atlasHome} full={full} setFull={setFull}>
+          {config}
+        </AtlasControls>
+      ) : (
+        config
       )}
 
       {!minimalChrome && selectedYAxisMetric === 'y_powerUser' && (

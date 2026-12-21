@@ -7,6 +7,7 @@ import { dashboardShellCapabilitiesForPathname } from '@/lib/routing/dashboard-r
 import { inferenceModelForPathname } from '@/lib/routing/inference-model-slug';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
+import { useAtlas } from '@/components/atlas/use-atlas';
 
 // No dashboard nudge renders on first load. Each waits for a timer, a scroll or an app event, so
 // the engine and its registry load after hydration. Nudges are optional, so a chunk that fails
@@ -32,6 +33,7 @@ const ClosedSubmissionModal = dynamic(
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const atlas = useAtlas() && inferenceModelForPathname(pathname) !== null;
   const {
     providers: providerCapabilities,
     dashboardNudge,
@@ -46,7 +48,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       </GlobalFilterProvider>
     );
   }
-  if (tabNav) {
+  if (tabNav && !atlas) {
     content = (
       <>
         <TabNav
@@ -58,16 +60,32 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       </>
     );
   }
+  if (atlas && providerCapabilities.unofficialRuns) {
+    content = (
+      <>
+        <UnofficialRunBanner />
+        {content}
+      </>
+    );
+  }
   if (providerCapabilities.unofficialRuns) {
     content = <UnofficialRunProvider showBanner={false}>{content}</UnofficialRunProvider>;
   }
 
   return (
     <>
-      {dashboardNudge && <NudgeEngine scope="dashboard" />}
+      {dashboardNudge && !atlas && <NudgeEngine scope="dashboard" />}
       {providerCapabilities.unofficialRuns && <ClosedSubmissionModal />}
       <main className="relative">
-        <div className="container mx-auto px-4 lg:px-8 flex flex-col gap-4">{content}</div>
+        <div
+          className={
+            atlas
+              ? 'atlas-width atlas-dashboard'
+              : 'container mx-auto px-4 lg:px-8 flex flex-col gap-4'
+          }
+        >
+          {content}
+        </div>
       </main>
     </>
   );

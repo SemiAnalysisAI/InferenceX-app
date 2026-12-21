@@ -2,6 +2,7 @@ import { NewsClickTracking } from '@/components/news/news-click-tracking';
 import { NewsFeedPromptButton } from '@/components/news/news-feed-prompt-button';
 import { NewsFilters } from '@/components/news/news-filters';
 import { NewsRow } from '@/components/news/news-row';
+import { EvidenceLink } from '@/components/atlas/launches';
 import { SupportersBar } from '@/components/quotes/supporters-bar';
 import { Heading } from '@/components/ui/heading';
 import { READING_LINK_CLASS, READING_PAGE_CLASS } from '@/components/ui/reading-layout';
@@ -85,6 +86,9 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
                 className="scroll-mt-24 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
               >
                 <NewsRow entry={entry} locale={locale} headingAs="h2" />
+                <div className="atlas-row-action">
+                  <EvidenceLink entry={entry} locale={locale} />
+                </div>
               </li>
             ))}
           </ol>

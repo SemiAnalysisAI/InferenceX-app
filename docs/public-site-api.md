@@ -132,6 +132,13 @@ stores the switch in `i_neon=1` and the highlighted legend keys in
 `i_neon_keys`. Neither changes the visible series, measurements, rankings or
 filters returned by the inference view, so neither is an API parameter.
 
+The opt-in Performance Atlas preview (`uiv=1..3`) is presentation only.
+Its tabs reuse the inference view's metric and X-axis choices. The overview
+emphasizes up to five existing series by observed peak; all measurements
+stay in the response. Hardware table shading uses the published article
+cells, and launch cards link to the same news comparisons. Neither the
+preview cookie nor the drawer state is a public data filter.
+
 Chart links can restore presentation choices without changing the public data
 read. The [dashboard registry](../packages/app/src/lib/routing/dashboard-routes.ts)
 lists each page's live query keys in `shareLiveParams`. The
