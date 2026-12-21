@@ -76,6 +76,20 @@ export const ASCEND_950PR_PREVIEW_STRINGS = {
   },
 } as const;
 
+export const GPT_ADA_PREVIEW_STRINGS = {
+  en: {
+    title: 'InferenceX Official Preview',
+    description:
+      'OpenAI GPT-Ada results are an official preview and may change as validation and publication continue.',
+    chartDetail: 'Results may change as validation and publication continue.',
+  },
+  zh: {
+    title: 'InferenceX 官方预览',
+    description: 'OpenAI GPT-Ada 结果为官方预览；随着验证和发布工作的推进，数据可能会调整。',
+    chartDetail: '随着验证和发布工作的推进，结果可能会调整。',
+  },
+} as const;
+
 /**
  * SN50 is a non-standard preview: its results do not follow the standard precision rules
  * for the model, so the notice warns about numerical accuracy instead of pending validation.
@@ -128,6 +142,16 @@ export const OFFICIAL_PREVIEW_SERIES = [
     id: 'sn50-official-non-standard-preview',
     baseGpuKeys: ['sn50'],
     strings: SN50_PREVIEW_STRINGS,
+  },
+  {
+    id: 'gpt-ada-mi355x-official-preview',
+    baseGpuKeys: ['mi355x_gpt-ada'],
+    strings: GPT_ADA_PREVIEW_STRINGS,
+  },
+  {
+    id: 'gpt-ada-gb300-official-preview',
+    baseGpuKeys: ['gb300_dynamo-gpt-ada'],
+    strings: GPT_ADA_PREVIEW_STRINGS,
   },
 ] as const;
 
