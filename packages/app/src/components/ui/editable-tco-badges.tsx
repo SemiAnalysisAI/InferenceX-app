@@ -1,6 +1,16 @@
 'use client';
 
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import {
+  Suspense,
+  createContext,
+  lazy,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 
 import { getModelSortIndex } from '@/lib/catalog/constants';
 import { useLocale } from '@/lib/i18n/use-locale';
@@ -13,12 +23,12 @@ export interface EditableTcoBadgeItem {
   overridden?: boolean;
 }
 
-function twoDecimalValue(value: string): string {
+export function twoDecimalValue(value: string): string {
   const parsed = Number(value);
   return value.trim() !== '' && Number.isFinite(parsed) ? parsed.toFixed(2) : value;
 }
 
-function TcoCostInput({
+function TcoCostField({
   id,
   testId,
   ariaLabel,
@@ -78,6 +88,141 @@ function TcoCostInput({
         {shown}
       </span>
     </>
+  );
+}
+
+/**
+ * Upper end of the slider: three times the chip's first value, at least $2/hr (or finer
+ * bounds for non-two-decimal rates like $/kWh). Stays put across reopenings unless a typed
+ * value goes past it.
+ */
+export function tcoSliderMax(value: string, twoDecimals = true): number {
+  const parsed = Number(value);
+  if (!twoDecimals) {
+    const start = value.trim() !== '' && Number.isFinite(parsed) && parsed > 0 ? parsed : 0.1;
+    return Math.max(0.5, Math.ceil(start * 4 * 100) / 100);
+  }
+  const start = value.trim() !== '' && Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+  return Math.max(2, Math.ceil(start * 3));
+}
+
+// Loaded on first open so pages that only show prices do not ship the popover code.
+const TcoCostSlider = lazy(() => import('@/components/ui/tco-cost-slider'));
+
+const CLOSE_DELAY_MS = 200;
+
+/**
+ * The inline cost input plus a slider popover. It opens on mouse hover, or on tap for touch
+ * and pen, and hides once the reader types in the field. Each slider step goes through the
+ * same onChange as typing, so every perf-per-TCO curve fed by this price moves while the
+ * reader drags.
+ */
+function TcoCostInput(props: Parameters<typeof TcoCostField>[0] & { unit?: string }) {
+  const {
+    id,
+    testId,
+    ariaLabel,
+    value,
+    overridden,
+    twoDecimals = true,
+    unit,
+    onChange,
+    onCommit,
+  } = props;
+  const [open, setOpen] = useState(false);
+  const [max, setMax] = useState(() => tcoSliderMax(value, twoDecimals));
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dragging = useRef(false);
+  const pointerInside = useRef(false);
+  const anchorRef = useRef<HTMLSpanElement>(null);
+  useEffect(
+    () => () => {
+      if (closeTimer.current) clearTimeout(closeTimer.current);
+    },
+    [],
+  );
+
+  const cancelClose = () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    closeTimer.current = null;
+  };
+  const show = () => {
+    cancelClose();
+    if (open) return;
+    const current = Number(value);
+    setMax((prev) =>
+      Number.isFinite(current) && current > prev ? tcoSliderMax(value, twoDecimals) : prev,
+    );
+    setOpen(true);
+  };
+  const hideSoon = () => {
+    cancelClose();
+    if (dragging.current) return;
+    closeTimer.current = setTimeout(() => {
+      if (!pointerInside.current && !dragging.current) setOpen(false);
+    }, CLOSE_DELAY_MS);
+  };
+
+  return (
+    <span
+      ref={anchorRef}
+      className="inline-flex items-baseline"
+      data-testid={`${testId}-hover`}
+      onPointerEnter={(event) => {
+        if (event.pointerType === 'mouse') {
+          pointerInside.current = true;
+          show();
+        }
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType === 'mouse') {
+          pointerInside.current = false;
+          hideSoon();
+        }
+      }}
+      onPointerDown={(event) => {
+        if (event.pointerType === 'touch' || event.pointerType === 'pen') show();
+      }}
+      onKeyDown={(event) => {
+        // Typing in the field hides the slider so it never covers the next field.
+        if ((event.target as HTMLInputElement).type !== 'range') {
+          cancelClose();
+          setOpen(false);
+        }
+      }}
+    >
+      <TcoCostField {...props} />
+      {open && (
+        <Suspense fallback={null}>
+          <TcoCostSlider
+            anchorRef={anchorRef}
+            onOpenChange={setOpen}
+            id={id}
+            testId={testId}
+            ariaLabel={ariaLabel}
+            value={value}
+            overridden={overridden}
+            twoDecimals={twoDecimals}
+            unit={unit}
+            max={max}
+            onChange={onChange}
+            onCommit={onCommit}
+            onPointerEnter={() => {
+              pointerInside.current = true;
+              cancelClose();
+            }}
+            onPointerLeave={() => {
+              pointerInside.current = false;
+              hideSoon();
+            }}
+            onDragChange={(active) => {
+              dragging.current = active;
+              if (!active && !pointerInside.current) hideSoon();
+            }}
+          />
+        </Suspense>
+      )}
+    </span>
   );
 }
 
@@ -303,6 +448,7 @@ export function TcoPriceTable({
                       value={value}
                       overridden={overridden}
                       twoDecimals={twoDecimals}
+                      unit={header}
                       className="text-right font-semibold"
                       onChange={(raw) => onChange?.(base, raw)}
                       onCommit={onCommit ? (raw) => onCommit(base, raw) : undefined}

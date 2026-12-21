@@ -1,0 +1,177 @@
+'use client';
+
+import { useCallback, useEffect, useRef, type RefObject } from 'react';
+
+import { rangeProgressStyle } from '@/components/ui/control-styles';
+import { twoDecimalValue } from '@/components/ui/editable-tco-badges';
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
+import { useLocale } from '@/lib/i18n/use-locale';
+import { cn } from '@/lib/shared/utils';
+
+const STRINGS = {
+  en: {
+    defaultUnit: '$/chip/hr',
+    hint: (unit: string) => `Drag to change ${unit}`,
+    slider: (label: string) => `${label} slider`,
+  },
+  zh: {
+    defaultUnit: '$/芯片/小时',
+    hint: (unit: string) => `拖动以调整 ${unit}`,
+    slider: (label: string) => `${label} 滑块`,
+  },
+} as const;
+
+function formatRate(value: number, twoDecimals: boolean): string {
+  return twoDecimals ? value.toFixed(2) : Number(value.toFixed(4)).toString();
+}
+
+/** The slider popover for one TCO price. Mounted only while open. */
+export default function TcoCostSlider({
+  anchorRef,
+  onOpenChange,
+  id,
+  testId,
+  ariaLabel,
+  value,
+  overridden,
+  twoDecimals = true,
+  unit,
+  max,
+  onChange,
+  onCommit,
+  onPointerEnter,
+  onPointerLeave,
+  onDragChange,
+}: {
+  anchorRef: RefObject<HTMLSpanElement | null>;
+  onOpenChange: (open: boolean) => void;
+  id: string;
+  testId: string;
+  ariaLabel: string;
+  value: string;
+  overridden?: boolean;
+  twoDecimals?: boolean;
+  unit?: string;
+  max: number;
+  onChange: (raw: string) => void;
+  onCommit?: (raw: string) => void;
+  onPointerEnter: () => void;
+  onPointerLeave: () => void;
+  onDragChange: (dragging: boolean) => void;
+}) {
+  const t = STRINGS[useLocale()];
+  const min = twoDecimals ? 0.1 : 0.01;
+  const step = twoDecimals ? 0.01 : 0.005;
+  const parsed = Number(value);
+  const sliderValue =
+    value.trim() !== '' && Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : min;
+
+  const draggingRef = useRef(false);
+  const lastValueRef = useRef<string | null>(null);
+  const onCommitRef = useRef(onCommit);
+  onCommitRef.current = onCommit;
+  const onDragChangeRef = useRef(onDragChange);
+  onDragChangeRef.current = onDragChange;
+
+  const finishDrag = useCallback(() => {
+    if (!draggingRef.current) return;
+    draggingRef.current = false;
+    onDragChangeRef.current(false);
+    if (lastValueRef.current !== null) {
+      onCommitRef.current?.(lastValueRef.current);
+      lastValueRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener('pointerup', finishDrag);
+    window.addEventListener('pointercancel', finishDrag);
+    return () => {
+      if (draggingRef.current) {
+        draggingRef.current = false;
+        onDragChangeRef.current(false);
+      }
+      window.removeEventListener('pointerup', finishDrag);
+      window.removeEventListener('pointercancel', finishDrag);
+    };
+  }, [finishDrag]);
+
+  const shownPrice = twoDecimals
+    ? twoDecimalValue(value || formatRate(min, true))
+    : value.trim() !== '' && Number.isFinite(parsed)
+      ? formatRate(parsed, false)
+      : formatRate(min, false);
+
+  return (
+    <Popover open onOpenChange={onOpenChange}>
+      <PopoverAnchor virtualRef={anchorRef as RefObject<HTMLSpanElement>} />
+      <PopoverContent
+        side="bottom"
+        sideOffset={6}
+        collisionPadding={8}
+        className="no-export w-56 p-3"
+        data-testid={`${testId}-popover`}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={(event) => event.preventDefault()}
+        onInteractOutside={(event) => {
+          if (anchorRef.current?.contains(event.target as Node)) event.preventDefault();
+        }}
+        onPointerEnter={onPointerEnter}
+        onPointerLeave={(event) => {
+          if (event.pointerType === 'mouse') onPointerLeave();
+        }}
+      >
+        <div className="mb-2 flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
+          <span className="truncate">{t.hint(unit ?? t.defaultUnit)}</span>
+          <span
+            className={cn(
+              'shrink-0 font-semibold tabular-nums',
+              overridden ? 'text-brand' : 'text-foreground',
+            )}
+          >
+            ${shownPrice}
+          </span>
+        </div>
+        <input
+          type="range"
+          data-testid={`${testId}-slider`}
+          aria-label={t.slider(ariaLabel)}
+          aria-controls={id}
+          min={min}
+          max={max}
+          step={step}
+          value={sliderValue}
+          onPointerDown={() => {
+            draggingRef.current = true;
+            onDragChange(true);
+          }}
+          onKeyUp={(event) => {
+            if (
+              event.key === 'ArrowLeft' ||
+              event.key === 'ArrowRight' ||
+              event.key === 'ArrowUp' ||
+              event.key === 'ArrowDown' ||
+              event.key === 'Home' ||
+              event.key === 'End' ||
+              event.key === 'PageUp' ||
+              event.key === 'PageDown'
+            ) {
+              onCommit?.(formatRate(Number(event.currentTarget.value), twoDecimals));
+            }
+          }}
+          onChange={(event) => {
+            const formatted = formatRate(Number(event.target.value), twoDecimals);
+            lastValueRef.current = formatted;
+            onChange(formatted);
+          }}
+          className="range-slider block h-6 w-full"
+          style={rangeProgressStyle(sliderValue, min, max)}
+        />
+        <div className="mt-0.5 flex justify-between text-2xs text-muted-foreground tabular-nums">
+          <span>${formatRate(min, twoDecimals)}</span>
+          <span>${formatRate(max, twoDecimals)}</span>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
