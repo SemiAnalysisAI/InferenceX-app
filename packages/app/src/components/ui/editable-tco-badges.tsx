@@ -220,9 +220,9 @@ function TcoCostInput({
           </span>
         </PopoverAnchor>
         <PopoverContent
-          side="top"
+          side="bottom"
           align="center"
-          sideOffset={6}
+          sideOffset={8}
           collisionPadding={8}
           data-testid={`${testId}-slider-popover`}
           onOpenAutoFocus={(event) => event.preventDefault()}
