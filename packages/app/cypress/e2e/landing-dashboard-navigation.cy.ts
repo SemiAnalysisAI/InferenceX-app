@@ -195,8 +195,18 @@ describe('landing model curation', () => {
         cy.get('[data-testid="compare-agentx-model-qwen-3-8-flash-next"]').should('not.exist');
         cy.get('[data-testid="compare-agentx-model-qwen-3-5"]').should('not.exist');
         cy.get('[data-testid="compare-agentx-model-minimax-m3"]').should('not.exist');
+        cy.get('[data-testid^="landing-"][data-testid$="-results-link"]').should(($links) => {
+          expect([...$links].map((link) => link.dataset.testid)).to.deep.eq([
+            'landing-jalapeno-results-link',
+            'landing-huawei-results-link',
+            'landing-trainium-glm-5-2-results-link',
+            'landing-tpu-kimi-k31-pro-results-link',
+            'landing-rubin-glm-5-3-results-link',
+            'landing-mi355x-ergo-results-link',
+          ]);
+        });
         cy.get('[data-testid="landing-mi355x-ergo-results-link"]')
-          .should('match', ':first-child')
+          .should('match', ':last-child')
           .and('have.attr', 'href', `${prefix}/infx/inference/amazon-ergo`)
           .and('contain.text', 'AMD MI355X')
           .and(
@@ -205,17 +215,12 @@ describe('landing model curation', () => {
           );
         cy.get('[data-testid="landing-mi355x-ergo-amd-logo"]').should('exist');
         cy.get('[data-testid="landing-trainium-glm-5-2-results-link"]')
-          .prev()
-          .should('have.attr', 'data-testid', 'landing-mi355x-ergo-results-link')
-          .next()
-          .and('have.attr', 'href', `${prefix}/infx/inference/glm-5-3`)
+          .should('have.attr', 'href', `${prefix}/infx/inference/glm-5-3`)
           .and('contain.text', 'Amazon Trainium3')
           .and(
             'contain.text',
             prefix ? 'GLM 5.2 · 7440 亿参数 · AgentX' : 'GLM 5.2 · 744B Parameters · AgentX',
-          )
-          .next()
-          .should('have.attr', 'data-testid', 'landing-huawei-results-link');
+          );
         cy.get('[data-new-badge="landing-trainium-glm-5-2"]')
           .should('contain.text', prefix ? '新' : 'New')
           .and('have.class', 'new-badge-glimmer')
@@ -234,8 +239,6 @@ describe('landing model curation', () => {
         );
         cy.get('[data-testid="landing-huawei-results-link"]')
           .should('have.attr', 'href', `${prefix}/ubx/huawei/core-memory-profile`)
-          .next()
-          .should('have.attr', 'data-testid', 'landing-tpu-kimi-k31-pro-results-link')
           .parent()
           .next('nav')
           .should('not.exist');
@@ -260,10 +263,8 @@ describe('landing model curation', () => {
         cy.get('[data-new-badge="landing-tpu-kimi-k31-pro"]')
           .should('contain.text', prefix ? '新' : 'New')
           .and('have.class', 'new-badge-glimmer');
-        cy.get('[data-testid="landing-tpu-kimi-k31-pro-results-link"]')
-          .next()
-          .should('have.attr', 'data-testid', 'landing-rubin-glm-5-3-results-link')
-          .and('have.attr', 'href', `${prefix}/infx/inference/glm-5-3`)
+        cy.get('[data-testid="landing-rubin-glm-5-3-results-link"]')
+          .should('have.attr', 'href', `${prefix}/infx/inference/glm-5-3`)
           .and('contain.text', 'Vera Rubin NVL72')
           .and(
             'contain.text',
@@ -275,9 +276,8 @@ describe('landing model curation', () => {
           '#76B900',
         );
         cy.get('[data-testid="landing-rubin-results-link"]').should('not.exist');
-        cy.get('[data-testid="landing-rubin-glm-5-3-results-link"]')
-          .next()
-          .should('have.attr', 'data-testid', 'landing-jalapeno-results-link')
+        cy.get('[data-testid="landing-jalapeno-results-link"]')
+          .should('match', ':first-child')
           .and(
             'have.attr',
             'href',
@@ -299,8 +299,7 @@ describe('landing model curation', () => {
           'fill',
           'currentColor',
         );
-        cy.get('[data-testid="landing-jalapeno-results-link"]')
-          .should('match', ':last-child')
+        cy.get('[data-testid="landing-mi355x-ergo-results-link"]')
           .parent()
           .should('match', ':last-child');
       });
