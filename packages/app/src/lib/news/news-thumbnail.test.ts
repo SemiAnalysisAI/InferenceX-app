@@ -4,6 +4,7 @@ import {
   compactNumber,
   frontierPoints,
   legendLabel,
+  skuLegendLabels,
   legendRows,
   splitSystemLabel,
   titleMultiplier,
@@ -73,5 +74,19 @@ describe('frontierPoints', () => {
       { x: 100, y: 50 },
       { x: 150, y: 80 },
     ]);
+  });
+});
+
+describe('skuLegendLabels', () => {
+  it('names each system by SKU alone', () => {
+    expect(
+      skuLegendLabels(['MI355X (vLLM)', 'B300 (vLLM)', 'GB300 NVL72 (Dynamo vLLM)'], 'MI355X'),
+    ).toEqual(['MI355X', 'B300', 'GB300 NVL72']);
+  });
+
+  it('keeps the framework when two systems share a SKU', () => {
+    expect(
+      skuLegendLabels(['B200 (SGLang)', 'B200 (Dynamo SGLang)', 'H200 (SGLang)'], 'B200'),
+    ).toEqual(['SGLang', 'Dynamo SGLang', 'H200']);
   });
 });
