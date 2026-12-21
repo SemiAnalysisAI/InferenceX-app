@@ -174,7 +174,7 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
               <ArrowUpRight aria-hidden />
             </a>
           ))}
-        <NewsAbout entry={entry} locale={locale} />
+        <NewsAbout locale={locale} />
       </article>
     </NewsClickTracking>
   );
