@@ -131,21 +131,21 @@ describe('Chart Selectors', () => {
       const labels = options().map((option) => option.textContent?.trim());
       expect(labels).toContain('Kimi K3.1 Pro 2.8T · RadixArk DFlash');
       expect(labels).toContain('Kimi K3.1 Pro 2.8T · Inferact DSpark');
-      expect(labels).toContain('Kimi K3.1 Pro 2.8T · Celeris CSplash');
+      expect(labels).toContain('Kimi K3.1 Pro 2.8T · CSplash');
       expect(labels.filter((label) => label?.startsWith('Kimi K3.1 Pro'))).toHaveLength(3);
       // CSplash sits in its own Non-Standardized section, after the standard drafters and
       // before the lower tiers (Kimi K3 is deprecated).
       expect(labels).toEqual([
         'Kimi K3.1 Pro 2.8T · RadixArk DFlash',
         'Kimi K3.1 Pro 2.8T · Inferact DSpark',
-        'Kimi K3.1 Pro 2.8T · Celeris CSplash',
+        'Kimi K3.1 Pro 2.8T · CSplash',
         'Kimi K3 2.8T',
       ]);
       visibleText('Non-Standardized');
       const panel = get('[data-slot="select-content"]').textContent ?? '';
       expect(panel.indexOf('Inferact DSpark')).toBeLessThan(panel.indexOf('Non-Standardized'));
-      expect(panel.indexOf('Non-Standardized')).toBeLessThan(panel.indexOf('Celeris CSplash'));
-      expect(panel.indexOf('Celeris CSplash')).toBeLessThan(panel.indexOf('Deprecated'));
+      expect(panel.indexOf('Non-Standardized')).toBeLessThan(panel.indexOf('CSplash'));
+      expect(panel.indexOf('CSplash')).toBeLessThan(panel.indexOf('Deprecated'));
       click(contains('[role="option"]', 'Inferact DSpark'));
       expect(selectDrafter).toHaveBeenCalledExactlyOnceWith(Model.Kimi_K3_1_Pro, 'vllm');
       expect(selectModel).not.toHaveBeenCalled();
