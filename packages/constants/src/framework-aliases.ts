@@ -7,7 +7,7 @@ export interface FwEntry {
 export const FW_REGISTRY: Record<string, FwEntry> = {
   atom: { label: 'ATOM¹' },
   'coreweave-vera-rubin': { label: 'Vera Rubin' },
-  'dynamo-gpt-ada': { label: 'Dynamo GPT-Ada' },
+  'dynamo-gpt-ada': { label: 'GPT-Ada' },
   'dynamo-sglang': { label: 'Dynamo SGLang' },
   'dynamo-trt': { label: 'Dynamo TRTLLM' },
   'dynamo-vllm': { label: 'Dynamo vLLM' },
