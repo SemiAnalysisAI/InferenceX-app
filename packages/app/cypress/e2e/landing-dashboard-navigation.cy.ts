@@ -197,9 +197,12 @@ describe('landing model curation', () => {
         cy.get('[data-testid="compare-agentx-model-minimax-m3"]').should('not.exist');
         cy.get('[data-testid="landing-mi355x-ergo-results-link"]')
           .should('match', ':first-child')
-          .and('have.attr', 'href', `${prefix}/news/2026-12-16-amazon-ergo-mi355x-gb300-vllm`)
+          .and('have.attr', 'href', `${prefix}/infx/inference/amazon-ergo`)
           .and('contain.text', 'AMD MI355X')
-          .and('contain.text', 'Amazon Ergo 1.1T');
+          .and(
+            'contain.text',
+            prefix ? 'Ergo · 1.1 万亿参数 · AgentX' : 'Ergo · 1.1T Parameters · AgentX',
+          );
         cy.get('[data-testid="landing-mi355x-ergo-amd-logo"]').should('exist');
         cy.get('[data-testid="landing-trainium-glm-5-2-results-link"]')
           .prev()
