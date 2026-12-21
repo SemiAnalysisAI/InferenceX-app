@@ -619,21 +619,21 @@ export function AgentXCompareHero({
             <p className="mt-4 max-w-3xl text-base leading-7 text-muted-foreground">
               {t.description}
             </p>
-            <div
-              aria-hidden="true"
-              data-testid="compare-agentx-vendor-marks"
-              className={`mt-6 grid items-center gap-x-4 gap-y-4 text-foreground sm:flex sm:flex-wrap sm:gap-x-6 sm:gap-y-2 ${surface === 'landing' ? 'grid-cols-4' : 'grid-cols-3'}`}
-            >
-              {VENDOR_MARKS.filter((mark) => surface === 'landing' || mark.name !== 'Huawei').map(
-                (mark) => (
+            {surface !== 'landing' && (
+              <div
+                aria-hidden="true"
+                data-testid="compare-agentx-vendor-marks"
+                className="mt-6 grid grid-cols-3 items-center gap-x-4 gap-y-4 text-foreground sm:flex sm:flex-wrap sm:gap-x-6 sm:gap-y-2"
+              >
+                {VENDOR_MARKS.filter((mark) => mark.name !== 'Huawei').map((mark) => (
                   <VendorMark
                     key={mark.name}
                     mark={mark}
-                    className={`h-auto max-w-full shrink-0 justify-self-center ${surface === 'landing' && mark.width > 60 ? 'col-span-2' : ''}`}
+                    className="h-auto max-w-full shrink-0 justify-self-center"
                   />
-                ),
-              )}
-            </div>
+                ))}
+              </div>
+            )}
             <div className="mt-6 flex flex-wrap gap-3">
               <CompareIndexTrackedLink
                 data-testid="compare-agentx-revenue-calculator-link"
