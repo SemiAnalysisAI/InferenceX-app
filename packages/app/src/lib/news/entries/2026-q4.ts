@@ -31,6 +31,33 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     },
   },
   {
+    id: '2026-12-20-dsv41-flash-gb300-sglang-nightly-min-latency',
+    date: '2026-12-20',
+    publishedAt: '2026-12-20T17:10:03Z',
+    tag: 'optimization',
+    logo: LOGO.nvidia,
+    compare: {
+      model: 'DeepSeek-V4.1-Flash',
+      precision: 'fp4',
+      metric: 'y_tpPerGpu',
+      gpus: ['gb300_dynamo-sglang'],
+      before: '2026-12-01',
+      after: '2026-12-20',
+      runs: { before: '46147871534', after: '50381209779' },
+      rulers: { at: [400, 600], edge: true },
+    },
+    en: {
+      title: 'DeepSeek V4.1 Flash on GB300 NVL72 reaches 1,370 tok/s/user on SGLang nightly',
+      summary:
+        'NVIDIA’s new AgentX submission runs official SGLang nightly images built from main, not a side branch. At one session, a two-node TP8+EP2 setup raises P90 speed per user from 962 to 1,370 tok/s/user (1.42x) and cuts P90 end-to-end latency from 5.0 s to 3.3 s. The DeepSeek V4 and DSpark optimizations behind it, including PDL triggers, fused attention metadata, and CUDA graph capture and copy savings, are merged into SGLang main and on by default, alongside the NVIDIA megakernel. New and retuned points also raise throughput per GPU 2.6x at 400 tok/s/user and 2.3x at 600 tok/s/user.',
+    },
+    zh: {
+      title: 'DeepSeek V4.1 Flash 在 GB300 NVL72 上基于 SGLang nightly 达到 1,370 tok/s/user',
+      summary:
+        'NVIDIA 最新的 AgentX 提交使用基于 main 构建的官方 SGLang nightly 镜像，而不是非主线分支。单会话下，双节点 TP8+EP2 配置将 P90 单用户速度从 962 tok/s 提高到 1,370 tok/s（1.42 倍），P90 端到端延迟从 5.0 s 降至 3.3 s。背后的 DeepSeek V4 与 DSpark 优化（包括 PDL 触发、attention 元数据融合，以及 CUDA Graph 捕获与拷贝的精简）均已合入 SGLang main 并默认开启，同时配合 NVIDIA megakernel。新增和重新调优的点位还让 400 tok/s/user 时的单卡吞吐量提升至 2.6 倍，600 tok/s/user 时提升至 2.3 倍。',
+    },
+  },
+  {
     id: '2026-12-20-glm-53-mi355x-tokenspeed-kv-sharding',
     date: '2026-12-20',
     publishedAt: '2026-12-20T01:25:55Z',
