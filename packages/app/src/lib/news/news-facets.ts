@@ -30,6 +30,7 @@ const VENDOR_LOGO: Record<string, string> = {
   Google: LOGO.google,
   AWS: LOGO.amazon,
   OpenAI: LOGO.openai,
+  SambaNova: LOGO.sambanova,
 };
 
 export interface NewsFacets {
