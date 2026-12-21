@@ -262,6 +262,7 @@ describe('worker projections', () => {
     const chart = roleFixture();
     const view = project(chart);
     expect(view.scope).toBe('service');
+    expect(project(chart, { ...meta, framework: 'tilert' }).scope).toBe('service');
     expect(view.prefillTps).toEqual(points(100, 10));
     expect(view.decodeTps).toEqual(points(10, 20));
     expect(view.promptTokensBySource).toEqual({ local: points(20, 3) });
