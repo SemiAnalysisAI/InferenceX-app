@@ -349,6 +349,11 @@ let lastRefreshedPathname: string | null = null;
 export function prepareNavigationUrlParams(href: string): void {
   if (typeof window === 'undefined') return;
   const url = new URL(href, window.location.origin);
+  // A write still waiting for its debounce belongs to the page being left.
+  if (writeTimer !== null) {
+    clearTimeout(writeTimer);
+    settlePendingWrite();
+  }
   applyNavigationUrlParams(url.pathname, url.search);
   lastRefreshedPathname = url.pathname;
 }
@@ -390,11 +395,14 @@ export function writeUrlParams(params: UrlStateParams): void {
     clearTimeout(writeTimer);
   }
 
-  writeTimer = setTimeout(() => {
-    flushPendingParams();
-    if (liveAddressBar) rememberChartStateInUrl();
-    else syncProfitRoute();
-  }, 150);
+  writeTimer = setTimeout(settlePendingWrite, 150);
+}
+
+function settlePendingWrite(): void {
+  writeTimer = null;
+  flushPendingParams();
+  if (liveAddressBar) rememberChartStateInUrl();
+  else syncProfitRoute();
 }
 
 function syncProfitRoute(): void {
@@ -441,7 +449,6 @@ function flushPendingParams(): void {
   }
 
   pendingParams = {};
-  writeTimer = null;
 }
 
 function collectTabParams(): URLSearchParams {
