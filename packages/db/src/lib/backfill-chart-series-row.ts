@@ -65,8 +65,20 @@ export async function backfillChartSeriesRow(
   id: number,
   force: boolean,
 ): Promise<'ok' | 'skipped'> {
-  const [row] = await sql<{ chart_series: ChartSeries | null }[]>`
-    select chart_series from agentic_trace_replay where id = ${id}
+  for (let attempt = 1; ; attempt++) {
+    const result = await backfillChartSeriesRowOnce(sql, id, force);
+    if (result !== 'changed') return result;
+    if (attempt === 3) throw new Error(`id=${id}: row kept changing during the backfill`);
+  }
+}
+
+async function backfillChartSeriesRowOnce(
+  sql: Sql,
+  id: number,
+  force: boolean,
+): Promise<'ok' | 'skipped' | 'changed'> {
+  const [row] = await sql<{ chart_series: ChartSeries | null; revision: string }[]>`
+    select chart_series, xmin::text as revision from agentic_trace_replay where id = ${id}
   `;
   if (!row) {
     console.warn(`  id=${id}: row vanished, skipping`);
@@ -141,7 +153,11 @@ export async function backfillChartSeriesRow(
   // A forced derived-data rebuild must preserve the benchmark row fingerprint.
   // Stale-only repairs continue to refresh linked cache rates atomically.
   const rates = force ? null : cacheHitRatesFromPromptTokenTotals(promptTokenTotals);
-  return (await writeChartSeriesBackfill(sql, id, series, rates)) ? 'ok' : 'skipped';
+  if (await writeChartSeriesBackfill(sql, id, series, rates, row.revision)) return 'ok';
+  const [current] = await sql<{ revision: string }[]>`
+    select xmin::text as revision from agentic_trace_replay where id = ${id}
+  `;
+  return current && current.revision !== row.revision ? 'changed' : 'skipped';
 }
 
 export function writeChartSeriesBackfill(
@@ -149,6 +165,7 @@ export function writeChartSeriesBackfill(
   id: number,
   series: ChartSeries,
   rates: PreparedTraceReplay['cacheHitRates'],
+  revision?: string,
 ): Promise<boolean> {
   const json = JSON.stringify(series);
   return sql.begin(async (tx) => {
@@ -159,6 +176,7 @@ export function writeChartSeriesBackfill(
           chart_series_summary_version = ${CHART_SERIES_SUMMARY_VERSION}
       where id = ${id}
         and coalesce((chart_series->>'version')::int, -1) <= ${CHART_SERIES_VERSION}
+        and (${revision ?? null}::text is null or xmin::text = ${revision ?? null})
       returning id
     `;
     if (updated.length === 0) return false;
