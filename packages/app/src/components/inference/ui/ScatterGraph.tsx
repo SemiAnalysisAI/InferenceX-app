@@ -2116,12 +2116,14 @@ const ScatterGraph = React.memo(
 
     const canUseNeon = neonAvailable && !powerXSurface && !minimalChrome;
     const neon = canUseNeon && neonEnabled;
+    // Minimal charts (e.g. a news item's) still draw a saved neon selection but cannot edit it.
+    const neonDrawn = neonAvailable && !powerXSurface && neonEnabled;
     const toggleNeon = (key: string) => {
       toggleNeonKey(key);
       track('inference_neon_curve_toggled', { gpu: key, enabled: !neonKeys.includes(key) });
     };
-    const neonRef = useRef({ neon, neonKeys, toggleNeon, unofficialRunInfos });
-    neonRef.current = { neon, neonKeys, toggleNeon, unofficialRunInfos };
+    const neonRef = useRef({ neon, neonDrawn, neonKeys, toggleNeon, unofficialRunInfos });
+    neonRef.current = { neon, neonDrawn, neonKeys, toggleNeon, unofficialRunInfos };
 
     const perfRulerStore = usePerfRulerStore();
     const persistedRulers = perfRulerStore?.chartId === chartId ? perfRulerStore : undefined;
@@ -2272,7 +2274,7 @@ const ScatterGraph = React.memo(
         const rooflinesLayerNode = zoomGroup.select<SVGGElement>('.rooflines-layer').node();
         const ruler = perfRulerModeRef.current;
         const glow = neonRef.current;
-        if ((!ruler && !glow.neon) || !rooflinesLayerNode) {
+        if ((!ruler && !glow.neonDrawn) || !rooflinesLayerNode) {
           if (hitLayer.empty()) return;
           rooflinesLayerNode
             ?.querySelectorAll<SVGPathElement>('path[data-neon]')
@@ -2303,7 +2305,7 @@ const ScatterGraph = React.memo(
             const run = runIndex === undefined ? undefined : glow.unofficialRunInfos[runIndex];
             const key = run ? `overlay-run-${run.id}` : this.dataset.hwKey;
             const ir = interactionRef.current;
-            const selected = Boolean(glow.neon && key && glow.neonKeys.includes(key));
+            const selected = Boolean(glow.neonDrawn && key && glow.neonKeys.includes(key));
             setCurveNeon(
               this,
               selected,
@@ -2318,6 +2320,8 @@ const ScatterGraph = React.memo(
             );
             const d = this.getAttribute('d');
             if (!curve || !d || !isPerfRulerCurveVisible(this.style.opacity)) return;
+            // Draw-only neon keeps clicks on the chart, so it adds no hit targets.
+            if (!ruler && !glow.neon) return;
             entries.push({ curve, d, key });
           });
         const selected = perfRulerCurveSet(perfRulerStateRef.current);
@@ -4475,6 +4479,7 @@ const ScatterGraph = React.memo(
       perfRulerMode,
       perfRulerState,
       neon,
+      neonDrawn,
       neonKeys,
       getCssColor,
       resolveColor,

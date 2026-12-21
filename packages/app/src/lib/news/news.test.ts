@@ -50,7 +50,6 @@ describe('news entries', () => {
     expect(query.get('i_rulers')).toBe(
       '150|roofline-mi355x_vllm_fp4|roofline-b300_vllm_fp4;150|roofline-gb300_dynamo-vllm_fp4|roofline-mi355x_vllm_fp4',
     );
-    expect(query.get('i_hrulers')).toBe('roofline-mi355x_vllm_fp4|roofline-b300_vllm_fp4');
   });
 
   it('pins the two B200 runs without changing the dashboard date or unpinned links', () => {

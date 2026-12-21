@@ -74,7 +74,7 @@ import {
   useChartDataFilter,
   useUrlStateSync,
 } from '@/hooks/useChartContext';
-import { useUrlState } from '@/hooks/useUrlState';
+import { SavedUrlStateContext, useUrlState } from '@/hooks/useUrlState';
 import { serializeMaxXRulers, serializePerfRulers } from '@/lib/d3-chart/layers/perf-ruler';
 import type { FixedSequenceStatistic } from '@/components/inference/utils/resolveXAxisField';
 import { parsePowerCompare } from '@/components/inference/utils/power-compare';
@@ -764,7 +764,9 @@ export function InferenceProvider({
   const [showPointLabels, setShowPointLabels] = useState(initialLabelState.showPointLabels);
   const [logScale, setLogScale] = useState(() => getUrlParam('i_log') === '1');
   // A null selection means off; an empty selection is armed for the first click.
-  const neonAvailable = isNeonAvailable(pathname);
+  // A saved chart, such as a news item's, carries its own neon selection.
+  const savedChart = useContext(SavedUrlStateContext) !== null;
+  const neonAvailable = savedChart || isNeonAvailable(pathname);
   const [neonSelection, setNeonSelection] = useState<string[] | null>(() =>
     neonAvailable && getUrlParam('i_neon') === '1'
       ? splitUrlList(getUrlParam('i_neon_keys'))
