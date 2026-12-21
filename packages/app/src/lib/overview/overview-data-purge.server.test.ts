@@ -6,7 +6,8 @@ import { inRouteHandler, nextMillisecond, revalidateTag } from '@/test/next-data
 // and the benchmark loaders). Only the database, Blob storage and the cube math are replaced.
 const actualNextCache = { ...(await import('next/cache')) };
 mock.module('next/cache', () => ({ ...actualNextCache, revalidateTag }));
-mock.module('next/server', () => ({ after: vi.fn() }));
+const actualNextServer = { ...(await import('next/server')) };
+mock.module('next/server', () => ({ ...actualNextServer, after: vi.fn() }));
 mock.module('@semianalysisai/inferencex-db/connection', () => ({ FIXTURES_MODE: false }));
 
 const actualConstants = { ...(await import('@semianalysisai/inferencex-constants')) };
@@ -16,8 +17,9 @@ mock.module('@semianalysisai/inferencex-constants', () => ({
 }));
 
 const blobs = new Map<string, string>();
+const actualBlobCache = { ...(await import('../cache/blob-cache')) };
 mock.module('../cache/blob-cache', () => ({
-  CONTENT_BLOB_KEY_PREFIX: 'content/',
+  ...actualBlobCache,
   blobEnabled: () => true,
   blobGet: (key: string) => Promise.resolve(blobs.get(key) ?? null),
   blobSet: (key: string, json: string) => {
