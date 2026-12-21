@@ -826,10 +826,17 @@ export function InferenceProvider({
     return null;
   });
   // 'page': the page or URL picked the hardware; true: the reader did.
-  const [hardwareDefaultsOverridden, setHardwareDefaultsOverridden] = useState<boolean | 'page'>(
-    () =>
-      getUrlParam('i_active') || initialActiveHwTypes?.length || autoSelectAllGpus ? 'page' : false,
+  const [hardwareDefaultsOverridden, setHardwareDefaultsOverriddenState] = useState<
+    boolean | 'page'
+  >(() =>
+    getUrlParam('i_active') || initialActiveHwTypes?.length || autoSelectAllGpus ? 'page' : false,
   );
+  // Every reader hardware action marks the defaults overridden, so each one counts as a reader pick.
+  const [readerHwPicks, setReaderHwPicks] = useState(0);
+  const setHardwareDefaultsOverridden = useCallback((value: boolean | 'page') => {
+    if (value === true) setReaderHwPicks((picks) => picks + 1);
+    setHardwareDefaultsOverriddenState(value);
+  }, []);
   const [requestedHwSelection, setRequestedHwSelection] = useState<Set<string> | null>(null);
   // The keys the page asked for, kept while that request is still the reader's selection.
   const requestedHwKeysRef = useRef<ReadonlySet<string> | null>(null);
@@ -1765,15 +1772,15 @@ export function InferenceProvider({
       setUserPowers((prev) => (prev === null ? prev : null));
   }, [selectedModel, effectiveScenario, effectivePrecisions, selectedYAxisMetric]);
 
-  const scatterTrackMounted = useRef(false);
+  // Effects rebuild the same selection as a new Set, so only a change of keys counts.
+  const settledGpus = useMemo(() => [...activeHwTypes].toSorted().join(','), [activeHwTypes]);
+  // Automatic selections (defaults, URL restores, refetches, scope resets) are not reader picks.
+  const reportedReaderHwPicks = useRef(0);
   useEffect(() => {
-    if (!scatterTrackMounted.current) {
-      scatterTrackMounted.current = true;
-      return;
-    }
-    if (activeHwTypes.size === 0) return;
+    if (readerHwPicks === reportedReaderHwPicks.current || !settledGpus) return;
     const timer = setTimeout(() => {
-      const gpus = [...activeHwTypes].toSorted();
+      reportedReaderHwPicks.current = readerHwPicks;
+      const gpus = settledGpus.split(',');
       track('inference_gpu_selection_settled', {
         gpus,
         gpu_count: gpus.length,
@@ -1784,7 +1791,7 @@ export function InferenceProvider({
       });
     }, 3000);
     return () => clearTimeout(timer);
-  }, [activeHwTypes]);
+  }, [settledGpus, readerHwPicks]);
 
   const e2eTrackMounted = useRef(false);
   useEffect(() => {
@@ -2013,6 +2020,7 @@ export function InferenceProvider({
       setPendingHwFilter(config.hwFilter ?? null);
       presetHwFilterRef.current = config.hwFilter ?? null;
       setActivePresetId(preset.id);
+      setReaderHwPicks((picks) => picks + 1);
       setHighContrast(true);
       if (config.gpus && config.gpus.length > 0) {
         setSelectedGpuState(config.gpus);

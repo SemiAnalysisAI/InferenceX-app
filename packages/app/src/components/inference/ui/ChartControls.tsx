@@ -319,15 +319,26 @@ export default function ChartControls({
   // Measured power and energy live on PowerX; only Historical Trends keeps them here.
   const showsMeasuredMetrics = tcoSource === 'historical';
 
-  const trackCombinedFilters = () => {
-    if (selectedModel && selectedScenario && selectedPrecisions.length > 0 && selectedYAxisMetric) {
+  // The setters commit on a later render, so the handler passes the value it just chose.
+  const trackCombinedFilters = ({
+    model = selectedModel,
+    sequence = selectedScenario,
+    precisions = selectedPrecisions,
+    metric = selectedYAxisMetric,
+  }: {
+    model?: Model;
+    sequence?: Scenario;
+    precisions?: string[];
+    metric?: string;
+  }) => {
+    if (model && sequence && precisions.length > 0 && metric) {
       track('inference_filters_changed', {
-        model: selectedModel,
-        sequence: selectedScenario,
-        precision: selectedPrecisions.join(','),
-        metric: selectedYAxisMetric,
-        metric_label: METRIC_TITLE_MAP.get(selectedYAxisMetric) ?? selectedYAxisMetric,
-        metric_group: metricGroupMap.get(selectedYAxisMetric) ?? 'Unknown',
+        model,
+        sequence,
+        precision: precisions.join(','),
+        metric,
+        metric_label: METRIC_TITLE_MAP.get(metric) ?? metric,
+        metric_group: metricGroupMap.get(metric) ?? 'Unknown',
       });
     }
   };
@@ -354,7 +365,7 @@ export default function ChartControls({
       ...analyticsContext,
       model: value,
     });
-    setTimeout(trackCombinedFilters, 0);
+    trackCombinedFilters({ model: value });
   };
 
   // The provider re-applies route selections when the pick moves the page to another path.
@@ -381,7 +392,7 @@ export default function ChartControls({
       ...analyticsContext,
       sequence: value,
     });
-    setTimeout(trackCombinedFilters, 0);
+    trackCombinedFilters({ sequence: value });
   };
 
   const handlePrecisionChange = (value: string[]) => {
@@ -390,7 +401,7 @@ export default function ChartControls({
       ...analyticsContext,
       precision: value.join(','),
     });
-    setTimeout(trackCombinedFilters, 0);
+    trackCombinedFilters({ precisions: value });
   };
 
   const handleYAxisMetricChange = (value: string) => {
@@ -401,7 +412,7 @@ export default function ChartControls({
       metric_label: METRIC_TITLE_MAP.get(value) ?? value,
       metric_group: metricGroupMap.get(value) ?? 'Unknown',
     });
-    setTimeout(trackCombinedFilters, 0);
+    trackCombinedFilters({ metric: value });
   };
 
   const handleGPUChange = (value: string[]) => {
@@ -410,7 +421,7 @@ export default function ChartControls({
       ...analyticsContext,
       gpus: value.join(','),
     });
-    setTimeout(trackCombinedFilters, 0);
+    trackCombinedFilters({});
     return applied;
   };
 
