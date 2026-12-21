@@ -75,7 +75,7 @@ import {
   useUrlStateSync,
 } from '@/hooks/useChartContext';
 import { useUrlState } from '@/hooks/useUrlState';
-import { serializePerfRulers } from '@/lib/d3-chart/layers/perf-ruler';
+import { serializeMaxXRulers, serializePerfRulers } from '@/lib/d3-chart/layers/perf-ruler';
 import type { FixedSequenceStatistic } from '@/components/inference/utils/resolveXAxisField';
 import { parsePowerCompare } from '@/components/inference/utils/power-compare';
 import {
@@ -1222,6 +1222,7 @@ export function InferenceProvider({
     PERSISTED_PERF_RULER_CHART_ID,
     getUrlParam('i_rulers'),
     persistedPerfRulerAxisKey(graphs, selectedXAxisMode, selectedYAxisMetric),
+    getUrlParam('i_hrulers'),
   );
   const iRulersStr = useMemo(
     () => serializePerfRulers(perfRulerStore.state),
@@ -1919,6 +1920,7 @@ export function InferenceProvider({
       i_power: quickFilterPower.join(','),
       i_topology: quickFilterTopologies.join(','),
       i_rulers: iRulersStr,
+      i_hrulers: serializeMaxXRulers(perfRulerStore.maxX),
       i_pcompare: storedPowerCompare === 'none' ? '' : storedPowerCompare,
       i_role: storedPowerRole === 'all' ? '' : storedPowerRole,
     },
@@ -1969,6 +1971,7 @@ export function InferenceProvider({
       quickFilterPower,
       quickFilterTopologies,
       iRulersStr,
+      perfRulerStore.maxX,
       storedPowerCompare,
     ],
   );
