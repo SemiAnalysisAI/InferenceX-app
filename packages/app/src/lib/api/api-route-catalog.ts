@@ -1441,7 +1441,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/news/news-facets.ts',
-    sourceSha256: '9659977d10eaef134724ea377724bfce2937a69a023be61214fff9810183bee9',
+    sourceSha256: 'a5dbdf6df32cb7ef155f0d4850b4c214868e1fdb5acfb6e827c74dc5570f2825',
     reviewArea: {
       en: 'News engine and vendor filters, displayed logos and badges.',
       zh: '动态页的推理引擎与厂商筛选项，以及主图标和角标。',
@@ -2471,7 +2471,7 @@ export const apiContractSourceDigests = [
     // Reviewed for the Amazon Ergo addition (InferenceX#5545): one new DB key,
     // `ergo`, with its own display name, slug and release date. No endpoint or
     // parameter shape changes; the AgentX skill reference names the model.
-    sourceSha256: '3d93776ba4d37f3b5481308ed01450361244c439d0c671834286a597864690f4',
+    sourceSha256: '6bd2065ef8679b9d201d8511d3e9fc88ffc91e0afcd115187ebe6c3d0821af66',
     reviewArea: {
       en: 'Published benchmark and TCO model names, aliases, and parameter enums.',
       zh: '已发布基准与 TCO 模型名称、别名和参数枚举。',
