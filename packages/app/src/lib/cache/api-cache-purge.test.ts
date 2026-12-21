@@ -12,14 +12,16 @@ import {
 // the stores behind the cache are replaced.
 const actualNextCache = { ...(await import('next/cache')) };
 mock.module('next/cache', () => ({ ...actualNextCache, revalidateTag }));
-mock.module('next/server', () => ({ after: vi.fn() }));
+const actualNextServer = { ...(await import('next/server')) };
+mock.module('next/server', () => ({ ...actualNextServer, after: vi.fn() }));
 mock.module('@semianalysisai/inferencex-db/connection', () => ({ FIXTURES_MODE: false }));
 
 const blobs = new Map<string, string>();
 const blobBytes = new Map<string, Uint8Array>();
 const blob = { enabled: false };
+const actualBlobCache = { ...(await import('./blob-cache')) };
 mock.module('./blob-cache', () => ({
-  CONTENT_BLOB_KEY_PREFIX: 'content/',
+  ...actualBlobCache,
   blobEnabled: () => blob.enabled,
   blobGet: (key: string) => Promise.resolve(blobs.get(key) ?? null),
   blobSet: (key: string, json: string) => {

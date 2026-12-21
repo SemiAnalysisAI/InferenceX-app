@@ -9,7 +9,7 @@
   },
   "scripts": {
     "mcp": "bun --env-file=../../.env src/mcp.ts",
-    "test:unit": "bun test",
+    "test:unit": "bun test --parallel",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
