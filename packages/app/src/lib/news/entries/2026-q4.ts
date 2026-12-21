@@ -7,29 +7,35 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     id: '2026-12-21-dsv41-flash-mi355x-vllm-dynamic-eplb',
     date: '2026-12-21',
     publishedAt: '2026-12-21T02:43:42Z',
-    tag: 'optimization',
+    tag: 'results',
     logo: LOGO.amd,
-    compare: {
+    snapshot: {
       model: 'DeepSeek-V4.1-Flash',
       precision: 'fp4',
-      metric: 'y_tpPerGpu',
-      gpus: ['mi355x_vllm'],
-      before: '2026-12-03',
-      after: '2026-12-21',
-      runs: { before: '45218564620', after: '50246232215' },
-      rulers: { at: [100, 200], edge: true },
+      metric: 'y_tokensPerDollarH',
+      system: 'mi355x_vllm',
+      pinned: ['b300_vllm', 'gb300_dynamo-vllm'],
+      date: '2026-12-21',
+      neon: ['mi355x_vllm'],
+      rulers: {
+        at: [
+          { x: 150, pair: ['mi355x_vllm', 'b300_vllm'] },
+          { x: 150, pair: ['gb300_dynamo-vllm', 'mi355x_vllm'] },
+        ],
+        edge: [['mi355x_vllm', 'b300_vllm']],
+      },
     },
     en: {
       title:
-        'DeepSeek V4.1 Flash on MI355X vLLM: 2.4x speed per user at 1,024 sessions, peak throughput up 1.3x',
+        'DeepSeek V4.1 Flash vLLM: MI355X 1.40x higher perf per TCO than B300 at 150 tok/s/user interactivity',
       summary:
-        'The December 21 AgentX run uses an official vLLM main nightly instead of a custom branch image, with dynamic expert load balancing (EPLB) and the cross-DP prefill hold. At 1,024 concurrent sessions, P90 speed per user rises from 33 to 78 tok/s/user (2.4x) and throughput per GPU by 21%, while P90 time to first token rises from 5.6 s to 7.3 s. A new 1,280-session point reaches 672k tok/s/GPU at 57 tok/s/user: 1.3x the throughput and 1.75x the speed per user of the previous peak point (516k at 33). At one session, P90 speed per user rises from 787 to 943 tok/s/user (1.2x).',
+        'AMD MI355X December 21 AgentX run enables dynamic expert load balancing (EPLB) along with other optimizations, leading to 1.40x higher perf per TCO at 150 tok/s/user interactivity. Though GB300 NVL72 still maintains the lead by 2.06x higher perf per TCO compared to MI355X at that interactivity.',
     },
     zh: {
       title:
-        'MI355X 上的 vLLM 运行 DeepSeek V4.1 Flash：1,024 个并发会话下单用户速度提升至 2.4 倍，峰值吞吐量提升至 1.3 倍',
+        'DeepSeek V4.1 Flash（vLLM）：在 150 tok/s/user 交互速度下，MI355X 的单位 TCO 性能为 B300 的 1.40 倍',
       summary:
-        '12 月 21 日的 AgentX 测试使用 vLLM 官方 main nightly 镜像（不再使用定制分支镜像），并启用动态专家负载均衡（EPLB）和跨 DP prefill hold。在 1,024 个并发会话下，P90 单用户速度从 33 tok/s 提高到 78 tok/s（2.4 倍），单卡吞吐量提高 21%，同时 P90 首 token 延迟从 5.6 秒升至 7.3 秒。新增的 1,280 会话测试点达到 672k tok/s/GPU、57 tok/s/user，吞吐量为此前峰值点（516k，33 tok/s/user）的 1.3 倍，单用户速度为其 1.75 倍。单会话下，P90 单用户速度从 787 tok/s 提高到 943 tok/s（1.2 倍）。',
+        'AMD MI355X 在 12 月 21 日的 AgentX 测试中启用了动态专家负载均衡（EPLB）及其他优化，在 150 tok/s/user 交互速度下，单位 TCO 性能达到 B300 的 1.40 倍。不过在同一交互速度下，GB300 NVL72 仍保持领先，单位 TCO 性能为 MI355X 的 2.06 倍。',
     },
   },
   {
