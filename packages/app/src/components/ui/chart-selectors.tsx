@@ -61,6 +61,9 @@ const STRINGS = {
     fixedSequenceLength: 'Fixed Sequence Length',
     deprecatedScenarioLabel: (label: string) => `${label} (deprecated)`,
     experimentalSupport: 'Experimental Support (WIP)',
+    nonStandardized: 'Non-Standardized',
+    nonStandardizedReason:
+      'Served outside the standard InferenceX recipe, so these results are not comparable with standardized results.',
     maintenanceMode: 'Maintenance Mode',
     maintenanceReason: 'Updated at a lower priority because these models are irrelevant.',
     deprecated: 'Deprecated',
@@ -94,6 +97,8 @@ const STRINGS = {
     fixedSequenceLength: '固定序列长度',
     deprecatedScenarioLabel: (label: string) => `${label}（已弃用）`,
     experimentalSupport: '实验性支持（开发中）',
+    nonStandardized: '非标准化',
+    nonStandardizedReason: '未按 InferenceX 标准配方运行，因此这些结果不可与标准化结果直接比较。',
     maintenanceMode: '维护模式',
     maintenanceReason: '这些模型的相关性较低，因此以较低优先级更新。',
     deprecated: '已弃用',
@@ -228,7 +233,9 @@ export function ModelSelector({
   const video = availableModels.filter(isVideoModelId);
   const unregistered = availableModels.filter((m) => !isRegisteredModel(m) && !isVideoModelId(m));
   const optionsFor = (model: string) => {
-    const variants = splitDrafters ? modelDrafterVariants(model) : [];
+    const variants = (splitDrafters ? modelDrafterVariants(model) : []).filter(
+      (v) => !v.nonStandardized,
+    );
     return variants.length === 0 ? [optionFor(model)] : variants.map((v) => optionFor(model, v.id));
   };
   const optionFor = (model: string, drafterId?: string) =>
@@ -242,6 +249,13 @@ export function ModelSelector({
         </>
       ) : undefined,
     );
+  const nonStandardized = splitDrafters
+    ? availableModels.filter(isRegisteredModel).flatMap((model) =>
+        modelDrafterVariants(model)
+          .filter((v) => v.nonStandardized)
+          .map((v) => optionFor(model, v.id)),
+      )
+    : [];
   const sections = [
     {
       id: 'default',
@@ -253,6 +267,21 @@ export function ModelSelector({
             id: 'experimental',
             header: t.experimentalSupport,
             options: groups.experimental.flatMap(optionsFor),
+          },
+        ]
+      : []),
+    ...(nonStandardized.length > 0
+      ? [
+          {
+            id: 'non-standardized',
+            header: (
+              <CategorySectionTitle
+                id="non-standardized"
+                label={t.nonStandardized}
+                reason={t.nonStandardizedReason}
+              />
+            ),
+            options: nonStandardized,
           },
         ]
       : []),

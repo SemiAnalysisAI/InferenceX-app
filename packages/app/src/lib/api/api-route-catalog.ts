@@ -2441,6 +2441,9 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../constants/src/models.ts',
+    // Reviewed for DrafterVariant.nonStandardized: views/options now returns it on
+    // each engines entry (documented in views-api/docs/options.ts). No name, alias or
+    // parameter enum changes.
     // Reviewed again for the release-date corrections: values inside
     // MODEL_RELEASE_DATES only. No published model name, alias, or parameter enum
     // is touched, and no endpoint exposes a release date, so the docs stand.
@@ -2468,7 +2471,7 @@ export const apiContractSourceDigests = [
     // Reviewed for the Amazon Ergo addition (InferenceX#5545): one new DB key,
     // `ergo`, with its own display name, slug and release date. No endpoint or
     // parameter shape changes; the AgentX skill reference names the model.
-    sourceSha256: 'f704526dac359c030cc6623605ffaea7e163e03715b82061404c9afefaefd023',
+    sourceSha256: '3d93776ba4d37f3b5481308ed01450361244c439d0c671834286a597864690f4',
     reviewArea: {
       en: 'Published benchmark and TCO model names, aliases, and parameter enums.',
       zh: '已发布基准与 TCO 模型名称、别名和参数枚举。',
@@ -2492,7 +2495,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/views-api/options-view.ts',
-    sourceSha256: '85181c3e375188dc868fc29c8682b9c2d27491906c838dca08b956d543c806b3',
+    sourceSha256: 'e896125259f083662aa6ce8777dc16434f72092803479d6fbe5f3b0d3d59b423',
     reviewArea: {
       en: 'The /api/v1/views/options payload and the API reference example taken from it.',
       zh: '/api/v1/views/options 的响应内容，以及取自该响应的 API 参考文档示例。',

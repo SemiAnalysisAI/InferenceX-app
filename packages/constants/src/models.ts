@@ -78,6 +78,8 @@ export interface DrafterVariant {
    * a row naming one of these methods leaves its engine family's own variant.
    */
   drafterSpecMethods?: readonly string[];
+  /** Served outside the standard recipe; the model selector lists it under Non-Standardized. */
+  nonStandardized?: boolean;
 }
 
 /**
@@ -195,6 +197,7 @@ const MODELS = {
         labelZh: 'Celeris CSplash',
         drafterEngines: ['vllm'],
         drafterSpecMethods: ['draft_model'],
+        nonStandardized: true,
       },
     ],
   },
