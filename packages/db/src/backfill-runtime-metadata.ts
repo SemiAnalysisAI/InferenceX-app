@@ -12,6 +12,8 @@ import { loadRedactedRunUrls } from './lib/redacted-run-urls.js';
 import { storedRunRepository, selectBenchmarkArtifacts } from './lib/runtime-metadata-artifacts.js';
 
 const FIRST_METADATA_DATE = '2026-07-13';
+// Pool chip keys (`prefill_hw`, `decode_hw`) are not backfilled: they change which rows count
+// as two pools, so a row gains them only by re-ingest, which also rescales its throughput.
 const RUNTIME_KEYS = [
   'kv_offloading',
   'kv_offload_backend',

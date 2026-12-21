@@ -2,6 +2,7 @@ import {
   AUTHOR_NAME,
   AUTHOR_URL,
   HW_REGISTRY,
+  publishedTdp,
   SITE_NAME,
   SITE_URL,
 } from '@semianalysisai/inferencex-constants';
@@ -363,7 +364,8 @@ function jsonLdEntryForZh(key: string, summary: PairSummary, position: number) {
     props.push(
       { name: '厂商', value: meta.vendor },
       { name: '架构', value: meta.arch },
-      ...(meta.tdp === null ? [] : [{ name: 'TDP (W)', value: meta.tdp }]),
+      // An assumed power figure is not published as the chip TDP.
+      ...(publishedTdp(meta) === null ? [] : [{ name: 'TDP (W)', value: meta.tdp! }]),
     );
   }
   if (summary.bestThroughputPerGpu !== null) {
@@ -443,7 +445,10 @@ export function buildJsonLdZh(
       if (row.a) {
         metrics.push(
           { name: `${aLabel} 吞吐量（tok/s/chip）`, value: row.a.value.toFixed(1) },
-          { name: `${aLabel} 成本（$/M tok）`, value: row.a.cost.toFixed(3) },
+          // No published rate reads as cost 0: left out, never 0.000.
+          ...(row.a.cost > 0
+            ? [{ name: `${aLabel} 成本（$/M tok）`, value: row.a.cost.toFixed(3) }]
+            : []),
           { name: `${aLabel} 能效（tok/s/MW）`, value: row.a.tpPerMw.toFixed(0) },
           { name: `${aLabel} 并发数`, value: String(Math.round(row.a.concurrency)) },
         );
@@ -451,7 +456,10 @@ export function buildJsonLdZh(
       if (row.b) {
         metrics.push(
           { name: `${bLabel} 吞吐量（tok/s/chip）`, value: row.b.value.toFixed(1) },
-          { name: `${bLabel} 成本（$/M tok）`, value: row.b.cost.toFixed(3) },
+          // No published rate reads as cost 0: left out, never 0.000.
+          ...(row.b.cost > 0
+            ? [{ name: `${bLabel} 成本（$/M tok）`, value: row.b.cost.toFixed(3) }]
+            : []),
           { name: `${bLabel} 能效（tok/s/MW）`, value: row.b.tpPerMw.toFixed(0) },
           { name: `${bLabel} 并发数`, value: String(Math.round(row.b.concurrency)) },
         );

@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 
 import type { InterpolatedResult, CostType } from '@/components/calculator/types';
 import {
+  getCostForType,
   getThroughputForType,
   getTpPerMwForType,
 } from '@/components/calculator/ThroughputBarChart';
@@ -25,10 +26,19 @@ function getLabel(r: InterpolatedResult, hardwareConfig: HardwareConfig): string
   return r.precision ? `${baseName} (${r.precision.toUpperCase()})` : baseName;
 }
 
-function getCost(r: InterpolatedResult, costType: CostType): number {
-  if (costType === 'input') return r.costInput;
-  if (costType === 'output') return r.costOutput;
-  return r.cost;
+/** `$0.520`, or a dash when the selected tier publishes no rate for the hardware (cost 0). */
+export function formatCalculatorTableCost(r: InterpolatedResult, costType: CostType): string {
+  const cost = getCostForType(r, costType);
+  return cost > 0 ? `$${cost.toFixed(3)}` : '—';
+}
+
+/** Sort key for the cost column: unpriced rows are null, which the table always puts last. */
+export function calculatorTableCostSortValue(
+  r: InterpolatedResult,
+  costType: CostType,
+): number | null {
+  const cost = getCostForType(r, costType);
+  return cost > 0 ? cost : null;
 }
 
 const STRINGS = {
@@ -112,8 +122,8 @@ export default function CalculatorTable({
       {
         header: `${s.costPrefix}${costLabel}${s.costSuffix}`,
         align: 'right',
-        cell: (r) => `$${getCost(r, costType).toFixed(3)}`,
-        sortValue: (r) => getCost(r, costType),
+        cell: (r) => formatCalculatorTableCost(r, costType),
+        sortValue: (r) => calculatorTableCostSortValue(r, costType),
         className: 'tabular-nums',
         importance: 'key',
       },

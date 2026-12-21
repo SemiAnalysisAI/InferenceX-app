@@ -8,6 +8,7 @@ import {
 } from './csv-export-helpers';
 import type { InferenceData } from '@/components/inference/types';
 import { expandPowerCompareSeries } from '@/components/inference/utils/power-compare';
+import { MIXED_POOLS } from '@/lib/testing/mixed-pools';
 
 const makePoint = (overrides: Partial<InferenceData> = {}): InferenceData => ({
   x: 100,
@@ -551,6 +552,24 @@ describe('calculatorChartToCsv (mirrors ThroughputCalculatorDisplay export)', ()
     expect(rows[0][13]).toBe(125);
   });
 
+  it('exports an unpriced cost as an empty cell, never 0', () => {
+    const { headers, rows } = calculatorChartToCsv(
+      [
+        // Rented SN50: the tier publishes no rate, so every cost is the 0 sentinel.
+        { resultKey: 'sn50', hwKey: 'sn50', value: 900, cost: 0, costInput: 0, costOutput: 0 },
+        { resultKey: 'b200', hwKey: 'b200', value: 800, cost: 0.4, costInput: 0.1, costOutput: 2 },
+      ],
+      125,
+    );
+    const costs = [
+      'Cost per Million Total Tokens ($)',
+      'Cost per Million Input Tokens ($)',
+      'Cost per Million Output Tokens ($)',
+    ].map((header) => headers.indexOf(header));
+    expect(costs.map((index) => rows[0][index])).toEqual(['', '', '']);
+    expect(costs.map((index) => rows[1][index])).toEqual([0.4, 0.1, 2]);
+  });
+
   it('uses getLabel to resolve display names', () => {
     const results = [
       {
@@ -839,5 +858,32 @@ describe('inferenceChartToCsv P90 latencies and run metadata', () => {
     expect(headers).not.toContain('P90 End-to-end Latency (s)');
     expect(rows[0][headers.indexOf('P90 TTFT (s)')]).toBe('');
     expect(rows[0][headers.indexOf('P90 E2E Latency (s)')]).toBe(9.7);
+  });
+});
+
+describe('inferenceChartToCsv pool hardware', () => {
+  const pools = MIXED_POOLS;
+
+  it('names each pool chip when an exported row runs its pools on different chips', () => {
+    const single = makePoint();
+    const mixed = makePoint({ hwKey: 'sn50_vllm', ...pools });
+    const { headers, rows } = inferenceChartToCsv([single, mixed], 'kimi-k3.1', '1k/1k');
+    expect(headers.slice(-2)).toEqual(['Prefill Hardware Key', 'Decode Hardware Key']);
+    expect(rows.map((row) => row.slice(-2))).toEqual([
+      ['', ''],
+      ['b200', 'sn50'],
+    ]);
+    expect(rows.every((row) => row.length === headers.length)).toBe(true);
+  });
+
+  it('adds no column when every exported row is on one chip type', () => {
+    const { headers } = inferenceChartToCsv([makePoint()], 'kimi-k3.1', '1k/1k');
+    expect(headers).not.toContain('Prefill Hardware Key');
+    expect(headers).not.toContain('Decode Hardware Key');
+    // A hidden mixed row is not exported, so it adds nothing either.
+    const hidden = makePoint({ hwKey: 'sn50_vllm', hidden: true, ...pools });
+    expect(inferenceChartToCsv([makePoint(), hidden], 'kimi-k3.1', '1k/1k').headers).toEqual(
+      headers,
+    );
   });
 });

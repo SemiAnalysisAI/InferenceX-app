@@ -110,6 +110,20 @@ export function PricesSourceLink() {
   );
 }
 
+const MIXED_POOL_RATES_NOTE = {
+  en: 'Each figure is that chip on its own. A result that runs prefill and decode on different chips combines both chips’ figures by chip count.',
+  zh: '以上为各芯片单独的数值。预填充与解码使用不同芯片的结果，按芯片数量加权合并两种芯片的数值。',
+} as const;
+
+/**
+ * Beside per-chip rate badges, when a plotted result runs its prefill and decode pools on
+ * different chips: the badge of its hardware key is not the rate that priced it.
+ */
+export function MixedPoolRatesNote() {
+  const locale = useLocale();
+  return <span data-testid="mixed-pool-rates-note">{MIXED_POOL_RATES_NOTE[locale]}</span>;
+}
+
 const NOUN_ZH: Record<string, string> = {
   cost: '成本',
   'cost per million tokens': '每百万 token 成本',

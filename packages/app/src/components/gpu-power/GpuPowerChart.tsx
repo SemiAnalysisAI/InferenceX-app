@@ -71,6 +71,8 @@ interface GpuMetricsChartProps {
   metricKey: GpuMetricKey;
   artifactName: string;
   hardware?: string;
+  /** False for a series whose chip is not known: no rated reference lines at all. */
+  ratedReferences?: boolean;
   legendElement?: React.ReactNode;
   caption?: React.ReactNode;
   maxPoints?: number;
@@ -194,6 +196,7 @@ const GpuMetricsChart = React.memo(
     metricKey,
     artifactName,
     hardware,
+    ratedReferences = true,
     legendElement,
     caption,
     maxPoints,
@@ -300,7 +303,8 @@ const GpuMetricsChart = React.memo(
       return ext;
     }, [allPoints]);
 
-    const tdpInfo = metricKey === 'power' ? tdpLineFor(hardware, artifactName) : null;
+    const tdpInfo =
+      metricKey === 'power' && ratedReferences ? tdpLineFor(hardware, artifactName) : null;
     const allInWatts =
       metricKey === 'power' && showAllIn && hardware ? allInWattsForHardware(hardware) : null;
 

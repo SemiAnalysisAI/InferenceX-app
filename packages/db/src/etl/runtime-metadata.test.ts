@@ -30,4 +30,14 @@ describe('extractRuntimeMetadata', () => {
       }),
     ).toEqual({ kv_offload_backend: 'hicache' });
   });
+
+  it('keeps the pool chip keys only when the pools run on two registered chips', () => {
+    expect(extractRuntimeMetadata({ prefill_hw: 'B200-nb', decode_hw: 'sn50' })).toEqual({
+      prefill_hw: 'b200',
+      decode_hw: 'sn50',
+    });
+    expect(extractRuntimeMetadata({ prefill_hw: 'b200', decode_hw: 'b200-nb' })).toEqual({});
+    expect(extractRuntimeMetadata({ prefill_hw: 'b200' })).toEqual({});
+    expect(extractRuntimeMetadata({ prefill_hw: 'b200', decode_hw: 'no-such-chip' })).toEqual({});
+  });
 });

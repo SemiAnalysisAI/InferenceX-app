@@ -1,6 +1,6 @@
 import { DISPLAY_MODEL_TO_DB } from '@semianalysisai/inferencex-constants';
 
-import { hasPoolSplit } from '@/lib/benchmarks/chip-basis';
+import { hasPoolSplit, storedPoolChips } from '@/lib/benchmarks/chip-basis';
 import {
   speculativeDecodingLabel,
   speculativeDecodingName,
@@ -185,7 +185,7 @@ export function buildEvaluationChartRows(
         dp: item.metrics.dp,
         // Legacy unsplit disaggregated rows mirror the deployment into both pool
         // fields, so only a real split adds the two (as on the inference chart).
-        physicalChips: hasPoolSplit(item)
+        physicalChips: hasPoolSplit({ ...item, ...storedPoolChips(item.metrics) })
           ? item.num_prefill_gpu + item.num_decode_gpu
           : item.num_decode_gpu,
         ep: item.decode_ep,

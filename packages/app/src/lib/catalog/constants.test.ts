@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'bun:test';
 
-import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
+import {
+  GPU_KEYS_WITHOUT_RESULTS,
+  HW_REGISTRY,
+  publishedTdp,
+} from '@semianalysisai/inferencex-constants';
 
 import {
   DEFAULT_TCO_BASIS,
@@ -245,6 +249,22 @@ describe('getHardwareConfig', () => {
 
   it('leaves A100 rental and all-in power unpublished until the TCO model has them', () => {
     expect(HW_REGISTRY.a100).toMatchObject({ power: null, costh: 0.78, costr: null });
+  });
+
+  it('registers the pure-SN50 owned rate and all-in power with no rental rate', () => {
+    expect(HW_REGISTRY.sn50).toMatchObject({ tdp: 1250, power: 1.33, costh: 2.78, costr: null });
+    expect(getGpuSpecs('sn50')).toMatchObject({ power: 1.33, costh: 2.78, costr: 0 });
+  });
+
+  it('keeps the assumed SN50 power figure for power maths without calling it a rating', () => {
+    expect(HW_REGISTRY.sn50.tdpAssumed).toBe(true);
+    expect(publishedTdp(HW_REGISTRY.sn50)).toBeNull();
+    expect(getGpuSpecs('sn50').tdp).toBe(1250);
+    // A verified rating is published as it is; an unverified one stays null.
+    expect(publishedTdp(HW_REGISTRY.b200)).toBe(HW_REGISTRY.b200.tdp);
+    expect(publishedTdp(HW_REGISTRY.trn3)).toBeNull();
+    expect(GPU_KEYS_WITHOUT_RESULTS.has('sn50')).toBe(true);
+    expect([...GPU_KEYS_WITHOUT_RESULTS].every((key) => key in HW_REGISTRY)).toBe(true);
   });
 
   it('uses the July 2026 TCO rates for modeled datacenter GPUs', () => {

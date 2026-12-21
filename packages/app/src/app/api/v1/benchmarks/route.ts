@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
 // and compresses it per client. Origin compression made every distinct
 // Accept-Encoding string its own CDN entry and its own origin miss.
 // v3: rows carry the additive dashboard fields (parallelism, topology, headline…).
-const benchmarksResponse = cachedJsonResponse(loadBenchmarkApiRows, 'benchmarks-response-v3', {
+const benchmarksResponse = cachedJsonResponse(loadBenchmarkApiRows, 'benchmarks-response-v4', {
   compression: 'cdn',
 });
 

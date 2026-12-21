@@ -56,6 +56,7 @@ mock.module('@/lib/cache/api-cache', () => ({
 }));
 
 import { GET } from './route';
+import { EQUAL_POOL_COUNTS } from '@/lib/testing/mixed-pools';
 
 function request(path: string): NextRequest {
   return new NextRequest(new URL(path, 'http://localhost'));
@@ -1467,6 +1468,8 @@ describe('GET /api/v1/views/inference', () => {
         physicalChips: 16,
         prefillGpus: 4,
         decodeGpus: 12,
+        prefillHw: null,
+        decodeHw: null,
         p90TtftS: 0.3,
         p90E2elS: 2.9,
       });
@@ -1491,6 +1494,47 @@ describe('GET /api/v1/views/inference', () => {
       expect(h200[columns.indexOf('parallelism')]).toBe('TP8');
       expect(h200[columns.indexOf('p90TtftS')]).toBe('0.3');
       expect(h200[columns.indexOf('p90E2elS')]).toBe('');
+    });
+
+    it('names both chips of a point whose pools run on different hardware', async () => {
+      const mixed = makeRow({
+        hardware: 'gb200',
+        framework: 'trt',
+        ...EQUAL_POOL_COUNTS,
+        is_multinode: true,
+        metrics: {
+          ...makeRow().metrics,
+          prefill_hw: 'b200',
+          decode_hw: 'gb200',
+        } as unknown as ReturnType<typeof makeRow>['metrics'],
+      });
+      mockGetLatestBenchmarks.mockResolvedValue([makeRow(), mixed]);
+      const body = await getResponse(viewsUrl('metric=tpPerGpu&optimal=false'));
+      const firstPoint = (match: (hwKey: string) => boolean) =>
+        body.series.find((entry: { hwKey: string }) => match(entry.hwKey)).points[0];
+      expect(firstPoint((hwKey) => hwKey.startsWith('gb200'))).toMatchObject({
+        physicalChips: 16,
+        prefillGpus: 8,
+        decodeGpus: 8,
+        prefillHw: 'b200',
+        decodeHw: 'gb200',
+      });
+      expect(firstPoint((hwKey) => hwKey === 'h200_trt')).toMatchObject({
+        prefillHw: null,
+        decodeHw: null,
+      });
+
+      const csv = (await getResponse(
+        viewsUrl('metric=tpPerGpu&optimal=false&format=csv'),
+        'text',
+      )) as string;
+      const [header, ...lines] = csv.trim().split(/\r?\n/u);
+      const columns = header.split(',');
+      // Every CSV row leads with its source column, so match on the hardware key inside it.
+      const cells = (key: string) => lines.find((line) => line.includes(`,${key}`))!.split(',');
+      expect(cells('gb200_')[columns.indexOf('prefillHw')]).toBe('b200');
+      expect(cells('gb200_')[columns.indexOf('decodeHw')]).toBe('gb200');
+      expect(cells('h200_trt')[columns.indexOf('prefillHw')]).toBe('');
     });
 
     it('lists the topology keys and rejects unknown ones with a 400', async () => {

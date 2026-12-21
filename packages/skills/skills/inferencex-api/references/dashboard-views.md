@@ -17,6 +17,64 @@ or modeled all-in power yet, so rental is `r=null` and the dashboard shows no
 rental cost or modeled-energy values for it. Measured GPU power from the artifacts
 is still available.
 
+## Mixed prefill/decode hardware and unpriced tiers
+
+A disaggregated result can run its prefill pool on one chip and its decode pool
+on another. Such a row keeps one `hardware`/`hwKey` (the decode chip) and names
+both chips: raw rows carry `metrics.prefill_hw` and `metrics.decode_hw`, and each
+`/api/v1/views/inference` point and CSV row carries `prefillHw` and `decodeHw`
+(null on every other point) next to `prefillGpus` and `decodeGpus`. Pricing
+follows the pools: cost per input token uses the prefill chip's hourly rate,
+cost per output token the decode chip's, and total cost, tokens per dollar,
+modeled energy and provisioned power use the chip-count-weighted average of the
+two. With `chipBasis=total` all three use that average. Do not reprice such a
+point from `hwKey` and the chip counts alone. Rated-power views do the same:
+% of TDP per pool reads that pool's own chip, the whole deployment reads the
+weighted average, a headroom or power-fit line whose points mix the chips in
+different proportions has no single rating and is left out, the cross-model
+rating view skips mixed rows, and the modeled system power estimate is
+unavailable for them. `memoryBasis=by-use` drops owning-cost metrics on mixed
+rows.
+
+A cost tier a chip does not publish is unavailable, never $0. If either pool's
+chip lacks the selected tier, the whole row has no cost on that tier: the
+inference view omits the point for that metric, the calculator returns null
+cost fields, a null `fleet` and a `costCap` row with null numbers, and CSV cells
+are empty. SambaNova SN50 has an assumed ownership rate and all-in power but no
+rental rate (`costPerHour.r=null` in `/api/v1/views/options`), so rental metrics
+are unavailable for SN50 rows and for rows that pair SN50 with another chip. Its
+registry power figure is a modeling assumption, not a vendor TDP:
+`options.hardware[].tdpW` is null for it and the cross-model rating view lists
+it under `excludedGpus` once it has measured points. The dashboard marks
+SN50 results, including rows whose decode chip is SN50, as an "InferenceX
+Official Non-Standard Preview": they do not follow the standard precision rules
+for the model and may have numerical accuracy issues. The notice is a dashboard
+label keyed on hardware `sn50`; no API or CSV field carries it, so say so when
+reporting SN50 numbers.
+
+分离式部署的预填充池与解码池可以使用不同芯片。此类数据行仍只有一个
+`hardware`/`hwKey`（解码芯片），并同时给出两种芯片：原始数据行带有
+`metrics.prefill_hw` 和 `metrics.decode_hw`，`/api/v1/views/inference` 的每个数据点和
+CSV 行在 `prefillGpus`、`decodeGpus` 之外带有 `prefillHw` 和 `decodeHw`（其他数据点为
+null）。计价按池进行：输入 token 成本使用预填充芯片的小时费率，输出 token 成本使用
+解码芯片的小时费率，总成本、每美元 token 数、建模能耗和配置功率使用两者按芯片数量
+加权的平均值；`chipBasis=total` 时三者均使用该平均值。不要仅凭 `hwKey` 和芯片数量
+重新计价。额定功率相关视图同理：各池的 TDP 占比按该池自身芯片计算，整套部署按加权
+平均值计算；同一条余量或功耗拟合曲线上各点的芯片配比不一致时没有统一额定值，因此不
+返回该曲线；跨模型额定值视图跳过混合硬件数据行，系统功耗建模对其不可用。
+`memoryBasis=by-use` 下混合硬件数据行不返回持有成本指标。
+
+芯片未公布的成本档位视为不可用，而不是 $0。任一池的芯片缺少所选档位时，整行在该
+档位下没有成本：推理视图在该指标下不返回该数据点，计算器返回 null 成本字段、null
+`fleet` 以及数值为 null 的 `costCap` 行，CSV 单元格留空。SambaNova SN50 有假设的持有
+费率和全口径功率，但没有租赁费率（`/api/v1/views/options` 中 `costPerHour.r=null`），
+因此 SN50 数据行以及 SN50 与其他芯片搭配的数据行没有租赁指标。其注册表功率为建模
+假设而非厂商 TDP：`options.hardware[].tdpW` 对它返回 null，跨模型额定值视图在它有实测
+数据点后将其列入 `excludedGpus`。仪表板将 SN50 结果（包括解码芯片为 SN50 的数据行）
+标为“InferenceX 官方非标准预览”：这些结果未遵循该模型的标准精度规则，数值准确性可能存在
+问题。该提示按硬件 `sn50` 显示，仅为仪表板标注，API 和 CSV 没有对应字段；引用 SN50 数据时
+请一并说明。
+
 The Chip reliability dashboard page has been retired in English and Chinese.
 Use `/api/v1/views/reliability` for aggregated run success rates or
 `/api/v1/reliability` for raw counts; both API contracts remain unchanged.
@@ -123,23 +181,28 @@ parameter and changes no defaults, returned values or visibility rules.
 Kimi-K3.1-Pro's vLLM results (Inferact's DSpark drafter) and SGLang results
 (RadixArk's DFlash drafter) have different golden acceptance lengths, so the
 dashboard lists the model once per engine and never plots them on one graph.
-SGLang is the default. A vLLM or SGLang row belongs to its framework's engine
-family, with wrappers such as `dynamo-`, `llmd-` and `-disagg` counting as their
-engine, whatever its speculative method. TokenSpeed serves both drafters, so its
+SGLang is the default. An SGLang row belongs to the SGLang graph whatever its
+speculative method, and a vLLM row to the vLLM graph unless its spec method is
+`draft_model` (see CSplash below). Wrappers such as `dynamo-`, `llmd-` and
+`-disagg` count as their engine. TokenSpeed serves both drafters, so its
 rows follow their spec method: `draft_model` rows plot on the SGLang graph and
-`mtp` rows on the vLLM graph. Rows from other engines (ATOM, TRT-LLM), and
-TokenSpeed rows with any other spec method, appear on both graphs.
+`mtp` rows on the vLLM graph. vLLM also serves the Celeris CSplash draft as a
+separate draft model: those rows report `draft_model` and plot only on a third
+graph, `csplash`, never on the vLLM graph. Rows from other engines (ATOM,
+TRT-LLM), and TokenSpeed rows with any other spec method, appear on every graph.
 AgentX updates the two TokenSpeed drafter curves independently. Within each
 drafter, a full sweep still replaces both single-node and disaggregated points.
 
 The `inference`, `calculator`, `cache-reuse`, `first-token`, `profit-estimator`,
 `profit-estimator-per-gigawatt`, `fleet` and `historical` views take `engine`
-(`sglang` or `vllm`),
+(`sglang`, `vllm` or `csplash`),
 default to `sglang` as the dashboard does, apply it to unofficial-run overlays
 too, and echo the resolved `params.engine` (`null` for other models, which
-reject the parameter). `/api/v1/benchmarks` and `/api/v1/pareto` accept the same
+reject the parameter). `/api/v1/views/options` lists each model's graph ids,
+default first, in `models[].engines` (empty for a model with one graph).
+`/api/v1/benchmarks` and `/api/v1/pareto` accept the same
 `engine` but return every row when it is omitted. The dashboard stores the
-choice as `g_engine=vllm` in share URLs.
+choice as `g_engine=vllm` or `g_engine=csplash` in share URLs.
 
 On every other model's official data, the dashboard never shows vLLM and
 SGLang configurations of the same SKU together; selecting one engine removes the
@@ -184,7 +247,9 @@ unknown lose those metrics. Other scenarios always report
 Each `inference` point, and each `format=csv` row, also carries the inference
 table columns: `parallelism` (e.g. `TP8`, `4xTP1+1xDEP8`), `dp`,
 `physicalChips`, `prefillGpus` and `decodeGpus` (null on aggregated points),
-`p90TtftS` and `p90E2elS` (seconds; null when the row did not record them).
+`prefillHw` and `decodeHw` (chip keys, set only when the two pools run on
+different chips), `p90TtftS` and `p90E2elS` (seconds; null when the row did not
+record them).
 Token revenue and the measured input/output token mix are identical under both
 bases.
 

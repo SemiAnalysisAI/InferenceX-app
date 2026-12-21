@@ -33,6 +33,12 @@ import { NVL72_GPUS_PER_RACK } from '@/lib/power/load-swing-stats';
 import { track, trackOncePerPageview } from '@/lib/analytics/analytics';
 import { computeToggle } from '@/lib/shared/toggle-set';
 import { getModelSortIndex } from '@/lib/catalog/constants';
+import {
+  chipLabel,
+  mixedChipsLabel,
+  mixedPoolHardware,
+  mixedPoolRatings,
+} from '@/lib/catalog/pool-specs';
 import { D3Chart } from '@/lib/d3-chart/D3Chart';
 import type { LayerConfig, RenderContext, ZoomContext } from '@/lib/d3-chart/D3Chart/types';
 import { ensureCanvasPointLayer } from '@/lib/d3-chart/layers/canvas-points';
@@ -59,6 +65,10 @@ import PowerTimelineSummary from './PowerTimelineSummary';
 import {
   allGpuPool,
   groupPoolsBySize,
+  distinctTraceLabelTexts,
+  mixedReferenceLines,
+  uniqueReferenceLines,
+  timelineTdpWatts,
   hasPowerTimelineWindow,
   powerTimelineSampleX,
   joinPowerTimeline,
@@ -1250,8 +1260,17 @@ export default function PowerTimeline({
   const model = useMemo<DrawModel>(() => {
     const paths: TracePath[] = [];
     const labels: TraceLabel[] = [];
+    // Per label: a mixed-hardware trace's own hardware label, added only if labels collide.
+    const ownLabels: (string | null)[] = [];
     const bases = new Set(visibleTraces.map((trace) => baseHardware(trace.point.hwKey)));
-    const hardwarePrefix = (trace: PowerTimelineTrace) => {
+    const hardwarePrefix = (trace: PowerTimelineTrace, pool: PowerPoolRole = 'all') => {
+      // A trace whose pools run on two chips names the chip of the pool the line measures.
+      const mixed = mixedPoolHardware(trace.point);
+      if (mixed) {
+        return pool === 'all'
+          ? `${mixedChipsLabel(trace.point)} `
+          : `${chipLabel(pool === 'prefill' ? mixed.prefillHw : mixed.decodeHw)} `;
+      }
       if (bases.size < 2) return '';
       const base = baseHardware(trace.point.hwKey);
       return `${HW_REGISTRY[base]?.label ?? base.toUpperCase()} `;
@@ -1322,20 +1341,28 @@ export default function PowerTimeline({
           pool: group.pool,
           lane: group.lane?.kind,
           color,
-          text: `${entryPrefix(trace)}${hardwarePrefix(trace)}${distinctionParts(trace, true)
+          text: `${entryPrefix(trace)}${hardwarePrefix(trace, group.lane?.role ?? group.pool)}${distinctionParts(
+            trace,
+            true,
+          )
             .map((part) => `${part} `)
             .join('')}c${trace.point.conc}${suffix}`,
           x: last.x,
           y: last.y,
         });
+        ownLabels.push(mixedPoolHardware(trace.point) ? hardwareLabel(trace.point) : null);
       }
     }
-    return { paths, labels };
+    const texts = distinctTraceLabelTexts(
+      labels.map((label, index) => ({ text: label.text, own: ownLabels[index] })),
+    );
+    return { paths, labels: labels.map((label, index) => ({ ...label, text: texts[index] })) };
   }, [
     visibleTraces,
     colorForTrace,
     comparisonSeriesOf,
     entryLabel,
+    hardwareLabel,
     distinctionParts,
     xMode,
     drawMode,
@@ -1400,6 +1427,7 @@ export default function PowerTimeline({
     };
     const perBase = new Map<string, { color: string; pools: PowerPool[] }>();
     for (const trace of visibleTraces) {
+      if (mixedPoolHardware(trace.point)) continue;
       const base = baseHardware(trace.point.hwKey);
       if (!perBase.has(base)) perBase.set(base, { color: colorForTrace(trace).color, pools: [] });
       if (drawMode === 'pool') perBase.get(base)!.pools.push(...drawnPools(trace.series));
@@ -1411,8 +1439,46 @@ export default function PowerTimeline({
       }
       for (const group of groupPoolsBySize(pools)) pushLines(base, color, group);
     }
-    return lines;
-  }, [visibleTraces, colorForTrace, showUtility, drawMode, t]);
+    // A trace whose pools run on two chips draws each pool against its own chip.
+    for (const trace of visibleTraces) {
+      const ratings = mixedPoolRatings(trace.point);
+      if (!ratings) continue;
+      const { color } = colorForTrace(trace);
+      const roles =
+        role === 'all'
+          ? drawMode === 'gpu'
+            ? (['prefill', 'decode'] as const)
+            : (['all'] as const)
+          : traceLanes(trace.series, role)
+              .filter((lane) => lane.kind !== 'context')
+              .map((lane) => lane.role);
+      const drawn =
+        drawMode === 'pool' ? { pools: drawnPools(trace.series) } : { roles: [...new Set(roles)] };
+      for (const line of mixedReferenceLines(ratings, drawn, showUtility)) {
+        const chips =
+          line.role === 'all'
+            ? mixedChipsLabel(trace.point)!
+            : chipLabel(trace.point[line.role === 'prefill' ? 'prefill_hw' : 'decode_hw']!);
+        const name =
+          line.size === null
+            ? line.role === 'all'
+              ? `${chips} ${t.poolShort.all}`
+              : chips
+            : `${chips} ${t.poolShort[line.role]} ×${line.size}`;
+        const label = `${name} ${line.kind === 'tdp' ? t.tdp : t.allIn} ${Math.round(line.watts)} W`;
+        lines.push({
+          id: `${line.kind}:mixed:${chips}:${line.role}:${line.size ?? 'gpu'}:${line.watts}`,
+          watts: line.watts,
+          label,
+          color,
+          kind: line.kind,
+          pools: line.size === null ? undefined : [line.role],
+        });
+      }
+    }
+    // Single-chip lines come first, so a chip both kinds share keeps its single-chip line.
+    return uniqueReferenceLines(lines);
+  }, [visibleTraces, colorForTrace, showUtility, drawMode, role, t]);
 
   const xDomain = useMemo<[number, number]>(() => {
     let min = Number.POSITIVE_INFINITY;
@@ -1556,13 +1622,22 @@ export default function PowerTimeline({
       const point = trace.point;
       const overlayInfo =
         sample.overlayIndex === null ? null : unofficialRunInfos[sample.overlayIndex];
-      const tdp = HW_REGISTRY[baseHardware(point.hwKey)]?.tdp ?? 0;
+      // The pool's own chip for a mixed-hardware trace; the row's chip otherwise.
+      const sampleRole = pool?.role ?? lane?.role ?? 'all';
+      const tdp = timelineTdpWatts(point, sampleRole);
+      // The hover names the chip being measured, which the row's own key does not.
+      const mixedPools = mixedPoolHardware(point);
+      const mixedChips = mixedPools
+        ? sampleRole === 'all'
+          ? mixedChipsLabel(point)
+          : `${chipLabel(sampleRole === 'prefill' ? mixedPools.prefillHw : mixedPools.decodeHw)} ${t.poolShort[sampleRole]}`
+        : null;
       const elapsed = formatElapsed((sample.timeMs - trace.series.startMs) / 1000);
       const clock = `${formatUtcClock(new Date(sample.timeMs))} UTC`;
       const validated = point.measuredAvgPower?.y;
       const tdpShare = tdp > 0 ? (sample.watts / (tdp * (pool ? pool.gpuCount : 1))) * 100 : null;
       return {
-        title: seriesLabel(point),
+        title: mixedChips ? `${seriesLabel(point)} · ${mixedChips}` : seriesLabel(point),
         subtitle: traceConfigLabel(point),
         warning: overlayInfo ? `✕ ${overlayInfo.branch || `#${overlayInfo.id}`}` : undefined,
         time:

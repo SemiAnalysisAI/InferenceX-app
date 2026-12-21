@@ -9,6 +9,7 @@ import {
 } from '@/components/inference/utils/tooltipUtils';
 import { detailsText } from '@/components/inference/utils/point-details-test-helpers';
 import { axisLabelUnit } from '@/lib/d3-chart/tooltip-shell';
+import { MIXED_POOLS } from '@/lib/testing/mixed-pools';
 
 const hardwareConfig: HardwareConfig = {
   b300_sglang: {
@@ -312,5 +313,25 @@ describe('generateHoverTooltipContent', () => {
       color: 'red',
     });
     expect(html).not.toContain('<img src=x>');
+  });
+});
+
+describe('hover tooltip of a row whose pools run on different chips', () => {
+  const pools = { ...MIXED_POOLS, physicalChips: 320 };
+
+  it('names each pool chip in place of the chip count', () => {
+    const { text } = hover(config(agenticPoint(pools)));
+    expect(text).toContain('192 × B200 prefill + 128 × SN50 decode');
+    expect(text).not.toContain('320 chips');
+    expect(hover(config(agenticPoint(pools), { locale: 'zh' })).text).toContain(
+      '192 × B200 预填充 + 128 × SN50 解码',
+    );
+  });
+
+  it('keeps the chip count for a row on one chip type', () => {
+    const single = { ...pools, prefill_hw: undefined, decode_hw: undefined };
+    const { text } = hover(config(agenticPoint(single)));
+    expect(text).toContain('320 chips');
+    expect(text).not.toContain('B200 prefill');
   });
 });

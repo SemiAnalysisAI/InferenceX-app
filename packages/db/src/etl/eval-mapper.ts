@@ -2,7 +2,7 @@ import { normalizeLegacyTpuRow, physicalChipCount } from './tpu-normalization';
 import { resolveRunFramework } from './run-framework-overrides';
 import { PRECISION_KEYS } from '@semianalysisai/inferencex-constants';
 import type { ConfigParams } from './config-cache';
-import { resolveConfigTopology } from './topology';
+import { knownMixedPoolChips, resolveConfigTopology } from './topology';
 import type { SkipTracker } from './skip-tracker';
 import {
   resolveModelKey,
@@ -69,7 +69,7 @@ export function mapEvalRow(
   if (!PRECISION_KEYS.has(precision)) {
     tracker.unmappedPrecisions.add(precision);
   }
-  const specMethod = normalizeSpecMethod(meta.spec_decoding);
+  const specMethod = normalizeSpecMethod(meta.spec_decoding ?? meta.spec_method);
   const lmEvalVersion = results.lm_eval_version ? String(results.lm_eval_version) : null;
   const config: ConfigParams = {
     hardware: gpuKey,
@@ -97,6 +97,8 @@ export function mapEvalRow(
     if (dp !== undefined) metrics.dp = dp;
     const nEff = parseNum(nSamples?.[taskName]?.effective);
     if (nEff !== undefined) metrics['n_eff'] = nEff;
+    // Kept with the scores so the chart counts both pools of a mixed-hardware run.
+    Object.assign(metrics, knownMixedPoolChips(meta));
 
     return {
       config,
@@ -144,7 +146,7 @@ export function mapAggEvalRow(
   if (!PRECISION_KEYS.has(precision)) {
     tracker.unmappedPrecisions.add(precision);
   }
-  const specMethod = normalizeSpecMethod(row.spec_decoding);
+  const specMethod = normalizeSpecMethod(row.spec_decoding ?? row.spec_method);
 
   const islOsl = row.source ? parseIslOsl(String(row.source)) : null;
 
@@ -162,6 +164,7 @@ export function mapAggEvalRow(
   add('score_se', row.score_se);
   const dp = physicalChipCount(row.dp);
   if (dp !== undefined) metrics.dp = dp;
+  Object.assign(metrics, knownMixedPoolChips(row));
 
   return {
     config: {

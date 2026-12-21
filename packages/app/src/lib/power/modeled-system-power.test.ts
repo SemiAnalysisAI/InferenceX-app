@@ -1433,3 +1433,39 @@ describe('idle estimate from the window before the first request', () => {
     expect(rowToAggDataEntry(invalidServing).idle_avg_power_w).toBeUndefined();
   });
 });
+
+describe('modelSystemPower with mixed-hardware pools', () => {
+  it('does not model two chip types as one chassis', () => {
+    const metrics = {
+      power_valid: 1,
+      power_metric_schema_version: 2,
+      avg_power_w: (300 * 4 + 700 * 8) / 12,
+      avg_total_gpu_power_w: 300 * 4 + 700 * 8,
+      prefill_avg_power_w: 300,
+      decode_avg_power_w: 700,
+    };
+    const source = (extra: Record<string, string>) =>
+      row({
+        disagg: true,
+        is_multinode: true,
+        num_prefill_gpu: 4,
+        num_decode_gpu: 8,
+        workers: [
+          {
+            role: 'prefill',
+            worker_idx: 0,
+            num_gpus: 4,
+            hosts: ['prefill-node'],
+            avg_power_w: 300,
+          },
+          { role: 'decode', worker_idx: 0, num_gpus: 8, hosts: ['decode-node'], avg_power_w: 700 },
+        ],
+        metrics: { ...metrics, ...extra } as BenchmarkRow['metrics'],
+      });
+    expect(modelSystemPower(source({}))).toMatchObject({ status: 'supported' });
+    expect(modelSystemPower(source({ prefill_hw: 'h200', decode_hw: 'b200' }))).toMatchObject({
+      status: 'unsupported',
+      reason: 'hardware',
+    });
+  });
+});

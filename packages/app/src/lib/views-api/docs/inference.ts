@@ -434,6 +434,16 @@ const pointSchema = objectSchema(
       type: ['integer', 'null'],
       description: 'Decode pool GPUs of a disaggregated point; null when aggregated.',
     },
+    prefillHw: {
+      type: ['string', 'null'],
+      description:
+        'Chip key of the prefill pool (e.g. b200) when the prefill and decode pools run on different chips; null otherwise. On such a point hwKey and gpu name the decode chip only, input cost uses the prefill chip, output cost the decode chip and total cost their chip-count-weighted average.',
+    },
+    decodeHw: {
+      type: ['string', 'null'],
+      description:
+        'Chip key of the decode pool when the prefill and decode pools run on different chips; null otherwise.',
+    },
     p90TtftS: {
       type: ['number', 'null'],
       description: 'P90 time to first token in seconds; null when the row did not record it.',
@@ -1029,6 +1039,8 @@ const responseExample = {
           physicalChips: 8,
           prefillGpus: null,
           decodeGpus: null,
+          prefillHw: null,
+          decodeHw: null,
           p90TtftS: 0.3,
           p90E2elS: 2.9,
           metrics: { tpPerGpu: 450.5, outputTputPerGpu: 400.2, inputTputPerGpu: 50.3 },
@@ -1055,7 +1067,7 @@ const responses: readonly ApiResponse[] = [
         mediaType: 'text/csv',
         schema: stringSchema,
         example:
-          'hwKey,gpu,framework,specMethod,label,vendor,deployment,kvOffload,x,y,concurrency,topologyKey,tp,date,runId,frontier,bestPerSku,parallelism,dp,physicalChips,prefillGpus,decodeGpus,p90TtftS,p90E2elS,metric_tpPerGpu\r\nh200_trt,h200,trt,none,H200 (TRTLLM),NVIDIA,single-node,false,12.5,450.5,64,Single|GPU=8|DP=?|TP=8|EP=1|PP=?|DCP=?|PCP=?|DPA=0|offload=off,8,2026-08-20,12345678,true,true,TP8,,8,,,0.3,2.9,450.5',
+          'hwKey,gpu,framework,specMethod,label,vendor,deployment,kvOffload,x,y,concurrency,topologyKey,tp,date,runId,frontier,bestPerSku,parallelism,dp,physicalChips,prefillGpus,decodeGpus,p90TtftS,p90E2elS,prefillHw,decodeHw,metric_tpPerGpu\r\nh200_trt,h200,trt,none,H200 (TRTLLM),NVIDIA,single-node,false,12.5,450.5,64,Single|GPU=8|DP=?|TP=8|EP=1|PP=?|DCP=?|PCP=?|DPA=0|offload=off,8,2026-08-20,12345678,true,true,TP8,,8,,,0.3,2.9,,,450.5',
       },
     ],
   },
@@ -1096,8 +1108,8 @@ export const operations: ApiOperation[] = [
     path: '/api/v1/views/inference',
     summary: text('Get the main inference chart view', '获取主推理图表视图'),
     description: text(
-      'Returns the chart-ready series the /infx/inference scatter chart renders: per hardware config, x/y points at each measured concurrency for the selected metric, sequence, precisions and x-axis mode, with boundary and best-per-SKU flags computed by the same code the dashboard runs. Filters mirror the dashboard quick filters (gpus, vendors, framework families, deployment, spec). Use optimal=true for boundary points or best=true for the best series per GPU SKU. Measured-power boundaries follow the higher-power outer envelope: frontier.direction describes that boundary, while metric.direction remains the optimization direction used by best-per-SKU selection. All in Measured watts and energy support single_turn and AgentX rows with validated telemetry and supported topology; AgentX uses the power model’s agentic workload state without independent workload calibration. All in Measured adds tableRows with every GPU-valid observation in the selected scope and best-series selection (SKUs with no rankable estimate keep their rows), before optimal or axis clipping; unavailable estimates have y=null and a reason. series and count remain numeric chart points. tokenBasis and memoryBasis apply the dashboard token basis (i_tokens) and host memory basis (i_mem). Each point also carries the inference table columns: parallelism, dp, physicalChips, prefillGpus, decodeGpus, p90TtftS and p90E2elS, which format=csv exports as well.',
-      '返回 /infx/inference 散点图所用的序列：按硬件配置分组，在所选指标、序列、精度与 x 轴模式下给出各并发档位的 x/y 数据点，并复用仪表板代码计算边界与 best-per-SKU 标记。筛选参数与仪表板快捷筛选一致（gpus、vendors、框架系列、部署模式、投机解码）。设置 optimal=true 可只保留边界点，best=true 可只保留每个 GPU SKU 的最优曲线。实测功耗使用较高功耗侧的外包络：frontier.direction 描述这一边界，metric.direction 则保留 best-per-SKU 选择所用的优化方向。整体实测功耗及能耗支持遥测已验证、拓扑受支持的 single_turn 和 AgentX 数据；AgentX 采用功耗模型的智能体工作负载状态，尚未针对该工作负载单独校准。整体实测指标另返回 tableRows，保留当前筛选范围和最优曲线选择内所有 GPU 遥测有效的观测点（没有可排名估算的 SKU 保留其全部观测点），不按 optimal 或坐标轴显示范围裁剪；估算不可用时 y 为 null，并给出原因。series 和 count 仍仅包含可绘制的数值点。tokenBasis 与 memoryBasis 对应仪表板的 token 口径（i_tokens）和主机内存口径（i_mem）。每个数据点还带有推理表格的列：parallelism、dp、physicalChips、prefillGpus、decodeGpus、p90TtftS 和 p90E2elS，format=csv 也导出这些列。',
+      'Returns the chart-ready series the /infx/inference scatter chart renders: per hardware config, x/y points at each measured concurrency for the selected metric, sequence, precisions and x-axis mode, with boundary and best-per-SKU flags computed by the same code the dashboard runs. Filters mirror the dashboard quick filters (gpus, vendors, framework families, deployment, spec). Use optimal=true for boundary points or best=true for the best series per GPU SKU. Measured-power boundaries follow the higher-power outer envelope: frontier.direction describes that boundary, while metric.direction remains the optimization direction used by best-per-SKU selection. All in Measured watts and energy support single_turn and AgentX rows with validated telemetry and supported topology; AgentX uses the power model’s agentic workload state without independent workload calibration. All in Measured adds tableRows with every GPU-valid observation in the selected scope and best-series selection (SKUs with no rankable estimate keep their rows), before optimal or axis clipping; unavailable estimates have y=null and a reason. series and count remain numeric chart points. tokenBasis and memoryBasis apply the dashboard token basis (i_tokens) and host memory basis (i_mem). Each point also carries the inference table columns: parallelism, dp, physicalChips, prefillGpus, decodeGpus, p90TtftS and p90E2elS, which format=csv exports as well. A point whose prefill and decode pools run on different chips also names them in prefillHw and decodeHw (null on every other point).',
+      '返回 /infx/inference 散点图所用的序列：按硬件配置分组，在所选指标、序列、精度与 x 轴模式下给出各并发档位的 x/y 数据点，并复用仪表板代码计算边界与 best-per-SKU 标记。筛选参数与仪表板快捷筛选一致（gpus、vendors、框架系列、部署模式、投机解码）。设置 optimal=true 可只保留边界点，best=true 可只保留每个 GPU SKU 的最优曲线。实测功耗使用较高功耗侧的外包络：frontier.direction 描述这一边界，metric.direction 则保留 best-per-SKU 选择所用的优化方向。整体实测功耗及能耗支持遥测已验证、拓扑受支持的 single_turn 和 AgentX 数据；AgentX 采用功耗模型的智能体工作负载状态，尚未针对该工作负载单独校准。整体实测指标另返回 tableRows，保留当前筛选范围和最优曲线选择内所有 GPU 遥测有效的观测点（没有可排名估算的 SKU 保留其全部观测点），不按 optimal 或坐标轴显示范围裁剪；估算不可用时 y 为 null，并给出原因。series 和 count 仍仅包含可绘制的数值点。tokenBasis 与 memoryBasis 对应仪表板的 token 口径（i_tokens）和主机内存口径（i_mem）。每个数据点还带有推理表格的列：parallelism、dp、physicalChips、prefillGpus、decodeGpus、p90TtftS 和 p90E2elS，format=csv 也导出这些列。预填充池与解码池使用不同芯片的数据点还会在 prefillHw 和 decodeHw 中给出两种芯片（其他数据点为 null）。',
     ),
     audience: 'public',
     stability: 'beta',

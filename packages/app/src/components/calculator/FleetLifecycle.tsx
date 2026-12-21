@@ -17,10 +17,12 @@ import {
   includesJalapenoResult,
   includesVeraRubinPreview,
   includesTpuv7Result,
+  includesSn50Result,
   includesTrainium3Result,
   JalapenoOfficialPreviewNotice,
   VeraRubinOfficialPreviewNotice,
   Tpuv7OfficialPreviewNotice,
+  Sn50NonStandardPreviewNotice,
   Trainium3OfficialPreviewNotice,
 } from '@/components/ui/official-preview-notice';
 import { Button } from '@/components/ui/button';
@@ -568,6 +570,9 @@ export default function FleetLifecycle({
   const showsTrainium3Preview = includesTrainium3Result(
     visibleHistoricalProgressions.map((progression) => progression.hwKey),
   );
+  const showsSn50Preview = includesSn50Result(
+    visibleHistoricalProgressions.map((progression) => progression.hwKey),
+  );
 
   const anchorDate = useMemo(() => {
     if (releaseDate) return releaseDate;
@@ -917,6 +922,7 @@ export default function FleetLifecycle({
       {showsVeraRubinPreview && <VeraRubinOfficialPreviewNotice />}
       {showsTpuv7Preview && <Tpuv7OfficialPreviewNotice />}
       {showsTrainium3Preview && <Trainium3OfficialPreviewNotice />}
+      {showsSn50Preview && <Sn50NonStandardPreviewNotice />}
     </>
   );
 

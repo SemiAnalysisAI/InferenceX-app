@@ -17,6 +17,7 @@ import {
 import type { TokenRevenuePricing } from '@/components/inference/types';
 import { fetchOpenRouterPricing } from '@/lib/calculator/openrouter-pricing.server';
 import { cachedJson } from '@/lib/cache/api-cache';
+import { deploymentSpecsFor } from '@/components/calculator/fleet';
 import { getGpuSpecs } from '@/lib/catalog/constants';
 import { getOpenRouterModelId, Scenario, type Model } from '@/lib/catalog/data-mappings';
 import { POWER_BASIS_LABELS } from '@/lib/power/power-basis';
@@ -222,13 +223,16 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
       const results = applyTheoreticalCacheHitRate(raw);
       return estimateProfitByPower(
         results,
-        (hwKey) => ({
-          powerKwPerGpu: getGpuSpecs(hwKey, params.tcoBasis).power,
-          costPerGpuHour:
-            costProvider === 'custom'
-              ? (customCosts[hwKey.split('_')[0]] ?? 0)
-              : getGpuSpecs(hwKey, params.tcoBasis)[costProvider],
-        }),
+        (hwKey, result) => {
+          const specs = deploymentSpecsFor(result, getGpuSpecs(hwKey, params.tcoBasis));
+          return {
+            powerKwPerGpu: specs.power,
+            costPerGpuHour:
+              costProvider === 'custom'
+                ? (customCosts[hwKey.split('_')[0]] ?? 0)
+                : specs[costProvider],
+          };
+        },
         pricing,
         assumptions,
         powerBasis,

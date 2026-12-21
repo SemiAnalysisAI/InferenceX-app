@@ -129,7 +129,11 @@ describe('engine variants', () => {
       (name) => modelDrafterVariants(name).length > 0,
     );
     expect(withVariants).toEqual(['Kimi-K3.1-Pro']);
-    expect(modelDrafterVariants('Kimi-K3.1-Pro').map((v) => v.id)).toEqual(['sglang', 'vllm']);
+    expect(modelDrafterVariants('Kimi-K3.1-Pro').map((v) => v.id)).toEqual([
+      'sglang',
+      'vllm',
+      'csplash',
+    ]);
   });
 
   it('resolves a missing or unknown request to the default and other models to null', () => {
@@ -169,6 +173,21 @@ describe('engine variants', () => {
     expect(drafterVariantClaims(sglang!, 'mtp', 'dynamo-sglang')).toBe(true);
     expect(drafterVariantClaims(vllm!, 'mtp', 'atom')).toBe(false);
     expect(drafterVariantClaims(vllm!, 'mtp', null)).toBe(false);
+  });
+
+  it('gives vLLM rows served with a separate draft model to the CSplash graph alone', () => {
+    const csplash = resolveDrafterVariant('Kimi-K3.1-Pro', 'csplash');
+    expect(csplash?.label).toBe('Celeris CSplash');
+    expect(rowInDrafterVariant(csplash, 'draft_model', 'vllm')).toBe(true);
+    expect(rowInDrafterVariant(vllm, 'draft_model', 'vllm')).toBe(false);
+    expect(rowInDrafterVariant(sglang, 'draft_model', 'vllm')).toBe(false);
+    expect(drafterVariantClaims(vllm!, 'draft_model', 'llmd-vllm')).toBe(false);
+    expect(rowInDrafterVariant(csplash, 'mtp', 'vllm')).toBe(false);
+    expect(rowInDrafterVariant(csplash, 'none', 'vllm')).toBe(false);
+    expect(rowInDrafterVariant(vllm, 'none', 'vllm')).toBe(true);
+    expect(rowInDrafterVariant(csplash, 'draft_model', 'sglang')).toBe(false);
+    expect(rowInDrafterVariant(csplash, 'draft_model', 'tokenspeed')).toBe(false);
+    expect(rowInDrafterVariant(csplash, 'none', 'atom')).toBe(true);
   });
 
   it('filters nothing for a model without engine variants', () => {

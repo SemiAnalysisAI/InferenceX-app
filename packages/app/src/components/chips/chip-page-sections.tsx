@@ -42,6 +42,7 @@ import {
 import {
   ACCELERATOR_MODEL_TITLE,
   ACCELERATOR_MODEL_URL,
+  publishedTdp,
   SITE_URL,
   TCO_MODEL_TITLE,
   TCO_SOURCE_URL,
@@ -625,6 +626,8 @@ export const ChipVsContent = ({ page, locale }: { page: ChipVsPage; locale: Loca
 export function ChipProfileContent({ profile, locale }: { profile: ChipProfile; locale: Locale }) {
   const { hw } = profile;
   const t = STRINGS[locale];
+  // An assumed power figure is not a vendor rating, so it is not shown as the chip TDP.
+  const ratedTdp = publishedTdp(hw);
   const links = relatedChipBenchmarks(profile, locale);
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-8 lg:px-8" {...analyticsPlacement('chips')}>
@@ -648,10 +651,10 @@ export function ChipProfileContent({ profile, locale }: { profile: ChipProfile; 
             <dt>{t.specLabels.arch}</dt>
             <dd className="text-lg font-semibold">{hw.arch}</dd>
           </div>
-          {hw.tdp !== null && (
+          {ratedTdp !== null && (
             <div>
               <dt>{t.specLabels.tdp}</dt>
-              <dd className="text-lg font-semibold">{hw.tdp.toLocaleString('en-US')} W</dd>
+              <dd className="text-lg font-semibold">{ratedTdp.toLocaleString('en-US')} W</dd>
             </div>
           )}
         </dl>

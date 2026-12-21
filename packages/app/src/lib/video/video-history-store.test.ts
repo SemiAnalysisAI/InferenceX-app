@@ -337,7 +337,8 @@ describe('history projection version', () => {
       // The native GPU token filter excludes jalapeno, so its label cannot change video entries.
       // Web previews are attached at read time and do not enter History snapshots.
       // The VR200 TDP changed, but recorded entries use hardware names, not rated watts.
-      sources: 'd77c2f8245c978802f66f1a0d00b9db7406c59be06f0b9bc190c6cc50ce531c2',
+      // SN50 joined the shared hardware registry; no video entry names it.
+      sources: 'a9b6a1a481b28d2f17b71b201d29462a1b89e278ce561fa09f11cd25451a5b28',
     });
   });
 });

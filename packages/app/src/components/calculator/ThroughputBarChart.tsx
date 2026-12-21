@@ -175,6 +175,8 @@ export function getMetricLabel(
 const fixed = (value: number, digits: number) =>
   value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
+// A cost of 0 means the selected tier has no published rate for this hardware.
+const dollars = (value: number) => (value > 0 ? `$${value.toFixed(3)}` : '—');
 const formatSig3 = d3.format('.3r');
 const formatSig3Si = d3.format('.3s');
 const compact = (value: number) =>
@@ -195,7 +197,7 @@ export function getValueLabel(
       return `${compact(getTpPerMwForType(d, costType))} tok/s/MW`;
     }
     case 'cost': {
-      return `$${getCostForType(d, costType).toFixed(3)}${getCostTypeLabel(costType)}`;
+      return getCostLabel(d, costType);
     }
     default: {
       return mode === 'interactivity_to_throughput'
@@ -285,7 +287,16 @@ export function getSortedResults(
       return sorted;
     }
     case 'cost': {
-      sorted.sort((a, b) => getCostForType(a, costType) - getCostForType(b, costType));
+      // Unpriced hardware (cost 0) is not the cheapest: it goes after every priced result.
+      const rank = (d: InterpolatedResult) => {
+        const cost = getCostForType(d, costType);
+        return cost > 0 ? cost : Number.POSITIVE_INFINITY;
+      };
+      sorted.sort((a, b) => {
+        const ra = rank(a);
+        const rb = rank(b);
+        return ra === rb ? 0 : ra - rb;
+      });
       return sorted;
     }
     default: {
@@ -299,6 +310,15 @@ export function getCostForType(d: InterpolatedResult, costType: CostType): numbe
   if (costType === 'input') return d.costInput;
   if (costType === 'output') return d.costOutput;
   return d.cost;
+}
+
+/**
+ * `$0.520/M tok` for a priced result. A cost of 0 means the selected tier publishes no
+ * rate for this hardware, so the label is a dash, never `$0.000`.
+ */
+export function getCostLabel(d: InterpolatedResult, costType: CostType): string {
+  const cost = getCostForType(d, costType);
+  return cost > 0 ? `$${cost.toFixed(3)}${getCostTypeLabel(costType)}` : '—';
 }
 
 export function getCostTypeLabel(costType: CostType): string {
@@ -359,7 +379,7 @@ export function getThroughputPointDetails(
     label: mode === 'interactivity_to_throughput' ? 'tok/s/chip' : 'tok/s/user',
   };
   const cost = {
-    value: `$${getCostForType(d, costType).toFixed(3)}`,
+    value: dollars(getCostForType(d, costType)),
     label: costLabel,
   };
   const power = {
@@ -388,7 +408,7 @@ export function getThroughputPointDetails(
       },
       {
         label: t.inputOutputCost,
-        value: `$${d.costInput.toFixed(3)} · $${d.costOutput.toFixed(3)}`,
+        value: `${dollars(d.costInput)} · ${dollars(d.costOutput)}`,
       },
       {
         label: t.inputOutputPower,
@@ -685,8 +705,7 @@ export default function ThroughputBarChart({
                 ? `${compact(getThroughputForType(d, costType))} tok/s/chip`
                 : `${compact(getThroughputForType(d, costType))} tok/s/user`;
             }
-            const costLbl = getCostTypeLabel(costType);
-            return `$${getCostForType(d, costType).toFixed(3)}${costLbl}`;
+            return getCostLabel(d, costType);
           });
         positionLabelPairs(zoomGroup, xScale, ctx.width, barMetric, costType, resolveBarColor);
         renderTopAxis(

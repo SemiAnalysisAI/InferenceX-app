@@ -1,4 +1,4 @@
-import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
+import { HW_REGISTRY, publishedTdp } from '@semianalysisai/inferencex-constants';
 
 import { type Locale, localePath } from '@/lib/i18n/i18n';
 import { getAllNews } from '@/lib/news/news';
@@ -43,8 +43,10 @@ export type ChipProfile = NonNullable<ReturnType<typeof chipProfile>>;
 
 export function basicChipSummary({ hw, title, microbenchmark }: ChipProfile, locale: Locale) {
   const arch = locale === 'zh' ? `${hw.arch} 架构` : `${hw.arch} architecture`;
-  if (hw.tdp === null) return microbenchmark ? `uBenchX · ${microbenchmark[locale]}` : arch;
-  const watts = hw.tdp.toLocaleString('en-US');
+  // An assumed power figure is not a chip rating, so it is not stated as the TDP.
+  const rated = publishedTdp(hw);
+  if (rated === null) return microbenchmark ? `uBenchX · ${microbenchmark[locale]}` : arch;
+  const watts = rated.toLocaleString('en-US');
   const tdp = locale === 'zh' ? `单芯片 TDP ${watts} W` : `${watts} W TDP per chip`;
   return title.includes(hw.arch) ? tdp : `${arch} · ${tdp}`;
 }

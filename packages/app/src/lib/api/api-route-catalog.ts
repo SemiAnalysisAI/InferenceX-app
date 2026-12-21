@@ -107,7 +107,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-calculator-view',
-    sourceSha256: '23c405d4028e8f9a80dc98e93e403aa0d60c7f68f4e85b3356d2c22b195af2af',
+    sourceSha256: 'caa92534113a5dcbfad9ebb97c08c578cd8adcfb69e7b6f62c8cd167980ce132',
   },
   {
     source: 'src/app/api/v1/views/collectivex/route.ts',
@@ -195,7 +195,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-inference-view',
-    sourceSha256: 'babbd716f8b49deb786f4019db0f1a315b0e3eb610edc3af0fbb949a57db7f83',
+    sourceSha256: 'fb83e144daf441f19f820dcdaf0f8d5f2d975a1b26403e1494dee9c0e6b35e47',
   },
   {
     source: 'src/app/api/v1/views/options/route.ts',
@@ -760,7 +760,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'list-benchmarks',
-    sourceSha256: 'f9ab6c83ee9cb82c83d34aa14b12fff2eae44617714062f43a459ea5f4c13fd3',
+    sourceSha256: 'da297ce49ad5609766280af1715ec8bb51c1bf22964730ddcec10b16119fd6d4',
   },
   {
     source: 'src/app/api/v1/benchmarks/history/route.ts',
@@ -1401,7 +1401,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/api/public-content.ts',
-    sourceSha256: 'cfdc1e7a7249ad5586f10b3d650cb5d0310840dba620b9307b6c67a2680cd13b',
+    sourceSha256: '829cc8b1fa5e7e1627714e61432c33bdeefc4d5fb4123a5f92d07386721838b8',
     reviewArea: {
       en: 'Public content fields, selectors and visibility.',
       zh: '公开内容的字段、筛选参数和可见范围。',
@@ -1465,7 +1465,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/live-seo/run-rankings-data.server.ts',
-    sourceSha256: '4b3662979ab1b416007491ce4a2d4d9c3efac65b514477775dfe1ee84ed7d43e',
+    sourceSha256: 'f0efb2eae6c2aec8d701fe7196a942dd43ee07ca1ca902a20626581380c011db',
     reviewArea: {
       en: 'Available model and GPU pairs, scenario selection and run measurements.',
       zh: '有实测结果的模型与 GPU 组合、场景选择及测试数据。',
@@ -1545,7 +1545,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/quickFilters.ts',
-    sourceSha256: 'fa7c224411baa9ddcf7a784050860da48e8ae6ea38fe2644043c382795e749f2',
+    sourceSha256: '61cbab21bf27159b16e1f2b29bc5077bd3a2b13d531b8622633cab069be1a37a',
     reviewArea: {
       en: 'Shared engine labels, family classification and dashboard/read-only view filter parity.',
       zh: '共享引擎标签、系列分类，以及仪表板与只读视图的筛选一致性。',
@@ -1757,7 +1757,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/calculator/profit-power.ts',
-    sourceSha256: 'c5b92cec3d42ef7e7eeb58a8251ec022f66c7a2245f6bdadf25f83ad006a8302',
+    sourceSha256: '898ba7034eece73332481115134aa55a9fb97349e7b61edd5cae28f821b8ffaa',
     reviewArea: {
       en: 'Power-valid curve selection at fixed targets, compatible power bases, paired throughput and provisioned fallback shared by Profit UI and API.',
       zh: '利润界面与 API 共用的有效功耗曲线选择、固定目标值、功耗口径兼容性、配对吞吐量与预配估算回退。',
@@ -1797,7 +1797,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/power-fit.ts',
-    sourceSha256: 'e2a2ac73954895d5af800633d989cc83ca46909e238e93cc353b1c36f44fda1a',
+    sourceSha256: '6f9809ba6471a727730a86e69704c749417939d8671654be3523845882f0012e',
     reviewArea: {
       en: 'Per-source least-squares power fit on output per allocated GPU: intercept, marginal J/token, R², fitted range and registry TDP.',
       zh: '按来源对每个已分配 GPU 的输出做最小二乘功耗拟合：截距、边际 J/token、R²、拟合范围与注册表 TDP。',
@@ -1805,7 +1805,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/power-breakdown.ts',
-    sourceSha256: '7d11d74606e07c7dcc9b2ee987d16871818f9501466fed52fbb2d6a694233add',
+    sourceSha256: 'a0a4677ea12c20ed08f7c813b32901a106a2e8cee47945ce4899b6a2d2e9ebbd',
     reviewArea: {
       en: 'Per-point system power breakdown: measured GPU and CPU-socket parts, then the modeled CPU, memory, NIC, NVSwitch, storage, PCIe/misc, fan, PSU-loss, scale-out network and PUE overhead parts, summing to All in Measured W/GPU; the IT (no PUE) boundary is the same stack without the facility part.',
       zh: '逐点系统功耗构成：实测 GPU 与 CPU 插槽部分，以及建模的 CPU、内存、网卡、NVSwitch、存储、PCIe 及其他、风扇、电源损耗、横向扩展网络与 PUE 开销部分，合计等于 All in Measured W/GPU；IT（不含 PUE）边界即去掉数据中心开销后的同一堆叠。',
@@ -1821,7 +1821,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/benchmarks/benchmark-transform.ts',
-    sourceSha256: 'f482e3413cbfd93697af1e5aabf682e672cc0aad879ade195600a763eff5a0e7',
+    sourceSha256: '2c9bf624de731607710ea09c5b2f1ada1d8688fd374cb07a165e6838a2364af7',
     reviewArea: {
       en: 'Raw benchmark means and derived reciprocal mean-TPOT interactivity used by Dashboard and read-only views.',
       zh: '仪表板和只读视图共用的原始 benchmark 均值与 mean TPOT 倒数形式的 interactivity。',
@@ -1861,7 +1861,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/calculator/profit-estimator.ts',
-    sourceSha256: '4f9cedc3f97f88a802ae09d73119af82d9286164667e7d41327c9e37713220e9',
+    sourceSha256: 'adb024ae07cfa7541ff7a4d8d89277aab3c3fa6291409d8c000b8496303519ce',
     reviewArea: {
       en: 'Shared profit-estimator defaults and calculation parity, including model-specific target assumptions.',
       zh: '利润估算器的共享默认值与计算一致性，包括各模型的目标假设。',
@@ -2146,7 +2146,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/components/inference/hooks/interpolated-trend-core.ts',
-    sourceSha256: 'a6ec21729567e0131bdc05fdbcc9b60ea92145523910ef6c357a0ffb45ebffd3',
+    sourceSha256: '212e960d853ef2d58f811de18dbd0ff318492e0e8fb9630cff88725e173bc422',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2173,7 +2173,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/components/calculator/throughput-data.ts',
-    sourceSha256: 'ae01a1e639d82cd055ae35b507bb233d7dcaba8051b5c100a701bc3eb612a0fb',
+    sourceSha256: 'd4dbb1d0fa89b36478f0d7388473208063ecd75f9cb0aa7fc2954bbe8d7d16fd',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2191,7 +2191,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/calculator-extensions.ts',
-    sourceSha256: '4bccf7d34b71ef7b1b48461f9d2f34cae202dee87a2344efef3dd35b48c05b74',
+    sourceSha256: '218b1db2d9dde9546acf7f1cfd158538d259aeb39b0407204d93b8d4b18332c6',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2218,7 +2218,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/series.ts',
-    sourceSha256: '08144c9e4120cd06e53284bcb86b893128738c0f835d614edbe457d5c0963f6b',
+    sourceSha256: '302cc141a1eb4bf5b93f7397b87581f04de170cad56afd0a3b247129e5ae99e7',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2234,7 +2234,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/benchmarks/memory-basis.ts',
-    sourceSha256: 'd159fb07913d50de72737a6dfa65c6a64f8c4201be930f8ac5a6add6bde27c84',
+    sourceSha256: 'b649b91f5bb07c6a9fe638b4fbb3d6d35f850d09d51297a85bc225da2bba4faa',
     reviewArea: {
       en: 'Host memory basis (provisioned or by-use) owning-cost repricing shared by the inference chart and views/inference.',
       zh: '推理图表与 views/inference 共用的主机内存口径（provisioned 或 by-use）自有成本重新计价。',
@@ -2425,7 +2425,7 @@ export const apiContractSourceDigests = [
     // response shape and the documented cost formula are unchanged.
     // Ergo (InferenceX#5545) joins OVERVIEW_MODEL_SCENARIOS as AgentX-only. No
     // parameter or response shape change, so the docs stand.
-    sourceSha256: '9474413afd11630ff17c4db092385e4360101bfd47f6865a63480ecfbd304e08',
+    sourceSha256: '2bda1ed5ad625431664fcfc6f689bac4e9721cc8a6acdd9357b8dc48d0929787',
     reviewArea: {
       en: 'Overview BFF tier, engine, comparison-window, reference, and model-scope parameters plus the OverviewPageData response shape.',
       zh: '概览 BFF 的档位、引擎、对比时间窗口、参考硬件和模型范围参数，以及 OverviewPageData 响应结构。',
@@ -2468,7 +2468,7 @@ export const apiContractSourceDigests = [
     // Reviewed for the Amazon Ergo addition (InferenceX#5545): one new DB key,
     // `ergo`, with its own display name, slug and release date. No endpoint or
     // parameter shape changes; the AgentX skill reference names the model.
-    sourceSha256: '9c00a4c794a0995d5ec9a0eb79ffbec24390f6da7102bd4deb4315168c230590',
+    sourceSha256: 'bbd88d90d448d8d2f1c732a12704bf22a6e55bb83848ff9f8d8e9f51df19aec9',
     reviewArea: {
       en: 'Published benchmark and TCO model names, aliases, and parameter enums.',
       zh: '已发布基准与 TCO 模型名称、别名和参数枚举。',
@@ -2492,7 +2492,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/views-api/options-view.ts',
-    sourceSha256: 'c6bed9db04721c0690eeacee52ee2ce03d9c41e4ca3dcd748b45d58d15eea68e',
+    sourceSha256: '85181c3e375188dc868fc29c8682b9c2d27491906c838dca08b956d543c806b3',
     reviewArea: {
       en: 'The /api/v1/views/options payload and the API reference example taken from it.',
       zh: '/api/v1/views/options 的响应内容，以及取自该响应的 API 参考文档示例。',
@@ -2563,7 +2563,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/benchmark-siblings.ts',
-    sourceSha256: '7470a7c18dbceccb9ddae242caccbea05d7efe3382de7a5c6841ad40428bb261',
+    sourceSha256: '4bd68d4c0477abd7d1353859bee002a27300596f3fd3207307931fca7f6f83da',
     reviewArea: {
       en: 'Benchmark sibling SKU metadata and sibling navigation row shape.',
       zh: '基准同组 SKU 元数据和同组导航行结构。',
@@ -2595,7 +2595,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/evaluations.ts',
-    sourceSha256: '38abc2279f364bedfd3f6c077490851c3b2e518896006bed3b027329f77316c2',
+    sourceSha256: '7f8948b3582ba4a27f6293b04ef812021b612cbc0fe6c7be3372bbfbd0c3bfba',
     reviewArea: {
       en: 'Evaluation aggregate result fields, provenance, metrics, and latest-attempt selection.',
       zh: '评测汇总结果字段、来源、指标和最新尝试选择。',

@@ -131,7 +131,8 @@ describe('Chart Selectors', () => {
       const labels = options().map((option) => option.textContent?.trim());
       expect(labels).toContain('Kimi K3.1 Pro 2.8T · RadixArk DFlash');
       expect(labels).toContain('Kimi K3.1 Pro 2.8T · Inferact DSpark');
-      expect(labels.filter((label) => label?.startsWith('Kimi K3.1 Pro'))).toHaveLength(2);
+      expect(labels).toContain('Kimi K3.1 Pro 2.8T · Celeris CSplash');
+      expect(labels.filter((label) => label?.startsWith('Kimi K3.1 Pro'))).toHaveLength(3);
       click(contains('[role="option"]', 'Inferact DSpark'));
       expect(selectDrafter).toHaveBeenCalledExactlyOnceWith(Model.Kimi_K3_1_Pro, 'vllm');
       expect(selectModel).not.toHaveBeenCalled();

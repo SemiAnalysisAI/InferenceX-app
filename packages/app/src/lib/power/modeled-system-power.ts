@@ -1,5 +1,6 @@
 import type { BenchmarkRow } from '@/lib/api/api';
 import { isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
+import { benchmarkRowPoolHardware, mixedPoolHardware } from '@/lib/catalog/pool-specs';
 import { idleGpuWatts, matchingWatts } from '@/lib/power/measured-gpu-watts';
 import {
   emptySystemPowerBreakdown,
@@ -176,6 +177,10 @@ export function modelSystemPower(row: BenchmarkRow): SystemPowerEstimate {
   const hardware = row.hardware.toLowerCase();
   const system = powerSystem(hardware);
   if (!system) return unavailable('hardware');
+  // Two chip types across the pools are two systems; one chassis model fits neither whole.
+  if (row.metrics && mixedPoolHardware(benchmarkRowPoolHardware(row))) {
+    return unavailable('hardware');
+  }
   const rack = system.unit === 'nvl72-tray';
   const unitGpuCount = rack ? TRAY_GPU_COUNT : CHASSIS_GPU_COUNT;
   const unitShare = (n: unknown): n is number => count(n) && n <= unitGpuCount;

@@ -1,5 +1,6 @@
 'use client';
 
+import { deploymentSpecsFor } from '@/components/calculator/fleet';
 import { chipBasisCsvNote, withTotalChipQualifier } from '@/lib/benchmarks/chip-basis';
 import { ControlPanel } from '@/components/ui/control-panel';
 import { MobileControlSection } from '@/components/ui/mobile-control-section';
@@ -30,7 +31,11 @@ import { Card } from '@/components/ui/card';
 import { getDisplayLabel } from '@/lib/shared/utils';
 import { ChartButtons } from '@/components/ui/chart-buttons';
 import ChartLegend from '@/components/ui/chart-legend';
-import { ChartShareActions, PricesSourceLink } from '@/components/ui/chart-display-helpers';
+import {
+  ChartShareActions,
+  MixedPoolRatesNote,
+  PricesSourceLink,
+} from '@/components/ui/chart-display-helpers';
 import { DashboardSectionHeader } from '@/components/ui/dashboard-section-header';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import {
@@ -45,10 +50,12 @@ import {
   includesJalapenoResult,
   includesVeraRubinPreview,
   includesTpuv7Result,
+  includesSn50Result,
   includesTrainium3Result,
   JalapenoOfficialPreviewNotice,
   VeraRubinOfficialPreviewNotice,
   Tpuv7OfficialPreviewNotice,
+  Sn50NonStandardPreviewNotice,
   Trainium3OfficialPreviewNotice,
 } from '@/components/ui/official-preview-notice';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
@@ -600,8 +607,10 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
   const barResults = useMemo(
     () =>
       [...results, ...overlayResults].filter((result) => {
-        if (barMetric === 'power') return getGpuSpecs(result.hwKey).power > 0;
-        if (barMetric === 'cost') return getGpuSpecs(result.hwKey, tcoBasis)[costProvider] > 0;
+        // The deployment's own figures: a mixed-hardware result needs both of its chips.
+        const specs = deploymentSpecsFor(result, getGpuSpecs(result.hwKey, tcoBasis));
+        if (barMetric === 'power') return specs.power > 0;
+        if (barMetric === 'cost') return specs[costProvider] > 0;
         return true;
       }),
     [results, overlayResults, barMetric, costProvider, tcoBasis],
@@ -622,6 +631,10 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
   );
   const showsTrainium3Preview = useMemo(
     () => includesTrainium3Result(results.map((result) => result.hwKey)),
+    [results],
+  );
+  const showsSn50Preview = useMemo(
+    () => includesSn50Result(results.map((result) => result.hwKey)),
     [results],
   );
   const barResultsKey = useMemo(
@@ -1248,7 +1261,8 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                       {(showsJalapenoPreview ||
                         showsVeraRubinPreview ||
                         showsTpuv7Preview ||
-                        showsTrainium3Preview) && (
+                        showsTrainium3Preview ||
+                        showsSn50Preview) && (
                         <div className="mt-3 space-y-1">
                           {showsJalapenoPreview && (
                             <JalapenoOfficialPreviewNotice variant="inline" />
@@ -1260,6 +1274,7 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                           {showsTrainium3Preview && (
                             <Trainium3OfficialPreviewNotice variant="inline" />
                           )}
+                          {showsSn50Preview && <Sn50NonStandardPreviewNotice variant="inline" />}
                         </div>
                       )}
                     </>
@@ -1267,6 +1282,9 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                   const plottedBases = plottedChipBases(
                     barResults.map((r) => r.hwKey),
                     (base) => base in HW_REGISTRY,
+                  );
+                  const barHasMixedPools = barResults.some((r) =>
+                    r.nearestPoints?.some((point) => point.deploymentSpecs),
                   );
                   const priceTable =
                     plottedBases.length > 0 && barMetric !== 'throughput' ? (
@@ -1309,19 +1327,25 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                           )} · ${getScenarioLabel(selectedScenario, locale)} · SemiAnalysis InferenceX™`}
                         metaEnd={
                           barMetric === 'cost' && plottedBases.length > 0 ? (
-                            <PricesSourceLink />
+                            <>
+                              <PricesSourceLink />
+                              {barHasMixedPools && <MixedPoolRatesNote />}
+                            </>
                           ) : barMetric === 'power' && plottedBases.length > 0 ? (
-                            <span>
-                              {t.source}
-                              <Link
-                                target="_blank"
-                                className="text-brand hover:underline"
-                                href="https://semianalysis.com/datacenter-industry-model/"
-                              >
-                                SemiAnalysis Datacenter Industry Model
-                                <ExternalLinkIcon />
-                              </Link>
-                            </span>
+                            <>
+                              <span>
+                                {t.source}
+                                <Link
+                                  target="_blank"
+                                  className="text-brand hover:underline"
+                                  href="https://semianalysis.com/datacenter-industry-model/"
+                                >
+                                  SemiAnalysis Datacenter Industry Model
+                                  <ExternalLinkIcon />
+                                </Link>
+                              </span>
+                              {barHasMixedPools && <MixedPoolRatesNote />}
+                            </>
                           ) : undefined
                         }
                       />

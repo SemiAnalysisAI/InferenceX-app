@@ -23,6 +23,8 @@ import {
   overviewRowHasAnyCost,
   overviewRowHasHistoricalChange,
   overviewCostPerMtok,
+  overviewReadCostPerGpuHour,
+  overviewServingSeriesKey,
   overviewHistoricalWindow,
   overviewScenarioForModel,
   overviewSnapshotDate,
@@ -215,6 +217,39 @@ describe('overview engine scope and scenario selection', () => {
       9,
     );
     expect(overviewCostPerMtok('b200', 7200)).not.toBeCloseTo(3_700_000 / (7200 * 3600), 9);
+    // A mixed-hardware series brings its own average-chip rate; 0 means unpriced.
+    expect(overviewCostPerMtok('sn50', 7200, 2.15)).toBeCloseTo(2_150_000 / (7200 * 3600), 9);
+    expect(overviewCostPerMtok('sn50', 7200, 0)).toBeNull();
+    const mixed = {
+      hardware: 'b200',
+      costPerGpuHourByTopology: {
+        '192P+128D': { costh: 2, costr: 5 },
+        '160P+256D': { costh: 4, costr: 0 },
+      },
+    };
+    expect(overviewReadCostPerGpuHour(mixed, ['192P+128D'])).toBe(2);
+    expect(overviewReadCostPerGpuHour(mixed, ['192P+128D', '160P+256D'])).toBe(3);
+    // A neighbouring point on one chip type is priced at the hardware's own rate.
+    expect(overviewReadCostPerGpuHour(mixed, ['8P+8D'])).toBe(JULY_2026_HYPERSCALER_TCO.b200);
+    expect(overviewReadCostPerGpuHour({ hardware: 'b200' }, ['192P+128D'])).toBeUndefined();
+    expect(overviewReadCostPerGpuHour(mixed, [])).toBeUndefined();
+    expect(overviewReadCostPerGpuHour(mixed, ['192P+128D'], 'costr')).toBe(5);
+    // One backing point has no rental rate, so the read has none.
+    expect(overviewReadCostPerGpuHour(mixed, ['192P+128D', '160P+256D'], 'costr')).toBe(0);
+    const seriesRow = {
+      model: 'm',
+      hardware: 'sn50',
+      framework: 'vllm',
+      spec_method: 'none',
+      precision: 'fp4',
+      disagg: true,
+      is_multinode: true,
+    };
+    const mixedRow = { ...seriesRow, metrics: { prefill_hw: 'b200', decode_hw: 'sn50' } };
+    expect(overviewServingSeriesKey(mixedRow)).not.toBe(overviewServingSeriesKey(seriesRow));
+    expect(overviewServingSeriesKey({ ...seriesRow, metrics: { tput_per_gpu: 1 } })).toBe(
+      overviewServingSeriesKey(seriesRow),
+    );
     expect(overviewCostPerMtok('mi355x', 9000)).toBeCloseTo(
       (JULY_2026_HYPERSCALER_TCO.mi355x * 1e6) / (9000 * 3600),
       9,

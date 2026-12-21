@@ -92,6 +92,9 @@ type CompactTrendConfig = [
   offloadMode: string,
   image: string | null,
   recipeFingerprint: string | null,
+  /** Present only on rows whose prefill and decode pools run on different chips. */
+  prefillHw?: string,
+  decodeHw?: string,
 ];
 
 type CompactTrendRun = Pick<
@@ -160,6 +163,11 @@ export function compactTrendHistory(historyRows: readonly BenchmarkRow[]): Compa
       row.image,
       row.recipe_fingerprint ?? null,
     ];
+    // String keys, so they cannot ride in the numeric metric pairs.
+    const { prefill_hw: prefillHw, decode_hw: decodeHw } = row.metrics as Record<string, unknown>;
+    if (typeof prefillHw === 'string' && typeof decodeHw === 'string') {
+      config.push(prefillHw, decodeHw);
+    }
     const configKey = JSON.stringify(config);
     let configId = configIndex.get(configKey);
     if (configId === undefined) {
@@ -240,9 +248,12 @@ export function expandTrendHistory({
       offload_mode,
       image,
       recipe_fingerprint,
+      prefill_hw,
+      decode_hw,
     ] = configs[config]!;
     const metrics: Record<string, number> = {};
     for (let i = 0; i < pairs.length; i += 2) metrics[metricKeys[pairs[i]!]!] = pairs[i + 1]!;
+    if (prefill_hw && decode_hw) Object.assign(metrics, { prefill_hw, decode_hw });
     return {
       id,
       hardware,

@@ -79,6 +79,7 @@ import {
 
 import { Scenario } from '@/lib/catalog/data-mappings';
 import { isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
+import { mixedPoolHardware } from '@/lib/catalog/pool-specs';
 import { calculateCostsForGpus, calculatePowerForGpus } from '@/lib/shared/utils';
 import { hardwareLegendLabel, unitFromLabel } from '@/lib/views-api/legend';
 import {
@@ -161,6 +162,12 @@ export interface InferenceSeriesPoint {
   /** Prefill and decode pool GPUs of a disaggregated point; null when aggregated. */
   readonly prefillGpus: number | null;
   readonly decodeGpus: number | null;
+  /**
+   * Chip key of each pool when the prefill and decode pools run on different chips
+   * (`hwKey` then names the decode chip only); null for every other point.
+   */
+  readonly prefillHw: string | null;
+  readonly decodeHw: string | null;
   /** P90 time to first token and end-to-end latency in seconds; null when not recorded. */
   readonly p90TtftS: number | null;
   readonly p90E2elS: number | null;
@@ -265,12 +272,15 @@ function rawLatency(point: InferenceData, key: 'p90_ttft' | 'p90_e2el'): number 
 
 /** The inference table and CSV columns a point carries beyond its x/y. */
 function pointTableFields(point: InferenceData) {
+  const mixed = mixedPoolHardware(point);
   return {
     parallelism: pointParallelismLabel(point),
     dp: finiteOrNull(point.dp),
     physicalChips: finiteOrNull(point.physicalChips) ?? point.tp ?? 0,
     prefillGpus: point.disagg ? finiteOrNull(point.num_prefill_gpu) : null,
     decodeGpus: point.disagg ? finiteOrNull(point.num_decode_gpu) : null,
+    prefillHw: mixed?.prefillHw ?? null,
+    decodeHw: mixed?.decodeHw ?? null,
     p90TtftS: rawLatency(point, 'p90_ttft'),
     p90E2elS: rawLatency(point, 'p90_e2el'),
   };
@@ -441,9 +451,9 @@ function buildSeries(
   if (options.memoryBasis === 'by-use')
     scoped = applyByUseMemoryCost(scoped, options.tcoBasis ?? DEFAULT_TCO_BASIS);
   if (options.userCosts && (metricKey === 'costUser' || metricKey === 'tokensPerDollarUser'))
-    scoped = calculateCostsForGpus(scoped, options.userCosts);
+    scoped = calculateCostsForGpus(scoped, options.userCosts, options.tcoBasis);
   if (options.userPowers && metricKey === 'powerUser')
-    scoped = calculatePowerForGpus(scoped, options.userPowers);
+    scoped = calculatePowerForGpus(scoped, options.userPowers, options.tcoBasis);
   if (usesTokenSalePricing(metricConfigKey))
     scoped = applyTokenRevenuePricing(scoped, options.pricing ?? null);
   const utilization = options.utilization ?? UTILIZATION_DEFAULT;

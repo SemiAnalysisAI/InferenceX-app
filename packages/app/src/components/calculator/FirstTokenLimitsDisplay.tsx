@@ -21,16 +21,22 @@ import {
 import {
   includesJalapenoResult,
   includesTpuv7Result,
+  includesSn50Result,
   includesTrainium3Result,
   includesVeraRubinPreview,
   JalapenoOfficialPreviewNotice,
   Tpuv7OfficialPreviewNotice,
+  Sn50NonStandardPreviewNotice,
   Trainium3OfficialPreviewNotice,
   VeraRubinOfficialPreviewNotice,
 } from '@/components/ui/official-preview-notice';
 import { Card } from '@/components/ui/card';
 import { ChartButtons } from '@/components/ui/chart-buttons';
-import { ChartShareActions, PricesSourceLink } from '@/components/ui/chart-display-helpers';
+import {
+  ChartShareActions,
+  MixedPoolRatesNote,
+  PricesSourceLink,
+} from '@/components/ui/chart-display-helpers';
 import ChartLegend from '@/components/ui/chart-legend';
 import {
   ModelSelector,
@@ -689,6 +695,7 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
   );
   const showsTpuv7Preview = includesTpuv7Result(legendHwKeys);
   const showsTrainium3Preview = includesTrainium3Result(legendHwKeys);
+  const showsSn50Preview = includesSn50Result(legendHwKeys);
 
   const caption = (
     <>
@@ -707,6 +714,7 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
       {showsVeraRubinPreview && <VeraRubinOfficialPreviewNotice />}
       {showsTpuv7Preview && <Tpuv7OfficialPreviewNotice />}
       {showsTrainium3Preview && <Trainium3OfficialPreviewNotice />}
+      {showsSn50Preview && <Sn50NonStandardPreviewNotice />}
     </>
   );
 
@@ -739,7 +747,16 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
         }
         date={selectedRunDate}
         source={isUnofficialRun ? t.sourceWithOverlays : t.captionSource}
-        metaEnd={plottedBases.length > 0 ? <PricesSourceLink /> : undefined}
+        metaEnd={
+          plottedBases.length > 0 ? (
+            <>
+              <PricesSourceLink />
+              {result.cells.some((cell) => cell.winner?.point.deploymentSpecs) && (
+                <MixedPoolRatesNote />
+              )}
+            </>
+          ) : undefined
+        }
       />
       <ChipBasisNote
         visible={costType !== 'total'}

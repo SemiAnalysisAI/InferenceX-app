@@ -43,7 +43,7 @@ describe('compactEvalRows', () => {
         config_id: base.config_id + 1,
         hardware: 'b200',
         framework: 'trt',
-        metrics: { em_strict: 0.9 },
+        metrics: { em_strict: 0.9, prefill_hw: 'b200', decode_hw: 'sn50' } as never,
       },
     ];
     expect(await overWire(rows)).toEqual([

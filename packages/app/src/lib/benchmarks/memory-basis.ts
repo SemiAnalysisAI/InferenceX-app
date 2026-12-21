@@ -1,3 +1,4 @@
+import { mixedPoolHardware } from '@/lib/catalog/pool-specs';
 import type { AggDataEntry, InferenceData } from '@/components/inference/types';
 import {
   derivedMetricRequest,
@@ -105,7 +106,8 @@ export function applyByUseMemoryCost(
     const repriced: Partial<InferenceData> = { ...point };
     for (const key of OWNING_COST_KEYS) delete repriced[key];
     const specs = getGpuSpecs(point.hwKey, tcoBasis);
-    const costh = byUseOwningCost(point, specs.costh);
+    // Provisioned memory is known per chip type, so a row mixing two has no by-use price.
+    const costh = mixedPoolHardware(point) ? null : byUseOwningCost(point, specs.costh);
     if (costh !== null) {
       const throughput = {
         tput_per_gpu: point.tput_per_gpu ?? 0,
