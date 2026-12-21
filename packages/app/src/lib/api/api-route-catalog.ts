@@ -1521,7 +1521,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/known-support.ts',
-    sourceSha256: '9f08b0766c1c416c3c4eb71b5bc217d1cc09b30db8c766a4010de4b3f9f53c39',
+    sourceSha256: '470e3b59b491f633963e28b8b3e76839999665601bd1cf1cdf5913bf98a134b8',
     reviewArea: {
       en: 'CollectiveX curated EP models and kernel support tables.',
       zh: 'CollectiveX 支持矩阵的可选 EP 模型及各项 Kernel 的支持情况。',
@@ -1537,7 +1537,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/types.ts',
-    sourceSha256: '096a5fe6e68ab0685f057810c56da8c87e7c7da78ad3305ec19360f464b99e85',
+    sourceSha256: 'ee63a89257a6efb95a497fdefcca1dc801718f7131b226b6f6c74cd8b41c6c89',
     reviewArea: {
       en: 'CollectiveX projected series identities and pool labels.',
       zh: 'CollectiveX 视图中的序列标识与 GPU 池标签。',
@@ -2508,7 +2508,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/collectivex/reader.ts',
-    sourceSha256: '774bba4980b5cb05fa0e75d9222493d3e5bc3a12bd8bcf6ebe0711a8ff2c2015',
+    sourceSha256: 'd5f894a2588b4a4aa9f440f558d2ead10c6f12449eed9c00fab641854a7706aa',
     reviewArea: {
       en: 'CollectiveX workload identity and coverage by GPU pool and case ID.',
       zh: 'CollectiveX 按 GPU 池和用例 ID 核对的工作负载信息及覆盖情况。',
@@ -2516,7 +2516,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/collectivex/types.ts',
-    sourceSha256: '1f9fad57c9c1060a678cdd906bcf06de7584c8a198949aefe9b3e977c646af6c',
+    sourceSha256: '7941af19eec4c055ae4f7d89cdf3f171ae5e79f3cd63dab0f8bb3cf3f9724f5c',
     reviewArea: {
       en: 'CollectiveX version negotiation and versioned dataset/run response types.',
       zh: 'CollectiveX 版本协商以及带版本的数据集与运行响应类型。',

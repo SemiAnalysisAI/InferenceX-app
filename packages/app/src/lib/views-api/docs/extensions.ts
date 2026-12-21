@@ -38,6 +38,66 @@ export const collectiveXEpCaseSchema: ApiSchema = {
   },
   required: ['workload', 'routing', 'hidden', 'topk', 'experts'],
 };
+const epComponent: ApiSchema = {
+  type: ['object', 'null'],
+  properties: {
+    latency_us: object,
+    activation_data_rate_gbps_at_latency_percentile: {
+      type: ['object', 'null'],
+      description:
+        'Aggregate activation GB/s across all ranks. 所有 rank 的激活数据总速率（GB/s）。',
+    },
+    payload_data_rate_gbps_at_latency_percentile: {
+      type: ['object', 'null'],
+      description:
+        'Payload GB/s per rank, aggregate rate divided by EP size. 每个 rank 的载荷速率（总速率除以 EP 规模，GB/s）。',
+    },
+    payload_bytes: {
+      type: ['integer', 'null'],
+      description: 'Aggregate payload bytes across all ranks. 所有 rank 的载荷总字节数。',
+    },
+  },
+};
+const epPoint: ApiSchema = {
+  ...object,
+  properties: {
+    components: {
+      ...object,
+      properties: {
+        dispatch: epComponent,
+        stage: epComponent,
+        combine: epComponent,
+        roundtrip: epComponent,
+        pair_period: {
+          ...epComponent,
+          properties: {
+            ...epComponent.properties,
+            origin: { type: ['string', 'null'] },
+            trials: {
+              type: ['object', 'null'],
+              properties: {
+                count: { type: 'integer' },
+                multimodal: { type: 'boolean' },
+                level_range_fraction: { type: ['number', 'null'] },
+                tail_excluded_count: { type: 'integer' },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+};
+export const collectiveXEpSeriesSchema: ApiSchema = {
+  ...collectiveXEpCaseSchema,
+  properties: {
+    ...collectiveXEpCaseSchema.properties,
+    source_sha: { type: ['string', 'null'], description: 'Measurement revision. 实测版本。' },
+    kernel_generation: { type: ['string', 'null'] },
+    cuda_graph_replay: { type: ['boolean', 'null'] },
+    points: { type: 'array', items: epPoint },
+  },
+};
 const clipQuality: ApiSchema & { 'x-description-zh': string } = {
   type: 'object',
   description:
@@ -384,8 +444,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'EP 模式可选 normal 和 low-latency，多项用逗号分隔。省略或设为 all 时按原始顺序返回全部可用模式，仪表板先列出常规模式（吞吐量优先），再列出低延迟模式。空列表表示不选任何模式。EP 枚举值不区分大小写。',
   ],
   precision: [
-    'CollectiveX prefers fp8 among matching series. A bf16-only backend selects bf16 when precision is omitted. The image view trims whitespace, ignores case and defaults to all.',
-    'CollectiveX 在匹配的序列中优先选择 fp8。省略精度时，若所选后端仅支持 bf16，则选用 bf16。镜像视图去除首尾空白、不区分大小写，默认 all。',
+    'CollectiveX prefers fp8 for dispatch among matching series. Combine uses BF16. Pair period excludes FP8 staging. A bf16-only backend selects bf16 when precision is omitted. The image view trims whitespace, ignores case and defaults to all.',
+    'CollectiveX 在匹配的序列中优先选择 fp8 分发。合并使用 BF16，成对周期不含 FP8 中间处理。省略精度时，若所选后端仅支持 bf16，则选用 bf16。镜像视图去除首尾空白、不区分大小写，默认 all。',
   ],
   operation: [
     'Choose pair_period (chained steady-state period), roundtrip (fresh entry), dispatch, stage or combine. Defaults to pair_period if any matching series has pair periods before activeSeries is applied, otherwise roundtrip. Explicit operations never fall back.',
@@ -833,9 +893,9 @@ const NEW_VIEWS = {
           series: {
             type: 'array',
             items: {
-              ...collectiveXEpCaseSchema,
+              ...collectiveXEpSeriesSchema,
               properties: {
-                ...collectiveXEpCaseSchema.properties,
+                ...collectiveXEpSeriesSchema.properties,
                 series_id: { type: 'string' },
                 display_pool: { type: 'string' },
               },
@@ -847,6 +907,7 @@ const NEW_VIEWS = {
               ...object,
               properties: {
                 seriesId: { type: 'string' },
+                point: epPoint,
                 seriesLabel: {
                   type: 'string',
                   description:

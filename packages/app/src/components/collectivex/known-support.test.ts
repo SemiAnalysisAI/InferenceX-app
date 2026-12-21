@@ -160,11 +160,14 @@ describe('COLLECTIVEX_KNOWN_SUPPORT', () => {
     }
   });
 
-  it('keeps at least one known-broken cell explained (the table is not vacuous)', () => {
+  it.each(MODES)('scopes MI355X MoRI EP16 decode support by workload in %s', (mode) => {
     const order = collectiveXKnownFootnoteOrder('normal');
     expect(order.length).toBeGreaterThan(0);
-    const cell = COLLECTIVEX_KNOWN_SUPPORT.normal.mi355x.mori;
-    expect(cell.ep8.status).toBe('works');
+    expect(collectiveXKnownSupport('kimi-k3.1-pro')![mode].mi355x.mori.ep16).toEqual({
+      status: 'works',
+      note: 'mi355x-mori-decode',
+    });
+    const cell = collectiveXKnownSupport('deepseek-v4-pro')![mode].mi355x.mori;
     expect(cell.ep16).toEqual({ status: 'broken', note: 'mi355x-ainic-a77' });
   });
 

@@ -245,8 +245,17 @@ list **once**, and selects its two newest runs with `measured_cases > 0`, ordere
 by numeric run ID. The older selection is `left`; the newer is `right`. This is a
 bounded example selection, not a representative sample. The run ID is the upload
 time in epoch seconds (raised past the newest stored run when needed) and the dataset's
-`run.source_sha` is the `collectivex/` commit the uploaded results were measured with;
-the conclusion remains in the export. EP tail percentiles (`p90`, `p95`, `p99`) of latencies and derived rates can be
+`run.source_sha` identifies the last upload. Retained EP series can have a different `source_sha`.
+The CLI keeps that revision as evidence and matches on `kernel_generation` and `cuda_graph_replay` (false means eager).
+`components.pair_period` adds `origin` and `trials` (`count`, `multimodal`, `level_range_fraction`, `tail_excluded_count`). Missing metadata is null.
+Flag multimodal trials as unstable. Precision applies to dispatch. Combine uses BF16 and pair period excludes FP8 staging.
+Rank by lower pair-period latency. GB/s includes library-specific copies and padding.
+
+`run.source_sha` 对应最近一次上传，沿用的 EP 序列可能有不同的 `source_sha`。CLI 保留该版本供核查，按 `kernel_generation` 和 `cuda_graph_replay`（false 表示即时执行）等配置匹配。
+`components.pair_period` 提供 `origin` 和 `trials`（试验次数、是否多峰、相对极差、尾部统计排除的试验次数）。缺失的元数据为 null。多峰表示各次试验的延迟水平不稳定。
+精度仅指分发，合并使用 BF16，成对周期不含 FP8 中间处理。各通信库的复制和填充量不同，请按成对周期延迟从低到高排名。
+
+The conclusion remains in the export. EP tail percentiles (`p90`, `p95`, `p99`) of latencies and derived rates can be
 `null` where the harness withheld them; `p50` is always a number. Report a `null` tail as
 unavailable, never as zero.
 
@@ -523,7 +532,7 @@ On MI300X and MI325X, Low-latency UCCL-EP (`uccl-ep`) is `na` at EP8 and EP16 fo
 DeepSeek V4 Pro supports EP16 on both pools, including FP8.
 NCCL EP v0.2 fixes the old GIN and Low-latency fence issues.
 B300 Normal EP16 is verified too. NCCL EP qualification covers BF16 only in Normal
-mode and both BF16 and FP8 for Low-latency Decode.
+mode and both BF16 and FP8 for Low-latency Decode and Prefill.
 
 此接口的 `knownSupport` 与网站共用支持矩阵，`knownSupportFootnotes` 提供中英文注释。
 这些是所选模型在集群上的验证结论，由人工维护。`params.workload` 为 null 时，返回 DeepSeek V4 Pro 的参考矩阵。未记录模型或暂无验证结果时，`knownSupport` 保留两个完整矩阵，所有单元格均标为 `na`，并附有 `unqualified-model` 注释。DeepEP V2.6（`deepep-v26`）仅用于 Kimi K3.1 Pro，
@@ -533,4 +542,4 @@ DeepEP V2.6 和 DeepEP V2 的 NCCL 版本及分发阶段的句柄复制设置均
 在 MI300X 和 MI325X 上，Kimi K3.1 Pro 的 UCCL-EP（`uccl-ep`）低延迟模式在 EP8 和 EP16 下均标为 `na`。
 DeepSeek V4 Pro 在这两个 GPU 池上均支持低延迟 EP16，包括 FP8。
 NCCL EP v0.2 已修复旧版 GIN 和低延迟栅栏问题，B300 常规模式 EP16 也已验证通过。
-NCCL EP 在常规模式下仅验证了 BF16，在低延迟模式的解码阶段验证了 BF16 和 FP8。
+NCCL EP 在常规模式下仅验证了 BF16，在低延迟模式的解码和预填充阶段验证了 BF16 和 FP8。
