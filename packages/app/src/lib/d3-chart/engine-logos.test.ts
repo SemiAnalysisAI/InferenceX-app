@@ -35,6 +35,8 @@ describe('splitEngineLogos', () => {
     expect(ids('MI355X (MoRI SGLang)')).toEqual(['MI355X (MoRI ', '<sglang>', ')']);
     expect(ids('B200 (vLLM)')).toEqual(['B200 (', '<vllm>', ')']);
     expect(ids('B200 (SMG TokenSpeed)')).toEqual(['B200 (SMG ', '<tokenspeed>', ')']);
+    expect(ids('MI355X (GPT-Ada)')).toEqual(['MI355X (', '<gpt-ada>', ')']);
+    expect(ids('GB300 NVL72 (Dynamo GPT-Ada)')).toEqual(['GB300 NVL72 (Dynamo ', '<gpt-ada>', ')']);
   });
 
   it('keeps other engines and partial words as text', () => {
