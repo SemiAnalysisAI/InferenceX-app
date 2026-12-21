@@ -177,7 +177,7 @@ describe('engine variants', () => {
 
   it('gives vLLM rows served with a separate draft model to the CSplash graph alone', () => {
     const csplash = resolveDrafterVariant('Kimi-K3.1-Pro', 'csplash');
-    expect(csplash?.label).toBe('Celeris CSplash');
+    expect(csplash?.label).toBe('CSplash');
     expect(rowInDrafterVariant(csplash, 'draft_model', 'vllm')).toBe(true);
     expect(rowInDrafterVariant(vllm, 'draft_model', 'vllm')).toBe(false);
     expect(rowInDrafterVariant(sglang, 'draft_model', 'vllm')).toBe(false);
