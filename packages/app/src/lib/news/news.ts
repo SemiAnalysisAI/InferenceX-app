@@ -67,6 +67,16 @@ export interface NewsSnapshot extends NewsDashboardView {
   pinned?: readonly string[];
   /** Draw every listed setup, including several on one chip, instead of each chip's best (`i_best=0`). */
   everySetup?: true;
+  /** Systems whose curves are drawn in neon (`i_neon_keys`). */
+  neon?: readonly string[];
+  /**
+   * Perf rulers between two systems' curves: a vertical ruler at each `x`, and a horizontal ruler
+   * between the curves' best x ends for each `edge` pair. Each pair is `[upper, lower]`.
+   */
+  rulers?: {
+    at?: readonly { x: number; pair: readonly [string, string] }[];
+    edge?: readonly (readonly [string, string])[];
+  };
 }
 
 export const NEWS_TAGS = {
@@ -154,6 +164,7 @@ function dashboardHref(
     everySetup,
     rulers,
     hrulers,
+    neon,
   }: {
     gpus?: readonly string[];
     dates?: string;
@@ -162,6 +173,7 @@ function dashboardHref(
     everySetup?: boolean;
     rulers?: string;
     hrulers?: string;
+    neon?: readonly string[];
   } = {},
 ): string {
   const query = new URLSearchParams({
@@ -181,6 +193,10 @@ function dashboardHref(
   if (everySetup) query.set('i_best', '0');
   if (rulers) query.set('i_rulers', rulers);
   if (hrulers) query.set('i_hrulers', hrulers);
+  if (neon && neon.length > 0) {
+    query.set('i_neon', '1');
+    query.set('i_neon_keys', neon.join(','));
+  }
   return `${getDashboardRoute('inference').path}?${query}`;
 }
 
@@ -217,7 +233,20 @@ export function newsSnapshotHref(snapshot: NewsSnapshot): string {
     gpus: snapshot.pinned && [snapshot.system, ...snapshot.pinned],
     focus: snapshot.system,
     everySetup: snapshot.everySetup,
+    neon: snapshot.neon,
+    ...snapshotRulers(snapshot),
   });
+}
+
+function snapshotRulers(snapshot: NewsSnapshot): { rulers?: string; hrulers?: string } {
+  if (!snapshot.rulers) return {};
+  const precision = snapshot.precision.split(',')[0];
+  const pair = ([upper, lower]: readonly [string, string]) =>
+    `roofline-${upper}_${precision}|roofline-${lower}_${precision}`;
+  return {
+    rulers: snapshot.rulers.at?.map(({ x, pair: p }) => `${x}|${pair(p)}`).join(';') || undefined,
+    hrulers: snapshot.rulers.edge?.map(pair).join(';') || undefined,
+  };
 }
 
 /** Site path or absolute URL the entry opens, if any. */

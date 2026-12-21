@@ -4,6 +4,41 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
+    id: '2026-12-21-dsv41-flash-mi355x-vllm-dynamic-eplb',
+    date: '2026-12-21',
+    publishedAt: '2026-12-21T02:43:42Z',
+    tag: 'results',
+    logo: LOGO.amd,
+    snapshot: {
+      model: 'DeepSeek-V4.1-Flash',
+      precision: 'fp4',
+      metric: 'y_tokensPerDollarH',
+      system: 'mi355x_vllm',
+      pinned: ['b300_vllm', 'gb300_dynamo-vllm'],
+      date: '2026-12-21',
+      neon: ['mi355x_vllm'],
+      rulers: {
+        at: [
+          { x: 150, pair: ['mi355x_vllm', 'b300_vllm'] },
+          { x: 150, pair: ['gb300_dynamo-vllm', 'mi355x_vllm'] },
+        ],
+        edge: [['mi355x_vllm', 'b300_vllm']],
+      },
+    },
+    en: {
+      title:
+        'DeepSeek V4.1 Flash vLLM: MI355X 1.40x higher perf per TCO than B300 at 150 tok/s/user interactivity',
+      summary:
+        'AMD MI355X December 21 AgentX run enables dynamic expert load balancing (EPLB) along with other optimizations, leading to 1.40x higher perf per TCO at 150 tok/s/user interactivity. Though GB300 NVL72 still maintains the lead by 2.06x higher perf per TCO compared to MI355X at that interactivity.',
+    },
+    zh: {
+      title:
+        'DeepSeek V4.1 Flash（vLLM）：在 150 tok/s/user 交互速度下，MI355X 的单位 TCO 性能为 B300 的 1.40 倍',
+      summary:
+        'AMD MI355X 在 12 月 21 日的 AgentX 测试中启用了动态专家负载均衡（EPLB）及其他优化，在 150 tok/s/user 交互速度下，单位 TCO 性能达到 B300 的 1.40 倍。不过在同一交互速度下，GB300 NVL72 仍保持领先，单位 TCO 性能为 MI355X 的 2.06 倍。',
+    },
+  },
+  {
     id: '2026-12-20-glm-53-flash-b200-sglang-v1',
     date: '2026-12-20',
     publishedAt: '2026-12-20T22:45:19Z',

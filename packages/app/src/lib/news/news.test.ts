@@ -37,6 +37,22 @@ describe('news entries', () => {
     expect(query.get('i_focus')).toBe('jalapeno_teacup');
   });
 
+  it('draws MI355X in neon with rulers against B300 and GB300 NVL72 per TCO', () => {
+    const snapshot = entries.find(
+      (entry) => entry.id === '2026-12-21-dsv41-flash-mi355x-vllm-dynamic-eplb',
+    )?.snapshot;
+    if (!snapshot) throw new Error('Missing MI355X vLLM snapshot');
+    const query = new URL(newsSnapshotHref(snapshot), 'https://example.org').searchParams;
+    expect(query.get('i_gpus')).toBe('mi355x_vllm,b300_vllm,gb300_dynamo-vllm');
+    expect(query.get('i_metric')).toBe('y_tokensPerDollarH');
+    expect(query.get('i_neon')).toBe('1');
+    expect(query.get('i_neon_keys')).toBe('mi355x_vllm');
+    expect(query.get('i_rulers')).toBe(
+      '150|roofline-mi355x_vllm_fp4|roofline-b300_vllm_fp4;150|roofline-gb300_dynamo-vllm_fp4|roofline-mi355x_vllm_fp4',
+    );
+    expect(query.get('i_hrulers')).toBe('roofline-mi355x_vllm_fp4|roofline-b300_vllm_fp4');
+  });
+
   it('pins the two B200 runs without changing the dashboard date or unpinned links', () => {
     const view = entries.find(
       (entry) => entry.id === '2026-12-14-qwen38-flash-next-b200-sglang',
