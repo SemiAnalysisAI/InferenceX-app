@@ -39,6 +39,12 @@ function mockConnection(fixturesMode: boolean) {
 mockConnection(false);
 
 mock.module('./blob-cache', () => ({
+  BlobPurgeTimeLimitError: class BlobPurgeTimeLimitError extends Error {
+    constructor(message: string) {
+      super(message);
+      this.name = 'BlobPurgeTimeLimitError';
+    }
+  },
   CONTENT_BLOB_KEY_PREFIX: 'content/',
   blobEnabled: vi.fn(() => true),
   blobGet: vi.fn(),
@@ -62,7 +68,15 @@ import {
   notModifiedJson,
 } from './api-cache';
 import { revalidateTag, unstable_cache } from 'next/cache';
-import { blobEnabled, blobGet, blobGetBytes, blobSet, blobSetBytes, blobPurge } from './blob-cache';
+import {
+  BlobPurgeTimeLimitError,
+  blobEnabled,
+  blobGet,
+  blobGetBytes,
+  blobSet,
+  blobSetBytes,
+  blobPurge,
+} from './blob-cache';
 
 const mockRevalidateTag = mocked(revalidateTag);
 const mockUnstableCache = mocked(unstable_cache);
@@ -517,33 +531,55 @@ describe('purgeAll', () => {
       mockBlobPurge.mockReset();
     });
 
-    it('deletes the generation that was current before the tags expired, never the new one', async () => {
-      await purgeAll();
-      await runAfterTasks();
-
-      const prefixes = mockBlobPurge.mock.calls.map(([prefix]) => prefix);
-      expect(prefixes[0]).toBe('generation/g1/');
-      expect(prefixes).not.toContain('generation/g2/');
-    });
-
-    it('sweeps leftovers only when they predate the purge by the skew margin', async () => {
+    it('sweeps every generation that predates the purge by the skew margin, and nothing else', async () => {
       const before = Date.now();
 
       await purgeAll();
       await runAfterTasks();
 
-      const [prefix, keep, cutoff] = mockBlobPurge.mock.calls[1]!;
-      expect(prefix).toBe('');
-      expect(keep).toEqual(['operatorx/', 'content/']);
+      expect(mockBlobPurge).toHaveBeenCalledTimes(1);
+      const [prefix, cutoff] = mockBlobPurge.mock.calls[0]!;
+      expect(prefix).toBe('generation/');
       expect((cutoff as Date).getTime()).toBeLessThanOrEqual(before - 60_000 + 1000);
       expect((cutoff as Date).getTime()).toBeGreaterThanOrEqual(before - 60_000 - 1000);
     });
 
-    it('sweeps content-addressed blobs too when purging immediately, keeping only OperatorX', async () => {
+    it('sweeps content-addressed blobs after the generations when purging immediately', async () => {
       await purgeAll({ immediate: true });
       await runAfterTasks();
 
-      expect(mockBlobPurge.mock.calls[1]![1]).toEqual(['operatorx/']);
+      expect(mockBlobPurge.mock.calls.map(([prefix]) => prefix)).toEqual([
+        'generation/',
+        'content/',
+      ]);
+    });
+
+    it('gives both sweeps one deadline inside the function time limit', async () => {
+      const before = Date.now();
+
+      await purgeAll({ immediate: true });
+      await runAfterTasks();
+
+      const deadlines = mockBlobPurge.mock.calls.map((call) => call[2]);
+      expect(deadlines).toEqual([deadlines[0], deadlines[0]]);
+      expect(deadlines[0]).toBeGreaterThanOrEqual(before + 240_000);
+      expect(deadlines[0]).toBeLessThanOrEqual(Date.now() + 240_000);
+    });
+
+    it('warns rather than errors when the sweep stops at its time limit', async () => {
+      const stop = new BlobPurgeTimeLimitError('stopped at its time limit');
+      mockBlobPurge.mockRejectedValue(stop);
+      const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      await purgeAll({ immediate: true });
+      await runAfterTasks();
+
+      expect(consoleWarn).toHaveBeenCalledWith(expect.any(String), stop.message);
+      expect(consoleError).not.toHaveBeenCalled();
+      expect(mockBlobPurge).toHaveBeenCalledTimes(1);
+      consoleWarn.mockRestore();
+      consoleError.mockRestore();
     });
 
     it('expires tags and resolves before the blob purge runs, even if it never settles', async () => {
@@ -555,7 +591,11 @@ describe('purgeAll', () => {
       expect(mockRevalidateTag).toHaveBeenCalledWith('db', { expire: 0 });
       expect(afterTasks.pending).toHaveLength(1);
       void runAfterTasks();
-      expect(mockBlobPurge).toHaveBeenCalledExactlyOnceWith('generation/g1/');
+      expect(mockBlobPurge).toHaveBeenCalledExactlyOnceWith(
+        'generation/',
+        expect.any(Date),
+        expect.any(Number),
+      );
     });
 
     it('logs a failed blob purge instead of throwing', async () => {
