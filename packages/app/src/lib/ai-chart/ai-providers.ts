@@ -53,8 +53,8 @@ const PROVIDERS: Record<AiProvider, ProviderDef> = {
             'anthropic-dangerous-direct-browser-access': 'true',
           },
           body: JSON.stringify({
-            model: 'claude-sonnet-4-20250514',
-            max_tokens: 1024,
+            model: 'claude-opus-5-6',
+            max_tokens: 16000,
             system,
             messages: [{ role: 'user', content: user }],
           }),
@@ -62,7 +62,7 @@ const PROVIDERS: Record<AiProvider, ProviderDef> = {
       };
     },
     parseResponse(json) {
-      return json.content?.[0]?.text ?? '';
+      return json.content?.find((block: { type: string }) => block.type === 'text')?.text ?? '';
     },
   },
 
