@@ -28,7 +28,7 @@ export const NEWS_ABOUT_ENDORSERS = [
   { name: 'Amazon', logo: 'amazon.svg' },
 ] as const;
 
-const copy = {
+export const NEWS_ABOUT_COPY = {
   en: {
     title: 'The Industry Standard for Accelerator System Benchmarking',
     intro:
@@ -57,7 +57,7 @@ const fmt = (value: number, locale: Locale) =>
 
 /** The banner under each news chart that explains InferenceX and who relies on it. */
 export function NewsAbout({ locale }: { locale: Locale }) {
-  const t = copy[locale];
+  const t = NEWS_ABOUT_COPY[locale];
   const stats = [
     [fmt(NEWS_ABOUT_FACTS.chips, locale), t.chips],
     [fmt(NEWS_ABOUT_FACTS.models, locale), t.models],

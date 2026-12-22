@@ -23,6 +23,7 @@ import { isEmbedPathname } from '@/lib/embed/embed-route';
 import { hasZhSibling, isZhPathname, ZH_PREFIX, zhPath } from '@/lib/i18n/i18n';
 import { NAV_LABELS_ZH, type HeaderNavHref } from '@/lib/routing/tab-meta-zh';
 import { cn } from '@/lib/shared/utils';
+import { MobileTabBar, VariantNav } from '@/components/redesign/r2/variant-nav';
 
 import { GitHubStars } from './GithubStars';
 import { InferenceXWordmark } from './inferencex-wordmark';
@@ -178,198 +179,202 @@ export const Header = () => {
   if (isEmbedPathname(pathname)) return null;
 
   return (
-    <header
-      data-testid="header"
-      {...analyticsPlacement('header')}
-      className="vt-site-header sticky top-0 z-50 border-b border-border/30 mb-4 bg-background/95 backdrop-blur-md"
-    >
-      <div className="container mx-auto px-4 lg:px-8">
-        <div className="flex h-14 items-center gap-2 sm:gap-6">
-          <Link
-            href={isZh ? '/zh' : '/'}
-            prefetch={false}
-            data-testid="header-brand"
-            className="flex items-center min-h-11 gap-2 shrink-0"
-          >
-            <InferenceXWordmark christmas />
-            <span className="hidden sm:flex items-center gap-1.5 text-xs text-muted-foreground">
-              {isZh ? '来自' : 'by'}
-              <Image
-                src="/brand/logo-color.webp"
-                alt={isZh ? 'SemiAnalysis 标志' : 'SemiAnalysis logo'}
-                width={90}
-                height={27}
-                className="inline h-auto lg:w-28"
-              />
-            </span>
-          </Link>
-
-          <nav
-            className="hidden min-w-0 items-center gap-1 overflow-hidden min-[1120px]:flex"
-            {...analyticsPlacement('header_desktop')}
-          >
-            {navLinks.map(({ href, displayHref, label, testId, event, active, colors }) => (
-              <IntentPrefetchLink
-                key={href}
-                data-testid={testId}
-                href={displayHref}
-                prefetch={active ? false : undefined}
-                aria-current={active ? 'page' : undefined}
-                className={cn(
-                  'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors',
-                  colors,
-                )}
-                onClick={(e) => {
-                  track(event, { placement: placementFor(e.currentTarget) });
-                  if (isCurrentPage(pathname, displayHref)) {
-                    e.preventDefault();
-                    return;
-                  }
-                  if (href === getDashboardRoute('inference').path) {
-                    navigateInApp(e, router, displayHref);
-                  }
-                }}
-              >
-                <span>{label}</span>
-              </IntentPrefetchLink>
-            ))}
-          </nav>
-
-          <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-2">
-            <span className="hidden sm:flex">
-              <GitHubStars owner="SemiAnalysisAI" repo="InferenceX" />
-            </span>
-            <SiteSearchButton />
-            <LanguageToggle pathname={pathname} router={router} />
-            <span data-theme-toggles className="hidden items-center gap-2 sm:flex">
-              <MinecraftTogglesLazy />
-            </span>
-            <ModeToggle />
-
-            <div ref={menuRef} className="relative min-[1120px]:hidden">
-              <button
-                ref={toggleRef}
-                type="button"
-                data-testid="mobile-menu-toggle"
-                onClick={toggleMenu}
-                className={cn(HEADER_ACTION_STYLE, 'size-11')}
-                aria-expanded={mobileMenuOpen}
-                aria-controls={mobileMenuOpen ? menuId : undefined}
-                aria-label={menuLabel}
-              >
-                <svg
-                  width="20"
-                  height="20"
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.75"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden
-                  className="overflow-visible"
-                >
-                  <g
-                    className={cn(
-                      'transition-transform duration-150 ease-out motion-reduce:transition-none',
-                      mobileMenuOpen ? 'translate-y-[6px]' : 'delay-150',
-                    )}
-                  >
-                    <line
-                      x1="1"
-                      y1="4"
-                      x2="19"
-                      y2="4"
-                      className={cn(
-                        'origin-center transition-transform duration-150 ease-out [transform-box:fill-box] motion-reduce:transition-none',
-                        mobileMenuOpen && 'rotate-45 delay-150',
-                      )}
-                    />
-                  </g>
-                  <line
-                    x1="1"
-                    y1="10"
-                    x2="19"
-                    y2="10"
-                    className={cn(
-                      'transition-opacity duration-150 motion-reduce:transition-none',
-                      mobileMenuOpen ? 'opacity-0' : 'delay-150',
-                    )}
-                  />
-                  <g
-                    className={cn(
-                      'transition-transform duration-150 ease-out motion-reduce:transition-none',
-                      mobileMenuOpen ? '-translate-y-[6px]' : 'delay-150',
-                    )}
-                  >
-                    <line
-                      x1="1"
-                      y1="16"
-                      x2="19"
-                      y2="16"
-                      className={cn(
-                        'origin-center transition-transform duration-150 ease-out [transform-box:fill-box] motion-reduce:transition-none',
-                        mobileMenuOpen && '-rotate-45 delay-150',
-                      )}
-                    />
-                  </g>
-                </svg>
-              </button>
-              {mobileMenuOpen && (
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  aria-hidden
-                  data-testid="mobile-menu-backdrop"
-                  onClick={toggleMenu}
-                  className="fixed inset-x-0 top-14 h-[100dvh] z-40 cursor-default bg-black/40 animate-in fade-in-0 duration-150 sm:hidden"
+    <>
+      <header
+        data-testid="header"
+        {...analyticsPlacement('header')}
+        className="vt-site-header sticky top-0 z-50 border-b border-border/30 mb-4 bg-background/95 backdrop-blur-md"
+      >
+        <div className="container mx-auto px-4 lg:px-8">
+          <div className="flex h-14 items-center gap-2 sm:gap-6">
+            <Link
+              href={isZh ? '/zh' : '/'}
+              prefetch={false}
+              data-testid="header-brand"
+              className="flex items-center min-h-11 gap-2 shrink-0"
+            >
+              <InferenceXWordmark christmas />
+              <span className="hidden sm:flex items-center gap-1.5 text-xs text-muted-foreground">
+                {isZh ? '来自' : 'by'}
+                <Image
+                  src="/brand/logo-color.webp"
+                  alt={isZh ? 'SemiAnalysis 标志' : 'SemiAnalysis logo'}
+                  width={90}
+                  height={27}
+                  className="inline h-auto lg:w-28"
                 />
-              )}
-              {mobileMenuOpen && (
-                <nav
-                  id={menuId}
-                  aria-label={menuLabel}
-                  data-testid="mobile-menu"
-                  {...analyticsPlacement('header_mobile')}
-                  className="motion-pop-in fixed inset-x-3 top-[3.75rem] z-50 flex max-h-[calc(100dvh-4.5rem)] flex-col overflow-y-auto overscroll-contain rounded-xl border border-border/30 bg-popover p-1.5 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:min-w-40 sm:rounded-md sm:p-1"
+              </span>
+            </Link>
+
+            <nav
+              className="hidden min-w-0 items-center gap-1 overflow-hidden min-[1120px]:flex"
+              {...analyticsPlacement('header_desktop')}
+            >
+              {navLinks.map(({ href, displayHref, label, testId, event, active, colors }) => (
+                <IntentPrefetchLink
+                  key={href}
+                  data-testid={testId}
+                  href={displayHref}
+                  prefetch={active ? false : undefined}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors',
+                    colors,
+                  )}
+                  onClick={(e) => {
+                    track(event, { placement: placementFor(e.currentTarget) });
+                    if (isCurrentPage(pathname, displayHref)) {
+                      e.preventDefault();
+                      return;
+                    }
+                    if (href === getDashboardRoute('inference').path) {
+                      navigateInApp(e, router, displayHref);
+                    }
+                  }}
                 >
-                  {navLinks.map(({ href, displayHref, label, event, active, colors }) => (
-                    <IntentPrefetchLink
-                      key={href}
-                      href={displayHref}
-                      prefetch={active ? false : undefined}
-                      aria-current={active ? 'page' : undefined}
-                      className={cn(
-                        'flex items-center min-h-12 px-4 rounded-md text-base font-medium transition-colors sm:min-h-11 sm:px-3 sm:rounded-sm sm:text-sm',
-                        colors,
-                      )}
-                      onClick={(e) => {
-                        track(event, { placement: placementFor(e.currentTarget) });
-                        if (isCurrentPage(pathname, displayHref)) {
-                          e.preventDefault();
-                          dismissMenuAndFocusToggle();
-                          return;
-                        }
-                        if (href === getDashboardRoute('inference').path) {
-                          navigateInApp(e, router, displayHref);
-                        }
-                      }}
-                    >
-                      <span>{label}</span>
-                    </IntentPrefetchLink>
-                  ))}
-                  <span
-                    data-theme-toggles
-                    className="mt-1 flex items-center gap-2 border-t border-border/30 px-3 pt-2 pb-1 empty:hidden sm:hidden"
+                  <span>{label}</span>
+                </IntentPrefetchLink>
+              ))}
+            </nav>
+
+            <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-2">
+              <span className="hidden sm:flex">
+                <GitHubStars owner="SemiAnalysisAI" repo="InferenceX" />
+              </span>
+              <SiteSearchButton />
+              <LanguageToggle pathname={pathname} router={router} />
+              <span data-theme-toggles className="hidden items-center gap-2 sm:flex">
+                <MinecraftTogglesLazy />
+              </span>
+              <ModeToggle />
+
+              <div ref={menuRef} className="relative min-[1120px]:hidden">
+                <button
+                  ref={toggleRef}
+                  type="button"
+                  data-testid="mobile-menu-toggle"
+                  onClick={toggleMenu}
+                  className={cn(HEADER_ACTION_STYLE, 'size-11')}
+                  aria-expanded={mobileMenuOpen}
+                  aria-controls={mobileMenuOpen ? menuId : undefined}
+                  aria-label={menuLabel}
+                >
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden
+                    className="overflow-visible"
                   >
-                    <MinecraftTogglesLazy />
-                  </span>
-                </nav>
-              )}
+                    <g
+                      className={cn(
+                        'transition-transform duration-150 ease-out motion-reduce:transition-none',
+                        mobileMenuOpen ? 'translate-y-[6px]' : 'delay-150',
+                      )}
+                    >
+                      <line
+                        x1="1"
+                        y1="4"
+                        x2="19"
+                        y2="4"
+                        className={cn(
+                          'origin-center transition-transform duration-150 ease-out [transform-box:fill-box] motion-reduce:transition-none',
+                          mobileMenuOpen && 'rotate-45 delay-150',
+                        )}
+                      />
+                    </g>
+                    <line
+                      x1="1"
+                      y1="10"
+                      x2="19"
+                      y2="10"
+                      className={cn(
+                        'transition-opacity duration-150 motion-reduce:transition-none',
+                        mobileMenuOpen ? 'opacity-0' : 'delay-150',
+                      )}
+                    />
+                    <g
+                      className={cn(
+                        'transition-transform duration-150 ease-out motion-reduce:transition-none',
+                        mobileMenuOpen ? '-translate-y-[6px]' : 'delay-150',
+                      )}
+                    >
+                      <line
+                        x1="1"
+                        y1="16"
+                        x2="19"
+                        y2="16"
+                        className={cn(
+                          'origin-center transition-transform duration-150 ease-out [transform-box:fill-box] motion-reduce:transition-none',
+                          mobileMenuOpen && '-rotate-45 delay-150',
+                        )}
+                      />
+                    </g>
+                  </svg>
+                </button>
+                {mobileMenuOpen && (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-hidden
+                    data-testid="mobile-menu-backdrop"
+                    onClick={toggleMenu}
+                    className="fixed inset-x-0 top-14 h-[100dvh] z-40 cursor-default bg-black/40 animate-in fade-in-0 duration-150 sm:hidden"
+                  />
+                )}
+                {mobileMenuOpen && (
+                  <nav
+                    id={menuId}
+                    aria-label={menuLabel}
+                    data-testid="mobile-menu"
+                    {...analyticsPlacement('header_mobile')}
+                    className="motion-pop-in fixed inset-x-3 top-[3.75rem] z-50 flex max-h-[calc(100dvh-4.5rem)] flex-col overflow-y-auto overscroll-contain rounded-xl border border-border/30 bg-popover p-1.5 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:min-w-40 sm:rounded-md sm:p-1"
+                  >
+                    {navLinks.map(({ href, displayHref, label, event, active, colors }) => (
+                      <IntentPrefetchLink
+                        key={href}
+                        href={displayHref}
+                        prefetch={active ? false : undefined}
+                        aria-current={active ? 'page' : undefined}
+                        className={cn(
+                          'flex items-center min-h-12 px-4 rounded-md text-base font-medium transition-colors sm:min-h-11 sm:px-3 sm:rounded-sm sm:text-sm',
+                          colors,
+                        )}
+                        onClick={(e) => {
+                          track(event, { placement: placementFor(e.currentTarget) });
+                          if (isCurrentPage(pathname, displayHref)) {
+                            e.preventDefault();
+                            dismissMenuAndFocusToggle();
+                            return;
+                          }
+                          if (href === getDashboardRoute('inference').path) {
+                            navigateInApp(e, router, displayHref);
+                          }
+                        }}
+                      >
+                        <span>{label}</span>
+                      </IntentPrefetchLink>
+                    ))}
+                    <span
+                      data-theme-toggles
+                      className="mt-1 flex items-center gap-2 border-t border-border/30 px-3 pt-2 pb-1 empty:hidden sm:hidden"
+                    >
+                      <MinecraftTogglesLazy />
+                    </span>
+                  </nav>
+                )}
+              </div>
             </div>
           </div>
+          <VariantNav />
         </div>
-      </div>
-    </header>
+      </header>
+      <MobileTabBar />
+    </>
   );
 };

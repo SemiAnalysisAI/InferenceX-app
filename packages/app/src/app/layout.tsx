@@ -1,5 +1,6 @@
 import '@/lib/runtime/polyfills';
 import './globals.css';
+import '@/components/redesign/r2/r2.css';
 
 import type { Metadata } from 'next';
 import { DM_Sans } from 'next/font/google';
@@ -34,6 +35,7 @@ import {
 } from '@/lib/nudges/landing-banner';
 import { unofficialDomainPrepaintScript as buildUnofficialDomainPrepaintScript } from '@/lib/runtime/unofficial-domain';
 import { themePrepaintScript as buildThemePrepaintScript } from '@/lib/themes/theme-prepaint';
+import { variantPrepaintScript } from '@/lib/redesign/r2/variants';
 
 const dm_sans = DM_Sans({
   subsets: ['latin'],
@@ -201,6 +203,11 @@ export default function RootLayout({
           id="unofficial-domain-prepaint"
           suppressHydrationWarning
           dangerouslySetInnerHTML={{ __html: unofficialDomainPrepaintScript }}
+        />
+        <script
+          id="uiv-prepaint"
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{ __html: variantPrepaintScript }}
         />
         <script
           id="theme-prepaint"

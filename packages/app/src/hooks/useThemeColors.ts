@@ -4,6 +4,11 @@ import { isDarkTheme } from '@/lib/themes/themes';
 import { generateHighContrastColors } from '@/lib/charts/high-contrast-colors';
 import { getChartThemeColors } from '@/lib/charts/chart-rendering';
 import { generateVendorColors } from '@/lib/charts/dynamic-colors';
+import {
+  isSeriesMuted,
+  mutedSeriesColor,
+  useCuratedSeries,
+} from '@/components/redesign/r2/curated-store';
 
 export interface UseThemeColorsOptions {
   highContrast: boolean;
@@ -36,6 +41,9 @@ export interface UseThemeColorsResult {
 export function useThemeColors(options: UseThemeColorsOptions): UseThemeColorsResult {
   const { highContrast, identifiers = [], activeKeys, hcKeys, hcVendorKeyFor } = options;
   const { resolvedTheme } = useTheme();
+  // Curated mode mutes every series that is not the featured one; the store re-renders this hook.
+  const curated = useCuratedSeries();
+  const curatorActive = curated.curated && curated.muted.length > 0;
 
   const [themeColors, setThemeColors] = useState<ThemeColors>(() => getChartThemeColors());
 
@@ -76,20 +84,40 @@ export function useThemeColors(options: UseThemeColorsOptions): UseThemeColorsRe
     return generateVendorColors(activeKeys, theme);
   }, [activeKeys, resolvedTheme]);
 
+  // Mute every non-featured series in the color maps themselves, so line, point, label and legend
+  // all read from the same rule. The featured series keeps its vendor color.
+  const muteMap = useCallback(
+    (map: Record<string, string> | null): Record<string, string> | null => {
+      if (!map || !curatorActive) return map;
+      const muted = mutedSeriesColor();
+      const next: Record<string, string> = {};
+      for (const [key, value] of Object.entries(map)) {
+        next[key] = key !== curated.featured && isSeriesMuted(key) ? muted : value;
+      }
+      return next;
+    },
+    [curatorActive, curated.featured],
+  );
+  const mutedColorMap = useMemo(() => muteMap(colorMap), [muteMap, colorMap]);
+  const mutedVendorColorMap = useMemo(() => muteMap(vendorColorMap), [muteMap, vendorColorMap]);
+
   const resolveColor = useCallback(
     (identifier: string, hardwareKey?: string): string => {
-      if (colorMap && identifier in colorMap) {
-        return colorMap[identifier];
+      if (mutedColorMap && identifier in mutedColorMap) {
+        return mutedColorMap[identifier];
       }
 
       const lookupKey = hardwareKey || identifier;
-      if (vendorColorMap && lookupKey in vendorColorMap) {
-        return vendorColorMap[lookupKey];
+      if (curatorActive && lookupKey !== curated.featured && isSeriesMuted(lookupKey)) {
+        return mutedSeriesColor();
+      }
+      if (mutedVendorColorMap && lookupKey in mutedVendorColorMap) {
+        return mutedVendorColorMap[lookupKey];
       }
 
-      return vendorColorMap ? 'var(--muted-foreground)' : 'var(--foreground)';
+      return mutedVendorColorMap ? 'var(--muted-foreground)' : 'var(--foreground)';
     },
-    [colorMap, vendorColorMap],
+    [mutedColorMap, mutedVendorColorMap, curatorActive, curated.featured],
   );
 
   const getCssColor = useCallback(
@@ -104,8 +132,8 @@ export function useThemeColors(options: UseThemeColorsOptions): UseThemeColorsRe
 
   return {
     themeColors,
-    colorMap,
-    vendorColorMap,
+    colorMap: mutedColorMap,
+    vendorColorMap: mutedVendorColorMap,
     resolveColor,
     getCssColor,
   };
