@@ -380,7 +380,7 @@ function SessionsPageContent() {
               }
             }}
             placeholder={t.searchPlaceholder}
-            className="h-11 md:h-8 pl-8 pr-7 w-56 rounded-md border border-input bg-background text-2xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-border"
+            className="h-11 md:h-8 pl-8 pr-7 w-56 rounded-md border border-input bg-background text-base text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-border md:text-2xs"
           />
           {searchQuery && (
             <button
