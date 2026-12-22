@@ -61,7 +61,6 @@ const TAB_LABELS_EN: Record<DashboardRouteKey, string> = {
   operatorx: 'OperatorX',
   collectivex: 'CollectiveX',
   'agentic-workload-explorer': 'Agentic Workloads',
-  'ai-chart': 'AI Chart',
   'current-inferencex-image': 'Images',
   video: 'VideoGenX',
   feedback: 'Feedback',

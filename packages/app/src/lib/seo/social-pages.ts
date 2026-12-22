@@ -98,7 +98,6 @@ const dashboardCards = {
   'gpu-specs': 'hardware',
   evaluation: 'model',
   submissions: 'inference',
-  'ai-chart': 'inference',
   'current-inferencex-image': 'reference',
   'agentic-workload-explorer': 'agentx',
   feedback: null,

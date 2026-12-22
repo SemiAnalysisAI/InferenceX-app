@@ -9,6 +9,7 @@ import {
   HW_REGISTRY,
 } from '@semianalysisai/inferencex-constants';
 import { noteAgenticSiblingStep } from '@/lib/routing/agentic-detail-origin';
+import { hidesParallelism } from '@/lib/catalog/serving-image';
 
 import type { BenchmarkSibling, BenchmarkSku } from '@/hooks/api/use-benchmark-siblings';
 import {
@@ -38,7 +39,8 @@ export function skuHeading(sku: BenchmarkSku): string {
   ].join(' · ');
 }
 
-export function chipLabel(s: BenchmarkSibling): string {
+export function chipLabel(s: BenchmarkSibling, hideParallelism = false): string {
+  if (hideParallelism) return `c=${s.conc}${s.offload_mode === 'on' ? ' · off=ON' : ''}`;
   const usePrefill =
     !s.disagg &&
     (s.decode_tp <= 0 ||
@@ -321,7 +323,7 @@ export function SiblingNav({ sku, siblings }: { sku: BenchmarkSku; siblings: Ben
               )}
               title={s.has_trace ? undefined : t.noTrace}
             >
-              {chipLabel(s)}
+              {chipLabel(s, hidesParallelism(sku.framework))}
             </Button>
           );
         })}

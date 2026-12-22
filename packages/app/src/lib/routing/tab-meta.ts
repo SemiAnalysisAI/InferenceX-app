@@ -93,11 +93,6 @@ export const TAB_META: Record<DashboardRouteKey, { title: string; description: s
     description:
       'A frozen, anonymized snapshot of real coding-agent traffic captured by ProxyTrace: sessions, token flow, prefix-cache reuse, latency, tool use and cost.',
   },
-  'ai-chart': {
-    title: 'AI-Powered Chart Generation',
-    description:
-      'Generate custom inference benchmark charts using natural language prompts. Compare chips, costs, and performance with AI assistance.',
-  },
   submissions: {
     title: 'Benchmark Submissions',
     description:

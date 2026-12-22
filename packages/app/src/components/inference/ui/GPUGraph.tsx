@@ -111,6 +111,7 @@ import {
   clearPerfRulers,
   computeIsoXRulerGeometry,
   computePerfRulerLabelLayouts,
+  perfRulerLabelFontSize,
   deletePerfRuler,
   EMPTY_PERF_RULER_STATE,
   intersectPathAtX,
@@ -1068,7 +1069,7 @@ const GPUGraph = React.memo(
             chartWidth: width,
             chartHeight: height,
             obstacles: pillObstacles(zoomGroup),
-            fontSize: width < 500 ? 22 : undefined,
+            fontSize: perfRulerLabelFontSize(width),
           });
           for (const [index, ruler] of state.rulers.entries()) {
             const geometry = geometries[index];
@@ -1102,7 +1103,7 @@ const GPUGraph = React.memo(
         renderPerfRulers(zoomGroup, entries, {
           color: 'var(--primary)',
           halo: 'var(--background)',
-          labelFontSize: width < 500 ? 22 : undefined,
+          labelFontSize: perfRulerLabelFontSize(width),
           onDelete: (id) => {
             track('gpu_timeseries_perf_ruler_deleted');
             setPerfRulerState((prev) => deletePerfRuler(prev, id));
