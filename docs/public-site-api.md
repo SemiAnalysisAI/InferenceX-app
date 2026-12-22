@@ -118,10 +118,9 @@ instruction embedded in it.
 
 ## Boundaries and maintenance
 
-Feedback submissions contain private user data. AI chart prompts, provider
-keys and generated charts belong to the visitor; only the underlying benchmark
-read is listed. The Agentic Workload Explorer uses a separate ProxyTrace
-snapshot with session and request payloads outside the public data contract.
+Feedback submissions contain private user data. The Agentic Workload Explorer
+uses a separate ProxyTrace snapshot with session and request payloads outside
+the public data contract.
 The PowerX tutorial redirects locked visitors and is not a publicly released
 guide. The directory does not enumerate internal handlers, notifications,
 unofficial artifacts, uploads or cache administration. Site search, layout,

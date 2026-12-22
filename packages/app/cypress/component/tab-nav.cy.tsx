@@ -293,7 +293,7 @@ describe('TabNav — Hidden popover for gated tabs', () => {
     cy.get('[data-testid="tab-trigger-gpu-specs"]').should('not.exist');
     cy.get('[data-testid="tab-trigger-hidden"]').should('not.exist');
     cy.get('[data-testid="tab-trigger-feedback"]').should('not.exist');
-    cy.get('[data-testid="tab-trigger-ai-chart"]').should('not.exist');
+    cy.get('[data-testid="tab-trigger-current-inferencex-image"]').should('not.exist');
     cy.get('[data-testid="tab-trigger-collectivex"]').should('not.exist');
     cy.get('[data-testid="tab-trigger-powerx"]').should('not.exist');
   });
@@ -324,10 +324,8 @@ describe('TabNav — Hidden popover for gated tabs', () => {
   it('still names the current gated page in the locked mobile selector', () => {
     cy.viewport(390, 844);
     cy.window().then((win) => win.localStorage.removeItem('inferencex-feature-gate-konami-v1'));
-    mountTabNav({ pathname: '/zh/infx/ai-chart' });
-    cy.get('[data-testid="mobile-chart-select"]')
-      .should('be.visible')
-      .and('contain.text', 'AI 图表');
+    mountTabNav({ pathname: '/zh/infx/current-inferencex-image' });
+    cy.get('[data-testid="mobile-chart-select"]').should('be.visible').and('contain.text', '镜像');
   });
 
   it('gives the unlocked mobile strip the same Hidden dropdown as desktop', () => {
@@ -346,14 +344,13 @@ describe('TabNav — Hidden popover for gated tabs', () => {
       })
       .click();
     cy.get('[data-testid="tab-hidden-popover"]').should('be.visible');
-    cy.get('[data-testid="tab-trigger-ai-chart"]').should('have.attr', 'href', '/infx/ai-chart');
+    cy.get('[data-testid="tab-trigger-collectivex"]').should('have.attr', 'href', '/colx');
   });
 
   it('renders the Hidden trigger when unlocked; popover reveals gated links', () => {
     cy.window().then((win) => win.localStorage.setItem('inferencex-feature-gate-konami-v1', '1'));
     mountTabNav({});
     cy.get('[data-testid="tab-trigger-hidden"]').should('be.visible').and('contain.text', 'Hidden');
-    cy.get('[data-testid="tab-trigger-ai-chart"]').should('not.exist');
     cy.get('[data-testid="tab-trigger-collectivex"]').should('not.exist');
     cy.get('[data-testid="tab-trigger-submissions"]').should(
       'have.attr',
@@ -363,7 +360,6 @@ describe('TabNav — Hidden popover for gated tabs', () => {
     cy.get('[data-testid="tab-trigger-hidden"]').click();
     cy.get('[data-testid="tab-hidden-popover"]').should('be.visible');
     cy.get('[data-testid="tab-trigger-collectivex"]').should('have.attr', 'href', '/colx');
-    cy.get('[data-testid="tab-trigger-ai-chart"]').should('have.attr', 'href', '/infx/ai-chart');
     cy.get('[data-testid="tab-hidden-popover"]')
       .find('[data-testid="tab-trigger-powerx"]')
       .should('have.attr', 'href', '/pwx');

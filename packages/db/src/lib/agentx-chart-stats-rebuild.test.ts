@@ -6,6 +6,7 @@ import {
   CHART_SERIES_SUMMARY_VERSION,
   encodeChartSeriesSummary,
 } from '../etl/chart-series-summary';
+import { CHART_SERIES_VERSION } from '../etl/compute-chart-series';
 import { computeTraceDerivedPayloads } from '../etl/compute-trace-derived';
 import {
   SEQUENCE_LENGTH_SKETCHES_VERSION,
@@ -90,7 +91,7 @@ describe('AgentX chart and stats dry-run', () => {
         clientGenerationTokens: 20,
       });
       expect(JSON.parse(result.json)).toEqual(expected.chartSeries);
-      expect(JSON.parse(result.json).version).toBe(25);
+      expect(JSON.parse(result.json).version).toBe(CHART_SERIES_VERSION);
       expect(result.patch).toEqual(expected.aggregateStats);
       expect(result.patch).toMatchObject({
         version: 11,
@@ -116,7 +117,7 @@ describe('AgentX chart and stats dry-run', () => {
     },
   );
   it('skips current bundles before decoding, unless evidence changed', async () => {
-    await sql`update agentic_trace_replay set chart_series='{"version":25}', aggregate_stats='{"version":11}',
+    await sql`update agentic_trace_replay set chart_series=jsonb_build_object('version', ${CHART_SERIES_VERSION}::int), aggregate_stats='{"version":11}',
       chart_series_summary_version=${CHART_SERIES_SUMMARY_VERSION},chart_series_summary_gz=${server},
       sequence_length_sketches_version=${SEQUENCE_LENGTH_SKETCHES_VERSION},sequence_length_sketches=${profile},
       server_metrics_json_gz=null where id=1`;
@@ -126,7 +127,7 @@ describe('AgentX chart and stats dry-run', () => {
     expect(await plan({ ...context, evidenceChanged: true })).toHaveProperty('json');
   });
   it('holds newer sidecar versions even without their bytes and skips warmup-only data', async () => {
-    await sql`update agentic_trace_replay set chart_series_summary_version=2601 where id=1`;
+    await sql`update agentic_trace_replay set chart_series_summary_version=${(CHART_SERIES_VERSION + 1) * 100 + 1} where id=1`;
     expect(await plan()).toEqual({ skip: 'newer' });
     const warmup = gzipSync(
       JSON.stringify({ warmup_metrics: { 'vllm:kv_cache_usage_perc': metric({ avg: 0.1 }, 0) } }),
@@ -135,7 +136,7 @@ describe('AgentX chart and stats dry-run', () => {
     expect(await plan()).toEqual({ skip: 'no_samples' });
   });
   it('does not overwrite newer data or drop a measured gauge', async () => {
-    await sql`update agentic_trace_replay set chart_series='{"version":26}' where id=1`;
+    await sql`update agentic_trace_replay set chart_series=jsonb_build_object('version', ${CHART_SERIES_VERSION + 1}::int) where id=1`;
     expect(await plan()).toEqual({ skip: 'newer' });
     await sql`update agentic_trace_replay set chart_series='{"version":24,"queueDepth":[{"running":2}]}' where id=1`;
     expect(await plan()).toEqual({ skip: 'would_drop_queue' });

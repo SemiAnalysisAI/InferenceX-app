@@ -95,10 +95,6 @@ export const TAB_META_ZH: Record<DashboardRouteKey, { title: string; description
     description:
       '提交到 InferenceX 的全部基准测试配置。查看各芯片厂商的提交历史、活动趋势与数据点数量。',
   },
-  'ai-chart': {
-    title: 'AI 驱动的图表生成',
-    description: '使用自然语言提示生成自定义推理基准测试图表。借助 AI 对比芯片、成本与性能。',
-  },
   'current-inferencex-image': {
     title: 'InferenceX 当前镜像',
     description:
@@ -131,7 +127,6 @@ export const TAB_LABELS_ZH: Record<DashboardRouteKey, string> = {
   collectivex: 'CollectiveX 通信',
   'agentic-workload-explorer': '智能体负载',
   submissions: '提交记录',
-  'ai-chart': 'AI 图表',
   'current-inferencex-image': '镜像',
   video: 'VideoGenX 视频',
   feedback: '反馈',

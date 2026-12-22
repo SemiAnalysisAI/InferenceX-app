@@ -310,17 +310,6 @@ export const DASHBOARD_ROUTES = [
     shareParamScopes: [],
   },
   {
-    key: 'ai-chart',
-    path: '/infx/ai-chart',
-    canonicalPath: '/infx/ai-chart',
-    legacyPath: '/ai-chart',
-    navGroup: 'feature-gated',
-    indexable: true,
-    localeMirrored: true,
-    providers: STANDALONE_DASHBOARD_PROVIDERS,
-    shareParamScopes: ['g_', 'i_'],
-  },
-  {
     key: 'current-inferencex-image',
     path: '/infx/current-inferencex-image',
     canonicalPath: '/infx/current-inferencex-image',

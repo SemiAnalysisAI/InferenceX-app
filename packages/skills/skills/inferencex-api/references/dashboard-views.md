@@ -1255,10 +1255,10 @@ series once the run is ingested, otherwise its artifacts. It preserves upstream 
 failures. Treat an error as unavailable evidence, not an empty dataset.
 
 Zoom, axis scale, theme, labels, report expansion, media playback and download
-buttons are presentation state, not new datasets. AI-chart provider keys and
-private prompts, feedback, local uploads and administrative mutations are not
-public read projections. AgentX drilldowns use existing availability, aggregates,
-histograms, request timelines, logs and server metrics operations.
+buttons are presentation state, not new datasets. Feedback, local uploads and
+administrative mutations are not public read projections. AgentX drilldowns use
+existing availability, aggregates, histograms, request timelines, logs and server
+metrics operations.
 
 Run-specific recognition labels do not rename API framework keys. Runs
 `35879254139` and `37181045340` display `UMBP MoRI SGLang` through October 9, 2026 in

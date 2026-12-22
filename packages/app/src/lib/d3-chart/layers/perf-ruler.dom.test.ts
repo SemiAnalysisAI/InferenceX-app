@@ -3,7 +3,7 @@ import * as d3 from 'd3';
 import { afterEach, expect, it } from 'bun:test';
 import { getTimerCount, useFakeTimers, useRealTimers } from '@/test/helpers';
 
-import { renderPerfRulers, type PerfRulerRenderEntry } from './perf-ruler';
+import { renderMaxXRulers, renderPerfRulers, type PerfRulerRenderEntry } from './perf-ruler';
 
 afterEach(() => {
   useRealTimers();
@@ -37,4 +37,34 @@ it('drops the delete-button hide timer of a ruler removed right after the pointe
   renderPerfRulers(group, [], { color: 'red' });
   expect(node.isConnected).toBe(false);
   expect(getTimerCount()).toBe(0);
+});
+
+it('keeps a max-x ruler label inside the plot when the ruler sits on the x axis', () => {
+  const group = d3.select(document.body).append('svg').append('g');
+  const chartHeight = 300;
+  const fontSize = 24;
+  renderMaxXRulers(group, [{ x1: 100, x2: 400, y: chartHeight, ratioLabel: '1.23x' }], {
+    color: 'red',
+    caption: 'max interactivity',
+    chartWidth: 800,
+    chartHeight,
+    labelFontSize: fontSize,
+  });
+  const label = group.select('.prh-text');
+  const y = Number(label.attr('y'));
+  // Above the line, so no glyph crosses the axis; centered on the ruler like the label below it.
+  expect(y).toBeLessThan(chartHeight - fontSize * 0.25);
+  expect(Number(label.attr('x'))).toBe(250);
+  expect(group.select('.prh-caption').text()).toBe('max interactivity');
+});
+
+it('puts a max-x ruler label under the line when it fits above the axis', () => {
+  const group = d3.select(document.body).append('svg').append('g');
+  renderMaxXRulers(group, [{ x1: 100, x2: 400, y: 100, ratioLabel: '1.5x' }], {
+    color: 'red',
+    chartWidth: 800,
+    chartHeight: 300,
+    labelFontSize: 24,
+  });
+  expect(Number(group.select('.prh-text').attr('y'))).toBeGreaterThan(100);
 });
