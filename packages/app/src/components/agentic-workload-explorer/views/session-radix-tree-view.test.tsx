@@ -3,7 +3,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, mock, vi } from 'bun:test';
-import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
+import { stubGlobal, unstubAllGlobals, waitFor } from '@/test/helpers';
 import { SessionProvider, type SessionData } from '@/lib/agentic-workload-explorer/session-context';
 
 mock.module('@/lib/analytics/analytics', () => ({ track: vi.fn() }));
@@ -74,6 +74,12 @@ function flushFrames() {
   });
 }
 
+function drawFrame() {
+  for (const f of frames.splice(0)) f(0);
+  // A browser reports the first size of a newly observed element in the same frame.
+  resizeCallbacks.at(-1)!([], {} as ResizeObserver);
+}
+
 const nodeOpacities = () =>
   [...container.querySelectorAll('svg g.tree-node')].map((n) => n.getAttribute('opacity'));
 
@@ -133,6 +139,24 @@ describe('RadixTreePage replay graph', () => {
 
     expect(nodeOpacities().length).toBeGreaterThan(1);
     expect(nodeOpacities().every((o) => o === '0.08')).toBe(true);
+  });
+
+  it('keeps unreached nodes dimmed when the redraw frame runs before React renders again', async () => {
+    press('Graph');
+    act(drawFrame);
+    press('Replay');
+    const before = container.querySelector('svg g.tree-node');
+
+    stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
+    [...container.querySelectorAll('button')]
+      .find((b) => b.textContent?.trim() === 'Compact')!
+      .click();
+    await Promise.resolve();
+    drawFrame();
+
+    expect(before!.isConnected).toBe(false);
+    await waitFor(() => expect(nodeOpacities().every((o) => o === '0.08')).toBe(true));
+    stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   });
 
   it('keeps unreached nodes dimmed when a resize redraws the graph during replay', () => {
