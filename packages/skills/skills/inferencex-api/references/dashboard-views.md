@@ -1423,6 +1423,16 @@ identity and filters and never fills missing output duration.
 
 中文：`point.videoSecondsPerHour` 按有效测量请求的实际解码视频总时长除以测量窗口时长，再乘以 3600，且排除 warmup。视频秒吞吐量和两种 GPU 口径的每视频秒成本共用这一输出速率。任何有效测量请求缺少正的视频时长，或旧 History 未提供此可选字段时，这些指标均为 null。`durationSeconds` 保留计划请求时长，仅用于工作负载身份与筛选，不补齐缺失的输出时长。
 
+`cells[].metadata.size` is the workload's estimated per-clip DiT work: `latentTokens`
+(video plus jointly generated audio latents, without prompt text), `ditForwards` (steps ×
+guidance branches) and `ditFlops`. It describes the workload and does not rank results. A
+model without a recorded DiT shape gives `null`; CSV repeats the values as `latent_tokens`,
+`dit_forwards` and `dit_flops`.
+
+中文：`cells[].metadata.size` 为该工作负载每条视频的估算 DiT 计算量：`latentTokens`（视频及联合生成音频的 latent，不含提示词文本）、`ditForwards`（步数 × guidance 分支数）和 `ditFlops`。
+该字段只描述工作负载，不用于给结果排名。
+模型没有记录 DiT 结构时为 `null`；CSV 以 `latent_tokens`、`dit_forwards` 和 `dit_flops` 三列给出相同数值。
+
 `view=overview` returns `clipQuality: { status, groups }`. The status describes
 artifact-read coverage (`ready`, `partial`, `unavailable`), not quality. Every group
 retains prompt, seed and take; each clip retains hardware, point/slot/case/media

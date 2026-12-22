@@ -30,6 +30,15 @@
 - The default workload covers the most hardware among approved cells; when no approved cell matches, the named run's cells decide.
 - Picking a workload resets run, date, point, Chip configs, engine and filters, which belong to the old workload.
 
+### Workload size
+
+- The info button after the workload line in Benchmark Config (`WorkloadSizeInfo.tsx`, `workload-size.ts`) shows the selected workload's estimated DiT work per clip. It describes the workload and does not rank results.
+- Latent tokens: video plus jointly generated audio latents, without prompt text.
+- DiT forwards: steps × guidance branches.
+- DiT FLOPs: forwards × (2 × per-token weights × tokens + 4 × tokens² × attention width × layers), in PFLOP and as a multiple of every other listed workload.
+- `ARCHITECTURES` holds each model's latent compression, patch, layers, attention width and per-token weights from the SGLang revision the published runs used. An unlisted model shows no button and gives `metadata.size: null`.
+- Each cell carries `metadata.size`; the CSV repeats it as `latent_tokens`, `dit_forwards` and `dit_flops`.
+
 ### Results URL keys
 
 The address bar names each selection the way the rest of the site does; the API keeps the `r_` names.
@@ -450,6 +459,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 | X and Y metrics, Optimal only, open deployment                        | `r_x`, `r_y`, `r_optimal`, `r_point`; each cell has every axis value                                      |
 | Engine comparison, Lossy optimizations                                | `r_lossy`; `r_compare` ignored; cells carry `metadata.optimizations`                                      |
 | Precision                                                             | `r_prec`; `params.precisions`, `options.precisions`, `metadata.precision`                                 |
+| Workload size info button                                             | `metadata.size` in each cell; CSV `latent_tokens`, `dit_forwards`, `dit_flops`                            |
 | Fixed GPU basis, all GPU counts                                       | `r_basis`, `r_gpus` ignored; `params.costBasis` is `participating`                                        |
 | Profit estimator keys (retired)                                       | `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`, `r_utilization` parsed and ignored                  |
 | Deployment labels, legend-row highlight, detail tab, pinned point     | Presentation only                                                                                         |
@@ -508,6 +518,15 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - 任一版本的数据点 ID 都会选中该工作负载。随后由 `r_date` 和 `r_run` 选择运行，默认是最新运行，也就是最新版本。
 - 默认工作负载是已批准测量单元中覆盖硬件最多的一个；没有匹配的已批准测量单元时，由指定运行的测量单元决定。
 - 选择工作负载会重置运行、日期、数据点、芯片配置、引擎和筛选条件，因为它们属于原来的工作负载。
+
+#### 工作负载规模
+
+- 基准测试配置中工作负载行末尾的信息按钮（`WorkloadSizeInfo.tsx`、`workload-size.ts`）显示所选工作负载每条视频的估算 DiT 计算量，只描述工作负载，不用于排名。
+- latent token 数：视频和联合生成音频的 latent，不含提示词文本。
+- DiT 前向次数：步数 × guidance 分支数。
+- DiT 计算量：前向次数 × (2 × 每个 token 经过的参数量 × token 数 + 4 × token 数² × attention 宽度 × 层数)，以 PFLOP 显示，并给出相当于其他已列出工作负载的倍数。
+- `ARCHITECTURES` 按已发布运行所用的 SGLang 版本，记录每个模型的 latent 压缩倍数、patch、层数、attention 宽度和每个 token 经过的参数量。未列出的模型不显示该按钮，`metadata.size` 为 null。
+- 每个测量单元都带有 `metadata.size`，CSV 以 `latent_tokens`、`dit_forwards` 和 `dit_flops` 三列给出相同数值。
 
 #### 结果 URL 参数
 
@@ -921,6 +940,7 @@ AGENTS.md 要求每个视图和控件都有只读 API 覆盖。管理和发布 h
 | X 与 Y 指标、仅最优、打开的部署                            | `r_x`、`r_y`、`r_optimal`、`r_point`；每个测量单元都带有全部坐标轴数值                                    |
 | 引擎对比、有损优化                                         | `r_lossy`；`r_compare` 被忽略；测量单元带有 `metadata.optimizations`                                      |
 | 精度                                                       | `r_prec`；`params.precisions`、`options.precisions`、`metadata.precision`                                 |
+| 工作负载规模信息按钮                                       | 每个测量单元的 `metadata.size`；CSV 的 `latent_tokens`、`dit_forwards`、`dit_flops`                       |
 | 固定 GPU 口径、全部 GPU 数量                               | `r_basis`、`r_gpus` 被忽略；`params.costBasis` 为 `participating`                                         |
 | 利润估算器参数（已停用）                                   | `r_api`、`r_price_t2v`、`r_price_i2v`、`r_price_r2v`、`r_utilization` 接受但忽略                          |
 | 部署标签、图例行高亮、详情标签页、固定的数据点             | 仅展示                                                                                                    |

@@ -204,6 +204,9 @@ arrives as several job copies with unrelated hashed names:
 - Preparation keeps the copy whose benchmark artifact is newest, which is the latest
   attempt that produced the point, and removes every sibling artifact of older copies
   (power audit, telemetry, traces, server logs).
+- A dispatch that names a source attempt, as Merge Ingest does with the attempt its
+  squash commit pins, keeps only uploads through that attempt. A rerun that starts
+  before the ingest therefore cannot replace them.
 - A withheld required-power row still counts as producing its point, so a rerun
   replaces the older copy as a whole, and GCS backup ingest likewise drops older
   copies of a point a newer copy withheld.

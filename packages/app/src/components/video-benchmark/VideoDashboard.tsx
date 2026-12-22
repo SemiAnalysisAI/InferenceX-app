@@ -107,6 +107,7 @@ import { READOUT_ID } from './VideoClipReadout';
 import { LossyQualityHint } from './QualityMethod';
 import { resultsClipPoints } from './results-clips';
 import styles from './results.module.css';
+import { WorkloadSizeInfo } from './WorkloadSizeInfo';
 
 const STRINGS = {
   en: {
@@ -614,6 +615,25 @@ export default function VideoDashboard({
       compareTo: null,
     });
   };
+  // Each listed workload's DiT work per clip, named as in the model and workload menus, so the
+  // selected one can be stated against the others.
+  const workloadSizes = useMemo(() => {
+    const sized = [...new Set(listedWorkloads.map(({ model }) => model))].flatMap((model) => {
+      const ofModel = listedWorkloads.filter((workload) => workload.model === model);
+      const names = workloadMenuLabels(
+        ofModel.map(({ point }) => point),
+        locale,
+      );
+      return ofModel.flatMap(({ key, point }, index) => {
+        const size = resultMetadata(point).size;
+        const label =
+          ofModel.length > 1 ? `${modelLabel(model)} · ${names[index]}` : modelLabel(model);
+        return size ? [{ key, label, size }] : [];
+      });
+    });
+    const own = sized.find((workload) => workload.key === projection.state.workload);
+    return own ? { size: own.size, others: sized.filter((workload) => workload !== own) } : null;
+  }, [listedWorkloads, locale, projection.state.workload]);
   const deploymentCells = useMemo(
     () => [...projection.cells, ...projection.overlayCells],
     [projection],
@@ -1046,6 +1066,9 @@ export default function VideoDashboard({
                 {workloadLine && (
                   <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                     {workloadLine}
+                    {workloadSizes && (
+                      <WorkloadSizeInfo {...workloadSizes} testId="results-workload-size" />
+                    )}
                   </p>
                 )}
               </ControlPanel>

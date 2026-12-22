@@ -8,6 +8,7 @@ import {
   DEFAULT_RESULTS_STATE,
   isResultsParam,
   parseResultsState,
+  resultMetadata,
   resultProjection,
   resultsSearch,
   type ResultCell,
@@ -251,6 +252,7 @@ describe('VideoGenX results contract', () => {
     expect(workloadSummary(wan, units)).toContain(
       'Wan-AI/Wan2.2-T2V-A14B-Diffusers · 832×480 · 5.06 s | 81 | 16 · ',
     );
+    expect(resultMetadata(wan).size?.latentTokens).toBe(32_760);
     // No recorded frame count: the requested duration is never shown as the delivered length.
     expect(workloadSummary({ ...wan, frameCount: null }, units)).toContain('832×480 · 50 steps');
   });
