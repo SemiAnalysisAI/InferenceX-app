@@ -9,7 +9,7 @@ import { agentxEvidence, responseKeys, responseUsage } from './agentx-evidence.j
 import { readTraceProfileLines } from './lib/trace-profile-storage.js';
 import { agrees } from './etl/agentx-counters.js';
 import type { ConfigParams } from './etl/config-cache.js';
-import { createAdminSql } from './etl/db-utils.js';
+import { createAdminSql, type Sql } from './etl/db-utils.js';
 
 const fields = [
   ...responseKeys,
@@ -268,6 +268,38 @@ export async function inspectRow(
   return { id: row.id, revision: row.revision, patch };
 }
 
+type ReviewedChange = NonNullable<Awaited<ReturnType<typeof reviewChange>>> & {
+  trace: string;
+  traceRevision: string;
+};
+
+// One transaction after the full dry run. A concurrent ingest or trace rebuild
+// changes xmin, causing a count mismatch and rolling the whole update back.
+export async function commitReview(
+  sql: Sql,
+  changes: ReviewedChange[],
+  branch: string,
+  endpoint: string,
+) {
+  await sql.begin(async (tx) => {
+    const [identity] =
+      await tx`select current_database() db,current_setting('neon.branch_id') br,current_setting('neon.endpoint_id') ep`;
+    assert.ok(identity?.db === 'neondb' && identity.br === branch && identity.ep === endpoint);
+    const updated = await tx`with changes as (
+        select * from jsonb_to_recordset(${JSON.stringify(changes)}::text::jsonb)
+          x(id bigint,revision text,patch jsonb,trace bigint,"traceRevision" text)
+      )
+      update benchmark_results b set metrics=(b.metrics-${fields}::text[])||changes.patch
+      from changes join agentic_trace_replay a on a.id=changes.trace
+      where b.id=changes.id and b.xmin::text=changes.revision
+      and b.trace_replay_id=changes.trace and a.xmin::text=changes."traceRevision"
+      and b.benchmark_type='agentic_traces' and current_database()='neondb'
+      and current_setting('neon.branch_id')=${branch} and current_setting('neon.endpoint_id')=${endpoint}
+      returning b.id`;
+    assert.ok(updated.length === changes.length, 'Concurrent change, rolling back');
+  });
+}
+
 async function main() {
   const url = process.env.REVIEW_CHILD_URL ?? '';
   const { branch, endpoint } = checkChild(
@@ -301,11 +333,12 @@ async function main() {
       'Child session mismatch',
     );
     console.log('Verified neondb branch and endpoint against review digest');
-    const changes: NonNullable<Awaited<ReturnType<typeof reviewChange>>>[] = [];
+    const changes: ReviewedChange[] = [];
     let last = '0';
     for (;;) {
-      const rows = await sql<(Row & { trace: string })[]>`
-        select b.id,b.xmin::text revision,b.metrics,a.id as trace,a.server_metrics_csv csv,
+      const rows = await sql<(Row & { trace: string; traceRevision: string })[]>`
+        select b.id,b.xmin::text revision,b.metrics,a.id as trace,a.xmin::text "traceRevision",
+          a.server_metrics_csv csv,
           (a.aggregate_stats->'isl'->>'n')::int as "profileIn",
           (a.aggregate_stats->'osl'->>'n')::int as "profileOut",
           jsonb_build_object('framework',c.framework,'disagg',c.disagg,
@@ -370,7 +403,8 @@ async function main() {
                 ].join(','),
               );
             }
-            if (change) changes.push(change);
+            if (change)
+              changes.push({ ...change, trace: row.trace, traceRevision: row.traceRevision });
           }),
         );
       }
@@ -379,22 +413,7 @@ async function main() {
     console.log('Validated server-only candidates:', changes.length);
     if (audit) await writeFile(process.env.PARITY_CSV!, `${ledger.join('\n')}\n`);
     if (scan || changes.length === 0) return;
-    // One transaction after the full dry run. A concurrent ingest changes
-    // xmin, causing a count mismatch and rolling the whole update back.
-    await sql.begin(async (tx) => {
-      const [identity] =
-        await tx`select current_database() db,current_setting('neon.branch_id') br,current_setting('neon.endpoint_id') ep`;
-      assert.ok(identity?.db === 'neondb' && identity.br === branch && identity.ep === endpoint);
-      const updated = await tx`with changes as (
-          select * from jsonb_to_recordset(${JSON.stringify(changes)}::text::jsonb) x(id bigint,revision text,patch jsonb)
-        )
-        update benchmark_results b set metrics=(b.metrics-${fields}::text[])||changes.patch
-        from changes where b.id=changes.id and b.xmin::text=changes.revision
-        and b.benchmark_type='agentic_traces' and current_database()='neondb'
-        and current_setting('neon.branch_id')=${branch} and current_setting('neon.endpoint_id')=${endpoint}
-        returning b.id`;
-      assert.ok(updated.length === changes.length, 'Concurrent change, rolling back');
-    });
+    await commitReview(sql, changes, branch, endpoint);
     console.log('Committed isolated review rows:', changes.length);
   } finally {
     await sql.end();

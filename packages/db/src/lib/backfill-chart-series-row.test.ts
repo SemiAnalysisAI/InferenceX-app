@@ -127,6 +127,20 @@ const routerAndWorkers = (main: number, small: number, labels = {}) => ({
     tickSeries('w2', [small, small], labels),
   ],
 });
+// Runs `commit` right before the backfill's next `times` reads of the server metrics blob,
+// after it has read the chart and the linked point's coverage.
+function racingWriter(times: number, commit: (sql: PgliteSql) => Promise<unknown>) {
+  let left = times;
+  return new Proxy(sql, {
+    apply(target, self, args: [TemplateStringsArray, ...unknown[]]) {
+      if (left > 0 && args[0].join('?').includes('octet_length(server_metrics_json_gz)')) {
+        left--;
+        return commit(target).then(() => Reflect.apply(target, self, args));
+      }
+      return Reflect.apply(target, self, args);
+    },
+  }) as PgliteSql;
+}
 const mirrored = (rate: number) => ({
   series: ['router', 'w1'].map((host) => tickSeries(host, [rate, rate])),
 });
@@ -354,6 +368,39 @@ describe('backfillChartSeriesRow', () => {
     );
     const row = await chart();
     expect(row.chart_series).toEqual({ prefillTps: points });
+  });
+
+  it('rebuilds from the coverage another writer committed after the backfill read the row', async () => {
+    await prepare({ ...coverage, total_requests_completed: 10 });
+    const racing = racingWriter(1, (target) =>
+      target.begin(async (tx) => {
+        await tx`update benchmark_results set metrics = metrics || ${JSON.stringify(coverage)}::jsonb where id = 10`;
+        await tx`update agentic_trace_replay set chart_series = ${JSON.stringify({ version: CHART_SERIES_VERSION })}::jsonb where id = 1`;
+      }),
+    );
+
+    expect(await backfillChartSeriesRow(racing, 1, true)).toBe('ok');
+    const { chart_series: next } = await chart();
+    expect(next).toMatchObject({
+      version: CHART_SERIES_VERSION,
+      prefillTps: [{ t: 0, value: 100 }],
+      decodeTps: [{ t: 0, value: 50 }],
+    });
+  });
+
+  it('fails the row when another writer keeps changing it', async () => {
+    await prepare();
+    const racing = racingWriter(
+      3,
+      (target) =>
+        target`update agentic_trace_replay set chart_series_summary_version = 0 where id = 1`,
+    );
+
+    await expect(backfillChartSeriesRow(racing, 1, true)).rejects.toThrow(
+      'row kept changing during the backfill',
+    );
+    const after = await chart();
+    expect(after.chart_series).toEqual({ version: CHART_SERIES_VERSION - 1 });
   });
 });
 

@@ -2582,7 +2582,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/collectivex.ts',
-    sourceSha256: '60504c134d6ba8297e2bec188b116ddbdfad18a16052006ae56dc12f7f8b0ee2',
+    sourceSha256: 'c96ee81a660671fa5e67a44153c6c1db8e536b7ae72d382c878ae8fc06c6b00a',
     reviewArea: {
       en: 'CollectiveX dataset projection, run summaries, coverage, series, and latest-run ordering.',
       zh: 'CollectiveX 数据集投影、运行汇总、覆盖范围、序列和最新运行排序。',

@@ -291,9 +291,10 @@ and the target table's complete natural-key selector. The source-control history
 who approved the correction and why, while the stable ID appears in ingest and apply logs.
 
 Changelog backfills select `(githubRunId, runAttempt, baseRef, headRef)` and can patch
-`configKeys`, `description`, `prLink`, or `appendOnly`. An `appendOnly` correction updates
-both `changelog_entries.append_only` and `workflow_runs.append_only` atomically because
-the materialized benchmark view reads the run-level value.
+`configKeys`, `description`, `prLink`, or `appendOnly`. When a changelog file holds several
+entries under those refs, the backfill patches the last one (highest `entry_index`). An
+`appendOnly` correction updates `append_only` on every entry of that run and refs and on
+`workflow_runs` atomically because the materialized benchmark view reads the run-level value.
 
 Benchmark point backfills use the same complete point selector as audited point purges:
 `githubRunId`, `runAttempt`, `configId`, `benchmarkType`, `isl`, `osl`, `conc`,

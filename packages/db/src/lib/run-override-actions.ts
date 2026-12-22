@@ -77,7 +77,7 @@ function changelogBackfillIsApplied(
     (set.description === undefined || row.description === set.description) &&
     (set.prLink === undefined || row.pr_link === set.prLink) &&
     (set.appendOnly === undefined ||
-      (row.changelog_append_only === set.appendOnly && row.run_append_only === set.appendOnly))
+      (row.changelog_append_only_matches === true && row.run_append_only === set.appendOnly))
   );
 }
 
@@ -87,17 +87,21 @@ export async function previewChangelogBackfill(
 ): Promise<ChangelogBackfillTarget | null> {
   const rows = await sql`
     SELECT cl.id, cl.workflow_run_id, cl.config_keys, cl.description, cl.pr_link,
-           cl.append_only AS changelog_append_only, wr.append_only AS run_append_only
+           bool_and(cl.append_only IS NOT DISTINCT FROM ${backfill.set.appendOnly ?? null})
+             OVER () AS changelog_append_only_matches,
+           wr.append_only AS run_append_only
     FROM changelog_entries cl
     JOIN workflow_runs wr ON wr.id = cl.workflow_run_id
     WHERE wr.github_run_id = ${backfill.githubRunId}
       AND wr.run_attempt = ${backfill.runAttempt}
       AND cl.base_ref = ${backfill.baseRef}
       AND cl.head_ref = ${backfill.headRef}
+    ORDER BY cl.entry_index DESC
+    LIMIT 1
   `;
-  if (rows.length !== 1) {
+  if (rows.length === 0) {
     throw new Error(
-      `${backfill.id}: expected exactly one changelog row, found ${rows.length} ` +
+      `${backfill.id}: expected a changelog row, found none ` +
         `(run ${backfill.githubRunId} attempt ${backfill.runAttempt}, ` +
         `${backfill.baseRef}..${backfill.headRef})`,
     );
@@ -149,7 +153,9 @@ export async function applyChangelogBackfill(
     if (backfill.set.appendOnly !== undefined) {
       await tx`
         UPDATE changelog_entries SET append_only = ${backfill.set.appendOnly}
-        WHERE id = ${changelogId}
+        WHERE workflow_run_id = ${workflowRunId}
+          AND base_ref = ${backfill.baseRef}
+          AND head_ref = ${backfill.headRef}
       `;
       await tx`
         UPDATE workflow_runs SET append_only = ${backfill.set.appendOnly}
@@ -163,8 +169,6 @@ export async function applyChangelogBackfill(
 export interface BenchmarkPointBackfillTarget {
   backfill: BenchmarkPointBackfill;
   resultId: number;
-  metrics: Record<string, unknown>;
-  sourceSpecMethod: string;
   date: string;
 }
 
@@ -259,8 +263,6 @@ export async function previewBenchmarkPointBackfill(
   return {
     backfill,
     resultId: Number(row.id),
-    metrics,
-    sourceSpecMethod: row.spec_method as string,
     date: row.date as string,
   };
 }
@@ -269,24 +271,41 @@ export async function applyBenchmarkPointBackfillToDatabase(
   sql: Sql,
   target: BenchmarkPointBackfillTarget,
 ): Promise<void> {
-  const { backfill, resultId, metrics, sourceSpecMethod, date } = target;
+  const { backfill, resultId, date } = target;
   const desiredOffloadMode = backfill.set.offloadMode ?? backfill.offloadMode;
   const desiredRecipeFingerprint =
     backfill.set.recipeFingerprint ?? backfill.recipeFingerprint ?? null;
   const desiredConfig = backfillDesiredConfig(backfill);
   await sql.begin(async (_tx) => {
     const tx = _tx as unknown as Sql;
+    const [row] = await tx`
+      SELECT br.offload_mode, br.recipe_fingerprint, br.metrics, c.spec_method
+      FROM benchmark_results br
+      JOIN configs c ON c.id = br.config_id
+      WHERE br.id = ${resultId}
+      FOR UPDATE OF br
+    `;
+    if (!row) throw new Error(`${backfill.id}: benchmark row disappeared before update`);
+    const metrics = planBenchmarkPointBackfill(
+      {
+        offload_mode: row.offload_mode,
+        recipe_fingerprint: row.recipe_fingerprint,
+        spec_method: row.spec_method,
+        metrics: row.metrics,
+      },
+      backfill,
+    );
+    if (metrics === null) return;
     const configId = await createConfigCache(tx).getOrCreateConfig(desiredConfig);
-    const [updated] = await tx`
+    await tx`
       UPDATE benchmark_results
       SET config_id = ${configId},
           offload_mode = ${desiredOffloadMode},
           recipe_fingerprint = ${desiredRecipeFingerprint},
           metrics = ${jsonbParam(tx, metrics)}
       WHERE id = ${resultId}
-      RETURNING id
     `;
-    if (!updated) throw new Error(`${backfill.id}: benchmark row disappeared before update`);
+    const sourceSpecMethod = row.spec_method as string;
     if (sourceSpecMethod === desiredConfig.specMethod) return;
     const availability = {
       model: desiredConfig.model,
