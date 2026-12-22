@@ -93,8 +93,11 @@ describe('public view contract coverage', () => {
     expect(() => parseNumberMap('{"h200":-1}', 'costs')).toThrow();
   });
   it('compares exact run entries and rejects partial or reversed ranges', () => {
-    expect(comparisonSelections(new URLSearchParams('dates=2026-01-02~r123'))).toEqual([
+    expect(
+      comparisonSelections(new URLSearchParams('dates=2026-01-02~r123,2026-12-04~r-33')),
+    ).toEqual([
       { entry: '2026-01-02~r123', date: '2026-01-02', runId: '123' },
+      { entry: '2026-12-04~r-33', date: '2026-12-04', runId: '-33' },
     ]);
     expect(() =>
       comparisonSelections(new URLSearchParams('start=2026-03-01&end=2026-01-01')),

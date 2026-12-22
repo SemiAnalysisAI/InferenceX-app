@@ -8,6 +8,7 @@ import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchma
 
 import { globalParetoFrontier } from '../charts/pareto-frontier';
 import { toBenchmarkApiRow, type BenchmarkApiRow } from '../benchmarks/benchmark-api-row';
+import { isRunId } from '../benchmarks/benchmark-request-params';
 
 export const PARETO_DIRECTIONS = ['min', 'max'] as const;
 export const PARETO_PARAMETERS = [
@@ -123,8 +124,7 @@ export function parseParetoRequest(params: URLSearchParams): {
   }
   if (params.get('exact') === 'true' && !date) throw new Error('exact=true requires date');
   const runId = params.get('runId');
-  if (runId && (!/^[1-9]\d*$/u.test(runId) || !Number.isSafeInteger(Number(runId))))
-    throw new Error('Invalid runId');
+  if (runId && !isRunId(runId)) throw new Error('Invalid runId');
   if (params.get('exactRun') === 'true' && !runId) throw new Error('exactRun=true requires runId');
   if (params.get('exactRun') === 'true' && (date || params.has('exact')))
     throw new Error('exactRun cannot be combined with date or exact');

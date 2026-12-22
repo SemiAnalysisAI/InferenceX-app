@@ -13,6 +13,7 @@ import {
   type DeploymentMode,
   type SpecMode,
 } from '@/components/inference/utils/quickFilters';
+import { isRunId } from '@/lib/benchmarks/benchmark-request-params';
 import { DEFAULT_TCO_BASIS, type TcoBasis } from '@/lib/catalog/constants';
 import { DEFAULT_CHIP_BASIS, type ChipBasis } from '@/lib/benchmarks/chip-basis';
 import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
@@ -236,13 +237,13 @@ function isValidRunId(value: string): boolean {
 }
 
 /**
- * Optional GitHub Actions run id: positive digits only (no sign, exponent, or
+ * Optional published run id: digits with at most a leading minus (no exponent or
  * hex), returned as the string the DB queries key on. Empty means "latest".
  */
 export function parseRunIdParam(value: string | null, param = 'runId'): string | undefined {
   if (value === null || value === '') return undefined;
-  if (!isValidRunId(value)) {
-    throw new ViewsApiParamError(param, `Invalid ${param}: ${value} (positive integer required)`);
+  if (!isRunId(value)) {
+    throw new ViewsApiParamError(param, `Invalid ${param}: ${value} (nonzero integer required)`);
   }
   return value;
 }

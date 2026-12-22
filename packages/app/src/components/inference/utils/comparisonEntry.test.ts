@@ -25,6 +25,11 @@ describe('comparisonEntry', () => {
     });
   });
 
+  it('round-trips a run published outside GitHub Actions, whose ID is negative', () => {
+    const entry = makeRunComparisonEntry('2026-12-04', '-33');
+    expect(parseComparisonEntry(entry)).toEqual({ raw: entry, date: '2026-12-04', runId: '-33' });
+  });
+
   it('parses the legacy baked-index form, ignoring the index', () => {
     const legacy = '2026-06-14~r27489075807~3of3';
     expect(isRunComparisonEntry(legacy)).toBe(true);

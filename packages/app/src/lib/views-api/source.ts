@@ -120,7 +120,7 @@ export function comparisonSelections(search: URLSearchParams) {
   if (entries.length > 12)
     throw new ViewsApiParamError('dates', 'At most twelve comparison entries are supported');
   return entries.map((entry) => {
-    const match = /^(?<date>\d{4}-\d{2}-\d{2})(?:~r(?<run>[1-9]\d*))?$/.exec(entry);
+    const match = /^(?<date>\d{4}-\d{2}-\d{2})(?:~r(?<run>-?[1-9]\d*))?$/.exec(entry);
     if (!match) throw new ViewsApiParamError('dates', 'Use YYYY-MM-DD or YYYY-MM-DD~rRUN_ID');
     const date = parseDateParam(match.groups!.date, 'dates')!;
     const runId = parseRunIdParam(match.groups!.run ?? null, 'dates');

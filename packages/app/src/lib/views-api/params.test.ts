@@ -226,14 +226,15 @@ describe('parseFormatParam', () => {
 });
 
 describe('parseRunIdParam / parseRunIdListParam', () => {
-  it('accepts positive digit strings and treats empty as absent', () => {
+  it('accepts signed digit strings and treats empty as absent', () => {
     expect(parseRunIdParam('123')).toBe('123');
+    expect(parseRunIdParam('-33')).toBe('-33');
     expect(parseRunIdParam('')).toBeUndefined();
     expect(parseRunIdParam(null)).toBeUndefined();
   });
 
   it('rejects anything Number() would have coerced', () => {
-    for (const value of ['0', '1e3', '0x10', '+5', '-1', '1.5', 'abc', ' 7']) {
+    for (const value of ['0', '-0', '1e3', '0x10', '+5', '1.5', 'abc', ' 7']) {
       expect(() => parseRunIdParam(value, 'runId'), value).toThrow(ViewsApiParamError);
     }
   });
@@ -244,6 +245,7 @@ describe('parseRunIdParam / parseRunIdListParam', () => {
     const nine = Array.from({ length: MAX_RUN_ID_LIST + 1 }, (_, i) => String(i + 1)).join(',');
     expect(() => parseRunIdListParam(nine, 'runs')).toThrow(ViewsApiParamError);
     expect(() => parseRunIdListParam('1,x', 'runs')).toThrow(ViewsApiParamError);
+    expect(() => parseRunIdListParam('1,-33', 'runs')).toThrow(ViewsApiParamError);
   });
 });
 

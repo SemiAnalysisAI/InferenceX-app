@@ -1,4 +1,4 @@
-const RUN_ENTRY_RE = /^(?<date>\d{4}-\d{2}-\d{2})~r(?<runId>\d+)(?:~\d+of\d+)?$/u;
+const RUN_ENTRY_RE = /^(?<date>\d{4}-\d{2}-\d{2})~r(?<runId>-?\d+)(?:~\d+of\d+)?$/u;
 
 export interface ParsedComparisonEntry {
   raw: string;
