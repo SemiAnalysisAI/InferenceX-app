@@ -177,6 +177,8 @@ describe('results clip matching', () => {
     expect(resultsClipGroups([side('h200', records)])).toEqual([]);
   });
   it('binds safe file checks to the playable slot from its published cell', () => {
+    // A failed check makes the producer mark media invalid, and invalid clips never reach the
+    // player, so a playable clip's checks are passed, not applicable or unrecorded.
     const f = referenceQualityFixture();
     const candidate = f.attachment.pairs[0].candidate;
     const source = f.stored.sources[0];
@@ -191,10 +193,10 @@ describe('results clip matching', () => {
           { name: 'media.decode', status: 'passed', expected: true, observed: true },
           { name: 'video.frame_count', status: 'passed', expected: 124, observed: 124 },
           { name: 'audio.required', status: 'not_applicable', expected: false, observed: true },
-          { name: 'audio.codec', status: 'failed', expected: 'aac', observed: 'opus' },
-          { name: 'video.picture_presence', status: 'failed', observed: 1 },
+          { name: 'audio.codec', status: 'passed', expected: 'aac', observed: 'aac' },
+          { name: 'video.picture_presence', status: 'passed', observed: 1 },
           { name: 'video.encoder_settings', status: 'passed', observed: { crf: '18.0' } },
-          { name: 'private.path', status: 'failed', detail: '/private/log' },
+          { name: 'private.path', status: 'passed', detail: '/private/log' },
         ],
       },
     });
@@ -216,9 +218,10 @@ describe('results clip matching', () => {
     expect(report.main.find((check) => check.name === 'audio.required')?.status).toBe(
       'not_applicable',
     );
-    expect(report.main.find((check) => check.name === 'audio.codec')?.status).toBe('failed');
+    // Optional audio that is present still shows its recorded checks.
+    expect(report.main.find((check) => check.name === 'audio.codec')?.observed).toBe('aac');
     expect(report.more.find((check) => check.name === 'video.picture_presence')?.status).toBe(
-      'failed',
+      'passed',
     );
     expect(JSON.stringify(report)).not.toContain('/private/log');
     expect(JSON.stringify(report)).not.toContain('crf');

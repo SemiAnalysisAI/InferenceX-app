@@ -891,9 +891,10 @@ describe('Video results clip stage', () => {
 });
 
 describe('Video file checks', () => {
+  // A playable clip: any failed check would have made its media invalid and kept it off the player.
   const report = fileCheckReport([
     { name: 'media.decode', status: 'passed', expected: true, observed: true },
-    { name: 'video.frame_count', status: 'failed', expected: 1344, observed: 123 },
+    { name: 'video.width', status: 'passed', expected: 1344, observed: 1344 },
     {
       name: 'video.motion_presence',
       status: 'passed',
@@ -903,11 +904,11 @@ describe('Video file checks', () => {
     { name: 'audio.required', status: 'passed', expected: true, observed: true },
     { name: 'audio.sample_rate_hz', status: 'passed', expected: 32000, observed: 32000 },
     { name: 'video.present', status: 'passed' },
-    { name: 'video.picture_presence', status: 'failed' },
+    { name: 'video.picture_presence', status: 'passed' },
   ]);
 
   for (const locale of ['en', 'zh'] as const) {
-    it(`keeps the table and hidden failure readable on ${locale === 'zh' ? 'phone' : 'desktop'} (${locale})`, () => {
+    it(`keeps the table and more checks readable on ${locale === 'zh' ? 'phone' : 'desktop'} (${locale})`, () => {
       cy.viewport(locale === 'zh' ? 332 : 1280, 844);
       cy.mount(
         <div className="mx-auto max-w-2xl p-4">
@@ -920,6 +921,7 @@ describe('Video file checks', () => {
       cy.get('[data-testid="video-results-file-checks"] summary')
         .first()
         .should('contain.text', `${title} · H200`)
+        .and('contain.text', locale === 'zh' ? '原始文件' : 'Original file')
         .click();
       cy.get('[data-testid="video-results-file-checks"] thead')
         .should('contain.text', locale === 'zh' ? '要求' : 'Expected')
@@ -928,9 +930,7 @@ describe('Video file checks', () => {
         .should('contain.text', '1344')
         .should('contain.text', '32000');
       cy.get('[data-testid="video-results-file-checks-more"]').should('not.have.attr', 'open');
-      cy.get('[data-testid="video-results-file-checks-more"] summary')
-        .should('contain.text', more)
-        .should('contain.text', locale === 'zh' ? '1 项未通过' : '1 failed');
+      cy.get('[data-testid="video-results-file-checks-more"] summary').should('contain.text', more);
       cy.get('[data-testid="video-results-file-checks-more"] summary').click();
       cy.get('[data-testid="video-results-file-checks-more"]').should(
         'contain.text',
