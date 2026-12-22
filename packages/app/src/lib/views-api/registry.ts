@@ -325,11 +325,6 @@ export const DASHBOARD_API_COVERAGE = {
   collectivex: { view: 'collectivex' },
   'current-inferencex-image': { view: 'current-inferencex-image' },
   video: { view: 'video' },
-  'ai-chart': {
-    view: 'inference',
-    exclusion:
-      'Provider keys, private prompts, and locally generated charts are not public datasets.',
-  },
   feedback: {
     exclusion:
       'Private user feedback and its write endpoint are sensitive; no public read projection.',
