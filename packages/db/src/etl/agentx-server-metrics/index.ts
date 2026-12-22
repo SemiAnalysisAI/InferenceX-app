@@ -74,7 +74,8 @@ function sglangWorker(log: string): number | null {
     const tokens = Number(/\bmax_total_num_tokens=(?<tokens>\d+)\b/u.exec(line)?.groups?.tokens);
     if (!positive(tokens)) continue;
     const dp = /\bDP(?<rank>\d+)\b/u.exec(line)?.groups?.rank;
-    if (dp || /\bTP\d+\b/u.test(line)) ranks.set(dp ?? '0', tokens);
+    // SGLang omits the TP tag at tp_size 1, so a pipeline stage may carry only its PP tag.
+    if (dp || /\b(?:TP|PP)\d+\b/u.test(line)) ranks.set(dp ?? '0', tokens);
     else bare.push(tokens);
   }
   // Every TP/PP/EP shard logs its DP rank's pool. When only the leader
@@ -164,6 +165,18 @@ function allocatedBlocks(scrape: Scrape, keep: (s: ScrapeSeries) => boolean): nu
   return values.size === 1 ? [...values][0] : null;
 }
 
+export function logsByWorker(logFiles: readonly KvLogFile[], role: Role) {
+  const workers = new Map<string, string[]>();
+  for (const file of logFiles) {
+    const worker = workerOfLogFile(file.fileName);
+    if (worker?.role !== role) continue;
+    const logs = workers.get(worker.worker) ?? [];
+    logs.push('text' in file ? file.text : file.logText);
+    workers.set(worker.worker, logs);
+  }
+  return workers;
+}
+
 /** Derive only supported capacities from raw evidence. Never fill a missing role with zero. */
 export function deriveAgentxKvCapacity(
   config: KvConfig,
@@ -191,14 +204,7 @@ export function deriveAgentxKvCapacity(
           : config.decodeNumWorkers;
     const keep = (s: ScrapeSeries) =>
       role === 'agg' ? seriesRole(s) !== 'router' : seriesRole(s) === role;
-    const workers = new Map<string, string[]>();
-    for (const file of logFiles) {
-      const worker = workerOfLogFile(file.fileName);
-      if (worker?.role !== role) continue;
-      const logs = workers.get(worker.worker) ?? [];
-      logs.push('text' in file ? file.text : file.logText);
-      workers.set(worker.worker, logs);
-    }
+    const workers = logsByWorker(logFiles, role);
 
     let tokens: number | null;
     switch (engine) {

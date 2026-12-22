@@ -14,7 +14,7 @@ type Db = Sql | TransactionSql;
 
 const STARTUP_MARKERS = {
   vllm: 'GPU KV cache size|data_parallel_size',
-  sglang: 'max_total_num_tokens|dp_size',
+  sglang: 'max_total_num_tokens|dp_size|pp_size',
   atom: 'Concurrent capacity vs context length',
 };
 
@@ -77,10 +77,22 @@ export async function readAgentxKvCapacity(
   benchmarkIds: readonly number[],
   scrape: KvScrape = {},
 ): Promise<Map<number, Record<string, number>>> {
-  const result = new Map<number, Record<string, number>>();
+  return readAgentxWorkerLogs(sql, benchmarkIds, (row, logs) =>
+    deriveAgentxKvCapacity(row, logs, scrape),
+  );
+}
+
+type WorkerRow = KvConfig & { id: string; config_id: string; server_log_id: string | null };
+
+export async function readAgentxWorkerLogs<T>(
+  sql: Db,
+  benchmarkIds: readonly number[],
+  derive: (row: WorkerRow, logs: KvLogFile[]) => T,
+): Promise<Map<number, T>> {
+  const result = new Map<number, T>();
   if (benchmarkIds.length === 0) return result;
-  const rows = await sql<(KvConfig & { id: string; server_log_id: string | null })[]>`
-    select br.id, br.server_log_id, c.framework, c.disagg,
+  const rows = await sql<WorkerRow[]>`
+    select br.id, br.config_id, br.server_log_id, c.framework, c.disagg,
       c.prefill_tp as "prefillTp", c.decode_tp as "decodeTp",
       c.prefill_dp_attention as "prefillDpAttn", c.decode_dp_attention as "decodeDpAttn",
       c.prefill_num_workers as "prefillNumWorkers", c.decode_num_workers as "decodeNumWorkers"
@@ -97,7 +109,7 @@ export async function readAgentxKvCapacity(
       logs = cache.get(key) ?? (await workerLogs(sql, row.server_log_id, STARTUP_MARKERS[engine]));
       cache.set(key, logs);
     }
-    result.set(Number(row.id), deriveAgentxKvCapacity(row, logs, scrape));
+    result.set(Number(row.id), derive(row, logs));
   }
   return result;
 }
