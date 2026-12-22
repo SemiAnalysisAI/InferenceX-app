@@ -1,3 +1,5 @@
+// @test-environment jsdom
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 
 import {
@@ -76,6 +78,20 @@ describe('resolveAgenticDetailOrigin', () => {
     expect(openFromChart(POINT)).toBe(true);
     noteInferenceChartShown();
     now += 30_000;
+    expect(resolveAgenticDetailOrigin(POINT)).toBe(false);
+  });
+
+  it('does not credit the chart when Back returns from it to a deep-linked detail page', () => {
+    expect(resolveAgenticDetailOrigin(POINT)).toBe(false);
+    // The detail page's "Inference chart" link pushes the chart.
+    now += 5_000;
+    noteInferenceChartShown();
+    // Browser Back fires popstate, then the chart unmounts and the detail page mounts.
+    now += 5_000;
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    now += 8;
+    noteInferenceChartLeft();
+    now += 16;
     expect(resolveAgenticDetailOrigin(POINT)).toBe(false);
   });
 
