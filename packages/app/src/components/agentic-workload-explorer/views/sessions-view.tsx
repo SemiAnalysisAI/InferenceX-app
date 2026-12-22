@@ -264,6 +264,14 @@ function SessionsPageContent() {
     hasMore,
     sentinelRef,
   } = useInfiniteList<Session>({
+    queryKey: JSON.stringify([
+      activeSearch,
+      versionFilter,
+      harnessFilter,
+      minReqsFilter,
+      sortKey,
+      sortDir,
+    ]),
     fetchMore: async (offset) => {
       const params = new URLSearchParams({
         limit: String(PAGE_SIZE),
@@ -282,32 +290,41 @@ function SessionsPageContent() {
     getKey: (s) => s.id,
   });
 
-  const fetchSessions = useCallback(async () => {
-    setStatsRefreshing(true);
-    const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: '0' });
-    if (activeSearch) params.set('search', activeSearch);
-    if (versionFilter !== 'all') params.set('version', versionFilter);
-    if (harnessFilter !== 'all') params.set('harness', harnessFilter);
-    if (minReqsFilter !== '0') params.set('minReqs', minReqsFilter);
-    params.set('sort', sortKey);
-    params.set('dir', sortDir);
-    const r = await fetch(`/api/v1/agentic-workload-explorer/sessions?${params}`);
-    const data: { sessions: Session[]; stats: SessionStats } = await r.json();
-    resetSessions(data.sessions, data.sessions.length >= PAGE_SIZE);
-    setStats(data.stats);
-  }, [activeSearch, versionFilter, harnessFilter, minReqsFilter, sortKey, sortDir]);
+  const fetchSessions = useCallback(
+    async (signal: AbortSignal) => {
+      setStatsRefreshing(true);
+      const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: '0' });
+      if (activeSearch) params.set('search', activeSearch);
+      if (versionFilter !== 'all') params.set('version', versionFilter);
+      if (harnessFilter !== 'all') params.set('harness', harnessFilter);
+      if (minReqsFilter !== '0') params.set('minReqs', minReqsFilter);
+      params.set('sort', sortKey);
+      params.set('dir', sortDir);
+      const r = await fetch(`/api/v1/agentic-workload-explorer/sessions?${params}`, { signal });
+      const data: { sessions: Session[]; stats: SessionStats } = await r.json();
+      if (signal.aborted) return;
+      resetSessions(data.sessions, data.sessions.length >= PAGE_SIZE);
+      setStats(data.stats);
+    },
+    [activeSearch, versionFilter, harnessFilter, minReqsFilter, sortKey, sortDir],
+  );
 
   const initialLoad = useRef(true);
 
   useEffect(() => {
     if (initialLoad.current) setLoading(true);
-    fetchSessions()
-      .catch(console.error)
+    const controller = new AbortController();
+    fetchSessions(controller.signal)
+      .catch((error) => {
+        if (!controller.signal.aborted) console.error(error);
+      })
       .finally(() => {
+        if (controller.signal.aborted) return;
         setLoading(false);
         setStatsRefreshing(false);
         initialLoad.current = false;
       });
+    return () => controller.abort();
   }, [fetchSessions]);
 
   const sortChanged = sortKey !== 'active' || sortDir !== 'desc';

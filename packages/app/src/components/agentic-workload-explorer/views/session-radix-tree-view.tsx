@@ -301,9 +301,12 @@ function D3Tree({
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const zoomRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
-  const gRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null);
   const layoutRef = useRef<d3.HierarchyPointNode<D3TreeNode> | null>(null);
-  const [rendered, setRendered] = useState(false);
+  // The group itself, since React can batch a reset with two draws and leave a draw count unchanged.
+  const [drawn, setDrawn] = useState<d3.Selection<SVGGElement, unknown, null, undefined> | null>(
+    null,
+  );
+  const rendered = drawn !== null;
   const [tooltip, setTooltip] = useState<{ x: number; y: number; data: D3TreeNode } | null>(null);
 
   const isReplay = visibleCount !== undefined;
@@ -327,7 +330,6 @@ function D3Tree({
     d3.select(svg).selectAll('*').remove();
     d3.select(svg).attr('width', viewWidth).attr('height', viewHeight);
     const g = d3.select(svg).append('g');
-    gRef.current = g;
 
     const nodeCount = root.descendants().length;
     const baseR = nodeCount > 500 ? 6 : nodeCount > 100 ? 10 : 16;
@@ -412,11 +414,11 @@ function D3Tree({
       const ty = (viewHeight - bounds.height * scale) / 2 - bounds.y * scale;
       d3.select(svg).call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(scale));
     }
-    setRendered(true);
+    setDrawn(g);
   }, [d3Data, compact]);
 
   useEffect(() => {
-    setRendered(false);
+    setDrawn(null);
     const frame = requestAnimationFrame(() => render());
     const observer = new ResizeObserver(() => render());
     if (containerRef.current) observer.observe(containerRef.current);
@@ -427,25 +429,23 @@ function D3Tree({
   }, [render]);
 
   useEffect(() => {
-    const g = gRef.current;
     const svg = svgRef.current;
     const zoom = zoomRef.current;
     const root = layoutRef.current;
-    if (!g || !svg || !root) return;
+    if (!drawn || !svg || !root) return;
 
+    const nodes = drawn.selectAll<SVGGElement, d3.HierarchyPointNode<D3TreeNode>>('.tree-node');
+    const links = drawn.selectAll<SVGPathElement, d3.HierarchyLink<D3TreeNode>>('.tree-link');
     if (!isReplay) {
-      g.selectAll<SVGGElement, d3.HierarchyPointNode<D3TreeNode>>('.tree-node').attr('opacity', 1);
-      g.selectAll<SVGPathElement, d3.HierarchyLink<D3TreeNode>>('.tree-link').attr('opacity', 1);
+      nodes.attr('opacity', 1);
+      links.attr('opacity', 1);
       return;
     }
 
     const vc = visibleCount!;
 
-    g.selectAll<SVGGElement, d3.HierarchyPointNode<D3TreeNode>>('.tree-node').attr('opacity', (d) =>
-      d.data.chronoIndex < vc ? 1 : 0.08,
-    );
-
-    g.selectAll<SVGPathElement, d3.HierarchyLink<D3TreeNode>>('.tree-link').attr('opacity', (d) =>
+    nodes.attr('opacity', (d) => (d.data.chronoIndex < vc ? 1 : 0.08));
+    links.attr('opacity', (d) =>
       d.source.data.chronoIndex < vc && d.target.data.chronoIndex < vc ? 1 : 0.08,
     );
 
@@ -472,7 +472,7 @@ function D3Tree({
           .call(zoom.transform as never, d3.zoomIdentity.translate(tx, ty).scale(scale));
       }
     }
-  }, [visibleCount, isReplay]);
+  }, [visibleCount, isReplay, drawn]);
 
   return (
     <div ref={containerRef} className="overflow-hidden relative" style={{ height: 500 }}>
