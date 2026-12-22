@@ -651,7 +651,7 @@ export const apiRouteCatalog = [
       en: 'PowerX raw/series=power read used by the UI and, in-process, by the public GPU metrics view: one source per run (the DB when the run has stored telemetry, otherwise its GitHub artifacts, never combined), separate host/GPU identities and adjacent CSV context timezone normalization. runId must be a positive safe integer. Stored raw reads report run-wide coverage as complete, partial or unknown inventory; missingArtifacts names wholly missing artifacts. Raw native bundles expose optional Celsius temperature when no CSV sibling exists. GET has no expected identities and reports sourceCoverage unknown. Live windows are unique by validation source, preferring CSV over bundle. Stored series=power reads serve the per-artifact output ingest precomputed when it matches the current series and linked point audits, and otherwise bucket the stored samples; both give the same response. DB failures return 503 DATABASE_UNAVAILABLE; known-incomplete stored telemetry returns 503 STORED_TELEMETRY_INCOMPLETE without trying GitHub. A run GitHub does not have returns 404 RUN_NOT_FOUND. A run whose artifact list has no telemetry artifacts, or whose telemetry archives are all expired, unreadable (corrupt archive or undecodable contents) or without series, returns 404 NO_TELEMETRY; archives over the live download cap return 422 ARTIFACT_TOO_LARGE; a failed GitHub run, listing or download read (network error or non-410 HTTP status) returns a retryable 503 GITHUB_UNAVAILABLE. Responses use no-store. This is not a stable public API.',
       zh: '供 PowerX 界面读取原始遥测或 series=power，公开 GPU 指标视图也在进程内调用：每个 run 只使用一个数据来源（遥测已入库时只读 DB，否则只读该 run 的 GitHub 产物，两者不混用），保留主机/GPU 身份，并按相邻 CSV context 规范化时区。runId 必须为正安全整数。数据库原始读取的 coverage 标明整个 run 的清单完整、部分缺失或未知，missingArtifacts 列出整体缺失的产物。没有对应 CSV 时，原生 bundle 的原始数据包含可用的 GPU 温度（摄氏度）。GET 没有预期身份清单，sourceCoverage 为 unknown。实时窗口按 validation source 去重，优先 CSV，再用 bundle。已入库 run 的 series=power 读取在入库预计算结果与当前序列及关联数据点的功耗审计一致时直接使用该结果，否则按已存样本现场分桶，两者响应相同。数据库故障返回 503 DATABASE_UNAVAILABLE；若已入库的遥测已知不完整，则返回 503 STORED_TELEMETRY_INCOMPLETE，不会转而读取 GitHub。GitHub 上不存在的运行返回 404 RUN_NOT_FOUND。产物列表中没有遥测产物，或遥测压缩包均已过期、无法读取（压缩包损坏或内容无法解析）或不含任何序列时，返回 404 NO_TELEMETRY；压缩包超过实时下载上限时返回 422 ARTIFACT_TOO_LARGE；读取 GitHub 运行、产物列表或下载失败（网络错误或 410 以外的 HTTP 状态）时返回可重试的 503 GITHUB_UNAVAILABLE。响应使用 no-store，不作为稳定公开 API。',
     },
-    sourceSha256: 'e575647c4926c23c1536557d086fbd86c9cad1574f05558533b2f48779ad7c80',
+    sourceSha256: '662c7864010491d81152e004f3b4c70ce6180db4535edebf91735e2bbd0390e9',
   },
   {
     source: 'src/app/api/gpu-metrics/route.ts',
@@ -662,7 +662,7 @@ export const apiRouteCatalog = [
       en: 'Read-only Timeline transport with runId, series=power and optional prefix in the query; JSON sources contains 1–1000 validation basenames with RESULT_FILENAME up to 200 ASCII letters/digits/dot/underscore/hyphen, matching prefix. Invalid input returns 400; bodies over 256 KiB return 413. A requested window missing from an ingested run is not fetched from GitHub; the DB response lists it in missingSources with sourceCoverage incomplete. Coverage describes only requested identities, never whole-run/sample completeness. The GET source-selection, no-store and error guarantees also apply. UI-owned, excluded from the stable public API.',
       zh: 'Timeline 只读传输：查询参数为 runId、series=power 和可选 prefix；JSON sources 含 1–1000 个验证文件 basename，RESULT_FILENAME 最长 200 个 ASCII 字母/数字/点/下划线/连字符，且须匹配 prefix。输入错误返回 400，正文超过 256 KiB 返回 413。已入库 run 缺少的请求窗口不会从 GitHub 补齐，DB 响应会将其列入 missingSources，并把 sourceCoverage 标记为 incomplete。覆盖仅针对请求身份，不代表整次 run 或样本完整性。沿用 GET 的单一来源选择、no-store 和错误约束；属于界面接口，不纳入稳定公开 API。',
     },
-    sourceSha256: 'e575647c4926c23c1536557d086fbd86c9cad1574f05558533b2f48779ad7c80',
+    sourceSha256: '662c7864010491d81152e004f3b4c70ce6180db4535edebf91735e2bbd0390e9',
   },
   {
     source: 'src/app/api/openapi.json/route.ts',
@@ -2574,7 +2574,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/benchmarks.ts',
-    sourceSha256: 'e938ce9758f45d7bd3494d6fc17d797beb766d8b17a586c9dc5e5c23e74b8f77',
+    sourceSha256: '5cbc1e02e8f7a861fb43bc74160de6fb575c4ee44b569ff67a5e479b9cc7070d',
     reviewArea: {
       en: 'Benchmark row fields and latest, exact-run, history, and TCO query semantics.',
       zh: '基准行字段以及最新、精确运行、历史和 TCO 查询语义。',
@@ -2598,7 +2598,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/evaluations.ts',
-    sourceSha256: '7f8948b3582ba4a27f6293b04ef812021b612cbc0fe6c7be3372bbfbd0c3bfba',
+    sourceSha256: 'fa3f247767b607a554f8e2db0e470eab1aaf22bab6a973ad3d724cb2f2b0b5fd',
     reviewArea: {
       en: 'Evaluation aggregate result fields, provenance, metrics, and latest-attempt selection.',
       zh: '评测汇总结果字段、来源、指标和最新尝试选择。',
@@ -2622,7 +2622,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/reliability.ts',
-    sourceSha256: 'ccbdc07e16652e687e9feb239951a9e529ee24e2e1ea76a75f1458270ac30bd6',
+    sourceSha256: '9bd9ef9189b0ade3c703471a3461eb561e59ede6686a12a286d1ead0a115d476',
     reviewArea: {
       en: 'Reliability success/total count fields and grouping semantics.',
       zh: '可靠性成功数/总数的字段和分组语义。',
@@ -2651,7 +2651,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/submissions.ts',
-    sourceSha256: '0e234dd65414b31c5a60fd07ca9a3ac20fab03dcf9fa1c80d487f087a76d7e49',
+    sourceSha256: 'ff917be71660c79aba47e10575d7506e9a284a0ecc6b2fbdaa1787756463270d',
     reviewArea: {
       en: 'Submission summary and daily hardware volume row fields.',
       zh: '提交汇总和每日硬件提交量行字段。',

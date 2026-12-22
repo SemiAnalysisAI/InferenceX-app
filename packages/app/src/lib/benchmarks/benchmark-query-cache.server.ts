@@ -1,4 +1,4 @@
-import { getReadDbs, getRunDb, readEachDb } from '@semianalysisai/inferencex-db/lib/payload-db';
+import { getReadDbs, readEachDb, readRun } from '@semianalysisai/inferencex-db/lib/payload-db';
 
 import {
   getLatestBenchmarksAcross,
@@ -42,8 +42,8 @@ export function getCachedBenchmarks(
 }
 
 export const getCachedBenchmarksForRun = cachedQuery(
-  async (dbModelKeys: string[], runId: string) =>
-    getBenchmarksForRun(await getRunDb(Number(runId)), dbModelKeys, runId),
+  (dbModelKeys: string[], runId: string) =>
+    readRun(Number(runId), (sql) => getBenchmarksForRun(sql, dbModelKeys, runId)),
   'benchmarks-run-agentic-curve-scope-v8',
   { blobOnly: true },
 );
