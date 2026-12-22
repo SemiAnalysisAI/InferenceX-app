@@ -2546,10 +2546,11 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/etl/compute-chart-series.ts',
+    // Version 26 splits the vLLM external KV transfer band by tier.
     // Version 24 is readable with both summary formats. The response projection
     // distinguishes pooled work from role-scoped service and frontend counts.
     // The pooled flag stays on the internal computation result for backfill only.
-    sourceSha256: 'f4b554e87945a4c59c5ce0b84563efac0547589ba828efe35ec645615667d71c',
+    sourceSha256: '96484382d6ae70ed0c0f7be138d50724ea3ce2e35425020f15fb42016519d04c',
     reviewArea: {
       en: 'Server metric chart version, supported engine metrics, source identity, and missing-data semantics.',
       zh: '服务器指标图表版本、支持的引擎指标、来源标识以及缺失数据语义。',

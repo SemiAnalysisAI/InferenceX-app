@@ -583,8 +583,14 @@ within 1% of `external_prefix_cache_hits`, and their total is within one
 percentage point of `external_kv_transfer`. It then sets
 `server_cache_tiers_verified=1`. Otherwise CPU stays absent and external keeps
 its untiered value. vLLM exports every tier as zero from startup, so zero host
-hits count as measured only when a connector was queried and no hit is
-`external_unspecified` (Mooncake Store and uninstrumented connectors).
+hits count as measured only when a connector was queried. Any
+`external_unspecified` hit (Mooncake Store and uninstrumented connectors) keeps
+CPU absent, since that tier can hold host hits.
+
+Chart series version 26 applies the same split to the per-run time charts. The
+vLLM "External KV transfer" band becomes "CPU offload hit" (`host`), "Storage
+hit" (`disk`) and "External KV transfer" (the rest) only when the tiers sum to
+the reported external transfer within 1% and no hit is `external_unspecified`.
 
 Chart series version 25 and aggregate stats version 11 use the new scope rules.
 Version 24 can contain older pooled measurements. The response

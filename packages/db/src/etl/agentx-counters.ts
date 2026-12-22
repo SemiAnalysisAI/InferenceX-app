@@ -742,13 +742,11 @@ function vllmOffloadTiers(scrape: Scrape): { host: number; total: number } | nul
     if (Math.abs(sum - hits) > hits * 0.01) return null;
   }
   const host = tiers.get('host') ?? 0;
-  // vLLM exports every tier as zero from startup, so a zero is a measurement
-  // only if a connector was queried and no hit has an unknown tier.
-  if (
-    host === 0 &&
-    (!counter(scrape, 'vllm:external_prefix_cache_queries') || tiers.get('external_unspecified'))
-  )
-    return null;
+  // Unknown-tier hits (Mooncake Store, uninstrumented connectors) can hold host
+  // hits, so the host tier would be a lower bound. vLLM exports every tier as
+  // zero from startup, so a zero is a measurement only if a connector was queried.
+  if (tiers.get('external_unspecified')) return null;
+  if (host === 0 && !counter(scrape, 'vllm:external_prefix_cache_queries')) return null;
   return { host, total: [...tiers.values()].reduce((sum, n) => sum + n, 0) };
 }
 

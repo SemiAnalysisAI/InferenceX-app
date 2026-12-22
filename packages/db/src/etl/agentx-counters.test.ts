@@ -965,15 +965,20 @@ w,counter,vllm:prompt_tokens_cached_by_source,0,0,external_unspecified`;
       }
     });
 
-    it('counts disk, p2p and unspecified hits as external but not CPU', () => {
-      for (const source of ['disk', 'p2p', 'external_unspecified']) {
+    it('counts disk and p2p hits as external but not CPU', () => {
+      for (const source of ['disk', 'p2p']) {
         const mixed = derive(moveHost(source, 100_000_000));
         expect(mixed.server_cpu_cache_hit_rate).toBe(312_284_928 / 470_228_474);
         expect(mixed.server_external_cache_hit_rate).toBe(412_284_928 / 470_228_474);
       }
       expect(derive(moveHost('disk', 412_284_928)).server_cpu_cache_hit_rate).toBe(0);
-      // Mooncake Store does not report its tier, so its host share is unknown, not zero.
-      expect(derive(moveHost('external_unspecified', 412_284_928))).toEqual(derive(untiered));
+    });
+
+    it('keeps the untiered rates when any hit has an unspecified tier', () => {
+      // Mooncake Store does not report its tier, so the host tier would be a lower bound.
+      for (const tokens of [1, 100_000_000, 412_284_928]) {
+        expect(derive(moveHost('external_unspecified', tokens))).toEqual(derive(untiered));
+      }
     });
 
     it('distinguishes zero host hits from no offload connector', () => {
