@@ -1,6 +1,6 @@
 import { at, number, text, type Json } from './bundle';
 
-/** Per-clip DiT work of one workload, rule 19 of the VideoGenX standard. */
+/** Per-clip DiT work of one workload, the Workload size deliverable of the VideoGenX standard. */
 export interface WorkloadSize {
   /** Latent tokens in one DiT self-attention sequence: video, plus audio generated jointly. */
   latentTokens: number;
