@@ -258,6 +258,29 @@ describe('promote to public', () => {
     expect(await runsIn(down.db)).toBe(0);
   }, 60_000);
 
+  it('keeps the changelog entries of a run in file order', async () => {
+    // A table scan returns rows as they lie on disk, where updating the first entry moves it last.
+    const down = await database(`${SEED_RUN_SQL}
+      SET enable_indexscan = off;
+      SET enable_bitmapscan = off;
+      DELETE FROM changelog_entries;
+      INSERT INTO changelog_entries
+        (workflow_run_id, date, base_ref, head_ref, entry_index, config_keys, description)
+      SELECT id, date, 'main', 'feature-sha', i, '{dsr1-fp8-h200-vllm}', 'entry ' || i
+      FROM workflow_runs, generate_series(0, 2) AS i ORDER BY i;
+      UPDATE changelog_entries SET pr_link = 'https://example.com/1' WHERE entry_index = 0;
+    `);
+    const pub = await database();
+
+    const run = await promote(down, pub);
+
+    expect(run.code, run.log).toBe(0);
+    const { rows } = await pub.db.query<{ description: string }>(
+      'SELECT description FROM changelog_entries ORDER BY id',
+    );
+    expect(rows.map((row) => row.description)).toEqual(['entry 0', 'entry 1', 'entry 2']);
+  }, 60_000);
+
   it('moves a run whose log text the copy redacts', async () => {
     const token = `hf_${'a1B2c3D4e5'.repeat(4)}`;
     const down = await database(`${SEED_RUN_SQL}
