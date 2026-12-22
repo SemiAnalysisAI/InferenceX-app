@@ -137,12 +137,12 @@ export function EvaluationProvider({ children }: { children: ReactNode }) {
   });
 
   const availableBenchmarks = useMemo(() => {
-    const tasks = new Set([
-      ...rawData.map((item) => item.task),
-      ...unofficialRawData.map((item) => item.task),
-    ]);
+    const dbModelKeys = DISPLAY_MODEL_TO_DB[selectedModel] ?? [];
+    const rows = [...rawData, ...unofficialRawData];
+    const modelRows = rows.filter((item) => dbModelKeys.includes(item.model));
+    const tasks = new Set((modelRows.length > 0 ? modelRows : rows).map((item) => item.task));
     return [...tasks].toSorted();
-  }, [rawData, unofficialRawData]);
+  }, [rawData, unofficialRawData, selectedModel]);
 
   const availableDates = useMemo(() => {
     const dbModelKeys = DISPLAY_MODEL_TO_DB[selectedModel] ?? [];
