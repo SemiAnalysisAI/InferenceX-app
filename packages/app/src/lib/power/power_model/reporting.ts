@@ -120,7 +120,7 @@ export function format_power_breakdown_per_chassis(estimate: PowerEstimate): str
       `${estimate.gpu_count} GPUs)`,
     `Shared external network AC power: ${formatWatts(networking.power_w)} W`,
     `IT AC power: ${formatWatts(estimate.it_power_w)} W`,
-    `PUE: ${formatG(estimate.pue)}`,
+    `PUE: ${formatG(estimate.pue)}${estimate.pue_override === null ? '' : ' (override)'}`,
     `Facility overhead: ${formatWatts(estimate.facility_overhead_w)} W`,
     `All in Utility Power: ${formatWatts(estimate.facility_power_w)} W`,
     `AllInPower_per_gpu: ${formatWatts(estimate.AllInPower_per_gpu)} W/GPU`,

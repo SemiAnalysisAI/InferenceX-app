@@ -55,11 +55,13 @@ type PlanningPower = ProfitPlanningPower | { reason: ProfitEstimatorSkipReason }
 function planningPower(
   point: GPUDataPoint,
   cpu: 'telemetry' | 'modeled' = 'telemetry',
+  pue?: number,
 ): PlanningPower {
   const row = point.sourceRow;
   if (!row || row.metrics.power_metric_schema_version !== 2) return { reason: 'no-measured-power' };
   const estimate = modelSystemPower(
     cpu === 'modeled' ? { ...row, metrics: { ...row.metrics, cpu_power_valid: 0 } } : row,
+    pue === undefined ? {} : { pue },
   );
   if (estimate.status !== 'supported') {
     switch (estimate.reason) {
@@ -107,6 +109,7 @@ export function interpolateProfitForGPU(
   costProvider: CostProvider,
   powerBasis: ProfitPowerBasis,
   throughputMode: ProfitThroughputMode = 'interpolated',
+  pue?: number,
 ): InterpolatedResult | null {
   if (throughputMode === 'measured' && mode === 'interactivity_to_throughput') {
     const valid = points.filter(
@@ -120,7 +123,9 @@ export function interpolateProfitForGPU(
     // No run reaches the target, so keep the estimator's out-of-range result.
     if (eligible.length === 0) return interpolateForGPU(valid, target, mode, costProvider);
     const powered =
-      powerBasis === 'provisioned' ? [] : eligible.filter((p) => !('reason' in planningPower(p)));
+      powerBasis === 'provisioned'
+        ? []
+        : eligible.filter((p) => !('reason' in planningPower(p, 'telemetry', pue)));
     // The first frontier knot has the highest throughput, breaking ties by P90.
     const [run] = paretoFrontUpperLeft(
       powered.length > 0 ? powered : eligible,
@@ -135,7 +140,7 @@ export function interpolateProfitForGPU(
   if (powerBasis === 'provisioned' || mode !== 'interactivity_to_throughput') return original;
   const cohorts = new Map<string, GPUDataPoint[]>();
   for (const point of points) {
-    const power = planningPower(point);
+    const power = planningPower(point, 'telemetry', pue);
     if ('reason' in power) continue;
     const key = blendKey(power.source);
     const cohort = cohorts.get(key) ?? [];
@@ -146,7 +151,7 @@ export function interpolateProfitForGPU(
   // Source ordering makes equal-throughput selection independent of input order.
   for (const key of [...cohorts.keys()].toSorted()) {
     const candidate = interpolateForGPU(cohorts.get(key)!, target, mode, costProvider);
-    if (!candidate || 'reason' in modeledPowerAtTarget(candidate, target)) continue;
+    if (!candidate || 'reason' in modeledPowerAtTarget(candidate, target, pue)) continue;
     if (!best || candidate.value > best.value) best = candidate;
   }
   // Preserve provisioned-only fallback and the existing unavailability reason.
@@ -154,16 +159,20 @@ export function interpolateProfitForGPU(
 }
 
 /** Read power from the same selected knots as throughput, without extrapolation. */
-export function modeledPowerAtTarget(result: InterpolatedResult, target: number): PlanningPower {
+export function modeledPowerAtTarget(
+  result: InterpolatedResult,
+  target: number,
+  pue?: number,
+): PlanningPower {
   if (result.clamped) return { reason: 'outside-measured-range' };
   if (result.measuredInteractivity !== undefined) {
     const [run] = result.nearestPoints;
     return run && run.interactivity >= target
-      ? planningPower(run)
+      ? planningPower(run, 'telemetry', pue)
       : { reason: 'outside-measured-range' };
   }
   const exact = result.nearestPoints.find((p) => Math.abs(p.interactivity - target) < 1e-9);
-  if (exact) return planningPower(exact);
+  if (exact) return planningPower(exact, 'telemetry', pue);
   const [left, right] = result.nearestPoints;
   if (
     !left ||
@@ -173,15 +182,15 @@ export function modeledPowerAtTarget(result: InterpolatedResult, target: number)
     right.interactivity <= left.interactivity
   )
     return { reason: 'outside-measured-range' };
-  let lower = planningPower(left),
-    upper = planningPower(right);
+  let lower = planningPower(left, 'telemetry', pue),
+    upper = planningPower(right, 'telemetry', pue);
   if ('reason' in lower) return lower;
   if ('reason' in upper) return upper;
   if (blendKey(lower.source) !== blendKey(upper.source))
     return { reason: 'incompatible-power-basis' };
   if (lower.source.cpu !== upper.source.cpu) {
-    lower = planningPower(left, 'modeled');
-    upper = planningPower(right, 'modeled');
+    lower = planningPower(left, 'modeled', pue);
+    upper = planningPower(right, 'modeled', pue);
     if ('reason' in lower) return lower;
     if ('reason' in upper) return upper;
   }
@@ -203,6 +212,7 @@ export function estimateProfitByPower(
   powerBasis: ProfitPowerBasis,
   target: number,
   labels: { provisioned: string; modeled: string; extrapolated: string },
+  pue?: number,
 ): ProfitEstimatorOutput {
   if (powerBasis === 'provisioned' || assumptions.basis === 'chip-hour') {
     return estimateProfitRows(results, specsFor, pricing, assumptions);
@@ -222,7 +232,7 @@ export function estimateProfitByPower(
         powerLabel: labels.provisioned,
       });
     }
-    const power = modeledPowerAtTarget(result, target);
+    const power = modeledPowerAtTarget(result, target, pue);
     if ('reason' in power) {
       output.skipped.push({
         hwKey: result.hwKey,

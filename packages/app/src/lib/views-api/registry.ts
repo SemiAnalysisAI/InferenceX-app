@@ -204,6 +204,7 @@ export const VIEW_QUERY_PARAMS = {
     'sizing',
     'sizingAt',
     'sizingHeadroom',
+    'pue',
   ],
   'model-architectures': ['model'],
   operatorx: [
@@ -273,6 +274,7 @@ export const VIEW_QUERY_PARAMS = {
     'outputPrice',
     'percentile',
     'powerBasis',
+    'pue',
     'precisions',
     'priceSource',
     'runId',
@@ -288,7 +290,7 @@ export const VIEW_QUERY_PARAMS = {
   rankings: ['format', 'kind', 'model', 'scenario'],
   reliability: ['asOf', 'format', 'gpus', 'range'],
   submissions: ['direction', 'limit', 'lines', 'mode', 'offset', 'onChangeOnly', 'search', 'sort'],
-  video: [...RESULTS_QUERY_PARAMS, 'format', 'view'],
+  video: [...RESULTS_QUERY_PARAMS, 'format', 'view', 'pue'],
   ubenchx: ['gpu', 'hardware', 'test'],
 } as const;
 export type ReadonlyView = keyof typeof VIEW_QUERY_PARAMS;

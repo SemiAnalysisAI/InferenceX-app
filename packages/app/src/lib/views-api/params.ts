@@ -186,6 +186,19 @@ export function parseNumberParam(
   return parsed;
 }
 
+/**
+ * Optional facility PUE override for modeled facility power: a finite number >= 1, or
+ * undefined when omitted (the model's cooling default, air 1.3 or liquid 1.1, applies).
+ */
+export function parsePueParam(value: string | null): number | undefined {
+  if (value === null || value === '') return undefined;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 1) {
+    throw new ViewsApiParamError('pue', `Invalid pue: ${value} (finite number >= 1 required)`);
+  }
+  return parsed;
+}
+
 export function parseDateParam(value: string | null, param: string): string | undefined {
   if (!value) return undefined;
   if (

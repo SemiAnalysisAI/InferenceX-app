@@ -150,6 +150,7 @@ function modelIdleSystemPower(
   m: BenchmarkRow['metrics'],
   measuredCpu: boolean,
   scaleOut: boolean,
+  pue: number | undefined,
 ): IdleSystemPower | null {
   const gpuWatts = idleGpuWatts(m);
   if (gpuWatts === null) return null;
@@ -161,8 +162,14 @@ function modelIdleSystemPower(
   const state: SystemPowerOperatingState = { workload: 'idle', scaleOut };
   const unit =
     system.unit === 'nvl72-tray'
-      ? estimateRackPower(system.hardware, gpuWatts, socketWatts, state)
-      : estimateChassisPower(system.hardware, gpuWatts * CHASSIS_GPU_COUNT, socketWatts, state);
+      ? estimateRackPower(system.hardware, gpuWatts, socketWatts, state, pue)
+      : estimateChassisPower(
+          system.hardware,
+          gpuWatts * CHASSIS_GPU_COUNT,
+          socketWatts,
+          state,
+          pue,
+        );
   if (!unit) return null;
   const unitGpus = systemUnitGpuCount(system.hardware);
   return {
@@ -172,7 +179,16 @@ function modelIdleSystemPower(
   };
 }
 
-export function modelSystemPower(row: BenchmarkRow): SystemPowerEstimate {
+/** Options every modeled path shares; omitted fields keep the model's defaults. */
+export interface SystemPowerModelOptions {
+  /** Facility PUE in place of the cooling default (air 1.3, liquid 1.1); finite, >= 1. */
+  readonly pue?: number;
+}
+
+export function modelSystemPower(
+  row: BenchmarkRow,
+  { pue }: SystemPowerModelOptions = {},
+): SystemPowerEstimate {
   if (typeof row.hardware !== 'string') return unavailable('hardware');
   const hardware = row.hardware.toLowerCase();
   const system = powerSystem(hardware);
@@ -366,7 +382,8 @@ export function modelSystemPower(row: BenchmarkRow): SystemPowerEstimate {
     measuredGpuWattsPerGpu: m.avg_power_w,
     telemetryBasis: unversionedSingleNode ? 'validated-unversioned-single-node' : 'validated-v2',
     topologyBasis,
-    idle: modelIdleSystemPower(system, m, socketInput !== null, state.scaleOut),
+    idle: modelIdleSystemPower(system, m, socketInput !== null, state.scaleOut, pue),
+    pue,
   });
 }
 
@@ -382,7 +399,7 @@ export function estimateUnits(
   facts: Pick<
     SupportedSystemPower,
     'gpuCount' | 'measuredGpuWattsPerGpu' | 'telemetryBasis' | 'topologyBasis'
-  > & { idle?: IdleSystemPower | null },
+  > & { idle?: IdleSystemPower | null } & SystemPowerModelOptions,
 ): SystemPowerEstimate {
   const unitGpuCount = powerUnitGpuCount(system);
   const extrapolated = chassis.some((c) => c.measuredGpus !== unitGpuCount);
@@ -395,6 +412,7 @@ export function estimateUnits(
       trayInputs / (chassis.length * TRAY_GPU_COUNT),
       socketInput,
       state,
+      facts.pue,
     );
     const tray = rackModel && {
       itWatts: rackModel.itWatts / traysPerRack,
@@ -405,7 +423,7 @@ export function estimateUnits(
     models = chassis.map(() => tray);
   } else {
     models = chassis.map((c) =>
-      estimateChassisPower(system.hardware, c.modelInputWatts, socketInput, state),
+      estimateChassisPower(system.hardware, c.modelInputWatts, socketInput, state, facts.pue),
     );
   }
   if (models.some((model) => model === null)) return unavailable('model-domain');

@@ -40,6 +40,7 @@ import { runViewsRoute, ViewsApiParamError } from '@/lib/views-api/errors';
 import {
   parseEnumParam,
   parseRunIdParam,
+  parsePueParam,
   validateParams as validateViewParams,
 } from '@/lib/views-api/params';
 import { VIEW_QUERY_PARAMS } from '@/lib/views-api/registry';
@@ -231,7 +232,12 @@ async function projectedView(
   };
 }
 
-async function viewResponse(request: NextRequest, view: View, format: 'json' | 'csv') {
+async function viewResponse(
+  request: NextRequest,
+  view: View,
+  format: 'json' | 'csv',
+  pue: number | undefined,
+) {
   const historyRead = await videoRuns(
     sourceRequest(request, '/api/video-runs', {
       format: 'history',
@@ -275,10 +281,10 @@ async function viewResponse(request: NextRequest, view: View, format: 'json' | '
       precisions: state.precisions,
       x: isVideoPowerXXMetric(x) ? x : VIDEO_POWERX_DEFAULT_X,
     };
-    const data = videoPowerXView(points, selection);
+    const data = videoPowerXView(points, selection, pue);
     // The Breakdown stack, as the inference view returns it for token rows.
     const powerBreakdowns = buildPowerBreakdowns(
-      videoPowerXData(videoPowerXCells(points, selection).cells, selection.x).points,
+      videoPowerXData(videoPowerXCells(points, selection).cells, selection.x, pue).points,
       'en',
       powerBreakdownInteractivity(VIDEO_X_FIELDS[selection.x]),
     ).map(({ points: entries, ...series }) => ({
@@ -298,7 +304,14 @@ async function viewResponse(request: NextRequest, view: View, format: 'json' | '
         apiVersion: 'v1',
         ...data,
         powerBreakdowns,
-        params: { view, r_model: data.model, r_workload: data.workload, r_x: data.x.metric },
+        params: {
+          view,
+          r_model: data.model,
+          r_workload: data.workload,
+          r_x: data.x.metric,
+          // Echoed only when given, so responses without it are unchanged.
+          ...(pue === undefined ? {} : { pue }),
+        },
         coverage,
       },
       { headers },
@@ -387,12 +400,16 @@ export function GET(request: NextRequest) {
       if (s.has('unofficialrun') || s.has('unofficialruns'))
         throw new ViewsApiParamError('unofficialruns', 'view=powerx charts published runs only');
     }
+    // Facility PUE for the modeled facility values view=powerx returns; no other view models it.
+    const pue = parsePueParam(s.get('pue'));
+    if (pue !== undefined && view !== 'powerx')
+      throw new ViewsApiParamError('pue', 'pue applies to view=powerx only', ['powerx']);
     if (view === 'detail' && !s.get('r_point'))
       throw new ViewsApiParamError('r_point', 'view=detail needs r_point=runId:pointId');
     if (s.has('unofficialrun') && s.has('unofficialruns'))
       throw new ViewsApiParamError('unofficialruns', 'Use one overlay parameter alias, not both');
     for (const key of ['unofficialrun', 'unofficialruns'])
       if (s.has(key)) parseRunIdParam(s.get(key), key);
-    return viewResponse(request, view, format);
+    return viewResponse(request, view, format, pue);
   });
 }

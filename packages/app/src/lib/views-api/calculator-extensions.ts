@@ -30,6 +30,7 @@ import {
   parseEnumParam,
   parseNumberMap,
   parseNumberParam,
+  parsePueParam,
   scenarioParamName,
   validateParams,
 } from './params';
@@ -164,6 +165,13 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
       ['provisioned', 'modeled', 'compare'],
       'provisioned',
     );
+    // Facility PUE for the modeled (All in Measured) budget; provisioned power has no PUE.
+    const pue = parsePueParam(search.get('pue'));
+    if (pue !== undefined && powerBasis === 'provisioned')
+      throw new ViewsApiParamError('pue', 'pue requires powerBasis=modeled or compare', [
+        'modeled',
+        'compare',
+      ]);
     const priceSource = parseEnumParam(
       search.get('priceSource'),
       'priceSource',
@@ -215,6 +223,7 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
           costProvider === 'custom' ? 'costh' : costProvider,
           basis === 'gw-year' ? powerBasis : 'provisioned',
           throughputMode,
+          pue,
         );
         return result && result.value > 0
           ? [{ ...result, ...group.groupMeta[key], resultKey: key }]
@@ -242,6 +251,7 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
           modeled: POWER_BASIS_LABELS['utility-modeled'].en,
           extrapolated: 'Full-chassis extrapolation',
         },
+        pue,
       );
     }
     const selections = comparisonSelections(search);
@@ -270,6 +280,8 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
         powerBasis,
         basis,
         dates: selections.map((s) => s.entry),
+        // Echoed only when given, so responses without it are unchanged.
+        ...(pue === undefined ? {} : { pue }),
       },
       pricing,
       data: estimate(groups.official),
