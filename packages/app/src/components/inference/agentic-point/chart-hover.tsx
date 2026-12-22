@@ -13,7 +13,7 @@ export interface HoverItem {
 
 export const TraceChartTitle = createContext<string | null>(null);
 
-function closestSample(samples: readonly number[], value: number) {
+export function closestSample(samples: ArrayLike<number>, value: number) {
   let low = 0;
   let high = samples.length - 1;
   while (low < high) {
@@ -33,7 +33,7 @@ interface ChartHoverProps {
   keyboardSteps?: number;
   showTooltips?: boolean;
   /** Sorted positions for irregular samples. Histograms default to uniform bin centers. */
-  keyboardFractions?: readonly number[];
+  keyboardFractions?: ArrayLike<number>;
   formatAriaValueText?: (items: HoverItem[]) => string;
   children: ReactNode;
 }

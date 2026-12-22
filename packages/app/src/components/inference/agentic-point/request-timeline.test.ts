@@ -153,6 +153,32 @@ describe('subagent timeline hierarchy', () => {
     expect(rows[2]!.color).toBe(rows[0]!.color);
   });
 
+  it('splits an expanded subagent into one row per stream', () => {
+    const records = [
+      { ...request(0, 10), cid: 'conv' },
+      { ...request(40, 50), cid: 'conv::sa:subagent_001_abcd:s1' },
+      { ...request(20, 30), cid: 'conv::sa:subagent_001_abcd:s1' },
+      { ...request(25, 35), cid: 'conv::sa:subagent_001_abcd:s0' },
+    ];
+    const starts = (expanded: string[]) =>
+      buildRequestTimelineRows(records, 'conversation', new Set(expanded)).map((row) => [
+        row.kind,
+        row.streamCount,
+        row.requests.map((record) => record.start),
+      ]);
+
+    const collapsed = [
+      ['parent', undefined, [0]],
+      ['subagent', 2, [20, 25, 40]],
+    ];
+    expect(starts([])).toEqual(collapsed);
+    expect(starts(['conv::sa:subagent_001_abcd'])).toEqual([
+      ...collapsed,
+      ['stream', undefined, [25]],
+      ['stream', undefined, [20, 40]],
+    ]);
+  });
+
   it('groups main-agent aux requests with their parent for stable order/color', () => {
     const records = [
       { ...request(50, 60), cid: 'other' },

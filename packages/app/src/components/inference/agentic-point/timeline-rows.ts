@@ -141,6 +141,36 @@ export function conversationReplayKey(request: RequestRecord): string {
   return request.ri === undefined ? parent : `${parent}::replay-lane:${request.ri}`;
 }
 
+/**
+ * Calls `open` once per conversation and replay instead of once per request: large runs repeat a
+ * few thousand conversations over millions of requests.
+ */
+function oncePerReplay<T>(open: (request: RequestRecord) => T): (request: RequestRecord) => T {
+  const conversations = new Map<string, Map<number | undefined, T>>();
+  return (request) => {
+    let replays = conversations.get(request.cid);
+    if (!replays) {
+      replays = new Map();
+      conversations.set(request.cid, replays);
+    }
+    let value = replays.get(request.ri);
+    if (value === undefined) {
+      value = open(request);
+      replays.set(request.ri, value);
+    }
+    return value;
+  };
+}
+
+function requestsIn<K>(lanes: Map<K, RequestRecord[]>, key: K): RequestRecord[] {
+  let requests = lanes.get(key);
+  if (!requests) {
+    requests = [];
+    lanes.set(key, requests);
+  }
+  return requests;
+}
+
 export function computeStableRowIndex(
   requests: readonly RequestRecord[],
   mode: RowMode,
@@ -148,8 +178,10 @@ export function computeStableRowIndex(
   const firstStart = new Map<string, number>();
   const inProfiling = new Set<string>();
   const inWarmup = new Set<string>();
+  const rowKey =
+    mode === 'conversation' ? oncePerReplay(conversationReplayKey) : (r: RequestRecord) => r.wid;
   for (const r of requests) {
-    const key = mode === 'conversation' ? conversationReplayKey(r) : r.wid;
+    const key = rowKey(r);
     const cur = firstStart.get(key);
     if (cur === undefined || r.start < cur) firstStart.set(key, r.start);
     if (r.phase === 'profiling') inProfiling.add(key);
@@ -219,10 +251,9 @@ export function buildRequestTimelineRows(
     parentReqs: RequestRecord[];
     parentAux: Map<string, RequestRecord[]>;
     subagents: Map<string, SubagentLanes>;
-    firstStart: number;
   }
   const trees = new Map<string, Tree>();
-  for (const r of requests) {
+  const laneOf = oncePerReplay((r) => {
     const { parent, subagentBase, stream, aux } = splitTimelineCid(r.cid);
     const groupKey = conversationReplayKey(r);
     let tree = trees.get(groupKey);
@@ -234,37 +265,23 @@ export function buildRequestTimelineRows(
         parentReqs: [],
         parentAux: new Map(),
         subagents: new Map(),
-        firstStart: Number.POSITIVE_INFINITY,
       };
       trees.set(groupKey, tree);
     }
-    if (subagentBase === null && aux !== null) {
-      const list = tree.parentAux.get(aux);
-      if (list) list.push(r);
-      else tree.parentAux.set(aux, [r]);
-    } else if (subagentBase === null) {
-      tree.parentReqs.push(r);
-    } else {
-      let lanes = tree.subagents.get(subagentBase);
-      if (!lanes) {
-        lanes = { streams: new Map(), aux: new Map() };
-        tree.subagents.set(subagentBase, lanes);
-      }
-      if (aux === null) {
-        const list = lanes.streams.get(stream);
-        if (list) list.push(r);
-        else lanes.streams.set(stream, [r]);
-      } else {
-        const list = lanes.aux.get(aux);
-        if (list) list.push(r);
-        else lanes.aux.set(aux, [r]);
-      }
+    if (subagentBase === null) {
+      return aux === null ? tree.parentReqs : requestsIn(tree.parentAux, aux);
     }
-    if (r.start < tree.firstStart) tree.firstStart = r.start;
-  }
+    let lanes = tree.subagents.get(subagentBase);
+    if (!lanes) {
+      lanes = { streams: new Map(), aux: new Map() };
+      tree.subagents.set(subagentBase, lanes);
+    }
+    return aux === null ? requestsIn(lanes.streams, stream) : requestsIn(lanes.aux, aux);
+  });
+  for (const r of requests) laneOf(r).push(r);
 
   const sortedTrees = [...trees.values()].toSorted(
-    (a, b) => orderOf(a.groupKey) - orderOf(b.groupKey) || a.firstStart - b.firstStart,
+    (a, b) => orderOf(a.groupKey) - orderOf(b.groupKey),
   );
   const rows: RequestTimelineRow[] = [];
   for (const tree of sortedTrees) {

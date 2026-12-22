@@ -8,7 +8,7 @@ import { exportToCsv } from '@/lib/export/csv-export';
 
 import type { TimeSeriesPoint } from '@/hooks/api/use-trace-server-metrics';
 
-import { ChartHover, TraceChartTitle, type HoverItem } from './chart-hover';
+import { ChartHover, closestSample, TraceChartTitle, type HoverItem } from './chart-hover';
 import {
   CHART_PAD,
   ChartEmpty,
@@ -48,16 +48,33 @@ function validSample({ t, value }: TimeSeriesPoint) {
   return Number.isFinite(t) && Number.isFinite(value);
 }
 
-function samplePositions(times: Iterable<number>, xMax: number) {
-  // Preserve exact sample times: (t / xMax) * xMax can land just before a sample.
-  const timeByFraction = new Map<number, number>();
-  for (const t of times) {
-    if (t >= 0 && t <= xMax) timeByFraction.set(t / xMax, t);
+/** The distinct times within the chart, in order. Every series is already in time order. */
+function mergeTimes(series: readonly ChartSeries[], xMax: number): Float64Array {
+  const times = new Float64Array(series.reduce((sum, s) => sum + s.data.length, 0));
+  const next = series.map(() => 0);
+  let count = 0;
+  for (;;) {
+    let t = Infinity;
+    for (let i = 0; i < series.length; i++) {
+      t = Math.min(t, series[i]!.data[next[i]!]?.t ?? Infinity);
+    }
+    if (t > xMax) return times.slice(0, count);
+    for (let i = 0; i < series.length; i++) {
+      while (series[i]!.data[next[i]!]?.t === t) next[i]!++;
+    }
+    if (t >= 0) times[count++] = t;
   }
-  const fractions = [...timeByFraction.keys()].toSorted((a, b) => a - b);
+}
+
+function samplePositions(times: Float64Array, xMax: number) {
+  // Preserve exact sample times: (t / xMax) * xMax can land just before a sample.
+  const fractions = times.map((t) => t / xMax);
   return {
     fractions,
-    timeAt: (fraction: number) => timeByFraction.get(fraction) ?? fraction * xMax,
+    timeAt: (fraction: number) => {
+      const index = closestSample(fractions, fraction);
+      return fractions[index] === fraction ? times[index]! : fraction * xMax;
+    },
   };
 }
 
@@ -138,10 +155,10 @@ export function TimeSeriesChart({
 
   const { innerW, innerH, xMax, yMax, yTickVals, xScale, yScale } = layout;
 
-  const { fractions, timeAt } = useMemo(() => {
-    const times = hoverSeries.flatMap((s) => s.data.map((p) => p.t));
-    return samplePositions(times, xMax);
-  }, [hoverSeries, xMax]);
+  const { fractions, timeAt } = useMemo(
+    () => samplePositions(mergeTimes(hoverSeries, xMax), xMax),
+    [hoverSeries, xMax],
+  );
   const names = legendEntries.map((e) => e.label).join(locale === 'zh' ? '、' : ', ');
   const metric = yAxisLabel ? `${names} (${yAxisLabel})` : names;
 
@@ -490,7 +507,8 @@ export function StackedAreaChart({
         values[i] = count !== null && totals[i]! > 0 ? count / totals[i]! : null;
       }
     }
-    return { tValues, shares, ...samplePositions(tValues, xMax) };
+    const times = Float64Array.from(tValues.filter((t) => t >= 0 && t <= xMax));
+    return { tValues, shares, ...samplePositions(times, xMax) };
   }, [sourceSeries, xMax]);
 
   if (!computed) {

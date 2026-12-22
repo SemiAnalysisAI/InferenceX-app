@@ -254,12 +254,14 @@ export function RequestTimelineView({
   );
   const idleStats = useMemo(() => requestIdleStats(filtered), [filtered]);
 
-  const sortedTimes = useMemo<SortedRequestTimes>(() => {
-    const credits = filtered.map((r) => r.credit).toSorted((a, b) => a - b);
-    const starts = filtered.map((r) => r.start).toSorted((a, b) => a - b);
-    const ends = filtered.map((r) => r.end).toSorted((a, b) => a - b);
-    return { credits, starts, ends };
-  }, [filtered]);
+  const sortedTimes = useMemo<SortedRequestTimes>(
+    () => ({
+      credits: Float64Array.from(filtered, (r) => r.credit).sort(),
+      starts: Float64Array.from(filtered, (r) => r.start).sort(),
+      ends: Float64Array.from(filtered, (r) => r.end).sort(),
+    }),
+    [filtered],
+  );
 
   const [cursor, setCursor] = useState<CursorState | null>(null);
 

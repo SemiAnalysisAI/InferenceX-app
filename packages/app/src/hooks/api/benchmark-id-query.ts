@@ -142,6 +142,7 @@ export function useByIdQuery<T, TSelected = T>(
   revalidate = false,
   /** The route may redirect to its Blob copy, so a network failure is retried with `redirect=0`. */
   blobRedirect = false,
+  readResponse: (response: Response) => Promise<unknown> = readJsonResponse,
 ) {
   const selectNullable = useCallback(
     (data: T | null): TSelected | null =>
@@ -164,7 +165,7 @@ export function useByIdQuery<T, TSelected = T>(
       if (validator && res.status === 304) return previous as T;
       if (res.status === 404) return null;
       if (!res.ok) throw new ApiRequestError(`${endpoint} ${res.status}`, res.status, url);
-      const data = (await readJsonResponse(res)) as T;
+      const data = (await readResponse(res)) as T;
       const etag = res.headers.get('ETag');
       const dataObject = asObject(data);
       if (revalidate && etag && dataObject) payloadValidators.set(dataObject, etag);
@@ -174,6 +175,8 @@ export function useByIdQuery<T, TSelected = T>(
     ...(revalidate
       ? { staleTime: 0, refetchOnWindowFocus: true, structuralSharing: shareValidated }
       : { staleTime: STALE_TIME_MS }),
+    // Blob copies hold every request of a run, up to 1 GB, so they go when the reader leaves.
+    ...(blobRedirect && { gcTime: 0 }),
     select: selectNullable,
   });
 }
