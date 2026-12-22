@@ -18,6 +18,7 @@ import { getHardwareConfig } from '@/lib/catalog/constants';
 import { twoRowYAxisLabels } from '@/lib/d3-chart/axis-labels';
 import { readableTextContrast } from '@/lib/d3-chart/contrast-colors';
 import { D3Chart } from '@/lib/d3-chart/D3Chart';
+import { hidesParallelism } from '@/lib/catalog/serving-image';
 import type {
   CustomLayerConfig,
   D3ChartHandle,
@@ -350,6 +351,7 @@ export interface ThroughputPointDetails {
 }
 
 function parallelismLabel(d: InterpolatedResult, dpaValue: string): string {
+  if (hidesParallelism(d.hwKey)) return '—';
   const nearest = d.nearestPoints[0];
   const tp = nearest?.tp ?? 0;
   const ep = nearest?.ep;
@@ -398,7 +400,9 @@ export function getThroughputPointDetails(
         : barMetric === 'power'
           ? [power, cost]
           : [throughput, cost],
-    summary: [parallelism, `${t.concurrency} ~${d.concurrency}`].join(' · '),
+    summary: [hidesParallelism(d.hwKey) ? '' : parallelism, `${t.concurrency} ~${d.concurrency}`]
+      .filter(Boolean)
+      .join(' · '),
     rows: [
       { label: t.cost, value: `${cost.value}${costLabel}` },
       { label: 'tok/s/MW', value: power.value },
@@ -424,7 +428,9 @@ export function getThroughputPointDetails(
       { label: t.concurrency, value: `~${d.concurrency}` },
       ...(precision ? [{ label: t.precision, value: precision.toUpperCase() }] : []),
       { label: t.parallelism, value: parallelism },
-      { label: t.disaggregated, value: d.nearestPoints[0]?.disagg ? t.yes : t.no },
+      ...(hidesParallelism(d.hwKey)
+        ? []
+        : [{ label: t.disaggregated, value: d.nearestPoints[0]?.disagg ? t.yes : t.no }]),
     ],
     links: effectiveRunUrl
       ? [
