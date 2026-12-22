@@ -49,6 +49,7 @@ import type postgres from 'postgres';
 import { hasNoSslFlag } from './cli-utils.js';
 import { createAdminSql, type Sql } from './etl/db-utils.js';
 import { nonPublicRepository, sanitizeLogText } from './etl/repo-visibility.js';
+import { writeTextAsBlocks } from './etl/server-log-block-writer.js';
 import { confirmProceed, parseLimitForceFlags, runBackfillMain } from './lib/backfill-runner.js';
 import { purgeRuns } from './lib/run-purge';
 import {
@@ -380,7 +381,7 @@ function readRunSummaries(db: Sql, published: boolean): Promise<RunSummary[]> {
  * Returns null when the log exceeds `--max-log-bytes`.
  */
 async function copyServerLog(
-  db: Db,
+  db: postgres.TransactionSql,
   sourceLogId: string,
   logIds: Map<string, string>,
   repositories: readonly string[],
@@ -400,17 +401,16 @@ async function copyServerLog(
     select ${source(columns.server_logs)} from server_logs where id = ${sourceLogId}
   `;
   if (!log) throw new Error(`source server_logs row ${sourceLogId} vanished`);
-  const id = await insertReturningId(db, 'server_logs', {
-    ...log,
-    server_log: sanitizeLogText(String(log.server_log), repositories),
-  });
+  const text = sanitizeLogText(String(log.server_log), repositories);
+  const id = await insertReturningId(db, 'server_logs', { ...log, server_log: text });
+  await writeTextAsBlocks(db, id, String(log.file_name), text);
   logIds.set(sourceLogId, id);
   await copyServerLogFiles(db, sourceLogId, id, repositories);
   return id;
 }
 
 async function copyServerLogFiles(
-  db: Db,
+  db: postgres.TransactionSql,
   sourceLogId: string,
   targetLogId: string,
   repositories: readonly string[],
@@ -430,19 +430,16 @@ async function copyServerLogFiles(
       continue;
     }
     // One file at a time: bundles can hold hundreds of MB of log text.
-    const rows = await source<Row[]>`
+    const [file] = await source<Row[]>`
       select ${source(columns.server_log_files)} from server_log_files
       where server_log_id = ${sourceLogId} and file_name = ${file_name}
     `;
-    await insertRows(
-      db,
-      'server_log_files',
-      rows.map((row) => ({
-        ...row,
-        server_log_id: targetLogId,
-        log_text: sanitizeLogText(String(row.log_text), repositories),
-      })),
-    );
+    if (!file) throw new Error(`source server_log_files row ${sourceLogId} ${file_name} vanished`);
+    const text = sanitizeLogText(String(file.log_text), repositories);
+    await insertRows(db, 'server_log_files', [
+      { ...file, server_log_id: targetLogId, log_text: text },
+    ]);
+    await writeTextAsBlocks(db, targetLogId, file_name, text);
   }
 }
 
@@ -730,7 +727,7 @@ interface TargetBenchmark {
 }
 
 async function syncBenchmarks(
-  db: Db,
+  db: postgres.TransactionSql,
   plan: RunSyncPlan,
   sourceRunId: string,
   targetRunId: string,

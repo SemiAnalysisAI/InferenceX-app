@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import type { Sql } from './etl/db-utils';
 import { purgeBenchmarkResults, purgeRuns } from './lib/run-purge';
 import { migratedPglite, pgliteDriverSql } from './lib/test-pglite';
+import { readServerLogBlocks, type ServerLogBlock } from './server-log-blocks';
 
 const CLI = fileURLToPath(new URL('sync-public-db.ts', import.meta.url));
 const MIB = 1024 * 1024;
@@ -281,7 +282,7 @@ describe('promote to public', () => {
     expect(rows.map((row) => row.description)).toEqual(['entry 0', 'entry 1', 'entry 2']);
   }, 60_000);
 
-  it('moves a run whose log text the copy redacts', async () => {
+  it('moves a run whose log text the copy redacts, with search blocks of the redacted text', async () => {
     const token = `hf_${'a1B2c3D4e5'.repeat(4)}`;
     const down = await database(`${SEED_RUN_SQL}
       UPDATE server_logs SET server_log = 'engine started with ${token}';
@@ -293,12 +294,18 @@ describe('promote to public', () => {
 
     expect(run.code, run.log).toBe(0);
     expect(await runsIn(down.db)).toBe(0);
-    const { rows } = await pub.db.query<{ text: string }>(
-      `SELECT server_log AS text FROM server_logs
-       UNION ALL SELECT log_text FROM server_log_files ORDER BY text`,
+    const { rows } = await pub.db.query<{ text: string } & ServerLogBlock>(
+      `SELECT f.text, b.char_offset::int AS "charOffset", b.char_count AS "charCount", b.ascii, b.data
+       FROM (SELECT id, file_name, server_log AS text FROM server_logs
+             UNION ALL SELECT server_log_id, file_name, log_text FROM server_log_files) f
+       JOIN server_log_block_files m ON m.server_log_id = f.id AND m.file_name = f.file_name
+       JOIN server_log_blocks b ON b.server_log_id = f.id AND b.file_name = f.file_name`,
     );
     expect(rows).toHaveLength(2);
-    expect(rows.map((row) => row.text).join('\n')).not.toContain(token);
+    for (const { text, ...block } of rows) {
+      expect(text).not.toContain(token);
+      expect(readServerLogBlocks([block], 0, block.charCount)).toBe(text);
+    }
   }, 60_000);
 
   it('finishes a run on the rerun after a failed attempt copied it unchanged', async () => {
