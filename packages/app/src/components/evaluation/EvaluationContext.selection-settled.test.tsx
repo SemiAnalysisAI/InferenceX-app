@@ -40,6 +40,7 @@ mock.module('@/providers/unofficial-run-provider', () => ({
 
 const DATE = '2026-03-01';
 const MODEL_KEY = DISPLAY_MODEL_TO_DB[Model.DeepSeek_R1]![0]!;
+const OTHER_MODEL_KEY = 'ergo';
 // fp8 runs on two chips, fp4 only on H200, so a precision pick resets the hardware.
 const RUNS = [
   ['b200', 'fp8'],
@@ -61,40 +62,49 @@ const AVAILABILITY = compactAvailability(
   })),
 );
 
-const EVALUATIONS = compactEvalRows(
-  RUNS.map(
-    ([hardware, precision], index) =>
-      ({
-        id: index + 1,
-        config_id: index + 1,
-        hardware,
-        framework: 'sglang',
-        model: MODEL_KEY,
-        precision,
-        spec_method: 'none',
-        spec_algorithm: null,
-        spec_draft_model: null,
-        disagg: false,
-        is_multinode: false,
-        prefill_tp: 8,
-        prefill_ep: 1,
-        prefill_dp_attention: false,
-        prefill_num_workers: 0,
-        decode_tp: 8,
-        decode_ep: 1,
-        decode_dp_attention: false,
-        decode_num_workers: 0,
-        num_prefill_gpu: 8,
-        num_decode_gpu: 8,
-        task: 'gsm8k',
-        date: DATE,
-        conc: 128,
-        metrics: { em_strict: 0.9, em_strict_se: 0.01 },
-        timestamp: `${DATE}T00:00:00Z`,
-        run_url: null,
-      }) as EvalRow,
-  ),
+const EVAL_ROWS = RUNS.map(
+  ([hardware, precision], index) =>
+    ({
+      id: index + 1,
+      config_id: index + 1,
+      hardware,
+      framework: 'sglang',
+      model: MODEL_KEY,
+      precision,
+      spec_method: 'none',
+      spec_algorithm: null,
+      spec_draft_model: null,
+      disagg: false,
+      is_multinode: false,
+      prefill_tp: 8,
+      prefill_ep: 1,
+      prefill_dp_attention: false,
+      prefill_num_workers: 0,
+      decode_tp: 8,
+      decode_ep: 1,
+      decode_dp_attention: false,
+      decode_num_workers: 0,
+      num_prefill_gpu: 8,
+      num_decode_gpu: 8,
+      task: 'gsm8k',
+      date: DATE,
+      conc: 128,
+      metrics: { em_strict: 0.9, em_strict_se: 0.01 },
+      timestamp: `${DATE}T00:00:00Z`,
+      run_url: null,
+    }) as EvalRow,
 );
+// Another model alone has a benchmark that sorts before gsm8k.
+const EVALUATIONS = compactEvalRows([
+  ...EVAL_ROWS,
+  {
+    ...EVAL_ROWS[0]!,
+    id: 9,
+    config_id: 9,
+    model: OTHER_MODEL_KEY,
+    task: 'gpqa_diamond',
+  } as EvalRow,
+]);
 
 const fetchMock = vi.fn((input: string) => {
   const path = new URL(input, 'http://localhost').pathname;
@@ -111,11 +121,19 @@ const fetchMock = vi.fn((input: string) => {
 const capture = vi.fn();
 
 let enabledHardware = new Set<string>();
+let selectedBenchmark: string | undefined;
+let availableBenchmarks: string[] = [];
 let toggleHardware: (hwKey: string) => void = () => {};
 let setSelectedPrecisions: (precisions: string[]) => void = () => {};
 
 function Probe() {
-  ({ enabledHardware, toggleHardware, setSelectedPrecisions } = useEvaluation());
+  ({
+    enabledHardware,
+    toggleHardware,
+    setSelectedPrecisions,
+    selectedBenchmark,
+    availableBenchmarks,
+  } = useEvaluation());
   return null;
 }
 
@@ -163,6 +181,21 @@ afterEach(() => {
   client.clear();
   unstubAllGlobals();
   useRealTimers();
+});
+
+describe('benchmark selection', () => {
+  it('opens on a benchmark the selected model has results for', async () => {
+    await mount();
+    expect(selectedBenchmark).toBe('gsm8k');
+    expect(availableBenchmarks).toEqual(['gsm8k']);
+  });
+
+  it('ignores a linked benchmark the selected model has no results for', async () => {
+    window.history.replaceState(null, '', '/infx/evaluation?e_bench=gpqa_diamond');
+    refreshUrlParams();
+    await mount();
+    expect(selectedBenchmark).toBe('gsm8k');
+  });
 });
 
 describe('evaluation_hw_selection_settled', () => {
