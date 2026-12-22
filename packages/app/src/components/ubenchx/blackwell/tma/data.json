@@ -1,0 +1,445 @@
+{
+  "test": "tma",
+  "sources": [
+    {
+      "repository": "SemiAnalysisAI/microbench-blackwell",
+      "commit": "9a068d853d5c3676939eb46fe21ff6d6a2a4133b",
+      "path": "tma2d_throughput/tma2d_tput_results.csv",
+      "sha256": "bbbead00b226e273f75a1c02fa410024c644078195b5ba524d48d0bab68eef5f"
+    },
+    {
+      "repository": "SemiAnalysisAI/microbench-blackwell",
+      "commit": "9a068d853d5c3676939eb46fe21ff6d6a2a4133b",
+      "path": "tma2d_latency/tma2d_lat_results.csv",
+      "sha256": "f4acc39f4b604dc53f7c82a9413aa6d29b8f6cb383c5848c5a2b5c1ff24db9d3"
+    }
+  ],
+  "run": {
+    "gpu": "NVIDIA B200 (SM100), 148 SMs",
+    "providers": "B200 nodes from Nebius and Verda",
+    "repository_commit_date": "2026-05-10",
+    "instruction": "cp.async.bulk.tensor (SASS UTMALDG), a 2D tensor-map load from HBM to shared memory",
+    "configuration": "1 CTA of 32 threads (one warp) per SM, tiles 128 float32 wide and 1 to 256 rows high",
+    "clock": "1965 MHz SM clock for cycles to nanoseconds, as in the repository's plots",
+    "throughput_counters": "Nsight Compute: dram__bytes_read.sum.per_second, sm__cycles_elapsed.avg, sm__sass_inst_executed_op_tma.avg",
+    "latency_timer": "%clock64 around one load and its mbarrier wait, in the issuing thread"
+  },
+  "method": "Throughput: one thread of each CTA issues TMA 2D loads through a software pipeline of `stages` shared-memory tiles, each with its own mbarrier, waiting for the oldest tile before reusing its slot, over about 2 GB of float32 data, on all 148 SMs, after a 126.5 MiB write that evicts the L2 cache. A tile is box_width x box_height float32 values (tile_bytes); bytes_in_flight is CTAs per SM x stages x tile_bytes. throughput_tbps is the DRAM read rate Nsight Compute reports (dram__bytes_read.sum.per_second) divided by 1e12, and best marks the highest of the configurations that share a bytes_in_flight. Latency: every CTA issues exactly one load and waits for it, with no pipeline; latency_cycles is the median over 10 launches of each launch's median CTA, and latency_min_cycles and latency_max_cycles are the fastest and the slowest CTA of one further launch. bytes_in_flight is then CTAs per SM x tile_bytes.",
+  "limitations": [
+    "One B200; the node, driver, CUDA and Nsight Compute versions and the run dates were not recorded with the result files.",
+    "Throughput is the DRAM read rate of a hardware counter over the whole kernel, not bytes delivered to shared memory divided by a timed window.",
+    "The 8 TB/s reference is the HBM bandwidth the repository's plots draw as the theoretical maximum, not a measured limit.",
+    "Nanoseconds are cycles divided by a fixed 1965 MHz clock; the clock was not measured per run.",
+    "The latency minimum and maximum come from a launch of their own, not from the 10 launches of the median, so the 128 x 2 row reports a minimum (1,521 cycles) above its median (1,413 cycles).",
+    "The throughput sweep has no 4-stage row for 128 x 128 and no 2- or 4-stage row for 128 x 256.",
+    "The kernels do not check the loaded data against a reference."
+  ],
+  "charts": [
+    {
+      "id": "throughput",
+      "x": {
+        "key": "bytes_in_flight",
+        "unit": "B",
+        "scale": "log"
+      },
+      "metrics": [
+        {
+          "key": "throughput_tbps",
+          "unit": "TB/s"
+        }
+      ],
+      "dimensions": [
+        {
+          "key": "stages",
+          "values": ["1", "2", "4"]
+        }
+      ],
+      "references": [
+        {
+          "key": "hbm_peak",
+          "metric": "throughput_tbps",
+          "value": 8.0,
+          "source": "B200 HBM bandwidth of 8 TB/s, the Theoretical Max line of the repository's plots"
+        }
+      ],
+      "columns": [
+        "bytes_in_flight",
+        "throughput_tbps",
+        "best",
+        "stages",
+        "box_width",
+        "box_height",
+        "tile_bytes",
+        "ctas_per_sm",
+        "sm_cycles",
+        "tma_instructions_per_sm",
+        "cycles_per_tma"
+      ],
+      "series": [
+        {
+          "key": "stages_1",
+          "dimensions": {
+            "stages": "1"
+          },
+          "rows": [
+            [512, 0.16555504120171, true, 1, 128, 1, 512, 1, 25509272.99, 28339, 900.1472525494901],
+            [1024, 0.32121055705, true, 1, 128, 2, 1024, 1, 13136856.57, 14169, 927.1548147363964],
+            [
+              2048,
+              0.6159156164584599,
+              false,
+              1,
+              128,
+              4,
+              2048,
+              1,
+              6855329.97,
+              7084,
+              967.7202103331451
+            ],
+            [
+              4096,
+              1.1482514238801398,
+              false,
+              1,
+              128,
+              8,
+              4096,
+              1,
+              3676248.97,
+              3542,
+              1037.9020242800677
+            ],
+            [
+              8192,
+              1.8936693002257299,
+              false,
+              1,
+              128,
+              16,
+              8192,
+              1,
+              2228337.77,
+              1771,
+              1258.2370242800678
+            ],
+            [
+              16384,
+              3.39143131604227,
+              false,
+              1,
+              128,
+              32,
+              16384,
+              1,
+              1243565.84,
+              885,
+              1405.159141242938
+            ],
+            [
+              32768,
+              5.42309470616804,
+              false,
+              1,
+              128,
+              64,
+              32768,
+              1,
+              776698.12,
+              442,
+              1757.2355656108598
+            ],
+            [
+              65536,
+              7.06314213412062,
+              false,
+              1,
+              128,
+              128,
+              65536,
+              1,
+              596165.36,
+              221,
+              2697.580814479638
+            ],
+            [
+              131072,
+              7.25999782253675,
+              true,
+              1,
+              128,
+              256,
+              131072,
+              1,
+              577285.31,
+              110,
+              5248.048272727273
+            ]
+          ]
+        },
+        {
+          "key": "stages_2",
+          "dimensions": {
+            "stages": "2"
+          },
+          "rows": [
+            [
+              1024,
+              0.31936518920563,
+              false,
+              2,
+              128,
+              1,
+              512,
+              1,
+              13229937.53,
+              28339,
+              466.8456025265535
+            ],
+            [
+              2048,
+              0.6168919776068,
+              true,
+              2,
+              128,
+              2,
+              1024,
+              1,
+              6840099.39,
+              14169,
+              482.75103324158374
+            ],
+            [
+              4096,
+              1.1719848439873601,
+              true,
+              2,
+              128,
+              4,
+              2048,
+              1,
+              3600956.74,
+              7084,
+              508.32252117447774
+            ],
+            [8192, 2.181350757428, true, 2, 128, 8, 4096, 1, 1934143.18, 3542, 546.0596216826651],
+            [
+              16384,
+              3.59269261658725,
+              false,
+              2,
+              128,
+              16,
+              8192,
+              1,
+              1174243.99,
+              1771,
+              663.0400846979107
+            ],
+            [
+              32768,
+              5.76584231794343,
+              false,
+              2,
+              128,
+              32,
+              16384,
+              1,
+              731214.08,
+              885,
+              826.2305988700565
+            ],
+            [
+              65536,
+              7.17431808932205,
+              false,
+              2,
+              128,
+              64,
+              32768,
+              1,
+              586854.8,
+              442,
+              1327.7257918552036
+            ],
+            [
+              131072,
+              7.13310531359813,
+              false,
+              2,
+              128,
+              128,
+              65536,
+              1,
+              590253.34,
+              221,
+              2670.8295927601807
+            ]
+          ]
+        },
+        {
+          "key": "stages_4",
+          "dimensions": {
+            "stages": "4"
+          },
+          "rows": [
+            [
+              2048,
+              0.5802056957100601,
+              false,
+              4,
+              128,
+              1,
+              512,
+              1,
+              7272952.03,
+              28339,
+              256.6410963689615
+            ],
+            [
+              4096,
+              1.10465987391154,
+              false,
+              4,
+              128,
+              2,
+              1024,
+              1,
+              3819847.36,
+              14169,
+              269.59188086668075
+            ],
+            [
+              8192,
+              2.11092283008777,
+              false,
+              4,
+              128,
+              4,
+              2048,
+              1,
+              1998622.82,
+              7084,
+              282.1319621682665
+            ],
+            [
+              16384,
+              3.78860549940715,
+              true,
+              4,
+              128,
+              8,
+              4096,
+              1,
+              1113532.78,
+              3542,
+              314.37966685488425
+            ],
+            [
+              32768,
+              5.867612451906259,
+              true,
+              4,
+              128,
+              16,
+              8192,
+              1,
+              718888.96,
+              1771,
+              405.9226199887069
+            ],
+            [
+              65536,
+              7.22268605277329,
+              true,
+              4,
+              128,
+              32,
+              16384,
+              1,
+              583510.46,
+              885,
+              659.3338531073446
+            ],
+            [
+              131072,
+              6.98396914095079,
+              false,
+              4,
+              128,
+              64,
+              32768,
+              1,
+              602904.49,
+              442,
+              1364.0373076923076
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "latency",
+      "x": {
+        "key": "bytes_in_flight",
+        "unit": "B",
+        "scale": "log"
+      },
+      "metrics": [
+        {
+          "key": "latency_cycles",
+          "unit": "cycles"
+        }
+      ],
+      "dimensions": [],
+      "references": [],
+      "columns": [
+        "bytes_in_flight",
+        "latency_cycles",
+        "latency_min_cycles",
+        "latency_max_cycles",
+        "box_width",
+        "box_height",
+        "tile_bytes",
+        "ctas_per_sm"
+      ],
+      "series": [
+        {
+          "key": "tma",
+          "dimensions": {},
+          "rows": [
+            [512, 1993, 1974, 3383, 128, 1, 512, 1],
+            [1024, 1413, 1521, 3466, 128, 2, 1024, 1],
+            [2048, 1606, 927, 2474, 128, 4, 2048, 1],
+            [4096, 1845, 1066, 3446, 128, 8, 4096, 1],
+            [8192, 2088, 1627, 3222, 128, 16, 8192, 1],
+            [16384, 3590, 2452, 4791, 128, 32, 16384, 1],
+            [32768, 4586, 3138, 5594, 128, 64, 32768, 1],
+            [65536, 5405, 3808, 7477, 128, 128, 65536, 1],
+            [131072, 9559, 7321, 13460, 128, 256, 131072, 1]
+          ]
+        }
+      ]
+    }
+  ],
+  "extras": {
+    "configuration": {
+      "throughput": {
+        "ctas_per_sm": 1,
+        "threads_per_cta": 32,
+        "tile_width_float32": 128,
+        "tile_heights": [1, 2, 4, 8, 16, 32, 64, 128, 256],
+        "kernel": "tma2d_throughput/tma2d_tput.cu",
+        "pipeline_stages": [1, 2, 4]
+      },
+      "latency": {
+        "ctas_per_sm": 1,
+        "threads_per_cta": 32,
+        "tile_width_float32": 128,
+        "tile_heights": [1, 2, 4, 8, 16, 32, 64, 128, 256],
+        "kernel": "tma2d_latency/tma2d_lat.cu",
+        "loads_per_cta": 1
+      }
+    }
+  }
+}

@@ -88,9 +88,22 @@ describe('TCO calculator — unofficial run overlay', () => {
       cy.get(BARS).should('have.length', TOTAL_BARS);
     });
 
-    it('does not offer a hide control on the run legend entry', () => {
-      cy.get(`[aria-label="Hide B300 (SGLang)"]`).should('exist');
-      cy.get(`[aria-label="Hide ✕ ${OVERLAY_RUN_BRANCH}"]`).should('not.exist');
+    it('keeps the run key static and isolates both B300 bars after hiding another GPU', () => {
+      cy.get(BARS).should('have.length', TOTAL_BARS);
+      cy.contains('.sidebar-legend li', OVERLAY_RUN_BRANCH)
+        .should('exist')
+        .find('input, label, button')
+        .should('not.exist');
+      cy.contains('.sidebar-legend li', OVERLAY_ONLY_HARDWARE.toUpperCase())
+        .find('[data-legend-remove]')
+        .click({ force: true });
+      cy.get(BARS).should('have.length', TOTAL_BARS - 1);
+      cy.contains('.sidebar-legend li label', 'B300').click();
+      cy.get(BARS).should('have.length', 2);
+      cy.get(Y_TICKS).should('contain.text', OVERLAY_RUN_BRANCH);
+      cy.get('.sidebar-legend [data-legend-remove]').should('not.exist');
+      cy.contains('.sidebar-legend li label', 'B300').click();
+      cy.get(BARS).should('have.length', TOTAL_BARS);
     });
 
     it('restores every bar via reset filter', () => {

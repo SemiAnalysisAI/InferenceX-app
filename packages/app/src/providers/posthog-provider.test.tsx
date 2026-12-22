@@ -27,6 +27,7 @@ mock.module('@/lib/analytics/analytics', () => ({
   registerAnalyticsClient: mocks.registerAnalyticsClient,
   trackPageview: vi.fn(),
   trackVirtualPageview: vi.fn(),
+  continuePageview: vi.fn(),
 }));
 mock.module('@/lib/runtime/chunk-load-recovery', () => ({ installChunkLoadRecovery: vi.fn() }));
 mock.module('@/lib/analytics/outbound-links', () => ({

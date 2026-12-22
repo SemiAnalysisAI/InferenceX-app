@@ -2,7 +2,9 @@ import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 
 const load = vi.fn();
-const actual = { ...(await import('@/lib/benchmarks/benchmarks-endpoint.server')) };
+const actual = {
+  ...(await import('@/lib/benchmarks/benchmarks-endpoint.server')),
+};
 mock.module('@/lib/benchmarks/benchmarks-endpoint.server', () => ({
   ...actual,
   loadBenchmarks: load,
@@ -44,8 +46,9 @@ describe('GET /api/v1/pareto', () => {
     const response = await GET(request());
     const body = await response.json();
     expect(response.status).toBe(200);
-    expect(body.frontier[0].observations).toEqual([rows[1]]);
-    expect(body.hinterland[0].observations).toEqual([rows[0]]);
+    expect(body.frontier[0].observations).toMatchObject([rows[1]]);
+    expect(body.hinterland[0].observations).toMatchObject([rows[0]]);
+    expect(body.frontier[0].observations[0]).toMatchObject({ scenario: '1k/1k', headline: null });
   });
 
   it('forwards only source selectors and returns both boundaries', async () => {
@@ -86,6 +89,7 @@ describe('GET /api/v1/pareto', () => {
       view: undefined,
       scenario: '',
       powerValid: null,
+      drafter: null,
     });
   });
 
@@ -103,7 +107,9 @@ describe('GET /api/v1/pareto', () => {
     load.mockRejectedValue(new Error('offline'));
     const response = await GET(request());
     expect(response.status).toBe(500);
-    expect(await response.json()).toEqual({ error: PUBLIC_API_ERRORS.internal });
+    expect(await response.json()).toEqual({
+      error: PUBLIC_API_ERRORS.internal,
+    });
     expect(log).toHaveBeenCalled();
     log.mockRestore();
   });

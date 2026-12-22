@@ -1,5 +1,6 @@
 'use client';
 
+import { isVideoModelId } from '@/components/video-benchmark/models';
 import {
   type ReactNode,
   type SetStateAction,
@@ -15,7 +16,7 @@ import {
 } from 'react';
 import { usePathname } from 'next/navigation';
 
-import { DISPLAY_MODEL_TO_DB } from '@semianalysisai/inferencex-constants';
+import { DISPLAY_MODEL_TO_DB, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 import type { BenchmarkRow } from '@/lib/api/api';
 import { track, trackOncePerPageview } from '@/lib/analytics/analytics';
 import {
@@ -38,6 +39,7 @@ import {
   useGlobalFilterActions,
   useGlobalFilterAvailability,
   useGlobalFilterRun,
+  drafterLines,
   useGlobalFilterSelection,
   useGlobalFilterWorkflow,
   useWarmFilterChange,
@@ -72,10 +74,22 @@ import {
   useChartDataFilter,
   useUrlStateSync,
 } from '@/hooks/useChartContext';
-import { useUrlState } from '@/hooks/useUrlState';
-import { serializePerfRulers } from '@/lib/d3-chart/layers/perf-ruler';
+import { SavedUrlStateContext, useUrlState } from '@/hooks/useUrlState';
+import { serializeMaxXRulers, serializePerfRulers } from '@/lib/d3-chart/layers/perf-ruler';
 import type { FixedSequenceStatistic } from '@/components/inference/utils/resolveXAxisField';
 import { parsePowerCompare } from '@/components/inference/utils/power-compare';
+import {
+  hasIdleWindow,
+  parseUtilization,
+  UTILIZATION_DEFAULT,
+} from '@/components/inference/utils/utilization';
+import {
+  hasPowerRoleRows,
+  parsePowerXRole,
+  resolvePowerXRole,
+  rewriteLegacyPowerRoleParams,
+  type PowerXRole,
+} from '@/components/inference/powerx/powerx-role';
 import {
   PERSISTED_PERF_RULER_CHART_ID,
   PerfRulerStoreContext,
@@ -87,21 +101,17 @@ import { useOpenRouterPricing } from '@/hooks/api/use-openrouter-pricing';
 import {
   DEFAULT_Y_AXIS_METRIC,
   hasExplicitUrlParam,
+  isNeonAvailable,
+  isNeonKey,
   type UrlStateKey,
 } from '@/lib/routing/url-state';
 import { computeToggle } from '@/hooks/useTogglableSet';
 import { datesOfLines, linesForModels } from '@/lib/benchmarks/availability-index';
-import {
-  getHardwareConfig,
-  getModelSortIndex,
-  hardwareKeyMatchesBase,
-  isKnownGpu,
-} from '@/lib/catalog/constants';
+import { getHardwareConfig, getModelSortIndex, isKnownGpu } from '@/lib/catalog/constants';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
 import {
   getOpenRouterModelId,
   isBestPerSkuDefaultOff,
-  Model,
   Scenario,
   scenarioKind,
 } from '@/lib/catalog/data-mappings';
@@ -120,6 +130,7 @@ import {
   type ExclusionConflictPolicy,
 } from '@/lib/benchmarks/exclusion';
 import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
+import type { MemoryBasis } from '@/lib/benchmarks/memory-basis';
 import { getDisplayLabel } from '@/lib/shared/utils';
 import {
   isAgenticOnlyXAxisMode,
@@ -134,10 +145,16 @@ import {
   comparisonExclusionPolicy,
   comparisonExclusion as resolveComparisonExclusion,
   isEngineGuardLifted,
+  overlayAwareExclusion,
 } from './utils/comparison-exclusion';
 import { resolveLabelState, serializeLabelState } from './utils/label-defaults';
 import { defaultInferenceHardware, defaultInferenceXAxisMode } from './utils/model-defaults';
-import { powerXViewFor } from './powerx/powerx-views';
+import { POWERX_DEFAULT_METRIC, resolvePowerXScenarioKind } from './powerx/powerx-views';
+import {
+  isVideoPowerXXMetric,
+  VIDEO_POWERX_DEFAULT_X,
+  type VideoPowerXXMetric,
+} from '@/lib/power/video-powerx-axis';
 import { usePowerXSurface } from './ui/powerx-surface';
 import { bestSeriesPerSku, skuColumns, withUnrankedSkus } from './utils/best-series-per-sku';
 import { resolveBenchmarkSeed } from './utils/benchmark-seed';
@@ -147,6 +164,7 @@ import {
   EMPTY_QUICK_FILTERS,
   parseDeploymentModes,
   parsePowerTiers,
+  matchesQuickFilters,
   type DeploymentMode,
   type PowerTier,
   type QuickFilters,
@@ -155,6 +173,8 @@ import {
 
 const splitUrlList = (value: string | undefined): string[] =>
   value ? value.split(',').filter(Boolean) : [];
+
+const NO_NEON_KEYS: string[] = [];
 
 const InferenceDataContext = createContext<InferenceDataContextType | undefined>(undefined);
 const InferenceFiltersContext = createContext<InferenceFiltersContextType | undefined>(undefined);
@@ -273,9 +293,34 @@ export function resolveEffectiveXAxisMode(
   scenarioResolved: boolean,
 ): XAxisMode {
   if (!scenarioResolved) return requestedMode;
+  // The video scenario has one chart; its own x axes swap on it, as agentic's modes do.
+  if (scenarioKind(scenario) === 'video') return 'e2e';
   return scenarioKind(scenario) === 'fixed-seq' && isAgenticOnlyXAxisMode(requestedMode)
     ? 'interactivity'
     : requestedMode;
+}
+
+/**
+ * The chart's loading and error state. Availability and workflow runs describe benchmark data;
+ * the video scenario charts VideoGenX History alone, so only its own read can fail or hold it.
+ */
+export function chartLoadState(
+  kind: 'fixed-seq' | 'agentic' | 'video',
+  state: {
+    availabilityError: string | null;
+    workflowError: string | null;
+    chartDataError: string | null;
+    loading: boolean;
+    refreshing: boolean;
+  },
+): { loading: boolean; refreshing: boolean; error: string | null } {
+  const availabilityError = kind === 'video' ? null : state.availabilityError;
+  const workflowError = kind === 'video' ? null : state.workflowError;
+  return {
+    loading: !availabilityError && state.loading,
+    refreshing: !availabilityError && state.refreshing,
+    error: availabilityError || workflowError || state.chartDataError,
+  };
 }
 
 export function resolveE2eXAxisMetric(
@@ -292,6 +337,10 @@ export function resolveE2eXAxisMetric(
   }
   if (mode === 'e2e') return null;
   return requestedMetric;
+}
+
+function readXAxisMode(value: string | undefined) {
+  return X_AXIS_MODES.find((mode) => mode === value) ?? null;
 }
 
 export function InferenceProvider({
@@ -331,6 +380,7 @@ export function InferenceProvider({
 
   const {
     selectedModel,
+    selectedDrafter,
     effectiveScenario,
     scenarioResolved,
     effectivePrecisions,
@@ -358,7 +408,7 @@ export function InferenceProvider({
   const { availableRuns, workflowError } = useGlobalFilterWorkflow();
   // The requested flag is known on the first render. Waiting for overlay data would start the
   // page on official-only rules and flip them (resetting the GPU selection) when it lands.
-  const { isUnofficialRunRequested } = useUnofficialRun();
+  const { isUnofficialRunRequested, getOverlayData, activeOverlayHwTypes } = useUnofficialRun();
   const featureGateUnlocked = useFeatureGate();
   const engineGuardLifted = isEngineGuardLifted(isUnofficialRunRequested, featureGateUnlocked);
   const engineConsent = useEngineComparisonConsent(
@@ -367,7 +417,8 @@ export function InferenceProvider({
   const consentSupported = supportsEngineComparisonConsent(effectiveScenario);
   const comparisonGuardLifted = engineGuardLifted || (consentSupported && engineConsent.accepted);
 
-  const { getUrlParam, setUrlParams } = useUrlState();
+  const { getUrlParam, setUrlParams, hasUrlParam, isSaved } = useUrlState();
+  const isExplicit = isSaved ? hasUrlParam : hasExplicitUrlParam;
   const pathname = usePathname();
   const [hasExplicitRunSelection, setHasExplicitRunSelection] = useState(() =>
     Boolean(getUrlParam('g_rundate') || getUrlParam('g_runid')),
@@ -446,9 +497,9 @@ export function InferenceProvider({
     const urlGpus = getUrlParam('i_gpus');
     if (urlGpus) setSelectedGpuState(urlGpus.split(',').filter(Boolean));
     // Effects run after the layout-effect URL refresh, so this reads the live URL.
-    gpuSelectionChosenRef.current = Boolean(urlGpus) && hasExplicitUrlParam('i_gpus');
+    gpuSelectionChosenRef.current = Boolean(urlGpus) && isExplicit('i_gpus');
     setGpuUrlHydrated(true);
-  }, [getUrlParam]);
+  }, [getUrlParam, isExplicit]);
   const selectedGpuResolution = useMemo(() => {
     if (!scenarioResolved || !exclusion || selectedGpuState.length < 2) return null;
     const resolution = resolveExclusionGroups(
@@ -493,9 +544,47 @@ export function InferenceProvider({
       });
     }
   }, [selectedGpuResolution]);
-  const [selectedYAxisMetric, setSelectedYAxisMetric] = useState<string>(() =>
-    resolveMetricConfigKey(getUrlParam('i_metric'), initialYAxisMetric ?? DEFAULT_Y_AXIS_METRIC),
+  const powerXSurface = usePowerXSurface();
+  // Old PowerX share links encoded a GPU role in i_metric or i_pcompare; read them onto i_role
+  // once. Outside PowerX the role metrics are still Scope choices, so their links stay as they are.
+  const [initialRoleParams] = useState(() => {
+    const params = {
+      metric: getUrlParam('i_metric'),
+      compare: getUrlParam('i_pcompare'),
+      role: getUrlParam('i_role'),
+    };
+    return powerXSurface ? rewriteLegacyPowerRoleParams(params) : params;
+  });
+  const [storedYAxisMetric, setStoredYAxisMetric] = useState<string>(() =>
+    resolveMetricConfigKey(initialRoleParams.metric, initialYAxisMetric ?? DEFAULT_Y_AXIS_METRIC),
   );
+  const [storedPowerCompare, setPowerCompare] = useState<PowerCompare>(() =>
+    parsePowerCompare(initialRoleParams.compare),
+  );
+  const [powerRoleState, setPowerRole] = useState<PowerXRole>(() =>
+    parsePowerXRole(initialRoleParams.role),
+  );
+  // False once the loaded rows have no per-pool telemetry: the charts then draw All GPUs and
+  // the stored role waits for a model or scenario that splits.
+  const [powerRoleSplit, setPowerRoleSplit] = useState(true);
+  // The GPU role only exists on PowerX; elsewhere every chart reads all GPUs.
+  const storedPowerRole: PowerXRole = powerXSurface ? powerRoleState : 'all';
+  const powerRole: PowerXRole = powerRoleSplit ? storedPowerRole : 'all';
+  const selectedScenarioKind = scenarioKind(effectiveScenario);
+  const effectivePowerSelection = useMemo(
+    () =>
+      resolvePowerXRole(
+        resolvePowerXScenarioKind(
+          { metric: storedYAxisMetric, compare: storedPowerCompare },
+          selectedScenarioKind,
+        ),
+        powerRole,
+      ),
+    [storedYAxisMetric, storedPowerCompare, powerRole, selectedScenarioKind],
+  );
+  // What the charts draw: the stored choice, or the metric + compare a GPU role pins.
+  const selectedYAxisMetric = effectivePowerSelection.metric;
+  const powerCompare = effectivePowerSelection.compare;
   const [tokenRevenuePriceSource, setTokenRevenuePriceSource] = useState<TokenRevenuePriceSource>(
     () => (getUrlParam('i_revenue') === 'openrouter' ? 'openrouter' : 'normalized'),
   );
@@ -522,14 +611,16 @@ export function InferenceProvider({
   const [requestedE2eXAxisMetric] = useState<string | null>(
     () => getUrlParam('i_e2e_xmetric') || 'p90_ttft',
   );
-  const [requestedXAxisMode, setRequestedXAxisMode] = useState<XAxisMode | null>(null);
-  const xAxisModeFromUrlRef = useRef(false);
+  const [requestedXAxisMode, setRequestedXAxisMode] = useState<XAxisMode | null>(() =>
+    isSaved ? readXAxisMode(getUrlParam('i_xmode')) : null,
+  );
+  const xAxisModeFromUrlRef = useRef(isSaved);
   useEffect(() => {
     if (xAxisModeFromUrlRef.current) return;
-    const value = getUrlParam('i_xmode');
-    if (value && (X_AXIS_MODES as readonly string[]).includes(value)) {
+    const value = readXAxisMode(getUrlParam('i_xmode'));
+    if (value) {
       xAxisModeFromUrlRef.current = true;
-      setRequestedXAxisMode(value as XAxisMode);
+      setRequestedXAxisMode(value);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -557,6 +648,20 @@ export function InferenceProvider({
   }, []);
   // The Horace He Metric is hidden behind the feature gate; locked viewers always see the total basis.
   const tokenBasis: TokenBasis = featureGateUnlocked ? requestedTokenBasis : 'total';
+  const [requestedMemoryBasis, setMemoryBasis] = useState<MemoryBasis>('provisioned');
+  useEffect(() => {
+    setMemoryBasis(getUrlParam('i_mem') === 'by-use' ? 'by-use' : 'provisioned');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const [storedUtilization, setUtilization] = useState(UTILIZATION_DEFAULT);
+  useEffect(() => {
+    setUtilization(parseUtilization(getUrlParam('i_putil')) ?? UTILIZATION_DEFAULT);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const utilization =
+    powerXSurface && powerRole === 'all' && selectedScenarioKind !== 'video'
+      ? storedUtilization
+      : UTILIZATION_DEFAULT;
 
   const selectedPercentile = 'p90';
   const selectedE2eXAxisMetric = resolveE2eXAxisMetric(
@@ -568,9 +673,6 @@ export function InferenceProvider({
   );
   const [scaleType, setScaleType] = useState<'auto' | 'linear' | 'log'>(
     () => (getUrlParam('i_scale') as 'auto' | 'linear' | 'log') || 'auto',
-  );
-  const [powerCompare, setPowerCompare] = useState<PowerCompare>(() =>
-    parsePowerCompare(getUrlParam('i_pcompare')),
   );
 
   const [quickFilterVendors, setQuickFilterVendors] = useState<string[]>([]);
@@ -661,6 +763,27 @@ export function InferenceProvider({
   );
   const [showPointLabels, setShowPointLabels] = useState(initialLabelState.showPointLabels);
   const [logScale, setLogScale] = useState(() => getUrlParam('i_log') === '1');
+  // A null selection means off; an empty selection is armed for the first click.
+  // A saved chart, such as a news item's, carries its own neon selection.
+  const savedChart = useContext(SavedUrlStateContext) !== null;
+  const neonAvailable = savedChart || isNeonAvailable(pathname);
+  const [neonSelection, setNeonSelection] = useState<string[] | null>(() =>
+    neonAvailable && getUrlParam('i_neon') === '1'
+      ? splitUrlList(getUrlParam('i_neon_keys'))
+      : null,
+  );
+  const neonEnabled = neonAvailable && neonSelection !== null;
+  const neonKeys = neonEnabled ? neonSelection : NO_NEON_KEYS;
+  const setNeonEnabled = useCallback((enabled: boolean) => {
+    setNeonSelection((keys) => (enabled ? (keys ?? []) : null));
+  }, []);
+  const toggleNeonKey = useCallback((key: string) => {
+    if (!isNeonKey(key)) return;
+    setNeonSelection((keys) => {
+      if (!keys) return null;
+      return keys.includes(key) ? keys.filter((item) => item !== key) : [...keys, key];
+    });
+  }, []);
   const [useAdvancedLabels, setUseAdvancedLabels] = useState(initialLabelState.useAdvancedLabels);
   const [showConcurrencyLabels, setShowConcurrencyLabels] = useState(
     () => getUrlParam('i_conclabel') === '1',
@@ -690,7 +813,7 @@ export function InferenceProvider({
   // A page's own hardware outranks a value remembered from an earlier page, not a shared URL.
   const [pendingActiveHwTypes, setPendingActiveHwTypes] = useState<Set<string> | null>(() => {
     const v =
-      openedUrlNamesParam('i_active', pathname) || !initialActiveHwTypes?.length
+      isSaved || !initialActiveHwTypes?.length || openedUrlNamesParam('i_active', pathname)
         ? getUrlParam('i_active')
         : undefined;
     if (v) {
@@ -703,10 +826,17 @@ export function InferenceProvider({
     return null;
   });
   // 'page': the page or URL picked the hardware; true: the reader did.
-  const [hardwareDefaultsOverridden, setHardwareDefaultsOverridden] = useState<boolean | 'page'>(
-    () =>
-      getUrlParam('i_active') || initialActiveHwTypes?.length || autoSelectAllGpus ? 'page' : false,
+  const [hardwareDefaultsOverridden, setHardwareDefaultsOverriddenState] = useState<
+    boolean | 'page'
+  >(() =>
+    getUrlParam('i_active') || initialActiveHwTypes?.length || autoSelectAllGpus ? 'page' : false,
   );
+  // Every reader hardware action marks the defaults overridden, so each one counts as a reader pick.
+  const [readerHwPicks, setReaderHwPicks] = useState(0);
+  const setHardwareDefaultsOverridden = useCallback((value: boolean | 'page') => {
+    if (value === true) setReaderHwPicks((picks) => picks + 1);
+    setHardwareDefaultsOverriddenState(value);
+  }, []);
   const [requestedHwSelection, setRequestedHwSelection] = useState<Set<string> | null>(null);
   // The keys the page asked for, kept while that request is still the reader's selection.
   const requestedHwKeysRef = useRef<ReadonlySet<string> | null>(null);
@@ -745,6 +875,30 @@ export function InferenceProvider({
     }),
   );
 
+  // Only AgentX points declare their offload pools, so the by-use basis applies there alone.
+  const memoryBasis: MemoryBasis =
+    effectiveScenario === Scenario.AgenticTraces ? requestedMemoryBasis : 'provisioned';
+  const [videoXAxisMetric, setVideoXAxisMetric] = useState<VideoPowerXXMetric>(() => {
+    const value = getUrlParam('i_vx');
+    return isVideoPowerXXMetric(value) ? value : VIDEO_POWERX_DEFAULT_X;
+  });
+  const [requestedVideoWorkload, setVideoWorkload] = useState<string | null>(
+    () => getUrlParam('i_vwork') || null,
+  );
+  // A workload belongs to its model: leaving a video model drops its pick (and `i_vwork`).
+  const [videoWorkloadModel, setVideoWorkloadModel] = useState(selectedModel);
+  if (videoWorkloadModel !== selectedModel) {
+    setVideoWorkloadModel(selectedModel);
+    if (isVideoModelId(videoWorkloadModel) && requestedVideoWorkload !== null)
+      setVideoWorkload(null);
+  }
+  const videoChartSelection = useMemo(
+    () =>
+      selectedScenarioKind === 'video'
+        ? { x: videoXAxisMetric, workload: requestedVideoWorkload }
+        : null,
+    [selectedScenarioKind, videoXAxisMetric, requestedVideoWorkload],
+  );
   const {
     graphs,
     selectionPoints,
@@ -753,6 +907,8 @@ export function InferenceProvider({
     error: chartDataError,
     hardwareConfig,
     availableQuickFilters,
+    videoWorkloads,
+    videoWorkload,
   } = useChartData(
     selectedModel,
     effectiveScenario,
@@ -790,6 +946,17 @@ export function InferenceProvider({
     tokenBasisForMetric(selectedYAxisMetric, tokenBasis),
     isActive && !scenarioResolved && !effectiveRunDate && !seedRows,
     chipBasis,
+    selectedDrafter,
+    memoryBasis,
+    utilization,
+    videoChartSelection,
+  );
+  const video = useMemo(
+    () =>
+      videoChartSelection
+        ? { x: videoChartSelection.x, workload: videoWorkload, workloads: videoWorkloads }
+        : null,
+    [videoChartSelection, videoWorkload, videoWorkloads],
   );
 
   const dbModelKeys = useMemo<string[]>(
@@ -800,7 +967,7 @@ export function InferenceProvider({
   const dateRangeAvailableDates = useMemo(() => {
     if (selectedGPUs.length === 0) return availableDates;
     if (!availability) return availableDates;
-    const lines = linesForModels(availability, dbModelKeys).filter(
+    const lines = drafterLines(linesForModels(availability, dbModelKeys), selectedDrafter).filter(
       (line) =>
         line.sequence === effectiveScenario &&
         effectivePrecisions.includes(line.precision) &&
@@ -812,6 +979,7 @@ export function InferenceProvider({
   }, [
     availability,
     dbModelKeys,
+    selectedDrafter,
     effectiveScenario,
     effectivePrecisions,
     selectedGPUs,
@@ -821,7 +989,7 @@ export function InferenceProvider({
   const availableGPUs = useMemo(() => {
     if (!availability) return [];
     const hwKeys = new Set<string>();
-    for (const line of linesForModels(availability, dbModelKeys)) {
+    for (const line of drafterLines(linesForModels(availability, dbModelKeys), selectedDrafter)) {
       if (line.sequence !== effectiveScenario) continue;
       if (!effectivePrecisions.includes(line.precision)) continue;
       if (line.hwKey === null) continue;
@@ -840,6 +1008,7 @@ export function InferenceProvider({
   }, [
     availability,
     dbModelKeys,
+    selectedDrafter,
     effectiveScenario,
     effectivePrecisions,
     selectedModel,
@@ -909,7 +1078,7 @@ export function InferenceProvider({
     (v: typeof selectedModel) => {
       markScopePick();
       if (v !== selectedModel) {
-        if (activeTab === 'inference' && v === Model.Qwen3_5) {
+        if (activeTab === 'inference' && defaultInferenceXAxisMode(v) === 'e2e') {
           setRequestedXAxisMode(null);
         }
         setBestPerSku(activeTab === 'inference' ? null : false);
@@ -943,7 +1112,7 @@ export function InferenceProvider({
   const setSelectedPrecisionsAndClear = useCallback(
     (v: typeof effectivePrecisions) => {
       markScopePick();
-      if (activeTab === 'inference' && selectedModel === Model.Qwen3_5) {
+      if (activeTab === 'inference' && defaultInferenceXAxisMode(selectedModel) === 'e2e') {
         setRequestedXAxisMode(null);
       }
       setSelectedPrecisions(v);
@@ -953,10 +1122,10 @@ export function InferenceProvider({
   );
   const setSelectedYAxisMetricAndClear = useCallback(
     (v: string) => {
-      setSelectedYAxisMetric(v);
+      setStoredYAxisMetric(v);
       clearPresetOnChange();
     },
-    [setSelectedYAxisMetric, clearPresetOnChange],
+    [setStoredYAxisMetric, clearPresetOnChange],
   );
   const setSelectedGPUsAndClear = useCallback(
     (next: string[]): boolean => {
@@ -1050,14 +1219,19 @@ export function InferenceProvider({
     usesTokenSalePricing(selectedYAxisMetric) &&
     tokenRevenuePriceSource === 'openrouter' &&
     openRouterPricingQuery.isLoading;
-  const loading = availabilityError ? false : chartDataLoading || openRouterPricingLoading;
-  const refreshing = !availabilityError && chartDataRefreshing;
-  const error = availabilityError || workflowError || chartDataError;
+  const { loading, refreshing, error } = chartLoadState(selectedScenarioKind, {
+    availabilityError,
+    workflowError,
+    chartDataError,
+    loading: chartDataLoading || openRouterPricingLoading,
+    refreshing: chartDataRefreshing,
+  });
 
   const perfRulerStore = usePerfRulerStoreValue(
     PERSISTED_PERF_RULER_CHART_ID,
     getUrlParam('i_rulers'),
     persistedPerfRulerAxisKey(graphs, selectedXAxisMode, selectedYAxisMetric),
+    getUrlParam('i_hrulers'),
   );
   const iRulersStr = useMemo(
     () => serializePerfRulers(perfRulerStore.state),
@@ -1089,22 +1263,61 @@ export function InferenceProvider({
     () => selectionPoints.filter((point) => effectivePrecisions.includes(point.precision)),
     [selectionPoints, effectivePrecisions],
   );
+  // Whether an official or unofficial-run row of the PowerX selection has pool telemetry,
+  // whatever metric the chart draws.
+  const rowsSplitByRole = useMemo(
+    () =>
+      !powerXSurface ||
+      hasPowerRoleRows(
+        hwSelectablePoints,
+        getOverlayData(selectedModel, effectiveScenario, 'interactivity')?.data ?? [],
+        effectivePrecisions,
+        quickFilters,
+      ),
+    [
+      powerXSurface,
+      hwSelectablePoints,
+      getOverlayData,
+      selectedModel,
+      effectiveScenario,
+      effectivePrecisions,
+      quickFilters,
+    ],
+  );
+  const selectionHasIdleWindow = useMemo(
+    () =>
+      powerXSurface &&
+      (hwSelectablePoints.some(
+        (point) =>
+          activeHwTypes.has(point.hwKey as string) && hasIdleWindow(point, selectedYAxisMetric),
+      ) ||
+        (getOverlayData(selectedModel, effectiveScenario, 'interactivity')?.data ?? []).some(
+          (point) =>
+            effectivePrecisions.includes(point.precision) &&
+            matchesQuickFilters(point, quickFilters) &&
+            rowInDrafterVariant(selectedDrafter, point.spec_decoding, point.framework) &&
+            activeOverlayHwTypes.has(String(point.hwKey)) &&
+            hasIdleWindow(point, selectedYAxisMetric),
+        )),
+    [
+      powerXSurface,
+      hwSelectablePoints,
+      activeHwTypes,
+      selectedYAxisMetric,
+      getOverlayData,
+      selectedModel,
+      effectiveScenario,
+      effectivePrecisions,
+      quickFilters,
+      selectedDrafter,
+      activeOverlayHwTypes,
+    ],
+  );
+  // The rows come from a hook the drawn role feeds, so this is adjusted during render.
+  if (!chartDataLoading && rowsSplitByRole !== powerRoleSplit) setPowerRoleSplit(rowsSplitByRole);
   const extractHwKey = useCallback((point: InferenceData) => point.hwKey as string, []);
 
-  const comparisonExclusion = useMemo(
-    () =>
-      exclusion
-        ? {
-            familyOf: (key: string) =>
-              exclusion.familyOf(key.startsWith('overlay:') ? key.slice('overlay:'.length) : key),
-            groupOf: (key: string) =>
-              exclusion.groupOf(key.startsWith('overlay:') ? key.slice('overlay:'.length) : key),
-            scopesOf: (key: string) =>
-              exclusion.scopesOf(key.startsWith('overlay:') ? key.slice('overlay:'.length) : key),
-          }
-        : null,
-    [exclusion],
-  );
+  const comparisonExclusion = useMemo(() => overlayAwareExclusion(exclusion), [exclusion]);
   const activeHwTypesRef = useRef(activeHwTypes);
   activeHwTypesRef.current = activeHwTypes;
   const preferredHwTypesRef = useRef(activeHwTypes);
@@ -1399,18 +1612,15 @@ export function InferenceProvider({
   }`;
   const lastHwResetKeyRef = useRef('');
   const lastHwResetModelRef = useRef(selectedModel);
-  // PowerX Energy per token opens without H200: its joules per token flatten every other chip.
-  const powerXSurface = usePowerXSurface();
-  const hideH200 = powerXSurface && powerXViewFor(selectedYAxisMetric, powerCompare) === 'energy';
-  const lastHideH200Ref = useRef(hideH200);
+  // A selection made while comparison rows were still landing, redone once they all have.
+  const provisionalHwSelectionRef = useRef<Set<string> | null>(null);
+  // The engine notice the last hardware reset posted, so its re-apply does not reopen it.
+  const postedHwConflictRef = useRef('');
+  // PowerX compares every compatible accelerator, including older Qwen hardware.
   const automaticHardware = useCallback(
-    (hardware: Set<string>) => {
-      const defaults = defaultInferenceHardware(selectedModel, hardware);
-      if (!hideH200) return defaults;
-      const shown = new Set([...defaults].filter((key) => !hardwareKeyMatchesBase(key, 'h200')));
-      return shown.size > 0 ? shown : defaults;
-    },
-    [selectedModel, hideH200],
+    (hardware: Set<string>) =>
+      powerXSurface ? hardware : defaultInferenceHardware(selectedModel, hardware),
+    [selectedModel, powerXSurface],
   );
 
   // Other effects may rebuild the same selection as a new Set; the request holds while keys match.
@@ -1436,18 +1646,20 @@ export function InferenceProvider({
       const resolved = resolveHwSelection(restored, new Set());
       restored = resolved.result;
       const conflict =
-        matchedRequest && hasExplicitUrlParam('i_active')
+        matchedRequest && isExplicit('i_active')
           ? requestedHwConflict(pendingActiveHwTypes, proposed, resolved.result, exclusion)
           : null;
       if (conflict) setEngineConflict({ kind: 'resolved', ...conflict });
     }
     setActiveHwTypes(restored);
+    provisionalHwSelectionRef.current = chartDataLoading ? restored : null;
     setRequestedHwSelection(matchedRequest ? restored : null);
     lastHwResetKeyRef.current = hwResetKey;
     lastHwResetModelRef.current = selectedModel;
     setPendingActiveHwTypes(null);
   }, [
     pendingActiveHwTypes,
+    isExplicit,
     selectableHwTypes,
     chartDataLoading,
     exclusion,
@@ -1466,10 +1678,18 @@ export function InferenceProvider({
     const scopeChanged = lastHwResetKeyRef.current !== hwResetKey;
     const modelChanged = lastHwResetModelRef.current !== selectedModel;
     const presetFilter = presetHwFilterRef.current;
-    // Re-apply the default when the H200 rule flips, unless the reader picked hardware.
-    const hideH200Changed = !hardwareDefaultsOverridden && lastHideH200Ref.current !== hideH200;
-    if (!scopeChanged && !bestPerSku && !presetFilter && !hideH200Changed) return;
-    lastHideH200Ref.current = hideH200;
+    // Official legend picks replace the Set, which cancels the re-apply. Overlay-mode legend picks
+    // keep their own selection, so they are not seen here.
+    const settling =
+      !chartDataLoading && provisionalHwSelectionRef.current === activeHwTypesRef.current;
+    if (!chartDataLoading) provisionalHwSelectionRef.current = null;
+    if (!scopeChanged && !bestPerSku && !presetFilter && !settling) return;
+    const postedConflict = postedHwConflictRef.current;
+    postedHwConflictRef.current = '';
+    const select = (selection: Set<string>) => {
+      setActiveHwTypes(selection);
+      if (chartDataLoading) provisionalHwSelectionRef.current = selection;
+    };
     lastHwResetKeyRef.current = hwResetKey;
     lastHwResetModelRef.current = selectedModel;
     const previousSelection = modelChanged ? new Set<string>() : undefined;
@@ -1482,7 +1702,7 @@ export function InferenceProvider({
         const selection = exclusion
           ? resolveHwSelection(matched, previousSelection).result
           : matched;
-        setActiveHwTypes(selection);
+        select(selection);
         setRequestedHwSelection(selection);
         return;
       }
@@ -1492,7 +1712,7 @@ export function InferenceProvider({
         [...selectableHwTypes].filter((k) => matchesPresetHwFilter(k, presetFilter, selectedModel)),
       );
       if (filtered.size > 0) {
-        setActiveHwTypes(resolveHwSelection(filtered, previousSelection).result);
+        select(resolveHwSelection(filtered, previousSelection).result);
         return;
       }
     }
@@ -1503,22 +1723,25 @@ export function InferenceProvider({
         : candidates;
     if (exclusion) {
       const { result, droppedGroups } = resolveHwSelection(automaticSelection, previousSelection);
-      setActiveHwTypes(result);
+      select(result);
       if (droppedGroups.length > 0 && hardwareDefaultsOverridden === true) {
-        setEngineConflict({
-          kind: 'resolved',
-          ...exclusionResolutionFamilies(automaticSelection, result, exclusion),
-        });
+        const conflict = exclusionResolutionFamilies(automaticSelection, result, exclusion);
+        const conflictKey = JSON.stringify(conflict);
+        if (!settling || conflictKey !== postedConflict) {
+          setEngineConflict({ kind: 'resolved', ...conflict });
+        }
+        postedHwConflictRef.current = conflictKey;
       }
       return;
     }
-    setActiveHwTypes(automaticSelection);
+    select(automaticSelection);
   }, [
     selectedModel,
     effectiveScenario,
     precisionsKey,
     hwResetKey,
     selectableHwTypes,
+    chartDataLoading,
     bestHwTypes,
     bestPerSku,
     exclusion,
@@ -1568,15 +1791,15 @@ export function InferenceProvider({
       setUserPowers((prev) => (prev === null ? prev : null));
   }, [selectedModel, effectiveScenario, effectivePrecisions, selectedYAxisMetric]);
 
-  const scatterTrackMounted = useRef(false);
+  // Effects rebuild the same selection as a new Set, so only a change of keys counts.
+  const settledGpus = useMemo(() => [...activeHwTypes].toSorted().join(','), [activeHwTypes]);
+  // Automatic selections (defaults, URL restores, refetches, scope resets) are not reader picks.
+  const reportedReaderHwPicks = useRef(0);
   useEffect(() => {
-    if (!scatterTrackMounted.current) {
-      scatterTrackMounted.current = true;
-      return;
-    }
-    if (activeHwTypes.size === 0) return;
+    if (readerHwPicks === reportedReaderHwPicks.current || !settledGpus) return;
     const timer = setTimeout(() => {
-      const gpus = [...activeHwTypes].toSorted();
+      reportedReaderHwPicks.current = readerHwPicks;
+      const gpus = settledGpus.split(',');
       track('inference_gpu_selection_settled', {
         gpus,
         gpu_count: gpus.length,
@@ -1587,7 +1810,7 @@ export function InferenceProvider({
       });
     }, 3000);
     return () => clearTimeout(timer);
-  }, [activeHwTypes]);
+  }, [settledGpus, readerHwPicks]);
 
   const e2eTrackMounted = useRef(false);
   useEffect(() => {
@@ -1676,12 +1899,15 @@ export function InferenceProvider({
   useUrlStateSync(
     {
       i_metric:
-        selectedYAxisMetric === (initialYAxisMetric ?? DEFAULT_Y_AXIS_METRIC)
+        storedYAxisMetric ===
+        (powerXSurface ? POWERX_DEFAULT_METRIC : (initialYAxisMetric ?? DEFAULT_Y_AXIS_METRIC))
           ? ''
-          : selectedYAxisMetric,
+          : storedYAxisMetric,
       i_revenue: usesTokenSalePricing(selectedYAxisMetric) ? tokenRevenuePriceSource : 'normalized',
       i_mstat: fixedSequenceStatistic,
       i_tokens: tokenBasis,
+      i_mem: requestedMemoryBasis,
+      i_putil: String(utilization),
       i_gpus: selectedGPUs.join(','),
       i_dates: selectedDates.join(','),
       i_dstart: selectedDateRange.startDate,
@@ -1696,9 +1922,15 @@ export function InferenceProvider({
       i_label: serializedLabelState.i_label,
       i_hc: highContrast ? '1' : '',
       i_log: logScale ? '1' : '',
+      ...(neonAvailable && {
+        i_neon: neonEnabled ? '1' : '',
+        i_neon_keys: neonKeys.join(','),
+      }),
       i_xmetric: selectedXAxisMetric || '',
       i_e2e_xmetric: selectedE2eXAxisMetric || '',
       i_xmode: requestedXAxisMode === null ? '' : selectedXAxisMode,
+      i_vx: videoXAxisMetric,
+      i_vwork: requestedVideoWorkload ?? '',
       i_scale: scaleType,
       i_legend: isLegendExpanded ? '' : '0',
       i_advlabel: serializedLabelState.i_advlabel,
@@ -1716,18 +1948,27 @@ export function InferenceProvider({
       i_power: quickFilterPower.join(','),
       i_topology: quickFilterTopologies.join(','),
       i_rulers: iRulersStr,
-      i_pcompare: powerCompare === 'none' ? '' : powerCompare,
+      i_hrulers: serializeMaxXRulers(perfRulerStore.maxX),
+      i_pcompare: storedPowerCompare === 'none' ? '' : storedPowerCompare,
+      i_role: storedPowerRole === 'all' ? '' : storedPowerRole,
     },
     [
+      storedYAxisMetric,
+      storedPowerRole,
       selectedYAxisMetric,
       initialYAxisMetric,
+      powerXSurface,
       tokenRevenuePriceSource,
       selectedXAxisMetric,
       selectedE2eXAxisMetric,
       selectedXAxisMode,
       requestedXAxisMode,
+      videoXAxisMetric,
+      requestedVideoWorkload,
       fixedSequenceStatistic,
       tokenBasis,
+      requestedMemoryBasis,
+      utilization,
       scaleType,
       selectedGPUs,
       selectedDates,
@@ -1738,6 +1979,9 @@ export function InferenceProvider({
       showPointLabels,
       highContrast,
       logScale,
+      neonAvailable,
+      neonEnabled,
+      neonKeys,
       isLegendExpanded,
       useAdvancedLabels,
       showConcurrencyLabels,
@@ -1755,7 +1999,8 @@ export function InferenceProvider({
       quickFilterPower,
       quickFilterTopologies,
       iRulersStr,
-      powerCompare,
+      perfRulerStore.maxX,
+      storedPowerCompare,
     ],
   );
 
@@ -1790,10 +2035,11 @@ export function InferenceProvider({
       setSelectedModel(config.model, { userSelection: false });
       setSelectedScenario(config.sequence);
       setSelectedPrecisions(config.precisions);
-      setSelectedYAxisMetric(config.yAxisMetric);
+      setStoredYAxisMetric(config.yAxisMetric);
       setPendingHwFilter(config.hwFilter ?? null);
       presetHwFilterRef.current = config.hwFilter ?? null;
       setActivePresetId(preset.id);
+      setReaderHwPicks((picks) => picks + 1);
       setHighContrast(true);
       if (config.gpus && config.gpus.length > 0) {
         setSelectedGpuState(config.gpus);
@@ -1822,7 +2068,7 @@ export function InferenceProvider({
       setSelectedModel,
       setSelectedScenario,
       setSelectedPrecisions,
-      setSelectedYAxisMetric,
+      setStoredYAxisMetric,
       setSelectedGpuState,
       setSelectedDates,
       setSelectedDateRange,
@@ -1833,7 +2079,7 @@ export function InferenceProvider({
   );
 
   useEffect(() => {
-    if (urlPresetAppliedRef.current || scopePickPending) return;
+    if (isSaved || urlPresetAppliedRef.current || scopePickPending) return;
     if (typeof window === 'undefined') return;
     const sp = new URLSearchParams(window.location.search);
     const presetId = sp.get('preset');
@@ -1849,7 +2095,7 @@ export function InferenceProvider({
       `${window.location.pathname}${search ? `?${search}` : ''}`,
     );
     applyPreset(preset);
-  }, [applyPreset, scopePickPending]);
+  }, [applyPreset, scopePickPending, isSaved]);
 
   const handleDateRangeDialogOk = () => {
     clearOverviewHistoryPair();
@@ -1963,14 +2209,26 @@ export function InferenceProvider({
       selectedXAxisMode,
       fixedSequenceStatistic,
       tokenBasis,
+      memoryBasis,
+      utilization,
       defaultXAxisMode,
+      video,
       scaleType,
       powerCompare,
+      storedYAxisMetric,
+      storedPowerCompare,
+      powerRole,
+      storedPowerRole,
+      powerRoleSplit,
+      selectionHasIdleWindow,
       isLegendExpanded,
       hideNonOptimal,
       showPointLabels,
       highContrast,
       logScale,
+      neonAvailable,
+      neonEnabled,
+      neonKeys,
       useAdvancedLabels,
       showConcurrencyLabels,
       showOffloadingLabel,
@@ -1993,14 +2251,26 @@ export function InferenceProvider({
       selectedXAxisMode,
       fixedSequenceStatistic,
       tokenBasis,
+      memoryBasis,
+      utilization,
       defaultXAxisMode,
+      video,
       scaleType,
       powerCompare,
+      storedYAxisMetric,
+      storedPowerCompare,
+      powerRole,
+      storedPowerRole,
+      powerRoleSplit,
+      selectionHasIdleWindow,
       isLegendExpanded,
       hideNonOptimal,
       showPointLabels,
       highContrast,
       logScale,
+      neonAvailable,
+      neonEnabled,
+      neonKeys,
       useAdvancedLabels,
       showConcurrencyLabels,
       showOffloadingLabel,
@@ -2029,10 +2299,15 @@ export function InferenceProvider({
     setTokenRevenuePriceSource,
     setFixedSequenceStatistic,
     setTokenBasis,
+    setMemoryBasis,
+    setUtilization,
     setSelectedXAxisMetric,
     setSelectedXAxisMode: handleSetXAxisMode,
+    setVideoXAxisMetric,
+    setVideoWorkload,
     setScaleType,
     setPowerCompare,
+    setPowerRole,
     setQuickFilterVendors,
     setQuickFilterFrameworks,
     setQuickFilterDeployment,
@@ -2044,6 +2319,8 @@ export function InferenceProvider({
     setShowPointLabels,
     setHighContrast,
     setLogScale,
+    setNeonEnabled,
+    toggleNeonKey,
     setUseAdvancedLabels,
     setShowConcurrencyLabels,
     setShowGradientLabels,

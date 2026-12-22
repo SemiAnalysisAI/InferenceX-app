@@ -36,7 +36,6 @@ function focusAppearance(element: Element) {
     border: style.borderColor,
     background: style.backgroundColor,
     color: style.color,
-    outline: style.outlineStyle,
   };
 }
 
@@ -83,7 +82,34 @@ function SearchForm({ onSubmit }: { onSubmit: React.FormEventHandler<HTMLFormEle
 }
 
 describe('component CSS harness', () => {
-  it('keeps focus undecorated without losing selection, validation, or input in light mode', () => {
+  it('shows keyboard focus inside clipped navigation without changing link geometry', () => {
+    cy.mount(
+      <header className="p-4">
+        <nav className="flex overflow-hidden">
+          <button type="button">Start</button>
+          <a href="#details" className="px-3 py-1.5">
+            Details
+          </a>
+        </nav>
+      </header>,
+    );
+    cy.get('a').then(($link) => {
+      const before = $link[0].getBoundingClientRect();
+      cy.get('button').focus();
+      cy.press(Cypress.Keyboard.Keys.TAB);
+      cy.get('a')
+        .should('be.focused')
+        .should(($focused) => {
+          const style = getComputedStyle($focused[0]);
+          expect(style.outlineStyle).to.equal('solid');
+          expect(style.outlineWidth).to.equal('2px');
+          expect(style.outlineOffset).to.equal('-2px');
+          expect($focused[0].getBoundingClientRect().toJSON()).to.deep.equal(before.toJSON());
+        });
+    });
+  });
+
+  it('preserves component styling, selection, validation and input in light mode', () => {
     cy.mount(
       <div className="light space-y-3 p-4">
         <Input aria-label="Editable value" defaultValue="Original" />
@@ -106,14 +132,13 @@ describe('component CSS harness', () => {
         </Select>
       </div>,
     );
-    cy.get('input, textarea, button, a').each(($control) => {
+    cy.get('input, textarea, button').each(($control) => {
       const before = focusAppearance($control[0]);
       cy.wrap($control)
         .focus()
         .should('be.focused')
         .should(($focused) => {
           expect(focusAppearance($focused[0])).to.deep.equal(before);
-          expect(getComputedStyle($focused[0]).outlineStyle).to.equal('none');
         });
     });
     cy.get('[data-slot="input-group"]').then(($group) => {

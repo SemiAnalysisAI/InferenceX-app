@@ -6,14 +6,20 @@ import {
   CORE_PROFILE_GPU_KEYS,
   coreMemoryProfileResults,
 } from '@/components/ubenchx/core-memory-profiles';
+import { BLACKWELL_RESULTS } from '@/components/ubenchx/blackwell/results';
+import { BLACKWELL_TEST_SLUGS } from '@/components/ubenchx/blackwell/tests';
+import { HUAWEI_RESULTS } from '@/components/ubenchx/huawei/results';
+import { HUAWEI_TEST_SLUGS } from '@/components/ubenchx/huawei/tests';
 import { SM_L2_RUNS } from '@/components/ubenchx/sm-l2-data';
 import { transformSmL2Run } from '@/components/ubenchx/sm-l2-transform';
+import { TRAINIUM3_RESULTS } from '@/components/ubenchx/trainium3/results';
+import { TRAINIUM3_TEST_SLUGS } from '@/components/ubenchx/trainium3/tests';
 import { TPC_SKYLINE_RUNS } from '@/components/ubenchx/tpc-skyline-data';
 import { transformTpcSkylineRun } from '@/components/ubenchx/tpc-skyline-transform';
 import { UBENCHX_RUNS } from '@/components/ubenchx/ubenchx-data';
 import { transformUbenchxRun } from '@/components/ubenchx/ubenchx-transform';
 import { cachedJson } from '@/lib/cache/api-cache';
-import { runViewsRoute } from '@/lib/views-api/errors';
+import { runViewsRoute, ViewsApiParamError } from '@/lib/views-api/errors';
 import { parseEnumParam, validateParams as validateViewParams } from '@/lib/views-api/params';
 import { VIEW_QUERY_PARAMS } from '@/lib/views-api/registry';
 import type { NextRequest } from 'next/server';
@@ -26,6 +32,60 @@ const AVAILABLE_TESTS = [
   'tpc-skyline',
   'core-memory-profiles',
 ] as const;
+
+/**
+ * `all`: the cross-vendor tests. Every other value is the microbenchmark set of one accelerator,
+ * the tests of its `/ubx/<set>` pages.
+ */
+const HARDWARE_SETS = ['all', 'trainium3', 'blackwell', 'huawei'] as const;
+
+/**
+ * The tests of each accelerator set, in menu order, and the result module of each. A result is
+ * what its page draws from: charts for most tests, and for Blackwell's `tpc-skyline` the TPC
+ * groupings table and the SM-to-SM heatmap.
+ */
+const SET_RESULTS: Record<
+  Exclude<(typeof HARDWARE_SETS)[number], 'all'>,
+  { slugs: readonly string[]; results: Readonly<Record<string, { test: string }>> }
+> = {
+  trainium3: { slugs: TRAINIUM3_TEST_SLUGS, results: TRAINIUM3_RESULTS },
+  blackwell: { slugs: BLACKWELL_TEST_SLUGS, results: BLACKWELL_RESULTS },
+  huawei: { slugs: HUAWEI_TEST_SLUGS, results: HUAWEI_RESULTS },
+};
+
+/**
+ * An accelerator set (`hardware=trainium3`, `hardware=blackwell`, `hardware=huawei`): one test, or
+ * every test keyed by slug. Each body is the result module its page draws from, so the page and
+ * this response cannot disagree.
+ */
+function setResponse(request: NextRequest, hardware: keyof typeof SET_RESULTS) {
+  const s = request.nextUrl.searchParams;
+  if (s.get('gpu') !== null)
+    throw new ViewsApiParamError('gpu', `gpu does not apply to hardware=${hardware}`);
+  const { slugs, results } = SET_RESULTS[hardware];
+  const test = parseEnumParam(s.get('test'), 'test', ['all', ...slugs], 'all');
+  const envelope = {
+    apiVersion: 'v1',
+    view: 'ubenchx',
+    hardware,
+    test,
+    params: { hardware, test },
+  } as const;
+  if (test !== 'all') {
+    const { test: _slug, ...result } = results[test];
+    return cachedJson(request, { ...envelope, ...result });
+  }
+  return cachedJson(request, {
+    ...envelope,
+    tests: slugs,
+    results: Object.fromEntries(
+      slugs.map((slug) => {
+        const { test: _slug, ...result } = results[slug];
+        return [slug, result];
+      }),
+    ),
+  });
+}
 
 /** TPC per GPC groupings for every GPU (`gpu=all`, the default) or one GPU. */
 function tpcSkylineResults(gpu: string) {
@@ -40,6 +100,8 @@ export function GET(request: NextRequest) {
   return runViewsRoute('ubenchx', () => {
     validateViewParams(request.nextUrl.searchParams, VIEW_QUERY_PARAMS.ubenchx);
     const s = request.nextUrl.searchParams;
+    const hardware = parseEnumParam(s.get('hardware'), 'hardware', HARDWARE_SETS, 'all');
+    if (hardware !== 'all') return Promise.resolve(setResponse(request, hardware));
     const test = parseEnumParam(s.get('test'), 'test', ['all', ...AVAILABLE_TESTS], 'all');
     const rawGpu = s.get('gpu');
 
@@ -50,7 +112,7 @@ export function GET(request: NextRequest) {
           apiVersion: 'v1',
           view: 'ubenchx',
           test,
-          params: { test, gpu },
+          params: { hardware, test, gpu },
           gpus: coreMemoryProfileResults(gpu),
         }),
       );
@@ -64,7 +126,7 @@ export function GET(request: NextRequest) {
           apiVersion: 'v1',
           view: 'ubenchx',
           test: 'tpc-skyline',
-          params: { test: 'tpc-skyline', gpu },
+          params: { hardware, test: 'tpc-skyline', gpu },
           gpus: tpcSkylineResults(gpu),
           skuConfigurations: huaweiSkuConfigurations(gpu),
         }),
@@ -91,7 +153,7 @@ export function GET(request: NextRequest) {
             apiVersion: 'v1',
             view: 'ubenchx',
             test: 'mem-bw',
-            params: { test: 'mem-bw', gpu },
+            params: { hardware, test: 'mem-bw', gpu },
             gpus: memBwResults,
           }),
         );
@@ -110,7 +172,7 @@ export function GET(request: NextRequest) {
           apiVersion: 'v1',
           view: 'ubenchx',
           test: 'all',
-          params: { test: 'all', gpu },
+          params: { hardware, test: 'all', gpu },
           tests: AVAILABLE_TESTS,
           memBw: { gpus: memBwResults },
           smL2Distance: { gpus: smL2Results },
@@ -145,7 +207,7 @@ export function GET(request: NextRequest) {
         apiVersion: 'v1',
         view: 'ubenchx',
         test: 'sm-l2-distance',
-        params: { test: 'sm-l2-distance', gpu },
+        params: { hardware, test: 'sm-l2-distance', gpu },
         gpus: smL2Results,
       }),
     );

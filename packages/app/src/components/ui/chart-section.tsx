@@ -1,15 +1,14 @@
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 import { Card } from '@/components/ui/card';
 import { ChartButtons } from '@/components/ui/chart-buttons';
 import type { SelectionAnalyticsContext } from '@/lib/analytics/selection-context';
 
-interface ChartSectionProps {
+interface ChartSectionProps extends ComponentProps<'section'> {
   chartId: string;
   analyticsPrefix: string;
   children: ReactNode;
   zoomResetEvent?: string;
-  className?: string;
   setIsLegendExpanded?: (expanded: boolean) => void;
   onExportCsv?: () => void;
   exportFileName?: string;
@@ -24,7 +23,6 @@ export function ChartSection({
   analyticsPrefix,
   children,
   zoomResetEvent,
-  className,
   setIsLegendExpanded,
   onExportCsv,
   exportFileName,
@@ -32,9 +30,10 @@ export function ChartSection({
   hideImageExport,
   mobileActions,
   analyticsContext,
+  ...section
 }: ChartSectionProps) {
   return (
-    <section className={className}>
+    <section {...section}>
       <figure className="relative min-w-0">
         <Card className="relative">
           <ChartButtons

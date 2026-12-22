@@ -66,6 +66,7 @@ class ControlledIntersectionObserver implements IntersectionObserver {
 interface PendingFetch {
   url: string;
   resolveJson: (body: Record<string, unknown>) => void;
+  fail: () => void;
 }
 
 let root: Root;
@@ -110,7 +111,7 @@ function installControlledFetch() {
   const pending: PendingFetch[] = [];
   const fetchMock = vi.fn((input: string | URL | Request) => {
     const url = String(input);
-    return new Promise<Response>((resolve) => {
+    return new Promise<Response>((resolve, reject) => {
       pending.push({
         url,
         resolveJson(body) {
@@ -120,6 +121,7 @@ function installControlledFetch() {
             json: () => Promise.resolve(body),
           } as Response);
         },
+        fail: () => reject(new TypeError('Failed to fetch')),
       });
     });
   });
@@ -203,5 +205,30 @@ describe('useGraphDataset', () => {
 
     await resolveFetch(requests[0], { requestStats: { source: 'stale-context' } });
     expect(container.textContent).toBe('new-context');
+  });
+
+  it('loads again on the next mount after a request failed', async () => {
+    const requests = installControlledFetch();
+    const context: GraphDatasetContext = {
+      baseUrl: '/api/v1/agentic-workload-explorer/graphs',
+      traceVersionParam: 1,
+    };
+
+    act(() => root.render(<GraphDatasetHarness datasetKey="requestStats" context={context} />));
+    act(() => ControlledIntersectionObserver.instances[0].intersect());
+    act(() => root.unmount());
+    await act(async () => {
+      requests[0].fail();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    root = createRoot(container);
+    act(() => root.render(<GraphDatasetHarness datasetKey="requestStats" context={context} />));
+    expect(container.textContent).toBe('loading');
+    act(() => ControlledIntersectionObserver.instances.at(-1)!.intersect());
+    expect(requests).toHaveLength(2);
+    await resolveFetch(requests[1], { requestStats: { source: 'retried' } });
+    expect(container.textContent).toBe('retried');
   });
 });

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { track } from '@/lib/analytics/analytics';
 
 import { HwVendorLogo } from '@/components/ui/hw-vendor-logo';
+import styles from './compare-pair-card-link.module.css';
 
 let lastTaggedTitle: HTMLElement | null = null;
 
@@ -66,7 +67,7 @@ export function ComparePairCardLink({
       data-scenario={scenarioLabel}
       data-pending={pending || undefined}
       aria-busy={pending || undefined}
-      className="motion-nav-pending group flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 transition-[background-color,opacity] hover:bg-muted/60 focus-visible:outline-none"
+      className={`${styles.pair} motion-nav-pending group flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 transition-[background-color,opacity] hover:bg-muted/60 focus-visible:outline-none`}
       onClick={(e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
         e.preventDefault();

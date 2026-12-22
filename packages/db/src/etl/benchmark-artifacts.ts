@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { mapBenchmarkRow, type BenchmarkParams } from './benchmark-mapper.js';
+import { mapBenchmarkRow, requiredPowerFailure, type BenchmarkParams } from './benchmark-mapper.js';
 import type { SkipTracker } from './skip-tracker.js';
 
 export function isBenchmarkArtifactDir(name: string): boolean {
@@ -17,6 +17,8 @@ export interface BenchmarkArtifactRow {
   raw: Record<string, unknown>;
   mapped: BenchmarkParams | null;
   failed: boolean;
+  /** Why ingest must not publish this mapped point; it still identifies the point for retry copies. */
+  withheld: string | null;
 }
 
 export interface BenchmarkArtifactFile {
@@ -62,7 +64,12 @@ export function readBenchmarkArtifacts(
         const raw = value as Record<string, unknown>;
         const failedBefore = options.tracker.skips.failedRun;
         const mapped = mapBenchmarkRow(raw, options.tracker, undefined, options.runId);
-        file.rows.push({ raw, mapped, failed: options.tracker.skips.failedRun !== failedBefore });
+        file.rows.push({
+          raw,
+          mapped,
+          failed: options.tracker.skips.failedRun !== failedBefore,
+          withheld: mapped && requiredPowerFailure(raw, mapped),
+        });
       }
     }
   }

@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic';
 import { Pause, Play, TrendingDown } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { vendorDisplayName } from '@semianalysisai/inferencex-constants';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -415,19 +416,23 @@ export default function FrontierView({
               onValueChange={(value) => onVendorChange(value === ALL_VENDORS ? null : value)}
               options={[
                 { value: ALL_VENDORS, label: t.allVendors, testId: 'frontier-vendor-all' },
-                ...vendors.map((name) => ({
-                  value: name,
-                  label: name,
-                  testId: `frontier-vendor-${name}`,
-                  icon: VENDOR_MARK_HREFS[name] ? (
-                    <img
-                      src={VENDOR_MARK_HREFS[name]}
-                      alt=""
-                      aria-hidden
-                      className="size-3 object-contain dark:invert"
-                    />
-                  ) : undefined,
-                })),
+                ...vendors.map((key) => {
+                  const name = vendorDisplayName(key);
+                  const mark = VENDOR_MARK_HREFS[name];
+                  return {
+                    value: key,
+                    label: name,
+                    testId: `frontier-vendor-${key}`,
+                    icon: mark ? (
+                      <img
+                        src={mark}
+                        alt=""
+                        aria-hidden
+                        className="size-3 object-contain dark:invert"
+                      />
+                    ) : undefined,
+                  };
+                }),
               ]}
             />
           </div>

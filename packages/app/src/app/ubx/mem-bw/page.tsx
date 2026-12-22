@@ -1,25 +1,11 @@
-import type { Metadata } from 'next';
-
 import { UbenchxContent } from '@/components/ubenchx/UbenchxContent';
-import { enAlternates } from '@/lib/i18n/i18n';
-import { SITE_URL } from '@semianalysisai/inferencex-constants';
+import { ubenchxMetadata } from '@/lib/routing/ubenchx-meta';
 
 const TITLE = 'uBenchX: HBM Bandwidth';
 const DESCRIPTION =
-  'Device-memory copy bandwidth microbenchmark on NVIDIA and AMD GPUs: latency, bandwidth and utilization (MBU) across message sizes from 8 B to 16 GiB.';
+  'Device-memory copy bandwidth on NVIDIA and AMD GPUs, Huawei 950PR and Amazon Trainium3: latency, bandwidth and utilization (MBU) from 8 B to 16 GiB.';
 
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  alternates: enAlternates('/ubx/mem-bw'),
-  robots: { index: false, follow: false },
-  openGraph: {
-    title: `${TITLE} | InferenceX`,
-    description: DESCRIPTION,
-    url: `${SITE_URL}/ubx/mem-bw`,
-  },
-  twitter: { title: `${TITLE} | InferenceX`, description: DESCRIPTION },
-};
+export const metadata = ubenchxMetadata(TITLE, DESCRIPTION, '/ubx/mem-bw', 'en');
 
 export default function UbenchxMemBwPage() {
   return (

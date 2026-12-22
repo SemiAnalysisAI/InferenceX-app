@@ -56,6 +56,8 @@ export interface BenchmarkSku {
   date: string;
   /** Slug of the source dataset this run replayed (run_datasets), or null. */
   dataset_slug: string | null;
+  /** Whether the prefill and decode pools run on different chips (`hardware` is the decode chip). */
+  mixed_pool_hardware: boolean;
 }
 
 export interface BenchmarkSiblings {
@@ -72,7 +74,8 @@ export async function getBenchmarkSiblings(
     select
       c.hardware, c.framework, c.model, c.precision, c.spec_method,
       br.benchmark_type, br.workflow_run_id, br.date::text,
-      wr.github_run_id, rd.dataset_slug
+      wr.github_run_id, rd.dataset_slug,
+      br.metrics->>'prefill_hw' is not null as mixed_pool_hardware
     from benchmark_results br
     join configs c on c.id = br.config_id
     join workflow_runs wr on wr.id = br.workflow_run_id
@@ -89,6 +92,7 @@ export async function getBenchmarkSiblings(
     date: string;
     github_run_id: number;
     dataset_slug: string | null;
+    mixed_pool_hardware: boolean;
   }[];
   const root = seed[0];
   if (!root) return null;
@@ -124,7 +128,18 @@ export async function getBenchmarkSiblings(
         (br.metrics->>'total_requests_completed')::float8,
         (br.metrics->>'num_requests_total')::float8
       ) as total_requests,
-      (br.trace_replay_id is not null) as has_trace
+      (br.trace_replay_id is not null
+        and br.metrics->>'server_trace_identity_mismatch' is distinct from '1'
+        and not (
+          br.metrics->>'total_requests_completed' is not null
+          and br.metrics->>'mean_input_tokens' is null
+          and br.metrics->>'mean_output_tokens_actual' is null
+        )
+        and least(1,
+          (br.metrics->>'total_requests_completed')::numeric,
+          (br.metrics->>'mean_input_tokens')::numeric,
+          (br.metrics->>'mean_output_tokens_actual')::numeric
+        ) > 0) as has_trace
     from benchmark_results br
     join configs c on c.id = br.config_id
     where br.workflow_run_id = ${root.workflow_run_id}
@@ -203,6 +218,7 @@ export async function getBenchmarkSiblings(
       github_run_id: Number(root.github_run_id),
       date: root.date,
       dataset_slug: root.dataset_slug ?? null,
+      mixed_pool_hardware: root.mixed_pool_hardware === true,
     },
     siblings,
   };

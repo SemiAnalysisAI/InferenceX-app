@@ -21,7 +21,7 @@ const transformWithPower = (rows: BenchmarkRow[], tcoBasis: TcoBasis = DEFAULT_T
   transformBenchmarkRows(rows, 'median', tcoBasis, 'total', DEFAULT_CHIP_BASIS, modelSystemPower);
 
 const chassis = (hardware: SystemPowerHardware, gpuWatts: number, scaleOut = false) =>
-  estimateChassisPower(hardware, gpuWatts, { workload: 'fixed-seq-len', scaleOut })!;
+  estimateChassisPower(hardware, gpuWatts, null, { workload: 'fixed-seq-len', scaleOut })!;
 
 function row(overrides: Partial<BenchmarkRow> = {}): BenchmarkRow {
   return {
@@ -99,6 +99,15 @@ function nvl72Row(
   });
 }
 
+/** One worker's row as the API serves it, placed on one host. */
+const hostWorker = (
+  role: string,
+  worker_idx: number,
+  num_gpus: number,
+  host: string,
+  avg_power_w: number,
+) => ({ role, worker_idx, num_gpus, hosts: [host], avg_power_w });
+
 describe('modeled system power admission and accounting', () => {
   it('uses the validated physical count without summing aggregate aliases or multiplying by EP', () => {
     const source = row({ num_prefill_gpu: 64, num_decode_gpu: 64, prefill_ep: 8, decode_ep: 8 });
@@ -127,12 +136,6 @@ describe('modeled system power admission and accounting', () => {
       status: 'unsupported',
       reason: 'hardware',
     });
-  });
-
-  it('ignores CPU-side keys on x86 chassis rows', () => {
-    const source = row();
-    Object.assign(source.metrics, GRACE, { cpu_power_valid: 1 });
-    expect(modelSystemPower(source)).toEqual(modelSystemPower(row()));
   });
 
   it('models every single_turn sequence and leaves other benchmark types unavailable', () => {
@@ -517,6 +520,105 @@ describe('modeled system power admission and accounting', () => {
     expect(modelSystemPower(source)).toMatchObject({ reason: 'topology' });
   });
 
+  it('models workers that share a host as one chassis at their combined power', () => {
+    const decode = {
+      role: 'decode',
+      worker_idx: 0,
+      num_gpus: 8,
+      hosts: ['decode-node'],
+      avg_power_w: 700,
+    };
+    // Two 4-GPU prefill workers fill one chassis: 300 W × 4 + 320 W × 4 = 2480 W.
+    const source = row({
+      disagg: true,
+      is_multinode: true,
+      workers: [
+        hostWorker('prefill', 0, 4, 'prefill-node', 300),
+        hostWorker('prefill', 1, 4, 'prefill-node', 320),
+        decode,
+      ],
+      metrics: {
+        power_valid: 1,
+        power_metric_schema_version: 2,
+        avg_power_w: 505,
+        avg_total_gpu_power_w: 8080,
+        prefill_avg_power_w: 310,
+        decode_avg_power_w: 700,
+      },
+    });
+    const prefillChassis = chassis('b200', 2480, true);
+    const decodeChassis = chassis('b200', 5600, true);
+    const shared = modelSystemPower(source);
+    expect(shared).toMatchObject({
+      status: 'supported',
+      gpuCount: 16,
+      chassisCount: 2,
+      modeledGpuCount: 16,
+      itWatts: prefillChassis.itWatts + decodeChassis.itWatts,
+      facilityWatts: prefillChassis.facilityWatts + decodeChassis.facilityWatts,
+      topologyBasis: 'worker-hosts',
+      chassisBasis: 'full',
+    });
+    // The same chassis reported as one 8-GPU worker at the 310 W mean is the same estimate.
+    expect(
+      modelSystemPower({
+        ...source,
+        workers: [hostWorker('prefill', 0, 8, 'prefill-node', 310), decode],
+      }),
+    ).toEqual(shared);
+
+    // Two 2-GPU workers measure half the chassis, which is extrapolated like one 4-GPU worker.
+    const partial = row({
+      disagg: true,
+      is_multinode: true,
+      num_prefill_gpu: 4,
+      workers: [
+        hostWorker('prefill', 0, 2, 'prefill-node', 300),
+        hostWorker('prefill', 1, 2, 'prefill-node', 320),
+        decode,
+      ],
+      metrics: {
+        power_valid: 1,
+        power_metric_schema_version: 2,
+        avg_power_w: 570,
+        avg_total_gpu_power_w: 6840,
+        prefill_avg_power_w: 310,
+        decode_avg_power_w: 700,
+      },
+    });
+    expect(modelSystemPower(partial)).toMatchObject({
+      status: 'supported',
+      gpuCount: 12,
+      chassisCount: 2,
+      modeledGpuCount: 16,
+      itWatts: prefillChassis.itWatts + decodeChassis.itWatts,
+      deploymentItWatts: prefillChassis.itWatts / 2 + decodeChassis.itWatts,
+      chassisBasis: 'extrapolated',
+    });
+
+    // A third worker puts 12 GPUs on one 8-GPU host: more than one chassis per host.
+    const overfull = row({
+      disagg: true,
+      is_multinode: true,
+      num_prefill_gpu: 12,
+      workers: [
+        hostWorker('prefill', 0, 4, 'prefill-node', 300),
+        hostWorker('prefill', 1, 4, 'prefill-node', 320),
+        hostWorker('prefill', 2, 4, 'prefill-node', 310),
+        decode,
+      ],
+      metrics: {
+        power_valid: 1,
+        power_metric_schema_version: 2,
+        avg_power_w: 466,
+        avg_total_gpu_power_w: 9320,
+        prefill_avg_power_w: 310,
+        decode_avg_power_w: 700,
+      },
+    });
+    expect(modelSystemPower(overfull)).toMatchObject({ reason: 'topology' });
+  });
+
   it('excludes only CPU-only frontend workers from the GPU-chassis accounting', () => {
     const source = row({
       disagg: true,
@@ -766,8 +868,138 @@ describe('deployment power breakdown', () => {
   });
 });
 
+const RAPL = { avg_cpu_socket_power_w: 210.25, avg_total_cpu_power_w: 420.5 };
+function mi355xRow(
+  metrics: Record<string, number | undefined> = {},
+  overrides: Partial<BenchmarkRow> = {},
+): BenchmarkRow {
+  return row({
+    hardware: 'mi355x',
+    power_audit: {
+      cpu: { sensor_kind: 'rapl_package', expected_sockets: 2, observed_sockets: 2 },
+    },
+    metrics: {
+      ...row().metrics,
+      cpu_power_valid: 1,
+      ...RAPL,
+      ...(metrics as Record<string, number>),
+    },
+    ...overrides,
+  });
+}
+
+/** Two prefill workers share one MI355X host; InferenceX expects two packages per distinct host. */
+const sharedHostRaplRow = (prefillGpus: number) =>
+  mi355xRow(
+    {
+      avg_power_w: (prefillGpus * 310 + 5600) / (prefillGpus + 8),
+      avg_total_gpu_power_w: prefillGpus * 310 + 5600,
+      prefill_avg_power_w: 310,
+      decode_avg_power_w: 700,
+      avg_total_cpu_power_w: 841,
+    },
+    {
+      disagg: true,
+      is_multinode: true,
+      num_prefill_gpu: prefillGpus,
+      power_audit: {
+        cpu: { sensor_kind: 'rapl_package', expected_sockets: 4, observed_sockets: 4 },
+      },
+      workers: [
+        hostWorker('prefill', 0, prefillGpus / 2, 'prefill-node', 300),
+        hostWorker('prefill', 1, prefillGpus / 2, 'prefill-node', 320),
+        hostWorker('decode', 0, 8, 'decode-node', 700),
+      ],
+    },
+  );
+
+describe('x86 RAPL CPU telemetry gate', () => {
+  it('feeds validated RAPL package power to the chassis model as the measured CPU', () => {
+    const result = supported(mi355xRow());
+    expect(result).toMatchObject({ cpuBasis: 'measured', measuredCpuSocketWatts: 210.25 });
+    const state = { workload: 'fixed-seq-len', scaleOut: false } as const;
+    const measured = estimateChassisPower('mi355x', 2798.868, 210.25, state)!;
+    expect(result.itWatts).toBeCloseTo(measured.itWatts, 9);
+    expect(result.itWatts).not.toBeCloseTo(chassis('mi355x', 2798.868).itWatts, 3);
+    // RAPL has no DRAM domain: the packages replace the modeled CPUs, the DIMMs stay modeled.
+    expect(result.deploymentBreakdownWatts.measuredCpu).toBeCloseTo(420.5, 6);
+    expect(result.deploymentBreakdownWatts.cpu).toBe(0);
+    expect(result.deploymentBreakdownWatts.memory).toBe(
+      chassis('mi355x', 2798.868).breakdown.memory,
+    );
+    expect(total(result.deploymentBreakdownWatts)).toBeCloseTo(result.deploymentFacilityWatts, 6);
+  });
+
+  it('keeps the modeled CPU when the point owns only part of the chassis', () => {
+    // A whole-host RAPL reading may include GPUs, or a job, the point did not measure.
+    const partial = mi355xRow(
+      { avg_total_gpu_power_w: 1399.436 },
+      { prefill_tp: 4, decode_tp: 4, num_prefill_gpu: 4, num_decode_gpu: 4 },
+    );
+    expect(modelSystemPower(partial)).toMatchObject({
+      chassisBasis: 'extrapolated',
+      cpuBasis: 'modeled',
+      measuredCpuSocketWatts: null,
+    });
+  });
+
+  it('counts the RAPL packages of a host that two workers share once, as one chassis', () => {
+    const state = { workload: 'fixed-seq-len', scaleOut: true } as const;
+    const full = estimateChassisPower('mi355x', 2480, 210.25, state)!;
+    const decode = estimateChassisPower('mi355x', 5600, 210.25, state)!;
+    expect(modelSystemPower(sharedHostRaplRow(8))).toMatchObject({
+      chassisCount: 2,
+      chassisBasis: 'full',
+      cpuBasis: 'measured',
+      measuredCpuSocketWatts: 210.25,
+      itWatts: full.itWatts + decode.itWatts,
+    });
+    // Two 2-GPU workers leave half the shared host unmeasured, so its CPUs stay modeled.
+    expect(modelSystemPower(sharedHostRaplRow(4))).toMatchObject({
+      chassisBasis: 'extrapolated',
+      cpuBasis: 'modeled',
+    });
+  });
+
+  it.each([
+    [
+      'a Grace sensor kind',
+      mi355xRow(
+        {},
+        {
+          power_audit: {
+            cpu: { sensor_kind: 'grace_socket', expected_sockets: 2, observed_sockets: 2 },
+          },
+        },
+      ),
+    ],
+    [
+      'other than two sockets per chassis',
+      mi355xRow(
+        { avg_total_cpu_power_w: 210.25 },
+        {
+          power_audit: {
+            cpu: { sensor_kind: 'rapl_package', expected_sockets: 1, observed_sockets: 1 },
+          },
+        },
+      ),
+    ],
+  ])('models the host CPUs of x86 rows with %s', (_name, source) => {
+    expect(modelSystemPower(source)).toEqual(modelSystemPower(row({ hardware: 'mi355x' })));
+  });
+});
+
 const modeledGraceTray = () =>
   estimateRackPower('gb200', 900.25, null, { workload: 'fixed-seq-len', scaleOut: false })!;
+
+const socketRow = (hardware: string, sensor_kind: 'grace_socket' | 'vera_socket') =>
+  nvl72Row(
+    {},
+    {
+      hardware,
+      power_audit: { cpu: { sensor_kind, expected_sockets: 2, observed_sockets: 2 } },
+    },
+  );
 
 describe('NVL72 Grace-socket telemetry gate', () => {
   it.each([
@@ -818,7 +1050,7 @@ describe('NVL72 Grace-socket telemetry gate', () => {
       status: 'supported',
       unit: 'nvl72-tray',
       cpuBasis: 'modeled',
-      measuredGraceSocketWatts: null,
+      measuredCpuSocketWatts: null,
       chassisCount: 1,
     });
     if (result.status !== 'supported') throw new Error(result.reason);
@@ -831,7 +1063,7 @@ describe('NVL72 Grace-socket telemetry gate', () => {
     expect(result).toMatchObject({
       status: 'supported',
       cpuBasis: 'measured',
-      measuredGraceSocketWatts: 250.5,
+      measuredCpuSocketWatts: 250.5,
     });
     if (result.status !== 'supported') throw new Error(result.reason);
     const measured = estimateRackPower('gb200', 900.25, 250.5, {
@@ -840,6 +1072,20 @@ describe('NVL72 Grace-socket telemetry gate', () => {
     })!;
     expect(result.itWatts).toBeCloseTo(measured.itWatts / 18, 9);
     expect(result.itWatts).toBeGreaterThan(modeledGraceTray().itWatts / 18);
+  });
+
+  it('reads the socket kind of each rack: vera_socket on Vera Rubin, grace_socket on Grace', () => {
+    expect(modelSystemPower(socketRow('vr200', 'vera_socket'))).toMatchObject({
+      status: 'supported',
+      cpuBasis: 'measured',
+      measuredCpuSocketWatts: 250.5,
+    });
+    expect(modelSystemPower(socketRow('vr200', 'grace_socket'))).toMatchObject({
+      cpuBasis: 'modeled',
+    });
+    expect(modelSystemPower(socketRow('gb200', 'vera_socket'))).toMatchObject({
+      cpuBasis: 'modeled',
+    });
   });
 
   it('requires schema-v2 GPU telemetry before reading the Grace side', () => {
@@ -878,7 +1124,7 @@ describe('NVL72 Grace-socket telemetry gate', () => {
     expect(modelSystemPower(threeSockets)).toMatchObject({
       status: 'supported',
       cpuBasis: 'modeled',
-      measuredGraceSocketWatts: null,
+      measuredCpuSocketWatts: null,
     });
     disagg.workers![1].num_gpus = 5;
     expect(modelSystemPower(disagg)).toMatchObject({ reason: 'topology' });
@@ -929,7 +1175,7 @@ describe('NVL72 rack estimate from measured GPU boards and Grace sockets', () =>
       modeledGpuCount: 8,
       measuredGpuWattsPerGpu: 594.191,
       cpuBasis: 'measured',
-      measuredGraceSocketWatts: 98.066,
+      measuredCpuSocketWatts: 98.066,
       operatingState: { workload: 'fixed-seq-len', scaleOut: true },
       topologyBasis: 'worker-hosts',
       chassisBasis: 'full',
@@ -955,7 +1201,7 @@ describe('NVL72 rack estimate from measured GPU boards and Grace sockets', () =>
     if (result.status !== 'supported') throw new Error(result.reason);
     const perGpu = upstreamRackWattsPerGpu('gb300', 594.191, 98.066, false);
     expect(result.deploymentFacilityWatts / result.gpuCount / perGpu - 1).toBeCloseTo(0, 12);
-    expect(perGpu).toBeCloseTo(1013.828, 3);
+    expect(perGpu).toBeCloseTo(1037.194, 3);
     expect(modelSystemPower(gb300AggregateRow(20))).toMatchObject({
       chassisCount: 20,
       operatingState: { scaleOut: true },
@@ -986,6 +1232,105 @@ describe('NVL72 rack estimate from measured GPU boards and Grace sockets', () =>
     expect(result.itWattsPerGpu).toBeCloseTo(rack.itWatts / 72, 9);
   });
 
+  it('models 2-GPU workers placed two to a tray as that one tray', () => {
+    const decode = {
+      role: 'decode',
+      worker_idx: 0,
+      num_gpus: 4,
+      hosts: ['tray-b'],
+      avg_power_w: 680,
+    };
+    // Prefill tray: 832 W × 2 + 828 W × 2 = 3320 W; decode tray: 680 W × 4 = 2720 W.
+    const source = nvl72Row(
+      {
+        avg_power_w: 755,
+        avg_total_gpu_power_w: 6040,
+        prefill_avg_power_w: 830,
+        decode_avg_power_w: 680,
+        avg_cpu_socket_power_w: 100,
+        avg_total_cpu_power_w: 400,
+      },
+      {
+        hardware: 'gb300',
+        disagg: true,
+        is_multinode: true,
+        prefill_tp: 2,
+        workers: [
+          hostWorker('prefill', 0, 2, 'tray-a', 832),
+          hostWorker('prefill', 1, 2, 'tray-a', 828),
+          decode,
+        ],
+      },
+    );
+    const shared = modelSystemPower(source);
+    // Two trays carry four Grace sockets, so the measured sockets are used.
+    expect(shared).toMatchObject({
+      status: 'supported',
+      unit: 'nvl72-tray',
+      gpuCount: 8,
+      chassisCount: 2,
+      modeledGpuCount: 8,
+      cpuBasis: 'measured',
+      measuredCpuSocketWatts: 100,
+      topologyBasis: 'worker-hosts',
+      chassisBasis: 'full',
+    });
+    expect(
+      modelSystemPower({
+        ...source,
+        workers: [hostWorker('prefill', 0, 4, 'tray-a', 830), decode],
+      }),
+    ).toEqual(shared);
+    if (shared.status !== 'supported') throw new Error(shared.reason);
+    const rack = estimateRackPower('gb300', 755, 100, {
+      workload: 'fixed-seq-len',
+      scaleOut: true,
+    })!;
+    expect(shared.deploymentFacilityWatts).toBeCloseTo((rack.facilityWatts / 72) * 8, 9);
+
+    // A prefill and a decode worker can share a tray: one tray, two Grace sockets.
+    const mixed = nvl72Row(
+      {
+        avg_power_w: 700,
+        avg_total_gpu_power_w: 2800,
+        prefill_avg_power_w: 800,
+        decode_avg_power_w: 600,
+        avg_cpu_socket_power_w: 100,
+        avg_total_cpu_power_w: 200,
+      },
+      {
+        hardware: 'gb300',
+        disagg: true,
+        is_multinode: true,
+        prefill_tp: 2,
+        decode_tp: 2,
+        num_prefill_gpu: 2,
+        num_decode_gpu: 2,
+        workers: [
+          hostWorker('prefill', 0, 2, 'tray-a', 800),
+          { role: 'decode', worker_idx: 0, num_gpus: 2, hosts: ['tray-a'], avg_power_w: 600 },
+        ],
+      },
+    );
+    expect(modelSystemPower(mixed)).toMatchObject({
+      status: 'supported',
+      gpuCount: 4,
+      chassisCount: 1,
+      cpuBasis: 'measured',
+      chassisBasis: 'full',
+    });
+
+    // Six GPUs on one four-GPU tray is still more than one tray per host.
+    const overfull = {
+      ...source,
+      workers: [
+        hostWorker('prefill', 0, 2, 'tray-a', 832),
+        hostWorker('prefill', 1, 4, 'tray-a', 829),
+      ],
+    };
+    expect(modelSystemPower(overfull)).toMatchObject({ reason: 'topology' });
+  });
+
   it('keeps GB200 trays on their own rack profile and outside the model domain unavailable', () => {
     const gb200 = modelSystemPower(gb300DisaggRow({ hardware: 'gb200' }));
     expect(gb200).toMatchObject({ status: 'supported', unit: 'nvl72-tray', hardware: 'gb200' });
@@ -1007,5 +1352,161 @@ describe('NVL72 rack estimate from measured GPU boards and Grace sockets', () =>
     if (result.status !== 'supported') throw new Error(result.reason);
     const perGpu = upstreamRackWattsPerGpu('gb300', 594.191, null, true);
     expect(result.deploymentFacilityWatts / result.gpuCount / perGpu - 1).toBeCloseTo(0, 12);
+  });
+});
+
+const withIdle = (source: BenchmarkRow, idle: Record<string, number>): BenchmarkRow => ({
+  ...source,
+  metrics: { ...source.metrics, ...idle },
+});
+
+describe('idle estimate from the window before the first request', () => {
+  const IDLE_STATE = { workload: 'idle', scaleOut: false } as const;
+  const rackIdle = {
+    idle_power_valid: 1,
+    idle_avg_power_w: 224,
+    idle_avg_total_gpu_power_w: 224 * 16,
+    idle_avg_cpu_socket_power_w: 94.8,
+  };
+
+  it('models a measured-socket rack at the idle state per GPU, leaving the serving estimate as it was', () => {
+    const serving = modelSystemPower(gb300AggregateRow());
+    const result = modelSystemPower(withIdle(gb300AggregateRow(), rackIdle));
+    if (result.status !== 'supported' || serving.status !== 'supported') throw new Error('model');
+    const rack = estimateRackPower('gb300', 224, 94.8, IDLE_STATE)!;
+    expect(result.idle).toEqual({
+      itWattsPerGpu: rack.itWatts / 72,
+      facilityWattsPerGpu: rack.facilityWatts / 72,
+      measuredCpuSocketWatts: 94.8,
+    });
+    expect(result.idle!.itWattsPerGpu).toBeCloseTo(544.73, 2);
+    expect({ ...result, idle: null }).toEqual(serving);
+  });
+
+  it.each([
+    ['an invalid idle window', { ...rackIdle, idle_power_valid: 0 }],
+    [
+      'idle GPU watts that disagree with the GPU count',
+      { ...rackIdle, idle_avg_total_gpu_power_w: 224 * 8 },
+    ],
+    [
+      'a negative idle reading',
+      { ...rackIdle, idle_avg_power_w: -50, idle_avg_total_gpu_power_w: -800 },
+    ],
+    ['a zero idle reading', { ...rackIdle, idle_avg_power_w: 0, idle_avg_total_gpu_power_w: 0 }],
+  ])('has no idle estimate and no idle chart reading for %s', (_name, idle) => {
+    const source = withIdle(gb300AggregateRow(), idle);
+    expect(modelSystemPower(source)).toMatchObject({ status: 'supported', idle: null });
+    expect(rowToAggDataEntry(source).idle_avg_power_w).toBeUndefined();
+  });
+
+  it('keeps a measured chassis CPU measured at idle, and has no idle estimate without an idle socket', () => {
+    const idle = { idle_power_valid: 1, idle_avg_power_w: 140, idle_avg_total_gpu_power_w: 1120 };
+    const measured = modelSystemPower(mi355xRow({ ...idle, idle_avg_cpu_socket_power_w: 150 }));
+    const chassisIdle = estimateChassisPower('mi355x', 1120, 150, IDLE_STATE)!;
+    expect(measured).toMatchObject({
+      status: 'supported',
+      cpuBasis: 'measured',
+      idle: { itWattsPerGpu: chassisIdle.itWatts / 8, measuredCpuSocketWatts: 150 },
+    });
+    expect(modelSystemPower(mi355xRow(idle))).toMatchObject({ cpuBasis: 'measured', idle: null });
+  });
+
+  it('models a chassis with modeled CPUs at the idle state and carries idle GPU watts to the chart entry', () => {
+    const source = withIdle(row(), {
+      idle_power_valid: 1,
+      idle_avg_power_w: 140,
+      idle_avg_total_gpu_power_w: 1120,
+    });
+    const result = modelSystemPower(source);
+    const chassisIdle = estimateChassisPower('b200', 1120, null, IDLE_STATE)!;
+    expect(result).toMatchObject({
+      status: 'supported',
+      idle: {
+        itWattsPerGpu: chassisIdle.itWatts / 8,
+        facilityWattsPerGpu: chassisIdle.facilityWatts / 8,
+        measuredCpuSocketWatts: null,
+      },
+    });
+    expect(rowToAggDataEntry(source).idle_avg_power_w).toBe(140);
+    const invalidServing = { ...source, metrics: { ...source.metrics, power_valid: 0 } };
+    expect(rowToAggDataEntry(invalidServing).idle_avg_power_w).toBeUndefined();
+  });
+});
+
+describe('modelSystemPower with mixed-hardware pools', () => {
+  it('does not model two chip types as one chassis', () => {
+    const metrics = {
+      power_valid: 1,
+      power_metric_schema_version: 2,
+      avg_power_w: (300 * 4 + 700 * 8) / 12,
+      avg_total_gpu_power_w: 300 * 4 + 700 * 8,
+      prefill_avg_power_w: 300,
+      decode_avg_power_w: 700,
+    };
+    const source = (extra: Record<string, string>) =>
+      row({
+        disagg: true,
+        is_multinode: true,
+        num_prefill_gpu: 4,
+        num_decode_gpu: 8,
+        workers: [
+          {
+            role: 'prefill',
+            worker_idx: 0,
+            num_gpus: 4,
+            hosts: ['prefill-node'],
+            avg_power_w: 300,
+          },
+          { role: 'decode', worker_idx: 0, num_gpus: 8, hosts: ['decode-node'], avg_power_w: 700 },
+        ],
+        metrics: { ...metrics, ...extra } as BenchmarkRow['metrics'],
+      });
+    expect(modelSystemPower(source({}))).toMatchObject({ status: 'supported' });
+    expect(modelSystemPower(source({ prefill_hw: 'h200', decode_hw: 'b200' }))).toMatchObject({
+      status: 'unsupported',
+      reason: 'hardware',
+    });
+  });
+});
+
+const idleRow = () =>
+  withIdle(row(), { idle_power_valid: 1, idle_avg_power_w: 140, idle_avg_total_gpu_power_w: 1120 });
+
+describe('modeled system power with a facility PUE override', () => {
+  it('leaves the default estimate unchanged when no PUE is given', () => {
+    expect(JSON.stringify(modelSystemPower(idleRow(), {}))).toBe(
+      JSON.stringify(modelSystemPower(idleRow())),
+    );
+  });
+
+  it('scales facility watts linearly and leaves IT watts unchanged', () => {
+    const plain = modelSystemPower(idleRow());
+    const override = modelSystemPower(idleRow(), { pue: 1.5 });
+    if (plain.status !== 'supported' || override.status !== 'supported') throw new Error('status');
+    expect(plain.pue).toBe(1.3);
+    expect(override.pue).toBe(1.5);
+    expect(override.itWatts).toBe(plain.itWatts);
+    expect(override.deploymentItWatts).toBe(plain.deploymentItWatts);
+    expect(override.facilityWatts).toBeCloseTo(plain.itWatts * 1.5, 6);
+    expect(override.deploymentFacilityWatts / plain.deploymentFacilityWatts).toBeCloseTo(
+      1.5 / 1.3,
+      12,
+    );
+    expect(override.deploymentBreakdownWatts.facility).toBeCloseTo(
+      plain.deploymentItWatts * 0.5,
+      6,
+    );
+    expect(override.idle!.itWattsPerGpu).toBe(plain.idle!.itWattsPerGpu);
+    expect(override.idle!.facilityWattsPerGpu).toBeCloseTo(plain.idle!.itWattsPerGpu * 1.5, 6);
+  });
+
+  it('applies the override to an NVL72 rack', () => {
+    const plain = modelSystemPower(gb300AggregateRow());
+    const override = modelSystemPower(gb300AggregateRow(), { pue: 1.5 });
+    if (plain.status !== 'supported' || override.status !== 'supported') throw new Error('status');
+    expect(plain.pue).toBe(1.1);
+    expect(override.itWatts).toBe(plain.itWatts);
+    expect(override.facilityWatts).toBeCloseTo(plain.itWatts * 1.5, 6);
   });
 });

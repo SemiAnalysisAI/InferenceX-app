@@ -64,6 +64,29 @@ describe.each([
   ['historical', historical],
   ['unofficial', overlay],
 ] as const)('%s pinned details', (_name, render) => {
+  it('labels rejected counters unavailable without showing stale totals or cache', () => {
+    const data = point({ server_counter_status: 'mismatch', server_cache_available: true });
+    const html = render(config({ data }));
+    expect(html).not.toContain('data-pinned-tokens');
+    expect(html).not.toContain('data-pinned-cache');
+    expect(text(html)).not.toContain('566,443,844');
+    expect(text(html)).toContain('KV cache hit: Unavailable');
+    expect(text(html)).toContain('Tokens: Unavailable');
+    expect(text(render(config({ data, locale: 'zh' })))).toContain('不可用');
+  });
+
+  it('counts a verified external total once without labeling it CPU', () => {
+    const data = point({
+      server_counter_status: 'verified',
+      server_cache_available: true,
+      server_external_cache_hit_rate: 0.25,
+    });
+    const content = text(render(config({ data })));
+    expect(content).toContain('External 25.0%');
+    expect(content).toContain('95.7%');
+    expect(content).not.toContain('CPU 25.0%');
+  });
+
   it('merges deployment, chips and concurrency into one line without losing full values', () => {
     const html = render(config());
     const content = text(html);
@@ -232,7 +255,7 @@ describe.each([
       }),
     );
     expect(text(html)).toContain('Multi-node aggregate · 8 chips · conc 10,888');
-    expect(text(html)).toContain('DCP 4 ·');
+    expect(text(html)).toContain('DCP 4');
     expect(html).not.toContain('>TP8<');
   });
 });
@@ -281,8 +304,15 @@ describe('reader-facing fields', () => {
     decode_avg_power_w: 900,
     joules_per_output_token: 0.51,
     joules_per_total_token: 0.12,
+    active_token_energy: {
+      joulesPerToken: 2.44,
+      joulesPerTotalToken: 0.12,
+      cachedShare: 0.9836,
+      cachedShareSource: 'measured',
+    },
     joules_per_input_token: 0.4,
     joules_per_successful_query: 1234,
+    query_energy: { medianJ: 800, p90J: 2100, requestCount: 64, weightSource: 'per_request' },
     prefill_joules_per_input_token: 0.3,
     decode_joules_per_output_token: 0.6,
     avg_temp_c: 61,
@@ -302,7 +332,7 @@ describe('reader-facing fields', () => {
       'Prefill 23 DWDP17PP7/DCP11/PCP13 19',
       'Decode 47 EP31PP37/DCP41/PCP43 2',
       'Prefill TP 3 · EP 5 · DPA on · PP 7 · DCP 11 · PCP 13 · DWDP 17',
-      'Decode TP 29 · EP 31 · DPA off · PP 37 · DCP 41 · PCP 43',
+      'Decode TP 29 · EP 31 · PP 37 · DCP 41 · PCP 43',
       'Offload Type: DRAM',
       'KV Transfer Engine: NIXL',
       'Router: sgl-router 0.3.1',
@@ -314,21 +344,23 @@ describe('reader-facing fields', () => {
       'Requests: 199 / 200 (100%)',
       '566,443,844',
       '4,180,360',
-      'Power Measurement: Validated (current PowerX method)',
-      'Measured chip power avg 812 W · P75 830 W · P90 845 W · prefill 700 W · decode 900 W',
-      'Measured energy 0.51 J/output token · 0.12 J/total token · 0.4 J/input token · 1234 J/query · prefill 0.3 J/input token · decode 0.6 J/output token',
+      'Power Validated',
+      'Measured power Avg P75 P90 Chip power W/GPU 812 830 845',
+      'By role Chips W/GPU Energy Prefill 23 700 — Decode 47 900 —',
+      'Measured energy J Per output token 0.51 Per total token 0.12 Per active token 98.4% of prompt cached (measured) 2.44 Per input token 0.4 Per query 1,234 Per query, median (Inference) 800 Per query, P90 (Inference) split by per-request cache (Measured) · 64 queries 2,100 Prefill, per input token 0.3 Decode, per output token 0.6',
       'Chip telemetry 61 °C avg · 78 °C peak · 84% util · 140 GiB memory',
-      'decode[11]',
+      'decode 11 4 611',
       `lmsysorg/sglang:v1@sha256:${'b'.repeat(64)}`,
       'href="https://github.com/SemiAnalysisAI/InferenceX/actions/runs/42"',
     ],
     zh: [
       '多节点分离式 · 70 芯片 · 并发 10,888',
       '预填充 TP 3 · EP 5 · DPA 开启 · PP 7 · DCP 11 · PCP 13 · DWDP 17',
-      '解码 TP 29 · EP 31 · DPA 关闭 · PP 37 · DCP 41 · PCP 43',
+      '解码 TP 29 · EP 31 · PP 37 · DCP 41 · PCP 43',
       '外部 Cache 命中率： 12.3%',
-      '芯片实测功耗 平均 812 W · P75 830 W · P90 845 W · 预填充 700 W · 解码 900 W',
-      '实测能耗 0.51 J/输出 token · 0.12 J/总 token · 0.4 J/输入 token · 1234 J/请求 · 预填充 0.3 J/输入 token · 解码 0.6 J/输出 token',
+      '实测功耗 平均 P75 P90 芯片功耗 W/GPU 812 830 845',
+      '按角色 芯片 W/GPU 能耗占比 预填充 23 700 — 解码 47 900 —',
+      '实测能耗 J 每输出 token 0.51 每总 token 0.12 每未缓存 token 提示词缓存占比 98.4%（实测） 2.44 每输入 token 0.4 每请求 1,234 每请求，中位数（推算） 800 每请求，P90（推算） 分摊依据 逐请求缓存（实测） · 64 次请求 2,100 预填充，每输入 token 0.3 解码，每输出 token 0.6',
       '芯片遥测 平均 61 °C · 峰值 78 °C · 利用率 84% · 显存 140 GiB',
     ],
   } as const;
@@ -342,6 +374,27 @@ describe('reader-facing fields', () => {
       for (const field of expected[locale]) expect(content, field).toContain(field);
     },
   );
+
+  it('keeps the stored J per total token after the uncached basis rescales the row', () => {
+    const html = text(
+      buildPointDetails(
+        config({
+          data: point({
+            joules_per_output_token: 0.51,
+            joules_per_total_token: 0.9,
+            active_token_energy: {
+              joulesPerToken: 2.44,
+              joulesPerTotalToken: 0.12,
+              cachedShare: 0.9836,
+              cachedShareSource: 'measured',
+            },
+          }),
+        }),
+      ).html,
+    );
+    expect(html).toContain('Per total token 0.12');
+    expect(html).not.toContain('Per total token 0.9');
+  });
 
   const aggregate = (overrides: Partial<InferenceData>) =>
     text(
@@ -371,7 +424,7 @@ describe('reader-facing fields', () => {
 
   it('shows every recorded aggregate width and omits unrecorded ones', () => {
     expect(aggregate({})).toContain(
-      'TP 8 · EP 8 · DP 2 · DPA on · PP 1 · DCP 4 · PCP 2 · DWDP 4 · Workers 2',
+      'TP 8 · EP 8 · DP 2 · DPA on · DCP 4 · PCP 2 · DWDP 4 · Workers 2',
     );
     expect(
       aggregate({
@@ -386,6 +439,6 @@ describe('reader-facing fields', () => {
         decode_pcp_size: undefined,
         prefill_dwdp_size: undefined,
       }),
-    ).toContain('10,888TP 8 · DWDP 1 ');
+    ).toContain('10,888TP 8 ');
   });
 });

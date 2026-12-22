@@ -1,59 +1,61 @@
 'use client';
 
-import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 
+import { SupportersLink } from '@/components/quotes/supporters-link';
+import type { Locale } from '@/lib/i18n/i18n';
 import { track } from '@/lib/analytics/analytics';
 import { placementFor } from '@/lib/analytics/placement';
 
-export interface SupporterOrg {
+interface SupporterLinkProps {
   label: string;
   href: string;
+  copy: boolean;
+  children: ReactNode;
 }
 
 export interface SupportersStripProps {
-  orgs: SupporterOrg[];
-  moreHref: string;
-  moreLabel?: string;
+  children: ReactNode;
+  locale: Locale;
 }
 
-export function SupportersStrip({ orgs, moreHref, moreLabel }: SupportersStripProps) {
+export function SupporterLink({ label, href, copy, children }: SupporterLinkProps) {
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap gap-x-6 gap-y-2">
-        {orgs.map((org) => (
-          <Link
-            key={org.label}
-            href={org.href}
-            prefetch={false}
-            className="text-sm text-muted-foreground transition-colors hover:text-foreground hover:underline"
-            onClick={(event) =>
-              track('supporters_strip_org_clicked', {
-                org: org.label,
-                placement: placementFor(event.currentTarget),
-              })
-            }
-          >
-            {org.label}
-          </Link>
-        ))}
-      </div>
+    <Link
+      href={href}
+      tabIndex={copy ? -1 : undefined}
+      prefetch={false}
+      className="flex min-h-11 min-w-11 items-center justify-center rounded-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      onFocus={(event) => {
+        if (event.currentTarget.matches(':focus-visible')) {
+          event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'center' });
+        }
+      }}
+      onClick={(event) =>
+        track('supporters_strip_org_clicked', {
+          org: label,
+          placement: placementFor(event.currentTarget),
+        })
+      }
+    >
+      {children}
+    </Link>
+  );
+}
 
-      <div className="flex justify-end" data-testid="supporters-more-row">
-        <Link
-          href={moreHref}
-          prefetch={false}
-          className="inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline"
-          onClick={(event) =>
-            track('quote_carousel_see_more_clicked', {
-              placement: placementFor(event.currentTarget),
-            })
-          }
-        >
-          {moreLabel ?? 'All quotes and supporters'}
-          <ArrowRight aria-hidden="true" className="size-4" />
-        </Link>
-      </div>
+export function SupportersStrip({ children, locale }: SupportersStripProps) {
+  return (
+    <div className="flex min-w-0 items-start gap-2 sm:gap-4" data-testid="supporters-more-row">
+      <SupportersLink
+        locale={locale}
+        onClick={(event) =>
+          track('quote_carousel_see_more_clicked', {
+            placement: placementFor(event.currentTarget),
+          })
+        }
+      />
+      {children}
     </div>
   );
 }

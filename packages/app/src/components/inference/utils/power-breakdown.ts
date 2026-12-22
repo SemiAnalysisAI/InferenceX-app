@@ -1,16 +1,23 @@
 import type { AggDataEntry, InferenceData } from '../types';
-import { getGpuSpecs, getHardwareConfig, getModelSortIndex } from '@/lib/catalog/constants';
+import { getHardwareConfig, getModelSortIndex } from '@/lib/catalog/constants';
+import { groupRating } from '@/lib/catalog/pool-specs';
 import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
 import { getDisplayLabel } from '@/lib/shared/utils';
 import { getOverlayLineLabel, type OverlayRunIdentity } from '@/lib/benchmarks/inference-labels';
 import { overlayRunIndex } from '@/lib/charts/overlay-run-style';
 import { isPositive, modeledFacilityWattsPerGpu } from '@/lib/power/power-basis';
 import {
+  VIDEO_X_FIELDS,
+  videoGpuCountName,
+  type VideoPowerXXMetric,
+} from '@/lib/power/video-powerx-axis';
+import {
   MEASURED_SYSTEM_POWER_CATEGORIES,
   SYSTEM_POWER_CATEGORIES,
   type SystemPowerBreakdown,
   type SystemPowerCategory,
 } from '@/lib/power/system-power-categories';
+import { formatInteractivity } from './interactivity-format';
 import {
   equalServiceSourceKey,
   getEqualServiceSources,
@@ -21,21 +28,21 @@ import {
 /**
  * Per-point "what each power account counts" breakdown (PowerX Figure 1): the
  * All in Measured W/GPU of one point split into measured GPU board power,
- * measured Grace sockets (NVL72 only), the modeled host CPUs, memory, NICs,
- * NVSwitch, storage and PCIe parts, fans, PSU loss, the scale-out network
- * share and PUE facility overhead. Every part is the deployment's share
- * divided by its allocated GPUs, so the parts sum to the point's All in
- * Measured W/GPU exactly.
+ * measured CPU sockets (NVL72 Grace sockets or x86 RAPL packages, when
+ * validated), the modeled host CPUs, memory, NICs, NVSwitch, storage and PCIe
+ * parts, fans, PSU loss, the scale-out network share and PUE facility
+ * overhead. Every part is the deployment's share divided by its allocated
+ * GPUs, so the parts sum to the point's All in Measured W/GPU exactly.
  */
 
 export type { SystemPowerCategory };
 
 /**
  * The plot draws six layers, not twelve parts (PowerX Figure 1's boxes):
- * measured GPU boards, measured Grace sockets (NVL72 only), the modeled server
- * parts (host CPUs, memory, NICs, NVSwitch, storage, PCIe), fans + PSU loss,
- * the scale-out network share and the facility overhead PUE adds. The parts
- * list beside the chart carries the per-component detail.
+ * measured GPU boards, measured CPU sockets, the modeled server parts (host
+ * CPUs, memory, NICs, NVSwitch, storage, PCIe), fans + PSU loss, the
+ * scale-out network share and the facility overhead PUE adds. The parts list
+ * beside the chart carries the per-component detail.
  */
 export const POWER_BANDS = [
   'gpu',
@@ -154,9 +161,18 @@ export interface PowerLayerHighlight {
   band: PowerBand;
   category: SystemPowerCategory | null;
   pinned: boolean;
+  /** The chip a hover is on: only its bar and drill-down light. Unset lights every chip. */
+  chip?: string;
 }
 
 export type PowerLayerTarget = Pick<PowerLayerHighlight, 'band' | 'category'>;
+
+/** The highlight as one chip shows it: a hover on that chip, a legend hover or a pin. */
+export const layerHighlightOn = (
+  highlight: PowerLayerHighlight | null,
+  chip: string | undefined,
+): PowerLayerHighlight | null =>
+  highlight?.chip === undefined || highlight.chip === chip ? highlight : null;
 
 export const bandTarget = (band: PowerBand): PowerLayerTarget => ({ band, category: null });
 
@@ -208,7 +224,7 @@ export interface PowerBreakdownPoint {
   /** All in Measured W/GPU. */
   totalWattsPerGpu: number;
   pue: number;
-  cpuBasis: 'measured' | 'modeled' | null;
+  cpuBasis: 'measured' | 'modeled';
   chassisBasis: 'full' | 'extrapolated';
 }
 
@@ -249,7 +265,8 @@ export function powerBreakdownInteractivity(
   xField?: keyof AggDataEntry | string,
 ): PowerBreakdownInteractivity {
   const field = xField === undefined ? '' : String(xField);
-  if (DERIVED_INTERACTIVITY.test(field)) {
+  // The video scenario reads its own X-Axis Metric, stored on `point.x`.
+  if (DERIVED_INTERACTIVITY.test(field) || videoAxisOf(field) !== null) {
     return { field, fromChart: true, value: (point) => point.x };
   }
   if (/(?:^|_)intvty$/u.test(field)) {
@@ -261,6 +278,11 @@ export function powerBreakdownInteractivity(
   }
   return { field: 'median_intvty', fromChart: false, value: (point) => point.median_intvty };
 }
+
+const videoAxisOf = (field: string): VideoPowerXXMetric | null =>
+  (Object.entries(VIDEO_X_FIELDS).find(([, videoField]) => videoField === field)?.[0] as
+    | VideoPowerXXMetric
+    | undefined) ?? null;
 
 function powerBreakdownForPoint(
   point: InferenceData,
@@ -283,14 +305,15 @@ function powerBreakdownForPoint(
   }
   return {
     point,
-    concurrency: point.conc,
+    // A video deployment is named by its GPU count, the one deployment per count /vgx draws.
+    concurrency: point.video ? point.tp : point.conc,
     interactivity: x,
     configKey: config?.key ?? '',
     configLabel: config?.label ?? '',
     wattsPerGpu,
     totalWattsPerGpu: total,
     pue: model.pue,
-    cpuBasis: model.unit === 'nvl72-tray' ? model.cpuBasis : null,
+    cpuBasis: model.cpuBasis,
     chassisBasis: model.chassisBasis,
   };
 }
@@ -327,7 +350,7 @@ export function buildPowerBreakdowns(
           (a.point.id ?? 0) - (b.point.id ?? 0),
       );
       const first = sorted[0].point;
-      const specs = getGpuSpecs(first.hwKey);
+      const rating = groupRating(sorted.map((entry) => entry.point));
       return {
         key,
         hwKey: first.hwKey,
@@ -342,8 +365,8 @@ export function buildPowerBreakdowns(
         categories: SYSTEM_POWER_CATEGORIES.filter((category) =>
           sorted.some((entry) => entry.wattsPerGpu[category] > 0),
         ),
-        tdpWattsPerGpu: isPositive(specs.tdp) ? specs.tdp : null,
-        allInProvisionedWattsPerGpu: isPositive(specs.power) ? specs.power * 1000 : null,
+        tdpWattsPerGpu: rating.tdpWatts,
+        allInProvisionedWattsPerGpu: rating.allInWatts,
       };
     })
     .toSorted((a, b) => a.label.localeCompare(b.label) || a.key.localeCompare(b.key));
@@ -422,10 +445,67 @@ export function orderBreakdownSeriesForDisplay<S extends PowerBreakdownDisplaySe
 }
 
 /**
- * Category labels for x ticks: `c16`, disambiguated as `c16 · 2` when a source
- * has more than one point at one concurrency.
+ * What the Breakdown's x reads in: interactivity (tok/s/user) with points named by
+ * concurrency, or the video X-Axis Metric with deployments named by GPU count.
  */
-export function powerBreakdownPointLabels(points: readonly PowerBreakdownPoint[]): string[] {
+export interface PowerBreakdownAxis {
+  /** The video X-Axis Metric, or null for interactivity. */
+  video: VideoPowerXXMetric | null;
+  /** The unit after a value, with its leading space. */
+  unit: string;
+  format: (x: number) => string;
+  /** A point's short name: `c16`, or `8 GPUs`. */
+  pointName: (concurrency: number) => string;
+  /** A point and where it sits: `c16 · 42 tok/s/user`, `8 GPUs · 109 s`, or `8 GPUs`. */
+  at: (entry: Pick<PowerBreakdownPoint, 'concurrency' | 'interactivity'>) => string;
+}
+
+const VIDEO_AXIS_UNITS = {
+  p50: { en: ' s', zh: ' s' },
+  videosPerGpuHour: { en: ' videos/GPU-h', zh: ' 条/GPU 小时' },
+  gpus: { en: ' GPUs', zh: ' 块 GPU' },
+} as const satisfies Record<VideoPowerXXMetric, Record<'en' | 'zh', string>>;
+
+export function powerBreakdownAxis(
+  xField: keyof AggDataEntry | string | undefined,
+  locale: 'en' | 'zh' = 'en',
+): PowerBreakdownAxis {
+  const video = videoAxisOf(xField === undefined ? '' : String(xField));
+  if (video === null) {
+    return {
+      video,
+      unit: ' tok/s/user',
+      format: formatInteractivity,
+      pointName: (concurrency) => `c${concurrency}`,
+      at: (entry) =>
+        `c${entry.concurrency} · ${formatInteractivity(entry.interactivity)} tok/s/user`,
+    };
+  }
+  const unit = VIDEO_AXIS_UNITS[video][locale];
+  const format = video === 'gpus' ? (x: number) => String(Math.round(x)) : formatInteractivity;
+  const pointName = (gpus: number) => videoGpuCountName(gpus, locale);
+  return {
+    video,
+    unit,
+    format,
+    pointName,
+    at: (entry) =>
+      video === 'gpus'
+        ? pointName(entry.concurrency)
+        : `${pointName(entry.concurrency)} · ${format(entry.interactivity)}${unit}`,
+  };
+}
+
+/**
+ * Category labels for x ticks: `c16`, disambiguated as `c16 · 2` when a source
+ * has more than one point at one concurrency. A video axis names its deployments
+ * by GPU count instead.
+ */
+export function powerBreakdownPointLabels(
+  points: readonly PowerBreakdownPoint[],
+  axis?: Pick<PowerBreakdownAxis, 'pointName'>,
+): string[] {
+  const name = axis?.pointName ?? ((concurrency: number) => `c${concurrency}`);
   const totals = new Map<number, number>();
   for (const entry of points) {
     totals.set(entry.concurrency, (totals.get(entry.concurrency) ?? 0) + 1);
@@ -435,8 +515,8 @@ export function powerBreakdownPointLabels(points: readonly PowerBreakdownPoint[]
     const index = (seen.get(entry.concurrency) ?? 0) + 1;
     seen.set(entry.concurrency, index);
     return (totals.get(entry.concurrency) ?? 0) > 1
-      ? `c${entry.concurrency} · ${index}`
-      : `c${entry.concurrency}`;
+      ? `${name(entry.concurrency)} · ${index}`
+      : name(entry.concurrency);
   });
 }
 
@@ -520,6 +600,8 @@ export interface PowerPartRow {
   max: number;
   /** Index of the selected point within `history`. */
   selectedIndex: number;
+  /** Set on the GPU row's per-pool rows under a GPU role: the pool and its measured draw. */
+  pool?: GpuPoolShare & { pool: GpuPool };
 }
 
 /**
@@ -776,4 +858,131 @@ export function bandAtWatts<K extends string>(
 ): StackedSegment<K> | null {
   if (!(watts >= 0)) return null;
   return bands.find((band) => band.watts > 0 && watts >= band.y0 && watts <= band.y1) ?? null;
+}
+
+/** One measured GPU pool of a disaggregated deployment. */
+export interface GpuPoolShare {
+  /** GPUs in the pool. */
+  gpus: number;
+  /** The pool's measured average board power per GPU. */
+  watts: number;
+  /** The pool's share of the deployment's measured GPU watts (the two pools sum to 1). */
+  share: number;
+}
+
+export type GpuPool = 'prefill' | 'decode';
+export const GPU_POOLS = ['prefill', 'decode'] as const satisfies readonly GpuPool[];
+
+export type GpuPoolSplit = Record<GpuPool, GpuPoolShare>;
+
+/**
+ * How a disaggregated point's measured GPU layer splits between its prefill and
+ * decode pools: each pool weighted by its GPU count × its measured W/GPU, so
+ * prefill share = Np·Wp / (Np·Wp + Nd·Wd). Null when the point cannot split: an
+ * aggregated run (every GPU does both) or a disaggregated one missing either
+ * pool's GPU count or measured watts. Only the GPU layer splits; the modeled
+ * layers describe the whole deployment.
+ */
+export function gpuPoolSplit(
+  point: Pick<
+    InferenceData,
+    | 'disagg'
+    | 'num_prefill_gpu'
+    | 'num_decode_gpu'
+    | 'measuredPrefillAvgPower'
+    | 'measuredDecodeAvgPower'
+  >,
+): GpuPoolSplit | null {
+  if (!point.disagg) return null;
+  const prefillGpus = point.num_prefill_gpu;
+  const decodeGpus = point.num_decode_gpu;
+  const prefillWatts = point.measuredPrefillAvgPower?.y;
+  const decodeWatts = point.measuredDecodeAvgPower?.y;
+  if (
+    !isPositive(prefillGpus) ||
+    !isPositive(decodeGpus) ||
+    !isPositive(prefillWatts) ||
+    !isPositive(decodeWatts)
+  ) {
+    return null;
+  }
+  const prefill = prefillGpus * prefillWatts;
+  const decode = decodeGpus * decodeWatts;
+  const total = prefill + decode;
+  return {
+    prefill: { gpus: prefillGpus, watts: prefillWatts, share: prefill / total },
+    decode: { gpus: decodeGpus, watts: decodeWatts, share: decode / total },
+  };
+}
+
+/** One pool's slice of a breakdown point's GPU layer, in the stack's W/GPU. */
+export interface GpuPoolSegment extends GpuPoolShare {
+  pool: GpuPool;
+  /** The pool's slice of the GPU layer (W per allocated GPU): layer × share. */
+  layerWatts: number;
+  /** Bottom and top of the slice in the stack (prefill sits under decode). */
+  y0: number;
+  y1: number;
+}
+
+/** The GPU layer of a breakdown point cut into its pools, bottom up; null when it cannot split. */
+export function gpuPoolSegments(
+  entry: Pick<PowerBreakdownPoint, 'point' | 'wattsPerGpu'>,
+): GpuPoolSegment[] | null {
+  const split = gpuPoolSplit(entry.point);
+  if (!split) return null;
+  const layer = bandWattsPerGpu(entry, 'gpu');
+  let y = 0;
+  return GPU_POOLS.map((pool) => {
+    const layerWatts = layer * split[pool].share;
+    const segment = {
+      pool,
+      ...split[pool],
+      layerWatts,
+      y0: y,
+      y1: y + layerWatts,
+    };
+    y += layerWatts;
+    return segment;
+  });
+}
+
+/** A dimmed pool keeps this share of its layer's fill. */
+export const GPU_POOL_DIMMED_OPACITY = 0.3;
+
+/**
+ * The parts list under a GPU role: the GPU row becomes one row per pool (prefill, then
+ * decode), each the pool's slice of the GPU layer with its GPU count and measured W/GPU;
+ * every other row is unchanged. A point that cannot split keeps its whole GPU row.
+ */
+export function powerPartRowsByPool(
+  series: Pick<PowerBreakdownSeries, 'points'>,
+  entry: PowerBreakdownPoint,
+): PowerPartRow[] {
+  const rows = powerPartRows(series, entry);
+  const segments = gpuPoolSegments(entry);
+  if (!segments) return rows;
+  const itWatts = breakdownItWattsPerGpu(entry);
+  return rows.flatMap((row) => {
+    if (row.category !== 'gpu') return [row];
+    return segments.map((segment): PowerPartRow => {
+      const history = series.points.map(
+        (point) =>
+          gpuPoolSegments(point)?.find((other) => other.pool === segment.pool)?.layerWatts ?? 0,
+      );
+      return {
+        ...row,
+        watts: segment.layerWatts,
+        share: itWatts > 0 ? segment.layerWatts / itWatts : 0,
+        history,
+        max: Math.max(0, ...history),
+        pool: {
+          pool: segment.pool,
+          gpus: segment.gpus,
+          watts: segment.watts,
+          share: segment.share,
+        },
+      };
+    });
+  });
 }

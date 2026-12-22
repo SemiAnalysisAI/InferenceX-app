@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'bun:test';
 
-import { OG_IMAGE, SITE_URL } from '@semianalysisai/inferencex-constants';
+import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 import { hasZhSibling, switchLocalePath } from '../i18n/i18n';
 import {
@@ -213,7 +213,7 @@ describe('whitepaper metadata locale pairing', () => {
     expect(en.openGraph).toMatchObject({ locale: 'en_US', url: `${SITE_URL}/whitepaper` });
   });
 
-  it('localizes detail metadata while reusing the site OG image', () => {
+  it('localizes detail metadata with a page-specific image', () => {
     const en = whitepaperDetailMetadata(MI355X_SLUG, 'en');
     const zh = whitepaperDetailMetadata(MI355X_SLUG, 'zh');
     const enPath = `/whitepaper/${MI355X_SLUG}`;
@@ -239,7 +239,7 @@ describe('whitepaper metadata locale pairing', () => {
     expect(en.openGraph).toMatchObject({
       type: 'article',
       publishedTime: '2026-09-04T00:00:00Z',
-      images: [{ url: OG_IMAGE }],
+      images: [{ url: `${SITE_URL}/social-card/en${enPath}` }],
     });
     expect(zh.openGraph).toMatchObject({ locale: 'zh_CN', url: `${SITE_URL}/zh${enPath}` });
     expect(whitepaperDetailMetadata('missing-paper', 'en')).toEqual({});

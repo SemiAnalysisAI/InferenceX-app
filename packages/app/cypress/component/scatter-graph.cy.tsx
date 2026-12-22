@@ -8,7 +8,7 @@ import { overlaySelectionReducer, UnofficialRunContext } from '@/providers/unoff
 import ScatterGraph from '@/components/inference/ui/ScatterGraph';
 import { useParetoHighlightToggle } from '@/components/inference/hooks/useParetoHighlightToggle';
 import ChartDisplay from '@/components/inference/ui/ChartDisplay';
-import { PowerXSurfaceProvider } from '@/components/inference/ui/powerx-surface';
+import { PowerXSurfaceProvider } from '@/components/inference/ui/powerx-surface-provider';
 import chartDefinitions from '@/components/inference/metric-registry';
 import { mountWithProviders } from '../support/test-utils';
 import { expandLegendAdvanced } from '../support/legend-advanced';
@@ -1367,6 +1367,70 @@ describe('ScatterGraph', () => {
       });
   });
 
+  it('wraps a long framework onto more lines on a phone-width chart instead of cutting it', () => {
+    cy.viewport(390, 800);
+    const hwKey = 'gb300_dynamo-sglang';
+    const data = [8, 16].map((x, index) =>
+      createMockInferenceData({ hwKey, x, y: 300 - index * 60, precision: Precision.FP4 }),
+    );
+    mountWithProviders(
+      <div style={{ width: 300, height: 420 }}>
+        <ScatterGraph
+          chartId="test-scatter-phone-engine"
+          modelLabel="DeepSeek R1"
+          data={data}
+          xLabel="Concurrency"
+          yLabel="Throughput / Chip (tok/s)"
+          chartDefinition={createMockChartDefinition({ chartType: 'interactivity' })}
+        />
+      </div>,
+      {
+        inference: {
+          hardwareConfig: {
+            [hwKey]: {
+              name: 'gb300-dynamo-sglang',
+              label: 'GB300 NVL72',
+              suffix: '(Dynamo SGLang)',
+              gpu: 'GB300',
+            },
+          },
+          activeHwTypes: new Set([hwKey]),
+          hwTypesWithData: new Set([hwKey]),
+          selectedPrecisions: [Precision.FP4],
+          showLineLabels: true,
+        },
+        unofficial: {},
+      },
+    );
+    cy.get(`#test-scatter-phone-engine svg .line-label[data-hw-key="${hwKey}"]`)
+      .should('have.attr', 'data-visible', '1')
+      .find('.ll-text')
+      .should(($text) => {
+        const label = $text[0];
+        const pieces = [...label.querySelectorAll(':scope > tspan')];
+        expect(pieces.map((tspan) => tspan.textContent?.trim()).join(' ')).to.equal(
+          'GB300 NVL72 (Dynamo SGLang)',
+        );
+        expect(label.textContent).not.to.contain('…');
+        const lines = new Set(pieces.map((tspan) => Math.round(tspan.getBoundingClientRect().top)));
+        expect(lines.size).to.be.greaterThan(1);
+        const pill = label.closest<SVGGElement>('.line-label')!;
+        const plotWidth = Number(
+          pill.ownerSVGElement!.querySelector('clipPath rect')!.getAttribute('width'),
+        );
+        // Only the GPU name may run past the phone share of the plot width; the wrapped engine
+        // lines, icon included, stay inside it.
+        const gpuLine = pieces[0].getBoundingClientRect();
+        const padding = Number(label.getAttribute('x') ?? 0) + 10;
+        expect(pill.querySelector('.ll-bg')!.getBoundingClientRect().width).to.be.at.most(
+          Math.max(plotWidth * 0.45, gpuLine.width + padding) + 1,
+        );
+      });
+    cy.get(
+      `#test-scatter-phone-engine svg .line-label[data-hw-key="${hwKey}"] [data-engine="sglang"]`,
+    ).should('exist');
+  });
+
   it('renders a line label for a singleton unofficial overlay series', () => {
     const runUrl = 'https://github.com/x/y/actions/runs/31266452885';
     const interactivityChartDef = createMockChartDefinition({
@@ -2226,6 +2290,7 @@ describe('ChartDisplay responsive status notes', () => {
 
   for (const history of [false, true]) {
     it(`shows one ATOM disclaimer in PowerX Where ${history ? 'history' : 'chip'} comparison`, () => {
+      localStorage.setItem('inferencex-powerx-guide-visits', '1');
       mountWithProviders(
         <PowerXSurfaceProvider>
           <ChartDisplay />
@@ -2234,6 +2299,9 @@ describe('ChartDisplay responsive status notes', () => {
           inference: {
             selectedYAxisMetric: 'y_measuredAvgPower',
             powerCompare: 'breakdown',
+            // The PowerX view reads the stored choice.
+            storedYAxisMetric: 'y_measuredAvgPower',
+            storedPowerCompare: 'breakdown',
             selectedGPUs: history ? ['b200_trt'] : [],
             selectedDates: history ? ['2025-03-01'] : [],
             activeDates: new Set(['2025-03-01_b200_trt']),
@@ -2463,7 +2531,7 @@ describe('ChartDisplay engine comparison guard', () => {
     cy.get('@setUnifiedOverlaySelection').should('not.have.been.called');
   });
 
-  it('renders the table columns without the median interactivity or TTFT columns', () => {
+  it('renders the table columns with P90 TTFT and without the median interactivity column', () => {
     const chartDefinition = createMockChartDefinition({
       chartType: 'interactivity',
       x: 'median_intvty',
@@ -2506,7 +2574,9 @@ describe('ChartDisplay engine comparison guard', () => {
       expect(headers).to.not.include('Median Interactivity (tok/s)');
       expect(headers.filter((h) => h.toLowerCase().includes('interactivity'))).to.have.length(1);
       expect(headers).to.not.include('Median TTFT (ms)');
-      expect(headers.filter((h) => h.toLowerCase().includes('ttft'))).to.have.length(0);
+      expect(headers.filter((h) => h.toLowerCase().includes('ttft'))).to.deep.equal([
+        'P90 TTFT (s)',
+      ]);
     });
   });
 

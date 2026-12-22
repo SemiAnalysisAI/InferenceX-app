@@ -1,0 +1,1155 @@
+---
+title: 'Amazon Trainium3 深度分析 | 一位潜在挑战者正在逼近'
+subtitle: '软件与系统的阶跃式提升、“Amazon Basics” 版 GB200 NVL36x2、NL72x2/NL32x2 scale-up 机架架构、优化的 perf per TCO，以及 Trainium4。'
+date: '2025-12-04'
+publishDate: '2025-12-04'
+tags:
+  - asic
+  - aws
+  - trainium
+  - networking
+  - pytorch
+thumbnail: '/images/aws-trainium3-deep-dive-a-potential/trainium3-silicon-package-1.png'
+---
+
+本文最初于 2025 年 12 月 4 日发表于 [SemiAnalysis newsletter](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)，作者为 Dylan Patel、Daniel Nishball、Wega Chu、Myron Xie、Ivan Chiam、Clara Ee、Cheang Kang Wen、Wei Zhou 和 Jeremie Eliahou Ontiveros。
+
+本次转载保留原文公开可读的部分。文中的规格、路线图、成本估算、软件计划和预测均为该文发表时的历史表述，并非新的基准测试结果。订阅者专享的后续内容（包括总拥有成本和 perf per TCO 对比）请阅读[原文](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)。
+
+## Trainium3：新的挑战者登场
+
+就在我们发布[万字 TPU 深度分析](https://newsletter.semianalysis.com/p/tpuv7-google-takes-a-swing-at-the)之后不久，Amazon 在年度 AWS re:Invent 上宣布 Trainium3（Trn3）全面上市，并发布了 Trainium4（Trn4）。在数据中心定制芯片方面，Amazon 的历史最长、覆盖面最广。虽然他们[在 AI 上落后了相当长一段时间](https://newsletter.semianalysis.com/p/amazons-cloud-crisis-how-aws-will)，但正在快速追赶，逐渐具备竞争力。去年，[我们详细分析了 Amazon Trainium2（Trn2）加速器的放量](https://newsletter.semianalysis.com/p/amazons-ai-self-sufficiency-trainium2-architecture-networking)，这些芯片主要面向内部 Bedrock 负载以及 Anthropic 的训练和推理需求。
+
+相关文章：[Amazon’s AI Self Sufficiency | Trainium2 Architecture & Networking](https://newsletter.semianalysis.com/p/amazons-ai-self-sufficiency-trainium2-architecture-networking)
+
+此后，我们通过 [datacenter model](https://semianalysis.com/datacenter-industry-model/) 和 [accelerator model](https://semianalysis.com/accelerator-model/) 详细跟踪了这轮大规模放量，并据此作出了[AWS 营收将加速增长的重磅判断](https://newsletter.semianalysis.com/p/amazons-ai-resurgence-aws-anthropics-multi-gigawatt-trainium-expansion)。
+
+相关文章：[Amazon’s AI Resurgence: AWS & Anthropic's Multi-Gigawatt Trainium Expansion](https://newsletter.semianalysis.com/p/amazons-ai-resurgence-aws-anthropics-multi-gigawatt-trainium-expansion)
+
+今天，我们发布新一篇技术长文，全面分析 Trainium3 带来的阶跃式提升，涵盖芯片、微架构、系统与机架架构、scale-up、性能分析工具、软件平台以及数据中心放量。这是我们迄今为止对单一加速器及其软硬件写得最详细的一篇文章。在桌面端阅读时，可以通过目录跳转到具体章节。
+
+### Amazon 版 GB200，也就是“家用版 GB200”
+
+在 Trainium3 上，AWS 依旧专注于优化单位总拥有成本性能（perf per TCO）。他们的硬件北极星很简单：以最低 TCO 实现最快上市。AWS 不押注任何单一架构设计，而是尽可能保持运营灵活性。这种思路贯穿始终：定制芯片方面与多家合作伙伴共同开发，自行管理供应链，并对多个零部件供应商进行多源采购。
+
+在系统和网络方面，AWS 采用一种以 perf per TCO 为目标的“Amazon Basics”思路。选择 12.8T、25.6T 还是 51.2T 带宽的 scale-out 交换机，选择液冷还是风冷，这些设计决定都只是手段，目的是针对特定客户和特定数据中心提供最佳 TCO。
+
+在 scale-up 网络方面，Trn2 只支持 4x4x4 3D Torus mesh scale-up 拓扑，而 Trainium3 新增了一种独特的交换式 fabric，与 GB200 NVL36x2 拓扑有些相似，但有几处关键区别。之所以加入这种交换式 fabric，是因为对于前沿的混合专家（MoE）模型架构，交换式 scale-up 拓扑的绝对性能和 perf per TCO 都更好。
+
+即便是这种 scale-up 架构中使用的交换机，AWS 也选择了**不做单一选择**：在 Trainium3 的生命周期内，他们会先后采用三种 scale-up 交换方案。由于目前高 lane 数、高端口数的 PCIe 交换机供应有限，为了尽快上市，第一代采用 160 lane、20 端口的 PCIe 交换机；之后换成 320 lane 的 PCIe 交换机；最终转向更大规模的 UALink 交换机，以追求最佳性能。
+
+### Amazon 的软件北极星
+
+在软件方面，AWS 的北极星是扩展并开放其软件栈，面向更广泛的用户群体，不再只为内部 Bedrock 负载（即运行 vLLM v1 私有 fork 的 DeepSeek、Qwen 等模型）以及 Anthropic 的训练和推理负载（使用自研推理引擎和全套自定义 NKI kernel）优化 perf per TCO。
+
+事实上，他们正在推动一场规模庞大、分阶段进行的软件战略转型。第一阶段是发布并开源一个新的原生 PyTorch 后端。他们还会开源其 kernel 语言 “NKI”（Neuron Kernel Interface）的编译器，以及 kernel 与通信库、matmul 和 ML ops（类似 NCCL、cuBLAS、cuDNN 和 ATen ops）。第二阶段是开源 XLA 图编译器和 JAX 软件栈。
+
+通过开源大部分软件栈，AWS 将有助于扩大采用面，并启动一个开放的开发者生态。我们认为，CUDA 护城河并不是由修建城堡的 Nvidia 工程师建成的，而是由数以百万计的外部开发者通过为 CUDA 生态做贡献，在城堡周围挖出来的。AWS 已经认识到这一点，并在执行完全相同的策略。
+
+Trainium3 在 Day 0 只支持 [Logical NeuronCore（LNC）](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/about-neuron/arch/neuron-features/logical-neuroncore-config.html#logical-neuroncore-config) = 1 或 LNC = 2。LNC = 1 或 LNC = 2 是 Amazon 和 Anthropic 那些顶尖 L337 kernel 工程师想要的模式，但更广泛的 ML 研究科学家群体在大规模采用 Trainium 之前，更希望使用 LNC=8。遗憾的是，AWS 计划要到 2026 年年中才支持 LNC=8。下文会进一步说明 LNC 是什么，以及不同模式为何对研究科学家的采用至关重要。
+
+Trainium3 的上市为 Jensen **又开辟了一条战线**。此前他已经要应对另外两个战场：[perf per TCO 极强的 Google TPUv7](https://newsletter.semianalysis.com/p/tpuv7-google-takes-a-swing-at-the)，以及重新崛起、perf per TCO 可能同样很强的 [AMD MI450X UALoE72](https://newsletter.semianalysis.com/p/amd-2-0-new-sense-of-urgency-mi450x-chance-to-beat-nvidia-nvidias-new-moat)（尤其是考虑到 OpenAI 获得最多 10% AMD 股份的“股权返利”之后）。
+
+我们仍然认为，只要 Nvidia 继续加快开发节奏、以光速前进，就会继续保持[丛林之王](https://newsletter.semianalysis.com/p/tpuv7-google-takes-a-swing-at-the)的地位。Jensen 需要比过去 4 个月**更快地加速**。正如 Intel 在 CPU 领域安于现状、AMD 和 ARM 趁势赶超一样，如果 Nvidia 安于现状，它将更快地失去领先位置。
+
+今天，我们将讨论两款支持交换式 scale-up 的 Trainium3 机架 SKU：
+
+> - 风冷 Trainium3 NL32x2 Switched（代号 “Teton3 PDS”）
+> - 液冷 Trainium3 NL72x2 Switched（代号 “Teton3 MAX”）
+
+我们先简要回顾 Trn2 架构，并说明 Trainium3 带来的变化。文章前半部分聚焦各款 Trainium3 机架 SKU 的规格、芯片设计、机架架构、物料清单（BoM）和功耗预算，然后转向 scale-up 和 scale-out 网络架构。后半部分将讨论 Trainium3 微架构，并进一步展开 Amazon 的软件战略。最后，我们会讨论 Amazon 和 Anthropic 的 AI 数据中心，再用总拥有成本（TCO）和 perf per TCO 分析把所有内容串联起来。
+
+## Trainium3 服务器类型与规格概览
+
+Trainium2 和 Trainium3 一共有四种不同的服务器 SKU。供应链通常用代号称呼它们，这些代号与 AWS 的品牌命名并不相同。
+
+各代产品与机架形态的组合，再加上 AWS 品牌名和 ODM、供应链代号之间来回切换，读者大概会觉得很难理清。**我们恳请 AWS：负责产品营销和命名的人别再用这些令人困惑的名字了。**最理想的做法是向 Nvidia 和 AMD 看齐，用产品名的后半部分表示 scale-up 技术和 world size，例如 GB200 NVL72 中的 NVL72 指的是 NVLink 以及 72 个 GPU 的 world size。
+
+下表是一块“罗塞塔石碑”，希望帮助读者理清不同群体使用的各种命名方式：
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-server-types-1.png"
+  alt="Amazon Trainium SKU 命名对照：ODM 代号、AWS 品牌名与 SemiAnalysis 命名"
+  caption="[来源：SemiAnalysis, AWS](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+在规格方面，Trainium3 相比上一代有几项明显升级。
+
+OCP MXFP8 FLOPs 吞吐翻倍，并新增 OCP MXFP4 支持，但其性能与 OCP MXFP8 相同。有意思的是，FP16 和 FP32 等更高精度格式的性能与 Trn2 保持一致。我们会在微架构章节说明这些取舍的影响。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-server-types-2.png"
+  alt="Trainium2 至 Trainium4 芯片路线图规格"
+  caption="[来源：SemiAnalysis, AWS](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+Trainium3 的 HBM3E 升级为 12-high，使每颗芯片的内存容量达到 144GB。虽然仍然使用 4 个 HBM3E 堆栈，但 AWS 将 pin 速率从 Trn2 低于平均水平的 5.7Gbps 提升到 Trn3 的 9.6Gbps，使内存带宽提升 70%，这是我们迄今见过的最高 HBM3E pin 速率。事实上，Trn2 使用的 5.7Gbps pin 速率更接近 HBM3 的水平，但由于它使用 24Gb die，在 8 层堆栈中提供每堆栈 24GB，因此仍被归类为 HBM3E。速度不足的原因是内存由 Samsung 供应，而 Samsung 的 HBM3E 明显逊于 Hynix 和 Micron。Trainium3 的 HBM 则改由 Hynix 和 Micron 供应，从而实现更高的速率。[如需了解各加速器 HBM 的供应商份额，请使用我们的 accelerator model。](https://semianalysis.com/accelerator-model/)
+
+通过升级到 PCIe Gen 6，Trainium3 每颗芯片的 scale-up 带宽相比 Trn2 翻倍。PCIe Gen 6 每 lane 提供 64Gbps（单向），而 PCIe Gen 5 为 32Gbps。Trainium3 使用 144 条有效 PCIe lane 进行 scale-up，在 Gen6 下，每颗 Trainium3 芯片支持 1.2 TB/s（单向）的 scale-up 带宽。
+
+Scale-out 带宽上限翻倍至 400 Gb/s，但大多数 Trainium3 机架仍会沿用 Trn2 的每 XPU 200Gb/s scale-out 速率。
+
+Trainium4 将使用 8 个 HBM4 堆栈，内存带宽达到 Trainium3 的 4 倍，容量达到 2 倍。
+
+## Trainium3 机架架构
+
+从机架方案层面看，AWS 在 re:Invent 上发布了 Trainium3（Gen1）UltraServer 和 Trainium3（Gen2）UltraServer，分别对应 Trainium3 NL32x2 Switched 和 Trainium3 NL72x2 Switched。两者的关键区别在于 scale-up 网络拓扑和机架架构。本节将介绍两款 SKU 在拓扑和架构上的差异，并讨论每种架构最适合、优化程度最高的 AI 负载。
+
+我们先看各类服务器的物理布局。下表列出了每款机架级 SKU 的关键规格：
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-rack-architecture-1.png"
+  alt="Trainium 机架 SKU 路线图：计算、scale-up、scale-out 与系统规格对比"
+  caption="[来源：SemiAnalysis, AWS](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+Trainium2 只会提供前两种机架 SKU，即 Trn2 NL16 2D Torus 和 Trn2 NL32x2 2D Torus 服务器；Trainium3 则会提供全部四种机架 SKU，2026 年交付的大部分 Trainium3 将采用 Trainium3 NL32x2 Switched SKU。我们预计，在整个生命周期内，大部分 Trainium3 将部署在 Trainium3 NL32x2 Switched 和 Trainium3 NL72x2 Switched 两款 SKU 中。
+
+## Trainium3 芯片与封装
+
+Trainium3 的计算 die 从 Trn2 使用的 N5 节点升级到 N3P 节点。Trainium3 将与 Vera Rubin 以及 MI450X 的 Active Interposer Die（AID）一起，成为首批采用 N3P 的产品之一。N3P 存在一些与漏电相关的问题需要解决，可能导致时间表推迟。我们已经[在 accelerator model 中详细说明了这一点及其影响。](https://semianalysis.com/institutional/amazon-tranium3-delayed-1-quarter-vera-rubin-changes-post-earnings-nvidia/)
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-silicon-package-1.png"
+  alt="Trainium3 芯片封装示意图：两个计算 die、HBM3E 堆栈与 CoWoS-R 基板"
+  caption="[来源：AWS, SemiAnalysis](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+我们把 TSMC 的 N3P 视为 3nm 平台上的“HPC 档位”：它比 N3E 前进了一小步，但意义明确，无需新的设计规则即可换取更高频率或更低功耗。公开数据显示，N3P 沿用 N3E 的设计规则和 IP，在同等漏电下速度提升约 5%，或在同等频率下功耗降低 5-10%，在逻辑、SRAM 和模拟混合设计上的有效密度还能提高约 4%。这正是超大规模云厂商在巨型 AI ASIC 上想要的那种渐进式、低摩擦收益。
+
+Trainium3 是很适合采用这一节点的产品。它也说明了为什么定制加速器会大量消耗 3nm HPC 产能：密集的矩阵引擎、大块 SRAM，以及很长的片上互连，都能从器件延迟和漏电的每一点降低中受益。
+
+从底层看，N3P 与其说是单一突破，不如说是许多设计-工艺协同优化（DTCO）调整的叠加。N3 代 FinFlex 库允许设计者在同一模块内混用更宽和更窄的 fin，在驱动能力、面积和漏电之间进行细粒度权衡。TSMC 还改进了 N3P 下层金属堆栈中的 liner 和 barrier 工艺，与早期 3nm 版本相比降低了线电阻和 via 电阻。这些变化合在一起，挣回了足够的裕量，可以在长全局路径上支持更高时钟或更低 Vmin。
+
+挑战在于，N3P 在实现这些改进的同时，也把互连微缩和图形化推到了当前 EUV 设备几乎能达到的极限。20 纳米出头的最小金属间距、高深宽比 via 以及更激进的光学微缩，都会放大 BEOL 的波动和 RC。via 形貌控制、刻蚀不足和介质损伤等问题，都会变成一阶时序问题。对 TSMC 来说，这意味着工艺窗口更脆弱、需要更复杂的在线监控，也需要更多依赖 DTCO 反馈回路，使设计规则与产线能够大规模印制的结果保持一致。目前我们看到 N3P 缺陷密度的改善慢于预期，导致芯片设计者要么为良率重新流片，要么排队等待工艺改进。
+
+能辨认 die 标记的读者会发现，上面的封装照片其实是 Trn2。我们之所以使用它，是因为它的封装布局与 Trainium3 完全相同。该封装由两个 CoWoS-R 组件构成，而不是一个大型 interposer。两个计算 die 通过基板相互连接。
+
+Trainium3 将继续采用 TSMC 的 CoWoS-R。这一平台在保持成本竞争力的同时，把功耗和延迟推向极限。Trainium3 沿用上一代 Trainium2 的做法，不使用完整的硅 interposer，而是采用有机薄膜 interposer：在聚合物上布置六层铜 RDL，覆盖光罩尺寸级别的面积，成本远低于硅 interposer，机械顺应性也更好。它仍然支持 die 与 interposer 之间的精细布线和几十微米的 micro-bump 间距，这对高密度 chiplet fabric 和 HBM 接口至关重要。其下方是一块 20 层积层的高层数 ABF 基板，把电源和 XSR 信号扇出到模块边界处 130 至 150 微米的 C4 bump，MCM 通过这些 bump 连接到主板。
+
+CoWoS-R 上超过六层的多层 RDL 是一种有意的折中，而不是硬性上限。纯有机 interposer 便宜、顺应性好，但当我们试图集成更多 32 Gbps 及以上速率的 lane 时，边缘布线空间（beachfront）终究会不够用。IPD（集成无源器件）通过只在必要位置嵌入小型硅无源元件来弥补这一差距。每个 RDL interposer 中的数千个 IPD 实现了亚微米级布线密度、非常精细的 micro-bump 间距，并在 HBM PHY 环和核心 fabric 等芯片噪声最大的区域下方提供强力去耦。
+
+芯片前端由 Annapurna 设计，PCIe SerDes 授权自 Synopsys。Alchip 负责后端物理设计和封装设计。我们认为，Trainium3 中可能保留了一些来自 Marvell 设计的 Trainium2 的接口 IP，但从内容占比看并不重要。Marvell 也在其他第三方厂商处承担封装设计工作。
+
+有意思的是，该芯片有两次 tapeout：一套 mask 归 Alchip 所有（称为 “Anita”），另一套由 Annapurna 直接持有（“Mariana”）。Anita 版本由 Alchip 直接向 TSMC 采购芯片组件，Mariana 版本则由 Annapurna 直接采购。大部分出货量将是 Mariana。虽然 Alchip 在 Mariana 上的设计参与程度与 Anita 相近，但它从 Mariana 获得的营收应当低于 Anita。Amazon 和 Annapurna 高度关注成本，对供应商压价很狠。与 Broadcom 的 ASIC 合作相比，Trainium 项目留给芯片设计伙伴 Alchip 和 Marvell 的利润空间要小得多。在 performance per TCO 上，Annapurna 更重视压低 TCO 这个分母。
+
+Marvell 最终成了这场竞争中的大输家。虽然 Trainium2 由他们设计，但这一代的设计竞标输给了 Alchip。Marvell 的 Trainium3 方案是基于 chiplet 的设计，把 I/O 放在单独的 chiplet 上；而 Trainium2 以及最终的 Trainium3 都把 I/O 与计算放在同一块单片 die 上。
+
+Marvell 丢掉这个 socket 的原因是 Trainium2 执行不力。开发周期拖得太长。Marvell 在设计封装用 RDL interposer 时也遇到了问题，最后需要 Alchip 介入，才交付了可用的方案。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-silicon-package-2.png"
+  alt="Trainium3 物料成本结构：从芯片到 Amazon 的成本"
+  caption="来源：[SemiAnalysis Accelerator Model](https://semianalysis.com/accelerator-hbm-model/)"
+/>
+
+## Trainium4 路线图估计
+
+Trainium4 将有[多家设计公司](https://semianalysis.com/accelerator-hbm-model/)参与，分为基于不同 scale-up 协议的两条路线。我们早在 7 个月前的 5 月就[在 accelerator model 中首次披露了 Trainium4 的 UALink / NVLink 分路线](https://semianalysis.com/accelerator-hbm-model/)。与 Trainium3 一样，Alchip 将主导两条路线的后端设计。
+
+> - 第一条路线将采用 UALink 224G
+> - 第二条路线将使用 Nvidia 的 NVLink 448G BiDi 协议
+
+Nvidia 的 VR NVL144 与 Trainium4 这类 NVLink Fusion 产品之间，很可能会有明显的时间差。NVLink Fusion 路线的时间表可能会进一步推迟，因为 fusion chiplet 带来了额外的集成和验证要求，而且 Nvidia 的大多数混合信号工程师都会把精力放在 Nvidia VR NVL144 的新产品导入上。
+
+虽然采用 NVLink Fusion 的 Trainium4 可能不会很快推出，但我们认为 AWS 拿到了有利的商业条款，不太可能支付 Nvidia 通常约 75% 的毛利率。Nvidia 有很强的战略动机让 Trainium4 实现互操作，因为允许 AWS 使用 NVLink 有助于维持 Nvidia 在系统层面的锁定效应。因此，Nvidia 给出的价格很可能比其标准毛利结构下更有吸引力。
+
+VR NVL144 受限于固定的 72 封装 NVLink 域，而 Trainium4 可以通过跨机架 AEC 扩展 NVLink scale-up，实现规模大得多的 144+ 一致性域。NVLink 6 使用 400G 双向 SerDes，可以在同一根线上同时进行 200G RX 和 200G TX。这种 400G BiDi 信号已经把铜缆推到了实际极限，尽管一些厂商可能会尝试向 600G BiDi 迈出半代升级。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium4-roadmap-estimates-1.png"
+  alt="NVLink Fusion chiplet 将 72 个定制 ASIC 与定制 CPU 全互连"
+  caption="[来源：Nvidia](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+## Trn2/3 NL16 2D Torus 与 NL64 3D Torus
+
+Trainium2 NL16 2D Torus 和 Trainium2 NL64 3D Torus 两款 SKU 分别以 Trainium2 Server 和 Trainium2 UltraServer 品牌推出，并在 re:Invent 2024 上发布。我们在 Trainium2 深度分析中介绍过这两种架构：
+
+相关文章：[Amazon’s AI Self Sufficiency | Trainium2 Architecture & Networking](https://newsletter.semianalysis.com/p/amazons-ai-self-sufficiency-trainium2-architecture-networking)
+
+简要回顾一下 Trainium2 SKU：Trainium2 NL16 2D Torus 与 Trainium2 NL64 3D Torus 的关键区别在于 scale-up world size。Trainium2 NL16 2D Torus 的整个 scale-up world 占用半个服务器机架，其中包含 16 颗 Trainium2，组成 4x4 mesh 2D torus；Trainium2 NL32x2 3D Torus 则把四个 Trainium2 NL16 2D Torus 半机架连接在一起，总共占用两个机架。这四个 Trainium2 NL16 2D Torus 半机架服务器通过 AEC 互连，组成一个 64 颗 Trainium2 的 4x4x4 3D Torus scale-up world。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trn2-3-nl16-2d-torus-nl64-3d-1.png"
+  alt="Trainium2 NL16 2D torus 机架连接示意图"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trn2-3-nl16-2d-torus-nl64-3d-2.png"
+  alt="Trainium2 NL16 2D torus 机架布局"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trn2-3-nl16-2d-torus-nl64-3d-3.png"
+  alt="Trainium2 NL32x2 3D torus 双机架连接示意图"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trn2-3-nl16-2d-torus-nl64-3d-4.png"
+  alt="Trainium2 NL32x2 3D torus 双机架布局"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+请注意，上图中的 Trainium2 NL16 2D Torus 示意图表示一个完整机架，但该机架内包含两个 scale-up world。
+
+如前所述，Trainium2 只提供 NL16 2D Torus 和 NL32x2 3D Torus 两种机架 SKU，分别采用 2D 和 3D Torus 拓扑，没有交换式拓扑版本。大部分 Trainium2 将以 Trainium2 NL64 3D Torus 形态部署，因为 Anthropic 的 Project Rainier 贡献了大部分需求，生产也会遵循其对 NL64 3D Torus 的偏好。这是因为 Anthropic 的推理模型需要更大的 scale-up 拓扑。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trn2-3-nl16-2d-torus-nl64-3d-5.png"
+  alt="Trainium2 NL16 与 NL32x2 JBOG 托盘俯视图"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trn2-3-nl16-2d-torus-nl64-3d-6.png"
+  alt="Trainium2 NL16 与 NL32x2 2U JBOG 托盘前视图"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+## 交换式机架级架构
+
+当 Nvidia 推出采用 all-to-all scale-up 拓扑、scale-up world size 为 72 颗芯片的 Oberon 架构（GB200 NVL72）后，许多 ASIC 和 GPU 厂商都调整了未来的机架设计路线图，转而效仿 Nvidia 的 Oberon 架构。AMD 是第一个发布类 Oberon 架构的厂商，即 MI400 Helios 机架；但 AWS 将成为 Nvidia 之外第一个真正出货并部署类似 all-to-all 交换式 scale-up 架构的厂商，即采用 Trainium3 NL32x2 Switched 和 Trainium3 NL72x2 Switched 形态的 Trainium3。AMD 的首个机架级设计 MI450X UALoE72 将比 Trainium3 的机架级设计晚一年推出，目标是年底。Meta 也会在 AMD MI450X 之前交付其首个交换式架构。本文后面的 “3D Torus 与交换式” 一节会解释，为什么交换式 scale-up 架构优于 torus 架构。
+
+re:Invent 上展示的 Trainium3 UltraServer 对应 Trainium3 NL72x2 Switched 机架 SKU，但它只是两种 Trainium3 all-to-all 交换式机架之一，另一种是 Trainium3 NL32x2 Switched。Trainium3 NL32x2 Switched 与 Trainium3 NL72x2 Switched 一样采用 all-to-all 交换，区别在于前者为风冷，因此 scale-up world size 更小，功率密度也更低。
+
+### Trainium3 NL32x2 Switched（Teton3 PDS）
+
+#### 机架架构
+
+Trainium3 NL32x2 Switched 的机架布局与 Trainium NL32x2 3D Torus 非常相似。两者每个机架都有 16 个 JBOG（Just a Bunch of GPUs）托盘和两个主机 CPU 托盘。每个 JBOG 托盘有两颗 Trainium3 加速器，因此每个机架共有 32 颗 Trainium3 芯片。一个完整的 Trainium3 NL32x2 Switched scale-up world 由两个机架组成，每个机架 32 颗 Trainium3，总 world size 为 64 颗 Trainium3。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl32x2-switched-1.png"
+  alt="Trainium3 NL32x2 交换式双机架连接示意图"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl32x2-switched-2.png"
+  alt="Trainium3 NL32x2 交换式双机架布局"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+Trainium NL32x2 3D Torus 与 Trainium NL32x2 Switched 的关键区别在于，后者在机架中部增加了 scale-up NeuronLink 交换托盘，从而实现 all-to-all 交换网络。NeuronLink 交换托盘放在机架中部，原因与 Nvidia Oberon 机架把 NVLink 交换托盘放在中部相同：尽量缩短加速器与 scale-up 交换机之间最长的 SerDes 距离。在 Trainium NL32x2 Switched 中，CPU 托盘、电源架、备用电池单元（BBU）托盘和机架顶部（ToR）交换机，也不再固定放在每组 8 个 JBOG 托盘的上方，而是移到机架的顶部和底部，以缩短 16 个 JBOG 托盘与四个 NeuronLink 交换托盘之间的距离。还会有配置五个 NeuronLink 交换托盘的设计，从而可以在不停机的情况下热插拔交换托盘。相比之下，在 Nvidia 的 GB200/300 NVL72 和 VR NVL144 上，运维人员必须先把机架上的所有负载迁走，才能更换交换托盘。由于 Amazon 深度参与部署和管理，其理念始终围绕现场可维护性和可靠性。Nvidia 则以牺牲这些方面为代价追求性能，因为这正是它卖的东西。
+
+另一项主要区别在于 NeuronLink 拓扑及相关连接组件。Trainium NL32x2 Switched 将通过跨机架 AEC 连接两个机架，把机架 A 中的一颗芯片直接连到机架 B 中的另一颗芯片。我们会在后文更详细地讨论 scale-up 网络。
+
+#### JBOG / 计算托盘
+
+Trainium3 NL32x2 Switched 的 JBOG 托盘与 Trainium NL32x2 3D Torus 非常相似，每个 JBOG 有两颗 Trainium3 芯片。Trainium3 NL32x2 Switched 采用基于 PCIe 6.0 的连接，而 Trainium2 NL16 2D Torus 和 Trainium2 NL32x2 3D Torus 的 JBOG 使用基于 PCIe 5.0 的连接。因此，PCB 材料需要从 M8 级覆铜板（CCL）（具体为 low DK2 玻纤布 + HVLP2 铜箔）升级到 M8.5 级 CCL（Low DK2 玻纤布 + HVLP4 铜箔）。
+
+到目前为止，所有 Trainium 机架都采用无线缆设计理念以提高组装效率，因此所有信号都通过 PCB 走线传输。信号在 PCB 上传输的损耗远高于 flyover 线缆，因此 JBOG 主板中部必须放置四颗 PCIe 6.0 x16 retimer，对前端 I/O 端口与两颗 Trainium3 封装之间经由 PCB 传输的信号进行整形。
+
+Trainium3 的 NIC 也位于 JBOG 托盘内。对于 AWS 的后端网络 EFAv4，Trainium3 NL32x2 Switched 有两种 NIC 配置：
+
+> - 方案 1：每个装有两颗 Trainium3 的 JBOG 托盘配一个 Nitro-v6（2\*200G）400Gbps NIC 模块：每颗 Trainium3 的 EFA 带宽为 200Gbps
+> - 方案 2：每个装有两颗 Trainium3 的 JBOG 托盘配两个 Nitro-v6（2\*200G）400Gbps Nitro NIC 模块：每颗 Trainium3 的 EFA 带宽为 400Gbps。
+
+绝大多数基于 Trainium3 的服务器将采用方案 1，即每两颗 Trainium3 配一个 Nitro-v6 400G NIC，相当于每颗 Trainium3 芯片有 200Gbps 的 scale-out 带宽。AWS 认为，即使对当今最大的生产推理模型，每 GPU 200Gbps 也足以让 prefill 实例与 decode 实例之间的 KV cache 传输被计算重叠掉。对于训练，AWS 的理念是，像 Anthropic 这样拥有顶尖程序员的小公司会使用流水线并行（PP）来降低网络流量，而不是只依赖 FSDP、TP、上下文并行和 DP。不过需要记住，流水线并行对大规模训练绝对必要，但维护和调试使用 PP 的代码库非常痛苦。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl32x2-switched-3.png"
+  alt="社交媒体帖子调侃没有代码库能扛住流水线并行"
+  caption="[来源：Twitter](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+对于 AWS 的前端网络 ENA，CPU 托盘中有一个专用的 Nitro-v6（2\*200）400Gbps NIC 模块。为把每个 JBOG 托盘连接到 CPU 托盘，服务器前部布有一根专用 PCIe 6.0 x16 DAC 线缆（单向 128GByte/s）。Trainium2 NL16 2D Torus 也以同样的方式连接 CPU 托盘和 JBOG 托盘。
+
+Trainium3 NL32x2 Switched 的 CPU 托盘布局与 Trainium2 NL16 2D Torus 非常相似，具体可参见 [Trainium2 文章](https://newsletter.semianalysis.com/p/amazons-ai-self-sufficiency-trainium2-architecture-networking)。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl32x2-switched-4.png"
+  alt="Trainium3 NL32x2 JBOG 托盘俯视图"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl32x2-switched-5.png"
+  alt="Trainium3 NL32x2 2U JBOG 托盘前视图"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl32x2-switched-6.png"
+  alt="Trainium3 NL32x2 交换式 JBOG 托盘框图"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+Trainium3 NL32x2 Switched 是 Trainium3 中支持交换式 scale-up 架构、主打快速上市的 SKU。由于是风冷机架，机架功率密度仍然较低。可以把它看作与 Trainium3 NL32x2 3D Torus 功率密度相同，主要区别只是增加了 scale-up 交换托盘。Trainium3 NL32x2 Switched 也是唯一一款可以部署在尚未具备液冷条件的数据中心中的交换式 scale-up SKU。
+
+目前，数据中心是否具备液冷条件是部署的关键瓶颈，因此与竞争对手采用液冷的交换式 scale-up 加速器相比，风冷带来了上市时间优势。如果运营商强行把液冷机架放进风冷数据中心，就必须使用低效的液-气 sidecar。因此，我们预计 2026 年部署的 Trainium3 芯片大多会采用 Trainium3 NL32x2 Switched SKU。
+
+### Trainium3 NL72x2 Switched（Teton3 Max）
+
+Trainium3 NL32x2 Switched 和 Trainium3 NL72x2 Switched 都采用 all-to-all 交换式架构，但 Trainium3 NL72x2 Switched 是与 Nvidia GB200 NVL72 Oberon 架构最接近的机架架构。除了二者都采用液冷之外，Trainium3 NL72x2 Switched 还把 CPU 集成到计算托盘中，就像 Nvidia 把 Grace 和 Vera 与 GPU 放在同一个计算托盘上一样。相比之下，Trainium NL32x2 Switched 仍然使用独立的 CPU 节点。与 Oberon 一样，Trainium NL72x2 Switched 使用冷板对 Trainium3 加速器和 Graviton 4 CPU 进行液冷。它与 Oberon 架构的最大区别在于，通过跨机架连接把 scale-up world size 扩展到两个机架。
+
+#### 机架架构
+
+Trainium3 NL72x2 Switched 使用两个机架实现 144 个 XPU 的 world size，每个机架有 18 个计算托盘，中部还有 10 个 NeuronLink 交换托盘。每个计算托盘装有四颗 Trainium3 和一颗 Graviton4 CPU，因此两个机架共有 144 颗 Trainium3 和 36 颗 Graviton 4，构成 Trainium3 NL72x2 Switched 的 world size。与 Trainium3 NL32x2 Switched 一样，Trainium3 NL72x2 Switched 使用 busbar 供电。背板混用了 TE 和 Amphenol 两家的连接器，具体份额见我们的 [networking model。](https://semianalysis.com/ai-networking-model/)
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl72x2-switched-1.png"
+  alt="Teton3 NL72x2 交换式双机架连接示意图"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl72x2-switched-2.png"
+  alt="Trainium3 NL72x2 交换式双机架布局"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+#### 计算托盘
+
+Trainium3 NL72x2 Switched 更高的计算和功率密度从计算托盘就开始体现，每个计算托盘包含四颗 Trainium3 芯片。Trainium3 NL72x2 Switched 的连接同样主要基于 PCIe 6.0，因此 PCB 材料与上文介绍的 Trainium3 NL32x2 Switched 相同。托盘上使用六颗 PCIe 6.0 x16 retimer，延长各 Trainium3 芯片与前端 I/O 端口之间的信号传输距离。需要注意的是，由于采用无线缆设计以提高制造速度，这一快速上市设计中加入了几颗便宜的 retimer 来降低设计风险。在首批量产部署成功后，AWS 可以考虑优化设计，并有可能去掉部分 retimer。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl72x2-switched-3.png"
+  alt="Trainium3 NL72x2 液冷计算托盘俯视图"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl72x2-switched-4.png"
+  alt="Trainium3 NL72x2 1U 计算托盘前视图"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl72x2-switched-5.png"
+  alt="Trainium3 NL72x2 交换式计算托盘框图"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+如前所述，Trainium3 NL32x2 Switched 和 Trainium3 NL72x2 Switched 的主要区别在于散热：Trainium3 NL72x2 Switched 采用液冷，Trainium3 NL32x2 Switched 采用风冷。液冷用于冷却 Trainium3 模块、NeuronLinkv4 x32 lane PCIe 6.0 交换芯片和 Graviton4 CPU。计算托盘中的其余部件，包括 PCIe 6.0 x16 retimer、Nitro-v6 NIC、PCIe 6.0 x16 AEC cage、DIMM 和 2 块 8TB 本地 NVMe 硬盘，则通过风扇风冷。
+
+再看主机 CPU。Graviton4 将是 Trainium3 NL72x2 Switched 在快速上市阶段唯一的 CPU 选项。在 Trainium3 的生命周期内，CPU 之后可以升级到下一代 Graviton。理论上也支持 x86 CPU，因为它们同样可以通过 PCIe 与其他组件通信，但我们认为 AWS 不打算推出 x86 版 Trainium3 NL72x2 Switched SKU，只会提供 x86 版 Trainium NL32x2 Switched SKU。由于 Trainium3 使用 PCIe 6.0，而 Graviton4 使用 PCIe 5.0，CPU 旁边必须放置两颗 PCIe gearbox，在 CPU 与 GPU 通信时把 PCIe 6.0 转换为 PCIe 5.0。CPU 内存方面，CPU 旁边有 12 个 DDR5 DIMM 插槽，主流 SKU 使用 64GB 和 128GB 容量的 DDR5 DIMM 模块。每个计算托盘配两块 8TB 本地 NVMe 硬盘作为本地存储。
+
+### Trainium3 NL72x2 Switched 的 scale-out 网络
+
+Trainium3 NL72x2 Switched 的 scale-out 网络配置与 Trainium3 NL32x2 Switched 相同，即每颗 Trainium3 芯片可以选择 400G 或 200G 的 scale-out 带宽：
+
+> - 方案 1：每个装有四颗 Trainium3 的 JBOG 托盘配两个 Nitro-V6（2\*200G）400Gbps NIC 模块：每颗 Trainium3 的 EFA 带宽为 200Gbps
+> - 方案 2：每个装有四颗 Trainium3 的 JBOG 托盘配四个 Nitro-V6（2\*200G）400Gbps Nitro NIC 模块：每颗 Trainium3 的 EFA 带宽为 400Gbps。
+
+与 Trainium3 NL32x2 Switched 一样，Trainium3 NL72x2 的绝大部分出货量将采用方案 1：每两颗 Trainium3 配一个 Nitro-v6 400G NIC，相当于每颗 Trainium3 芯片 200Gbps 的 scale-out 带宽。
+
+不同之处在于，在 Trainium3 NL72x2 Switched 上，主机 CPU 位于计算托盘中，CPU 专用的 Nitro-V6（2\*200）400Gbps NIC 模块也位于托盘内。此外，借助 PCIe 交换芯片，CPU 也可以通过 Trainium3 专用 NIC 与外部通信。
+
+Trainium3 NL72x2 Switched 是 AWS 对 Nvidia Oberon 机架架构的回应。它的功率密度远高于上一代。由于功率密度高且需要具备液冷条件的数据中心，我们预计会有一部分 Trainium3 以 Trainium3 NL72x2 Switched SKU 部署，但大部分出货量仍将流向 Trainium3 NL32x2 Switched。了解了机架布局以及计算托盘布局和拓扑之后，接下来深入分析让 Trainium3 NL32x2 Switched 和 Trainium3 NL72x2 Switched 脱颖而出的真正秘诀：交换式 scale-up 网络拓扑。
+
+## Scale-up 网络架构
+
+### 2D/3D Torus 与交换式 scale-up 网络
+
+在介绍新交换式 scale-up 网络的具体拓扑之前，先解释 AWS 为什么从 2D/3D Torus 转向交换式架构。Trainium2 NL26 2D Torus 和 Trainium2 NL32x2 3D Torus 服务器的 NeuronLinkv3 scale-up 拓扑分别是 2D mesh Torus 和 3D mesh Torus（顾名思义）。然而，Torus 拓扑并不适合需要 all-to-all 集合通信的前沿混合专家（MoE）模型。相比之下，dense 模型很少使用 all-to-all 集合通信，这意味着在 dense 模型上，交换式 fabric 的性能优势不大，TCO 却更高。
+
+在 3D Torus 架构中，由于 scale-up 域内芯片之间存在超额订阅，当消息大小从 16KB 增加到 1MB（即 batch size 增大）时，scale-up 网络会突然因超额订阅而受带宽限制。相比之下，Trainium3 独特的交换式拓扑不会出现超额订阅，即使第一代 Trainium3 交换网络并不是扁平的单层交换拓扑。
+
+在 prefill 阶段，更大的 Trainium3 NL72x2 Switched scale-up 拓扑并不能带来明显收益，因为 prefill 通常受计算限制，而更大的拓扑主要用于 decode 阶段的宽专家并行。在 decode 阶段，对于总参数量 2-3 万亿的前沿 MoE 模型，Trainium3 NL32x2 Switched 的 scale-up 网络已经绰绰有余；但对于总参数量超过 4 万亿的前沿 MoE 模型，部署在 scale-up world size 更大的 Trainium3 NL72x2 Switched 上会带来明显收益。
+
+Trainium3 NL32x2 Switched 和 Trainium3 NL72x2 Switched 的最终目标都是提供 all-to-all scale-up 交换方案，但 AWS 以低 TCO 追求快速上市的信条，使他们决定构建一种网络架构，能够兼容当时可用的不同代 scale-up 交换芯片。
+
+在深入讨论不同机架架构和交换芯片代际之前，我们先拆解 Trainium3 NeuronLinkv4 / 芯片间互连（ICI）带宽的组成。
+
+Trainium3 的 NeuronLinkv4 服务器内 scale-up 网络通过三种连接介质连接 XPU：PCB、背板和跨机架连接。下面会逐一介绍 scale-up 网络连接，为方便查阅，本节末尾附有一张汇总表。
+
+每颗 Trainium3 在三种介质上共有 160 条 NeuronLinkv4 PCIe lane，其中 144 条为有效 lane，背板上另有 16 条冗余 lane。每颗 Trainium3 的 160 条 lane 分布如下：
+
+背板：共 80 条 lane，其中 64 条有效、16 条冗余。每颗 Trainium3 芯片通过一个支持 160 个差分对（DP，即 80 个 Tx 和 80 个 Rx 差分对）的 Strada Whisper 背板连接器连接到背板。AWS 使用冗余 lane，以便在背板线缆、交换托盘级和端口托盘级故障时提供容错。他们不把这 16 条额外 lane 用作额外带宽，主要有以下几个原因：
+
+> - 对于 decode 这类受延迟限制的负载，使用更多 lane 没有任何好处。这就像用更粗的管子，并不会让一滴水从管子一端流到另一端的速度变快。
+> - 对于训练这类通信密集型负载，即使启用全部 80 条 lane，也不会带来明显性能提升，原因是掉队者效应（straggler effect）。在任何大规模训练中，总会有至少几个机架存在故障 lane。只要有一个 Trainium3 机架存在故障 lane，其他机架都会等待最慢的机架，整个训练任务实际上只能使用 80 条 lane 中的 64 条有效 lane。
+
+PCB：64 条 lane 通过 NeuronLinkv4 PCB 走线连接到相邻的 Trainium3 芯片。在 Trainium3 NL32x2 Switched 中，PCB 连接直接通向相邻的 Trainium3；在 Trainium3 NL72x2 Switched 中，PCB 连接则通过八颗 PCIe 6.0 32 lane 交换芯片（或四颗 64 lane、两颗 128 lane 交换芯片）实现。这一设计的妙处在于，AWS 可以在制造时选择每 lane 成本最低的方案。PCB 上不需要冗余 lane，因为 PCB ICI 的故障率远低于背板。
+
+跨机架：每颗 Trainium3 有 16 条 lane 经由 PCB 连接到 OSFP-XD cage，再通过 PCIe 有源电缆（AEC）连到相邻机架。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/2d-3d-torus-switched-scale-up-1.png"
+  alt="Trainium 机架 SKU scale-up 网络对比表"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+## NeuronLink PCIe PHY 与 UALink 交换芯片
+
+AWS 的北极星是以最低总拥有成本实现最快上市，并尽可能保持供应链多样化。其 scale-up 网络架构的设计思路也不例外。在 Trainium3 的生命周期内，将先后采用三代 scale-up 交换芯片：首先是 160 lane 的 Scorpio X PCIe 6.0，然后是 320 lane 的 Scorpio-X PCIe 6.0，最后还可以选择升级到更高 radix 的 72+ 端口 UALink 交换芯片。160 lane 的 Scorpio-X 交换芯片能够加快上市，但缺点是会迫使 scale-up 网络采用不理想的拓扑：不是 all-to-all，同一个 Trainium3 NL72x2 Switched 机架内两颗 Trainium3 之间的连接最多需要三跳。使用 320 lane Scorpio-X 或 UALink 交换芯片后，这一情况会得到改善。
+
+前两代交换托盘采用多平面 scale-up 交换架构，严格来说，机架内无法在不经过多跳的情况下实现完整的 all-to-all 通信。Gen1 交换芯片会相当快地被更高带宽、更高 radix 的交换芯片取代。下表展示了两款机架 SKU 与三代交换托盘组成的六种组合的 scale-up 特性。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/neuronlink-pcie-phy-ualink-1.png"
+  alt="Trainium3 scale-up 交换芯片路线图：Gen1、Gen2 与 Gen3 交换托盘"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+## 快速上市的 Gen 1 交换托盘：Scorpio X PCIe 6.0，160 lane、20 端口
+
+### 使用 Gen1 交换托盘的 Trainium3 NL32x2 Switched
+
+Trainium3 NL32x2 Switched 的 Gen 1 交换托盘一开始将使用 160 lane PCIe 交换芯片构建 scale-up 拓扑。每个机架有两个交换平面，每个平面由 8 颗交换芯片组成。由于每颗 PCIe 交换芯片的端口数有限，每颗 Trainium3 只能连接同一平面上的 8 颗 PCIe 交换芯片，而不能连接每一颗 PCIe 交换芯片。结果是，并非每颗 Trainium3 都能在一跳之内直接与其他每颗 Trainium3 通信。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl32x2-switched-gen1-1.png"
+  alt="Trainium3 NL32x2 在 Scorpio X 160 lane、20 端口交换芯片上的 scale-up 拓扑"
+  caption="[来源：SemiAnalysis AI Networking Model](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl32x2-switched-gen1-2.png"
+  alt="Trainium3 NL32x2 Gen1 交换托盘 scale-up 布线立体示意图"
+  caption="[来源：SemiAnalysis AI Networking Model](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+例如，Node 1 中的 Trainium3 A 只需经过一跳交换就能与其他每个节点中的 Trainium3 A 通信。Node 1 中的 Trainium3 B 同样如此，它与其他每个节点中的 Trainium3 B 也只相隔一跳交换。
+
+不过，再看位于不同交换平面或不同机架的 Trainium 之间通信的三种情况。每种情况下，数据在两颗 Trainium3 之间都可以走多条路径，以下是众多可能路径中的几条：
+
+- 路径 A：从机架 A Node 1 的 Trainium3 A 到机架 A Node 16 的 Trainium3 A，共 1 跳
+- 路径 B：从机架 A Node 1 的 Trainium3 A 到机架 A Node 2 的 Trainium3 B，共 2 跳
+- 路径 C：从机架 A Node 1 的 Trainium3 A 到机架 B Node 2 的 Trainium3 B，共 3 跳
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl32x2-switched-gen1-3.png"
+  alt="Trainium3 NL32x2 Gen1 交换托盘路径 A：1 跳"
+  caption="[来源：SemiAnalysis AI Networking Model](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl32x2-switched-gen1-4.png"
+  alt="Trainium3 NL32x2 Gen1 交换托盘路径 B：2 跳"
+  caption="[来源：SemiAnalysis AI Networking Model](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl32x2-switched-gen1-5.png"
+  alt="Trainium3 NL32x2 Gen1 交换托盘路径 C：3 跳"
+  caption="[来源：SemiAnalysis AI Networking Model](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+由于 Trainium3 芯片具备自动转发能力，且集合通信的延迟基于 SBUF 到 SBUF 的数据传输，AWS 声称这种多跳路径在延迟上不构成问题。我们认为，与 Nvidia GPU 相比，这部分延迟可以忽略不计，因为 Nvidia GPU 的集合通信需要从 HBM 开始或在 HBM 结束。但最终仍需要性能 ML 工程师把模型并行方式与 scale-up 拓扑协同优化，使通信尽量减少跳数，同时还要考虑跨机架连接提供的带宽不到机架内背板的 10%。
+
+最直接的做法是在机架内部署专家并行（EP），再在通过 AEC “配对”的跨机架 Trainium3 之间使用张量并行（TP）。另一种直接的并行策略是在机架内使用专家并行，在成对的机架之间使用上下文并行。
+
+还有一种可能的并行策略是在两个机架之间都使用完整的 EP，并围绕额外跳数做规划。对于非常稀疏的模型，这种策略可能效果很好，因为 d_model 维度太小，模型无法跨机架实施 TP。因此，即使额外经过一颗直接相连的 Trainium3 会增加一跳的延迟，也是值得的。
+
+## 使用 Gen1 交换托盘的 Trainium3 NL72x2 Switched
+
+再看 Trainium3 NL72x2 Switched SKU，其 scale-up 拓扑要复杂一些。每个机架有四个平面，每个平面 10 颗 160 lane PCIe 交换芯片，交换托盘上共 40 颗；18 个计算托盘上每个各有 8 颗 32 lane PCIe 交换芯片，因此每个机架的计算托盘上共有 144 颗较小的 PCIe 交换芯片。这样，每个机架总计 184 颗 scale-up 交换芯片，整个 144 颗 Trainium3 的 scale-up world 共 368 颗。我们在此再次列出前面的汇总表，便于跟踪交换芯片数量：
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl72x2-switched-gen1-1.png"
+  alt="Trainium3 NL72x2 Gen1 交换托盘 scale-up 交换芯片路线图表"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+与同样在交换托盘中使用 160 lane PCIe 交换芯片的 Trainium3 NL32x2 Switched 设计一样，这种 scale-up 设计也受限于交换托盘上每颗 PCIe 交换芯片只有 20 个端口，这意味着每颗交换芯片只能连接每个节点四颗 Trainium3 中的一颗（20 个端口中有 2 个闲置或用于管理）。在同一个交换平面内，任意两颗 Trainium3 之间都只隔一跳交换。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl72x2-switched-gen1-2.png"
+  alt="Trainium3 NL72x2 NeuronLinkv4 在 Scorpio X 160 lane、20 端口交换芯片上的 scale-up 拓扑"
+  caption="[来源：SemiAnalysis AI Networking Model](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl72x2-switched-gen1-3.png"
+  alt="Trainium3 NL72x2 Gen1 交换托盘 scale-up 布线立体示意图"
+  caption="[来源：SemiAnalysis AI Networking Model](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+Trainium3 NL32x2 Switched 设计中每个 JBOG 只有两颗 Trainium3，而 Trainium3 NL72x2 Switched 的同一块计算托盘主板上有四颗 Trainium3。同一块主板上、位于不同交换平面的各 Trainium3 芯片通过 8 颗 32 lane Scorpio-P PCIe 交换芯片通信，这意味着位于不同交换平面的 Trainium3 之间进行芯片间通信时，需要额外的交换跳数。
+
+当 Trainium3 不在同一个交换平面上时，交换跳数会大于一。请看下图所示的三种情况：
+
+- 路径 A：从机架 A Node 1 的 Trainium3 A 到机架 A Node 2 的 Trainium3 A，共 1 跳
+- 路径 B：从机架 A Node 1 的 Trainium3 A 到机架 A Node 2 的 Trainium3 C，共 3 跳
+- 路径 C：从机架 A Node 1 的 Trainium3 A 到机架 B Node 2 的 Trainium3 C，共 4 跳
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl72x2-switched-gen1-4.png"
+  alt="Trainium3 NL72x2 Gen1 交换托盘路径 A"
+  caption="[来源：SemiAnalysis AI Networking Model](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl72x2-switched-gen1-5.png"
+  alt="Trainium3 NL72x2 Gen1 交换托盘路径 B"
+  caption="[来源：SemiAnalysis AI Networking Model](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl72x2-switched-gen1-6.png"
+  alt="Trainium3 NL72x2 Gen1 交换托盘路径 C"
+  caption="[来源：SemiAnalysis AI Networking Model](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+### 使用 Gen1 备用交换托盘（Broadcom PEX90144）的 Trainium3 NL72x2 Switched
+
+AWS 也为各种情况做了准备。如果 Scorpio X 160 lane PCIe 交换芯片供应不上，可以使用 144 lane、最多 72 个可用端口的 Broadcom PEX90144 交换芯片作为备选。不过，这款 radix 更高的替代方案虽然最多可提供每端口两条 lane 的 72 个端口，并不意味着 scale-up 交换平面的数量会减少。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl72x2-switched-gen1-7.png"
+  alt="Trainium3 NL72x2 在 Broadcom PEX90144 备用交换托盘上的 scale-up 拓扑"
+  caption="来源：[SemiAnalysis AI Networking Model](https://semianalysis.com/ai-networking-model/)"
+/>
+
+由于可能带来较高的串行化延迟，从 Trainium3 引出的 ICI lane 可能不适合拆分成每端口两条 lane。这意味着，若以 144 lane 的 PEX90144 作为备用 scale-up 交换芯片，AWS 会让每颗交换芯片使用 36 个端口（每端口 x8 lane）或 18 个端口（每端口 x4 lane）。下图展示了其中一种 scale-up 拓扑：PEX90144 每颗 PCIe 交换芯片 18 个端口，每端口 8 条 lane。
+
+## Gen 2 交换托盘：Scorpio X PCIe 6.0，320 lane、40 端口
+
+### 使用 Gen2 交换托盘的 Trainium3 NVL32x2 Switched
+
+Trainium3 NL32x2 Switched SKU 也兼容 320 lane PCIe scale-up 交换芯片，一旦后者可以供货，就能替换 160 lane PCIe 交换芯片。320 lane PCIe 交换芯片的端口数翻倍，每个机架的 scale-up 网络只需要 8 颗交换芯片，机架内每颗 Trainium 芯片与其他芯片之间都只隔一跳交换。既然 scale-up 拓扑已经是 all-to-all，PCB 上相邻 Trainium3 芯片之间的直连就成了额外优势。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nvl32x2-switched-1.png"
+  alt="Trainium3 NL32x2 在 Scorpio X 320 lane、40 端口交换芯片上的 scale-up 拓扑"
+  caption="[来源：SemiAnalysis AI Networking Model](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nvl32x2-switched-2.png"
+  alt="Trainium3 NL32x2 Gen2 交换托盘 scale-up 布线立体示意图"
+  caption="[来源：SemiAnalysis AI Networking Model](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+在这种设计中，机架内任意两颗 Trainium3 芯片之间的最大距离只有一跳。相比 Trainium3 NL32x2 Switched SKU 上 Gen1 设计最坏情况下的两跳，这是很大的改进；SKU 升级到 Gen2 交换托盘后，可以获得延迟优势。
+
+### 使用 Gen2 交换托盘的 Trainium3 NL72x2 Switched
+
+对于 Trainium3 NL72x2 Switched，从 160 lane Scorpio X PCIe 交换芯片升级到 320 lane Scorpio X PCIe 交换芯片，意味着交换平面数量从四个减少到两个。JBOG 托盘上相邻的 Trainium3 芯片仍需通过 Scorpio P 交换芯片通信。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl72x2-switched-gen2-1.png"
+  alt="Trainium3 NL72x2 NeuronLinkv4 在 Scorpio X 320 lane、40 端口交换芯片上的 scale-up 拓扑"
+  caption="[来源：SemiAnalysis AI Networking Model](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl72x2-switched-gen2-2.png"
+  alt="Trainium3 NL72x2 Gen2 交换托盘 scale-up 布线立体示意图"
+  caption="[来源：SemiAnalysis AI Networking Model](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+## 最终目标：Gen 3 交换托盘，72+ 端口 UALink 交换芯片
+
+UALink 上线后，可以在数据中心内原地安装 72+ 端口的 Scorpio X UALink 交换芯片，替换每颗 40 端口的 320 lane Scorpio X 交换芯片。UALink 交换芯片的延迟低于基于 PCI 的交换方案，并将使用 UALink 协议。
+
+### 使用 Gen3 交换托盘（72+ 端口 UALink 交换芯片）的 Trainium3 NVL32x2 Switched
+
+下图展示了安装 Gen3 UALink 交换托盘后的 Trainium3 NL32x2 Switched SKU 拓扑。使用 UALink 交换芯片后，Trainium3 NL32x2 Switched 将像使用 320 lane Scorpio X PCIe 交换芯片时一样，继续支持 all-to-all 连接。具体端口数和每个逻辑端口的 lane 数尚未确定，但每个机架的总 scale-up 带宽将保持不变。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nvl32x2-switched-3.png"
+  alt="Trainium3 NL32x2 在 72+ 端口 UALink 交换芯片上的 scale-up 拓扑"
+  caption="[来源：SemiAnalysis AI Networking Model](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nvl32x2-switched-4.png"
+  alt="Trainium3 NL32x2 Gen3 UALink 交换托盘 scale-up 布线立体示意图"
+  caption="[来源：SemiAnalysis AI Networking Model](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+### 使用 Gen3 交换托盘（72+ 端口 UALink 交换芯片）的 Trainium3 NL72x2 Switched
+
+对于 Trainium3 NL72x2 Switched，每个机架的 scale-up 拓扑将变为 all-to-all，因为每颗 UALink 交换芯片都能连接机架内的每一颗 Trainium3 芯片。此时，计算托盘内通过 8 颗 32 lane Scorpio P 交换芯片实现的本地连接就成了富余带宽。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl72x2-switched-gen3-1.png"
+  alt="Trainium3 NL72x2 NeuronLinkv4 在 72+ 端口 UALink 交换芯片上的 scale-up 拓扑"
+  caption="[来源：SemiAnalysis AI Networking Model](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl72x2-switched-gen3-2.png"
+  alt="Trainium3 NL72x2 Gen3 UALink 交换托盘 scale-up 布线立体示意图"
+  caption="[来源：SemiAnalysis AI Networking Model](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+即使只看一代产品，这些加起来也是大量的 PCIe 交换芯片。
+
+幸运的是，Amazon 与 Astera Labs 有战略合作关系。读者一定会联想到我们在 [TPU 文章](https://newsletter.semianalysis.com/p/tpuv7-google-takes-a-swing-at-the)中重点介绍的 OpenAI、Anthropic 与 Nvidia 的合作。得益于直接投资，结果是 Amazon 买得越多，省得越多。
+
+如果 AWS 完成对 ALAB PCIe 交换芯片和 retimer 的采购量承诺，就能获得与这些产品采购挂钩的 ALAB 股票认股权证。认股权证随着 AWS 达成采购里程碑而归属，由于行权价只有 $20.34，只要市价高于这一水平，就会立即为 AWS 创造价值。这种结构实际上让 AWS 在零部件采购上获得了一种以股权形式发放的“返利”。在下面的情景中，截至 9 月 25 日已归属的认股权证相当于约 23% 的有效折扣。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-nl72x2-switched-gen3-3.png"
+  alt="Astera Labs 认股权证表：Amazon 的有效折扣"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+### 铜缆用量
+
+不同代 Trainium 的铜缆用量各不相同，因为各 SKU 的 scale-up 拓扑（交换式或 mesh）和 NeuronLink lane 数量不同。Trainium2 NL16 2D Torus 依赖单块背板和数量相对较少的 AEC 链路；Trainium NL32x2 3D Torus 则增加了 lane 数，需要四块 NeuronLink 背板以及约 6,100 根铜缆，以支持更密集的 3D Torus 拓扑。Trainium3 NL32x2 Switched 的背板数量与之相近，铜缆约 5,100 根；Trainium3 NL72x2 Switched 则把每个服务器组的 scale-up 域从 Trainium3 NL32x2 的 64 颗芯片进一步扩展到 144 颗，使铜缆数量达到 11,520 根。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/copper-cable-content-1.png"
+  alt="各 Trainium 机架 SKU 每个 scale-up world 的铜缆用量"
+  caption="来源：[SemiAnalysis AI Networking Model](https://semianalysis.com/ai-networking-model/), SemiAnalysis BoM Model"
+/>
+
+## Trainium3 机架功耗预算与物料清单
+
+我们为不同 Trainium 系统中的主要部件组整理了详细的零部件清单和总体功耗预算。[AI TCO Model 和 AI Hardware Bill of Materials（BoM）Model](https://semianalysis.com/ai-cloud-tco-model/) 的订阅者可以查看数量、ASP 和系统总成本的细节。
+
+Trainium3 NL72x2 Switched 系统的总功耗自然更高，因为它的两个机架共有 144 颗芯片，而 Trainium3 NL32x2 Switched 系统的两个机架只有 64 颗芯片。不过，按单芯片功耗归一化后，64 颗芯片的 Trainium3 NL32x2 Switched SKU 与 144 颗芯片的 Trainium3 NL72x2 Switched SKU 实际上非常接近，因为 Trainium3 芯片 TDP 是整体功耗预算中最大的组成部分。Trainium3 NL72x2 Switched 的单机架功率密度自然更高，因为它每个机架容纳 64 颗芯片，而 Trainium3 NL32x2 Switched 为 32 颗。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-rack-power-budget-1.png"
+  alt="Trainium3 NL16 2D torus 物料清单与功耗预算"
+  caption="[来源：SemiAnalysis AI TCO Model, SemiAnalysis BoM Model](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-rack-power-budget-2.png"
+  alt="Trainium2 NL32x2 3D torus 物料清单与功耗预算"
+  caption="[来源：SemiAnalysis AI TCO Model, SemiAnalysis BoM Model](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-rack-power-budget-3.png"
+  alt="Trainium3 NL32x2 3D torus 物料清单与功耗预算"
+  caption="[来源：SemiAnalysis AI TCO Model, SemiAnalysis BoM Model](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-rack-power-budget-4.png"
+  alt="Trainium3 NL32x2 交换式物料清单与功耗预算"
+  caption="[来源：SemiAnalysis AI TCO Model, SemiAnalysis BoM Model](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-rack-power-budget-5.png"
+  alt="Trainium3 NL72x2 交换式物料清单与功耗预算"
+  caption="[来源：SemiAnalysis AI TCO Model, SemiAnalysis BoM Model](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-rack-power-budget-6.png"
+  alt="Trainium2 NL16 2D torus 物料清单与功耗预算"
+  caption="[来源：SemiAnalysis AI TCO Model, SemiAnalysis BoM Model](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+## Trainium3 的快速变现策略
+
+在雄心勃勃的机架架构之外，AWS 还在机架设计上作出了一系列战略决策，以缩短 Trainium3 机架从部署到变现的时间。我们认为这是 Trainium3 的一大优势，部署 Trainium3 的客户也将从中受益。缩短变现时间会显著影响领先 AI 实验室的 [Tokenomics](https://semianalysis.com/tokenomics-model/) ROIC。下面讨论 AWS 在 Trainium3 设计和部署方面为缩短变现时间所做的创新和战略决策。
+
+在供应链方面，自 2024 年底以来，AWS 已经借助 Trn2 花了一年多时间扩充供应链及其产能。虽然 2025 年上半年从芯片出厂到机架出货存在很长的延迟，但我们预计机架 ODM 和数据中心供应链现在已经准备好承接 Trainium3 的放量，从 CoWoS 到机架的周期会大幅缩短。我们观察到，平均周期已经缩短到一个季度以内，而且还在继续缩短。
+
+除了为放量准备供应链，AWS 还在 Trainium 机架架构设计上作出了许多战略决策。正如前文所述，Trainium 服务器采用无线缆设计理念，JBOG 或节点内的所有信号都经由 PCB 传输，以优化组装效率。虽然 flyover 线缆的信号性能更好，但线缆在组装过程中是潜在的故障点。GB200 组装的难题之一就是内部线缆太多，因此 Nvidia 实际上也在追随 Trainium 的脚步，为 Vera Rubin 采用无线缆计算托盘设计，以提高制造效率。这种做法的缺点是需要额外的 PCIe retimer，但考虑到 AWS 每次购买 PCIe retimer 都能从 ALAB 获得有效返利，这是一个相对便宜的方案，尤其是在压缩变现时间的情况下，对 AWS 来说很值得。
+
+这一理念的另一个例子，是对通往背板的 scale-up 链路所做的冗余设计。如上所述，每颗 Trainium3 有 80 条 NeuronLinkv4 lane 专门连接背板，其中 16 条用于冗余。这样做是为了弥补背板可能存在的可靠性问题。考虑到 Nvidia GB200 的背板可靠性较差，需要花时间调试和更换，Trainium3 设计中的冗余 lane 有可能让 scale-up 交换托盘在不迁走整个机架负载的情况下热插拔。
+
+最后，AWS 灵活的硬件策略也让他们能够在高密度液冷数据中心尚未就绪、UALink 交换芯片尚不可用等限制下部署 Trainium3。同时拥有风冷（Trainium NL32x2 Switched）和液冷（Trainium NL72x2 Switched）两种 all-to-all 交换式 scale-up 机架的妙处在于，即使液冷数据中心还没准备好，AWS 也可以把 Trainium NL32x2 Switched 部署在原有的低密度数据中心。这种灵活性可以避免单个设施延误导致营收延误，最近 CoreWeave 的 Denton 设施就出现过这种情况。关于 scale-up NeuronSwitch，我们已经讨论过 AWS 打算先用较低 radix 的交换芯片以加快上市。这再次体现了他们的灵活性，以及缩短变现时间的决心。
+
+Nvidia 应该重视变现时间。从芯片出厂到客户产生营收，GB200 NVL72 的周期一直在拉长，而 Vera Rubin Kyber 机架的周期还会更长。这给 OEM、ODM 和终端云厂商带来了巨大的营运资金压力，推高了它们的 TCO，降低了盈利能力。
+
+## Scale-out 与 scale-across 网络
+
+### 什么是 Amazon Elastic Fabric Adapter（EFA）？
+
+要理解 EFA，首先要理解 Elastic Network Attach（ENA）。在 AWS 上启动一台虚拟机时，也会通过 ENA 配置一定的网络容量。ENA 用于集群中各实例之间的通信，也用于连接其他资源，例如 S3 和 EFS 等存储服务或负载均衡器等网络服务。ENA 还可以通过 Nitro 系统用于 EBS，并提供上行、WAN 和互联网连接。
+
+ENA 为上述服务提供了足够的容量，但众所周知，AI 服务器需要网络以无阻塞拓扑提供多得多的容量。这就是 EFA 的用武之地。EFA 是后端网络，即“东西向”网络；ENA 则是前端网络，即“南北向”网络。
+
+EFA 是一种网络接口，使用自研的 Scalable Reliable Datagram（SRD）传输层来降低延迟，并提供拥塞控制和负载均衡。这些功能对 AI 至关重要，没有它们，集合通信就无法扩展。
+
+EFA 并不是以太网的直接替代品，因为它在第 1 层（物理层）和第 2 层（数据链路层）上运行于以太网之上；但它是 RoCEv2 这种以太网扩展方案的替代品。AWS 声称，EFA 在很多方面超越了 RoCEv2 和 InfiniBand，因为它还包含了许多更高层的功能。
+
+AWS 声称 EFA 具有以下优势：
+
+- **安全性**：在安全功能方面，EFA 构建在 Amazon VPC 控制平面之上，因此继承了其核心云安全特性。例如，Nitro 强制实施实例级隔离，用户态不会让一个租户访问另一个租户的内存。EFA 还使用线速加密（AES-256），这意味着流量全程端到端加密。
+- **可扩展性**：SRD 发送端支持多路径并感知拥塞，会把内存数据包分散到网络中的多条路径上，同时避开拥塞热点。AWS 声称，凭借处理拥塞并无瓶颈地利用新路径的能力，AWS 无需大缓存交换机就能跨区域构建大规模网络 fabric。这与 Nvidia 的 Spectrum-XGS 和 OpenAI 的 MRC 协议类似，它们同样声称跨区域时不需要大缓存交换机。
+- **通用性**：Libfabric 应用编程接口（API）把 NIC 和 SRD 暴露给 MPI 实现，例如 Nvidia Collective Communication Library（NCCL）。由于多家 NIC 都在按同一 API 接口开发，越来越多的网络通过 Libfabric 兼容 EFA，EFA 也因此更加通用。但实际上，由于 Nvidia 掌控着大量常用的高层组件，这一通用性的说法在实践中并不成立。
+
+对于 AWS 上的 Nvidia GPU，由于用户体验一直很差，我们仍然不相信 EFA 比 Spectrum-X、InfiniBand 或搭配 Connect-X 的 Arista 交换机有任何性能优势。不过，Trainium 上的体验要好得多，因为 AWS 能掌控 Trainium 的整个软件栈。
+
+为支持 EFA，AWS 自研了网卡（NIC）。下表列出了各代 EFA 与具体 EC2 服务器的对应关系：
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/what-amazons-elastic-fabric-1.png"
+  alt="各代 AWS EFA 的 NIC、带宽与 EC2 服务器"
+  caption="[来源：AWS](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+我们在之前的 Trainium2 文章中曾假设前端和后端网络是分开的，但实际上 AWS 与 Google 一样，把两类流量融合到同一张网络上。他们的做法是把 Trainium 托盘和 CPU 托盘上的 Nitro-v6 NIC 都连接到同一组机架顶部（ToR）交换机。
+
+Trainium3 上的 EFAv4 提供两种 scale-out 网络速率：每颗 Trainium3 芯片配一个 400G Nitro-v6，即每颗 Trainium3 400G；或者两颗 Trainium3 芯片共享一个 400G Nitro-v6，即每颗 Trainium3 200G。大多数机架将采用每颗 Trainium3 200G 的方案，下文讨论和示意的也是这一版本。无论哪种方案，Nitro-v6 NIC 都会连接两个 200G OSFP cage。
+
+在每颗 Trainium3 200G 的版本中，每个 400G Nitro-v6 NIC 支持两颗 Trainium3 芯片。AWS 采用双 ToR 设计：一个 Nitro-v6 NIC 提供两条 200G 链路，分别连接计算托盘上方两台 ToR 交换机中的一台。Trainium 托盘使用带 gearbox 的 400G Y 型有源铜缆（AEC），把 NIC 端的 56G SerDes lane 转换为 ToR 端的 112G SerDes lane；两个 CPU 托盘则使用直连 AEC 或直连铜缆（DAC）连接到同一对 ToR 交换机。
+
+Amazon 很幸运，由于获得了 Credo 的股票返利，它在 AEC 上拿到的条件比 PCIe 交换芯片和 retimer 还要好。Credo 的股票返利与 AWS 和 ALAB 的协议结构相同，但由于 AWS 在这项协议中获得的认股权证数量多得多，加上此后 Credo 股价大幅上涨，有效返利要大得多。这意味着 Amazon 获得的 Credo 认股权证价值，超过了为使这些认股权证归属所需的采购支出。实际上相当于 Credo 付钱让 Amazon 使用 AEC。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/what-amazons-elastic-fabric-2.png"
+  alt="Credo 认股权证表：Amazon 的有效折扣"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+尽管 Nvidia InfiniBand 或 Spectrum 以太网参考网络架构采用 rail 优化的 clos 拓扑来减少 GPU 之间的交换跳数，但 AWS 在可能的情况下更倾向于在第一层交换使用 ToR 交换机。这样可以在芯片与第一层交换之间用铜缆替代光链路，从而降低整体网络成本。如果将 ToR 多出的上行端口用于对上层进行欠订阅，还可以提供容错、虚拟 rail 或连接其他服务的选择空间。AWS 认为这种取舍是值得的。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/what-amazons-elastic-fabric-3.png"
+  alt="Teton3 PDS pod 网络：Nitro NIC 与 ToR 交换机"
+  caption="来源：[SemiAnalysis AI Networking Model](https://semianalysis.com/ai-networking-model/)"
+/>
+
+### Amazon 直奔主题：默认采用高 radix
+
+大多数 Neocloud 和超大规模云厂商的默认网络配置使用每逻辑端口 400G 或 800G，与 NIC 带宽匹配。例如，Nvidia 2k GPU H100 集群参考架构使用 25.6T QM9700 InfiniBand 交换机，提供 64 个 400G 逻辑端口，与 CX-7 NIC 为每个 GPU 提供的 400G 带宽匹配。按交换机的计算方式，用 64 端口交换机构建的两层网络最多只能服务 2,048 个 GPU。
+
+越来越多的厂商采用更高 radix 的网络，也就是把链路拆分成更多更小的逻辑端口，以增加网络中可容纳的最大 GPU 数量。这表明，固守较大的默认逻辑端口规格，会错失大量网络优化和成本节省空间。我们[最近关于 Microsoft 最大 AI 数据中心的文章详细推算了这一点](https://newsletter.semianalysis.com/i/178649945/network)。
+
+在那篇 Microsoft 文章中，我们还讨论了超大规模云厂商如何在最大 AI 实验室的要求下开始部署高 radix 网络。下图就是一个例子：OpenAI 在 Oracle 的网络使用 100G 逻辑端口，用两层网络连接 131,072 个 GPU。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/amazon-cuts-chase-high-radix-1.png"
+  alt="采用 Spectrum-X 512 radix 交换机的两层 GB200 集群拓扑"
+  caption="来源：[SemiAnalysis AI Networking Model](https://semianalysis.com/ai-networking-model/)"
+/>
+
+AWS 的 AI 网络方案早已直奔主题，默认使用 100G 逻辑端口。这样做有两大好处：
+
+1. AWS 只用 12.8T 交换机就能构建大规模网络。
+
+如果沿用传统做法，让逻辑端口规格与 GPU NIC 匹配（很多情况下是 400G），只用 12.8T 交换机构建的网络会小到无法接受。完全由 12.8T 交换机构建的两层网络最多只能连接 512 个 GPU。但如果改用 100G 逻辑端口，两层网络可以达到 8,192 个 GPU，三层网络可以达到 524,288 个 GPU，与当今最大的多楼宇集群规模相当。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/amazon-cuts-chase-high-radix-2.png"
+  alt="不同交换机端口数下支持的最大 GPU 数量（400G）"
+  caption="来源：[SemiAnalysis AI Networking Model](https://semianalysis.com/ai-networking-model/)"
+/>
+
+但为什么要用 12.8T 交换机构建网络呢？事实上，AWS 并没有刻意如此。AWS 的信条是尽量降低总拥有成本，并围绕这一北极星灵活调整采购决策。打个比方，对 AWS 来说，[不管黑猫白猫，抓到老鼠就是好猫](<https://en.wikipedia.org/wiki/Cat_theory_(Deng_Xiaoping)>)。因此，无论是 12.8T、25.6T 还是 51.2T 交换机，无论是 400G DR4 还是 800G DR8 光模块，只要总拥有成本最低，AWS 都会采用。
+
+2. 如果引入 25.6T 和 51.2T 交换机，AWS 只用两层网络就能实现更大的规模。
+
+按照同样的算法，如果引入 25.6T 和 51.2T 交换机，AWS 可以实现巨大的规模；如果简单假设默认使用 400G 或 800G 逻辑端口，这一规模同样会被低估。从下表可以看到，在 51.2T 交换机上，两层网络使用 100G 端口时可连接的 GPU 数量是使用 400G 端口时的 16 倍。对于三层网络，这一比例扩大到 64 倍。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/amazon-cuts-chase-high-radix-3.png"
+  alt="不同交换机端口数下支持的最大 GPU 数量（100G 与 400G）"
+  caption="来源：[SemiAnalysis AI Networking Model](https://semianalysis.com/ai-networking-model/)"
+/>
+
+使用 100G 端口的缺点是连线极其复杂：运营商通常必须使用 shuffle board 和配线架，或笨重的[章鱼线缆](https://www.fs.com/sg/products/68054.html)，把这些 100G 链路路由到正确的目的地，而且对布线错误的容忍度很低。Amazon 则使用定制光纤配线系统 ViaPhoton 来支持这种布线，把复杂性带来的影响降到最低。
+
+### Trainium3 scale-out 网络：规模大、阻力小
+
+每个 Trainium pod 内的 ToR 交换机在 leaf 层和 spine 层被拆分成许多平面，并采用 rail 优化。所有 Trainium pod（即独立的可扩展单元）通过 spine 层连接。在下图中，我们假设在每个平面使用三层网络和 12.8T 带宽交换机，推算出最大集群规模。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-scale-out-network-1.png"
+  alt="131,072 颗 Trainium3 的 scale-out 网络"
+  caption="来源：[SemiAnalysis AI Networking Model](https://semianalysis.com/ai-networking-model/)"
+/>
+
+在 leaf 层和 spine 层把 12.8T 交换机换成 25.6T 交换机，意味着同一个三层网络可以支持 4 倍的 Trainium3 芯片，pod 数量翻倍，每个 pod 的机架数也翻倍。如果在 leaf 和 spine 层换成 51.2T 交换机，网络中的芯片数量还能再翻两番。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-scale-out-network-2.png"
+  alt="524,288 颗 Trainium3 的 scale-out 网络"
+  caption="来源：[SemiAnalysis AI Networking Model](https://semianalysis.com/ai-networking-model/)"
+/>
+
+Scale-out 网络还可以扩展到跨越多栋楼宇。几公里的距离可以使用 FR 光模块，最远几百公里的距离可以使用 ZR 光模块。AWS 坚持由 NIC 和 fabric 管理长距离带来的延迟，因此不会使用深缓存交换机，而是把不同楼宇的 spine 层直接连接起来。
+
+具体的 scale-across 拓扑尚不清楚，但下图展示了多家超大规模云厂商在 scale-across 中采用过的一种拓扑。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-scale-out-network-3.png"
+  alt="每栋楼 114,688 颗 Trainium3 的 scale-across 网络"
+  caption="来源：[SemiAnalysis AI Networking Model](https://semianalysis.com/ai-networking-model/)"
+/>
+
+最后，在 scale-out 网络设备采购方面，由于 OpenAI 在 AWS 上的集群完全不使用 EFA，许多厂商对 AWS 在 Trainium 上采用何种网络架构收到了相互矛盾的信号。该集群由使用 CX-8 的 GB300 构建，运行 OpenAI 自研的 MultiPath Reliable Connection（MRC）协议。OpenAI 甚至可能使用 OCS 连接不同集群。这大概导致供应链对 AWS 究竟如何构建网络产生了一些混乱的判断。希望本节能帮助有兴趣的读者理解其中的核心原则。
+
+## Trainium3 微架构
+
+Trainium3 沿用了与 Trainium2 和 Google TPU 相似的思路，用少量大型 NeuronCore 构成整颗芯片。这与 Nvidia 和 AMD 的 GPU 架构不同，后者使用大量较小的 tensor core。大核通常更适合 GenAI 负载，因为控制开销更小。与 Trainium2 一样，Trainium3 每个封装有 8 个 NeuronCore，每个 NeuronCore 包含以下四种引擎：
+
+> - Tensor Engine
+> - Vector Engine
+> - Scalar Engine
+> - GPSIMD
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-microarchitecture-1.jpg"
+  alt="NeuronCore 框图：tensor、vector、scalar 与 GPSIMD 引擎"
+  caption="[来源：AWS](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+### Tensor Engine
+
+**Tensor Engine** 包含一个 128x128 BF16 脉动阵列和一个 512x128 MXFP8/MXFP4 脉动阵列。Trainium3 的 BF16 脉动阵列规模与 Trn2 相同，但 FP8 阵列规模翻了一倍。
+
+脉动阵列从名为 “SBUF” 的 SRAM 缓冲区读取输入，并把结果写入名为 “PSUM” 的部分和 SRAM 缓冲区。Tensor Engine 可以沿矩阵乘法（matmul）的 K 维循环，把每次结果的部分和累加起来，得到完整结果。现代 LLM 负载中超过 80% 的功耗和 FLOPS 都将用在 Tensor Engine，也就是脉动阵列上。Tensor Engine 还支持 MXFP8 4:8 和 4:16 结构化稀疏，FLOPS 是对应 dense 运算的 4 倍，但我们怀疑不会有客户使用这一功能。
+
+MXFP4/MXFP8 512x128 脉动阵列也可以拆分为 4 个 128x128 脉动阵列，从而每周期向 PSUM 缓冲区写入四个结果。在某些 GEMM 形状下，有一些优化可以让 4 个 128x128 脉动阵列获得比 512x128 脉动阵列指令更高的 MFU。
+
+通常，即使是 BF16/MXFP8，GEMM 也会完全以 FP32 累加（Nvidia Hopper 上只有 FP22），但有些负载可以容忍略低的累加精度。Trainium3 Tensor Engine 提供一个选项：以 FP32 累加 128 个元素，最后再降精度转换为 BF16。
+
+### Tensor Engine 支持的数值格式与每瓦性能优化
+
+Trainium3 团队在相同的芯片面积和功耗预算内实现了 MXFP8 性能翻倍。做法是只专注于把 MXFP8 性能翻倍、保持 BF16 性能不变，再加上其他物理设计优化，例如迁移到 3nm 工艺、注重高效的版图规划以及使用定制 cell 库。为提高 MXFP8 每瓦 FLOPS 的其他优化还包括：相比 Trn2 升级了垂直供电系统。许多关键物理设计工作由内部完成，而不是外包给供应商。为了把通常以更高精度保存的主权重转换为以更低精度计算的权重，Trainium3 芯片内置了硬件加速单元，用于加速 MXFP8/MXFP4 的量化和反量化。
+
+遗憾的是，只专注于 MXFP8 的代价是 BF16 性能没有提升。像 Anthropic 这样顶尖的 L337 用户训练时不需要 BF16，他们具备进行 MXFP8 训练的能力；但普通的 ML 训练人员只会用 BF16 训练。
+
+此外，Trainium3 的 MXFP4 性能与 MXFP8 相同。相比之下，AMD 和 Nvidia 的 GPU 在推理上优化得更好，它们可以用略低的质量换取更快的推理速度。
+
+不过，对于推理 decode 这类受内存限制的负载，这一点没那么重要，因为 Amazon 和 Anthropic 可以把权重存成自定义块大小的 4-bit 存储格式，同时以 MXFP8 执行计算。这种技术通常称为 W4A8。对于受内存限制的运算，使用 W4A8 可以看作让 HBM 读写速率翻倍，因为从 HBM 传到芯片上的数据是 4-bit 而不是 8-bit，在送入 Tensor Engine 之前再在芯片上反量化。
+
+另外，Trainium3 不支持 NVFP4（块大小 16，块缩放格式 E4M3），只在硬件上支持 OCP MXFP4（块大小 32，块缩放格式 E8M0）。这意味着与 Nvidia GPU 相比，Trainium3 [需要更先进的 QAT/PTQ 技术](https://dropbox.github.io/fp4_blogpost/)。E8M0 块缩放之所以不如 E4M3 块缩放，是因为 E8M0 会把缩放因子舍入到最接近的 2^n，从而带来更严重的量化误差。虽然从技术上说，Trainium3 支持把 NVFP4 作为存储格式（或任意 4 bit 存储格式），也可以在线反量化为 OCP MXFP8，但它没有原生硬件加速的 NVFP4 到 OCP MXFP8 反量化支持，必须通过软件方式完成。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/tensor-engine-supported-number-1.png"
+  alt="MXFP4 E8M0 2 的幂缩放与 NVFP4 E4M3 小数缩放对比"
+  caption="来源：[Nvidia](https://developer-blogs.nvidia.com/wp-content/uploads/2025/06/quantization-precision-power-of-two-fractional-scaling-comparison-png.webp)"
+/>
+
+Trainium3 不支持 NVFP4，使 4-bit 训练困难得多。Nvidia Research（以及 Nvidia 的市场部门）最近发表了关于 NVFP4 训练的研究论文，展示了一种在前向和反向传播中都使用 4-bit 的实验性训练方案。我们认为，未来 12 个月内西方前沿实验室不会在前向和反向传播中都采用 4-bit 浮点训练，但我们确实认为，等方案成熟后，他们最终可能会转向 4-bit。
+
+尽管如此，一些西方前沿实验室已经在训练的前向传播中采用 NVFP4，反向传播目前仍保持更高精度的数值格式，而且效果似乎不错，没有明显的质量损失。一些在训练前向传播中使用 4-bit 浮点的前沿实验室，已经把这些模型部署到拥有数百万活跃用户的生产环境中。
+
+对 Amazon Trainium3 不利的是，如果 4-bit 前向传播训练继续在最先进的用户中普及，Trainium3 可能会因为不支持 NVFP4（块大小 16，块缩放格式 E8M0），且 OCP MXFP4（块大小 32，块缩放格式 E4M3）的算力只与 OCP MXFP8 相同而表现不佳。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/tensor-engine-supported-number-2.png"
+  alt="NVFP4 与 MXFP4 训练损失对比"
+  caption="来源：[Nvidia Research](https://arxiv.org/pdf/2509.25149)"
+/>
+
+### Vector Engine
+
+Vector Engine 用于加速向量运算，即每个输出元素依赖多个输入元素的运算。例如计算注意力层中的 softmax，或计算 layer/batch normalization 层中的移动平均值和方差。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/vector-engine-1.png"
+  alt="Vector engine 按行执行 reduce_add 运算"
+  caption="[来源：AWS](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+### Scalar Engine
+
+第三种是 Scalar Engine，用于执行一一映射的运算，例如 SeLU 或 Ex 这类逐元素运算。
+
+### GPSIMD Engine
+
+最后，NeuronCore 内部还有多个图灵完备的 GpSimd Engine，可以运行任意 C++ 代码，方便 C++ 开发者快速运行自定义运算。
+
+### 加速的“注意力运算”，即更快的指数硬件单元
+
+NeuronCore 调度器可以并行安排运算，让所有引擎同时工作。例如在注意力计算中，脉动阵列计算 QxK^T matmul 或 AxV matmul 的同时，vector/scalar engine 可以计算当前 tile 的 softmax。除了每个 NeuronCore 中 Vector Engine 的时钟频率提高 1.25 倍之外，Trainium3 指数函数的每周期吞吐也是 Trn2 的 4 倍。这一点极为重要，因为如果指数函数（用于 softmax）不够快，就会在整个注意力运算中成为 matmul 单元的瓶颈。Blackwell 也遇到过指数单元速度不够的问题，因此 Nvidia 在 Blackwell Ultra 中把指数单元性能提高了 2 倍。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/accelerated-attention-1.png"
+  alt="指数单元吞吐导致需要重叠 GEMM 与 softmax 的幻灯片"
+  caption="[来源：Tri Dao](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+介绍完 Trainium3 微架构的基本构件后，下面快速过一遍 AWS 架构师在 Trainium3 上实现的新功能和改进：
+
+### 集合通信专用核心
+
+与 Trainium2 一样，Trainium3 有数十个专用集合通信核心，专门负责与其他芯片通信。这是一项出色的创新，因为它让计算与通信可以重叠进行，且计算资源和通信资源之间没有任何争用。
+
+相比之下，在 Nvidia 和 AMD GPU 上，通信操作与计算操作运行在相同的核心（SM）上。因此，终端用户需要仔细平衡运行通信操作的 SM 与运行计算操作的 SM 之间的比例。在 GPU 上，这通过 “NCCL_MIN_CTA” 环境变量完成，实践中需要相当复杂的调优。由于这种复杂性，只有最先进的用户才会调优通信与计算 SM 的比例。
+
+### 近存计算与自动转发
+
+Trainium3 的集合通信核心可以用一条指令完成“近存计算”（读-加-写），以降低集合通信的延迟。Trainium3 降低集合通信延迟的另一项特性是：与 GPU 不同，集合通信不需要从 HBM 开始或在 HBM 结束。为了进一步降低集合通信延迟，Trainium3 可以把每个 NeuronCore 中的 SBUF（软件管理的 SRAM scratchpad）直接传输到同一封装内其他 NeuronCore 的 SRAM，也可以直接传输到 scale-up 域内其他 Trainium3 封装的 SRAM。这一特性尤其有助于把 busBW 与消息大小的曲线向左移，让中小消息获得更高性能。此外，集合通信核心能在 SBUF 内执行 add-write 操作，这对 Transformer block 内的 residualAdd 也很有用。
+
+Trainium3 集合通信核心另一项有用的特性是自动转发，这得益于整个 144 封装 scale-up 域共享的 SBUF 内存映射。这意味着程序员不必在中间经过的 Trainium3 芯片上编写 kernel，手动把消息转发到最终的目标 Trainium3 芯片。由于在快速上市拓扑中，一颗芯片到另一颗芯片有多条路径，底层 neuron 集合通信库必须在负载均衡和拥塞控制上做好优化，尤其是对于无法在编译期预先计算的动态在线 all-to-all MoE dispatch 和 MoE combine。
+
+### “零成本”转置
+
+转置在 LLM 训练负载中很常见。Trainium3 提供了硬件加速指令，使转置实际上“零成本”，可以在后台完成。
+
+### 片上流量服务质量（QoS）
+
+在某些负载中，NoC、HBM、DMA 和集合通信核心同时工作，不同流量之间可能相互冲突。Trainium3 引入了一项名为“流量整形”（traffic shaping）的新硬件特性，为不同流量类别提供服务质量（QoS）。例如，编译器或终端用户可以优先处理张量并行和专家并行中对时间极其敏感、下游依赖很多的流量，再处理不那么紧急的流量，例如在后台从 CPU 预取数据，或在后台为下一层预取权重和优化器状态（FSDP/ZeRO）。
+
+这一特性在 Day 0 不支持用户配置，但很快就会开放配置，让 kernel 程序员可以通过 NKI hint 对流量进行整形。在 batch size 较小的负载中（即高交互性的 tok/s/user），用户看不到这一特性的好处，因为 DMA 和总线没有被充分利用；但对于使用中等或较大 token batch 的请求，这一特性可以消除流量类别之间的争用，在提高吞吐的同时降低延迟。有意思的是，Graviton 在过去几代产品中已经支持非常相似的 “QoS” 流量整形特性。
+
+### 无需预先重排的动态 MoE Group GEMM
+
+在混合专家（MoE）模型中，通常需要对 token 进行置换或重排，使所有发往 0 号专家的 token 在内存中“相邻”，所有发往 1 号专家的 token 也在内存中“相邻”。Trainium3 引入了一项名为 Tensor Dereferencing 的特性，即使每个专家的 token 在内存中并不严格“相邻”，用户也可以动态索引激活矩阵。本质上，现有 VLIW AI 芯片架构的一个常见问题是不原生支持动态性，因此需要非常规的变通方法，才能在运行时而不是编译期确定每个专家的 token 发往何处，而这正是现代前沿 MoE 模型所需要的。
+
+AWS 在 Trainium3 中加入这项新的硬件 tensor dereferencing 动态特性，意味着它现在可以在架构层面原生支持动态 MoE token 路由。
+
+## Trainium3 软件的大幅改进与战略纠偏
+
+### 原生 PyTorch 后端支持
+
+AWS 正在对其软件战略进行大规模纠偏，我们认为这将极大促进 Trainium3 的更广泛采用。这一战略的第一阶段是专注于原生支持 PyTorch，而不是通过 PyTorch/XLA 项目把 Trainium 和 PyTorch 勉强粘在一起。新的 PyTorch 后端面向的是 Anthropic 那种顶尖 kernel 工程师之外的广大用户。过去，用户只能依赖 PyTorch/XLA 的 lazy tensor 图捕获，而没有一等的 eager 执行模式。此外，PyTorch/XLA 既不支持 PyTorch 原生分布式 API（torch.distributed.\*），也不支持 PyTorch 原生并行 API（DTensor、FSDP2、DDP 等），而是依赖奇怪的树外 XLA SPMD API（torch_xla.experimental.spmd_fsdp、torch_xla.distributed.spmd 等）。用户已经习惯了原生 PyTorch CUDA，想要切换到 Trainium 时，这带来了不够原生、体验欠佳的问题。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/pytorch-native-backend-support-1.png"
+  alt="PyTorch XLA FSDPv2 示例代码"
+  caption="[来源：Github](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+本周，AWS 宣布将发布并开源其原生 PyTorch 后端，通过 “PrivateUse1” TorchDispatch key 支持原生 PyTorch ATen op eager 模式。他们还将借助 [torch compiler 自定义后端函数](https://docs.pytorch.org/docs/stable/torch.compiler_custom_backends.html)接入自己的图编译器栈，从而支持 torch.compile API。AWS 还会支持全部原生 torch.distributed 和并行 API。eager 模式下还将支持 DTensor、FSDP1、FSDP2 和 SimpleFSDP。不过，Day 0 的 torch.compile 支持仅限于 SimpleFSDP，因为它是对编译器最友好的包。此外，Trainium 的 torch.compile 在 Day 0 既不支持捕获数据相关的条件分支，也不支持 while 循环，这会触发 graph break。
+
+AWS 还声称，Day 0 将支持 torch 原生 ATen groupgemm MoE op、MoE Dispatch 原生 op（torch.all_to_all_vdev_2d）以及 MoE Combine 原生 op（torch.all_to_all_vdev_2d_offset）。连 AMD 都还没有支持这些 MoE 通信 op。AWS 还将从 Day 0 开始支持 Flex Attention，任何不想只用普通因果注意力训练模型的 ML 科学家都需要这一功能。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/pytorch-native-backend-support-2.png"
+  alt="Neuron 原生 PyTorch torch.compile 后端软件栈"
+  caption="[来源：AWS](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+### 预期的 PyTorch 原生 MFU 与性能
+
+在用 Trainium3 运行训练负载方面，AWS 声称，Day 0 时其 PyTorch 原生后端和 torch.compile 原生图编译器在 Qwen Dense 系列模型上已能达到 43% 的 BF16 MFU，在 Qwen MoE 模型上已能达到 20-30% 的 BF16 MFU。不过，AWS 也声称，使用基于手写 NKI（Neuron Kernel Interface，AWS 的 kernel 编写语言）kernel 的训练代码库时，Trainium3 在 dense 文本模型上可以持续达到约 60% 的 BF16 MFU，在 DeepSeek 670B 这类稀疏 MoE 模型（每个 token 只激活 256 个专家中的 8 个）上可以达到 40% 以上的 BF16 MFU。
+
+请注意，上面宣传的 torch.compile MFU 只是 Day 0 的数据，很可能会随时间提升。我们预计，torch.compile 的 MFU 表现会逐渐接近使用手写 NKI kernel 时达到的水平。话虽如此，NKI kernel 的性能也会提升，而且手写 NKI kernel 显然永远代表性能的前沿，尤其是在最新的模型架构上。
+
+### NKI 自定义 kernel 与 Helion
+
+想用 NKI 编写自定义 kernel 的终端用户，可以通过 [torch custom ops API](https://docs.pytorch.org/tutorials/advanced/python_custom_ops.html#python-custom-ops-tutorial) 来实现。很高兴看到 AWS 从 Day 0 开始支持完整的原生 PyTorch API，同时也允许用户通过 custom op 绕开限制。
+
+除了 PyTorch 树内的核心原生 API 之外，幕后还在推进把 NKI kernel 语言集成为 Helion 的代码生成目标。可以把 Helion 看作一种更高层的语言，用来以高层语言编写性能尚可的 kernel。由于 Helion 与原生 PyTorch ATen op 更为接近，用户可以把它理解为一种低层 ATen 算子，而不是 Triton/NKI 那样的高层算子。这将让并非顶尖 1337 性能工程师的终端用户也能编写自定义 kernel。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/nki-custom-kernels-helions-1.png"
+  alt="PyTorch 博客发布 Helion：面向 ML kernel 的高层 DSL"
+  caption="[来源：PyTorch](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/nki-custom-kernels-helions-2.jpg"
+  alt="从 PTX 到 PyTorch 的 kernel 语言主观光谱"
+  caption="[来源：PyTorch](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+### 推出 Trainium 原生 PyTorch 栈
+
+新的 Trainium 原生 PyTorch 栈一开始将作为树外的开源、GitHub 优先代码库（即不放在 “pytorch/pytorch” 仓库中），通过 “PrivateUse1” TorchDispatch key 接入。不过，AWS 计划在软件栈成熟并获得 Meta 批准后将其移入树内。虽然名义上 PyTorch 现在由非营利组织 Linux Foundation 管理，但由于 PyTorch 的大多数维护者和贡献者仍在 Meta，哪些芯片能获准移入树内仍由 Meta 说了算。
+
+对 Trainium 来说幸运的是，AWS 在 Meta PyTorch 团队中已经很有影响力，因为现有面向 CPU 和 Nvidia GPU 的开源 PyTorch CI 大部分运行在 AWS 基础设施上。事实上，AWS 把这些云基础设施大部分免费提供给 Meta PyTorch，积累了大量善意和信任。因此，一旦原生 Trainium PyTorch 栈成熟，AWS 应该不难说服 Meta 允许其进入树内（aten/src/Aten/native/neuron）。
+
+### PyTorch Foundation 计算平台质量等级 RFC
+
+我们旁听了 PyTorch Technical Advisory Council 的会议。最近有人提交了一份名为 “PyTorch Compute Platform Quality Levels” 的提案，定义了 3 个稳定性等级：
+
+> - Stable
+> - Unstable
+> - Engineering
+
+一个包要合入 PyTorch 树内、加入 pytorch.org 文档，并在 pytorch.org 的入门页面提供下载链接，必须在这份质量等级评分表上超过一定分数线。我们认为，Trainium PyTorch 原生栈至少在测试要求方面，能在 2026 年第一季度前于树外仓库中达到这一门槛，但移入树内仍需要一些时间。我们估计大约在 2026 年底移入树内，但目前还没有具体时间表。我们将在即将发布的 State of PyTorch 文章中，讨论 “PyTorch Compute Platform Quality Levels” RFC 以及 PyTorch 生态中的其他重大进展。
+
+### SemiAnalysis 当起了 “CI Karen”
+
+Trainium 原生 PyTorch 最终将拥有开源 CI，以支持开源、GitHub 优先的做法。在确保 AMD ROCm 缺失的[目前 600 多项单元测试、集成测试和模型精度测试](https://github.com/orgs/pytorch/projects/146/views/1?filterQuery=)得到解决这件事上，SemiAnalysis 一直扮演着 PyTorch CI Karen 的角色。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/semianalysis-as-ci-karen-1.png"
+  alt="PyTorch 禁用测试看板：2025 年 ROCm 禁用单元测试数量"
+  caption="[来源：SemiAnalysis, PyTorch](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+SemiAnalysis 也一直在 Nvidia 那里当 PyTorch CI Karen，确保他们为 PyTorch Foundation 贡献应有份额的 CI 机器，而不是让 AWS 和 Meta 为 Nvidia GPU CI 买单。[我们在 2025 年 6 月说服 Nvidia 直接向 PyTorch Foundation 贡献了 48 块 B200](https://newsletter.semianalysis.com/i/174558644/mix-pytorch-continuous-integration-ci-and-testing)，还说服 Nvidia 开始为 PyTorch Foundation CI 提供资金支持。SemiAnalysis 很快也会成为 Intel GPGPU 的 PyTorch CI Karen，但不会为 Intel Gaudi 软件栈承担这一角色，因为 Gaudi 已经停产。一旦 Trainium 原生 PyTorch 开源，我们 110% 也会成为 Trainium 的 PyTorch CI Karen。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/semianalysis-as-ci-karen-2.png"
+  alt="梗图：SemiAnalysis be like can talk to ur CI manager"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+### Trainium 对 TorchTitan 和 PyTorch 生态的支持
+
+Day 0 时，Trainium PyTorch 原生栈将支持 TorchTitan。但对 Torchcomm、TorchMonarch、TorchForge 以及用于低精度训练的 TorchAO 等其他 PyTorch 生态库的支持，要等到 2026 年第二季度前后。
+
+在推理方面，Trainium 将在 Day 0 提供原生 vLLM v1 体验，取代目前东拼西凑的 Trainium XLA vLLM 体验。我们认为，vLLM Trainium 有可能在 2026 年年中前合入上游，而且集成方式会比 TPU 与 vLLM 的集成干净得多，后者实际上是把 vLLM 的 PyTorch 代码翻译成 JAX。
+
+### Trainium3 软件对 Nvidia NIXL KV cache 传输库的支持
+
+AWS 作出了一个有趣的选择：在 prefill 实例和 decode 实例之间传输 KV cache 时，统一使用 Nvidia 的 NIXL KV Transfer 库。这样，只要 Trn2、Trainium3、H100、H200、B300 等系统位于同一个 fabric 上，就可以在它们之间迁移 KV cache。
+
+这将允许用户在不同推理系统之间混搭 prefill 实例和 decode 实例，在满足端到端延迟和交互性（tok/s/user）目标的前提下，优化可用区或数据中心的每秒吞吐（当然要按 TCO 归一化）。
+
+例如，可以用 B200 做 prefill，再通过 NIXL（经由 EFA）把 KV cache 传到 Trainium3 NL72x2 Switched 上做 decode。有意思的是，Nvidia 已经[接受了 AWS 为 Nvidia GPU EFA 向上游 NIXL 提交的 PR](https://github.com/ai-dynamo/nixl/pull/784)。不过，[把 Trainium 代码合入 Nvidia 上游 NIXL 仍在进行中，还需要说服 Nvidia 接受，因此目前仍放在一位 AWS 工程师的 fork 中。](https://github.com/mcuiaws/nixl/commit/26f1ab1e381936091dcb419824890cdeeb3f73bc)
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/trainium3-software-support-1.png"
+  alt="GitHub PR：为 EFA 添加具备拓扑感知设备管理的 libfabric 插件"
+  caption="[来源：GitHub](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+最后总结一下 Amazon 的开源路线图：在开源推进的第一阶段，AWS 将开源整个 PyTorch 栈以及 NKI 通信、GEMM、注意力和 kernel 库等（还有很多其他库）。在第二阶段，AWS 将开源其 XLA 图编译器和 JAX 软件栈。
+
+## Logical NeuronCore（LNC）与 Megacore
+
+Day 0 时，Trn2/3 软件只支持把每个逻辑设备映射到 1 个或 2 个物理 neuron core 上，这意味着每个 Trainium 封装有 4 个逻辑设备。也就是说，暴露给用户和 ML 应用的每个逻辑设备只能获得 36GB HBM，而不是完整的 144GB。这里有不少细节以及重要的利弊需要展开。遗憾的是，Day 0 没有让每个逻辑设备映射到整个封装（8 个 NeuronCore）的选项，用户要等到 2026 年年中。我们坚信，要让 Trainium 栈在 ML 研究领域得到更广泛采用，必须支持把整个封装（8 个 NeuronCore）映射为 1 个逻辑设备。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/logical-neuron-cores-lnc-1.png"
+  alt="Trainium2 LNC=2 逻辑 NeuronCore 合并两个物理核心"
+  caption="[来源：AWS](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/logical-neuron-cores-lnc-2.png"
+  alt="Trainium2 LNC=1 逻辑 NeuronCore"
+  caption="[来源：AWS](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+在 LNC=1 或 LNC=2 下，每个 NeuronCore 都完全暴露给终端程序员，因此像 Anthropic 顶尖性能工程师这样的 L337 高级用户，可以完全控制 HBM 读取，并直接管理芯片上 8 个 Neuron core 之间的数据移动，从而减少不必要的数据移动。顶尖 kernel 程序员很喜欢这一特性，也会继续使用它。LNC=1 或 LNC=2 的性能永远会优于 LNC=8。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/logical-neuron-cores-lnc-3.png"
+  alt="Trainium2 设备的 NeuronCore 与 NeuronLink 拓扑"
+  caption="[来源：AWS](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+另一方面，LNC=1 或 LNC=2 的缺点是每个逻辑设备只能看到 36GB 内存。做小规模消融和实验的研究科学家以及“普通”ML 研究人员，在模型或 batch size 只有原来四分之一时就要开始考虑并行问题；如果有 LNC=8 选项，1 个逻辑设备就能覆盖全部 8 个物理 neuron core，以及随之而来的 144GB 内存。
+
+在其他商用芯片架构上，使用 H100 时，只有当规模超过 80GB（即比 Trainium3 Day 0 支持的 LNC=1 或 LNC=2 高 2.2 倍），ML 研究科学家才需要在简单的数据并行策略之外考虑模型并行。GB300 的 288GB 内存带来的余量更大，是 Trainium3 Day 0 逻辑设备映射的 8 倍。
+
+有人可能会说，任何称职的研究人员都能搞定 FSDP。这话确实没错，但同样没错的是，引入 FSDP 会增加一层间接性。在做小规模实验时，研究人员通常希望尽量减少间接层，因此这并不理想。
+
+在理想世界里，PyTorch FSDP API 会完美无缺、没有 bug。但大家都知道，这只存在于幻想世界中；在现实世界里，使用 FSDP 通常会引入特定的错误。不然你觉得为什么会有好几代 FSDP API？FSDP1、FSDP2、SimpleFSDP……
+
+不管怎么说，SimpleFSDP/DTensor 正朝着提供干净 FSDP API 的正确方向发展。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/logical-neuron-cores-lnc-4.png"
+  alt="各加速器每个逻辑设备的 HBM 容量"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+#### 其他架构上的逻辑设备映射
+
+在 MI250X 上，过去唯一的选项是把封装上的 2 个 chiplet 分别作为独立逻辑设备暴露给 PyTorch。到了 MI300、MI325 和 MI355，AMD 意识到这会导致糟糕的用户体验，于是改为默认把 1 个完整封装映射为 1 个逻辑设备，但仍保留了[把每个 chiplet 作为独立逻辑设备暴露的选项](https://rocm.blogs.amd.com/software-tools-optimization/compute-memory-modes/README.html)。与 Anthropic 使用的 Trainium3 LNC=1 或 LNC=2 选项相比，需要注意的是，实践中目前大规模使用 MI355X 的用户，没有人会真的使用把 1 个逻辑设备映射到 1 个 XCD 的选项。
+
+#### Trainium 走向 LNC=8 的路径
+
+AWS 之所以尚未实现 LNC=8，是因为构建一个能把 1 个逻辑设备映射到 8 个物理核心、同时尽量减少核心间不必要通信的编译器，是一个耗时的问题，而遗憾的是，这在 Anthropic 和 Bedrock 的优先级列表中并不靠前。因此，最终结果是 Trainium3 会“先学爬再学走”：先以 LNC=1 或 LNC=2 上市（这本来也是其现有最大客户 Anthropic 使用的模式），然后再着手实现 LNC=8。
+
+在这一点上，Trainium3 并不是例外。事实上，Google TPU 从第一代到第三代都只支持 LNC=1 选项。TPUv3 每个封装有 2 个逻辑设备，直到 2022 年初 TPUv4 上市时，才支持把每个逻辑设备映射到整个封装上。Google TPU 栈中实现这种映射的编译器称为 “MegaCore”。
+
+Google 现在已在 TPUv4、v5p 和 v6e 上支持 MegaCore，带来了更好的用户体验。在 TPUv7e 上，Google 又回到了只提供 “LNC=1” 的做法：虽然每个封装有 2 个物理核心，但每个逻辑设备只映射到其中 1 个物理核心。这对性能很有利，但我们仍然建议 Google 在 TPUv7 上也支持 “MegaCore”。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/logical-neuron-cores-lnc-5.png"
+  alt="TPU megacore：两个 TensorCore 共享 HBM"
+  caption="来源：[First Principles Book](https://jax-ml.github.io/scaling-book/assets/img/cores.png)"
+/>
+
+## Neuron Explorer 性能分析工具
+
+Trainium 软件已经优于 Nvidia 的领域之一，是 Neuron Explorer 性能分析套件。该套件此前以 Web 应用形式提供（类似 Chrome Trace、Perfetto 和 Tensorboard），现在也可以通过 VSCode 集成使用。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/neuron-explorer-performance-1.png"
+  alt="AWS NeuronSwitch 幻灯片"
+  caption="[来源：AWS](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+Anthropic 所有 1337 性能工程师都很喜欢 Trainium 的底层 profiler。Anthropic 的性能负责人曾公开表示，在 Trainium 上做性能分析比在 Nvidia GPU 上好得多（显然也比 AMD GPU 好）。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/neuron-explorer-performance-2.png"
+  alt="Tristan Hume 关于 TPU 与 Trainium 优化工具的帖子"
+  caption="[来源：X Tristan Hume](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+Neuron Explorer 展示的是性能工程师关心的指标。它有一个快速的高层摘要页面，报告平均算术强度和 MFU/HFU，同时显示 DMA/HBM 指标。它还会显示每个 NeuronCore 中全部 4 个引擎的活跃百分比。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/neuron-explorer-performance-3.png"
+  alt="Neuron Explorer profiler 概览面板"
+  caption="[来源：AWS](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+与 Nsight Compute 一样，Neuron Explorer 可以为用户提供自动化建议。Anthropic 和 AWS 的工程师声称，这些建议甚至比 Nvidia 性能分析工具提供的建议更好。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/neuron-explorer-performance-4.png"
+  alt="Neuron Explorer 性能洞察与建议"
+  caption="[来源：AWS](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+在集合通信方面，Neuron Explorer 提供一个概览，按集合通信操作类型（如 allreduce、allgather 等）和消息大小分组，展示集合通信操作的耗时分布。性能工程师可以分析这张分布图，通过优化流量模式减少争用，从而尽量缩小耗时分布的离散程度。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/neuron-explorer-performance-5.png"
+  alt="Neuron Explorer 集合通信操作耗时分布"
+  caption="[来源：AWS](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+Neuron Explorer 还提供所有主要单元随时间变化的利用率时间线，让工程师把性能优化变成一场 [Factorio 游戏](https://en.wikipedia.org/wiki/Factorio)。用户只需点击进入 NKI kernel 源代码，就能查看瓶颈所在，并研究如何消除瓶颈。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/neuron-explorer-performance-6.png"
+  alt="Neuron Explorer 与 kernel 源码联动的 trace 视图"
+  caption="[来源：AWS](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
+/>
+
+## Amazon 与 Anthropic 的 AI 数据中心放量
+
+几个月前，我们提出了 [Amazon’s AI Resurgence](https://newsletter.semianalysis.com/p/amazons-ai-resurgence-aws-anthropics-multi-gigawatt-trainium-expansion) 的判断，这一判断在 2025 年第三季度财报后已经得到验证。通过估算每一栋 Project Rainier 建筑的确切开工时间和最终满负荷容量，我们得以预测 AWS 的增长将会加速。在许多厂商饱受延误困扰之际，AWS 的执行力令人印象深刻。我们预计，这轮建设将继续推动增长加速。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/amazon-anthropics-ai-1.png"
+  alt="截至 2025 年第三季度与 2024 年第三季度的 AWS 和 Anthropic AI 训练数据中心对比"
+  caption="来源：[SemiAnalysis AI Datacenter Industry Model](https://semianalysis.com/datacenter-industry-model/)"
+/>
+
+然而，这些数据中心几乎只代表了数吉瓦级 Project Rainier 建设的最初几个阶段。针对 Trainium3，AWS 已有多个园区在建，规模同样惊人。下面展示的是一个专门服务 Project Rainier 的新大型 AWS 园区，最终将扩展到 1GW。该新园区位于一个都市区附近，将与相邻同样已经动工的一个 1GW 站点相连。这部分容量是在 Indiana 等现有站点扩建之外新增的。我们的 Datacenter Industry Model 会预测每栋建筑每季度的精确 MW 数以及数据中心投入运营的时间。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/amazon-anthropics-ai-2.png"
+  alt="AWS 数据中心建设工地卫星图"
+  caption="来源：[SemiAnalysis AI Datacenter Industry Model](https://semianalysis.com/datacenter-industry-model/)"
+/>
+
+### 为什么 Amazon 押注风冷正在获得回报
+
+Amazon AI ASIC 路线图另一个引人注目的地方是，从芯片到数据中心，液冷都相对少见。这与其他进行了全面设计变更的厂商形成反差，例如[我们去年报道过的 Meta 的大转向](https://newsletter.semianalysis.com/p/datacenter-anatomy-part-1-electrical)。
+
+Amazon 的数据中心设计多年来几乎没有变化。下面展示了一个 2021 年位于 Virginia 的园区设计，把它与 Indiana 的旗舰 Project Rainier AI 集群对比，可以看到两者的建筑设计几乎完全相同。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/why-amazons-bet-air-cooling-1.png"
+  alt="AWS Cloud AZ Virginia 2021 与 Project Rainier 2025 数据中心对比"
+  caption="来源：[SemiAnalysis AI Datacenter Industry Model](https://semianalysis.com/datacenter-industry-model/)"
+/>
+
+虽然有一些小改动，但冷却系统基本保持不变。一年前，我们关于[数据中心冷却系统](https://newsletter.semianalysis.com/p/datacenter-anatomy-part-2-cooling-systems)的深度分析解释过 AWS 如何主要依靠外部空气冷却数据中心。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/why-amazons-bet-air-cooling-2.png"
+  alt="风冷 AWS 数据中心建筑外观"
+  caption="来源：[SemiAnalysis AI Datacenter Industry Model](https://semianalysis.com/datacenter-industry-model/)"
+/>
+
+只要简单看一下 AWS 设施的卫星图像，就会发现那里没有任何液体冷却回路或管道系统。换句话说，AWS 数据中心多年来一直针对风冷做了极致优化。在 GenAI 时代，这家云巨头并没有改变方向，也没有偏离其以最低总拥有成本实现最快上市的信条。
+
+<Figure
+  src="/images/aws-trainium3-deep-dive-a-potential/why-amazons-bet-air-cooling-3.jpg"
+  alt="AWS 数据中心园区航拍图"
+  caption="来源：[SemiAnalysis AI Datacenter Industry Model](https://semianalysis.com/datacenter-industry-model/)"
+/>
+
+许多人把这解读为 Amazon 动作迟缓、不懂 AI 的信号，但我们认为这是一个有意识且合理的决定。
+
+从上市时间的角度看，AWS 通过建设高度标准化、经过验证的设计获益巨大，避免了全面重新设计带来的任何延误。这一做法在 Project Rainier 的最初几个阶段效果很好，Anthropic 也从中受益。
+
+### 数据中心 DLC 与风冷的取舍
+
+可替代性（fungibility）是另一项优势。AWS 可以保持中立，避免被任何一种冷却架构绑定，因为它可以轻松地把 CPU 和 Trainium3 部署到任何数据中心。虽然 GB200 这类液冷芯片在采用液-液冷却时部署难度更大，但可以使用 sidecar 绕开这一难题。TCO 可能是个问题，但能在任何地方部署负载的运营灵活性极其宝贵，不容低估。
+
+总拥有成本与运营灵活性之间的取舍确实是一个有争议的话题。我们认为，业内许多厂商建设的**并不是**完全针对液冷优化的数据中心。因此，我们看到每 MW 资本开支大幅上升。与直觉相反，针对风冷优化的设施甚至可能更节能。许多人认为 DLC 能降低 PUE，但实际情况往往不同。许多设计为风冷和液冷回路采用同一根中央水管，而不是两条专用回路。中央水管的进水温度通常为 25-30C（甚至低于 25C），这意味着冷冻水系统在夏季高峰日需要冷水机组。需要冷水机组意味着：(1) 与采用蒸发式进风的风冷优化设施（例如 AWS 的典型数据中心）相比，资本开支更高。(2) IT MW 减少，因为在高峰情景日，峰值 PUE 会从约 1.2x 升至约 1.5x。(3) 运营开支通常更高，因为高进风温度的风冷优化设施全年无需冷水机组即可运行，不需要机械制冷和额外能耗。
+
+我们去年在[冷却系统深度分析](https://newsletter.semianalysis.com/p/datacenter-anatomy-part-2-cooling-systems)中详细解释过所有这些概念。部署真正针对 DLC 优化的数据中心仍然是一项巨大挑战。许多运营商担心过度优化会失去“可替代性”，因此选择的设计相比传统风冷优化设施，资本开支和运营开支都更高。
+
+## Trainium3 总拥有成本与 perf per TCO
+
+接下来，我们将讨论总拥有成本，以及 Trainium3 的 perf per TCO 与 Nvidia 和 Trn2 相比如何。[AI TCO Model 和 AI Hardware Bill of Materials（BoM）Model](https://semianalysis.com/ai-cloud-tco-model/) 的订阅者可以查看数量、ASP 和系统总成本的细节。

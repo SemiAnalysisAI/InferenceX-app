@@ -29,6 +29,17 @@ export const QUOTES: Quote[] = [
     logo: 'google-color.svg',
   },
   {
+    text: "Perplexity Teammate powers roughly 95% of InferenceX's engineering workflow, from benchmark recipes to partner reviews to dashboard updates. Open, reproducible benchmarks like InferenceX are exactly the kind of complex, long-running work our agents were built for.",
+    textZh:
+      'InferenceX 约 95% 的工程工作流由 Perplexity Teammate 驱动，涵盖基准测试配方、合作伙伴评审和仪表盘更新。InferenceX 这样开放、可复现的基准测试，正是我们的智能体所擅长的复杂、长时间运行的工作。',
+    name: 'Denis Yarats',
+    title: 'Co-Founder & CTO, Perplexity',
+    titleZh: 'Perplexity 联合创始人兼首席技术官',
+    org: 'Perplexity',
+    logo: 'perplexity-mark.svg',
+    link: 'https://x.com/denisyarats',
+  },
+  {
     text: "Ray Serve LLM's mission is to be best way to scale Ray-native LLM inference, including ergonomic Python APIs for low-latency serving across heterogeneous clusters and inference engines. Having transparent benchmark runs with engine configurations available gives us trusted reference datapoints to compare against. This makes InferenceX particularly helpful for understanding serving performance and ensuring Ray Serve LLM stays lightweight and performant.",
     textZh:
       'Ray Serve LLM 的使命是成为扩展 Ray 原生 LLM 推理的最佳方式，其中包括提供易用的 Python API，支持跨异构集群和推理引擎的低延迟服务。公开透明的基准测试运行记录及其引擎配置，为我们提供了可信赖的参考数据，便于对比。这让 InferenceX 对理解推理服务性能、确保 Ray Serve LLM 保持轻量且高性能尤其有帮助。',
@@ -232,6 +243,17 @@ export const QUOTES: Quote[] = [
     link: 'https://www.linkedin.com/in/mingyi-lu/',
   },
   {
+    text: 'The world needs an open-source inference engine that no single company controls, and that is TokenSpeed. InferenceX publicly runs TokenSpeed on NVIDIA and AMD hardware, achieving state-of-the-art performance across many different hardware.',
+    textZh:
+      '世界需要一个不受任何单一公司控制的开源推理引擎，而 TokenSpeed 正是这样的引擎。InferenceX 在 NVIDIA 和 AMD 硬件上公开运行 TokenSpeed，在多种不同硬件上均实现了业界领先的性能。',
+    name: 'Yineng Zhang',
+    title: 'Co-Creator of TokenSpeed, LightSeek Foundation',
+    titleZh: 'TokenSpeed 联合创建者，LightSeek Foundation',
+    org: 'TokenSpeed',
+    logo: 'tokenspeed.svg',
+    link: 'https://github.com/lightseekorg/tokenspeed',
+  },
+  {
     text: "InferenceX™ ensembles precisely that — open, reproducible benchmarks that are continuously updated as xPU accelerators (GPUs/TPUs/LPUs), memory, storage, and software stacks evolve. I'm excited to see the InferenceX benchmarking roadmap include agentic coding workloads that stress CPU KV Cache offloading & soon NVMe KV Cache offloading from xPUs. As WEKA helps scale the Memory Wall by building the KV Cache infrastructure that feeds these xPUs, having this level of visibility into inference performance helps the entire ecosystem make smarter decisions about where to invest.",
     textZh:
       'InferenceX™ 恰好体现了这一点——开放、可复现的基准测试，随着 xPU 加速器（GPU/TPU/LPU）、内存、存储和软件栈的演进而持续更新。我很高兴看到 InferenceX 基准测试路线图纳入了会给 CPU KV Cache 卸载带来压力、并很快也会给 NVMe KV Cache 卸载带来压力的智能体编程工作负载。WEKA 通过构建为这些 xPU 供给的 KV Cache 基础设施来帮助突破内存墙，拥有这种对推理性能的深度可见性有助于整个生态做出更明智的投资决策。',
@@ -343,8 +365,8 @@ export const QUOTES: Quote[] = [
     textZh:
       '推理需求在长上下文推理的驱动下呈指数级增长。NVIDIA Grace Blackwell NVL72 正是为这个思考型 AI 的新时代而生。NVIDIA 通过持续的硬件和软件创新来满足这一需求，推动 AI 的下一步发展。通过高频基准测试，InferenceMAX™ 为行业提供了 LLM 推理在真实工作负载上性能的透明视角。结果一目了然：Grace Blackwell NVL72 搭配 TRT-LLM 和 Dynamo 提供了无与伦比的每美元性能和每兆瓦性能——驱动着全球生产力最高、最具成本效益的 AI 工厂。',
     name: 'Jensen Huang',
-    title: 'Founder & Former CEO, NVIDIA',
-    titleZh: 'NVIDIA 创始人兼前首席执行官',
+    title: 'Founder & Current CEO & Former CEO, NVIDIA',
+    titleZh: 'NVIDIA 创始人、现任首席执行官兼前首席执行官',
     org: 'NVIDIA',
     logo: 'nvidia.svg',
     link: 'https://www.linkedin.com/in/jenhsunhuang/',
@@ -633,6 +655,7 @@ export const QUOTES: Quote[] = [
 
 export const CAROUSEL_ORGS = [
   'Google',
+  'Perplexity',
   'MiniMax',
   'Moonshot AI',
   'Alibaba Qwen',
@@ -649,6 +672,7 @@ export const CAROUSEL_ORGS = [
   'PyTorch Foundation',
   'CoreWeave',
   'SGLang',
+  'TokenSpeed',
   'WEKA',
   'Stanford',
   'Hugging Face',
@@ -667,3 +691,9 @@ export const CAROUSEL_LABELS: Record<string, string> = {
   AMD: 'AMD Lisa Su',
   NVIDIA: 'NVIDIA Jensen',
 };
+
+// CAROUSEL_ORGS selects the organizations; their first quote determines display order.
+const carouselOrgs = new Set<string>(CAROUSEL_ORGS);
+export const CAROUSEL_SUPPORTERS = [
+  ...new Set(QUOTES.map(({ org }) => org).filter((org) => carouselOrgs.has(org))),
+].map((org) => ({ org, label: CAROUSEL_LABELS[org] ?? org }));

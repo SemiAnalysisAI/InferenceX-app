@@ -1,10 +1,10 @@
-import { getInferenceHardwareConfig } from '@/lib/benchmarks/inference-labels';
+import { getInferenceHardwareConfig, type RunProvenance } from '@/lib/benchmarks/inference-labels';
 import { getDisplayLabel } from '@/lib/shared/utils';
 
 export function hardwareLegendLabel(
   hwKey: string,
   model?: string,
-  points: readonly { run_url?: string | null; router_name?: string | null }[] = [],
+  points: readonly RunProvenance[] = [],
 ): string {
   return getDisplayLabel(getInferenceHardwareConfig(hwKey, model, points));
 }

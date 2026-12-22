@@ -1,3 +1,4 @@
+import { checkA11y } from '../support/axe';
 import { expectNoPageOverflow, unlockAgenticGate } from '../support/e2e';
 
 const DATASET = {
@@ -72,7 +73,20 @@ describe('AgentX dataset methodology', () => {
 
         cy.visit(`${locale}/infx/agentx/methodology`, { onBeforeLoad: unlockAgenticGate });
         cy.get('[data-testid="agentx-methodology-article"]').should('be.visible');
-        cy.get('figure[data-testid^="agentx-methodology-figure-"]').should('have.length', 21);
+        cy.get('figure[data-testid^="agentx-methodology-figure-"] img').should(($images) => {
+          expect($images).to.have.length(21);
+          for (const image of $images) {
+            expect(image.id).to.have.length.greaterThan(0);
+            expect(image.getAttribute('alt')).to.have.length.greaterThan(0);
+            expect(image.closest('a')?.getAttribute('aria-describedby')).to.equal(image.id);
+            const caption = image.closest('figure')?.querySelector('figcaption');
+            expect(caption?.id).to.have.length.greaterThan(0);
+            expect(image.closest('a')?.getAttribute('aria-labelledby')).to.equal(caption?.id);
+          }
+        });
+        checkA11y('[data-testid="agentx-methodology-article"]', {
+          runOnly: { type: 'rule', values: ['label-content-name-mismatch', 'color-contrast'] },
+        });
         cy.get('[data-testid="language-toggle"]').should(
           'have.attr',
           'href',

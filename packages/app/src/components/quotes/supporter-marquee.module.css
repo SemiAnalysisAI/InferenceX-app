@@ -1,0 +1,67 @@
+.viewport {
+  min-width: 0;
+  flex: 1;
+  overflow: clip;
+  mask-image: linear-gradient(to right, transparent, black 5%, black 95%, transparent);
+}
+
+.track {
+  display: flex;
+  width: max-content;
+  animation: scroll 125s linear infinite;
+}
+
+/* Equal half-gaps at the ends keep spacing constant across the loop seam. */
+.row {
+  --gap: clamp(1.5rem, 3vw, 2.5rem);
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  padding-inline: calc(var(--gap) / 2);
+  min-height: 2.5rem;
+}
+
+.row li {
+  flex: none;
+}
+
+.viewport:is(:hover, :focus-within, :active) .track,
+section:focus-within > .viewport .track {
+  animation-play-state: paused;
+}
+
+/* Expose a stationary, scrollable row while tabbing through the quote links. */
+.viewport:has(:focus-visible) {
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: none;
+}
+
+.viewport:has(:focus-visible) .track {
+  animation: none;
+}
+
+.viewport:has(:focus-visible) .row[aria-hidden] {
+  display: none;
+}
+
+@keyframes scroll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row[aria-hidden] {
+    display: none;
+  }
+
+  .viewport {
+    overflow-x: auto;
+    mask-image: none;
+  }
+
+  .track {
+    animation: none;
+  }
+}

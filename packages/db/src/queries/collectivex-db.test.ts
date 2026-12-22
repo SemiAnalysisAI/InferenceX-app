@@ -6,9 +6,10 @@ import { PGlite } from '@electric-sql/pglite';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 
 import { type ChangelogEntry, linkRows } from '../collectivex/changelog';
+import { historical } from '../collectivex/legacy-changelog-fixture';
 import { buildUploadedRun, validateResults } from '../collectivex/results-upload';
 import { makeRawMatrix, makeRawShard } from '../collectivex/test-fixture';
-import { planUpload } from '../ingest-collectivex';
+import { planUpload, storeUpload } from '../ingest-collectivex';
 import { pgliteDriverSql, type PgliteSql } from '../lib/test-pglite';
 import {
   collectiveXDatasetFromRow,
@@ -88,10 +89,12 @@ function resultsDir(docs: Json[], matrix: Json = cases): string {
 /** Plan and store one upload the way the CLI does. */
 async function upload(docs: Json[], now: Date) {
   const planned = await planUpload(sql, resultsDir(docs), now);
-  const stored = await upsertCollectiveXRun(sql, planned.run, planned.docs, {
-    expectedMaxRunId: planned.maxStoredRunId,
-  });
+  const stored = await storeUpload(sql, planned, []);
   return { ...planned, stored };
+}
+
+function skusOf(docs: unknown[]): string[] {
+  return docs.map((doc) => (doc as Json).identity.case_factors.sku as string).toSorted();
 }
 
 /** One run built from files alone, for direct upsert tests. */
@@ -206,6 +209,64 @@ describe('CollectiveX runs from uploaded results in PostgreSQL', () => {
     expect(await listCollectiveXRuns(sql, 1)).toHaveLength(1);
   });
 
+  it('does not bring back the cases of a merge base deleted after the upload was planned', async () => {
+    const base = await upload([mi300x], FIRST_AT);
+    const other = runOf([h200], SECOND_AT, base.run.run_id);
+    await upsertCollectiveXRun(sql, { ...other.run, version: 2 }, other.docs);
+    const planned = await planUpload(sql, resultsDir([mi325x]), SECOND_AT);
+    expect(planned.plan.baseRunId).toBe(base.run.run_id);
+    await deleteCollectiveXRun(sql, base.run.run_id);
+
+    expect(await storeUpload(sql, planned, [])).toBe('stale');
+    const latest = await getLatestCollectiveXRun(sql, 1);
+    expect(skusOf(latest?.docs ?? [])).not.toContain('mi300x');
+  });
+
+  it('keeps the cases of an upload stored under the id of a deleted run', async () => {
+    const early = new Date('2026-10-01T00:00:00Z');
+    const base = await upload([mi300x], FIRST_AT);
+    const other = runOf([h200], early, base.run.run_id);
+    await upsertCollectiveXRun(sql, { ...other.run, version: 2 }, other.docs);
+    const stalePlan = await planUpload(sql, resultsDir([mi325x]), early);
+    await deleteCollectiveXRun(sql, other.run.run_id);
+    const reused = await upload([b200], early);
+    expect(reused.run.run_id).toBe(other.run.run_id);
+    expect(reused.stored).toBe('inserted');
+
+    expect(await storeUpload(sql, stalePlan, [])).toBe('stale');
+    const latest = await getLatestCollectiveXRun(sql, 1);
+    expect(skusOf(latest?.docs ?? [])).toContain('b200-nscale');
+  });
+
+  it('stores neither the run nor its changelog entries when linking fails', async () => {
+    const base = await upload([mi300x], FIRST_AT);
+    const planned = await planUpload(sql, resultsDir([mi325x]), SECOND_AT);
+    const [link] = linkRows(
+      [
+        {
+          index: 0,
+          date: '2026-10-29',
+          prNumber: 7,
+          prLink: 'https://github.com/SemiAnalysisAI/InferenceX/pull/7',
+          pools: ['mi325x'],
+          selectors: {},
+          description: 'new mi325x kernels',
+        },
+      ],
+      planned.run.matrix,
+      { runId: planned.run.run_id, docs: planned.docs },
+      planned.latest && { runId: planned.latest.run_id, docs: planned.latest.docs },
+    );
+    await expect(
+      storeUpload(sql, planned, [link, { ...link, entry_index: 1, description: null as never }]),
+    ).rejects.toThrow();
+
+    const latest = await getLatestCollectiveXRun(sql, 1);
+    expect(latest?.run_id).toBe(base.run.run_id);
+    const [{ count }] = await sql`SELECT count(*)::int AS count FROM cx_changelog_entries`;
+    expect(count).toBe(0);
+  });
+
   it('refuses a run id held by another source', async () => {
     const first = runOf([mi300x], FIRST_AT);
     await upsertCollectiveXRun(sql, first.run, first.docs);
@@ -303,6 +364,57 @@ describe('CollectiveX changelog links in PostgreSQL', () => {
     expect(link.changes[0].before).toMatchObject({ run_id: first.run.run_id });
     expect(link.changes[0].before?.pair_period_p50_us[0]).toEqual([1, 871]);
     expect(link.changes[0].after.pair_period_p50_us[0]).toEqual([1, 640.5]);
+  });
+
+  it('recovers the previous writer’s comparison from the linked run before model filtering', async () => {
+    await upload([mi325x], FIRST_AT);
+    const rerun = structuredClone(mi325x);
+    rerun.measurement.rows[0].components.pair_period.percentiles_us.p50 = 640.5;
+    const { run } = await upload([rerun], SECOND_AT);
+    expect(historical.run_id).toBe(run.run_id);
+    const [change] = historical.changes;
+    expect(change).not.toHaveProperty('workload');
+    await upsertCollectiveXChangelogLinks(sql, [historical]);
+    const expected = { ...historical, changes: [{ ...change, workload: 'deepseek-v4-pro' }] };
+    expect(await listCollectiveXChangelog(sql, 1)).toEqual([expected]);
+
+    // Older matrices may lack the model even when the measured document records it.
+    await sql`UPDATE cx_runs SET matrix = matrix #- '{requested_cases,1,case,workload}'
+      WHERE run_id = ${historical.run_id}`;
+    expect(await listCollectiveXChangelog(sql, 1)).toEqual([expected]);
+  });
+
+  it('resolves opaque case IDs by run and pool, leaving only unidentified and non-EP changes unscoped', async () => {
+    const [change] = historical.changes;
+    const shared = { ...change, case_id: 'same' };
+    const changes = [
+      { ...shared, sku: 'mi300x', workload: null },
+      { ...shared, sku: 'mi325x' },
+      { ...shared, sku: 'missing' },
+      { ...shared, sku: 'kv' },
+      { ...shared, sku: 'explicit', workload: 'recorded' },
+    ];
+    for (const [now, workload] of [
+      [FIRST_AT, 'kimi-k3.1-pro'],
+      [SECOND_AT, 'deepseek-v4-pro'],
+    ] as const) {
+      const { run } = runOf([mi325x], now);
+      const matrix = {
+        requested_cases: [
+          { sku: 'mi300x', case: { case_id: 'same', workload: 'other' } },
+          { sku: 'mi325x', case: { case_id: 'same', workload } },
+          { sku: 'kv', case: { case_id: 'same', workload: 'kv-dsv4', suite: 'kv-transfer' } },
+          { sku: 'explicit', case: { case_id: 'same', workload: 'matrix' } },
+        ],
+      };
+      await upsertCollectiveXRun(sql, { ...run, matrix }, []);
+      await upsertCollectiveXChangelogLinks(sql, [{ ...historical, run_id: run.run_id, changes }]);
+    }
+    const rows = await listCollectiveXChangelog(sql, 1);
+    expect(rows.map((row) => row.changes.map((c) => c.workload ?? null))).toEqual([
+      ['other', 'deepseek-v4-pro', null, null, 'recorded'],
+      ['other', 'kimi-k3.1-pro', null, null, 'recorded'],
+    ]);
   });
 
   it('serves only the entries whose run changed a case', async () => {

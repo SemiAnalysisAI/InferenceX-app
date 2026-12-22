@@ -156,6 +156,37 @@ describe('useChartExport failure messages', () => {
     },
   );
 
+  it('inlines Neon for PNG capture without flattening gradients or changing the live chart', async () => {
+    const rules = document.createElement('style');
+    rules.textContent = `[data-neon="true"] {
+      color: red; stroke: red; stroke-width: 4px; filter: drop-shadow(0 0 5px red);
+    }`;
+    container.append(rules);
+    chart.innerHTML = `<svg><g class="rooflines-layer">
+      <path data-neon="true" stroke="brown"></path>
+      <path data-neon="true" stroke="url(#gradient)"></path>
+      <path stroke="blue"></path>
+    </g></svg>`;
+    const original = chart.innerHTML;
+    let paths: SVGPathElement[] = [];
+    exportMocks.toPng.mockImplementationOnce((element: HTMLElement) => {
+      paths = [...element.querySelectorAll<SVGPathElement>('.rooflines-layer path')];
+      throw new Error('stop after capture');
+    });
+    vi.spyOn(window, 'alert').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await act(() => current.exportToImage());
+    expect(paths).toHaveLength(3);
+    expect(paths[0].style.stroke).toBe('rgb(255, 0, 0)');
+    expect(paths[0].style.strokeWidth).toBe('4px');
+    expect(paths[0].style.filter).toContain('drop-shadow');
+    expect(paths[1].style.filter).toContain('drop-shadow');
+    expect(paths[1].style.stroke).toBe('');
+    expect(paths[1].getAttribute('stroke')).toBe('url(#gradient)');
+    expect(paths[2].style.filter).toBe('');
+    expect(chart.innerHTML).toBe(original);
+  });
+
   it('includes the legend again after line labels are toggled off', async () => {
     chart.innerHTML =
       '<div data-slot="chart-legend-wrapper"><div class="legend-container">B200</div></div>';

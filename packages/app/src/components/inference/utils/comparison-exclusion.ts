@@ -13,6 +13,10 @@ import {
 } from '@/lib/benchmarks/exclusion';
 import { needsEngineComparisonConsent } from '@/components/inference/hooks/use-engine-comparison-consent';
 
+/**
+ * An unofficial preview or an unlocked feature gate (the Konami code) lifts the engine guard, so
+ * vLLM and SGLang configs of one SKU can share a graph.
+ */
 export function isEngineGuardLifted(
   isUnofficialRun: boolean,
   featureGateUnlocked: boolean,
@@ -80,8 +84,29 @@ export function blockedComparisonToggles(
     if (consentSupported && needsEngineComparisonConsent([...active, key], exclusion)) continue;
     const decision = resolveExclusionToggle(active, key, candidates, exclusion);
     if (decision.kind === 'block') {
-      blocked.set(key, { attempted: decision.attempted, existing: decision.existing });
+      blocked.set(key, {
+        attempted: decision.attempted,
+        existing: decision.existing,
+      });
     }
   }
   return blocked;
+}
+
+const OVERLAY_PREFIX = 'overlay:';
+const officialKey = (key: string) =>
+  key.startsWith(OVERLAY_PREFIX) ? key.slice(OVERLAY_PREFIX.length) : key;
+
+/**
+ * The exclusion the chart legend applies: overlay keys (`overlay:<hwKey>`) are judged as their
+ * official key.
+ */
+export function overlayAwareExclusion(exclusion: Exclusion | null): Exclusion | null {
+  if (!exclusion) return null;
+  return {
+    ...exclusion,
+    familyOf: (key) => exclusion.familyOf(officialKey(key)),
+    groupOf: (key) => exclusion.groupOf(officialKey(key)),
+    scopesOf: (key) => exclusion.scopesOf(officialKey(key)),
+  };
 }

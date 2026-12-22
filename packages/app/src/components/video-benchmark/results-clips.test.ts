@@ -3,8 +3,8 @@ import type { CaseRecord } from './compare';
 import { videoHistoryEntry, type VideoHistoryPage } from './history';
 import { namedRunPoints } from './points';
 import {
-  absoluteFrameDifference,
   publishedResultsSide,
+  resultsClipEvidence,
   resultsClipGroups,
   resultsClipReference,
   type ResultsClipSide,
@@ -55,6 +55,8 @@ describe('results clip matching', () => {
     };
     const point = namedRunPoints([page], '123').find((item) => item.cell === 'c1')!;
     expect(publishedResultsSide(f.stored, point).quality.size).toBe(0);
+    // The side carries its cell's CFG factor from the same read; this fixture's launch records none.
+    expect(publishedResultsSide(f.stored, point).cfg).toBeNull();
     expect(() => publishedResultsSide(f.stored, { ...point, id: `missing:${point.cell}` })).toThrow(
       'Selected observation is not published',
     );
@@ -115,6 +117,32 @@ describe('results clip matching', () => {
       resultsClipGroups([publishedResultsSide(live, point)]).map((group) => group.take),
     ).toEqual([1]);
   });
+  it('returns the same visual result to the player and API without PSNR, only for the matching original', () => {
+    const f = referenceQualityFixture();
+    const c = f.attachment.pairs[0].candidate;
+    f.stored.sources[0].assets = [[c.media_path, { url: '/clip.mp4', downloadUrl: '/clip.mp4' }]];
+    const page: VideoHistoryPage = {
+      schemaVersion: 1,
+      nextPage: null,
+      entries: [videoHistoryEntry(f.stored, null)],
+    };
+    const point = namedRunPoints([page], f.stored.runId).find((p) => p.cell === c.cell_id)!;
+    const assessment = { status: 'pending' } as const;
+    const show = (sha: string) =>
+      publishedResultsSide(
+        { ...f.stored, visual: [{ cell: c.cell_id, slot: c.slot_id, mediaSha: sha, assessment }] },
+        point,
+      );
+    const assessed = show(c.media_sha256);
+    expect(resultsClipGroups([assessed])[0].clips.get(assessed.hardwareKey)?.visual).toEqual(
+      assessment,
+    );
+    expect(resultsClipEvidence([assessed])[0].clips[0]).toMatchObject({
+      quality: null,
+      visual: assessment,
+    });
+    expect(resultsClipEvidence([show('f'.repeat(64))])[0].clips[0]).not.toHaveProperty('visual');
+  });
   it('groups exact seeds and workloads by recorded take without shifting missing records', () => {
     const later = record({ slotId: 'measurement-r002-c001', seconds: 121 });
     const groups = resultsClipGroups([
@@ -146,25 +174,5 @@ describe('results clip matching', () => {
       record({ mediaPath: null }),
     ];
     expect(resultsClipGroups([side('h200', records)])).toEqual([]);
-  });
-});
-
-describe('absolute frame difference', () => {
-  it('displays exact RGB differences with saturated amplification and an opaque alpha channel', () => {
-    expect([
-      ...absoluteFrameDifference(
-        new Uint8ClampedArray([10, 20, 90, 1]),
-        new Uint8ClampedArray([13, 10, 0, 0]),
-      ),
-    ]).toEqual([12, 40, 255, 255]);
-    expect([
-      ...absoluteFrameDifference(
-        new Uint8ClampedArray([10, 20, 90, 1]),
-        new Uint8ClampedArray([10, 20, 90, 0]),
-      ),
-    ]).toEqual([0, 0, 0, 255]);
-    expect(() =>
-      absoluteFrameDifference(new Uint8ClampedArray(4), new Uint8ClampedArray(8)),
-    ).toThrow('Frame geometry mismatch');
   });
 });

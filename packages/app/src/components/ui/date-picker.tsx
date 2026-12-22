@@ -278,31 +278,33 @@ export function DatePicker({
           </span>
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[600px]">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[calc(100dvh-1rem)] flex-col overflow-y-auto sm:max-w-[600px] max-md:gap-3 max-md:p-4 max-md:[&>button]:size-11 max-md:[&>button]:top-1 max-md:[&>button]:right-1">
+        <DialogHeader className="shrink-0 max-md:pr-9 max-sm:pl-9">
           <DialogTitle>{t.title}</DialogTitle>
           <DialogDescription>{t.description}</DialogDescription>
         </DialogHeader>
-        <div className="py-4 relative">
-          <CalendarGrid
-            selectedDate={tempDate}
-            onDateClick={handleDateClick}
-            minDate={minDate}
-            maxDate={maxDate}
-            availableDates={availableDates}
-            isCheckingAvailableDates={isCheckingAvailableDates}
-          />
-          {isCheckingAvailableDates && (
-            <div className="absolute inset-0 bg-background/80 flex items-center justify-center z-10 rounded-md">
-              <div className="flex flex-col items-center gap-2">
-                <Loader2 className="size-6 animate-spin text-primary" />
-                <p className="text-sm text-muted-foreground">{t.checking}</p>
+        <div className="min-h-24 overflow-y-auto">
+          <div className="relative py-1 md:py-4">
+            <CalendarGrid
+              selectedDate={tempDate}
+              onDateClick={handleDateClick}
+              minDate={minDate}
+              maxDate={maxDate}
+              availableDates={availableDates}
+              isCheckingAvailableDates={isCheckingAvailableDates}
+            />
+            {isCheckingAvailableDates && (
+              <div className="absolute inset-0 bg-background/80 flex items-center justify-center z-10 rounded-md">
+                <div className="flex flex-col items-center gap-2">
+                  <Loader2 className="size-6 animate-spin text-primary" />
+                  <p className="text-sm text-muted-foreground">{t.checking}</p>
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
         {error && <p className="text-sm text-center text-destructive">{error}</p>}
-        <div className="flex justify-between items-center gap-2 sm:flex-row flex-col-reverse sm:space-x-2">
+        <div className="flex shrink-0 justify-between items-center gap-2 sm:flex-row flex-col-reverse sm:space-x-2">
           <Button
             variant="outline"
             onClick={handleGoToLatest}

@@ -8,6 +8,7 @@ import {
 } from './csv-export-helpers';
 import type { InferenceData } from '@/components/inference/types';
 import { expandPowerCompareSeries } from '@/components/inference/utils/power-compare';
+import { MIXED_POOLS } from '@/lib/testing/mixed-pools';
 
 const makePoint = (overrides: Partial<InferenceData> = {}): InferenceData => ({
   x: 100,
@@ -51,6 +52,24 @@ const makePoint = (overrides: Partial<InferenceData> = {}): InferenceData => ({
   costri: { y: 0.4, roof: false },
   ...overrides,
 });
+
+const querySplitPoint = (weightSource: 'per_request' | 'total_tokens', requestCount: number) =>
+  makePoint({
+    measuredP90WhPerSuccessfulQuery: { y: 2, roof: false },
+    query_energy: { medianJ: 1800, p90J: 7200, requestCount, weightSource },
+  });
+
+const activeTokenPoint = (cachedShareSource: 'measured' | 'assumed') =>
+  makePoint({
+    measuredJPerActiveToken: { y: 2.44, roof: false },
+    measuredJPerTotalToken: { y: 0.0546, roof: false },
+    active_token_energy: {
+      joulesPerToken: 2.44,
+      joulesPerTotalToken: 0.0546,
+      cachedShare: 0.984,
+      cachedShareSource,
+    },
+  });
 
 describe('inferenceChartToCsv', () => {
   it.each(['34926284365', '35879254139', '37181045340'])(
@@ -100,6 +119,31 @@ describe('inferenceChartToCsv', () => {
     expect(rows[0]).toHaveLength(headers.length);
   });
 
+  it('exports per-side parallelism for disaggregated points', () => {
+    const data = [
+      makePoint({
+        disagg: true,
+        prefill_tp: 4,
+        prefill_ep: 4,
+        prefill_dp_attention: true,
+        decode_tp: 8,
+        decode_ep: 16,
+        decode_dp_attention: false,
+      } as Partial<InferenceData>),
+    ];
+    const { headers, rows } = inferenceChartToCsv(data, 'llama-3.1-405b', '1k/1k');
+    const row = rows[0];
+    for (const h of ['Parallelism', 'Topology', 'Prefill TP', 'Decode EP', 'Decode PCP']) {
+      expect(headers).toContain(h);
+    }
+    expect(row[headers.indexOf('Prefill TP')]).toBe(4);
+    expect(row[headers.indexOf('Decode TP')]).toBe(8);
+    expect(row[headers.indexOf('Decode EP')]).toBe(16);
+    expect(row[headers.indexOf('Prefill DP Attention')]).toBe(true);
+    expect(String(row[headers.indexOf('Parallelism')])).not.toBe('');
+    expect(row).toHaveLength(headers.length);
+  });
+
   it('includes Model, ISL, and OSL columns from model and sequence', () => {
     const data = [makePoint()];
     const { headers, rows } = inferenceChartToCsv(data, 'llama-3.1-405b', '1k/8k');
@@ -146,6 +190,38 @@ describe('inferenceChartToCsv', () => {
     expect(rows[1][headers.indexOf('Cost per Million Total Tokens ($)')]).toBe(0.431);
     expect(rows[1][headers.indexOf('Interactivity (tok/s/user)')]).toBe(37);
     expect(rows.every((row) => row.length === headers.length)).toBe(true);
+  });
+
+  it('exports J per active token beside J per total token and the cached share source', () => {
+    const data = [activeTokenPoint('measured'), activeTokenPoint('assumed')];
+    const csv = (yPath: string) =>
+      inferenceChartToCsv(data, 'dsv41flash', 'agentic-traces', [], {
+        yHeader: 'Y',
+        yPath,
+        xHeader: 'X',
+      });
+    const { headers, rows } = csv('measuredJPerActiveToken.y');
+    const column = (header: string) => rows.map((row) => row[headers.indexOf(header)]);
+    expect(column('Measured J per Total Token (J/tok)')).toEqual([0.0546, 0.0546]);
+    expect(column('Cached Prompt Share')).toEqual([0.984, 0.984]);
+    expect(column('Cached Share Source')).toEqual(['Measured', 'Assumed']);
+    // J per total token exports keep their columns.
+    expect(csv('measuredJPerTotalToken.y').headers).not.toContain('Cached Share Source');
+  });
+
+  it('exports a median or P90 per query beside its request split, Measured or Assumed', () => {
+    const data = [querySplitPoint('per_request', 12), querySplitPoint('total_tokens', 40)];
+    const csv = (yPath: string) =>
+      inferenceChartToCsv(data, 'dsr1', '8k/1k', [], { yHeader: 'Y', yPath, xHeader: 'X' });
+    const { headers, rows } = csv('measuredP90WhPerSuccessfulQuery.y');
+    const column = (header: string) => rows.map((row) => row[headers.indexOf(header)]);
+    expect(column('Per-Query Split')).toEqual([
+      'per-request cache (Measured)',
+      'all tokens (Assumed)',
+    ]);
+    expect(column('Per-Query Requests')).toEqual([12, 40]);
+    // The mean does not depend on the split, so its export keeps its columns.
+    expect(csv('measuredWhPerSuccessfulQuery.y').headers).not.toContain('Per-Query Split');
   });
 
   it('does not duplicate an agentic P99 X metric already in the fixed schema', () => {
@@ -476,6 +552,24 @@ describe('calculatorChartToCsv (mirrors ThroughputCalculatorDisplay export)', ()
     expect(rows[0][13]).toBe(125);
   });
 
+  it('exports an unpriced cost as an empty cell, never 0', () => {
+    const { headers, rows } = calculatorChartToCsv(
+      [
+        // Rented SN50: the tier publishes no rate, so every cost is the 0 sentinel.
+        { resultKey: 'sn50', hwKey: 'sn50', value: 900, cost: 0, costInput: 0, costOutput: 0 },
+        { resultKey: 'b200', hwKey: 'b200', value: 800, cost: 0.4, costInput: 0.1, costOutput: 2 },
+      ],
+      125,
+    );
+    const costs = [
+      'Cost per Million Total Tokens ($)',
+      'Cost per Million Input Tokens ($)',
+      'Cost per Million Output Tokens ($)',
+    ].map((header) => headers.indexOf(header));
+    expect(costs.map((index) => rows[0][index])).toEqual(['', '', '']);
+    expect(costs.map((index) => rows[1][index])).toEqual([0.4, 0.1, 2]);
+  });
+
   it('uses getLabel to resolve display names', () => {
     const results = [
       {
@@ -691,5 +785,105 @@ describe('inferenceChartToCsv power comparison', () => {
       ['Decode GPUs', 690.652],
     ]);
     expect(points.every((point) => point.measuredAvgPower?.y === 708.1)).toBe(true);
+  });
+});
+
+describe('inferenceChartToCsv GPU role columns', () => {
+  it('writes pool sizes under a GPU role, "aggregated" never 0, and leaves All GPUs unchanged', () => {
+    const disagg = makePoint({ disagg: true, num_prefill_gpu: 8, num_decode_gpu: 32 });
+    const aggregated = makePoint({ hwKey: 'mi355x_sglang', num_prefill_gpu: 8, num_decode_gpu: 0 });
+    const csv = (role: 'prefill' | 'all') =>
+      inferenceChartToCsv([disagg, aggregated], 'dsr1', '1k/1k', [], undefined, role);
+    const { headers, rows } = csv('prefill');
+    const prefill = headers.indexOf('Prefill GPUs');
+    const decode = headers.indexOf('Decode GPUs');
+    expect(rows.map((row) => [row[prefill], row[decode]])).toEqual([
+      [8, 32],
+      ['aggregated', 'aggregated'],
+    ]);
+    expect(rows[1][headers.indexOf('Num Decode Chips')]).toBe('aggregated');
+    expect(csv('all').headers).not.toContain('Prefill GPUs');
+  });
+});
+
+describe('inferenceChartToCsv P90 latencies and run metadata', () => {
+  it('puts P90 interactivity, P90 TTFT and P90 E2E latency right after Date and P90 first in each family', () => {
+    const { headers, rows } = inferenceChartToCsv(
+      [
+        makePoint({
+          p90_ttft: 0.86211,
+          p90_e2el: 9.68545,
+          p90_tpot: 0.004,
+          id: 449884,
+          image: 'lmsysorg/sglang:v1',
+          offload_mode: 'on',
+          prefill_num_workers: 2,
+          decode_num_workers: 0,
+          run_url:
+            'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/50182987012/attempts/2',
+        }),
+      ],
+      'Qwen3.8-Flash-Next',
+      'agentic-traces',
+    );
+    const date = headers.indexOf('Date');
+    expect(headers.slice(date + 1, date + 4)).toEqual([
+      'P90 Interactivity (tok/s/user)',
+      'P90 TTFT (s)',
+      'P90 E2E Latency (s)',
+    ]);
+    expect(headers.indexOf('Mean Interactivity (tok/s/user)')).toBeGreaterThan(date + 4);
+    expect(headers.indexOf('P90 TPOT (s)')).toBe(headers.indexOf('Mean TPOT (s)') - 1);
+    expect(headers.filter((header) => header === 'P90 TTFT (s)')).toHaveLength(1);
+    const cell = (header: string) => rows[0][headers.indexOf(header)];
+    expect(cell('P90 TTFT (s)')).toBe(0.86211);
+    expect(cell('P90 E2E Latency (s)')).toBe(9.68545);
+    expect(cell('Scenario')).toBe('agentic-traces');
+    expect(cell('Benchmark ID')).toBe(449884);
+    expect(cell('GitHub Run ID')).toBe('50182987012');
+    expect(cell('Run Attempt')).toBe('2');
+    expect(cell('Image')).toBe('lmsysorg/sglang:v1');
+    expect(cell('Offload Mode')).toBe('on');
+    expect(cell('Decode Workers')).toBe(0);
+  });
+
+  it('blanks a P90 the run did not report and does not repeat a plotted P90 axis', () => {
+    const { headers, rows } = inferenceChartToCsv(
+      [makePoint({ x: 9.7, p90_e2el: 9.7, rawMetricKeys: ['p90_e2el'] })],
+      'llama-3.1-405b',
+      '1k/1k',
+      [],
+      { yHeader: 'Throughput', yPath: 'tput_per_gpu', xHeader: 'P90 End-to-end Latency (s)' },
+    );
+    expect(headers).not.toContain('P90 End-to-end Latency (s)');
+    expect(rows[0][headers.indexOf('P90 TTFT (s)')]).toBe('');
+    expect(rows[0][headers.indexOf('P90 E2E Latency (s)')]).toBe(9.7);
+  });
+});
+
+describe('inferenceChartToCsv pool hardware', () => {
+  const pools = MIXED_POOLS;
+
+  it('names each pool chip when an exported row runs its pools on different chips', () => {
+    const single = makePoint();
+    const mixed = makePoint({ hwKey: 'sn50_vllm', ...pools });
+    const { headers, rows } = inferenceChartToCsv([single, mixed], 'kimi-k3.1', '1k/1k');
+    expect(headers.slice(-2)).toEqual(['Prefill Hardware Key', 'Decode Hardware Key']);
+    expect(rows.map((row) => row.slice(-2))).toEqual([
+      ['', ''],
+      ['b200', 'sn50'],
+    ]);
+    expect(rows.every((row) => row.length === headers.length)).toBe(true);
+  });
+
+  it('adds no column when every exported row is on one chip type', () => {
+    const { headers } = inferenceChartToCsv([makePoint()], 'kimi-k3.1', '1k/1k');
+    expect(headers).not.toContain('Prefill Hardware Key');
+    expect(headers).not.toContain('Decode Hardware Key');
+    // A hidden mixed row is not exported, so it adds nothing either.
+    const hidden = makePoint({ hwKey: 'sn50_vllm', hidden: true, ...pools });
+    expect(inferenceChartToCsv([makePoint(), hidden], 'kimi-k3.1', '1k/1k').headers).toEqual(
+      headers,
+    );
   });
 });

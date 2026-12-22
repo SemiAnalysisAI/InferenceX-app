@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { InfoHelp } from '@/components/ui/option-info';
+import { isVideoModelId } from '@/components/video-benchmark/models';
 import {
   type Model,
   type Precision,
@@ -33,6 +34,8 @@ import {
   isRegisteredModel,
   scenarioKind,
 } from '@/lib/catalog/data-mappings';
+import { modelDrafterVariants, resolveDrafterVariant } from '@semianalysisai/inferencex-constants';
+
 import { useLocale } from '@/lib/i18n/use-locale';
 import { AGENTX_ROUTE } from '@/lib/routing/dashboard-routes';
 
@@ -58,6 +61,9 @@ const STRINGS = {
     fixedSequenceLength: 'Fixed Sequence Length',
     deprecatedScenarioLabel: (label: string) => `${label} (deprecated)`,
     experimentalSupport: 'Experimental Support (WIP)',
+    nonStandardized: 'Non-Standardized',
+    nonStandardizedReason:
+      'Served outside the standard InferenceX recipe, so these results are not comparable with standardized results.',
     maintenanceMode: 'Maintenance Mode',
     maintenanceReason: 'Updated at a lower priority because these models are irrelevant.',
     deprecated: 'Deprecated',
@@ -67,6 +73,9 @@ const STRINGS = {
     unregisteredModels: 'Unregistered models',
     unregisteredModelReason:
       'Only present in an unofficial run. InferenceX has no registry entry for it, so it is shown by its raw model prefix.',
+    videoModels: 'Video generation',
+    videoModelReason:
+      'VideoGenX runs, charted per generated clip. GPU power is measured; IT and facility power are modeled from it.',
   },
   zh: {
     model: '模型',
@@ -88,6 +97,8 @@ const STRINGS = {
     fixedSequenceLength: '固定序列长度',
     deprecatedScenarioLabel: (label: string) => `${label}（已弃用）`,
     experimentalSupport: '实验性支持（开发中）',
+    nonStandardized: '非标准化',
+    nonStandardizedReason: '未按 InferenceX 标准配方运行，因此这些结果不可与标准化结果直接比较。',
     maintenanceMode: '维护模式',
     maintenanceReason: '这些模型的相关性较低，因此以较低优先级更新。',
     deprecated: '已弃用',
@@ -96,6 +107,9 @@ const STRINGS = {
     unregisteredModels: '未注册模型',
     unregisteredModelReason:
       '仅出现在非官方运行中。InferenceX 的模型注册表中尚无该模型，因此直接显示其原始模型前缀。',
+    videoModels: '视频生成',
+    videoModelReason:
+      'VideoGenX 的运行结果，按每条生成的视频绘制。GPU 功耗为实测值，IT 与数据中心功耗据此建模估算。',
   },
 } as const;
 
@@ -124,12 +138,19 @@ function CategorySectionTitle({
   );
 }
 
-const toOption = (model: string, badge?: ReactNode) => ({
-  value: model,
-  label: getModelLabel(model as Model),
-  icon: <ModelLogo model={model as Model} />,
-  badge,
-});
+const DRAFTER_SEPARATOR = '::';
+
+/** A selector value naming one drafter of a model served with several. */
+export function drafterOptionValue(model: string, drafter: string | null | undefined): string {
+  return drafter ? `${model}${DRAFTER_SEPARATOR}${drafter}` : model;
+}
+
+export function parseDrafterOptionValue(value: string): { model: string; drafter: string | null } {
+  const at = value.indexOf(DRAFTER_SEPARATOR);
+  return at === -1
+    ? { model: value, drafter: null }
+    : { model: value.slice(0, at), drafter: value.slice(at + DRAFTER_SEPARATOR.length) };
+}
 
 interface ModelSelectorProps {
   id?: string;
@@ -140,14 +161,24 @@ interface ModelSelectorProps {
   availableModels: string[];
   'data-testid'?: string;
   trailing?: ReactNode;
+  /** Use the selected model as the heading above the chart controls. */
+  heading?: boolean;
   newModels?: ReadonlySet<string>;
   /**
    * Extra details right-aligned on each model's row, e.g. its history and vendors. When set,
    * the dropdown panel widens beyond the trigger so the details have room.
    */
   modelDetails?: ReadonlyMap<string, ReactNode>;
+  /** Small inline badges after a model's name (e.g. PowerX's P/D); the panel keeps its width. */
+  modelBadges?: ReadonlyMap<string, ReactNode>;
   /** Called with a model once the user shows intent toward its option. */
-  onOptionIntent?: (value: Model) => void;
+  onOptionIntent?: (value: Model, drafter: string | null) => void;
+  /**
+   * The selected drafter. When set together with `onDrafterChange`, a model served with several
+   * drafters is listed once per drafter, because their results never share a graph.
+   */
+  drafter?: string | null;
+  onDrafterChange?: (model: Model, drafter: string | null) => void;
 }
 
 export function ModelSelector({
@@ -159,36 +190,98 @@ export function ModelSelector({
   availableModels,
   'data-testid': testId,
   trailing,
+  heading = false,
   newModels,
   modelDetails,
+  modelBadges,
   onOptionIntent,
+  drafter,
+  onDrafterChange,
 }: ModelSelectorProps) {
-  const t = STRINGS[useLocale()];
+  const locale = useLocale();
+  const t = STRINGS[locale];
+  const splitDrafters = onDrafterChange !== undefined;
+  const toOption = (optionValue: string, badge?: ReactNode) => {
+    const { model, drafter: drafterId } = parseDrafterOptionValue(optionValue);
+    const name = getModelLabel(model as Model);
+    const variant = drafterId && modelDrafterVariants(model).find((v) => v.id === drafterId);
+    const method = variant && (locale === 'zh' ? variant.labelZh : variant.label);
+    return {
+      value: optionValue,
+      label: method ? `${name} · ${method}` : name,
+      displayLabel:
+        heading && method ? (
+          <span className="block text-left">
+            {name}
+            <span className="block text-xs font-normal leading-4 text-muted-foreground">
+              {method}
+            </span>
+          </span>
+        ) : undefined,
+      icon: (
+        <ModelLogo
+          model={model as Model}
+          className={heading ? '@max-[10rem]/model:hidden' : undefined}
+        />
+      ),
+      badge,
+    };
+  };
   const groups = groupByCategory(availableModels.filter(isRegisteredModel), (m) =>
     getModelCategory(m),
   );
-  const unregistered = availableModels.filter((m) => !isRegisteredModel(m));
-  const optionFor = (model: string) =>
+  const video = availableModels.filter(isVideoModelId);
+  const unregistered = availableModels.filter((m) => !isRegisteredModel(m) && !isVideoModelId(m));
+  const optionsFor = (model: string) => {
+    const variants = (splitDrafters ? modelDrafterVariants(model) : []).filter(
+      (v) => !v.nonStandardized,
+    );
+    return variants.length === 0 ? [optionFor(model)] : variants.map((v) => optionFor(model, v.id));
+  };
+  const optionFor = (model: string, drafterId?: string) =>
     toOption(
-      model,
-      newModels?.has(model) || modelDetails?.has(model) ? (
+      drafterOptionValue(model, drafterId),
+      newModels?.has(model) || modelDetails?.has(model) || modelBadges?.has(model) ? (
         <>
           {newModels?.has(model) && <NewBadge data-new-badge="model-option">{t.newModel}</NewBadge>}
+          {modelBadges?.get(model)}
           {modelDetails?.get(model)}
         </>
       ) : undefined,
     );
+  const nonStandardized = splitDrafters
+    ? availableModels.filter(isRegisteredModel).flatMap((model) =>
+        modelDrafterVariants(model)
+          .filter((v) => v.nonStandardized)
+          .map((v) => optionFor(model, v.id)),
+      )
+    : [];
   const sections = [
     {
       id: 'default',
-      options: groups.default.map(optionFor),
+      options: groups.default.flatMap(optionsFor),
     },
     ...(groups.experimental.length > 0
       ? [
           {
             id: 'experimental',
             header: t.experimentalSupport,
-            options: groups.experimental.map(optionFor),
+            options: groups.experimental.flatMap(optionsFor),
+          },
+        ]
+      : []),
+    ...(nonStandardized.length > 0
+      ? [
+          {
+            id: 'non-standardized',
+            header: (
+              <CategorySectionTitle
+                id="non-standardized"
+                label={t.nonStandardized}
+                reason={t.nonStandardizedReason}
+              />
+            ),
+            options: nonStandardized,
           },
         ]
       : []),
@@ -203,7 +296,7 @@ export function ModelSelector({
                 reason={t.maintenanceReason}
               />
             ),
-            options: groups.maintenance.map(optionFor),
+            options: groups.maintenance.flatMap(optionsFor),
           },
         ]
       : []),
@@ -218,7 +311,22 @@ export function ModelSelector({
                 reason={t.deprecatedModelReason}
               />
             ),
-            options: groups.deprecated.map(optionFor),
+            options: groups.deprecated.flatMap(optionsFor),
+          },
+        ]
+      : []),
+    ...(video.length > 0
+      ? [
+          {
+            id: 'video',
+            header: (
+              <CategorySectionTitle
+                id="video-models"
+                label={t.videoModels}
+                reason={t.videoModelReason}
+              />
+            ),
+            options: video.map((model) => optionFor(model)),
           },
         ]
       : []),
@@ -233,7 +341,7 @@ export function ModelSelector({
                 reason={t.unregisteredModelReason}
               />
             ),
-            options: unregistered.map(optionFor),
+            options: unregistered.map((model) => optionFor(model)),
           },
         ]
       : []),
@@ -241,24 +349,45 @@ export function ModelSelector({
 
   return (
     <div className="flex flex-col space-y-1.5 lg:col-span-2">
-      <LabelWithTooltip htmlFor={id} label={t.model} tooltip={t.modelTooltip} />
+      {!heading && <LabelWithTooltip htmlFor={id} label={t.model} tooltip={t.modelTooltip} />}
       <div className="flex items-center gap-1.5">
         <div className="min-w-0 flex-1">
           <MultiSelect
             sections={sections}
             missingSelectedOption={toOption}
-            value={[value]}
+            value={[
+              splitDrafters
+                ? drafterOptionValue(value, resolveDrafterVariant(value, drafter)?.id)
+                : value,
+            ]}
             onChange={(values) => {
               const next = values[0];
               if (!next) return;
-              track('selector_model_changed', { model: next });
-              onChange(next as Model);
+              const parsed = parseDrafterOptionValue(next);
+              track('selector_model_changed', {
+                model: parsed.model,
+                ...(parsed.drafter ? { drafter: parsed.drafter } : {}),
+              });
+              if (splitDrafters) onDrafterChange(parsed.model as Model, parsed.drafter);
+              else onChange(parsed.model as Model);
             }}
             open={open}
             onOpenChange={onOpenChange}
-            onOptionIntent={onOptionIntent && ((values) => onOptionIntent(values[0] as Model))}
+            onOptionIntent={
+              onOptionIntent &&
+              ((values) => {
+                const parsed = parseDrafterOptionValue(values[0] ?? '');
+                onOptionIntent(parsed.model as Model, parsed.drafter);
+              })
+            }
             triggerId={id}
             triggerTestId={testId}
+            ariaLabel={heading ? t.model : undefined}
+            className={
+              heading
+                ? '@container/model gap-1 border-transparent px-0 text-left text-base font-semibold shadow-none dark:bg-transparent [&_.truncate]:whitespace-normal [&_.truncate]:text-balance [&_.truncate]:break-words [&_img]:size-6'
+                : undefined
+            }
             placeholder={t.model}
             minSelections={1}
             maxSelections={1}
@@ -532,6 +661,7 @@ export function PercentileSelector({
 }
 
 interface PrecisionSelectorProps {
+  inline?: boolean;
   id?: string;
   value: string[];
   onChange: (value: string[]) => void;
@@ -541,9 +671,12 @@ interface PrecisionSelectorProps {
   'data-testid'?: string;
   /** Called with the precisions an option would select once the user shows intent toward it. */
   onOptionIntent?: (value: string[]) => void;
+  /** Help for a page whose precisions the default, written for LLM serving, does not describe. */
+  tooltip?: string;
 }
 
 export function PrecisionSelector({
+  inline = false,
   id = 'precision-select',
   value,
   onChange,
@@ -552,6 +685,7 @@ export function PrecisionSelector({
   availablePrecisions,
   'data-testid': testId,
   onOptionIntent,
+  tooltip,
 }: PrecisionSelectorProps) {
   const t = STRINGS[useLocale()];
 
@@ -561,13 +695,27 @@ export function PrecisionSelector({
 
   return (
     <div className="flex flex-col space-y-1.5 lg:col-span-1">
-      <LabelWithTooltip htmlFor={id} label={t.precision} tooltip={t.precisionTooltip} />
+      {!inline && (
+        <LabelWithTooltip
+          htmlFor={id}
+          label={t.precision}
+          tooltip={tooltip ?? t.precisionTooltip}
+        />
+      )}
       <div>
         <MultiSelect
           key={isOnlySelectedPrecision ? 'fixed' : 'selectable'}
           disabled={isOnlySelectedPrecision}
-          plainSelectedText={isOnlySelectedPrecision}
-          className={isOnlySelectedPrecision ? 'disabled:opacity-100' : undefined}
+          plainSelectedText={inline || isOnlySelectedPrecision}
+          className={
+            inline
+              ? 'gap-1 px-2 text-xs font-medium disabled:min-h-6 disabled:cursor-default disabled:border-transparent disabled:bg-foreground/5 disabled:py-0 disabled:opacity-100 disabled:shadow-none disabled:[&>svg]:hidden [&_.truncate]:whitespace-normal'
+              : isOnlySelectedPrecision
+                ? 'disabled:opacity-100'
+                : undefined
+          }
+          contentClassName={inline ? 'right-0 min-w-36' : undefined}
+          ariaLabel={inline ? t.precision : undefined}
           options={availablePrecisions.map((p) => ({
             value: p,
             label: getPrecisionLabel(p as Precision),

@@ -10,7 +10,8 @@ export const CATEGORY_TITLES: Record<Locale, Record<LadderCategory, string>> = {
     nic: 'Modeled: NICs and transceivers, fixed',
     nvswitch: 'Modeled: NVSwitch chips and trays, fixed',
     storage: 'Modeled: NVMe drives, fixed',
-    other: 'Modeled: PCIe switches, retimers, shelf controllers and the rest, fixed',
+    other:
+      'Modeled: PCIe switches, retimers, shelf controllers and the rest, plus the NVL72 board’s other module power, fixed',
     fans: 'Modeled: follows the GPU load',
     psuLoss: 'Modeled: conversion losses that follow the GPU load',
     network: 'Modeled: the chassis share of the scale-out switch, fixed',
@@ -22,7 +23,8 @@ export const CATEGORY_TITLES: Record<Locale, Record<LadderCategory, string>> = {
     nic: '建模：网卡和光模块，固定值',
     nvswitch: '建模：NVSwitch 芯片和托盘，固定值',
     storage: '建模：NVMe 盘，固定值',
-    other: '建模：PCIe 交换芯片、retimer、电源架控制器等其他部件，固定值',
+    other:
+      '建模：PCIe 交换芯片、retimer、电源架控制器等部件，以及 NVL72 板卡的模组其余功耗，固定值',
     fans: '建模：随 GPU 负载变化',
     psuLoss: '建模：随 GPU 负载变化的电源转换损耗',
     network: '建模：机箱分摊的 scale-out 交换机，固定值',

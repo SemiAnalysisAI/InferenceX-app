@@ -16,9 +16,17 @@ import {
   type TokenLengthSketch,
 } from '@semianalysisai/inferencex-constants';
 
-export const STATS_VERSION = 10;
+export const STATS_VERSION = 11;
+// v10 has the same profile fields. Read it in place during the staged
+// server-counter rebuild; only a full rebuild may promote it to v11.
+export const LEGACY_STATS_VERSION = 10;
+
+export function readableStatsVersion(version: unknown): boolean {
+  return version === STATS_VERSION || version === LEGACY_STATS_VERSION;
+}
 
 export const SEQUENCE_LENGTH_SKETCHES_VERSION = STATS_VERSION * 100 + SEQUENCE_LENGTH_SKETCH_FORMAT;
+export const LEGACY_SKETCHES_VERSION = LEGACY_STATS_VERSION * 100 + SEQUENCE_LENGTH_SKETCH_FORMAT;
 
 export interface SequenceLengthSketchColumns {
   sketches: Buffer | null;

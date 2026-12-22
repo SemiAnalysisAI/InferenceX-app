@@ -1,0 +1,26 @@
+@media (width < 40rem) {
+  .target {
+    position: sticky;
+    left: 0;
+    background-color: inherit;
+  }
+
+  /* Paint the row or cell tint over an opaque base so scrolled values cannot show through. */
+  .target::before,
+  .target::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+
+  .target::before {
+    background: var(--background);
+  }
+
+  .target::after {
+    background: inherit;
+    box-shadow: inset -1px 0 var(--border);
+  }
+}

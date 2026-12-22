@@ -91,17 +91,27 @@ export class GraceWorkloadProfile extends FrozenModel {
     this.provenance = provenance;
   }
 
-  resolve(state: OperatingState): GraceWorkloadPoint {
-    const point = {
+  private _point(state: OperatingState): GraceWorkloadPoint | null {
+    return {
       [WorkloadState.FIXED_SEQ_LEN]: this.fixed_seq_len,
       [WorkloadState.AGENTIC]: this.agentic,
       [WorkloadState.AGENTIC_CPU_OFFLOADING]: this.agentic_cpu_offloading,
       [WorkloadState.IDLE]: this.idle,
     }[state.workload_state];
+  }
+
+  resolve(state: OperatingState): GraceWorkloadPoint {
+    const point = this._point(state);
     if (point === null) {
       throw new ValueError('Grace idle power requires an explicit calibrated workload profile');
     }
     return point;
+  }
+
+  /** LPDDR5X bandwidth in `state`; an uncalibrated idle state moves no data. */
+  memory_bandwidth_gbps(state: OperatingState): number {
+    const point = this._point(state);
+    return point === null ? 0 : point.memory_bandwidth_gbps;
   }
 
   protected fields() {

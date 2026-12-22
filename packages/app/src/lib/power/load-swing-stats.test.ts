@@ -9,7 +9,7 @@ import {
   quantile,
 } from './load-swing-stats';
 
-// 20 one-second samples: 100 W idle for 5 s, a ramp to 500 W, serving at 500±20 W, a drop.
+// 20 one-second samples: about 100 W for 5 s, a ramp to 500 W, serving at 500±20 W, a drop.
 const samples = [
   100, 100, 100, 110, 100, 300, 500, 520, 480, 500, 520, 480, 500, 500, 520, 480, 500, 300, 150,
   100,
@@ -34,15 +34,15 @@ const trace = (values: number[], t: number[], intervalSeconds = 1) =>
   })!;
 
 describe('computeLoadSwingStats', () => {
-  it('computes peak, min, idle floor, window mean and percentiles from a known trace', () => {
+  it('computes peak, min, pre-window P5, window mean and percentiles from a known trace', () => {
     const stats = computeLoadSwingStats(input)!;
     expect(stats.unit).toBe('W per GPU');
     expect(stats.sampleCount).toBe(20);
     expect(stats.peak).toBe(520);
     expect(stats.min).toBe(100);
-    // Idle floor: P5 of the five pre-serving samples (100, 100, 100, 110, 100, 300, 500).
+    // Pre-window P5: P5 of the seven samples before the window (100, 100, 100, 110, 100, 300, 500).
     expect(stats.preServingSampleCount).toBe(7);
-    expect(stats.idleFloor).toBe(100);
+    expect(stats.preWindowP5).toBe(100);
     // Window = samples 7..16 (ten values).
     expect(stats.windowSampleCount).toBe(10);
     expect(stats.mean).toBeCloseTo(500, 9);
@@ -93,7 +93,7 @@ describe('computeLoadSwingStats', () => {
     expect(stats.p5).toBeNull();
     expect(stats.p95).toBeNull();
     expect(stats.volatility).toBeNull();
-    expect(stats.idleFloor).toBeNull();
+    expect(stats.preWindowP5).toBeNull();
     expect(stats.peak).toBe(520);
     expect(computeLoadSwingStats({ ...input, samples: [null, null], times: [0, 1] })).toBeNull();
   });
@@ -170,7 +170,7 @@ describe('computeLoadSwingStats', () => {
       windowSampleCount: 0,
       preServingSampleCount: 0,
       mean: null,
-      idleFloor: null,
+      preWindowP5: null,
     });
   });
 
@@ -179,14 +179,14 @@ describe('computeLoadSwingStats', () => {
       computeLoadSwingStats({ ...input, windowStartSeconds: 6.5, windowEndSeconds: 7.5 }),
     ).toMatchObject({ windowSampleCount: 1, mean: 520, volatility: 0 });
     const window = { intervalSeconds: 1, windowStartSeconds: 0, windowEndSeconds: 2 };
-    const idle = computeLoadSwingStats({ ...window, samples: [0, 0, 0], times: [0, 1, 2] })!;
-    expect(idle.mean).toBe(0);
-    expect(idle.volatility).toBeNull();
+    const zero = computeLoadSwingStats({ ...window, samples: [0, 0, 0], times: [0, 1, 2] })!;
+    expect(zero.mean).toBe(0);
+    expect(zero.volatility).toBeNull();
     const low = computeLoadSwingStats({ ...window, samples: [0.25, 0.75], times: [0, 1] })!;
     expect(low.volatility).toBe(0.5);
   });
 
-  it('reads the idle floor and window P5 as interpolated 5th percentiles, not minimums', () => {
+  it('reads the pre-window P5 and window P5 as interpolated 5th percentiles, not minimums', () => {
     // 0 W rising 10 W per second for 41 s; the window holds t = 20..40 (200..400 W).
     const ramp = Array.from({ length: 41 }, (_, t) => t * 10);
     const stats = computeLoadSwingStats({
@@ -196,8 +196,8 @@ describe('computeLoadSwingStats', () => {
       windowStartSeconds: 20,
       windowEndSeconds: 40,
     })!;
-    // 20 pre-serving samples (0..190 W): rank 19 × 0.05 = 0.95, so 9.5 W. 21 window samples: rank 1.
-    expect(stats.idleFloor).toBeCloseTo(9.5, 9);
+    // 20 pre-window samples (0..190 W): rank 19 × 0.05 = 0.95, so 9.5 W. 21 window samples: rank 1.
+    expect(stats.preWindowP5).toBeCloseTo(9.5, 9);
     expect(stats.p5).toBeCloseTo(210, 9);
     expect(stats.p95).toBeCloseTo(390, 9);
     expect(stats.mean).toBeCloseTo(300, 9);
@@ -221,7 +221,7 @@ describe('loadSwingStatsFromSeries', () => {
     const stats = loadSwingStatsFromSeries(series, windowStartMs, windowEndMs)!;
     expect(stats.peak).toBe(510);
     expect(stats.mean).toBeCloseTo(490, 9);
-    expect(stats.idleFloor).toBe(90);
+    expect(stats.preWindowP5).toBe(90);
     expect(stats.maxDelta5s).toBe(420);
   });
 });

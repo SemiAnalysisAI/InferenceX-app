@@ -96,6 +96,63 @@ beforeEach(() => {
   mockUnofficial.mockImplementation(() => Response.json({ benchmarks: [], evaluations: [] }));
 });
 
+const kimiCalculatorRows = (
+  hardware: string,
+  framework: string,
+  extra: Partial<BenchmarkRow> = {},
+) =>
+  FIXTURE_ROWS.map((row) => ({
+    ...row,
+    model: 'kimik3.1',
+    hardware,
+    framework,
+    ...extra,
+  }));
+const ENGINE_RUN_URL = 'https://github.com/org/repo/actions/runs/999';
+const engineHardwareFor = async (query: string) => {
+  const response = await GET(
+    request(
+      `/api/v1/views/calculator?model=Kimi-K3.1-Pro&sequence=1k/1k&unofficialrun=999${query}`,
+    ),
+  );
+  const body = await response.json();
+  return {
+    status: response.status,
+    engine: body.params?.engine,
+    param: body.param,
+    hardware: [
+      ...new Set((body.hardware ?? []).map((entry: { hwKey: string }) => entry.hwKey)),
+    ].toSorted(),
+  };
+};
+
+interface PricedBar {
+  hwKey: string;
+  value: number;
+  cost: { total: number | null; input: number | null; output: number | null };
+  fleet: { costPerHour: number } | null;
+}
+interface CapRow {
+  hwKey: string;
+  maxInteractivity: number | null;
+}
+const pickByBase = <T extends { hwKey: string }>(rows: T[], base: string) =>
+  rows.find((row) => row.hwKey.startsWith(base))!;
+const pricedEntriesFor = async (costProvider: string) => {
+  const response = await GET(
+    request(
+      `/api/v1/views/calculator?model=DeepSeek-V4-Pro&sequence=1k/1k&mw=100&costcap=1000&costProvider=${costProvider}`,
+    ),
+  );
+  const body = await response.json();
+  return {
+    sn50: pickByBase<PricedBar>(body.hardware, 'sn50'),
+    b300: pickByBase<PricedBar>(body.hardware, 'b300'),
+    sn50Cap: pickByBase<CapRow>(body.costCap, 'sn50'),
+    b300Cap: pickByBase<CapRow>(body.costCap, 'b300'),
+  };
+};
+
 describe('GET /api/v1/views/calculator', () => {
   it('rejects an unknown mode with the allowed values', async () => {
     const response = await GET(
@@ -191,6 +248,49 @@ describe('GET /api/v1/views/calculator', () => {
     expect(entry.cost.total).toBeCloseTo(expected!.cost, 10);
     expect(entry.tpPerMw).toBeCloseTo(expected!.tpPerMw, 10);
     expect(entry.concurrency).toBe(expected!.concurrency);
+  });
+
+  describe('engine', () => {
+    beforeEach(() => {
+      mockGetLatestBenchmarks.mockResolvedValue([
+        ...kimiCalculatorRows('b200', 'vllm', { spec_method: 'mtp' }),
+        ...kimiCalculatorRows('h200', 'dynamo-sglang', { spec_method: 'draft_model' }),
+        ...kimiCalculatorRows('mi355x', 'atom', { spec_method: 'mtp' }),
+      ]);
+      mockUnofficial.mockImplementation(() =>
+        Response.json({
+          benchmarks: [
+            ...kimiCalculatorRows('b300', 'vllm', { run_url: ENGINE_RUN_URL }),
+            ...kimiCalculatorRows('gb200', 'infera-sglang', { run_url: ENGINE_RUN_URL }),
+          ],
+          evaluations: [],
+        }),
+      );
+    });
+
+    it('defaults Kimi K3.1 Pro to the SGLang graph, official and overlay rows alike', async () => {
+      expect(await engineHardwareFor('')).toEqual({
+        status: 200,
+        engine: 'sglang',
+        param: undefined,
+        hardware: ['gb200_infera-sglang', 'h200_dynamo-sglang_draft_model', 'mi355x_atom_mtp'],
+      });
+    });
+
+    it('keeps only vLLM and other engines for engine=vllm', async () => {
+      expect(await engineHardwareFor('&engine=vllm')).toEqual({
+        status: 200,
+        engine: 'vllm',
+        param: undefined,
+        hardware: ['b200_vllm_mtp', 'b300_vllm', 'mi355x_atom_mtp'],
+      });
+    });
+
+    it('rejects an unknown engine', async () => {
+      const result = await engineHardwareFor('&engine=trt');
+      expect(result.status).toBe(400);
+      expect(result.param).toBe('engine');
+    });
   });
 
   describe('chipBasis', () => {
@@ -347,6 +447,30 @@ describe('GET /api/v1/views/calculator', () => {
     expect(entry.fleet.chips).toBeGreaterThan(0);
     expect(entry.fleet.totalTokPerSec).toBeCloseTo(entry.fleet.chips * entry.value, 6);
     expect(entry.fleet.concurrentUsers).toBeGreaterThan(0);
+  });
+
+  it('reports hardware with no rental rate as unpriced, never $0 or cap-eligible', async () => {
+    mockGetLatestBenchmarks.mockResolvedValue([
+      ...FIXTURE_ROWS,
+      ...FIXTURE_ROWS.map((row) => ({ ...row, hardware: 'sn50' })),
+    ]);
+    const rented = await pricedEntriesFor('costr');
+    expect(rented.sn50.value).toBeGreaterThan(0);
+    expect(rented.sn50.cost).toEqual({ total: null, input: null, output: null });
+    expect(rented.sn50.fleet).toBeNull();
+    expect(rented.sn50Cap).toMatchObject({
+      maxInteractivity: null,
+      throughput: null,
+      concurrentUsers: null,
+    });
+    expect(rented.b300.cost.total ?? 0).toBeGreaterThan(0);
+    expect(rented.b300.fleet?.costPerHour ?? 0).toBeGreaterThan(0);
+    expect(rented.b300Cap.maxInteractivity).toBe(50);
+
+    const owned = await pricedEntriesFor('costh');
+    expect(owned.sn50.cost.total ?? 0).toBeGreaterThan(0);
+    expect(owned.sn50.fleet?.costPerHour ?? 0).toBeGreaterThan(0);
+    expect(owned.sn50Cap.maxInteractivity).toBe(50);
   });
 
   it('supports throughput-to-interactivity mode', async () => {

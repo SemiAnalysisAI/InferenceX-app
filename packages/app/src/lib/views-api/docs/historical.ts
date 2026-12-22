@@ -1,7 +1,11 @@
-import { SCENARIO_KEYS } from '@semianalysisai/inferencex-constants';
+import { TOKEN_SCENARIO_KEYS } from '@semianalysisai/inferencex-constants';
 
 import type { ApiOperation, ApiParameter, ApiResponse } from '@/lib/api/api-documentation';
-import { API_BASE_URL, MODEL_PARAM_FORMS } from '@/lib/api/api-documentation-base';
+import {
+  API_BASE_URL,
+  MODEL_PARAM_FORMS,
+  MODEL_RELEASE_LINE_NOTE,
+} from '@/lib/api/api-documentation-base';
 import {
   text,
   stringSchema,
@@ -55,8 +59,8 @@ const parameters: readonly ApiParameter[] = [
     required: true,
     type: 'string',
     description: text(
-      `Frontend model (see /api/v1/views/options → models). ${MODEL_PARAM_FORMS.en}`,
-      `前端模型（见 /api/v1/views/options → models）。${MODEL_PARAM_FORMS.zh}`,
+      `Frontend model (see /api/v1/views/options → models). ${MODEL_PARAM_FORMS.en} ${MODEL_RELEASE_LINE_NOTE.en}`,
+      `前端模型（见 /api/v1/views/options → models）。${MODEL_PARAM_FORMS.zh}${MODEL_RELEASE_LINE_NOTE.zh}`,
     ),
     schema: stringSchema,
     example: 'DeepSeek-V4-Pro',
@@ -72,7 +76,7 @@ const parameters: readonly ApiParameter[] = [
     ),
     schema: {
       type: 'string',
-      enum: SCENARIO_KEYS,
+      enum: TOKEN_SCENARIO_KEYS,
       default: '8k/1k',
     },
     example: 'agentic-traces',
@@ -86,7 +90,7 @@ const parameters: readonly ApiParameter[] = [
       'Older name of scenario, still accepted. scenario takes precedence when both are sent, and params returns the resolved value under both names.',
       'scenario 的旧参数名，仍可使用。两者同时传入时以 scenario 为准；解析后的值在 params 中以两个名称同时返回。',
     ),
-    schema: { type: 'string', enum: SCENARIO_KEYS },
+    schema: { type: 'string', enum: TOKEN_SCENARIO_KEYS },
     example: 'agentic-traces',
   },
   {
@@ -95,8 +99,8 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'string',
     description: text(
-      'Trend metric key or config key, e.g. tpPerGpu or y_tokensPerDollarN (see options → metrics).',
-      '趋势指标键或配置键，如 tpPerGpu 或 y_tokensPerDollarN（见 options → metrics）。',
+      'Trend metric key or config key, e.g. tpPerGpu or y_tokensPerDollarN (see options → metrics). measuredJPerActiveToken returns 400, since a trend blends Measured and Assumed cached shares; read it per point from the inference view.',
+      '趋势指标键或配置键，如 tpPerGpu 或 y_tokensPerDollarN（见 options → metrics）。measuredJPerActiveToken 会返回 400，因为趋势会混合实测与假设的缓存占比；请在 inference 视图中按数据点读取。',
     ),
     schema: { type: 'string', default: 'y_tokensPerDollarH' },
     example: 'y_tpPerGpu',
@@ -119,8 +123,8 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'string',
     description: text(
-      'Comma-separated precisions. When omitted, the densest available precision is auto-selected. With multiple precisions, each hardware gets one line per precision (key hwKey__precision).',
-      '逗号分隔的精度列表。省略时按数据最密的精度自动选择。选择多个精度时，每个硬件会按精度分线（键为 hwKey__precision）。',
+      'Comma-separated precisions. For AgentX on Qwen3.8-Flash-Next, Qwen3.5, GLM-5.2 and GLM-5.3-Flash, the default includes FP4 and FP8 where available. Otherwise the dashboard selects the precision with the most curves, or all precisions if any has fewer than four curves. Explicit selections such as precisions=fp8 override the default. With multiple precisions, each hardware gets one line per precision (key hwKey__precision).',
+      '逗号分隔的精度列表。对于 Qwen3.8-Flash-Next、Qwen3.5、GLM-5.2 和 GLM-5.3-Flash 的 AgentX 数据，默认选中有数据的 FP4 和 FP8。其他情况下默认选择曲线最多的精度；若任一精度的曲线少于 4 条，则选中所有精度。显式指定精度（如 precisions=fp8）可覆盖默认值。选择多个精度时，每个硬件会按精度分线（键为 hwKey__precision）。',
     ),
     schema: { type: 'string', description: 'Comma-separated list of fp4|fp4fp8|fp8|bf16|int4' },
     example: 'fp8,bf16',
@@ -135,7 +139,10 @@ const parameters: readonly ApiParameter[] = [
   ),
   listParam(
     'vendors',
-    text('Comma-separated GPU vendors.', '逗号分隔的 GPU 厂商。'),
+    text(
+      'Comma-separated vendor keys. Amazon Trainium uses AWS as the filter and series key; its display label is Amazon.',
+      '厂商键，多个值用逗号分隔。Amazon Trainium 的筛选键和序列键均为 AWS，显示名称为 Amazon。',
+    ),
     'AMD',
     VENDOR_VALUES,
   ),
@@ -582,8 +589,8 @@ const responses: readonly ApiResponse[] = [
   {
     status: '400',
     description: text(
-      'A parameter is invalid. The body names the parameter and, for enums, lists the allowed values.',
-      '参数无效。响应体会给出参数名，枚举参数还会列出允许的取值。',
+      'A parameter is invalid. The body names the parameter and, for enums, lists the allowed values. A per-query median or P90 metric (measuredMedianWhPerSuccessfulQuery, measuredP90WhPerSuccessfulQuery and their J, IT and Facility forms) is invalid here.',
+      '参数无效。响应体会给出参数名，枚举参数还会列出允许的取值。每次请求能耗的中位数或 P90 指标（measuredMedianWhPerSuccessfulQuery、measuredP90WhPerSuccessfulQuery 及其焦耳、IT 与数据中心形式）在此无效。',
     ),
     schema: {
       type: 'object',

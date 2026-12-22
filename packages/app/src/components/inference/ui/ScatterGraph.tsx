@@ -1,12 +1,15 @@
 'use client';
 
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
-import { getMeasuredMetricConfig } from '@/components/inference/measured-metric-config';
+import {
+  getMeasuredMetricConfig,
+  queryStatisticOf,
+} from '@/components/inference/measured-metric-config';
 import { track } from '@/lib/analytics/analytics';
 import { useDialogCloseTracking } from '@/lib/analytics/use-dialog-close-tracking';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { useEphemeralUrlState } from '@/hooks/useUrlState';
-import { useIsCoarsePointer } from '@/hooks/useMediaQuery';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { rememberChartStateInUrl } from '@/lib/routing/url-state';
 import * as d3 from 'd3';
 import { chartFont, measureTextWidth, useFontsVersion } from '@/lib/d3-chart/dynamic-margins';
@@ -31,14 +34,18 @@ import {
   fitPillSegments,
   parallelismLabelBoxes,
   pillObstacles,
+  pillTextWidth,
   pillWidthBudget,
+  placeGradientLabels,
   placeLineLabels,
   updateRenderedLineLabels,
   renderLineLabels,
   type LineLabelPlacement,
+  type GradientSegment,
   type LineLabelSeries,
   type PillOccluder,
 } from '@/components/inference/ui/line-label-layer';
+import { whiteTextFill } from '@/lib/charts/dynamic-colors';
 import {
   labelOpacityForActiveState,
   labelOpacityForHover,
@@ -60,7 +67,7 @@ import {
 import { matchKnownConfigIssues, pointMatchesIssue } from '@/lib/benchmarks/known-issues';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { getLineLabelVendorIcon } from '@/lib/catalog/vendor-logos';
-import { formatNumber, getDisplayLabel, updateRepoUrl } from '@/lib/shared/utils';
+import { cn, formatNumber, getDisplayLabel, updateRepoUrl } from '@/lib/shared/utils';
 import {
   getInferenceHardwareConfig,
   getInferenceRunLabel,
@@ -83,6 +90,7 @@ import {
   canvasPointLayerOf,
 } from '@/lib/d3-chart/layers/canvas-point-registry';
 import { ensureCanvasPointLayer, type PointHaloStyle } from '@/lib/d3-chart/layers/canvas-points';
+import { setCurveNeon } from '@/lib/d3-chart/layers/curve-neon';
 import {
   EMPTY_PERF_RULER_STATE,
   clampIsoX,
@@ -98,12 +106,16 @@ import {
   perfRulerCurveSet,
   prunePerfRulers,
   renderPerfRulers,
+  renderMaxXRulers,
+  computeMaxXRulerGeometry,
+  type MaxXRulerGeometry,
   type PerfRulerEndInput,
   type PerfRulerGeometry,
   type PerfRulerMeasurement,
   type PerfRulerRenderEntry,
   type PerfRulerState,
 } from '@/lib/d3-chart/layers/perf-ruler';
+import { zoomRedrawLayer } from '@/lib/d3-chart/layers/zoom-redraw-layer';
 import {
   attachOverlayXMarkerHandlers,
   overlayMarkerPosition,
@@ -117,7 +129,6 @@ import {
   overlayRunColor,
   overlayRunIndex,
 } from '@/lib/charts/overlay-run-style';
-import { nearestScrubCandidate, type ScrubCandidate } from '@/lib/charts/powerx-scrub';
 import {
   HIT_AREA_RADIUS,
   compactAxisTickFormat,
@@ -132,12 +143,16 @@ import {
 } from '@/lib/charts/chart-utils';
 import { frontierHardwareKeys } from '@/components/inference/utils/pareto-series';
 import {
+  betterDirectionFor,
   globalParetoFrontier,
   paretoHighlightArea,
   paretoHighlightGeometry,
 } from '@/components/inference/utils/global-pareto';
+import { betterCornerLayer, betterCornerTopInset } from '@/lib/d3-chart/layers/better-corner';
 import {
   chartFrontier,
+  groupPointsByDate,
+  seriesRooflines,
   upperPowerEnvelope,
   isPowerCurveMetric,
   isPowerGaugeSeries,
@@ -171,6 +186,7 @@ import {
 import {
   flatSeriesValue,
   inferPowerCompare,
+  isRatedWattsPoint,
   lineLabelHardwareKey,
   lineLabelSeriesId,
   metricPlotsWatts,
@@ -181,10 +197,16 @@ import {
   powerVariantLabel,
   powerVariantsInData,
 } from '@/components/inference/utils/power-compare';
+import {
+  powerRoleHiddenVariants,
+  powerXRolePools,
+} from '@/components/inference/powerx/powerx-role';
 import { renderOffloadHalo } from '@/components/inference/utils/offload-halo';
 import {
+  ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
   isAllInMeasuredConfigKey,
   isMeasuredEnergyConfigKey,
+  isQueryPercentileConfigKey,
   isRoleLocalMeasuredEnergyConfigKey,
   metricAxisCeiling,
 } from '@/components/inference/metric-registry';
@@ -199,6 +221,7 @@ import {
 import {
   type ParetoPointLabel,
   getParetoLabel,
+  KV_OFFLOAD_LABEL_SUFFIX,
   computeParetoPointLabels,
   computeGradientStops,
   PARETO_LABEL_COLORS,
@@ -212,21 +235,26 @@ import {
   chartNoticeKey,
   useDismissedChartNotices,
 } from '@/components/inference/hooks/use-dismissed-chart-notices';
+import {
+  POWERX_LEGEND_NOTICE_QUERY,
+  PowerXChartNotices,
+} from '@/components/inference/powerx/PowerXChartNotices';
 import { matchesQuickFilters } from '@/components/inference/utils/quickFilters';
 import { bestSeriesPerSku, skuColumns } from '@/components/inference/utils/best-series-per-sku';
 import { legendChangelogsByHardware } from '@/components/inference/utils/legend-changelog';
-import { powerBreakdownInteractivity } from '@/components/inference/utils/power-breakdown';
 import {
+  usePowerXActivePoint,
   usePowerXSurface,
   useSetPowerXActivePoint,
-  useSetPowerXCompareTarget,
-  type PowerXActivePointUpdate,
 } from '@/components/inference/ui/powerx-surface';
-import { POWER_PERCENT_TDP_METRIC } from '@/components/inference/powerx/powerx-views';
+import { powerXShowsHeadroom, powerXViewFor } from '@/components/inference/powerx/powerx-views';
 import {
   buildFrontierContinuations,
   fitContinuationLabelBaseline,
 } from '@/components/inference/utils/overflowContinuations';
+
+const measurePillText = (value: string, weight: string) =>
+  measureTextWidth(value, chartFont(CHART_TYPE.lineLabel, weight), { whiteSpace: 'pre-wrap' });
 
 const PowerTelemetryDialog = dynamic(
   () =>
@@ -288,21 +316,53 @@ const formatChangelogDescription = (desc: string | string[]): React.JSX.Element 
   );
 };
 
+/** The space around a video or compact PowerX point that its own line label must leave clear. */
+const MARK_REACH = 7;
+
 const CHART_MARGIN = { top: 24, right: 10, bottom: 60, left: 72 };
 const Y_AXIS_LABEL_GUTTER = 32;
 const Y_AXIS_MARGIN_STEP = 12;
 
-function groupPointsByDate(points: InferenceData[]): Map<string, InferenceData[]> {
-  const byDate = new Map<string, InferenceData[]>();
-  for (const p of points) {
-    let bucket = byDate.get(p.date);
-    if (!bucket) {
-      bucket = [];
-      byDate.set(p.date, bucket);
-    }
-    bucket.push(p);
+function groupBySeries(points: InferenceData[]): Record<string, InferenceData[]> {
+  const groups: Record<string, InferenceData[]> = {};
+  for (const point of points) (groups[scatterSeriesKey(point)] ??= []).push(point);
+  return groups;
+}
+
+interface OverlayRunGroup {
+  hwKey: string;
+  runIndex: number;
+  variant: string | null;
+  points: InferenceData[];
+}
+
+function groupOverlayRuns(
+  points: InferenceData[],
+  runIndexByUrl: Record<string, number>,
+): Record<string, OverlayRunGroup> {
+  const groups: Record<string, OverlayRunGroup> = {};
+  for (const point of points) {
+    const runIndex = overlayRunIndex(point.run_url ?? null, runIndexByUrl);
+    (groups[`${scatterSeriesKey(point)}_run${runIndex}`] ??= {
+      hwKey: String(point.hwKey),
+      runIndex,
+      variant: point.powerVariant?.id ?? null,
+      points: [],
+    }).points.push(point);
   }
-  return byDate;
+  return groups;
+}
+
+function overlayRunFrontiers(
+  groups: Record<string, OverlayRunGroup>,
+  direction: ParetoDirection | undefined,
+): Record<string, OverlayRunGroup> {
+  return Object.fromEntries(
+    Object.entries(groups).map(([key, group]) => [
+      key,
+      { ...group, points: chartFrontier(group.points, direction).toSorted((a, b) => a.x - b.x) },
+    ]),
+  );
 }
 
 const optimalPointKey = (d: InferenceData): string =>
@@ -391,6 +451,7 @@ function visibleContinuationEndpoint(
   inset = 7,
   maxLength = 96,
 ): CurvedContinuationGeometry | null {
+  if (typeof path.getTotalLength !== 'function') return null;
   const totalLength = path.getTotalLength();
   if (!Number.isFinite(totalLength) || totalLength === 0) return null;
 
@@ -502,8 +563,13 @@ const SCATTER_STRINGS = {
     parallelismLabels: 'Parallelism Labels',
     concurrencyLabels: '# Concurrent Sessions',
     gradientLabels: 'Gradient Labels',
+    neon: 'Neon',
+    neonInfo:
+      'Select a curve or its legend name to make it glow. Select it again to remove the glow. With Perf Ruler on, use the legend.',
     lineLabels: 'Line Labels',
     frameworkLabel: 'Framework Line Label',
+    compactFrameworkInfo:
+      'On small screens, the plot shows framework names only when they distinguish curves for the same GPU. The legend lists the full names.',
     offloadingLabel: 'Offloading Label',
     perfRuler: 'Perf Ruler',
     perfRulerInfo:
@@ -515,12 +581,22 @@ const SCATTER_STRINGS = {
     overflowLatency: (count: number, limit: number) => `${pointCountEn(count)} > ${limit}s TTFT`,
     noData: 'No data available',
     noDataHint: 'Please change the model, sequence, precision, date range or chip selection.',
+    lineStyleRole: 'Line Style = GPU Role',
+    aggregatedTag: 'aggregated',
+    aggregatedRoleReason: 'Not split: every GPU does both prefill and decode.',
     noRoleEnergyDataHint:
       'This dataset does not report role-level prefill/decode energy. Choose a different model, scenario, precision, date, or measured-energy metric.',
     noMeasuredDataHint:
-      'No measured GPU power is reported for this selection. Choose other chip configs, or a different model, scenario, precision or date.',
+      'No measured GPU power is reported for this selection. Choose other GPU configs, or a different model, scenario, precision or date.',
+    noActiveTokenDataHint:
+      'J per active token is reported for AgentX points only. Choose the AgentX scenario or another energy denominator.',
+    noQuerySplitDataHint:
+      'No point in this selection has a per-query split, which the median and P90 need. Mean needs none: choose it under Per-Query Statistic.',
+    noIdleWindowHint: (pct: number) =>
+      `No point in this selection has a valid idle window, so none is drawn at ${pct}% utilization. Set Utilization to 100% for measured energy.`,
     unofficialTitle: (branch: string) => `Unofficial: ${branch}`,
     unofficialRun: 'Unofficial run',
+    showAll: 'Show all',
     branch: 'Branch',
     viewWorkflow: 'View workflow run',
   },
@@ -538,8 +614,12 @@ const SCATTER_STRINGS = {
     parallelismLabels: '并行配置标签',
     concurrencyLabels: '并发会话数',
     gradientLabels: '渐变标签',
+    neon: '霓虹高亮',
+    neonInfo:
+      '点击曲线或图例名称即可点亮曲线，再次点击可取消高亮。使用性能标尺时，请点击图例名称。',
     lineLabels: '曲线标签',
     frameworkLabel: '曲线框架标签',
+    compactFrameworkInfo: '小屏幕上仅在同一 GPU 有多条曲线时标出框架名。图例显示完整名称。',
     offloadingLabel: 'offload 标签',
     perfRuler: '性能标尺',
     perfRulerInfo:
@@ -551,16 +631,41 @@ const SCATTER_STRINGS = {
     overflowLatency: (count: number, limit: number) => `${count} 个点 > ${limit}s TTFT`,
     noData: '暂无数据',
     noDataHint: '请调整模型、序列长度、精度、日期范围或芯片选项。',
+    lineStyleRole: '线型 = GPU 角色',
+    aggregatedTag: '聚合',
+    aggregatedRoleReason: '未拆分：每块 GPU 同时承担预填充与解码。',
     noRoleEnergyDataHint:
       '当前数据集未提供 Prefill/Decode 各角色的能耗数据。请选择其他模型、场景、精度、日期或实测能耗指标。',
     noMeasuredDataHint:
-      '当前选择没有实测 GPU 功耗数据。请选择其他芯片配置，或更换模型、场景、精度或日期。',
+      '当前选择没有实测 GPU 功耗数据。请选择其他 GPU 配置，或更换模型、场景、精度或日期。',
+    noActiveTokenDataHint:
+      '每未缓存 token 能耗仅适用于 AgentX 数据点。请选择 AgentX 场景或其他能耗分母。',
+    noQuerySplitDataHint:
+      '当前选择中没有带逐查询分摊结果的数据点，无法显示中位数与 P90。可在“单次请求能耗统计”中改选均值，均值无需分摊结果。',
+    noIdleWindowHint: (pct: number) =>
+      `当前选择的数据点都缺少有效的空闲窗口，因此服务时长占比为 ${pct}% 时无法绘制。将服务时长占比设为 100% 即可查看实测能耗。`,
     unofficialTitle: (branch: string) => `非官方：${branch}`,
     unofficialRun: '非官方运行',
+    showAll: '显示全部',
     branch: '分支',
     viewWorkflow: '查看工作流运行记录',
   },
 } as const;
+
+/**
+ * PowerX: clearing the pinned point (a new view or GPU role) also releases the chart's own pin
+ * (tooltip and details).
+ * A separate component so a pin never re-renders the scatter.
+ */
+function PowerXChartPinSync({ chartRef }: { chartRef: React.RefObject<D3ChartHandle | null> }) {
+  const activePoint = usePowerXActivePoint();
+  const pinnedRef = useRef(false);
+  useEffect(() => {
+    if (pinnedRef.current && activePoint === null) chartRef.current?.dismissTooltip(true);
+    pinnedRef.current = activePoint !== null;
+  }, [activePoint, chartRef]);
+  return null;
+}
 
 const ScatterGraph = React.memo(
   ({
@@ -583,6 +688,9 @@ const ScatterGraph = React.memo(
     xExtentOverride,
     yExtentOverride,
     plotHeight,
+    queryEnergyOmitted = 0,
+    utilizationBaseline,
+    onUtilizationHiddenChange,
   }: ScatterGraphProps) => {
     const {
       hardwareConfig: contextHardwareConfig,
@@ -612,11 +720,18 @@ const ScatterGraph = React.memo(
       useAdvancedLabels,
       showConcurrencyLabels,
       showGradientLabels,
+      neonAvailable,
+      neonEnabled,
+      neonKeys,
       showLineLabels,
       showOffloadingLabel,
       showFrameworkLabel,
       showParetoFrontier,
       paretoFrontierPlayful,
+      powerCompare,
+      powerRole,
+      utilization,
+      tokenBasis,
     } = useInferenceDisplay();
     const {
       setBestPerSku,
@@ -632,6 +747,8 @@ const ScatterGraph = React.memo(
       setUseAdvancedLabels,
       setShowConcurrencyLabels,
       setShowGradientLabels,
+      setNeonEnabled,
+      toggleNeonKey,
       setShowLineLabels,
       setShowOffloadingLabel,
       setShowFrameworkLabel,
@@ -643,6 +760,7 @@ const ScatterGraph = React.memo(
       setQuickFilterPower,
       setQuickFilterTopologies,
     } = useInferenceActions();
+    const videoChart = useMemo(() => data.some((point) => point.video), [data]);
     const paretoDirection = chartDefinition[`${selectedYAxisMetric}_roofline`] as
       | ParetoDirection
       | undefined;
@@ -668,18 +786,39 @@ const ScatterGraph = React.memo(
       [showPowerEnvelope, paretoDirection, selectedYAxisMetric],
     );
     const locale = useLocale();
-    // PowerX names the measured boundaries the way its Count control does.
+    // PowerX names the boundaries the way its Count control does.
     const powerXSurface = usePowerXSurface();
+    const narrowViewport = useMediaQuery(POWERX_LEGEND_NOTICE_QUERY);
+    const compactPowerX = powerXSurface && narrowViewport;
+    const powerXEnergy =
+      powerXSurface &&
+      !videoChart &&
+      !minimalChrome &&
+      powerXViewFor(selectedYAxisMetric, powerCompare) === 'energy';
     const powerLabelStyle: PowerBasisLabelStyle = powerXSurface ? 'count' : 'basis';
-    const touchPrimary = useIsCoarsePointer();
     // PowerX, Power draw as % of TDP: shade each chip's headroom from its P90 draw to 100 %.
-    const headroomShading = powerXSurface && selectedYAxisMetric === POWER_PERCENT_TDP_METRIC;
+    const headroomShading = powerXSurface && powerXShowsHeadroom(selectedYAxisMetric, powerCompare);
     const featureGateUnlocked = useFeatureGate();
+    // View PowerX opens the PowerX telemetry dialog; on PowerX itself the page is already that.
     const showPowerTelemetry =
-      featureGateUnlocked || getMeasuredMetricConfig(selectedYAxisMetric) !== undefined;
+      !powerXSurface &&
+      (featureGateUnlocked || getMeasuredMetricConfig(selectedYAxisMetric) !== undefined);
     const legendT = SCATTER_STRINGS[locale];
-    const [hiddenPowerVariants, setHiddenPowerVariants] = useState<ReadonlySet<string>>(
+    const [hiddenSeriesChoice, setHiddenPowerVariants] = useState<ReadonlySet<string>>(
       () => new Set(),
+    );
+    // PowerX GPU role: the role decides which per-pool lines draw (the legend no longer
+    // toggles roles); the boundary legend keeps its own toggles.
+    const roleHiddenVariants = useMemo<ReadonlySet<string>>(
+      () => (powerXSurface ? powerRoleHiddenVariants(powerRole) : new Set<string>()),
+      [powerRole, powerXSurface],
+    );
+    const hiddenPowerVariants = useMemo<ReadonlySet<string>>(
+      () =>
+        roleHiddenVariants.size === 0
+          ? hiddenSeriesChoice
+          : new Set([...hiddenSeriesChoice, ...roleHiddenVariants]),
+      [hiddenSeriesChoice, roleHiddenVariants],
     );
     const ephemeralUrlState = useEphemeralUrlState();
     const costLimit = chartDefinition.y_cost_limit ?? 0;
@@ -894,57 +1033,40 @@ const ScatterGraph = React.memo(
       [data, availableRuns, selectedScenario],
     );
 
-    const groupedData = useMemo(
-      () =>
-        data.reduce(
-          (acc, point) => {
-            const key = scatterSeriesKey(point);
-            if (!acc[key]) acc[key] = [];
-            acc[key].push(point);
-            return acc;
-          },
-          {} as Record<string, InferenceData[]>,
-        ),
-      [data],
+    const groupedData = useMemo(() => groupBySeries(data), [data]);
+
+    const rooflines = useMemo(
+      () => seriesRooflines(groupedData, paretoDirection),
+      [groupedData, paretoDirection],
     );
 
-    const rooflines = useMemo(() => {
-      const result: Record<string, InferenceData[]> = {};
-      const rooflineKey = `${selectedYAxisMetric}_roofline` as keyof ChartDefinition;
-      const dir = chartDefinition[rooflineKey] as ParetoDirection | undefined;
-      for (const hwKey of Object.keys(groupedData)) {
-        const combined: InferenceData[] = [];
-        for (const datePoints of groupPointsByDate(groupedData[hwKey]).values()) {
-          const front = chartFrontier(datePoints, dir);
-          if (front.length === 0) continue;
-          combined.push(...front);
-        }
-        combined.sort((a, b) => a.x - b.x);
-        result[hwKey] = combined;
-      }
-      return result;
-    }, [groupedData, selectedYAxisMetric, chartDefinition]);
+    // Series the GPU role leaves out are never drawn: no curve, point or label, not even a
+    // transparent one. The rows stay in `pointsData` for the legend's points table.
+    const displayedRooflines = useMemo(() => {
+      const curves = showPowerEnvelope ? groupedData : rooflines;
+      if (roleHiddenVariants.size === 0) return curves;
+      return Object.fromEntries(
+        Object.entries(curves).filter(
+          ([key]) => !roleHiddenVariants.has(parseScatterSeriesKey(key).variant ?? ''),
+        ),
+      );
+    }, [showPowerEnvelope, groupedData, rooflines, roleHiddenVariants]);
 
-    const displayedRooflines = showPowerEnvelope ? groupedData : rooflines;
-
-    const powerEnvelopePointKeys = useMemo(() => {
-      const keys = new Set<string>();
-      if (showPowerEnvelope) {
-        for (const points of Object.values(groupedData)) {
-          for (const segment of groupDisplayedPoints(points).values()) {
-            for (const point of segment) keys.add(optimalPointKey(point));
-          }
-        }
-      }
-      return keys;
-    }, [showPowerEnvelope, groupedData, groupDisplayedPoints]);
-
-    const optimalPointKeys = useMemo(() => {
-      if (showPowerEnvelope) return powerEnvelopePointKeys;
-      const keys = new Set<string>();
-      Object.values(rooflines).forEach((pts) => pts.forEach((p) => keys.add(optimalPointKey(p))));
-      return keys;
-    }, [rooflines, showPowerEnvelope, powerEnvelopePointKeys]);
+    const optimalKeysOf = useCallback(
+      (grouped: Record<string, InferenceData[]>, frontiers: Record<string, InferenceData[]>) => {
+        const keys = new Set<string>();
+        const kept = showPowerEnvelope
+          ? Object.values(grouped).flatMap((points) => [...groupDisplayedPoints(points).values()])
+          : Object.values(frontiers);
+        for (const points of kept) for (const point of points) keys.add(optimalPointKey(point));
+        return keys;
+      },
+      [showPowerEnvelope, groupDisplayedPoints],
+    );
+    const optimalPointKeys = useMemo(
+      () => optimalKeysOf(groupedData, rooflines),
+      [optimalKeysOf, groupedData, rooflines],
+    );
 
     const effectiveActiveHwTypes = useMemo(() => {
       if (showAllHardwareTypes) {
@@ -999,6 +1121,15 @@ const ScatterGraph = React.memo(
           activeOverlayHwTypes.has(String(point.hwKey)),
       );
     }, [overlayData, selectedPrecisions, quickFilters, activeOverlayHwTypes]);
+    const drawnOverlayData = useMemo(
+      () =>
+        roleHiddenVariants.size === 0
+          ? processedOverlayData
+          : processedOverlayData.filter(
+              (point) => !roleHiddenVariants.has(powerVariantId(point.powerVariant)),
+            ),
+      [processedOverlayData, roleHiddenVariants],
+    );
 
     const processedOverlayClippedData = useMemo(() => {
       if (!overlayData?.clippedData) return EMPTY_CLIPPED_DATA;
@@ -1118,6 +1249,18 @@ const ScatterGraph = React.memo(
     ]);
 
     const { dismissed: dismissedNotices, dismiss: dismissNotice } = useDismissedChartNotices();
+    const noticeActions = {
+      onLinkClick: ({ issue }: KnownIssueAnnotation) => {
+        if (issue) {
+          track('inference_known_issue_clicked', { gpu: issue.hwKey, issue: issue.issueRef });
+        }
+      },
+      onDismiss: (annotation: KnownIssueAnnotation) => {
+        track('inference_chart_notice_dismissed', { notice: chartNoticeKey(annotation) });
+        dismissNotice(annotation);
+      },
+      dismissLabel: locale === 'zh' ? '关闭提示' : 'Dismiss notice',
+    };
     const knownIssueAnnotations = useMemo((): KnownIssueAnnotation[] => {
       const visibleOverlayPoints = processedOverlayData.filter((p) =>
         activeOverlayHwTypes.has(p.hwKey as string),
@@ -1163,68 +1306,36 @@ const ScatterGraph = React.memo(
       locale,
     ]);
 
-    const overlayGroups = useMemo(() => {
-      interface Entry {
-        hwKey: string;
-        runIndex: number;
-        variant: string | null;
-        points: InferenceData[];
-      }
-      if (processedOverlayData.length === 0) return {} as Record<string, Entry>;
-      const grouped = processedOverlayData.reduce(
-        (acc, p) => {
-          const runIndex = overlayRunIndex(p.run_url ?? null, runIndexByUrl);
-          const key = `${scatterSeriesKey(p)}_run${runIndex}`;
-          if (!acc[key]) {
-            acc[key] = {
-              hwKey: String(p.hwKey),
-              runIndex,
-              variant: p.powerVariant?.id ?? null,
-              points: [],
-            };
-          }
-          acc[key].points.push(p);
-          return acc;
-        },
-        {} as Record<string, Entry>,
-      );
-      return grouped;
-    }, [processedOverlayData, runIndexByUrl]);
+    const overlayGroups = useMemo(
+      () => groupOverlayRuns(drawnOverlayData, runIndexByUrl),
+      [drawnOverlayData, runIndexByUrl],
+    );
 
     const overlayRooflines = useMemo(
-      () =>
-        Object.fromEntries(
-          Object.entries(overlayGroups).map(([key, group]) => [
-            key,
-            {
-              ...group,
-              points: chartFrontier(group.points, paretoDirection).toSorted((a, b) => a.x - b.x),
-            },
-          ]),
-        ),
+      () => overlayRunFrontiers(overlayGroups, paretoDirection),
       [overlayGroups, paretoDirection],
     );
-    const displayedOverlayRooflines = useMemo(() => {
-      if (!showPowerEnvelope) return overlayRooflines;
-      return Object.fromEntries(
-        Object.entries(overlayGroups).flatMap(([key, group]) =>
-          [...groupDisplayedPoints(group.points)].map(([segment, points]) => [
-            `${key}__${encodeURIComponent(segment)}`,
-            { ...group, points },
-          ]),
+    const overlayEnvelopesOf = useCallback(
+      (groups: Record<string, OverlayRunGroup>): Record<string, OverlayRunGroup> =>
+        Object.fromEntries(
+          Object.entries(groups).flatMap(([key, group]) =>
+            [...groupDisplayedPoints(group.points)].map(([segment, points]) => [
+              `${key}__${encodeURIComponent(segment)}`,
+              { ...group, points },
+            ]),
+          ),
         ),
-      );
-    }, [showPowerEnvelope, overlayRooflines, overlayGroups, groupDisplayedPoints]);
+      [groupDisplayedPoints],
+    );
+    const displayedOverlayRooflines = useMemo(
+      () => (showPowerEnvelope ? overlayEnvelopesOf(overlayGroups) : overlayRooflines),
+      [showPowerEnvelope, overlayRooflines, overlayGroups, overlayEnvelopesOf],
+    );
 
-    const overlayOptimalPoints = useMemo(() => {
-      const set = new Set<InferenceData>();
-      for (const group of Object.values(
-        showPowerEnvelope ? displayedOverlayRooflines : overlayRooflines,
-      )) {
-        for (const p of group.points) set.add(p);
-      }
-      return set;
-    }, [overlayRooflines, showPowerEnvelope, displayedOverlayRooflines]);
+    const overlayOptimalPoints = useMemo(
+      () => new Set(Object.values(displayedOverlayRooflines).flatMap((group) => group.points)),
+      [displayedOverlayRooflines],
+    );
 
     const overlayGradientLabelPoints = useMemo(() => {
       const labels = new Set<InferenceData>();
@@ -1252,6 +1363,13 @@ const ScatterGraph = React.memo(
     );
 
     const pointsData = useMemo(() => Object.values(groupedData).flat(), [groupedData]);
+    const drawnPointsData = useMemo(
+      () =>
+        roleHiddenVariants.size === 0
+          ? pointsData
+          : pointsData.filter((d) => !roleHiddenVariants.has(powerVariantId(d.powerVariant))),
+      [pointsData, roleHiddenVariants],
+    );
     const hasPersistedPoint = useMemo(
       () => pointsData.some((point) => isPersistedBenchmarkId(point.id)),
       [pointsData],
@@ -1262,7 +1380,10 @@ const ScatterGraph = React.memo(
     const [powerTelemetryPoint, setPowerTelemetryPoint] = useState<InferenceData | null>(null);
     const [reproducePoint, setReproducePoint] = useState<InferenceData | null>(null);
 
-    const openPowerTrace = usePowerTraceAction(chartRef);
+    const openPowerTrace = usePowerTraceAction(
+      chartRef,
+      powerXSurface ? 'powerx_details_trace_opened' : undefined,
+    );
 
     const [pointsTableTarget, setPointsTableTarget] = useState<LegendPointsTarget | null>(null);
     const [quickFiltersOpen, setQuickFiltersOpen] = useState(false);
@@ -1377,21 +1498,27 @@ const ScatterGraph = React.memo(
     );
 
     const visiblePoints = useMemo(() => {
-      let pts = filteredData;
+      // Series the GPU role leaves out also leave the axes, so an undrawn all-GPU line cannot
+      // stretch the range the drawn pools read against. Legend toggles keep the axes still.
+      let pts =
+        roleHiddenVariants.size === 0
+          ? filteredData
+          : filteredData.filter((d) => !roleHiddenVariants.has(powerVariantId(d.powerVariant)));
       if (hideNonOptimal && !showPowerEnvelope) {
         pts = pts.filter((d) => optimalPointKeys.has(optimalPointKey(d)));
       }
-      const overlayPts = processedOverlayData.filter(
+      const overlayPts = drawnOverlayData.filter(
         (point) => !hideNonOptimal || showPowerEnvelope || overlayOptimalPoints.has(point),
       );
       return overlayPts.length > 0 ? [...pts, ...overlayPts] : pts;
     }, [
       filteredData,
-      processedOverlayData,
+      drawnOverlayData,
       hideNonOptimal,
       optimalPointKeys,
       overlayOptimalPoints,
       showPowerEnvelope,
+      roleHiddenVariants,
     ]);
 
     const isInputTputMetric = selectedYAxisMetric === 'y_inputTputPerGpu';
@@ -1478,12 +1605,12 @@ const ScatterGraph = React.memo(
     const dataIdentity = useMemo(
       () =>
         [
-          ...pointsData.map((point) => `official:${buildPointId(point)}`),
-          ...processedOverlayData.map((point) => `overlay:${scatterPointConfigId(point)}`),
+          ...drawnPointsData.map((point) => `official:${buildPointId(point)}`),
+          ...drawnOverlayData.map((point) => `overlay:${scatterPointConfigId(point)}`),
         ]
           .toSorted()
           .join('|'),
-      [pointsData, processedOverlayData, buildPointId],
+      [drawnPointsData, drawnOverlayData, buildPointId],
     );
     const metricIdentity = useMemo(
       () =>
@@ -1494,11 +1621,11 @@ const ScatterGraph = React.memo(
           selectedYAxisMetric,
           `${xScaleConfig.type}:${xScaleConfig.domain.join(',')}`,
           `${yScaleConfig.type}:${yScaleConfig.domain.join(',')}`,
-          ...pointsData.map(
+          ...drawnPointsData.map(
             (point) =>
               `${buildPointId(point)}:${point.date ?? ''}:${point.id ?? ''}:${point.run_url ?? ''}:${point.x}:${point.y}`,
           ),
-          ...processedOverlayData.map(
+          ...drawnOverlayData.map(
             (point) =>
               `overlay:${scatterPointConfigId(point)}:${point.date ?? ''}:${point.id ?? ''}:${point.run_url ?? ''}:${point.x}:${point.y}`,
           ),
@@ -1512,8 +1639,8 @@ const ScatterGraph = React.memo(
         showConcurrencyLabels,
         xScaleConfig,
         yScaleConfig,
-        pointsData,
-        processedOverlayData,
+        drawnPointsData,
+        drawnOverlayData,
         buildPointId,
       ],
     );
@@ -1577,6 +1704,78 @@ const ScatterGraph = React.memo(
         optimalPointKeys,
       ],
     );
+
+    const utilizationHidden = useMemo(() => {
+      const overlayBaseline = overlayData?.utilizationBaseline;
+      const shownVariant = (point: InferenceData) =>
+        !hiddenPowerVariants.has(powerVariantId(point.powerVariant));
+      let count = 0;
+      if (utilizationBaseline) {
+        const selection = localOfficialOverride ?? activeHwTypes;
+        const selected = (key: string) =>
+          showAllHardwareTypes ||
+          selection.size === 0 ||
+          (hwTypesWithData.has(key) ? effectiveActiveHwTypes.has(key) : selection.has(key));
+        const groups = groupBySeries(utilizationBaseline.data);
+        const optimal = hideNonOptimal
+          ? optimalKeysOf(groups, seriesRooflines(groups, paretoDirection))
+          : null;
+        count += utilizationBaseline.hidden.filter(
+          (point) =>
+            selected(String(point.hwKey)) &&
+            selectedPrecisions.includes(point.precision) &&
+            shownVariant(point) &&
+            (!optimal || optimal.has(optimalPointKey(point))),
+        ).length;
+      }
+      if (overlayBaseline) {
+        const drawn = overlayBaseline.data.filter(
+          (point) =>
+            selectedPrecisions.includes(point.precision) &&
+            matchesQuickFilters(point, quickFilters) &&
+            providerActiveOverlayHwTypes.has(String(point.hwKey)) &&
+            !roleHiddenVariants.has(powerVariantId(point.powerVariant)),
+        );
+        const groups = groupOverlayRuns(drawn, runIndexByUrl);
+        const optimal = hideNonOptimal
+          ? new Set(
+              Object.values(
+                showPowerEnvelope
+                  ? overlayEnvelopesOf(groups)
+                  : overlayRunFrontiers(groups, paretoDirection),
+              ).flatMap((group) => group.points),
+            )
+          : null;
+        const drawnSet = new Set(drawn);
+        count += overlayBaseline.hidden.filter(
+          (point) => drawnSet.has(point) && shownVariant(point) && (!optimal || optimal.has(point)),
+        ).length;
+      }
+      return count;
+    }, [
+      utilizationBaseline,
+      overlayData,
+      hiddenPowerVariants,
+      localOfficialOverride,
+      activeHwTypes,
+      showAllHardwareTypes,
+      hwTypesWithData,
+      effectiveActiveHwTypes,
+      hideNonOptimal,
+      optimalKeysOf,
+      paretoDirection,
+      selectedPrecisions,
+      quickFilters,
+      providerActiveOverlayHwTypes,
+      roleHiddenVariants,
+      runIndexByUrl,
+      showPowerEnvelope,
+      overlayEnvelopesOf,
+    ]);
+    useEffect(() => {
+      onUtilizationHiddenChange?.(chartId, utilizationHidden);
+      return () => onUtilizationHiddenChange?.(chartId, null);
+    }, [onUtilizationHiddenChange, chartId, utilizationHidden]);
 
     const maximizeParetoX = paretoDirection !== undefined && paretoMaximizesX(paretoDirection);
     const maximizeParetoY = paretoDirection?.startsWith('upper') ?? true;
@@ -1766,6 +1965,15 @@ const ScatterGraph = React.memo(
       getCssColor,
     ]);
 
+    const betterDirection = useMemo(
+      () => betterDirectionFor(paretoDirection, selectedYAxisMetric),
+      [paretoDirection, selectedYAxisMetric],
+    );
+    const betterCorner = useMemo(
+      () => betterCornerLayer(betterDirection, locale),
+      [betterDirection, locale],
+    );
+
     const powerCompareMode = useMemo(() => {
       const official = inferPowerCompare(pointsData);
       return official === 'none' ? inferPowerCompare(processedOverlayData) : official;
@@ -1777,11 +1985,29 @@ const ScatterGraph = React.memo(
 
     const powerVariantLegendItems = useMemo(() => {
       const allPoints = [...pointsData, ...processedOverlayData];
-      const variants = powerVariantsInData(allPoints, selectedYAxisMetric);
+      const roleShown = new Set<string>(powerXRolePools(powerRole));
+      const variants = powerVariantsInData(allPoints, selectedYAxisMetric).filter(
+        (variant) => variant.kind !== 'role' || !powerXSurface || roleShown.has(variant.id),
+      );
       const baseId = powerCompareBaseId;
       return variants.map((variant) => {
         const id = powerVariantId(variant);
         const legendId = `${POWER_VARIANT_LEGEND_PREFIX}${id}`;
+        if (variant.kind === 'role' && powerXSurface) {
+          // A key, not a filter: the GPU role control above the chart picks the pools.
+          return {
+            name: legendId,
+            hw: legendId,
+            label: powerVariantLabel(variant, locale, powerLabelStyle),
+            section: legendT.lineStyleRole,
+            color: 'var(--foreground)',
+            lineDasharray: powerVariantDash(variant) || '1 0',
+            forceLineSwatch: true,
+            isActive: true,
+            isRemovable: false,
+            onClick: () => {},
+          };
+        }
         const isBase = id === baseId;
         return {
           name: legendId,
@@ -1794,9 +2020,10 @@ const ScatterGraph = React.memo(
                 : 'Boundary'
               : locale === 'zh'
                 ? 'GPU 角色'
-                : 'GPU role',
+                : 'GPU Role',
           color: 'var(--foreground)',
           lineDasharray: isBase ? '1 0' : powerVariantDash(variant) || '1 0',
+          forceLineSwatch: true,
           isActive: !hiddenPowerVariants.has(isBase ? '' : id),
           isRemovable: false,
           onClick: () => {
@@ -1822,7 +2049,24 @@ const ScatterGraph = React.memo(
       locale,
       powerLabelStyle,
       hiddenPowerVariants,
+      powerRole,
+      powerXSurface,
+      legendT,
     ]);
+
+    // Under a GPU role, chips with no per-pool line are aggregated: listed, dimmed, never
+    // dropped and never a reason to leave the role.
+    const roleSplitHwKeys = useMemo(() => {
+      if (!powerXSurface || powerRole === 'all') return null;
+      const shown = new Set<string>(powerXRolePools(powerRole));
+      return new Set(
+        [...pointsData, ...processedOverlayData]
+          .filter(
+            (point) => point.powerVariant?.kind === 'role' && shown.has(point.powerVariant.id),
+          )
+          .map((point) => String(point.hwKey)),
+      );
+    }, [powerXSurface, powerRole, pointsData, processedOverlayData]);
 
     const isRooflineVisible = useCallback(
       (el: SVGElement) => {
@@ -1848,8 +2092,7 @@ const ScatterGraph = React.memo(
       getCssColor,
       resolveColor,
       knownIssueAnnotations,
-      dismissNotice,
-      locale,
+      noticeActions,
       presence,
       isPresencePending,
       showPowerTelemetry,
@@ -1865,13 +2108,23 @@ const ScatterGraph = React.memo(
       getCssColor,
       resolveColor,
       knownIssueAnnotations,
-      dismissNotice,
-      locale,
+      noticeActions,
       presence,
       isPresencePending,
       showPowerTelemetry,
       powerCompareMode,
     };
+
+    const canUseNeon = neonAvailable && !powerXSurface && !minimalChrome;
+    const neon = canUseNeon && neonEnabled;
+    // Minimal charts (e.g. a news item's) still draw a saved neon selection but cannot edit it.
+    const neonDrawn = neonAvailable && !powerXSurface && neonEnabled;
+    const toggleNeon = (key: string) => {
+      toggleNeonKey(key);
+      track('inference_neon_curve_toggled', { gpu: key, enabled: !neonKeys.includes(key) });
+    };
+    const neonRef = useRef({ neon, neonDrawn, neonKeys, toggleNeon, unofficialRunInfos });
+    neonRef.current = { neon, neonDrawn, neonKeys, toggleNeon, unofficialRunInfos };
 
     const perfRulerStore = usePerfRulerStore();
     const persistedRulers = perfRulerStore?.chartId === chartId ? perfRulerStore : undefined;
@@ -1890,6 +2143,9 @@ const ScatterGraph = React.memo(
     );
     const perfRulerModeRef = useRef(perfRulerMode);
     perfRulerModeRef.current = perfRulerMode;
+    const maxXRulersRef = useRef(persistedRulers?.maxX ?? []);
+    maxXRulersRef.current = persistedRulers?.maxX ?? [];
+    const maxXRulerPickMax = chartDefinition.chartType === 'interactivity';
     const perfRulerStateRef = useRef(perfRulerState);
     perfRulerStateRef.current = perfRulerState;
     const perfRulerLiveIsoXRef = useRef(new Map<number, number>());
@@ -1999,19 +2255,10 @@ const ScatterGraph = React.memo(
       [runIndexByUrl, clampPerfRulerIsoXToOverlap],
     );
 
-    const setCompareTarget = useSetPowerXCompareTarget();
-    // PowerX: the readout row under the caption follows the hovered or pinned point.
+    // PowerX: the surface records the pinned point.
     const setActivePoint = useSetPowerXActivePoint();
-    const activePointRef = useRef<((update: PowerXActivePointUpdate) => void) | null>(null);
+    const activePointRef = useRef<((point: InferenceData | null) => void) | null>(null);
     activePointRef.current = setActivePoint;
-    // PowerX on a coarse pointer: the finger in flight on the plot (its pointer id).
-    const scrubPointerRef = useRef<number | null>(null);
-    const touchScrub = powerXSurface && touchPrimary;
-    const compareFollowsHoverRef = useRef<((x: number) => void) | null>(null);
-    compareFollowsHoverRef.current =
-      setCompareTarget && powerBreakdownInteractivity(chartDefinition.x_scale_field).fromChart
-        ? setCompareTarget
-        : null;
     const perfRulerRef = useRef({ mode: perfRulerMode, onPointClick: handlePerfRulerPointClick });
     perfRulerRef.current = { mode: perfRulerMode, onPointClick: handlePerfRulerPointClick };
 
@@ -2021,11 +2268,20 @@ const ScatterGraph = React.memo(
       persistedRulers?.discardPending();
     }, [perfRulerMode]);
 
-    const syncPerfRulerHitPaths = useCallback(
+    // The ruler owns plot clicks while measuring. Neon remains editable through the legend.
+    const syncCurveHitPaths = useCallback(
       (zoomGroup: d3.Selection<SVGGElement, unknown, null, undefined>) => {
         let hitLayer = zoomGroup.select<SVGGElement>('.perf-ruler-hits');
         const rooflinesLayerNode = zoomGroup.select<SVGGElement>('.rooflines-layer').node();
-        if (!perfRulerModeRef.current || !rooflinesLayerNode) {
+        const ruler = perfRulerModeRef.current;
+        const glow = neonRef.current;
+        if ((!ruler && !glow.neonDrawn) || !rooflinesLayerNode) {
+          if (hitLayer.empty()) return;
+          rooflinesLayerNode
+            ?.querySelectorAll<SVGPathElement>('path[data-neon]')
+            .forEach((path) => {
+              setCurveNeon(path, false, '');
+            });
           hitLayer.remove();
           return;
         }
@@ -2038,35 +2294,63 @@ const ScatterGraph = React.memo(
         interface HitEntry {
           curve: string;
           d: string;
+          key?: string;
         }
         const entries: HitEntry[] = [];
         zoomGroup
-          .selectAll<SVGPathElement, unknown>('.roofline-path, .overlay-roofline-path')
-          .each(function () {
+          .selectAll<SVGPathElement, { runIndex?: number }>(
+            '.roofline-path, .overlay-roofline-path',
+          )
+          .each(function (datum) {
+            const runIndex = datum?.runIndex;
+            const run = runIndex === undefined ? undefined : glow.unofficialRunInfos[runIndex];
+            const key = run ? `overlay-run-${run.id}` : this.dataset.hwKey;
+            const ir = interactionRef.current;
+            const selected = Boolean(glow.neonDrawn && key && glow.neonKeys.includes(key));
+            setCurveNeon(
+              this,
+              selected,
+              !selected || !key
+                ? ''
+                : runIndex === undefined
+                  ? ir.getCssColor(ir.resolveColor(key))
+                  : overlayRunColor(runIndex),
+            );
             const curve = [...this.classList].find(
               (cls) => cls !== 'roofline-path' && cls !== 'overlay-roofline-path',
             );
             const d = this.getAttribute('d');
             if (!curve || !d || !isPerfRulerCurveVisible(this.style.opacity)) return;
-            entries.push({ curve, d });
+            // Draw-only neon keeps clicks on the chart, so it adds no hit targets.
+            if (!ruler && !glow.neon) return;
+            entries.push({ curve, d, key });
           });
         const selected = perfRulerCurveSet(perfRulerStateRef.current);
         hitLayer
-          .selectAll<SVGPathElement, HitEntry>('.perf-ruler-hit')
+          .selectAll<SVGPathElement, HitEntry>('path')
           .data(entries, (e) => e.curve)
-          .join('path')
-          .attr('class', 'perf-ruler-hit')
-          .attr('fill', 'none')
-          .attr('d', (e) => e.d)
-          .attr('stroke', 'var(--primary)')
-          .attr('stroke-opacity', (e) => (selected.has(e.curve) ? 0.18 : 0))
-          .attr('stroke-width', 13)
-          .style('pointer-events', 'stroke')
-          .style('cursor', 'crosshair')
-          .on('click', (event: MouseEvent, e: HitEntry) => {
-            event.stopPropagation();
-            const [pixelX] = d3.pointer(event, zoomGroup.node());
-            perfRulerCurveClickRef.current(e.curve, pixelX);
+          .join((enter) =>
+            enter
+              .append('path')
+              .attr('fill', 'none')
+              .attr('stroke', 'var(--primary)')
+              .attr('stroke-width', 13)
+              .style('pointer-events', 'stroke')
+              .on('click', (event: MouseEvent, e: HitEntry) => {
+                event.stopPropagation();
+                if (perfRulerModeRef.current) {
+                  const [pixelX] = d3.pointer(event, zoomGroup.node());
+                  perfRulerCurveClickRef.current(e.curve, pixelX);
+                } else if (e.key && neonRef.current.neon) {
+                  neonRef.current.toggleNeon(e.key);
+                }
+              }),
+          )
+          .each(function (entry) {
+            setAttrIfChanged(this, 'class', ruler ? 'perf-ruler-hit' : 'neon-hit');
+            setAttrIfChanged(this, 'd', entry.d);
+            setAttrIfChanged(this, 'cursor', ruler ? 'crosshair' : 'pointer');
+            setAttrIfChanged(this, 'stroke-opacity', selected.has(entry.curve) ? '0.18' : '0');
           });
       },
       [],
@@ -2139,7 +2423,7 @@ const ScatterGraph = React.memo(
         height: number,
       ) => {
         perfRulerDrawCtxRef.current = { zoomGroup, xScale, yScale, width, height };
-        syncPerfRulerHitPaths(zoomGroup);
+        syncCurveHitPaths(zoomGroup);
         commitPendingPerfRulers(zoomGroup);
         const state = perfRulerStateRef.current;
         const entries: PerfRulerRenderEntry[] = [];
@@ -2169,6 +2453,29 @@ const ScatterGraph = React.memo(
             if (geometry && layout) entries.push({ id: ruler.id, geometry, layout });
           }
         }
+        const maxXEntries: MaxXRulerGeometry[] = [];
+        for (const ruler of maxXRulersRef.current) {
+          const ends: { px: number; py: number; rawX: number }[] = [];
+          for (const cls of [ruler.curveA, ruler.curveB]) {
+            const node = zoomGroup.select<SVGPathElement>(`.${CSS.escape(cls)}`).node();
+            if (!node || typeof node.getPointAtLength !== 'function') break;
+            if (!isPerfRulerCurveVisible(node.style.opacity)) break;
+            const p0 = node.getPointAtLength(0);
+            const p1 = node.getPointAtLength(node.getTotalLength());
+            const end = p1.x >= p0.x === maxXRulerPickMax ? p1 : p0;
+            ends.push({ px: end.x, py: end.y, rawX: Number(xScale.invert(end.x)) });
+          }
+          if (ends.length !== 2) continue;
+          const geometry = computeMaxXRulerGeometry(ends[0], ends[1]);
+          if (geometry) maxXEntries.push(geometry);
+        }
+        renderMaxXRulers(zoomGroup, maxXEntries, {
+          color: 'var(--primary)',
+          halo: 'var(--background)',
+          caption: maxXRulerPickMax ? 'max interactivity' : 'min latency',
+          chartWidth: width,
+          chartHeight: height,
+        });
         renderPerfRulers(zoomGroup, entries, {
           color: 'var(--primary)',
           halo: 'var(--background)',
@@ -2182,7 +2489,7 @@ const ScatterGraph = React.memo(
         );
         if (!dragHandles.empty()) dragHandles.call(perfRulerDrag);
       },
-      [syncPerfRulerHitPaths, commitPendingPerfRulers, perfRulerDrag],
+      [syncCurveHitPaths, commitPendingPerfRulers, perfRulerDrag, maxXRulerPickMax],
     );
     drawPerfRulerRef.current = drawPerfRuler;
 
@@ -2346,6 +2653,7 @@ const ScatterGraph = React.memo(
             : false,
           locale,
           powerLabelStyle,
+          tokenBasis,
           color: pointColor(d, isOverlay),
         }),
       [
@@ -2356,6 +2664,7 @@ const ScatterGraph = React.memo(
         overlayData,
         locale,
         powerLabelStyle,
+        tokenBasis,
         pointColor,
       ],
     );
@@ -2412,6 +2721,7 @@ const ScatterGraph = React.memo(
       return {
         rulerType: 'crosshair' as const,
         content: (d: InferenceData) => hoverCard(d, false),
+        // The details panel takes the legend's slot while a point is pinned, PowerX included.
         details: (d: InferenceData, isOverlay: boolean, close: () => void) => (
           <PointDetailsPanel
             details={pointDetails(d, isOverlay)}
@@ -2420,17 +2730,11 @@ const ScatterGraph = React.memo(
             onAction={(action, event) => onAction(action, event, d, isOverlay)}
           />
         ),
+        // PowerX mirrors the pinned point, so it drops it once the details close.
+        onDetailsClose: powerXSurface ? () => activePointRef.current?.(null) : undefined,
         getRulerX: (d: InferenceData, xScale: any) => (xScale as ContinuousScale)(d.x),
         getRulerY: (d: InferenceData, yScale: any) => (yScale as ContinuousScale)(d.y),
-        onHoverStart: (_sel: d3.Selection<any, InferenceData, any, any>, d: InferenceData) => {
-          // PowerX: the chip comparison follows the hovered point's interactivity.
-          if (compareFollowsHoverRef.current) compareFollowsHoverRef.current(d.x);
-          activePointRef.current?.({ point: d, source: 'hover' });
-        },
-        onHoverEnd: () => {
-          activePointRef.current?.(null);
-        },
-        shouldPinPoint: () => !perfRulerRef.current.mode,
+        shouldPinPoint: () => !perfRulerRef.current.mode && !neonRef.current.neon,
         onPointClick: (d: InferenceData) => {
           const ruler = perfRulerRef.current;
           if (ruler.mode) {
@@ -2443,19 +2747,25 @@ const ScatterGraph = React.memo(
             ruler.onPointClick(d, 'official');
             return;
           }
-          activePointRef.current?.({ point: d, source: 'pinned' });
+          if (neonRef.current.neon) {
+            neonRef.current.toggleNeon(String(d.hwKey));
+            return;
+          }
+          activePointRef.current?.(d);
           track('latency_data_point_clicked', { gpu: String(d.hwKey), x: d.x, y: d.y });
         },
         attachToLayer: 1,
       };
-    }, [pointDetails, pointColor, hoverCard, openPowerTrace]);
+    }, [pointDetails, pointColor, hoverCard, openPowerTrace, powerXSurface]);
 
     const layers = useMemo((): LayerConfig<InferenceData>[] => {
       const wattsAxis = metricPlotsWatts(selectedYAxisMetric);
+      // A PowerX GPU role hides the all-GPU line, so its first pool's line carries the chip's pill.
+      const pillVariantId = (powerXSurface && powerXRolePools(powerRole)[0]) || powerCompareBaseId;
       const lineLabelIdentity = (hw: string, points: readonly InferenceData[]) => {
         const variant = points[0]?.powerVariant;
         const variantId = powerVariantId(variant);
-        const isBase = !variant || variantId === powerCompareBaseId;
+        const isBase = !variant || variantId === pillVariantId;
         return { variant, variantId, isBase, seriesId: lineLabelSeriesId(hw, variant, isBase) };
       };
       const lineLabelSuffix = (
@@ -2471,6 +2781,10 @@ const ScatterGraph = React.memo(
               ? flatSeriesValue(points.map((point) => point.y))
               : null,
         });
+
+      // A rated reference line labels its value at the right end, where the line reads as flat.
+      const anchorEnd = (points: readonly InferenceData[]) =>
+        points[0] !== undefined && isRatedWattsPoint(points[0], selectedYAxisMetric);
 
       // Comparison lines carry no label pill (the legend's line styles name them) unless they
       // are flat references whose value is the point of the pill, e.g. "TDP 1 kW".
@@ -2488,7 +2802,8 @@ const ScatterGraph = React.memo(
         const ir = interactionRef.current;
         const project = (points: readonly InferenceData[]) =>
           points.map((point) => ({ x: xScale(point.x), y: yScale(point.y) }));
-        const occluders: PillOccluder[] = [];
+        // Rated reference lines draw no markers, so pills may sit over their points.
+        const occluders: (PillOccluder & { markers: boolean })[] = [];
         for (const [key, points] of Object.entries(displayedRooflines)) {
           const { hw, precision, variant } = parseScatterSeriesKey(key);
           if (
@@ -2503,20 +2818,63 @@ const ScatterGraph = React.memo(
             occluders.push({
               key: byDate.size === 1 ? key : `${key}__${encodeURIComponent(date)}`,
               points: project(datePoints),
+              markers: !anchorEnd(datePoints),
             });
           }
         }
         for (const [overlayKey, group] of Object.entries(displayedOverlayRooflines)) {
           if (!ir.activeOverlayHwTypes.has(group.hwKey)) continue;
-          occluders.push({ key: `overlay-${overlayKey}`, points: project(group.points) });
+          occluders.push({
+            key: `overlay-${overlayKey}`,
+            points: project(group.points),
+            markers: true,
+          });
         }
         return occluders;
       };
 
+      const pillLayout = (
+        ctx: RenderContext,
+        occluders: ReturnType<typeof pillOccluders>,
+        avoidPoints: boolean,
+      ) => {
+        const obstacles =
+          compactPowerX || avoidPoints
+            ? occluders.flatMap(({ points, markers }) =>
+                (markers ? points : []).map(({ x, y }) => ({
+                  left: x - MARK_REACH,
+                  right: x + MARK_REACH,
+                  top: y - MARK_REACH,
+                  bottom: y + MARK_REACH,
+                })),
+              )
+            : [];
+        if (compactPowerX) {
+          const corner = svgBBox(
+            ctx.layout.zoomGroup.node()?.querySelector('.better-corner') ?? null,
+          );
+          if (corner) {
+            obstacles.push({
+              left: corner.x,
+              right: corner.x + corner.width,
+              top: corner.y,
+              bottom: corner.y + corner.height,
+            });
+          }
+        }
+        return {
+          occluders,
+          obstacles,
+          narrowPillLimit: compactPowerX ? Infinity : undefined,
+          labelEverySeries: !compactPowerX,
+        };
+      };
+
+      const fitGradients = powerXEnergy && showGradientLabels;
       const rooflineLayer: CustomLayerConfig = {
         type: 'custom',
         key: 'rooflines',
-        displayIdentity: `${showGradientLabels}:${showLineLabels}:${showFrameworkLabel}`,
+        displayIdentity: `${showGradientLabels}:${showLineLabels}:${showFrameworkLabel}:${compactPowerX}`,
         render: (zoomGroup, ctx) => {
           const ir = interactionRef.current;
           const xScale = ctx.xScale as ContinuousScale;
@@ -2639,17 +2997,7 @@ const ScatterGraph = React.memo(
             .style('transition', 'opacity 150ms ease')
             .style('opacity', (d) => (d.visible ? 1 : 0));
 
-          interface LabelSeg {
-            segKey: string;
-            hw: string;
-            precision: string;
-            label: string;
-            color: string;
-            x: number;
-            y: number;
-            visible: boolean;
-          }
-          const labelSegments: LabelSeg[] = [];
+          const labelSegments: GradientSegment[] = [];
 
           if (showGradientLabels) {
             Object.entries(allPointLabelsByKey).forEach(([key, pointLabels]) => {
@@ -2683,13 +3031,15 @@ const ScatterGraph = React.memo(
               segments.forEach((seg, idx) => {
                 const midPt = seg.points[Math.floor(seg.points.length / 2)];
                 labelSegments.push({
-                  segKey: `${key}-${idx}`,
-                  hw,
+                  key: `${key}-${idx}`,
+                  curveKey: key,
+                  seriesId: hw,
                   precision,
                   label: seg.label,
                   color: seg.color,
-                  x: xScale(midPt.x),
-                  y: yScale(midPt.y) - 14,
+                  x: midPt.x,
+                  y: midPt.y,
+                  points: seg.points,
                   visible,
                 });
               });
@@ -2697,20 +3047,16 @@ const ScatterGraph = React.memo(
           }
 
           const plSel = zoomGroup
-            .selectAll<SVGGElement, LabelSeg>('.parallelism-label')
-            .data(labelSegments, (d) => d.segKey)
+            .selectAll<SVGGElement, GradientSegment>('.parallelism-label')
+            .data(labelSegments, (d) => d.key)
             .join(
               (enter) => {
                 const g = enter
                   .append('g')
                   .attr('class', 'parallelism-label')
-                  .style('pointer-events', 'none')
-                  .attr('transform', (d) => `translate(${d.x},${d.y})`);
-                g.append('rect')
-                  .attr('class', 'pl-bg')
-                  .attr('rx', 4)
-                  .attr('ry', 4)
-                  .attr('opacity', 0.9);
+                  .style('pointer-events', 'none');
+                g.append('line').attr('class', 'll-leader').attr('stroke-opacity', 0.5);
+                g.append('rect').attr('class', 'pl-bg').attr('rx', 4).attr('ry', 4);
                 g.append('text')
                   .attr('class', 'pl-text')
                   .attr('text-anchor', 'middle')
@@ -2723,18 +3069,24 @@ const ScatterGraph = React.memo(
               (update) => update,
               (exit) => exit.remove(),
             )
-            .attr('data-seg-key', (d) => d.segKey)
+            .attr('data-seg-key', (d) => d.key)
             .attr('data-curve-kind', showPowerEnvelope ? 'power-envelope' : 'pareto')
-            .attr('data-hw-key', (d) => d.hw)
+            .attr('data-hw-key', (d) => d.seriesId)
             .attr('data-precision', (d) => d.precision)
-            .attr('transform', (d) => `translate(${d.x},${d.y})`)
+            .attr('data-visible', null)
+            .attr('transform', (d) => `translate(${xScale(d.x)},${yScale(d.y) - 14})`)
             .style('transition', 'opacity 150ms ease')
-            .style('opacity', (d) => (d.visible ? 1 : 0));
+            .style('opacity', (d) => (d.visible && !fitGradients ? 1 : 0));
+          plSel.select('.ll-leader').attr('display', 'none');
 
           plSel.each(function (d) {
-            d3.select(this).select<SVGTextElement>(':scope > text.pl-text').text(d.label);
+            const text = d3.select(this).select<SVGTextElement>(':scope > text.pl-text');
+            if (fitGradients && d.label.endsWith(KV_OFFLOAD_LABEL_SUFFIX)) {
+              text.text(d.label.slice(0, -KV_OFFLOAD_LABEL_SUFFIX.length));
+              text.append('tspan').attr('x', 0).attr('dy', '1.2em').text(KV_OFFLOAD_LABEL_SUFFIX);
+            } else text.text(d.label);
           });
-          const plMeasured: { node: SVGGElement; d: LabelSeg; bbox: DOMRect }[] = [];
+          const plMeasured: { node: SVGGElement; d: GradientSegment; bbox: DOMRect }[] = [];
           plSel.each(function (d) {
             const bbox = svgBBox(this.querySelector(':scope > text.pl-text'));
             if (bbox) plMeasured.push({ node: this, d, bbox });
@@ -2748,10 +3100,12 @@ const ScatterGraph = React.memo(
               .attr('y', bbox.y - py)
               .attr('width', bbox.width + px * 2)
               .attr('height', bbox.height + py * 2)
-              .attr('fill', d.color);
+              .attr('opacity', fitGradients ? 1 : 0.9)
+              .attr('fill', fitGradients ? whiteTextFill(d.color) : d.color);
           }
 
           let lineLabels: LineLabelPlacement[] = [];
+          const sharedGpuNames = new Set<string>();
           const lineLabelMeta = new Map<
             string,
             { variantId: string; suffix: string; runTag: string }
@@ -2786,6 +3140,7 @@ const ScatterGraph = React.memo(
                   )}${suffix}`,
                   color: ir.getCssColor(ir.resolveColor(entry.hw)),
                   points: entry.points,
+                  anchorEnd: anchorEnd(entry.points),
                 };
               });
             const overlayRunsByHw = new Map<string, Set<number>>();
@@ -2824,10 +3179,23 @@ const ScatterGraph = React.memo(
                   label: `${label}${suffix}`,
                   color: overlayRunColor(group.runIndex),
                   points: group.points,
+                  anchorEnd: anchorEnd(group.points),
                 },
               ];
             });
             const labelSeries = [...officialSeries, ...overlaySeries];
+            if (compactPowerX) {
+              // Keep framework names on the plot when the GPU name alone is ambiguous.
+              const names = new Set<string>();
+              const hardware = new Set(
+                labelSeries.map(({ seriesId }) => lineLabelHardwareKey(seriesId)),
+              );
+              for (const hw of hardware) {
+                const { label } = getHardwareConfig(hw, modelLabel);
+                if (names.has(label)) sharedGpuNames.add(label);
+                names.add(label);
+              }
+            }
 
             lineLabels = placeLineLabels(labelSeries, xScale, yScale, {
               collisionWidth: 120,
@@ -2867,11 +3235,19 @@ const ScatterGraph = React.memo(
             }
           }
 
+          const occluders = showLineLabels || fitGradients ? pillOccluders(xScale, yScale) : [];
+          const widthBudget = pillWidthBudget(ctx.width);
+          // The direction chip normally renders last. Measure it before placing compact labels.
+          if (compactPowerX && (showLineLabels || fitGradients))
+            betterCorner.render?.(zoomGroup, ctx);
+          const layout = pillLayout(ctx, occluders, videoChart || powerXEnergy);
           renderLineLabels(zoomGroup, lineLabels, {
             seriesAttribute: 'data-series-id',
-            occluders: showLineLabels ? pillOccluders(xScale, yScale) : [],
-            labelEverySeries: true,
-            iconFor: (label) => getLineLabelVendorIcon(lineLabelHardwareKey(label.seriesId)),
+            ...layout,
+            iconFor:
+              compactPowerX && Number.isFinite(widthBudget)
+                ? undefined
+                : (label) => getLineLabelVendorIcon(lineLabelHardwareKey(label.seriesId)),
             configureGroup: (labelGroup, label) => {
               labelGroup
                 .attr('data-visible', label.visible ? '1' : '0')
@@ -2904,9 +3280,15 @@ const ScatterGraph = React.memo(
               const variantSegments = suffix
                 ? [{ className: 'll-variant', text: suffix, fill: 'white', weight: '500' }]
                 : [];
+              const marker = compactPowerX && label.key.startsWith('overlay-') ? '✕ ' : '';
               const segments = isHardwareLabel
                 ? [
-                    { className: 'll-gpu', text: config.label, fill: 'white', weight: '700' },
+                    {
+                      className: 'll-gpu',
+                      text: marker + config.label,
+                      fill: 'white',
+                      weight: '700',
+                    },
                     ...(precisionLabel
                       ? [
                           {
@@ -2917,7 +3299,9 @@ const ScatterGraph = React.memo(
                           },
                         ]
                       : []),
-                    ...(engineLabel && showFrameworkLabel
+                    ...(engineLabel &&
+                    showFrameworkLabel &&
+                    (!compactPowerX || sharedGpuNames.has(config.label))
                       ? [
                           {
                             className: 'll-engine',
@@ -2933,7 +3317,7 @@ const ScatterGraph = React.memo(
                 : [
                     {
                       className: 'll-plain',
-                      text: coreLabel,
+                      text: marker + coreLabel,
                       fill: 'white',
                       weight: '600',
                     },
@@ -2941,17 +3325,10 @@ const ScatterGraph = React.memo(
                     ...variantSegments,
                   ];
               const textX = Number(text.attr('x') ?? 0);
-              const fitted = fitPillSegments(
-                segments,
-                pillWidthBudget(ctx.width) - textX - 10,
-                (value, weight) =>
-                  measureTextWidth(value, chartFont(CHART_TYPE.lineLabel, weight), {
-                    whiteSpace: 'pre-wrap',
-                  }),
-              );
+              const fitted = fitPillSegments(segments, widthBudget - textX - 10, measurePillText);
               // Translators can insert tspans without bound data; those match no key and exit.
               text
-                .selectAll<SVGTSpanElement, (typeof segments)[number] | undefined>('tspan')
+                .selectAll<SVGTSpanElement, (typeof fitted)[number] | undefined>('tspan')
                 .data(fitted, (segment) => segment?.className ?? '')
                 .join('tspan')
                 .attr('class', (segment) => segment.className)
@@ -2963,14 +3340,13 @@ const ScatterGraph = React.memo(
               const maxLineWidth = ctx.width - textX - 10;
               let lineWidth = 0;
               text
-                .selectAll<SVGTSpanElement, (typeof segments)[number]>('tspan')
+                .selectAll<SVGTSpanElement, (typeof fitted)[number]>('tspan')
                 .each(function (segment) {
-                  const width = measureTextWidth(
-                    segment.text,
-                    chartFont(CHART_TYPE.lineLabel, segment.weight),
-                    { whiteSpace: 'pre-wrap' },
-                  );
-                  if (lineWidth > 0 && lineWidth + width > maxLineWidth) {
+                  const width = pillTextWidth(segment.text, segment.weight, measurePillText);
+                  if (
+                    lineWidth > 0 &&
+                    (segment.lineBreak === true || lineWidth + width > maxLineWidth)
+                  ) {
                     d3.select(this)
                       .attr('x', textX)
                       .attr('dy', CHART_TYPE.lineLabel + 3);
@@ -2980,6 +3356,7 @@ const ScatterGraph = React.memo(
                 });
             },
           });
+          if (fitGradients) placeGradientLabels(zoomGroup, xScale, yScale, layout);
           applyParetoFadeRef.current(zoomGroup);
         },
         onDisplayUpdate: (zoomGroup, ctx) => {
@@ -3035,35 +3412,18 @@ const ScatterGraph = React.memo(
                     .each(syncGradientStop);
                 }
               }
-
-              const segments: { points: InferenceData[] }[] = [];
-              let cur = { points: [pointLabels[0].point] };
-              for (let i = 1; i < pointLabels.length; i++) {
-                if (pointLabels[i].label === pointLabels[i - 1].label) {
-                  cur.points.push(pointLabels[i].point);
-                } else {
-                  segments.push(cur);
-                  cur = { points: [pointLabels[i].point] };
-                }
-              }
-              segments.push(cur);
-
-              segments.forEach((seg, idx) => {
-                const segKey = `${key}-${idx}`;
-                const labelGroup = zoomGroup.select<SVGGElement>(
-                  `.parallelism-label[data-seg-key="${segKey}"]`,
-                );
-                if (!labelGroup.empty()) {
-                  const midPt = seg.points[Math.floor(seg.points.length / 2)];
-                  labelGroup.attr(
-                    'transform',
-                    `translate(${newXScale(midPt.x)},${newYScale(midPt.y) - 14})`,
-                  );
-                }
-              });
             });
+            const labels = zoomGroup.selectAll<SVGGElement, GradientSegment>('.parallelism-label');
+            if (fitGradients) labels.style('opacity', 0);
+            else
+              labels.attr(
+                'transform',
+                (d) => `translate(${newXScale(d.x)},${newYScale(d.y) - 14})`,
+              );
           }
 
+          if (!showLineLabels && !fitGradients) return;
+          const layout = pillLayout(ctx, pillOccluders(newXScale, newYScale), powerXEnergy);
           if (showLineLabels) {
             const multiPrecision = ir.selectedPrecisions.length > 1;
             const bestByGroup = new Map<
@@ -3099,6 +3459,7 @@ const ScatterGraph = React.memo(
                 ...entry,
                 label: '',
                 color: '',
+                anchorEnd: anchorEnd(entry.points),
               }),
             );
             const overlaySeries: LineLabelSeries<InferenceData>[] = Object.entries(
@@ -3112,6 +3473,7 @@ const ScatterGraph = React.memo(
                       label: '',
                       color: '',
                       points: group.points,
+                      anchorEnd: anchorEnd(group.points),
                     },
                   ]
                 : [],
@@ -3123,18 +3485,17 @@ const ScatterGraph = React.memo(
               pinAnchors: pinLineLabels,
               obstacles: parallelismLabelBoxes(zoomGroup.node()),
             });
-            updateRenderedLineLabels(zoomGroup, zoomLabels, {
-              occluders: pillOccluders(newXScale, newYScale),
-              labelEverySeries: true,
-            });
+            updateRenderedLineLabels(zoomGroup, zoomLabels, layout);
           }
+          if (fitGradients) placeGradientLabels(zoomGroup, newXScale, newYScale, layout);
         },
       };
 
       const scatterLayer: LayerConfig<InferenceData> = {
         type: 'scatter',
         key: 'points',
-        data: pointsData,
+        // Rated reference lines are one constant per chip: the line and its pill, no markers.
+        data: drawnPointsData.filter((d) => !isRatedWattsPoint(d, selectedYAxisMetric)),
         config: {
           getColor: (d) =>
             (showGradientLabels && gradientColorByPoint.get(d)) ||
@@ -3285,7 +3646,7 @@ const ScatterGraph = React.memo(
 
               const overlayPoints = zoomGroup
                 .selectAll<SVGGElement, InferenceData>('.unofficial-overlay-pt')
-                .data(processedOverlayData, (_d, i) => String(i))
+                .data(drawnOverlayData, (_d, i) => String(i))
                 .join((enter) => {
                   const g = enter.append('g').attr('class', 'unofficial-overlay-pt');
                   g.append('circle')
@@ -3361,7 +3722,7 @@ const ScatterGraph = React.memo(
                   show: showRulers,
                   hide: () => zoomGroup.select('.ruler-group').style('display', 'none'),
                 },
-                shouldPinPoint: () => !perfRulerRef.current.mode,
+                shouldPinPoint: () => !perfRulerRef.current.mode && !neonRef.current.neon,
                 onClick: (point) => {
                   const ruler = perfRulerRef.current;
                   if (ruler.mode) {
@@ -3373,6 +3734,14 @@ const ScatterGraph = React.memo(
                       perf_ruler: true,
                     });
                     ruler.onPointClick(point, 'overlay');
+                    return;
+                  }
+                  if (neonRef.current.neon) {
+                    const run =
+                      neonRef.current.unofficialRunInfos[
+                        overlayRunIndex(point.run_url ?? null, runIndexByUrl)
+                      ];
+                    if (run) neonRef.current.toggleNeon(`overlay-run-${run.id}`);
                     return;
                   }
                   track('latency_data_point_clicked', {
@@ -3567,44 +3936,16 @@ const ScatterGraph = React.memo(
         const current = interactionRef.current;
         return {
           chartId,
-          annotations: current.knownIssueAnnotations,
+          annotations: compactPowerX ? [] : current.knownIssueAnnotations,
           background: current.getCssColor('--background'),
           foreground: current.getCssColor('--foreground'),
           mutedForeground: current.getCssColor('--muted-foreground'),
-          onLinkClick: (annotation) =>
-            annotation.issue &&
-            track('inference_known_issue_clicked', {
-              gpu: annotation.issue.hwKey,
-              issue: annotation.issue.issueRef,
-            }),
-          onDismiss: (annotation) => {
-            track('inference_chart_notice_dismissed', { notice: chartNoticeKey(annotation) });
-            current.dismissNotice(annotation);
-          },
-          dismissLabel: current.locale === 'zh' ? '关闭提示' : 'Dismiss notice',
+          topInset: betterCornerTopInset(betterDirection),
+          ...current.noticeActions,
         };
       });
 
-      const perfRulerLayer: CustomLayerConfig = {
-        type: 'custom',
-        key: 'perf-ruler',
-        render: (zoomGroup, ctx) =>
-          drawPerfRuler(
-            zoomGroup,
-            (ctx.renderedXScale ?? ctx.xScale) as ContinuousScale,
-            (ctx.renderedYScale ?? ctx.yScale) as ContinuousScale,
-            ctx.width,
-            ctx.height,
-          ),
-        onZoom: (zoomGroup, ctx) =>
-          drawPerfRuler(
-            zoomGroup,
-            ctx.newXScale as ContinuousScale,
-            ctx.newYScale as ContinuousScale,
-            ctx.width,
-            ctx.height,
-          ),
-      };
+      const perfRulerLayer = zoomRedrawLayer('perf-ruler', drawPerfRuler);
 
       const axisCeiling = metricAxisCeiling(selectedYAxisMetric);
       const drawCeiling = (
@@ -3720,7 +4061,8 @@ const ScatterGraph = React.memo(
         const g = zoomGroup
           .selectAll<SVGGElement, (typeof headroomSeries)[number]>('g.headroom-band')
           .data(headroomSeries, (d) => d.key)
-          .join('g')
+          // A restored band must stay behind the curves already on the chart.
+          .join((enter) => enter.append('g').lower())
           .attr('class', 'headroom-band')
           .attr('data-testid', 'headroom-band')
           .attr('data-run-index', (d) => (d.runIndex === null ? null : d.runIndex))
@@ -3743,133 +4085,17 @@ const ScatterGraph = React.memo(
           .attr('stroke-dasharray', '2,3')
           .attr('d', (d) => line(d.band));
       };
-      const headroomLayer: CustomLayerConfig = {
-        type: 'custom',
-        key: 'powerx-headroom',
-        render: (zoomGroup, ctx) =>
-          drawHeadroom(
-            zoomGroup,
-            (ctx.renderedXScale ?? ctx.xScale) as ContinuousScale,
-            (ctx.renderedYScale ?? ctx.yScale) as ContinuousScale,
-          ),
-        onZoom: (zoomGroup, ctx) =>
-          drawHeadroom(
-            zoomGroup,
-            ctx.newXScale as ContinuousScale,
-            ctx.newYScale as ContinuousScale,
-          ),
+      const headroomLayer = zoomRedrawLayer('powerx-headroom', drawHeadroom);
+      // A legend click can leave both the data and scale domains unchanged.
+      // Rejoin just the bands on that display-only update, preserving the user's zoom.
+      headroomLayer.displayIdentity = JSON.stringify([
+        hideNonOptimal,
+        headroomSeries.map(({ key, color }) => [key, color]),
+      ]);
+      headroomLayer.onDisplayUpdate = (group, ctx) => {
+        const zoom = currentZoomRenderContext(ctx.layout.svg.node()!, ctx);
+        drawHeadroom(group, zoom.xScale as ContinuousScale, zoom.yScale as ContinuousScale);
       };
-
-      // PowerX on a coarse pointer: there is no hover tooltip, so a finger dragged across
-      // the plot snaps to the nearest visible point (official or overlay, under the current
-      // zoom) and the readout above the chart reads it; a tap on a point still opens its
-      // sheet through the point's own click. One-finger touches never reach d3-zoom
-      // (zoomEventFilter), the svg keeps touch-action pan-y so a vertical pan scrolls the
-      // page, and it is none only while a scrub is in progress.
-      const scrubLayer: CustomLayerConfig | null = touchScrub
-        ? {
-            type: 'custom',
-            key: 'powerx-scrub',
-            render: (zoomGroup, ctx) => {
-              // A re-render (the readout's own update re-renders the chart) keeps the mark
-              // where the finger last was; the next finger, or a zoom, moves or drops it.
-              zoomGroup.select('g.powerx-scrub').raise();
-              const svg = ctx.layout.svg;
-              const svgNode = svg.node();
-              const candidates = (): ScrubCandidate<InferenceData>[] => {
-                if (!svgNode) return [];
-                const zoomed = currentZoomRenderContext(svgNode, ctx);
-                const xScale = zoomed.xScale as ContinuousScale;
-                const yScale = zoomed.yScale as ContinuousScale;
-                const ir = interactionRef.current;
-                return [
-                  ...pointsData
-                    .filter((point) => ir.isPointVisible(point))
-                    .map((point) => ({
-                      point,
-                      x: xScale(point.x),
-                      y: yScale(point.y),
-                      overlay: false,
-                    })),
-                  ...processedOverlayData
-                    .filter((point) => ir.isOverlayPointVisible(point))
-                    .map((point) => ({
-                      point,
-                      x: xScale(point.x),
-                      y: yScale(point.y),
-                      overlay: true,
-                    })),
-                ];
-              };
-              const snap = (event: PointerEvent) => {
-                const [mx, my] = d3.pointer(event, zoomGroup.node());
-                const best = nearestScrubCandidate(candidates(), mx, my);
-                if (!best) return;
-                const ir = interactionRef.current;
-                const color = best.overlay
-                  ? overlayRunColor(overlayRunIndex(best.point.run_url ?? null, runIndexByUrl))
-                  : ir.getCssColor(ir.resolveColor(best.point.hwKey as string));
-                let mark = zoomGroup.select<SVGGElement>('g.powerx-scrub');
-                if (mark.empty()) {
-                  mark = zoomGroup
-                    .append('g')
-                    .attr('class', 'powerx-scrub')
-                    .attr('data-testid', 'powerx-scrub')
-                    .attr('pointer-events', 'none');
-                  mark
-                    .append('line')
-                    .attr('class', 'powerx-scrub-rule')
-                    .attr('stroke', 'var(--foreground)')
-                    .attr('stroke-width', 1.5)
-                    .attr('stroke-opacity', 0.7);
-                  mark
-                    .append('circle')
-                    .attr('class', 'powerx-scrub-ring')
-                    .attr('r', 9)
-                    .attr('fill', 'none')
-                    .attr('stroke-width', 2.5);
-                }
-                mark
-                  .attr('data-hw-key', String(best.point.hwKey))
-                  .attr('data-conc', String(best.point.conc))
-                  .attr('data-overlay', best.overlay ? 'true' : null)
-                  .raise();
-                mark
-                  .select('line.powerx-scrub-rule')
-                  .attr('x1', best.x)
-                  .attr('x2', best.x)
-                  .attr('y1', 0)
-                  .attr('y2', ctx.height);
-                mark
-                  .select('circle.powerx-scrub-ring')
-                  .attr('cx', best.x)
-                  .attr('cy', best.y)
-                  .attr('stroke', color);
-                activePointRef.current?.({ point: best.point, source: 'scrub' });
-              };
-              svg
-                .on('pointerdown.powerxScrub', (event: PointerEvent) => {
-                  if (event.pointerType === 'mouse' || event.isPrimary === false) return;
-                  scrubPointerRef.current = event.pointerId;
-                  snap(event);
-                })
-                .on('pointermove.powerxScrub', (event: PointerEvent) => {
-                  if (scrubPointerRef.current !== event.pointerId) return;
-                  if (svgNode) svgNode.style.touchAction = 'none';
-                  snap(event);
-                })
-                .on('pointerup.powerxScrub pointercancel.powerxScrub', (event: PointerEvent) => {
-                  if (scrubPointerRef.current !== event.pointerId) return;
-                  scrubPointerRef.current = null;
-                  if (svgNode) svgNode.style.touchAction = 'pan-y';
-                });
-            },
-            // The mark's pixel position is stale after a zoom; the next finger redraws it.
-            onZoom: (zoomGroup) => {
-              zoomGroup.selectAll('.powerx-scrub').remove();
-            },
-          }
-        : null;
 
       const result: LayerConfig<InferenceData>[] = headroomShading
         ? [headroomLayer, rooflineLayer, scatterLayer]
@@ -3881,11 +4107,13 @@ const ScatterGraph = React.memo(
         perfRulerLayer,
         knownIssueLayer,
         ceilingLayer,
+        betterCorner,
       );
-      if (scrubLayer) result.push(scrubLayer);
       return result;
     }, [
       displayedRooflines,
+      betterCorner,
+      betterDirection,
       paretoHighlightLayer,
       groupDisplayedPoints,
       showPowerEnvelope,
@@ -3897,6 +4125,7 @@ const ScatterGraph = React.memo(
       overlayGradientLabelPoints,
       chartId,
       pointsData,
+      drawnPointsData,
       showPointLabels,
       pointLabelsVisible,
       useAdvancedLabels,
@@ -3906,6 +4135,7 @@ const ScatterGraph = React.memo(
       buildPointId,
       overlayData,
       processedOverlayData,
+      drawnOverlayData,
       displayedOverlayRooflines,
       officialOverflowContinuations,
       overlayOverflowContinuations,
@@ -3916,6 +4146,10 @@ const ScatterGraph = React.memo(
       yLabel,
       selectedYAxisMetric,
       powerCompareBaseId,
+      powerRole,
+      powerXSurface,
+      compactPowerX,
+      powerXEnergy,
       headroomShading,
       groupedData,
       overlayGroups,
@@ -3932,7 +4166,6 @@ const ScatterGraph = React.memo(
       powerLabelStyle,
       drawPerfRuler,
       hoverCard,
-      touchScrub,
     ]);
 
     const layersRef = useRef(layers);
@@ -4217,7 +4450,7 @@ const ScatterGraph = React.memo(
           currentZoomRenderContext(display.svg, display.ctx),
         );
       }
-    }, [getDisplaySelection, knownIssueAnnotations, getCssColor, resolveColor]);
+    }, [getDisplaySelection, knownIssueAnnotations, compactPowerX, getCssColor, resolveColor]);
 
     useLayoutEffect(() => {
       if (overlayData) return;
@@ -4246,6 +4479,12 @@ const ScatterGraph = React.memo(
       getDisplaySelection,
       perfRulerMode,
       perfRulerState,
+      neon,
+      neonDrawn,
+      neonKeys,
+      getCssColor,
+      resolveColor,
+      hiddenPowerVariants,
       activeOverlayHwTypes,
       showGradientLabels,
       showLineLabels,
@@ -4300,13 +4539,22 @@ const ScatterGraph = React.memo(
         reason={emptyReason}
         description={
           emptyReason === 'selection'
-            ? isRoleLocalMeasuredEnergyConfigKey(selectedYAxisMetric)
-              ? legendT.noRoleEnergyDataHint
-              : isAllInMeasuredConfigKey(selectedYAxisMetric)
-                ? ALL_IN_MEASURED_EMPTY[locale]
-                : isMeasuredEnergyConfigKey(selectedYAxisMetric)
-                  ? legendT.noMeasuredDataHint
-                  : undefined
+            ? utilizationHidden > 0
+              ? legendT.noIdleWindowHint(utilization)
+              : isRoleLocalMeasuredEnergyConfigKey(selectedYAxisMetric)
+                ? legendT.noRoleEnergyDataHint
+                : selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY &&
+                    selectedScenario !== Scenario.AgenticTraces
+                  ? legendT.noActiveTokenDataHint
+                  : // A median or P90 chart is empty for want of a split only when Mean would draw
+                    // the points it leaves out; otherwise Mean is empty too, for the reasons below.
+                    queryStatisticOf(selectedYAxisMetric) !== 'average' && queryEnergyOmitted > 0
+                    ? legendT.noQuerySplitDataHint
+                    : isAllInMeasuredConfigKey(selectedYAxisMetric)
+                      ? ALL_IN_MEASURED_EMPTY[locale]
+                      : isMeasuredEnergyConfigKey(selectedYAxisMetric)
+                        ? legendT.noMeasuredDataHint
+                        : undefined
             : undefined
         }
         onShowChips={() => {
@@ -4327,7 +4575,9 @@ const ScatterGraph = React.memo(
 
     if (data.length === 0 && !overlayData?.data?.length) {
       return (
-        <div className="relative w-full p-3">
+        <div className={powerXSurface ? 'relative w-full' : 'relative w-full p-3'}>
+          {/* PowerX keeps its toolbar (Chart | Table, Export) and y-title row on an empty plot. */}
+          {powerXSurface && caption}
           <div className="flex min-h-100 items-center justify-center">{emptyState}</div>
           {footer}
           <QuickFiltersDialog
@@ -4341,18 +4591,24 @@ const ScatterGraph = React.memo(
 
     return (
       <div
-        className="contents"
+        className={cn(
+          'contents',
+          powerXEnergy && 'powerx-energy-chart',
+          (compactPowerX || powerXEnergy) &&
+            '[&_.sidebar-legend_label>.truncate]:whitespace-normal [&_.sidebar-legend_label>.truncate]:wrap-anywhere',
+        )}
         data-orange-chicken-eligible={
           selectedScenario === Scenario.AgenticTraces ? 'true' : undefined
         }
       >
+        {powerXSurface && <PowerXChartPinSync chartRef={chartRef} />}
         <D3Chart<InferenceData>
           ref={chartRef}
           // PowerX drops the interaction hint under its charts; /infx/inference keeps it.
           instructions={minimalChrome || powerXSurface ? '' : undefined}
           chartId={chartId}
           height={plotHeight}
-          data={pointsData}
+          data={drawnPointsData}
           dataIdentity={dataIdentity}
           metricIdentity={metricIdentity}
           margin={chartMargin}
@@ -4383,14 +4639,18 @@ const ScatterGraph = React.memo(
           }
           legendElement={
             <>
+              {compactPowerX && (
+                <PowerXChartNotices annotations={knownIssueAnnotations} {...noticeActions} />
+              )}
               {!minimalChrome && (
                 <InlineNudgeSlot slot={NUDGE_SLOTS.inferenceLegend} className="mb-2" />
               )}
-              <EngineComparisonConflictNotice className="mb-2" />
+              <EngineComparisonConflictNotice />
               <ChartLegend
                 variant="sidebar"
                 busy={scopePickPending}
-                onItemHover={handleLegendHover}
+                // Touch browsers can keep a tapped row hovered, dimming the other selected curves.
+                onItemHover={neon ? undefined : handleLegendHover}
                 onItemHoverEnd={handleLegendHoverEnd}
                 onItemRemove={showAllHardwareTypes ? undefined : handleRemoveHwType}
                 legendItems={[
@@ -4407,7 +4667,7 @@ const ScatterGraph = React.memo(
                           return {
                             name: `✕ unofficial-run-${info.id}`,
                             label: getInferenceRunLabel(
-                              `✕ ${branch}`,
+                              powerXEnergy ? `${legendT.unofficialRun} #${info.id}` : `✕ ${branch}`,
                               overlayData.data.filter(
                                 (point) =>
                                   overlayRunIndex(point.run_url ?? null, runIndexByUrl) === idx &&
@@ -4420,22 +4680,30 @@ const ScatterGraph = React.memo(
                                 ? overlayRooflineDasharray(idx)
                                 : undefined,
                             title: legendT.unofficialTitle(branch),
+                            isRemovable: !powerXEnergy,
                             isHighlighted: true,
                             hw: `overlay-run-${info.id}`,
                             isActive: true,
-                            onClick: () => {},
-                            onShowPoints: () => {
-                              setPointsTableTarget({
-                                kind: 'overlay',
-                                runIndex: idx,
-                                runId: info.id,
-                                branch,
-                              });
-                              track('inference_legend_points_table_opened', {
-                                gpu: `overlay-run-${info.id}`,
-                                framework: 'overlay',
-                              });
+                            neonSelected: neon
+                              ? neonKeys.includes(`overlay-run-${info.id}`)
+                              : undefined,
+                            onClick: () => {
+                              if (neon) toggleNeon(`overlay-run-${info.id}`);
                             },
+                            onShowPoints: powerXEnergy
+                              ? undefined
+                              : () => {
+                                  setPointsTableTarget({
+                                    kind: 'overlay',
+                                    runIndex: idx,
+                                    runId: info.id,
+                                    branch,
+                                  });
+                                  track('inference_legend_points_table_opened', {
+                                    gpu: `overlay-run-${info.id}`,
+                                    framework: 'overlay',
+                                  });
+                                },
                             tooltip: (
                               <div className="font-normal text-xs">
                                 <div className="font-medium text-destructive">
@@ -4471,13 +4739,16 @@ const ScatterGraph = React.memo(
                         getModelSortIndex(a) - getModelSortIndex(b) || a.localeCompare(b),
                     )
                     .map(([key, hwConfig]: [string, any]) => {
-                      const isActive = showAllHardwareTypes
-                        ? true
-                        : effectiveOfficialHwTypes.has(key);
+                      const aggregated = roleSplitHwKeys !== null && !roleSplitHwKeys.has(key);
+                      const isActive =
+                        !aggregated &&
+                        (showAllHardwareTypes ? true : effectiveOfficialHwTypes.has(key));
                       const blocked = isActive ? undefined : blockedHwToggles.get(key);
                       return {
                         name: hwConfig.name,
-                        label: getDisplayLabel(hwConfig),
+                        label: aggregated
+                          ? `${getDisplayLabel(hwConfig)} · ${legendT.aggregatedTag}`
+                          : getDisplayLabel(hwConfig),
                         color: resolveColor(key),
                         lineDasharray:
                           powerCompareMode === 'none' ? frameworkDasharray(key) : undefined,
@@ -4485,25 +4756,33 @@ const ScatterGraph = React.memo(
                         isHighlighted: legendChangelogs.get(key)?.runId === selectedRunId,
                         hw: key,
                         isActive,
-                        blockedReason: blocked
-                          ? describeEngineComparisonConflict(
-                              { kind: 'blocked', ...blocked },
-                              locale,
-                            )
-                          : undefined,
-                        onClick: showAllHardwareTypes
-                          ? () => {}
+                        neonSelected: neon && isActive ? neonKeys.includes(key) : undefined,
+                        blockedReason: aggregated
+                          ? legendT.aggregatedRoleReason
+                          : blocked
+                            ? describeEngineComparisonConflict(
+                                { kind: 'blocked', ...blocked },
+                                locale,
+                              )
+                            : undefined,
+                        onClick:
+                          neon && isActive
+                            ? () => toggleNeon(key)
+                            : showAllHardwareTypes || aggregated
+                              ? () => {}
+                              : () => {
+                                  handleToggleHwType(key);
+                                  track('latency_hw_type_toggled', { gpu: key });
+                                },
+                        onShowPoints: powerXEnergy
+                          ? undefined
                           : () => {
-                              handleToggleHwType(key);
-                              track('latency_hw_type_toggled', { gpu: key });
+                              setPointsTableTarget({ kind: 'official', hwKey: key });
+                              track('inference_legend_points_table_opened', {
+                                gpu: key,
+                                framework: hwConfig.framework ?? '',
+                              });
                             },
-                        onShowPoints: () => {
-                          setPointsTableTarget({ kind: 'official', hwKey: key });
-                          track('inference_legend_points_table_opened', {
-                            gpu: key,
-                            framework: hwConfig.framework ?? '',
-                          });
-                        },
                         tooltip: legendChangelogs.has(key)
                           ? formatChangelogDescription(
                               legendChangelogs.get(key)!.entries.map((entry) => entry.description),
@@ -4618,6 +4897,21 @@ const ScatterGraph = React.memo(
                       track('latency_gradient_labels_toggled', { enabled: checked });
                     },
                   },
+                  ...(canUseNeon
+                    ? [
+                        {
+                          id: 'scatter-neon',
+                          label: legendT.neon,
+                          advanced: true,
+                          checked: neonEnabled,
+                          infoTooltip: legendT.neonInfo,
+                          onCheckedChange: (checked: boolean) => {
+                            setNeonEnabled(checked);
+                            track('inference_neon_toggled', { enabled: checked });
+                          },
+                        },
+                      ]
+                    : []),
                   {
                     id: 'scatter-line-labels',
                     label: legendT.lineLabels,
@@ -4631,6 +4925,7 @@ const ScatterGraph = React.memo(
                   {
                     id: 'scatter-framework-label',
                     label: legendT.frameworkLabel,
+                    infoTooltip: compactPowerX ? legendT.compactFrameworkInfo : undefined,
                     advanced: true,
                     checked: showFrameworkLabel,
                     onCheckedChange: (checked: boolean) => {
@@ -4679,6 +4974,7 @@ const ScatterGraph = React.memo(
                 }}
                 reset={{
                   id: 'scatter-reset-filter',
+                  label: powerXEnergy ? legendT.showAll : undefined,
                   disabled:
                     effectiveOfficialHwTypes.size >= hwTypesWithData.size &&
                     activeOverlayHwTypes.size >= scopedOverlayHwTypes.size &&
@@ -4757,6 +5053,8 @@ const ScatterGraph = React.memo(
             overlayPoints={processedOverlayData}
             hardwareLabel={frontierHardwareLabel}
             hardwareColor={frontierHardwareColor}
+            cachedShare={selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY}
+            querySplit={isQueryPercentileConfigKey(selectedYAxisMetric)}
           />
         )}
         {powerTelemetryPoint === null ? null : (

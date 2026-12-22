@@ -7,6 +7,12 @@ export interface ModelEntry {
    * what groups them under one model in the UI. Queries pass the whole list.
    */
   dbKeys: readonly string[];
+  /**
+   * The point releases stand in for one another: on a chart line that several have run, the
+   * latest run holds the line whichever release made it, as a re-run of one release would.
+   * Without it each release's latest curve is drawn on the line.
+   */
+  interchangeableReleases?: boolean;
   /** Name of a point-release bucket where it differs from the model name. */
   releaseNames?: Readonly<Record<string, string>>;
   /** Retired or misspelled names API clients still send for this model. */
@@ -41,6 +47,39 @@ export interface ModelEntry {
   requiresObservations?: boolean;
   /** UI visibility only; raw benchmark/API identities remain available. */
   featureGated?: boolean;
+  /**
+   * Serving engines whose results never share a graph for this model (their speculative drafters
+   * have different golden acceptance lengths). The first entry is the default. See `DrafterVariant`.
+   */
+  drafterVariants?: readonly DrafterVariant[];
+}
+
+/**
+ * One engine's graph for a model whose vLLM and SGLang results are kept apart. A row belongs to
+ * the variant that claims it (see `drafterVariantClaims`); a row no variant claims, such as one
+ * from ATOM or TRT-LLM, belongs to every variant.
+ */
+export interface DrafterVariant {
+  /** URL and API value: the engine family. */
+  id: string;
+  /** Selector suffix, e.g. `RadixArk DFlash`. */
+  label: string;
+  labelZh: string;
+  /**
+   * Engine family of this variant's rows, as `engineFamilyOf` returns it. Unset for a drafter
+   * served only by engines that also serve another variant's.
+   */
+  engineFamily?: string;
+  /** Other engine families that serve with this variant's drafter, so plot only on its graph. */
+  drafterEngines?: readonly string[];
+  /**
+   * Spec methods that `drafterEngines` rows report when they run this variant's drafter. Set it
+   * for an engine that serves more than one variant's drafter, so its rows follow their drafter:
+   * a row naming one of these methods leaves its engine family's own variant.
+   */
+  drafterSpecMethods?: readonly string[];
+  /** Served outside the standard recipe; the model selector lists it under Non-Standardized. */
+  nonStandardized?: boolean;
 }
 
 /**
@@ -53,6 +92,23 @@ export interface ModelEntry {
  * is checkable by eye at review time.
  */
 const MODELS = {
+  Ergo: {
+    // Amazon Ergo (Amazon-FMR/Ergo): 1.1T-total / 55B-active MoE with native MXFP4
+    // routed experts and a native DSpark drafter (Amazon-FMR/Ergo-dspark).
+    dbKeys: ['ergo'],
+    label: 'Amazon Ergo 1.1T',
+    slug: 'amazon-ergo',
+    seoName: 'Amazon Ergo',
+    category: 'default',
+    // Amazon announced Ergo at re:Invent on 2026-12-01 with the weights on
+    // Hugging Face under the Amazon Ergo Open-Weights License
+    // (https://www.aboutamazon.com/amazon-ergo, published 2026-12-01).
+    // sweep: 2026-12-11 (InferenceX#5545).
+    releaseDate: '2026-12-01',
+    logo: 'amazon-color.svg',
+    openRouterModelId: 'amazon/ergo-1.0',
+    specMethodLabels: { mtp: 'DSpark' },
+  },
   'Muse-Spark-Open': {
     dbKeys: ['musespark'],
     label: 'Muse Spark 1.3/Open 816B',
@@ -112,6 +168,38 @@ const MODELS = {
     releaseDate: '2026-11-04',
     logo: 'kimi-color.svg',
     openRouterModelId: 'moonshotai/kimi-k3.1-pro',
+    // Its vLLM results (Inferact's DSpark drafter) and SGLang results (RadixArk's DFlash drafter)
+    // never share a graph. SGLang is the default. TokenSpeed serves both drafters, so each of its
+    // rows goes to the graph of the drafter its spec method names. vLLM also serves the Celeris
+    // CSplash draft (Celeris-AI/Kimi-K3.1-Pro-CSplash) as a separate draft model: those rows
+    // report `draft_model` where vLLM's DSpark rows report `mtp`, and get a graph of their own.
+    // OpenAI's GPT-Ada rows ran with DSpark, so they plot on its graph only.
+    drafterVariants: [
+      {
+        id: 'sglang',
+        label: 'RadixArk DFlash',
+        labelZh: 'RadixArk DFlash',
+        engineFamily: 'sglang',
+        drafterEngines: ['tokenspeed'],
+        drafterSpecMethods: ['draft_model'],
+      },
+      {
+        id: 'vllm',
+        label: 'Inferact DSpark',
+        labelZh: 'Inferact DSpark',
+        engineFamily: 'vllm',
+        drafterEngines: ['tokenspeed', 'gpt-ada', 'dynamo-gpt-ada'],
+        drafterSpecMethods: ['mtp'],
+      },
+      {
+        id: 'csplash',
+        label: 'CSplash',
+        labelZh: 'CSplash',
+        drafterEngines: ['vllm'],
+        drafterSpecMethods: ['draft_model'],
+        nonStandardized: true,
+      },
+    ],
   },
   'Kimi-K3': {
     // K3 is a new architecture (Kimi Delta Attention + Attention Residuals, 2.8T),
@@ -214,6 +302,7 @@ const MODELS = {
     // under its own `glm5.3` prefix (InferenceX#3330); it shares the GLM-5.2
     // display bucket the same way glm5.1 folds into GLM-5.
     dbKeys: ['glm5.2', 'glm5.3'],
+    interchangeableReleases: true,
     releaseNames: { 'glm5.3': 'GLM-5.3' },
     label: 'GLM5.2/GLM5.3 744B',
     // Cards and compare pages name the bucket's current release only.
@@ -399,6 +488,17 @@ export const DB_MODEL_RELEASE_NAMES: Record<string, string> = Object.fromEntries
   ),
 );
 
+/**
+ * DB model key → its model, for the models whose point releases are interchangeable (see
+ * `ModelEntry.interchangeableReleases`). These keys share a chart line, which the latest run
+ * of any of them holds.
+ */
+export const INTERCHANGEABLE_RELEASE_MODEL: Record<string, string> = Object.fromEntries(
+  Object.entries(MODEL_REGISTRY).flatMap(([name, entry]: [string, ModelEntry]) =>
+    entry.interchangeableReleases ? entry.dbKeys.map((dbKey) => [dbKey, name]) : [],
+  ),
+);
+
 /** Release date for a display model name, or null when we have no sourced date. */
 export function getModelReleaseDate(displayModel: string): string | null {
   return MODEL_REGISTRY[displayModel as ModelName]?.releaseDate ?? null;
@@ -450,6 +550,7 @@ export const MODEL_TO_KEY: Record<string, DbModelKey> = {
   'amd/Kimi-K2.7-Code-MXFP4': 'kimik2.7-code',
   'moonshotai/Kimi-K3': 'kimik3',
   'moonshotai/Kimi-K3.1-Pro': 'kimik3.1',
+  'Amazon-FMR/Ergo': 'ergo',
   'MiniMaxAI/MiniMax-M2.5': 'minimaxm2.5',
   'MiniMaxAI/MiniMax-M3': 'minimaxm3',
   'MiniMaxAI/MiniMax-M3.1-Flash': 'minimaxm31flash',
@@ -464,3 +565,79 @@ export const MODEL_TO_KEY: Record<string, DbModelKey> = {
   'amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4': 'musespark',
   'meta-models/Muse-Spark-Open-816B-A42B-NVFP4': 'musespark',
 };
+
+/** The model's drafter variants, or an empty list for a model served with one drafter. */
+export function modelDrafterVariants(model: string): readonly DrafterVariant[] {
+  return (MODEL_REGISTRY as Record<string, ModelEntry>)[model]?.drafterVariants ?? [];
+}
+
+/**
+ * The variant a request names, the model's default when it names none or an unknown one, or
+ * `null` for a model with a single drafter.
+ */
+export function resolveDrafterVariant(
+  model: string,
+  requested: string | null | undefined,
+): DrafterVariant | null {
+  const variants = modelDrafterVariants(model);
+  if (variants.length === 0) return null;
+  return variants.find((v) => v.id === requested) ?? variants[0]!;
+}
+
+/**
+ * The engine family of a framework key. Any key naming vLLM or SGLang belongs to that engine, so
+ * wrappers (`dynamo-sglang`, `infera-sglang`, `llmd-vllm`, `sglang-disagg`) never escape the split.
+ * Matches the app's `frameworkFamily`.
+ */
+export function engineFamilyOf(framework: string | null | undefined): string | null {
+  if (!framework) return null;
+  const normalized = framework.toLowerCase();
+  if (normalized.includes('vllm')) return 'vllm';
+  if (normalized.includes('sglang')) return 'sglang';
+  return normalized;
+}
+
+function namesDrafterRow(variant: DrafterVariant, family: string, specMethod: string): boolean {
+  if (!variant.drafterEngines?.includes(family)) return false;
+  return !variant.drafterSpecMethods || variant.drafterSpecMethods.includes(specMethod);
+}
+
+/**
+ * Whether a row plots on the variant's graph only: a row of its `drafterEngines` that reports one
+ * of its `drafterSpecMethods`, when set, or a row of its `engineFamily` unless another variant of
+ * the same model names that engine and the row's spec method.
+ */
+export function drafterVariantClaims(
+  variant: DrafterVariant,
+  specMethod: string | null | undefined,
+  framework: string | null | undefined,
+): boolean {
+  const family = engineFamilyOf(framework);
+  if (family === null) return false;
+  const method = specMethod ?? '';
+  if (namesDrafterRow(variant, family, method)) return true;
+  if (family !== variant.engineFamily) return false;
+  const siblings =
+    Object.values(MODEL_REGISTRY as Record<string, ModelEntry>)
+      .map((entry) => entry.drafterVariants)
+      .find((variants) => variants?.includes(variant)) ?? [];
+  return !siblings.some(
+    (other) =>
+      other !== variant && other.drafterSpecMethods && namesDrafterRow(other, family, method),
+  );
+}
+
+/**
+ * Whether a row belongs on the variant's graph: rows the variant claims do, rows another variant
+ * claims do not, and rows no variant claims belong to every variant.
+ */
+export function rowInDrafterVariant(
+  variant: DrafterVariant | null,
+  specMethod: string | null | undefined,
+  framework?: string | null,
+): boolean {
+  if (variant === null || drafterVariantClaims(variant, specMethod, framework)) return true;
+  return !Object.values(MODEL_REGISTRY as Record<string, ModelEntry>)
+    .flatMap((entry) => entry.drafterVariants ?? [])
+    .some((other) => drafterVariantClaims(other, specMethod, framework));
+}

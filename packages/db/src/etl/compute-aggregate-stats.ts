@@ -3,6 +3,15 @@ import { Readable } from 'node:stream';
 import { createGunzip } from 'node:zlib';
 
 import { gunzipJsonWithinLimit, streamCollectKeys } from './gzip-json-stream';
+import { aggregateMirrorCheck } from './chart-source-scope';
+import {
+  CHART_METRIC_KEYS,
+  computeChartDataFromMetricPhases,
+  type ChartData,
+  type MetricsMap,
+  type RawMetric,
+} from './compute-chart-series';
+import type { ServerMetricsContext } from './server-metrics-adapters';
 import {
   STATS_VERSION,
   extractServerMetricSamples,
@@ -17,6 +26,8 @@ export { STATS_VERSION };
 
 export interface AggregateStats {
   version: number;
+  serverPrefixScope?: 'service' | 'frontend';
+  trtCachePairVerified?: true;
   isl: MetricPercentiles | null;
   osl: MetricPercentiles | null;
   kvCacheUtil: MetricPercentiles | null;
@@ -151,6 +162,8 @@ export async function computeProfileAggregateStatsFromCompressedChunks(
 }
 
 interface ProfileUpgradeCarryover {
+  serverPrefixScope?: 'service' | 'frontend';
+  trtCachePairVerified?: true;
   isl: MetricPercentiles | null;
   osl: MetricPercentiles | null;
   kvCacheUtil: MetricPercentiles | null;
@@ -163,6 +176,8 @@ export function mergeProfileStatsUpgrade(
 ): AggregateStats {
   return {
     ...profile,
+    ...(existing.serverPrefixScope && { serverPrefixScope: existing.serverPrefixScope }),
+    ...(existing.trtCachePairVerified && { trtCachePairVerified: true }),
     isl: profile.isl ?? existing.isl,
     osl: profile.osl ?? existing.osl,
     kvCacheUtil: existing.kvCacheUtil,
@@ -171,45 +186,89 @@ export function mergeProfileStatsUpgrade(
 }
 
 export const AGGREGATE_SERVER_METRIC_KEYS = new Set([
-  'vllm:kv_cache_usage_perc',
-  'vllm:gpu_cache_usage_perc',
-  'vllm:prefix_cache_hits',
-  'vllm:prefix_cache_queries',
+  // Include role markers and coverage counters even on the streaming path.
+  ...CHART_METRIC_KEYS,
   'vllm:gpu_prefix_cache_hits',
   'vllm:gpu_prefix_cache_queries',
-  'atom:kv_cache_usage_ratio',
-  'tokenspeed:kv_cache_usage_perc',
-  'atom:prefix_cache_cached_tokens',
-  'atom:prefix_cache_full_tokens',
-  'atom:prefix_cache_hit_ratio',
-  'trtllm_kv_cache_utilization',
-  'trtllm_kv_cache_hit_rate',
-  'trtllm_prompt_cached_tokens',
-  'trtllm_prompt_cached_tokens_total',
-  'trtllm_prompt_tokens',
-  'trtllm_prompt_tokens_total',
 ]);
 
-async function streamExtractServer(
-  buffer: Buffer,
-): Promise<{ kvCacheUtil: number[]; prefixCacheHitRate: number[] }> {
-  const collected = await streamCollectKeys<unknown>(
-    buffer,
-    'metrics',
-    AGGREGATE_SERVER_METRIC_KEYS,
+function serverSamples(
+  metrics: MetricsMap,
+  context: ServerMetricsContext,
+  profilingChart?: ChartData,
+  onProfilingChart?: (chart: ChartData) => void,
+) {
+  // Preserve the historical interpretation of legacy exports without a
+  // service context or a tier label, including the old GPU counter aliases.
+  const tiered = metrics['sglang:cached_tokens']?.series?.some((s) => s.labels?.cache_source);
+  // A missing client axis is a negative control for copied ports, not a
+  // reason to fall back to summing the unscoped endpoint samples.
+  const copiedPortsPossible = !context.disagg && aggregateMirrorCheck(metrics);
+  // clientCoverage returns {} when no endpoint metadata survived the export.
+  const scoped =
+    context.disagg ||
+    (context.clientPromptTokens ?? 0) > 0 ||
+    Object.values(context.endpointRoles ?? {}).some((role) => role && role !== 'unknown');
+  const supported = Object.keys(metrics).some((name) =>
+    /^(?:vllm:|sglang:|tokenspeed:|atom:|trtllm_|dynamo_component_gpu_cache_usage_percent|dynamo_frontend_cached_tokens)/u.test(
+      name,
+    ),
   );
-  return extractServerMetricSamples(JSON.stringify({ metrics: collected }));
+  const legacyGpu =
+    !metrics['vllm:prefix_cache_hits']?.series?.length &&
+    metrics['vllm:gpu_prefix_cache_hits']?.series?.length;
+  if (
+    !supported ||
+    (!copiedPortsPossible && ((!tiered && !scoped) || (legacyGpu && !context.disagg)))
+  ) {
+    return extractServerMetricSamples(JSON.stringify({ metrics }));
+  }
+  // Percentiles describe intervals, not workers. Use the chart's sum of
+  // aligned hits / sum of eligible tokens at each tick, before warmup is added.
+  const chart = profilingChart ?? computeChartDataFromMetricPhases(metrics, {}, context);
+  onProfilingChart?.(chart);
+  const { series, promptTokenTotals } = chart;
+  const scope =
+    context.disagg &&
+    series.prefillTps.some((p) => p.value > 0) &&
+    series.decodeTps.some((p) => p.value > 0)
+      ? series.serviceSource
+      : undefined;
+  return {
+    serverPrefixScope: scope === 'workers' ? ('service' as const) : scope,
+    trtCachePairVerified:
+      promptTokenTotals.combinedCacheVerified || promptTokenTotals.trtTiersVerified,
+    kvCacheUtil: series.kvCacheUsage.map((p) => p.value),
+    prefixCacheHitRate:
+      // A validated combined pair can measure reuse even when no tier can
+      // claim the hits. Pooled diagnostics alone cannot establish that pair.
+      promptTokenTotals.mirrorsUnresolved ||
+      ((context.disagg || copiedPortsPossible) &&
+        promptTokenTotals.cacheEvidenceMissing &&
+        !promptTokenTotals.combinedCacheVerified)
+        ? []
+        : series.prefixCacheHitRate.map((p) => p.value),
+  };
 }
 
 export function withServerMetricAggregateStats(
   profileStats: AggregateStats,
-  metrics: Record<string, unknown>,
+  metrics: MetricsMap,
   warnings: string[] = [],
+  context: ServerMetricsContext = {},
+  profilingChart?: ChartData,
+  onProfilingChart?: (chart: ChartData) => void,
 ): AggregateStats {
   try {
-    const server = extractServerMetricSamples(JSON.stringify({ metrics }));
+    const server = serverSamples(metrics, context, profilingChart, onProfilingChart);
     return {
       ...profileStats,
+      ...('serverPrefixScope' in server &&
+        server.serverPrefixScope &&
+        server.prefixCacheHitRate.length > 0 && { serverPrefixScope: server.serverPrefixScope }),
+      ...('trtCachePairVerified' in server &&
+        server.trtCachePairVerified === true &&
+        server.prefixCacheHitRate.length > 0 && { trtCachePairVerified: true }),
       kvCacheUtil: percentilesOf(server.kvCacheUtil),
       prefixCacheHitRate: percentilesOf(server.prefixCacheHitRate),
     };
@@ -231,6 +290,9 @@ export async function computeAggregateStats(
   args: {
     profileBlob: Buffer | null;
     serverBlob: Buffer | null;
+    metricsContext?: ServerMetricsContext;
+    /** Inspect withheld worker evidence without persisting it in the stats bundle. */
+    onProfilingChart?: (chart: ChartData) => void;
   },
   warnings: string[] = [],
 ): Promise<AggregateStats> {
@@ -239,28 +301,28 @@ export async function computeAggregateStats(
     warnings,
   );
 
-  let kvPct: MetricPercentiles | null = null;
-  let prefixPct: MetricPercentiles | null = null;
   if (args.serverBlob) {
-    let server: { kvCacheUtil: number[]; prefixCacheHitRate: number[] } | null = null;
     try {
       const json = gunzipJsonWithinLimit(args.serverBlob);
-      server =
+      const metrics =
         json === null
-          ? await streamExtractServer(args.serverBlob)
-          : extractServerMetricSamples(json);
+          ? await streamCollectKeys<RawMetric>(
+              args.serverBlob,
+              'metrics',
+              AGGREGATE_SERVER_METRIC_KEYS,
+            )
+          : ((JSON.parse(json) as { metrics?: MetricsMap }).metrics ?? {});
+      return withServerMetricAggregateStats(
+        profile,
+        metrics,
+        warnings,
+        args.metricsContext,
+        undefined,
+        args.onProfilingChart,
+      );
     } catch (error) {
       warnings.push(serverStatsWarning(error));
     }
-    if (server) {
-      kvPct = percentilesOf(server.kvCacheUtil);
-      prefixPct = percentilesOf(server.prefixCacheHitRate);
-    }
   }
-
-  return {
-    ...profile,
-    kvCacheUtil: kvPct,
-    prefixCacheHitRate: prefixPct,
-  };
+  return profile;
 }

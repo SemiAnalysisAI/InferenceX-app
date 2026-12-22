@@ -196,7 +196,7 @@ export function ApiReferencePage({ locale }: { locale: ApiDocumentationLocale })
   };
 
   return (
-    <main data-testid="api-reference" className="relative">
+    <main data-testid="api-reference" className="relative [&_:is(h2,h3,h4)[id]]:scroll-mt-24">
       <JsonLd data={jsonLd} />
       <div className="container mx-auto flex flex-col gap-4 px-4 lg:px-8">
         <Card className="overflow-hidden p-0 md:p-0">
@@ -352,7 +352,7 @@ export function ApiReferencePage({ locale }: { locale: ApiDocumentationLocale })
 
             <details
               id="api-powerx-cookbook"
-              className="group/cookbook mt-6 border-t border-border/30 pt-4"
+              className="group/cookbook mt-6 scroll-mt-24 border-t border-border/30 pt-4"
             >
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-medium focus-visible:outline-none [&::-webkit-details-marker]:hidden">
                 {copy.agentCookbook}

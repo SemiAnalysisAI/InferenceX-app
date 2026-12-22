@@ -8,6 +8,7 @@ import {
   comparisonEntrySortValue,
   isRunComparisonEntry,
   makeRunComparisonEntry,
+  numberDayRuns,
   parseComparisonEntry,
   resolveComparisonEntries,
 } from './comparisonEntry';
@@ -51,10 +52,41 @@ describe('comparisonEntry', () => {
 
   it('labels run entries with their sequential number and plain dates as-is', () => {
     const a = makeRunComparisonEntry('2026-06-14', '27485974465');
-    const numbering = buildRunNumbering([a]);
+    const b = makeRunComparisonEntry('2026-06-14', '27489075807');
+    const numbering = buildRunNumbering([a, b]);
     expect(comparisonEntryLabel(a, numbering)).toBe('2026-06-14 #1');
+    expect(comparisonEntryLabel(b, numbering)).toBe('2026-06-14 #2');
     expect(comparisonEntryLabel('2026-06-14', numbering)).toBe('2026-06-14');
     expect(comparisonEntryLabel(a)).toBe('2026-06-14');
+  });
+
+  it('leaves out #1 when a day has only one run', () => {
+    const only = makeRunComparisonEntry('2026-12-20', '50123');
+    const numbering = buildRunNumbering([only, makeRunComparisonEntry('2026-11-06', '40001')]);
+    expect(comparisonEntryLabel(only, numbering)).toBe('2026-12-20');
+    const map = new Map<string, number>();
+    numberDayRuns('2026-12-20', [{ runId: '50123', hwKeys: ['b200_sglang'] }], map);
+    expect(map.size).toBe(0);
+    // Two runs that day, but each on its own system: still one submission per system.
+    numberDayRuns(
+      '2026-12-20',
+      [
+        { runId: '50123', hwKeys: ['b200_sglang'] },
+        { runId: '50124', hwKeys: ['mi355x_sglang'] },
+      ],
+      map,
+    );
+    expect(map.size).toBe(0);
+    numberDayRuns(
+      '2026-12-20',
+      [
+        { runId: '50123', hwKeys: ['b200_sglang'] },
+        { runId: '50124', hwKeys: ['b200_sglang', 'mi355x_sglang'] },
+      ],
+      map,
+    );
+    expect(map.get(makeRunComparisonEntry('2026-12-20', '50123'))).toBe(1);
+    expect(map.get(makeRunComparisonEntry('2026-12-20', '50124'))).toBe(2);
   });
 
   it('sorts by date then run id (plain date first within a day)', () => {

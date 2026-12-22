@@ -1,4 +1,4 @@
-import { getReadDbs, getRunDb, readEachDb } from '@semianalysisai/inferencex-db/lib/payload-db';
+import { getReadDbs, readEachDb, readRun } from '@semianalysisai/inferencex-db/lib/payload-db';
 
 import {
   getLatestBenchmarksAcross,
@@ -22,7 +22,7 @@ const getCachedLatestBenchmarks = cachedQuery(
       exact || undefined,
       runId ?? undefined,
     ),
-  'benchmarks-agentic-curve-scope-v2',
+  'benchmarks-agentic-curve-scope-v8',
   { blobOnly: true },
 );
 
@@ -42,16 +42,16 @@ export function getCachedBenchmarks(
 }
 
 export const getCachedBenchmarksForRun = cachedQuery(
-  async (dbModelKeys: string[], runId: string) =>
-    getBenchmarksForRun(await getRunDb(Number(runId)), dbModelKeys, runId),
-  'benchmarks-run-agentic-curve-scope-v2',
+  (dbModelKeys: string[], runId: string) =>
+    readRun(Number(runId), (sql) => getBenchmarksForRun(sql, dbModelKeys, runId)),
+  'benchmarks-run-agentic-curve-scope-v8',
   { blobOnly: true },
 );
 
 export const getCachedCalculatorBenchmarks = cachedQuery(
   async (dbModelKeys: string[], sequence: string, date?: string) =>
     toCalculatorBenchmarkRows(await getCachedBenchmarks(dbModelKeys, date), sequence),
-  'benchmarks-calculator-agentic-curve-scope-v2',
+  'benchmarks-calculator-agentic-curve-scope-v8',
   { blobOnly: true },
 );
 
@@ -69,6 +69,6 @@ export const getCachedAgenticBenchmarkHistory = cachedQuery(
     readEachDb((sql) =>
       getAllBenchmarksForHistory(sql, modelKeys, null, null, 'agentic_traces'),
     ).then(mergeBenchmarkHistory),
-  'benchmark-history-agentic-curve-scope-v2',
+  'benchmark-history-agentic-curve-scope-v8',
   { blobOnly: true },
 );

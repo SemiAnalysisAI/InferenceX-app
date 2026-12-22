@@ -6,7 +6,11 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import type { DeploymentMode, SpecMode } from '@/components/inference/types';
 import type { PowerTier } from '@/lib/power/power-tier';
-import { FRAMEWORK_FAMILIES } from '@/components/inference/utils/quickFilters';
+import {
+  FRAMEWORK_FAMILIES,
+  VENDOR_ORDER,
+  vendorFilterLabel,
+} from '@/components/inference/utils/quickFilters';
 import { topologyLabels } from '@/components/inference/utils/topology-filter';
 
 import {
@@ -43,7 +47,7 @@ const STRINGS = {
       'Selects the best configuration line for each chip SKU across candidate frameworks using the current chart metrics. Each curve is scored by the chart area its measured Pareto frontier dominates, so a large lead where values are high outweighs many small leads, and a curve earns nothing where it has no data. Turning this off asks for confirmation before showing vLLM and SGLang on the same SKU in guarded official views. Official and unofficial runs are evaluated separately; eligible TileRT configurations remain visible.',
     vendor: 'Vendor',
     vendorHelp:
-      'Filter by the company that makes the chip, such as NVIDIA, AMD, or Google (TPU). Select one or more vendors; leave the group empty to include all.',
+      'Filter by the company that makes the chip, such as NVIDIA, AMD, OpenAI, Google (TPU), or Amazon (Trainium). Select one or more vendors; leave the group empty to include all.',
     framework: 'Framework',
     frameworkHelp:
       'Filter by the serving engine family. Variants such as Dynamo vLLM are included with vLLM, and MoRI SGLang with SGLang.',
@@ -87,7 +91,7 @@ const STRINGS = {
       '按当前图表指标，从所有候选框架中为每款芯片选择表现最佳的配置曲线。每条曲线按其实测 Pareto 前沿在图表中所覆盖的面积计分：在数值较高的区间大幅领先，比多处小幅领先更有分量；没有数据的区间不得分。关闭后，受比较规则限制的官方视图会先要求确认，再同时显示同一 SKU 上的 vLLM 和 SGLang。官方与非官方运行分别评估；符合条件的 TileRT 配置仍会保留。',
     vendor: '厂商',
     vendorHelp:
-      '按芯片制造商筛选，例如 NVIDIA、AMD 或 Google（TPU）。可选择一个或多个厂商；不选则显示全部。',
+      '按芯片制造商筛选，例如 NVIDIA、AMD、OpenAI、Google（TPU）或 Amazon（Trainium）。可选择一个或多个厂商；不选则显示全部。',
     framework: '框架',
     frameworkHelp:
       '按推理引擎系列筛选。各系列包含其变体，例如 Dynamo vLLM 归入 vLLM，MoRI SGLang 归入 SGLang。',
@@ -119,11 +123,6 @@ const STRINGS = {
   },
 } as const;
 
-const VENDORS = [
-  { value: 'NVIDIA', label: 'NVIDIA' },
-  { value: 'AMD', label: 'AMD' },
-  { value: 'Google', label: 'Google' },
-] as const;
 const DEPLOYMENT_MODES: DeploymentMode[] = ['single-node', 'multi-node', 'disagg'];
 const SPEC_MODES: { value: SpecMode; label: string }[] = [
   { value: 'mtp', label: 'MTP' },
@@ -203,9 +202,10 @@ export function QuickFiltersDialog({
     {
       key: 'vendor',
       label: t.vendor,
-      options: VENDORS.map((option) => ({
-        ...option,
-        available: availableQuickFilters.vendors.includes(option.value),
+      options: VENDOR_ORDER.map((vendor) => ({
+        value: vendor,
+        label: vendorFilterLabel(vendor),
+        available: availableQuickFilters.vendors.includes(vendor),
       })),
       selected: quickFilters.vendors,
     },
@@ -314,10 +314,10 @@ export function QuickFiltersDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="max-h-[85vh] overflow-y-auto sm:max-w-xl"
+        className="max-h-[85vh] overflow-y-auto max-sm:flex max-sm:max-h-[calc(100dvh-2rem)] max-sm:flex-col sm:max-w-xl"
         data-testid="quick-filters-dialog"
       >
-        <DialogHeader>
+        <DialogHeader className="shrink-0">
           <DialogTitle className="flex items-center gap-2">
             <ListFilter className="size-4 text-muted-foreground" />
             {t.title}
@@ -333,7 +333,11 @@ export function QuickFiltersDialog({
           <DialogDescription>{isAgentic ? t.agenticDescription : t.description}</DialogDescription>
         </DialogHeader>
 
-        <div className="divide-y divide-border rounded-md border">
+        {/* On very short screens let the whole dialog scroll rather than collapse the list. */}
+        <div
+          data-testid="quick-filters-body"
+          className="divide-y divide-border rounded-md border max-sm:min-h-24 max-sm:scroll-py-2 max-sm:overflow-y-auto [@media(max-height:24rem)]:shrink-0"
+        >
           {bestPerSku && (
             <section className="flex items-center justify-between gap-3 px-3 py-3">
               <div>
@@ -383,7 +387,8 @@ export function QuickFiltersDialog({
                 data-testid={`quick-filter-${group.key}-options`}
                 className={cn(
                   'flex min-w-0 flex-wrap gap-2',
-                  group.key === 'topology' && 'max-h-56 overflow-y-auto overscroll-contain pr-1',
+                  group.key === 'topology' &&
+                    'sm:max-h-56 sm:overflow-y-auto sm:overscroll-contain sm:pr-1',
                 )}
               >
                 {group.options.map((option) => {
@@ -415,7 +420,7 @@ export function QuickFiltersDialog({
           ))}
         </div>
 
-        <DialogFooter className="flex-row justify-between sm:justify-between">
+        <DialogFooter className="shrink-0 flex-row justify-between sm:justify-between">
           <Button
             type="button"
             variant="ghost"

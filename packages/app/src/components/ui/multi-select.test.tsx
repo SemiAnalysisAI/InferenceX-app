@@ -28,6 +28,37 @@ afterEach(() => {
   container.remove();
 });
 
+it('uses commas on Chinese pages unless the caller selects a separator', () => {
+  mock.module('next/navigation', () => ({ usePathname: () => '/zh/infx/inference' }));
+  try {
+    const currentRoot = root;
+    for (const selectionSeparator of [undefined, '、']) {
+      for (const plainSelectedText of [true, false]) {
+        act(() =>
+          currentRoot.render(
+            <MultiSelect
+              options={[
+                { value: 'fp8', label: 'FP8' },
+                { value: 'bf16', label: 'BF16' },
+              ]}
+              value={['fp8', 'bf16']}
+              onChange={() => {}}
+              plainSelectedText={plainSelectedText}
+              wrapSelectedChips={false}
+              selectionSeparator={selectionSeparator}
+            />,
+          ),
+        );
+        const slot = container.querySelector('[data-slot="select-values"]')!;
+        const trigger = plainSelectedText ? slot.querySelector('[title]')! : slot;
+        expect(trigger.getAttribute('title')).toBe(selectionSeparator ? 'FP8、BF16' : 'FP8, BF16');
+      }
+    }
+  } finally {
+    mock.module('next/navigation', () => ({ usePathname: () => '/infx/inference' }));
+  }
+});
+
 function Chart({ precisions, pending }: { precisions: string[]; pending: Promise<void> }) {
   if (precisions.includes('fp4')) React.use(pending);
   return <p data-testid="chart">{precisions.join(',')}</p>;
@@ -89,6 +120,38 @@ function CostPage({ pending }: { pending: Promise<void> }) {
 }
 
 describe('MultiSelect', () => {
+  it('allows removing unavailable selections but preserves the minimum and blocks adding them', () => {
+    const onChange = vi.fn();
+    const menu = (value: string[]) => (
+      <MultiSelect
+        open
+        sections={[
+          {
+            id: 'modes',
+            options: [
+              { value: 'normal', label: 'Normal' },
+              { value: 'll', label: 'Low-latency', disabled: true },
+            ],
+          },
+        ]}
+        value={value}
+        minSelections={1}
+        onChange={onChange}
+      />
+    );
+    const renderMenu = (values: string[]) => {
+      act(() => root.render(menu(values)));
+      return container.querySelectorAll<HTMLButtonElement>('[role="option"]')[1];
+    };
+    const checked = renderMenu(['normal', 'll']);
+    expect(checked.disabled).toBe(false);
+    act(() => checked.click());
+    expect(onChange).toHaveBeenCalledWith(['normal']);
+    expect(renderMenu(['normal']).disabled).toBe(true);
+    expect(renderMenu(['ll']).disabled).toBe(true);
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
   it('shows the pick at once and leaves what it re-renders to a transition', async () => {
     const { promise: pending, resolve: release } = Promise.withResolvers<void>();
     act(() => root.render(<Page pending={pending} />));

@@ -1,7 +1,8 @@
 'use client';
 
 import { chipBasisCsvNote } from '@/lib/benchmarks/chip-basis';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCalculatorLegend } from './calculator-legend';
 
 import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
 
@@ -20,16 +21,22 @@ import {
 import {
   includesJalapenoResult,
   includesTpuv7Result,
+  includesSn50Result,
   includesTrainium3Result,
-  includesVeraRubinResult,
+  includesVeraRubinPreview,
   JalapenoOfficialPreviewNotice,
   Tpuv7OfficialPreviewNotice,
+  Sn50NonStandardPreviewNotice,
   Trainium3OfficialPreviewNotice,
   VeraRubinOfficialPreviewNotice,
 } from '@/components/ui/official-preview-notice';
 import { Card } from '@/components/ui/card';
 import { ChartButtons } from '@/components/ui/chart-buttons';
-import { ChartShareActions, PricesSourceLink } from '@/components/ui/chart-display-helpers';
+import {
+  ChartShareActions,
+  MixedPoolRatesNote,
+  PricesSourceLink,
+} from '@/components/ui/chart-display-helpers';
 import ChartLegend from '@/components/ui/chart-legend';
 import {
   ModelSelector,
@@ -49,7 +56,7 @@ import { ResultContext } from '@/components/ui/result-context';
 import { Input } from '@/components/ui/input';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import { MultiSelect } from '@/components/ui/multi-select';
-import { Skeleton } from '@/components/ui/skeleton';
+import { ChartLoadingCard } from './ChartLoadingCard';
 import { TcoBasisToggle, useShowsTcoBasisSelector } from '@/components/ui/tco-basis-toggle';
 import { ChipBasisNote } from '@/components/ui/chip-basis-note';
 import { lockedCostProviderOptions, useLockedTierDialog } from '@/components/ui/tco-model-dialog';
@@ -113,6 +120,7 @@ const COST_TYPE_OPTIONS: { value: CostType; label: string; labelZh: string }[] =
 const STRINGS = {
   en: {
     title: 'First-Token Limits',
+    loadingChart: 'Loading first-token data…',
     description:
       'Which chip wins depends on how long a user may wait for the first token. For each cap on time to first token, this reads the measured configurations that also clear the interactivity floor and keeps the cheapest one per vendor. Measured rows only: no interpolation, and every bar links to the run behind it.',
     benchmarkGroup: 'Benchmark Config',
@@ -169,6 +177,7 @@ const STRINGS = {
   },
   zh: {
     title: '首 token 延迟约束',
+    loadingChart: '正在加载首 token 延迟数据…',
     description:
       '哪款芯片最优，取决于用户能接受多长的首 token 等待。本页面按每一档首 token 延迟（TTFT）上限，从同时满足交互性下限的实测配置中，逐厂商选出成本最低的一个。仅使用实测数据，不做插值，每个柱形都可追溯到对应的运行记录。',
     benchmarkGroup: '基准测试配置',
@@ -277,10 +286,16 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
     selectedModel,
     effectiveScenario: selectedScenario,
     effectivePrecisions: selectedPrecisions,
+    selectedDrafter,
   } = useGlobalFilterSelection();
   const showsTcoBasis = useShowsTcoBasisSelector();
-  const { setSelectedModel, setSelectedScenario, setSelectedPrecisions, setChipBasis } =
-    useGlobalFilterActions();
+  const {
+    setSelectedModel,
+    setSelectedModelDrafter,
+    setSelectedScenario,
+    setSelectedPrecisions,
+    setChipBasis,
+  } = useGlobalFilterActions();
   const warmThroughputChange = useWarmThroughputChange();
   const chipBasisControl = useMemo(
     () => ({ value: chipBasis, onChange: setChipBasis, source: 'first_token' }),
@@ -337,6 +352,7 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
     tcoBasis,
     false,
     chipBasis,
+    selectedDrafter,
   );
 
   const isAgenticScenario = selectedScenario === Scenario.AgenticTraces;
@@ -424,6 +440,14 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
     },
     [setSelectedModel],
   );
+  const handleModelDrafterChange = useCallback(
+    (value: Model, drafter: string | null) => {
+      setSelectedModelDrafter(value, drafter);
+      // Switching only the engine keeps the calculator's GPU and seed state.
+      if (value !== selectedModel) handleModelChange(value);
+    },
+    [setSelectedModelDrafter, handleModelChange, selectedModel],
+  );
   const handleScenarioChange = useCallback(
     (value: string) => {
       setVisibilityIntent(null);
@@ -469,35 +493,16 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
     track('first_token_caps_set', { caps: formatFirstTokenCaps(caps) });
   }, [capsInput, caps]);
 
-  const toggleGpuVisibility = useCallback(
-    (hwKey: string) => {
-      const visibleLegendKeys = legendHwKeys.filter((key) => visibleHwKeys.has(key));
-      const allVisible = visibleLegendKeys.length === legendHwKeys.length;
-      const isVisible = visibleHwKeys.has(hwKey);
-      let next: Set<string>;
-      if (isVisible && allVisible) {
-        next = new Set([hwKey]);
-      } else if (isVisible && visibleLegendKeys.length === 1) {
-        next = new Set(legendHwKeys);
-      } else {
-        next = new Set(visibleHwKeys);
-        if (isVisible) next.delete(hwKey);
-        else next.add(hwKey);
-      }
-      setVisibilityIntent({ scopeKey: selectionKey, visible: next, known: new Set(legendHwKeys) });
-      track('first_token_gpu_toggled', { gpu: hwKey });
-    },
-    [legendHwKeys, visibleHwKeys, selectionKey],
-  );
-  const removeGpu = useCallback(
-    (hwKey: string) => {
-      const next = new Set(visibleHwKeys);
-      next.delete(hwKey);
-      setVisibilityIntent({ scopeKey: selectionKey, visible: next, known: new Set(legendHwKeys) });
-      track('first_token_gpu_removed', { gpu: hwKey });
-    },
-    [visibleHwKeys, selectionKey, legendHwKeys],
-  );
+  const figureRef = useRef<HTMLElement>(null);
+  const { toggleGpuVisibility, removeGpu, handleResetGpus, onItemHover, onItemHoverEnd } =
+    useCalculatorLegend(
+      'first_token',
+      figureRef,
+      selectionKey,
+      legendHwKeys,
+      visibleHwKeys,
+      setVisibilityIntent,
+    );
 
   const legendItems = useMemo(() => {
     const availableSet = new Set(legendHwKeys);
@@ -513,6 +518,7 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
           hw: `overlay-run-${info?.id ?? series.runIndex}`,
           isActive: true,
           isRemovable: false,
+          staticKey: true,
           onClick: () => {},
         };
       });
@@ -677,9 +683,19 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
   ]);
 
   const showsJalapenoPreview = includesJalapenoResult(legendHwKeys);
-  const showsVeraRubinPreview = includesVeraRubinResult(legendHwKeys);
+  const showsVeraRubinPreview = includesVeraRubinPreview(
+    [
+      ...Object.values(gpuDataByGroupKey).flat(),
+      // A fork URL says nothing about the official series' publication status.
+      ...(isUnofficialRun ? Object.values(overlayGroupMeta) : []),
+    ],
+    selectedModel,
+    selectedScenario,
+    selectedPrecisions,
+  );
   const showsTpuv7Preview = includesTpuv7Result(legendHwKeys);
   const showsTrainium3Preview = includesTrainium3Result(legendHwKeys);
+  const showsSn50Preview = includesSn50Result(legendHwKeys);
 
   const caption = (
     <>
@@ -698,6 +714,7 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
       {showsVeraRubinPreview && <VeraRubinOfficialPreviewNotice />}
       {showsTpuv7Preview && <Tpuv7OfficialPreviewNotice />}
       {showsTrainium3Preview && <Trainium3OfficialPreviewNotice />}
+      {showsSn50Preview && <Sn50NonStandardPreviewNotice />}
     </>
   );
 
@@ -730,7 +747,16 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
         }
         date={selectedRunDate}
         source={isUnofficialRun ? t.sourceWithOverlays : t.captionSource}
-        metaEnd={plottedBases.length > 0 ? <PricesSourceLink /> : undefined}
+        metaEnd={
+          plottedBases.length > 0 ? (
+            <>
+              <PricesSourceLink />
+              {result.cells.some((cell) => cell.winner?.point.deploymentSpecs) && (
+                <MixedPoolRatesNote />
+              )}
+            </>
+          ) : undefined
+        }
       />
       <ChipBasisNote
         visible={costType !== 'total'}
@@ -746,6 +772,8 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
     <ChartLegend
       variant="sidebar"
       legendItems={legendItems}
+      onItemHover={onItemHover}
+      onItemHoverEnd={onItemHoverEnd}
       onItemRemove={removeGpu}
       isLegendExpanded={isLegendExpanded}
       onExpandedChange={(expanded) => {
@@ -766,14 +794,7 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
       reset={{
         id: 'first-token-reset-filter',
         disabled: visibleHwKeys.size >= legendHwKeys.length,
-        onClick: () => {
-          setVisibilityIntent({
-            scopeKey: selectionKey,
-            visible: new Set(legendHwKeys),
-            known: new Set(legendHwKeys),
-          });
-          track('first_token_gpu_reset', { gpu_count: legendHwKeys.length });
-        },
+        onClick: handleResetGpus,
       }}
     />
   );
@@ -812,6 +833,8 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
               >
                 <div className="min-w-0 md:col-span-2">
                   <ModelSelector
+                    drafter={selectedDrafter?.id ?? null}
+                    onDrafterChange={handleModelDrafterChange}
                     id="first-token-model"
                     data-testid="first-token-model-selector"
                     value={selectedModel}
@@ -985,11 +1008,7 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
         </Card>
       </section>
 
-      {loading && (
-        <Card>
-          <Skeleton className="h-64 w-full" />
-        </Card>
-      )}
+      {loading && <ChartLoadingCard label={t.loadingChart} />}
 
       {!loading && !hasAnyData && (
         <EmptyState className="h-64" data-testid="first-token-no-data">
@@ -999,7 +1018,7 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
 
       {!loading && hasAnyData && (
         <Card>
-          <figure data-testid="first-token-figure" className="relative min-w-0">
+          <figure ref={figureRef} data-testid="first-token-figure" className="relative min-w-0">
             <ChartButtons
               chartId="first-token-limits"
               analyticsPrefix="first_token"

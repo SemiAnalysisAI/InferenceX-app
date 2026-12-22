@@ -1,4 +1,5 @@
 import type { DbClient } from '../connection.js';
+import type { RunIdentity } from './across-dbs.js';
 
 export interface EvalRow {
   id: number;
@@ -25,13 +26,14 @@ export interface EvalRow {
   task: string;
   date: string;
   conc: number | null;
+  /** Numeric scores; a mixed-hardware row also carries string `prefill_hw` and `decode_hw`. */
   metrics: Record<string, number>;
   timestamp: string;
   run_url: string | null;
 }
 
 /** Get all evaluation results (latest attempt only). */
-export async function getAllEvalResults(sql: DbClient): Promise<EvalRow[]> {
+export async function getAllEvalResults(sql: DbClient): Promise<(EvalRow & RunIdentity)[]> {
   const rows = await sql`
     SELECT
       er.id,
@@ -60,7 +62,9 @@ export async function getAllEvalResults(sql: DbClient): Promise<EvalRow[]> {
       er.conc,
       er.metrics,
       to_char(wr.created_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as timestamp,
-      wr.html_url as run_url
+      wr.html_url as run_url,
+      wr.github_run_id,
+      wr.run_attempt
     FROM eval_results er
     JOIN configs c ON c.id = er.config_id
     JOIN latest_workflow_runs wr ON wr.id = er.workflow_run_id
@@ -76,5 +80,5 @@ export async function getAllEvalResults(sql: DbClient): Promise<EvalRow[]> {
     ) spec ON true
     ORDER BY er.date DESC, c.hardware
   `;
-  return rows as unknown as EvalRow[];
+  return rows as unknown as (EvalRow & RunIdentity)[];
 }

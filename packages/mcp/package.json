@@ -9,19 +9,19 @@
   },
   "scripts": {
     "mcp": "bun --env-file=../../.env src/mcp.ts",
-    "test:unit": "bun test",
+    "test:unit": "bun test --parallel",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@semianalysisai/inferencex-constants": "workspace:*",
     "@semianalysisai/inferencex-db": "workspace:*",
-    "postgres": "^4.1.1",
+    "postgres": "^4.3.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
-    "bun-types": "^1.4.4",
+    "@types/node": "^26.6.12",
+    "bun-types": "^1.4.5",
     "typescript": "^6.0.3"
   }
 }

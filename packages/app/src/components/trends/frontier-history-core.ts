@@ -14,6 +14,7 @@ import type { BenchmarkRow } from '@/lib/api/api';
 import {
   benchmarkCurveDate,
   dedupeAgenticHistoryRuns,
+  releaseSupersededDates,
   seriesKey,
 } from '@/lib/benchmarks/benchmark-run-selection';
 import { DEFAULT_TCO_BASIS, type TcoBasis } from '@/lib/catalog/constants';
@@ -276,15 +277,21 @@ function buildSeries(
 ): { dates: string[]; series: FrontierSeries[] } {
   const groupBy = options.groupBy ?? 'config';
   const multiPrecision = options.selectedPrecisions.length > 1 && groupBy === 'config';
-  // config -> curve date -> points, plus the legend series each config belongs to
-  const configs = new Map<string, { group: string; byDate: Map<string, FrontierVertex[]> }>();
+  // config -> curve date -> points, plus the legend series each config belongs to. A sweep of
+  // an older point release also keeps the date a newer release takes over its chart line.
+  const configs = new Map<
+    string,
+    { group: string; byDate: Map<string, FrontierVertex[]>; supersededFrom: Map<string, string> }
+  >();
   const groupHw = new Map<
     string,
     { hwKey: string; precision: string | null; vendor: string | null }
   >();
   const dates = new Set<string>();
 
-  for (const row of dedupeAgenticHistoryRuns([...rows])) {
+  const history = dedupeAgenticHistoryRuns([...rows]);
+  const supersededFrom = releaseSupersededDates(history);
+  for (const row of history) {
     if (!options.selectedPrecisions.includes(row.precision)) continue;
     const point = plottablePoint(row, options);
     if (!point) continue;
@@ -311,9 +318,11 @@ function buildSeries(
     const config = seriesKey(row);
     let entry = configs.get(config);
     if (!entry) {
-      entry = { group, byDate: new Map() };
+      entry = { group, byDate: new Map(), supersededFrom: new Map() };
       configs.set(config, entry);
     }
+    const superseded = supersededFrom(row);
+    if (superseded !== undefined) entry.supersededFrom.set(date, superseded);
     const list = entry.byDate.get(date) ?? [];
     list.push({
       x: point.x,
@@ -338,7 +347,10 @@ function buildSeries(
   for (const date of sortedDates) {
     const pointsByGroup = new Map<string, FrontierVertex[]>();
     for (const [key, entry] of configs) {
-      const sweeps = sweepsInWindow(configDates.get(key)!, date);
+      const sweeps = sweepsInWindow(configDates.get(key)!, date).filter((sweep) => {
+        const superseded = entry.supersededFrom.get(sweep);
+        return superseded === undefined || superseded > date;
+      });
       if (sweeps.length === 0) continue;
       const list = pointsByGroup.get(entry.group) ?? [];
       for (const sweep of sweeps) list.push(...entry.byDate.get(sweep)!);
@@ -498,7 +510,8 @@ function detectOvertakes(
  * snapshot date, who owns each interactivity level, and every change of owner.
  *
  * On each date a configuration contributes its latest sweep on or before that date,
- * matching the dashboard's as-of snapshot rule (`dedupeRowsToLatestPerConfig`).
+ * matching the dashboard's as-of snapshot rule (`dedupeRowsToLatestPerConfig`): an older
+ * point release stops contributing once a newer one has run on its chart line.
  */
 export function buildFrontierHistory(
   rows: readonly BenchmarkRow[],

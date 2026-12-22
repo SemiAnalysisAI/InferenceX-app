@@ -1,10 +1,19 @@
 export interface HwEntry {
   vendor: string;
+  /** Stable URL and API identifier when it differs from the chip maker's name. */
+  vendorKey?: string;
   arch: string;
   label: string;
   badgeLabel?: string;
   sort: number;
-  tdp: number;
+  /** Rated watts per chip; null until a vendor figure is verified. */
+  tdp: number | null;
+  /**
+   * Set when `tdp` is a modeling assumption instead of a published vendor rating. Power
+   * maths still uses it; pages and rating comparisons must not present it as the chip TDP
+   * (see `publishedTdp`).
+   */
+  tdpAssumed?: true;
   /** All-in kW per GPU; null when no modeled value is published. */
   power: number | null;
   /** $/GPU/hr owning at hyperscaler volume; null when unpublished. */
@@ -13,11 +22,16 @@ export interface HwEntry {
   costr: number | null;
 }
 
-/** A registry entry whose all-in power and both cost tiers are published. */
-export type PublishedHwEntry = HwEntry & { power: number; costh: number; costr: number };
+/** A registry entry whose TDP is verified and whose all-in power and both cost tiers are published. */
+export type PublishedHwEntry = HwEntry & {
+  tdp: number;
+  power: number;
+  costh: number;
+  costr: number;
+};
 
 export function isPublishedHwEntry(entry: HwEntry): entry is PublishedHwEntry {
-  return entry.power !== null && entry.costh !== null && entry.costr !== null;
+  return entry.tdp !== null && entry.power !== null && entry.costh !== null && entry.costr !== null;
 }
 
 export const HW_REGISTRY: Record<string, HwEntry> = {
@@ -26,7 +40,7 @@ export const HW_REGISTRY: Record<string, HwEntry> = {
     arch: 'Vera Rubin',
     label: 'Vera Rubin NVL72',
     sort: -1,
-    tdp: 1800,
+    tdp: 2300,
     power: 3.3,
     costh: 3.61,
     costr: 8.5,
@@ -142,11 +156,31 @@ export const HW_REGISTRY: Record<string, HwEntry> = {
     costh: 0.68,
     costr: 0.52,
   },
+  rtx5090: {
+    vendor: 'NVIDIA',
+    arch: 'Blackwell',
+    label: 'RTX 5090',
+    sort: 9.1,
+    tdp: 575,
+    power: null,
+    costh: null,
+    costr: null,
+  },
+  rtx4090: {
+    vendor: 'NVIDIA',
+    arch: 'Ada Lovelace',
+    label: 'RTX 4090',
+    sort: 9.2,
+    tdp: 450,
+    power: null,
+    costh: null,
+    costr: null,
+  },
   jalapeno: {
     vendor: 'OpenAI',
     arch: 'Jalapeño',
-    label: 'Jalapeño',
-    badgeLabel: 'Jalapeño (OpenAI)',
+    label: 'OpenAI Jalapeño',
+    badgeLabel: 'OpenAI Jalapeño',
     sort: 10,
     tdp: 700,
     power: 1.125,
@@ -165,20 +199,63 @@ export const HW_REGISTRY: Record<string, HwEntry> = {
     costr: 2,
   },
   trn3: {
-    vendor: 'AWS',
+    vendor: 'Amazon',
+    vendorKey: 'AWS',
     arch: 'Trainium3',
     label: 'Trainium3 PDS',
     badgeLabel: 'Trn3',
     sort: 12,
-    // TDP is an unverified placeholder, per adding-entities.md.
-    tdp: 9.99,
+    // No verified TDP yet.
+    tdp: null,
     power: 1.2,
     costh: 1.05,
     costr: 1.05,
   },
+  ascend950pr: {
+    vendor: 'Huawei',
+    arch: 'Ascend',
+    label: 'Ascend 950PR',
+    sort: 13,
+    // No verified TDP, all-in power or cost tier yet.
+    tdp: null,
+    power: null,
+    costh: null,
+    costr: null,
+  },
+  // SambaNova SN50 (RDU) decode sockets. No vendor TDP or price is published.
+  // tdp is the 20 kW average rack draw over its 16 RDUs. power and costh are the AI Cloud TCO
+  // model's pure-SN50 figures on the Hyperscaler basis: a 16-chip rack at a $1.45M placeholder rack
+  // price, with all-in power counting the rack, network and storage; the B200 prefill chips that
+  // SN50 runs pair with are priced separately. No SN50 rental price exists, so costr is null.
+  // tdp, power and costh are placeholders until vendor figures are available.
+  sn50: {
+    vendor: 'SambaNova',
+    arch: 'RDU',
+    label: 'SN50',
+    sort: 14,
+    tdp: 1250,
+    tdpAssumed: true,
+    power: 1.33,
+    costh: 2.78,
+    costr: null,
+  },
 };
 
 export const GPU_KEYS = new Set(Object.keys(HW_REGISTRY));
+
+/** The chip TDP a page may state as a vendor rating: null when unverified or only assumed. */
+export function publishedTdp(entry: HwEntry): number | null {
+  return entry.tdpAssumed ? null : entry.tdp;
+}
+
+/**
+ * Registered chips with no published benchmark results yet. They are in the registry so
+ * rows that pair them with another chip can be priced, but lists of benchmarked hardware
+ * leave them out. Remove a key once its results are published. This is separate from the
+ * dashboard's preview notice, which marks SN50 results as a non-standard preview once
+ * they exist and stays after the key is removed here.
+ */
+export const GPU_KEYS_WITHOUT_RESULTS: ReadonlySet<string> = new Set<string>();
 
 /**
  * Runner names that differ from their canonical GPU key. Benchmark artifacts and
@@ -192,6 +269,19 @@ export const GPU_RUNNER_ALIASES: Record<string, string> = {
 export const GPU_VENDORS: Record<string, string> = Object.fromEntries(
   Object.entries(HW_REGISTRY).map(([k, v]) => [k, v.vendor]),
 );
+
+/** Use these keys for filtering and grouping, GPU_VENDORS for attribution. */
+export const GPU_VENDOR_KEYS: Record<string, string> = Object.fromEntries(
+  Object.entries(HW_REGISTRY).map(([k, v]) => [k, v.vendorKey ?? v.vendor]),
+);
+
+const vendorNames = new Map(
+  Object.entries(GPU_VENDOR_KEYS).map(([hardware, key]) => [key, GPU_VENDORS[hardware]]),
+);
+
+export function vendorDisplayName(key: string): string {
+  return vendorNames.get(key) ?? key;
+}
 
 export const GOOGLE_BLUE = '#4285F4';
 export const AWS_ORANGE = '#FF9900';
@@ -229,3 +319,20 @@ export const VENDOR_HSL_ZONES: Record<string, { start: number; span: number }[]>
   google: [{ start: 205, span: 30 }],
   unknown: [{ start: 180, span: 25 }],
 };
+
+/**
+ * Whether a row, or a stored row's metrics, names a different chip for its prefill and
+ * decode pools. Ingest stores the two keys only for such rows with known pool sizes.
+ */
+export function hasDistinctPoolChips(
+  row: { prefill_hw?: unknown; decode_hw?: unknown } | null | undefined,
+): boolean {
+  const { prefill_hw: prefillHw, decode_hw: decodeHw } = row ?? {};
+  return (
+    typeof prefillHw === 'string' &&
+    typeof decodeHw === 'string' &&
+    prefillHw !== '' &&
+    decodeHw !== '' &&
+    prefillHw !== decodeHw
+  );
+}

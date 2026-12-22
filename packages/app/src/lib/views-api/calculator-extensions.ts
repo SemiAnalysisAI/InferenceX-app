@@ -5,12 +5,10 @@ import {
   selectFirstTokenWinners,
 } from '@/components/calculator/first-token-limits';
 import {
-  applyCacheHitMode,
-  DEFAULT_CACHE_HIT_MODE,
+  applyTheoreticalCacheHitRate,
   DEFAULT_UTILIZATION_PCT,
   listPricingToTokenRevenuePricing,
   profitModelDefaults,
-  type CacheHitMode,
 } from '@/components/calculator/profit-estimator';
 import {
   estimateProfitByPower,
@@ -19,6 +17,7 @@ import {
 import type { TokenRevenuePricing } from '@/components/inference/types';
 import { fetchOpenRouterPricing } from '@/lib/calculator/openrouter-pricing.server';
 import { cachedJson } from '@/lib/cache/api-cache';
+import { deploymentSpecsFor } from '@/components/calculator/fleet';
 import { getGpuSpecs } from '@/lib/catalog/constants';
 import { getOpenRouterModelId, Scenario, type Model } from '@/lib/catalog/data-mappings';
 import { POWER_BASIS_LABELS } from '@/lib/power/power-basis';
@@ -31,6 +30,7 @@ import {
   parseEnumParam,
   parseNumberMap,
   parseNumberParam,
+  parsePueParam,
   scenarioParamName,
   validateParams,
 } from './params';
@@ -45,7 +45,15 @@ export type CalculatorExtension =
 
 export function calculatorExtension(view: CalculatorExtension, request: NextRequest) {
   return runViewsRoute(view, async () => {
-    const search = request.nextUrl.searchParams;
+    const search = new URLSearchParams(request.nextUrl.searchParams);
+    // Accept old profit links without letting them change pricing or bypass duplicate checks.
+    if (view === 'profit-estimator' || view === 'profit-estimator-per-gigawatt') {
+      const modes = search.getAll('cacheHitMode');
+      if (modes.length === 1) {
+        parseEnumParam(modes[0], 'cacheHitMode', ['actual', 'theoretical'], 'theoretical');
+        search.delete('cacheHitMode');
+      }
+    }
     validateParams(search, VIEW_QUERY_PARAMS[view]);
     const params =
       view === 'first-token'
@@ -128,6 +136,12 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
     const target = parseNumberParam(search.get('target'), 'target', defaults.interactivity, {
       min: 0.001,
     });
+    const throughputMode = parseEnumParam(
+      search.get('throughputMode'),
+      'throughputMode',
+      ['interpolated', 'measured'],
+      'measured',
+    );
     const utilization = parseNumberParam(
       search.get('utilization'),
       'utilization',
@@ -151,12 +165,13 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
       ['provisioned', 'modeled', 'compare'],
       'provisioned',
     );
-    const cacheHitMode = parseEnumParam<CacheHitMode>(
-      search.get('cacheHitMode'),
-      'cacheHitMode',
-      ['actual', 'theoretical'],
-      DEFAULT_CACHE_HIT_MODE,
-    );
+    // Facility PUE for the modeled (All in Measured) budget; provisioned power has no PUE.
+    const pue = parsePueParam(search.get('pue'));
+    if (pue !== undefined && powerBasis === 'provisioned')
+      throw new ViewsApiParamError('pue', 'pue requires powerBasis=modeled or compare', [
+        'modeled',
+        'compare',
+      ]);
     const priceSource = parseEnumParam(
       search.get('priceSource'),
       'priceSource',
@@ -207,21 +222,26 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
           'interactivity_to_throughput',
           costProvider === 'custom' ? 'costh' : costProvider,
           basis === 'gw-year' ? powerBasis : 'provisioned',
+          throughputMode,
+          pue,
         );
         return result && result.value > 0
           ? [{ ...result, ...group.groupMeta[key], resultKey: key }]
           : [];
       });
-      const results = applyCacheHitMode(raw, cacheHitMode);
+      const results = applyTheoreticalCacheHitRate(raw);
       return estimateProfitByPower(
         results,
-        (hwKey) => ({
-          powerKwPerGpu: getGpuSpecs(hwKey, params.tcoBasis).power,
-          costPerGpuHour:
-            costProvider === 'custom'
-              ? (customCosts[hwKey.split('_')[0]] ?? 0)
-              : getGpuSpecs(hwKey, params.tcoBasis)[costProvider],
-        }),
+        (hwKey, result) => {
+          const specs = deploymentSpecsFor(result, getGpuSpecs(hwKey, params.tcoBasis));
+          return {
+            powerKwPerGpu: specs.power,
+            costPerGpuHour:
+              costProvider === 'custom'
+                ? (customCosts[hwKey.split('_')[0]] ?? 0)
+                : specs[costProvider],
+          };
+        },
         pricing,
         assumptions,
         powerBasis,
@@ -231,6 +251,7 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
           modeled: POWER_BASIS_LABELS['utility-modeled'].en,
           extrapolated: 'Full-chassis extrapolation',
         },
+        pue,
       );
     }
     const selections = comparisonSelections(search);
@@ -249,15 +270,18 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
       params: {
         ...envelope.params,
         target,
+        throughputMode,
         costProvider,
         customCosts,
         priceSource,
         utilization,
         labCut,
-        cacheHitMode,
+        cacheHitMode: 'theoretical',
         powerBasis,
         basis,
         dates: selections.map((s) => s.entry),
+        // Echoed only when given, so responses without it are unchanged.
+        ...(pue === undefined ? {} : { pue }),
       },
       pricing,
       data: estimate(groups.official),

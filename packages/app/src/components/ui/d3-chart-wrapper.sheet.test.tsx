@@ -162,6 +162,19 @@ describe('D3ChartWrapper mobile detail sheet', () => {
     expect(action).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps a pinned point open while the reader uses a floating chart notice', () => {
+    stubMatchMedia({ [MOBILE_VIEWPORT_QUERY]: false });
+    const { dismissTooltip } = renderWrapper(true);
+    const notice = document.createElement('div');
+    notice.dataset.chartFloatingNotice = '';
+    const close = document.createElement('button');
+    notice.append(close);
+    document.body.append(notice);
+    act(() => close.click());
+    expect(dismissTooltip).not.toHaveBeenCalled();
+    notice.remove();
+  });
+
   it('does not install dismissal handlers for hover cards and removes them on unpin', () => {
     stubMatchMedia({ [MOBILE_VIEWPORT_QUERY]: false });
     const pinned = renderWrapper(true);

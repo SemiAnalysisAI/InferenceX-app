@@ -1,4 +1,6 @@
 import {
+  AGENTIC_DATE,
+  availability,
   b300Rows,
   interceptCalculatorOverlayRun,
   interceptOverlayRun,
@@ -6,6 +8,7 @@ import {
   OVERLAY_RUN_ID,
   REAL_CONFIGS,
 } from '../support/overlay-fixtures';
+import { availabilityBody } from '../support/e2e';
 
 const BARS = '[data-testid="cache-reuse-chart"] svg .cr-bar';
 const SEGMENTS = '[data-testid="cache-reuse-chart"] svg .cr-segment';
@@ -42,6 +45,66 @@ const labelsInsideSegments = () =>
   });
 
 describe('Prefix Cache Reuse', () => {
+  for (const query of ['', `?g_rundate=${AGENTIC_DATE}&i_seq=agentic-traces`]) {
+    it(`waits for the resolved scenario on a ${query ? 'dated' : 'default'} load`, () => {
+      const held = Promise.withResolvers<void>();
+      cy.intercept('GET', '/api/v1/availability/compact', (req) =>
+        held.promise.then(() => req.reply({ body: availabilityBody(availability) })),
+      );
+      cy.intercept('GET', '/api/v1/benchmarks?*', { body: b300Rows(null) }).as('rows');
+      cy.visit(`/infx/cache-reuse${query}`, { onBeforeLoad: dismissNudges });
+      cy.get('[data-testid="cache-reuse-controls"]').should('be.visible');
+      const status = '[role="status"][aria-live="polite"]';
+      cy.contains(status, 'Loading cache reuse data…')
+        .should('be.visible')
+        .find('span')
+        .should('have.attr', 'aria-hidden', 'true');
+      cy.contains(status, 'Loading cache reuse data…')
+        .siblings('[data-slot="skeleton"][aria-busy="true"]')
+        .should('have.css', 'height', '256px');
+      cy.get('[data-testid="cache-reuse-no-data"], [data-testid="cache-reuse-no-tiers"]').should(
+        'not.exist',
+      );
+      cy.get('@rows.all').should('have.length', 0);
+      cy.then(() => held.resolve());
+      cy.wait('@rows').its('request.query').should('include', {
+        date: AGENTIC_DATE,
+        scenario: 'agentic-traces',
+      });
+      cy.get(BARS).should('have.length', REAL_CONFIGS.length);
+      cy.contains(status, 'Loading cache reuse data…').should('not.exist');
+      cy.get('@rows.all').should('have.length', 1);
+    });
+  }
+
+  it('lets a pending overlay resolve the scenario after availability fails', () => {
+    const held = Promise.withResolvers<void>();
+    interceptOverlayRun();
+    cy.intercept('GET', '/api/unofficial-run*', () => held.promise);
+    cy.intercept('GET', '/api/v1/availability/compact', {
+      statusCode: 503,
+      body: { error: 'temporarily unavailable' },
+    }).as('unavailable');
+    cy.visit(`/infx/cache-reuse?unofficialrun=${OVERLAY_RUN_ID}`, { onBeforeLoad: dismissNudges });
+    cy.wait('@unavailable');
+    cy.wait('@unavailable');
+    cy.get('@benchmarks.all').should('have.length', 0);
+    cy.then(() => held.resolve());
+    cy.wait('@benchmarks').its('request.query.scenario').should('eq', 'agentic-traces');
+    cy.get(`${BARS}[data-series="run:0"]`).should('have.length', REAL_CONFIGS.length);
+  });
+
+  it('loads fallback rows after an availability failure', () => {
+    interceptCalculatorOverlayRun();
+    cy.intercept('GET', '/api/v1/availability/compact', {
+      statusCode: 503,
+      body: { error: 'temporarily unavailable' },
+    });
+    cy.visit('/infx/cache-reuse', { onBeforeLoad: dismissNudges });
+    cy.wait('@benchmarks').its('request.query.scenario').should('eq', '8k/1k');
+    cy.get('[data-testid="cache-reuse-no-tiers"]').should('contain.text', 'Fixed-sequence');
+  });
+
   describe('official rows', () => {
     before(() => {
       interceptOverlayRun();
@@ -62,6 +125,9 @@ describe('Prefix Cache Reuse', () => {
         .should('contain.text', 'HBM cache')
         .and('contain.text', 'Host cache')
         .and('contain.text', 'Not reused');
+      cy.get('.sidebar-legend li').should('have.length', 3);
+      cy.get('.sidebar-legend li').find('input, label, button').should('not.exist');
+      cy.get('[data-testid="cache-reuse-ceiling"]').should('be.enabled');
 
       cy.get('label[for="cache-reuse-config"]').should('contain.text', 'Configuration');
       cy.get('[data-testid="cache-reuse-config-selector"]').should('contain.text', 'B300');
@@ -151,7 +217,10 @@ describe('Prefix Cache Reuse', () => {
         .should('have.attr', 'stroke')
         .and('include', 'overlay-run-0');
       cy.get(`${BARS}[data-series="official"]`).first().should('have.attr', 'stroke', 'none');
-      cy.get('.sidebar-legend').should('contain.text', OVERLAY_RUN_BRANCH);
+      cy.contains('.sidebar-legend li', OVERLAY_RUN_BRANCH)
+        .should('exist')
+        .find('input, label, button')
+        .should('not.exist');
 
       cy.get('[data-testid="cache-reuse-table"] tbody tr').should(
         'have.length',

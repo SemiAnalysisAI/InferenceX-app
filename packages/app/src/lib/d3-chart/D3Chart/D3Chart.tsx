@@ -38,6 +38,7 @@ function D3ChartInner<T>(
     transitionDuration,
     legendElement,
     noDataOverlay,
+    figureLayout,
     caption,
     footer,
     scrollablePlot,
@@ -71,7 +72,7 @@ function D3ChartInner<T>(
     hideTooltipElements,
     createRulers,
     attachHandlers,
-  } = useChartTooltipHandlers<T>();
+  } = useChartTooltipHandlers<T>(tooltipConfig?.preserveReplacementPin);
 
   useImperativeHandle(
     ref,
@@ -98,8 +99,15 @@ function D3ChartInner<T>(
     ],
   );
 
+  // Fire on the pinned -> none transition only: a ref survives Strict Mode's effect replay,
+  // while an unmount cleanup would run there and close the details it just opened.
+  const onDetailsCloseRef = useRef(tooltipConfig?.onDetailsClose);
+  onDetailsCloseRef.current = tooltipConfig?.onDetailsClose;
+  const wasPinnedRef = useRef(false);
   useEffect(() => {
     if (!pinnedPoint) clearPinRing(svgRef.current);
+    if (wasPinnedRef.current && !pinnedPoint) onDetailsCloseRef.current?.();
+    wasPinnedRef.current = pinnedPoint !== null;
   }, [pinnedPoint]);
 
   useD3ChartRenderer(
@@ -173,6 +181,7 @@ function D3ChartInner<T>(
       grabCursor={grabCursor}
       legendElement={legendElement}
       noDataOverlay={noDataOverlay}
+      figureLayout={figureLayout}
       caption={caption}
       footer={footer}
       scrollablePlot={scrollablePlot}

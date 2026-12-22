@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, mock, type Mock, spyOn } from 'bun:test';
 
 import { stubEnv, unstubAllEnvs } from '../lib/test-helpers';
+import { migratedPglite, pgliteDriverSql } from '../lib/test-pglite';
 import { createWorkflowRunServices } from './workflow-run';
 
 const RUN_ID = 12_345_678_901;
@@ -125,5 +126,63 @@ describe('fetchGithubRun', () => {
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       `https://api.github.com/repos/example-org/single/actions/runs/${RUN_ID}`,
     ]);
+  });
+});
+
+describe('getOrCreateWorkflowRun', () => {
+  it.each([
+    ['the GitHub lookup failed', null],
+    ['the run is still in progress', { status: 'in_progress', conclusion: null }],
+  ])('rejects a run without a conclusion when %s', async (_case, ghInfo) => {
+    const sqlMock = mock(() => Promise.resolve([{ id: 7 }]));
+    const { getOrCreateWorkflowRun } = createWorkflowRunServices(sqlMock as never, 'test-token');
+
+    await expect(
+      getOrCreateWorkflowRun({
+        githubRunId: RUN_ID,
+        runAttempt: 1,
+        name: `CI Run ${RUN_ID}`,
+        date: '2026-08-01',
+        createdAt: '2026-08-01T12:00:00Z',
+        requireConclusion: true,
+        ghInfo: ghInfo && {
+          name: 'Run Sweep',
+          htmlUrl: '',
+          createdAt: '2026-08-01T12:00:00Z',
+          runStartedAt: null,
+          headSha: null,
+          headBranch: null,
+          headCommitMessage: null,
+          runAttempt: 1,
+          pullRequests: [],
+          ...ghInfo,
+        },
+      }),
+    ).rejects.toThrow(`run ${RUN_ID} attempt 1 has no conclusion`);
+    expect(sqlMock).not.toHaveBeenCalled();
+  });
+
+  it('stores a run whose GitHub lookup failed when a conclusion is not required', async () => {
+    const db = await migratedPglite();
+    const sql = await pgliteDriverSql(db);
+    try {
+      const { getOrCreateWorkflowRun } = createWorkflowRunServices(sql, 'test-token');
+
+      const id = await getOrCreateWorkflowRun({
+        githubRunId: RUN_ID,
+        name: 'Run Sweep',
+        date: '2026-08-01',
+        createdAt: '2026-08-01T12:00:00Z',
+        ghInfo: null,
+      });
+
+      const { rows } = await db.query(
+        'SELECT id::text AS id, run_attempt, conclusion FROM workflow_runs',
+      );
+      expect(rows).toEqual([{ id: String(id), run_attempt: 0, conclusion: null }]);
+    } finally {
+      await sql.end();
+      await db.close();
+    }
   });
 });

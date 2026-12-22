@@ -13,9 +13,7 @@ export interface LegendPointsTableRow {
   precision: string;
   offload: string | null;
   tputPerGpu: number | null;
-  p50Intvty: number | null;
   p90Intvty: number | null;
-  p50Ttft: number | null;
   p90Ttft: number | null;
   href: string | null;
   isExternal: boolean;
@@ -26,9 +24,7 @@ export type LegendPointsSortKey =
   | 'parallelism'
   | 'offload'
   | 'tputPerGpu'
-  | 'p50Intvty'
   | 'p90Intvty'
-  | 'p50Ttft'
   | 'p90Ttft';
 
 const num = (v: number | undefined | null): number | null =>
@@ -62,9 +58,7 @@ export function buildLegendPointsRows(
         precision: d.precision,
         offload: d.offload_mode ? d.offload_mode.toUpperCase() : null,
         tputPerGpu: num(d.tput_per_gpu),
-        p50Intvty: num(d.median_intvty),
         p90Intvty: num(d.p90_intvty),
-        p50Ttft: num(d.median_ttft),
         p90Ttft: num(d.p90_ttft),
         href,
         isExternal,

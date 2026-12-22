@@ -293,16 +293,16 @@ export default function ComparisonChangelog({
 
   return (
     <div className="border-t border-border/30 pt-2">
-      <div className="flex items-center justify-between gap-2 py-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 py-1">
         <button
           type="button"
           onClick={handleToggle}
-          className="flex flex-1 items-center justify-between gap-2 hover:bg-muted/50 transition-colors rounded px-1 -mx-1"
+          className="flex min-w-0 flex-1 items-center justify-between gap-2 hover:bg-muted/50 transition-colors rounded sm:px-1 sm:-mx-1 max-sm:min-h-11 max-sm:basis-full"
           aria-expanded={isExpanded}
         >
           <div className="flex items-center gap-2 min-w-0">
             <FileText className="size-4 shrink-0 text-muted-foreground" />
-            <span className="text-sm font-medium truncate">{label}</span>
+            <span className="text-left text-sm font-medium sm:truncate">{label}</span>
           </div>
           {isExpanded ? (
             <ChevronUp className="size-4 shrink-0 text-muted-foreground" />
@@ -319,7 +319,7 @@ export default function ComparisonChangelog({
                 count: addableEntries.length,
               });
             }}
-            className="text-xs font-medium text-brand hover:text-brand/80 transition-colors flex items-center gap-1"
+            className="ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-brand hover:text-brand/80 transition-colors max-sm:min-h-11"
           >
             <Plus className="size-3" />
             {t.addAll}
@@ -335,7 +335,7 @@ export default function ComparisonChangelog({
         <div className="min-h-0 overflow-hidden">
           {/* Bounded and reserved while loading so the list never shoves the chart below it down. */}
           <div
-            className={`flex max-h-72 flex-col gap-3 overflow-y-auto pt-2 pl-6 ${loading ? 'h-72' : ''}`}
+            className={`flex max-h-72 flex-col gap-3 overflow-y-auto pt-2 pl-6 max-sm:wrap-anywhere ${loading ? 'h-72' : ''}`}
             data-testid="comparison-changelog-list"
           >
             {filteredChangelogs.length === 0 ? (

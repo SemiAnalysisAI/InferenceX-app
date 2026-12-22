@@ -30,6 +30,8 @@ import {
   LIFECYCLE_DEFAULTS,
   MS_PER_MONTH,
 } from '@/components/calculator/lifecycle';
+import { resolveDrafterVariant, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
+
 import type { BenchmarkRow } from '@/lib/api/api';
 
 import { GET } from './route';
@@ -118,6 +120,48 @@ beforeEach(() => {
   mockGetAllBenchmarksForHistory.mockResolvedValue(HISTORY_ROWS);
 });
 
+// Kimi K3.1 Pro history on three engines: SGLang (b300), vLLM (h200) and TRT-LLM (b200).
+const KIMI_ENGINES = [
+  { framework: 'dynamo-sglang', hardware: 'b300', spec_method: 'draft_model' },
+  { framework: 'vllm', hardware: 'h200', spec_method: 'mtp' },
+  { framework: 'trt', hardware: 'b200', spec_method: 'none' },
+] as const;
+const KIMI_ROWS: BenchmarkRow[] = KIMI_ENGINES.flatMap((engine) =>
+  HISTORY_ROWS.map((row) => ({ ...row, ...engine, model: 'kimik3.1' })),
+);
+
+async function kimiFleetChips(query: string): Promise<{ engine: unknown; chips: string[] }> {
+  const response = await GET(
+    request(`/api/v1/views/fleet?model=Kimi-K3.1-Pro&sequence=1k/1k&mw=100${query}`),
+  );
+  const body = await response.json();
+  return {
+    engine: body.params.engine,
+    chips: body.series.map((series: { hwKey: string }) => series.hwKey).toSorted(),
+  };
+}
+
+/** The chips the dashboard's Fleet Lifecycle plots for that engine: the same shared predicate. */
+function uiFleetChips(engine: string): string[] {
+  const variant = resolveDrafterVariant('Kimi-K3.1-Pro', engine);
+  return [
+    ...new Set(
+      KIMI_ROWS.filter((row) => rowInDrafterVariant(variant, row.spec_method, row.framework)).map(
+        (row) => row.hardware,
+      ),
+    ),
+  ].toSorted();
+}
+
+const fleetFor = async (costProvider: string) => {
+  const response = await GET(
+    request(
+      `/api/v1/views/fleet?model=DeepSeek-V4-Pro&sequence=1k/1k&mw=100&ramp=0&costProvider=${costProvider}`,
+    ),
+  );
+  return response.json();
+};
+
 describe('GET /api/v1/views/fleet', () => {
   it('requires mw', async () => {
     const response = await GET(request('/api/v1/views/fleet?model=DeepSeek-V4-Pro'));
@@ -192,6 +236,24 @@ describe('GET /api/v1/views/fleet', () => {
 
     const lastPoint = body.series[0].points.at(-1);
     expect(Math.abs(lastPoint.margin)).toBeLessThan(lastPoint.cost * 1e-9);
+  });
+
+  it('leaves a chip with no rental rate out of the rented fleets and the price seed', async () => {
+    mockGetAllBenchmarksForHistory.mockResolvedValue([
+      ...HISTORY_ROWS,
+      ...HISTORY_ROWS.map((row) => ({ ...row, hardware: 'sn50' })),
+    ]);
+    const rented = await fleetFor('costr');
+    expect(rented.series.map((series: { hwKey: string }) => series.hwKey)).toEqual(['b300']);
+    expect(rented.assumptions.breakEvenPricePerMTok).toBeGreaterThan(0);
+    expect(rented.params.price).toBeGreaterThan(0);
+    expect(rented.series[0].points.at(-1).cost).toBeGreaterThan(0);
+
+    const owned = await fleetFor('costh');
+    expect(owned.series.map((series: { hwKey: string }) => series.hwKey).toSorted()).toEqual([
+      'b300',
+      'sn50',
+    ]);
   });
 
   it('defaults ramp, cache, MTBI, and recovery to the dashboard lifecycle panel', async () => {
@@ -279,5 +341,39 @@ describe('GET /api/v1/views/fleet', () => {
       expect.objectContaining({ message: 'database unavailable' }),
     );
     logged.mockRestore();
+  });
+
+  describe('engine', () => {
+    beforeEach(() => mockGetAllBenchmarksForHistory.mockResolvedValue(KIMI_ROWS));
+
+    it('defaults Kimi K3.1 Pro to the SGLang graph, keeping other engines and dropping vLLM', async () => {
+      expect(await kimiFleetChips('')).toEqual({ engine: 'sglang', chips: ['b200', 'b300'] });
+    });
+
+    it('returns the vLLM graph for engine=vllm', async () => {
+      expect(await kimiFleetChips('&engine=vllm')).toEqual({
+        engine: 'vllm',
+        chips: ['b200', 'h200'],
+      });
+    });
+
+    it('matches the chips the dashboard plots for each engine', async () => {
+      for (const engine of ['sglang', 'vllm']) {
+        const { chips } = await kimiFleetChips(`&engine=${engine}`);
+        expect(chips).toEqual(uiFleetChips(engine));
+      }
+    });
+
+    it('rejects an unknown engine, and any engine for a model without engine variants', async () => {
+      for (const url of [
+        '/api/v1/views/fleet?model=Kimi-K3.1-Pro&mw=100&engine=trt',
+        '/api/v1/views/fleet?model=DeepSeek-V4-Pro&mw=100&engine=vllm',
+      ]) {
+        const response = await GET(request(url));
+        expect(response.status).toBe(400);
+        const body = await response.json();
+        expect(body.param).toBe('engine');
+      }
+    });
   });
 });

@@ -1,7 +1,8 @@
 'use client';
 
 import * as d3 from 'd3';
-import { type CSSProperties, Fragment, useEffect, useState } from 'react';
+import { ChartButtons } from '@/components/ui/lazy-chart-buttons';
+import { type CSSProperties, Fragment, useEffect, useId, useState } from 'react';
 
 import { WidgetFrame, type WidgetProps } from '@/components/tutorial/widget-chrome';
 import { Stat } from '@/components/ui/stat';
@@ -10,21 +11,31 @@ import { track } from '@/lib/analytics/analytics';
 import { generateVendorColors } from '@/lib/charts/dynamic-colors';
 import { FloatingTooltip } from '@/lib/d3-chart/floating-tooltip';
 import { CHART_TYPE } from '@/lib/d3-chart/typography';
+import { exportToCsv } from '@/lib/export/csv-export';
 import { cn } from '@/lib/shared/utils';
 import type { ReferencePsnrEvidence } from '@/lib/video/reference-psnr-evidence';
+import {
+  EXAMPLE_BAND,
+  referencePsnrRange,
+  referencePsnrRow,
+  referencePsnrSpread,
+} from '@/lib/video/reference-psnr-summary';
 
 import { hardwareLabel } from '../hardware';
 import type { ReferencePsnrScore } from '../quality-method';
 
 const STRINGS = {
   en: {
-    title: 'PSNR against the official Diffusers reference, lossless clips only',
+    title: (from: number, to: number) =>
+      `Lossless clips alone score ${from} to ${to} dB against the Diffusers reference`,
+    titleWithoutScores: 'PSNR against the official Diffusers reference, lossless clips only',
     measured: 'Measured',
-    band: (from: number, to: number) => `Example cut-off · ${from}–${to} dB`,
+    band: (cutoff: number) => `A ${cutoff} dB cut-off would fail these lossless clips`,
     median: (value: string) => `median ${value} dB`,
-    axis: 'PSNR against the official Diffusers reference (dB)',
-    below: (hardware: string, cutoff: number) =>
-      `${hardware} clips below ${cutoff} dB, with no lossy optimization`,
+    axis: 'PSNR against the official Diffusers reference (dB) · right is closer to the reference',
+    failing: (count: number, total: number) => `${count} of ${total}`,
+    wouldFail: (hardware: string, cutoff: number) =>
+      `${hardware} lossless clips a ${cutoff} dB cut-off would fail`,
     spread: 'From the lowest to the highest lossless clip',
     source: 'Lossless SGLang, four GPUs, no lossy optimization. Every decoded frame is scored.',
     run: (runId: string) => `Run ${runId}`,
@@ -33,13 +44,16 @@ const STRINGS = {
     prompt: 'Prompt',
   },
   zh: {
-    title: '与官方 Diffusers 参考视频比较的 PSNR，仅含无损视频',
+    title: (from: number, to: number) =>
+      `单是无损视频，与 Diffusers 参考视频比较的 PSNR 就横跨 ${from}–${to} dB`,
+    titleWithoutScores: '与官方 Diffusers 参考视频比较的 PSNR，仅含无损视频',
     measured: '实测',
-    band: (from: number, to: number) => `示例分档线 · ${from}–${to} dB`,
+    band: (cutoff: number) => `以 ${cutoff} dB 为分档线，这些无损视频都会被判不合格`,
     median: (value: string) => `中位数 ${value} dB`,
-    axis: '与官方 Diffusers 参考视频比较的 PSNR（dB）',
-    below: (hardware: string, cutoff: number) =>
-      `${hardware} 上低于 ${cutoff} dB 的视频，均未开启有损优化`,
+    axis: '与官方 Diffusers 参考视频比较的 PSNR（dB）· 越靠右越接近参考视频',
+    failing: (count: number, total: number) => `${count} 条（共 ${total} 条）`,
+    wouldFail: (hardware: string, cutoff: number) =>
+      `若以 ${cutoff} dB 为分档线，${hardware} 上会被判不合格的无损视频`,
     spread: '无损视频中最低分与最高分的差距',
     source: 'SGLang 无损配置，4 张 GPU，未开启任何有损优化，逐帧比较全部解码画面。',
     run: (runId: string) => `运行 ${runId}`,
@@ -49,9 +63,8 @@ const STRINGS = {
   },
 } as const;
 
-/** An example of the kind of cut-off this guide argues against, not a rule anyone adopted. */
-const EXAMPLE_BAND = { from: 10, to: 17 } as const;
 const DOT = 'video-quality-guide-psnr-dot';
+const CHART_ID = 'video-quality-reference-psnr';
 const ROW_HEIGHT = 76;
 const BAND_LABEL_HEIGHT = 22;
 const AXIS_HEIGHT = 28;
@@ -69,7 +82,6 @@ interface Row {
   hardwareKey: string;
   label: string;
   median: number;
-  below: number;
   dots: Dot[];
 }
 
@@ -149,16 +161,47 @@ export function ReferencePsnrWidget({
     };
   }, [touch, shown]);
   const hardware = evidence.hardware;
+  // The finding, read off the plotted scores.
+  const range = hardware && referencePsnrRange(hardware);
+  const title = range ? t.title(range.from, range.to) : t.titleWithoutScores;
   const runUrl = `https://github.com/SemiAnalysisAI/InferenceX/actions/runs/${evidence.runId}`;
+  const filename = `${CHART_ID}-${evidence.runId}`;
+  const chartId = `${CHART_ID}-${useId().replaceAll(/[^a-zA-Z0-9_-]/gu, '')}`;
 
   return (
     <WidgetFrame scope="video" name="reference-psnr" alt={alt}>
-      <figure className="m-0">
+      <figure id={chartId} data-export-width="live" className="m-0">
         <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span className="font-medium">{t.title}</span>
+          <span className="font-medium">{title}</span>
           <span className="pill pill-px-2 pill-py-0.5 border border-border/60 text-xs text-muted-foreground">
             {t.measured}
           </span>
+          {hardware && (
+            <ChartButtons
+              chartId={chartId}
+              analyticsChart={CHART_ID}
+              analyticsPrefix="video_quality_guide"
+              exportFileName={filename}
+              className="ml-auto mb-0"
+              hideZoomReset
+              mobileVisible
+              onExportCsv={() => {
+                exportToCsv(
+                  filename,
+                  ['run_id', 'hardware', 'case_id', 'prompt', 'psnr_db'],
+                  hardware.flatMap(({ hardwareKey, scores }) =>
+                    scores.map(({ caseId, prompt, psnrDb }) => [
+                      evidence.runId,
+                      hardwareKey,
+                      caseId,
+                      prompt,
+                      psnrDb,
+                    ]),
+                  ),
+                );
+              }}
+            />
+          )}
         </div>
         {hardware ? (
           <Strip locale={locale} hardware={hardware} active={active} onActive={setActive} />
@@ -186,6 +229,9 @@ export function ReferencePsnrWidget({
           {t.source}
         </figcaption>
       </figure>
+      <div className="max-h-0 overflow-hidden" aria-hidden="true">
+        <div id={`${chartId}-export`} className="p-4" />
+      </div>
       {hardware && <Scores locale={locale} hardware={hardware} />}
     </WidgetFrame>
   );
@@ -209,17 +255,13 @@ function Strip({
   const x = (value: number) => PAD + ((value - lo) / (hi - lo)) * (100 - 2 * PAD);
   const pct = (value: number) => `${x(value)}%`;
   const ticks = d3.range(lo, hi + 1, 2);
-  const rows: Row[] = hardware.map((lead) => {
-    const values = lead.scores.map((score) => score.psnrDb);
-    return {
-      hardwareKey: lead.hardwareKey,
-      label: hardwareLabel(lead.hardwareKey),
-      median: d3.median(values) ?? 0,
-      below: values.filter((value) => value < EXAMPLE_BAND.to).length,
-      // Dots closer than 3.5 % of the axis share no lane; about 0.7 dB on a 20 dB axis.
-      dots: swarm(lead.scores, (hi - lo) * 0.035),
-    };
-  });
+  const rows: Row[] = hardware.map((lead) => ({
+    hardwareKey: lead.hardwareKey,
+    label: hardwareLabel(lead.hardwareKey),
+    median: referencePsnrRow(lead).medianDb ?? 0,
+    // Dots closer than 3.5 % of the axis share no lane; about 0.7 dB on a 20 dB axis.
+    dots: swarm(lead.scores, (hi - lo) * 0.035),
+  }));
   const band = (
     <>
       <rect
@@ -262,18 +304,19 @@ function Strip({
       }}
     >
       <span />
-      <svg aria-hidden="true" width="100%" height={BAND_LABEL_HEIGHT} className="block">
-        {band}
-        <text
-          x={`${x(lo) + 0.8}%`}
-          y={15}
-          fontSize={CHART_TYPE.annotation}
-          fontWeight={600}
-          fill="var(--warning)"
+      {/* HTML text, so the band label wraps inside the strip on narrow screens. */}
+      <div aria-hidden="true" className="relative" style={{ minHeight: BAND_LABEL_HEIGHT }}>
+        <svg width="100%" height="100%" className="absolute inset-0 block">
+          {band}
+        </svg>
+        <p
+          style={{ paddingLeft: `${x(lo) + 0.8}%` }}
+          className="relative py-1 text-2xs leading-3.5 font-semibold text-warning"
+          data-testid="video-quality-guide-psnr-band-label"
         >
-          {t.band(EXAMPLE_BAND.from, EXAMPLE_BAND.to)}
-        </text>
-      </svg>
+          {t.band(EXAMPLE_BAND.to)}
+        </p>
+      </div>
       {rows.map((row) => (
         <Fragment key={row.hardwareKey}>
           <div
@@ -363,7 +406,7 @@ function Strip({
         ))}
       </svg>
       <span />
-      <p className="h-5 text-center text-xs text-muted-foreground">{t.axis}</p>
+      <p className="min-h-5 text-center text-xs break-keep text-muted-foreground">{t.axis}</p>
       {/* A fresh tooltip per clip is placed before its first paint, so it never shifts. */}
       {active && <PsnrTooltip key={active.prompt} active={active} hardware={hardware} />}
     </div>
@@ -409,7 +452,7 @@ function PsnrTooltip({ active, hardware }: { active: Active; hardware: Hardware 
 function Scores({ locale, hardware }: { locale: WidgetProps['locale']; hardware: Hardware }) {
   const t = STRINGS[locale];
   const all = hardware.flatMap((lead) => lead.scores);
-  const values = all.map((score) => score.psnrDb);
+  const spread = referencePsnrSpread(hardware);
   const prompts = [...new Set(all.map((score) => score.prompt))]
     .map((prompt) => {
       const row = hardware.map((lead) => lead.scores.find((score) => score.prompt === prompt));
@@ -424,18 +467,19 @@ function Scores({ locale, hardware }: { locale: WidgetProps['locale']; hardware:
 
   return (
     <>
-      <dl className="mt-5 grid gap-3 sm:grid-cols-3">
-        {hardware.map((lead) => (
+      {/* Three across only from 768 px: a narrower tile cannot hold "20 条（共 20 条）" at this size. */}
+      <dl className="mt-5 grid gap-3 md:grid-cols-3">
+        {hardware.map(referencePsnrRow).map((row) => (
           <Stat
-            key={lead.hardwareKey}
+            key={row.hardwareKey}
             boxed
             valueFirst
             size="lg"
-            style={hueStyle(hardware, lead.hardwareKey)}
+            style={hueStyle(hardware, row.hardwareKey)}
             className={HUE_CLASS}
             valueClassName="text-(--hw)"
-            label={t.below(hardwareLabel(lead.hardwareKey), EXAMPLE_BAND.to)}
-            value={`${lead.scores.filter((score) => score.psnrDb < EXAMPLE_BAND.to).length} / ${lead.scores.length}`}
+            label={t.wouldFail(hardwareLabel(row.hardwareKey), EXAMPLE_BAND.to)}
+            value={t.failing(row.belowExampleCutoff, row.clips)}
           />
         ))}
         <Stat
@@ -443,7 +487,7 @@ function Scores({ locale, hardware }: { locale: WidgetProps['locale']; hardware:
           valueFirst
           size="lg"
           label={t.spread}
-          value={`${scoreLabel(Math.max(...values) - Math.min(...values))} dB`}
+          value={spread === null ? '–' : `${scoreLabel(spread)} dB`}
         />
       </dl>
       <details

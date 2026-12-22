@@ -1,5 +1,7 @@
 import type * as d3 from 'd3';
 
+import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
+
 type GroupSelection = d3.Selection<SVGGElement, unknown, null, undefined>;
 
 export interface PerfRulerEndInput {
@@ -430,7 +432,13 @@ export function renderPerfRulers(
     .selectAll<SVGGElement, PerfRulerRenderEntry>('.perf-ruler')
     .data(entries, (entry) => String(entry.id));
 
-  selection.exit().remove();
+  selection
+    .exit()
+    .each(function () {
+      clearTimeout(hideTimers.get(this as Element));
+      hideTimers.delete(this as Element);
+    })
+    .remove();
 
   const entered = selection.enter().append('g').attr('class', 'perf-ruler');
   entered
@@ -559,4 +567,145 @@ export function renderPerfRulers(
       }, DELETE_HIDE_DELAY_MS);
       hideTimers.set(node, timer);
     });
+}
+
+/** Horizontal ruler between the right-most (max x) ends of two curves, e.g. max interactivity before vs after. */
+export interface MaxXRuler {
+  curveA: string;
+  curveB: string;
+}
+
+export function parseMaxXRulers(raw: string | null | undefined): MaxXRuler[] {
+  if (!raw) return [];
+  const out: MaxXRuler[] = [];
+  for (const entry of raw.split(PERF_RULER_URL_RULER_SEPARATOR)) {
+    const [curveA, curveB, extra] = entry.split(PERF_RULER_URL_FIELD_SEPARATOR);
+    if (extra !== undefined || !curveA || !curveB || curveA === curveB) continue;
+    if (!PERF_RULER_CURVE_ID.test(curveA) || !PERF_RULER_CURVE_ID.test(curveB)) continue;
+    out.push({ curveA, curveB });
+  }
+  return out.slice(0, 2);
+}
+
+export function serializeMaxXRulers(rulers: readonly MaxXRuler[]): string {
+  return rulers
+    .map((ruler) => [ruler.curveA, ruler.curveB].join(PERF_RULER_URL_FIELD_SEPARATOR))
+    .join(PERF_RULER_URL_RULER_SEPARATOR);
+}
+
+export interface MaxXRulerGeometry {
+  x1: number;
+  x2: number;
+  y: number;
+  ratioLabel: string;
+}
+
+/** Ends are the pixel points at each curve's max-x end; rawX are the data-space x values. */
+export function computeMaxXRulerGeometry(
+  a: { px: number; py: number; rawX: number },
+  b: { px: number; py: number; rawX: number },
+): MaxXRulerGeometry | null {
+  const values = [a.px, a.py, a.rawX, b.px, b.py, b.rawX];
+  if (!values.every((value) => Number.isFinite(value))) return null;
+  if (a.rawX <= 0 || b.rawX <= 0 || a.px === b.px) return null;
+  const ratio = Math.max(a.rawX, b.rawX) / Math.min(a.rawX, b.rawX);
+  return {
+    x1: Math.min(a.px, b.px),
+    x2: Math.max(a.px, b.px),
+    // Start level with the lower curve end so the left cap touches where the old curve stops.
+    y: Math.max(a.py, b.py),
+    ratioLabel: formatPerfRatio(ratio),
+  };
+}
+
+export function renderMaxXRulers(
+  group: GroupSelection,
+  entries: MaxXRulerGeometry[],
+  opts: PerfRulerRenderOptions & { caption?: string; chartWidth?: number; chartHeight?: number },
+): void {
+  const selection = group
+    .selectAll<SVGGElement, MaxXRulerGeometry>('.perf-ruler-maxx')
+    .data(entries);
+  selection.exit().remove();
+  const entered = selection.enter().append('g').attr('class', 'perf-ruler-maxx');
+  entered
+    .append('line')
+    .attr('class', 'prh-line')
+    .attr('stroke-width', 2)
+    .attr('stroke-dasharray', '5 4');
+  entered.append('line').attr('class', 'prh-cap prh-cap-left').attr('stroke-width', 2);
+  entered.append('line').attr('class', 'prh-cap prh-cap-right').attr('stroke-width', 2);
+  entered.append('path').attr('class', 'prh-arrow-head').attr('stroke', 'none');
+  entered
+    .append('text')
+    .attr('class', 'prh-text')
+    .attr('text-anchor', 'end')
+    .attr('font-weight', '800')
+    .attr('paint-order', 'stroke')
+    .attr('stroke-linejoin', 'round');
+  entered
+    .append('text')
+    .attr('class', 'prh-caption')
+    .attr('text-anchor', 'start')
+    .attr('font-weight', '600')
+    .attr('paint-order', 'stroke')
+    .attr('stroke-linejoin', 'round');
+  const merged = entered.merge(selection).style('pointer-events', 'none');
+  const cap = opts.capHalfWidth ?? 6;
+  const fontSize = opts.labelFontSize ?? 24;
+  const narrow = (opts.chartWidth ?? Infinity) < 500;
+  // Label under the line when it fits above the x axis, else left of the line start.
+  const below = (e: MaxXRulerGeometry) =>
+    opts.chartHeight === undefined || e.y + 6 + fontSize * 1.05 <= opts.chartHeight;
+  const labelY = (e: MaxXRulerGeometry) =>
+    below(e) ? e.y + 6 + fontSize * 0.8 : e.y + fontSize * 0.35;
+  const labelX = (e: MaxXRulerGeometry) => (below(e) ? (e.x1 + e.x2) / 2 : e.x1 - 8);
+  merged
+    .select('.prh-line')
+    .attr('x1', (e) => e.x1)
+    .attr('x2', (e) => e.x2 - ARROW_HEAD_LENGTH)
+    .attr('y1', (e) => e.y)
+    .attr('y2', (e) => e.y)
+    .attr('stroke', opts.color);
+  merged
+    .select('.prh-cap-left')
+    .attr('x1', (e) => e.x1)
+    .attr('x2', (e) => e.x1)
+    .attr('y1', (e) => e.y - cap)
+    .attr('y2', (e) => e.y + cap)
+    .attr('stroke', opts.color);
+  merged
+    .select('.prh-cap-right')
+    .attr('x1', (e) => e.x2)
+    .attr('x2', (e) => e.x2)
+    .attr('y1', (e) => e.y - cap)
+    .attr('y2', (e) => e.y + cap)
+    .attr('stroke', opts.color);
+  merged
+    .select('.prh-arrow-head')
+    .attr(
+      'd',
+      (e) =>
+        `M ${e.x2} ${e.y} L ${e.x2 - ARROW_HEAD_LENGTH} ${e.y - ARROW_HEAD_HALF_WIDTH} ` +
+        `L ${e.x2 - ARROW_HEAD_LENGTH} ${e.y + ARROW_HEAD_HALF_WIDTH} Z`,
+    )
+    .attr('fill', opts.color);
+  merged
+    .select('.prh-text')
+    .attr('x', labelX)
+    .attr('y', labelY)
+    .attr('font-size', `${fontSize}px`)
+    .attr('fill', opts.color)
+    .attr('stroke', opts.halo ?? 'var(--background)')
+    .attr('stroke-width', 5)
+    .text((e) => e.ratioLabel);
+  merged
+    .select('.prh-caption')
+    .attr('x', (e) => labelX(e) + 6)
+    .attr('y', labelY)
+    .attr('font-size', px(CHART_TYPE.axisLabel))
+    .attr('fill', opts.color)
+    .attr('stroke', opts.halo ?? 'var(--background)')
+    .attr('stroke-width', 4)
+    .text((e) => (narrow || !below(e) ? '' : (opts.caption ?? '')));
 }

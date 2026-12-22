@@ -7,17 +7,19 @@ import {
   buildDatasetFromNeutral,
   buildRunSummary,
 } from '@semianalysisai/inferencex-db/collectivex/reader';
-import {
-  buildDataset,
-  makeCollectiveXDataset,
-  makeRawShard,
-} from '@/components/collectivex/test-fixture';
-import type { CollectiveXDataset } from '@/components/collectivex/types';
+import { buildDataset, makeRawShard } from '@/components/collectivex/test-fixture';
 
+import {
+  checkCoverage,
+  dataset,
+  installRun,
+  installRuns,
+  openCollectiveX,
+  showView,
+} from '../support/collectivex';
 import { availabilityBody, fastForwardQueryRetry } from '../support/e2e';
 
 const SOURCE_SHA = 'c'.repeat(40);
-const dataset = makeCollectiveXDataset();
 const runId = dataset.run.run_id;
 const incompleteDataset = buildDataset({
   shards: [],
@@ -41,53 +43,17 @@ const kvDataset = buildDataset({
   ],
   meta: { run_id: '162', generated_at: '2026-08-07T12:20:00Z', source_sha: 'e'.repeat(40) },
 });
-function installRuns(bodies: CollectiveXDataset[] = [dataset]) {
-  cy.intercept('GET', '/api/v1/collectivex/runs?*', {
-    body: { version: 1, runs: bodies.map(buildRunSummary), discovery_complete: true },
-  }).as('runs');
-}
-
-function installRun(body: CollectiveXDataset = dataset, alias = 'run') {
-  cy.intercept('GET', `/api/v1/collectivex/runs/${body.run.run_id}*`, { body }).as(alias);
-}
-
-function showView(label: string) {
-  cy.get('[data-testid="collectivex-view-select"]').click();
-  cy.contains('[role="option"]', label).click();
-  // Radix Select refocuses its trigger after closing; opening the next menu before that lets the
-  // returning focus land outside it and dismiss it.
-  cy.get('[data-testid="collectivex-view-select"]').should('have.text', label).and('have.focus');
-  // A view's legend labels resize the plot, which re-renders a frame later at its new width and
-  // drops any tooltip pinned before that, so wait until the chart matches its container.
-  cy.get('[data-testid="collectivex-explorer-chart"] [data-testid="d3-chart-svg"]').should(
-    ($svg) => {
-      expect(Number($svg.attr('width'))).to.be.closeTo(
-        $svg[0].parentElement!.getBoundingClientRect().width,
-        1,
-      );
-    },
-  );
-}
-
-function suiteTabs() {
-  return cy.get('[data-testid="collectivex-suite-filter"] [role="tab"]');
+function suiteButtons() {
+  return cy.get('[data-testid="collectivex-suite-filter"] button');
 }
 
 function showSuite(label: 'EP' | 'swap_blocks') {
-  cy.get('[data-testid="collectivex-suite-filter"]').contains('[role="tab"]', label).click();
-  cy.get('[data-testid="collectivex-suite-filter"] [role="tab"][aria-selected="true"]').should(
+  cy.get('[data-testid="collectivex-suite-filter"]').contains('button', label).click();
+  cy.get('[data-testid="collectivex-suite-filter"] button[aria-pressed="true"]').should(
     'have.text',
     label,
   );
 }
-
-function openCollectiveX() {
-  cy.visit('/colx');
-  cy.wait('@runs');
-  cy.wait('@run');
-  cy.get('[data-testid="collectivex-display"]').should('be.visible');
-}
-
 describe('CollectiveX neutral run view', () => {
   beforeEach(() => {
     installRuns();
@@ -98,9 +64,7 @@ describe('CollectiveX neutral run view', () => {
   it('shows the run header, coverage stats, and revision-pinned source links', () => {
     cy.get('[data-testid="collectivex-run-conclusion"]').should('not.exist');
     cy.get('[data-testid^="collectivex-delete"]').should('not.exist');
-    cy.get('[data-testid="collectivex-display"]')
-      .should('contain.text', `${dataset.run.measured_cases}/${dataset.run.requested_cases}`)
-      .and('contain.text', String(dataset.series.length));
+    checkCoverage('3/5', '4/5', 3);
     cy.get('[data-testid="collectivex-source-link"]').should(
       'have.attr',
       'href',
@@ -123,13 +87,15 @@ describe('CollectiveX neutral run view', () => {
     cy.get('[data-testid="collectivex-precision-toggle"]').should('be.visible');
     cy.get('[data-testid="collectivex-sku-select"]').should('be.visible');
     cy.get('[data-testid="collectivex-backend-select"]').should('be.visible');
-    cy.get('[data-testid="collectivex-mode-select"]').should('not.exist');
+    cy.get('[data-testid="collectivex-mode-select"]')
+      .should('be.disabled')
+      .and('contain.text', 'Normal');
     cy.get('[data-testid="collectivex-fabric-scope-toggle"]').should('not.exist');
     cy.get('[data-testid="collectivex-routing-select"]').should('not.exist');
 
     cy.get('[data-testid="collectivex-main-chart"]')
-      .should('contain.text', 'Pair period (chained) · decode · p50')
-      .and('contain.text', 'deepep-v2');
+      .should('contain.text', 'Pair period (chained) · Decode · p50')
+      .and('contain.text', 'DeepEP V2');
     cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('have.length', 1);
 
     cy.get('[data-testid="collectivex-ep-select"]').click();
@@ -139,6 +105,9 @@ describe('CollectiveX neutral run view', () => {
       .should('contain.text', 'MoRI')
       .and('contain.text', 'EP16');
     cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('have.length', 1);
+    cy.location('search')
+      .should('include', 'cx_workload=deepseek-v4-pro')
+      .and('include', 'cx_ep=16');
 
     const ncclEp = buildDataset({
       shards: [makeRawShard({ backend: 'nccl-ep', implName: 'nccl-ep' })],
@@ -148,22 +117,33 @@ describe('CollectiveX neutral run view', () => {
     cy.reload();
     cy.wait('@runs');
     cy.wait('@run');
-    showView('Series');
-    cy.get('[data-testid="collectivex-main-chart"]').should('contain.text', 'nccl-ep');
+    // The replacement run only has EP8. Reloading must keep the pinned EP16 constraint.
+    cy.get('[data-testid="collectivex-view-select"]').should('have.text', 'Series');
+    cy.get('[data-testid="collectivex-ep-select"]').should('have.text', 'EP16');
+    cy.get('[data-testid="collectivex-empty-state"]').should('be.visible');
+    cy.get('[data-testid="collectivex-main-chart"] .line-path').should('not.exist');
+    cy.get('[data-testid="collectivex-ep-select"]').click();
+    cy.contains('[role="option"]', 'EP8').click();
+    cy.location('search').should('include', 'cx_ep=8');
+    cy.get('[data-testid="collectivex-empty-state"]').should('not.exist');
+    cy.get('[data-testid="collectivex-main-chart"]').should('contain.text', 'NCCL EP');
     cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('have.length', 1);
   });
 
   it('switches the y-axis to per-GPU payload bandwidth', () => {
     cy.get('[data-testid="collectivex-y-axis-select"]').click();
-    cy.contains('[role="option"]', 'Payload BW / chip').click();
+    cy.contains('[role="option"]', 'Payload bandwidth / chip').click();
     cy.get('[data-testid="collectivex-main-chart"]').should('contain.text', 'Payload bandwidth');
     cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('have.length', 1);
 
     cy.get('[data-testid="collectivex-y-axis-select"]').click();
-    cy.contains('[role="option"]', 'Activation rate').click();
+    cy.contains('[role="option"]', 'Activation-data rate').click();
     cy.get('[data-testid="collectivex-main-chart"]')
-      .should('contain.text', 'Activation-data rate')
-      .and('not.contain.text', 'Payload rate is derived');
+      .should(
+        'contain.text',
+        'Aggregate activation-data rate is derived at the selected latency percentile',
+      )
+      .and('not.contain.text', 'Payload bandwidth per chip equals');
   });
 
   it('defaults to one range band per SKU across libraries while Backend is All', () => {
@@ -178,7 +158,7 @@ describe('CollectiveX neutral run view', () => {
 
     cy.get('[data-testid="collectivex-explorer-chart"] .point').first().click({ force: true });
     cy.get('[data-testid="point-details-panel"]')
-      .should('contain.text', 'Range Across Libraries')
+      .should('not.contain.text', 'Range Across Libraries')
       .and('contain.text', 'Median')
       .and('contain.text', '1 library at this point');
     cy.get('@band')
@@ -203,9 +183,24 @@ describe('CollectiveX neutral run view', () => {
     showView('Series');
     cy.get('[data-testid="collectivex-range-band"]').should('not.exist');
     showView('Range by SKU');
-    cy.get('[data-testid="collectivex-backend-select"]').click();
-    cy.get('[role="option"]').not(':contains("All")').first().click();
-    cy.get('[data-testid="collectivex-view-select"]').should('not.exist');
+    const axis = '[data-testid="collectivex-y-axis-select"]';
+    cy.get(axis).then(($axis) => {
+      const initialScroll = $axis[0].ownerDocument.defaultView!.scrollY;
+      const before = $axis[0].getBoundingClientRect();
+      cy.get('[data-testid="collectivex-backend-select"]').click();
+      cy.get('[role="option"]:not([data-disabled])').not(':contains("All")').first().click();
+      cy.get(axis).should(($current) => {
+        const after = $current[0].getBoundingClientRect();
+        expect(after.left).to.be.closeTo(before.left, 1);
+        expect(after.top + $current[0].ownerDocument.defaultView!.scrollY).to.be.closeTo(
+          before.top + initialScroll,
+          1,
+        );
+      });
+    });
+    cy.get('[data-testid="collectivex-view-select"]')
+      .should('be.disabled')
+      .and('have.text', 'Series');
     cy.get('[data-testid="collectivex-range-band"]').should('not.exist');
   });
 
@@ -236,7 +231,9 @@ describe('CollectiveX neutral run view', () => {
     });
     cy.get('[data-testid="collectivex-explorer-chart"] svg').first().click(5, 5, { force: true });
 
-    cy.get('[data-testid="collectivex-main-chart"]').contains('B200 · EP8').click();
+    cy.get('[data-testid="collectivex-main-chart"]')
+      .contains('[data-testid="chart-legend"] label', /^B200$/u)
+      .click();
     cy.get('[data-testid="collectivex-range-band"]').should('have.length', 1);
     showView('Series');
     showView('Range by SKU');
@@ -245,7 +242,14 @@ describe('CollectiveX neutral run view', () => {
 
   it('draws the best library per token count for each SKU in the Best by SKU view', () => {
     const twoLibraries = buildDataset({
-      shards: [makeRawShard(), makeRawShard({ backend: 'nccl-ep', implName: 'nccl-ep' })],
+      shards: [
+        makeRawShard(),
+        makeRawShard({
+          backend: 'nccl-ep',
+          implName: 'nccl-ep',
+          rows: Array.from({ length: 10 }, (_, i) => ({ tokensPerRank: 2 ** i, pairUs: 400 + i })),
+        }),
+      ],
     });
     installRuns([twoLibraries]);
     installRun(twoLibraries);
@@ -258,7 +262,8 @@ describe('CollectiveX neutral run view', () => {
     cy.get('[data-testid="collectivex-range-note"]').should('contain.text', 'best value');
     cy.get('[data-testid="collectivex-explorer-chart"] .point').first().click({ force: true });
     cy.get('[data-testid="point-details-panel"]')
-      .should('contain.text', 'Best ·')
+      .should('contain.text', 'Best · NCCL EP · Normal')
+      .and('contain.text', '400.0 µs')
       .and('contain.text', '2 libraries at this point');
     cy.get('[data-testid="collectivex-explorer-chart"] svg').first().click(5, 5, { force: true });
     showView('Range by SKU');
@@ -276,6 +281,16 @@ describe('CollectiveX neutral run view', () => {
     cy.wait('@run');
     showView('Series');
 
+    const legend = '[data-testid="collectivex-main-chart"] [data-testid="chart-legend"]';
+    const lines = '[data-testid="collectivex-explorer-chart"] .line-path';
+    cy.get(lines).should('have.length', 2);
+    cy.get(legend).find('label').first().click();
+    cy.get(lines).should('have.length', 1);
+    cy.location('search').should('include', 'cx_hidden=');
+    cy.get(legend).find('input:checked').first().click({ force: true });
+    cy.get(lines).should('have.length', 2);
+    cy.location('search').should('not.include', 'cx_hidden=');
+
     cy.get('[data-testid="collectivex-mode-select"]')
       .should('have.attr', 'role', 'combobox')
       .click();
@@ -290,8 +305,8 @@ describe('CollectiveX neutral run view', () => {
       expect(option.contains(hit), 'menu stays above the following chart card').to.equal(true);
     });
     cy.get('[data-testid="chart-legend"]')
-      .should('contain.text', 'normal')
-      .and('contain.text', 'low-latency');
+      .should('contain.text', 'Normal')
+      .and('contain.text', 'Low-latency');
     cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('have.length', 2);
     cy.contains('[role="option"]', /^Normal$/u).click();
     cy.get('[data-testid="collectivex-mode-select"]').click();
@@ -303,7 +318,9 @@ describe('CollectiveX neutral run view', () => {
 
     cy.get('[data-testid="collectivex-ep-select"]').click();
     cy.contains('[role="option"]', 'EP16').click();
-    cy.get('[data-testid="collectivex-mode-select"]').should('not.exist');
+    cy.get('[data-testid="collectivex-mode-select"]')
+      .should('be.disabled')
+      .and('contain.text', 'Normal');
     cy.get('[data-testid="collectivex-ep-select"]').click();
     cy.contains('[role="option"]', 'EP8').click();
     cy.get('[data-testid="collectivex-ep-select"]').should('have.focus');
@@ -320,17 +337,21 @@ describe('CollectiveX neutral run view', () => {
     cy.reload();
     cy.wait('@runs');
     cy.wait('@run');
-    cy.get('[data-testid="collectivex-phase-toggle"]').should('contain.text', 'Prefill');
-    cy.get('[data-testid="collectivex-main-chart"]').should('contain.text', 'prefill');
+    cy.get('[data-testid="collectivex-phase-toggle"] button[aria-pressed="true"]').should(
+      'have.text',
+      'Prefill',
+    );
+    cy.get('[data-testid="collectivex-main-chart"]').should('contain.text', 'Prefill');
     cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('have.length', 1);
   });
 
-  it('clears the chart when the sole series is toggled off in the legend', () => {
+  it('keeps the last series visible and offers no Hide control for it', () => {
     cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('have.length', 1);
     cy.get('[data-testid="chart-legend"] input[type="checkbox"]:checked')
       .first()
       .uncheck({ force: true });
-    cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('not.exist');
+    cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('have.length', 1);
+    cy.get('[data-testid="collectivex-main-chart"] [data-legend-remove]').should('not.exist');
   });
 
   it('shows only the newest measured run when a newer incomplete run has no series', () => {
@@ -356,10 +377,10 @@ describe('CollectiveX neutral run view', () => {
     cy.wait('@runs');
     cy.wait('@run');
 
-    suiteTabs().then(($tabs) => {
+    suiteButtons().then(($tabs) => {
       expect([...$tabs].map((tab) => tab.textContent?.trim())).to.deep.equal(['EP']);
     });
-    cy.get('[data-testid="collectivex-suite-filter"] [role="tab"][aria-selected="true"]').should(
+    cy.get('[data-testid="collectivex-suite-filter"] button[aria-pressed="true"]').should(
       'have.text',
       'EP',
     );
@@ -372,7 +393,31 @@ describe('CollectiveX neutral run view', () => {
     cy.reload();
     cy.wait('@runs');
     cy.wait('@run');
-    suiteTabs().should('have.length', 1).and('have.text', 'EP');
+    suiteButtons().should('have.length', 1).and('have.text', 'EP');
+  });
+
+  it('keeps SKU headers pinned when scrolling both fixed-layout support matrices', () => {
+    cy.viewport(375, 844);
+    cy.visit('/zh/colx');
+    cy.wait('@runs');
+    cy.wait('@run');
+
+    cy.get('[data-testid="collectivex-support-matrices"] [role="region"]')
+      .should('have.length', 2)
+      .each(($region) => {
+        cy.wrap($region)
+          .scrollTo('right')
+          .should(($scroller) => {
+            expect($scroller[0].scrollLeft).to.be.greaterThan(0);
+            expect($scroller.find('table').css('table-layout')).to.equal('fixed');
+            const left = $scroller[0].getBoundingClientRect().left;
+            const headers = $scroller.find('tr > th:first-child');
+            expect(headers.length).to.be.greaterThan(1);
+            for (const header of headers) {
+              expect(header.getBoundingClientRect().left).to.be.closeTo(left, 1);
+            }
+          });
+      });
   });
 
   it('localizes the suite control and the complete chart click path on the Chinese route', () => {
@@ -387,12 +432,12 @@ describe('CollectiveX neutral run view', () => {
     cy.get('[data-testid="collectivex-display"]').should('contain.text', '测试套件');
     cy.get('[data-testid="collectivex-support-matrices"]')
       .should('contain.text', '已知 Kernel 支持情况')
-      .and('contain.text', '下表展示完整的 SKU × 集合通信库支持情况')
-      .and('contain.text', '吞吐量 Kernel')
+      .and('contain.text', '各单元格列出当前模型实测的版本')
+      .and('contain.text', '常规 Kernel（吞吐量优先）')
       .and('contain.text', '低延迟 Kernel')
       .and('contain.text', '可用')
-      .and('contain.text', '已知不可用')
-      .and('contain.text', '不适用');
+      .and('contain.text', '✕ 表示不支持')
+      .and('contain.text', '暂不可用或待验证');
     cy.get(
       '[data-testid="collectivex-known-cell"][data-mode="normal"][data-sku="mi355x"][data-library="mori"] [data-testid="collectivex-known-ep"][data-degree="16"]',
     )
@@ -600,10 +645,10 @@ describe('CollectiveX swap_blocks', () => {
   });
   it('shows a swap-only run, byte units and linear bandwidth, then switches latency and direction', () => {
     openCollectiveX();
-    suiteTabs().then(($tabs) => {
+    suiteButtons().then(($tabs) => {
       expect([...$tabs].map((tab) => tab.textContent?.trim())).to.deep.equal(['swap_blocks']);
     });
-    cy.get('[data-testid="collectivex-suite-filter"] [role="tab"][aria-selected="true"]')
+    cy.get('[data-testid="collectivex-suite-filter"] button[aria-pressed="true"]')
       .should('have.text', 'swap_blocks')
       .and('have.css', 'font-family')
       .and('match', /monospace/u);
@@ -638,22 +683,27 @@ describe('CollectiveX swap_blocks', () => {
     // Best by SKU is the default: one line per SKU at its best block count, no band.
     cy.get('@swapChart').find('[data-testid="swap-range-band"]').should('not.exist');
     cy.get('@swapChart').find('.point').should('have.length', 2).last().click({ force: true });
-    cy.get('body').should('contain.text', 'Best · 1 block · p50 (GB/s)');
+    cy.get('body').should('contain.text', 'Best · 1 block · at p50 latency (GB/s)');
     // Range by SKU: one band per SKU, its median point carries the range tooltip.
     cy.get('[data-testid="swap-view"]').contains('Range by SKU').click();
     cy.get('@swapChart').find('[data-testid="swap-range-band"]').should('have.length', 1);
     cy.get('@swapChart').find('.point').should('have.length', 2).last().click({ force: true });
-    cy.get('body').should('contain.text', 'Median · p50 (GB/s)').and('contain.text', '1 block');
+    cy.get('body')
+      .should('contain.text', 'Median · at p50 latency (GB/s)')
+      .and('contain.text', '32.768 GB/s – 32.768 GB/s')
+      .and('contain.text', '1 block');
     cy.get('[data-testid="swap-view"]').contains('Series').click();
     cy.get('@swapChart').find('[data-testid="swap-range-band"]').should('not.exist');
     cy.get('@swapChart').find('.point').should('have.length', 2).last().click({ force: true });
     cy.get('body')
-      .should('contain.text', '32.768p50 (GB/s)')
+      .should('contain.text', 'at p50 latency (GB/s)32.768')
       .and('contain.text', 'Copied payload: 1 GiB');
-    // Hiding the only series clears the plot instead of drawing axes on a fallback domain.
-    cy.get('[data-testid="collectivex-swap-section"]').contains('H200 · 1 block').click();
-    cy.get('@swapChart').find('.y-axis').should('not.exist');
-    cy.get('[data-testid="collectivex-swap-reset-filter"]').click();
+    cy.get('[data-testid="point-details-close"]').click();
+    cy.get('[data-testid="collectivex-swap-section"] label')
+      .filter('[title="H200 · 1 block"]')
+      .click();
+    cy.get('@swapChart').find('.point').should('have.length', 2);
+    cy.get('[data-testid="collectivex-swap-section"] [data-legend-remove]').should('not.exist');
     cy.get('@swapChart').find('.y-axis').should('exist');
     cy.get('[data-testid="swap-metric"]').contains('Latency').click();
     cy.get('@swapChart').should('contain.text', 'µs, log');
@@ -662,11 +712,47 @@ describe('CollectiveX swap_blocks', () => {
     cy.get('[data-testid="swap-percentile"]').contains('p99').click();
     cy.get('@swapChart').find('.point').should('have.length', 1).click({ force: true });
     cy.get('body')
-      .should('contain.text', '8.000p99 (µs)')
+      .should('contain.text', 'p99 (µs)8.000')
       .and('contain.text', 'Copied payload: 4 KiB');
+    cy.get('@swapChart').find('.y-axis .tick text').should('have.length.greaterThan', 1);
     cy.get('[data-testid="swap-metric"]').contains('Bandwidth').click();
     cy.get('@swapChart').should('contain.text', 'GB/s').and('not.contain.text', 'µs, log');
   });
+  for (const path of ['/colx', '/zh/colx']) {
+    it(`keeps swap geometry through metric and empty selections at phone widths on ${path}`, () => {
+      cy.viewport(360, 844);
+      cy.visit(path);
+      cy.wait('@run');
+      const svg = '[data-testid="collectivex-swap-chart"] [data-testid="d3-chart-svg"]';
+      cy.get(svg).find('.point').should('have.length', 2);
+      cy.document().then((doc) => doc.fonts.ready);
+      cy.get(svg).then(($svg) => {
+        const doc = $svg[0].ownerDocument;
+        const rect = $svg[0].getBoundingClientRect();
+        const top = rect.top + doc.defaultView!.scrollY;
+        const check = () =>
+          cy.get(svg).should(($current) => {
+            const after = $current[0].getBoundingClientRect();
+            expect(after.top + doc.defaultView!.scrollY).to.be.closeTo(top, 1);
+            expect(after.width).to.be.closeTo(rect.width, 1);
+            expect(after.height).to.eq(rect.height);
+            expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth);
+          });
+        cy.get('[data-testid="swap-metric"]')
+          .contains(path.startsWith('/zh') ? '延迟' : 'Latency')
+          .click();
+        check();
+        cy.get('[data-testid="swap-direction"]').contains('GPU → GPU').click();
+        cy.get(svg).find('.y-axis, .point').should('not.exist');
+        check();
+        cy.get('[data-testid="swap-layout"]')
+          .contains(path.startsWith('/zh') ? '随机' : 'Random')
+          .click();
+        cy.get(svg).find('.point').should('have.length', 1);
+        check();
+      });
+    });
+  }
   it('renders the translated controls and tooltip on the Chinese route', () => {
     cy.visit('/zh/colx');
     cy.wait('@runs');
@@ -684,11 +770,11 @@ describe('CollectiveX swap_blocks', () => {
     cy.get('body').should('contain.text', '最佳 · 1 个块');
     cy.get('[data-testid="swap-view"]').contains('按 SKU 显示范围').click();
     cy.get('[data-testid="collectivex-swap-chart"] .point').last().click({ force: true });
-    cy.get('body').should('contain.text', '中位数').and('contain.text', '各块数量的范围');
+    cy.get('body').should('contain.text', '中位数').and('contain.text', '可见序列的取值范围');
     cy.get('[data-testid="swap-view"]').contains('序列').click();
     cy.get('[data-testid="collectivex-swap-chart"] .point').last().click({ force: true });
     cy.get('body')
-      .should('contain.text', '复制的有效载荷: 1 GiB')
+      .should('contain.text', '复制的有效载荷：1 GiB')
       .and('contain.text', '正确性校验通过');
   });
 });

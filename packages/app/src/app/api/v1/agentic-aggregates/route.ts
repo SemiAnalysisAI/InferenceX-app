@@ -21,7 +21,8 @@ export const dynamic = 'force-dynamic';
 // from the constant is what rolls the namespace on a version bump — a
 // hand-written string would pin the route to stale blob hits forever.
 /** Version-derived blob-cache key namespace (exported for the key-derivation test). */
-export const CACHE_KEY_PREFIX = `agentic-aggregates-v${STATS_VERSION}`;
+// The response also filters unverified TRT intervals in existing summaries.
+export const CACHE_KEY_PREFIX = `agentic-aggregates-v${STATS_VERSION}-evidence-v6`;
 
 const getCachedAgenticAggregates = cachedQuery(
   (ids: number[]): Promise<AgenticAggregateMap> =>

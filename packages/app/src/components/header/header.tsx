@@ -3,14 +3,13 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { track } from '@/lib/analytics/analytics';
 import { analyticsPlacement, placementFor } from '@/lib/analytics/placement';
 
 import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
 import { ModeToggle } from '@/components/ui/mode-toggle';
 import { HEADER_ACTION_STYLE } from '@/components/ui/control-styles';
-import { HaloTogglesLazy } from '@/components/halo/halo-toggles-lazy';
 import { MinecraftTogglesLazy } from '@/components/minecraft/minecraft-toggles-lazy';
 import { navigateInApp } from '@/lib/routing/client-navigation';
 import {
@@ -20,15 +19,15 @@ import {
   getDashboardRoute,
 } from '@/lib/routing/dashboard-routes';
 import { useClientPathname } from '@/hooks/useClientPathname';
-import { useClientSearch } from '@/hooks/useClientSearch';
 import { isEmbedPathname } from '@/lib/embed/embed-route';
-import { hasZhSibling, isZhPathname, switchLocalePath, ZH_PREFIX, zhPath } from '@/lib/i18n/i18n';
+import { hasZhSibling, isZhPathname, ZH_PREFIX, zhPath } from '@/lib/i18n/i18n';
 import { NAV_LABELS_ZH, type HeaderNavHref } from '@/lib/routing/tab-meta-zh';
 import { cn } from '@/lib/shared/utils';
 
 import { GitHubStars } from './GithubStars';
 import { InferenceXWordmark } from './inferencex-wordmark';
 import { SiteSearchButton } from './site-search-button';
+import { useLanguageHref } from './use-language-href';
 
 const DASHBOARD_TABS = DASHBOARD_ROUTES.map((route) => route.path);
 
@@ -44,12 +43,6 @@ interface NavLink {
 const NAV_LINKS: readonly NavLink[] = [
   { href: '/', label: 'Home', testId: 'nav-link-home', event: 'header_home_clicked' },
   {
-    href: '/overview',
-    label: 'Overview',
-    testId: 'nav-link-overview',
-    event: 'header_overview_clicked',
-  },
-  {
     href: getDashboardRoute('inference').path,
     // The bare Inference path 307-redirects here; linking straight to it saves that round trip.
     path: `${getDashboardRoute('inference').path}/${DEFAULT_INFERENCE_MODEL_SLUG}`,
@@ -58,17 +51,17 @@ const NAV_LINKS: readonly NavLink[] = [
     event: 'header_dashboard_clicked',
   },
   {
+    href: '/ubx',
+    path: '/ubx/mem-bw',
+    label: 'UBenchX',
+    testId: 'nav-link-ubenchx',
+    event: 'header_ubenchx_clicked',
+  },
+  {
     href: AGENTX_ROUTE.path,
     label: 'AgentX',
     testId: 'nav-link-agentx',
     event: 'header_agentx_clicked',
-  },
-  {
-    href: '/ubx',
-    path: '/ubx/mem-bw',
-    label: 'uBenchX',
-    testId: 'nav-link-ubenchx',
-    event: 'header_ubenchx_clicked',
   },
   { href: '/about', label: 'About', testId: 'nav-link-about', event: 'header_about_clicked' },
 ] as const;
@@ -99,12 +92,11 @@ function LanguageToggle({
 }) {
   const pathname = useClientPathname(routerPathname);
   const isZh = isZhPathname(pathname);
-  const target = switchLocalePath(pathname);
-  const search = useClientSearch();
+  const href = useLanguageHref(pathname);
   const isOverview = isActive(pathname, '/overview');
   return (
     <Link
-      href={target + search}
+      href={href}
       prefetch={false}
       data-testid="language-toggle"
       hrefLang={isZh ? 'en' : 'zh-CN'}
@@ -114,7 +106,7 @@ function LanguageToggle({
           to: isZh ? 'en' : 'zh',
           placement: placementFor(event.currentTarget),
         });
-        if (!isOverview) navigateInApp(event, router, target + search);
+        if (!isOverview) navigateInApp(event, router, href);
       }}
     >
       {isZh ? 'EN' : '中文'}
@@ -127,24 +119,33 @@ export const Header = () => {
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
 
   const isZh = isZhPathname(pathname);
-  const navLinks = isZh
-    ? NAV_LINKS.map((link) => ({
-        ...link,
-        label: NAV_LABELS_ZH[link.href] ?? link.label,
-        displayHref: hasZhSibling(link.href)
-          ? zhPath(link.path ?? link.href)
-          : (link.path ?? link.href),
-      }))
-    : NAV_LINKS.map((link) => ({
-        ...link,
-        displayHref: link.path ?? link.href,
-      }));
+  const menuLabel = isZh ? '导航菜单' : 'Navigation menu';
+  const navLinks = NAV_LINKS.map((link) => {
+    const path = link.path ?? link.href;
+    const active = isActive(pathname, link.href);
+    return {
+      ...link,
+      label: isZh ? (NAV_LABELS_ZH[link.href] ?? link.label) : link.label,
+      displayHref: isZh && hasZhSibling(link.href) ? zhPath(path) : path,
+      active,
+      colors: active
+        ? 'text-foreground bg-muted/60'
+        : 'text-muted-foreground hover:text-foreground hover:bg-muted/40',
+    };
+  });
 
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [pathname]);
+
+  const dismissMenuAndFocusToggle = useCallback(() => {
+    setMobileMenuOpen(false);
+    toggleRef.current?.focus({ preventScroll: true });
+  }, []);
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -154,7 +155,12 @@ export const Header = () => {
       }
     };
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileMenuOpen(false);
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (e.target instanceof Node && menuRef.current?.contains(e.target)) {
+        dismissMenuAndFocusToggle();
+      } else {
+        setMobileMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleClick);
     document.addEventListener('keydown', handleKey);
@@ -162,7 +168,7 @@ export const Header = () => {
       document.removeEventListener('mousedown', handleClick);
       document.removeEventListener('keydown', handleKey);
     };
-  }, [mobileMenuOpen]);
+  }, [mobileMenuOpen, dismissMenuAndFocusToggle]);
 
   const toggleMenu = useCallback(() => {
     setMobileMenuOpen((prev) => !prev);
@@ -185,7 +191,7 @@ export const Header = () => {
             data-testid="header-brand"
             className="flex items-center min-h-11 gap-2 shrink-0"
           >
-            <InferenceXWordmark />
+            <InferenceXWordmark christmas />
             <span className="hidden sm:flex items-center gap-1.5 text-xs text-muted-foreground">
               {isZh ? '来自' : 'by'}
               <Image
@@ -202,18 +208,16 @@ export const Header = () => {
             className="hidden min-w-0 items-center gap-1 overflow-hidden min-[1120px]:flex"
             {...analyticsPlacement('header_desktop')}
           >
-            {navLinks.map(({ href, displayHref, label, testId, event }) => (
+            {navLinks.map(({ href, displayHref, label, testId, event, active, colors }) => (
               <IntentPrefetchLink
                 key={href}
                 data-testid={testId}
                 href={displayHref}
-                prefetch={isActive(pathname, href) ? false : undefined}
-                aria-current={isActive(pathname, href) ? 'page' : undefined}
+                prefetch={active ? false : undefined}
+                aria-current={active ? 'page' : undefined}
                 className={cn(
                   'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors',
-                  isActive(pathname, href)
-                    ? 'text-foreground bg-muted/60'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/40',
+                  colors,
                 )}
                 onClick={(e) => {
                   track(event, { placement: placementFor(e.currentTarget) });
@@ -221,7 +225,7 @@ export const Header = () => {
                     e.preventDefault();
                     return;
                   }
-                  if (href === '/overview' || href === getDashboardRoute('inference').path) {
+                  if (href === getDashboardRoute('inference').path) {
                     navigateInApp(e, router, displayHref);
                   }
                 }}
@@ -237,20 +241,21 @@ export const Header = () => {
             </span>
             <SiteSearchButton />
             <LanguageToggle pathname={pathname} router={router} />
-            <span className="hidden items-center gap-2 sm:flex">
+            <span data-theme-toggles className="hidden items-center gap-2 sm:flex">
               <MinecraftTogglesLazy />
-              <HaloTogglesLazy />
             </span>
             <ModeToggle />
 
             <div ref={menuRef} className="relative min-[1120px]:hidden">
               <button
+                ref={toggleRef}
                 type="button"
                 data-testid="mobile-menu-toggle"
                 onClick={toggleMenu}
                 className={cn(HEADER_ACTION_STYLE, 'size-11')}
                 aria-expanded={mobileMenuOpen}
-                aria-label={isZh ? '导航菜单' : 'Navigation menu'}
+                aria-controls={mobileMenuOpen ? menuId : undefined}
+                aria-label={menuLabel}
               >
                 <svg
                   width="20"
@@ -321,30 +326,31 @@ export const Header = () => {
                 />
               )}
               {mobileMenuOpen && (
-                <div
+                <nav
+                  id={menuId}
+                  aria-label={menuLabel}
                   data-testid="mobile-menu"
                   {...analyticsPlacement('header_mobile')}
                   className="motion-pop-in fixed inset-x-3 top-[3.75rem] z-50 flex max-h-[calc(100dvh-4.5rem)] flex-col overflow-y-auto overscroll-contain rounded-xl border border-border/30 bg-popover p-1.5 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:min-w-40 sm:rounded-md sm:p-1"
                 >
-                  {navLinks.map(({ href, displayHref, label, event }) => (
+                  {navLinks.map(({ href, displayHref, label, event, active, colors }) => (
                     <IntentPrefetchLink
                       key={href}
                       href={displayHref}
-                      prefetch={isActive(pathname, href) ? false : undefined}
-                      aria-current={isActive(pathname, href) ? 'page' : undefined}
+                      prefetch={active ? false : undefined}
+                      aria-current={active ? 'page' : undefined}
                       className={cn(
                         'flex items-center min-h-12 px-4 rounded-md text-base font-medium transition-colors sm:min-h-11 sm:px-3 sm:rounded-sm sm:text-sm',
-                        isActive(pathname, href)
-                          ? 'text-foreground bg-muted/60'
-                          : 'text-muted-foreground hover:text-foreground hover:bg-muted/40',
+                        colors,
                       )}
                       onClick={(e) => {
                         track(event, { placement: placementFor(e.currentTarget) });
                         if (isCurrentPage(pathname, displayHref)) {
                           e.preventDefault();
+                          dismissMenuAndFocusToggle();
                           return;
                         }
-                        if (href === '/overview' || href === getDashboardRoute('inference').path) {
+                        if (href === getDashboardRoute('inference').path) {
                           navigateInApp(e, router, displayHref);
                         }
                       }}
@@ -352,11 +358,13 @@ export const Header = () => {
                       <span>{label}</span>
                     </IntentPrefetchLink>
                   ))}
-                  <span className="mt-1 flex items-center gap-2 border-t border-border/30 px-3 pt-2 pb-1 empty:hidden sm:hidden">
+                  <span
+                    data-theme-toggles
+                    className="mt-1 flex items-center gap-2 border-t border-border/30 px-3 pt-2 pb-1 empty:hidden sm:hidden"
+                  >
                     <MinecraftTogglesLazy />
-                    <HaloTogglesLazy />
                   </span>
-                </div>
+                </nav>
               )}
             </div>
           </div>

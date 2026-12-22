@@ -37,11 +37,15 @@ describe('Official legend X works while an unofficial overlay is loaded', () => 
       expect(visiblePoints(points), 'visible official points').to.have.length.above(0);
     });
     cy.get('[data-testid="chart-legend"]').contains('B300').should('exist');
-    cy.get('[data-testid="chart-legend"] [role="button"][aria-label^="Hide"][aria-label*="B300"]')
+    cy.get(
+      '[data-testid="chart-legend"] button[data-legend-remove][aria-label^="Hide"][aria-label*="B300"]',
+    )
       .should('have.attr', 'title')
       .and('match', /^Hide B300/u);
 
-    cy.get('[data-testid="chart-legend"] [role="button"][aria-label^="Hide"][aria-label*="B300"]')
+    cy.get(
+      '[data-testid="chart-legend"] button[data-legend-remove][aria-label^="Hide"][aria-label*="B300"]',
+    )
       .first()
       .click({ force: true });
 
@@ -61,7 +65,7 @@ describe('Official legend X works while an unofficial overlay is loaded', () => 
     cy.contains('button', 'Done').click();
     cy.get('[data-testid="quick-filters-dialog"]').should('not.exist');
     cy.get(
-      '[data-testid="chart-legend"] [role="button"][aria-label^="Hide"][aria-label*="B300"]',
+      '[data-testid="chart-legend"] button[data-legend-remove][aria-label^="Hide"][aria-label*="B300"]',
     ).should('not.exist');
   });
 

@@ -11,6 +11,7 @@ import {
   blockedComparisonToggles,
   comparisonDefaultGroup,
   comparisonExclusion,
+  overlayAwareExclusion,
   comparisonExclusionPolicy,
   isEngineGuardLifted,
 } from './comparison-exclusion';
@@ -20,14 +21,29 @@ describe('isEngineGuardLifted', () => {
     expect(isEngineGuardLifted(false, false)).toBe(false);
   });
 
-  it('lifts the guard for unofficial previews regardless of the gate', () => {
-    expect(isEngineGuardLifted(true, false)).toBe(true);
+  it('lifts the guard once the feature gate is unlocked', () => {
+    expect(isEngineGuardLifted(false, true)).toBe(true);
   });
 
-  it('lifts the guard when the ↑↑↓↓←→←→BA feature gate is unlocked', () => {
-    expect(isEngineGuardLifted(false, true)).toBe(true);
+  it('lifts the guard for unofficial previews', () => {
+    expect(isEngineGuardLifted(true, false)).toBe(true);
     expect(comparisonExclusion(Model.DeepSeek_V4_Pro, Scenario.AgenticTraces, true)).toBeNull();
     expect(comparisonDefaultGroup(Scenario.AgenticTraces, true)).toBeNull();
+  });
+
+  it('reads wrapped engines as vLLM or SGLang so the guard cannot be sidestepped', () => {
+    const exclusion = comparisonExclusion(Model.DeepSeek_V4_Pro, Scenario.AgenticTraces, false)!;
+    expect(exclusion.familyOf('b200_vllm-disagg')).toBe('vllm');
+    expect(exclusion.familyOf('b200_sglang-disagg_mtp')).toBe('sglang');
+    expect(exclusion.familyOf('b200_infera-sglang_mtp')).toBe('sglang');
+    expect(exclusion.groupOf('b200_vllm-disagg')).toBe(exclusion.groupOf('b200_vllm'));
+  });
+
+  it('guards vLLM against SGLang on one SKU for speculative fixed-sequence keys too', () => {
+    const exclusion = comparisonExclusion(Model.Kimi_K3_1_Pro, Scenario.EightK_OneK, false)!;
+    expect(exclusion.familyOf('b300_vllm_mtp')).toBe('vllm');
+    expect(exclusion.familyOf('b300_dynamo-sglang_draft_model')).toBe('sglang');
+    expect(exclusion.familyOf('b300_sglang')).toBe('sglang');
   });
 });
 
@@ -262,6 +278,7 @@ describe('comparisonExclusion', () => {
       sequence: Scenario.AgenticTraces,
       active: 'b200_sglang',
       candidate: 'mi355x_vllm',
+      mixedWith: 'h100_vllm',
       expected: 'fallthrough',
     },
     {
@@ -283,6 +300,7 @@ describe('comparisonExclusion', () => {
       sequence: Scenario.AgenticTraces,
       active: 'b200_sglang',
       candidate: 'mi355x_vllm_mtp',
+      mixedWith: 'h100_vllm_mtp',
       expected: 'fallthrough',
     },
     {
@@ -381,6 +399,7 @@ describe('comparisonExclusion', () => {
       sequence: Scenario.EightK_OneK,
       active: 'b200_sglang_mtp',
       candidate: 'mi355x_vllm_mtp',
+      mixedWith: 'h100_vllm_mtp',
       expected: 'fallthrough',
     },
     {
@@ -465,6 +484,7 @@ describe('comparisonExclusion', () => {
       sequence: Scenario.AgenticTraces,
       active: 'b200_sglang_mtp',
       candidate: 'mi355x_vllm_mtp',
+      mixedWith: 'h100_vllm_mtp',
       expected: 'fallthrough',
     },
     {
@@ -472,6 +492,7 @@ describe('comparisonExclusion', () => {
       sequence: Scenario.AgenticTraces,
       active: 'b200_sglang',
       candidate: 'mi355x_vllm',
+      mixedWith: 'h100_vllm',
       expected: 'fallthrough',
     },
     {
@@ -479,6 +500,7 @@ describe('comparisonExclusion', () => {
       sequence: Scenario.EightK_OneK,
       active: 'b200_sglang',
       candidate: 'mi355x_vllm',
+      mixedWith: 'h100_vllm',
       expected: 'fallthrough',
     },
     {
@@ -528,14 +550,30 @@ describe('comparisonExclusion', () => {
       sequence: Scenario.OneK_OneK,
       active: 'b200_sglang_mtp',
       candidate: 'mi355x_vllm_mtp',
+      mixedWith: 'h100_vllm_mtp',
       expected: 'fallthrough',
     },
-  ] as const)('$name', ({ sequence: scenario, active, candidate, expected }) => {
+    {
+      name: 'allows Agentic vLLM on another SKU when only SGLang is selected',
+      sequence: Scenario.AgenticTraces,
+      active: 'b200_sglang',
+      candidate: 'mi355x_vllm',
+      expected: 'fallthrough',
+    },
+  ] as {
+    name: string;
+    sequence: Scenario;
+    active: string;
+    candidate: string;
+    mixedWith?: string;
+    expected: string;
+  }[])('$name', ({ sequence: scenario, active, candidate, mixedWith, expected }) => {
     const exclusion = comparisonExclusion(Model.DeepSeek_V4_Pro, scenario, false)!;
+    const prev = mixedWith ? [active, mixedWith] : [active];
     const decision = resolveExclusionToggle(
-      new Set([active]),
+      new Set(prev),
       candidate,
-      new Set([active, candidate]),
+      new Set([...prev, candidate]),
       exclusion,
       'keep-sticky',
     );
@@ -604,5 +642,45 @@ describe('blockedComparisonToggles', () => {
     expect(blockedComparisonToggles(new Set(['b300_sglang']), candidates, null, false).size).toBe(
       0,
     );
+  });
+});
+
+const legendExclusion = () =>
+  overlayAwareExclusion(comparisonExclusion(Model.DeepSeek_V4_Pro, Scenario.AgenticTraces, false))!;
+
+describe('overlayAwareExclusion — the legend path', () => {
+  it('blocks the other engine on the same SKU, overlay keys included', () => {
+    const active = new Set(['b200_sglang']);
+    const items = new Set(['b200_sglang', 'b200_vllm', 'overlay:b200_vllm']);
+    expect(
+      resolveExclusionToggle(active, 'b200_vllm', items, legendExclusion(), 'keep-sticky'),
+    ).toMatchObject({ kind: 'block', attempted: 'vllm', existing: 'sglang' });
+    expect(resolveExclusionToggle(active, 'overlay:b200_vllm', items, legendExclusion()).kind).toBe(
+      'block',
+    );
+  });
+
+  it('greys the other engine only on the SKU that already shows one', () => {
+    const blocked = blockedComparisonToggles(
+      new Set(['b200_sglang']),
+      new Set(['b200_sglang', 'b200_vllm', 'mi355x_vllm', 'h100_vllm']),
+      legendExclusion(),
+      false,
+    );
+    expect([...blocked.keys()]).toEqual(['b200_vllm']);
+  });
+
+  it('does not grey across SKUs when the selection is mixed', () => {
+    const blocked = blockedComparisonToggles(
+      new Set(['b200_sglang', 'h100_vllm']),
+      new Set(['b200_sglang', 'h100_vllm', 'mi355x_vllm', 'b200_vllm']),
+      legendExclusion(),
+      false,
+    );
+    expect([...blocked.keys()]).toEqual(['b200_vllm']);
+  });
+
+  it('returns null without an exclusion', () => {
+    expect(overlayAwareExclusion(null)).toBeNull();
   });
 });

@@ -1,11 +1,13 @@
-import { ImageResponse } from 'next/og';
+import { notFound } from 'next/navigation';
 
-import { renderOgImage, size } from '@/app/blog/[slug]/og-image-render';
+import { contentType, renderSocialCard, size } from '@/lib/seo/og-image-render';
 import { getModelPage, getModelPageSlugs } from '@/lib/catalog/model-pages';
+import { toModel } from '@/lib/compare/compare-enum-coerce';
+import { isModelVisible } from '@/lib/catalog/data-mappings';
+import { modelCard } from '@/lib/seo/catalog-cards';
 
 export const alt = 'InferenceX Model Architecture Deep-Dive';
-export { size };
-export const contentType = 'image/png';
+export { contentType, size };
 
 export function generateStaticParams() {
   return getModelPageSlugs().map((slug) => ({ slug }));
@@ -15,32 +17,6 @@ export default async function OgImage({ params }: { params: Promise<{ slug: stri
   const { slug } = await params;
   const page = getModelPage(slug);
 
-  if (!page) {
-    return new ImageResponse(
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          width: '100%',
-          height: '100%',
-          backgroundColor: '#18181b',
-          color: '#fafafa',
-          fontSize: 48,
-        }}
-      >
-        InferenceX
-      </div>,
-      size,
-    );
-  }
-
-  return renderOgImage(
-    {
-      title: `${page.meta.title} — Architecture & Evals`,
-      subtitle: page.meta.description,
-      date: '',
-    },
-    { dateLabel: `${page.meta.developer} · ${page.meta.releaseDate}` },
-  );
+  if (!page || !isModelVisible(page.entry.displayName)) notFound();
+  return renderSocialCard(modelCard(page.meta.title, toModel(page.entry.displayName), 'en'));
 }

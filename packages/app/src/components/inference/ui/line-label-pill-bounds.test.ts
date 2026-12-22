@@ -4,8 +4,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
 import {
   fitPillSegments,
+  parallelismLabelBoxes,
+  pillTextWidth,
   pillShiftIntoBounds,
   pillWidthBudget,
+  placeGradientLabels,
   rectsStrictlyOverlap,
   renderLineLabels,
   updateRenderedLineLabels,
@@ -491,6 +494,40 @@ describe('pills keep clear of other series', () => {
     expect(pillBox(zoomGroup, 'b300').ty).toBe(136);
   });
 
+  it('fits a caption across its own steep curve while keeping another precision clear', () => {
+    const { zoomGroup } = renderChart(true, { width: 240, height: 300 });
+    const curveKey = 'b300_fp4';
+    const points = [
+      { x: 118, y: 298 },
+      { x: 120, y: 150 },
+      { x: 122, y: 2 },
+    ];
+    addParallelismChip(zoomGroup, 120, 150, 140);
+    const caption = zoomGroup.select('.parallelism-label').datum({
+      ...placement(`${curveKey}-1`, 120, 150),
+      curveKey,
+      precision: 'fp4',
+      points: [points[1]],
+    });
+    placeGradientLabels(zoomGroup, Number, Number, {
+      obstacles: [{ left: 113, right: 127, top: 143, bottom: 157 }],
+      occluders: [
+        { key: curveKey, points },
+        {
+          key: 'b300_fp8',
+          points: [
+            { x: 10, y: 292 },
+            { x: 216, y: 181 },
+            { x: 236, y: 180 },
+          ],
+        },
+      ],
+    });
+    expect(caption.style('opacity')).toBe('1');
+    // The FP8 spline passes through (180, 188) below the FP4 point.
+    expect(parallelismLabelBoxes(zoomGroup.node())[0].y).toBeLessThan(150);
+  });
+
   it('re-places on zoom with the projected lines', () => {
     const { zoomGroup } = renderChart();
     renderLineLabels(zoomGroup, [placement('b300', 200, 150, 'B300')], {
@@ -631,6 +668,23 @@ describe('labelEverySeries names every curve', () => {
     expect(node.style.opacity).toBe('0');
   });
 
+  it('always names a flat reference line, whose pill carries its value', () => {
+    const labels = [
+      { ...placement('tdp', 380, 150, 'B300 · TDP 1.1 kW'), anchorEnd: true },
+      placement('b300', 200, 150, 'B300'),
+    ];
+    const { zoomGroup } = renderChart();
+    renderLineLabels(zoomGroup, labels, {
+      seriesAttribute: 'data-hw-key',
+      occluders: stripes(0, 300),
+    });
+    const opacity = (key: string) =>
+      zoomGroup.select<SVGGElement>(`.line-label[data-hw-key="${key}"]`).node()!.style.opacity;
+    expect(opacity('tdp')).not.toBe('0');
+    expect(opacity('b300')).toBe('0');
+    expectInsidePlot(pillBox(zoomGroup, 'tdp'));
+  });
+
   it('still hides blocked pills without the option', () => {
     const labels = curves(8);
     const { zoomGroup } = renderChart();
@@ -659,15 +713,97 @@ describe('phone pill width budget', () => {
     expect(pillWidthBudget(800)).toBe(Infinity);
   });
 
-  it('keeps the chip name and ellipsizes the framework inside its bracket', () => {
-    expect(fitPillSegments(segments, 120, measure).map((segment) => segment.text)).toEqual([
+  it('moves a framework that overflows the first line whole onto a second line', () => {
+    const fitted = fitPillSegments(segments, 120, measure);
+    expect(fitted.map((segment) => segment.text)).toEqual(['GB300 NVL72', '(Dynamo vLLM)']);
+    expect(fitted.map((segment) => segment.lineBreak)).toEqual([undefined, true]);
+  });
+
+  it('breaks a framework wider than a line between words instead of cutting it', () => {
+    const fitted = fitPillSegments(segments, 72, measure);
+    expect(fitted.map((segment) => segment.text)).toEqual(['GB300 NVL72', '(Dynamo', 'vLLM)']);
+    expect(fitted.map((segment) => segment.lineBreak)).toEqual([undefined, true, true]);
+    expect(new Set(fitted.map((segment) => segment.className)).size).toBe(fitted.length);
+  });
+
+  it('keeps a rated value with its unit when the pill wraps', () => {
+    const rated = [
+      { className: 'll-gpu', text: 'B300', weight: '700' },
+      { className: 'll-variant', text: ' · All in Provisioned 1.9\u00A0kW', weight: '400' },
+    ];
+    const lines = fitPillSegments(rated, 100, measure).map((segment) => segment.text.trim());
+    expect(lines.at(-1)).toBe('1.9\u00A0kW');
+    expect(lines).not.toContain('1.9');
+  });
+
+  it('moves the first segment that overflows whole onto the next line', () => {
+    const withRun = [...segments, { className: 'll-run', text: ' · 2026-11-11 #1', weight: '400' }];
+    // The vLLM wordmark is wider than its name, so the framework no longer fits after the GPU.
+    const fitted = fitPillSegments(withRun, 150, measure);
+    expect(fitted.map((segment) => segment.text)).toEqual([
       'GB300 NVL72',
-      ' (Dynam…)',
+      '(Dynamo vLLM)',
+      '· 2026-11-11 #1',
+    ]);
+    expect(fitted.map((segment) => segment.lineBreak)).toEqual([undefined, true, true]);
+  });
+
+  it('shortens only what is left over on the third line', () => {
+    const withRun = [...segments, { className: 'll-run', text: ' · 2026-11-11 #1', weight: '400' }];
+    expect(fitPillSegments(withRun, 72, measure).map((segment) => segment.text)).toEqual([
+      'GB300 NVL72',
+      '(Dynamo',
+      'vLLM)',
+      ' · 2…',
     ]);
   });
 
+  it('shortens an overlong first word on a free line and keeps the words after it', () => {
+    const long = [
+      { className: 'll-gpu', text: 'B300', weight: '700' },
+      { className: 'll-engine', text: ' (Supercalifragilistic vLLM)', weight: '400' },
+    ];
+    expect(fitPillSegments(long, 60, measure).map((segment) => segment.text)).toEqual([
+      'B300',
+      '(Supercal…',
+      'vLLM)',
+    ]);
+  });
+
+  it('counts the SGLang icon when fitting a line', () => {
+    const sglang = [
+      { className: 'll-gpu', text: 'B300', weight: '700' },
+      { className: 'll-engine', text: ' (SGLang)', weight: '400' },
+    ];
+    const plain = measure('B300 (SGLang)');
+    // The text alone fits, but not once the icon is drawn before the name.
+    expect(pillTextWidth(' (SGLang)', '400', measure)).toBeGreaterThan(measure(' (SGLang)'));
+    expect(fitPillSegments(sglang, plain, measure).map((segment) => segment.text)).toEqual([
+      'B300',
+      '(SGLang)',
+    ]);
+    for (const segment of fitPillSegments(sglang, plain, measure))
+      expect(pillTextWidth(segment.text, segment.weight, measure)).toBeLessThanOrEqual(plain);
+  });
+
+  it('shortens TokenSpeed with an ellipsis after its icon when both do not fit', () => {
+    const tokenspeed = [
+      { className: 'll-gpu', text: 'MI355X FP4', weight: '700' },
+      { className: 'll-engine', text: ' (TokenSpeed)', weight: '400' },
+    ];
+    // Room for the name alone, but not for the icon before it.
+    const room = measure('(TokenSpeed)');
+    expect(pillTextWidth('(TokenSpeed)', '400', measure)).toBeGreaterThan(room);
+    const fitted = fitPillSegments(tokenspeed, room, measure);
+    const [, engine] = fitted.map((segment) => segment.text);
+    expect(engine).toMatch(/^\(Token\w*…\)$/u);
+    // The icon is counted for the shortened name too.
+    expect(pillTextWidth(engine, '400', measure)).toBeGreaterThan(measure(engine));
+    expect(pillTextWidth(engine, '400', measure)).toBeLessThanOrEqual(room);
+  });
+
   it('drops the framework when not even one letter fits', () => {
-    expect(fitPillSegments(segments, 70, measure).map((segment) => segment.text)).toEqual([
+    expect(fitPillSegments(segments, 20, measure).map((segment) => segment.text)).toEqual([
       'GB300 NVL72',
     ]);
   });

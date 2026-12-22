@@ -2,7 +2,9 @@
 import * as d3 from 'd3';
 import { beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 
+import { MOBILE_VIEWPORT_QUERY } from '@/hooks/useMediaQuery';
 import { KNOWN_CONFIG_ISSUES } from '@/lib/benchmarks/known-issues';
+import { stubMatchMedia } from '@/test/match-media-stub';
 
 import {
   type AnnotationRenderOptions,
@@ -77,6 +79,7 @@ function baseOptions(overrides: Partial<AnnotationRenderOptions> = {}): Annotati
 }
 
 beforeEach(() => {
+  stubMatchMedia();
   const svg = d3
     .select(document.body)
     .html('')
@@ -169,6 +172,13 @@ describe('renderKnownIssueAnnotations', () => {
     }
   });
 
+  it('starts the stack below topInset, which keeps the Better arrow uncovered', () => {
+    renderKnownIssueAnnotations(g, defs, baseOptions({ topInset: 32 }));
+
+    const first = g.select('.known-issue-annotation rect').node() as SVGRectElement;
+    expect(Number(first.getAttribute('y'))).toBe(8 + 32);
+  });
+
   it('draws a series-colored arrow with an arrowhead marker per annotation', () => {
     renderKnownIssueAnnotations(g, defs, baseOptions());
 
@@ -218,6 +228,7 @@ describe('renderKnownIssueAnnotations dismiss control', () => {
     ['screen', 1],
     ['export', 0],
   ] as const)('draws %s notices with %i close buttons', (surface, count) => {
+    stubMatchMedia({ [MOBILE_VIEWPORT_QUERY]: true });
     const layer = createKnownIssueLayer(() => ({
       ...baseOptions({ annotations: [veraRubinPreview] }),
       onDismiss: vi.fn(),
@@ -273,12 +284,53 @@ describe('renderKnownIssueAnnotations dismiss control', () => {
     const rect = g.select('.known-issue-annotation rect');
     const right = Number(rect.attr('x')) + Number(rect.attr('width'));
     const hit = g.select('.known-issue-dismiss rect');
+    expect(Number(hit.attr('width'))).toBe(14);
+    expect(Number(hit.attr('height'))).toBe(14);
     expect(Number(hit.attr('x')) + Number(hit.attr('width'))).toBeLessThanOrEqual(right);
     expect(right).toBe(800 - 10);
   });
 });
 
 describe('renderKnownIssueAnnotations on phone-width plots', () => {
+  it('keeps the entire phone target inside each notice and clear of the legend', () => {
+    stubMatchMedia({ [MOBILE_VIEWPORT_QUERY]: true });
+    const onDismiss = vi.fn();
+    const onLinkClick = vi.fn();
+    renderKnownIssueAnnotations(
+      g,
+      defs,
+      baseOptions({
+        annotations: [mi355xAnnotation, veraRubinPreview],
+        width: 240,
+        rightInset: 32,
+        onDismiss,
+        onLinkClick,
+      }),
+    );
+    const boxes = g.selectAll<SVGRectElement, unknown>('.known-issue-annotation rect').nodes();
+    const targets = g.selectAll<SVGRectElement, unknown>('.known-issue-dismiss rect').nodes();
+    expect(targets).toHaveLength(2);
+    for (const [index, target] of targets.entries()) {
+      const box = boxes[index];
+      const right = Number(box.getAttribute('x')) + Number(box.getAttribute('width'));
+      const bottom = Number(box.getAttribute('y')) + Number(box.getAttribute('height'));
+      expect(right).toBeCloseTo(240 - 32 - 10);
+      expect(Number(target.getAttribute('width'))).toBe(40);
+      expect(Number(target.getAttribute('height'))).toBe(40);
+      const x = Number(target.getAttribute('x'));
+      const y = Number(target.getAttribute('y'));
+      expect(x).toBeGreaterThanOrEqual(Number(box.getAttribute('x')));
+      expect(y).toBeGreaterThanOrEqual(Number(box.getAttribute('y')));
+      expect(x + 40).toBeLessThanOrEqual(right);
+      expect(y + 40).toBeLessThanOrEqual(bottom);
+    }
+    expect(g.select('a text:nth-of-type(2)').text()).toBe('Accuracy issues #27194');
+    expect(g.select('a title').text()).toContain('sgl-project/sglang#27194');
+    targets[0].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(onDismiss).toHaveBeenCalledWith(mi355xAnnotation);
+    expect(onLinkClick).not.toHaveBeenCalled();
+  });
+
   it('keeps an official-preview box inside a narrow plot', () => {
     const width = 240;
     renderKnownIssueAnnotations(g, defs, baseOptions({ width, annotations: [veraRubinPreview] }));

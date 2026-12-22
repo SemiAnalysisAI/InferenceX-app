@@ -58,10 +58,21 @@ export interface CollectiveXComponent {
   payload_bytes: number | null;
 }
 
+export interface CollectiveXTrials {
+  count: number;
+  multimodal: boolean;
+  level_range_fraction: number | null;
+  tail_excluded_count: number;
+}
+
 export interface CollectiveXPoint {
   tokens_per_rank: number;
   global_tokens: number;
-  components: Record<CollectiveXOperation, CollectiveXComponent | null>;
+  components: Record<CollectiveXOperation, CollectiveXComponent | null> & {
+    pair_period:
+      | (CollectiveXComponent & { origin?: string | null; trials?: CollectiveXTrials | null })
+      | null;
+  };
   roundtrip_token_rate_at_latency_percentile: CollectiveXTailPercentiles;
 }
 
@@ -75,7 +86,16 @@ export interface CollectiveXTopology {
   topology_class: string;
 }
 
-export interface CollectiveXSeries {
+/** EP identity as recorded. An absent field is not evidence of a specific model or routing. */
+export interface CollectiveXEpWorkload {
+  workload: string | null;
+  routing: string | null;
+  hidden: number | null;
+  topk: number | null;
+  experts: number | null;
+}
+
+export interface CollectiveXSeries extends CollectiveXEpWorkload {
   series_id: string;
   phase: CollectiveXPhase;
   mode: CollectiveXMode;
@@ -83,6 +103,9 @@ export interface CollectiveXSeries {
   backend: string;
   /** The backend build the case ran (`implementation.library_version`), when recorded. */
   library_version?: string | null;
+  source_sha?: string | null;
+  kernel_generation?: string | null;
+  cuda_graph_replay?: boolean | null;
   system: CollectiveXTopology & {
     sku: string;
     vendor: 'nvidia' | 'amd';
@@ -99,7 +122,7 @@ export interface CollectiveXCoveragePoint {
   reason: string | null;
 }
 
-export interface CollectiveXCoverage {
+export interface CollectiveXCoverage extends CollectiveXEpWorkload {
   case_id: string;
   label: string;
   disposition: 'runnable' | 'unsupported';

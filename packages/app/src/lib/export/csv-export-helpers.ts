@@ -1,13 +1,31 @@
-import { isAllInMeasuredConfigKey } from '@/components/inference/metric-registry';
+import {
+  ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
+  isAllInMeasuredConfigKey,
+  isQueryPercentileConfigKey,
+} from '@/components/inference/metric-registry';
 import {
   allInMeasuredStatusLabel,
+  cachedShareSourceLabel,
   inferenceTableYValue,
+  querySplitLabel,
 } from '@/components/inference/utils/inference-table-data';
 import type { InferenceData, TrendDataPoint } from '@/components/inference/types';
+import { mixedPoolHardware } from '@/lib/catalog/pool-specs';
 import { inferPowerCompare, powerSeriesLabel } from '@/components/inference/utils/power-compare';
+import type { PowerXRole } from '@/components/inference/powerx/powerx-role';
+import {
+  roleGpuCountLabel,
+  roleGpuCounts,
+  showRoleGpuColumns,
+} from '@/components/inference/powerx/powerx-role-split';
 import type { SubmissionVolumeRow } from '@/lib/submissions/submissions-types';
 
 import { scenarioToIslOsl } from '@semianalysisai/inferencex-constants';
+import { canonicalLatencyHeader } from '@/lib/export/latency-headers';
+import { getInferenceHardwareConfig } from '@/lib/benchmarks/inference-labels';
+import { getDisplayLabel } from '@/lib/shared/utils';
+import { pointParallelismLabel } from '@/components/inference/utils/parallelism-label';
+import { pointTopologyKey, topologyLabel } from '@/components/inference/utils/topology-filter';
 
 interface CsvData {
   headers: string[];
@@ -33,8 +51,48 @@ function nestedMetric(point: InferenceData, path: string): number | '' {
 function benchmarkMetric(point: InferenceData, key: string): number | '' {
   if (point.rawMetricKeys && !point.rawMetricKeys.includes(key)) return '';
   const value = point[key as keyof InferenceData];
-  return typeof value === 'number' ? value : '';
+  return typeof value === 'number' && Number.isFinite(value) ? value : '';
 }
+
+function roleGpuCsvValue(point: InferenceData, pool: 'prefill' | 'decode'): number | string {
+  const count = roleGpuCounts(point)[pool];
+  return count === 'aggregated' ? roleGpuCountLabel(count, 'en') : count;
+}
+
+// The dashboard plots P90 by default, so P90 leads each family.
+const LATENCY_STATS = [
+  ['P90', 'p90'],
+  ['Mean', 'mean'],
+  ['Median', 'median'],
+  ['P99', 'p99'],
+  ['Std', 'std'],
+] as const;
+const LATENCY_FAMILIES = [
+  ['TTFT (s)', 'ttft'],
+  ['TPOT (s)', 'tpot'],
+  ['Interactivity (tok/s/user)', 'intvty'],
+  ['ITL (s)', 'itl'],
+  ['E2E Latency (s)', 'e2el'],
+] as const;
+const ALL_LATENCY_COLUMNS = LATENCY_FAMILIES.flatMap(([label, field]) =>
+  LATENCY_STATS.map(([stat, prefix]) => ({
+    header: `${stat} ${label}`,
+    key: `${prefix}_${field}`,
+  })),
+);
+// The P90 metrics the dashboard reads first sit right after Date, in this order.
+const LEAD_KEYS = ['p90_intvty', 'p90_ttft', 'p90_e2el'];
+const LEAD_COLUMNS = LEAD_KEYS.map((key) =>
+  ALL_LATENCY_COLUMNS.find((column) => column.key === key)!,
+);
+const LATENCY_COLUMNS = ALL_LATENCY_COLUMNS.filter((column) => !LEAD_KEYS.includes(column.key));
+// Plotted columns follow the lead latencies.
+const DISPLAYED_COLUMN_INDEX = 10 + LEAD_COLUMNS.length;
+
+const runIdFromUrl = (url: string | undefined): string =>
+  url?.match(/\/runs\/(?<runId>\d+)/u)?.groups?.runId ?? '';
+const runAttemptFromUrl = (url: string | undefined): string =>
+  url?.match(/\/attempts\/(?<attempt>\d+)/u)?.groups?.attempt ?? '';
 
 export function inferenceChartToCsv(
   data: InferenceData[],
@@ -42,13 +100,20 @@ export function inferenceChartToCsv(
   sequence: string,
   overlayData: InferenceData[] = [],
   displayedMetrics?: InferenceCsvDisplayedMetrics,
+  role: PowerXRole = 'all',
 ): CsvData {
   const islOsl = scenarioToIslOsl(sequence);
   const allPoints = [...data, ...overlayData];
   const powerCompare = inferPowerCompare(allPoints);
   const showPowerSeries = powerCompare !== 'none';
+  // PowerX GPU roles: pool sizes per row; aggregated rows read "aggregated", never 0.
+  const showRoleGpus = showRoleGpuColumns(role, powerCompare);
   const plottedMetric = displayedMetrics ? `y_${displayedMetrics.yPath.split('.')[0]}` : '';
   const showAllInMeasured = isAllInMeasuredConfigKey(plottedMetric);
+  const showActiveToken = plottedMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY;
+  const showQuerySplit = isQueryPercentileConfigKey(plottedMetric);
+  // Only an export holding a row whose pools run on different chips names each pool's chip.
+  const showPoolHardware = allPoints.some((d) => !d.hidden && mixedPoolHardware(d));
   const headers = [
     'Model',
     'ISL',
@@ -60,29 +125,11 @@ export function inferenceChartToCsv(
     'TP',
     'Concurrency',
     'Date',
+    ...LEAD_COLUMNS.map((column) => column.header),
     'Throughput/Chip (tok/s)',
     'Output Throughput/Chip (tok/s)',
     'Input Throughput/Chip (tok/s)',
-    'Mean TTFT (s)',
-    'Median TTFT (s)',
-    'P99 TTFT (s)',
-    'Std TTFT (s)',
-    'Mean TPOT (s)',
-    'Median TPOT (s)',
-    'P99 TPOT (s)',
-    'Std TPOT (s)',
-    'Mean Interactivity (tok/s/user)',
-    'Median Interactivity (tok/s/user)',
-    'P99 Interactivity (tok/s/user)',
-    'Std Interactivity (tok/s/user)',
-    'Mean ITL (s)',
-    'Median ITL (s)',
-    'P99 ITL (s)',
-    'Std ITL (s)',
-    'Mean E2E Latency (s)',
-    'Median E2E Latency (s)',
-    'P99 E2E Latency (s)',
-    'Std E2E Latency (s)',
+    ...LATENCY_COLUMNS.map((column) => column.header),
     'Disaggregated',
     'Num Prefill Chips',
     'Num Decode Chips',
@@ -93,8 +140,45 @@ export function inferenceChartToCsv(
     'Run URL',
     'Physical Chips',
     'DP',
+    'Scenario',
+    'Benchmark ID',
+    'Run Date',
+    'GitHub Run ID',
+    'Run Attempt',
+    'Benchmark Type',
+    'Image',
+    'Offload Mode',
+    'Prefill Workers',
+    'Decode Workers',
+    'KV Offloading',
+    'Spec Algorithm',
+    'Spec Draft Model',
+    'PP',
+    'Recipe Fingerprint',
+    'Configuration',
+    'Parallelism',
+    'Topology',
+    'Prefill TP',
+    'Prefill EP',
+    'Prefill PP',
+    'Prefill DP Attention',
+    'Prefill DCP',
+    'Prefill PCP',
+    'Prefill DWDP',
+    'Decode TP',
+    'Decode EP',
+    'Decode PP',
+    'Decode DP Attention',
+    'Decode DCP',
+    'Decode PCP',
     ...(showPowerSeries ? ['Power Series'] : []),
+    ...(showRoleGpus ? ['Prefill GPUs', 'Decode GPUs'] : []),
     ...(showAllInMeasured ? ['Measured GPU Power (W/chip)', 'All-in Estimate Status'] : []),
+    ...(showActiveToken
+      ? ['Measured J per Total Token (J/tok)', 'Cached Prompt Share', 'Cached Share Source']
+      : []),
+    ...(showQuerySplit ? ['Per-Query Split', 'Per-Query Requests'] : []),
+    ...(showPoolHardware ? ['Prefill Hardware Key', 'Decode Hardware Key'] : []),
   ];
 
   const displayedColumns = displayedMetrics
@@ -112,11 +196,11 @@ export function inferenceChartToCsv(
         },
       ].filter(
         (column, index, columns) =>
-          !headers.includes(column.header) &&
+          !headers.includes(canonicalLatencyHeader(column.header)) &&
           columns.findIndex((candidate) => candidate.header === column.header) === index,
       )
     : [];
-  headers.splice(10, 0, ...displayedColumns.map((column) => column.header));
+  headers.splice(DISPLAYED_COLUMN_INDEX, 0, ...displayedColumns.map((column) => column.header));
 
   const rows = allPoints
     .filter((d) => !d.hidden)
@@ -132,32 +216,14 @@ export function inferenceChartToCsv(
         d.decode_tp ?? d.tp,
         d.conc,
         d.date,
+        ...LEAD_COLUMNS.map((column) => benchmarkMetric(d, column.key)),
         benchmarkMetric(d, 'tput_per_gpu'),
         benchmarkMetric(d, 'output_tput_per_gpu'),
         benchmarkMetric(d, 'input_tput_per_gpu'),
-        benchmarkMetric(d, 'mean_ttft'),
-        benchmarkMetric(d, 'median_ttft'),
-        benchmarkMetric(d, 'p99_ttft'),
-        benchmarkMetric(d, 'std_ttft'),
-        benchmarkMetric(d, 'mean_tpot'),
-        benchmarkMetric(d, 'median_tpot'),
-        benchmarkMetric(d, 'p99_tpot'),
-        benchmarkMetric(d, 'std_tpot'),
-        benchmarkMetric(d, 'mean_intvty'),
-        benchmarkMetric(d, 'median_intvty'),
-        benchmarkMetric(d, 'p99_intvty'),
-        benchmarkMetric(d, 'std_intvty'),
-        benchmarkMetric(d, 'mean_itl'),
-        benchmarkMetric(d, 'median_itl'),
-        benchmarkMetric(d, 'p99_itl'),
-        benchmarkMetric(d, 'std_itl'),
-        benchmarkMetric(d, 'mean_e2el'),
-        benchmarkMetric(d, 'median_e2el'),
-        benchmarkMetric(d, 'p99_e2el'),
-        benchmarkMetric(d, 'std_e2el'),
+        ...LATENCY_COLUMNS.map((column) => benchmarkMetric(d, column.key)),
         d.disagg ?? false,
-        d.num_prefill_gpu ?? '',
-        d.num_decode_gpu ?? '',
+        showRoleGpus ? roleGpuCsvValue(d, 'prefill') : (d.num_prefill_gpu ?? ''),
+        showRoleGpus ? roleGpuCsvValue(d, 'decode') : (d.num_decode_gpu ?? ''),
         d.spec_decoding ?? '',
         d.ep ?? '',
         d.dp_attention ?? '',
@@ -165,16 +231,66 @@ export function inferenceChartToCsv(
         d.run_url ?? '',
         d.physicalChips ?? d.tp,
         d.dp ?? '',
+        sequence,
+        d.id ?? '',
+        d.actualDate ?? d.date,
+        runIdFromUrl(d.run_url),
+        runAttemptFromUrl(d.run_url),
+        d.benchmark_type ?? '',
+        d.image ?? '',
+        d.offload_mode ?? '',
+        d.prefill_num_workers ?? '',
+        d.decode_num_workers ?? '',
+        d.kv_offloading ?? '',
+        d.spec_algorithm ?? '',
+        d.spec_draft_model ?? '',
+        d.pp ?? '',
+        d.recipe_fingerprint ?? '',
+        getDisplayLabel(getInferenceHardwareConfig(d.hwKey, d.model, [d])),
+        pointParallelismLabel(d),
+        topologyLabel(pointTopologyKey(d), 'en'),
+        d.prefill_tp ?? '',
+        d.prefill_ep ?? '',
+        d.prefill_pp ?? '',
+        d.prefill_dp_attention ?? '',
+        d.prefill_dcp_size ?? '',
+        d.prefill_pcp_size ?? '',
+        d.prefill_dwdp_size ?? '',
+        d.decode_tp ?? '',
+        d.decode_ep ?? '',
+        d.decode_pp ?? '',
+        d.decode_dp_attention ?? '',
+        d.decode_dcp_size ?? '',
+        d.decode_pcp_size ?? '',
         ...(showPowerSeries ? [powerSeriesLabel(d, plottedMetric, powerCompare, 'en')] : []),
+        ...(showRoleGpus ? [roleGpuCsvValue(d, 'prefill'), roleGpuCsvValue(d, 'decode')] : []),
         ...(showAllInMeasured
           ? [d.measuredAvgPower?.y ?? '', allInMeasuredStatusLabel(d, plottedMetric.slice(2), 'en')]
           : []),
+        ...(showActiveToken ? activeTokenCsvValues(d) : []),
+        ...(showQuerySplit ? [querySplitLabel(d, 'en'), d.query_energy?.requestCount ?? ''] : []),
+        ...(showPoolHardware
+          ? mixedPoolHardware(d)
+            ? [d.prefill_hw ?? '', d.decode_hw ?? '']
+            : ['', '']
+          : []),
       ];
-      row.splice(10, 0, ...displayedColumns.map((column) => column.value(d)));
+      row.splice(DISPLAYED_COLUMN_INDEX, 0, ...displayedColumns.map((column) => column.value(d)));
       return row;
     });
 
   return { headers, rows };
+}
+
+function activeTokenCsvValues(point: InferenceData): (number | string)[] {
+  const energy = point.active_token_energy;
+  return energy
+    ? [
+        energy.joulesPerTotalToken,
+        energy.cachedShare,
+        cachedShareSourceLabel(energy.cachedShareSource, 'en'),
+      ]
+    : ['', '', ''];
 }
 
 export function evaluationChartToCsv(
@@ -244,6 +360,10 @@ export function evaluationChartToCsv(
   return { headers, rows };
 }
 
+/** A calculator cost of 0 means the tier publishes no rate: an empty cell, never 0. */
+const pricedCost = (cost: number | undefined): number | string =>
+  cost !== undefined && cost > 0 ? cost : '';
+
 export function calculatorChartToCsv(
   results: {
     resultKey: string;
@@ -287,9 +407,9 @@ export function calculatorChartToCsv(
     r.value,
     r.outputTputValue ?? '',
     r.inputTputValue ?? '',
-    r.cost ?? '',
-    r.costInput ?? '',
-    r.costOutput ?? '',
+    pricedCost(r.cost),
+    pricedCost(r.costInput),
+    pricedCost(r.costOutput),
     r.tpPerMw ?? '',
     r.inputTpPerMw ?? '',
     r.outputTpPerMw ?? '',

@@ -15,10 +15,15 @@ import {
   resolveModelParam,
 } from '@/lib/views-api/params';
 import { VIEW_QUERY_PARAMS } from '@/lib/views-api/registry';
-import { CALCULATOR_PERCENTILE_VALUES } from '@/lib/views-api/source';
+import { CALCULATOR_PERCENTILE_VALUES, parseDrafterParam } from '@/lib/views-api/source';
 import type { NextRequest } from 'next/server';
 
-import { getModelReleaseDate, scenarioToIslOsl } from '@semianalysisai/inferencex-constants';
+import {
+  getModelReleaseDate,
+  resolveDrafterVariant,
+  rowInDrafterVariant,
+  scenarioToIslOsl,
+} from '@semianalysisai/inferencex-constants';
 import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
 
@@ -86,6 +91,7 @@ export function GET(request: NextRequest): Promise<Response> {
     const search = request.nextUrl.searchParams;
 
     const model = resolveModelParam(search.get('model'));
+    const engine = parseDrafterParam(model.displayName, search.get('engine'));
     const scenario = parseScenarioParam(search, Scenario.EightK_OneK);
     const requestedPrecisions = parsePrecisionsParam(search.get('precisions'));
     const mwRaw = search.get('mw');
@@ -149,7 +155,12 @@ export function GET(request: NextRequest): Promise<Response> {
     const costType = parseCostTypeParam(search.get('costType'));
     const tcoBasis = parseTcoBasisParam(search.get('tcoBasis'));
 
-    const rows = await fleetHistoryRows([...model.dbModelKeys], scenario);
+    // Same engine graph as the dashboard's Fleet Lifecycle (`useHistoricalBest`).
+    const variant = resolveDrafterVariant(model.displayName, engine);
+    const modelRows = await fleetHistoryRows([...model.dbModelKeys], scenario);
+    const rows = modelRows.filter((row) =>
+      rowInDrafterVariant(variant, row.spec_method, row.framework),
+    );
 
     const precisions = resolveRowPrecisions(rows, scenario, requestedPrecisions);
 
@@ -317,6 +328,7 @@ export function GET(request: NextRequest): Promise<Response> {
 
     const resolvedParams = {
       model: model.displayName,
+      engine,
       scenario,
       sequence: scenario,
       precisions,

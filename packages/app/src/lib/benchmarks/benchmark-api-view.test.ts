@@ -37,6 +37,19 @@ const rows = [
 ];
 
 describe('toCalculatorBenchmarkRows', () => {
+  it('retains the legacy token mix for agentic pricing without creating evidence flags', () => {
+    const metrics = {
+      total_prompt_tokens: 900,
+      total_generation_tokens: 100,
+      server_gpu_cache_hit_rate: 0.7,
+    };
+    const [row] = toCalculatorBenchmarkRows(
+      [{ benchmark_type: 'agentic_traces', isl: null, osl: null, metrics }],
+      'agentic-traces',
+    );
+    expect(row.metrics).toEqual(metrics);
+  });
+
   it('returns only the selected fixed sequence and calculator metrics', () => {
     expect(toCalculatorBenchmarkRows(rows, '1k/1k')).toEqual([
       {
@@ -92,6 +105,9 @@ describe('toCalculatorBenchmarkRows', () => {
           metrics: {
             tput_per_gpu: 100,
             server_gpu_cache_hit_rate: 0.77,
+            server_cache_tiers_verified: 1,
+            server_metrics_ingest_version: 1,
+            server_cache_incomplete: 1,
             server_external_cache_hit_rate: 0.06,
             server_cpu_cache_hit_rate: 0.055,
             theoretical_cache_hit_rate: 0.95,
@@ -103,6 +119,9 @@ describe('toCalculatorBenchmarkRows', () => {
     expect(cached[0].metrics).toEqual({
       tput_per_gpu: 100,
       server_gpu_cache_hit_rate: 0.77,
+      server_cache_tiers_verified: 1,
+      server_metrics_ingest_version: 1,
+      server_cache_incomplete: 1,
       server_external_cache_hit_rate: 0.06,
       server_cpu_cache_hit_rate: 0.055,
       theoretical_cache_hit_rate: 0.95,
@@ -122,5 +141,19 @@ describe('toCalculatorBenchmarkRows', () => {
         },
       },
     ]);
+  });
+
+  it('keeps the pool chip keys that mixed-hardware pricing needs', () => {
+    const mixed = {
+      benchmark_type: 'agentic_traces',
+      isl: null,
+      osl: null,
+      metrics: { tput_per_gpu: 10, prefill_hw: 'b200', decode_hw: 'sn50', unused: 1 },
+    };
+    expect(toCalculatorBenchmarkRows([mixed], 'agentic-traces')[0]!.metrics).toEqual({
+      tput_per_gpu: 10,
+      prefill_hw: 'b200',
+      decode_hw: 'sn50',
+    });
   });
 });

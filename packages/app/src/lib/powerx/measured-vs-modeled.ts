@@ -22,7 +22,7 @@ export const MM_METRIC_KEYS: Record<MmView, string> = {
 export const mmViewUrl = (view: MmView): string => viewsInferenceUrl(MM_METRIC_KEYS[view], MM_GPUS);
 
 export function mmDashboardUrl(view: MmView): string {
-  return `${getDashboardRoute('inference').path}?${new URLSearchParams({ i_metric: MM_METRIC_KEYS[view] }).toString()}`;
+  return `${getDashboardRoute('powerx').path}?${new URLSearchParams({ i_metric: MM_METRIC_KEYS[view] }).toString()}`;
 }
 
 export interface PairedPoint {

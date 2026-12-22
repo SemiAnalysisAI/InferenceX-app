@@ -38,6 +38,7 @@ describe('dropNoiseExceptions', () => {
       "undefined is not an object (evaluating 'window.ethereum.selectedAddress = undefined')",
       'PostHog request timed out after 3000ms',
       "Can't find variable: EmptyRanges",
+      'Error invoking postMessage: Java object is gone',
     ]) {
       expect(dropNoiseExceptions(exception(value))).toBeNull();
     }

@@ -64,9 +64,7 @@ export interface Bundle {
   manifest: Json;
   result: Json;
   report: Json;
-  job: Json;
   ci: Json;
-  comparison: Json;
   files: Map<string, Blob>;
   documents: Map<string, Json>;
   checksums: Map<string, string>;
@@ -160,9 +158,7 @@ export async function loadBundle(
     manifest,
     result,
     report,
-    job: documents.get('gpu/gpu-job.json') ?? null,
     ci: documents.get('ci.json') ?? null,
-    comparison: documents.get('gpu/comparison.json') ?? null,
     files,
     documents,
     checksums,

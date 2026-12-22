@@ -37,12 +37,19 @@ afterEach(() => {
 });
 
 describe('getResidentSequenceLengthSketches', () => {
+  it('keeps v10 request lengths while the server counter rebuild rolls out', async () => {
+    const { sql } = mockSql([
+      [{ benchmark_result_id: 1, sketches: null, version: 10, sequence_lengths: A }],
+    ]);
+    const result = await getResidentSequenceLengthSketches(sql, [1]);
+    expect(result.coveredPoints).toBe(1);
+  });
   it('merges compact and JSON sketches exactly like the JSON alone, skipping stale rows', async () => {
     const { sql } = mockSql([
       [
         { benchmark_result_id: 1, sketches: encoded(A), version: null, sequence_lengths: null },
         { benchmark_result_id: 2, sketches: null, version: STATS_VERSION, sequence_lengths: B },
-        { benchmark_result_id: 3, sketches: null, version: STATS_VERSION - 1, sequence_lengths: C },
+        { benchmark_result_id: 3, sketches: null, version: 9, sequence_lengths: C },
         { benchmark_result_id: 4, sketches: encoded(C), version: null, sequence_lengths: null },
         { benchmark_result_id: 5, sketches: encoded(null), version: null, sequence_lengths: null },
       ],

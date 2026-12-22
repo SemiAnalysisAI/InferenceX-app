@@ -21,7 +21,7 @@ describe('sealed results detail projection', () => {
     expect(detail.clientP50).toBe(118);
     expect(detail.latencies).toBeNull();
     const trace = powerTrace(bundle, cell);
-    expect(trace[0]).toEqual({ seconds: 0, watts: 1201 });
+    expect(trace[0]).toMatchObject({ seconds: 0, watts: 1201 });
     expect(trace.at(-1)?.seconds).toBe(60);
     // History keeps the count; shipping the samples made the page seed several megabytes.
     expect(detail.powerSamples).toBe(61);
@@ -36,13 +36,5 @@ describe('sealed results detail projection', () => {
     expect(powerTrace(bundle, cell)).toEqual([]);
     expect(invalid.peakPowerW).toBeNull();
     expect(invalid.workloadHash).toBe(at(cell.run, 'plan_sha256'));
-  });
-
-  it('carries the precision InferenceX recorded in the cell aggregate, so FP8 rows never read as BF16', async () => {
-    const bundle = await read();
-    const cell = servingCells(bundle)[0];
-    expect(resultsEvidence(bundle, cell)).not.toHaveProperty('precision');
-    assign(bundle.documents.get('gpu/c1/aggregate.json')!, 'precision', 'FP8');
-    expect(resultsEvidence(bundle, cell).precision).toBe('fp8');
   });
 });

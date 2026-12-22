@@ -45,6 +45,8 @@ const STRINGS = {
 interface MultiSelectOption {
   value: string;
   label: string;
+  /** Structured display text. Search still uses the full label. */
+  displayLabel?: React.ReactNode;
   disabled?: boolean;
   title?: string;
   testId?: string;
@@ -79,7 +81,11 @@ interface MultiSelectProps {
   minSelections?: number;
   showClearAll?: boolean;
   searchable?: boolean;
+  closeOnSelect?: boolean;
   plainSelectedText?: boolean;
+  /** Compact trigger text with the full selection retained in the title. */
+  plainSummary?: string;
+  selectionSeparator?: string;
   wrapSelectedChips?: boolean;
   showSelectionSummary?: boolean;
   searchPlaceholder?: string;
@@ -113,7 +119,10 @@ function MultiSelect({
   minSelections,
   showClearAll = true,
   searchable = true,
+  closeOnSelect = true,
   plainSelectedText = false,
+  plainSummary,
+  selectionSeparator = ', ',
   wrapSelectedChips = true,
   showSelectionSummary = true,
   searchPlaceholder,
@@ -253,15 +262,13 @@ function MultiSelect({
 
   /** The value choosing `optionValue` produces, or null when it changes nothing. */
   const toggledValue = (optionValue: string): string[] | null => {
-    if (disabled || flatOptions.find((option) => option.value === optionValue)?.disabled) {
-      return null;
-    }
+    if (disabled) return null;
+    // An unavailable choice restored from a link can still be removed.
     if (value.includes(optionValue)) {
-      return minSelections !== undefined && value.length <= minSelections
-        ? null
-        : value.filter((v) => v !== optionValue);
+      return isMinReached ? null : value.filter((v) => v !== optionValue);
     }
-    if (maxSelections !== undefined && value.length >= maxSelections) {
+    if (flatOptions.find((option) => option.value === optionValue)?.disabled) return null;
+    if (isMaxReached) {
       return maxSelections === 1 ? [optionValue] : null;
     }
     return [...value, optionValue];
@@ -283,8 +290,10 @@ function MultiSelect({
       value: optionValue,
     });
     choose(newValue);
-    setIsOpen(false);
-    triggerRef.current?.focus();
+    if (closeOnSelect) {
+      setIsOpen(false);
+      triggerRef.current?.focus();
+    }
   };
 
   const handleRemove = (optionValue: string, e: React.SyntheticEvent) => {
@@ -320,6 +329,7 @@ function MultiSelect({
       missingSelectedOption?.(val) ?? { value: val, label: val },
   );
   const selectedLabels = selectedOptions.map((opt) => opt.label);
+  const selectionTitle = selectedLabels.join(selectionSeparator);
 
   const focusOption = (direction: 'first' | 'last' | 'next' | 'previous') => {
     const enabled = [
@@ -340,11 +350,7 @@ function MultiSelect({
 
   const renderOption = (option: MultiSelectOption) => {
     const isSelected = value.includes(option.value);
-    const isDisabledOption = Boolean(
-      option.disabled ||
-      (isSelected && isMinReached) ||
-      (!isSelected && isMaxReached && maxSelections !== 1),
-    );
+    const isDisabledOption = toggledValue(option.value) === null;
     return (
       <button
         key={option.value}
@@ -357,7 +363,7 @@ function MultiSelect({
         title={option.title}
         data-testid={option.testId}
         data-slot="select-item"
-        {...optionIntent.optionProps(option.value, toggledValue(option.value) !== null)}
+        {...optionIntent.optionProps(option.value, !isDisabledOption)}
         onClick={() => handleToggle(option.value)}
         onKeyDown={(event) => {
           const direction =
@@ -392,7 +398,7 @@ function MultiSelect({
         </span>
         <span className="flex min-w-0 flex-1 items-center gap-2">
           {option.icon}
-          {option.label}
+          {option.displayLabel ?? option.label}
           {option.badge}
         </span>
       </button>
@@ -432,7 +438,7 @@ function MultiSelect({
       >
         <div
           data-slot="select-values"
-          title={!plainSelectedText && !wrapSelectedChips ? selectedLabels.join(', ') : undefined}
+          title={!plainSelectedText && !wrapSelectedChips ? selectionTitle : undefined}
           className={cn(
             'flex gap-1 flex-1 min-w-0 items-center min-h-5',
             wrapSelectedChips ? 'flex-wrap' : 'flex-nowrap overflow-x-auto [scrollbar-width:none]',
@@ -442,8 +448,10 @@ function MultiSelect({
             plainSelectedText ? (
               <span className="text-foreground flex min-w-0 items-center gap-1.5">
                 {selectedOptions.length === 1 && selectedOptions[0].icon}
-                <span className="block min-w-0 truncate" title={selectedLabels.join(', ')}>
-                  {selectedLabels.join(', ')}
+                <span className="block min-w-0 truncate" title={selectionTitle}>
+                  {plainSummary ||
+                    (selectedOptions.length === 1 && selectedOptions[0].displayLabel) ||
+                    selectionTitle}
                 </span>
               </span>
             ) : (

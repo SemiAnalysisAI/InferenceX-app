@@ -15,12 +15,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import {
-  formatScaleOutTopology,
-  getScaleOutExpandAriaLabel,
-  getTopologyConfig,
-  type GpuSpec,
-} from '@/lib/catalog/gpu-specs';
+import { formatScaleOutTopology, getTopologyConfig, type GpuSpec } from '@/lib/catalog/gpu-specs';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 const STRINGS = {
@@ -99,14 +94,16 @@ export const TopologyDiagram = forwardRef<
     [allSpecs],
   );
 
-  useImperativeHandle(ref, () => ({
-    openDialog: () => {
-      const idx = allSpecs.findIndex((s) => s.name === spec.name);
-      setDisplayedIndex(Math.max(idx, 0));
-      setOpen(true);
-      track('gpu_specs_topology_expanded', { gpu: spec.name });
-    },
-  }));
+  // A table cell and the compact diagram can open the same dialog.
+  const opener = useRef<HTMLElement | null>(null);
+  function openDialog(trigger: Element | null = document.activeElement) {
+    opener.current = trigger instanceof HTMLElement ? trigger : null;
+    const idx = allSpecs.findIndex((s) => s.name === spec.name);
+    setDisplayedIndex(Math.max(idx, 0));
+    setOpen(true);
+    track('gpu_specs_topology_expanded', { gpu: spec.name });
+  }
+  useImperativeHandle(ref, () => ({ openDialog }));
 
   useEffect(() => {
     if (!open) return;
@@ -134,23 +131,26 @@ export const TopologyDiagram = forwardRef<
           {compactConfig.networkTech}
         </span>
       </div>
-      <button
-        type="button"
-        className="cursor-pointer rounded-md hover:bg-muted/50 transition-colors p-1 -m-1"
-        onClick={() => {
-          const idx = allSpecs.findIndex((s) => s.name === spec.name);
-          setDisplayedIndex(Math.max(idx, 0));
-          setOpen(true);
-          track('gpu_specs_topology_expanded', { gpu: spec.name });
-        }}
-        aria-label={getScaleOutExpandAriaLabel(spec.name, locale)}
-      >
+      <div className="relative rounded-md hover:bg-muted/50 transition-colors p-1 -m-1">
         <TopologyD3 spec={spec} config={compactConfig} compact locale={locale} />
-        <p className="text-3xs text-muted-foreground mt-1 text-center">{t.expandHint}</p>
-      </button>
+        <button
+          type="button"
+          className="block w-full cursor-pointer text-3xs text-muted-foreground mt-1 text-center after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:rounded-md focus-visible:after:outline-2 focus-visible:after:outline-foreground"
+          onClick={(event) => openDialog(event.currentTarget)}
+          aria-label={`${t.expandHint} ${spec.name} ${t.diagram}`}
+        >
+          {t.expandHint}
+        </button>
+      </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-5xl w-[95vw]">
+        <DialogContent
+          className="max-w-5xl w-[95vw]"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            opener.current?.focus();
+          }}
+        >
           <div className="flex items-center gap-2 pr-6">
             <Button
               variant="ghost"

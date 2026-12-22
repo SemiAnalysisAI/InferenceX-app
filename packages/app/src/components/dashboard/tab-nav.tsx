@@ -1,6 +1,7 @@
 'use client';
 
 import { ChevronDown } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   type MouseEvent,
@@ -12,6 +13,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  useTransition,
 } from 'react';
 
 import { track } from '@/lib/analytics/analytics';
@@ -29,11 +31,19 @@ import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useClientRouteSearch } from '@/hooks/useClientSearch';
 import { profitRoutePathname } from '@/lib/routing/profit-estimator-routes';
+import { isInferenceDashboardPath } from '@/lib/routing/inference-model-slug';
+import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 import {
   getInferenceNavigationModel,
   subscribeInferenceNavigationModel,
 } from '@/lib/routing/inference-navigation-state';
+import { dropPreparedNavigation } from '@/lib/routing/url-state';
 import { cn } from '@/lib/shared/utils';
+
+// Keep the quotes catalog out of the other dashboard tabs' initial JavaScript.
+const SupportersBar = dynamic(() =>
+  import('@/components/quotes/supporters-bar').then((module) => module.SupportersBar),
+);
 
 const TAB_LABELS_EN: Record<DashboardRouteKey, string> = {
   inference: 'Inference Performance',
@@ -53,7 +63,7 @@ const TAB_LABELS_EN: Record<DashboardRouteKey, string> = {
   'agentic-workload-explorer': 'Agentic Workloads',
   'ai-chart': 'AI Chart',
   'current-inferencex-image': 'Images',
-  video: 'Video',
+  video: 'VideoGenX',
   feedback: 'Feedback',
 };
 
@@ -156,25 +166,42 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
 
   const { navRef, indicator, animate } = useTabIndicator(current, featureGateUnlocked);
   const router = useRouter();
+  const [crossTabPending, startCrossTab] = useTransition();
+  const crossTabDestination = useRef<DashboardRouteKey | null>(null);
+  const lastTabClick = useRef(0);
+  useEffect(() => {
+    if (!crossTabPending) dropPreparedNavigation();
+  }, [crossTabPending]);
+  /** Returns false for a click that does nothing. */
   const followCrossTab = (
     event: MouseEvent<HTMLAnchorElement>,
     destination: DashboardRouteKey,
     path: string,
-  ) => {
-    if (event.defaultPrevented || !isPlainClick(event)) return;
+  ): boolean => {
+    if (event.defaultPrevented || !isPlainClick(event)) return true;
+    // Another handoff to the tab still loading would rebuild it from what the first one consumed.
+    if (crossTabPending && crossTabDestination.current === destination) {
+      event.preventDefault();
+      return false;
+    }
+    const click = ++lastTabClick.current;
+    crossTabDestination.current = null;
     if (
       current === destination ||
       !SELECTION_TABS.has(current) ||
       !SELECTION_TABS.has(destination)
     ) {
-      return;
+      return true;
     }
     event.preventDefault();
     // Loaded on click so the selection handoff stays out of every dashboard route's first load.
     // The source page has already loaded its dependencies, so this resolves at once.
     void import('@/lib/routing/cross-tab-href').then(({ prepareCrossTabNavigation }) => {
-      router.push(prepareCrossTabNavigation(current, destination, path));
+      if (click !== lastTabClick.current) return;
+      crossTabDestination.current = destination;
+      startCrossTab(() => router.push(prepareCrossTabNavigation(current, destination, path)));
     });
+    return true;
   };
   const search = useClientRouteSearch();
   const retainedModel = useSyncExternalStore(
@@ -184,7 +211,7 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
   );
   const unofficialIds = useMemo(() => {
     for (const [key, value] of new URLSearchParams(search)) {
-      if (/^unofficialruns?$/iu.test(key) && value) return value;
+      if (isUnofficialRunParam(key) && value) return value;
     }
     return '';
   }, [search]);
@@ -205,6 +232,9 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
 
   return (
     <div className="mb-1 lg:mb-2">
+      {isInferenceDashboardPath(pathname) && (
+        <SupportersBar locale={locale} placement="inference_dashboard" />
+      )}
       <div className="vt-dashboard-tabs" data-slot="dashboard-navigation">
         <MobileTabStrip
           ariaLabel={locale === 'zh' ? '选择图表' : 'Select Chart'}
@@ -219,8 +249,7 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
             return enPath === route.path || enPath === route.canonicalPath;
           }}
           onSelect={(tab, event, href) => {
-            handleMobileSelect(tab);
-            followCrossTab(event, tab, href);
+            if (followCrossTab(event, tab, href)) handleMobileSelect(tab);
           }}
         />
 
@@ -238,8 +267,9 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
                 data-ph-capture-attribute-tab={route.key}
                 data-tab-active={current === route.key || undefined}
                 onClick={(event) => {
-                  handleDesktopClick(route.key);
-                  followCrossTab(event, route.key, localePath(route.path, locale));
+                  if (followCrossTab(event, route.key, localePath(route.path, locale))) {
+                    handleDesktopClick(route.key);
+                  }
                 }}
                 className={cn(
                   tabLinkClass,
@@ -265,8 +295,7 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
                 current={current}
                 tabHref={(path) => tabHref(localePath(path, locale))}
                 onSelect={(tab, event, href) => {
-                  handleDesktopClick(tab);
-                  followCrossTab(event, tab, href);
+                  if (followCrossTab(event, tab, href)) handleDesktopClick(tab);
                 }}
                 tabLabel={tabLabel}
                 locale={locale}
@@ -383,21 +412,17 @@ function MobileTabStrip({
   useLayoutEffect(() => {
     const el = scrollerRef.current;
     if (!el) return;
-    const active = el.querySelector<HTMLElement>('[aria-current="page"]');
-    if (active) {
-      const target = active.offsetLeft - (el.clientWidth - active.offsetWidth) / 2;
-      el.scrollLeft = Math.max(0, target);
-    }
-    updateEdges();
-  }, [current, updateEdges, showHidden]);
-
-  useEffect(() => {
-    const el = scrollerRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(updateEdges);
+    const align = () => {
+      const active = el.querySelector<HTMLElement>('[aria-current="page"]');
+      if (active) el.scrollLeft = active.offsetLeft - (el.clientWidth - active.offsetWidth) / 2;
+      updateEdges();
+    };
+    align();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(align);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [updateEdges]);
+  }, [current, showHidden, updateEdges]);
 
   const renderPill = (route: DashboardRoute) => {
     const active = current === route.key;

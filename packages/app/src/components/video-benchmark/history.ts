@@ -10,6 +10,13 @@ import { resultsEvidence, type ResultsEvidence } from './results-evidence';
 export const VIDEO_HISTORY_MAX_PAGES = 5;
 export const VIDEO_HISTORY_PAGE_SIZE = 10;
 
+/** Marks a History page whose index or approval reads failed: its entries are partial. */
+export const HISTORY_INCOMPLETE_HEADER = 'X-VideoGenX-Incomplete';
+
+/** A partial History page, which every reader treats as a failed read. */
+export const historyIncomplete = (response: Pick<Response, 'headers'>): boolean =>
+  response.headers.get(HISTORY_INCOMPLETE_HEADER) === '1';
+
 export interface VideoHistoryObservation {
   results?: ResultsEvidence | null;
   id: string;
@@ -136,11 +143,7 @@ export function videoHistoryEntry(
         const verified = at(bundle.documents.get('serving-smoke.json') ?? null, 'power_verified');
         result.powerVerified = typeof verified === 'boolean' ? verified : null;
         const cells = servingCells(bundle);
-        result.observations = tradeoffPoints({
-          bundle,
-          exportRun: saved.runId,
-          artifact: String(saved.artifact.id),
-        }).map((point) => {
+        result.observations = tradeoffPoints(bundle).map((point) => {
           const cell = cells.find((item) => item.id === point.cellId);
           return {
             results: cell ? resultsEvidence(bundle, cell) : null,
@@ -169,7 +172,7 @@ export function videoHistoryEntry(
             durationSeconds: generationDuration(at(point.workload, 'generation')),
             frameCount: number(at(point.workload, 'generation', 'frame_count')),
             avgPowerW: point.power,
-            enforcedLimitW: point.powerLimit?.watts ?? null,
+            enforcedLimitW: point.powerLimit,
             server:
               point.server !== null && typeof point.server === 'object'
                 ? {

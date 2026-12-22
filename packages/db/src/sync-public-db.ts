@@ -25,7 +25,8 @@
  * rerunning the command.
  *
  * `--to-public` promotes runs: it copies them into the public database,
- * verifies them there, then deletes them from this deployment's database.
+ * compares their rows there with this database's by content, then deletes them
+ * from this deployment's database unless they changed here since the comparison.
  *
  * Env:
  *   PUBLIC_DATABASE_READONLY_URL  public InferenceX database (source, read-only)
@@ -41,6 +42,8 @@
  *   bun run --cwd packages/db db:promote-to-public --run-id 12345678901 --yes
  */
 
+import { createHash } from 'node:crypto';
+
 import type postgres from 'postgres';
 
 import { hasNoSslFlag } from './cli-utils.js';
@@ -49,12 +52,14 @@ import { nonPublicRepository, sanitizeLogText } from './etl/repo-visibility.js';
 import { confirmProceed, parseLimitForceFlags, runBackfillMain } from './lib/backfill-runner.js';
 import { purgeRuns } from './lib/run-purge';
 import {
+  CONFIG_NATURAL_KEY,
   configKey,
   findDriftedRuns,
   naturalKey,
   parseRunSelectors,
   planRunSync,
   RUN_SUMMARY_COUNTS,
+  type RunId,
   runKey,
   selectRuns,
   type RunSelector,
@@ -62,6 +67,7 @@ import {
   type RunSyncPlan,
 } from './lib/public-db-sync.js';
 import { recordRedactedRunUrls, redactedRunUrlsPath } from './lib/redacted-run-urls.js';
+import { repositoryFromRunUrl } from './lib/runtime-metadata-artifacts';
 import { materializePowerSeriesForRun } from './queries/gpu-power-series';
 
 type Row = Record<string, postgres.ParameterOrJSON<never>>;
@@ -104,6 +110,9 @@ const EVAL_NATURAL_KEY = ['config_id', 'task', 'isl', 'osl', 'conc'] as const;
 /** Postgres caps a statement at 65535 bind parameters. */
 const MAX_BIND_PARAMS = 60_000;
 const MAX_BATCH_ROWS = 1000;
+
+/** Transaction options for reads that must all see one state of the source. */
+const SNAPSHOT = 'isolation level repeatable read read only';
 
 /**
  * Pass json/jsonb, dates, timestamps, numerics, and arrays through as their
@@ -327,7 +336,8 @@ async function syncConfigs(
   return { ids, missing: missing.length };
 }
 
-function readRunSummaries(db: Sql): Promise<RunSummary[]> {
+/** With `published`, runs whose first ingest has not finished (migration 035) are left out. */
+function readRunSummaries(db: Sql, published: boolean): Promise<RunSummary[]> {
   return db<RunSummary[]>`
     select
       wr.github_run_id::text as github_run_id,
@@ -353,6 +363,14 @@ function readRunSummaries(db: Sql): Promise<RunSummary[]> {
         as changelog_entries,
       (select count(*)::int from run_datasets d where d.workflow_run_id = wr.id) as run_datasets
     from workflow_runs wr
+    ${
+      published
+        ? db`where not exists (
+            select 1 from pending_run_ingests p
+            where p.github_run_id = wr.github_run_id and p.run_attempt = wr.run_attempt
+          )`
+        : db``
+    }
     order by wr.created_at, wr.id
   `;
 }
@@ -461,6 +479,7 @@ const BINARY_PAYLOADS: Record<string, true> = {
 const PAYLOAD_CHUNK_BYTES = 4 * 1024 * 1024;
 
 async function copyBinaryPayload(
+  src: Db,
   db: Db,
   column: string,
   sourceId: string,
@@ -475,8 +494,8 @@ async function copyBinaryPayload(
   `;
   await db`delete from pg_temp.sync_payload_parts`;
   for (let part = 0; part * PAYLOAD_CHUNK_BYTES < bytes; part += 1) {
-    const [slice] = await source<{ data: Buffer }[]>`
-      select substring(${source(column)} from ${part * PAYLOAD_CHUNK_BYTES + 1}::integer
+    const [slice] = await src<{ data: Buffer }[]>`
+      select substring(${src(column)} from ${part * PAYLOAD_CHUNK_BYTES + 1}::integer
         for ${PAYLOAD_CHUNK_BYTES}::integer) as data
       from agentic_trace_replay where id = ${sourceId}
     `;
@@ -492,13 +511,18 @@ async function copyBinaryPayload(
   `;
 }
 
-async function copyProfileChunks(db: Db, sourceId: string, targetId: string): Promise<void> {
-  const parts = await source<{ part: number }[]>`
+async function copyProfileChunks(
+  src: Db,
+  db: Db,
+  sourceId: string,
+  targetId: string,
+): Promise<void> {
+  const parts = await src<{ part: number }[]>`
     select part from agentic_trace_profile_chunks where trace_replay_id = ${sourceId} order by part
   `;
   for (const { part } of parts) {
-    const rows = await source<Row[]>`
-      select ${source(columns.agentic_trace_profile_chunks)} from agentic_trace_profile_chunks
+    const rows = await src<Row[]>`
+      select ${src(columns.agentic_trace_profile_chunks)} from agentic_trace_profile_chunks
       where trace_replay_id = ${sourceId} and part = ${part}
     `;
     await insertRows(
@@ -509,60 +533,65 @@ async function copyProfileChunks(db: Db, sourceId: string, targetId: string): Pr
   }
 }
 
-async function payloadBytes(column: string, sourceId: string): Promise<number | null> {
+async function payloadBytes(src: Db, column: string, sourceId: string): Promise<number | null> {
   // Never cast bytea to text to size it: that hex-expands the value past 1 GB.
   const [size] = BINARY_PAYLOADS[column]
-    ? await source<{ bytes: string | null }[]>`
-        select octet_length(${source(column)})::text as bytes
+    ? await src<{ bytes: string | null }[]>`
+        select octet_length(${src(column)})::text as bytes
         from agentic_trace_replay where id = ${sourceId}
       `
-    : await source<{ bytes: string | null }[]>`
-        select octet_length(${source(column)}::text)::text as bytes
+    : await src<{ bytes: string | null }[]>`
+        select octet_length(${src(column)}::text)::text as bytes
         from agentic_trace_replay where id = ${sourceId}
       `;
   return size?.bytes === null || size?.bytes === undefined ? null : Number(size.bytes);
 }
 
-async function copyTraceReplay(db: Db, sourceId: string): Promise<string> {
+function copyTraceReplay(db: Db, sourceId: string): Promise<string> {
   const payloads = TRACE_REPLAY_PAYLOADS.filter((column) =>
     columns.agentic_trace_replay.includes(column),
   );
   const scalars = columns.agentic_trace_replay.filter((column) => !payloads.includes(column));
-  // Read payloads one column at a time: even the source cannot emit a whole oversized row.
-  const [replay] = await source<Row[]>`
-    select ${source(scalars)} from agentic_trace_replay where id = ${sourceId}
-  `;
-  if (!replay) throw new Error(`source agentic_trace_replay row ${sourceId} vanished`);
-  const id = await insertReturningId(db, 'agentic_trace_replay', {
-    ...replay,
-    ...Object.fromEntries(payloads.map((column) => [column, null])),
+  // One snapshot for the whole replay, so a concurrent rewrite cannot pair old scalars or slices
+  // with new ones.
+  return source.begin(SNAPSHOT, async (src) => {
+    // Read payloads one column at a time: even the source cannot emit a whole oversized row.
+    const [replay] = await src<Row[]>`
+      select ${src(scalars)} from agentic_trace_replay where id = ${sourceId}
+    `;
+    if (!replay) throw new Error(`source agentic_trace_replay row ${sourceId} vanished`);
+    const id = await insertReturningId(db, 'agentic_trace_replay', {
+      ...replay,
+      ...Object.fromEntries(payloads.map((column) => [column, null])),
+    });
+    // Chunked raw profiles (018): chunk_count and sha256 were copied as scalars,
+    // so the parts must follow or profile reads fail their integrity checks.
+    await copyProfileChunks(src, db, sourceId, id);
+    await copyTraceReplayPayloads(src, db, sourceId, id, payloads);
+    return id;
   });
-  // Chunked raw profiles (018): chunk_count and sha256 were copied as scalars,
-  // so the parts must follow or profile reads fail their integrity checks.
-  await copyProfileChunks(db, sourceId, id);
-  await copyTraceReplayPayloads(db, sourceId, id, payloads);
-  return id;
 }
 
 async function copyTraceReplayPayloads(
+  src: Db,
   db: Db,
   sourceId: string,
   targetId: string,
   payloads: readonly string[],
 ): Promise<void> {
   for (const column of payloads) {
-    const bytes = await payloadBytes(column, sourceId);
+    const bytes = await payloadBytes(src, column, sourceId);
     if (bytes === null) continue;
     if (maxValueBytes !== null && bytes > maxValueBytes) {
       skippedValues[column] = (skippedValues[column] ?? 0) + 1;
       continue;
     }
     if (BINARY_PAYLOADS[column]) {
-      await copyBinaryPayload(db, column, sourceId, targetId, bytes);
+      await copyBinaryPayload(src, db, column, sourceId, targetId, bytes);
       continue;
     }
-    const [payload] = await source<Row[]>`
-      select ${source(column)} from agentic_trace_replay where id = ${sourceId}
+    const [payload] = await src<Row[]>`
+      select ${src(column)} from agentic_trace_replay where id = ${sourceId}
     `;
     await db`update agentic_trace_replay set ${db(payload!, column)} where id = ${targetId}`;
   }
@@ -582,7 +611,9 @@ async function fillTraceReplayPayloads(db: Db, sourceId: string, targetId: strin
   `;
   const empty = payloads.filter((column) => nulls?.[column]);
   if (empty.length === 0) return;
-  await copyTraceReplayPayloads(db, sourceId, targetId, empty);
+  await source.begin(SNAPSHOT, (src) =>
+    copyTraceReplayPayloads(src, db, sourceId, targetId, empty),
+  );
   const [after] = await db<{ filled: number }[]>`
     select ${empty.length}::int - num_nulls(${db(empty)}) as filled
     from agentic_trace_replay where id = ${targetId}
@@ -690,26 +721,6 @@ async function copyGpuTelemetry(
     }),
   );
   return Number(targetRun.id);
-}
-
-function readTelemetryCounts(sql: Sql, runs: readonly RunSummary[]) {
-  return sql<{ key: string; counts: string }[]>`
-    select wr.github_run_id::text || '#' || wr.run_attempt::text as key, concat_ws(' ',
-      (select count(*) from gpu_metric_series s where s.workflow_run_id = wr.id),
-      (select count(*) from gpu_metric_samples m
-        join gpu_metric_series s on s.id = m.series_id where s.workflow_run_id = wr.id),
-      (select count(*) from gpu_metric_sample_blobs bl
-        join gpu_metric_series s on s.id = bl.series_id where s.workflow_run_id = wr.id),
-      (select count(*) from benchmark_result_gpu_metrics l
-        join benchmark_results b on b.id = l.benchmark_result_id where b.workflow_run_id = wr.id)
-    ) as counts
-    from workflow_runs wr
-    join unnest(
-      ${`{${runs.map((run) => run.github_run_id).join(',')}}`}::bigint[],
-      ${`{${runs.map((run) => run.run_attempt).join(',')}}`}::smallint[]
-    ) as selected(github_run_id, run_attempt)
-      on selected.github_run_id = wr.github_run_id and selected.run_attempt = wr.run_attempt
-  `;
 }
 
 interface TargetBenchmark {
@@ -865,6 +876,7 @@ async function syncRunChildren(
 ): Promise<void> {
   const rows = await source<Row[]>`
     select ${source(columns[table])} from ${source(table)} where workflow_run_id = ${sourceRunId}
+    ${table === 'changelog_entries' ? source`order by id` : source``}
   `;
   await insertRows(
     db,
@@ -1001,55 +1013,376 @@ function describePlan(plan: RunSyncPlan): string {
   return `${runKey(summary)} ${plan.missing ? 'missing' : 'partial'} (${detail})`;
 }
 
-async function moveVerifiedRuns(runs: readonly RunSummary[]): Promise<number> {
-  const requested = new Set(runs.map(runKey));
-  const [sourceAfter, targetAfter] = await Promise.all([
-    readRunSummaries(source),
-    readRunSummaries(target),
-  ]);
-  const gaps = planRunSync(
-    sourceAfter.filter((run) => requested.has(runKey(run))),
-    targetAfter,
+async function runRowId(db: Db, run: RunSummary): Promise<string | null> {
+  const [row] = await db<{ id: string }[]>`
+    select id::text from workflow_runs
+    where github_run_id = ${run.github_run_id} and run_attempt = ${run.run_attempt}
+  `;
+  return row?.id ?? null;
+}
+
+const quote = (column: string) => `"${column.replaceAll('"', '""')}"`;
+/** Row ids differ between the databases, so rows are compared by what they reference. */
+const REFERENCE_IDS: Record<string, true> = {
+  workflow_run_id: true,
+  config_id: true,
+  server_log_id: true,
+  trace_replay_id: true,
+  eval_result_id: true,
+  series_id: true,
+  benchmark_result_id: true,
+};
+/** Values compared by their md5, so no row text holds a whole log or payload. */
+const DIGESTED: Record<string, 'bytea' | 'text'> = {
+  ...Object.fromEntries(
+    TRACE_REPLAY_PAYLOADS.map((column) => [
+      `agentic_trace_replay.${column}`,
+      BINARY_PAYLOADS[column] ? 'bytea' : 'text',
+    ]),
+  ),
+  'server_logs.server_log': 'text',
+  'server_log_files.log_text': 'text',
+  'agentic_trace_profile_chunks.data': 'bytea',
+  'gpu_metric_sample_blobs.data': 'bytea',
+};
+
+/** Compared column expressions of `table`, minus reference ids and `skip`. */
+function compared(table: Table, alias: string, skip: readonly string[] = []): string[] {
+  return columns[table]
+    .filter((column) => !REFERENCE_IDS[column] && !skip.includes(column))
+    .map((column) => {
+      const value = `${alias}.${quote(column)}`;
+      const digested = DIGESTED[`${table}.${column}`];
+      if (!digested) return value;
+      return digested === 'bytea' ? `md5(${value})` : `md5(${value}::text)`;
+    });
+}
+
+const CONFIG_KEY_SQL = `row(${CONFIG_NATURAL_KEY.map((column) => `c.${quote(column)}`).join(', ')})`;
+const naturalKeySql = (alias: string, keyColumns: readonly string[]) =>
+  `row(${[
+    CONFIG_KEY_SQL,
+    ...keyColumns.filter((column) => column !== 'config_id').map((c) => `${alias}.${quote(c)}`),
+  ].join(', ')})`;
+const POINT_KEY_SQL = naturalKeySql('b', BENCHMARK_NATURAL_KEY);
+const EVAL_KEY_SQL = naturalKeySql('e', EVAL_NATURAL_KEY);
+const SERIES_KEY_SQL = 'row(s.artifact_name, s.file_name)';
+const POINTS_SQL = 'benchmark_results b join configs c on c.id = b.config_id';
+const EVALS_SQL = 'eval_results e join configs c on c.id = e.config_id';
+const ofRun = (alias: string) => `where ${alias}.workflow_run_id = $1`;
+const RUN_LOG_IDS = 'select server_log_id from benchmark_results where workflow_run_id = $1';
+const RUN_REPLAY_IDS = 'select trace_replay_id from benchmark_results where workflow_run_id = $1';
+
+/**
+ * Trace replays and their chunks of run `$1`, hashed once each. Many points can share one, so
+ * the per-point rows join these instead of hashing a payload once per point.
+ */
+function sharedRowsSql(): string {
+  // The target's trigger derives request_timeline_sha256 from the compared payload.
+  return `with replays as materialized (
+      select t.id, row(${compared('agentic_trace_replay', 't', ['request_timeline_sha256']).join(', ')})::text as r
+      from agentic_trace_replay t where t.id in (${RUN_REPLAY_IDS})
+    ), chunks as materialized (
+      select p.trace_replay_id as id, row(${compared('agentic_trace_profile_chunks', 'p').join(', ')})::text as r
+      from agentic_trace_profile_chunks p where p.trace_replay_id in (${RUN_REPLAY_IDS})
+    )`;
+}
+
+/** Per table, the rows of run `$1` as [values, from and where]. */
+function runRowsSql(): Record<string, [string[], string]> {
+  return {
+    // Runs from repositories that are not public are copied without their URL.
+    workflow_runs: [
+      compared('workflow_runs', 'w', ['html_url']),
+      'workflow_runs w where w.id = $1',
+    ],
+    benchmark_results: [
+      [POINT_KEY_SQL, ...compared('benchmark_results', 'b')],
+      `${POINTS_SQL} ${ofRun('b')}`,
+    ],
+    agentic_trace_replay: [
+      [POINT_KEY_SQL, 'x.r'],
+      `${POINTS_SQL} join replays x on x.id = b.trace_replay_id ${ofRun('b')}`,
+    ],
+    agentic_trace_profile_chunks: [
+      [POINT_KEY_SQL, 'x.r'],
+      `${POINTS_SQL} join chunks x on x.id = b.trace_replay_id ${ofRun('b')}`,
+    ],
+    eval_results: [[EVAL_KEY_SQL, ...compared('eval_results', 'e')], `${EVALS_SQL} ${ofRun('e')}`],
+    eval_samples: [
+      [EVAL_KEY_SQL, ...compared('eval_samples', 's')],
+      `${EVALS_SQL} join eval_samples s on s.eval_result_id = e.id ${ofRun('e')}`,
+    ],
+    run_stats: [compared('run_stats', 'r'), `run_stats r ${ofRun('r')}`],
+    changelog_entries: [compared('changelog_entries', 'r'), `changelog_entries r ${ofRun('r')}`],
+    run_datasets: [compared('run_datasets', 'r'), `run_datasets r ${ofRun('r')}`],
+    gpu_metric_series: [compared('gpu_metric_series', 's'), `gpu_metric_series s ${ofRun('s')}`],
+    gpu_metric_samples: [
+      [SERIES_KEY_SQL, ...compared('gpu_metric_samples', 'm')],
+      `gpu_metric_series s join gpu_metric_samples m on m.series_id = s.id ${ofRun('s')}`,
+    ],
+    gpu_metric_sample_blobs: [
+      [SERIES_KEY_SQL, ...compared('gpu_metric_sample_blobs', 'm')],
+      `gpu_metric_series s join gpu_metric_sample_blobs m on m.series_id = s.id ${ofRun('s')}`,
+    ],
+    benchmark_result_gpu_metrics: [
+      [POINT_KEY_SQL, SERIES_KEY_SQL],
+      `${POINTS_SQL} join benchmark_result_gpu_metrics l on l.benchmark_result_id = b.id
+        join gpu_metric_series s on s.id = l.series_id ${ofRun('b')}`,
+    ],
+  };
+}
+
+/** Order-independent digest of a set of rows, made of their count and the sum of 64-bit row hashes. */
+const digestSql = (rows: string) =>
+  `(select count(*)::text || ' ' ||
+    coalesce(sum(('x' || left(md5(r::text), 16))::bit(64)::bigint::numeric), 0)::text
+    from (${rows}) t)`;
+
+interface LogRow {
+  log_table: 'server_logs' | 'server_log_files';
+  id: string;
+  file_name: string | null;
+  key: string;
+  hash: string;
+}
+
+interface RunContent {
+  tables: Record<string, string>;
+  logs: LogRow[];
+}
+
+const logEntry = (row: LogRow, hash: string) => `${row.log_table} ${row.key} ${hash}`;
+
+/** Everything `--to-public` copies of the run with row id `runId`, in a form both databases share. */
+async function readRunContent(tx: Db, runId: string | null): Promise<RunContent> {
+  // Make the text of equal values equal on both servers.
+  await tx`
+    select set_config('TimeZone', 'UTC', true), set_config('DateStyle', 'ISO, YMD', true),
+      set_config('IntervalStyle', 'postgres', true), set_config('extra_float_digits', '1', true),
+      set_config('bytea_output', 'hex', true)
+  `;
+  const digests = Object.entries(runRowsSql()).map(
+    ([table, [values, from]]) =>
+      `${digestSql(`select row(${values.join(', ')}) as r from ${from}`)} as ${quote(table)}`,
   );
-  for (const gap of gaps) {
-    console.error(`  ✗ ${runKey(gap.summary)} incomplete in public: ${gap.shortTables.join(', ')}`);
+  const [tables] = await tx.unsafe<Record<string, string>[]>(
+    `${sharedRowsSql()} select ${digests.join(',\n')}`,
+    [runId],
+  );
+  // Log text is compared per log because the copy sanitizes it. Each log is hashed once.
+  const logs = await tx.unsafe<LogRow[]>(
+    `with logs as materialized (
+        select l.id, row(${compared('server_logs', 'l', ['server_log']).join(', ')})::text as meta,
+          encode(sha256(convert_to(l.server_log, 'UTF8')), 'hex') as hash
+        from server_logs l where l.id in (${RUN_LOG_IDS})
+      ), files as materialized (
+        select f.server_log_id as id, f.file_name,
+          row(${compared('server_log_files', 'f', ['log_text']).join(', ')})::text as meta,
+          encode(sha256(convert_to(f.log_text, 'UTF8')), 'hex') as hash
+        from server_log_files f where f.server_log_id in (${RUN_LOG_IDS})
+      )
+      select 'server_logs' as log_table, x.id::text as id, null::text as file_name,
+        row(${POINT_KEY_SQL}, x.meta)::text as key, x.hash
+      from ${POINTS_SQL} join logs x on x.id = b.server_log_id ${ofRun('b')}
+      union all
+      select 'server_log_files', x.id::text, x.file_name, row(${POINT_KEY_SQL}, x.meta)::text, x.hash
+      from ${POINTS_SQL} join files x on x.id = b.server_log_id ${ofRun('b')}`,
+    [runId],
+  );
+  return { tables: tables!, logs };
+}
+
+/**
+ * Tables whose rows of the run differ between this database (`src`, inside the snapshot `here`
+ * was read in) and public. A log whose text differs is compared again as the copy writes it.
+ */
+async function differingTables(
+  src: Db,
+  runId: string,
+  here: RunContent,
+  there: RunContent,
+): Promise<string[]> {
+  const differing = new Set(
+    Object.keys(here.tables).filter((table) => here.tables[table] !== there.tables[table]),
+  );
+  const unmatched = new Map<string, number>();
+  for (const row of there.logs) {
+    const key = logEntry(row, row.hash);
+    unmatched.set(key, (unmatched.get(key) ?? 0) + 1);
   }
-  const [sourceTelemetry, targetTelemetry] = await Promise.all([
-    readTelemetryCounts(source, runs),
-    readTelemetryCounts(target, runs),
-  ]);
-  const targetCounts = new Map(targetTelemetry.map((row) => [row.key, row.counts]));
-  const telemetryGaps = sourceTelemetry.filter((row) => targetCounts.get(row.key) !== row.counts);
-  for (const row of telemetryGaps) {
-    console.error(
-      `  ✗ ${row.key} GPU telemetry differs in public: series, samples, blobs, links ` +
-        `${row.counts} here, ${targetCounts.get(row.key) ?? 'none'} there`,
+  let redactions: string[][] | null = null;
+  const sanitized = new Map<string, string[]>();
+  for (const row of here.logs) {
+    let key = logEntry(row, row.hash);
+    if (!unmatched.get(key)) {
+      const textKey = `${row.log_table} ${row.id} ${row.file_name}`;
+      let hashes = sanitized.get(textKey);
+      if (hashes === undefined) {
+        if (redactions === null) {
+          // The copy also redacts the repository name when GitHub then reported it private.
+          // Either form matches, so the comparison needs no visibility check of its own.
+          const [run] = await src<{ html_url: string | null }[]>`
+            select html_url from workflow_runs where id = ${runId}
+          `;
+          const repository = repositoryFromRunUrl(run?.html_url ?? null);
+          redactions = repository === null ? [[]] : [[], [repository]];
+        }
+        const [log] =
+          row.log_table === 'server_logs'
+            ? await src<{ text: string }[]>`
+                select server_log as text from server_logs where id = ${row.id}
+              `
+            : await src<{ text: string }[]>`
+                select log_text as text from server_log_files
+                where server_log_id = ${row.id} and file_name = ${row.file_name}
+              `;
+        hashes = redactions.map((repositories) =>
+          createHash('sha256').update(sanitizeLogText(log!.text, repositories)).digest('hex'),
+        );
+        sanitized.set(textKey, hashes);
+      }
+      key = hashes.map((hash) => logEntry(row, hash)).find((entry) => unmatched.get(entry)) ?? key;
+    }
+    const left = unmatched.get(key) ?? 0;
+    if (left === 0) differing.add(row.log_table);
+    else unmatched.set(key, left - 1);
+  }
+  for (const [key, left] of unmatched) {
+    if (left > 0) differing.add(key.slice(0, key.indexOf(' ')));
+  }
+  return [...differing];
+}
+
+/**
+ * Rows of run `$1`, parents before children. Once a level is locked, a row of the next level can
+ * neither be added (its foreign key check waits for the lock) nor changed.
+ */
+const RUN_ROW_LOCKS: [string, string][] = [
+  ['workflow_runs', 'workflow_runs x where x.id = $1'],
+  ['benchmark_results', 'benchmark_results x where x.workflow_run_id = $1'],
+  ['eval_results', 'eval_results x where x.workflow_run_id = $1'],
+  ['run_stats', 'run_stats x where x.workflow_run_id = $1'],
+  ['changelog_entries', 'changelog_entries x where x.workflow_run_id = $1'],
+  ['run_datasets', 'run_datasets x where x.workflow_run_id = $1'],
+  ['gpu_metric_series', 'gpu_metric_series x where x.workflow_run_id = $1'],
+  [
+    'server_logs',
+    'server_logs x where x.id in (select server_log_id from benchmark_results where workflow_run_id = $1)',
+  ],
+  [
+    'agentic_trace_replay',
+    'agentic_trace_replay x where x.id in (select trace_replay_id from benchmark_results where workflow_run_id = $1)',
+  ],
+  [
+    'eval_samples',
+    'eval_samples x where x.eval_result_id in (select id from eval_results where workflow_run_id = $1)',
+  ],
+  [
+    'gpu_metric_samples',
+    'gpu_metric_samples x where x.series_id in (select id from gpu_metric_series where workflow_run_id = $1)',
+  ],
+  [
+    'gpu_metric_sample_blobs',
+    'gpu_metric_sample_blobs x where x.series_id in (select id from gpu_metric_series where workflow_run_id = $1)',
+  ],
+  [
+    'benchmark_result_gpu_metrics',
+    'benchmark_result_gpu_metrics x where x.benchmark_result_id in (select id from benchmark_results where workflow_run_id = $1)',
+  ],
+  [
+    'server_log_files',
+    'server_log_files x where x.server_log_id in (select server_log_id from benchmark_results where workflow_run_id = $1)',
+  ],
+  [
+    'agentic_trace_profile_chunks',
+    'agentic_trace_profile_chunks x where x.trace_replay_id in (select trace_replay_id from benchmark_results where workflow_run_id = $1)',
+  ],
+];
+
+/**
+ * Digest of the physical versions (ctid, xmin) of every row of the run, per table. Any insert,
+ * update or delete changes it, without reading log text or payloads. With `lock`, each level is
+ * locked against writers until the transaction ends.
+ */
+async function readRunVersions(tx: Db, runId: string, lock: boolean): Promise<Map<string, string>> {
+  const versions = new Map<string, string>();
+  for (const [table, rows] of RUN_ROW_LOCKS) {
+    const [row] = await tx.unsafe<{ digest: string }[]>(
+      `select ${digestSql(
+        `select row(x.ctid, x.xmin) as r from ${rows}${lock ? ' for update of x' : ''}`,
+      )} as digest`,
+      [runId],
     );
+    versions.set(table, row!.digest);
   }
-  if (gaps.length + telemetryGaps.length > 0) {
-    console.error('  nothing deleted from this database; rerun to finish the promotion');
-    return gaps.length + telemetryGaps.length;
+  return versions;
+}
+
+async function moveVerifiedRuns(runs: readonly RunSummary[]): Promise<number> {
+  if (runs.length === 0) return 0;
+  const verified: { run: RunSummary; versions: Map<string, string> }[] = [];
+  for (const run of runs) {
+    const there = await target.begin(SNAPSHOT, async (tx) =>
+      readRunContent(tx, await runRowId(tx, run)),
+    );
+    const here = await source.begin(SNAPSHOT, async (tx) => {
+      const runId = await runRowId(tx, run);
+      if (runId === null) throw new Error(`${runKey(run)} vanished from this database`);
+      const content = await readRunContent(tx, runId);
+      return {
+        differing: await differingTables(tx, runId, content, there),
+        versions: await readRunVersions(tx, runId, false),
+      };
+    });
+    if (here.differing.length > 0) {
+      console.error(`  ✗ ${runKey(run)} differs in public: ${here.differing.join(', ')}`);
+    } else {
+      verified.push({ run, versions: here.versions });
+    }
+  }
+  if (verified.length < runs.length) {
+    console.error(
+      '  nothing deleted from this database. A rerun copies rows public lacks, ' +
+        'but never replaces rows it holds.',
+    );
+    return runs.length - verified.length;
   }
   const owner = createAdminSql({ noSsl: hasNoSslFlag(), max: 1, onnotice: () => {} });
+  let changed = 0;
   try {
     await owner.begin(async (tx) => {
-      const ids = await tx<{ id: number }[]>`
-        SELECT wr.id FROM workflow_runs wr
-        JOIN unnest(
-          ${runs.map((run) => Number(run.github_run_id))}::bigint[],
-          ${runs.map((run) => run.run_attempt)}::smallint[]
-        ) AS selected(github_run_id, run_attempt)
-          ON selected.github_run_id = wr.github_run_id AND selected.run_attempt = wr.run_attempt
+      const ids: number[] = [];
+      for (const { run, versions } of verified) {
+        const runId = (await runRowId(tx, run))!;
+        const now = await readRunVersions(tx, runId, true);
+        const tables = [...now].filter(([table, digest]) => versions.get(table) !== digest);
+        if (tables.length > 0) {
+          changed += 1;
+          const names = tables.map(([table]) => table).join(', ');
+          console.error(
+            `  ✗ ${runKey(run)} changed in this database while it was promoted: ${names}`,
+          );
+        }
+        ids.push(Number(runId));
+      }
+      if (changed > 0) return;
+      await purgeRuns(tx as unknown as Sql, ids);
+      await tx`
+        insert into promoted_runs ${tx([...runs], 'github_run_id', 'run_attempt')}
+        on conflict do nothing
       `;
-      await purgeRuns(
-        tx as unknown as Sql,
-        ids.map((row) => Number(row.id)),
-      );
     });
   } finally {
     await owner.end();
   }
-  console.log(`  verified in public and deleted from this database: ${[...requested].join(', ')}`);
+  if (changed > 0) {
+    console.error('  nothing deleted from this database');
+    return changed;
+  }
+  console.log(
+    `  verified in public and deleted from this database: ${runs.map(runKey).join(', ')}`,
+  );
   return 0;
 }
 
@@ -1059,17 +1392,32 @@ async function main(): Promise<void> {
   await resolveColumns();
 
   const [sourceRuns, targetRuns] = await Promise.all([
-    readRunSummaries(source),
-    readRunSummaries(target),
+    readRunSummaries(source, true),
+    readRunSummaries(target, false),
   ]);
   let plans = planRunSync(sourceRuns, targetRuns);
   let selectedRuns: RunSummary[] | null = null;
   if (runSelectors) {
     const selection = selectRuns(sourceRuns, plans, runSelectors);
-    if (selection.unknown.length > 0) {
-      const ids = selection.unknown.map(
-        (s) => s.githubRunId + (s.runAttempt ? `#${s.runAttempt}` : ''),
-      );
+    let unknown = selection.unknown;
+    if (toPublic) {
+      const readRunIds = (table: string) =>
+        source<RunId[]>`select github_run_id::text, run_attempt from ${source(table)}`;
+      const pending = selectRuns(await readRunIds('pending_run_ingests'), [], runSelectors);
+      if (pending.runs.length > 0) {
+        throw new Error(
+          `Still being ingested, so not promoted: ${pending.runs.map(runKey).join(', ')}`,
+        );
+      }
+      // Runs this command already moved, recorded with their delete. Rerunning them is done.
+      const promoted = selectRuns(await readRunIds('promoted_runs'), [], unknown);
+      if (promoted.runs.length > 0) {
+        console.log(`  already promoted: ${promoted.runs.map(runKey).join(', ')}`);
+      }
+      unknown = promoted.unknown;
+    }
+    if (unknown.length > 0) {
+      const ids = unknown.map((s) => s.githubRunId + (s.runAttempt ? `#${s.runAttempt}` : ''));
       throw new Error(`Not in the source database: ${ids.join(', ')}`);
     }
     for (const key of selection.inSync) console.log(`  ${key} already in sync`);

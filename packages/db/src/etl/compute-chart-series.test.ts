@@ -4,10 +4,12 @@ import { describe, expect, it } from 'bun:test';
 
 import {
   CHART_SERIES_VERSION,
+  computeChartData,
   computeChartDataFromMetricPhases,
   computeChartSeries,
   type MetricsMap,
 } from './compute-chart-series.js';
+import { cacheHitRatesFromPromptTokenTotals } from './trace-replay-ingest.js';
 
 function makeBlob(opts?: {
   prefixHits?: number;
@@ -369,7 +371,7 @@ describe('computeChartSeries', () => {
     const prefillA = result?.metricSources.find(({ source: s }) => s.workerId === 'prefill-a');
     const decode = result?.metricSources.find(({ source: s }) => s.role === 'decode');
     expect(prefillA?.promptTps).toEqual([{ t: 0, value: 100 }]);
-    expect(prefillA?.queueDepth).toEqual([{ t: 0, running: 3, waiting: 0, total: 3 }]);
+    expect(prefillA?.queueDepth).toEqual([]); // Waiting was never observed.
     expect(decode?.generationTps).toEqual([{ t: 0, value: 400 }]);
 
     const nonDisagg = await computeChartSeries(blob, {
@@ -695,6 +697,81 @@ describe('computeChartSeries', () => {
     expect(result?.metricSources).toEqual([]);
   });
 
+  it('charts TileRT decode counters as the decode leg of a vLLM prefill', async () => {
+    const json = JSON.stringify({
+      metrics: {
+        'vllm:prompt_tokens': {
+          series: [
+            {
+              endpoint_url: 'http://p:8000/metrics',
+              timeslices: [{ start_ns: 0, end_ns: 1e9, rate: 100 }],
+            },
+          ],
+        },
+        'vllm:generation_tokens': {
+          series: [
+            {
+              endpoint_url: 'http://p:8000/metrics',
+              timeslices: [{ start_ns: 0, end_ns: 1e9, rate: 1 }],
+            },
+          ],
+        },
+        'vllm:request_decode_time_seconds': {
+          series: [{ endpoint_url: 'http://p:8000/metrics', stats: { count: 10, sum: 0 } }],
+        },
+        'tilert:prompt_tokens_total': {
+          series: [
+            {
+              endpoint_url: 'http://d:5557/metrics',
+              timeslices: [{ start_ns: 0, end_ns: 1e9, rate: 100 }],
+            },
+          ],
+        },
+        'tilert:generation_tokens_total': {
+          series: [
+            {
+              endpoint_url: 'http://d:5557/metrics',
+              timeslices: [{ start_ns: 0, end_ns: 1e9, rate: 50 }],
+            },
+          ],
+        },
+        'vllm:num_requests_running': {
+          series: [
+            {
+              endpoint_url: 'http://p:8000/metrics',
+              timeslices: [{ start_ns: 0, end_ns: 1e9, avg: 2 }],
+            },
+          ],
+        },
+        'vllm:num_requests_waiting': {
+          series: [
+            {
+              endpoint_url: 'http://p:8000/metrics',
+              timeslices: [{ start_ns: 0, end_ns: 1e9, avg: 1 }],
+            },
+          ],
+        },
+        'tilert:num_requests_running': {
+          series: [
+            {
+              endpoint_url: 'http://d:5557/metrics',
+              timeslices: [{ start_ns: 0, end_ns: 1e9, avg: 4 }],
+            },
+          ],
+        },
+      },
+    });
+
+    const result = await computeChartSeries(gzipSync(Buffer.from(json)), {
+      framework: 'tilert',
+      disagg: true,
+    });
+
+    expect(result?.prefillTps).toEqual([{ t: 0, value: 100 }]);
+    expect(result?.decodeTps).toEqual([{ t: 0, value: 50 }]);
+    expect(result?.queueDepth).toEqual([{ t: 0, running: 2, waiting: 1, total: 3 }]);
+  });
+
   it('extracts native TensorRT-LLM metrics and preserves disaggregated worker roles', async () => {
     const prefillUrl = 'http://prefill-a.internal.test:7500/metrics';
     const decodeUrl = 'http://decode-a.internal.test:7501/metrics';
@@ -711,8 +788,8 @@ describe('computeChartSeries', () => {
         },
         trtllm_prefill_batch_tokens: {
           series: [
-            buildTrtllmSeries(prefillUrl, 'prefill', 30, 'sum', 0.5e9),
-            buildTrtllmSeries(decodeUrl, 'backend', 60, 'sum', 0.5e9),
+            buildTrtllmSeries(prefillUrl, 'prefill', 60, 'sum'),
+            buildTrtllmSeries(decodeUrl, 'backend', 120, 'sum'),
           ],
         },
         trtllm_prompt_cached_tokens: {
@@ -744,7 +821,10 @@ describe('computeChartSeries', () => {
     expect(result?.kvCacheUsage).toEqual([{ t: 0, value: 0.5 }]);
     expect(result?.hostKvCacheUsage).toEqual([{ t: 0, value: 0.25 }]);
     expect(result?.prefixCacheHitRate).toEqual([{ t: 0, value: 0.4 }]);
-    expect(result?.queueDepth).toEqual([{ t: 0, running: 5, waiting: 4, total: 9 }]);
+    expect(result?.queueDepth).toEqual([]); // P waiting is missing.
+    expect(result?.metricSources[1]?.queueDepth).toEqual([
+      { t: 0, running: 3, waiting: 4, total: 7 },
+    ]);
     // Decode re-reports prompts it received by transfer, so prompt counters come from prefill.
     expect(result?.prefillTps).toEqual([{ t: 0, value: 100 }]);
     expect(result?.decodeTps).toEqual([{ t: 0, value: 50 }]);
@@ -856,7 +936,7 @@ describe('computeChartSeries', () => {
         { engineLabel: '0', points: [{ t: 0, value: 0.2 }] },
         { engineLabel: '1', points: [{ t: 0, value: 0.6 }] },
       ]);
-      expect(source?.queueDepth).toEqual([{ t: 0, running: 2, waiting: 0, total: 2 }]);
+      expect(source?.queueDepth).toEqual([]);
     }
     expect(result?.metricSources.find((s) => s.source.role === 'decode')?.kvCacheUsage).toEqual([
       { t: 0, value: 0.8 },
@@ -1004,7 +1084,341 @@ describe('metric source identity', () => {
   });
 });
 
+const at = (rate: number) => ({
+  series: [{ timeslices: [{ start_ns: 0, end_ns: 1e9, rate }] }],
+});
+
+const sameEngineMetric = (dp_rank: string, value: number) => ({
+  series: [
+    {
+      endpoint_url: 'a:1',
+      labels: { engine: '0', dp_rank },
+      timeslices: [{ start_ns: 0, end_ns: 1e9, avg: value, rate: value }],
+    },
+  ],
+});
+
+const shardRate = (dp_rank: string, tp_rank: string, t: number, rate: number) =>
+  rateSeriesFor('a:1', { tp_rank, dp_rank }, t * 1e9, [rate]);
+
+describe('prompt and generation counter aliases', () => {
+  it.each(['vllm:', 'sglang:', 'tokenspeed:', 'atom:', 'trtllm_'])(
+    'keeps %s workers using different spellings through compressed ingestion',
+    async (stem) => {
+      const a = { engine: '0', dp_rank: '0' };
+      const b = { engine: '0', dp_rank: '1' };
+      const metrics = {
+        [`${stem}prompt_tokens`]: { series: [rateSeriesFor('A', a, 0, [100])] },
+        [`${stem}prompt_tokens_total`]: { series: [rateSeriesFor('B', b, 0, [200])] },
+        [`${stem}generation_tokens_total`]: { series: [rateSeriesFor('A', a, 0, [10])] },
+        [`${stem}generation_tokens`]: { series: [rateSeriesFor('B', b, 0, [20])] },
+      };
+      const chart = await computeChartData(gzipSync(Buffer.from(JSON.stringify({ metrics }))), {
+        clientPromptTokens: 300,
+        clientGenerationTokens: 30,
+      });
+      expect(chart?.promptTokenTotals.prompt).toBe(300);
+      expect(chart?.series.prefillTps).toEqual([{ t: 0, value: 300 }]);
+      expect(chart?.series.decodeTps).toEqual([{ t: 0, value: 30 }]);
+    },
+  );
+
+  it('counts overlapping ATOM mesh aliases once, preserving other ranks and warmup', () => {
+    const a = rateSeriesFor('A', { engine: '0', dp_rank: '0' }, 1e9, [100]);
+    const b = rateSeriesFor('A', { dp_rank: '0', engine: '0' }, 1e9, [100]);
+    const other = rateSeriesFor('A', { dp_rank: '1', engine: '0' }, 1e9, [200]);
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(
+      {
+        'atom:prompt_tokens': { series: [a] },
+        atom_prompt_tokens_total: { series: [b, other] },
+        'atom:prompt_tokens_total': { series: [b] },
+        atom_prompt_tokens: { series: [a] },
+      },
+      { atom_prompt_tokens_total: { series: [rateSeriesFor('A', a.labels, 0, [10])] } },
+      { framework: 'atom', clientPromptTokens: 300 },
+    );
+    expect(promptTokenTotals.prompt).toBe(300);
+    expect(series.prefillTps).toEqual([
+      { t: 0, value: 10 },
+      { t: 1, value: 300 },
+    ]);
+  });
+
+  it.each(['prompt', 'generation'])('withholds the conflicting TRT %s axis only', (axis) => {
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(
+      {
+        trtllm_prompt_tokens: { series: [rateSeriesFor('A', {}, 0, [100])] },
+        trtllm_generation_tokens: { series: [rateSeriesFor('A', {}, 0, [20])] },
+        [`trtllm_${axis}_tokens_total`]: { series: [rateSeriesFor('A', {}, 0, [111])] },
+        trtllm_prompt_cached_tokens: { series: [rateSeriesFor('A', {}, 0, [10])] },
+      },
+      {},
+      { framework: 'trt' },
+    );
+    expect(series.prefillTps).toEqual(axis === 'prompt' ? [] : [{ t: 0, value: 100 }]);
+    expect(series.decodeTps).toEqual(axis === 'generation' ? [] : [{ t: 0, value: 20 }]);
+    expect(promptTokenTotals.prompt).toBe(axis === 'prompt' ? 0 : 100);
+    expect(promptTokenTotals.cacheEvidenceMissing).toBe(true);
+    expect(series.prefixCacheHitsTps).toEqual([]);
+    expect(series.promptTokensBySource).toEqual({});
+  });
+
+  it('does not choose between equal profile totals with different interval work', () => {
+    const { series } = computeChartDataFromMetricPhases(
+      {
+        'vllm:prompt_tokens': { series: [rateSeriesFor('A', {}, 0, [50, 50])] },
+        'vllm:prompt_tokens_total': { series: [rateSeriesFor('A', {}, 0, [40, 60])] },
+      },
+      {},
+    );
+    expect(series.prefillTps).toEqual([]);
+  });
+
+  it.each(['', '***REDACTED***:8000'])(
+    'cannot prove two spellings on an indistinguishable endpoint %s are copies',
+    (endpoint) => {
+      const worker = rateSeriesFor(endpoint, { engine: '0' }, 0, [100]);
+      const { series } = computeChartDataFromMetricPhases(
+        {
+          'vllm:prompt_tokens': { series: [worker] },
+          'vllm:prompt_tokens_total': { series: [worker] },
+        },
+        {},
+      );
+      expect(series.prefillTps).toEqual([]);
+    },
+  );
+
+  it('does not recover conflicting profile totals from warmup or TRT batch counts', () => {
+    const worker = rateSeriesFor('A', {}, 1e9, [100]);
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(
+      {
+        trtllm_prompt_tokens: { series: [{ ...worker, stats: { total: 100 } }] },
+        trtllm_prompt_tokens_total: { series: [{ ...worker, stats: { total: 111 } }] },
+        trtllm_prompt_cached_tokens: { series: [rateSeriesFor('A', {}, 1e9, [10])] },
+        trtllm_prefill_batch_tokens: {
+          series: [{ endpoint_url: 'A', timeslices: [{ start_ns: 1e9, end_ns: 2e9, sum: 90 }] }],
+        },
+      },
+      { trtllm_prompt_tokens: { series: [rateSeriesFor('A', {}, 0, [20])] } },
+      { framework: 'trt' },
+    );
+    expect(series.prefillTps).toEqual([]);
+    expect(promptTokenTotals.cacheEvidenceMissing).toBe(true);
+    expect(series.prefixCacheHitRate).toEqual([]);
+  });
+});
+
 describe('computeChartSeries summed series', () => {
+  it.each([
+    ['vllm', 'vllm:', 'prefix_cache_hits', 'prompt_tokens', 'engine'],
+    ['sglang', 'sglang:', 'cached_tokens', 'prompt_tokens', 'dp_rank'],
+    ['atom', 'atom:', 'prefix_cache_cached_tokens', 'prefix_cache_full_tokens', 'engine_idx'],
+    ['trt', 'trtllm_', 'prompt_cached_tokens', 'prompt_tokens', 'dp_rank'],
+    ['tokenspeed', 'tokenspeed:', 'prefix_device_hit_tokens', 'prefix_prompt_tokens', 'dp_rank'],
+  ] as const)(
+    'omits a %s interval missing both counters on an active rank, retaining measured totals',
+    (framework, stem, hits, denominator, rank) => {
+      const counter = (main: number, small: number, labels: Record<string, string> = {}) => {
+        const a = rateSeriesFor('a:1', { ...labels, [rank]: '0' }, 0, [main, main, main]);
+        const b = rateSeriesFor('a:1', { ...labels, [rank]: '1' }, 0, [small, small, small]);
+        b.timeslices.splice(1, 1);
+        return { series: [a, b] };
+      };
+      const prompt = counter(100, 10);
+      const { series, promptTokenTotals } = computeChartDataFromMetricPhases(
+        {
+          [`${stem}prompt_tokens`]: prompt,
+          [stem + denominator]: prompt,
+          [stem + hits]: counter(50, 2, framework === 'sglang' ? { cache_source: 'device' } : {}),
+          [`${stem}generation_tokens`]: counter(10, 1),
+        },
+        {},
+        { framework, disagg: false, clientPromptTokens: 330, clientGenerationTokens: 33 },
+      );
+      // A missing tick on the smaller rank still passes whole-run 5% coverage.
+      expect(promptTokenTotals).toMatchObject({ prompt: 320, prefixCacheHits: 154 });
+      expect(series.prefillTps).toEqual([0, 2].map((t) => ({ t, value: 110 })));
+      expect(series.decodeTps).toEqual([0, 2].map((t) => ({ t, value: 11 })));
+      expect(series.prefixCacheHitsTps).toEqual([0, 2].map((t) => ({ t, value: 52 })));
+      expect(series.prefixCacheHitRate).toEqual([0, 2].map((t) => ({ t, value: 52 / 110 })));
+    },
+  );
+
+  it('respects staggered rank edges, measured zeros and gauges on the worker clock', () => {
+    const a = { worker_id: 'p', dynamo_component: 'prefill', dp_rank: '0' };
+    const b = { ...a, dp_rank: '1' };
+    const first = rateSeriesFor('a:1', a, 0, [10, 10, 10, 10, 10, 10]);
+    const second = rateSeriesFor('a:1', b, 0.2e9, [20, 0, 20, 20, 20]);
+    second.timeslices.splice(2, 1);
+    const gauge = {
+      series: [first, second].map((s) => ({
+        ...s,
+        timeslices: s.timeslices.map((slice) => ({ ...slice, avg: 2 })),
+      })),
+    };
+    const { series } = computeChartDataFromMetricPhases(
+      {
+        'sglang:prompt_tokens': { series: [first, second] },
+        'sglang:num_running_reqs': gauge,
+        'sglang:num_queue_reqs': gauge,
+      },
+      {},
+      { framework: 'dynamo-sglang', disagg: true },
+    );
+    expect(series.prefillTps).toEqual([
+      { t: 0, value: 10 },
+      { t: 1, value: 30 },
+      { t: 2, value: 10 },
+      { t: 4, value: 30 },
+      { t: 5, value: 10 },
+    ]);
+    expect(series.metricSources[0]?.promptTps).toEqual(series.prefillTps);
+    expect(series.queueDepth.find(({ t }) => t === 3)).toEqual({
+      t: 3,
+      running: 2,
+      waiting: 2,
+      total: 4,
+    });
+  });
+
+  it.each(['worker_id', 'dp_rank', 'engine_idx'])(
+    'does not borrow another %s denominator behind the same engine label',
+    (key) => {
+      const counters = (a: number, b: number) => ({
+        series: [a, b].map((value, i) =>
+          rateSeriesFor('a:1', { engine: '0', [key]: String(i) }, 0, [value]),
+        ),
+      });
+      const { series } = computeChartDataFromMetricPhases(
+        { 'vllm:prompt_tokens': counters(100, 10), 'vllm:prefix_cache_hits': counters(0, 20) },
+        {},
+      );
+      expect(series.prefillTps).toEqual([{ t: 0, value: 110 }]);
+      expect(series.prefixCacheHitRate).toEqual([]);
+      expect(series.prefixCacheHitsTps).toEqual([]);
+    },
+  );
+
+  it('does not pair running or hits on DP 0 with waiting or queries on DP 1 behind engine 0', () => {
+    const { series } = computeChartDataFromMetricPhases(
+      {
+        'vllm:prefix_cache_hits': sameEngineMetric('0', 20),
+        'vllm:prefix_cache_queries': sameEngineMetric('1', 100),
+        'vllm:num_requests_running': sameEngineMetric('0', 2),
+        'vllm:num_requests_waiting': sameEngineMetric('1', 1),
+      },
+      {},
+    );
+    expect(series.prefixCacheHitRate).toEqual([]);
+    expect(series.prefixCacheHitsTps).toEqual([]);
+    expect(series.queueDepth).toEqual([]);
+  });
+
+  it.each(['tp_rank', 'pp_rank', 'ep_rank', 'moe_ep_rank'])(
+    'averages %s copies before checking cache support and counting profiling deltas',
+    (shard) => {
+      const copy = (rank: string, start: number, rate: number) =>
+        rateSeriesFor('a:1', { dp_rank: '0', [shard]: rank }, start, [rate, rate]);
+      const { series, promptTokenTotals } = computeChartDataFromMetricPhases(
+        {
+          'vllm:prompt_tokens': { series: [copy('1', 1e6, 110), copy('0', 0, 90)] },
+          'vllm:prefix_cache_hits': { series: [copy('0', 0, 60), copy('1', 0, 60)] },
+          'vllm:prefix_cache_queries': { series: [copy('0', 0, 100)] },
+        },
+        {},
+      );
+      expect(series.prefillTps).toEqual([
+        { t: 0, value: 100 },
+        { t: 1, value: 100 },
+      ]);
+      expect(series.prefixCacheHitRate.map((p) => p.value)).toEqual([0.6, 0.6]);
+      expect(promptTokenTotals).toMatchObject({ prompt: 200, prefixCacheHits: 120 });
+    },
+  );
+
+  it('keeps non-overlapping shard intervals, independent DP ranks and phase boundaries separate', () => {
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(
+      {
+        'vllm:prompt_tokens': {
+          series: [
+            shardRate('0', '0', 1, 10),
+            shardRate('0', '1', 2, 20),
+            shardRate('1', '0', 1, 100),
+            shardRate('1', '1', 1, 100),
+          ],
+        },
+      },
+      { 'vllm:prompt_tokens': { series: [shardRate('0', '1', 0, 5), shardRate('0', '0', 0, 5)] } },
+    );
+    expect(series.prefillTps).toEqual([
+      { t: 0, value: 5 },
+      { t: 1, value: 110 },
+      { t: 2, value: 20 },
+    ]);
+    expect(promptTokenTotals.prompt).toBe(130);
+  });
+
+  it.each([
+    [442431, 411290, 236614],
+    [443347, 664968, 5394000],
+  ])('bins actual deltas on each side of the warmup boundary (#%i)', (_, tokens, ns) => {
+    const boundary = 1e9 + ns;
+    const counter = (start: number, first: number, last: number) => ({
+      series: [
+        {
+          timeslices: [
+            { start_ns: start, end_ns: start + 1e9, rate: first },
+            {
+              start_ns: start + 1e9,
+              end_ns: start + 1e9 + ns,
+              total: last,
+              rate: (last * 1e9) / ns,
+              is_complete: false,
+            },
+          ],
+        },
+      ],
+    });
+    const warmup = {
+      'sglang:prompt_tokens': counter(0, 10, tokens),
+      'sglang:cached_tokens': {
+        series: counter(0, 3, tokens / 2).series.map((s) => ({
+          ...s,
+          labels: { cache_source: 'device' },
+        })),
+      },
+    };
+    const profile = {
+      'sglang:prompt_tokens': counter(boundary, 100, 40),
+      'sglang:cached_tokens': {
+        series: counter(boundary, 80, 30).series.map((s) => ({
+          ...s,
+          labels: { cache_source: 'device' },
+        })),
+      },
+    };
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(profile, warmup);
+    expect(series.prefillTps.map((p) => p.value)).toEqual([10, tokens, 100, 40]);
+    expect(series.prefillTps[2]?.t).toBeCloseTo(boundary / 1e9, 8);
+    expect(series.prefixCacheHitsTps.map((p) => p.value)).toEqual([3, tokens / 2, 80, 30]);
+    expect(series.prefixCacheHitRate.map((p) => p.value)).toEqual([0.3, 0.5, 0.8, 0.75]);
+    expect(promptTokenTotals.prompt).toBe(140);
+    expect(promptTokenTotals.prefixCacheHits).toBe(110);
+  });
+
+  it('does not average coincident phase scrapes or infer hits from a different phase', () => {
+    const { series } = computeChartDataFromMetricPhases(
+      {
+        'vllm:prompt_tokens': at(120),
+        'vllm:prefix_cache_queries': at(120),
+      },
+      { 'vllm:prompt_tokens': at(80), 'vllm:prefix_cache_hits': at(40) },
+    );
+    expect(series.prefillTps).toEqual([{ t: 0, value: 120 }]);
+    expect(series.prefixCacheHitRate).toEqual([]);
+  });
+
   it('sums components scraped on offset grids instead of emitting a comb', async () => {
     const cs = await computeChartSeries(
       rateBlob('vllm:prompt_tokens', [
@@ -1070,7 +1484,7 @@ describe('computeChartSeries summed series', () => {
     expect(cs?.prefillTps.map((p) => p.value)).toEqual([1000, 1000, 1000]);
   });
 
-  it('puts divided metrics on one lattice so the hit rate survives', async () => {
+  it('does not divide unrelated windows just because both land on the same lattice', async () => {
     const cs = await computeChartSeries(
       gzipSync(
         Buffer.from(
@@ -1093,11 +1507,7 @@ describe('computeChartSeries summed series', () => {
         ),
       ),
     );
-    expect(cs?.prefixCacheHitRate.length).toBeGreaterThan(0);
-    for (const point of cs!.prefixCacheHitRate) {
-      expect(Number.isInteger(point.t)).toBe(true);
-      expect(point.value).toBeCloseTo(0.75, 5);
-    }
+    expect(cs?.prefixCacheHitRate).toEqual([]);
   });
 
   it('sums queue depth across workers on their own scrape offsets', async () => {
@@ -1320,5 +1730,267 @@ describe('TRT-LLM disaggregated prompt-token totals', () => {
     );
     expect(promptTokenTotals.prompt).toBe(2000);
     expect(promptTokenTotals.prefixCacheHits).toBe(1970);
+  });
+});
+
+const tokenSpeedCounter = (endpoint_url: string, tokens: number[]) => ({
+  endpoint_url,
+  labels: { app_key: '', dp_rank: '0', model_name: 'zai-org/GLM-5.3-Flash' },
+  timeslices: tokens.map((count, second) => ({
+    start_ns: second * 1e9,
+    end_ns: (second + 1) * 1e9,
+    total: count,
+    rate: count,
+  })),
+});
+
+const unlabelledCounter = (tokens: number[]) => ({
+  series: [{ timeslices: tokenSpeedCounter('', tokens).timeslices }],
+});
+
+describe('TokenSpeed prompt and prefix-cache counters', () => {
+  const engineUrl = 'http://engine:6800/metrics';
+
+  // Two 1 s scrapes admit 1000 then 500 prompt tokens. The first request only ends in the
+  // second scrape, so the ended-request counter lags the admission counters.
+  const tokenSpeedMetrics = (suffix: '' | '_total' = ''): MetricsMap => ({
+    [`tokenspeed:prefix_prompt_tokens${suffix}`]: {
+      series: [tokenSpeedCounter(engineUrl, [1000, 500])],
+    },
+    [`tokenspeed:prefix_device_hit_tokens${suffix}`]: {
+      series: [tokenSpeedCounter(engineUrl, [900, 300])],
+    },
+    [`tokenspeed:prompt_tokens${suffix}`]: { series: [tokenSpeedCounter(engineUrl, [0, 1000])] },
+    [`tokenspeed:generation_tokens${suffix}`]: { series: [tokenSpeedCounter(engineUrl, [40, 60])] },
+    // A recovery-probe gain, not admitted hits.
+    [`tokenspeed:prefix_host_gain_tokens${suffix}`]: {
+      series: [tokenSpeedCounter(engineUrl, [64, 0])],
+    },
+  });
+
+  it.each(['', '_total'] as const)(
+    'charts counters exported with a "%s" suffix against admitted prompt tokens',
+    async (suffix) => {
+      const blob = gzipSync(Buffer.from(JSON.stringify({ metrics: tokenSpeedMetrics(suffix) })));
+      const data = await computeChartData(blob, { framework: 'tokenspeed' });
+      const { series, promptTokenTotals } = data!;
+
+      expect(series.prefixCacheHitRate).toEqual([
+        { t: 0, value: 0.9 },
+        { t: 1, value: 0.6 },
+      ]);
+      expect(series.prefixCacheHitsTps).toEqual([
+        { t: 0, value: 900 },
+        { t: 1, value: 300 },
+      ]);
+      expect(series.prefillTps).toEqual([
+        { t: 0, value: 0 },
+        { t: 1, value: 1000 },
+      ]);
+      expect(series.decodeTps).toEqual([
+        { t: 0, value: 40 },
+        { t: 1, value: 60 },
+      ]);
+      expect(series.promptTokensBySource).toEqual({
+        'cache hit (HBM)': [
+          { t: 0, value: 900 },
+          { t: 1, value: 300 },
+        ],
+        'compute (miss)': [
+          { t: 0, value: 100 },
+          { t: 1, value: 200 },
+        ],
+      });
+      expect(series.hostKvCacheUsage).toEqual([]);
+      expect(promptTokenTotals).toEqual({
+        prompt: 1500,
+        prefixCacheHits: 1200,
+        bySource: { 'cache hit (HBM)': 1200 },
+      });
+      expect(cacheHitRatesFromPromptTokenTotals(promptTokenTotals)).toEqual({
+        gpu: 0.8,
+        cpu: null,
+      });
+    },
+  );
+
+  it.each(['', '_total'] as const)(
+    'charts Host cache hits as CPU offload once "prefix_host_hit_tokens%s" is exported',
+    (suffix) => {
+      const { series, promptTokenTotals } = computeChartDataFromMetricPhases(
+        {
+          ...tokenSpeedMetrics(suffix),
+          [`tokenspeed:prefix_host_hit_tokens${suffix}`]: {
+            series: [tokenSpeedCounter(engineUrl, [50, 100])],
+          },
+        },
+        {},
+      );
+
+      expect(series.prefixCacheHitRate.map((point) => point.value)).toEqual([0.9, 0.6]);
+      expect(series.promptTokensBySource).toEqual({
+        'cache hit (HBM)': [
+          { t: 0, value: 900 },
+          { t: 1, value: 300 },
+        ],
+        'cache hit (CPU offload)': [
+          { t: 0, value: 50 },
+          { t: 1, value: 100 },
+        ],
+        'compute (miss)': [
+          { t: 0, value: 50 },
+          { t: 1, value: 100 },
+        ],
+      });
+      expect(promptTokenTotals.bySource).toEqual({
+        'cache hit (HBM)': 1200,
+        'cache hit (CPU offload)': 150,
+      });
+      expect(cacheHitRatesFromPromptTokenTotals(promptTokenTotals)).toEqual({ gpu: 0.8, cpu: 0.1 });
+    },
+  );
+
+  // TokenSpeed exports the Host pool and the Host hit histogram with the Host cache off too.
+  const hostCacheMetrics = (totalBlocks: number, hostHitTokens: number[]): MetricsMap => ({
+    'tokenspeed:host_cache_blocks': {
+      series: [
+        {
+          endpoint_url: engineUrl,
+          labels: { state: 'total' },
+          timeslices: [{ start_ns: 0, end_ns: 1e9, avg: totalBlocks }],
+        },
+        {
+          endpoint_url: engineUrl,
+          labels: { state: 'free' },
+          timeslices: [{ start_ns: 0, end_ns: 1e9, avg: 0 }],
+        },
+      ],
+    },
+    'tokenspeed:prefix_host_hit_ratio': {
+      series: [
+        {
+          endpoint_url: engineUrl,
+          labels: {},
+          timeslices: hostHitTokens.map((sum, i) => ({
+            start_ns: i * 1e9,
+            end_ns: (i + 1) * 1e9,
+            sum,
+          })),
+        },
+      ],
+    },
+  });
+
+  it.each([
+    ['a configured Host cache that served no hits', 12283, [0, 0], 0, 0],
+    ['a configured Host cache whose hits only reach the histogram', 12283, [50, 100], 150, 0.1],
+  ] as const)('reports a CPU hit rate for %s', async (_name, blocks, hostHits, hostTotal, cpu) => {
+    const metrics = { ...tokenSpeedMetrics(), ...hostCacheMetrics(blocks, [...hostHits]) };
+    const blob = gzipSync(Buffer.from(JSON.stringify({ metrics })));
+    const { promptTokenTotals } = (await computeChartData(blob, { framework: 'tokenspeed' }))!;
+
+    expect(promptTokenTotals).toEqual({
+      prompt: 1500,
+      prefixCacheHits: 1200,
+      bySource: { 'cache hit (HBM)': 1200, 'cache hit (CPU offload)': hostTotal },
+      hostCacheConfigured: true,
+    });
+    expect(cacheHitRatesFromPromptTokenTotals(promptTokenTotals)).toEqual({ gpu: 0.8, cpu });
+  });
+
+  it('leaves the CPU hit rate empty when no Host cache is configured', async () => {
+    const metrics = { ...tokenSpeedMetrics(), ...hostCacheMetrics(0, [0, 0]) };
+    const blob = gzipSync(Buffer.from(JSON.stringify({ metrics })));
+    const { promptTokenTotals } = (await computeChartData(blob, { framework: 'tokenspeed' }))!;
+
+    expect(promptTokenTotals.bySource).toEqual({ 'cache hit (HBM)': 1200 });
+    expect(cacheHitRatesFromPromptTokenTotals(promptTokenTotals)).toEqual({ gpu: 0.8, cpu: null });
+  });
+
+  it.each(['', '_total'] as const)(
+    'reads prompt counters from prefill when decode exposes "decode_prefix_prompt_tokens%s"',
+    (suffix) => {
+      const decodeUrl = 'http://decode:6801/metrics';
+      const metrics = tokenSpeedMetrics();
+      // Decode admits the prompts it has received so far again, as fully cached, and reports
+      // them when its requests end. Its totals differ from prefill's, so the two endpoints are
+      // not mistaken for mirrors of one engine.
+      for (const [name, tokens] of [
+        ['tokenspeed:prefix_prompt_tokens', [800, 100]],
+        ['tokenspeed:prefix_device_hit_tokens', [800, 100]],
+        ['tokenspeed:prompt_tokens', [0, 800]],
+      ] as const) {
+        metrics[name]!.series!.push(tokenSpeedCounter(decodeUrl, [...tokens]));
+      }
+      metrics['tokenspeed:generation_tokens'] = {
+        series: [tokenSpeedCounter(decodeUrl, [40, 60])],
+      };
+      const unscoped = computeChartDataFromMetricPhases(metrics, {});
+      expect(unscoped.promptTokenTotals.prompt).toBe(2400);
+      expect(unscoped.promptTokenTotals.prefixCacheHits).toBe(2100);
+
+      metrics[`tokenspeed:decode_prefix_prompt_tokens${suffix}`] = {
+        series: [tokenSpeedCounter(decodeUrl, [800, 100])],
+      };
+      const { series, promptTokenTotals } = computeChartDataFromMetricPhases(metrics, {});
+
+      expect(promptTokenTotals).toEqual({
+        prompt: 1500,
+        prefixCacheHits: 1200,
+        bySource: { 'cache hit (HBM)': 1200 },
+      });
+      expect(series.prefixCacheHitRate.map((point) => point.value)).toEqual([0.9, 0.6]);
+      expect(series.prefillTps.map((point) => point.value)).toEqual([0, 1000]);
+      expect(series.decodeTps.map((point) => point.value)).toEqual([40, 60]);
+    },
+  );
+
+  it('sums engines on different endpoints that share labels and load', () => {
+    const metrics = tokenSpeedMetrics();
+    for (const metric of Object.values(metrics)) {
+      const [series] = metric.series!;
+      metric.series!.push({ ...series, endpoint_url: 'http://engine-b:6800/metrics' });
+    }
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(metrics, {});
+
+    expect(promptTokenTotals).toEqual({
+      prompt: 3000,
+      prefixCacheHits: 2400,
+      bySource: { 'cache hit (HBM)': 2400 },
+    });
+    expect(series.prefixCacheHitRate.map((point) => point.value)).toEqual([0.9, 0.6]);
+    expect(series.prefillTps.map((point) => point.value)).toEqual([0, 2000]);
+    expect(series.decodeTps.map((point) => point.value)).toEqual([80, 120]);
+  });
+
+  it('keeps the admitted denominator and CPU offload source to TokenSpeed', () => {
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(
+      {
+        'vllm:prefix_cache_hits': unlabelledCounter([75, 60]),
+        'vllm:prompt_tokens': unlabelledCounter([1000, 900]),
+        'vllm:generation_tokens': unlabelledCounter([500, 400]),
+      },
+      {},
+    );
+
+    expect(promptTokenTotals).toEqual({
+      prompt: 1900,
+      prefixCacheHits: 135,
+      bySource: { 'cache hit (HBM)': 135 },
+    });
+    expect(series.promptTokensBySource).toEqual({
+      'cache hit (HBM)': [
+        { t: 0, value: 75 },
+        { t: 1, value: 60 },
+      ],
+      'compute (miss)': [
+        { t: 0, value: 925 },
+        { t: 1, value: 840 },
+      ],
+    });
+    expect(series.prefixCacheHitRate).toEqual([
+      { t: 0, value: 0.075 },
+      { t: 1, value: 60 / 900 },
+    ]);
   });
 });

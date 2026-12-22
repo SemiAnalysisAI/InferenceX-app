@@ -1,17 +1,8 @@
 name: Recompute Agentic Metrics
-run-name: Recompute metrics for ${{ inputs.run-id || 'all' }} (${{ inputs.neon-branch || 'DATABASE_WRITE_URL' }})
+run-name: ${{ inputs.evidence-backfill != 'none' && format('AgentX evidence {0}', inputs.evidence-backfill) || format('Recompute metrics for {0}', inputs.run-id || 'all') }} (${{ inputs.neon-branch || 'DATABASE_WRITE_URL' }})
 
 on:
-  push:
-    branches: [main, master]
-    paths:
-      - '.github/workflows/recompute-agentic-metrics.yml'
-      - 'packages/db/src/backfill-chart-series.ts'
-      - 'packages/db/src/backfill-aggregate-stats.ts'
-      - 'packages/db/src/backfill-request-timeline.ts'
-      - 'packages/db/src/etl/compute-chart-series.ts'
-      - 'packages/db/src/etl/compute-request-timeline.ts'
-      - 'packages/db/src/queries/agentic-shared.ts'
+  # A deploy must not start a production write before the evidence dry run.
   workflow_dispatch:
     inputs:
       run-id:
@@ -22,6 +13,18 @@ on:
         description: Optional existing Neon child branch; omit to use DATABASE_WRITE_URL from the default branch
         required: false
         type: string
+      review-stored-counters:
+        description: Review child only. usage/parity read evidence; all, relink, charts, stats or 34834280359 update the selected derived data.
+        type: boolean
+        default: false
+      child-identity:
+        description: SHA256 of database|branch ID|endpoint ID|direct host, independently checked before dispatch
+        type: string
+        default: ''
+      review-repair-json:
+        description: Unwrap only the two existing review-child ATOM JSON summaries for run 34834280359
+        type: boolean
+        default: false
       atom-kv-capacity-only:
         description: Backfill only ATOM KV capacity from stored logs and metrics
         required: false
@@ -37,6 +40,18 @@ on:
         required: false
         type: boolean
         default: false
+      evidence-backfill:
+        description: AgentX evidence backfill with run-id all. dry-run writes only a ledger. apply writes guarded rows. Targets neon-branch when set, else production.
+        type: choice
+        options:
+          - none
+          - dry-run
+          - apply
+        default: none
+      confirm-production-apply:
+        description: Production apply only. Type "apply agentx evidence to production".
+        type: string
+        default: ''
 
 permissions: {}
 
@@ -57,8 +72,50 @@ jobs:
           RUN_ID: ${{ inputs.run-id || 'all' }}
           ATOM_ONLY: ${{ inputs.atom-kv-capacity-only }}
           RESTORE_TRACE: ${{ inputs.restore-missing-trace }}
+          REVIEW: ${{ inputs.review-stored-counters }}
+          REPAIR_JSON: ${{ inputs.review-repair-json }}
+          CHILD: ${{ inputs.neon-branch }}
+          CHILD_IDENTITY: ${{ inputs.child-identity }}
+          EVIDENCE: ${{ inputs.evidence-backfill }}
+          CONFIRM: ${{ inputs.confirm-production-apply }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          if [[ "$RUN_ID" == all ]]; then
+          [[ "$CHILD" != pr-2184-head-agentx-server-metrics ]] || exit 1
+          if [[ "$EVIDENCE" == dry-run || "$EVIDENCE" == apply ]]; then
+            if [[ "$RUN_ID" != all || "$REVIEW" == true || "$ATOM_ONLY" == true || "$RESTORE_TRACE" == true || "$REPAIR_JSON" == true ]]; then
+              echo '::error::The evidence backfill scans every AgentX row. Use run-id all and no other mode.'
+              exit 1
+            fi
+            if [[ -z "$CHILD" && "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
+              echo "::error::The production database needs the $DEFAULT_BRANCH ref"
+              exit 1
+            fi
+            if [[ "$EVIDENCE" == apply && -z "$CHILD" && "$CONFIRM" != 'apply agentx evidence to production' ]]; then
+              echo '::error::A production apply needs the typed confirmation'
+              exit 1
+            fi
+            echo 'shards=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31]' >> "$GITHUB_OUTPUT"
+            echo 'count=32' >> "$GITHUB_OUTPUT"
+            exit 0
+          elif [[ "$EVIDENCE" != none ]]; then
+            echo '::error::Unknown evidence-backfill mode'
+            exit 1
+          fi
+          if [[ "$REPAIR_JSON" == true ]]; then
+            [[ "$REVIEW" == true && "$RUN_ID" == 34834280359 ]] || exit 1
+          fi
+          if [[ "$REVIEW" == true ]]; then
+            [[ "$CHILD" == pr-*-agentx-server-metrics && "$CHILD_IDENTITY" =~ ^[a-f0-9]{64}$ && "$ATOM_ONLY" != true && "$RESTORE_TRACE" != true ]] || exit 1
+            if [[ "$RUN_ID" =~ ^(usage|parity|charts|chart-retry|stats|stats-refresh|phase-check|abort-check|window-scan)$ ]]; then
+              [[ "$CHILD" == pr-2184-agentx-server-metrics ]] || exit 1
+              echo 'shards=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]' >> "$GITHUB_OUTPUT"
+              echo 'count=16' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            [[ "$RUN_ID" == all || ( "$RUN_ID" =~ ^(34834280359|relink|producer-440926|pools)$ && "$CHILD" == pr-2184-agentx-server-metrics ) ]] || exit 1
+            echo 'shards=[0]' >> "$GITHUB_OUTPUT"
+            echo 'count=1' >> "$GITHUB_OUTPUT"
+          elif [[ "$RUN_ID" == all ]]; then
             if [[ "$ATOM_ONLY" == true || "$RESTORE_TRACE" == true ]]; then
               echo '::error::Artifact recovery and ATOM capacity require a specific run'
               exit 1
@@ -75,7 +132,7 @@ jobs:
   recompute:
     name: Recompute stored metrics (shard ${{ matrix.shard }})
     needs: scope
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || inputs.neon-branch != ''
+    if: inputs.evidence-backfill == 'none' && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || inputs.neon-branch != '')
     runs-on: blacksmith-16vcpu-ubuntu-2404
     timeout-minutes: 360
     strategy:
@@ -99,7 +156,7 @@ jobs:
       - name: Select database
         timeout-minutes: 8
         env:
-          WRITE_DATABASE_URL: ${{ secrets.DATABASE_WRITE_URL }}
+          WRITE_DATABASE_URL: ${{ inputs.neon-branch == '' && secrets.DATABASE_WRITE_URL || '' }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
@@ -129,6 +186,8 @@ jobs:
             database_host=$(CHECK_DATABASE_URL="$database_url" node -e 'console.log(new URL(process.env.CHECK_DATABASE_URL).hostname.replace("-pooler.", "."))')
             jq -e --arg branch "$branch_id" --arg host "$database_host" \
               '.endpoints[] | select(.branch_id == $branch and .host == $host)' <<<"$endpoints" >/dev/null
+            echo "REVIEW_BRANCH_ID=$branch_id" >> "$GITHUB_ENV"
+            echo "REVIEW_CHILD_URL=$database_url" >> "$GITHUB_ENV"
             {
               echo "Child database: $NEON_BRANCH_NAME ($branch_id)"
               echo "Expires: $(jq -r '.expires_at' <<<"$branch")"
@@ -141,14 +200,71 @@ jobs:
           fi
           echo "::add-mask::$database_url"
           echo "DATABASE_WRITE_URL=$database_url" >> "$GITHUB_ENV"
+      - name: Run the selected review on the pinned child
+        if: inputs.review-stored-counters == true && inputs.neon-branch == 'pr-2184-agentx-server-metrics' && contains(fromJSON('["usage","parity","charts","chart-retry","stats","stats-refresh","phase-check","pools","abort-check","window-scan"]'), inputs.run-id)
+        env:
+          REVIEW_CHILD_IDENTITY: ${{ inputs.child-identity }}
+          PARITY_SHARD: ${{ matrix.shard }}
+          PARITY_SHARDS: ${{ needs.scope.outputs.count }}
+          REPORT: ${{ inputs.run-id }}
+        run: |
+          export PARITY_CSV="$RUNNER_TEMP/$REPORT-$PARITY_SHARD.csv"
+          case "$REPORT" in
+            usage) bun packages/db/src/review-agentx-usage.ts "$PARITY_SHARD" "$PARITY_SHARDS" > "$PARITY_CSV" ;;
+            parity) bun packages/db/src/review-agentx-parity.ts ;;
+            charts) PARITY_APPLY=1 bun packages/db/src/review-agentx-charts.ts ;;
+            chart-retry) PARITY_RETRY_ONLY=1 PARITY_APPLY=1 bun packages/db/src/review-agentx-charts.ts ;;
+            stats) STATS_APPLY=1 bun packages/db/src/review-agentx-stats.ts ;;
+            stats-refresh) STATS_REFRESH=1 STATS_APPLY=1 bun packages/db/src/review-agentx-stats.ts ;;
+            phase-check) REVIEW_PHASE_CHECK=1 bun packages/db/src/review-agentx-counters.ts ;;
+            abort-check) REVIEW_ABORTS=1 bun packages/db/src/review-agentx-counters.ts ;;
+            window-scan) REVIEW_WINDOW_SCAN=1 bun packages/db/src/review-agentx-counters.ts ;;
+            pools) POOLS_APPLY=1 bun packages/db/src/review-agentx-pools.ts ;;
+            *) exit 1 ;;
+          esac
+          test -s "$PARITY_CSV"
+      - name: Retain only the aggregate review ledger
+        if: always() && inputs.review-stored-counters == true && contains(fromJSON('["usage","parity","charts","chart-retry","stats","stats-refresh","phase-check","pools","abort-check","window-scan"]'), inputs.run-id)
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: agentx-${{ inputs.run-id }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/${{ inputs.run-id }}-${{ matrix.shard }}.csv
+          if-no-files-found: error
+          retention-days: 7
+      - name: Correct verified cross-attempt links on the review child
+        if: inputs.review-stored-counters == true && inputs.neon-branch == 'pr-2184-agentx-server-metrics' && inputs.run-id == 'relink'
+        env:
+          REVIEW_CHILD_IDENTITY: ${{ inputs.child-identity }}
+        run: bun packages/db/src/relink-agentx-child.ts --relink-br-dry-hill-aib9iap4 --points=registered
+      - name: Align the retained generation observation with its source benchmark
+        if: inputs.review-stored-counters == true && inputs.neon-branch == 'pr-2184-agentx-server-metrics' && inputs.run-id == 'producer-440926'
+        env:
+          REVIEW_CHILD_IDENTITY: ${{ inputs.child-identity }}
+        run: bun packages/db/src/relink-agentx-child.ts --correct-producer-br-dry-hill-aib9iap4 --points=440926
       - name: Restore a missing trace from its registered original artifact
         if: inputs.restore-missing-trace == true
         env:
           GITHUB_TOKEN: ${{ secrets.INFX_MAIN_PAT }}
           RUN_ID: ${{ inputs.run-id }}
         run: bun packages/db/src/backfill-missing-agentic-trace.ts --run-id "$RUN_ID" --yes
+      - name: Restore two verified ATOM bundles on the review child
+        if: inputs.review-stored-counters == true && inputs.neon-branch == 'pr-2184-agentx-server-metrics' && inputs.run-id == '34834280359'
+        env:
+          REVIEW_CHILD_IDENTITY: ${{ inputs.child-identity }}
+          REPAIR_JSON: ${{ inputs.review-repair-json }}
+        run: |
+          if [[ "$REPAIR_JSON" == true ]]; then
+            bun packages/db/src/restore-minimax-child.ts --repair-json-br-dry-hill-aib9iap4
+          else
+            bun packages/db/src/restore-minimax-child.ts --restore-br-dry-hill-aib9iap4
+          fi
+      - name: Replay stored server counters on a pinned review child
+        if: inputs.review-stored-counters == true && inputs.neon-branch != '' && inputs.run-id == 'all'
+        env:
+          REVIEW_CHILD_IDENTITY: ${{ inputs.child-identity }}
+        run: bun packages/db/src/review-agentx-counters.ts
       - name: Snapshot, recompute, and verify derived data
-        if: inputs.atom-kv-capacity-only != true
+        if: inputs.atom-kv-capacity-only != true && inputs.review-stored-counters != true
         env:
           RUN_ID: ${{ inputs.run-id || 'all' }}
           STALE_ONLY: ${{ inputs.stale-only }}
@@ -169,7 +285,7 @@ jobs:
           bun packages/db/src/verify-agentic-backfill.ts "${args[@]}" --verify "$manifest" || status=1
           exit "$status"
       - name: Retain integrity evidence
-        if: ${{ always() && inputs.atom-kv-capacity-only != true }}
+        if: ${{ always() && inputs.atom-kv-capacity-only != true && inputs.review-stored-counters != true }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: agentx-integrity-${{ matrix.shard }}
@@ -180,10 +296,116 @@ jobs:
         env:
           RUN_ID: ${{ inputs.run-id }}
         run: bun run --cwd packages/db db:backfill-atom-kv-capacity --run-id "$RUN_ID" --yes
+  evidence:
+    name: AgentX evidence ${{ inputs.evidence-backfill }} (shard ${{ matrix.shard }})
+    needs: scope
+    if: inputs.evidence-backfill == 'dry-run' || inputs.evidence-backfill == 'apply'
+    runs-on: blacksmith-16vcpu-ubuntu-2404
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.scope.outputs.shards) }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          CYPRESS_INSTALL_BINARY: '0'
+      - name: Resolve the target and its Neon identity
+        timeout-minutes: 8
+        env:
+          MODE: ${{ inputs.evidence-backfill }}
+          CONFIRM: ${{ inputs.confirm-production-apply }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          NEON_BRANCH_NAME: ${{ inputs.neon-branch }}
+          PRODUCTION_DATABASE_URL: ${{ inputs.neon-branch == '' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && secrets.DATABASE_WRITE_URL || '' }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          : "${NEON_API_KEY:?NEON_API_KEY is not set}"
+          : "${NEON_PROJECT_ID:?NEON_PROJECT_ID is not set}"
+          api="https://console.neon.tech/api/v2/projects/$NEON_PROJECT_ID"
+          curl_args=(--fail --silent --show-error --connect-timeout 10 --max-time 30 --retry 3 --retry-all-errors -H "Authorization: Bearer $NEON_API_KEY")
+          branches=$(curl "${curl_args[@]}" "$api/branches?limit=100")
+          if [[ -n "$NEON_BRANCH_NAME" ]]; then
+            branch=$(jq -c --arg name "$NEON_BRANCH_NAME" '[.branches[] | select(.name == $name)] | if length == 1 then .[0] else empty end' <<<"$branches")
+            if [[ -z "$branch" ]] || ! jq -e '.parent_id != null and .default != true and .protected != true' <<<"$branch" >/dev/null; then
+              echo "::error::Neon child branch not found: $NEON_BRANCH_NAME"
+              exit 1
+            fi
+          else
+            if [[ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
+              echo "::error::The production database needs the $DEFAULT_BRANCH ref"
+              exit 1
+            fi
+            if [[ "$MODE" == apply && "$CONFIRM" != 'apply agentx evidence to production' ]]; then
+              echo '::error::A production apply needs the typed confirmation'
+              exit 1
+            fi
+            : "${PRODUCTION_DATABASE_URL:?DATABASE_WRITE_URL secret is not set}"
+            branch=$(jq -c '[.branches[] | select(.default == true)] | if length == 1 then .[0] else empty end' <<<"$branches")
+            [[ -n "$branch" ]] || { echo '::error::Neon default branch not found'; exit 1; }
+          fi
+          branch_id=$(jq -er '.id' <<<"$branch")
+          database=$(curl "${curl_args[@]}" "$api/branches/$branch_id/databases" |
+            jq -ec '.databases | if length == 1 then .[0] else error("expected one database on the target branch") end')
+          database_name=$(jq -er '.name' <<<"$database")
+          if [[ -n "$NEON_BRANCH_NAME" ]]; then
+            role_name=$(jq -er '.owner_name' <<<"$database")
+            database_url=$(curl "${curl_args[@]}" --get "$api/connection_uri" \
+              --data-urlencode "branch_id=$branch_id" --data-urlencode "database_name=$database_name" \
+              --data-urlencode "role_name=$role_name" --data-urlencode pooled=false | jq -er '.uri')
+          else
+            database_url="$PRODUCTION_DATABASE_URL"
+          fi
+          echo "::add-mask::$database_url"
+          endpoint=$(curl "${curl_args[@]}" "$api/endpoints" |
+            jq -ec --arg branch "$branch_id" '[.endpoints[] | select(.branch_id == $branch and .type == "read_write")] | if length == 1 then .[0] else error("expected one read-write endpoint on the target branch") end')
+          host=$(CHECK_DATABASE_URL="$database_url" bun -e 'console.log(new URL(process.env.CHECK_DATABASE_URL).hostname.replace("-pooler.", "."))')
+          if [[ "$host" != "$(jq -er '.host' <<<"$endpoint")" ]]; then
+            echo "::error::The database URL does not reach the target branch's read-write endpoint"
+            exit 1
+          fi
+          endpoint_id=$(jq -er '.id' <<<"$endpoint")
+          {
+            echo "AGENTX_EXPECTED_DATABASE=$database_name"
+            echo "AGENTX_EXPECTED_BRANCH=$branch_id"
+            echo "AGENTX_EXPECTED_ENDPOINT=$endpoint_id"
+            echo "DATABASE_WRITE_URL=$database_url"
+          } >> "$GITHUB_ENV"
+          echo "AgentX evidence $MODE on ${NEON_BRANCH_NAME:-production}: database $database_name, branch $branch_id, endpoint $endpoint_id" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Backfill AgentX evidence
+        env:
+          MODE: ${{ inputs.evidence-backfill }}
+          SHARD_COUNT: ${{ needs.scope.outputs.count }}
+          SHARD_INDEX: ${{ matrix.shard }}
+        run: |
+          args=(--audit "$RUNNER_TEMP/agentx-evidence-$SHARD_INDEX.csv" --shard "$SHARD_INDEX" --shards "$SHARD_COUNT")
+          if [[ "$MODE" == apply ]]; then args+=(--apply); fi
+          bun packages/db/src/backfill-agentx-evidence.ts "${args[@]}"
+      - name: Retain the evidence ledger
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: agentx-evidence-${{ inputs.evidence-backfill }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/agentx-evidence-${{ matrix.shard }}.csv
+          retention-days: 30
+          if-no-files-found: error
   invalidate:
     name: Invalidate cache
-    needs: recompute
-    if: inputs.neon-branch == ''
+    needs: [recompute, evidence]
+    # A failed apply shard still leaves the rows its other shards wrote.
+    if: ${{ !cancelled() && inputs.neon-branch == '' && (needs.recompute.result == 'success' || (inputs.evidence-backfill == 'apply' && (needs.evidence.result == 'success' || needs.evidence.result == 'failure'))) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

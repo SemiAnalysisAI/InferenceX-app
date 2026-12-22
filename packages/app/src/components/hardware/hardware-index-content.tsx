@@ -62,7 +62,7 @@ export function HardwareIndexContent({ locale }: { locale: Locale }) {
                 <p className="line-clamp-4 text-sm leading-6 text-muted-foreground">
                   <HardwareLede lede={page.lede} />
                 </p>
-                <span className="mt-auto inline-flex items-center gap-1 text-sm font-medium text-brand">
+                <span className="mt-auto inline-flex items-center gap-1 text-sm font-medium text-brand-fill">
                   {t.readResults}
                   <ArrowRight aria-hidden="true" className="size-4" />
                 </span>

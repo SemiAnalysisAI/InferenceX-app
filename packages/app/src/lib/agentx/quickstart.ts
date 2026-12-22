@@ -1,3 +1,6 @@
+export const AGENTX_HARNESS_URL =
+  'https://github.com/SemiAnalysisAI/agentx-harness/tree/agentx-v1.0.14';
+
 export const AGENTX_INSTALL = "pip install 'agentx-harness==1.0.14'";
 
 export const AGENTX_PROFILE = `agentx profile \\

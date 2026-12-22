@@ -1,5 +1,6 @@
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import Image from 'next/image';
+import { useId } from 'react';
 
 import {
   OPTIMIZATION_FIGURES,
@@ -47,6 +48,8 @@ function SectionFigure({
   ui: OptimizationsOverview['ui'];
 }) {
   const asset = OPTIMIZATION_FIGURES[figure.key];
+  const captionId = useId();
+  const imageId = useId();
   return (
     <AgentXOptimizationsLink
       href={asset.src}
@@ -55,13 +58,16 @@ function SectionFigure({
       target="_blank"
       rel="noopener noreferrer"
       prefetch={false}
-      className="group my-7 block rounded-xl focus-visible:outline-none"
+      aria-labelledby={captionId}
+      aria-describedby={imageId}
+      className="group my-7 block rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
     >
       <figure
         className="overflow-hidden rounded-xl border border-border/30 bg-card transition-colors group-hover:border-border"
         data-testid={`agentx-optimizations-figure-${figure.key}`}
       >
         <Image
+          id={imageId}
           src={asset.src}
           alt={figure.alt}
           width={asset.width}
@@ -70,10 +76,13 @@ function SectionFigure({
           quality={100}
           className="h-auto w-full bg-white"
         />
-        <figcaption className="border-t border-border/20 px-4 py-3 text-sm leading-6 text-muted-foreground">
+        <figcaption
+          id={captionId}
+          className="border-t border-border/20 px-4 py-3 text-sm leading-6 text-muted-foreground"
+        >
           <span className="block">{figure.caption}</span>
           {!figure.hideFullResolutionCta && (
-            <span className="mt-1 inline-block font-medium text-foreground underline decoration-border underline-offset-4 transition-colors group-hover:text-brand group-hover:decoration-brand">
+            <span className="mt-1 inline-block font-medium text-foreground underline decoration-border underline-offset-4 transition-colors group-hover:text-brand-fill group-hover:decoration-brand">
               {ui.figureCta}
               <ExternalLinkIcon aria-hidden="true" />
             </span>
@@ -147,7 +156,7 @@ function SectionBlock({
                   target="_blank"
                   rel="noopener noreferrer"
                   prefetch={false}
-                  className={cn(READING_LINK_CLASS, 'text-sm leading-6')}
+                  className={cn(READING_LINK_CLASS, 'text-sm leading-6 text-brand-fill')}
                 >
                   {link.label}
                   <ExternalLinkIcon aria-hidden="true" />
@@ -184,7 +193,7 @@ function FrameworkCard({
       </p>
       <h3 className="mt-2 text-lg font-semibold text-foreground">{framework.name}</h3>
       <p className="mt-2 flex-1 text-sm leading-6 text-muted-foreground">{framework.summary}</p>
-      <span className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-brand">
+      <span className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-brand-fill">
         {overview.ui.readMore}
         <ArrowRight aria-hidden="true" className="size-4" />
       </span>

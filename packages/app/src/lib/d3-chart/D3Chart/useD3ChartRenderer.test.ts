@@ -187,3 +187,23 @@ describe('coordinate transitions', () => {
     expect(transitionDuration(hiddenOverlayRoofline)).toBeUndefined();
   });
 });
+
+describe('a render that does not animate', () => {
+  it('keeps the geometry it drew instead of finishing an earlier transition', async () => {
+    const svg = d3.select(document.body).append('svg');
+    const group = svg.append('g') as unknown as d3.Selection<SVGGElement, unknown, any, any>;
+    const curve = group.append('path').attr('class', 'roofline-path').attr('d', 'M0,0L10,10');
+    const previous = captureTransitionGeometry(group);
+    curve.attr('d', 'M0,0L50,50');
+    animateTransitionGeometry(group, previous, 30);
+
+    curve.attr('d', 'M0,0L80,80');
+    animateTransitionGeometry(group, null, 30);
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 80);
+    });
+
+    expect(curve.attr('d')).toBe('M0,0L80,80');
+    expect(transitionDuration(curve.node()!)).toBeUndefined();
+  });
+});

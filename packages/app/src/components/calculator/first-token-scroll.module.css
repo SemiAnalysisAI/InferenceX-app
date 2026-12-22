@@ -1,0 +1,29 @@
+.scrollable {
+  container-type: inline-size;
+}
+
+/* The shared SVG reserves horizontal drags for zoom. This chart uses native scrolling. */
+.scrollable [data-testid='d3-chart-svg'] {
+  touch-action: auto !important;
+}
+
+.scrollable
+  :is([data-slot='chart-legend-wrapper'], [data-testid='chart-instructions']):not(
+    [id='first-token-limits-export'] *
+  ) {
+  position: sticky;
+  left: 0;
+  width: 100cqi;
+}
+
+/* Use the stationary caption in the live chart. Exports keep the centered SVG title. */
+.scrollable :global(.ft-x-title):not([id='first-token-limits-export'] *) {
+  visibility: hidden;
+}
+
+.scrollable [data-testid='chart-instructions'] {
+  margin-top: -2rem;
+  padding-bottom: 1rem;
+  color: var(--foreground);
+  font-weight: 600;
+}

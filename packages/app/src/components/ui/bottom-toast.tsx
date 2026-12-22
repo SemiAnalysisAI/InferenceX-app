@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { trackBottomRightToast } from '@/lib/ui/bottom-right-toast-stack';
 
 const DISMISS_EVENT = 'inferencex:dismiss-toast';
 
@@ -66,6 +67,7 @@ interface BottomToastProps {
   icon: React.ReactNode;
   title: string;
   description: string;
+  wrapOnMobile?: boolean;
   action?: {
     label: string;
     icon?: React.ReactNode;
@@ -79,6 +81,7 @@ export function BottomToast({
   icon,
   title,
   description,
+  wrapOnMobile,
   action,
   onDismiss,
   testId,
@@ -93,6 +96,12 @@ export function BottomToast({
   onDismissRef.current = onDismiss;
   const toastRef = useRef<HTMLDivElement>(null);
   useReserveBottomSpace(toastRef, visible);
+  // Let the engine conflict popup stack above this toast instead of covering it.
+  useEffect(() => {
+    const el = toastRef.current;
+    if (!visible || !el) return;
+    return trackBottomRightToast(el);
+  }, [visible]);
 
   const dismiss = useCallback(() => {
     setAnimate(false);
@@ -173,10 +182,22 @@ export function BottomToast({
         <div className="shrink-0 text-muted-foreground [&_svg]:size-4 sm:mt-0.5">{icon}</div>
 
         <div className="flex min-w-0 flex-col gap-0.5 sm:gap-1 sm:pr-6">
-          <p className="truncate text-sm font-medium text-foreground sm:whitespace-normal">
+          <p
+            className={
+              wrapOnMobile
+                ? 'text-sm font-medium text-foreground'
+                : 'truncate text-sm font-medium text-foreground sm:whitespace-normal'
+            }
+          >
             {title}
           </p>
-          <p className="line-clamp-1 text-xs text-muted-foreground sm:line-clamp-none">
+          <p
+            className={
+              wrapOnMobile
+                ? 'text-xs text-muted-foreground'
+                : 'line-clamp-1 text-xs text-muted-foreground sm:line-clamp-none'
+            }
+          >
             {description}
           </p>
         </div>

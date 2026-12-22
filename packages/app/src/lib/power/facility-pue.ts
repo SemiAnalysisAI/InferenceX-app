@@ -4,8 +4,8 @@ export const AIR_COOLED_SYSTEM_PUE = 1.3;
 export const LIQUID_COOLED_RACK_PUE = 1.1;
 
 export const FACILITY_PUE_NOTE: Record<Locale, string> = {
-  en: `Facility = measured IT power × assumed PUE (${AIR_COOLED_SYSTEM_PUE} air-cooled, ${LIQUID_COOLED_RACK_PUE} liquid-cooled).`,
-  zh: `数据中心功耗 = 实测 IT 功耗 × 假定 PUE（风冷 ${AIR_COOLED_SYSTEM_PUE}，液冷 ${LIQUID_COOLED_RACK_PUE}）。`,
+  en: `Facility = modeled IT power × assumed PUE (${AIR_COOLED_SYSTEM_PUE} air-cooled, ${LIQUID_COOLED_RACK_PUE} liquid-cooled).`,
+  zh: `数据中心功耗 = IT 功耗估算 × 假定 PUE（风冷 ${AIR_COOLED_SYSTEM_PUE}，液冷 ${LIQUID_COOLED_RACK_PUE}）。`,
 };
 
 export const formatPueRange = (pues: readonly number[]): string => {

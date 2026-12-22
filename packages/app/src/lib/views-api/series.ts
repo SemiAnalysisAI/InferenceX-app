@@ -1,6 +1,12 @@
-import { GPU_VENDORS, rowToScenario } from '@semianalysisai/inferencex-constants';
+import {
+  GPU_VENDOR_KEYS,
+  rowToScenario,
+  type ActiveTokenWeightSource,
+} from '@semianalysisai/inferencex-constants';
 
 import type { ChipBasis } from '@/lib/benchmarks/chip-basis';
+import { applyByUseMemoryCost, type MemoryBasis } from '@/lib/benchmarks/memory-basis';
+import { pointParallelismLabel } from '@/components/inference/utils/parallelism-label';
 import {
   applyAgenticPercentileToXLabel,
   applyScopeFilters,
@@ -9,9 +15,15 @@ import {
   supportsPointTokenMetric,
   type RooflineDirection,
 } from '@/components/inference/hooks/chart-data-core';
+import {
+  queryEnergyOmittedPoints,
+  queryMeanMetric,
+} from '@/components/inference/measured-metric-config';
 import chartDefinitions, {
   isAllInMeasuredConfigKey,
+  isQueryPercentileConfigKey,
   METRIC_REGISTRY,
+  tokenBasisForMetric,
   tokenMetricTypeForConfigKey,
   type MetricConfigKey,
   type MetricKey,
@@ -25,6 +37,7 @@ import type {
   InferenceData,
   TokenRevenuePricing,
 } from '@/components/inference/types';
+import { hasPowerRoleData } from '@/components/inference/powerx/powerx-role';
 import { partitionChartDataByLimits } from '@/components/inference/utils';
 import {
   bestSeriesPerSkuOnce,
@@ -37,13 +50,17 @@ import {
 import { isPowerCurveMetric, upperPowerEnvelope } from '@/components/inference/utils/powerCurves';
 import { pointDeploymentMode, type QuickFilters } from '@/components/inference/utils/quickFilters';
 import { pointTopologyKey } from '@/components/inference/utils/topology-filter';
+import { applyUtilization, UTILIZATION_DEFAULT } from '@/components/inference/utils/utilization';
 import {
   resolveXAxisField,
   type FixedSequenceStatistic,
 } from '@/components/inference/utils/resolveXAxisField';
 import type { DerivedAgenticMetricMap } from '@/hooks/api/use-derived-agentic-metrics';
 import type { BenchmarkRow } from '@/lib/api/api';
-import { transformChartRowsForPrecisions } from '@/lib/benchmarks/benchmark-transform';
+import {
+  transformChartRowsForPrecisions,
+  type TokenBasis,
+} from '@/lib/benchmarks/benchmark-transform';
 import { modelSystemPower } from '@/lib/power/modeled-system-power';
 import {
   isFrontierEligible,
@@ -54,6 +71,7 @@ import {
 } from '@/lib/charts/chart-utils';
 import {
   type TcoBasis,
+  DEFAULT_TCO_BASIS,
   GPU_ALIAS_TO_CANONICAL,
   getModelSortIndex,
   hardwareKeyMatchesBase,
@@ -61,8 +79,14 @@ import {
 
 import { Scenario } from '@/lib/catalog/data-mappings';
 import { isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
+import { mixedPoolHardware } from '@/lib/catalog/pool-specs';
 import { calculateCostsForGpus, calculatePowerForGpus } from '@/lib/shared/utils';
 import { hardwareLegendLabel, unitFromLabel } from '@/lib/views-api/legend';
+import {
+  pointPowerRole,
+  powerRolePoints,
+  type PowerRoleSelection,
+} from '@/lib/views-api/power-role';
 
 /**
  * Server-side equivalent of `useChartData`'s official-data path for the views
@@ -97,11 +121,29 @@ export interface InferenceSeriesOptions {
   readonly tcoBasis?: TcoBasis;
   /** Which chips divide disaggregated input/output throughput. Defaults to per pool. */
   readonly chipBasis?: ChipBasis;
+  /**
+   * Which input tokens token-rate metrics count, like the dashboard's `i_tokens`. Metrics that
+   * count no input tokens always use `total` (`tokenBasisForMetric`). Defaults to `total`.
+   */
+  readonly tokenBasis?: TokenBasis;
+  /** Host memory the owning cost prices, like the dashboard's `i_mem`. Defaults to provisioned. */
+  readonly memoryBasis?: MemoryBasis;
   readonly allPoints?: boolean;
   readonly userCosts?: Record<string, number>;
   readonly userPowers?: Record<string, number>;
   readonly pricing?: TokenRevenuePricing;
   readonly derivedMetrics?: DerivedAgenticMetricMap;
+  /**
+   * PowerX GPU role, from `resolvePowerRoleParams` (its metric must equal
+   * `metricConfigKey`). Omitted or `all`: every GPU, as before.
+   */
+  readonly powerRole?: PowerRoleSelection;
+  /**
+   * Facility PUE for every modeled facility value in place of the cooling default (air 1.3,
+   * liquid 1.1). Omitted keeps the default.
+   */
+  readonly pue?: number;
+  readonly utilization?: number;
 }
 
 export interface InferenceSeriesPoint {
@@ -116,7 +158,27 @@ export interface InferenceSeriesPoint {
   readonly runId?: number;
   readonly frontier: boolean;
   readonly bestPerSku: boolean;
+  /** Dashboard table parallelism label, e.g. `TP8`, `TEP4` or `4xTP1+1xDEP8`. */
+  readonly parallelism: string;
+  /** Attention data-parallel size; null when not recorded. */
+  readonly dp: number | null;
+  /** Physical chips the deployment occupies (the CSV falls back to TP). */
+  readonly physicalChips: number;
+  /** Prefill and decode pool GPUs of a disaggregated point; null when aggregated. */
+  readonly prefillGpus: number | null;
+  readonly decodeGpus: number | null;
+  /**
+   * Chip key of each pool when the prefill and decode pools run on different chips
+   * (`hwKey` then names the decode chip only); null for every other point.
+   */
+  readonly prefillHw: string | null;
+  readonly decodeHw: string | null;
+  /** P90 time to first token and end-to-end latency in seconds; null when not recorded. */
+  readonly p90TtftS: number | null;
+  readonly p90E2elS: number | null;
   readonly metrics: Readonly<Record<string, number>>;
+  /** Median and P90 per query: how the request split counted cached tokens (per_request is Measured). */
+  readonly queryWeightSource?: ActiveTokenWeightSource;
 }
 
 export interface InferenceSeriesEntry {
@@ -129,7 +191,20 @@ export interface InferenceSeriesEntry {
   readonly deployment: string;
   readonly kvOffload: boolean;
   readonly bestPerSku: boolean;
+  /** GPU pool the series draws under a role other than All GPUs. */
+  readonly powerRole?: 'prefill' | 'decode';
   readonly points: readonly InferenceSeriesPoint[];
+}
+
+/** A chip whose rows have no prefill/decode telemetry under the requested GPU role. */
+export interface InferenceRoleAggregatedEntry {
+  readonly hwKey: string;
+  readonly gpu: string;
+  readonly framework: string;
+  readonly label: string;
+  /** Aggregated serving: every GPU does both prefill and decode, so it cannot be split. */
+  readonly reason: 'aggregated';
+  readonly points: number;
 }
 
 export interface InferenceTableRow extends Omit<InferenceSeriesPoint, 'x' | 'y'> {
@@ -160,15 +235,27 @@ export interface InferenceSeriesMetricMeta {
 
 export interface InferenceSeriesResult {
   readonly series: readonly InferenceSeriesEntry[];
+  /** Under a GPU role other than All GPUs: chips listed but not drawn (never 0 W). */
+  readonly roleAggregated?: readonly InferenceRoleAggregatedEntry[];
   /** All in Measured table population, including unavailable system estimates. */
   readonly tableRows?: readonly InferenceTableRow[];
+  /** Median or P90 per query: points Mean returns for the same request that have no split. */
+  readonly queryEnergyOmitted?: number;
   readonly hardware: readonly { key: string; label: string; vendor?: string }[];
   readonly frontier: { direction: ParetoDirection | null; points: number };
   readonly metric: InferenceSeriesMetricMeta;
   readonly xAxis: { mode: SeriesXMode; field: string; label: string; statistic: string };
-  /** Scoped observed points before frontier/best-only pruning; not a public raw-row payload. */
+  /** Scoped observed points before frontier/best-only pruning, at measured energy; not a public raw-row payload. */
   readonly observedPoints: readonly InferenceData[];
+  /** Whether a scoped row has prefill/decode pool telemetry (the page's `powerRoleSplit`); not in the payload. */
+  readonly roleSplit: boolean;
   readonly count: number;
+  readonly hiddenByUtilization?: number;
+  /**
+   * Topology keys of the scoped precisions before quick filters, sorted (the page's
+   * available topology pills). Used to validate `topologies`; not in the payload.
+   */
+  readonly availableTopologies: readonly string[];
 }
 
 /** GitHub Actions run id parsed from a point's run_url, when present. */
@@ -176,6 +263,32 @@ function runIdFromUrl(runUrl: string | undefined): number | undefined {
   if (!runUrl) return undefined;
   const match = /\/runs\/(?<runId>\d+)/u.exec(runUrl);
   return match?.groups?.runId === undefined ? undefined : Number(match.groups.runId);
+}
+
+const finiteOrNull = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) ? value : null;
+
+/** A latency the CSV export reads: absent when the source row did not record the key. */
+function rawLatency(point: InferenceData, key: 'p90_ttft' | 'p90_e2el'): number | null {
+  if (point.rawMetricKeys && !point.rawMetricKeys.includes(key)) return null;
+  const value = finiteOrNull(point[key]);
+  return value !== null && value > 0 ? value : null;
+}
+
+/** The inference table and CSV columns a point carries beyond its x/y. */
+function pointTableFields(point: InferenceData) {
+  const mixed = mixedPoolHardware(point);
+  return {
+    parallelism: pointParallelismLabel(point),
+    dp: finiteOrNull(point.dp),
+    physicalChips: finiteOrNull(point.physicalChips) ?? point.tp ?? 0,
+    prefillGpus: point.disagg ? finiteOrNull(point.num_prefill_gpu) : null,
+    decodeGpus: point.disagg ? finiteOrNull(point.num_decode_gpu) : null,
+    prefillHw: mixed?.prefillHw ?? null,
+    decodeHw: mixed?.decodeHw ?? null,
+    p90TtftS: rawLatency(point, 'p90_ttft'),
+    p90E2elS: rawLatency(point, 'p90_e2el'),
+  };
 }
 
 function extractMetricValue(point: InferenceData, metricKey: string): number | undefined {
@@ -188,7 +301,11 @@ function extractMetricValue(point: InferenceData, metricKey: string): number | u
 
 const THROUGHPUT_METRIC_KEYS = ['tpPerGpu', 'outputTputPerGpu', 'inputTputPerGpu'] as const;
 
-/** Raw metric values shipped with each point: the selected metric + throughput bases. */
+/**
+ * Raw metric values shipped with each point: the selected metric + throughput bases. J per
+ * active token also ships J per total token and its cached prompt share, keyed by whether the
+ * share is the engine's measured hit rate or the trace's assumed theoretical rate.
+ */
 function pointMetrics(point: InferenceData, metricKey: MetricKey): Record<string, number> {
   const metrics: Record<string, number> = {};
   const selected = extractMetricValue(point, metricKey);
@@ -198,7 +315,30 @@ function pointMetrics(point: InferenceData, metricKey: MetricKey): Record<string
     const value = extractMetricValue(point, key);
     if (value !== undefined) metrics[key] = value;
   }
+  // The mean per query does not depend on the request split, so only the median and P90 carry it.
+  const split = querySplit(point, metricKey);
+  if (split) metrics.queryRequestCount = split.requestCount;
+  const active = point.active_token_energy;
+  if (metricKey === 'measuredJPerActiveToken' && active) {
+    const total = extractMetricValue(point, 'measuredJPerTotalToken');
+    if (total !== undefined) metrics.measuredJPerTotalToken = total;
+    metrics[
+      active.cachedShareSource === 'measured' ? 'cachedShareMeasured' : 'cachedShareAssumed'
+    ] = active.cachedShare;
+  }
   return metrics;
+}
+
+function querySplit(point: InferenceData, metricKey: MetricKey) {
+  return isQueryPercentileConfigKey(`y_${metricKey}`) ? point.query_energy : undefined;
+}
+
+function queryWeightSource(
+  point: InferenceData,
+  metricKey: MetricKey,
+): { queryWeightSource?: ActiveTokenWeightSource } {
+  const split = querySplit(point, metricKey);
+  return split ? { queryWeightSource: split.weightSource } : {};
 }
 
 /**
@@ -231,6 +371,23 @@ export function buildInferenceSeries(
   rows: readonly BenchmarkRow[],
   options: InferenceSeriesOptions,
 ): InferenceSeriesResult {
+  // A median or P90 per query leaves out what Mean returns for the same request without a split.
+  const meanMetric = queryMeanMetric(options.metricConfigKey);
+  const queryEnergyOmitted = meanMetric
+    ? queryEnergyOmittedPoints(
+        buildSeries(rows, { ...options, metricConfigKey: meanMetric }).drawn,
+        options.metricConfigKey,
+      ).length
+    : 0;
+  return buildSeries(rows, options, queryEnergyOmitted).result;
+}
+
+/** `drawn` holds the points behind `result.series`, after the frontier and best-only filters. */
+function buildSeries(
+  rows: readonly BenchmarkRow[],
+  options: InferenceSeriesOptions,
+  queryEnergyOmitted = 0,
+): { result: InferenceSeriesResult; drawn: readonly InferenceData[] } {
   const {
     sequence: scenario,
     percentile,
@@ -275,8 +432,12 @@ export function buildInferenceSeries(
     percentile,
     options.tcoBasis,
     options.chipBasis,
-    modelSystemPower,
+    options.pue === undefined
+      ? modelSystemPower
+      : (row) => modelSystemPower(row, { pue: options.pue }),
+    tokenBasisForMetric(metricConfigKey, options.tokenBasis ?? 'total'),
   );
+  const availableTopologies = [...new Set(precisionScoped.map(pointTopologyKey))].toSorted();
   const matchedHwKeys = [
     ...new Set(
       precisionScoped
@@ -293,29 +454,55 @@ export function buildInferenceSeries(
   const expandedGpus =
     gpus.length === 0 ? [] : matchedHwKeys.length > 0 ? matchedHwKeys : [...gpus];
   let scoped = applyScopeFilters(precisionScoped, expandedGpus, quickFilters);
+  // The page reprices owning cost before user costs, user powers and token-sale pricing.
+  if (options.memoryBasis === 'by-use')
+    scoped = applyByUseMemoryCost(scoped, options.tcoBasis ?? DEFAULT_TCO_BASIS);
   if (options.userCosts && (metricKey === 'costUser' || metricKey === 'tokensPerDollarUser'))
-    scoped = calculateCostsForGpus(scoped, options.userCosts);
+    scoped = calculateCostsForGpus(scoped, options.userCosts, options.tcoBasis);
   if (options.userPowers && metricKey === 'powerUser')
-    scoped = calculatePowerForGpus(scoped, options.userPowers);
+    scoped = calculatePowerForGpus(scoped, options.userPowers, options.tcoBasis);
   if (usesTokenSalePricing(metricConfigKey))
     scoped = applyTokenRevenuePricing(scoped, options.pricing ?? null);
+  const utilization = options.utilization ?? UTILIZATION_DEFAULT;
+  const roleSelected = options.powerRole !== undefined && options.powerRole.role !== 'all';
+  const measured = scoped;
+  const utilized = applyUtilization(
+    measured,
+    metricConfigKey,
+    roleSelected ? UTILIZATION_DEFAULT : utilization,
+  );
+  scoped = utilized.points;
 
   // 5. Metric coverage filter, then remap x/y to the selected metric and x field.
   const tokenType = tokenMetricTypeForConfigKey(metricConfigKey);
-  const remapped = scoped
-    .filter((point) => metricKey in point && supportsPointTokenMetric(point, tokenType))
-    .map((point) => remapInferencePoint(point, metricKey, resolved.xAxisField));
-  const partition = partitionChartDataByLimits(remapped, chartDef, metricConfigKey, {
-    isTtftX: resolved.xAxisField.endsWith('_ttft'),
-    isAgentic,
-  });
-  let mapped = options.allPoints ? remapped : partition.data;
-  if (xmode === 'e2e-normalized-interactivity')
-    mapped = mapped.flatMap((point) => {
-      const derived = point.id === undefined ? point : options.derivedMetrics?.[point.id];
-      const x = percentile === 'p75' ? derived?.p75_e2e_norm_intvty : derived?.p90_e2e_norm_intvty;
-      return typeof x === 'number' && Number.isFinite(x) && x > 0 ? [{ ...point, x }] : [];
-    });
+  const remap = (points: InferenceData[]) =>
+    points
+      .filter((point) => metricKey in point && supportsPointTokenMetric(point, tokenType))
+      .map((point) => remapInferencePoint(point, metricKey, resolved.xAxisField));
+  const remapped = remap(scoped);
+  // 5b. GPU role: the page expands each disaggregated row per pool before clipping, then
+  //     draws only the role's pools; aggregated rows are listed, not drawn.
+  const powerRole = options.powerRole?.role === 'all' ? undefined : options.powerRole;
+  const roleView = powerRole ? powerRolePoints(remapped, powerRole) : null;
+  const plotLimits = (points: InferenceData[]) => {
+    let kept = options.allPoints
+      ? points
+      : partitionChartDataByLimits(points, chartDef, metricConfigKey, {
+          isTtftX: resolved.xAxisField.endsWith('_ttft'),
+          isAgentic,
+        }).data;
+    if (xmode === 'e2e-normalized-interactivity')
+      kept = kept.flatMap((point) => {
+        const derived = point.id === undefined ? point : options.derivedMetrics?.[point.id];
+        const x =
+          percentile === 'p75' ? derived?.p75_e2e_norm_intvty : derived?.p90_e2e_norm_intvty;
+        return typeof x === 'number' && Number.isFinite(x) && x > 0 ? [{ ...point, x }] : [];
+      });
+    return kept;
+  };
+  const observed = plotLimits(remapped);
+  const mapped = roleView ? plotLimits(roleView.points) : observed;
+  const observedMeasured = scoped === measured ? observed : plotLimits(remap(measured));
 
   // 6. Pareto direction: the chart's configured corner, flipped when the x-axis
   //    good-direction reverses (same rule as useChartData).
@@ -350,9 +537,10 @@ export function buildInferenceSeries(
         !openBucket ||
         point.hwKey !== openBucketPoint!.hwKey ||
         point.precision !== openBucketPoint!.precision ||
-        point.date !== openBucketPoint!.date
+        point.date !== openBucketPoint!.date ||
+        pointPowerRole(point) !== pointPowerRole(openBucketPoint!)
       ) {
-        const key = `${point.hwKey}|${point.precision}|${point.date}`;
+        const key = `${point.hwKey}|${point.precision}|${point.date}|${pointPowerRole(point) ?? ''}`;
         openBucket = byHwDate.get(key);
         if (!openBucket) {
           openBucket = [];
@@ -375,26 +563,40 @@ export function buildInferenceSeries(
   // 8. Best series per SKU over the full mapped point set.
   const bestHwKeys = direction ? bestSeriesPerSkuOnce(mapped, direction) : new Set<string>();
 
-  // 9. Group into series by hwKey.
-  const byHwKey = new Map<string, InferenceData[]>();
+  // 9. Group into series by hwKey (and GPU pool under a role: prefill before decode).
+  const byHwKey = new Map<string, Map<'prefill' | 'decode' | null, InferenceData[]>>();
   for (const point of mapped) {
-    const bucket = byHwKey.get(point.hwKey);
+    let pools = byHwKey.get(point.hwKey);
+    if (!pools) {
+      pools = new Map();
+      byHwKey.set(point.hwKey, pools);
+    }
+    const pool = pointPowerRole(point);
+    const bucket = pools.get(pool);
     if (bucket) bucket.push(point);
-    else byHwKey.set(point.hwKey, [point]);
+    else pools.set(pool, [point]);
   }
 
   const hwKeys = [...byHwKey.keys()].toSorted(
     (a, b) => getModelSortIndex(a) - getModelSortIndex(b) || a.localeCompare(b),
   );
+  const POOL_ORDER = [null, 'prefill', 'decode'] as const;
+  const groups = hwKeys.flatMap((hwKey) =>
+    POOL_ORDER.flatMap((pool) => {
+      const points = byHwKey.get(hwKey)!.get(pool);
+      return points ? [{ hwKey, pool, points }] : [];
+    }),
+  );
 
   const series: InferenceSeriesEntry[] = [];
-  for (const hwKey of hwKeys) {
+  const drawn: InferenceData[] = [];
+  for (const { hwKey, pool, points: allPoints } of groups) {
     const seriesIsBest = bestHwKeys.has(hwKey);
     if (best && bestHwKeys.size > 0 && !seriesIsBest) continue;
 
-    const allPoints = byHwKey.get(hwKey)!;
     const kept = optimal ? allPoints.filter((point) => frontierPoints.has(point)) : allPoints;
     if (kept.length === 0) continue;
+    drawn.push(...kept);
 
     const sample = kept[0];
     const deployments = new Set(kept.map((point) => pointDeploymentMode(point)));
@@ -405,7 +607,7 @@ export function buildInferenceSeries(
       framework: sample.framework ?? '',
       specMethod: sample.spec_decoding ?? 'none',
       label: hardwareLegendLabel(hwKey, sample.model, allPoints),
-      vendor: GPU_VENDORS[hwKey.split('_')[0]],
+      vendor: GPU_VENDOR_KEYS[hwKey.split('_')[0]],
       deployment: deployments.size === 1 ? [...deployments][0] : 'mixed',
       kvOffload: kept.some((point) =>
         isKvOffloadEnabled({
@@ -414,6 +616,7 @@ export function buildInferenceSeries(
         }),
       ),
       bestPerSku: seriesIsBest,
+      ...(pool ? { powerRole: pool } : {}),
       points: kept
         .toSorted((a, b) => a.x - b.x)
         .map((point) => {
@@ -430,7 +633,9 @@ export function buildInferenceSeries(
             ...(runId === undefined ? {} : { runId }),
             frontier: frontierPoints.has(point),
             bestPerSku: seriesIsBest,
+            ...pointTableFields(point),
             metrics: pointMetrics(point, metricKey),
+            ...queryWeightSource(point, metricKey),
           };
         }),
     });
@@ -467,7 +672,7 @@ export function buildInferenceSeries(
             framework: point.framework ?? '',
             specMethod: point.spec_decoding ?? 'none',
             label: hardwareLegendLabel(point.hwKey, point.model, [point]),
-            vendor: GPU_VENDORS[point.hwKey.split('_')[0]],
+            vendor: GPU_VENDOR_KEYS[point.hwKey.split('_')[0]],
             deployment: pointDeploymentMode(point),
             kvOffload: isKvOffloadEnabled(point),
             x:
@@ -486,7 +691,9 @@ export function buildInferenceSeries(
               : { runId: runIdFromUrl(point.run_url) }),
             frontier: unavailableReason === null && frontierMetrics.has(point[metricKey]),
             bestPerSku: bestHwKeys.has(point.hwKey),
+            ...pointTableFields(point),
             metrics: pointMetrics(point, metricKey),
+            ...queryWeightSource(point, metricKey),
             measuredGpuWatts: point.measuredAvgPower!.y,
             status: unavailableReason === null ? 'available' : 'unavailable',
             unavailableReason,
@@ -494,14 +701,21 @@ export function buildInferenceSeries(
         })
     : undefined;
 
-  return {
+  const roleAggregated = roleView ? aggregatedEntries(roleView.aggregated, best, bestHwKeys) : null;
+
+  const result: InferenceSeriesResult = {
     series,
+    ...(roleAggregated ? { roleAggregated } : {}),
     ...(tableRows === undefined ? {} : { tableRows }),
-    hardware: series.map((entry) => ({
-      key: entry.hwKey,
-      label: entry.label,
-      ...(entry.vendor ? { vendor: entry.vendor } : {}),
-    })),
+    ...(queryEnergyOmitted ? { queryEnergyOmitted } : {}),
+    // One entry per chip: its pool series under a role sit next to each other.
+    hardware: series
+      .filter((entry, index) => entry.hwKey !== series[index - 1]?.hwKey)
+      .map((entry) => ({
+        key: entry.hwKey,
+        label: entry.label,
+        ...(entry.vendor ? { vendor: entry.vendor } : {}),
+      })),
     frontier: { direction: frontierDirection, points: frontierPoints.size },
     metric: {
       key: metricKey,
@@ -531,7 +745,66 @@ export function buildInferenceSeries(
               String(resolved.xAxisField),
             ),
     },
-    observedPoints: mapped,
+    observedPoints: observedMeasured,
+    roleSplit: scoped.some(hasPowerRoleData),
     count,
+    availableTopologies,
+    ...(utilization === UTILIZATION_DEFAULT
+      ? {}
+      : { hiddenByUtilization: hiddenInViewAt100(rows, options, measured, utilized.points) }),
   };
+  return { result, drawn };
+}
+
+function seriesPointKey(point: InferenceData): string {
+  return [
+    point.hwKey,
+    point.id ?? null,
+    point.precision,
+    point.date ?? '',
+    point.conc ?? 0,
+    pointTopologyKey(point),
+    point.recipe_fingerprint ?? '',
+    point.run_url ?? '',
+  ].join('|');
+}
+
+function hiddenInViewAt100(
+  rows: readonly BenchmarkRow[],
+  options: InferenceSeriesOptions,
+  measured: readonly InferenceData[],
+  scaled: readonly InferenceData[],
+): number {
+  const field = options.metricConfigKey.slice(2);
+  const lost = new Set(
+    measured.flatMap((point, index) =>
+      field in point && !(field in scaled[index]) ? [seriesPointKey(point)] : [],
+    ),
+  );
+  if (lost.size === 0) return 0;
+  return buildSeries(rows, { ...options, utilization: UTILIZATION_DEFAULT }).drawn.filter((point) =>
+    lost.has(seriesPointKey(point)),
+  ).length;
+}
+
+/** Chips with rows a GPU role cannot split, in chart order; best-per-SKU still applies. */
+function aggregatedEntries(
+  points: readonly InferenceData[],
+  best: boolean,
+  bestHwKeys: ReadonlySet<string>,
+): InferenceRoleAggregatedEntry[] {
+  const byHwKey = Map.groupBy(
+    best && bestHwKeys.size > 0 ? points.filter((point) => bestHwKeys.has(point.hwKey)) : points,
+    (point) => point.hwKey,
+  );
+  return [...byHwKey.entries()]
+    .toSorted(([a], [b]) => getModelSortIndex(a) - getModelSortIndex(b) || a.localeCompare(b))
+    .map(([hwKey, rows]) => ({
+      hwKey,
+      gpu: hwKey.split('_')[0],
+      framework: rows[0].framework ?? '',
+      label: hardwareLegendLabel(hwKey, rows[0].model, rows),
+      reason: 'aggregated',
+      points: rows.length,
+    }));
 }

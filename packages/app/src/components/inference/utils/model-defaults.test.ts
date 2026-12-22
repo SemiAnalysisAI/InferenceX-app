@@ -3,9 +3,10 @@ import { Model } from '@/lib/catalog/data-mappings';
 import { defaultInferenceHardware, defaultInferenceXAxisMode } from './model-defaults';
 
 describe('model chart defaults', () => {
-  it('defaults only Qwen3.5 to E2EL', () => {
-    expect(defaultInferenceXAxisMode(Model.Qwen3_5)).toBe('e2e');
-    for (const model of Object.values(Model).filter((value) => value !== Model.Qwen3_5)) {
+  it('defaults only Qwen3.5 and GLM-5.2 to E2EL', () => {
+    const e2eModels: string[] = [Model.Qwen3_5, Model.GLM_5_2];
+    for (const model of e2eModels) expect(defaultInferenceXAxisMode(model)).toBe('e2e');
+    for (const model of Object.values(Model).filter((value) => !e2eModels.includes(value))) {
       expect(defaultInferenceXAxisMode(model)).toBe('interactivity');
     }
   });

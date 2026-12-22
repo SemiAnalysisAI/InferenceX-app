@@ -4,6 +4,7 @@ import type { BenchmarkRow } from '../api/api';
 import { rowToAggDataEntry } from '../benchmarks/benchmark-transform';
 import { buildAvailabilityHwKey } from '../charts/chart-utils';
 import { getGpuSpecs, getHardwareConfig } from '../catalog/constants';
+import { benchmarkRowPoolHardware, mixedPoolHardware, poolGpuSpecs } from '../catalog/pool-specs';
 import {
   DEFAULT_MODELS,
   DEPRECATED_MODELS,
@@ -173,6 +174,12 @@ export interface OverviewConfigResult {
   sourceRunUrls: string[];
   tierValues: OverviewTierValue[];
   latestDate: string;
+  /**
+   * $/GPU/hr of the average chip per pool topology (the tier evidence label), set only
+   * when the series runs its prefill and decode pools on different chips. A tier is 0
+   * when either chip has no published rate for it.
+   */
+  costPerGpuHourByTopology?: Record<string, { costh: number; costr: number }>;
 }
 
 /** What actually reaches the client. `tierValues` is the interpolation input —
@@ -364,6 +371,8 @@ export function overviewScenarioForModel(
  * both get one matrix row each, in OVERVIEW_SCENARIOS order.
  */
 const OVERVIEW_MODEL_SCENARIOS: Partial<Record<Model, readonly OverviewScenario[]>> = {
+  // Ergo entered the fleet on AgentX only (first sweep 2026-12-11, InferenceX#5545).
+  [Model.Ergo]: ['agentx'],
   [Model.GLM_5_3_Flash]: ['agentx'],
   [Model.Muse_Spark_Open]: ['agentx'],
   // DeepSeek V4 Pro's single-turn 8k1k sweep ran for the last time on
@@ -451,11 +460,19 @@ function overviewScenarioRows(
 export type OverviewServingSeriesRow = Pick<
   BenchmarkRow,
   'model' | 'hardware' | 'framework' | 'spec_method' | 'precision' | 'disagg' | 'is_multinode'
-> & { offload_mode?: string | null; benchmark_type?: string };
+> & {
+  offload_mode?: string | null;
+  benchmark_type?: string;
+  metrics?: Readonly<Record<string, unknown>>;
+};
 
 /** Stable identity for one Overview serving envelope across topology points. */
 export function overviewServingSeriesKey(row: OverviewServingSeriesRow): string {
   const specMethod = row.benchmark_type === 'agentic_traces' ? '' : row.spec_method;
+  // Pools on two different chips are a different deployment from the same hardware on
+  // one, and from another chip pairing. Only such rows carry the two keys.
+  const { prefill_hw: prefillHw, decode_hw: decodeHw } = row.metrics ?? {};
+  const mixed = typeof prefillHw === 'string' && typeof decodeHw === 'string';
   return JSON.stringify([
     row.model,
     row.hardware,
@@ -465,6 +482,7 @@ export function overviewServingSeriesKey(row: OverviewServingSeriesRow): string 
     row.disagg,
     row.is_multinode,
     row.offload_mode ?? 'off',
+    ...(mixed ? [prefillHw, decodeHw] : []),
   ]);
 }
 
@@ -678,12 +696,33 @@ function missingReasonForPlatform(
  * `costr`), and the denominator counts TOTAL (input + output) tokens over
  * every deployed GPU — prefill + decode for disaggregated serving.
  */
+/**
+ * Owning $/GPU/hr behind a tier read. A series with mixed-hardware points prices the
+ * read by the points that back it: one point's average chip on a measured point, the
+ * mean of the two bracketing points when the read is estimated between them. Any other
+ * read uses the hardware's own rate (undefined).
+ */
+export function overviewReadCostPerGpuHour(
+  config: Pick<OverviewConfigResult, 'hardware' | 'costPerGpuHourByTopology'> | null | undefined,
+  evidenceTopologies: readonly string[],
+  tier: 'costh' | 'costr' = 'costh',
+): number | undefined {
+  const byTopology = config?.costPerGpuHourByTopology;
+  if (!config || !byTopology || evidenceTopologies.length === 0) return undefined;
+  const own = getGpuSpecs(config.hardware)[tier];
+  const rates = evidenceTopologies.map((topology) => byTopology[topology]?.[tier] ?? own);
+  return rates.every((rate) => rate > 0)
+    ? rates.reduce((sum, rate) => sum + rate, 0) / rates.length
+    : 0;
+}
+
 export function overviewCostPerMtok(
   hardware: string,
   totalTputPerGpu: number | null,
+  /** A mixed-hardware read's own rate; defaults to the hardware's. */
+  costPerGpuHour: number = getGpuSpecs(hardware).costh,
 ): number | null {
   if (totalTputPerGpu === null || totalTputPerGpu <= 0) return null;
-  const costPerGpuHour = getGpuSpecs(hardware).costh;
   if (costPerGpuHour <= 0) return null;
   return (costPerGpuHour * 1_000_000) / (totalTputPerGpu * 3600);
 }
@@ -712,7 +751,11 @@ function sliceOverviewRow(
         config,
       },
       missingReason: cubeRead.missingReason,
-      costPerMtok: overviewCostPerMtok(platform.hardware, cubeRead.value),
+      costPerMtok: overviewCostPerMtok(
+        platform.hardware,
+        cubeRead.value,
+        overviewReadCostPerGpuHour(config, cubeRead.evidenceTopologies),
+      ),
     };
   });
 
@@ -836,7 +879,16 @@ function buildConfigResult(
   const sourceRunUrls = [
     ...new Set(rows.flatMap((row) => (row.run_url === null ? [] : [row.run_url]))),
   ].toSorted();
+  const mixedRates: Record<string, { costh: number; costr: number }> = {};
+  for (const row of rows) {
+    const pools = benchmarkRowPoolHardware(row);
+    const topology = topologyEvidence(row);
+    if (topology === undefined || !mixedPoolHardware(pools)) continue;
+    const { costh, costr } = poolGpuSpecs(pools, getGpuSpecs(row.hardware)).total;
+    mixedRates[topology] = { costh, costr };
+  }
   return {
+    ...(Object.keys(mixedRates).length > 0 ? { costPerGpuHourByTopology: mixedRates } : {}),
     key,
     dbModel: first.model,
     hardware,
@@ -960,7 +1012,14 @@ export function overviewHardwareTierReader(
       configs.filter((config) => config.hardware === hardware),
       tier,
     );
-    return { read, costPerMtok: overviewCostPerMtok(hardware, read.value) };
+    return {
+      read,
+      costPerMtok: overviewCostPerMtok(
+        hardware,
+        read.value,
+        overviewReadCostPerGpuHour(read.config, read.evidenceTopologies),
+      ),
+    };
   };
 }
 

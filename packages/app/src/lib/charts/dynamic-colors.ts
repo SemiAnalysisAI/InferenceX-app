@@ -14,7 +14,10 @@ export type Vendor = 'nvidia' | 'amd' | 'openai' | 'google' | 'aws' | 'huawei' |
 export function getVendor(hwKey: string): Vendor {
   const normalized = hwKey.trim().toLowerCase();
   if (/^(?:huawei|ascend)(?=\d|[\s_-]|$)/u.test(normalized)) return 'huawei';
+  if (/^trainium(?=\d|[\s_-]|$)/u.test(normalized)) return 'aws';
   const base = normalized.split('_')[0];
+  // Keep the existing palette key for Trainium, including vendor-grouped history.
+  if (base === 'amazon') return 'aws';
   if (
     base === 'nvidia' ||
     base === 'amd' ||
@@ -28,7 +31,7 @@ export function getVendor(hwKey: string): Vendor {
   if (vendor === 'AMD') return 'amd';
   if (vendor === 'OpenAI') return 'openai';
   if (vendor === 'Google') return 'google';
-  if (vendor === 'AWS') return 'aws';
+  if (vendor === 'Amazon') return 'aws';
   return 'unknown';
 }
 
@@ -115,7 +118,7 @@ export const VENDOR_LABELS: Record<Vendor, string> = {
   amd: 'AMD',
   openai: 'OpenAI',
   google: 'Google',
-  aws: 'AWS',
+  aws: 'Amazon',
   huawei: 'Huawei',
   unknown: 'Unknown',
 };
@@ -259,20 +262,6 @@ export function generateHighContrastGpuDateColors(
 }
 
 const OKLCH_PATTERN = /^oklch\(\s*(?<l>[\d.]+)\s+(?<c>[\d.]+)\s+(?<h>[\d.]+)\s*\)$/u;
-
-/**
- * Lighter/darker variant of an `oklch(L C H)` color for the nth series that shares one
- * hardware color: 0 keeps the base, then alternates darker/lighter in widening steps.
- * Non-oklch colors are returned unchanged.
- */
-export function shadeOklch(color: string, index: number): string {
-  if (index <= 0) return color;
-  const groups = OKLCH_PATTERN.exec(color)?.groups;
-  if (!groups) return color;
-  const step = Math.ceil(index / 2) * 0.09 * (index % 2 === 1 ? -1 : 1);
-  const lightness = Math.min(0.92, Math.max(0.3, Number(groups.l) + step));
-  return `oklch(${lightness.toFixed(3)} ${groups.c} ${groups.h})`;
-}
 
 function oklchToLinearSrgb(l: number, c: number, h: number): [number, number, number] {
   const a = c * Math.cos((h * Math.PI) / 180);

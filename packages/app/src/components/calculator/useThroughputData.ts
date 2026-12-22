@@ -4,11 +4,16 @@ import { DEFAULT_CHIP_BASIS, type ChipBasis } from '@/lib/benchmarks/chip-basis'
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 
-import { DB_MODEL_TO_DISPLAY } from '@semianalysisai/inferencex-constants';
+import {
+  DB_MODEL_TO_DISPLAY,
+  type DrafterVariant,
+  rowInDrafterVariant,
+} from '@semianalysisai/inferencex-constants';
 
 import type { HardwareConfig } from '@/components/inference/types';
 import { benchmarkQueryOptions } from '@/hooks/api/use-benchmarks';
 import type { BenchmarkRow } from '@/lib/api/api';
+import { keepLatestReleaseRunPerLine } from '@/lib/benchmarks/benchmark-run-selection';
 import { DEFAULT_TCO_BASIS, getModelSortIndex, type TcoBasis } from '@/lib/catalog/constants';
 import { type Scenario, Percentile, type Model } from '@/lib/catalog/data-mappings';
 
@@ -27,7 +32,11 @@ import {
   sign,
 } from './interpolation';
 import type { CostProvider, CostType, GPUDataPoint, InterpolatedResult } from './types';
-import { interpolateProfitForGPU, type ProfitPowerBasis } from './profit-power';
+import {
+  interpolateProfitForGPU,
+  type ProfitPowerBasis,
+  type ProfitThroughputMode,
+} from './profit-power';
 
 export {
   getCostField,
@@ -119,6 +128,8 @@ export function useThroughputData(
   tcoBasis: TcoBasis = DEFAULT_TCO_BASIS,
   includePower = false,
   chipBasis: ChipBasis = DEFAULT_CHIP_BASIS,
+  /** The selected drafter; rows from the model's other drafters stay off this graph. */
+  drafter: DrafterVariant | null = null,
 ) {
   const initialCacheScope = useMemo(
     () =>
@@ -176,7 +187,10 @@ export function useThroughputData(
       chipBasis,
     };
 
-    const official = buildGpuGroups<GroupMeta>(allRows, {
+    const onDrafterGraph = (row: BenchmarkRow) =>
+      rowInDrafterVariant(drafter, row.spec_method, row.framework);
+    const officialRows = keepLatestReleaseRunPerLine(allRows.filter(onDrafterGraph));
+    const official = buildGpuGroups<GroupMeta>(officialRows, {
       ...shared,
       classify: (hwKey, row) => ({
         key: multiPrecision ? `${hwKey}__${row.precision}` : hwKey,
@@ -185,7 +199,8 @@ export function useThroughputData(
     });
 
     const overlayForModel = (overlayRows ?? []).filter(
-      (row) => (DB_MODEL_TO_DISPLAY[row.model] ?? row.model) === selectedModel,
+      (row) =>
+        (DB_MODEL_TO_DISPLAY[row.model] ?? row.model) === selectedModel && onDrafterGraph(row),
     );
     const overlayGroups = buildGpuGroups<OverlayGroupMeta>(overlayForModel, {
       ...shared,
@@ -220,6 +235,7 @@ export function useThroughputData(
   }, [
     allRows,
     selectedModel,
+    drafter,
     selectedScenario,
     selectedPrecisions,
     selectedPercentile,
@@ -294,6 +310,7 @@ export function useThroughputData(
       visibleHwKeys?: Set<string>,
       hideSkuAboveConfigLimit = false,
       powerBasis: ProfitPowerBasis = 'provisioned',
+      throughputMode: ProfitThroughputMode = 'interpolated',
     ): InterpolatedResult[] => {
       const results: InterpolatedResult[] = [];
 
@@ -302,7 +319,14 @@ export function useThroughputData(
 
         if (visibleHwKeys && !visibleHwKeys.has(hwKey)) continue;
 
-        const result = interpolateProfitForGPU(points, targetValue, mode, costProvider, powerBasis);
+        const result = interpolateProfitForGPU(
+          points,
+          targetValue,
+          mode,
+          costProvider,
+          powerBasis,
+          throughputMode,
+        );
         if (result && result.value > 0 && !(hideSkuAboveConfigLimit && result.clampedAbove)) {
           results.push({
             ...result,

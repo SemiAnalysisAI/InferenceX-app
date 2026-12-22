@@ -118,6 +118,15 @@ describe('zhStatPhrase', () => {
 });
 
 describe('hardwareVendor', () => {
+  it('retains the Trainium series key but shows Amazon in the results and export', () => {
+    const result = select({
+      official: { trn3_vllm: [makePoint({ hwKey: 'trn3_vllm' })] },
+      officialMeta: { trn3_vllm: { hwKey: 'trn3_vllm' } },
+    });
+    expect(result.series).toEqual([{ key: 'vendor:AWS', vendor: 'AWS', label: 'Amazon' }]);
+    expect(winnerOf(result, 2, 'vendor:AWS')?.hwKey).toBe('trn3_vllm');
+  });
+
   it('reads the vendor off the registry base key, whatever the framework suffix', () => {
     expect(hardwareVendor('b200_dynamo-sglang')).toBe('NVIDIA');
     expect(hardwareVendor('gb300-dynamo-trt')).toBe('NVIDIA');

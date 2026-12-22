@@ -3,6 +3,7 @@ import { describe, it, expect } from 'bun:test';
 import {
   getModelAndScenario,
   getModelAndScenarioFromArtifact,
+  getModelDefaultPrecisions,
   getModelLabel,
   getOpenRouterModelId,
   MODEL_OPTIONS,
@@ -30,11 +31,19 @@ import {
   EvalBenchmark,
 } from '@/lib/catalog/data-mappings';
 
+it('defaults Qwen3.8 Flash Next to FP4 and FP8 on AgentX', () => {
+  expect(getModelDefaultPrecisions(Model.Qwen3_8_Flash_Next, Scenario.AgenticTraces)).toEqual([
+    Precision.FP4,
+    Precision.FP8,
+  ]);
+});
+
 describe('model selector ordering', () => {
-  it('puts Kimi K3.1 Pro first without reordering the other default models', () => {
+  it('puts Amazon Ergo first, followed by DeepSeek V4.1 Flash and Kimi K3.1 Pro', () => {
     expect(MODEL_OPTIONS.filter(isModelDefault)).toEqual([
-      Model.Kimi_K3_1_Pro,
+      Model.Ergo,
       Model.DeepSeek_V4_1_Flash,
+      Model.Kimi_K3_1_Pro,
       Model.GLM_5_2,
       Model.GLM_5_3_Flash,
       Model.MiniMax_M3_1_Flash,
@@ -124,6 +133,14 @@ describe('getModelAndScenario', () => {
   it('parses artifact name with kimik2.5 model prefix', () => {
     const result = getModelAndScenario('results_kimik2.5_1k1k');
     expect(result).toEqual({ model: Model.Kimi_K2_5, sequence: Scenario.OneK_OneK });
+  });
+
+  it('maps ergo AgentX artifacts to Amazon Ergo', () => {
+    expect(
+      getModelAndScenario(
+        'bmk_agentic_ergo_tp8_conc256_kvnone_spec-mtp_fp4_vllm_tp8-pp1-dcp1-pcp1-ep8-dpafalse_disagg-false_spec-mtp_conc-9d8e3e253bd339bfd9c0',
+      ),
+    ).toEqual({ model: Model.Ergo, sequence: Scenario.AgenticTraces });
   });
 
   it('keeps kimik3.1 artifacts out of the kimik3 bucket', () => {
@@ -388,14 +405,17 @@ describe('showsTcoBasisSelector', () => {
     },
   );
 
-  it.each([Model.Muse_Spark_Open, Model.GLM_5_2, Model.GLM_5_3_Flash, Model.Qwen3_8_Flash_Next])(
-    'shows the selector for %s only on AgentX',
-    (model) => {
-      for (const scenario of Object.values(Scenario)) {
-        expect(showsTcoBasisSelector(model, scenario)).toBe(scenario === Scenario.AgenticTraces);
-      }
-    },
-  );
+  it.each([
+    Model.Muse_Spark_Open,
+    Model.GLM_5_2,
+    Model.GLM_5_3_Flash,
+    Model.Qwen3_8_Flash_Next,
+    Model.Kimi_K3_1_Pro,
+  ])('shows the selector for %s only on AgentX', (model) => {
+    for (const scenario of Object.values(Scenario)) {
+      expect(showsTcoBasisSelector(model, scenario)).toBe(scenario === Scenario.AgenticTraces);
+    }
+  });
 
   it('keeps unrelated models hidden', () => {
     expect(showsTcoBasisSelector(Model.Kimi_K2_5, Scenario.AgenticTraces)).toBe(false);
@@ -414,9 +434,12 @@ describe('comparison exclusions', () => {
     expect(getModelExclusion(Model.DeepSeek_R1)).toEqual([]);
   });
 
-  it('applies the unsuffixed STP rule to Agentic Traces and 8K/1K only', () => {
-    expect(getScenarioExclusion(Scenario.AgenticTraces).map((spec) => spec.suffix)).toEqual([null]);
-    expect(getScenarioExclusion(Scenario.EightK_OneK).map((spec) => spec.suffix)).toEqual([null]);
+  it('applies the STP and speculative-suffix rules to Agentic Traces and 8K/1K only', () => {
+    const suffixes = ['_mtp', '_draft_model', null];
+    expect(getScenarioExclusion(Scenario.AgenticTraces).map((spec) => spec.suffix)).toEqual(
+      suffixes,
+    );
+    expect(getScenarioExclusion(Scenario.EightK_OneK).map((spec) => spec.suffix)).toEqual(suffixes);
     expect(getScenarioExclusion(Scenario.OneK_OneK)).toEqual([]);
     expect(getScenarioExclusion(Scenario.OneK_EightK)).toEqual([]);
   });

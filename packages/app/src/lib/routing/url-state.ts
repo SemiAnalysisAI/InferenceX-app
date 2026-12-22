@@ -5,15 +5,21 @@ import {
   getDashboardRoute,
   shareLiveParamsFor,
 } from '@/lib/routing/dashboard-routes';
-import { routeModelForPathname } from '@/lib/routing/model-routes';
+import { routeModelForPathname, tabDefaultModelForPathname } from '@/lib/routing/model-routes';
 import { replaceClientPathname } from '@/lib/routing/client-navigation';
 import { getInferenceNavigationModel } from '@/lib/routing/inference-navigation-state';
+import {
+  inferenceModelForPathname,
+  inferenceModelRouteForSelection,
+  PUBLIC_INFERENCE_MODEL_SLUGS,
+} from '@/lib/routing/inference-model-slug';
 import {
   PROFIT_ROUTE_PARAMS,
   profitRouteParams,
   profitRoutePathname,
   profitRouteSearch,
 } from '@/lib/routing/profit-estimator-routes';
+import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 
 const URL_STATE_KEYS = [
   'g_model',
@@ -21,6 +27,7 @@ const URL_STATE_KEYS = [
   'g_runid',
   'g_tco',
   'g_chips',
+  'g_engine',
   'i_seq',
   'i_prec',
   'i_metric',
@@ -28,11 +35,15 @@ const URL_STATE_KEYS = [
   'i_pctl',
   'i_mstat',
   'i_tokens',
+  'i_mem',
+  'i_putil',
   'i_pbview',
   'i_pbpoint',
   'i_xmetric',
   'i_e2e_xmetric',
   'i_xmode',
+  'i_vx',
+  'i_vwork',
   'i_scale',
   'i_gpus',
   'i_dates',
@@ -57,6 +68,10 @@ const URL_STATE_KEYS = [
   'i_fw',
   'i_disagg',
   'i_spec',
+  'i_focus',
+  'i_focus_date',
+  'i_neon',
+  'i_neon_keys',
   'i_power',
   'i_topology',
   'i_ptlines',
@@ -67,7 +82,16 @@ const URL_STATE_KEYS = [
   'i_ptraw',
   'i_ptconc',
   'i_rulers',
+  'i_hrulers',
   'i_pcompare',
+  'i_role',
+  'i_at',
+  'i_szat',
+  'i_szhr',
+  'i_szgpu',
+  'i_vpoint',
+  'i_vat',
+  'i_szmetric',
   'i_overview_current',
   'i_overview_baseline',
   'e_rundate',
@@ -97,7 +121,7 @@ const URL_STATE_KEYS = [
   'c_cfg',
   'c_recipe',
   'c_ivtarget',
-  'c_chmode',
+  'c_tpmode',
 ] as const;
 
 export type UrlStateKey = (typeof URL_STATE_KEYS)[number];
@@ -112,8 +136,9 @@ export const PARAM_DEFAULTS: Record<UrlStateKey, string> = {
   g_model: 'DeepSeek-V4-Pro',
   g_rundate: '',
   g_runid: '',
-  g_tco: 'internal',
+  g_tco: 'external',
   g_chips: 'pool',
+  g_engine: '',
   i_seq: '',
   i_prec: '',
   i_metric: '',
@@ -121,11 +146,15 @@ export const PARAM_DEFAULTS: Record<UrlStateKey, string> = {
   i_pctl: 'p90',
   i_mstat: 'median',
   i_tokens: 'total',
+  i_mem: 'provisioned',
+  i_putil: '100',
   i_pbview: 'area',
   i_pbpoint: '',
   i_xmetric: 'p90_ttft',
   i_e2e_xmetric: 'p90_ttft',
   i_xmode: '',
+  i_vx: 'p50',
+  i_vwork: '',
   i_scale: 'auto',
   i_gpus: '',
   i_dates: '',
@@ -150,6 +179,10 @@ export const PARAM_DEFAULTS: Record<UrlStateKey, string> = {
   i_fw: '',
   i_disagg: '',
   i_spec: '',
+  i_focus: '',
+  i_focus_date: '',
+  i_neon: '',
+  i_neon_keys: '',
   i_power: '',
   i_topology: '',
   i_ptlines: '',
@@ -160,7 +193,16 @@ export const PARAM_DEFAULTS: Record<UrlStateKey, string> = {
   i_ptraw: '',
   i_ptconc: '',
   i_rulers: '',
+  i_hrulers: '',
   i_pcompare: '',
+  i_role: '',
+  i_at: '',
+  i_szat: '',
+  i_szhr: '',
+  i_szgpu: '',
+  i_vpoint: '',
+  i_vat: '',
+  i_szmetric: '',
   i_overview_current: '',
   i_overview_baseline: '',
   e_rundate: '',
@@ -185,7 +227,7 @@ export const PARAM_DEFAULTS: Record<UrlStateKey, string> = {
   c_cfg: '',
   c_recipe: '',
   c_ivtarget: '',
-  c_chmode: '',
+  c_tpmode: '',
   c_ly: '',
   c_ramp: DEFAULT_LIFECYCLE_RAMP_MONTHS,
   c_cache: '10',
@@ -197,16 +239,42 @@ const currentState: Record<string, string> = {};
 
 const _initialParams: UrlStateParams = {};
 const explicitUrlParams: UrlStateParams = {};
-if (typeof window !== 'undefined') {
-  const searchParams = profitRouteSearch(window.location.pathname, window.location.search);
-  for (const key of URL_STATE_KEYS) {
-    const value = searchParams.get(key);
-    if (value !== null) {
-      _initialParams[key] = value;
-      explicitUrlParams[key] = value;
-      currentState[key] = value;
-    }
+/**
+ * /vgx keeps its own state in the address bar under the same `g_` and `i_` names, with values
+ * only VideoGenX understands, so its query is never read into the state other tabs share.
+ */
+const ownsAddressBar = (pathname: string) => dashboardRouteForPathname(pathname)?.key === 'video';
+
+export function isNeonKey(key: string): boolean {
+  return /^[\w.-]{1,128}$/u.test(key);
+}
+
+// The agentic detail page is nested under inference but has no scatter chart.
+export function isNeonAvailable(pathname: string | null): boolean {
+  const path = pathname
+    ?.split(/[?#]/u, 1)[0]
+    ?.replace(/^\/zh(?=\/)/u, '')
+    .replace(/\/$/u, '');
+  return path === getDashboardRoute('inference').path || inferenceModelForPathname(path) !== null;
+}
+
+// Other dashboards also share i_ parameters, but Neon belongs only to inference.
+function normalizeNeonParams(params: URLSearchParams, pathname: string): void {
+  if (params.get('i_neon') !== '1' || !isNeonAvailable(pathname)) {
+    params.delete('i_neon');
+    params.delete('i_neon_keys');
+    return;
   }
+  const keys = new Set(params.get('i_neon_keys')?.split(',').filter(isNeonKey));
+  if (keys.size > 0) params.set('i_neon_keys', [...keys].join(','));
+  else params.delete('i_neon_keys');
+}
+
+if (typeof window !== 'undefined') {
+  const { explicit } = navigationUrlParams(window.location.pathname, window.location.search);
+  Object.assign(_initialParams, explicit);
+  Object.assign(explicitUrlParams, explicit);
+  Object.assign(currentState, explicit);
 }
 
 export function readUrlParams(): UrlStateParams {
@@ -217,7 +285,7 @@ export function readUrlParams(): UrlStateParams {
 interface NavigationUrlParams {
   /** Values present in the URL. The page reports these through `hasExplicitUrlParam`. */
   explicit: UrlStateParams;
-  /** Keys a profit route drops when its URL omits them. Other routes keep remembered values. */
+  /** Keys the destination drops instead of restoring a remembered value. */
   cleared: UrlStateKey[];
 }
 
@@ -226,16 +294,19 @@ function navigationUrlParams(pathname: string, search: string): NavigationUrlPar
   const onProfitRoute = profitRouteParams(pathname) !== null;
   const explicit: UrlStateParams = {};
   const cleared: UrlStateKey[] = [];
+  if (ownsAddressBar(pathname)) return { explicit, cleared };
+  normalizeNeonParams(searchParams, pathname);
   for (const key of URL_STATE_KEYS) {
     const value = searchParams.get(key);
     if (value !== null) explicit[key] = value;
-    else if (onProfitRoute) cleared.push(key);
+    else if (onProfitRoute || key === 'i_neon' || key === 'i_neon_keys') cleared.push(key);
   }
   return { explicit, cleared };
 }
 
 export function refreshUrlParams(): UrlStateParams {
   if (typeof window === 'undefined') return _initialParams;
+  pendingNavigation();
   return applyNavigationUrlParams(window.location.pathname, window.location.search);
 }
 
@@ -272,20 +343,98 @@ export function peekNavigationUrlParams(
 
 let lastRefreshedPathname: string | null = null;
 
+interface UrlStateSnapshot {
+  current: Record<string, string>;
+  initial: UrlStateParams;
+  explicit: UrlStateParams;
+}
+
+interface PreparedNavigation {
+  /** The page being left. It stays on screen, and can render again, until the router commits. */
+  from: string | null;
+  to: string;
+  search: string;
+  /** The URL state of the page being left, kept while the destination renders. */
+  source: UrlStateSnapshot | null;
+}
+
+let preparedNavigation: PreparedNavigation | null = null;
+
+/** The prepared navigation until the router commits it, when the address bar shows its path. */
+function pendingNavigation(): PreparedNavigation | null {
+  if (preparedNavigation?.to === window.location.pathname) preparedNavigation = null;
+  return preparedNavigation;
+}
+
+function restoreUrlState(snapshot: UrlStateSnapshot): void {
+  for (const key of URL_STATE_KEYS) {
+    delete currentState[key];
+    delete _initialParams[key];
+    delete explicitUrlParams[key];
+  }
+  Object.assign(currentState, snapshot.current);
+  Object.assign(_initialParams, snapshot.initial);
+  Object.assign(explicitUrlParams, snapshot.explicit);
+}
+
 /**
- * Applies the URL state of a client navigation the app is about to start. The destination page
- * renders before the browser URL changes, so its own refresh would read the previous page's query.
+ * Hands the URL state of a client navigation the app is about to start to the destination's first
+ * render. The destination renders before the browser URL changes, so its own refresh would read the
+ * previous page's query. Until then the page being left keeps its own state.
  */
 export function prepareNavigationUrlParams(href: string): void {
   if (typeof window === 'undefined') return;
   const url = new URL(href, window.location.origin);
-  applyNavigationUrlParams(url.pathname, url.search);
-  lastRefreshedPathname = url.pathname;
+  // A write still waiting for its debounce belongs to the page being left.
+  if (writeTimer !== null) {
+    clearTimeout(writeTimer);
+    settlePendingWrite();
+  }
+  preparedNavigation = {
+    from: lastRefreshedPathname,
+    to: url.pathname,
+    search: url.search,
+    source: null,
+  };
+}
+
+/**
+ * Forgets a prepared navigation the router no longer runs. If its destination rendered, the page
+ * being left gets its own state back.
+ */
+export function dropPreparedNavigation(): void {
+  const prepared = typeof window === 'undefined' ? null : pendingNavigation();
+  if (!prepared) return;
+  if (prepared.source && lastRefreshedPathname === prepared.to) {
+    restoreUrlState(prepared.source);
+    lastRefreshedPathname = prepared.from;
+  }
+  preparedNavigation = null;
 }
 
 export function refreshUrlParamsOnNavigation(pathname: string): boolean {
   if (lastRefreshedPathname === pathname) return false;
+  const leaving = lastRefreshedPathname;
   lastRefreshedPathname = pathname;
+  const prepared = typeof window === 'undefined' ? null : pendingNavigation();
+  // The destination rendered without committing, and another render replaces it.
+  if (prepared?.source && leaving === prepared.to) restoreUrlState(prepared.source);
+  if (prepared && pathname === prepared.from) return true;
+  // Until the router commits, the address bar shows the page being left, which owns this write.
+  if (writeTimer !== null && window.location.pathname !== pathname) {
+    clearTimeout(writeTimer);
+    settlePendingWrite(true);
+  }
+  if (prepared && pathname === prepared.to) {
+    prepared.source = {
+      current: { ...currentState },
+      initial: { ..._initialParams },
+      explicit: { ...explicitUrlParams },
+    };
+    applyNavigationUrlParams(prepared.to, prepared.search);
+    return true;
+  }
+  preparedNavigation = null;
   refreshUrlParams();
   return true;
 }
@@ -302,6 +451,16 @@ export function hasAnyUrlParams(): boolean {
 
 let writeTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingParams: UrlStateParams = {};
+let liveAddressBar = false;
+
+/**
+ * Opt a page into a live address bar: every URL-state write also lands in the location
+ * (replaceState, no history entry), so the active tab and options survive a reload or a
+ * copied address. Pages that never call this keep the address bar until Share.
+ */
+export function setLiveAddressBar(enabled: boolean): void {
+  liveAddressBar = enabled;
+}
 
 export function writeUrlParams(params: UrlStateParams): void {
   Object.assign(pendingParams, params);
@@ -310,24 +469,45 @@ export function writeUrlParams(params: UrlStateParams): void {
     clearTimeout(writeTimer);
   }
 
-  writeTimer = setTimeout(() => {
-    flushPendingParams();
-    syncProfitRoute();
-  }, 150);
+  writeTimer = setTimeout(settlePendingWrite, 150);
 }
 
-function syncProfitRoute(): void {
+function settlePendingWrite(duringRender = false): void {
+  writeTimer = null;
+  flushPendingParams();
+  if (liveAddressBar) rememberChartStateInUrl();
+  else syncProfitRoute(duringRender);
+}
+
+function syncProfitRoute(duringRender = false): void {
   if (typeof window === 'undefined') return;
   const params = collectTabParams();
   const pathname = profitRoutePathname(window.location.pathname, params);
   if (pathname === null) return;
-  replaceClientPathname(pathname, [
-    ...URL_STATE_KEYS,
-    'percentile',
-    ...[...new URLSearchParams(window.location.search).keys()].filter((key) =>
-      UNOFFICIAL_RUN_PARAM_RE.test(key),
-    ),
-  ]);
+  replaceClientPathname(
+    pathname,
+    [
+      ...URL_STATE_KEYS,
+      'percentile',
+      'c_chmode',
+      ...[...new URLSearchParams(window.location.search).keys()].filter((key) =>
+        isUnofficialRunParam(key),
+      ),
+    ],
+    { deferNotification: duringRender },
+  );
+}
+
+/**
+ * A tab with its own default model (PowerX) keeps a pick of the global default in the URL and
+ * drops its own default, so that default never follows the reader to other tabs.
+ */
+function defaultParamValue(key: UrlStateKey): string {
+  const tabModel =
+    key === 'g_model' && typeof window !== 'undefined'
+      ? tabDefaultModelForPathname(window.location.pathname)
+      : null;
+  return tabModel ?? PARAM_DEFAULTS[key];
 }
 
 function flushPendingParams(): void {
@@ -335,7 +515,7 @@ function flushPendingParams(): void {
 
   for (const [key, value] of Object.entries(pendingParams)) {
     const urlKey = key as UrlStateKey;
-    const defaultValue = PARAM_DEFAULTS[urlKey];
+    const defaultValue = defaultParamValue(urlKey);
 
     if (value === undefined || value === defaultValue) {
       delete currentState[urlKey];
@@ -347,10 +527,7 @@ function flushPendingParams(): void {
   }
 
   pendingParams = {};
-  writeTimer = null;
 }
-
-const UNOFFICIAL_RUN_PARAM_RE = /^unofficialruns?$/iu;
 
 function collectTabParams(): URLSearchParams {
   flushPendingParams();
@@ -383,52 +560,95 @@ function collectTabParams(): URLSearchParams {
 
   const liveParams = profitRouteSearch(window.location.pathname, window.location.search);
   // Video controls own their URL state; share every registered video scope
-  // from the live address bar, including the results view's r_ parameters.
-  if (prefixes.some((prefix) => prefix === 'v_')) {
+  // from the live address bar.
+  if (route?.key === 'video') {
     for (const [key, value] of liveParams) {
       if (prefixes.some((prefix) => key.startsWith(prefix))) filtered.set(key, value);
     }
   }
 
-  // Pages such as OperatorX keep their selections in plain address-bar params.
-  for (const key of shareLiveParamsFor(route)) {
-    const value = liveParams.get(key);
-    if (value) filtered.set(key, value);
-  }
+  copyLiveParams(liveParams, filtered, shareLiveParamsFor(route));
 
   // Carry over any unofficial-run IDs currently reflected in the address bar.
   // Only the first match is forwarded and it's always emitted under the plural
   // `unofficialruns` key — the canonical form the app writes on dismiss/load
   // and the one we want shared links to use going forward.
   for (const [key, value] of liveParams) {
-    if (UNOFFICIAL_RUN_PARAM_RE.test(key) && value) {
+    if (isUnofficialRunParam(key) && value) {
       filtered.set('unofficialruns', value);
       break;
     }
   }
 
+  normalizeNeonParams(filtered, window.location.pathname);
   return filtered;
+}
+
+function copyLiveParams(live: URLSearchParams, target: URLSearchParams, keys: readonly string[]) {
+  for (const key of keys) {
+    // Preserve malformed CollectiveX links so reopening a share shows the
+    // same validation error instead of silently running a broader query.
+    if (key.startsWith('cx_') && live.has(key)) {
+      target.delete(key);
+      const values = live.getAll(key);
+      for (const value of values) {
+        // A pre-selector cache hit could leave this placeholder in a live link.
+        if (key === 'cx_workload' && values.length === 1 && value === 'unknown') continue;
+        target.append(key, value);
+      }
+    } else {
+      const value = live.get(key);
+      if (value) target.set(key, value);
+    }
+  }
+}
+
+function standaloneShareKeys(path: string): readonly string[] | null {
+  if (path === '/overview') return OVERVIEW_SEARCH_ORDER;
+  if (path === '/news') return ['engine', 'vendor'];
+  if (path === '/ubx/trainium3/topology') return ['view', 'select'];
+  if (path.startsWith('/ubx/')) {
+    return [...new URLSearchParams(window.location.search).keys()].filter((key) =>
+      key.startsWith('u_'),
+    );
+  }
+  return null;
+}
+
+function detailShareKeys(path: string): readonly string[] {
+  if (/^\/infx\/inference\/agentic\/[^/]+$/u.test(path)) return ['view'];
+  const explorer = getDashboardRoute('agentic-workload-explorer').path;
+  if (path === `${explorer}/sessions`) return ['harness', 'minReqs'];
+  if (path === `${explorer}/tool-analytics`) return ['harness'];
+  if (path.startsWith(`${explorer}/sessions/`) && path.endsWith('/tokens-over-time')) {
+    return ['view', 'mode', 'agent'];
+  }
+  return [];
 }
 
 export function buildShareUrl(): string {
   const { origin, pathname, hash } = window.location;
-  if (/^(?:\/zh)?\/overview\/?$/u.test(pathname)) {
-    const live = new URLSearchParams(window.location.search);
-    const shared = new URLSearchParams();
-    for (const key of OVERVIEW_SEARCH_ORDER) {
-      const value = live.get(key);
-      if (value) shared.set(key, value);
-    }
-    const search = shared.toString();
-    return `${origin}${pathname}${search ? `?${search}` : ''}${hash}`;
-  }
-  const params = collectTabParams();
-  const profitPath = profitRoutePathname(window.location.pathname, params);
-  if (profitPath !== null) {
-    return `${window.location.origin}${profitPath}${window.location.hash}`;
-  }
-  const search = params.toString();
-  return `${window.location.origin}${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`;
+  const path = pathname.replace(/^\/zh(?=\/)/u, '').replace(/\/$/u, '');
+  const standalone = standaloneShareKeys(path);
+  const params = standalone ? new URLSearchParams() : collectTabParams();
+  const profitPath = profitRoutePathname(pathname, params);
+  const shared = profitPath === null ? params : new URLSearchParams();
+  const liveKeys =
+    profitPath === null
+      ? (standalone ?? detailShareKeys(path))
+      : shareLiveParamsFor(dashboardRouteForPathname(pathname));
+  copyLiveParams(new URLSearchParams(window.location.search), shared, liveKeys);
+  // Link previews read the model in the path, even when the chart was opened
+  // with a different model in the query.
+  const selected = shared.get('g_model');
+  const model =
+    selected && inferenceModelForPathname(pathname)
+      ? PUBLIC_INFERENCE_MODEL_SLUGS.find((entry) => entry.model === selected)
+      : undefined;
+  const modelPath = model && inferenceModelRouteForSelection(pathname, model.model);
+  if (modelPath) shared.delete('g_model');
+  const search = shared.toString();
+  return `${origin}${profitPath ?? modelPath ?? pathname}${search ? `?${search}` : ''}${hash}`;
 }
 
 export function currentChartSearch(): string {
@@ -449,7 +669,7 @@ export function rememberChartStateInUrl(): string {
   for (const key of URL_STATE_KEYS) merged.delete(key);
   const unofficialKeys: string[] = [];
   for (const key of merged.keys()) {
-    if (UNOFFICIAL_RUN_PARAM_RE.test(key)) unofficialKeys.push(key);
+    if (isUnofficialRunParam(key)) unofficialKeys.push(key);
   }
   for (const key of unofficialKeys) merged.delete(key);
   for (const [key, value] of chartParams) merged.set(key, value);
@@ -467,16 +687,23 @@ export function chartStateHref(overrides: Record<string, string>): string {
   const { origin, pathname, hash, search } = window.location;
   const merged = new URLSearchParams(search);
   for (const key of URL_STATE_KEYS) merged.delete(key);
-  const staleRunKeys = [...merged.keys()].filter((key) => UNOFFICIAL_RUN_PARAM_RE.test(key));
+  const staleRunKeys = [...merged.keys()].filter((key) => isUnofficialRunParam(key));
   for (const key of staleRunKeys) merged.delete(key);
   for (const [key, value] of collectTabParams()) merged.set(key, value);
-  for (const [key, value] of Object.entries(overrides)) merged.set(key, value);
+  // An empty override drops the key, as an empty URL-state value does.
+  for (const [key, value] of Object.entries(overrides)) {
+    if (value) merged.set(key, value);
+    else merged.delete(key);
+  }
   const query = merged.toString();
   return `${origin}${pathname}${query ? `?${query}` : ''}${hash}`;
 }
 
 export function withChartState(href: string): string {
-  const search = currentChartSearch();
+  if (typeof window === 'undefined') return href;
+  const params = collectTabParams();
+  normalizeNeonParams(params, href);
+  const search = params.toString();
   if (!search) return href;
   return `${href}${href.includes('?') ? '&' : '?'}${search}`;
 }

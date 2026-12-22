@@ -48,7 +48,7 @@ describe('model page metadata locale pairing', () => {
     });
   });
 
-  it('localizes detail metadata while preserving model facts', async () => {
+  it('keeps model facts in search and describes the guide in both social previews', async () => {
     const en = await modelDetailMetadata('deepseek-r1', 'en');
     const zh = await modelDetailMetadata('deepseek-r1', 'zh');
 
@@ -75,9 +75,11 @@ describe('model page metadata locale pairing', () => {
       `DeepSeek R1 0528: 671B / 37B active, 164K context. Measured tok/s and $/M tok on ${HW_REGISTRY.b200.label}, ${HW_REGISTRY.mi355x.label} and ${HW_REGISTRY.h100.label}, plus architecture and evals.`,
     );
     expect(zh.description).toContain(`${HW_REGISTRY.b200.label}、`);
-    expect(en.openGraph?.description).toBe(en.description);
-    expect(en.twitter?.description).toBe(en.description);
+    expect(en.openGraph?.description).toBe('How it learned to reason');
+    expect(en.twitter?.description).toBe(en.openGraph?.description);
+    expect(zh.twitter?.description).toBe(zh.openGraph?.description);
     expect(zh.openGraph).toMatchObject({
+      description: '模型如何学会推理',
       locale: 'zh_CN',
       url: `${SITE_URL}/zh/model/deepseek-r1`,
     });

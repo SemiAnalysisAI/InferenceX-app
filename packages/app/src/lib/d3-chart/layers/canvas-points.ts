@@ -13,6 +13,7 @@ import { PointHitGrid, hitAreaPath } from './canvas-point-hit';
 import { joinedDrawOrder } from './canvas-point-order';
 import {
   CANVAS_POINT_LAYER_CLASS,
+  CANVAS_POINT_LAYER_SELECTOR,
   CANVAS_UNDERLAY_ATTRIBUTE,
   POINT_HIT_AREA_CLASS,
   POINT_LABEL_ANCHOR_CLASS,
@@ -171,20 +172,14 @@ interface UnderlayFrame {
   alphas: Map<Element, number>;
 }
 
-interface RedrawableLayer {
-  readonly element: Element;
-  invalidate: () => void;
-}
-
-const liveLayers = new Set<RedrawableLayer>();
 let themeObserver: MutationObserver | null = null;
 
 function observeTheme(): void {
   if (themeObserver || typeof MutationObserver === 'undefined') return;
+  // Found through the document so a removed chart's layer is not kept alive here.
   themeObserver = new MutationObserver(() => {
-    for (const layer of liveLayers) {
-      if (layer.element.isConnected) layer.invalidate();
-      else liveLayers.delete(layer);
+    for (const element of document.querySelectorAll(CANVAS_POINT_LAYER_SELECTOR)) {
+      canvasPointLayerOf(element)?.invalidate();
     }
   });
   themeObserver.observe(document.documentElement, {
@@ -201,7 +196,6 @@ export function ensureCanvasPointLayer<T extends ScatterDatum>(
   const layer = new CanvasPointLayer<T>(zoomGroup.ownerDocument);
   zoomGroup.append(layer.element);
   canvasPointLayers.set(layer.element, layer);
-  liveLayers.add(layer);
   observeTheme();
   return layer;
 }
@@ -258,6 +252,7 @@ export class CanvasPointLayer<T extends ScatterDatum> {
   private readonly grid = new PointHitGrid(HIT_AREA_RADIUS);
   private gridDirty = true;
   private hitPathDirty = false;
+  private hoverMarker?: SVGCircleElement;
   private hoveredSlot = NO_SLOT;
   private pinnedSlot = NO_SLOT;
   private pointerSlot = NO_SLOT;
@@ -524,7 +519,12 @@ export class CanvasPointLayer<T extends ScatterDatum> {
     this.restyleHalos(colorSlot);
     this.restyleFade();
     this.retargetAlpha();
-    this.hoveredSlot = NO_SLOT;
+    if (config.hoverOnly) {
+      if (this.canvas.parentElement) this.unmountSurface();
+    } else {
+      this.hoveredSlot = NO_SLOT;
+      this.hoverMarker?.remove();
+    }
     this.hitPathDirty = true;
     this.gridDirty = true;
     this.syncLabels();
@@ -635,7 +635,7 @@ export class CanvasPointLayer<T extends ScatterDatum> {
   }
 
   place(xScale: ContinuousScale, yScale: ContinuousScale): void {
-    this.mountSurface();
+    if (!this.config?.hoverOnly) this.mountSurface();
     for (let index = 0; index < this.count; index++) {
       const datum = this.data[index];
       const x = xScale(datum.x);
@@ -883,7 +883,7 @@ export class CanvasPointLayer<T extends ScatterDatum> {
       );
     }
     this.draw();
-    if (animating || time < this.underlayUntil) this.invalidate();
+    if (this.element.isConnected && (animating || time < this.underlayUntil)) this.invalidate();
   }
 
   private advance(time: number): boolean {
@@ -1019,9 +1019,25 @@ export class CanvasPointLayer<T extends ScatterDatum> {
         dash && dash !== 'none' ? dash.split(/[\s,]+/u).map(Number.parseFloat) : [],
       );
       context.lineDashOffset = Number.parseFloat(style.strokeDashoffset) || 0;
+      // `--canvas-glow` (px) haloes a highlighted line in its own color, as an SVG glow would.
+      const glow = Number.parseFloat(style.getPropertyValue('--canvas-glow'));
+      if (glow > 0) {
+        // Neon uses the series hue even when the stroke encodes multiple label colors.
+        context.shadowColor =
+          shape.dataset.neon === 'true' ? style.color : this.glowColor(style.stroke);
+        context.shadowBlur = glow * ratio;
+      }
       context.stroke(geometry);
     }
     context.restore();
+  }
+
+  /** A plain stroke color, or a gradient stroke's first stop color. */
+  private glowColor(stroke: string): string {
+    const id = PAINT_URL.exec(stroke)?.groups?.id;
+    if (!id) return stroke;
+    const stop = this.element.ownerDocument.querySelector(`#${CSS.escape(id)} stop`);
+    return stop ? getComputedStyle(stop).stopColor : 'transparent';
   }
 
   private paintUnderlay(frame: UnderlayFrame, selector: string): void {
@@ -1074,7 +1090,32 @@ export class CanvasPointLayer<T extends ScatterDatum> {
     }
   }
 
+  // The line layer sits above the canvas. Put its single active dot in the SVG hit layer.
+  private drawHoverMarker(): void {
+    const index = this.indexBySlot.get(this.hoveredSlot) ?? this.indexBySlot.get(this.pinnedSlot);
+    if (index === undefined || !this.interactive[index]) {
+      this.hoverMarker?.remove();
+      return;
+    }
+    this.hoverMarker ??= this.element.ownerDocument.createElementNS(SVG_NS, 'circle');
+    const dot = this.hoverMarker;
+    if (!dot.parentNode) {
+      dot.setAttribute('pointer-events', 'none');
+      dot.setAttribute('r', '5');
+      dot.setAttribute('stroke', 'white');
+      dot.setAttribute('stroke-width', '1');
+      this.element.append(dot);
+    }
+    dot.setAttribute('cx', String(this.drawXs[index]));
+    dot.setAttribute('cy', String(this.drawYs[index]));
+    dot.setAttribute('fill', this.palette[this.colorIndex[index]]);
+  }
+
   private draw(): void {
+    if (this.config?.hoverOnly) {
+      this.drawHoverMarker();
+      return;
+    }
     if (!this.mountSurface()) return;
     this.context ??= this.canvas.getContext('2d');
     const context = this.context;

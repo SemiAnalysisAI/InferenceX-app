@@ -54,7 +54,7 @@ describe('PARAM_DEFAULTS', () => {
 
   it('defaults TCO to External so only Internal is share-link state', async () => {
     const { PARAM_DEFAULTS } = await importUrlState();
-    expect(PARAM_DEFAULTS.g_tco).toBe('internal');
+    expect(PARAM_DEFAULTS.g_tco).toBe('external');
   });
 
   it('defaults the chip basis to per pool so only the total basis is share-link state', async () => {
@@ -365,6 +365,102 @@ describe('writeUrlParams + buildShareUrl', () => {
     },
   );
 
+  it.each(['/pwx', '/zh/pwx'])(
+    'keeps a pick of the global default model in PowerX share links from %s',
+    async (pathname) => {
+      setupWindow('', pathname);
+      const { writeUrlParams, buildShareUrl } = await importUrlState();
+      setInferenceNavigationModel('DeepSeek-V4-Pro');
+      writeUrlParams({ g_model: 'DeepSeek-V4-Pro' });
+      await advanceTimersByTimeAsync(200);
+      expect(new URL(buildShareUrl()).searchParams.get('g_model')).toBe('DeepSeek-V4-Pro');
+    },
+  );
+
+  it('does not remember the PowerX default model for other tabs', async () => {
+    setupWindow('', '/pwx');
+    const { writeUrlParams, buildShareUrl, readUrlParams } = await importUrlState();
+    writeUrlParams({ g_model: 'Kimi-K3.1-Pro' });
+    await advanceTimersByTimeAsync(200);
+    expect(new URL(buildShareUrl()).searchParams.has('g_model')).toBe(false);
+    expect(readUrlParams().g_model).toBeUndefined();
+  });
+
+  it('omits stale CollectiveX unknown pins even before the dataset loads', async () => {
+    setupWindow('?cx_workload=unknown&cx_backend=deepep-v26', '/colx');
+    const { buildShareUrl } = await importUrlState();
+    expect(new URL(buildShareUrl()).search).toBe('?cx_backend=deepep-v26');
+  });
+
+  it.each([
+    ['/ubx/mem-bw', 'u_metric=latency&u_hidden=series'],
+    ['/ubx/blackwell/mma', 'u_metric=latency_cycles&u_modes=1sm.2sm&u_hidden=series'],
+    [
+      '/zh/ubx/trainium3/hbm-bandwidth/',
+      'u_direction=store&u_scopes=both&u_metric=mbu_pct&u_hidden=series',
+    ],
+    ['/ubx/trainium3/topology', 'view=2d&select=core1'],
+    ['/zh/news', 'engine=vllm&vendor=amd'],
+    ['/infx/historical/kimi-k3', 'h_view=waterfall'],
+    ['/zh/infx/submissions', 's_hidden=series'],
+    ['/infx/gpu-specs', 'gs_view=chart&gs_metric=fp8&gs_hidden=a'],
+    ['/colx', 'cx_hidden=a&cx_range_hidden=b&cx_swap_hidden=c'],
+    ['/colx', 'cx_workload=deepseek-v4-pro&cx_phase=decode&cx_phase=prefill&cx_sku='],
+    [
+      '/zh/colx',
+      'cx_version=1&cx_suite=swap&cx_workload=deepseek-v4-pro&cx_ep=16&cx_phase=prefill&cx_mode=normal&cx_precision=bf16&cx_operation=dispatch&cx_percentile=p90&cx_axis=payload-rate&cx_sku=b300&cx_backend=deepep&cx_view=series&cx_hidden=a&cx_swap_view=series&cx_swap_metric=latency&cx_swap_direction=d2h&cx_swap_layout=random&cx_swap_percentile=p95&cx_swap_hidden=b',
+    ],
+    ['/infx/inference/agentic/440106', 'view=timeline'],
+    ['/infx/agentic-workload-explorer/sessions', 'version=2&harness=all&minReqs=10'],
+    [
+      '/zh/infx/agentic-workload-explorer/sessions/123/tokens-over-time',
+      'version=2&view=trajectories&mode=hash&agent=main',
+    ],
+    ['/infx/agentic-workload-explorer/sessions/123/conversation', 'version=2'],
+  ])('only shares live controls belonging to %s', async (pathname, query) => {
+    setupWindow(
+      `?${query}&inner=private&prompt=secret&workload=unrelated&p_visible=other`,
+      pathname,
+      '#details',
+    );
+    const { buildShareUrl } = await importUrlState();
+    expect(buildShareUrl()).toBe(`https://example.com${pathname}?${query}#details`);
+  });
+
+  it.each(['/infx/profit-estimator', '/zh/infx/profit-estimator-per-gigawatt'])(
+    'preserves profit visibility beside canonical filters on %s',
+    async (pathname) => {
+      setupWindow('?p_visible=gpu&h_view=line&query=ignored', pathname, '#summary');
+      const { buildShareUrl, writeUrlParams } = await importUrlState();
+      writeUrlParams({ g_model: 'Kimi-K3', i_prec: 'fp8' });
+      const url = new URL(buildShareUrl());
+      expect(url.pathname).toContain(`${pathname}/kimi-k3/`);
+      expect(url.pathname).toContain('fp8');
+      expect(url.search).toBe('?p_visible=gpu');
+      expect(url.hash).toBe('#summary');
+    },
+  );
+
+  it('does not pass a previous inference selection to a standalone benchmark', async () => {
+    const { location } = setupWindow('', '/infx/inference');
+    const { buildShareUrl, writeUrlParams } = await importUrlState();
+    writeUrlParams({ i_active: 'b300' });
+    location.pathname = '/ubx/huawei/gemm';
+    location.search = '?u_hidden=series&u_metric=latency&select=core1';
+    expect(new URL(buildShareUrl()).search).toBe('?u_hidden=series&u_metric=latency');
+  });
+
+  it('keeps news comparison dates on inference links, without unrelated live controls', async () => {
+    const run = '2026-12-14~r48390981473';
+    const dates = `2026-11-29~r46227481371,${run}`;
+    setupWindow(`?i_dates=${dates}&i_focus_date=${run}&view=timeline&u_hidden=x&h_view=line`);
+    const { buildShareUrl } = await importUrlState();
+    expect(Object.fromEntries(new URL(buildShareUrl()).searchParams)).toEqual({
+      i_dates: dates,
+      i_focus_date: run,
+    });
+  });
+
   it.each(['/overview', '/zh/overview'])(
     'carries the overview selections into share links from %s',
     async (pathname) => {
@@ -578,6 +674,48 @@ describe('buildShareUrl tab filtering', () => {
     unstubAllGlobals();
   });
 
+  it('shares the selected public model when a query overrides an inference page', async () => {
+    setupWindow('?g_model=GLM-5.3-Flash&i_prec=fp8', '/zh/infx/inference/deepseek-v41-flash');
+    const { buildShareUrl } = await importUrlState();
+    const url = new URL(buildShareUrl());
+    expect(url.pathname).toBe('/zh/infx/inference/glm-5-3-flash');
+    expect(url.searchParams.get('i_prec')).toBe('fp8');
+  });
+
+  it('round-trips Neon on a localized model page with news focus and unofficial runs', async () => {
+    const path = '/zh/infx/inference/kimi-k3';
+    const { location } = setupWindow('?i_focus=b200_vllm&unofficialrun=12345', path);
+    const { writeUrlParams, buildShareUrl, withChartState } = await importUrlState();
+    const keys = 'gb300_dynamo-trt_mtp,overlay-run-12345';
+    writeUrlParams({ i_neon: '1', i_neon_keys: keys });
+    const shared = new URL(buildShareUrl());
+    expect(shared.searchParams.get('i_focus')).toBe('b200_vllm');
+    expect(shared.searchParams.get('unofficialruns')).toBe('12345');
+    expect(withChartState('/infx/inference/agentic/440106')).not.toContain('i_neon');
+    location.search = shared.search;
+    resetModules();
+    const restored = await importUrlState();
+    expect(restored.readUrlParams()).toMatchObject({ i_neon: '1', i_neon_keys: keys });
+    location.pathname = '/pwx';
+    expect(restored.buildShareUrl()).not.toContain('i_neon');
+    expect(restored.refreshUrlParams().i_neon).toBeUndefined();
+    expect(restored.readUrlParams().i_neon_keys).toBeUndefined();
+  });
+
+  it('rejects invalid and duplicate picks and drops stale selections without an explicit opt-in', async () => {
+    const { location } = setupWindow(
+      `?i_neon=1&i_neon_keys=b200_vllm,,bad%22key,b200_vllm,${'x'.repeat(129)}`,
+    );
+    const { readUrlParams, refreshUrlParams, buildShareUrl } = await importUrlState();
+    expect(readUrlParams().i_neon_keys).toBe('b200_vllm');
+    location.search = '?i_neon=1';
+    expect(refreshUrlParams().i_neon_keys).toBeUndefined();
+    expect(buildShareUrl()).toContain('i_neon=1');
+    location.search = '?i_neon=true&i_neon_keys=b200_vllm';
+    expect(refreshUrlParams().i_neon).toBeUndefined();
+    expect(buildShareUrl()).not.toContain('i_neon');
+  });
+
   it('includes only inference-tab params when on /infx/inference', async () => {
     setupWindow('', '/infx/inference');
     const { writeUrlParams, buildShareUrl } = await importUrlState();
@@ -631,8 +769,8 @@ describe('buildShareUrl tab filtering', () => {
     '/infx/profit-estimator',
     '/zh/infx/profit-estimator-per-gigawatt/kimi-k3',
   ]) {
-    it(`shares the profit target but never a percentile on ${pathname}`, async () => {
-      setupWindow('', pathname);
+    it(`shares the profit target but never retired filters on ${pathname}`, async () => {
+      const { history } = setupWindow('?c_chmode=actual&utm_source=x', pathname);
       const { writeUrlParams, buildShareUrl } = await importUrlState();
 
       writeUrlParams({ i_pctl: 'p75', c_ivtarget: '24' });
@@ -640,6 +778,11 @@ describe('buildShareUrl tab filtering', () => {
 
       const shared = new URL(buildShareUrl());
       const base = pathname.endsWith('/kimi-k3') ? pathname : `${pathname}/kimi-k3`;
+      expect(history.replaceState).toHaveBeenLastCalledWith(
+        history.state,
+        '',
+        `${base}/target/24?utm_source=x`,
+      );
       expect(shared.pathname).toBe(`${base}/target/24`);
       expect(shared.search).toBe('');
     });
@@ -673,8 +816,8 @@ describe('buildShareUrl tab filtering', () => {
 
   it('updates the visible path with pending filters and preserves hash and unrelated queries', async () => {
     const { history } = setupWindow(
-      '?utm_campaign=test',
-      '/infx/profit-estimator/deepseek-v4',
+      '?utm_campaign=test&c_chmode=actual',
+      '/infx/profit-estimator/deepseek-v4/cache-hit-mode/theoretical',
       '#chart',
     );
     const { writeUrlParams, buildShareUrl } = await importUrlState();
@@ -712,7 +855,7 @@ describe('buildShareUrl tab filtering', () => {
       location.search = url.search;
       if (firstWrite) {
         firstWrite = false;
-        state.writeUrlParams({ g_tco: 'external', g_runid: '123', i_prec: 'fp8' });
+        state.writeUrlParams({ g_tco: 'internal', g_runid: '123', i_prec: 'fp8' });
       }
     });
     stubGlobal('History', { prototype: { replaceState: nativeReplace } });
@@ -725,13 +868,13 @@ describe('buildShareUrl tab filtering', () => {
     await advanceTimersByTimeAsync(150);
     expect(state.readUrlParams()).toMatchObject({
       c_ivtarget: '24',
-      g_tco: 'external',
+      g_tco: 'internal',
       g_runid: '123',
       i_prec: 'fp8',
     });
     await advanceTimersByTimeAsync(150);
     expect(location.pathname).toBe(
-      '/infx/profit-estimator/deepseek-v4/target/24/tco-basis/external/run/123/precision/fp8',
+      '/infx/profit-estimator/deepseek-v4/target/24/tco-basis/internal/run/123/precision/fp8',
     );
     expect(history.replaceState).not.toHaveBeenCalled();
     expect(nativeReplace).toHaveBeenCalledTimes(2);
@@ -1111,15 +1254,34 @@ describe('buildShareUrl on the video dashboard', () => {
     unstubAllGlobals();
   });
 
-  it('shares the live v_ params and nothing else', async () => {
-    setupWindow('?v_y=kjPerVideo&v_optimal=0&history-hardware=H200&i_metric=y_x', '/vgx');
+  it('shares the live g_, i_ and v_ params and nothing else', async () => {
+    setupWindow(
+      '?g_model=Wan-AI%2FWan2.2&i_metric=y_kjPerClip&v_tier=r&history-hardware=H200&r_range=last-month',
+      '/vgx',
+    );
     const { buildShareUrl } = await importUrlState();
     const url = new URL(buildShareUrl());
     expect(url.pathname).toBe('/vgx');
-    expect(url.searchParams.get('v_y')).toBe('kjPerVideo');
-    expect(url.searchParams.get('v_optimal')).toBe('0');
+    expect(url.searchParams.get('g_model')).toBe('Wan-AI/Wan2.2');
+    expect(url.searchParams.get('i_metric')).toBe('y_kjPerClip');
+    expect(url.searchParams.get('v_tier')).toBe('r');
     expect(url.searchParams.has('history-hardware')).toBe(false);
-    expect(url.searchParams.has('i_metric')).toBe(false);
+    expect(url.searchParams.has('r_range')).toBe(false);
+  });
+
+  it('never reads the /vgx query into the state the other tabs share', async () => {
+    const { location } = setupWindow(
+      '?g_model=Wan-AI%2FWan2.2&i_metric=y_kjPerClip&i_active=b200',
+      '/vgx',
+    );
+    const { hasExplicitUrlParam, peekNavigationUrlParams, readUrlParams, refreshUrlParams } =
+      await importUrlState();
+    expect(readUrlParams().i_metric).toBeUndefined();
+    expect(hasExplicitUrlParam('g_model')).toBe(false);
+    expect(peekNavigationUrlParams('/zh/vgx', '?i_active=b200').explicit).toEqual({});
+    location.pathname = '/infx/inference';
+    location.search = '';
+    expect(refreshUrlParams().i_active).toBeUndefined();
   });
 
   it('keeps live v_ params out of inference share links', async () => {
@@ -1130,21 +1292,19 @@ describe('buildShareUrl on the video dashboard', () => {
 });
 
 describe('VideoGenX results share state', () => {
-  it('does not carry reliability state into the VideoGenX r_ scope', async () => {
+  it('does not carry reliability state into a VideoGenX share link', async () => {
     resetModules();
-    const { location } = setupWindow('?r_range=last-month', '/infx/reliability');
+    const { location } = setupWindow('?r_range=last-month&r_hc=1', '/infx/reliability');
     const { buildShareUrl } = await importUrlState();
     location.pathname = '/zh/vgx';
-    location.search =
-      '?r_workload=source%3Ac1&r_gpus=4&r_deadline=60&r_price_t2v=0.08&unofficialrun=123';
+    location.search = '?i_vwork=source%3Ac1&v_deadline=60&unofficialrun=123';
     const url = new URL(buildShareUrl());
     expect(url.pathname).toBe('/zh/vgx');
-    expect(url.searchParams.get('r_workload')).toBe('source:c1');
-    expect(url.searchParams.get('r_gpus')).toBe('4');
-    expect(url.searchParams.get('r_deadline')).toBe('60');
-    expect(url.searchParams.get('r_price_t2v')).toBe('0.08');
+    expect(url.searchParams.get('i_vwork')).toBe('source:c1');
+    expect(url.searchParams.get('v_deadline')).toBe('60');
     expect(url.searchParams.get('unofficialruns')).toBe('123');
     expect(url.searchParams.has('r_range')).toBe(false);
+    expect(url.searchParams.has('r_hc')).toBe(false);
   });
 
   beforeEach(() => useFakeTimers());
@@ -1178,6 +1338,25 @@ describe('URL state ordering, debounce and route sync', () => {
     expect(new URL(buildShareUrl()).searchParams.get('g_model')).toBe('GLM-5.2');
   });
 
+  it('settles a debounced write on the page being left before a prepared navigation', async () => {
+    const { history, location } = setupWindow('', '/infx/profit-estimator/kimi-k3');
+    const { currentChartSearch, prepareNavigationUrlParams, writeUrlParams } =
+      await importUrlState();
+
+    writeUrlParams({ g_tco: 'internal' });
+    // The tab click reads the live chart state to build its href, then prepares the navigation.
+    currentChartSearch();
+    prepareNavigationUrlParams('/infx/inference?g_model=Kimi-K3&g_tco=internal');
+    // The router commits the destination before the debounce would have fired.
+    location.pathname = '/infx/inference';
+    location.search = '?g_model=Kimi-K3&g_tco=internal';
+    await advanceTimersByTimeAsync(150);
+
+    expect(history.replaceState.mock.calls.map((call) => call[2])).toEqual([
+      '/infx/profit-estimator/kimi-k3/tco-basis/internal',
+    ]);
+  });
+
   it('previews a navigation without applying it, dropping values a profit route omits', async () => {
     setupWindow('?c_mw=20', '/infx/calculator');
     const { peekNavigationUrlParams, readUrlParams } = await importUrlState();
@@ -1188,6 +1367,20 @@ describe('URL state ordering, debounce and route sync', () => {
     });
     expect(peekNavigationUrlParams('/infx/profit-estimator', '').params.c_mw).toBeUndefined();
     expect(readUrlParams()).toEqual({ c_mw: '20' });
+  });
+
+  it('keeps changes to live controls made while a generic write is pending', async () => {
+    const { history, location } = setupWindow('', '/infx/profit-estimator/deepseek-v4');
+    const { writeUrlParams, buildShareUrl } = await importUrlState();
+    writeUrlParams({ c_ivtarget: '30' });
+    location.search = '?p_visible=b300';
+    await advanceTimersByTimeAsync(200);
+    expect(history.replaceState).toHaveBeenLastCalledWith(
+      history.state,
+      '',
+      '/infx/profit-estimator/deepseek-v4/target/30?p_visible=b300',
+    );
+    expect(new URL(buildShareUrl()).search).toBe('?p_visible=b300');
   });
 
   it('syncs a profit route path 150 ms after the last edit, once', async () => {

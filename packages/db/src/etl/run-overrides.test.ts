@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import {
   type BenchmarkPointBackfill,
   type ChangelogBackfill,
   type PurgedBenchmarkPoint,
   applyBenchmarkPointBackfill,
   applyChangelogBackfills,
-  backfilledPoints,
   BENCHMARK_POINT_BACKFILLS,
   CHANGELOG_BACKFILLS,
   CONCLUSION_OVERRIDES,
@@ -276,6 +276,30 @@ describe('audited run backfills', () => {
     }
   });
 
+  it('ties the RTX PRO 6000 serving-GPU power recompute to its derivation record', () => {
+    const evidence = JSON.parse(
+      readFileSync(
+        new URL('../../../../docs/data/power-unused-gpu-recompute.json', import.meta.url),
+        'utf8',
+      ),
+    );
+    const entries = BENCHMARK_POINT_BACKFILLS.filter(
+      (backfill) => backfill.githubRunId === 30252251058,
+    );
+    expect(entries.map((backfill) => String(backfill.productionBenchmarkId))).toEqual(
+      evidence.records.map((record: { row_id: string }) => record.row_id),
+    );
+    for (const [i, record] of evidence.records.entries()) {
+      expect(entries[i].expectedMetrics).toEqual({ tput_per_gpu: record.source.tput_per_gpu });
+      expect(entries[i].set.metricsMerge).toEqual(record.recomputed);
+      // The stored energy covered 8 GPUs at the old mean; the recompute covers 4 at the new one.
+      const scale = record.recomputed.avg_power_w / (2 * record.source.avg_power_w);
+      for (const key of ['joules_per_total_token', 'joules_per_output_token']) {
+        expect(record.recomputed[key]).toBeCloseTo(record.source[key] * scale, 4);
+      }
+    }
+  });
+
   it('requires a stable ID, reason, exact selector, and non-empty patch', () => {
     expect(() => validateRunBackfills([], [examplePointBackfill({ id: 'Not Valid' })])).toThrow(
       /kebab-case/u,
@@ -286,6 +310,22 @@ describe('audited run backfills', () => {
     expect(() => validateRunBackfills([], [examplePointBackfill({ set: {} })])).toThrow(
       /at least one field/u,
     );
+    // A pin the patch breaks fails every later apply, because the applied row no longer matches.
+    const powerPatch = { metricsMerge: { avg_power_w: 50 } };
+    for (const backfill of [
+      examplePointBackfill({ expectedMetrics: { stale_offload_field: 1 } }),
+      examplePointBackfill({ expectedMetrics: { avg_power_w: 100 }, set: powerPatch }),
+    ]) {
+      expect(() => validateRunBackfills([], [backfill])).toThrow(
+        /expectedMetrics pins metric .* the patch changes/u,
+      );
+    }
+    expect(() =>
+      validateRunBackfills(
+        [],
+        [examplePointBackfill({ expectedMetrics: { tput_per_gpu: 10 }, set: powerPatch })],
+      ),
+    ).not.toThrow();
   });
 
   it('rejects source-to-destination point identity collisions', () => {
@@ -502,36 +542,6 @@ describe('planBenchmarkPoint', () => {
     } finally {
       registry.splice(registry.indexOf(backfill), 1);
     }
-  });
-
-  it('relabels required-power points the same way ingest relabels retained points', () => {
-    const required = {
-      config: {
-        ...EXAMPLE_CONFIG,
-        hardware: 'b300',
-        framework: 'vllm',
-        model: 'kimik3',
-        disagg: false,
-        isMultinode: false,
-        prefillTp: 8,
-        prefillEp: 1,
-        prefillDpAttn: false,
-        prefillNumWorkers: 0,
-        decodeTp: 8,
-        decodeEp: 1,
-        decodeDpAttn: false,
-        decodeNumWorkers: 0,
-      },
-      benchmarkType: 'agentic_traces',
-      isl: null,
-      osl: null,
-      conc: 24,
-      offloadMode: 'on',
-      recipeFingerprint: '61ba8917bcdef3e354ba09a889270595338d97885bd465fedd01c9dbe7e9beaa',
-      metrics: {},
-    };
-    const [relabeled] = backfilledPoints({ githubRunId: 31893747354, runAttempt: 2 }, [required]);
-    expect(relabeled!.config.specMethod).toBe('none');
   });
 
   it('moves a non-drafting B300 Kimi-K3 point to the none config and leaves drafting points alone', () => {
@@ -835,6 +845,29 @@ describe('isRunAttemptPurged', () => {
 });
 
 describe('isBenchmarkPointPurged', () => {
+  it('retires only the nine Dec 3 Qwen3.8 Next preview recipes, including both c416 topologies', () => {
+    const preview = PURGED_BENCHMARK_POINTS.filter((p) => p.githubRunId === 47006819175);
+    expect(preview.map((p) => [p.configId, p.conc])).toEqual([
+      [2780, 128],
+      [2780, 22],
+      [2780, 256],
+      [2780, 30],
+      [3165, 160],
+      [3067, 1],
+      [3166, 416],
+      [2778, 320],
+      [2778, 416],
+    ]);
+    for (const point of preview) {
+      expect(isBenchmarkPointPurged(47006819175, 3, point)).toBe(true);
+      expect(isBenchmarkPointPurged(47006819175, 2, point)).toBe(false);
+      expect(isBenchmarkPointPurged(50182987012, 2, point)).toBe(false);
+      expect(isBenchmarkPointPurged(47006819175, 3, { ...point, recipeFingerprint: null })).toBe(
+        false,
+      );
+    }
+  });
+
   it('matches the full point identity within the selected run attempt', () => {
     const point: PurgedBenchmarkPoint = {
       githubRunId: 1,

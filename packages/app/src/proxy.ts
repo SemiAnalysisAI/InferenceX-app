@@ -18,7 +18,7 @@ const EMBED_CSP = 'frame-ancestors *';
 // Next reads this statically, so it must stay a literal. Only requests with work to do run the
 // proxy. That means CLI analytics on API routes (only the CLI and skill user agents are counted,
 // so browser API calls skip it), embed headers, legacy Inference power links that redirect to
-// PowerX, saved gated model selections, model-route aliases and retired profit percentiles,
+// PowerX, saved gated model selections, model-route aliases and retired profit filters,
 // legacy OperatorX `?op=` links, dashboard paths from before the `/infx` and `/opx` split, old
 // `/ubenchx` paths, and
 // compare share links whose slug needs canonicalizing with
@@ -57,7 +57,12 @@ export const config: ProxyConfig = {
         '/:locale(zh)?/infx/:tab(profit-estimator|profit-estimator-per-gigawatt)/:slug/:filters*',
       has: [{ type: 'query', key: 'percentile' }],
     },
-    '/:locale(zh)?/infx/:tab(profit-estimator|profit-estimator-per-gigawatt)/:slug/:filters*/percentile/:rest+',
+    {
+      source:
+        '/:locale(zh)?/infx/:tab(profit-estimator|profit-estimator-per-gigawatt)/:slug/:filters*',
+      has: [{ type: 'query', key: 'c_chmode' }],
+    },
+    '/:locale(zh)?/infx/:tab(profit-estimator|profit-estimator-per-gigawatt)/:slug/:filters*/:retired(percentile|cache-hit-mode)/:rest+',
     {
       source:
         '/:locale(zh)?/:family(compare|compare-per-dollar|compare-precision|compare-spec-decode)/:slug/:scenario([aA][gG][eE][nN][tT][iI][cC]|[18][kK]-[18][kK])?',

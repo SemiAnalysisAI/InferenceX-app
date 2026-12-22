@@ -19,7 +19,7 @@ describe('profit estimator route state', () => {
       it(`round-trips every supported parameter on ${base}`, () => {
         const values = [
           '24.5',
-          'theoretical',
+          'interpolated',
           'compare',
           'external',
           '2026-10-12',
@@ -34,9 +34,18 @@ describe('profit estimator route state', () => {
         const params = new URLSearchParams();
         Object.values(PROFIT_ROUTE_PARAMS).forEach((key, index) => params.set(key, values[index]));
         const path = profitRoutePathname(base, params)!;
-        expect(path).toContain(`${base}/target/24.5/cache-hit-mode/theoretical`);
+        expect(path).toContain(`${base}/target/24.5/throughput-mode/interpolated/power/compare`);
         expect(path).not.toMatch(/[?#]/u);
         expect(profitRouteParams(path)).toEqual(params);
+      });
+
+      it(`discards retired cache-hit modes on ${base}`, () => {
+        const path = `${base}/cache-hit-mode/actual/target/24`;
+        const params = profitRouteSearch(path, '?c_chmode=theoretical&src=share');
+        expect(params.has('c_chmode')).toBe(false);
+        expect(params.get('src')).toBe('share');
+        params.set('c_chmode', 'actual');
+        expect(profitRoutePathname(path, params)).toBe(`${base}/target/24`);
       });
     }
   }
@@ -60,10 +69,10 @@ describe('profit estimator route state', () => {
   it('keeps other route values and locale when switching models', () => {
     expect(
       modelRoutePathnameRewrite(
-        '/zh/infx/profit-estimator/deepseek-v4/target/24/cache-hit-mode/theoretical',
+        '/zh/infx/profit-estimator/deepseek-v4/target/24/power/modeled',
         Model.Kimi_K3,
       ),
-    ).toBe('/zh/infx/profit-estimator/kimi-k3/target/24/cache-hit-mode/theoretical');
+    ).toBe('/zh/infx/profit-estimator/kimi-k3/target/24/power/modeled');
   });
 
   it('swaps the profit basis page and keeps locale, model and route values', () => {

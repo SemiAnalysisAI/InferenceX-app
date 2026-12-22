@@ -60,11 +60,11 @@ Profit-estimator dashboard links encode share state in named route segments,
 for example `/infx/profit-estimator/deepseek-v4/target/24`.
 The per-gigawatt page and `/zh` pages use the same format. These dashboards
 are P90-only and remove legacy percentile parameters. Other legacy query links
-remain readable; the separate read-only API and CLI contracts have not changed.
+remain readable.
 To reproduce that example through `/api/v1/views/profit-estimator`, continue
 using `?model=DeepSeek-V4-Pro&target=24` (P90 is the default). Dashboard segments
-`cache-hit-mode`, `tco-basis`, `date`, `run`, `precision`, `chips`, and
-`unofficial-runs` map to API parameters `cacheHitMode`, `tcoBasis`, `date`,
+`tco-basis`, `date`, `run`, `precision`, `chips`, and
+`unofficial-runs` map to API parameters `tcoBasis`, `date`,
 `runId`, `precisions`, `gpus`, and `unofficialrun`; `power` maps to `powerBasis`,
 and `dates`, `start`, and `end` keep their names.
 
@@ -73,10 +73,9 @@ The `inference`, `historical`, `calculator`, and `first-token` views accept
 disaggregated throughput toggle (`g_chips`). See
 [dashboard views](skills/inferencex-api/references/dashboard-views.md#disaggregated-chip-basis).
 
-Both profit estimators and their read-only APIs default to `theoretical`, displayed
-as “Theroticial Roofline”. This uses trace-derived infinite-cache reuse, with the
-measured rate as a fallback when unavailable. Choose `cacheHitMode=actual` in the
-API or `/cache-hit-mode/actual` in a dashboard link for measured cache hit rates.
+Both profit estimators and their read-only APIs price cache reads using the
+theoretical hit rate for an infinite cache. They use the measured rate only
+when the trace lacks a theoretical rate.
 
 Open a new Claude Code session and type `/inferencex <your task>`. In Codex,
 select **inferencex** from `/skills` or mention `$inferencex`. If the entry does

@@ -2,14 +2,20 @@ import { runInNewContext } from 'node:vm';
 
 import { afterEach, describe, expect, it, vi } from 'bun:test';
 
-import { fetchDashboardAvailability } from '@/lib/api/api';
+import { fetchBenchmarks, fetchDashboardAvailability } from '@/lib/api/api';
 import { benchmarkQueryOptions } from '@/hooks/api/use-benchmarks';
 import { type EarlyFetchRegistry } from '@/lib/api/early-response';
 import { Model } from '@/lib/catalog/data-mappings';
 import { PUBLIC_INFERENCE_MODEL_SLUGS } from '@/lib/routing/inference-model-slug';
+import { FEATURE_GATE_KEY } from '@/lib/runtime/feature-gate-key';
 import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
 
-import { inferenceEarlyFetch } from './inference-early-fetch';
+import {
+  historicalEarlyFetch,
+  inferenceEarlyFetch,
+  powerXEarlyFetch,
+} from './inference-early-fetch';
+import { initialPowerTimelineRequests } from './powerx-start';
 
 const AVAILABILITY = '/api/v1/availability/compact';
 const latest = (model: string) => `/api/v1/benchmarks?${new URLSearchParams({ model })}`;
@@ -118,7 +124,129 @@ describe('inference early fetch script', () => {
   });
 });
 
+describe('PowerX document requests', () => {
+  const { preloads, script } = powerXEarlyFetch();
+
+  function requests(search: string, unlocked = true) {
+    const fetch = vi.fn((_url: string) => Promise.resolve());
+    runInNewContext(script, {
+      window: {},
+      localStorage: {
+        getItem: (key: string) => (unlocked && key === FEATURE_GATE_KEY ? '1' : null),
+      },
+      location: { search },
+      performance,
+      URLSearchParams,
+      fetch,
+    });
+    return fetch.mock.calls.map(([url]) => url);
+  }
+
+  it('shares the decoded bodies but never reads a load from a superseded sweep', async () => {
+    const model = 'GLM-5.3-Flash';
+    const point = {
+      model: 'glm5.3flash',
+      hardware: 'h100',
+      framework: 'sglang',
+      precision: 'fp8',
+      benchmark_type: 'agentic_traces',
+      spec_method: 'mtp',
+      date: '2026-12-11',
+      conc: 8,
+      metrics: { avg_power_w: 120, power_valid: 1 },
+      run_url: 'https://github.com/org/repo/actions/runs/42',
+      power_audit: { source: 'power_validation_h100.json' },
+    };
+    const availability = {
+      dates: [point.date],
+      models: [point.model],
+      precisions: [point.precision],
+      hardware: [point.hardware],
+      frameworks: [point.framework],
+      specMethods: [point.spec_method],
+      benchmarkTypes: [point.benchmark_type],
+      lines: [[0, null, null, 0, 0, 0, 0, false, 0, [0, 1]]],
+    };
+    const location = {
+      pathname: '/pwx',
+      search: `?g_model=${model}&i_metric=y_measuredPowerTimeline&i_ptconc=8&i_seq=agentic-traces&i_prec=fp8&i_active=h100_sglang&i_best=0`,
+    };
+    const localStorage = { getItem: () => '1' };
+    stubGlobal('location', location);
+    stubGlobal('localStorage', localStorage);
+    for (const rows of [[point], [point, { ...point, date: '2026-12-12', conc: 16 }]]) {
+      const window: { __infxEarlyFetch?: EarlyFetchRegistry } = {};
+      const fetch = vi.fn((url: string) =>
+        Promise.resolve(Response.json(url === AVAILABILITY ? availability : rows)),
+      );
+      runInNewContext(script, {
+        window,
+        location,
+        localStorage,
+        performance,
+        URLSearchParams,
+        fetch,
+      });
+      stubGlobal('fetch', fetch);
+      stubGlobal('__infxEarlyFetch', window.__infxEarlyFetch);
+      await Promise.all([
+        fetchDashboardAvailability(),
+        window.__infxEarlyFetch?.[latest(model)]?.json,
+      ]);
+      expect(initialPowerTimelineRequests()).toEqual(
+        rows.length === 1
+          ? [{ runId: '42', prefix: 'h100', sources: [point.power_audit.source] }]
+          : [],
+      );
+      expect(await fetchBenchmarks(model)).toEqual(rows as never);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it('sends neither head preloads nor fetches to a locked visitor', () => {
+    expect(preloads).toEqual([]);
+    expect(requests('?g_model=DeepSeek-R1-0528', false)).toEqual([]);
+  });
+
+  it('requests only the selected model, defaulting to Kimi on a bare link', () => {
+    expect(requests('')).toEqual([AVAILABILITY, latest('Kimi-K3.1-Pro')]);
+    expect(requests('?g_model=Qwen-3.5-397B-A17B')).toEqual([
+      AVAILABILITY,
+      latest('Qwen-3.5-397B-A17B'),
+    ]);
+  });
+
+  it.each(['?g_runid=42', '?g_rundate=2026-05-20', '?preset=x', '?UnofficialRuns=42'])(
+    'waits for the chart to resolve the rows for %s',
+    (search) => expect(requests(search)).toEqual([AVAILABILITY]),
+  );
+});
+
 describe('early fetch keys', () => {
+  it.each(['', '?g_model=DeepSeek-R1-0528', '?g_rundate=2026-05-20', '?preset=gb200-vs-b200'])(
+    'hands Historical availability to the normal fetch without requesting rows: %s',
+    async (search) => {
+      const window: { __infxEarlyFetch?: EarlyFetchRegistry } = {};
+      const fetch = vi.fn(() => Promise.resolve(Response.json({ available: true })));
+      stubGlobal('fetch', fetch);
+      const { script, preloads } = historicalEarlyFetch();
+      expect(preloads).toEqual([AVAILABILITY]);
+      expect(script).not.toContain('latest');
+      runInNewContext(script, {
+        window,
+        fetch,
+        location: { search },
+        performance,
+        URLSearchParams,
+      });
+      stubGlobal('__infxEarlyFetch', window.__infxEarlyFetch);
+      expect(await fetchDashboardAvailability()).toEqual({ available: true } as never);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch).toHaveBeenCalledWith(AVAILABILITY);
+      expect(window.__infxEarlyFetch).toEqual({});
+    },
+  );
+
   it('equal the URLs the chart queries fetch, for every public model', async () => {
     for (const { model } of PUBLIC_INFERENCE_MODEL_SLUGS) {
       const { registry } = runScript(model, '', (url) => Promise.resolve(Response.json({ url })));

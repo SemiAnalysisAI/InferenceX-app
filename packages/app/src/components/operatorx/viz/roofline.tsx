@@ -278,6 +278,29 @@ export function Roofline({
             inspect={{ model, caseOf: (p) => p.i }}
             chartId="operatorx-roofline"
             data={shown}
+            setLegendExpanded={setLegendExpanded}
+            csv={{
+              headers: [
+                'workload',
+                'hardware',
+                'shape',
+                'precision',
+                'latency_us',
+                'flop_per_byte',
+                'tflops',
+                ...(normalized ? ['ridge_fraction', 'peak_fraction'] : []),
+              ],
+              row: (p) => [
+                view.workload,
+                p.hw,
+                view.cases[p.i].shape,
+                precision,
+                p.us,
+                p.ai,
+                p.tflops,
+                ...(normalized ? [p.x, p.y] : []),
+              ],
+            }}
             height={400}
             margin={{ top: 16, right: 16, bottom: 56, left: 72 }}
             xScale={{ type: 'log', domain: [a0, a1], nice: false }}

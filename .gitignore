@@ -46,6 +46,7 @@
 **/gcs
 **/logs
 **/public/data/*
+**/public/site-search/
 !**/public/data/github-stars.json
 !**/public/data/evaluation/dummy_eval_data.json
 

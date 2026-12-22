@@ -15,12 +15,14 @@ import {
 import type { HardwareConfig } from '@/components/inference/types';
 import {
   includesJalapenoResult,
-  includesVeraRubinResult,
+  includesVeraRubinPreview,
   includesTpuv7Result,
+  includesSn50Result,
   includesTrainium3Result,
   JalapenoOfficialPreviewNotice,
   VeraRubinOfficialPreviewNotice,
   Tpuv7OfficialPreviewNotice,
+  Sn50NonStandardPreviewNotice,
   Trainium3OfficialPreviewNotice,
 } from '@/components/ui/official-preview-notice';
 import { Button } from '@/components/ui/button';
@@ -29,6 +31,7 @@ import { ControlPanel } from '@/components/ui/control-panel';
 import { type DataTableColumn, DataTable } from '@/components/ui/data-table';
 import { ExternalLinkIcon } from '@/components/ui/external-link-icon';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import { ChartButtons } from '@/components/ui/chart-buttons';
 import { DashboardSectionHeader } from '@/components/ui/dashboard-section-header';
@@ -74,6 +77,7 @@ import type { CalculatorMode, CostProvider, CostType, InterpolatedResult } from 
 import { useHistoricalBest } from './useHistoricalBest';
 
 interface FleetLifecycleProps {
+  legendElement?: React.ReactNode;
   hardwareConfig: HardwareConfig;
   costProvider: CostProvider;
   costType: CostType;
@@ -146,6 +150,8 @@ const STRINGS = {
     noneMeasured:
       'No chip was measured at this interactivity on any run date. Move the target interactivity slider into a measured range. The ranges each chip has been measured over are listed below.',
     priceLabel: 'Input, output price ($/M tok)',
+    inputPrice: 'Input',
+    outputPrice: 'Output',
     priceInputLabel: 'Input token price, $ per million',
     outputPriceInputLabel: 'Output token price, $ per million',
     priceTooltip:
@@ -273,6 +279,8 @@ const STRINGS = {
     noneMeasured:
       '在任何运行日期下都没有芯片在该交互性下被实测过。请将目标交互性滑块移入已实测区间。各芯片的实测区间见下方列表。',
     priceLabel: '输入、输出价格 ($/M tok)',
+    inputPrice: '输入',
+    outputPrice: '输出',
     priceInputLabel: '输入 token 价格，$/百万',
     outputPriceInputLabel: '输出 token 价格，$/百万',
     priceTooltip:
@@ -463,6 +471,7 @@ interface LifecycleRow {
 }
 
 export default function FleetLifecycle({
+  legendElement,
   hardwareConfig,
   costProvider,
   costType,
@@ -477,7 +486,7 @@ export default function FleetLifecycle({
   onMwInputChange,
   colorResolver,
 }: FleetLifecycleProps) {
-  const { tcoBasis } = useGlobalFilterSelection();
+  const { tcoBasis, selectedDrafter } = useGlobalFilterSelection();
   const locale = useLocale();
   const t = STRINGS[locale];
   const mw = useMemo(() => fleetMegawatts(mwInput), [mwInput]);
@@ -492,6 +501,7 @@ export default function FleetLifecycle({
     costProvider,
     costType,
     percentile: selectedPercentile,
+    drafter: selectedDrafter,
     enabled: Boolean(mw),
   });
 
@@ -546,13 +556,21 @@ export default function FleetLifecycle({
   const showsJalapenoPreview = includesJalapenoResult(
     visibleHistoricalProgressions.map((progression) => progression.hwKey),
   );
-  const showsVeraRubinPreview = includesVeraRubinResult(
-    visibleHistoricalProgressions.map((progression) => progression.hwKey),
+  const showsVeraRubinPreview = includesVeraRubinPreview(
+    visibleHistoricalProgressions.flatMap((progression) =>
+      progression.steps.flatMap(({ result }) => result.nearestPoints),
+    ),
+    selectedModel,
+    selectedScenario,
+    selectedPrecisions,
   );
   const showsTpuv7Preview = includesTpuv7Result(
     visibleHistoricalProgressions.map((progression) => progression.hwKey),
   );
   const showsTrainium3Preview = includesTrainium3Result(
+    visibleHistoricalProgressions.map((progression) => progression.hwKey),
+  );
+  const showsSn50Preview = includesSn50Result(
     visibleHistoricalProgressions.map((progression) => progression.hwKey),
   );
 
@@ -904,6 +922,7 @@ export default function FleetLifecycle({
       {showsVeraRubinPreview && <VeraRubinOfficialPreviewNotice />}
       {showsTpuv7Preview && <Tpuv7OfficialPreviewNotice />}
       {showsTrainium3Preview && <Trainium3OfficialPreviewNotice />}
+      {showsSn50Preview && <Sn50NonStandardPreviewNotice />}
     </>
   );
 
@@ -1103,48 +1122,53 @@ export default function FleetLifecycle({
       legend={t.assumptionsGroup}
       className="items-end sm:grid-cols-2 lg:col-span-9 xl:col-span-10 xl:grid-cols-4"
     >
-      <div className="flex flex-col space-y-1.5">
-        <LabelWithTooltip
-          htmlFor="calc-lifecycle-price"
-          label={t.priceLabel}
-          tooltip={t.priceTooltip}
-        />
-        <div className="flex items-center gap-2">
+      <div className="flex min-w-0 flex-col space-y-1.5">
+        <LabelWithTooltip label={t.priceLabel} tooltip={t.priceTooltip} />
+        <div className="grid grid-cols-2 gap-x-2 gap-y-1">
+          <Label htmlFor="calc-lifecycle-price" className="text-xs text-muted-foreground">
+            {t.inputPrice}
+          </Label>
+          <Label htmlFor="calc-lifecycle-output-price" className="text-xs text-muted-foreground">
+            {t.outputPrice}
+          </Label>
           <Input
             id="calc-lifecycle-price"
             data-testid="calc-lifecycle-price-input"
             type="number"
+            inputMode="decimal"
             min={0}
             step="any"
             value={priceInput}
             onChange={handlePriceChange}
             aria-label={t.priceInputLabel}
-            className="w-24"
           />
           <Input
             id="calc-lifecycle-output-price"
             data-testid="calc-lifecycle-output-price-input"
             type="number"
+            inputMode="decimal"
             min={0}
             step="any"
             value={outputPriceInput}
             onChange={handleOutputPriceChange}
             aria-label={t.outputPriceInputLabel}
-            className="w-24"
           />
-          {priceEdited.current && breakEven !== null && (
-            <Button
-              type="button"
-              variant="link"
-              size="sm"
-              onClick={handlePriceReset}
-              data-testid="calc-lifecycle-price-reset"
-              className="shrink-0 text-muted-foreground hover:text-foreground"
-            >
-              {t.priceReset}
-            </Button>
-          )}
         </div>
+      </div>
+      {/* Reserve the second grid row on wider panels so editing never moves adjacent controls. */}
+      <div className="col-span-full -mt-2 max-sm:empty:hidden sm:row-start-2 sm:h-11 md:h-8">
+        {priceEdited.current && breakEven !== null && (
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            onClick={handlePriceReset}
+            data-testid="calc-lifecycle-price-reset"
+            className="text-muted-foreground hover:text-foreground"
+          >
+            {t.priceReset}
+          </Button>
+        )}
       </div>
       <div className="flex flex-col space-y-1.5 sm:col-span-2">
         <LabelWithTooltip label={t.metricLabel} tooltip={t.metricTooltip} />
@@ -1265,6 +1289,7 @@ export default function FleetLifecycle({
               </>
             ) : (
               <FleetLifecycleChart
+                legendElement={legendElement}
                 data={chartData}
                 metric={yMetric}
                 anchorMs={anchorMs}
@@ -1402,6 +1427,13 @@ export default function FleetLifecycle({
             </ControlPanel>
             {showAssumptions && assumptionsPanel}
           </div>
+          {(view === 'table' ||
+            !mw ||
+            historical.error ||
+            historical.loading ||
+            rows.length === 0 ||
+            !Number.isFinite(anchorMs)) &&
+            legendElement}
           {body()}
         </Card>
       </section>

@@ -5,6 +5,7 @@
 
 import {
   COLLECTIVEX_DEFAULT_VERSION,
+  COLLECTIVEX_READER_VERSION,
   type CollectiveXDataset,
   type CollectiveXRunSummary,
   type CollectiveXVersion,
@@ -87,9 +88,12 @@ export interface ReliabilityRow {
   total: number;
 }
 
-async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const early = takeEarlyResponse(url, signal);
-  const res = (early && (await early)) ?? (await fetch(url, { signal }));
+async function fetchJson<T>(url: string, signal?: AbortSignal, cache?: RequestCache): Promise<T> {
+  const parsed = globalThis.__infxEarlyFetch?.[url]?.json;
+  const early = cache ? undefined : takeEarlyResponse(url, signal);
+  const claimed = early && (await early);
+  if (claimed && parsed) return parsed as Promise<T>;
+  const res = claimed ?? (await fetch(url, { signal, cache }));
   if (!res.ok)
     throw new ApiRequestError(`API error: ${res.status} ${res.statusText}`, res.status, url);
   return res.json();
@@ -332,14 +336,33 @@ export function fetchSubmissions(signal?: AbortSignal) {
   return fetchJson<SubmissionsResponse>('/api/v1/submissions', signal);
 }
 
-/** Stored CollectiveX run summaries, one per results upload; `discovery_complete` is always true. */
+// Older readers omitted EP identity keys altogether. A current reader returns
+// null for genuinely unrecorded values. Never cache an old body as a new query.
+async function fetchCollectiveX<T>(
+  path: string,
+  version: CollectiveXVersion,
+  signal: AbortSignal | undefined,
+  hasIdentity: (data: T) => boolean,
+): Promise<T> {
+  const url = `/api/v1/collectivex/${path}?version=${version}&v=${COLLECTIVEX_READER_VERSION}`;
+  const data = await fetchJson<T>(url, signal);
+  if (hasIdentity(data)) return data;
+  const fresh = await fetchJson<T>(url, signal, 'reload');
+  if (!hasIdentity(fresh)) throw new Error('Stale CollectiveX reader response');
+  return fresh;
+}
+
 export function fetchCollectiveXChangelog(version: CollectiveXVersion, signal?: AbortSignal) {
-  return fetchJson<{ version: CollectiveXVersion; entries: ChangelogLinkRow[] }>(
-    `/api/v1/collectivex/changelog?version=${version}`,
+  return fetchCollectiveX<{ version: CollectiveXVersion; entries: ChangelogLinkRow[] }>(
+    'changelog',
+    version,
     signal,
+    ({ entries }) =>
+      entries.every(({ changes }) => changes.every((change) => 'workload' in change)),
   );
 }
 
+/** Stored CollectiveX run summaries, one per results upload; `discovery_complete` is always true. */
 export function fetchCollectiveXRunList(
   version: CollectiveXVersion = COLLECTIVEX_DEFAULT_VERSION,
   signal?: AbortSignal,
@@ -357,9 +380,14 @@ export function fetchCollectiveXRun(
   runId: string,
   signal?: AbortSignal,
 ) {
-  return fetchJson<CollectiveXDataset>(
-    `/api/v1/collectivex/runs/${runId}?version=${version}`,
+  return fetchCollectiveX<CollectiveXDataset>(
+    `runs/${runId}`,
+    version,
     signal,
+    ({ series, coverage }) =>
+      [...series, ...coverage].every((row) =>
+        ['workload', 'routing', 'hidden', 'topk', 'experts'].every((key) => key in row),
+      ),
   );
 }
 

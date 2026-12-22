@@ -139,6 +139,12 @@ interface WrittenStats {
 }
 
 describe('getDerivedAgenticMetrics write-back', () => {
+  it('reads v10 ratios without reparsing or stamping legacy server fields current', async () => {
+    const { sql, calls } = mockSql([[statsRow({ version: 10, e2el_per_osl_p90: 0.25 })]]);
+    const result = await getDerivedAgenticMetrics(sql, [7]);
+    expect(result[7]?.p90_e2e_norm_intvty).toBe(4);
+    expect(calls).toHaveLength(1);
+  });
   it('self-heals aggregate_stats from the profile blob, carrying server fields forward', async () => {
     const jsonl = [
       rec('s1', 0, { isl: 100, osl: 50, ttft_ms: 500, latency_ms: 1000 }),
@@ -149,7 +155,7 @@ describe('getDerivedAgenticMetrics write-back', () => {
     const staleServerKv = { mean: 0.4, p50: 0.4, p75: 0.5, p90: 0.6, p99: 0.7, n: 3 };
 
     const { sql, calls } = mockSql([
-      [statsRow({ version: STATS_VERSION - 1, kv_cache_util: staleServerKv })],
+      [statsRow({ version: 9, kv_cache_util: staleServerKv })],
       [{ benchmark_result_id: 7, trace_replay_id: 870, has_server_metrics: true }],
       [{ parts: 0, inline_size: blob.length }],
       [{ data: blob }],

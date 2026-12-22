@@ -16,6 +16,15 @@ describe('buildCsv', () => {
     expect(result.startsWith(csvLicensePreamble())).toBe(true);
   });
 
+  it('writes the news feed subscribe prompt as comment lines before the header', () => {
+    const result = buildCsv(['A'], [['1']]);
+    const lines = result.split('\n');
+    const headerIndex = lines.indexOf('A');
+    expect(lines.slice(0, headerIndex).every((line) => line.startsWith('#'))).toBe(true);
+    expect(lines).toContain('# Subscribe me to InferenceX news.');
+    expect(result).toContain('/news/feed.xml');
+  });
+
   it('generates correct CSV from headers and rows', () => {
     const headers = ['Name', 'Value', 'Active'];
     const rows = [
@@ -224,5 +233,21 @@ describe('exportToCsv', () => {
   it('preserves .csv suffix when already present', () => {
     exportToCsv('data.csv', ['X'], [['1']]);
     expect(mockLink.download).toBe('data.csv');
+  });
+});
+
+describe('buildCsv spreadsheet safety', () => {
+  it('neutralizes formula text but keeps negative numbers and multi-line notes as comments', () => {
+    const csv = buildCsv(
+      ['a', 'b', 'c'],
+      [
+        ['=1+1', '-3', '+12%'],
+        ['-', '@cmd', '-A1'],
+      ],
+      ['first\nsecond'],
+    );
+    expect(csv).toContain("'=1+1,-3,+12%");
+    expect(csv).toContain("-,'@cmd,'-A1");
+    expect(csv).toContain('# first\n# second');
   });
 });

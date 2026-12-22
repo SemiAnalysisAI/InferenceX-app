@@ -17,9 +17,17 @@ import type { CanvasPointLayer } from '../layers/canvas-points';
 import type { RadarConfig } from '../layers/radar';
 
 export type ScaleConfig =
-  | { type: 'band'; domain: string[]; padding?: number }
+  | {
+      type: 'band';
+      domain: string[];
+      padding?: number;
+      /** Outer padding in steps; defaults to `padding`. */
+      paddingOuter?: number;
+      /** Where the outer padding goes: 0 all after, 1 all before; default 0.5. */
+      align?: number;
+    }
   | { type: 'linear'; domain: [number, number]; nice?: boolean }
-  | { type: 'log'; domain: [number, number]; nice?: boolean }
+  | { type: 'log'; domain: [number, number]; nice?: boolean; paddingPx?: number }
   /** Square-root axis: compresses the low end less than log, spreading out the top. */
   | { type: 'sqrt'; domain: [number, number]; nice?: boolean }
   | { type: 'time'; domain: [Date, Date]; nice?: boolean };
@@ -143,6 +151,8 @@ export interface ZoomConfig {
 }
 
 export interface TooltipConfig<T = any> {
+  /** Keep a replacement pin if a deferred dismissal is still pending. */
+  preserveReplacementPin?: boolean;
   rulerType: 'vertical' | 'horizontal' | 'crosshair' | 'none';
   content: (d: T, isPinned: boolean) => string;
   getRulerX?: (
@@ -166,6 +176,11 @@ export interface TooltipConfig<T = any> {
   /** With proximityHover, lock onto a point only within the scatter hit radius instead of by x alone. */
   getDataY?: (d: T) => number;
   details?: (d: T, isOverlay: boolean, close: () => void) => React.ReactNode;
+  /**
+   * Called when the pinned details go away (close, Escape, an outside or empty-plot click).
+   * Switching points keeps the details open, and a Strict Mode remount does not count.
+   */
+  onDetailsClose?: () => void;
 }
 
 export interface RenderContext {
@@ -227,6 +242,8 @@ export interface D3ChartProps<T = any> {
   transitionDuration?: number;
   legendElement?: React.ReactNode;
   noDataOverlay?: React.ReactNode;
+  /** Use a figure with a dedicated plot slot for sidebar layout. */
+  figureLayout?: boolean;
   caption?: React.ReactNode;
   footer?: React.ReactNode;
   scrollablePlot?: { minWidth: number; label: string; enabled: boolean };

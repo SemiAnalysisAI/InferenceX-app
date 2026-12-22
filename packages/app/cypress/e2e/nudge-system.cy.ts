@@ -14,8 +14,7 @@ function clearAllNudgeStorage(win: Cypress.AUTWindow) {
     win.localStorage.removeItem(key);
     win.sessionStorage.removeItem(key);
   }
-  // Pin the landing banner A/B arm so assertions on its copy are deterministic.
-  win.localStorage.setItem('inferencex-landing-banner-variant', 'ubenchx');
+  win.localStorage.removeItem('inferencex-landing-banner-variant');
 }
 
 beforeEach(() => {
@@ -53,14 +52,13 @@ function waitForRender() {
 }
 
 describe('Landing nudges — modals', { testIsolation: true }, () => {
-  it('shows the launch banner on fresh first load', () => {
+  it('keeps the new hardware badges aligned without a launch banner', () => {
     cy.visit('/', {
       onBeforeLoad: clearAllNudgeStorage,
     });
-    cy.get('[data-testid="launch-banner"]').should('be.visible');
-    cy.get('[data-new-badge="launch-banner"]').should('have.class', 'new-badge-flash');
+    cy.get('[data-testid="launch-banner"]').should('not.exist');
     cy.get('[data-new-badge]:visible')
-      .should('have.length', 4)
+      .should('have.length', 5)
       .then(($badges) => {
         const sizes = [...$badges].map((badge) => {
           const rect = badge.getBoundingClientRect();
@@ -102,20 +100,146 @@ describe('Landing nudges — modals', { testIsolation: true }, () => {
   });
 });
 
-const LAUNCH_MODAL_KEY = 'inferencex-trainium3-agentx-modal-dismissed';
+const LAUNCH_MODAL_KEY = 'inferencex-landing-news-modal-dismissed';
 
 function showLaunchModal(win: Cypress.AUTWindow) {
   clearAllNudgeStorage(win);
   win.localStorage.removeItem(LAUNCH_MODAL_KEY);
 }
 
-describe('Landing nudges — Trainium3 launch modal', { testIsolation: true }, () => {
-  it('shows the new announcement despite a dismissal of the old TPUv7 one', () => {
+// Queue behind any idle launch armed by the eligibility check, then let React paint it.
+function waitForNewsIdle() {
+  cy.window().then(
+    (win) =>
+      new Cypress.Promise<void>((resolve) => {
+        if (typeof win.requestIdleCallback === 'function') {
+          win.requestIdleCallback(() => resolve(), { timeout: 2000 });
+        } else {
+          win.setTimeout(() => resolve(), 0);
+        }
+      }),
+  );
+  waitForRender();
+}
+
+function changeRun(search: string) {
+  cy.window().then((win) => {
+    win.history.replaceState(win.history.state, '', win.location.pathname + search);
+    win.dispatchEvent(new CustomEvent('inferencex:client-search-change', { detail: search }));
+  });
+}
+
+describe('Shared news dialog', { testIsolation: true }, () => {
+  it('keeps the closed submission block in front of the dashboard', () => {
+    cy.visit('/infx/inference?unofficialRun=46496439253', { onBeforeLoad: showLaunchModal });
+    cy.get('[data-testid="closed-submission-modal"]').should('be.visible').and('be.focused');
+    waitForNewsIdle();
+    cy.get('[data-testid="launch-modal"]').should('not.exist');
+
+    // Exercise the same mounted layout with the engine demonstrably loaded.
+    changeRun('');
+    cy.get('[data-testid="launch-modal"]').should('be.visible');
+    changeRun('?unofficialRun=46496439253');
+    cy.get('[data-testid="launch-modal"]').should('not.exist');
+    cy.get('[data-testid="closed-submission-modal"]').should('be.visible');
+  });
+
+  for (const [first, next, title] of [
+    ['/', '/infx/gpu-specs', 'Latest News'],
+    ['/infx/gpu-specs', '/', 'Latest News'],
+    ['/zh/infx/agentx/quickstart', '/zh/infx/gpu-specs', '最新动态'],
+  ]) {
+    it(`shares dismissal from ${first} to ${next} for 24 hours`, () => {
+      const dialog = '[data-testid="launch-modal"]';
+      cy.visit(first, { onBeforeLoad: showLaunchModal });
+      cy.get(`${dialog} h2`).should('have.text', title);
+      cy.get(`${dialog} li a`).should('have.length', 5);
+      const close = first.startsWith('/zh/') ? '关闭' : 'Close';
+      cy.get(`${dialog} button[aria-label="${close}"]`).click();
+      cy.get(dialog).should('not.exist');
+      cy.window().then((win) => {
+        const dismissedAt = Number(win.localStorage.getItem(LAUNCH_MODAL_KEY));
+        expect(dismissedAt).to.be.greaterThan(1);
+
+        // Restore the real timestamp over the support file's automatic suppression.
+        cy.visit(next, {
+          onBeforeLoad(nextWin) {
+            nextWin.localStorage.setItem(LAUNCH_MODAL_KEY, String(dismissedAt));
+            cy.spy(nextWin.Storage.prototype, 'getItem').as('readStorage');
+          },
+        });
+        cy.get('@readStorage').should('have.been.calledWith', LAUNCH_MODAL_KEY);
+        waitForNewsIdle();
+        cy.get(dialog).should('not.exist');
+        cy.visit(next, {
+          onBeforeLoad(nextWin) {
+            nextWin.localStorage.setItem(LAUNCH_MODAL_KEY, String(dismissedAt - 86_400_000));
+          },
+        });
+        cy.get(`${dialog} h2`).should('have.text', title);
+      });
+    });
+  }
+});
+
+describe('Landing nudges — news feed', { testIsolation: true }, () => {
+  for (const [path, label, copied, prompt, close] of [
+    ['/', 'Copy AI agent prompt', 'Prompt copied', 'Subscribe me to InferenceX news.', 'Close'],
+    ['/zh', '复制 AI Agent 提示词', '提示词已复制', '帮我订阅 InferenceX 动态。', '关闭'],
+  ]) {
+    it(`copies the same localized RSS prompt from both news surfaces on ${path}`, () => {
+      cy.viewport(360, 568);
+      const writes: string[] = [];
+      cy.visit(path, {
+        onBeforeLoad(win) {
+          showLaunchModal(win);
+          cy.stub(win.navigator.clipboard, 'writeText').callsFake((value: string) => {
+            writes.push(value);
+            return Promise.resolve();
+          });
+        },
+      });
+      const dialog = '[data-testid="launch-modal"]';
+      const button = '[data-testid="news-feed-prompt"]';
+      cy.get(`${dialog} ${button}`)
+        .should('contain', label)
+        .and('have.attr', 'aria-label')
+        .and('include', 'RSS');
+      cy.get(`${dialog} ${button}`).click();
+      cy.get(`${dialog} ${button}`)
+        .should('be.focused')
+        .and('contain', copied)
+        .and('not.have.attr', 'aria-label');
+      cy.press(Cypress.Keyboard.Keys.TAB);
+      cy.get('[data-testid="launch-modal-action"]').should('be.focused');
+      cy.window().then((win) => {
+        expect(win.localStorage.getItem(LAUNCH_MODAL_KEY)).to.equal(null);
+      });
+      cy.get(`${dialog} button[aria-label="${close}"]`).click();
+      cy.get(dialog).should('not.exist');
+      cy.get(`[data-testid="landing-latest-news"] ${button}`)
+        .should('contain', label)
+        .click()
+        .should('contain', copied);
+      cy.then(() => {
+        expect(writes).to.have.length(2);
+        expect(writes[0])
+          .to.include(prompt)
+          .and.include('https://inferencex.semianalysis.com/news/feed.xml')
+          .and.include('media:thumbnail')
+          .and.include(path === '/' ? 'in the same post' : '随正文一起发送')
+          .and.include(path === '/' ? 'send the text alone' : '只发送文字');
+        expect(writes[1]).to.equal(writes[0]);
+      });
+    });
+  }
+
+  it('shows the feed despite dismissal of the old Trainium3 announcement', () => {
     cy.visit('/', {
       onBeforeLoad(win) {
         showLaunchModal(win);
         win.localStorage.setItem(
-          'inferencex-tpuv7-agentx-multiple-model-modal-dismissed',
+          'inferencex-trainium3-agentx-modal-dismissed',
           String(win.Date.now()),
         );
       },
@@ -127,52 +251,111 @@ describe('Landing nudges — Trainium3 launch modal', { testIsolation: true }, (
     });
   });
 
-  it('centers the modal content, Amazon mark and single GLM 5.2 action at 1280px', () => {
-    cy.viewport(1280, 812);
+  it('keeps headlines inside a phone viewport and links to the selected entry', () => {
+    cy.viewport(360, 568);
     cy.visit('/', { onBeforeLoad: showLaunchModal });
     cy.get('[data-testid="launch-modal"]')
       .should('be.visible')
-      .and('have.attr', 'aria-modal', 'true')
-      .and('contain.text', 'Amazon Trainium3 Preliminary Results')
-      .and('contain.text', 'GLM 5.2 AgentX Preview Submission')
-      .then(($modal) => {
-        const modal = $modal[0];
-        const panel = modal.getBoundingClientRect();
-        const root = modal.ownerDocument.documentElement;
-        expect(Math.abs(panel.left + panel.width / 2 - root.clientWidth / 2)).to.be.lessThan(2);
-        expect(Math.abs(panel.top + panel.height / 2 - root.clientHeight / 2)).to.be.lessThan(2);
-        const buttons = [...modal.querySelectorAll('button[data-testid]')];
-        expect(buttons.map((button) => button.textContent?.trim())).to.deep.eq(['GLM 5.2']);
-        expect(modal.querySelector('[data-testid="launch-modal-dismiss"]')).to.eq(null);
-        const action = buttons[0].getBoundingClientRect();
-        expect(action.height).to.be.at.least(44);
-        const left = action.left - panel.left;
-        const right = panel.right - action.right;
-        expect(Math.abs(left - right), 'action centered in the panel').to.be.lessThan(2);
-        const heading = modal.querySelector('h2')!.getBoundingClientRect();
-        const badge = modal.querySelector('[data-new-badge]')!.getBoundingClientRect();
-        expect(badge.bottom).to.be.lessThan(heading.top);
-        const amazon = modal.querySelector('svg[aria-label="Amazon"]')!;
-        expect(amazon).not.to.eq(null);
-        expect(amazon.getBoundingClientRect().width).to.eq(24);
-        expect(
-          [...amazon.querySelectorAll('path')].map((path) => path.getAttribute('fill')),
-        ).to.deep.eq(['currentColor', '#FF9900']);
+      .and('have.attr', 'aria-modal', 'true');
+    cy.get('[data-testid="launch-modal"] ol').should(($list) => {
+      expect($list[0].scrollWidth).to.be.at.most($list[0].clientWidth);
+    });
+    cy.get('[data-testid="launch-modal-action"]').should('be.visible');
+    cy.get('[data-testid="launch-modal"] li a')
+      .last()
+      .then(($link) => {
+        const path = $link.attr('href')!;
+        expect(path).to.match(/^\/news\/[\w-]+$/u);
+        cy.wrap($link).click();
+        cy.location('pathname').should('eq', path);
+        cy.get('main h1').should('be.visible');
       });
-    cy.get('[data-new-badge="launch-modal"]').should('have.class', 'new-badge-flash');
-    cy.get('[data-testid="launch-modal-action"] img')
-      .should('have.attr', 'src', '/logos/zai-color.svg')
-      .and('be.visible');
   });
 
-  it('dismisses on Escape', () => {
+  it('rejects background focus and wraps Tab both ways inside the news dialog', () => {
     cy.visit('/', { onBeforeLoad: showLaunchModal });
-    cy.get('[data-testid="launch-modal"]').should('be.visible');
-    cy.focused().type('{esc}');
+    cy.get('[data-testid="launch-modal"]')
+      .should('be.visible')
+      .should(($dialog) => {
+        expect($dialog[0].matches(':modal')).to.equal(true);
+      });
+    cy.get('button[aria-label="Close"]').should('have.length', 1);
+    cy.focused().should('have.attr', 'aria-label', 'Close');
+    cy.get('[data-testid="header-brand"]').then(($brand) => {
+      $brand[0].focus();
+      expect($brand[0].ownerDocument.activeElement).not.to.equal($brand[0]);
+    });
+    cy.get('[data-testid="launch-modal"] button[aria-label="Close"]').focus();
+    cy.focused().trigger('keydown', { key: 'Tab', shiftKey: true });
+    cy.get('[data-testid="launch-modal-action"]').should('be.focused');
+    cy.press(Cypress.Keyboard.Keys.TAB);
+    cy.focused().should('have.attr', 'aria-label', 'Close');
+  });
+
+  it('restores idle focus on a native close request', () => {
+    cy.visit('/', { onBeforeLoad: showLaunchModal });
+    cy.get('[data-testid="launch-modal"] button[aria-label="Close"]').should('be.focused');
+    // Escape in the Cypress runner targets the top-level window. Request the same
+    // native cancel event directly from the dialog inside the application iframe.
+    cy.get<HTMLDialogElement>('[data-testid="launch-modal"]').then(($dialog) => {
+      const onCancel = cy.spy();
+      $dialog[0].addEventListener('cancel', onCancel, { once: true });
+      $dialog[0].requestClose();
+      expect(onCancel.callCount).to.equal(1);
+    });
     cy.get('[data-testid="launch-modal"]').should('not.exist');
+    cy.document().should((doc) => {
+      expect(doc.activeElement).to.equal(doc.querySelector('[data-testid="header-brand"]'));
+    });
     cy.window().then((win) => {
       expect(win.localStorage.getItem(LAUNCH_MODAL_KEY)).to.not.eq(null);
     });
+  });
+
+  it('blocks search shortcuts only while news is modal and dismisses on the backdrop', () => {
+    cy.visit('/', { onBeforeLoad: showLaunchModal });
+    cy.get('[data-testid="launch-modal"]').should('be.visible');
+    const shortcuts = [{ key: 'k', ctrlKey: true }, { key: 'k', metaKey: true }, { key: '/' }];
+    for (const shortcut of shortcuts) {
+      cy.focused().trigger('keydown', { eventConstructor: 'KeyboardEvent', ...shortcut });
+    }
+    cy.get('[data-testid="site-search-dialog"]').should('not.exist');
+    cy.focused().then(($close) => {
+      const win = $close[0].ownerDocument.defaultView!;
+      const event = new win.KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true });
+      expect($close[0].dispatchEvent(event)).to.equal(true);
+    });
+    // A drag from a headline can dispatch its click on the dialog at backdrop coordinates.
+    cy.get('[data-testid="launch-modal"]').then(($dialog) => {
+      const dialog = $dialog[0];
+      const win = dialog.ownerDocument.defaultView!;
+      const title = dialog.querySelector('h2')!;
+      const rect = title.getBoundingClientRect();
+      title.dispatchEvent(
+        new win.PointerEvent('pointerdown', {
+          bubbles: true,
+          clientX: rect.left + 20,
+          clientY: rect.top + 20,
+        }),
+      );
+      const outside = { bubbles: true, clientX: 1, clientY: 1 };
+      dialog.dispatchEvent(new win.PointerEvent('pointerup', outside));
+      dialog.dispatchEvent(new win.MouseEvent('click', outside));
+    });
+    cy.get('[data-testid="launch-modal"]').should('be.visible');
+    cy.window().then((win) => {
+      expect(win.localStorage.getItem(LAUNCH_MODAL_KEY)).to.equal(null);
+    });
+    cy.get('[data-testid="launch-modal"]').click(-5, -5, { force: true });
+    cy.get('[data-testid="launch-modal"]').should('not.exist');
+    for (const shortcut of shortcuts) {
+      cy.get('[data-testid="header-brand"]')
+        .should('be.focused')
+        .trigger('keydown', { eventConstructor: 'KeyboardEvent', ...shortcut });
+      cy.get('[data-testid="site-search-input"]').should('be.focused');
+      cy.press(Cypress.Keyboard.Keys.ESC);
+      cy.get('[data-testid="site-search-dialog"]').should('not.exist');
+    }
   });
 
   it('persists close-button dismissal', () => {
@@ -187,16 +370,31 @@ describe('Landing nudges — Trainium3 launch modal', { testIsolation: true }, (
   });
 
   for (const prefix of ['', '/zh']) {
-    it(`opens Trainium3 GLM 5.2 results from ${prefix || '/'}`, () => {
+    it(`shows the latest headlines and opens all news from ${prefix || '/'}`, () => {
       cy.visit(prefix || '/', { onBeforeLoad: showLaunchModal });
-      if (prefix) {
-        cy.get('[data-testid="launch-modal"]')
-          .should('contain.text', 'Amazon Trainium3 初步结果')
-          .and('contain.text', 'GLM 5.2 AgentX 预览版提交结果');
-      }
-      cy.focused().should('have.attr', 'data-testid', 'launch-modal-action');
-      cy.get('[data-testid="launch-modal-action"]').should('have.text', 'GLM 5.2').click();
-      cy.location('pathname').should('eq', `${prefix}/infx/inference/glm-5-3`);
+      cy.get('[data-testid="launch-modal"] h2').should(
+        'have.text',
+        prefix ? '最新动态' : 'Latest News',
+      );
+      cy.focused().should('have.attr', 'aria-label', prefix ? '关闭' : 'Close');
+      cy.request(`/api/v1/news?locale=${prefix ? 'zh' : 'en'}`).then(({ body }) => {
+        cy.get('[data-testid="launch-modal"] li a')
+          .should('have.length', 5)
+          .each(($link, index) => {
+            const entry = body.entries[index];
+            expect($link.text()).to.include(entry.title);
+            expect($link.attr('href')).to.eq(`${prefix}/news/${entry.id}`);
+          });
+        cy.get('[data-testid="landing-latest-news"] li h3 a')
+          .should('have.length', 5)
+          .each(($link, index) => {
+            const entry = body.entries[index];
+            expect($link.text()).to.eq(entry.title);
+            expect($link.attr('href')).to.eq(`${prefix}/news/${entry.id}`);
+          });
+      });
+      cy.get('[data-testid="launch-modal-action"]').click();
+      cy.location('pathname').should('eq', `${prefix}/news`);
       cy.location('search').should('eq', '');
       cy.window().then((win) => {
         expect(Number(win.localStorage.getItem(LAUNCH_MODAL_KEY))).to.be.greaterThan(1);
@@ -205,62 +403,20 @@ describe('Landing nudges — Trainium3 launch modal', { testIsolation: true }, (
   }
 });
 
-describe('Landing nudges — banner', { testIsolation: true }, () => {
-  it('wraps the launch banner title and subtitle on mobile without clipping', () => {
+describe('Paused landing banner', { testIsolation: true }, () => {
+  it('stays absent after closing the news feed and reloading on mobile', () => {
     cy.viewport(375, 812);
-    cy.visit('/', { onBeforeLoad: clearAllNudgeStorage });
-    cy.get('[data-testid="launch-banner"] p')
-      .should('contain.text', 'Amazon Trainium3 Results')
-      .and('contain.text', 'GLM 5.2 AgentX Preview Results')
-      .and('have.css', 'white-space', 'normal')
-      .should(($paragraphs) => {
-        for (const text of $paragraphs) {
-          expect(text.scrollWidth).to.be.at.most(text.clientWidth);
-          expect(text.scrollHeight).to.be.at.most(text.clientHeight);
-        }
-      });
-    cy.get('[data-new-badge="launch-banner"]')
-      .parent()
-      .should('have.css', 'white-space', 'nowrap')
-      .and('contain.text', 'Results');
-    cy.get('[data-testid="launch-banner"] > svg').should('have.css', 'align-self', 'flex-start');
-  });
-
-  it('dismissing the banner persists across reloads', () => {
-    cy.visit('/', {
-      onBeforeLoad: clearAllNudgeStorage,
-    });
-    cy.get('[data-testid="launch-banner"]').should('be.visible');
-    cy.get('[data-testid="launch-banner-dismiss"]:visible').click();
+    cy.visit('/', { onBeforeLoad: showLaunchModal });
+    cy.get('[data-testid="launch-modal"] button[aria-label="Close"]').click();
+    cy.get('[data-testid="launch-modal"]').should('not.exist');
     cy.get('[data-testid="launch-banner"]').should('not.exist');
-
-    cy.reload();
-    cy.get('[data-testid="launch-banner"]').should('not.exist');
-  });
-
-  it('clicking the banner body navigates without persisting dismissal', () => {
-    cy.visit('/', {
-      onBeforeLoad: clearAllNudgeStorage,
-    });
-    cy.get('[data-testid="launch-banner"]').should('be.visible');
     cy.window().then((win) => {
       expect(win.localStorage.getItem('inferencex-trainium3-glm-5-2-banner-dismissed')).to.eq(null);
+      expect(win.localStorage.getItem('inferencex-landing-banner-variant')).to.eq(null);
     });
-
-    cy.get('[data-testid="launch-banner"]')
-      .should('be.visible')
-      .and('have.attr', 'href', '/infx/inference/glm-5-3');
-    cy.get('[data-testid="launch-banner"]:visible').click();
-
-    cy.location('pathname').should('eq', '/infx/inference/glm-5-3');
-
-    cy.get('[data-testid="nav-link-home"]').click();
-    cy.location('pathname').should('eq', '/');
     cy.reload();
-    cy.window().then((win) => {
-      expect(win.localStorage.getItem('inferencex-trainium3-glm-5-2-banner-dismissed')).to.eq(null);
-    });
-    cy.get('[data-testid="launch-banner"]').should('be.visible');
+    cy.get('[data-testid="intro-section"]').should('be.visible');
+    cy.get('[data-testid="launch-banner"]').should('not.exist');
   });
 });
 
@@ -395,7 +551,7 @@ describe('Evaluation nudges — inline eval-samples hint', () => {
 });
 
 describe('Nudge scope isolation', () => {
-  it('landing nudges do not appear on dashboard', () => {
+  it('landing promotions do not appear on the dashboard', () => {
     cy.visit('/infx/inference', {
       onBeforeLoad: clearAllNudgeStorage,
     });

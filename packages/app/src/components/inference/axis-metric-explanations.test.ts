@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'bun:test';
 
 import {
-  METRIC_EXPLANATIONS,
-  metricRowLabel,
   resolveXAxisKind,
-  X_AXIS_EXPLANATIONS,
+  METRIC_EXPLANATIONS,
   X_AXIS_KINDS,
   xAxisPercentileFromLabel,
 } from './axis-metric-explanations';
-import { METRIC_REGISTRY, type MetricKey } from './metric-registry';
+import { X_AXIS_EXPLANATIONS } from './x-axis-explanations';
+import { METRIC_REGISTRY, metricOptionTitle, type MetricKey } from './metric-registry';
 
 const CJK = /[\u4E00-\u9FFF]/u;
 const metricKeys = Object.keys(METRIC_REGISTRY) as MetricKey[];
@@ -28,6 +27,30 @@ describe('METRIC_EXPLANATIONS completeness', () => {
     expect(entry.formula.zh).toMatch(CJK);
     expect(entry.description.en).not.toMatch(CJK);
     expect(entry.formula.en).toMatch(/[÷×=]/u);
+  });
+
+  it('calls the per-query IT and facility boundaries modeled in Chinese, as in English', () => {
+    for (const boundary of ['itModeled', 'utilityModeled'])
+      for (const statistic of ['', 'Median', 'P90']) {
+        const { en, zh } =
+          METRIC_EXPLANATIONS[`${boundary}${statistic}WhPerSuccessfulQuery` as MetricKey]
+            .description;
+        expect(en).toContain('modeled');
+        expect(zh).toContain('估算');
+        expect(zh).not.toMatch(/实测\s*(?:IT\s*)?功耗边界/u);
+      }
+  });
+
+  it("keeps another statistic's caveats out of each per-query help text", () => {
+    const foreign = { '': /split|median|P90|分摊|中位数/u, Median: /P90/u, P90: /median|中位数/u };
+    for (const [statistic, wrong] of Object.entries(foreign)) {
+      const keys = [`itModeled${statistic}Wh`, `utilityModeled${statistic}Wh`];
+      if (statistic) keys.push(`measured${statistic}J`, `measured${statistic}Wh`);
+      for (const key of keys) {
+        const { en, zh } = METRIC_EXPLANATIONS[`${key}PerSuccessfulQuery` as MetricKey].description;
+        expect(`${en} ${zh}`).not.toMatch(wrong);
+      }
+    }
   });
 
   it('per-MW metrics describe the per-MW normalization', () => {
@@ -153,12 +176,12 @@ describe('xAxisPercentileFromLabel', () => {
   });
 });
 
-describe('metricRowLabel', () => {
+describe('metricOptionTitle', () => {
   it('resolves locale-aware titles from the registry', () => {
-    expect(metricRowLabel('tpPerGpu', 'en')).toBe('Token Throughput per Chip');
-    expect(metricRowLabel('tpPerGpu', 'zh')).toBe('每芯片 token 吞吐量');
-    expect(metricRowLabel('tokenRevenuePerGpuHour', 'en')).toBe('Token Revenue per GPU Hour');
-    expect(metricRowLabel('tokensPerDollarH', 'zh')).toBe(
+    expect(metricOptionTitle('tpPerGpu', 'en')).toBe('Token Throughput per Chip');
+    expect(metricOptionTitle('tpPerGpu', 'zh')).toBe('每芯片 token 吞吐量');
+    expect(metricOptionTitle('tokenRevenuePerGpuHour', 'en')).toBe('Token Revenue per GPU Hour');
+    expect(metricOptionTitle('tokensPerDollarH', 'zh')).toBe(
       '每 1 美元 TCO 对应的总 token 数（自有 · 超大规模云厂商批量采购）',
     );
   });

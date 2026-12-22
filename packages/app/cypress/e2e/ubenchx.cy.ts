@@ -1,4 +1,10 @@
+import { runtimeLabel } from '@/components/ubenchx/device-specs';
 import { TPC_SKYLINE_RUNS } from '@/components/ubenchx/tpc-skyline-data';
+
+import { chartFrameTests } from '../support/ubenchx-chart-frame';
+import { memBwChartTests } from '../support/ubenchx-mem-bw';
+import { hideLegendSeries, legendLabel } from '../support/ubenchx-trainium3/common';
+import { dismiss } from '../support/ubenchx-sets';
 
 const TPC_SKYLINE_GPU_COUNT = Object.keys(TPC_SKYLINE_RUNS).length;
 
@@ -7,6 +13,13 @@ const dismissModal = {
     win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
   },
 };
+
+/** Where an element is drawn on the page. */
+const boxOf = (doc: Document, selector: string) =>
+  doc.querySelector(selector)!.getBoundingClientRect();
+
+/** Orders table rows by their first cell, to compare two tables whatever their row order. */
+const byFirstCell = (a: readonly string[], b: readonly string[]) => a[0].localeCompare(b[0]);
 
 describe('uBenchX hub and test routes', () => {
   it('opens /ubx on the mem-bw view with the Beta title badge and test selector', () => {
@@ -35,7 +48,7 @@ describe('uBenchX hub and test routes', () => {
     cy.get('[data-testid="nav-link-ubenchx"]').should('have.attr', 'aria-current', 'page');
   });
 
-  it('switches to the combined core profiles with the test selector', () => {
+  it('lists only the cross-hardware tests in the test selector: no core memory-access profile', () => {
     cy.visit('/ubx/mem-bw', dismissModal);
     cy.contains('uBenchX').should('be.visible');
     cy.get('[data-testid="ubenchx-metric-select"]').should('be.visible');
@@ -45,10 +58,13 @@ describe('uBenchX hub and test routes', () => {
       .should('include', '/zh/ubx/mem-bw');
 
     cy.get('[data-testid="ubenchx-test-select"]').click();
-    cy.contains('[role="option"]', 'Core Memory-Access Profiles').click();
-    cy.url().should('include', '/ubx/core-memory-profiles');
-    cy.get('[data-testid="sm-l2-heatmap"]').should('be.visible');
-    cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'Core Memory-Access Profiles');
+    cy.get('[role="listbox"] [role="option"]').should(($options) => {
+      expect([...$options].map((option) => option.textContent?.trim())).to.deep.eq([
+        'HBM Bandwidth',
+        'TPC Skyline & SKU Configurations',
+      ]);
+    });
+    cy.get('body').type('{esc}');
   });
 
   it('switches to the TPC Skyline table with the test selector', () => {
@@ -80,15 +96,54 @@ describe('uBenchX hub and test routes', () => {
       'contain',
       '[10, 10, 10, 9, 9, 9, 9, 5, 1, 1, 1]',
     );
+    // The environment sits under Methodology: shared values once, per-device values in a table.
+    cy.get('[data-testid="tpc-skyline-device-specs"]').should('not.exist');
+    cy.get('[data-testid="tpc-skyline-methodology-toggle"]').click();
+    cy.get('[data-testid="tpc-skyline-shared-specs"]')
+      .should('contain', 'CUDA 13.0 (V13.0.88)')
+      .and('contain', 'nvidia/cuda:13.0.3-devel-ubuntu24.04');
+    cy.get('[data-testid="tpc-skyline-device-specs"] thead th').then(($th) => {
+      expect([...$th].map((th) => th.textContent)).to.deep.equal(['Device', 'Hardware', 'Driver']);
+    });
+    cy.get('[data-testid="tpc-skyline-device-specs"] tbody tr').should(
+      'have.length',
+      TPC_SKYLINE_GPU_COUNT,
+    );
     cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
   });
 
-  it('collapses methodology notes by default on every uBenchX test and expands them on click', () => {
+  it('keeps the TPC groupings table as wide as its content, with the methodology on its right on a wide page and under it on a narrow one', () => {
+    const table = '[data-testid="tpc-skyline-table"]';
+    const fold = '[data-testid="tpc-skyline-methodology"]';
+    for (const path of ['/ubx/tpc-skyline', '/zh/ubx/tpc-skyline']) {
+      cy.viewport(1600, 900);
+      cy.visit(path, dismissModal);
+      cy.get('[data-testid="tpc-skyline-methodology-toggle"]').click();
+      cy.get('[data-testid="tpc-skyline-device-specs"]').should('be.visible');
+      cy.document().should((doc) => {
+        const card = boxOf(doc, '[data-testid="tpc-groupings"]');
+        const tableBox = boxOf(doc, table);
+        const foldBox = boxOf(doc, fold);
+        // The table does not stretch across the card: the room it leaves holds the methodology.
+        expect(tableBox.width).to.be.lessThan(card.width * 0.6);
+        expect(foldBox.left).to.be.at.least(tableBox.right);
+        expect(foldBox.top).to.be.lessThan(tableBox.bottom);
+        expect(foldBox.right).to.be.at.most(card.right);
+      });
+      cy.viewport(900, 900);
+      cy.document().should((doc) => {
+        const tableBox = boxOf(doc, table);
+        const foldBox = boxOf(doc, fold);
+        expect(foldBox.top).to.be.at.least(tableBox.bottom);
+        expect(foldBox.left).to.be.closeTo(tableBox.left, 1);
+      });
+    }
+  });
+
+  it('collapses methodology notes by default on every cross-hardware uBenchX test and expands them on click', () => {
     const cases = [
       ['/ubx/mem-bw', 'ubenchx', 'triton.testing.do_bench'],
       ['/ubx/tpc-skyline', 'tpc-skyline', null],
-      ['/ubx/core-memory-profiles', 'sm-l2', null],
-      ['/ubx/core-memory-profiles', 'core-profile', 'Six passes are averaged'],
     ] as const;
     for (const [path, testId, text] of cases) {
       cy.visit(path, dismissModal);
@@ -105,163 +160,71 @@ describe('uBenchX hub and test routes', () => {
       if (text) cy.contains(text).should('be.visible');
     }
   });
-
-  it('keeps a pinned sm-l2-distance tooltip on its cell while the pointer moves', () => {
-    cy.visit('/ubx/sm-l2-distance', dismissModal);
-    cy.get('[data-testid="sm-l2-heatmap"]').should('be.visible');
-    cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
-    cy.get('link[rel="alternate"][hreflang="zh-CN"]')
-      .invoke('attr', 'href')
-      .should('include', '/zh/ubx/core-memory-profiles');
-
-    cy.get('[data-testid="sm-l2-heatmap"] svg rect').last().as('overlay');
-    cy.get('@overlay').click(520, 120, { force: true });
-    cy.get('[data-testid="sm-l2-tooltip"]')
-      .should('have.css', 'display', 'block')
-      .invoke('text')
-      .then((pinned) => {
-        cy.get('@overlay').trigger('mousemove', 60, 60, { force: true });
-        cy.get('[data-testid="sm-l2-tooltip"]')
-          .should('have.css', 'display', 'block')
-          .and('have.text', pinned);
-      });
-  });
 });
 
-const dismiss = {
-  onBeforeLoad(win: Cypress.AUTWindow) {
-    win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
-  },
-};
+describe('core memory-access profiles under their hardware sets', () => {
+  it('sends the former combined page to the Huawei page, in one hop and in both locales', () => {
+    for (const prefix of ['', '/zh']) {
+      cy.request({ url: `${prefix}/ubx/core-memory-profiles`, followRedirect: false }).then(
+        (response) => {
+          expect(response.status).to.eq(308);
+          expect(response.redirectedToUrl).to.match(
+            new RegExp(`${prefix}/ubx/huawei/core-memory-profile$`, 'u'),
+          );
+        },
+      );
+      cy.visit(`${prefix}/ubx/core-memory-profiles`, dismiss);
+      cy.location('pathname').should('equal', `${prefix}/ubx/huawei/core-memory-profile`);
+      cy.get('[data-testid="ascend-core-profiles"]').should('exist');
+      cy.get('[data-testid="sm-l2-heatmap"]').should('not.exist');
+    }
+  });
 
-function assertProfileOrder() {
-  cy.get('[data-testid="ascend-core-profiles"], [data-testid="sm-l2-heatmap"]').should(
-    ($profiles) => {
-      expect([...$profiles].map((profile) => profile.dataset.testid)).to.deep.eq([
-        'ascend-core-profiles',
-        'sm-l2-heatmap',
-      ]);
-    },
-  );
-}
+  it('sends the legacy SM matrix page and old /ubenchx links straight to their hardware page', () => {
+    // The B200 SM matrix is the heatmap of the Blackwell SM-to-SM Latency page.
+    for (const [from, to] of [
+      ['/ubx/sm-l2-distance', '/ubx/blackwell/tpc-skyline'],
+      ['/zh/ubx/sm-l2-distance', '/zh/ubx/blackwell/tpc-skyline'],
+      ['/ubenchx/sm-l2-distance', '/ubx/blackwell/tpc-skyline'],
+      ['/ubenchx/core-memory-profiles', '/ubx/huawei/core-memory-profile'],
+      ['/zh/ubenchx/core-memory-profiles', '/zh/ubx/huawei/core-memory-profile'],
+    ])
+      cy.request({ url: from, followRedirect: false }).then((response) => {
+        expect(response.status, from).to.eq(308);
+        expect(response.redirectedToUrl, from).to.match(new RegExp(`${to}$`, 'u'));
+      });
+    cy.visit('/ubx/sm-l2-distance', dismiss);
+    cy.location('pathname').should('equal', '/ubx/blackwell/tpc-skyline');
+    cy.get('[data-testid="sm-l2-heatmap"]').should('exist');
+    cy.get('[data-testid="ascend-core-profiles"]').should('not.exist');
+  });
 
-describe('Ascend core memory-access profiles', () => {
-  it('shows Huawei before B200 by default and after restoring all hardware at /', () => {
-    cy.visit('/ubx/core-memory-profiles', dismiss);
-    cy.get('[data-testid="core-profile-hardware"]').should('contain.text', 'All hardware');
-    assertProfileOrder();
-    cy.get('[data-testid="core-profile-hardware"]').click();
-    cy.get('[role="listbox"] [role="option"]').should(($options) => {
-      expect([...$options].map((option) => option.textContent?.trim())).to.deep.eq([
-        'All hardware',
-        'Huawei 950PR',
+  it('keeps the cross-vendor API collection: both devices, each the data of its set', () => {
+    cy.request('/api/v1/views/ubenchx?test=core-memory-profiles').then(({ body }) => {
+      expect(body.params).to.deep.eq({
+        hardware: 'all',
+        test: 'core-memory-profiles',
+        gpu: 'all',
+      });
+      expect(body.gpus.map((entry: { gpu: string }) => entry.gpu)).to.deep.eq([
+        'Ascend 950PR_9579',
         'B200 SXM',
       ]);
+      const [ascend, b200] = body.gpus;
+      expect(ascend.panels[0].unit).to.eq('SYS_CNT ticks');
+      expect(b200.unit).to.eq('clock64 cycles');
+      cy.request('/api/v1/views/ubenchx?hardware=huawei&test=core-memory-profile').then((set) => {
+        expect(set.body.extras.profile).to.deep.eq(ascend);
+      });
+      // The B200 matrix is the one the Blackwell SM-to-SM Latency page draws.
+      cy.request('/api/v1/views/ubenchx?hardware=blackwell&test=tpc-skyline').then((set) => {
+        const [heatmap] = set.body.smL2Distance.gpus;
+        expect(heatmap.gpu).to.eq(b200.gpu);
+        expect(heatmap.matrix).to.deep.eq(b200.matrix);
+        expect(heatmap.stats).to.deep.eq(b200.stats);
+      });
     });
-    cy.contains('[role="option"]', 'B200 SXM').click();
-    cy.get('[data-testid="ascend-core-profiles"]').should('not.exist');
-    cy.get('[data-testid="sm-l2-heatmap"]').should('exist');
-    cy.get('[data-testid="core-profile-hardware"]').click();
-    cy.contains('[role="option"]', 'All hardware').click();
-    cy.get('[data-testid="core-profile-hardware"]').should('contain.text', 'All hardware');
-    assertProfileOrder();
   });
-
-  it('navigates to all four profiles and inspects actual core IDs by keyboard', () => {
-    cy.visit('/ubx/mem-bw', dismiss);
-    cy.get('[data-testid="ubenchx-test-select"]').click();
-    cy.contains('[role="option"]', 'Core Memory-Access Profiles').click();
-    cy.url().should('include', '/ubx/core-memory-profiles');
-    cy.contains('SYS_CNT ticks are not clock64 cycles').should('be.visible');
-    cy.get('[data-testid="profile-scalar_128MiB_cube_isolated"] svg')
-      .focus()
-      .trigger('keydown', { key: 'ArrowRight' });
-    cy.get('[data-testid="profile-scalar_128MiB_cube_isolated-value"]').should(
-      'contain',
-      '0 ↔ 2: 15.30 SYS_CNT ticks',
-    );
-    cy.get('[data-testid="profile-scalar_128MiB_vector_concurrent"] svg').should('exist');
-  });
-});
-
-it('omits idle selection controls from all core-profile panels on /', () => {
-  cy.visit('/ubx/core-memory-profiles', dismiss);
-  cy.get('[data-testid="ascend-core-profiles"] output')
-    .should('have.length', 4)
-    .each(($output) => {
-      cy.wrap($output).should('be.empty').and('not.be.visible');
-    });
-  cy.get('[data-testid="ascend-core-profiles"] button')
-    .not('[data-testid="core-profile-methodology-toggle"]')
-    .should('not.exist');
-  cy.contains('Hover or focus a heatmap').should('not.exist');
-});
-
-it('unpins core-profile cells by repeated click or Enter and clears them outside or with Escape', () => {
-  cy.visit('/ubx/core-memory-profiles', dismiss);
-  const panel = '[data-testid="profile-scalar_128MiB_cube_isolated"]';
-  const value = '[data-testid="profile-scalar_128MiB_cube_isolated-value"]';
-  // The cells are one image, so click a cell by its spot in the 420-unit viewBox
-  // (matrix from x 54 / y 22, 320 units across 28 cores).
-  const clickCell = (i: number, j: number) =>
-    cy.get(`${panel} svg`).then(($svg) => {
-      const scale = $svg[0].getBoundingClientRect().width / 420;
-      const step = 320 / 28;
-      cy.wrap($svg).click((54 + (j + 0.5) * step) * scale, (22 + (i + 0.5) * step) * scale);
-    });
-  clickCell(0, 1);
-  cy.get(value).should('contain', 'Pinned core pair: 0 ↔ 1: 19.03');
-  clickCell(0, 2);
-  cy.get(value).should('contain', 'Pinned core pair: 0 ↔ 2: 15.30');
-  clickCell(0, 2);
-  cy.get(value).should('be.empty').and('not.be.visible');
-  cy.get(`${panel} svg`)
-    .trigger('keydown', { key: 'ArrowRight' })
-    .trigger('keydown', { key: 'Enter' });
-  cy.get(value).should('contain', 'Pinned core pair:');
-  cy.get(`${panel} svg`).trigger('keydown', { key: 'Enter' });
-  cy.get(value).should('be.empty').and('not.be.visible');
-  clickCell(0, 1);
-  cy.contains('h1', 'uBenchX Microbenchmarks').click();
-  cy.get(value).should('be.empty').and('not.be.visible');
-  clickCell(0, 1);
-  cy.get(`${panel} svg`).trigger('keydown', { key: 'Escape' });
-  cy.get(value).should('be.empty').and('not.be.visible');
-});
-
-it('filters both devices on one page and preserves their API values and units', () => {
-  cy.visit('/ubx/core-memory-profiles', dismiss);
-  cy.get('[data-testid="sm-l2-heatmap"]').should('exist');
-  cy.get('[data-testid="ascend-core-profiles"]').should('exist');
-  cy.get('[data-testid="core-profile-hardware"]').should('contain', 'All hardware').click();
-  cy.contains('[role="option"]', 'B200 SXM').click();
-  cy.get('[data-testid="sm-l2-heatmap"]').should('be.visible');
-  cy.get('[data-testid="ascend-core-profiles"]').should('not.exist');
-  cy.request('/api/v1/views/ubenchx?test=core-memory-profiles&gpu=B200%20SXM').then(({ body }) => {
-    expect(body.gpus).to.have.length(1);
-    expect(body.gpus[0].unit).to.equal('clock64 cycles');
-    cy.contains(`${body.gpus[0].stats.crossDieMean.toFixed(1)} cycles`).should('be.visible');
-  });
-  cy.get('[data-testid="core-profile-hardware"]').click();
-  cy.contains('[role="option"]', 'Huawei 950PR').click();
-  cy.get('[data-testid="sm-l2-heatmap"]').should('not.exist');
-  // Radix returns focus to the trigger after the close animation; focusing the chart earlier blurs it.
-  cy.get('[data-testid="core-profile-hardware"]').should('have.focus');
-  cy.get('[data-testid="profile-scalar_128MiB_cube_isolated"] svg').focus().should('have.focus');
-  cy.get('[data-testid="profile-scalar_128MiB_cube_isolated-value"]').should(
-    'contain',
-    '0 ↔ 1: 19.03 SYS_CNT ticks',
-  );
-  cy.get('[data-testid="core-profile-hardware"]').click();
-  cy.contains('[role="option"]', 'All hardware').click();
-  cy.get('[data-testid="sm-l2-heatmap"]').should('exist');
-  cy.get('[data-testid="ascend-core-profiles"]').should('exist');
-  cy.visit('/zh/ubx/sm-l2-distance', dismiss);
-  cy.location('pathname').should('equal', '/zh/ubx/core-memory-profiles');
-  cy.viewport(390, 844);
-  cy.get('[data-testid="core-profile-hardware"]').should('contain', '全部硬件');
-  cy.get('[data-testid="sm-l2-heatmap"]').should('exist');
-  cy.get('[data-testid="ascend-core-profiles"]').should('exist');
 });
 
 describe('Huawei copy-bandwidth evidence', () => {
@@ -281,6 +244,197 @@ describe('Huawei copy-bandwidth evidence', () => {
     cy.visit('/zh/ubx/mem-bw', dismiss);
     cy.contains('Huawei 950PR').should('be.visible');
     cy.contains('910B3').should('not.exist');
+  });
+});
+
+const TRAINIUM3_CHIP = 'Trainium3 (1 chip)';
+const TRAINIUM3_CORE = 'Trainium3 (1 NeuronCore)';
+const TRAINIUM3_KEYS = [TRAINIUM3_CHIP, TRAINIUM3_CORE] as const;
+
+const bandwidthSeriesPoints = (gpuKey: string) =>
+  cy
+    .get('#ubenchx-mbu circle.point')
+    .filter(
+      (_, element) =>
+        (element as unknown as { __data__: { gpuKey: string } }).__data__.gpuKey === gpuKey,
+    );
+
+/** Densely sampled series are drawn first, so their markers sit underneath the other series. */
+const assertDenseMarkersFirst = () =>
+  cy.get('#ubenchx-mbu circle.point').should(($points) => {
+    const dense = [...$points].map((element) =>
+      (TRAINIUM3_KEYS as readonly string[]).includes(
+        (element as unknown as { __data__: { gpuKey: string } }).__data__.gpuKey,
+      ),
+    );
+    expect(dense.filter(Boolean)).to.have.length.above(800);
+    expect(dense.lastIndexOf(true)).to.be.lessThan(dense.indexOf(false));
+  });
+
+describe('Mobile memory bandwidth specifications', () => {
+  for (const [path, label, hint, lastColumn] of [
+    ['/ubx/mem-bw', 'Device specifications', 'More columns', 'Runtime'],
+    ['/zh/ubx/mem-bw', '设备规格', '查看更多列', '运行时'],
+  ]) {
+    it(`keeps device names beside the last column on ${path}`, () => {
+      cy.viewport(375, 812);
+      cy.visit(path, dismiss);
+      const specs = '[data-testid="ubenchx-device-specs"]';
+      cy.get(specs).scrollIntoView().focus().should('have.attr', 'aria-label', label);
+      cy.contains(hint).should('be.visible');
+      cy.get(specs).scrollTo('right');
+      cy.get(specs).should((region) => {
+        const box = region[0].getBoundingClientRect();
+        expect(region[0].scrollLeft).to.be.greaterThan(0);
+        const rows = region.find('tr').toArray();
+        expect(rows.length).to.be.greaterThan(1);
+        for (const row of rows) {
+          const device = row.firstElementChild!.getBoundingClientRect();
+          const last = row.lastElementChild!.getBoundingClientRect();
+          expect(device.left).to.be.closeTo(box.left, 1);
+          expect(last.left).to.be.at.least(device.right);
+          expect(last.right).to.be.closeTo(box.right, 1);
+        }
+      });
+      cy.contains(`${specs} th`, lastColumn).should('be.visible');
+      cy.contains(hint).should('not.exist');
+    });
+  }
+});
+
+it('lists every device once under the HBM Bandwidth chart, with the hardware, driver and runtime the read-only API gives', () => {
+  cy.visit('/ubx/mem-bw', dismiss);
+  const specs = '[data-testid="ubenchx-device-specs"]';
+  cy.get(`${specs} thead th`).should(($th) => {
+    expect([...$th].map((th) => th.textContent)).to.deep.equal([
+      'Device',
+      'Hardware',
+      'Driver',
+      'Runtime',
+    ]);
+  });
+  cy.request('/api/v1/views/ubenchx?test=mem-bw&gpu=all').then(({ body }) => {
+    // The two Trainium3 series ran on one chip and one software stack, so they share a row. The
+    // page lists devices in legend order and the API in its own, so the rows are compared sorted.
+    const rows = new Map<string, string[]>();
+    for (const run of body.gpus) {
+      const device = (TRAINIUM3_KEYS as readonly string[]).includes(run.gpu)
+        ? 'Trainium3'
+        : run.gpu;
+      const row = [device, run.metadata.gpu, run.metadata.driver, runtimeLabel(run.metadata)];
+      if (rows.has(device)) expect(rows.get(device)).to.deep.equal(row);
+      rows.set(device, row);
+    }
+    expect(rows.size).to.equal(body.gpus.length - 1);
+    cy.get(`${specs} tbody tr`).should(($rows) => {
+      const drawn = [...$rows].map((row) =>
+        [...row.children].map((cell) => cell.textContent ?? ''),
+      );
+      expect(drawn.toSorted(byFirstCell)).to.deep.equal([...rows.values()].toSorted(byFirstCell));
+    });
+  });
+});
+
+describe('Trainium3 copy-bandwidth evidence', () => {
+  it('draws every API row of both series and qualifies on-device timing and chip bins', () => {
+    cy.visit('/ubx/mem-bw', dismiss);
+    cy.request('/api/v1/views/ubenchx?test=mem-bw&gpu=all').then(({ body }) => {
+      for (const key of TRAINIUM3_KEYS) {
+        const run = body.gpus.find((candidate: { gpu: string }) => candidate.gpu === key);
+        expect(run.metadata.protocol).to.equal('nki-dma-copy-static-device-time');
+        bandwidthSeriesPoints(key).should('have.length', run.rows.length);
+        cy.get(legendLabel(key)).should('contain', key);
+      }
+      const chip = body.gpus.find((candidate: { gpu: string }) => candidate.gpu === TRAINIUM3_CHIP);
+      const core = body.gpus.find((candidate: { gpu: string }) => candidate.gpu === TRAINIUM3_CORE);
+      cy.contains('[data-testid="ubenchx-device-specs"] tbody tr', 'Trainium3')
+        .should('contain', 'NKI 0.7.0')
+        .find('th')
+        .should('have.text', 'Trainium3');
+      expect(chip.metadata.unit).to.equal('chip');
+      expect(core.metadata).to.include({ unit: 'core', kernel: 'copy_h2h_static' });
+      const { survey } = chip.metadata.chipVariation;
+      const timing = 'Huawei uses amortized rotating-buffer graph timing';
+      const bins = 'Trainium3 chips fall into two speed bins';
+      cy.contains(timing).should('not.exist');
+      cy.contains(bins).should('not.exist');
+      cy.contains('neuron-explorer profiler').should('not.exist');
+      cy.get('[data-testid="ubenchx-methodology-toggle"]').click();
+      cy.get('[data-testid="ubenchx-methodology"]')
+        .should('contain', timing)
+        .and('contain', 'on-device profiler time for an NKI DMA copy')
+        .find('[data-testid="ubenchx-trainium3-bins"]')
+        .should('contain', bins)
+        .and('contain', `${survey.fastBinChips} of ${survey.chips} surveyed chips`)
+        .and('contain', '4,284 GB/s (87% MBU)')
+        .and('contain', '3,947 GB/s (81%)');
+      const endpoint = chip.rows.at(-1);
+      bandwidthSeriesPoints(TRAINIUM3_CHIP).last().trigger('mouseenter', { force: true });
+      cy.get('[data-chart-tooltip="ubenchx-mbu"]')
+        .should('contain', TRAINIUM3_CHIP)
+        .and('contain', '16 GiB')
+        .and('contain', 'On-device time (ms)')
+        .and('contain', `${endpoint.mbuPercent.toFixed(1)}%`)
+        .and('contain', 'Bandwidth reference 4.9 TB/s');
+    });
+    cy.contains('neuron-explorer profiler').should('be.visible');
+    cy.contains('a quarter of it, 1,225 GB/s').should('be.visible');
+    cy.contains('one physical NeuronCore at LNC=1').should('be.visible');
+    cy.contains('a', 'mem-bw.json')
+      .should('have.attr', 'href')
+      .and(
+        'match',
+        /InferenceX\/blob\/[0-9a-f]{40}\/ubenchX\/trn3_core_membw\/results\/mem-bw\.json$/u,
+      );
+  });
+
+  it('hides a Trainium3 series from the legend and keeps the Chinese notes', () => {
+    cy.visit('/zh/ubx/mem-bw', dismiss);
+    for (const key of TRAINIUM3_KEYS) bandwidthSeriesPoints(key).should('have.length.above', 300);
+    cy.get('[data-testid="ubenchx-trainium3-bins"]').should('not.exist');
+    cy.contains('Huawei 使用轮转缓冲区的图执行摊销计时').should('not.exist');
+    cy.get('[data-testid="ubenchx-methodology-toggle"]').click();
+    cy.get('[data-testid="ubenchx-methodology"]')
+      .should('contain', 'Huawei 使用轮转缓冲区的图执行摊销计时')
+      .find('[data-testid="ubenchx-trainium3-bins"]')
+      .should('contain', '48 颗')
+      .and('contain', '4,284 GB/s')
+      .and('contain', '3,947 GB/s');
+    cy.contains('Trainium3 使用 profiler 记录的 NKI DMA 拷贝设备端执行时间').should('be.visible');
+    hideLegendSeries(TRAINIUM3_CORE);
+    bandwidthSeriesPoints(TRAINIUM3_CORE).should('have.length', 0);
+    bandwidthSeriesPoints(TRAINIUM3_CHIP).should('have.length.above', 300);
+    bandwidthSeriesPoints(TRAINIUM3_CHIP).last().trigger('mouseenter', { force: true });
+    cy.get('[data-chart-tooltip="ubenchx-mbu"]').should('contain', '设备端执行时间（ms）');
+  });
+
+  it('highlights a series on hover, isolates it on click and restores all on a second click', () => {
+    cy.visit('/ubx/mem-bw', dismiss);
+    assertDenseMarkersFirst();
+    const lines = '#ubenchx-mbu path[data-line-key]';
+    const core = `${lines}[data-line-key="${TRAINIUM3_CORE}"]`;
+    const chip = `${lines}[data-line-key="${TRAINIUM3_CHIP}"]`;
+    const label = legendLabel(TRAINIUM3_CORE);
+    cy.get(label).trigger('mouseover');
+    cy.get(chip).should('have.css', 'opacity', '0.15');
+    cy.get(core).should('have.css', 'opacity', '1');
+    cy.get(label).trigger('mouseout');
+    cy.get(chip).should('have.css', 'opacity', '1');
+
+    cy.get(lines).then(($lines) => {
+      const count = $lines.length;
+      cy.get(label).click();
+      cy.get(lines).should('have.length', 1).and('have.attr', 'data-line-key', TRAINIUM3_CORE);
+      bandwidthSeriesPoints(TRAINIUM3_CHIP).should('have.length', 0);
+      cy.get(label).click();
+      cy.get(lines).should('have.length', count);
+      hideLegendSeries(TRAINIUM3_CORE);
+      cy.get(lines).should('have.length', count - 1);
+      bandwidthSeriesPoints(TRAINIUM3_CORE).should('have.length', 0);
+      cy.get(label).click();
+      cy.get(lines).should('have.length', count);
+    });
+    assertDenseMarkersFirst();
   });
 });
 
@@ -372,7 +526,7 @@ describe('Huawei SKU configurations alongside measured TPC groups', () => {
       'not measured TPC or GPC',
     );
     cy.contains('a', 'View measured PR_9579 core profiles').click();
-    cy.url().should('include', '/ubx/core-memory-profiles');
+    cy.location('pathname').should('equal', '/ubx/huawei/core-memory-profile');
     cy.get('[data-testid="ascend-core-profiles"]').should('be.visible');
   });
 
@@ -393,8 +547,11 @@ describe('Huawei SKU configurations alongside measured TPC groups', () => {
     cy.contains('a', '查看 PR_9579 实测核心访存特征').should(
       'have.attr',
       'href',
-      '/zh/ubx/core-memory-profiles',
+      '/zh/ubx/huawei/core-memory-profile',
     );
     cy.viewport(1280, 720);
   });
 });
+
+chartFrameTests();
+memBwChartTests();

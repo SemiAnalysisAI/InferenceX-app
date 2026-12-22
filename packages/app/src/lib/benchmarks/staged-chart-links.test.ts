@@ -79,6 +79,34 @@ describe('staged Pareto line links', () => {
     expect(p.get('i_gpus')).toBe('mi355x_mooncake-atom');
   });
 
+  it('opens the engine graph that plots the staged rows of a model split by engine', () => {
+    const kimi = (framework: string, spec_method: string) =>
+      new URL(
+        buildStagedChartLinks(ORIGIN, '123', [
+          scope({ model: 'kimik3.1', hardware: 'gb300', framework, spec_method }),
+        ])[0]!.url,
+      ).searchParams.get('g_engine');
+    expect(kimi('llmd-vllm', 'mtp')).toBe('vllm');
+    expect(kimi('tokenspeed', 'mtp')).toBe('vllm');
+    // The default graph needs no parameter, matching the URL the dashboard writes.
+    expect(kimi('dynamo-sglang', 'draft_model')).toBeNull();
+    expect(kimi('tokenspeed', 'draft_model')).toBeNull();
+    expect(
+      new URL(buildStagedChartLinks(ORIGIN, '123', [scope()])[0]!.url).searchParams.has('g_engine'),
+    ).toBe(false);
+    // TokenSpeed serves both drafters under one hardware key, so the label names the graph.
+    const labels = buildStagedChartLinks(ORIGIN, '123', [
+      scope({ model: 'kimik3.1', framework: 'tokenspeed', spec_method: 'mtp' }),
+      scope({ model: 'kimik3.1', framework: 'tokenspeed', spec_method: 'draft_model' }),
+      // A row no graph claims opens the default graph, so it shares that link and label.
+      scope({ model: 'kimik3.1', framework: 'tokenspeed', spec_method: 'none' }),
+    ]).map((link) => link.label);
+    expect(labels).toEqual([
+      'Kimi-K3.1-Pro · Inferact DSpark · agentic-traces · FP8 · mi355x_tokenspeed · 2026-10-10',
+      'Kimi-K3.1-Pro · RadixArk DFlash · agentic-traces · FP8 · mi355x_tokenspeed · 2026-10-10',
+    ]);
+  });
+
   it('rejects unchartable scopes rather than linking to unrelated defaults', () => {
     expect(() => buildStagedChartLinks(ORIGIN, '123', [scope({ model: 'unknown' })])).toThrow(
       'Unsupported',

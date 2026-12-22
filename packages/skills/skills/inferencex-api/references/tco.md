@@ -1,12 +1,9 @@
 # Compare modeled GPU-rate costs
 
-For the profit-estimator views (`profit-estimator` and
-`profit-estimator-per-gigawatt`), `cacheHitMode` defaults to `theoretical`, labeled
-“Theroticial Roofline” in the dashboards. It uses trace-derived infinite-cache
-reuse, falling back to the measured cache hit rate when no theoretical rate is
-available. Pass `cacheHitMode=actual` to price measured cache behavior explicitly.
-Report the selected mode with the economics assumptions; a roofline estimate is
-not measured cache performance.
+Both `profit-estimator` and `profit-estimator-per-gigawatt` use the theoretical
+cache hit rate that the trace would achieve with an infinite cache. They use
+the measured rate only when the theoretical rate is missing. State this
+assumption when reporting profit estimates.
 
 Use explicit user-supplied USD/GPU-hour rates to estimate cost per million output
 tokens **on the API's reported throughput basis**. A supplied `/GPU-hour` rate
@@ -147,7 +144,8 @@ bucket, not identical checkpoint weights or an exact model revision across the
 frontier's observations. Do not turn a one-key response into a matched-release claim.
 
 The feed pools frameworks, precisions, speculative methods, and deployment
-configurations into a hardware frontier. It exposes no observation IDs or complete
+configurations into a hardware frontier. For GLM-5.2, whose `glm5.2` and `glm5.3` releases are
+interchangeable, each hardware, framework and precision line contributes only the release that ran there last. It exposes no observation IDs or complete
 configuration identity, and returns throughput rounded to three decimal places.
 Describe a comparison as **frontier rate estimates on the API-reported throughput basis**.
 A surprising hardware ranking alone cannot identify why the frontiers differ.

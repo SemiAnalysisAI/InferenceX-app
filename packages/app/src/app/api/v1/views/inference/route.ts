@@ -1,10 +1,12 @@
 import { GET as derived } from '@/app/api/v1/derived-agentic-metrics/route';
+import { getMeasuredMetricConfig } from '@/components/inference/measured-metric-config';
 import {
   defaultInferenceHardware,
   defaultInferenceXAxisMode,
 } from '@/components/inference/utils/model-defaults';
 import { preferVrDefaultRun, VR_DEFAULT_RUN } from '@/components/inference/default-run-preference';
 import { NORMALIZED_TOKEN_REVENUE_PRICING } from '@/components/inference/token-revenue';
+import { parseUtilization, UTILIZATION_DEFAULT } from '@/components/inference/utils/utilization';
 import {
   buildEqualServiceComparison,
   equalServiceSourceKey,
@@ -37,6 +39,7 @@ import { fetchOpenRouterPricing } from '@/lib/calculator/openrouter-pricing.serv
 import type { TcoBasis } from '@/lib/catalog/constants';
 import type { ChipBasis } from '@/lib/benchmarks/chip-basis';
 import {
+  getModelDefaultPrecisions,
   getOpenRouterModelId,
   isBestPerSkuDefaultOff,
   Model,
@@ -44,6 +47,11 @@ import {
   PERCENTILE_OPTIONS,
   Scenario,
 } from '@/lib/catalog/data-mappings';
+import {
+  buildSizingRows,
+  SIZING_DEFAULT_HEADROOM,
+  SIZING_DEFAULT_INTERACTIVITY,
+} from '@/lib/power/gw-sizing';
 import { buildHeadroomRows, HEADROOM_INTERACTIVITIES } from '@/lib/power/headroom';
 import { SYSTEM_POWER_MODEL_REVISION } from '@/lib/power/system-power-categories';
 import { ViewsApiParamError, runViewsRoute } from '@/lib/views-api/errors';
@@ -57,6 +65,7 @@ import {
   parseEnumParam,
   parseFormatParam,
   parseFrameworkFamiliesParam,
+  parsePueParam,
   parseFreeListParam,
   parseListParam,
   parseSpecModesParam,
@@ -66,19 +75,31 @@ import {
   parseScenarioParam,
   parseTcoBasisParam,
   parseChipBasisParam,
+  parseMemoryBasisParam,
+  parseTokenBasisParam,
   parseVendorsParam,
   resolveModelParam,
 } from '@/lib/views-api/params';
+import { resolvePowerRoleParams, type PowerRoleSelection } from '@/lib/views-api/power-role';
 import { VIEW_QUERY_PARAMS } from '@/lib/views-api/registry';
+import { tokenBasisForMetric } from '@/components/inference/metric-registry';
+import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
+import type { MemoryBasis } from '@/lib/benchmarks/memory-basis';
 import {
   comparisonSelections,
   readResponse,
   sourceRequest,
+  parseDrafterParam,
   unofficialRows,
 } from '@/lib/views-api/source';
 import type { NextRequest } from 'next/server';
 
-import { HW_REGISTRY, rowToScenario } from '@semianalysisai/inferencex-constants';
+import {
+  HW_REGISTRY,
+  resolveDrafterVariant,
+  rowToScenario,
+  rowInDrafterVariant,
+} from '@semianalysisai/inferencex-constants';
 import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
 
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
@@ -114,18 +135,25 @@ export const dynamic = 'force-dynamic';
  * executed server-side via `buildInferenceSeries` (lib/views-api/series.ts).
  *
  * Query params: model (required), sequence (default 8k/1k), precisions
- * (default: densest-precision auto-resolution), metric (default
+ * (default: model and scenario defaults, then curve counts), metric (default
  * tokensPerDollarN), xmode (default interactivity; the trace-derived
  * e2e-normalized-interactivity mode falls back to interactivity, as the
  * dashboard does for fixed-seq), xmetric (default p90_ttft), percentile
  * (default p90), date, runId (exact workflow-run snapshot), gpus, vendors,
- * frameworks, deployment, spec, optimal, best, format (json|csv).
+ * frameworks, deployment, spec, optimal, best, format (json|csv), role
+ * (all|prefill|decode|split: the PowerX GPU role control, resolved by the same pure
+ * transforms the page runs; old role-specific metric keys are rewritten onto it; a
+ * selection with no prefill/decode pool telemetry resolves to all, as the page draws), pue
+ * (optional facility PUE, finite and >= 1, in place of the model's assumed 1.3 air / 1.1
+ * liquid; echoed in params only when given).
  */
 
 const XMETRIC_VALUES = ['median_ttft', 'p75_ttft', 'p90_ttft', 'p95_ttft', 'p99_ttft'] as const;
 
 interface InferenceViewParams {
   readonly model: string;
+  /** The drafter whose graph to reproduce; null for a model served with one drafter. */
+  readonly drafter: string | null;
   readonly dbModelKeys: readonly string[];
   readonly sequence: Scenario;
   readonly precisions: readonly string[];
@@ -147,12 +175,17 @@ interface InferenceViewParams {
   readonly best: boolean;
   readonly tcoBasis: TcoBasis;
   readonly chipBasis: ChipBasis;
+  readonly tokenBasis: TokenBasis;
+  readonly memoryBasis: MemoryBasis;
   readonly power: readonly ('certified' | 'legacy')[];
   readonly topologies: readonly string[];
   readonly allPoints: boolean;
   readonly userCosts: Record<string, number>;
   readonly userPowers: Record<string, number>;
   readonly pricing?: TokenRevenuePricing;
+  readonly powerRole: PowerRoleSelection;
+  readonly utilization: number;
+  readonly pue?: number;
 }
 
 interface InferenceViewData {
@@ -160,7 +193,15 @@ interface InferenceViewData {
   readonly result: InferenceSeriesResult;
 }
 
-function fetchRows(params: InferenceViewParams): Promise<BenchmarkRow[]> {
+async function fetchRows(params: InferenceViewParams): Promise<BenchmarkRow[]> {
+  const variant = resolveDrafterVariant(params.model, params.drafter);
+  const rows = await fetchModelRows(params);
+  return variant === null
+    ? rows
+    : rows.filter((row) => rowInDrafterVariant(variant, row.spec_method, row.framework));
+}
+
+function fetchModelRows(params: InferenceViewParams): Promise<BenchmarkRow[]> {
   if (FIXTURES_MODE) return Promise.resolve(loadFixture<BenchmarkRow[]>('benchmarks'));
   if (params.runId) {
     return getCachedBenchmarksForRun([...params.dbModelKeys], params.runId);
@@ -173,8 +214,6 @@ function buildView(
   params: InferenceViewParams,
   derivedMetrics?: DerivedAgenticMetricMap,
 ): InferenceViewData {
-  // Precision auto-resolution runs against the sequence-scoped rows, exactly
-  // like the dashboard's densest-precision default.
   const seqRows = rows.filter((row) => rowToScenario(row) === params.sequence);
   const availablePrecisions = [...new Set(seqRows.map((row) => row.precision))].toSorted();
   const resolvedPrecisions = resolveEffectivePrecisions({
@@ -182,6 +221,7 @@ function buildView(
     availablePrecisions,
     curveCounts: countCurvesByPrecision(seqRows),
     explicit: params.precisionsExplicit,
+    modelDefaultPrecisions: getModelDefaultPrecisions(params.model as Model, params.sequence),
   });
 
   const result = buildInferenceSeries(rows, {
@@ -207,25 +247,43 @@ function buildView(
     best: params.best,
     tcoBasis: params.tcoBasis,
     chipBasis: params.chipBasis,
+    tokenBasis: params.tokenBasis,
+    memoryBasis: params.memoryBasis,
     allPoints: params.allPoints,
     userCosts: params.userCosts,
     userPowers: params.userPowers,
     pricing: params.pricing,
     derivedMetrics,
+    powerRole: params.powerRole,
+    utilization: params.utilization,
+    ...(params.pue === undefined ? {} : { pue: params.pue }),
   });
 
   return { resolvedPrecisions, result };
 }
 
-function csvRows(data: { result: Pick<InferenceSeriesResult, 'series' | 'tableRows'> }) {
-  if (data.result.tableRows)
-    return data.result.tableRows.map(({ metrics, ...row }) => ({
+function csvRows(
+  data: {
+    result: Pick<InferenceSeriesResult, 'series' | 'tableRows' | 'hiddenByUtilization'>;
+  },
+  utilization: number,
+) {
+  const hidden = data.result.hiddenByUtilization;
+  if (hidden === undefined) return rowsForCsv(data.result);
+  const marker = { utilization, hiddenByUtilization: hidden };
+  const rows = rowsForCsv(data.result);
+  return rows.length === 0 ? [marker] : rows.map((row) => ({ ...row, ...marker }));
+}
+
+function rowsForCsv(result: Pick<InferenceSeriesResult, 'series' | 'tableRows'>) {
+  if (result.tableRows)
+    return result.tableRows.map(({ metrics, ...row }) => ({
       ...row,
       ...Object.fromEntries(
         Object.entries(metrics).map(([key, value]) => [`metric_${key}`, value]),
       ),
     }));
-  return data.result.series.flatMap((entry) =>
+  return result.series.flatMap((entry) =>
     entry.points.map((point) => ({
       hwKey: entry.hwKey,
       gpu: entry.gpu,
@@ -235,6 +293,7 @@ function csvRows(data: { result: Pick<InferenceSeriesResult, 'series' | 'tableRo
       vendor: entry.vendor ?? '',
       deployment: entry.deployment,
       kvOffload: entry.kvOffload,
+      ...(entry.powerRole ? { powerRole: entry.powerRole } : {}),
       x: point.x,
       y: point.y,
       concurrency: point.concurrency,
@@ -244,6 +303,16 @@ function csvRows(data: { result: Pick<InferenceSeriesResult, 'series' | 'tableRo
       runId: point.runId ?? '',
       frontier: point.frontier,
       bestPerSku: point.bestPerSku,
+      parallelism: point.parallelism,
+      dp: point.dp ?? '',
+      physicalChips: point.physicalChips,
+      prefillGpus: point.prefillGpus ?? '',
+      decodeGpus: point.decodeGpus ?? '',
+      p90TtftS: point.p90TtftS ?? '',
+      p90E2elS: point.p90E2elS ?? '',
+      prefillHw: point.prefillHw ?? '',
+      decodeHw: point.decodeHw ?? '',
+      ...(point.queryWeightSource ? { queryWeightSource: point.queryWeightSource } : {}),
       ...Object.fromEntries(
         Object.entries(point.metrics).map(([key, value]) => [`metric_${key}`, value]),
       ),
@@ -309,15 +378,29 @@ function publicMatchedConcurrency(table: MatchedConcurrencyTable) {
   };
 }
 
+/** A comparison or overlay scope as the payload returns it, without the route's internal fields. */
+function publicScope<T extends InferenceSeriesResult>({
+  observedPoints: _observedPoints,
+  roleSplit: _roleSplit,
+  availableTopologies: _availableTopologies,
+  ...scope
+}: T) {
+  return scope;
+}
+
 export function GET(request: NextRequest) {
   return runViewsRoute('inference', async () => {
     validateViewParams(request.nextUrl.searchParams, VIEW_QUERY_PARAMS['inference']);
     const search = request.nextUrl.searchParams;
 
     const { displayName, dbModelKeys } = resolveModelParam(search.get('model'));
+    const drafter = parseDrafterParam(displayName, search.get('engine'));
     const scenario = parseScenarioParam(search, Scenario.EightK_OneK);
     const precisions = parsePrecisionsParam(search.get('precisions'));
-    const metric = parseMetricParam(search.get('metric'));
+    // The GPU role pins the metric the page pins and rewrites old role-specific metric keys.
+    const requestedMetric = parseMetricParam(search.get('metric'));
+    const powerRole = resolvePowerRoleParams(requestedMetric, search.get('role'));
+    const { metric } = powerRole;
     const requestedXMode = parseEnumParam<XAxisMode>(
       search.get('xmode'),
       'xmode',
@@ -341,7 +424,7 @@ export function GET(request: NextRequest) {
     const date = parseDateParam(search.get('date'), 'date');
     const runId = parseRunIdParam(search.get('runId'));
     const gpus =
-      !search.has('gpus') && displayName === Model.Qwen3_5
+      !search.has('gpus') && displayName === Model.Qwen3_5 && !getMeasuredMetricConfig(metric)
         ? [...defaultInferenceHardware(displayName, new Set(Object.keys(HW_REGISTRY)))]
         : parseFreeListParam(search.get('gpus'));
     const vendors = parseVendorsParam(search.get('vendors'));
@@ -360,6 +443,19 @@ export function GET(request: NextRequest) {
     const powerFit = parseBoolParam(search.get('powerFit'), 'powerFit', false);
     const powerBreakdown = parseBoolParam(search.get('powerBreakdown'), 'powerBreakdown', false);
     const headroom = parseBoolParam(search.get('headroom'), 'headroom', false);
+    const sizing = parseBoolParam(search.get('sizing'), 'sizing', false);
+    const sizingAt = parseNumberParam(
+      search.get('sizingAt'),
+      'sizingAt',
+      SIZING_DEFAULT_INTERACTIVITY,
+      { min: Number.MIN_VALUE },
+    );
+    const sizingHeadroom = parseNumberParam(
+      search.get('sizingHeadroom'),
+      'sizingHeadroom',
+      SIZING_DEFAULT_HEADROOM,
+      { min: 0, max: 200 },
+    );
     const requestedServiceBaseline = search.get('serviceBaseline');
     const requestedServiceComparator = search.get('serviceComparator');
     const serviceTarget = search.has('serviceTarget')
@@ -367,15 +463,24 @@ export function GET(request: NextRequest) {
       : null;
     if (serviceTarget !== null && serviceTarget <= 0)
       throw new ViewsApiParamError('serviceTarget', 'serviceTarget must be positive');
-    if (format === 'csv' && (serviceCompare || roleShare || powerFit || powerBreakdown || headroom))
+    if (
+      format === 'csv' &&
+      (serviceCompare || roleShare || powerFit || powerBreakdown || headroom || sizing)
+    )
       throw new ViewsApiParamError(
         'format',
-        'Equal-service, role-share, power-fit, power-breakdown and headroom panels require format=json',
+        'Equal-service, role-share, power-fit, power-breakdown, headroom and sizing panels require format=json',
       );
     const tcoBasis = parseTcoBasisParam(search.get('tcoBasis'));
     const chipBasis = parseChipBasisParam(search.get('chipBasis'));
+    const tokenBasis = parseTokenBasisParam(search.get('tokenBasis'));
+    // Only AgentX points declare their offload pools, so the page applies by-use there alone.
+    const requestedMemoryBasis = parseMemoryBasisParam(search.get('memoryBasis'));
+    const memoryBasis: MemoryBasis =
+      scenario === Scenario.AgenticTraces ? requestedMemoryBasis : 'provisioned';
     const power = parseListParam(search.get('power'), 'power', POWER_TIER_ORDER);
-    // Topology keys are opaque values returned by this view, not case-folded names.
+    // Topology keys are opaque values returned by this view, not case-folded names;
+    // they are checked against the selection's keys once its rows are built.
     const topologies = [
       ...new Set(
         (search.get('topologies') ?? '')
@@ -385,6 +490,18 @@ export function GET(request: NextRequest) {
       ),
     ].toSorted();
     const allPoints = parseBoolParam(search.get('allPoints'), 'allPoints', false);
+    const rawUtilization = search.get('utilization');
+    const utilization =
+      rawUtilization === null || rawUtilization === ''
+        ? UTILIZATION_DEFAULT
+        : parseUtilization(rawUtilization);
+    if (utilization === null)
+      throw new ViewsApiParamError(
+        'utilization',
+        `Invalid utilization: ${rawUtilization} (a whole number from 10 to 100)`,
+      );
+    // Facility PUE override for modeled facility values; omitted keeps the cooling default.
+    const pue = parsePueParam(search.get('pue'));
     const userCosts = parseNumberMap(search.get('userCosts'), 'userCosts');
     const userPowers = parseNumberMap(search.get('userPowers'), 'userPowers');
     const priceSource = parseEnumParam(
@@ -403,6 +520,7 @@ export function GET(request: NextRequest) {
 
     const params: InferenceViewParams = {
       model: displayName,
+      drafter,
       dbModelKeys,
       sequence: scenario,
       precisions,
@@ -423,12 +541,17 @@ export function GET(request: NextRequest) {
       best,
       tcoBasis,
       chipBasis,
+      tokenBasis,
+      memoryBasis,
       power,
       topologies,
       allPoints,
       userCosts,
       userPowers,
       pricing,
+      powerRole,
+      utilization,
+      ...(pue === undefined ? {} : { pue }),
     };
 
     async function project(rows: BenchmarkRow[], scope: InferenceViewParams) {
@@ -436,7 +559,10 @@ export function GET(request: NextRequest) {
       if (scenario === Scenario.AgenticTraces && xmode === 'e2e-normalized-interactivity') {
         metrics = {};
         const ids = [
-          ...new Set(rows.map((row) => row.id).filter((id) => Number.isSafeInteger(id) && id > 0)),
+          ...new Set(
+            // The driver returns bigint ids as strings.
+            rows.map((row) => Number(row.id)).filter((id) => Number.isSafeInteger(id) && id > 0),
+          ),
         ];
         for (let i = 0; i < ids.length; i += 200)
           Object.assign(
@@ -453,10 +579,6 @@ export function GET(request: NextRequest) {
       return buildView(rows, scope, metrics);
     }
     const dates = comparisonSelections(search);
-    const scopes = dates.map(({ entry, date: comparisonDate, runId: comparisonRunId }) => ({
-      entry,
-      params: { ...params, date: comparisonDate, runId: comparisonRunId, exact: true },
-    }));
     let rows = await fetchRows(params);
     if (
       !date &&
@@ -472,29 +594,79 @@ export function GET(request: NextRequest) {
         rows,
         await getCachedBenchmarks([...dbModelKeys], VR_DEFAULT_RUN.date, true),
       );
-    const data = await project(rows, params);
-    const observedPoints = [...data.result.observedPoints];
-    // Service/role panels pool every scope's observed points; the payload omits them.
-    const collectObserved = ({ observedPoints: points, ...result }: InferenceSeriesResult) => {
-      observedPoints.push(...points);
-      return result;
+    const comparisonScopes = dates.map(({ date: comparisonDate, runId: comparisonRunId }) => ({
+      date: comparisonDate,
+      runId: comparisonRunId,
+      exact: true,
+    }));
+    const comparisonRows = await Promise.all(
+      comparisonScopes.map((scope) => fetchRows({ ...params, ...scope })),
+    );
+    const drafterVariant = resolveDrafterVariant(displayName, drafter);
+    const allOverlayRows = await unofficialRows(request);
+    const overlayRows = allOverlayRows.filter((row) =>
+      rowInDrafterVariant(drafterVariant, row.spec_method, row.framework),
+    );
+    const overlayUrls = [...new Set(overlayRows.map((row) => row.run_url))];
+    /** The official, comparison and overlay scopes under one metric and GPU role. */
+    const buildScopes = async (view: InferenceViewParams) => {
+      const data = await project(rows, view);
+      const comparisons = await Promise.all(
+        dates.map(async ({ entry }, index) => {
+          const comparison = await project(comparisonRows[index], {
+            ...view,
+            ...comparisonScopes[index],
+          });
+          return { entry, ...comparison.result };
+        }),
+      );
+      const overlays = await Promise.all(
+        overlayUrls.map(async (url) => {
+          const overlay = await project(
+            overlayRows.filter((row) => row.run_url === url),
+            view,
+          );
+          return { runUrl: url, ...overlay.result };
+        }),
+      );
+      return { view, data, comparisons, overlays };
     };
-    const comparisons = await Promise.all(
-      scopes.map(async (scope) => {
-        const comparison = await project(await fetchRows(scope.params), scope.params);
-        return { entry: scope.entry, ...collectObserved(comparison.result) };
-      }),
+    let built = await buildScopes(params);
+    // The page's rule (`powerRoleSplit`): when no official or unofficial-run row of the
+    // selection has pool telemetry, it draws All GPUs under the requested metric.
+    if (
+      powerRole.role !== 'all' &&
+      ![built.data.result, ...built.overlays].some((scope) => scope.roleSplit)
+    ) {
+      const allGpus = resolvePowerRoleParams(requestedMetric, 'all');
+      built = await buildScopes({
+        ...params,
+        metric: allGpus.metric,
+        powerRole: allGpus,
+      });
+    }
+    const { data } = built;
+    // Like other enums, an unknown topology is a 400 rather than an empty chart.
+    const availableTopologies = [
+      ...new Set(
+        [data.result, ...built.comparisons, ...built.overlays].flatMap(
+          (scope) => scope.availableTopologies,
+        ),
+      ),
+    ].toSorted();
+    const unknownTopologies = topologies.filter((key) => !availableTopologies.includes(key));
+    if (unknownTopologies.length > 0)
+      throw new ViewsApiParamError(
+        'topologies',
+        `Unknown topologies: ${unknownTopologies.join(',')}`,
+        availableTopologies,
+      );
+    // Service/role panels pool every scope's observed points; the payload omits them.
+    const observedPoints = [data.result, ...built.comparisons, ...built.overlays].flatMap(
+      (scope) => scope.observedPoints,
     );
-    const overlayRows = await unofficialRows(request);
-    const overlays = await Promise.all(
-      [...new Set(overlayRows.map((row) => row.run_url))].map(async (url) => {
-        const overlay = await project(
-          overlayRows.filter((row) => row.run_url === url),
-          params,
-        );
-        return { runUrl: url, ...collectObserved(overlay.result) };
-      }),
-    );
+    const comparisons = built.comparisons.map(publicScope);
+    const overlays = built.overlays.map(publicScope);
 
     const serviceSources = serviceCompare ? getEqualServiceSources(observedPoints) : [];
     const serviceBaseline = requestedServiceBaseline ?? serviceSources[0]?.key ?? '';
@@ -587,12 +759,29 @@ export function GET(request: NextRequest) {
         }
       : {};
 
+    // PowerX sizing to measured power: GPUs per GW at P90 × (1 + headroom) against the rating.
+    const sizingPanel = sizing
+      ? {
+          sizing: {
+            interactivity: sizingAt,
+            interactivityField: breakdownInteractivity.field,
+            headroomPercent: sizingHeadroom,
+            rows: buildSizingRows(observedPoints, {
+              interactivity: sizingAt,
+              headroomPercent: sizingHeadroom,
+            }),
+          },
+        }
+      : {};
+
     const resolvedParams = {
       model: displayName,
+      engine: drafter,
       scenario: scenario as string,
       sequence: scenario as string,
       precisions: data.resolvedPrecisions,
-      metric,
+      metric: built.view.metric,
+      role: built.view.powerRole.role,
       xmode,
       xstat: scenario === Scenario.AgenticTraces ? null : xstat,
       xmetric,
@@ -610,11 +799,14 @@ export function GET(request: NextRequest) {
       format,
       tcoBasis,
       chipBasis,
+      tokenBasis: tokenBasisForMetric(data.result.metric.configKey, tokenBasis),
+      memoryBasis,
       power,
       allPoints,
       userCosts,
       userPowers,
       priceSource,
+      utilization,
       dates,
       unofficialrun: search.get('unofficialrun') ?? null,
       serviceCompare,
@@ -625,16 +817,27 @@ export function GET(request: NextRequest) {
       powerFit,
       powerBreakdown,
       headroom,
+      sizing,
+      sizingAt: sizing ? sizingAt : null,
+      sizingHeadroom: sizing ? sizingHeadroom : null,
+      // Echoed only when given, so responses without it are unchanged.
+      ...(pue === undefined ? {} : { pue }),
     };
 
     if (format === 'csv') {
       return csvResponse([
-        ...csvRows(data).map((row) => ({ source: 'official', ...row })),
+        ...csvRows(data, utilization).map((row) => ({ source: 'official', ...row })),
         ...comparisons.flatMap((item) =>
-          csvRows({ ...data, result: item }).map((row) => ({ source: item.entry, ...row })),
+          csvRows({ ...data, result: item }, utilization).map((row) => ({
+            source: item.entry,
+            ...row,
+          })),
         ),
         ...overlays.flatMap((item) =>
-          csvRows({ ...data, result: item }).map((row) => ({ source: item.runUrl, ...row })),
+          csvRows({ ...data, result: item }, utilization).map((row) => ({
+            source: item.runUrl,
+            ...row,
+          })),
         ),
       ]);
     }
@@ -648,8 +851,18 @@ export function GET(request: NextRequest) {
       frontier: data.result.frontier,
       hardware: data.result.hardware,
       series: data.result.series,
+      ...(data.result.roleAggregated === undefined
+        ? {}
+        : { roleAggregated: data.result.roleAggregated }),
       ...(data.result.tableRows === undefined ? {} : { tableRows: data.result.tableRows }),
+      ...(data.result.queryEnergyOmitted === undefined
+        ? {}
+        : { queryEnergyOmitted: data.result.queryEnergyOmitted }),
       count: data.result.count,
+      availableTopologies,
+      ...(data.result.hiddenByUtilization === undefined
+        ? {}
+        : { hiddenByUtilization: data.result.hiddenByUtilization }),
       comparisons,
       overlays,
       pricing,
@@ -658,6 +871,7 @@ export function GET(request: NextRequest) {
       ...fitPanel,
       ...breakdownPanel,
       ...headroomPanel,
+      ...sizingPanel,
     });
   });
 }

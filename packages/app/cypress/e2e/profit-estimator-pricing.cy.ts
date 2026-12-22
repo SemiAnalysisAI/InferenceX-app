@@ -18,7 +18,7 @@ import {
   PROFIT_RUN_DATE,
   PROFIT_RUNS,
 } from '../support/profit-fixtures';
-import { interceptVrPublicationData } from '../support/vr-publication-fixtures';
+import { interceptVrPublicationData, vrPublicationRows } from '../support/vr-publication-fixtures';
 
 function parseCompactUsd(text: string): number {
   const match = /^(?<sign>-?)\$(?<digits>[\d.]+)(?<unit>[kMB]?)$/.exec(text.trim());
@@ -104,7 +104,15 @@ describe('Profit Estimator per GW', () => {
         cy.get('[data-testid="profit-legend"] li').should('have.length.greaterThan', 1);
         cy.get('[data-testid="profit-tco-badge"]').should('have.length', 4);
         expectTcoCost('gb300', 'GB300', '2.31');
-        cy.get('[data-testid="profit-legend"] li').first().click();
+        cy.contains('[data-testid="profit-legend"] li', 'MI355X')
+          .find('[data-legend-remove]')
+          .click({ force: true });
+        cy.get('[data-testid="profit-tco-badge"]').should('have.length', 3);
+        cy.contains('[data-testid="profit-legend"] li label', 'GB300').click();
+        cy.get('[data-testid="profit-legend"] [data-legend-remove]').should('not.exist');
+        cy.location('search').should((search) => {
+          expect(new URLSearchParams(search).get('p_visible')).to.equal('gb300_sglang');
+        });
         bars().should('have.length.lessThan', allBars);
         chart()
           .find('rect.bar-tco')
@@ -115,6 +123,7 @@ describe('Profit Estimator per GW', () => {
         cy.get('[data-testid="profit-tco-badges"]').should('not.contain.text', 'MI355X');
         cy.get('[data-testid="profit-custom-cost-mi355x"]').should('not.exist');
         cy.get('[data-testid="profit-reset-filter"]').click();
+        cy.location('search').should('not.include', 'p_visible');
         bars().should('have.length', allBars);
         cy.get('[data-testid="profit-tco-badge"]').should('have.length', 4);
         cy.get('[data-testid="profit-reset-filter"]').should('be.disabled');
@@ -229,6 +238,22 @@ const PINNED_RUN_URL = `/infx/profit-estimator-per-gigawatt?i_gpus=gb300_sglang&
 
 describe('Profit Estimator per GW — compare history', () => {
   beforeEach(stubOpenRouter);
+
+  it('restores only known legend hardware from a link without selecting history chips', () => {
+    cy.visit('/infx/profit-estimator-per-gigawatt?p_visible=b200_sglang,unknown', {
+      onBeforeLoad: suppressNudges,
+    });
+    waitForChart();
+    chart().find('rect.bar-tco').should('have.length', 1);
+    cy.get('[data-testid="profit-tco-badges"]').should('contain.text', 'B200');
+    chipTrigger().should('contain.text', 'Select Chip Config');
+    cy.location('search').should((search) => {
+      expect(new URLSearchParams(search).get('p_visible')).to.equal('b200_sglang');
+    });
+    cy.get('[data-testid="profit-reset-filter"]').click();
+    chart().find('rect.bar-tco').should('have.length', 4);
+    cy.location('search').should('not.include', 'p_visible');
+  });
 
   it('offers the agentic chip configs and shows the range picker once one is chosen', () => {
     cy.visit('/infx/profit-estimator-per-gigawatt', { onBeforeLoad: suppressNudges });
@@ -413,56 +438,187 @@ describe('Profit Estimator per GW — chart height follows the viewport', () => 
   });
 });
 
+const prompt = () => cy.get('[data-testid="profit-price-prompt"]');
+const slider = () => cy.get('[data-testid="profit-target-slider"]');
+const target = () => cy.get('[data-testid="profit-target-input"]');
+const move = (value: string) => {
+  slider().focus();
+  cy.press(Cypress.Keyboard.Keys.RIGHT);
+  target().should('have.value', value);
+};
+const visit = (page: string) => {
+  cy.visit(`/infx/${page}/deepseek-v4/target/39`, { onBeforeLoad: suppressNudges });
+  waitForChart();
+};
+
+describe('Measured profit throughput', { testIsolation: true }, () => {
+  it('prices the qualifying 40 tok/s/user run at target 39 by default and keeps interpolation on reload', () => {
+    interceptVrPublicationData();
+    interceptOpenRouterPricing();
+    visit('profit-estimator');
+    cy.get('[data-testid="profit-measured-only"]').should('be.checked');
+    cy.location('pathname').should('not.include', '/throughput-mode/');
+    bars().should(($bars) => {
+      interface Bar {
+        __data__: {
+          row: { hwKey: string; throughputPerChip: number; measuredInteractivity: number };
+        };
+      }
+      const vr = [...$bars]
+        .map((node) => (node as unknown as Bar).__data__.row)
+        .find((row) => row.hwKey.startsWith('vr200'));
+      expect(vr?.measuredInteractivity).to.equal(40);
+      expect(vr?.throughputPerChip).to.equal(18_000);
+    });
+    cy.get('[data-testid="profit-measured-only"]').uncheck();
+    cy.location('pathname').should('include', '/throughput-mode/interpolated');
+    cy.reload();
+    waitForChart();
+    cy.get('[data-testid="profit-measured-only"]').should('not.be.checked');
+    cy.get('[data-testid="profit-caption"]').should('contain.text', 'Interpolated throughput');
+  });
+});
+
+describe('Interactivity selling price prompt', { testIsolation: true }, () => {
+  const key = 'inferencex-profit-price-prompt-shown';
+
+  beforeEach(() => {
+    interceptVrPublicationData();
+    interceptOpenRouterPricing();
+  });
+
+  it('validates all three prices and applies the custom rates to chip-hour revenue', () => {
+    visit('profit-estimator');
+    slider().focus();
+    prompt().should('not.exist');
+    cy.press(Cypress.Keyboard.Keys.RIGHT);
+    target().should('have.value', '40');
+    prompt().should('be.visible').find('input[type="number"]').should('have.length', 3);
+    for (const [field, initial, invalid, price] of [
+      ['input', '1.32', '', '2'],
+      ['cached', '0.044', '0', '0.5'],
+      ['output', '3.96', '-1', '6'],
+    ] as const) {
+      const input = () => cy.get(`#prompt-${field}`);
+      input().should('have.value', initial).clear();
+      if (invalid) input().type(invalid);
+      prompt().contains('button', 'Apply prices').click();
+      prompt().find('[role="alert"]').should('be.visible');
+      input().should('have.focus').and('have.attr', 'aria-invalid', 'true');
+      input().clear().type(price);
+    }
+    prompt().contains('button', 'Apply prices').click();
+    prompt().should('not.exist');
+    cy.get('[data-testid="profit-input-price"]').should('have.value', '2');
+    cy.get('[data-testid="profit-cached-price"]').should('have.value', '0.5');
+    cy.get('[data-testid="profit-output-price"]').should('have.value', '6');
+    // At target 40 the VR fixture has 97% cache hits and 60% utilization.
+    const expected = ((12_600 * (0.03 * 2 + 0.97 * 0.5) + 5_400 * 6) * 3600 * 0.6) / 1e6;
+    bars().should(($bars) => {
+      interface Bar {
+        __data__: { row: { hwKey: string; revenue: number } };
+      }
+      const vr = [...$bars]
+        .map((node) => (node as unknown as Bar).__data__.row)
+        .find((row) => row.hwKey.startsWith('vr200'));
+      expect(vr?.revenue).to.be.closeTo(expected, 0.001);
+    });
+    move('41');
+    prompt().should('not.exist');
+  });
+
+  it('ignores numeric edits and remembers Skip across reloads and both bases', () => {
+    visit('profit-estimator-per-gigawatt');
+    target().clear().type('40').blur();
+    slider().should('have.value', '40');
+    prompt().should('not.exist');
+    cy.window().should((win) => expect(win.localStorage.getItem(key)).to.equal(null));
+    move('41');
+    prompt().should('be.visible');
+    cy.get('#prompt-output').clear().type('99');
+    prompt().contains('button', 'Skip').click();
+    prompt().should('not.exist');
+    cy.get('[data-testid="profit-custom-prices"]').should('not.exist');
+    cy.get('[data-testid="profit-selling-prices"]').should('contain.text', 'Output: $3.96');
+    cy.window().should((win) => expect(win.localStorage.getItem(key)).to.equal('1'));
+    cy.location('pathname').should('include', '/target/41');
+    cy.reload();
+    waitForChart();
+    move('42');
+    prompt().should('not.exist');
+    visit('profit-estimator');
+    move('40');
+    prompt().should('not.exist');
+  });
+});
+
+// At target 40 the fixture produces 12,600 input and 5,400 output tokens/s per GPU.
+const vrRevenuePerHour = (rate: number) =>
+  ((12_600 * ((1 - rate) * 1.32 + rate * 0.044) + 5_400 * 3.96) * 3600 * 0.6) / 1_000_000;
+
 describe('VR publication economics', () => {
   for (const basis of ['chip-hour', 'gw-year']) {
-    it(`prices cached-input TRTLLM data per ${basis} under /en`, () => {
+    it(`uses roofline pricing per ${basis} even on legacy Actual links`, () => {
       interceptVrPublicationData();
       interceptOpenRouterPricing();
       const page = basis === 'chip-hour' ? 'profit-estimator' : 'profit-estimator-per-gigawatt';
-      cy.visit(`/infx/${page}/deepseek-v4`, {
+      const path = `/infx/${page}/deepseek-v4/target/40`;
+      const legacy = basis === 'chip-hour' ? '/cache-hit-mode/actual' : '?c_chmode=actual';
+      cy.visit(path + legacy, {
         onBeforeLoad: suppressNudges,
       });
-      cy.get('[data-testid="profit-target-input"]').clear().type('40').blur();
-      const assertCachePricing = (cacheHitRate: number) =>
-        cy.get('[data-testid="profit-estimator-chart"] rect.bar').should(($bars) => {
-          const rows = [...$bars].map(
-            (node) =>
-              (
-                node as unknown as {
-                  __data__: {
-                    row: {
-                      hwKey: string;
-                      tco: number;
-                      revenue: number;
-                    };
+      cy.get('[data-testid="profit-target-input"]').should('have.value', '40');
+      cy.location('pathname').should('eq', path);
+      cy.location('search').should('eq', '');
+      cy.get('[data-testid="profit-cache-hit-selector"]').should('not.exist');
+      bars().should(($bars) => {
+        const rows = [...$bars].map(
+          (node) =>
+            (
+              node as unknown as {
+                __data__: {
+                  row: {
+                    hwKey: string;
+                    tco: number;
+                    revenue: number;
                   };
-                }
-              ).__data__.row,
-          );
-          const vr = rows.find((row) => row.hwKey.startsWith('vr200'));
-          const gb = rows.find((row) => row.hwKey.startsWith('gb300'));
-          expect(vr, 'VR is priced').not.to.equal(undefined);
-          expect(gb, 'GB300 remains priced').not.to.equal(undefined);
-          const vrHours = basis === 'chip-hour' ? 1 : (1_000_000 / 3.3) * 8760;
-          const gbHours = basis === 'chip-hour' ? 1 : (1_000_000 / 2.12) * 8760;
-          expect(vr!.tco).to.be.closeTo(vrHours * (basis === 'chip-hour' ? 8.5 : 3.61), 0.01);
-          expect(gb!.tco).to.be.closeTo(gbHours * (basis === 'chip-hour' ? 5 : 2.31), 0.01);
-          const revenuePerHour =
-            (((12_600 * ((1 - cacheHitRate) * 1.32 + cacheHitRate * 0.044) + 5_400 * 3.96) * 3600) /
-              1_000_000) *
-            0.6;
-          expect(vr!.revenue).to.be.closeTo(revenuePerHour * vrHours, 0.01);
-        });
-      cy.get('[data-testid="profit-cache-hit-selector"]').should(
-        'contain.text',
-        'Theoretical Roofline',
-      );
-      assertCachePricing(0.97);
-      cy.get('[data-testid="profit-cache-hit-selector"]').click();
-      cy.contains('[role="option"]', /^Actual$/).click();
-      assertCachePricing(0.95);
+                };
+              }
+            ).__data__.row,
+        );
+        const vr = rows.find((row) => row.hwKey.startsWith('vr200'));
+        const gb = rows.find((row) => row.hwKey.startsWith('gb300'));
+        expect(vr, 'VR is priced').not.to.equal(undefined);
+        expect(gb, 'GB300 remains priced').not.to.equal(undefined);
+        const vrHours = basis === 'chip-hour' ? 1 : (1_000_000 / 3.3) * 8760;
+        const gbHours = basis === 'chip-hour' ? 1 : (1_000_000 / 2.12) * 8760;
+        expect(vr!.tco).to.be.closeTo(vrHours * (basis === 'chip-hour' ? 8.5 : 3.61), 0.01);
+        expect(gb!.tco).to.be.closeTo(gbHours * (basis === 'chip-hour' ? 5 : 2.31), 0.01);
+        expect(vr!.revenue).to.be.closeTo(vrRevenuePerHour(0.97) * vrHours, 0.01);
+      });
     });
   }
+
+  it('falls back to the measured rate only when the trace has no roofline', () => {
+    interceptVrPublicationData();
+    interceptOpenRouterPricing();
+    cy.intercept('GET', '/api/v1/benchmarks*', {
+      body: vrPublicationRows.map(({ metrics, ...row }) => {
+        const { theoretical_cache_hit_rate: _roofline, ...measured } = metrics;
+        return { ...row, metrics: measured };
+      }),
+    });
+    cy.visit('/infx/profit-estimator/deepseek-v4/target/40', { onBeforeLoad: suppressNudges });
+    bars().should(($bars) => {
+      interface Bar {
+        __data__: { row: { hwKey: string; revenue: number } };
+      }
+      const vr = [...$bars]
+        .map((node) => (node as unknown as Bar).__data__.row)
+        .find((row) => row.hwKey.startsWith('vr200'));
+      expect(vr?.revenue).to.be.closeTo(vrRevenuePerHour(0.95), 0.001);
+    });
+  });
 });
 
 it('keeps the latest VR snapshot in the profit estimator, matching the private preference scope', () => {
@@ -489,10 +645,8 @@ it('keeps the latest VR snapshot in the profit estimator, matching the private p
     );
     const vr = rows.find((row) => row.hwKey.startsWith('vr200'));
     expect(vr).not.to.equal(undefined);
-    const revenue =
-      (((12_600 * 0.75 * (0.1 * 1.32 + 0.9 * 0.044) + 5_400 * 0.75 * 3.96) * 3600) / 1_000_000) *
-      0.6;
-    expect(vr!.revenue).to.be.closeTo(revenue, 0.001);
+    // The newer snapshot has 75% of the throughput and still has a 97% roofline.
+    expect(vr!.revenue).to.be.closeTo(vrRevenuePerHour(0.97) * 0.75, 0.001);
     expect(vr!.tco).to.equal(8.5);
   });
 });

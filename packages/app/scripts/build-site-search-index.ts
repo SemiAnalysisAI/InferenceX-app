@@ -1,0 +1,98 @@
+// Writes public/site-search/<locale>.json from the HTML `next build` prerendered, so opening site
+// search downloads one file instead of fetching and parsing every page in the browser.
+// Runs after `next build`; pages that were not prerendered keep their llms.txt summary. When most
+// pages have no prerendered HTML, no file is written, so search keeps fetching pages in the browser
+// rather than serving an index of summaries.
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import path from 'node:path';
+import { gzipSync } from 'node:zlib';
+
+import { SITE_URL } from '@semianalysisai/inferencex-constants';
+import { JSDOM } from 'jsdom';
+
+import { GET as llmsTxt } from '../src/app/llms.txt/route';
+import type { Locale } from '../src/lib/i18n/i18n';
+import { parseLlmsTxt } from '../src/lib/site-search/extract';
+import {
+  buildPrebuiltIndex,
+  prebuiltIndexUrl,
+  type RenderedPage,
+} from '../src/lib/site-search/prebuilt-index';
+
+const root = path.join(import.meta.dirname, '..');
+const appDir = path.join(root, '.next/server/app');
+const outDir = path.join(root, 'public');
+// Below this share of pages indexed from HTML, the browser crawl gives better results.
+const MIN_HTML_COVERAGE = 0.5;
+
+interface Redirect {
+  source: string;
+  destination: string;
+  regex: string;
+}
+
+const manifest = JSON.parse(
+  readFileSync(path.join(root, '.next/routes-manifest.json'), 'utf8'),
+) as {
+  redirects: Redirect[];
+};
+// Only fixed-path redirects: parameterized ones never apply to paths listed in the corpus.
+const redirects = manifest.redirects.filter(
+  (r) => !r.source.includes(':') && !r.source.includes('(') && r.destination.startsWith('/'),
+);
+
+function htmlFile(route: string): string | null {
+  const name = route === '/' ? 'index' : route.slice(1);
+  const file = path.join(appDir, `${name}.html`);
+  return existsSync(file) && statSync(file).isFile() ? file : null;
+}
+
+const redirectFor = (route: string) => redirects.find((r) => new RegExp(r.regex, 'u').test(route));
+const kb = (bytes: number) => `${Math.round(bytes / 1024)} KB`;
+
+function render(route: string): RenderedPage | null {
+  let current = route;
+  for (let hops = 0; hops < 5; hops++) {
+    const redirect = redirectFor(current);
+    if (!redirect) break;
+    current = redirect.destination;
+  }
+  const file = htmlFile(current);
+  return file ? { html: readFileSync(file, 'utf8'), path: current } : null;
+}
+
+const window = new JSDOM('').window;
+Object.assign(globalThis, { Node: window.Node, NodeFilter: window.NodeFilter });
+const parse = (html: string) => new JSDOM(html).window.document;
+
+const llms = await llmsTxt();
+const seeds = parseLlmsTxt(await llms.text(), [SITE_URL]);
+rmSync(path.join(outDir, 'site-search'), { recursive: true, force: true });
+mkdirSync(path.join(outDir, 'site-search'), { recursive: true });
+
+for (const locale of ['en', 'zh'] satisfies Locale[]) {
+  const index = await buildPrebuiltIndex({ locale, seeds, render, parse });
+  const body = JSON.stringify(index);
+  const pages = new Set(
+    index.docs.filter((d) => d.source === 'page').map((d) => d.url.split('#')[0]),
+  );
+  if (pages.size < index.paths.length * MIN_HTML_COVERAGE) {
+    const found = existsSync(appDir) ? readdirSync(appDir).slice(0, 20).join(', ') : 'missing';
+    console.warn(
+      `site search ${locale}: only ${pages.size} of ${index.paths.length} pages had prerendered HTML in ${appDir} (${found}); not writing an index, search will fetch pages in the browser`,
+    );
+    continue;
+  }
+  writeFileSync(path.join(outDir, prebuiltIndexUrl(locale)), body);
+  console.log(
+    `site search ${locale}: ${pages.size} of ${index.paths.length} pages from HTML, ${index.docs.length} sections, ${kb(body.length)} (${kb(gzipSync(body).length)} gzip)`,
+  );
+}

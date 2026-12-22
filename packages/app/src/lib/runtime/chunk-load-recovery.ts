@@ -18,10 +18,16 @@ function maybeReload(err: unknown, fallbackMessage?: string): void {
     isChunkError(err) ||
     (err === null && typeof fallbackMessage === 'string' && CHUNK_ERROR_RE.test(fallbackMessage));
   if (!matches) return;
-  if (sessionStorage.getItem(RELOAD_GATE_KEY) === '1') return;
-  sessionStorage.setItem(RELOAD_GATE_KEY, '1');
+  try {
+    if (sessionStorage.getItem(RELOAD_GATE_KEY) === '1') return;
+    sessionStorage.setItem(RELOAD_GATE_KEY, '1');
+  } catch {
+    return;
+  }
   window.location.reload();
 }
+
+export const reloadOnChunkError = (err: unknown): void => maybeReload(err);
 
 export function installChunkLoadRecovery(): void {
   if (typeof window === 'undefined') return;

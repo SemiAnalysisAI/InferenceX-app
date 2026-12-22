@@ -2,7 +2,11 @@
  * Transforms raw BenchmarkRow[] from the API into InferenceData[] for charts.
  */
 
-import { benchmarkCurveScope, DB_MODEL_TO_DISPLAY } from '@semianalysisai/inferencex-constants';
+import {
+  benchmarkCurveScope,
+  benchmarkLineScope,
+  DB_MODEL_TO_DISPLAY,
+} from '@semianalysisai/inferencex-constants';
 
 import chartDefinitions from '@/components/inference/metric-registry';
 import type {
@@ -25,6 +29,10 @@ import {
 import { Percentile } from '@/lib/catalog/data-mappings';
 import { getInferenceHardwareConfig } from '@/lib/benchmarks/inference-labels';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
+import { cacheUnavailable, counterStatus } from '@/lib/benchmarks/server-evidence';
+import { activeTokenEnergy } from '@/lib/power/active-token-energy';
+import { idleGpuWatts } from '@/lib/power/measured-gpu-watts';
+import { queryEnergy } from '@/lib/power/query-energy';
 import { resolvePowerTier } from '@/lib/power/power-tier';
 import type { SystemPowerModeler } from '@/lib/power/system-power-modeler';
 import type { BenchmarkRow } from '@/lib/api/api';
@@ -32,6 +40,7 @@ import {
   DEFAULT_CHIP_BASIS,
   inputTputPerTotalChip,
   rowsWithChipBasis,
+  storedPoolChips,
   withChipBasis,
   type ChipBasis,
   type ChipBasisRow,
@@ -194,6 +203,7 @@ export function benchmarkRowPhysicalChips(row: BenchmarkRow): number {
       num_decode_gpu: row.num_decode_gpu,
       prefill_num_workers: row.prefill_num_workers,
       decode_num_workers: row.decode_num_workers,
+      ...storedPoolChips(row.metrics),
       tp: usesPrefill ? row.prefill_tp : row.decode_tp,
       pp: aggregatePipelineParallel(row, row.metrics, usesPrefill),
     },
@@ -207,6 +217,9 @@ export function rowToAggDataEntry(
 ): AggDataEntry {
   const isAgentic = row.benchmark_type === 'agentic_traces';
   const m = isAgentic ? applyAgenticMetricAliases(row.metrics) : row.metrics;
+  const status = isAgentic ? counterStatus(m) : undefined;
+  const totalsBlocked = status !== undefined && status !== 'verified';
+  const cacheBlocked = isAgentic && cacheUnavailable(m);
   const usesPrefill = aggregateUsesPrefill(row);
   const aggregateTp = usesPrefill ? row.prefill_tp : row.decode_tp;
   const aggregateEp = usesPrefill ? row.prefill_ep : row.decode_ep;
@@ -346,6 +359,7 @@ export function rowToAggDataEntry(
       hasMeasuredTelemetry,
     }),
     avg_power_w: avgPowerW,
+    idle_avg_power_w: measuredPowerValid ? (idleGpuWatts(m) ?? undefined) : undefined,
     p75_power_w: p75PowerW,
     p90_power_w: p90PowerW,
     joules_per_successful_query: joulesPerSuccessfulQuery,
@@ -380,6 +394,7 @@ export function rowToAggDataEntry(
         num_decode_gpu: row.num_decode_gpu,
         prefill_num_workers: row.prefill_num_workers,
         decode_num_workers: row.decode_num_workers,
+        ...storedPoolChips(row.metrics),
         tp: aggregateTp,
         pp: aggregatePp,
       },
@@ -429,6 +444,8 @@ export function rowToAggDataEntry(
     osl: row.osl,
     offload_mode: offloadMode,
     kv_offloading: stringMetric('kv_offloading'),
+    kv_offload_dram_gb: m.kv_offload_dram_gb,
+    kv_offload_nvme_gb: m.kv_offload_nvme_gb,
     kv_offload_backend: stringMetric('kv_offload_backend'),
     kv_offload_backend_version: stringMetric('kv_offload_backend_version'),
     kv_p2p_transfer: stringMetric('kv_p2p_transfer'),
@@ -436,16 +453,53 @@ export function rowToAggDataEntry(
     router_version: stringMetric('router_version'),
     spec_algorithm: stringMetric('spec_algorithm'),
     spec_draft_model: stringMetric('spec_draft_model'),
-    server_gpu_cache_hit_rate: m.server_gpu_cache_hit_rate,
-    server_external_cache_hit_rate: m.server_external_cache_hit_rate,
-    server_cpu_cache_hit_rate: m.server_cpu_cache_hit_rate,
+    prefill_hw: stringMetric('prefill_hw'),
+    decode_hw: stringMetric('decode_hw'),
+    server_gpu_cache_hit_rate: cacheBlocked ? undefined : m.server_gpu_cache_hit_rate,
+    server_external_cache_hit_rate: cacheBlocked ? undefined : m.server_external_cache_hit_rate,
+    server_cpu_cache_hit_rate: cacheBlocked ? undefined : m.server_cpu_cache_hit_rate,
     theoretical_cache_hit_rate: m.theoretical_cache_hit_rate,
     num_requests_total: m.num_requests_total,
     num_requests_successful: m.num_requests_successful,
-    total_prompt_tokens: m.total_prompt_tokens,
+    total_prompt_tokens: totalsBlocked ? undefined : m.total_prompt_tokens,
   };
   // oxlint-disable-next-line unicorn/no-immediate-mutation -- V8 gives a 128-property literal a map per object
-  entry.total_generation_tokens = m.total_generation_tokens;
+  entry.total_generation_tokens = totalsBlocked ? undefined : m.total_generation_tokens;
+  if (status !== undefined) {
+    entry.server_counter_status = status;
+    entry.server_cache_available = !cacheBlocked;
+  }
+  if (cacheBlocked) entry.server_cache_incomplete = 1;
+  if (isAgentic && m.server_profile_invalid === 1) entry.server_profile_invalid = 1;
+  if (!cacheBlocked && m.server_cache_tiers_verified === 1) entry.server_cache_tiers_verified = 1;
+  // Computed from the stored total-token joules, before the uncached token basis rescales them.
+  const activeEnergy = activeTokenEnergy({
+    benchmark_type: row.benchmark_type,
+    disagg: row.disagg,
+    framework: row.framework,
+    kv_offloading: entry.kv_offloading,
+    offload_mode: offloadMode,
+    server_counter_status: status,
+    server_cache_available: entry.server_cache_available,
+    server_cache_incomplete: entry.server_cache_incomplete,
+    server_gpu_cache_hit_rate: entry.server_gpu_cache_hit_rate,
+    server_cpu_cache_hit_rate: entry.server_cpu_cache_hit_rate,
+    server_external_cache_hit_rate: entry.server_external_cache_hit_rate,
+    server_cache_tiers_verified: entry.server_cache_tiers_verified,
+    theoretical_cache_hit_rate: m.theoretical_cache_hit_rate,
+    joules_per_total_token: joulesPerTotalToken,
+    joules_per_output_token: joulesPerOutputToken,
+    total_prompt_tokens: entry.total_prompt_tokens,
+    total_requests_completed: m.total_requests_completed,
+    mean_input_tokens: m.mean_input_tokens,
+  });
+  if (activeEnergy) entry.active_token_energy = activeEnergy;
+  // The split's mean is joules_per_successful_query, so it needs the same validity.
+  const perQuery =
+    joulesPerSuccessfulQuery === undefined
+      ? undefined
+      : queryEnergy(m, row.active_token_weight_source);
+  if (perQuery) entry.query_energy = perQuery;
   return entry;
 }
 
@@ -540,6 +594,10 @@ const rowIdentityKey = (row: BenchmarkRow) =>
  * hardware, precisions and workloads retain their normal carry-forward rows.
  * Fixed-sequence rows retain exact generated-topology replacement. This also
  * keeps a same-day run selection from hiding unrelated curves.
+ *
+ * The selected run's point release holds each chart line it is on: an interchangeable
+ * release's base rows leave that line, or a later run of that release would displace the
+ * selected run when the snapshot keeps each line's latest run.
  */
 export function mergeRunScopedRows(
   runRows: BenchmarkRow[],
@@ -547,7 +605,19 @@ export function mergeRunScopedRows(
 ): BenchmarkRow[] {
   if (runRows.length === 0) return baseRows;
   const claimed = new Set(runRows.map(rowIdentityKey));
-  return [...runRows, ...baseRows.filter((row) => !claimed.has(rowIdentityKey(row)))];
+  const runReleases = new Map<string, Set<string>>();
+  for (const row of runRows) {
+    const line = benchmarkLineScope(row);
+    runReleases.set(line, (runReleases.get(line) ?? new Set()).add(row.model));
+  }
+  return [
+    ...runRows,
+    ...baseRows.filter((row) => {
+      if (claimed.has(rowIdentityKey(row))) return false;
+      const releases = runReleases.get(benchmarkLineScope(row));
+      return !releases || releases.has(row.model);
+    }),
+  ];
 }
 
 /**
@@ -600,7 +670,15 @@ export function transformBenchmarkRows(
       charts = axes.map(() => Array.of<InferenceData>());
       pointsByHw[hwKey] = charts;
     }
-    const point = createChartDataPoint(entry.date, entry, axes[0].xKey, axes[0].yKey, hwKey, specs);
+    const point = createChartDataPoint(
+      entry.date,
+      entry,
+      axes[0].xKey,
+      axes[0].yKey,
+      hwKey,
+      specs,
+      tcoBasis,
+    );
     charts[0].push(point);
     for (let chart = 1; chart < axes.length; chart++) {
       const { xKey, yKey } = axes[chart];
@@ -635,6 +713,7 @@ export function transformChartRowsForPrecisions(
   tcoBasis: TcoBasis = DEFAULT_TCO_BASIS,
   chipBasis: ChipBasis = DEFAULT_CHIP_BASIS,
   modelSystemPower?: SystemPowerModeler,
+  tokenBasis: TokenBasis = 'total',
 ): InferenceData[] {
   const chartDef = (chartDefinitions as ChartDefinition[])[chartIndex];
   const xKey = withPercentile(chartDef.x, percentile) as keyof AggDataEntry;
@@ -661,8 +740,10 @@ export function transformChartRowsForPrecisions(
       specsByHw.set(hwKey, specs);
     }
     const entry = rowToAggDataEntry(withChipBasis(row, chipBasis), { modelSystemPower });
+    // Same rule as transformBenchmarkRows: an entry that cannot be rescaled is dropped.
+    if (tokenBasis === 'uncached' && !applyUncachedTokenBasis(entry)) continue;
     entry.hwKey = hwKey;
-    points.push(createChartDataPoint(entry.date, entry, xKey, yKey, hwKey, specs));
+    points.push(createChartDataPoint(entry.date, entry, xKey, yKey, hwKey, specs, tcoBasis));
   }
   return Object.values(pointsByHw).flat();
 }

@@ -1,23 +1,14 @@
-import { GPU_VENDORS } from '@semianalysisai/inferencex-constants';
+import { GPU_VENDORS, vendorDisplayName } from '@semianalysisai/inferencex-constants';
 
 export const HW_VENDOR_LOGOS: Record<string, string> = {
   NVIDIA: 'nvidia-color.svg',
   AMD: 'amd.svg',
   Google: 'google.svg',
-  AWS: 'aws.svg',
-};
-
-/** Dark-theme files for vendors whose official logo ships a separate dark variant. */
-export const HW_VENDOR_DARK_LOGOS: Record<string, string> = {
-  AWS: 'aws-dark.svg',
+  Amazon: 'amazon-color.svg',
 };
 
 export function getHwVendorLogo(vendor: string | undefined): string | undefined {
   return vendor ? HW_VENDOR_LOGOS[vendor] : undefined;
-}
-
-export function getHwVendorDarkLogo(vendor: string | undefined): string | undefined {
-  return vendor ? HW_VENDOR_DARK_LOGOS[vendor] : undefined;
 }
 
 export interface VendorLogoIcon {
@@ -44,15 +35,9 @@ const OPENAI_LOGO_SVG =
 const GOOGLE_LOGO_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" fill="#000000"/><path d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" fill="#000000"/><path d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" fill="#000000"/><path d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" fill="#000000"/></svg>';
 
-// Official AWS logo (press.aboutamazon.com/logos, AWS_logo_RGB.png) traced to a vector at its own
-// bounds. It ships in Squid Ink for light backgrounds and white for dark ones.
-const AWS_LOGO_PATH =
-  'M57.6 74.9C38.1 73.8 19.8 66.9 4.7 54.8C1.6 52.4 0.2 51.1 0.1 50.6C-0.1 49.7 0.6 49 1.5 49.3C1.7 49.3 2.6 49.8 3.6 50.4C5.6 51.5 10.1 53.8 12.5 54.9C25.5 60.8 40.3 64.5 54.9 65.6C60.9 66 67.7 66 73.4 65.5C86 64.5 99 61.4 110.2 56.7C111.5 56.2 111.8 56.1 112.4 56.1C113.5 56.1 114.3 56.8 114.3 57.8C114.3 58.7 113.9 59.2 111.4 60.9C99.5 68.9 83.4 74 67 74.9C64.9 75 59.8 75 57.6 74.9ZM115.5 69.7C115.4 69.6 115.3 69.3 115.3 69.2C115.3 69 115.7 68 116.1 66.9C119.3 58.6 120.2 54.2 118.9 52.8C118.6 52.5 117.6 52.1 116.7 51.9C116.1 51.8 115.4 51.8 112.9 51.8C109.7 51.7 108.7 51.8 104.8 52.3C103.6 52.4 102.5 52.5 102.4 52.4C101.9 52.2 101.7 51.7 102.1 51.1C102.5 50.5 105.3 48.9 107.4 48.2C112.1 46.6 118.4 46.3 122.7 47.5C123.7 47.7 124.7 48.2 125 48.6C125.3 49 125.4 50.2 125.4 51.5C125.2 56 123.3 61.5 120.7 65.4C119.5 67.2 117.4 69.5 116.6 69.8C116.1 70 115.6 69.9 115.5 69.7ZM102.9 39.1C102.7 39.1 102 39 101.4 38.9C100.7 38.9 99.4 38.6 98.4 38.4C95.8 37.7 94.1 36.9 93.3 36.2C92.8 35.6 92.7 35.3 92.7 33.4C92.7 31.6 92.8 31.3 93.3 31.1C93.7 30.9 94.1 31 95.4 31.6C97.7 32.5 99.3 33 101.7 33.4C103.3 33.6 106.6 33.6 107.9 33.4C110.8 32.8 112.7 31.4 113.1 29.4C113.2 29.1 113.2 28.5 113.2 28C113.1 26 112 24.8 109.3 23.7C108.8 23.5 106.7 22.8 104.8 22.2C101 21 100.1 20.7 99.1 20.2C95.2 18.2 92.9 14.5 93.1 10.4C93.3 7.8 94.3 5.7 96.3 3.8C100.1 0.2 106.3 -0.9 113.2 0.9C115.3 1.5 116.2 1.8 117.1 2.5C117.9 3.1 118 3.5 118.1 5.2C118.1 6.8 118 7.4 117.6 7.7C117.3 7.9 116.6 7.8 115.4 7.3C112.9 6.2 110.3 5.7 107.5 5.7C102.4 5.7 99.8 7.5 100 10.9C100.2 12.7 101.3 14 103.9 15.1C104.4 15.3 106.6 16 108.7 16.7C110.8 17.4 113.1 18.2 113.7 18.4C117.8 20.2 120.1 23.4 120.1 27.6C120.1 29.4 119.8 30.9 119 32.5C117.9 34.6 115.8 36.6 113.5 37.6C112.4 38.1 110.7 38.7 109.4 38.9C108.4 39.1 107.8 39.1 105.7 39.2C104.3 39.2 103 39.2 102.9 39.1ZM14.7 39C12.1 38.7 10 37.7 8.3 36C6.9 34.6 6 33 5.5 30.7C5.3 29.5 5.3 26.8 5.5 25.6C6 23.3 6.8 21.8 8.4 20.1C11.6 17 16.2 15.8 22.5 16.4C23.6 16.5 26.5 17 27.7 17.3L28.5 17.5L28.5 15.5C28.5 14.4 28.5 13.1 28.4 12.5C28.1 9.5 27.1 7.8 25.1 6.8C23.6 6.1 22.4 5.9 19.9 5.9C16.9 5.9 14.6 6.4 11 7.7C9.2 8.4 8.7 8.6 8.4 8.4C7.9 8.2 7.8 7.8 7.8 6C7.8 4.2 7.9 3.8 8.3 3.3C9.2 2.5 13 1.1 15.8 0.6C17.7 0.2 18.9 0.1 21.1 0.1C26.2 0.1 29.8 1.2 32.1 3.7C33.8 5.4 34.6 7.3 35.2 10.7C35.3 11.1 35.4 14.5 35.4 20.5C35.5 28.6 35.5 29.6 35.6 30.2C35.9 31.2 36.2 31.8 36.9 33.3C37.6 34.7 37.6 35.1 37.2 35.6C37 36 34 38 33.4 38.2C32.8 38.4 32.4 38.3 31.6 37.6C30.9 36.8 30.3 36.1 29.5 34.5L28.9 33.4L28 34.3C25.4 37 22.5 38.5 18.9 39C17.7 39.1 15.8 39.1 14.7 39ZM51.3 38.1C50.4 37.9 49.9 37.5 49.6 36.5C49.4 36 40.2 5.6 39.6 3.8C39.2 2.3 39.2 1.8 39.5 1.5C39.9 1.1 40.2 1.1 42.9 1.1C45.2 1.1 45.3 1.2 45.8 1.4C46.2 1.6 46.3 1.7 46.5 2.2C46.7 2.6 48 7.3 50.3 16.6C52.3 24.3 53.9 30.5 53.9 30.4C53.9 30.4 55.4 24.2 57.2 16.7C59 9.1 60.5 2.7 60.6 2.5C60.8 1.9 61.2 1.5 61.7 1.3C62.1 1.1 66 1 66.9 1.2C67.6 1.3 67.7 1.4 68 1.7C68.2 1.9 68.4 2.3 68.5 2.6C68.6 2.8 70.2 9.3 72 17C73.8 24.7 75.3 31 75.3 31C75.3 31 76.9 24.7 78.9 16.9C82.6 2.4 82.8 1.9 83.4 1.5C83.8 1.2 84.8 1.1 87.1 1.1C89.2 1.1 89.3 1.2 89.5 1.4C89.9 1.7 89.9 2.1 89.8 2.9C89.6 3.6 79.3 36.4 79.1 37C79 37.2 78.8 37.5 78.7 37.6C78.2 38.1 77.9 38.1 75.1 38.1C72.7 38.1 72.5 38.1 72.1 37.9C71.5 37.7 71.3 37.3 71 36.5C70.9 36.1 69.4 29.9 67.6 22.7C65.9 15.5 64.4 9.5 64.4 9.5C64.4 9.4 62.9 15.3 61.2 22.6C59.5 29.8 58 36.1 57.9 36.4C57.8 36.8 57.5 37.3 57.4 37.5C56.8 38.1 56.6 38.1 54.1 38.2C52.8 38.2 51.5 38.2 51.3 38.1ZM19.8 33.5C22.6 33.2 24.8 32.1 26.4 30.4C27.9 28.8 28.4 27.3 28.4 24.1L28.5 22.2L27.9 22C25.4 21.5 21.5 21.1 19.5 21.3C15.8 21.6 13.9 22.8 12.9 25.4C12.6 26.3 12.5 28.4 12.7 29.5C13.4 32.5 15.9 34 19.8 33.5Z';
-
-const awsLogoSvg = (fill: string): string =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 125.4 75" fill="${fill}"><path fill-rule="evenodd" d="${AWS_LOGO_PATH}"/></svg>`;
-
-export const AWS_SQUID_INK = '#161D26';
+// public/logos/amazon-color.svg in one ink, embedded so exported charts retain the mark.
+const AMAZON_LOGO_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><title>Amazon</title><path d="M6.61 11.802c0-1.005.247-1.863.743-2.577.495-.71 1.17-1.25 2.04-1.615.796-.335 1.756-.575 2.912-.72.39-.046 1.033-.103 1.920-.174v-.37c0-.93-.105-1.558-.3-1.875-.302-.43-.78-.65-1.44-.65h-.182c-.48.046-.896.196-1.246.46-.35.27-.575.63-.675 1.096-.06.3-.206.465-.435.51l-2.52-.315c-.248-.06-.372-.18-.372-.39 0-.046.007-.09.022-.15.247-1.29.855-2.25 1.82-2.88.976-.616 2.1-.975 3.39-1.05h.54c1.65 0 2.957.434 3.888 1.29.135.15.27.3.405.48.12.165.224.314.283.45.075.134.15.33.195.57.06.254.105.42.135.51.03.104.062.3.076.615.01.313.02.493.02.553v5.28c0 .376.06.72.165 1.036.105.313.21.54.315.674l.51.674c.09.136.136.256.136.36 0 .12-.06.226-.18.314-1.2 1.05-1.86 1.62-1.963 1.71-.165.135-.375.15-.63.045a6.062 6.062 0 01-.526-.496l-.31-.347a9.391 9.391 0 01-.317-.42l-.3-.435c-.81.886-1.603 1.44-2.4 1.665-.494.15-1.093.227-1.830.227-1.11 0-2.04-.343-2.76-1.034-.72-.69-1.08-1.665-1.08-2.94l-.05-.076zM10.363 11.364c0 .566.14 1.02.425 1.364.285.34.675.512 1.155.512.045 0 .106-.007.195-.02.09-.016.134-.023.166-.023.614-.16 1.08-.553 1.424-1.178.165-.28.285-.58.36-.91.09-.32.12-.59.135-.8.015-.195.015-.54.015-1.005v-.54c-.84 0-1.484.06-1.92.18-1.275.36-1.92 1.17-1.92 2.43l-.035-.02z" fill="#000000"/><path d="M0.045 18.02c.072-.116.187-.124.348-.022 3.636 2.11 7.594 3.166 11.870 3.166 2.852 0 5.668-.533 8.447-1.595l.315-.14c.138-.06.234-.1.293-.13.226-.088.39-.046.525.13.12.174.09.336-.12.48-.256.19-.6.41-1.006.654-1.244.743-2.64 1.316-4.185 1.726a17.617 17.617 0 01-10.951-.577 17.88 17.88 0 01-5.43-3.35c-.1-.074-.151-.15-.151-.22 0-.047.021-.09.051-.13zM19.525 18.391c.03-.06.075-.11.132-.17.362-.243.714-.41 1.05-.5a8.094 8.094 0 011.612-.24c.14-.012.28 0 .41.03.65.06 1.05.168 1.172.33.063.09.099.228.099.39v.15c0 .51-.149 1.11-.424 1.8-.278.69-.664 1.248-1.156 1.68-.073.06-.14.09-.197.09-.03 0-.06 0-.09-.012-.09-.044-.107-.12-.064-.24.54-1.26.806-2.143.806-2.64 0-.15-.03-.27-.087-.344-.145-.166-.55-.257-1.224-.257-.243 0-.533.016-.87.046-.363.045-.7.09-1 .135-.09 0-.148-.014-.18-.044-.03-.03-.036-.047-.02-.077 0-.017.006-.03.02-.063v-.06z" fill="#000000"/></svg>';
 
 /** Black marks for neutral backgrounds such as the vendor picker. */
 export const VENDOR_MARK_HREFS: Record<string, string> = {
@@ -60,7 +45,7 @@ export const VENDOR_MARK_HREFS: Record<string, string> = {
   NVIDIA: svgDataUri(nvidiaEyeSvg('#000000')),
   AMD: svgDataUri(AMD_LOGO_SVG),
   OpenAI: svgDataUri(OPENAI_LOGO_SVG),
-  AWS: svgDataUri(awsLogoSvg('#000000')),
+  Amazon: svgDataUri(AMAZON_LOGO_SVG),
 };
 
 // Line-label pills draw white text; the marks share that fill so mark and name read as one.
@@ -74,7 +59,7 @@ export const VENDOR_LOGO_ICONS: Record<string, VendorLogoIcon> = {
   NVIDIA: { href: onLabel(nvidiaEyeSvg('#000000')), width: 15, height: 9.9 },
   AMD: { href: onLabel(AMD_LOGO_SVG), width: 12, height: 12 },
   OpenAI: { href: onLabel(OPENAI_LOGO_SVG), width: 15, height: 15 },
-  AWS: { href: onLabel(awsLogoSvg('#000000')), width: 16.5, height: 9.9 },
+  Amazon: { href: onLabel(AMAZON_LOGO_SVG), width: 16.5, height: 16.5 },
 };
 
 export interface AxisVendorLogoIcon extends VendorLogoIcon {
@@ -113,7 +98,7 @@ export const AXIS_VENDOR_LOGO_ICONS: Record<string, AxisVendorLogoIcon> = {
   NVIDIA: { href: svgDataUri(NVIDIA_COLOR_LOGO_SVG), width: 21, height: 14, monochrome: false },
   AMD: { href: svgDataUri(AMD_LOGO_SVG), width: 10, height: 10, monochrome: true },
   // The Amazon logo from the Nafea Bshara supporter quote, with the same hue-preserving dark flip.
-  AWS: {
+  Amazon: {
     href: '/logos/amazon.svg',
     width: 33.1,
     height: 10,
@@ -127,7 +112,8 @@ export function getAxisVendorIcon(hwKey: string): AxisVendorLogoIcon | undefined
   return vendor ? AXIS_VENDOR_LOGO_ICONS[vendor] : undefined;
 }
 
-export function getLineLabelVendorIcon(hwKey: string): VendorLogoIcon | undefined {
-  const vendor = GPU_VENDORS[hwKey.split('_')[0]];
-  return vendor ? VENDOR_LOGO_ICONS[vendor] : undefined;
+/** Frontier charts can group by vendor instead of hardware. */
+export function getLineLabelVendorIcon(seriesId: string): VendorLogoIcon | undefined {
+  const vendor = GPU_VENDORS[seriesId.split('_')[0]] ?? seriesId;
+  return VENDOR_LOGO_ICONS[vendorDisplayName(vendor)];
 }

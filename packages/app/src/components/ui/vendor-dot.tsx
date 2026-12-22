@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 
-import { VENDOR_LABELS, vendorColor, type Vendor } from '@/lib/charts/dynamic-colors';
+import { getVendor, VENDOR_LABELS, vendorColor } from '@/lib/charts/dynamic-colors';
 import { cn } from '@/lib/shared/utils';
 
 /**
@@ -8,8 +8,8 @@ import { cn } from '@/lib/shared/utils';
  * color get a neutral dot. Matching is case-insensitive.
  */
 export function VendorDot({ vendor, className }: { vendor: string; className?: string }) {
-  const key = vendor.toLowerCase() as Vendor;
-  const known = key !== 'unknown' && Object.hasOwn(VENDOR_LABELS, key);
+  const key = getVendor(vendor);
+  const known = key !== 'unknown';
   return (
     <span
       role="img"

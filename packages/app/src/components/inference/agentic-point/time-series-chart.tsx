@@ -1,10 +1,14 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useContext, useId, useMemo } from 'react';
+import { ChartExportFrame } from '@/components/ui/chart-export-frame';
+import { useSeriesLegend } from '@/components/agentic-workload-explorer/series-legend';
+import { ChartButtons } from '@/components/ui/lazy-chart-buttons';
+import { exportToCsv } from '@/lib/export/csv-export';
 
 import type { TimeSeriesPoint } from '@/hooks/api/use-trace-server-metrics';
 
-import { ChartHover, type HoverItem } from './chart-hover';
+import { ChartHover, TraceChartTitle, type HoverItem } from './chart-hover';
 import {
   CHART_PAD,
   ChartEmpty,
@@ -40,8 +44,25 @@ interface TimeSeriesChartProps {
 
 const NO_REF_LINES: readonly ReferenceLine[] = [];
 
+function validSample({ t, value }: TimeSeriesPoint) {
+  return Number.isFinite(t) && Number.isFinite(value);
+}
+
+function samplePositions(times: Iterable<number>, xMax: number) {
+  // Preserve exact sample times: (t / xMax) * xMax can land just before a sample.
+  const timeByFraction = new Map<number, number>();
+  for (const t of times) {
+    if (t >= 0 && t <= xMax) timeByFraction.set(t / xMax, t);
+  }
+  const fractions = [...timeByFraction.keys()].toSorted((a, b) => a - b);
+  return {
+    fractions,
+    timeAt: (fraction: number) => timeByFraction.get(fraction) ?? fraction * xMax,
+  };
+}
+
 export function TimeSeriesChart({
-  series,
+  series: inputSeries,
   durationS,
   yMax: yMaxOpt,
   yFmt = fmtCount,
@@ -52,13 +73,36 @@ export function TimeSeriesChart({
 }: TimeSeriesChartProps) {
   const locale = useLocale();
   const W = width;
+  const chartId = `agentx-${useId().replaceAll(/[^a-zA-Z0-9_-]/gu, '')}`;
+  const title = useContext(TraceChartTitle);
+  const samples = useMemo(
+    () => inputSeries.map((s) => ({ ...s, data: s.data.filter(validSample) })),
+    [inputSeries],
+  );
+  const entries = useMemo(
+    () =>
+      samples
+        .filter((s) => !s.hideFromHover && s.data.length > 0)
+        .map((s) => ({ key: s.name, label: s.name, color: s.color })),
+    [samples],
+  );
+  const {
+    active,
+    legend: sidebar,
+    highlighted,
+    tooltips,
+    setExpanded,
+  } = useSeriesLegend(entries, true);
+  const series = useMemo(
+    () => samples.filter((s) => s.hideFromHover || active.has(s.name)),
+    [samples, active],
+  );
+  const hoverSeries = useMemo(() => series.filter((s) => !s.hideFromHover), [series]);
 
   const legendEntries = useMemo<ChartLegendEntry[]>(
     () =>
-      series
-        .filter((s) => !s.hideFromHover)
-        .map((s) => ({ label: s.name, color: s.color, strokeWidth: s.strokeWidth ?? 2 })),
-    [series],
+      hoverSeries.map((s) => ({ label: s.name, color: s.color, strokeWidth: s.strokeWidth ?? 2 })),
+    [hoverSeries],
   );
 
   const axis = useMemo(() => {
@@ -75,11 +119,8 @@ export function TimeSeriesChart({
 
   const legend = useMemo(
     () =>
-      layoutChartLegend(
-        legendEntries.map((e) => e.label),
-        W - PAD.left - PAD.right,
-      ),
-    [legendEntries, W, PAD],
+      layoutChartLegend(sidebar ? [] : legendEntries.map((e) => e.label), W - PAD.left - PAD.right),
+    [legendEntries, W, PAD, sidebar],
   );
   const H = height + legend.extraHeight;
   const padBottom = PAD.bottom + legend.extraHeight;
@@ -97,6 +138,13 @@ export function TimeSeriesChart({
 
   const { innerW, innerH, xMax, yMax, yTickVals, xScale, yScale } = layout;
 
+  const { fractions, timeAt } = useMemo(() => {
+    const times = hoverSeries.flatMap((s) => s.data.map((p) => p.t));
+    return samplePositions(times, xMax);
+  }, [hoverSeries, xMax]);
+  const names = legendEntries.map((e) => e.label).join(locale === 'zh' ? '、' : ', ');
+  const metric = yAxisLabel ? `${names} (${yAxisLabel})` : names;
+
   const subsample = (arr: TimeSeriesPoint[]) => {
     if (arr.length === 0) return arr;
     const stride = Math.max(1, Math.floor(arr.length / innerW));
@@ -107,10 +155,9 @@ export function TimeSeriesChart({
   const xTickVals = Array.from({ length: xTickCount }, (_, i) => (xMax * i) / (xTickCount - 1));
 
   const resolve = (fraction: number) => {
-    const t = fraction * xMax;
+    const t = timeAt(fraction);
     const items: HoverItem[] = [];
-    for (const s of series) {
-      if (s.hideFromHover) continue;
+    for (const s of hoverSeries) {
       const v = interpAt(s.data, t);
       if (v === null || !Number.isFinite(v)) continue;
       items.push({ color: s.color, label: s.name, value: yFmt(v) });
@@ -120,11 +167,30 @@ export function TimeSeriesChart({
   };
 
   if (series.every((s) => s.data.length === 0)) {
-    return <ChartEmpty width={W} height={height} />;
+    return (
+      <ChartEmpty
+        width={W}
+        height={height}
+        message={
+          locale === 'zh'
+            ? '数据不可用。所选范围内没有有效样本。'
+            : 'Unavailable. No valid samples for this selection.'
+        }
+      />
+    );
   }
 
-  return (
-    <ChartHover pad={pad} width={W} height={H} resolve={resolve}>
+  const plot = (
+    <ChartHover
+      showTooltips={tooltips}
+      pad={pad}
+      width={W}
+      height={H}
+      resolve={resolve}
+      ariaLabel={locale === 'zh' ? `${metric}随时间的变化` : `${metric} over time`}
+      keyboardSteps={fractions.length}
+      keyboardFractions={fractions}
+    >
       {yTickVals.map((v, i) => {
         const y = yScale(v);
         return (
@@ -161,7 +227,7 @@ export function TimeSeriesChart({
               cy={yScale(d.value)}
               r={1.5}
               fill={s.color}
-              opacity={0.2}
+              opacity={highlighted === null || highlighted === s.name ? 0.2 : 0.04}
             />
           )),
         )}
@@ -183,6 +249,7 @@ export function TimeSeriesChart({
             stroke={s.color}
             strokeWidth={s.strokeWidth ?? 1.8}
             strokeOpacity={s.strokeOpacity ?? 1}
+            opacity={highlighted === null || highlighted === s.name ? 1 : 0.2}
           />
         );
       })}
@@ -267,22 +334,52 @@ export function TimeSeriesChart({
         </text>
       )}
 
-      <ChartLegend
-        entries={legendEntries}
-        layout={legend}
-        left={PAD.left}
-        baselineY={H - LEGEND_BASELINE_OFFSET}
-      />
+      {!sidebar && (
+        <ChartLegend
+          entries={legendEntries}
+          layout={legend}
+          left={PAD.left}
+          baselineY={H - LEGEND_BASELINE_OFFSET}
+        />
+      )}
     </ChartHover>
+  );
+  return (
+    <>
+      <ChartButtons
+        chartId={chartId}
+        analyticsPrefix="agentic"
+        analyticsChart={title ?? metric}
+        hideZoomReset
+        exportFileName={title ?? metric}
+        setIsLegendExpanded={setExpanded}
+        onExportCsv={() =>
+          exportToCsv(
+            title ?? metric,
+            ['time_s', 'series', 'value'],
+            hoverSeries.flatMap((s) => s.data.map((p) => [p.t, s.name, p.value])),
+          )
+        }
+      />
+      <ChartExportFrame chartId={chartId} title={title ?? metric}>
+        {plot}
+        {sidebar && <div data-slot="chart-legend-wrapper">{sidebar}</div>}
+      </ChartExportFrame>
+    </>
   );
 }
 
 const KNOWN_SOURCE_COLORS: Record<string, string> = {
   local_compute: '#f97316',
   local_cache_hit: '#3b82f6',
-  external_kv_transfer: '#22c55e',
+  external_kv_transfer: '#a855f7',
   miss: '#f97316',
   'cache hit (HBM)': '#3b82f6',
+  'cache hit (gpu)': '#3b82f6',
+  'cache hit (LMCache)': '#a855f7',
+  'cache hit (remote)': '#a855f7',
+  'cache hit (connector)': '#06b6d4',
+  'cache hit (storage)': '#8b5cf6',
   'cache hit (CPU offload)': '#22c55e',
   'cache hit': '#3b82f6',
   'compute (miss)': '#f97316',
@@ -292,13 +389,31 @@ const SOURCE_LABELS: Record<string, Record<string, string>> = {
   en: {
     local_compute: 'Prefill',
     local_cache_hit: 'HBM Cache Hit',
-    external_kv_transfer: 'Offload Cache Hit',
+    external_kv_transfer: 'External KV transfer',
+    'cache hit (HBM)': 'HBM cache hit',
+    'cache hit (gpu)': 'GPU cache hit',
+    'cache hit (LMCache)': 'LMCache hit',
+    'cache hit (remote)': 'Remote hit',
+    'cache hit (connector)': 'Connector hit',
+    'cache hit (CPU offload)': 'CPU offload hit',
+    'cache hit (storage)': 'Storage hit',
+    'cache hit': 'Cache hit',
+    'compute (miss)': 'Compute (miss)',
     miss: 'Miss',
   },
   zh: {
     local_compute: '预填充计算',
     local_cache_hit: 'HBM cache 命中',
-    external_kv_transfer: 'offload cache 命中',
+    external_kv_transfer: '外部 KV 传输',
+    'cache hit (HBM)': 'HBM cache 命中',
+    'cache hit (gpu)': 'GPU cache 命中',
+    'cache hit (LMCache)': 'LMCache 命中',
+    'cache hit (remote)': '远端命中',
+    'cache hit (connector)': '连接器命中',
+    'cache hit (CPU offload)': 'CPU offload 命中',
+    'cache hit (storage)': '存储层命中',
+    'cache hit': 'cache 命中',
+    'compute (miss)': '计算（未命中）',
     miss: '未命中',
   },
 };
@@ -316,69 +431,98 @@ const FALLBACK_PALETTE = [
 
 export function StackedAreaChart({
   sourceSeries,
+  combinedCache = false,
+  atom = false,
   durationS,
   width = 720,
   height = 260,
 }: {
   sourceSeries: Record<string, TimeSeriesPoint[]>;
+  combinedCache?: boolean;
+  atom?: boolean;
   durationS: number;
   width?: number;
   height?: number;
 }) {
   const PAD = CHART_PAD;
   const locale = useLocale();
-  const sourceLabels = SOURCE_LABELS[locale];
+  const sourceLabel = (name: string) => {
+    if (combinedCache && name === 'cache hit')
+      return locale === 'zh' ? '综合 cache 命中' : 'Combined cache hit';
+    if (atom && name === 'cache hit (CPU offload)')
+      return locale === 'zh' ? '外部 KV' : 'External KV';
+    if (combinedCache && (name === 'cache hit (HBM)' || name === 'local_cache_hit'))
+      return locale === 'zh' ? '芯片 + CPU 综合命中' : 'Chip + CPU hit';
+    return SOURCE_LABELS[locale][name] ?? name;
+  };
   const W = width;
+  const xMax = Math.max(durationS, 1);
 
   const computed = useMemo(() => {
-    const entries = Object.entries(sourceSeries).filter(([, v]) => v.length > 0);
+    const entries = Object.entries(sourceSeries)
+      .map(([name, data]) => [name, data.filter((p) => validSample(p) && p.value >= 0)] as const)
+      .filter(([, v]) => v.length > 0);
     if (entries.length === 0) return null;
 
     const tValues = [...new Set(entries.flatMap(([, arr]) => arr.map((p) => p.t)))].toSorted(
       (a, b) => a - b,
     );
 
-    const cum: Record<string, number[]> = {};
+    // ETL projects rates onto equal-duration ticks, so the common tick width
+    // cancels in the share. A gap does not extend the preceding rate.
+    const shares: Record<string, (number | null)[]> = {};
+    const totals = tValues.map(() => 0);
     for (const [name, arr] of entries) {
-      const valByT = new Map(arr.map((p) => [p.t, p.value]));
-      const out: number[] = Array.from({ length: tValues.length });
-      let acc = 0;
-      for (let i = 0; i < tValues.length; i++) {
-        const v = valByT.get(tValues[i]!);
-        if (v !== undefined) acc += v;
-        out[i] = acc;
+      const valByT = new Map<number, number>();
+      for (const { t, value } of arr) {
+        valByT.set(t, (valByT.get(t) ?? 0) + value);
       }
-      cum[name] = out;
+      let acc: number | null = null;
+      shares[name] = tValues.map((t, i) => {
+        const value = valByT.get(t);
+        if (value !== undefined) acc = (acc ?? 0) + value;
+        totals[i]! += acc ?? 0;
+        return acc;
+      });
     }
-
-    const shares: Record<string, number[]> = {};
-    for (const name of Object.keys(cum)) shares[name] = [];
-    for (let i = 0; i < tValues.length; i++) {
-      const total = entries.reduce((s, [name]) => s + (cum[name]?.[i] ?? 0), 0);
-      for (const [name] of entries) {
-        shares[name]!.push(total > 0 ? (cum[name]?.[i] ?? 0) / total : 0);
+    for (const values of Object.values(shares)) {
+      for (const [i, count] of values.entries()) {
+        values[i] = count !== null && totals[i]! > 0 ? count / totals[i]! : null;
       }
     }
-    return { tValues, shares };
-  }, [sourceSeries]);
+    return { tValues, shares, ...samplePositions(tValues, xMax) };
+  }, [sourceSeries, xMax]);
 
   if (!computed) {
-    return <ChartEmpty width={W} height={height} />;
+    return (
+      <ChartEmpty
+        width={W}
+        height={height}
+        message={
+          locale === 'zh'
+            ? '数据不可用。没有有效的 prompt 来源样本。'
+            : 'Unavailable. No valid prompt source samples.'
+        }
+      />
+    );
   }
-  const { tValues, shares } = computed;
+  const { tValues, shares, fractions, timeAt } = computed;
 
   const stackOrder = Object.keys(shares);
 
   const colorByName = new Map<string, string>();
   let fallbackIdx = 0;
   for (const name of stackOrder) {
-    const known = KNOWN_SOURCE_COLORS[name];
+    const known =
+      atom && name === 'cache hit (CPU offload)'
+        ? KNOWN_SOURCE_COLORS.external_kv_transfer
+        : KNOWN_SOURCE_COLORS[name];
     colorByName.set(name, known ?? FALLBACK_PALETTE[fallbackIdx++ % FALLBACK_PALETTE.length]!);
   }
   const colorFor = (name: string): string => colorByName.get(name) ?? FALLBACK_PALETTE[0]!;
 
   const legendEntries: ChartLegendEntry[] = stackOrder.map((name) => ({
-    label: sourceLabels[name] ?? name,
+    label: sourceLabel(name),
     color: colorFor(name),
     swatch: 'area',
     opacity: 0.75,
@@ -393,13 +537,12 @@ export function StackedAreaChart({
 
   const innerW = W - PAD.left - PAD.right;
   const innerH = H - PAD.top - padBottom;
-  const xMax = Math.max(durationS, 1);
   const xScale = (t: number) => PAD.left + (t / xMax) * innerW;
   const yScale = (v: number) => PAD.top + (1 - v) * innerH;
 
   const lower: number[] = Array.from({ length: tValues.length }, () => 0);
   const layers = stackOrder.map((name) => {
-    const upper = shares[name]!.map((v, i) => lower[i]! + v);
+    const upper = shares[name]!.map((v, i) => lower[i]! + (v ?? 0));
     const top = upper.map((v, i) => [xScale(tValues[i]!), yScale(v)] as [number, number]);
     const bottom = lower.map((v, i) => [xScale(tValues[i]!), yScale(v)] as [number, number]);
     const d = `${top
@@ -414,7 +557,7 @@ export function StackedAreaChart({
   });
 
   const resolve = (fraction: number) => {
-    const t = fraction * xMax;
+    const t = timeAt(fraction);
     let idx = 0;
     let bestDist = Infinity;
     for (let i = 0; i < tValues.length; i++) {
@@ -424,12 +567,20 @@ export function StackedAreaChart({
         idx = i;
       }
     }
-    const items: HoverItem[] = stackOrder.map((name) => ({
-      color: colorFor(name),
-      label: sourceLabels[name] ?? name,
-      value: `${((shares[name]?.[idx] ?? 0) * 100).toFixed(1)}%`,
-    }));
-    return { items, title: fmtSeconds(t) };
+    const items: HoverItem[] = stackOrder.map((name) => {
+      const share = shares[name]![idx];
+      return {
+        color: colorFor(name),
+        label: sourceLabel(name),
+        value:
+          typeof share === 'number'
+            ? `${(share * 100).toFixed(2)}%`
+            : locale === 'zh'
+              ? '暂无数据'
+              : 'N/A',
+      };
+    });
+    return { items, title: fmtSeconds(tValues[idx]!) };
   };
 
   const xTickCount = innerW < 480 ? 3 : 5;
@@ -437,7 +588,19 @@ export function StackedAreaChart({
   const yTickVals = [0, 0.25, 0.5, 0.75, 1];
 
   return (
-    <ChartHover pad={pad} width={W} height={H} resolve={resolve}>
+    <ChartHover
+      pad={pad}
+      width={W}
+      height={H}
+      resolve={resolve}
+      ariaLabel={
+        locale === 'zh'
+          ? '各来源占已记录来源总量的累计比例'
+          : 'Cumulative shares of reported token sources'
+      }
+      keyboardSteps={fractions.length}
+      keyboardFractions={fractions}
+    >
       {yTickVals.map((v, i) => {
         const y = yScale(v);
         return (
@@ -510,7 +673,7 @@ export function StackedAreaChart({
         textAnchor="middle"
         transform={`rotate(-90 10 ${(H - legend.extraHeight) / 2})`}
       >
-        {locale === 'zh' ? '预填充 token 占比' : '% of prefill tokens'}
+        {locale === 'zh' ? '占已记录来源总量的比例' : '% of source total'}
       </text>
       <ChartLegend
         entries={legendEntries}

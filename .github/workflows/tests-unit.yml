@@ -13,30 +13,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  changes:
-    name: Changed files
-    timeout-minutes: 10
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: read # List the pull request's changed files.
-    outputs:
-      run: ${{ steps.match.outputs.run }}
-    steps:
-      # Pull requests skip the suite when nothing it covers changed; the merge queue always runs it.
-      - id: match
-        uses: $/.github/actions/changed-files
-        with:
-          token: ${{ github.token }}
-          pattern: '^(\.github/workflows/tests-unit\.yml$|\.github/actions/|package\.json$|packages/(app|constants|db|mcp|skills)/|bunfig\.toml$|bun\.lock$|patches/|scripts/run-workspace-script\.ts$|tsconfig(\.base)?\.json$)'
-
   unit:
     name: Unit tests (${{ matrix.name }})
-    needs: changes
-    if: ${{ needs.changes.outputs.run == 'true' && !github.event.pull_request.draft }}
-    timeout-minutes: 10
-    runs-on: blacksmith-16vcpu-ubuntu-2404
+    if: ${{ !github.event.pull_request.draft }}
+    timeout-minutes: 5
+    runs-on: modal-ubuntu-latest
     permissions:
       contents: read
+      pull-requests: read # List the pull request's changed files.
     strategy:
       fail-fast: false
       matrix:
@@ -49,21 +33,73 @@ jobs:
           - name: constants and mcp
             workspaces: packages/constants packages/mcp
     steps:
-      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      # About one connection in a hundred from a Modal runner to github.com opens and is never
+      # answered, which held a checkout for five minutes. The relay repeats the request on a new
+      # connection, so every later step reaches github.com through it. It comes from the API
+      # because the checkout is one of the steps it protects.
+      - name: Start the github.com relay
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          curl -fsS --connect-timeout 5 --max-time 20 --retry 5 --retry-all-errors \
+            -H "Authorization: Bearer $GITHUB_TOKEN" -H 'Accept: application/vnd.github.raw' \
+            -o "$RUNNER_TEMP/github-relay.py" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/.github/scripts/github-relay.py?ref=$GITHUB_SHA"
+          sudo nohup python3 "$RUNNER_TEMP/github-relay.py" > "$RUNNER_TEMP/github-relay.log" 2>&1 &
+          timeout 10 bash -c "until grep -q listening '$RUNNER_TEMP/github-relay.log'; do sleep 0.1; done"
+          echo '127.0.0.1 github.com' | sudo tee -a /etc/hosts > /dev/null
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/setup-workspace
+      # Pull requests skip the suite when nothing it covers changed; the merge queue always runs it.
+      # The check is a step here because a job of its own delayed every run by its startup. It
+      # repeats the changed-files action as a plain step, like the setup steps after it.
+      # Referencing an action of this repository makes the runner download the whole repository
+      # again during job setup.
+      - name: Changed files
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PATTERN: '^(\.github/workflows/tests-unit\.yml$|package\.json$|packages/(app|constants|db|mcp|skills)/|bunfig\.toml$|bun\.lock$|patches/|scripts/run-workspace-script\.ts$|tsconfig(\.base)?\.json$)'
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
+            echo run=true >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')"
+          # The files API stops at 3000 entries, so a larger pull request runs everything.
+          if (( $(wc -l <<< "$files") >= 3000 )) || grep -qE "$PATTERN" <<< "$files"; then
+            echo run=true >> "$GITHUB_OUTPUT"
+          else
+            echo run=false >> "$GITHUB_OUTPUT"
+          fi
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: ${{ steps.changes.outputs.run == 'true' }}
+        with:
+          bun-version-file: package.json
+      # No setup-node: the unit tests run on Bun.
+      - name: Install dependencies
+        if: ${{ steps.changes.outputs.run == 'true' }}
+        run: bun install --frozen-lockfile
+        env:
+          CYPRESS_INSTALL_BINARY: '0'
       - name: Unit tests
+        if: ${{ steps.changes.outputs.run == 'true' }}
         env:
           WORKSPACES: ${{ matrix.workspaces }}
         run: for dir in $WORKSPACES; do bun run --cwd "$dir" test:unit; done
+      - name: Show what the github.com relay did
+        if: ${{ always() }}
+        run: cat "$RUNNER_TEMP/github-relay.log"
 
   result:
     name: Unit tests
-    needs: [changes, unit]
+    needs: [unit]
     if: ${{ always() }}
     timeout-minutes: 10
-    runs-on: ubuntu-latest
+    # GitHub's one-core runner starts this job a few seconds sooner than any other runner here.
+    runs-on: ubuntu-slim
     permissions: {}
     steps:
       - name: Fail when a unit test job failed or was cancelled

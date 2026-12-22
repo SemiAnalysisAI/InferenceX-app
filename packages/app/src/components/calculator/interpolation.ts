@@ -128,6 +128,57 @@ export function hermiteInterpolate(
   return h00 * ys[lo] + h10 * hh * m[lo] + h01 * ys[hi] + h11 * hh * m[hi];
 }
 
+/** A mixed-hardware point one of whose chips publishes no rate on the tier: cost 0. */
+const unpricedMixed = (p: GPUDataPoint, costProvider: CostProvider) =>
+  p.deploymentSpecs !== undefined && !(p.deploymentSpecs[costProvider] > 0);
+
+/**
+ * The points a cost cap may select from. A mixed-hardware point with a pool that has no
+ * published rate stores its cost as 0; it has no cost to fit under a cap, so it must
+ * neither count as free nor shadow a priced point on the frontier. Callers size the
+ * capped result from these same points. Returns `points` itself when none is dropped.
+ */
+export function costEligiblePoints(
+  points: GPUDataPoint[],
+  costProvider: CostProvider,
+): GPUDataPoint[] {
+  const unpriced = (p: GPUDataPoint) => unpricedMixed(p, costProvider);
+  return points.some(unpriced) ? points.filter((p) => !unpriced(p)) : points;
+}
+
+/**
+ * The points a cost cap is solved and sized on.
+ *
+ * Normally every cost-eligible point: one hourly rate lies behind the whole curve, so
+ * cost falls as throughput rises and the throughput frontier is also the cost frontier.
+ * Mixed-hardware points whose pools are in different ratios have different hourly rates,
+ * so a point can be dominated on throughput and still be the only one under the cap, and
+ * there is no deployment between two of them to interpolate to. For such a group the
+ * candidates are the measured points that fit the cap themselves, which makes the answer
+ * the furthest affordable measured configuration. Callers must size the capped result
+ * from the returned points.
+ */
+export function costCapPoints(
+  points: GPUDataPoint[],
+  targetCost: number,
+  costProvider: CostProvider,
+  costType: 'total' | 'input' | 'output',
+): GPUDataPoint[] {
+  // A point with no cost of the selected type (no throughput of that type measured) says
+  // nothing about the cap, so it is not a candidate either.
+  const priced = costEligiblePoints(points, costProvider);
+  const costed = priced.filter((p) => getCostField(p, costProvider, costType) > 0);
+  const eligible = costed.length === priced.length ? priced : costed;
+  const rates = eligible.map((p) => p.deploymentSpecs?.[costProvider]);
+  const sameRate = rates.every((rate) =>
+    rate === undefined || rates[0] === undefined
+      ? rate === rates[0]
+      : Math.abs(rate - rates[0]) <= 1e-9 * Math.max(rate, rates[0]),
+  );
+  if (sameRate) return eligible;
+  return eligible.filter((p) => getCostField(p, costProvider, costType) <= targetCost);
+}
+
 export function getCostField(
   p: GPUDataPoint,
   costProvider: CostProvider,
@@ -171,6 +222,31 @@ export function reciprocalMetricAt(numerator: number | null, throughput: number)
   return numerator / throughput;
 }
 
+const TYPE_THROUGHPUT = {
+  total: (p: GPUDataPoint) => p.throughput,
+  input: (p: GPUDataPoint) => p.inputThroughput,
+  output: (p: GPUDataPoint) => p.outputThroughput,
+} as const;
+
+/**
+ * The hourly rate behind one token type's cost. Rows on one chip type share a single
+ * rate across all three types, recovered jointly as before. A mixed-hardware curve has
+ * a different rate per type (prefill chip, decode chip, their average), so when no
+ * single rate fits, each type recovers its own.
+ */
+function recoverCostRateFor(
+  sorted: readonly GPUDataPoint[],
+  costProvider: CostProvider,
+  costType: 'total' | 'input' | 'output',
+): number | null {
+  const joint = recoverCostRate(sorted, costProvider);
+  if (joint !== null || !sorted.some((p) => p.deploymentSpecs)) return joint;
+  return recoverReciprocalNumerator(
+    sorted.map((p) => getCostField(p, costProvider, costType)),
+    sorted.map(TYPE_THROUGHPUT[costType]),
+  );
+}
+
 function recoverCostRate(
   sorted: readonly GPUDataPoint[],
   costProvider: CostProvider,
@@ -198,14 +274,18 @@ export function maxInteractivityAtCost(
   if (points.length === 0 || targetCost <= 0) return null;
 
   const frontier = paretoFrontUpperLeft(
-    points,
+    costCapPoints(points, targetCost, costProvider, costType),
     (p) => p.interactivity,
     (p) => p.throughput,
   );
   if (frontier.length === 0) return null;
 
-  const sorted = [...frontier].toSorted((a, b) => a.interactivity - b.interactivity);
   const getCost = (p: GPUDataPoint) => getCostField(p, costProvider, costType);
+  const sorted = [...frontier].toSorted((a, b) => a.interactivity - b.interactivity);
+
+  // Hardware with no published rate for this tier stores every cost as 0; it has no cost to
+  // fit under the cap, so it is not eligible at any target.
+  if (!sorted.some((p) => getCost(p) > 0)) return null;
 
   if (sorted.length === 1) {
     return getCost(sorted[0]) <= targetCost ? sorted[0].interactivity : null;
@@ -220,7 +300,7 @@ export function maxInteractivityAtCost(
         : p.throughput;
   const tputs = sorted.map(getTput);
   const costs = sorted.map(getCost);
-  const rate = recoverCostRate(sorted, costProvider);
+  const rate = recoverCostRateFor(sorted, costProvider, costType);
   const ys = rate === null ? costs : tputs;
   const slopes = monotoneSlopes(xs, ys);
   const lo = Math.min(...ys);
@@ -244,6 +324,11 @@ export function maxInteractivityAtCost(
       break;
     }
   }
+  // Cost need not fall steadily along the curve (mixed-hardware points differ in their
+  // hourly rate), so a measured point can be affordable on its own and sit between two
+  // samples, above every affordable sample. Always check the measured points and keep
+  // whichever is further along.
+  below = Math.max(below, xs.findLast((x) => costAt(x) <= targetCost) ?? -1);
   if (below < 0) return null;
 
   let loX = below;
@@ -298,6 +383,7 @@ export function interpolateForGPU(
       inputTpPerMw: sorted[0].inputTpPerMw,
       outputTpPerMw: sorted[0].outputTpPerMw,
       cacheHitRate: sorted[0].cacheHitRate,
+      ...(sorted[0].cacheIncomplete ? { cacheIncomplete: true } : {}),
       theoreticalCacheHitRate: sorted[0].theoreticalCacheHitRate,
       inputTokenShare: sorted[0].inputTokenShare,
       concurrency: sorted[0].concurrency,
@@ -327,20 +413,46 @@ export function interpolateForGPU(
   const outputTputValue = buildMetric((p) => p.outputThroughput);
   const inputTputValue = buildMetric((p) => p.inputThroughput);
 
+  let nearestPoints: GPUDataPoint[];
+  let nearestShare = 0;
+  if (clampedTarget <= minInput) {
+    nearestPoints = [sorted[0]];
+  } else if (clampedTarget >= maxInput) {
+    nearestPoints = [sorted.at(-1)!];
+  } else {
+    let lowerIdx = 0;
+    for (let i = 0; i < sorted.length - 1; i++) {
+      if (getInputValue(sorted[i]) <= clampedTarget) lowerIdx = i;
+    }
+    nearestPoints = [sorted[lowerIdx], sorted[lowerIdx + 1]];
+    const from = getInputValue(nearestPoints[0]);
+    const span = getInputValue(nearestPoints[1]) - from;
+    nearestShare = span > 0 ? (clampedTarget - from) / span : 0;
+  }
   const totalTputAtTarget = mode === 'interactivity_to_throughput' ? value : clampedTarget;
-  const rate = recoverCostRate(sorted, costProvider);
-  const cost =
-    rate === null
-      ? buildMetric((p) => getCostField(p, costProvider, 'total'))
-      : reciprocalMetricAt(rate, totalTputAtTarget);
-  const costInput =
-    rate === null
-      ? buildMetric((p) => getCostField(p, costProvider, 'input'))
-      : reciprocalMetricAt(rate, inputTputValue);
-  const costOutput =
-    rate === null
-      ? buildMetric((p) => getCostField(p, costProvider, 'output'))
-      : reciprocalMetricAt(rate, outputTputValue);
+  const costAt = (costType: 'total' | 'input' | 'output', throughput: number) => {
+    const rate = recoverCostRateFor(sorted, costProvider, costType);
+    if (rate !== null) return reciprocalMetricAt(rate, throughput);
+    if (!nearestPoints.every((p) => p.deploymentSpecs)) {
+      return buildMetric((p) => getCostField(p, costProvider, costType));
+    }
+    // Mixed points in different pool ratios have different hourly rates: the rate follows
+    // the result between its two points, as fleet sizing does, over its own throughput.
+    const [lower, upper] = [nearestPoints[0], nearestPoints.at(-1)!].map(
+      (p) => getCostField(p, costProvider, costType) * TYPE_THROUGHPUT[costType](p),
+    );
+    return reciprocalMetricAt(lower + (upper - lower) * nearestShare, throughput);
+  };
+
+  // A mixed-hardware point whose tier is unpublished has no cost, and neither does a
+  // result that draws on it: a priced neighbour's rate must not price it.
+  const unpriced = (p: GPUDataPoint) => unpricedMixed(p, costProvider);
+  const priced =
+    !(nearestShare < 1 && unpriced(nearestPoints[0])) &&
+    !(nearestShare > 0 && unpriced(nearestPoints.at(-1)!));
+  const cost = priced ? costAt('total', totalTputAtTarget) : 0;
+  const costInput = priced ? costAt('input', inputTputValue) : 0;
+  const costOutput = priced ? costAt('output', outputTputValue) : 0;
 
   const tpPerMw = buildMetric((p) => p.tpPerMw);
   const inputTpPerMw = buildMetric((p) => p.inputTpPerMw);
@@ -359,20 +471,6 @@ export function interpolateForGPU(
     ? buildMetric((p) => p.inputTokenShare!)
     : undefined;
 
-  let nearestPoints: GPUDataPoint[];
-  if (clampedTarget <= minInput) {
-    nearestPoints = [sorted[0]];
-  } else if (clampedTarget >= maxInput) {
-    nearestPoints = [sorted.at(-1)!];
-  } else {
-    let lowerIdx = 0;
-    for (let i = 0; i < sorted.length - 1; i++) {
-      if (getInputValue(sorted[i]) <= clampedTarget) lowerIdx = i;
-    }
-    const upperIdx = lowerIdx + 1;
-    nearestPoints = [sorted[lowerIdx], sorted[upperIdx]];
-  }
-
   return {
     hwKey,
     resultKey: hwKey,
@@ -386,10 +484,12 @@ export function interpolateForGPU(
     inputTpPerMw,
     outputTpPerMw,
     cacheHitRate,
+    ...(sorted.some((p) => p.cacheIncomplete) ? { cacheIncomplete: true } : {}),
     theoreticalCacheHitRate,
     inputTokenShare,
     concurrency,
     nearestPoints,
+    nearestShare,
     clamped,
     clampedAbove,
     clampedBelow,

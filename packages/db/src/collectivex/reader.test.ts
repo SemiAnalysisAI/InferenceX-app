@@ -4,6 +4,7 @@ import { buildDatasetFromNeutral, buildRunSummary } from './reader';
 import {
   buildDataset,
   makeCollectiveXDataset,
+  makeMixedWorkloadDataset,
   makeCollectiveXSeries,
   makeInvalidCaseAttempt,
   makeRawMatrix,
@@ -54,9 +55,105 @@ describe('CollectiveX artifact assembly', () => {
     });
   });
 
+  it('preserves the EP workload in measured shards and every requested case, including pending ones', () => {
+    const { series, coverage } = makeMixedWorkloadDataset();
+    const kimi = {
+      workload: 'kimi-k3.1-pro',
+      routing: 'speedbench-coding',
+      hidden: 3584,
+      topk: 16,
+      experts: 896,
+    };
+    const deepseek = {
+      workload: 'deepseek-v4-pro',
+      routing: 'uniform',
+      hidden: 7168,
+      topk: 6,
+      experts: 384,
+    };
+    expect(series[0]).toMatchObject(deepseek);
+    expect(series[1]).toMatchObject({
+      ...kimi,
+      series_id: 'b200-nscale-deepep-v2-kimi-k3-1-pro-normal-decode-ep8-speedbench-coding-bf16',
+    });
+    expect(series[2]).toMatchObject({ ...kimi, backend: 'deepep-v26', maturity: 'candidate' });
+    expect(coverage[0]).toMatchObject(deepseek);
+    expect(coverage[1]).toMatchObject(kimi);
+    expect(coverage[0].label).not.toBe(coverage[1].label);
+    expect(coverage.at(-1)).toMatchObject({ ...kimi, outcome: 'pending' });
+  });
+
+  it('does not infer missing EP fields from a case ID or the other cases', () => {
+    const shard = makeRawShard();
+    const raw = requestedOf(shard).case;
+    const missing = { workload: null, routing: null, hidden: null, topk: null, experts: null };
+    for (const key of Object.keys(missing)) delete raw[key];
+    const dataset = buildDataset({ shards: [shard, makeRawShard({ variant: 'other' })] });
+    expect(dataset.series[0]).toMatchObject(missing);
+    expect(dataset.coverage[0]).toMatchObject(missing);
+    expect(dataset.series[1].workload).toBe('deepseek-v4-pro');
+  });
+
+  it('does not credit a different or unidentified result to a named request with the same ID', () => {
+    const requested = makeRawShard();
+    const matrix = makeRawMatrix([requestedOf(requested)]);
+    for (const workload of ['kimi-k3.1-pro', undefined]) {
+      const stored = structuredClone(requested);
+      requestedOf(stored).case.workload = workload;
+      expect(() => buildDatasetFromNeutral(matrix, [stored], makeRunMeta())).toThrow(
+        /workload mismatch/,
+      );
+    }
+  });
+
+  it('rejects duplicate requests before one result can count for both models', () => {
+    const deepseek = makeRawShard({ caseId: 'shared' });
+    const kimi = makeRawShard({ caseId: 'shared', workload: 'kimi-k3.1-pro' });
+    for (const first of [deepseek, kimi]) {
+      const matrix = makeRawMatrix([requestedOf(first), requestedOf(kimi)]);
+      for (const docs of [[kimi], []]) {
+        expect(() => buildDatasetFromNeutral(matrix, docs, makeRunMeta())).toThrow(
+          /duplicate.*h200-dgxc\/shared/iu,
+        );
+      }
+    }
+  });
+
+  it('does not emit a measurement without a coverage row for the same pool', () => {
+    const requested = makeRawShard({ sku: 'h200-dgxc', caseId: 'shared' });
+    const other = makeRawShard({ sku: 'b200-nscale', caseId: 'shared' });
+    const matrix = makeRawMatrix([requestedOf(requested)]);
+    expect(() => buildDatasetFromNeutral(matrix, [other], makeRunMeta())).toThrow(
+      'No requested case for b200-nscale/shared',
+    );
+  });
+
+  it('isolates successful, failed and unsupported vendor attempts sharing a case ID across pools', () => {
+    const caseId = 'shared-id';
+    const dataset = buildDataset({
+      shards: [
+        makeRawShard({ caseId, sku: 'h200-dgxc' }),
+        makeRawShard({ caseId, sku: 'b200-nscale', workload: 'kimi-k3.1-pro' }),
+        makeRawShard({ caseId, sku: 'gb200', status: 'failed' }),
+        makeRawShard({ caseId, sku: 'gb300', status: 'invalid' }),
+        makeRawShard({ caseId, sku: 'other', vendor: 'other' }),
+      ],
+    });
+    expect(dataset.series.map((item) => item.system.sku)).toEqual(['h200-dgxc', 'b200-nscale']);
+    expect(dataset.coverage.map((item) => [item.sku, item.outcome])).toEqual([
+      ['h200-dgxc', 'success'],
+      ['b200-nscale', 'success'],
+      ['gb200', 'failed'],
+      ['gb300', 'invalid'],
+    ]);
+    expect(dataset.run).toMatchObject({ requested_cases: 4, measured_cases: 2, failed_cases: 2 });
+  });
+
   it('maps series identity and points', () => {
     const series = makeCollectiveXSeries();
-    expect(series.series_id).toBe('h200-dgxc-deepep-v2-deepseek-v3-normal-decode-ep8-uniform-bf16');
+    expect(series.series_id).toBe(
+      'h200-dgxc-deepep-v2-deepseek-v4-pro-normal-decode-ep8-uniform-bf16',
+    );
     expect(series.backend).toBe('deepep-v2');
     expect(series.precision).toBe('bf16');
     expect(series.points).toHaveLength(10);
@@ -68,28 +165,29 @@ describe('CollectiveX artifact assembly', () => {
     expect(h200.map((series) => series.precision).toSorted()).toEqual(['bf16', 'fp8']);
     expect(new Set(h200.map((series) => series.series_id)).size).toBe(2);
     expect(dataset.coverage.find((row) => row.precision === 'fp8')).toMatchObject({
-      case_id: 'h200-dgxc-deepep-v2-deepseek-v3-normal-decode-ep8-uniform-fp8',
-      label: 'h200-dgxc · deepep-v2 · normal · decode · EP8 · fp8',
+      case_id: 'h200-dgxc-deepep-v2-deepseek-v4-pro-normal-decode-ep8-uniform-fp8',
+      label: 'h200-dgxc · deepseek-v4-pro · deepep-v2 · normal · decode · EP8 · fp8',
     });
     expect(
       dataset.coverage.find(
-        (row) => row.case_id === 'h200-dgxc-deepep-v2-deepseek-v3-normal-decode-ep8-uniform-bf16',
+        (row) =>
+          row.case_id === 'h200-dgxc-deepep-v2-deepseek-v4-pro-normal-decode-ep8-uniform-bf16',
       ),
     ).toMatchObject({
       precision: 'bf16',
-      label: 'h200-dgxc · deepep-v2 · normal · decode · EP8 · bf16',
+      label: 'h200-dgxc · deepseek-v4-pro · deepep-v2 · normal · decode · EP8 · bf16',
     });
   });
 
   it('defaults pre-FP8 artifacts without a precision field to bf16', () => {
     const dataset = buildDataset({ shards: [makeRawShard({ precision: null })] });
     expect(dataset.series[0].series_id).toBe(
-      'h200-dgxc-deepep-v2-deepseek-v3-normal-decode-ep8-uniform',
+      'h200-dgxc-deepep-v2-deepseek-v4-pro-normal-decode-ep8-uniform',
     );
     expect(dataset.series[0].precision).toBe('bf16');
     expect(dataset.coverage[0]).toMatchObject({
       precision: 'bf16',
-      label: 'h200-dgxc · deepep-v2 · normal · decode · EP8 · bf16',
+      label: 'h200-dgxc · deepseek-v4-pro · deepep-v2 · normal · decode · EP8 · bf16',
     });
   });
 
@@ -103,8 +201,8 @@ describe('CollectiveX artifact assembly', () => {
       'normal',
     ]);
     expect(dataset.coverage.find((row) => row.mode === 'low-latency')).toMatchObject({
-      case_id: 'h200-dgxc-deepep-v2-deepseek-v3-low-latency-decode-ep8-uniform-bf16',
-      label: 'h200-dgxc · deepep-v2 · low-latency · decode · EP8 · bf16',
+      case_id: 'h200-dgxc-deepep-v2-deepseek-v4-pro-low-latency-decode-ep8-uniform-bf16',
+      label: 'h200-dgxc · deepseek-v4-pro · deepep-v2 · low-latency · decode · EP8 · bf16',
     });
   });
 
@@ -137,25 +235,77 @@ describe('CollectiveX artifact assembly', () => {
     });
   });
 
-  it('keeps capacity-limited points omitted by a successful backend', () => {
-    const dataset = buildDataset({
-      shards: [
-        makeRawShard({
-          phase: 'prefill',
-          rows: [{ tokensPerRank: 256 }, { tokensPerRank: 512 }],
-        }),
-      ],
-    });
-    expect(dataset.coverage[0].points.map((point) => point.terminal_status)).toEqual([
-      'measured',
-      'measured',
-      'unsupported',
-      'unsupported',
-    ]);
-    expect(dataset.coverage[0].points.at(-1)).toMatchObject({
-      tokens_per_rank: 2048,
+  it.each([{ ladder_cap: 512 }, { ladder_dropped: [1024, 2048] }])(
+    'keeps capacity-limited points with %j',
+    (workload) => {
+      const dataset = buildDataset({
+        shards: [
+          {
+            ...makeRawShard({
+              phase: 'prefill',
+              rows: [{ tokensPerRank: 256 }, { tokensPerRank: 512 }],
+            }),
+            workload,
+          },
+        ],
+      });
+      expect(dataset.coverage[0].points.map((point) => point.terminal_status)).toEqual([
+        'measured',
+        'measured',
+        'unsupported',
+        'unsupported',
+      ]);
+      expect(dataset.coverage[0].points.at(-1)).toMatchObject({
+        tokens_per_rank: 2048,
+        reason: 'backend-token-capacity',
+      });
+    },
+  );
+
+  it('leaves missing higher tokens pending when the ladder record shows no cap', () => {
+    const shard = {
+      ...makeRawShard({ phase: 'prefill', rows: [{ tokensPerRank: 256 }] }),
+      workload: { ladder_cap: null, ladder_dropped: [] },
+    };
+    expect(buildDataset({ shards: [shard] }).coverage[0].points.at(-1)?.terminal_status).toBe(
+      'pending',
+    );
+  });
+
+  it('infers the cap for documents that predate the ladder record', () => {
+    const shard = makeRawShard({ phase: 'prefill', rows: [{ tokensPerRank: 256 }] });
+    delete (shard as { workload?: unknown }).workload;
+    expect(buildDataset({ shards: [shard] }).coverage[0].points.at(-1)).toMatchObject({
+      terminal_status: 'unsupported',
       reason: 'backend-token-capacity',
     });
+  });
+
+  it('projects only the trial summary and keeps eager execution distinct from unknown', () => {
+    const shard = makeRawShard({ rows: [{}] });
+    const trials = {
+      count: 3,
+      multimodal: true,
+      level_range_fraction: 0.25,
+      tail_excluded_count: 1,
+    };
+    const row = (shard.measurement as { rows: Record<string, any>[] }).rows[0];
+    row.chain_health = { trials: { ...trials, span_us: [1] } };
+    row.components.pair_period.origin = 'chain';
+    shard.provenance = { source_sha: 'abc' };
+    Object.assign(shard.implementation as object, {
+      kernel_generation: 'v2',
+      cuda_graph_replay: false,
+    });
+    const series = buildDataset({ shards: [shard] }).series[0];
+    expect(series).toMatchObject({
+      source_sha: 'abc',
+      kernel_generation: 'v2',
+      cuda_graph_replay: false,
+    });
+    const pair = series.points[0].components.pair_period;
+    expect(pair?.origin).toBe('chain');
+    expect(pair?.trials).toEqual(trials);
   });
 
   it('does not read a success shard with no rows as a capacity wall', () => {
@@ -264,6 +414,7 @@ describe('CollectiveX artifact assembly', () => {
       buildDatasetFromNeutral(makeRawMatrix([requestedOf(shard)]), [shard], makeRunMeta()).series[0]
         .points[0].components.pair_period;
     const period = built();
+    expect(period).toMatchObject({ origin: null, trials: null });
     expect(period?.latency_us.p50).toBe(871);
     expect(period?.payload_bytes).toBe(784763904);
     expect(period?.payload_data_rate_gbps_at_latency_percentile?.p50).toBeCloseTo(
@@ -307,7 +458,7 @@ describe('CollectiveX artifact assembly', () => {
     expect(() =>
       buildDatasetFromNeutral(makeRawMatrix([requestedOf(shard)]), [shard], makeRunMeta()),
     ).toThrow(
-      'CollectiveX version mismatch: h200-dgxc-deepep-v2-deepseek-v3-normal-decode-ep8-uniform-bf16 has version 2, cases.json has 1',
+      'CollectiveX version mismatch: h200-dgxc-deepep-v2-deepseek-v4-pro-normal-decode-ep8-uniform-bf16 has version 2, cases.json has 1',
     );
   });
 });

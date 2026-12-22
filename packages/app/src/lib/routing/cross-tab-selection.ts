@@ -1,6 +1,7 @@
 import type { Model } from '@/lib/catalog/data-mappings';
 import type { DashboardRouteKey } from '@/lib/routing/dashboard-routes';
 import { modelRouteAvailableForTab } from '@/lib/routing/model-routes';
+import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 
 /**
  * Selections carried between the inference chart and the profit estimators when the reader
@@ -79,7 +80,7 @@ export function crossTabParams(
 
   const next = new URLSearchParams(snapshots[to] ?? '');
   for (const [key, value] of live) {
-    if (/^unofficialruns?$/iu.test(key)) next.set('unofficialruns', value);
+    if (isUnofficialRunParam(key)) next.set('unofficialruns', value);
   }
 
   if (from === 'inference') {

@@ -21,13 +21,13 @@ const respond = (path: string) =>
 
 describe('next.config custom routes', () => {
   it.each(['/infx/inference', '/zh/infx/inference'])(
-    'temporarily redirects %s to Kimi K3.1 Pro and preserves query filters',
+    'temporarily redirects %s to DeepSeek V4.1 Flash and preserves query filters',
     async (path) => {
       for (const query of ['', '?i_seq=agentic-traces&i_prec=fp4&utm_source=test']) {
         const response = await respond(`${path}${query}`);
         expect(response.status).toBe(307);
         expect(getRedirectUrl(response)).toBe(
-          `https://inferencex.semianalysis.com${path}/kimi-k31-pro${query}`,
+          `https://inferencex.semianalysis.com${path}/deepseek-v41-flash${query}`,
         );
       }
     },
@@ -84,6 +84,12 @@ describe('next.config custom routes', () => {
     ['/zh/xxvideo', '/zh/vgx'],
     ['/ubx', '/ubx/mem-bw'],
     ['/zh/ubx', '/zh/ubx/mem-bw'],
+    ['/ubx/trainium3', '/ubx/trainium3/matmul-performance'],
+    ['/zh/ubx/trainium3', '/zh/ubx/trainium3/matmul-performance'],
+    ['/ubx/blackwell', '/ubx/blackwell/async-copy-vs-tma'],
+    ['/zh/ubx/blackwell', '/zh/ubx/blackwell/async-copy-vs-tma'],
+    ['/ubx/huawei', '/ubx/huawei/concurrent-pointer-chases'],
+    ['/zh/ubx/huawei', '/zh/ubx/huawei/concurrent-pointer-chases'],
     ['/run/glm-5-2-on-b200', '/run/glm-5-3-on-b200'],
     ['/zh/run/glm-5-2-on-mi355x', '/zh/run/glm-5-3-on-mi355x'],
     ['/zh/rankings/cheapest-gpu-for-glm-5-2', '/zh/rankings/cheapest-gpu-for-glm-5-3'],

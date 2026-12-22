@@ -11,6 +11,17 @@ export type VideoPublicationMerge =
 
 export type VideoPublicationRequest = { runId: string; artifactId: string } & VideoPublicationMerge;
 
+/** The artifact IDs of the whole merge selection, which the App returns with every merge receipt. */
+function selectedArtifactIds(receipt: Json): string[] {
+  const ids = rows(at(receipt, 'selectedArtifactIds'));
+  if (ids.length === 0) throw new TypeError('The App named no selected artifact for a merge run');
+  return ids.map(String);
+}
+
+/**
+ * Publishes the H3 artifacts of one source run, and fails unless something was published. A merge
+ * publication also fails when any artifact its selection names was not published by this call.
+ */
 export async function publishVideoResults({
   get,
   post,
@@ -35,7 +46,8 @@ export async function publishVideoResults({
   if (!Array.isArray(at(data, 'artifacts'))) throw new TypeError('Invalid video artifact catalog');
   const seen = new Set<string>();
   const failures: unknown[] = [];
-  let published = 0;
+  const published = new Set<string>();
+  const selected = new Set<string>();
   for (const artifact of rows(at(data, 'artifacts'))) {
     const artifactId = String(at(artifact, 'id'));
     if (seen.has(artifactId) || at(artifact, 'expired') === true) continue;
@@ -43,7 +55,9 @@ export async function publishVideoResults({
     try {
       const receipt = await post({ runId, artifactId, ...merge });
       if (receipt === null) continue;
-      published += 1;
+      if (merge.mergeRunId !== null)
+        for (const id of selectedArtifactIds(receipt)) selected.add(id);
+      published.add(artifactId);
       onStored(
         runId,
         artifactId,
@@ -57,5 +71,8 @@ export async function publishVideoResults({
   if (seen.size === 0) throw new Error('No H3 artifact in the selected source run');
   if (failures.length > 0)
     throw new AggregateError(failures, `${failures.length} video publications failed`);
-  if (published === 0) throw new Error('The App published no H3 artifact of the source run');
+  if (published.size === 0) throw new Error('The App published no H3 artifact of the source run');
+  const unpublished = [...selected].filter((id) => !published.has(id));
+  if (unpublished.length > 0)
+    throw new Error(`The App did not publish selected H3 artifact ${unpublished.join(', ')}`);
 }

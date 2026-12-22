@@ -6,9 +6,10 @@ import {
 import { getHardwareConfig, type HardwareEntry } from '@/lib/catalog/constants';
 import { runIdFromRunUrl } from '@/lib/benchmarks/known-issues';
 
-interface RunProvenance {
+export interface RunProvenance {
   run_url?: string | null;
   router_name?: string | null;
+  disagg?: boolean;
 }
 
 const UMBP_LABEL_RUNS = new Set(['34926284365']);
@@ -32,11 +33,13 @@ export function inferenceFrameworkLabelOverride(
   framework: string,
   runUrl?: string | null,
   routerName?: string | null,
+  disagg?: boolean,
 ): string | undefined {
   const canonical = resolveFrameworkAlias(framework);
   if (routerName?.trim().toLowerCase() === 'smg') {
     if (canonical === 'sglang') return 'SMG SGLang';
     if (canonical === 'vllm') return 'SMG vLLM';
+    if (canonical === 'tokenspeed' && disagg === true) return 'SMG TokenSpeed';
   }
   if (canonical !== 'mori-sglang') return undefined;
   const runId = runIdFromRunUrl(runUrl);
@@ -82,7 +85,12 @@ export function getInferenceRunLabel(
     ...new Set(
       points
         .map((point) =>
-          inferenceFrameworkLabelOverride(point.framework ?? '', point.run_url, point.router_name),
+          inferenceFrameworkLabelOverride(
+            point.framework ?? '',
+            point.run_url,
+            point.router_name,
+            point.disagg,
+          ),
         )
         .filter(Boolean),
     ),
@@ -100,7 +108,7 @@ export function getInferenceHardwareConfig(
   const config = getHardwareConfig(hwKey, model);
   const framework = hwKey.split('_')[1] ?? '';
   const overrides = points.map((point) =>
-    inferenceFrameworkLabelOverride(framework, point.run_url, point.router_name),
+    inferenceFrameworkLabelOverride(framework, point.run_url, point.router_name, point.disagg),
   );
   if (!overrides.some(Boolean)) return config;
   const frameworkLabel = resolveFrameworkPartLabel(model, framework);
@@ -120,7 +128,7 @@ export function getPointHardwareConfig(
   fallback: HardwareEntry,
 ): HardwareEntry {
   const hwKey = String(point.hwKey);
-  return ['mori-sglang', 'sglang', 'vllm'].includes(
+  return ['mori-sglang', 'sglang', 'vllm', 'tokenspeed'].includes(
     resolveFrameworkAlias(hwKey.split('_')[1] ?? ''),
   )
     ? getInferenceHardwareConfig(hwKey, point.model, [point])

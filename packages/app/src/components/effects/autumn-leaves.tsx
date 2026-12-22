@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 
-type LeafShape = 'maple' | 'oval';
+type LeafShape = 'maple' | 'oval' | 'snowflake';
 
 interface Leaf {
   shape: LeafShape;
@@ -120,7 +120,18 @@ const OVAL_PATH =
 function LeafGlyph({ shape, color }: { shape: LeafShape; color: string }) {
   return (
     <svg viewBox="0 0 24 24" width="100%" height="100%" focusable="false">
-      <path d={shape === 'maple' ? MAPLE_PATH : OVAL_PATH} fill={color} />
+      {shape === 'snowflake' ? (
+        <path
+          d="M12 2v20M3.34 7l17.32 10M3.34 17L20.66 7M9 4l3 3 3-3M9 20l3-3 3 3M3.57 10.6l4.1-1.1-1.1-4.1M17.43 18.6l-1.1-4.1 4.1-1.1M6.57 18.6l1.1-4.1-4.1-1.1M20.43 10.6l-4.1-1.1 1.1-4.1"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      ) : (
+        <path d={shape === 'maple' ? MAPLE_PATH : OVAL_PATH} fill={color} />
+      )}
       {shape === 'oval' && (
         <path d="M12 4.5V23" stroke="rgba(0,0,0,0.25)" strokeWidth="0.9" fill="none" />
       )}
@@ -128,7 +139,7 @@ function LeafGlyph({ shape, color }: { shape: LeafShape; color: string }) {
   );
 }
 
-export function AutumnLeaves() {
+export function AutumnLeaves({ shape }: { shape?: LeafShape }) {
   return (
     <div aria-hidden="true" data-testid="autumn-leaves" className="autumn-leaves">
       {LEAVES.map((leaf, i) => (
@@ -148,7 +159,7 @@ export function AutumnLeaves() {
           }
         >
           <span className="autumn-leaf-sway">
-            <LeafGlyph shape={leaf.shape} color={leaf.color} />
+            <LeafGlyph shape={shape ?? leaf.shape} color={leaf.color} />
           </span>
         </span>
       ))}

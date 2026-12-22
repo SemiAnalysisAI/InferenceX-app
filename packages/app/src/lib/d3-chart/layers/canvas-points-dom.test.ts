@@ -51,6 +51,30 @@ function stubScreenOrigin(element: SVGGElement, x: number, y: number): void {
 }
 
 describe('CanvasPointLayer DOM', () => {
+  it('keeps the active line marker above the plot across a restyle', () => {
+    const frames = installFrames();
+    const { layer } = mountLayer();
+    const style = { ...config, hoverOnly: true, getOpacity: () => 0 };
+    layer.join([point('a', 20, 30)], key, 100, 100);
+    layer.restyle(style);
+    layer.place(identity, identity);
+    layer.listen({ enter: () => true, leave: () => true, move: () => {}, click: () => {} });
+    const hit = layer.element.querySelector('.dot-hit-area')!;
+    hit.dispatchEvent(new MouseEvent('mousemove', { clientX: 20, clientY: 30 }));
+    layer.restyle({ ...style, getColor: () => 'blue' });
+    frames.run(0);
+    expect(layer.element.scatterPoints?.()[0].hovered).toBe(true);
+    const dot = layer.element.querySelector('circle');
+    expect([dot?.getAttribute('cx'), dot?.getAttribute('cy'), dot?.getAttribute('fill')]).toEqual([
+      '20',
+      '30',
+      'blue',
+    ]);
+    hit.dispatchEvent(new MouseEvent('mouseleave'));
+    frames.run(16);
+    expect(layer.element.querySelector('circle')).toBeNull();
+  });
+
   it('builds a pointer-transparent canvas under the SVG, beside a transparent hit path and a label layer', () => {
     const { svg, layer } = mountLayer();
     const element = svg.querySelector<CanvasPointLayerElement>(CANVAS_POINT_LAYER_SELECTOR)!;
@@ -118,6 +142,18 @@ describe('CanvasPointLayer DOM', () => {
     await Promise.resolve();
     expect(connectedRedraw).toHaveBeenCalledOnce();
     expect(detachedRedraw).not.toHaveBeenCalled();
+  });
+
+  it('stops animating a chart removed while a transition is running', () => {
+    const { svg, layer, frames } = placedLayer([point('a', 10, 10), point('b', 20, 20)]);
+    const before = layer.capturePositions();
+    layer.replaceData([point('a', 15, 15), point('b', 25, 25)], key);
+    layer.place(identity, identity);
+    layer.animateFrom(before, 300, null);
+    expect(frames.pending()).toBe(true);
+    svg.remove();
+    frames.run(1000);
+    expect(frames.pending()).toBe(false);
   });
 
   it('updates the hit path and hit index when points restyle or move', () => {

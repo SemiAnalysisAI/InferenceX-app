@@ -3,6 +3,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   CPU_SIDE_POWER_METRIC_KEY_LIST,
   CPU_SIDE_POWER_METRIC_KEYS,
+  IDLE_POWER_METRIC_KEY_LIST,
   MEASURED_POWER_METRIC_KEY_LIST,
   MEASURED_POWER_METRIC_KEYS,
   METRIC_KEYS,
@@ -50,6 +51,9 @@ describe('MEASURED_POWER_METRIC_KEYS', () => {
         'p90_power_w',
         'p90_total_gpu_power_w',
         'joules_per_successful_query',
+        'active_token_joules_per_query_p50',
+        'active_token_joules_per_query_p90',
+        'active_token_request_count',
         'joules_per_output_token',
         'joules_per_total_token',
         'prefill_avg_power_w',
@@ -70,9 +74,11 @@ describe('MEASURED_POWER_METRIC_KEYS', () => {
         'total_cpu_rail_energy_j',
         'avg_total_cpu_sysio_power_w',
         'total_cpu_sysio_energy_j',
+        'avg_total_vera_plus_gpu_power_w',
+        'total_vera_plus_gpu_energy_j',
       ]),
     );
-    expect(MEASURED_POWER_METRIC_KEYS.size).toBe(28);
+    expect(MEASURED_POWER_METRIC_KEYS.size).toBe(33);
   });
 
   it('never contains the contract discriminators or invalid-verdict companion fields', () => {
@@ -99,15 +105,17 @@ describe('POWER_METRIC_KEYS', () => {
     expect(new Set(POWER_METRIC_KEYS).size).toBe(POWER_METRIC_KEYS.length);
   });
 
-  it('contains exactly the contract discriminators plus the measured keys', () => {
+  it('contains exactly the contract discriminators plus the measured and idle keys', () => {
     expect(new Set(POWER_METRIC_KEYS)).toEqual(
       new Set([
         'power_valid',
         'power_metric_schema_version',
         'cpu_power_valid',
+        'idle_power_valid',
         ...MEASURED_POWER_METRIC_KEY_LIST,
+        ...IDLE_POWER_METRIC_KEY_LIST,
       ]),
     );
-    expect(POWER_METRIC_KEYS).toHaveLength(31);
+    expect(POWER_METRIC_KEYS).toHaveLength(42);
   });
 });

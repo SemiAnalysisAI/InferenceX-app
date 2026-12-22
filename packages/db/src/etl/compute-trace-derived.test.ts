@@ -61,6 +61,14 @@ function metric(
   return { series: [{ endpoint_url: 'worker.test:8000', labels, timeslices: values }] };
 }
 
+function row(worker_id: string, rate: number, source?: string) {
+  return {
+    endpoint_url: worker_id,
+    labels: { worker_id, dynamo_component: worker_id === 'd' ? 'backend' : 'prefill', source },
+    timeslices: [{ start_ns: 0, end_ns: 1e9, rate }],
+  };
+}
+
 function makeServerBlob(): Buffer {
   return gzipSync(
     Buffer.from(
@@ -95,7 +103,7 @@ describe('computeTraceDerivedPayloads', () => {
     const context = { framework: 'dynamo-vllm', disagg: true } as const;
 
     const [aggregateStats, chartSeries, requestTimeline] = await Promise.all([
-      computeAggregateStats({ profileBlob, serverBlob }),
+      computeAggregateStats({ profileBlob, serverBlob, metricsContext: context }),
       computeChartSeries(serverBlob, context),
       computeRequestTimeline(profileBlob),
     ]);
@@ -110,6 +118,69 @@ describe('computeTraceDerivedPayloads', () => {
     expect(Buffer.from(JSON.stringify(optimized.requestTimeline))).toEqual(
       Buffer.from(JSON.stringify(requestTimeline)),
     );
+  });
+
+  it('retains SGLang KV and device reuse, excluding host, total and warmup (449503)', async () => {
+    const counter = (rate: number, cache_source: string) =>
+      metric([{ start_ns: 1e9, end_ns: 2e9, rate }], { cache_source }).series[0]!;
+    const blob = gzipSync(
+      JSON.stringify({
+        metrics: {
+          'sglang:token_usage': metric([{ start_ns: 1e9, end_ns: 2e9, avg: 0.8 }]),
+          'sglang:prompt_tokens': metric([{ start_ns: 1e9, end_ns: 2e9, rate: 100 }]),
+          'sglang:cached_tokens': {
+            series: [counter(56, 'device'), counter(38, 'host'), counter(94, 'total')],
+          },
+        },
+        warmup_metrics: {
+          'sglang:token_usage': metric([{ start_ns: 0, end_ns: 1e9, avg: 0.1 }]),
+          'sglang:prompt_tokens': metric([{ start_ns: 0, end_ns: 1e9, rate: 100 }]),
+          'sglang:cached_tokens': metric([{ start_ns: 0, end_ns: 1e9, rate: 0 }], {
+            cache_source: 'device',
+          }),
+        },
+      }),
+    );
+    const context = { framework: 'dynamo-sglang', clientPromptTokens: 100 };
+    const bounded = await computeTraceDerivedPayloads(null, blob, context);
+    const streamed = await computeTraceDerivedPayloads(null, blob, context, {
+      maxInMemoryBytes: 1,
+    });
+    expect(streamed).toEqual(bounded);
+    expect(streamed.chartSeries?.kvCacheUsage).toHaveLength(2);
+    expect(streamed.aggregateStats.kvCacheUtil).toMatchObject({ n: 1, mean: 0.8 });
+    expect(streamed.aggregateStats.prefixCacheHitRate).toMatchObject({ n: 1, mean: 0.56 });
+  });
+
+  it('weights P workers by prompt volume, excludes D, and withholds partial coverage', async () => {
+    const blob = gzipSync(
+      JSON.stringify({
+        metrics: {
+          'vllm:prompt_tokens': { series: [row('p1', 10), row('p2', 90), row('d', 100)] },
+          'vllm:generation_tokens': { series: [row('d', 50)] },
+          'vllm:prompt_tokens_by_source': {
+            series: [
+              row('p1', 10, 'local_cache_hit'),
+              row('p2', 9, 'local_cache_hit'),
+              row('d', 90, 'local_cache_hit'),
+            ],
+          },
+        },
+      }),
+    );
+    const context = {
+      framework: 'dynamo-vllm',
+      disagg: true,
+      clientPromptTokens: 100,
+      clientGenerationTokens: 50,
+    };
+    const full = await computeTraceDerivedPayloads(null, blob, context, { maxInMemoryBytes: 1 });
+    expect(full.aggregateStats.prefixCacheHitRate).toMatchObject({ n: 1, mean: 0.19 });
+    const partial = await computeTraceDerivedPayloads(null, blob, {
+      ...context,
+      clientPromptTokens: 200,
+    });
+    expect(partial.aggregateStats.prefixCacheHitRate).toBeNull();
   });
 
   it('produces the same payloads through the oversized streaming path', async () => {

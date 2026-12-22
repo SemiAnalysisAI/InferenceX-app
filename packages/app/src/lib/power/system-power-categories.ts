@@ -12,8 +12,9 @@ export const SYSTEM_POWER_MODEL_SOURCE_URL = manifest.sourceUrl;
 
 /**
  * Where a modeled unit's watts go, one part per component class in the stack
- * order PowerX draws them (bottom up): measured GPU boards, measured Grace
- * sockets (NVL72 rows with same-window CPU telemetry), then the modeled host
+ * order PowerX draws them (bottom up): measured GPU boards, measured CPU
+ * sockets (NVL72 Grace sockets or x86 RAPL packages with same-window CPU
+ * telemetry), then the modeled host
  * CPUs, memory, NICs, NVSwitch, storage, the small PCIe parts, fans, power
  * conversion loss, the scale-out network share, and the facility overhead PUE
  * adds. The parts sum to `facilityWatts`; every part but `facility` sums to
@@ -39,7 +40,7 @@ export type SystemPowerBreakdown = Record<SystemPowerCategory, number>;
 export const SYSTEM_POWER_CATEGORY_LABELS: Record<Locale, Record<SystemPowerCategory, string>> = {
   en: {
     gpu: 'GPU',
-    measuredCpu: 'Grace CPU',
+    measuredCpu: 'Measured CPU',
     cpu: 'CPU',
     memory: 'Memory',
     nic: 'NICs',
@@ -53,7 +54,7 @@ export const SYSTEM_POWER_CATEGORY_LABELS: Record<Locale, Record<SystemPowerCate
   },
   zh: {
     gpu: 'GPU',
-    measuredCpu: 'Grace CPU',
+    measuredCpu: '实测 CPU',
     cpu: 'CPU',
     memory: '内存',
     nic: '网卡',

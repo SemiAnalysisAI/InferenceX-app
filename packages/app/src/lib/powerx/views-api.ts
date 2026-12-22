@@ -12,21 +12,42 @@ export interface TutorialViewResponse {
   count: number;
 }
 
-/** The validated-power pair on prod: DeepSeek-V4-Pro on AgentX traces, FP4. */
+interface TutorialPreset {
+  model: string;
+  sequence: string;
+  /** Omitted when each GPU runs the precision it ships with (H100 has no FP4). */
+  precisions?: string;
+}
+
+/** The validated-power pair on prod: Kimi-K3.1-Pro on AgentX traces, FP4. */
 export const TUTORIAL_PRESET = {
-  model: 'DeepSeek-V4-Pro',
+  model: 'Kimi-K3.1-Pro',
   sequence: 'agentic-traces',
   precisions: 'fp4',
-} as const;
+} as const satisfies TutorialPreset;
 
-export function viewsInferenceUrl(metric: string, gpus: readonly string[]): string {
+/**
+ * The hero ladder, load strip and worked example read one model for every chip they offer:
+ * Kimi-K3.1-Pro on AgentX traces, the PowerX default. Chips without a validated point for it
+ * (H100, H200, MI300X, MI325X) run the ladder on its stated example input.
+ */
+export const LADDER_PRESET = {
+  model: 'Kimi-K3.1-Pro',
+  sequence: 'agentic-traces',
+} as const satisfies TutorialPreset;
+
+export function viewsInferenceUrl(
+  metric: string,
+  gpus: readonly string[],
+  preset: TutorialPreset = TUTORIAL_PRESET,
+): string {
   const params = new URLSearchParams({
-    model: TUTORIAL_PRESET.model,
-    sequence: TUTORIAL_PRESET.sequence,
+    model: preset.model,
+    sequence: preset.sequence,
     gpus: gpus.join(','),
-    precisions: TUTORIAL_PRESET.precisions,
-    metric,
   });
+  if (preset.precisions) params.set('precisions', preset.precisions);
+  params.set('metric', metric);
   return `/api/v1/views/inference?${params.toString()}`;
 }
 

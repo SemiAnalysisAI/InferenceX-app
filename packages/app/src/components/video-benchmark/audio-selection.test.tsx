@@ -1,6 +1,6 @@
 // @test-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import React, { Activity, act } from 'react';
+import { Activity, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi, mock } from 'bun:test';
 import { settle, stubGlobal, unstubAllGlobals } from '@/test/helpers';

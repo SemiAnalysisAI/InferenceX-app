@@ -7,6 +7,7 @@ import type {
 import {
   API_BASE_URL,
   MODEL_PARAM_FORMS,
+  MODEL_RELEASE_LINE_NOTE,
   SUPPORTED_BENCHMARK_MODELS,
 } from '@/lib/api/api-documentation-base';
 import {
@@ -43,8 +44,8 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'string',
     description: text(
-      `${MODEL_PARAM_FORMS.en} Default: every ranked model; models without measurable rows are dropped there but kept when requested explicitly.`,
-      `${MODEL_PARAM_FORMS.zh}默认为全部有排名的模型；无可测数据的模型在全量结果中会被省略，显式指定时则保留。`,
+      `${MODEL_PARAM_FORMS.en} ${MODEL_RELEASE_LINE_NOTE.en} Default: every ranked model; models without measurable rows are dropped there but kept when requested explicitly.`,
+      `${MODEL_PARAM_FORMS.zh}${MODEL_RELEASE_LINE_NOTE.zh}默认为全部有排名的模型；无可测数据的模型在全量结果中会被省略，显式指定时则保留。`,
     ),
     schema: { type: 'string', enum: SUPPORTED_BENCHMARK_MODELS },
     example: 'DeepSeek-V4-Pro',

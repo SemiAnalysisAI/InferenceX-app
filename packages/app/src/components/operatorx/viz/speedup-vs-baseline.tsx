@@ -105,6 +105,29 @@ function SpeedupVsBaseline({ model }: { model: ComparisonModel }) {
         <OpxChart<Bar>
           chartId="operatorx-speedup-vs-baseline"
           data={bars}
+          setLegendExpanded={grouped ? setLegendExpanded : undefined}
+          csv={{
+            headers: [
+              'workload',
+              'hardware',
+              'baseline',
+              'metric',
+              'grouping',
+              'group',
+              'speedup_ratio',
+              'shared_cases',
+            ],
+            row: (b) => [
+              view.workload,
+              b.hw,
+              baseline,
+              model.metric.id,
+              grouping,
+              b.group,
+              b.value,
+              b.cases,
+            ],
+          }}
           height={
             (grouped ? groups.length * Math.max(36, series.length * 12 + 12) : bars.length * 36) +
             60

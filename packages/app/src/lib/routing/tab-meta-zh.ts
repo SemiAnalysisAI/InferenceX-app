@@ -10,7 +10,7 @@ import {
   type DashboardRoute,
   type DashboardRouteKey,
 } from '@/lib/routing/dashboard-routes';
-import { socialMetadata } from '@/lib/seo/social-metadata';
+import { socialMetadata, VIDEO_SOCIAL_IMAGE } from '@/lib/seo/social-metadata';
 
 export const LANDING_META_ZH = {
   title: 'AI 加速器系统基准测试',
@@ -88,7 +88,7 @@ export const TAB_META_ZH: Record<DashboardRouteKey, { title: string; description
   collectivex: {
     title: 'CollectiveX 通信基准测试',
     description:
-      '跨 NVIDIA 与 AMD 芯片平台对比专家并行（EP）通信性能，包括混合专家（MoE）分发（dispatch）、合并（combine）延迟与逻辑载荷速率。',
+      '对比 NVIDIA 与 AMD 芯片平台上的实验性专家并行（EP）通信基准测试结果，包括混合专家（MoE）的分发与合并延迟。',
   },
   submissions: {
     title: '基准测试提交记录',
@@ -105,8 +105,9 @@ export const TAB_META_ZH: Record<DashboardRouteKey, { title: string; description
       '各模型、芯片 SKU 和配置的当前 InferenceX Docker 镜像标签。对比已部署镜像与最新 vLLM 和 SGLang 发布版本，标记过期标签。',
   },
   video: {
-    title: 'VideoGenX 生成结果',
-    description: '比较匹配的视频、延迟、吞吐量、GPU 板卡能耗和两种 GPU 成本口径，并保留 CI 证据。',
+    title: 'VideoGenX 视频生成基准测试',
+    description:
+      '对比不同 GPU 部署用相同 prompt 和 seed 生成的视频，查看生成耗时中位数，以及每条视频的估算成本和平均 GPU 能耗。',
   },
   feedback: {
     title: '用户反馈',
@@ -139,16 +140,14 @@ export const TAB_LABELS_ZH: Record<DashboardRouteKey, string> = {
 export type HeaderNavHref =
   | '/'
   | typeof AGENTX_ROUTE.path
-  | '/overview'
   | Extract<DashboardRoute, { key: 'inference' }>['path']
   | '/ubx'
   | '/about';
 
 export const NAV_LABELS_ZH: Record<HeaderNavHref, string> = {
   '/': '首页',
-  '/overview': '总览',
   [getDashboardRoute('inference').path]: '仪表板',
-  '/ubx': 'uBenchX',
+  '/ubx': 'UBenchX',
   [AGENTX_ROUTE.path]: 'AgentX',
   '/about': '关于',
 };
@@ -212,6 +211,7 @@ export function tabMetadataZh(tab: DashboardRouteKey): Metadata {
       description: meta.description,
       url,
       locale: 'zh',
+      images: tab === 'video' ? [{ ...VIDEO_SOCIAL_IMAGE, alt: meta.title }] : undefined,
     }),
   };
 }

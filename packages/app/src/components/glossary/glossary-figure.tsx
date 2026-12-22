@@ -1,6 +1,7 @@
 import Image from 'next/image';
 
 import { renderCaption } from '@/components/blog/mdx-components';
+import { READING_CAPTION_CLASS } from '@/components/ui/reading-layout';
 import type { GlossaryFigure as GlossaryFigureData } from '@/lib/content/glossary';
 
 // Rendered width of the term page's main column, which is the 45rem reading measure.
@@ -37,9 +38,7 @@ export function GlossaryFigure({ figure }: { figure: GlossaryFigureData }) {
           );
         })}
       </div>
-      <figcaption className="text-sm text-muted-foreground">
-        {renderCaption(figure.caption)}
-      </figcaption>
+      <figcaption className={READING_CAPTION_CLASS}>{renderCaption(figure.caption)}</figcaption>
     </figure>
   );
 }

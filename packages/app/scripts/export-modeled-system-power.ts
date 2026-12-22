@@ -43,6 +43,32 @@ const finite = (value: unknown): value is number =>
 const positive = (value: unknown): value is number => finite(value) && value > 0;
 const integer = (value: unknown): value is number => positive(value) && Number.isSafeInteger(value);
 const measurement = (value: unknown) => (finite(value) && value >= 0 ? value : null);
+/**
+ * The CPU-side telemetry behind `cpu_basis`: whole Grace sockets on NVL72, RAPL
+ * packages (no DRAM) on x86 hosts that ran the CPU leg. Absent otherwise.
+ */
+interface MeasuredCpuInputs {
+  cpu_power_valid?: number | null;
+  total_grace_w?: number | null;
+  total_grace_j?: number | null;
+  total_cpu_package_w?: number | null;
+  total_cpu_package_j?: number | null;
+}
+
+function measuredCpuInputs(row: BenchmarkRow): MeasuredCpuInputs {
+  const nvl72 = isNvl72Hardware(row.hardware);
+  if (!nvl72 && !row.power_audit?.cpu) return {};
+  const valid = row.metrics.cpu_power_valid === 1;
+  const watts = valid ? measurement(row.metrics.avg_total_cpu_power_w) : null;
+  const joules = valid ? measurement(row.metrics.total_cpu_energy_j) : null;
+  return {
+    cpu_power_valid: row.metrics.cpu_power_valid ?? null,
+    ...(nvl72
+      ? { total_grace_w: watts, total_grace_j: joules }
+      : { total_cpu_package_w: watts, total_cpu_package_j: joules }),
+  };
+}
+
 const mean = (values: (number | null)[]) =>
   values.length > 0 && values.every(finite)
     ? values.reduce((sum, value) => sum + value, 0) / values.length
@@ -145,7 +171,6 @@ export function buildComparison(input: ComparisonInput) {
         : row.metrics.power_valid === 0
           ? 'invalid'
           : 'unverified';
-    const cpuValid = row.metrics.cpu_power_valid === 1;
     return {
       id: entry.id,
       cell: entry.cell ?? null,
@@ -160,13 +185,7 @@ export function buildComparison(input: ComparisonInput) {
               total_gpu_w: measurement(row.metrics.avg_total_gpu_power_w),
               total_gpu_j: measurement(row.metrics.total_gpu_energy_j),
               gpu_j_per_output_token: measurement(row.metrics.joules_per_output_token),
-              ...(isNvl72Hardware(row.hardware)
-                ? {
-                    cpu_power_valid: row.metrics.cpu_power_valid ?? null,
-                    total_grace_w: cpuValid ? measurement(row.metrics.avg_total_cpu_power_w) : null,
-                    total_grace_j: cpuValid ? measurement(row.metrics.total_cpu_energy_j) : null,
-                  }
-                : {}),
+              ...measuredCpuInputs(row),
             }
           : null,
       modeled,
@@ -277,7 +296,7 @@ export function buildComparison(input: ComparisonInput) {
       aggregation:
         'Each replicate is modeled first. Cell means include every replicate; any unavailable value leaves its cell mean unavailable.',
       boundary:
-        'Measured GPU-board inputs; modeled IT power is GPU-chassis AC (CPU, DRAM, other host components, fans, and PSU loss) plus each chassis share of scale-out networking. GB200/GB300 NVL72 rows add measured Grace-socket inputs when their socket telemetry is complete and validated (cpu_basis measured; otherwise the upstream Grace profile, cpu_basis modeled): the measured trays fold into an 18-tray rack at their mean GPU and socket power (tray NICs, optics, drives, fans and 48 V conversion; NVSwitch trays, power shelves and the rack share of scale-out networking), and each tray takes 1/18 of it. Separate CPU-only frontend/router hosts are excluded. Facility power applies the system cooling PUE after IT power.',
+        'Measured GPU-board inputs; modeled IT power is GPU-chassis AC (CPU, DRAM, other host components, fans, and PSU loss) plus each chassis share of scale-out networking. Fully measured x86 chassis replace the modeled host CPUs with measured RAPL package power when their socket telemetry is complete and validated (cpu_basis measured; DRAM stays modeled because RAPL package power excludes it). Partially allocated chassis and rows without that telemetry keep the modeled host CPUs (cpu_basis modeled). GB200/GB300 NVL72 rows add measured Grace-socket inputs when their socket telemetry is complete and validated (cpu_basis measured; otherwise the upstream Grace profile, cpu_basis modeled): the measured trays fold into an 18-tray rack at their mean GPU and socket power (each Bianca board’s fixed 39.3 W other module power, tray NICs, optics, drives, fans and 48 V conversion; NVSwitch trays, power shelves and the rack share of scale-out networking), and each tray takes 1/18 of it. Separate CPU-only frontend/router hosts are excluded. Facility power applies the system cooling PUE after IT power.',
       extrapolation:
         'A partially allocated chassis is modeled at measured per-GPU power × 8 (the upstream model input for a full chassis), assuming the unmeasured GPUs run the same workload. Deployment values are the measured GPUs’ share of that chassis; per-GPU values divide by the modeled chassis GPU count.',
       energy_caveat:
@@ -348,12 +367,11 @@ export function flatRows(
     cpu_power_valid: row.measured_inputs?.cpu_power_valid,
     measured_total_grace_w: row.measured_inputs?.total_grace_w,
     measured_total_grace_j: row.measured_inputs?.total_grace_j,
+    measured_total_cpu_package_w: row.measured_inputs?.total_cpu_package_w,
+    measured_total_cpu_package_j: row.measured_inputs?.total_cpu_package_j,
     modeled_status: row.modeled.status,
     modeled_unit: row.modeled.status === 'supported' ? row.modeled.unit : null,
-    cpu_basis:
-      row.modeled.status === 'supported' && row.modeled.unit === 'nvl72-tray'
-        ? row.modeled.cpuBasis
-        : null,
+    cpu_basis: row.modeled.status === 'supported' ? row.modeled.cpuBasis : null,
     unsupported_reason: row.modeled.status === 'unsupported' ? row.modeled.reason : null,
     modeled_it_w: row.modeled.status === 'supported' ? row.modeled.itWatts : null,
     modeled_it_w_per_gpu: row.modeled.status === 'supported' ? row.modeled.itWattsPerGpu : null,

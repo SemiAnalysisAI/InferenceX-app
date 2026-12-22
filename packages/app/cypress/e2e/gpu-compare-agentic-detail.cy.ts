@@ -97,6 +97,11 @@ function dismissPromptsWithGateLocked(win: Window) {
   win.localStorage.removeItem('inferencex-feature-gate-konami-v1');
 }
 
+const neverBothEngines = ($inputs: JQuery<HTMLElement>) => {
+  const ids = [...$inputs].map((input) => input.id).join(',');
+  expect(ids.includes('b200_sglang') && ids.includes('b200_vllm')).to.equal(false);
+};
+
 describe('GPU comparison agentic point detail', () => {
   it('exposes the per-point charts as a normal browser link', () => {
     cy.intercept('GET', '/api/v1/availability/compact', {
@@ -113,7 +118,8 @@ describe('GPU comparison agentic point detail', () => {
       },
     });
 
-    cy.get('[data-testid="gpu-multiselect"] [role="combobox"]').click({ force: true });
+    cy.wait('@agenticAvailability');
+    cy.get('[data-testid="gpu-multiselect"] [role="combobox"]').click({ scrollBehavior: 'center' });
     cy.get('[role="option"]').first().click();
     cy.contains('Comparison Date Range').should('be.visible');
     cy.contains('button', 'Select date range')
@@ -183,7 +189,7 @@ describe('GPU comparison agentic point detail', () => {
     cy.get(checked).should(expectCompatibleSelection);
   });
 
-  it('defaults to the scored winner and requires consent before showing both engines', () => {
+  it('defaults to the scored winner and never shows both engines on one SKU', () => {
     cy.intercept('GET', '/api/v1/availability/compact', {
       body: availabilityBody(agenticAvailability),
     });
@@ -202,46 +208,16 @@ describe('GPU comparison agentic point detail', () => {
       expect(ids).not.to.contain('b200_vllm');
     });
     cy.get('[data-testid="scatter-quick-filters"]').click();
-    cy.get('[data-testid="quick-filter-best-per-sku"]')
-      .should('have.attr', 'data-state', 'checked')
-      .click();
-    cy.get('[data-testid="engine-comparison-confirmation"]').should('be.visible');
-    cy.get('[data-testid="engine-comparison-confirmation"]').contains('button', 'Cancel').click();
-    cy.get('[data-testid="quick-filter-best-per-sku"]')
-      .should('have.attr', 'data-state', 'checked')
-      .click();
-    cy.get('[data-testid="engine-comparison-confirmation"]')
-      .contains('button', 'I agree, show both')
-      .click();
-    cy.get('[data-testid="quick-filter-best-per-sku"]').should(
-      'have.attr',
-      'data-state',
-      'unchecked',
-    );
+    cy.get('[data-testid="quick-filter-best-per-sku"]').click();
     cy.contains('button', 'Done').click();
-    cy.get(checked).should(($inputs) => {
-      const ids = [...$inputs].map((input) => input.id).join(',');
-      expect(ids).to.contain('b200_sglang');
-      expect(ids).to.contain('b200_vllm');
-    });
-    cy.reload();
-    cy.get(checked).should(($inputs) => {
-      const ids = [...$inputs].map((input) => input.id).join(',');
-      expect(ids.includes('b200_sglang') && ids.includes('b200_vllm')).to.equal(false);
-    });
+    cy.get('[data-testid="engine-comparison-confirmation"]').should('not.exist');
+    cy.get(checked).should(neverBothEngines);
     cy.get('[data-testid="chart-legend"] input[id^="checkbox-b200_"]:not(:checked)')
       .first()
       .invoke('attr', 'id')
       .then((id) => cy.get(`[data-testid="chart-legend"] label[for="${id}"]`).click());
-    cy.get('[data-testid="engine-comparison-confirmation"]')
-      .contains('button', 'I agree, show both')
-      .click();
-    cy.get(checked).should(($inputs) => {
-      const ids = [...$inputs].map((input) => input.id).join(',');
-      expect(ids).to.contain('b200_sglang');
-      expect(ids).to.contain('b200_vllm');
-      expect(ids).to.contain('b300_vllm');
-    });
+    cy.get('[data-testid="engine-comparison-confirmation"]').should('not.exist');
+    cy.get(checked).should(neverBothEngines);
   });
 
   it('surfaces automatic resolution of conflicting GPU URL state', () => {
@@ -266,21 +242,12 @@ describe('GPU comparison agentic point detail', () => {
       .should('contain.text', 'vLLM')
       .and('not.contain.text', 'SGLang');
     cy.contains('button', 'Jun 12, 2026').should('be.visible');
-    cy.get('[data-testid="engine-comparison-conflict-notice"] button[aria-expanded]')
-      .should('have.attr', 'aria-expanded', 'false')
-      .click();
+    // The popup is never collapsed: no expand toggle.
     cy.get('[data-testid="engine-comparison-conflict-notice"] button[aria-expanded]').should(
-      'have.attr',
-      'aria-expanded',
-      'true',
+      'not.exist',
     );
-    cy.contains('button', 'Review comparison warning').click();
-    cy.get('[data-testid="engine-comparison-confirmation"]')
-      .contains('button', 'I agree, show both')
-      .click();
-    cy.get('[data-testid="gpu-multiselect"] [data-slot="select-trigger"]')
-      .should('contain.text', 'vLLM')
-      .and('contain.text', 'SGLang');
+    // There is no way to show both engines on one SKU.
+    cy.contains('button', 'Review comparison warning').should('not.exist');
   });
 
   it('explains a server-rendered shared i_active link but not the default selection', () => {
@@ -305,7 +272,7 @@ describe('GPU comparison agentic point detail', () => {
     cy.get(checked).should('have.length', 1).and('have.attr', 'id', 'checkbox-b200_vllm');
   });
 
-  it('lets vLLM and SGLang share the graph when the feature gate is unlocked', () => {
+  it('lifts the vLLM/SGLang guard when the feature gate is unlocked', () => {
     cy.intercept('GET', '/api/v1/availability/compact', {
       body: availabilityBody(agenticAvailability),
     }).as('agenticAvailability');
@@ -319,10 +286,10 @@ describe('GPU comparison agentic point detail', () => {
       },
     });
 
-    cy.get('[data-testid="gpu-multiselect"] [data-slot="select-trigger"]')
-      .should('contain.text', 'vLLM')
-      .and('contain.text', 'SGLang');
-    cy.contains('button', 'Jun 12, 2026').should('be.visible');
+    cy.get('[data-testid="gpu-multiselect"] [data-slot="select-trigger"]').should(
+      'contain.text',
+      'SGLang',
+    );
     cy.get('[data-testid="engine-comparison-conflict-notice"]').should('not.exist');
   });
 });

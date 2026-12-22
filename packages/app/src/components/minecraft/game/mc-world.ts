@@ -6,7 +6,7 @@ import { dimensionBlocks, type Dimension } from './mc-dimensions';
 export const CHUNK = 16;
 export const HEIGHT = 128;
 export const SEA = 63;
-export const DEEPSLATE = 16;
+const DEEPSLATE = 16;
 const AREA = CHUNK * CHUNK;
 const VOLUME = AREA * HEIGHT;
 
@@ -23,20 +23,6 @@ export type Biome =
   | 'taiga'
   | 'mountains';
 
-export const BIOME_NAMES: Record<Biome, { en: string; zh: string }> = {
-  ocean: { en: 'Ocean', zh: '海洋' },
-  frozen_ocean: { en: 'Frozen Ocean', zh: '冻洋' },
-  river: { en: 'River', zh: '河流' },
-  beach: { en: 'Beach', zh: '沙滩' },
-  snowy_beach: { en: 'Snowy Beach', zh: '积雪沙滩' },
-  desert: { en: 'Desert', zh: '沙漠' },
-  plains: { en: 'Plains', zh: '平原' },
-  forest: { en: 'Forest', zh: '森林' },
-  birch_forest: { en: 'Birch Forest', zh: '桦木森林' },
-  taiga: { en: 'Snowy Taiga', zh: '积雪的针叶林' },
-  mountains: { en: 'Windswept Hills', zh: '风袭丘陵' },
-};
-
 export interface Chunk {
   cx: number;
   cz: number;
@@ -49,7 +35,7 @@ export interface Chunk {
 }
 
 export const chunkKey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
-export const blockIndex = (x: number, y: number, z: number) => x + z * CHUNK + y * AREA;
+const blockIndex = (x: number, y: number, z: number) => x + z * CHUNK + y * AREA;
 
 const smoothstep = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -63,7 +49,7 @@ interface Column {
   steep: boolean;
 }
 
-export class Terrain {
+class Terrain {
   readonly seed: number;
   private n: Simplex[];
   constructor(seed: number) {
@@ -154,7 +140,7 @@ const TREE_GRID: Partial<Record<Biome, [number, number]>> = {
   mountains: [9, 0.25],
 };
 
-export interface FluidUpdate {
+interface FluidUpdate {
   x: number;
   y: number;
   z: number;

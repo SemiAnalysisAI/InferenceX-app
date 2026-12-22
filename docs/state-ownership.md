@@ -238,7 +238,10 @@ once to `popstate`, `CLIENT_SEARCH_CHANGE_EVENT`, and `CLIENT_PATHNAME_CHANGE_EV
 components do not mirror search strings through independent effects.
 
 `writeUrlParams` batches state serialization for 150 ms. `useUrlStateSync` and explicit
-state actions write requested/user state, not derived fallbacks.
+state actions write requested/user state, not derived fallbacks. A page that calls
+`setLiveAddressBar(true)` (PowerX, from `ChartDisplay` while its layout is mounted) also gets
+every flush written to the location through `rememberChartStateInUrl()` (`replaceState`, no
+history entry), so its tab and options survive a reload or a copied address.
 
 The mutable remount snapshot and explicit URL intent are separate. Debounced
 filter writes update the remount snapshot so providers preserve current state,
@@ -286,6 +289,25 @@ effect. With the hook-level refresh, every provider sees the params of the page
 it actually landed on. The once-per-pathname guard keeps a late-mounting
 component from replaying a stale URL over subsequent filter changes.
 
+A router push renders the destination before it writes the new URL. When the destination
+renders a `useUrlState` component, a write still waiting for its debounce settles on the page
+being left, whose URL is still in the address bar, so Back returns to that page with the pick.
+The address-bar stores hear of that rewrite after the render, and not at all if the router has
+committed by then. Two cases keep the old behavior. On Back or Forward the address bar has
+already moved, so the write settles later on the page arrived at. A link to a page without a
+`useUrlState` component, outside the dashboard shell, still loses a pick made in the last
+150 ms.
+
+The tab switch between inference and the profit estimators prepares the destination's URL
+state with `prepareNavigationUrlParams` instead of letting the destination read the old
+address bar. The prepared state applies when the destination first renders. If a component
+of the page being left renders again before the router commits, it gets its own state back.
+Code that runs in an event handler on that page in this window reads the destination's
+state. When `TabNav`'s switch stops pending without committing, the prepared state is dropped
+and the page being left gets its state back. `TabNav` ignores a second click on the tab that
+is still loading, and a tab click that a later click superseded. A click it ignores sends no
+`tab_changed` event.
+
 ### Share URL construction
 
 `buildShareUrl()` preserves the exact current pathname, locale prefix, dynamic slug, and
@@ -323,14 +345,32 @@ detour through another setting. Which comparison rows a reader hid from the lege
 [PowerX Permanent View](./powerx-permanent-view.md#comparison-series-i_pcompare).
 
 `i_pbpoint` (inference scope, default `''`) is the set of per-chip compared points on the
-Where the power goes view: `seriesKey:concurrency` pairs joined by commas, one per chip
+Breakdown view: `seriesKey:concurrency` pairs joined by commas, one per chip
 pinned by a column click in its drill-down, owned by `PowerAnalysisPanels` component state
 (`comparedPoints`) and written through `useUrlState` whenever it changes (`''` when no chip
 is pinned, so the parameter leaves the link). It is read once on mount; a pair naming a chip
 or a concurrency the current view lacks is carried but applies to nothing. The comparison
-interactivity itself (the slider) is `PowerXSurfaceProvider` context, not a URL parameter,
-and moving it clears every pin. See
+interactivity itself (Compare At) is `i_at` (inference scope, default `''` for 80
+tok/s/user), owned by `PowerXSurfaceProvider` context: read once on mount, written through
+`writeUrlParams` on an explicit pick, and moving it clears every pin. See
 [PowerX Permanent View](./powerx-permanent-view.md#powerx-layout).
+
+`i_szat`, `i_szhr` and `i_szgpu` (inference scope, default `''`: 150 tok/s/user, 10 %
+headroom, GB300 NVL72 or the top row) are the Sizing to measured power panel's Read at,
+headroom and picked line, owned by `PowerXGwSizing` component state: read once on mount and
+written through `writeUrlParams` on each change.
+
+`i_putil` (inference scope, default `'100'`) is the Utilization input under Advanced on the
+PowerX Energy tab, owned by `InferenceProvider` as `utilization` (display context) with
+`setUtilization` (actions):
+
+- Read once on mount by `parseUtilization`, which the views API shares: a whole percent from 10
+  to 100; of a repeated key the first counts, and a malformed or out-of-range value reads as 100.
+- Written on each change, so 100 leaves the link.
+- `useChartData` and the unofficial-run overlay apply it only to energy-per-work metrics
+  (`utilizationAppliesTo`).
+- Off PowerX and under a GPU role it reads as 100, so the next URL-state write drops it from the
+  Share link, as with `i_role`.
 
 ### Staged-result chart links
 

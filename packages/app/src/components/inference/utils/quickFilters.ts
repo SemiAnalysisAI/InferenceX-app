@@ -1,4 +1,4 @@
-import { GPU_VENDORS } from '@semianalysisai/inferencex-constants';
+import { GPU_VENDOR_KEYS } from '@semianalysisai/inferencex-constants';
 
 import type {
   AvailableQuickFilters,
@@ -13,7 +13,17 @@ import { pointTopologyKey } from './topology-filter';
 
 export type { AvailableQuickFilters, DeploymentMode, PowerTier, QuickFilters, SpecMode };
 
-export const VENDOR_ORDER: readonly string[] = ['NVIDIA', 'AMD', 'OpenAI', 'Google', 'AWS'];
+export const VENDOR_ORDER: readonly string[] = [
+  'NVIDIA',
+  'AMD',
+  'OpenAI',
+  'Google',
+  'AWS',
+  'Huawei',
+  'SambaNova',
+];
+
+export { vendorDisplayName as vendorFilterLabel } from '@semianalysisai/inferencex-constants';
 
 export const EMPTY_QUICK_FILTERS: QuickFilters = {
   vendors: [],
@@ -92,7 +102,7 @@ export function quickFiltersActive(f: QuickFilters): boolean {
 }
 
 export function pointVendor(hwKey: string): string | undefined {
-  return GPU_VENDORS[hwKey.split('_')[0]];
+  return GPU_VENDOR_KEYS[hwKey.split('_')[0]];
 }
 
 function pointSpecMode(point: InferenceData): SpecMode {

@@ -88,7 +88,9 @@ export interface ChartTooltipHandlers<TData> {
   ) => void;
 }
 
-export function useChartTooltipHandlers<TData>(): ChartTooltipHandlers<TData> {
+export function useChartTooltipHandlers<TData>(
+  preserveReplacementPin = false,
+): ChartTooltipHandlers<TData> {
   const {
     pinnedPoint,
     pinnedPointRef,
@@ -97,7 +99,7 @@ export function useChartTooltipHandlers<TData>(): ChartTooltipHandlers<TData> {
     dismissTooltip,
     isPinned,
     hideTooltipElements,
-  } = useStickyTooltip<TData>();
+  } = useStickyTooltip<TData>(preserveReplacementPin);
 
   const createRulers = useCallback(
     (

@@ -106,8 +106,83 @@ const labels = {
   extrapolated: 'Full-chassis extrapolation',
 };
 
+const knot = (sourceRow: BenchmarkRow, interactivity: number, throughput: number) => ({
+  ...point,
+  sourceRow,
+  interactivity,
+  throughput,
+});
+
 const traySource = gb300DisaggRow();
 const trayPoint: GPUDataPoint = { ...point, sourceRow: traySource, hwKey: 'gb300_dynamo-sglang' };
+
+describe('measured profit throughput', () => {
+  const runs = [
+    { ...point, interactivity: 180.83, throughput: 2993171, cacheHitRate: 0.9 },
+    { ...point, interactivity: 259.74, throughput: 2632993, cacheHitRate: 0.91 },
+    { ...point, interactivity: 411.52, throughput: 1695282, cacheHitRate: 0.92 },
+    { ...point, interactivity: 561.8, throughput: 1097953, cacheHitRate: 0.93 },
+  ];
+  const select = (target: number, points = runs) =>
+    interpolateProfitForGPU(
+      points,
+      target,
+      'interactivity_to_throughput',
+      'costh',
+      'provisioned',
+      'measured',
+    );
+
+  it('uses one qualifying run, including its cache rate, instead of blending in a slower run', () => {
+    const estimate = interpolateProfitForGPU(
+      runs,
+      339,
+      'interactivity_to_throughput',
+      'costh',
+      'provisioned',
+    );
+    expect(estimate?.value).toBeGreaterThan(1695282);
+    expect(select(339, runs.toReversed())).toMatchObject({
+      value: 1695282,
+      measuredInteractivity: 411.52,
+      cacheHitRate: 0.92,
+      nearestPoints: [runs[2]],
+      clamped: false,
+    });
+    expect(select(199)?.value).toBe(2632993);
+    expect(select(259.74)?.value).toBe(2632993);
+    expect(select(259.741)?.value).toBe(1695282);
+    expect(
+      select(339, [...runs, { ...runs[1], interactivity: 340, throughput: 500000 }])?.value,
+    ).toBe(1695282);
+  });
+
+  it('prices targets below every run from the fastest run, ignoring missing latency', () => {
+    expect(
+      select(127, [...runs, { ...runs[0], interactivity: 0, throughput: 4000000 }]),
+    ).toMatchObject({ value: 2993171, measuredInteractivity: 180.83, clamped: false });
+  });
+
+  it('does not extrapolate above the fastest-interactivity run', () => {
+    expect(select(562)?.clampedAbove).toBe(true);
+    expect(select(339, [])).toBeNull();
+  });
+
+  it('models power on the selected run rather than at a synthetic target', () => {
+    for (const basis of ['modeled', 'compare'] as const) {
+      const selected = interpolateProfitForGPU(
+        runs,
+        339,
+        'interactivity_to_throughput',
+        'costh',
+        basis,
+        'measured',
+      )!;
+      expect(selected.nearestPoints).toEqual([runs[2]]);
+      expect(modeledPowerAtTarget(selected, 339)).toHaveProperty('kwPerGpu');
+    }
+  });
+});
 
 describe('profit power basis preview', () => {
   it('retains the existing Steffen result for the Kimi K3 MI355X valid knots at 45', () => {
@@ -544,6 +619,50 @@ describe('profit power basis preview', () => {
     expect(modeledPowerAtTarget(bracket, 30)).toMatchObject({ extrapolated: false });
   });
 
+  it('blends a partial x86 chassis with a RAPL-measured whole chassis on the modeled CPU', () => {
+    const partial = {
+      ...source,
+      decode_tp: 4,
+      prefill_tp: 4,
+      metrics: { ...source.metrics, avg_power_w: 500, avg_total_gpu_power_w: 2000 },
+    };
+    const rapl: BenchmarkRow = {
+      ...source,
+      power_audit: {
+        cpu: { sensor_kind: 'rapl_package', expected_sockets: 2, observed_sockets: 2 },
+      },
+      metrics: {
+        ...source.metrics,
+        cpu_power_valid: 1,
+        avg_cpu_socket_power_w: 210.25,
+        avg_total_cpu_power_w: 420.5,
+      },
+    };
+    const frontier = (whole: BenchmarkRow) => [
+      knot(partial, 20, 9000),
+      knot(partial, 40, 7000),
+      knot(whole, 50, 6500),
+      knot(whole, 80, 4000),
+    ];
+    const powerAt = (whole: BenchmarkRow, target: number) =>
+      modeledPowerAtTarget(
+        interpolateProfitForGPU(
+          frontier(whole),
+          target,
+          'interactivity_to_throughput',
+          'costh',
+          'modeled',
+        )!,
+        target,
+      );
+    expect(powerAt(rapl, 45)).toEqual(powerAt(source, 45));
+    expect(powerAt(rapl, 45)).toMatchObject({
+      extrapolated: true,
+      source: { topology: 'chassis', cpu: 'modeled' },
+    });
+    expect(powerAt(rapl, 50)).toMatchObject({ source: { cpu: 'measured' } });
+  });
+
   it.each([
     [{ is_multinode: true }, 'unsupported-power-topology'],
     [
@@ -570,5 +689,47 @@ describe('profit power basis preview', () => {
     expect(
       estimateProfitByPower([unsupported], specs, pricing, assumptions, 'modeled', 45, labels),
     ).toMatchObject({ rows: [], skipped: [{ reason }] });
+  });
+});
+
+describe('profit power with a facility PUE override', () => {
+  it('scales the modeled kW per GPU by the PUE ratio and reports the PUE applied', () => {
+    const selected = interpolateProfitForGPU(
+      [point],
+      45,
+      'interactivity_to_throughput',
+      'costh',
+      'modeled',
+    )!;
+    const plain = modeledPowerAtTarget(selected, 45);
+    const override = modeledPowerAtTarget(selected, 45, 1.5);
+    if ('reason' in plain || 'reason' in override) throw new Error('unavailable');
+    expect(plain.kwPerGpu).toBeCloseTo(MODELED_KW_PER_GPU, 12);
+    expect(plain.source.pue).toBe(1.3);
+    expect(override.source.pue).toBe(1.5);
+    expect(override.kwPerGpu / plain.kwPerGpu).toBeCloseTo(1.5 / 1.3, 12);
+
+    const run = (pue?: number) =>
+      estimateProfitByPower(
+        [selected],
+        specs,
+        pricing,
+        assumptions,
+        'modeled',
+        45,
+        labels,
+        ...(pue === undefined ? [] : [pue]),
+      );
+    expect(JSON.stringify(run(undefined))).toBe(
+      JSON.stringify(
+        estimateProfitByPower([selected], specs, pricing, assumptions, 'modeled', 45, labels),
+      ),
+    );
+    const [before] = run().rows;
+    const [after] = run(1.5).rows;
+    expect(before.powerSource?.pue).toBe(1.3);
+    expect(after.powerSource?.pue).toBe(1.5);
+    // A gigawatt-year buys fewer GPU-hours at a higher PUE.
+    expect(after.gpuHours / before.gpuHours).toBeCloseTo(1.3 / 1.5, 9);
   });
 });

@@ -20,6 +20,7 @@
 <summary>PR checklist</summary>
 
 - [ ] I have completed the AI model disclosure and kept it current
+- [ ] User-visible changes include before and after screenshots and a video with background music, with each change marked by a red circle or rectangle ([CONTRIBUTING.md](../CONTRIBUTING.md#screenshots-and-videos-of-before-and-after))
 - [ ] Added, changed, or removed filters, views, or pages include the matching API and `inferencex-skills` changes
 - [ ] New or changed indexable pages ship their `/zh` sibling
 - [ ] Changed Chinese copy follows the [PR review checklist](../docs/chinese-copy.md#pull-request-checklist--pr-审核清单) in `docs/chinese-copy.md`

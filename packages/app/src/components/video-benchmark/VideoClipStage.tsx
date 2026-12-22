@@ -3,7 +3,10 @@
 import {
   ArrowLeftRight,
   Lock,
+  Maximize,
+  Minimize,
   MoveHorizontal,
+  Pause,
   Play,
   Repeat,
   ScanSearch,
@@ -14,26 +17,30 @@ import {
 import {
   useEffect,
   useId,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
+  type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
-  type ReactNode,
   type Ref,
 } from 'react';
-import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { InfoHelp } from '@/components/ui/option-info';
 import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 import { track } from '@/lib/analytics/analytics';
-import { useIsCoarsePointer, useIsMobileViewport } from '@/hooks/useMediaQuery';
+import { useIsCoarsePointer } from '@/hooks/useMediaQuery';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
 import { clipGroupActive, frameAt, frameClock } from './clip-sync';
+import { ClipTimeline, paintRange } from './ClipTimeline';
 import { STAGE_ID, type StageView } from './clip-stage';
+import { clipLength } from './results-chart';
 import { useClipGroup } from './use-clip-group';
 import { useFirstFrame } from './use-first-frame';
+import { useWipe } from './use-wipe';
 import styles from './results.module.css';
 
 const STRINGS = {
@@ -56,11 +63,14 @@ const STRINGS = {
     pause: 'Pause',
     playBoth: 'Play both clips',
     scrub: 'Scrub both clips',
+    loading: 'Loading…',
     buffering: (percent: number) => `Buffering ${percent}%`,
     downloading: (percent: number) => `Loading ${percent}%`,
     seconds: 's',
     swap: 'Swap Sides',
     inspect: 'Inspect',
+    fullscreen: 'Full screen',
+    exitFullscreen: 'Exit full screen',
     previousFrame: 'Previous frame',
     nextFrame: 'Next frame',
     previousFrameTitle: 'Previous frame (←)',
@@ -89,11 +99,14 @@ const STRINGS = {
     pause: '暂停',
     playBoth: '同时播放两段视频',
     scrub: '同步拖动两段视频',
+    loading: '加载中…',
     buffering: (percent: number) => `缓冲中 ${percent}%`,
     downloading: (percent: number) => `加载中 ${percent}%`,
     seconds: 's',
     swap: '互换两侧',
     inspect: '检查',
+    fullscreen: '全屏',
+    exitFullscreen: '退出全屏',
     previousFrame: '上一帧',
     nextFrame: '下一帧',
     previousFrameTitle: '上一帧（←）',
@@ -113,6 +126,8 @@ export interface StageClip {
   /** Hardware key or `reference`; analytics and test hooks. */
   id: string;
   label: string;
+  /** Identifies a side even when both deployments use the same hardware. */
+  compactLabel?: string;
   /** Serving engine, which the pill names after the hardware. */
   engine?: string;
   meta: string;
@@ -129,6 +144,8 @@ export interface StageClip {
   unofficial?: boolean;
 }
 
+export const stageLabel = (clip: StageClip) => clip.compactLabel ?? clip.label;
+
 /** A side's color dot; the reference has no color, so its dot is outlined. */
 export function SideDot({ color }: { color: string | null }) {
   return (
@@ -141,6 +158,7 @@ export function SideDot({ color }: { color: string | null }) {
 }
 
 export interface VideoClipStageProps {
+  showFrame?: Ref<ShowFrame>;
   /** The focusable stage, which takes the Space and T shortcuts. */
   ref?: Ref<HTMLDivElement>;
   /** Subject, on the right (or bottom). */
@@ -163,34 +181,22 @@ export interface VideoClipStageProps {
   /** Exchanges the sides' places on the stage; the subject and its pair keep their roles. */
   swapped: boolean;
   onSwappedChange: (swapped: boolean) => void;
-  /** A line between the picture and the transport. */
-  caption?: ReactNode;
-  /**
-   * Where a phone shows Inspect, toggle and drawer, in place of the transport row. Null until
-   * that element mounts; undefined keeps Inspect in the transport row at every width.
-   */
-  inspectSlot?: HTMLElement | null;
 }
 
 type Role = 'a' | 'b';
+export type ShowFrame = (role: Role, seconds: number) => void;
 const ROLES = ['a', 'b'] as const;
 const OTHER = { a: 'b', b: 'a' } as const;
 /** Playback-time gap beyond which a Difference frame would compare different moments. */
 const DIFFERENCE_SYNC_SECONDS = 0.12;
-/** How many times the Difference picture adds the frames' difference up, as `absoluteFrameDifference` multiplies it. */
+/** How many times the Difference picture adds the frames' absolute difference up. */
 const DIFFERENCE_GAIN = 4;
 /** After its frames last moved, a Difference picture is drawn at the full rate this long, then once per still period, in ms. */
 const DIFFERENCE_SETTLE_MS = 500;
 const DIFFERENCE_STILL_MS = 1000;
-/** How far into the clips, in seconds, their first frames still stand for them. */
-const FIRST_FRAME_SECONDS = 0.25;
 const SPLIT_STEP = 5;
-/** How far a finger travels sideways, in px, before its press is a wipe drag and not a tap. */
-const WIPE_SLOP = 6;
-// The Compare row, stage, transport and readout fit under the sticky header together: a picture is at
-// most the window's height less 18rem, and the block narrows to match, one 16:9 frame wide or two
-// side by side.
-// A phone on its side lowers the reserve (`--stage-reserve` in results.module.css).
+// Reserve room around one 16:9 frame or two side by side. Short landscape screens and
+// fullscreen need less space for surrounding controls.
 export const STAGE_FIT_WIDTH = {
   overlay: 'max(20rem, calc((100dvh - var(--stage-reserve, 18rem)) * 16 / 9))',
   side: 'max(20rem, calc((100dvh - var(--stage-reserve, 18rem)) * 32 / 9 + 0.75rem))',
@@ -198,20 +204,45 @@ export const STAGE_FIT_WIDTH = {
 const SPEEDS = [0.25, 0.5, 1] as const;
 const ZOOMS = [1, 2, 4] as const;
 
-/** Renders `children` in `slot` when there is one, else in place; nothing while `show` is false. */
-function InSlot({
-  slot,
-  show = true,
-  children,
-}: {
-  slot: HTMLElement | null;
-  show?: boolean;
-  children: ReactNode;
-}) {
-  return show ? (slot ? createPortal(children, slot) : children) : null;
+function subscribeFullscreen(change: () => void) {
+  document.addEventListener('fullscreenchange', change);
+  return () => document.removeEventListener('fullscreenchange', change);
+}
+
+function FullscreenButton({ enter, exit }: { enter: string; exit: string }) {
+  const active = useSyncExternalStore(
+    subscribeFullscreen,
+    () => (document.fullscreenEnabled ? document.fullscreenElement?.id === STAGE_ID : null),
+    () => null,
+  );
+  if (active === null) return null;
+  const label = active ? exit : enter;
+  return (
+    <Button
+      data-testid="video-results-fullscreen"
+      variant="ghost"
+      size="icon-xs"
+      className="max-lg:hidden"
+      aria-label={label}
+      title={label}
+      aria-pressed={active}
+      onClick={(event) => {
+        const request = active
+          ? document.exitFullscreen()
+          : event.currentTarget.closest(`#${STAGE_ID}`)?.requestFullscreen();
+        void request?.then(
+          () => track('video_results_fullscreen_toggled', { enabled: !active }),
+          () => {},
+        );
+      }}
+    >
+      {active ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}
+    </Button>
+  );
 }
 
 export default function VideoClipStage({
+  showFrame,
   ref,
   a,
   b,
@@ -224,20 +255,17 @@ export default function VideoClipStage({
   loadedFrames,
   swapped,
   onSwappedChange,
-  caption,
-  inspectSlot,
 }: VideoClipStageProps) {
   const s = STRINGS[useLocale()];
   const clips = { a, b };
-  const latest = useRef(clips);
-  latest.current = clips;
-  /** Media stays unrequested until the first Play. */
-  const [armed, setArmed] = useState(false);
+  const [armedSelection, setArmed] = useState<string | null>(null);
+  const armed = armedSelection === selection;
+  if (armedSelection !== null && !armed) setArmed(null);
   /** Sealed URLs that failed to play. */
   const [errors, setErrors] = useState<ReadonlySet<string>>(new Set());
   const [audio, setAudio] = useState<string | null>(null);
-  const [split, setSplit] = useState(50);
-  const [locked, setLocked] = useState(false);
+  /** The reader's own lock or unlock; until then `locked` is the pointer's default. */
+  const [lockChoice, setLocked] = useState<boolean | null>(null);
   const [toggled, setToggled] = useState<Role>('a');
   const [peek, setPeek] = useState(false);
   const [differenceFailed, setDifferenceFailed] = useState(false);
@@ -262,28 +290,13 @@ export default function VideoClipStage({
     });
     return () => images.forEach((image) => image.removeAttribute('src'));
   }, [a.posterUrl, b.posterUrl]);
-  /**
-   * One pan gesture. `from` is the lens it started on while the pointer is held; `moved` outlives
-   * the release, so the click that ends a pan is not a lock or flip.
-   */
-  const drag = useRef<{
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    from: typeof lens | null;
-    moved: boolean;
-  }>(null);
+  const pan = useRef<(point: PointerEvent) => void>(null);
   // A finger cannot hover, so on a touch screen the split follows a press dragged sideways.
-  // `moved` outlives the release, so the click that ends a drag does nothing.
   const touch = useIsCoarsePointer();
-  /** A phone shows Inspect, toggle and drawer, in the caller's slot. */
-  const slot = (useIsMobileViewport() && inspectSlot) || null;
-  const wipe = useRef<{ id: number; x: number; moved: boolean }>(null);
-  const handle = useRef<HTMLButtonElement>(null);
+  // A mouse crosses the clips on its way elsewhere, so its split starts locked: it follows the
+  // pointer only once unlocked. A finger's sideways drag is already deliberate.
+  const locked = lockChoice ?? !touch;
   const canvas = useRef<HTMLCanvasElement>(null);
-  const pendingSplit = useRef<number | null>(null);
-  const splitFrame = useRef(0);
   const inspectId = useId();
 
   const playable = ROLES.filter((role) => clips[role].url && !errors.has(clips[role].url));
@@ -292,30 +305,37 @@ export default function VideoClipStage({
     playable,
     audible,
     selection,
-    (rejected) =>
-      setErrors(
-        (previous) =>
-          new Set([...previous, ...rejected.map((role) => latest.current[role as Role].url)]),
-      ),
+    (keys) => setErrors((urls) => new Set([...urls, ...keys.map((key) => clips[key as Role].url)])),
     playback,
+    paintTime,
   );
-  const { videos, phase, time, buffered, ready, duration } = group;
+  const { videos, phase, atStart, loadingPercent, duration } = group;
   const both = playable.length === 2;
   const shown: Role = peek ? OTHER[toggled] : toggled;
   const overlay = view !== 'side';
-  // Two sealed originals stream at about 15 Mbit/s each, more than a phone link carries, so
-  // Difference plays the renditions too; their difference is within 0.1 dB PSNR of the originals'.
+  const width = overlay ? STAGE_FIT_WIDTH.overlay : STAGE_FIT_WIDTH.side;
+  const engineClass = overlay
+    ? '@max-[32rem]/picture:hidden'
+    : 'min-[640px]:@max-[30rem]/picture:hidden';
+  const metaClass = overlay
+    ? '@max-[40rem]/picture:hidden'
+    : 'min-[640px]:@max-[36rem]/picture:hidden';
+  // Difference shows playback pixels. Only the sealed originals are used for reported quality.
   const src = { a: a.previewUrl || a.url, b: b.previewUrl || b.url };
   const firstFrame = {
     a: useFirstFrame(() => videos.current.get('a'), a.url ? src.a : undefined),
     b: useFirstFrame(() => videos.current.get('b'), b.url ? src.b : undefined),
   };
+  useLayoutEffect(() => {
+    for (const role of ROLES) if (firstFrame[role]) group.presented(role);
+  }, [firstFrame.a, firstFrame.b]);
   const posterLoaded = (url = '') => loadedPosters.has(url) || Boolean(loadedFrames?.has(url));
-  // At the start of the clips, each side's first frame covers its video until every side has
-  // drawn a frame of its own, so the sides appear together and the stage is never empty.
-  const covered = time <= FIRST_FRAME_SECONDS && playable.some((role) => !firstFrame[role]);
+  // Keep both posters on the initial play or paused scrub. Otherwise the faster download
+  // can put its sought frame beside a poster from the start of the other clip.
+  const waitingForFrame = playable.some((role) => !firstFrame[role]);
+  const covered = waitingForFrame && (atStart || phase === 'paused');
   /**
-   * Before the first Play, the idle frame replaces the split until there is a picture to split:
+   * Before playback or scrubbing, the idle frame replaces the split until there is a picture to split:
    * both sides' loaded posters in a view that shows them (Difference hides them behind its
    * canvas), or else the clips themselves.
    */
@@ -324,9 +344,28 @@ export default function VideoClipStage({
   const idle = !armed && playable.length > 0 && !postersShown;
   /** While idle the split stays hidden, so it neither follows the pointer nor locks. */
   const wiping = view === 'wipe' && !idle;
+  const wipe = useWipe(wiping, touch, locked);
+  useImperativeHandle(ref, () => wipe.stage.current!, []);
   /** The baseline sits on the left and the subject on the right until Swap. */
   const onLeft = (role: Role) => (role === 'b') !== swapped;
   const clock = frameClock(duration, fps, frames);
+  const timelineDuration =
+    duration || (playable.length > 0 ? (clipLength(frames, fps)?.seconds ?? 0) : 0);
+  const scrubber = useRef<HTMLInputElement>(null);
+  const elapsed = useRef<HTMLSpanElement>(null);
+  const frameNumber = useRef<HTMLSpanElement>(null);
+  function paintTime(at: number) {
+    paintRange(scrubber.current, at, timelineDuration);
+    if (elapsed.current) elapsed.current.textContent = at.toFixed(2);
+    if (frameNumber.current)
+      frameNumber.current.textContent = clock
+        ? s.frame(frameAt(at, clock.fps, clock.total) + 1, clock.total)
+        : '—';
+  }
+  // Newly mounted controls start at the live playhead.
+  useLayoutEffect(() => {
+    paintTime(group.playhead.current);
+  });
   const lensStyle =
     lens.zoom > 1
       ? { transform: `scale(${lens.zoom}) translate(${lens.x}%, ${lens.y}%)` }
@@ -342,24 +381,21 @@ export default function VideoClipStage({
     setPeek(false);
   }, [selection, view]);
 
-  useEffect(() => () => cancelAnimationFrame(splitFrame.current), []);
+  useLayoutEffect(group.resumeSources, [selection, src.a, src.b]);
 
-  // Changing a side's source (rendition fallback) reloads it at 0. Before metadata,
-  // currentTime sets the start position, so it resumes at the time of a side that kept its source,
-  // or at the group time when both sources changed. A new selection starts its clips at 0.
-  const shownTime = useRef(0);
-  shownTime.current = time;
-  const resumed = useRef(selection);
-  useLayoutEffect(() => {
-    if (resumed.current !== selection) {
-      resumed.current = selection;
-      return;
-    }
-    const anchor = [...videos.current.values()].find((video) => video.readyState > 0);
-    const resumeAt = anchor ? anchor.currentTime : shownTime.current;
-    for (const video of videos.current.values())
-      if (video.readyState === 0) video.currentTime = resumeAt;
-  }, [selection, src.a, src.b]);
+  useEffect(() => {
+    const selected = [...videos.current.values()];
+    return () => {
+      // Activity detaches refs but retains the videos. Pause them while hidden.
+      // Release obsolete sources too, or their downloads can outlive the elements.
+      for (const video of selected) {
+        if (!video.paused) video.pause();
+        if (video.isConnected || video.preload === 'none') continue;
+        video.removeAttribute('src');
+        if (video.networkState !== video.NETWORK_EMPTY) video.load();
+      }
+    };
+  }, [a.url, b.url]);
 
   useEffect(() => {
     if (view !== 'diff' || !both) return undefined;
@@ -410,7 +446,7 @@ export default function VideoClipStage({
           surface.height = pair.videoHeight;
         }
       try {
-        // The canvases blend the frames, which is `absoluteFrameDifference` without reading two
+        // The canvases blend the frames' absolute RGB difference without reading two
         // frames into script: |pair − subject| off screen, then added up four times on the stage.
         work.globalCompositeOperation = 'copy';
         work.drawImage(pair, 0, 0);
@@ -435,12 +471,29 @@ export default function VideoClipStage({
   }, [view, both, src.a, src.b]);
 
   const active = clipGroupActive(phase);
-  const togglePlay = () => {
-    if (!armed) {
-      setArmed(true);
-      // Inside the gesture, so browsers that fetch only on a gesture start now.
-      for (const video of videos.current.values()) video.preload = 'auto';
+  const PlayIcon = active ? Pause : Play;
+  const arm = (intent: 'play' | 'scrub') => {
+    if (armed) return;
+    setArmed(selection);
+    for (const role of playable) {
+      const video = videos.current.get(role);
+      if (!video || video.preload === 'auto') continue;
+      // Start a paused scrub inside the gesture. Changing preload first can start a
+      // request that load() immediately cancels, fetching the same range twice.
+      if (intent === 'scrub' && video.readyState === 0) video.load();
+      video.preload = 'auto';
     }
+  };
+  useImperativeHandle(showFrame, () => (role, seconds) => {
+    arm('scrub');
+    setToggled(role);
+    setPeek(false);
+    setLens({ zoom: 1, x: 0, y: 0 });
+    // Evidence times mark frame boundaries. Seek inside the frame to tolerate browser rounding.
+    group.pauseAt(seconds + (fps ? 0.5 / fps : 0));
+  });
+  const togglePlay = () => {
+    arm('play');
     track(group.toggle() ? 'video_results_clips_play' : 'video_results_clips_pause');
   };
   const listen = (role: Role) => {
@@ -472,8 +525,9 @@ export default function VideoClipStage({
     group.stepFrames(delta, clock);
     if (!repeat) track('video_results_frame_step', { direction: delta < 0 ? 'previous' : 'next' });
   };
-  const release = () => {
-    if (drag.current) drag.current.from = null;
+  const release = (event?: PointerEvent<HTMLDivElement>) => {
+    pan.current = null;
+    wipe.release(event);
   };
   const zoomTo = (zoom: number) => {
     // A drag still held would otherwise restore its starting zoom on the next move.
@@ -482,70 +536,25 @@ export default function VideoClipStage({
     track('video_results_zoom_changed', { zoom });
   };
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    drag.current = null;
-    wipe.current = null;
-    const onPicture = event.target === event.currentTarget;
-    if (
-      touch &&
-      wiping &&
-      !locked &&
-      lens.zoom === 1 &&
-      (onPicture || handle.current?.contains(event.target as Node))
-    )
-      wipe.current = { id: event.pointerId, x: event.clientX, moved: false };
-    // Only the picture pans; a press on a pill or control keeps its own action.
-    if (lens.zoom === 1 || !onPicture) return;
-    // Pan is a share of one side, which is the whole stage except in Side by side.
+    pan.current = null;
+    wipe.down(event, lens.zoom > 1);
+    if (lens.zoom === 1 || event.target !== event.currentTarget) return;
     const side = event.currentTarget.querySelector('[data-side]')?.getBoundingClientRect();
-    if (!side || side.width === 0 || side.height === 0) return;
-    drag.current = {
-      x: event.clientX,
-      y: event.clientY,
-      width: side.width,
-      height: side.height,
-      from: lens,
-      moved: false,
-    };
-  };
-  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    const start = drag.current;
-    const from = start?.from;
-    if (start && from) {
-      const dx = event.clientX - start.x;
-      const dy = event.clientY - start.y;
-      if (Math.abs(dx) + Math.abs(dy) > 3) start.moved = true;
-      // Keeps the scaled side covering the stage: at 2× it may shift by a quarter of its width.
-      const limit = ((from.zoom - 1) / (2 * from.zoom)) * 100;
-      const pan = (offset: number, delta: number, size: number) =>
-        Math.min(limit, Math.max(-limit, offset + (delta / size) * (100 / from.zoom)));
+    if (!side?.width || !side.height) return;
+    // Pan in percentages of one scaled picture, keeping its edges outside the viewport.
+    const scale = 100 / lens.zoom;
+    const limit = (100 - scale) / 2;
+    const clamp = (value: number) => Math.min(limit, Math.max(-limit, value));
+    pan.current = (point) => {
+      const dx = point.clientX - event.clientX;
+      const dy = point.clientY - event.clientY;
+      if (Math.abs(dx) + Math.abs(dy) > 3) wipe.dragged.current = true;
       setLens({
-        zoom: from.zoom,
-        x: pan(from.x, dx, start.width),
-        y: pan(from.y, dy, start.height),
+        zoom: lens.zoom,
+        x: clamp(lens.x + (dx / side.width) * scale),
+        y: clamp(lens.y + (dy / side.height) * scale),
       });
-      return;
-    }
-    if (!wiping || locked) return;
-    if (touch) {
-      const press = wipe.current;
-      if (press?.id !== event.pointerId) return;
-      if (!press.moved) {
-        if (Math.abs(event.clientX - press.x) <= WIPE_SLOP) return;
-        press.moved = true;
-        // The drag keeps the split after the finger leaves the picture.
-        event.currentTarget.setPointerCapture(event.pointerId);
-      }
-    }
-    const rect = event.currentTarget.getBoundingClientRect();
-    if (rect.width === 0) return;
-    pendingSplit.current = Math.min(
-      100,
-      Math.max(0, ((event.clientX - rect.left) / rect.width) * 100),
-    );
-    splitFrame.current ||= requestAnimationFrame(() => {
-      splitFrame.current = 0;
-      if (pendingSplit.current !== null) setSplit(pendingSplit.current);
-    });
+    };
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -565,24 +574,24 @@ export default function VideoClipStage({
     } else if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && clock) {
       event.preventDefault();
       stepFrame(event.key === 'ArrowLeft' ? -1 : 1, event.repeat);
-    } else if (event.key === 'Escape' && (locked || lens.zoom > 1)) {
+    } else if (event.key === 'Escape' && (locked === touch || lens.zoom > 1)) {
       event.preventDefault();
-      if (locked) lock(false);
+      // Back to the pointer's default lock.
+      if (locked === touch) lock(!touch);
       if (lens.zoom > 1) zoomTo(1);
     }
   };
 
-  /** Middle of the part of the stage a side shows, for its empty-state text. */
-  const centerOf = (role: Role) =>
-    view === 'wipe' ? (onLeft(role) ? split / 2 : split + (100 - split) / 2) : 50;
-  // Named only while the group waits for data: a paused clip may load nothing.
-  const progress = ready
-    ? null
-    : phase === 'buffering'
-      ? s.buffering
-      : phase === 'loading'
-        ? s.downloading
-        : null;
+  const progress =
+    loadingPercent === null
+      ? armed && waitingForFrame
+        ? s.loading
+        : null
+      : phase === 'buffering'
+        ? s.buffering(loadingPercent)
+        : phase === 'loading'
+          ? s.downloading(loadingPercent)
+          : null;
 
   const idleFrame = (
     <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 p-6">
@@ -606,18 +615,22 @@ export default function VideoClipStage({
   return (
     <div
       id={STAGE_ID}
-      className={cn(styles.stageColumn, 'mx-auto w-full min-w-0 scroll-mt-24 space-y-3')}
-      style={{ maxWidth: overlay ? STAGE_FIT_WIDTH.overlay : STAGE_FIT_WIDTH.side }}
+      // A reveal from the chart keeps the view switcher clear of the sticky header.
+      className={cn(
+        styles.stageColumn,
+        'mx-auto w-full min-w-0 scroll-mt-32 space-y-2 md:scroll-mt-28',
+      )}
+      style={{ '--stage-width': width } as CSSProperties}
     >
       <div
-        ref={ref}
+        ref={wipe.stage}
         data-testid="video-results-stage"
         data-view={view}
         tabIndex={0}
         role="group"
-        aria-label={s.stage(a.label, b.label)}
+        aria-label={s.stage(stageLabel(a), stageLabel(b))}
         className={cn(
-          'relative isolate touch-pan-y select-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+          '@container/picture relative isolate touch-pan-y select-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
           overlay
             ? 'aspect-video w-full overflow-hidden rounded-lg bg-black'
             : 'grid gap-3 min-[640px]:grid-cols-2',
@@ -625,17 +638,17 @@ export default function VideoClipStage({
           lens.zoom > 1 && 'cursor-grab touch-none',
         )}
         onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
+        onPointerMove={(event) => (pan.current ?? wipe.move)(event)}
         onPointerUp={release}
         onPointerLeave={release}
         onPointerCancel={release}
+        onLostPointerCapture={release}
         onClick={(event) => {
           // Picture layers pass the pointer through, so only a click on the picture targets the
           // stage itself; pills and controls keep theirs.
           if (event.target !== event.currentTarget) return;
-          if (drag.current?.moved || wipe.current?.moved) {
-            drag.current = null;
-            wipe.current = null;
+          if (wipe.dragged.current) {
+            wipe.dragged.current = false;
             return;
           }
           if (view === 'toggle') flip('click');
@@ -651,7 +664,9 @@ export default function VideoClipStage({
         onBlur={() => setPeek(false)}
       >
         {ROLES.map((role) => {
+          const masked = view === 'wipe' && role === 'b';
           const clip = clips[role];
+          const label = stageLabel(clip);
           const failed = clip.url !== '' && errors.has(clip.url);
           const hidden = view === 'diff' || (view === 'toggle' && shown !== role);
           return (
@@ -668,83 +683,94 @@ export default function VideoClipStage({
               )}
             >
               <div
-                className={cn('absolute inset-0 bg-black', hidden && 'invisible')}
-                style={
-                  view === 'wipe' && role === 'b'
-                    ? {
-                        clipPath: onLeft(role)
-                          ? `inset(0 ${100 - split}% 0 0)`
-                          : `inset(0 0 0 ${split}%)`,
-                      }
-                    : undefined
-                }
+                ref={masked ? wipe.register : undefined}
+                className={cn('absolute inset-0', masked && styles.wipeMask)}
+                data-wipe-side={view === 'wipe' ? (onLeft(role) ? 'left' : 'right') : undefined}
               >
-                {clip.url && (
-                  <video
-                    ref={group.register(role)}
-                    src={src[role]}
-                    poster={clip.posterUrl}
-                    crossOrigin="anonymous"
-                    muted
-                    playsInline
-                    preload={armed ? 'auto' : 'none'}
-                    aria-label={clip.label}
-                    className={cn('size-full object-contain', failed && 'invisible')}
-                    style={lensStyle}
-                    onProgress={group.refresh}
-                    onCanPlayThrough={group.refresh}
-                    onLoadedMetadata={group.measure(role)}
-                    onDurationChange={group.measure(role)}
-                    onError={(event) => {
-                      const preview = clip.previewUrl;
-                      if (preview && event.currentTarget.currentSrc === preview)
-                        onPreviewError(preview);
-                      else setErrors((previous) => new Set([...previous, clip.url]));
-                    }}
-                  />
-                )}
-                {clip.url && !failed && covered && posterLoaded(clip.posterUrl) && (
-                  <img
-                    data-testid="video-results-first-frame"
-                    src={clip.posterUrl}
-                    alt=""
-                    aria-hidden="true"
-                    className="absolute inset-0 size-full object-contain"
-                    style={lensStyle}
-                  />
-                )}
-                {(!clip.url || failed) && (
-                  <div
-                    data-testid="video-results-media-empty"
-                    className="absolute inset-y-0 flex w-3/5 -translate-x-1/2 flex-col items-center justify-center gap-2 p-3 text-center text-xs text-white/70"
-                    style={{ left: `${centerOf(role)}%` }}
-                  >
-                    <span>{failed ? s.mediaError : clip.empty}</span>
-                    {failed && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="pointer-events-auto border-white/30 bg-transparent text-white hover:bg-white/10"
-                        onClick={() => {
-                          track('video_results_clips_retry', { source: clip.id });
-                          setErrors((previous) => {
-                            const next = new Set(previous);
-                            next.delete(clip.url);
-                            return next;
-                          });
-                          videos.current.get(role)?.load();
-                        }}
-                      >
-                        {s.retry}
-                      </Button>
-                    )}
-                  </div>
-                )}
+                <div
+                  ref={masked ? wipe.register : undefined}
+                  className={cn('absolute inset-0 bg-black', hidden && 'invisible')}
+                >
+                  {clip.url && (
+                    <video
+                      // WebKit can fetch a new src on an activated element despite preload="none".
+                      // A rendition fallback keeps this same original and playback position.
+                      key={clip.url}
+                      ref={group.register(role)}
+                      src={src[role]}
+                      poster={clip.posterUrl}
+                      crossOrigin="anonymous"
+                      muted
+                      playsInline
+                      preload={armed ? 'auto' : 'none'}
+                      aria-label={label}
+                      className={cn('size-full object-contain', failed && 'invisible')}
+                      style={lensStyle}
+                      onProgress={group.refresh}
+                      onCanPlayThrough={group.refresh}
+                      onSeeked={group.seeked}
+                      onLoadedMetadata={group.measure}
+                      onDurationChange={group.measure}
+                      onError={(event) => {
+                        const preview = clip.previewUrl;
+                        if (preview && event.currentTarget.currentSrc === preview)
+                          onPreviewError(preview);
+                        else setErrors((previous) => new Set([...previous, clip.url]));
+                      }}
+                    />
+                  )}
+                  {clip.url && !failed && covered && posterLoaded(clip.posterUrl) && (
+                    <img
+                      data-testid="video-results-first-frame"
+                      src={clip.posterUrl}
+                      alt=""
+                      aria-hidden="true"
+                      className="absolute inset-0 size-full object-contain"
+                      style={lensStyle}
+                    />
+                  )}
+                  {(!clip.url || failed) && (
+                    <div
+                      data-testid="video-results-media-empty"
+                      ref={view === 'wipe' ? wipe.register : undefined}
+                      className="absolute inset-y-0 flex w-3/5 -translate-x-1/2 flex-col items-center justify-center gap-2 p-3 text-center text-xs text-white/70"
+                      style={{
+                        left:
+                          view === 'wipe'
+                            ? `calc(var(--vgx-split, 50%) / 2 + ${onLeft(role) ? 0 : 50}%)`
+                            : '50%',
+                      }}
+                    >
+                      <span>{failed ? s.mediaError : clip.empty}</span>
+                      {failed && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="pointer-events-auto border-white/30 bg-transparent text-white hover:bg-white/10"
+                          onClick={() => {
+                            track('video_results_clips_retry', { source: clip.id });
+                            setErrors((previous) => {
+                              const next = new Set(previous);
+                              next.delete(clip.url);
+                              return next;
+                            });
+                            videos.current.get(role)?.load();
+                          }}
+                        >
+                          {s.retry}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
               <div
                 data-testid="video-results-pill"
+                title={[label, clip.engine, clip.meta, clip.unofficial && s.unofficial]
+                  .filter(Boolean)
+                  .join(' · ')}
                 className={cn(
-                  'pointer-events-auto absolute top-2 z-10 flex items-center gap-1.5 rounded-md bg-black/70 py-1 pr-1 pl-2 text-xs text-white',
+                  'pointer-events-auto absolute top-2 z-10 flex items-center gap-1.5 rounded-md bg-black/75 py-0.5 pr-1 pl-2 text-xs text-white',
                   onLeft(role) ? 'left-2' : 'right-2',
                   overlay ? 'max-w-[46%]' : 'max-w-[calc(100%-1rem)]',
                   audible === role && 'ring-2 ring-primary',
@@ -754,19 +780,12 @@ export default function VideoClipStage({
               >
                 <SideDot color={clip.color} />
                 <b className="min-w-0 truncate font-semibold">
-                  {clip.label}
-                  {clip.engine && (
-                    <span className={cn(overlay && 'max-sm:hidden')}> · {clip.engine}</span>
-                  )}
+                  {label}
+                  {clip.engine && <span className={engineClass}> · {clip.engine}</span>}
                 </b>
                 {/* The GPU count and tag start from a zero basis, so they take only the width the name leaves. */}
                 {clip.meta && (
-                  <span
-                    className={cn(
-                      'max-w-fit grow basis-0 truncate text-white/70',
-                      overlay && 'max-sm:hidden',
-                    )}
-                  >
+                  <span className={cn('max-w-fit grow basis-0 truncate text-white/70', metaClass)}>
                     {clip.meta}
                   </span>
                 )}
@@ -780,8 +799,8 @@ export default function VideoClipStage({
                     type="button"
                     data-testid="video-results-speaker"
                     aria-pressed={audible === role}
-                    aria-label={s.listen(clip.label)}
-                    title={s.listen(clip.label)}
+                    aria-label={s.listen(label)}
+                    title={s.listen(label)}
                     className={cn(
                       styles.hit,
                       'relative grid size-6 shrink-0 place-items-center rounded hover:bg-white/15',
@@ -824,12 +843,23 @@ export default function VideoClipStage({
         )}
         {wiping && (
           <div
-            className="pointer-events-none absolute inset-y-0 z-10 w-0"
-            style={{ left: `${split}%` }}
+            ref={wipe.register}
+            className={cn('pointer-events-none absolute inset-0 z-10', styles.wipeDivider)}
           >
             <div className="absolute inset-y-0 -left-px w-0.5 bg-white/90 shadow-[0_0_0_1px_rgba(0,0,0,0.25)]" />
+            {/* On a touch screen a 44 px strip down the split takes the drag, so a finger need not
+                find the handle, and the page never scrolls under it. A mouse clicks the picture
+                there to lock the split it follows. */}
+            {touch && (
+              <div
+                data-split-grip
+                data-testid="video-results-split-grip"
+                aria-hidden="true"
+                className="pointer-events-auto absolute inset-y-0 -left-[22px] w-11 touch-none"
+              />
+            )}
             <button
-              ref={handle}
+              data-split-grip
               type="button"
               data-testid="video-results-split"
               aria-pressed={locked}
@@ -837,11 +867,11 @@ export default function VideoClipStage({
               title={locked ? s.unlock : s.lock}
               className={cn(
                 styles.hit,
-                'pointer-events-auto absolute top-1/2 left-0 grid size-8 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white',
+                'pointer-events-auto absolute top-1/2 left-0 grid size-8 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none place-items-center rounded-full border-2 border-white',
                 locked ? 'bg-white text-black' : 'bg-black/55 text-white',
               )}
-              onClick={() => {
-                if (wipe.current?.moved) wipe.current = null;
+              onClick={(event) => {
+                if (wipe.dragged.current && event.detail !== 0) wipe.dragged.current = false;
                 else lock(!locked);
               }}
               onKeyDown={(event) => {
@@ -849,7 +879,7 @@ export default function VideoClipStage({
                 event.preventDefault();
                 event.stopPropagation();
                 const step = event.key === 'ArrowLeft' ? -SPLIT_STEP : SPLIT_STEP;
-                setSplit((current) => Math.min(100, Math.max(0, current + step)));
+                wipe.step(step);
               }}
             >
               {locked ? (
@@ -864,7 +894,7 @@ export default function VideoClipStage({
           <div
             role="group"
             aria-label={s.shown}
-            className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 overflow-hidden rounded-lg bg-black/70"
+            className="absolute bottom-3 left-1/2 z-10 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 overflow-hidden rounded-lg bg-black/70"
           >
             {(swapped ? ROLES : (['b', 'a'] as const)).map((role) => (
               <button
@@ -880,7 +910,7 @@ export default function VideoClipStage({
                   if (toggled !== role) flip('click');
                 }}
               >
-                {clips[role].label}
+                {stageLabel(clips[role])}
               </button>
             ))}
           </div>
@@ -891,76 +921,72 @@ export default function VideoClipStage({
           </span>
         )}
       </div>
-      {caption}
-      {/* Under 768 px the row keeps one shape whatever plays: the time and the buffering note share a slot. */}
-      <div className="flex flex-wrap items-center gap-3 max-md:gap-2">
+      <div className={styles.transport} data-testid="video-results-transport">
         <Button
           data-testid="video-results-play"
-          variant="outline"
+          variant="brand"
           size="sm"
-          className="max-md:min-w-16"
+          className={cn(
+            styles.play,
+            'bg-foreground text-background shadow-none hover:bg-foreground/85',
+          )}
           disabled={playable.length === 0}
+          aria-label={active ? s.pause : s.play}
           aria-pressed={active}
           onClick={togglePlay}
         >
-          {active ? s.pause : s.play}
+          <PlayIcon aria-hidden="true" className="size-3.5 fill-current" />
+          <span>{active ? s.pause : s.play}</span>
         </Button>
-        <input
-          data-testid="video-results-scrub"
-          type="range"
-          min={0}
-          max={duration || 1}
-          step={0.02}
-          value={Math.min(time, duration || 1)}
-          disabled={duration === 0}
-          aria-label={s.scrub}
-          className="h-11 min-w-0 flex-1 basis-28 accent-primary max-md:basis-12 md:h-8"
-          onInput={(event) => {
-            const next = Number(event.currentTarget.value);
-            setDifferenceFailed(false);
-            group.seek(next);
-            track('video_results_clips_scrub', { seconds: next });
+        <ClipTimeline
+          key={selection}
+          ref={scrubber}
+          label={s.scrub}
+          duration={timelineDuration}
+          onCommit={(seconds) => {
+            if (group.finishScrub(seconds)) track('video_results_clips_scrub', { seconds });
+          }}
+          onPreview={(next) => {
+            arm('scrub');
+            if (differenceFailed) setDifferenceFailed(false);
+            group.scrub(next);
           }}
         />
         <span
-          className={cn(
-            'font-mono text-xs text-muted-foreground max-md:min-w-[14ch]',
-            progress && 'max-md:hidden',
-          )}
+          data-testid="video-results-time"
+          className="flex min-w-[15ch] flex-col items-center text-xs whitespace-nowrap tabular-nums text-foreground/75 max-sm:portrait:min-w-0"
         >
-          {time.toFixed(2)} / {duration > 0 ? duration.toFixed(2) : '—'} {s.seconds}
-        </span>
-        {progress && (
-          <span
-            data-testid="video-results-buffering"
-            className="font-mono text-xs text-muted-foreground max-md:min-w-[14ch]"
-          >
-            {progress(Math.round(buffered * 100))}
+          <span>
+            <span ref={elapsed} className="text-foreground">
+              0.00
+            </span>
+            {timelineDuration ? ` / ${timelineDuration.toFixed(2)}` : ''} {s.seconds}
           </span>
-        )}
-        <Button
-          data-testid="video-results-swap"
-          variant="outline"
-          size="icon-xs"
-          aria-pressed={swapped}
-          aria-label={s.swap}
-          title={s.swap}
-          onClick={() => {
-            onSwappedChange(!swapped);
-            track('video_results_clips_swap', { enabled: !swapped });
-          }}
-        >
-          <ArrowLeftRight aria-hidden="true" />
-        </Button>
-        <InSlot slot={slot}>
+          {progress && <span data-testid="video-results-buffering">{progress}</span>}
+        </span>
+        <div className="flex items-center gap-1">
+          <Button
+            data-testid="video-results-swap"
+            variant="ghost"
+            size="icon-xs"
+            aria-pressed={swapped}
+            aria-label={s.swap}
+            title={s.swap}
+            className="aria-pressed:bg-muted"
+            onClick={() => {
+              onSwappedChange(!swapped);
+              track('video_results_clips_swap', { enabled: !swapped });
+            }}
+          >
+            <ArrowLeftRight aria-hidden="true" />
+          </Button>
           <Button
             data-testid="video-results-inspect-toggle"
-            variant="outline"
+            variant="ghost"
             size="sm"
-            // Hidden by CSS from a phone's first paint, before the slot it moves to has mounted.
-            className={
-              slot ? 'self-start' : inspectSlot === undefined ? undefined : 'max-md:hidden'
-            }
+            className="aria-expanded:bg-muted @max-[36rem]:aspect-square @max-[36rem]:px-0!"
+            aria-label={s.inspect}
+            title={s.inspect}
             aria-expanded={inspect}
             aria-controls={inspectId}
             onClick={() => {
@@ -969,11 +995,12 @@ export default function VideoClipStage({
             }}
           >
             <ScanSearch aria-hidden="true" />
-            {s.inspect}
+            <span className="@max-[36rem]:hidden">{s.inspect}</span>
           </Button>
-        </InSlot>
+          <FullscreenButton enter={s.fullscreen} exit={s.exitFullscreen} />
+        </div>
       </div>
-      <InSlot slot={slot} show={inspect}>
+      {inspect && (
         <div
           id={inspectId}
           data-testid="video-results-inspect"
@@ -1005,10 +1032,11 @@ export default function VideoClipStage({
               <StepForward aria-hidden="true" />
             </Button>
             <span
+              ref={frameNumber}
               data-testid="video-results-frame"
               className="min-w-28 font-mono text-muted-foreground"
             >
-              {clock ? s.frame(frameAt(time, clock.fps, clock.total) + 1, clock.total) : '—'}
+              —
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -1060,7 +1088,7 @@ export default function VideoClipStage({
           </Button>
           {lens.zoom > 1 && <span className="text-muted-foreground">{s.panHint(touch)}</span>}
         </div>
-      </InSlot>
+      )}
     </div>
   );
 }

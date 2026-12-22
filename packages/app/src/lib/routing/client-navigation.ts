@@ -17,6 +17,11 @@ export interface ClientPathnameChangeDetail {
 
 interface PathnameReplaceOptions {
   pageview?: boolean;
+  /**
+   * For a caller that runs while React renders. The address-bar stores hear of the rewrite after
+   * the render, and not at all once the router has moved the address bar on.
+   */
+  deferNotification?: boolean;
 }
 
 function dispatchPathnameChange(pathname: string, pageview: boolean): void {
@@ -47,6 +52,14 @@ export function replaceClientSearch(searchParams: URLSearchParams): void {
   notifyClientSearchChange(href);
 }
 
+export function replaceClientParam(key: string, value: string | null): void {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get(key) === value) return;
+  if (value === null) params.delete(key);
+  else params.set(key, value);
+  replaceClientSearch(params);
+}
+
 /** `entryState` is merged into the copied Next.js history state, so it survives reload and Forward. */
 export function pushClientSearch(
   searchParams: URLSearchParams,
@@ -65,7 +78,7 @@ export function pushClientSearch(
 export function replaceClientPathname(
   pathname: string,
   dropParams: readonly string[] = [],
-  { pageview = false }: PathnameReplaceOptions = {},
+  { pageview = false, deferNotification = false }: PathnameReplaceOptions = {},
 ): void {
   const search = new URLSearchParams(window.location.search);
   for (const param of dropParams) search.delete(param);
@@ -77,8 +90,17 @@ export function replaceClientPathname(
     typeof History === 'undefined' ? window.history.replaceState : History.prototype.replaceState;
   nativeReplace.call(window.history, window.history.state, '', href);
   clientPathnameOverride = pathname;
-  dispatchPathnameChange(pathname, pageview);
-  notifyClientSearchChange(href);
+  if (!deferNotification) {
+    dispatchPathnameChange(pathname, pageview);
+    notifyClientSearchChange(href);
+    return;
+  }
+  queueMicrotask(() => {
+    const { pathname: current, search: currentSearch, hash } = window.location;
+    if (`${current}${currentSearch}${hash}` !== href) return;
+    dispatchPathnameChange(pathname, pageview);
+    notifyClientSearchChange(href);
+  });
 }
 
 let clientPathnameOverride: string | null = null;

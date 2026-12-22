@@ -41,6 +41,36 @@ export function chartFrontier(
   );
 }
 
+export function groupPointsByDate(points: readonly InferenceData[]): Map<string, InferenceData[]> {
+  const byDate = new Map<string, InferenceData[]>();
+  for (const p of points) {
+    let bucket = byDate.get(p.date);
+    if (!bucket) {
+      bucket = [];
+      byDate.set(p.date, bucket);
+    }
+    bucket.push(p);
+  }
+  return byDate;
+}
+
+/** Each series' optimal points as the scatter chart draws them: every run date's frontier, by x. */
+export function seriesRooflines(
+  groups: Readonly<Record<string, InferenceData[]>>,
+  direction: ParetoDirection | undefined,
+): Record<string, InferenceData[]> {
+  const result: Record<string, InferenceData[]> = {};
+  for (const [key, points] of Object.entries(groups)) {
+    const combined: InferenceData[] = [];
+    for (const datePoints of groupPointsByDate(points).values()) {
+      combined.push(...chartFrontier(datePoints, direction));
+    }
+    combined.sort((a, b) => a.x - b.x);
+    result[key] = combined;
+  }
+  return result;
+}
+
 export function upperPowerEnvelope(
   points: readonly InferenceData[],
   direction: ParetoDirection,

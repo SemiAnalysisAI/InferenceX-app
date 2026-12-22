@@ -3,7 +3,6 @@ import { API_BASE_URL } from '@/lib/api/api-documentation-base';
 import {
   text,
   stringSchema,
-  numberSchema,
   booleanSchema,
   nullableStringSchema,
   nullableNumberSchema,
@@ -51,7 +50,15 @@ const responseSchema = objectSchema(
       ...arraySchema(
         objectSchema({
           name: stringSchema,
-          dbKeys: arraySchema(stringSchema),
+          dbKeys: {
+            ...arraySchema(stringSchema),
+            description: 'The DB model keys this model groups, oldest point release first.',
+          },
+          interchangeableReleases: {
+            ...booleanSchema,
+            description:
+              'Whether the keys in dbKeys stand in for one another. When true, a hardware, framework, and precision line that several of them have run shows only the one that ran there last in the dashboard and /api/v1/views/*. When false, each key keeps its latest curve on the line.',
+          },
           category: stringSchema,
           releaseDate: nullableStringSchema,
           compareSlug: nullableStringSchema,
@@ -64,10 +71,22 @@ const responseSchema = objectSchema(
             ...arraySchema(stringSchema),
             description: 'Older name of deprecatedScenarios, kept for existing clients.',
           },
+          engines: {
+            ...arraySchema(
+              objectSchema({
+                id: stringSchema,
+                label: stringSchema,
+                labelZh: stringSchema,
+                nonStandardized: booleanSchema,
+              }),
+            ),
+            description:
+              'The drafter graphs of a model that is plotted once per drafter, default first: id is the value the engine parameter accepts (Kimi-K3.1-Pro: sglang, vllm, csplash). nonStandardized is true for a graph served outside the standard InferenceX recipe (csplash), which the dashboard lists under Non-Standardized. Empty for every other model, which rejects engine.',
+          },
         }),
       ),
       description:
-        'Models in selector order within each category, with Kimi-K3.1-Pro first. The bare inference page opens Kimi-K3.1-Pro; this navigation default does not change defaults.model or remove the inference API requirement for an explicit model.',
+        'Models in selector order within each category, with DeepSeek-V4.1-Flash first. The bare inference page opens DeepSeek-V4.1-Flash; this navigation default does not change defaults.model or remove the inference API requirement for an explicit model.',
     },
     scenarios: scenarioListSchema,
     sequences: {
@@ -82,8 +101,9 @@ const responseSchema = objectSchema(
         vendor: stringSchema,
         arch: stringSchema,
         tdpW: {
-          ...numberSchema,
-          description: 'Per-chip rated TDP in watts, shared with chip pages. B300 uses 1100 W.',
+          ...nullableNumberSchema,
+          description:
+            'Per-chip rated TDP in watts, shared with chip pages. B300 uses 1100 W. null means no verified TDP yet, and every TDP-based metric is omitted for that chip; Trainium3 has none.',
         },
         costPerHour: {
           ...objectSchema({ h: nullableNumberSchema, r: nullableNumberSchema }),
@@ -100,6 +120,11 @@ const responseSchema = objectSchema(
     xAxisModes: arraySchema(stringSchema),
     fixedSequenceStatistics: arraySchema(stringSchema),
     scaleModes: arraySchema(stringSchema),
+    primaryYAxisMetrics: {
+      ...arraySchema(stringSchema),
+      description:
+        'Ordered metrics[].configKey values for the first five Y-axis choices on the inference dashboard and the only five on news detail charts. Cost keys use the standard ownership tier. See metrics for all choices and defaults.metric for the default.',
+    },
     metrics: arraySchema(
       objectSchema({
         key: stringSchema,
@@ -116,8 +141,32 @@ const responseSchema = objectSchema(
       vendors: arraySchema(stringSchema),
       frameworkFamilies: arraySchema(stringSchema),
       deployments: arraySchema(stringSchema),
+      deploymentAliases: {
+        type: 'object',
+        additionalProperties: arraySchema(stringSchema),
+        description:
+          'deployment values that expand to several modes: agg selects single-node and multi-node.',
+      },
       specModes: arraySchema(stringSchema),
+      powerTiers: {
+        ...arraySchema(stringSchema),
+        description: 'power values (measured-power data tier): certified and legacy.',
+      },
+      topologies: {
+        type: 'object',
+        additionalProperties: true,
+        description:
+          'Topology keys depend on the model, scenario and precisions, so none are listed here; views/inference returns them as availableTopologies.',
+      },
     }),
+    tokenBases: {
+      ...arraySchema(stringSchema),
+      description: 'views/inference tokenBasis values (dashboard i_tokens).',
+    },
+    memoryBases: {
+      ...arraySchema(stringSchema),
+      description: 'views/inference memoryBasis values (dashboard i_mem).',
+    },
     reliabilityRanges: arraySchema(stringSchema),
     overview: { type: 'object', additionalProperties: true },
     calculator: { type: 'object', additionalProperties: true },
@@ -135,6 +184,7 @@ const responseSchema = objectSchema(
     'hardware',
     'frameworks',
     'metrics',
+    'primaryYAxisMetrics',
     'defaults',
   ],
 );
@@ -159,8 +209,8 @@ const responses: readonly ApiResponse[] = [
   {
     status: '200',
     description: text(
-      'Every option domain the views endpoints accept, plus dashboard-parity defaults. Each model includes deprecatedScenarios, combining global and model-specific scenario retirements. Qwen3.5 is deprecated, including AgentX; explicit historical selections remain available. scenarios, deprecatedScenarios and defaults.scenario are also returned under their older names sequences, deprecatedSequences and defaults.sequence.',
-      '各 views 端点接受的全部选项域，以及与仪表盘一致的默认值。每个模型的 deprecatedScenarios 包含全局弃用和该模型单独弃用的场景。Qwen3.5 已弃用（包括 AgentX）；仍可显式选择历史结果。scenarios、deprecatedScenarios 和 defaults.scenario 同时以旧名称 sequences、deprecatedSequences 和 defaults.sequence 返回。',
+      'Every option domain the views endpoints accept, plus dashboard-parity defaults. primaryYAxisMetrics lists the first five Y-axis choices on the inference dashboard in order. News detail charts offer only those five. Each model includes deprecatedScenarios, combining global and model-specific scenario retirements. Qwen3.5 is deprecated, including AgentX; explicit historical selections remain available. scenarios, deprecatedScenarios and defaults.scenario are also returned under their older names sequences, deprecatedSequences and defaults.sequence. quickFilters also lists powerTiers and the agg deployment alias; topology keys depend on the selection and come from views/inference availableTopologies. tokenBases and memoryBases list the views/inference tokenBasis and memoryBasis values.',
+      '各 views 端点接受的全部选项域，以及与仪表盘一致的默认值。primaryYAxisMetrics 按显示顺序列出推理仪表盘 Y 轴菜单的前五项。新闻详情页的图表仅提供这五项。每个模型的 deprecatedScenarios 包含全局弃用和该模型单独弃用的场景。Qwen3.5 已弃用（包括 AgentX）；仍可显式选择历史结果。scenarios、deprecatedScenarios 和 defaults.scenario 同时以旧名称 sequences、deprecatedSequences 和 defaults.sequence 返回。quickFilters 还列出 powerTiers 和 agg 部署别名；拓扑键取决于所选范围，由 views/inference 的 availableTopologies 返回。tokenBases 和 memoryBases 列出 views/inference 的 tokenBasis 与 memoryBasis 取值。',
     ),
     schema: responseSchema,
     example: responseExample,

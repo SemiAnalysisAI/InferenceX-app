@@ -1,6 +1,19 @@
+import { paretoMaximizesX, type ParetoDirection } from '@/lib/charts/chart-utils';
 import type { ParetoCoordinate } from '@/lib/charts/pareto-frontier';
+import type { BetterDirection } from '@/lib/d3-chart/layers/better-corner';
+
+import { isPowerCurveMetric } from './powerCurves';
 
 export { globalParetoFrontier, type ParetoCoordinate } from '@/lib/charts/pareto-frontier';
+
+/** Where the chart's "Better" arrow points: the Pareto corner, except power draw, which is demand rather than a score. */
+export function betterDirectionFor(
+  direction: ParetoDirection | undefined,
+  metric: string,
+): BetterDirection | null {
+  if (!direction || isPowerCurveMetric(metric)) return null;
+  return { maximizeX: paretoMaximizesX(direction), maximizeY: direction.startsWith('upper') };
+}
 
 const coordinates = (point: ParetoCoordinate) => `${point.x},${point.y}`;
 

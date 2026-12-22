@@ -1,3 +1,6 @@
+DM Sans: Copyright 2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts)
+Noto Sans CJK SC: © 2014-2021 Adobe (http://www.adobe.com/).
+
 This Font Software is licensed under the SIL Open Font License,
 Version 1.1.
 

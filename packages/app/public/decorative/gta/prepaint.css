@@ -1,0 +1,841 @@
+/* GTA first paint. The root layout links this sheet, render-blocking, only for a visitor whose
+   saved theme is GTA (lib/themes/theme-prepaint.ts), so the page is laid out from its first frame
+   as it is once the theme's lazy chunk has mounted. Every rule is a copy of a layout rule in
+   components/gta/gta-theme.css (the "gta layout" block and the font stacks) with its selector
+   unchanged, and has to follow it when that rule changes. Nothing here draws the theme's art.
+   The loading plate and the cover strip are empty room that the theme's sheet fills, and text
+   the theme sets in pseudo-elements is a blank line of the same height. The whole sheet is a
+   cascade layer, so the theme's unlayered sheet wins outright wherever the two meet once it is
+   in. */
+@layer gta-prepaint {
+  html.gta {
+    --gta-accent: #72cc72;
+    --gta-line: rgb(255 255 255 / 0.16);
+  }
+  .gta body {
+    letter-spacing: 0.012em;
+    font-variant-numeric: tabular-nums;
+  }
+  .gta :is(h1, h2, h3, [data-slot='card-title']) {
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+  .gta main h1 {
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    text-transform: none;
+  }
+  .gta main h2:not(:has(*))::before {
+    content: '';
+    display: inline-block;
+    width: 0.5em;
+    height: 0.5em;
+    margin-right: 0.45em;
+    vertical-align: 0.08em;
+    border: 2px solid transparent;
+  }
+  .gta [data-slot='eyebrow'] {
+    font-weight: 700;
+    letter-spacing: 0.12em;
+  }
+  .gta :is(kbd, :not(pre) > code) {
+    padding: 0.05em 0.4em;
+    border: 1px solid var(--gta-line);
+  }
+  .gta .splash-text {
+    font-size: 1.15rem;
+  }
+  .gta header {
+    border-bottom: 3px solid var(--gta-accent);
+  }
+  .gta header nav a,
+  .gta [data-testid='mobile-menu'] a {
+    font-size: 1rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .gta [data-testid='inferencex-wordmark'] {
+    letter-spacing: 0.02em;
+  }
+  .gta [data-slot='stat'] {
+    border-left: 3px solid var(--gta-accent);
+    padding-left: 0.6rem;
+  }
+  .gta
+    [data-slot='button']:is(
+      [class~='bg-primary'],
+      [class~='bg-brand-fill'],
+      [class~='bg-secondary'],
+      [class~='bg-destructive'],
+      [class~='bg-card'],
+      [class~='border']
+    ) {
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    border: 1px solid var(--gta-line);
+  }
+  .gta [data-slot='dashboard-navigation'] {
+    border-bottom: 1px solid var(--gta-line);
+  }
+  .gta [data-slot='dashboard-navigation'] nav :is(a, button) {
+    font-size: 1.25rem;
+    font-weight: 700;
+    padding: 0.5rem 0.75rem;
+    text-transform: uppercase;
+  }
+  .gta [data-slot='tabs-list'] {
+    gap: 2px;
+    padding: 0;
+    border-bottom: 2px solid var(--gta-line);
+  }
+  .gta [data-slot='tabs-trigger'] {
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    border: 0;
+  }
+  .gta [data-slot='input'],
+  .gta [data-slot='textarea'],
+  .gta [data-slot='select-trigger'],
+  .gta [data-slot='input-group'],
+  .gta main input[type='text'],
+  .gta main input[type='search'],
+  .gta main input[type='number'],
+  .gta main textarea {
+    border: 1px solid var(--gta-line);
+  }
+  .gta [data-slot='select-content'],
+  .gta [data-slot='popover-content'],
+  .gta [data-slot='dropdown-menu-content'],
+  .gta [role='menu'],
+  .gta [role='listbox'] {
+    border: 1px solid var(--gta-line);
+    border-top: 3px solid var(--gta-accent);
+  }
+  .gta [data-slot='select-label'] {
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .gta [data-slot='select-chip'],
+  .gta [data-slot='badge'] {
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    border: 1px solid var(--gta-line);
+  }
+  .gta [data-slot='switch'] {
+    border: 1px solid rgb(255 255 255 / 0.4);
+  }
+  .gta :is([role='tooltip'], [data-slot='tooltip-content']) {
+    border: 1px solid var(--gta-line);
+  }
+  .gta .legend-container label {
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .gta .legend-container label > span:first-child > span.rounded-full {
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    flex: none;
+    border: 2px solid transparent;
+  }
+  .gta [data-testid^='legend-points-'] {
+    min-width: 24px;
+    min-height: 24px;
+  }
+  .gta [data-testid='scatter-empty-state'] {
+    position: relative;
+  }
+  .gta main table.w-full thead th {
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border-bottom: 2px solid var(--gta-accent);
+  }
+  .gta main table.w-full tbody tr {
+    border-bottom: 1px solid rgb(255 255 255 / 0.08) !important;
+  }
+  .gta footer {
+    border-top: 3px solid var(--gta-accent);
+  }
+  .gta .autumn-leaves {
+    display: none;
+  }
+
+  /* 404 and empty states. */
+  .gta
+    div.items-center.justify-center.text-center
+    > [data-slot='eyebrow'].tabular-nums:first-child {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-bottom: 1rem;
+    padding: 0.4rem 3rem 0.6rem;
+    font-size: 4.5rem;
+    line-height: 1;
+    letter-spacing: 0.02em;
+  }
+  .gta
+    div.items-center.justify-center.text-center
+    > [data-slot='eyebrow'].tabular-nums:first-child::after {
+    content: '\a0';
+    font-size: 0.42em;
+    letter-spacing: 0.06em;
+  }
+  @media (max-width: 640px) {
+    .gta
+      div.items-center.justify-center.text-center
+      > [data-slot='eyebrow'].tabular-nums:first-child {
+      padding-inline: 1.5rem;
+      font-size: 3.4rem;
+    }
+  }
+  .gta :is([data-slot='empty-state'], [data-testid='scatter-empty-state'])::before {
+    content: '\a0';
+    flex: none;
+    display: block;
+    width: 100%;
+    margin: 0 auto 0.35rem;
+    padding: 0.25rem 1rem 0.4rem;
+    font-size: 2rem;
+    line-height: 1.05;
+  }
+  .gta :is([data-slot='empty-state'], [data-testid='scatter-empty-state'])::after {
+    content: '';
+    display: block;
+    width: 100%;
+    margin-top: 0.4rem;
+  }
+  .gta [data-testid='scatter-empty-state'] > div:first-of-type::before {
+    content: '\a0';
+    display: block;
+    margin: 0 auto 0.35rem;
+    font-size: 1.5rem;
+    line-height: 1;
+  }
+
+  /* Room under the scatter chart for the taxi dock. */
+  .gta {
+    --gta-dock-lane: 5.25rem;
+    --gta-dock-h: calc(12.5rem + var(--gta-dock-lane));
+  }
+  .gta
+    [data-testid='scatter-graph']
+    .relative:has(> svg[data-testid='d3-chart-svg']):not([id$='-export'] *) {
+    margin-bottom: var(--gta-dock-h);
+  }
+  @media (max-width: 1023.98px) {
+    .gta
+      [data-testid='scatter-graph']
+      .relative:has(> svg[data-testid='d3-chart-svg']):not([id$='-export'] *) {
+      margin-bottom: 0;
+    }
+    .gta
+      [data-testid='scatter-graph']
+      > div:has(svg[data-testid='d3-chart-svg']):not([id$='-export'] *) {
+      position: relative;
+      padding-bottom: var(--gta-dock-h);
+    }
+  }
+  @media (max-width: 639px) {
+    .gta {
+      --gta-dock-lane: 5.5rem;
+      --gta-dock-h: calc(18.5rem + var(--gta-dock-lane));
+    }
+  }
+
+  /* Header: the toggles' room, the narrowed nav labels and wordmark, and fixed control widths. */
+  html.gta header span[data-theme-toggles] {
+    min-width: 184px;
+    justify-content: flex-end;
+  }
+  @media (min-width: 1120px) and (max-width: 1599.98px),
+    (min-width: 640px) and (max-width: 799.98px) {
+    html.gta header .container > .flex.h-14 {
+      column-gap: var(--gta-w0);
+    }
+  }
+  @media (min-width: 1120px) and (max-width: 1599.98px) {
+    html.gta {
+      --gta-w0: 0.75rem;
+    }
+    html.gta header nav {
+      gap: 0;
+    }
+    html.gta header nav a {
+      font-size: 0.875rem;
+      letter-spacing: 0.01em;
+      padding-inline: 0.5rem;
+    }
+  }
+  html.gta header nav a > span {
+    display: inline-block;
+    white-space: nowrap;
+    width: var(--gta-nav-w, auto);
+  }
+  html.gta:not([data-gta-faces]) header nav a > span {
+    transform: scaleX(var(--gta-nav-pre, 1));
+    transform-origin: left center;
+  }
+  @media (min-width: 1600px) {
+    html.gta header nav a[data-testid='nav-link-home'] > span {
+      --gta-nav-w: 30.25px;
+      --gta-nav-pre: 0.6046;
+    }
+    html.gta header nav a[data-testid='nav-link-overview'] > span {
+      --gta-nav-w: 53.64px;
+      --gta-nav-pre: 0.6032;
+    }
+    html.gta header nav a[data-testid='nav-link-dashboard'] > span {
+      --gta-nav-w: 63.2px;
+      --gta-nav-pre: 0.6102;
+    }
+    html.gta header nav a[data-testid='nav-link-agentx'] > span {
+      --gta-nav-w: 40.22px;
+      --gta-nav-pre: 0.5891;
+    }
+    html.gta header nav a[data-testid='nav-link-ubenchx'] > span {
+      --gta-nav-w: 48.27px;
+      --gta-nav-pre: 0.599;
+    }
+    html.gta header nav a[data-testid='nav-link-about'] > span {
+      --gta-nav-w: 34.22px;
+      --gta-nav-pre: 0.5922;
+    }
+    html.gta
+      header
+      nav
+      a:is(
+        [data-testid='nav-link-home'],
+        [data-testid='nav-link-overview'],
+        [data-testid='nav-link-about']
+      )[href^='/zh']
+      > span {
+      --gta-nav-w: 32.5px;
+      --gta-nav-pre: 0.9766;
+    }
+    html.gta header nav a[data-testid='nav-link-dashboard'][href^='/zh'] > span {
+      --gta-nav-w: 48.75px;
+      --gta-nav-pre: 0.9766;
+    }
+  }
+  @media (min-width: 1120px) and (max-width: 1599.98px) {
+    html.gta header nav a[data-testid='nav-link-home'] > span {
+      --gta-nav-w: 24.8px;
+      --gta-nav-pre: 0.5892;
+    }
+    html.gta header nav a[data-testid='nav-link-overview'] > span {
+      --gta-nav-w: 43.59px;
+      --gta-nav-pre: 0.5855;
+    }
+    html.gta header nav a[data-testid='nav-link-dashboard'] > span {
+      --gta-nav-w: 51.55px;
+      --gta-nav-pre: 0.5936;
+    }
+    html.gta header nav a[data-testid='nav-link-agentx'] > span {
+      --gta-nav-w: 32.69px;
+      --gta-nav-pre: 0.5713;
+    }
+    html.gta header nav a[data-testid='nav-link-ubenchx'] > span {
+      --gta-nav-w: 39.31px;
+      --gta-nav-pre: 0.5817;
+    }
+    html.gta header nav a[data-testid='nav-link-about'] > span {
+      --gta-nav-w: 27.86px;
+      --gta-nav-pre: 0.5748;
+    }
+    html.gta
+      header
+      nav
+      a:is(
+        [data-testid='nav-link-home'],
+        [data-testid='nav-link-overview'],
+        [data-testid='nav-link-about']
+      )[href^='/zh']
+      > span {
+      --gta-nav-w: 27.59px;
+      --gta-nav-pre: 0.9756;
+    }
+    html.gta header nav a[data-testid='nav-link-dashboard'][href^='/zh'] > span {
+      --gta-nav-w: 41.39px;
+      --gta-nav-pre: 0.9757;
+    }
+  }
+  html.gta header [data-testid='inferencex-wordmark'] {
+    flex: none;
+    width: 95.81px;
+    white-space: nowrap;
+  }
+  html.gta:not([data-gta-faces]) header [data-testid='inferencex-wordmark'] {
+    letter-spacing: calc(0.02em - 1.06px);
+  }
+  html.gta:not([data-gta-faces]) header [data-testid='header-brand'] > span {
+    letter-spacing: -1.865px;
+  }
+  html.gta:not([data-gta-faces]) header [data-testid='header-brand'][href^='/zh'] > span {
+    letter-spacing: -0.105px;
+  }
+  html.gta header [data-testid='header-star-button'] {
+    min-width: 122.86px;
+  }
+  html.gta header [data-testid='language-toggle'][hreflang='zh-CN'] {
+    min-width: 47.05px;
+  }
+  html.gta header [data-testid='language-toggle']:not([hreflang='zh-CN']) {
+    min-width: 34.25px;
+  }
+  @media (min-width: 640px) and (max-width: 799.98px) {
+    html.gta {
+      --gta-w0: 0.5rem;
+    }
+    html.gta header .container > .flex.h-14 > .ml-auto {
+      column-gap: 2px;
+    }
+    html.gta header span[data-theme-toggles] {
+      column-gap: 2px;
+      min-width: 172px;
+    }
+  }
+  @media (min-width: 640px) and (max-width: 729.98px) {
+    html.gta header .ml-auto > span[data-theme-toggles] {
+      display: none;
+    }
+    html.gta header [data-testid='mobile-menu'] span[data-theme-toggles] {
+      display: flex;
+      min-width: 0;
+      justify-content: flex-start;
+    }
+  }
+
+  /* The banner's room at the top of the main column: an empty plate the banner replaces. */
+  html.gta {
+    --gta-band: calc(
+      278px - clamp(0px, (100vw - 374.99px) * 1e6, 28px) -
+        clamp(0px, (100vw - 479.99px) * 1e6, 24px) - clamp(0px, (100vw - 519.99px) * 1e6, 21px) +
+        clamp(0px, (100vw - 640.01px) * 1e6, 161px) - clamp(0px, (100vw - 819.99px) * 1e6, 122px) -
+        clamp(0px, (100vw - 899.99px) * 1e6, 52px) - clamp(0px, (100vw - 1199.99px) * 1e6, 57px)
+    );
+    --gta-band-m: calc(12px + clamp(0px, (100vw - 640.01px) * 1e6, 4px));
+  }
+  /* The Home banner is taller. Same steps as the per-width table in the theme's sheet. */
+  html.gta body:has([data-analytics-placement='landing_hero']) {
+    --gta-band: calc(
+      695px - clamp(0px, (100vw - 339.98px) * 1e6, 55px) -
+        clamp(0px, (100vw - 374.98px) * 1e6, 20px) - clamp(0px, (100vw - 389.98px) * 1e6, 36px) -
+        clamp(0px, (100vw - 411.98px) * 1e6, 57px) - clamp(0px, (100vw - 479.98px) * 1e6, 57px) -
+        clamp(0px, (100vw - 519.98px) * 1e6, 19px) + clamp(0px, (100vw - 599.98px) * 1e6, 11px) +
+        clamp(0px, (100vw - 640px) * 1e6, 240px) - clamp(0px, (100vw - 699.98px) * 1e6, 132px) -
+        clamp(0px, (100vw - 767.98px) * 1e6, 122px) - clamp(0px, (100vw - 1023.98px) * 1e6, 66px) -
+        clamp(0px, (100vw - 1199.98px) * 1e6, 62px)
+    );
+  }
+  html.gta:not([data-inferencex-embed]) body > div.grow::before {
+    --gta-plate-w: 100%;
+    --gta-plate-pad: 1rem;
+    content: '';
+    flex: none;
+    display: flex;
+    box-sizing: border-box;
+    width: min(100% - 2 * var(--gta-plate-pad), var(--gta-plate-w) - 2 * var(--gta-plate-pad));
+    height: var(--gta-band);
+    margin: 0.25rem auto calc(var(--gta-band-m) - 0.25rem);
+    border-bottom: 3px solid transparent;
+    pointer-events: none;
+  }
+  @media (min-width: 640px) {
+    html.gta body > div.grow::before {
+      --gta-plate-w: 40rem;
+    }
+  }
+  @media (min-width: 768px) {
+    html.gta body > div.grow::before {
+      --gta-plate-w: 48rem;
+    }
+  }
+  @media (min-width: 1024px) {
+    html.gta body > div.grow::before {
+      --gta-plate-w: 64rem;
+      --gta-plate-pad: 2rem;
+    }
+  }
+  @media (min-width: 1280px) {
+    html.gta body > div.grow::before {
+      --gta-plate-w: 80rem;
+    }
+  }
+  @media (min-width: 1536px) {
+    html.gta body > div.grow::before {
+      --gta-plate-w: 96rem;
+    }
+  }
+
+  /* Text boxes held at their height in the theme's faces (--gta-w* steps, from the theme). */
+  html.gta {
+    --gta-w1: calc(
+      166px - clamp(0px, (100vw - 343.99px) * 1e6, 20px) -
+        clamp(0px, (100vw - 463.99px) * 1e6, 20px) - clamp(0px, (100vw - 639.99px) * 1e6, 20px) -
+        clamp(0px, (100vw - 679.99px) * 1e6, 20px) - clamp(0px, (100vw - 799.99px) * 1e6, 20px) -
+        clamp(0px, (100vw - 1223.99px) * 1e6, 16px)
+    );
+    --gta-w2: calc(
+      160px - clamp(0px, (100vw - 359.99px) * 1e6, 20px) -
+        clamp(0px, (100vw - 407.99px) * 1e6, 20px) - clamp(0px, (100vw - 431.99px) * 1e6, 20px) -
+        clamp(0px, (100vw - 631.99px) * 1e6, 20px) + clamp(0px, (100vw - 632.99px) * 1e6, 12px) -
+        clamp(0px, (100vw - 719.99px) * 1e6, 20px) + clamp(0px, (100vw - 760.99px) * 1e6, 4px) +
+        clamp(0px, (100vw - 1016.99px) * 1e6, 4px) - clamp(0px, (100vw - 1263.99px) * 1e6, 20px)
+    );
+    --gta-w3: calc(
+      180px - clamp(0px, (100vw - 383.99px) * 1e6, 36px) -
+        clamp(0px, (100vw - 399.99px) * 1e6, 36px) - clamp(0px, (100vw - 535.99px) * 1e6, 36px) +
+        clamp(0px, (100vw - 1016.99px) * 1e6, 48px) - clamp(0px, (100vw - 1151.99px) * 1e6, 40px)
+    );
+    --gta-w4: calc(
+      142px - clamp(0px, (100vw - 359.99px) * 1e6, 22px) -
+        clamp(0px, (100vw - 607.99px) * 1e6, 22px) - clamp(0px, (100vw - 767.99px) * 1e6, 32px) -
+        clamp(0px, (100vw - 879.99px) * 1e6, 22px)
+    );
+    --gta-w5: calc(
+      280px - clamp(0px, (100vw - 327.99px) * 1e6, 28px) -
+        clamp(0px, (100vw - 343.99px) * 1e6, 28px) - clamp(0px, (100vw - 399.99px) * 1e6, 28px) -
+        clamp(0px, (100vw - 439.99px) * 1e6, 28px) - clamp(0px, (100vw - 495.99px) * 1e6, 28px) -
+        clamp(0px, (100vw - 583.99px) * 1e6, 28px) - clamp(0px, (100vw - 791.99px) * 1e6, 28px) +
+        clamp(0px, (100vw - 1016.99px) * 1e6, 56px) - clamp(0px, (100vw - 1079.99px) * 1e6, 28px) -
+        clamp(0px, (100vw - 1399.99px) * 1e6, 28px)
+    );
+    --gta-w6: calc(
+      126px - clamp(0px, (100vw - 351.99px) * 1e6, 24px) -
+        clamp(0px, (100vw - 519.99px) * 1e6, 56px)
+    );
+    --gta-w7: calc(
+      98px - clamp(0px, (100vw - 639.99px) * 1e6, 52px) -
+        clamp(0px, (100vw - 671.99px) * 1e6, 22px) + clamp(0px, (100vw - 1016.99px) * 1e6, 22px) -
+        clamp(0px, (100vw - 1231.99px) * 1e6, 22px)
+    );
+    --gta-w8: calc(
+      768px - clamp(0px, (100vw - 327.99px) * 1e6, 28px) -
+        clamp(0px, (100vw - 351.99px) * 1e6, 24px) - clamp(0px, (100vw - 359.99px) * 1e6, 28px) -
+        clamp(0px, (100vw - 383.99px) * 1e6, 36px) - clamp(0px, (100vw - 391.99px) * 1e6, 28px) -
+        clamp(0px, (100vw - 399.99px) * 1e6, 36px) - clamp(0px, (100vw - 463.99px) * 1e6, 28px) -
+        clamp(0px, (100vw - 519.99px) * 1e6, 56px) - clamp(0px, (100vw - 535.99px) * 1e6, 36px) -
+        clamp(0px, (100vw - 583.99px) * 1e6, 28px) - clamp(0px, (100vw - 639.99px) * 1e6, 52px) -
+        clamp(0px, (100vw - 671.99px) * 1e6, 22px) - clamp(0px, (100vw - 679.99px) * 1e6, 28px) +
+        clamp(0px, (100vw - 760.99px) * 1e6, 16px) + clamp(0px, (100vw - 1016.99px) * 1e6, 114px) -
+        clamp(0px, (100vw - 1151.99px) * 1e6, 26px)
+    );
+    --gta-w9: calc(
+      1190px - clamp(0px, (100vw - 327.99px) * 1e6, 119px) -
+        clamp(0px, (100vw - 351.99px) * 1e6, 37px) - clamp(0px, (100vw - 367.99px) * 1e6, 55px) -
+        clamp(0px, (100vw - 383.99px) * 1e6, 63px) - clamp(0px, (100vw - 407.99px) * 1e6, 28px) -
+        clamp(0px, (100vw - 415.99px) * 1e6, 38px) - clamp(0px, (100vw - 423.99px) * 1e6, 53px) -
+        clamp(0px, (100vw - 463.99px) * 1e6, 28px) - clamp(0px, (100vw - 479.99px) * 1e6, 37px) -
+        clamp(0px, (100vw - 487.99px) * 1e6, 27px) - clamp(0px, (100vw - 543.99px) * 1e6, 26px) -
+        clamp(0px, (100vw - 559.99px) * 1e6, 37px) - clamp(0px, (100vw - 567.99px) * 1e6, 28px) -
+        clamp(0px, (100vw - 599.99px) * 1e6, 27px) - clamp(0px, (100vw - 623.99px) * 1e6, 37px) +
+        clamp(0px, (100vw - 632.99px) * 1e6, 120px) - clamp(0px, (100vw - 655.99px) * 1e6, 45px) -
+        clamp(0px, (100vw - 679.99px) * 1e6, 27px) - clamp(0px, (100vw - 743.99px) * 1e6, 73px) +
+        clamp(0px, (100vw - 1016.99px) * 1e6, 131px)
+    );
+    --gta-wa: calc(
+      413px - clamp(0px, (100vw - 327.99px) * 1e6, 38px) -
+        clamp(0px, (100vw - 351.99px) * 1e6, 37px) - clamp(0px, (100vw - 383.99px) * 1e6, 38px) -
+        clamp(0px, (100vw - 415.99px) * 1e6, 37px) - clamp(0px, (100vw - 479.99px) * 1e6, 38px) -
+        clamp(0px, (100vw - 559.99px) * 1e6, 37px) - clamp(0px, (100vw - 623.99px) * 1e6, 38px) +
+        clamp(0px, (100vw - 632.99px) * 1e6, 120px) - clamp(0px, (100vw - 655.99px) * 1e6, 45px) -
+        clamp(0px, (100vw - 743.99px) * 1e6, 45px) + clamp(0px, (100vw - 1016.99px) * 1e6, 131px)
+    );
+    --gta-wb: calc(
+      80px - clamp(0px, (100vw - 343.99px) * 1e6, 20px) -
+        clamp(0px, (100vw - 463.99px) * 1e6, 20px) + clamp(0px, (100vw - 632.99px) * 1e6, 40px) -
+        clamp(0px, (100vw - 679.99px) * 1e6, 20px) - clamp(0px, (100vw - 799.99px) * 1e6, 20px) -
+        clamp(0px, (100vw - 1231.99px) * 1e6, 20px)
+    );
+  }
+  html.gta [data-testid='unofficial-domain-notice'] [role='note'] {
+    min-height: var(--gta-w1);
+    align-content: flex-start;
+  }
+  html.gta [data-testid='unofficial-domain-notice'] [role='note'] > p {
+    min-height: var(--gta-wb);
+  }
+  html.gta [data-testid='unofficial-domain-notice'] [role='note'] > span {
+    min-width: 191px;
+    justify-content: center;
+  }
+  html.gta [data-testid='unofficial-domain-notice'] [role='note'] > a {
+    min-width: 117px;
+  }
+  html.gta
+    [data-testid='inference-chart-display']
+    > section
+    > [data-slot='card']
+    > div
+    > div:has(> h2[data-slot='heading']) {
+    min-height: var(--gta-w2);
+  }
+  html.gta [data-testid='compare-agentx-primary'] h1 {
+    min-height: var(--gta-w3);
+  }
+  html.gta [data-testid='scatter-graph'] > figcaption:not([id$='-export'] *) {
+    min-height: var(--gta-w4);
+  }
+  html.gta [data-testid='compare-agentx-primary'] div:has(> h1) + p {
+    min-height: var(--gta-w5);
+  }
+  html.gta
+    [data-testid='compare-agentx-primary']
+    div:has(> [data-testid='compare-agentx-dashboard-link']) {
+    min-height: var(--gta-w6);
+  }
+  html.gta [data-testid='compare-agentx-vendor-marks'] {
+    min-height: var(--gta-w7);
+  }
+  html.gta [data-testid='compare-agentx-primary'] div:has(> div > h1) {
+    min-height: var(--gta-w8);
+  }
+  html.gta main:has([data-testid='agentx-faq-section']) > div > section:first-child {
+    min-height: var(--gta-w9);
+  }
+  html.gta main:has([data-testid='agentx-faq-section']) > div > section:first-child > h1 {
+    min-height: var(--gta-wa);
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+  html.gta:not([data-gta-faces])
+    main:has([data-testid='agentx-faq-section'])
+    > div
+    > section:first-child
+    > h1:not(:lang(zh)) {
+    font-size: 1.3125rem;
+    line-height: 1.25;
+  }
+  @media (min-width: 640px) {
+    html.gta:not([data-gta-faces])
+      main:has([data-testid='agentx-faq-section'])
+      > div
+      > section:first-child
+      > h1:not(:lang(zh)) {
+      font-size: 1.575rem;
+    }
+  }
+  @media (min-width: 1024px) {
+    html.gta:not([data-gta-faces])
+      main:has([data-testid='agentx-faq-section'])
+      > div
+      > section:first-child
+      > h1:not(:lang(zh)) {
+      font-size: 2.1rem;
+      line-height: 1.08;
+    }
+  }
+  @media (max-width: 639.98px) {
+    html.gta:not([data-gta-faces])
+      main:has([data-testid='agentx-faq-section'])
+      > div
+      > section:first-child
+      > h1:lang(zh) {
+      font-size: 1.7rem;
+      line-height: 37.5px;
+    }
+  }
+  html.gta a[data-testid^='mobile-tab-'] {
+    min-height: 47px;
+  }
+
+  /* Chart tabs at their width in the theme's faces. */
+  html.gta {
+    --gta-tab-fs: 1.25rem;
+    --gta-tab-pre: 0.54;
+  }
+  html.gta:lang(zh) {
+    --gta-tab-pre: 0.7;
+  }
+  html.gta [data-slot='dashboard-navigation'] nav > a {
+    flex: none;
+    justify-content: center;
+    overflow: hidden;
+    white-space: nowrap;
+    width: var(--gta-tab-w, auto);
+  }
+  html.gta:not([data-gta-faces]) [data-slot='dashboard-navigation'] nav > a {
+    font-size: calc(var(--gta-tab-pre) * var(--gta-tab-fs));
+    line-height: calc(var(--gta-tab-fs) * 1.25 / 0.875);
+  }
+  html.gta nav > a:is([data-testid$='-inference']) {
+    --gta-tab-w: calc(9.1 * var(--gta-tab-fs));
+  }
+  html.gta nav > a:is([data-testid$='-profit-estimator']) {
+    --gta-tab-w: calc(7 * var(--gta-tab-fs));
+  }
+  html.gta nav > a:is([data-testid$='-evaluation']) {
+    --gta-tab-w: calc(6.5 * var(--gta-tab-fs));
+  }
+  html.gta nav > a:is([data-testid$='-submissions']) {
+    --gta-tab-w: calc(5.6 * var(--gta-tab-fs));
+  }
+  html.gta nav > a:is([data-testid$='-operatorx']) {
+    --gta-tab-w: calc(4.7 * var(--gta-tab-fs));
+  }
+  html.gta
+    nav:lang(zh)
+    > a:is(
+      [data-testid$='-inference'],
+      [data-testid$='-profit-estimator'],
+      [data-testid$='-submissions']
+    ) {
+    --gta-tab-w: calc(5.5 * var(--gta-tab-fs));
+  }
+  html.gta nav:lang(zh) > a[data-testid$='-evaluation'] {
+    --gta-tab-w: calc(6.6 * var(--gta-tab-fs));
+  }
+  html.gta nav:lang(zh) > a[data-testid$='-operatorx'] {
+    --gta-tab-w: calc(7.1 * var(--gta-tab-fs));
+  }
+  @media (max-width: 640px) {
+    html.gta {
+      --gta-tab-fs: 1.05rem;
+    }
+    html.gta [data-slot='dashboard-navigation'] nav :is(a, button) {
+      font-size: 1.05rem;
+      padding: 0.5rem 0.6rem;
+    }
+    html.gta [data-testid='inference-chart-display'] h2[data-slot='heading']:not(figcaption *) {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    html.gta [data-slot='dashboard-navigation'] nav:lang(zh) {
+      gap: 0;
+    }
+    html.gta [data-slot='dashboard-navigation'] nav:lang(zh) > a {
+      padding-inline: 0.25rem;
+      margin-right: var(--gta-tab-after, 0);
+    }
+    html.gta nav:lang(zh) > a:is([data-testid$='-inference'], [data-testid$='-profit-estimator']) {
+      --gta-tab-w: 76px;
+      --gta-tab-after: 4px;
+    }
+    html.gta nav:lang(zh) > a[data-testid$='-evaluation'] {
+      --gta-tab-w: 92px;
+      --gta-tab-after: 2px;
+    }
+    html.gta nav:lang(zh) > a[data-testid$='-submissions'] {
+      --gta-tab-w: 76px;
+      --gta-tab-after: 4px;
+    }
+    html.gta nav:lang(zh) > a[data-testid$='-operatorx'] {
+      --gta-tab-w: 104px;
+    }
+  }
+
+  /* The legend panel's cover strip, empty until the theme's sheet paints it. */
+  @media (min-width: 1024px) {
+    html.gta .sidebar-legend:not([id$='-export'] *)::before {
+      content: '';
+      flex: none;
+      height: 5.75rem;
+      margin: -0.25rem 0 0.5rem;
+      border-bottom: 3px solid transparent;
+    }
+    html.gta .sidebar-legend:not([id$='-export'] *) {
+      max-height: calc(575px + 6rem);
+    }
+  }
+  @media (max-width: 1023.98px) {
+    html.gta .sidebar-legend:not([id$='-export'] *)::before {
+      content: '';
+      display: block;
+      flex: none;
+      height: 4.5rem;
+      margin: 0 0 0.5rem;
+      border-bottom: 3px solid transparent;
+    }
+    html.gta .sidebar-legend:not([id$='-export'] *) {
+      max-height: calc(24rem + 5rem);
+    }
+  }
+
+  /* Font stacks (--gta-display and --gta-menu come from globals.css). Until the theme marks <html>
+     data-gta-faces, text keeps the site face. The faces are registered by the theme's sheet. */
+  .gta:where(:not([data-gta-faces])) body {
+    --gta-menu: var(--font-dm-sans);
+    font-family:
+      'ChaletComprime', 'PingFang SC', 'Microsoft YaHei', 'Arial Narrow', system-ui, sans-serif;
+    font-size-adjust: 0.53;
+  }
+  .gta:where(:not([data-gta-faces])) body > * {
+    font-family: var(--font-dm-sans);
+    font-size-adjust: none;
+  }
+  .gta:where(:not([data-gta-faces])) body [data-testid='d3-chart-svg'],
+  .gta:where([data-gta-faces]) body {
+    --font-dm-sans:
+      'ChaletComprime', 'PingFang SC', 'Microsoft YaHei', 'Arial Narrow', system-ui, sans-serif;
+    --font-mono:
+      'ChaletComprime', ui-monospace, 'SFMono-Regular', 'Menlo', 'Consolas', 'PingFang SC',
+      monospace;
+    font-family: var(--font-dm-sans);
+    font-size-adjust: 0.53;
+  }
+  .gta [data-initial-banner] {
+    font-family: 'DM Sans', 'DM Sans Fallback';
+    font-size-adjust: none;
+  }
+  .gta :is(h1, h2, h3, [data-slot='card-title']),
+  .gta [data-slot='eyebrow'],
+  .gta header nav a,
+  .gta [data-testid='mobile-menu'] a,
+  .gta
+    [data-slot='button']:is(
+      [class~='bg-primary'],
+      [class~='bg-brand-fill'],
+      [class~='bg-secondary'],
+      [class~='bg-destructive'],
+      [class~='bg-card'],
+      [class~='border']
+    ),
+  .gta [data-slot='dashboard-navigation'] nav :is(a, button),
+  .gta [data-slot='tabs-trigger'],
+  .gta [data-slot='select-label'],
+  .gta [data-slot='select-chip'],
+  .gta [data-slot='badge'],
+  .gta main table.w-full thead th,
+  .gta :is([data-slot='empty-state'], [data-testid='scatter-empty-state'])::after {
+    font-family: var(--gta-menu);
+  }
+  .gta main h1,
+  .gta [data-testid='inferencex-wordmark'],
+  .gta div.items-center.justify-center.text-center > [data-slot='eyebrow'].tabular-nums:first-child,
+  .gta :is([data-slot='empty-state'], [data-testid='scatter-empty-state'])::before {
+    font-family: var(--gta-display);
+    font-size-adjust: none;
+  }
+  .gta .splash-text {
+    font-family: var(--gta-display) !important;
+    font-size-adjust: none;
+  }
+  .gta :is(code, kbd, pre, samp) {
+    font-family: var(--font-mono);
+    font-size-adjust: 0.53;
+  }
+  html.gta:not([data-gta-faces]) header [data-testid='inferencex-wordmark'],
+  .gta [data-slot='input'],
+  .gta [data-slot='textarea'],
+  .gta [data-slot='select-trigger'],
+  .gta [data-slot='input-group'],
+  .gta main input[type='text'],
+  .gta main input[type='search'],
+  .gta main input[type='number'],
+  .gta main textarea,
+  .gta :is([role='tooltip'], [data-slot='tooltip-content']),
+  .gta svg[data-testid='d3-chart-svg'] text,
+  .gta [data-chart-tooltip] > div,
+  .gta :is([data-slot='empty-state'], [data-testid='scatter-empty-state']) {
+    font-family: var(--font-dm-sans);
+  }
+}

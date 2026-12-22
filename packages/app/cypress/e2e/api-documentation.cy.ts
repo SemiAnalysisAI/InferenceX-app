@@ -4,6 +4,110 @@ import PUBLISHED_SKILL from '../../src/lib/api/published-inferencex-skills.json'
 const SITE_URL = 'https://inferencex.semianalysis.com';
 
 describe('API documentation', () => {
+  it('keeps linked sections below the sticky header on mobile', () => {
+    cy.viewport(390, 844);
+    for (const path of ['/api', '/zh/api']) {
+      cy.visit(`${path}#get-view-options-request`);
+      cy.get('[data-testid="api-endpoint-get-view-options"]').should('have.attr', 'open');
+      for (const id of [
+        'get-view-options-request',
+        'get-view-options-responses',
+        'get-view-options-parameters',
+        'api-group-views',
+        'api-endpoints-heading',
+        'api-powerx-cookbook',
+      ]) {
+        if (id !== 'get-view-options-request') {
+          cy.window().then((win) => {
+            win.location.hash = id;
+          });
+        }
+        cy.get(`#${id}`).should(($target) => {
+          const target = $target[0];
+          const header = target.ownerDocument.querySelector('[data-testid="header"]')!;
+          const top = target.getBoundingClientRect().top;
+          expect(top, id).to.be.greaterThan(header.getBoundingClientRect().bottom);
+          expect(top, id).to.be.closeTo(96, 2);
+        });
+      }
+    }
+  });
+
+  it('lists public run pages and returns the selected GPU’s benchmark measurements', () => {
+    const endpoint = '/api/v1/run-pages';
+    const slug = 'deepseek-r1-on-b200';
+    cy.request(endpoint).then(({ body }) => {
+      expect(body.params).to.deep.equal({ slug: null });
+      const pair = body.entries.find((entry: { slug: string }) => entry.slug === slug);
+      expect(pair).to.include({ path: `/run/${slug}`, hardware: 'b200', data: null });
+    });
+    cy.request<BenchmarkRow[]>('/api/v1/benchmarks?model=DeepSeek-R1-0528').then(({ body }) => {
+      const rows = body.filter((row) => row.hardware === 'b200');
+      expect(rows.length).to.be.greaterThan(0);
+      cy.request(`${endpoint}?slug=${slug}`).then(({ body: detail }) => {
+        expect(detail.params).to.deep.equal({ slug });
+        expect(detail.entries).to.have.length(1);
+        expect(detail.entries[0].data).to.include({
+          hasData: true,
+          configCount: rows.length,
+          primaryTier: 50,
+          bestThroughputPerGpu: Math.max(...rows.map((row) => row.metrics.tput_per_gpu)),
+          bestMedianTtft: Math.min(...rows.map((row) => row.metrics.median_ttft)),
+          bestMedianTpot: Math.min(...rows.map((row) => row.metrics.median_tpot)),
+        });
+      });
+    });
+    cy.request({ url: `${endpoint}?slug=${slug}&unofficialrun=123`, failOnStatusCode: false })
+      .its('status')
+      .should('equal', 400);
+    cy.request('/api/openapi.json').then(({ body }) => {
+      expect(body.paths[endpoint].get.operationId).to.equal('get-run-pages');
+    });
+  });
+
+  it('discovers published reads, opens a localized article and reproduces news filters', () => {
+    cy.request('/api/v1/site').then(({ body }) => {
+      expect(body.pages).to.deep.include({ pattern: '/news', reads: ['/api/v1/news'] });
+      cy.request(body.openapi).then(({ body: spec }) => {
+        for (const operation of body.operations) {
+          expect(spec.paths[operation.path].get.operationId).to.equal(operation.id);
+        }
+      });
+    });
+    cy.request('/api/v1/content?locale=zh&section=blog').then(({ body }) => {
+      const article = body.entries[0];
+      expect(article.detail).to.equal(null);
+      cy.request(`/api/v1/content?locale=zh&path=${encodeURIComponent(article.path)}`).then(
+        ({ body: result }) => {
+          expect(result.entries[0].title).to.equal(article.title);
+          expect(result.entries[0].url).to.equal(`${SITE_URL}/zh${article.path}`);
+          expect(result.entries[0].detail.mdx).to.match(/[\u3400-\u9FFF]/u);
+        },
+      );
+    });
+    cy.request('/api/v1/news?engine=sglang&vendor=amd').then(({ body }) => {
+      expect(body.entries.length).to.be.greaterThan(0);
+      for (const item of body.entries) {
+        expect(item.engines).to.include('sglang');
+        expect(item.vendors).to.include('amd');
+      }
+      cy.visit('/news?engine=sglang&vendor=amd');
+      cy.get('#news-list > li:visible')
+        .should('have.length', body.entries.length)
+        .first()
+        .should('have.id', body.entries[0].id);
+    });
+    for (const locale of ['/api', '/zh/api']) {
+      cy.visit(locale);
+      for (const name of ['site', 'content', 'news', 'run-pages']) {
+        cy.get(`[data-testid="api-endpoint-get-${name}"]`).should(
+          'contain.text',
+          `/api/v1/${name}`,
+        );
+      }
+    }
+  });
+
   it('publishes exact model architecture facts and rejects unsupported selection controls', () => {
     const endpoint = '/api/v1/views/model-architectures';
     cy.request(`${endpoint}?model=kimi-k3`).then(({ body, status }) => {

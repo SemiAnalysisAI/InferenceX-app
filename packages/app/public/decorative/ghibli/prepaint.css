@@ -1,0 +1,197 @@
+/* First-paint layout for the Studio Ghibli theme. Loaded render-blocking only for visitors on
+   this theme (see src/lib/themes/theme-prepaint.ts), so the page already has the layout the lazy
+   theme chunk (components/ghibli/ghibli-theme.css) settles on. Each reservation is released as
+   soon as the element it stands in for mounts. Keep sizes in step with ghibli-theme.css. */
+
+/* Stock text keeps the face it settles on (ghibli-theme.css, "type"). */
+html.ghibli body {
+  --ghibli-stock-text: system-ui;
+  --font-dm-sans: var(--ghibli-stock-text);
+  --ghibli-chart-heading-face: var(--ghibli-stock-text);
+}
+
+/* The banner's faces, at the built URLs of src/app/fonts/Ghibli-*.woff2 (the files the lazy faces
+   load), so the chunk's own rules find them already downloaded and the banner never lays out on
+   a fallback first. Same descriptors as ghibli-theme.css. */
+@font-face {
+  font-family: 'GhibliDisplay';
+  src: url('/_next/static/media/Ghibli-Fraunces-SoftSemiBold.1kx7hwuo34qo4.woff2') format('woff2');
+  font-weight: 400 800;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'GhibliRounded';
+  src: url('/_next/static/media/Ghibli-ZenMaruGothic-Medium.1rgfu_5qcxwto.woff2') format('woff2');
+  font-weight: 100 600;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'GhibliRounded';
+  src: url('/_next/static/media/Ghibli-ZenMaruGothic-Bold.1t67aar1ev3u7.woff2') format('woff2');
+  font-weight: 601 900;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* The header wordmark sets the display face from first paint (rule below). Nothing else on the
+   server-rendered page uses the rounded faces, so two hidden glyphs start those downloads until
+   the banner mounts. */
+html.ghibli body:not(:has([data-testid='ghibli-theme-banner']))::before,
+html.ghibli body:not(:has([data-testid='ghibli-theme-banner']))::after {
+  content: 'a';
+  position: absolute;
+  inline-size: 0;
+  block-size: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+  font: 500 1px 'GhibliRounded';
+}
+html.ghibli body:not(:has([data-testid='ghibli-theme-banner']))::after {
+  font-weight: 700;
+}
+
+/* The 134px sky strip (.ghibli-horizon) that the stage inserts right after the header. */
+html.ghibli body:not(:has(> .ghibli-horizon)) > header[data-testid='header'] {
+  margin-block-end: calc(1rem + 134px);
+}
+
+/* The film banner platform (--ghibli-platform in ghibli-theme.css). It mounts between the
+   header and the page, except on narrow chart routes, where it sits above the footer. */
+html.ghibli body {
+  --ghibli-prepaint-platform: 19rem;
+}
+html.ghibli
+  body
+  > header:has(> div > div > nav > a[data-testid='nav-link-home'][aria-current='page'])
+  ~ .grow {
+  --ghibli-prepaint-platform: 26.5rem;
+}
+@media (min-width: 1400px) {
+  html.ghibli body {
+    --ghibli-prepaint-platform: 12.5rem;
+  }
+}
+@media (max-width: 639px) {
+  html.ghibli body {
+    --ghibli-prepaint-platform: calc(25rem + clamp(8rem, 36vw, 11rem) + max(0px, 390px - 100vw));
+  }
+  html.ghibli
+    body
+    > header:has(> div > div > nav > a[data-testid='nav-link-home'][aria-current='page'])
+    ~ .grow {
+    --ghibli-prepaint-platform: calc(31rem + clamp(8rem, 36vw, 11rem) + max(0px, 390px - 100vw));
+  }
+  html.ghibli:has(> head > link[rel='canonical'][href*='/infx/inference']) body {
+    --ghibli-prepaint-platform: 0px;
+  }
+}
+html.ghibli body:not(:has([data-testid='ghibli-theme-banner'])) > .grow {
+  margin-block-start: var(--ghibli-prepaint-platform);
+}
+
+/* Room for the sound and music toggles the theme portals into the header slot (two 44px buttons,
+   4px apart). */
+@media (min-width: 640px) {
+  html.ghibli header [data-theme-toggles]:not(:has(.ghibli-toggle)) {
+    min-inline-size: 92px;
+  }
+}
+
+/* Static layout rules copied from ghibli-theme.css ("page layout", "header and navigation"). */
+html.ghibli [data-testid='inferencex-wordmark'] {
+  box-sizing: border-box;
+  min-inline-size: 7.75rem;
+  min-block-size: 2.125rem;
+  white-space: nowrap;
+}
+html.ghibli header[data-testid='header'] [data-testid='inferencex-wordmark'] {
+  padding: 0.1rem 0.7rem 0.15rem;
+  border: 1px solid #5d3a1e;
+  font-family:
+    'GhibliDisplay', 'Iowan Old Style', Georgia, 'Hiragino Mincho ProN', 'Yu Mincho',
+    'Noto Serif SC', 'Noto Serif CJK SC', 'Songti SC', 'STSong', serif;
+}
+@media (max-width: 359px) {
+  html.ghibli header[data-testid='header'] [data-testid='inferencex-wordmark'] {
+    padding-inline: 0.45rem;
+  }
+}
+html.ghibli [data-testid='unofficial-domain-notice'] {
+  font-family: system-ui, sans-serif;
+}
+html.ghibli [data-testid='header-brand'] {
+  inline-size: 9.25rem;
+}
+html.ghibli [data-testid='language-toggle'] {
+  inline-size: 2.75rem;
+}
+@media (min-width: 640px) {
+  html.ghibli [data-testid='header-brand'] {
+    inline-size: 17.5rem;
+  }
+  html.ghibli [data-testid='header-star-button'] {
+    inline-size: 8rem;
+    justify-content: center;
+  }
+}
+@media (min-width: 1024px) {
+  html.ghibli [data-testid='header-brand'] {
+    inline-size: 19rem;
+  }
+}
+@media (min-width: 640px) and (max-width: 729px) {
+  html.ghibli [data-testid='header'] > div:first-child {
+    padding-inline: 8px;
+  }
+  html.ghibli [data-testid='header'] > div:first-child > div:first-child {
+    column-gap: 4px;
+  }
+}
+@media (max-width: 374px) {
+  html.ghibli [data-testid='header'] > div:first-child {
+    padding-inline: 4px;
+  }
+  html.ghibli [data-testid='header'] > div:first-child > div:first-child {
+    column-gap: 2px;
+  }
+  html.ghibli [data-testid='header-brand'] {
+    inline-size: 7.75rem;
+  }
+}
+html.ghibli :is([data-testid='chart-section-tabs'] a, [data-testid='mobile-chart-select'] a) {
+  position: relative;
+  padding-left: 1.45rem;
+}
+@media (max-width: 639px) {
+  html.ghibli [data-slot='dashboard-navigation'] [data-testid='mobile-chart-select'] a {
+    padding-left: 0;
+  }
+}
+html.ghibli div:has(> svg[data-testid='d3-chart-svg']) {
+  margin-block-end: 88px;
+}
+@media (max-width: 639px) {
+  html.ghibli div:has(> svg[data-testid='d3-chart-svg']) {
+    margin-block-end: 112px;
+  }
+}
+html.ghibli [id$='-export'] div:has(> svg[data-testid='d3-chart-svg']) {
+  margin-block-end: 0;
+}
+html.ghibli [data-testid='launch-banner'] p:first-child .align-middle {
+  vertical-align: top;
+}
+@media (min-width: 1024px) and (max-width: 1060px) {
+  html.ghibli [data-testid='compare-agentx-primary'] .justify-center:has(> div > h1) {
+    justify-content: flex-start;
+    padding-block: calc(var(--spacing) * 10 + 7px) calc(var(--spacing) * 10 - 7px);
+  }
+}

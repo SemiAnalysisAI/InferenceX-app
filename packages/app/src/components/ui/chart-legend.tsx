@@ -1,6 +1,6 @@
 'use client';
 
-import { PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { ChevronDown, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import React, {
   startTransition,
   useId,
@@ -32,8 +32,6 @@ const STRINGS = {
     moreInfo: (label: string) => `More info about ${label}`,
     hideLegend: 'Hide legend',
     showLegend: 'Show legend',
-    hide: (label: string) => `Hide ${label}`,
-    showPoints: (label: string) => `Show all ${label} data points`,
   },
   zh: {
     advanced: '高级',
@@ -41,8 +39,6 @@ const STRINGS = {
     moreInfo: (label: string) => `查看${label}的更多信息`,
     hideLegend: '隐藏图例',
     showLegend: '显示图例',
-    hide: (label: string) => `隐藏${label}`,
-    showPoints: (label: string) => `显示${label}的全部数据点`,
   },
 } as const;
 
@@ -85,6 +81,7 @@ export interface LegendActionConfig {
 
 export interface LegendResetConfig {
   id: string;
+  label?: string;
   onClick: () => void;
   disabled: boolean;
 }
@@ -170,7 +167,8 @@ export default function ChartLegend({
 
   const itemsExpanded = isSidebar ? false : isLegendExpanded;
   const activeCount = useMemo(
-    () => items.filter((item) => item.isActive && item.isRemovable !== false).length,
+    () =>
+      items.filter((item) => !item.staticKey && item.isActive && item.isRemovable !== false).length,
     [items],
   );
   const effectiveRemove = onItemRemove && activeCount > 1 ? onItemRemove : undefined;
@@ -181,28 +179,33 @@ export default function ChartLegend({
     const el = scrollRef.current;
     if (!el) return;
     const panel = el.parentElement;
+    let bottomPadding = 0;
     const updateScroll = () => {
       setIsOverflowing(el.scrollHeight > el.clientHeight - 0.5);
-      setHasMoreBelow(el.scrollHeight - el.scrollTop - el.clientHeight > 1);
+      setHasMoreBelow(el.scrollHeight - bottomPadding - el.scrollTop - el.clientHeight > 1);
     };
     const update = () => {
+      // The overflow strip replaces this padding. Counting it can toggle the strip every frame.
+      bottomPadding = isSidebar ? Number.parseFloat(getComputedStyle(el).paddingBottom) : 0;
       updateScroll();
       if (!isSidebar || !panel || window.matchMedia(STRETCHED_LEGEND_QUERY).matches) {
         setStripHeight(null);
         return;
       }
       const strip = panel.querySelector<HTMLElement>('[data-testid="legend-overflow-strip"]');
-      const room = Math.min(
-        el.scrollHeight,
+      const room =
         Number.parseFloat(getComputedStyle(panel).maxHeight) -
-          (panel.offsetHeight - el.offsetHeight - (strip?.offsetHeight ?? 0)),
-      );
+        (panel.offsetHeight - el.offsetHeight - (strip?.offsetHeight ?? 0));
+      if (el.scrollHeight - bottomPadding <= room + 0.5) {
+        setStripHeight(null);
+        return;
+      }
       let lastRowBottom = 0;
       for (const row of el.querySelectorAll('li')) {
         const bottom = row.offsetTop + row.offsetHeight;
         if (bottom + OVERFLOW_STRIP_PX <= room) lastRowBottom = Math.max(lastRowBottom, bottom);
       }
-      setStripHeight(el.scrollHeight > room + 0.5 && lastRowBottom > 0 ? lastRowBottom : null);
+      setStripHeight(lastRowBottom || null);
     };
     // Measuring in the observer callback resizes the observed strip in the same frame,
     // which raises "ResizeObserver loop completed with undelivered notifications".
@@ -280,7 +283,7 @@ export default function ChartLegend({
   );
 
   const headerButtons: (LegendActionConfig & { disabled?: boolean })[] = [
-    ...(reset ? [{ ...reset, label: t.resetFilter }] : []),
+    ...(reset ? [{ ...reset, label: reset.label ?? t.resetFilter }] : []),
     ...(actions ?? []),
   ];
   const scrollClasses = isSidebar
@@ -307,7 +310,7 @@ export default function ChartLegend({
             className={cn(
               'text-xs text-muted-foreground enabled:hover:text-foreground enabled:cursor-pointer disabled:opacity-80',
               isSidebar
-                ? 'min-h-8 rounded-md px-2 enabled:hover:bg-muted transition-colors'
+                ? 'min-h-11 rounded-md px-2 enabled:hover:bg-muted transition-colors md:min-h-8'
                 : 'mt-2 underline',
             )}
           >
@@ -326,7 +329,7 @@ export default function ChartLegend({
       aria-expanded={isLegendExpanded}
       aria-label={isLegendExpanded ? t.hideLegend : t.showLegend}
       title={isLegendExpanded ? t.hideLegend : t.showLegend}
-      className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer md:size-8"
     >
       <LegendToggleIcon size={16} aria-hidden="true" />
     </button>
@@ -411,36 +414,30 @@ export default function ChartLegend({
     ) : null;
 
   const itemClassName = (item: CommonLegendItemProps) =>
-    cn(
-      'transition-opacity duration-300',
-      isSidebar
-        ? item.isActive
-          ? ''
-          : 'no-export'
-        : item.isActive
-          ? 'opacity-100'
-          : 'opacity-50 no-export',
-      itemsExpanded && 'md:w-full md:block',
-    );
+    cn(!item.isActive && 'no-export', itemsExpanded && 'md:w-full md:block');
 
   const renderItem = (item: CommonLegendItemProps) => {
     const legendItem = (
       <ChartLegendItem
         name={item.name}
         label={item.label}
+        accessibleLabel={item.accessibleLabel}
+        oneLine={item.oneLine}
         color={item.color}
         lineDasharray={item.lineDasharray}
+        forceLineSwatch={item.forceLineSwatch}
+        swatch={item.swatch}
         title={item.title}
         isHighlighted={item.isHighlighted}
         hw={item.hw}
         isActive={item.isActive}
+        staticKey={item.staticKey}
+        neonSelected={item.neonSelected}
         onClick={item.onClick}
         onHover={onItemHover}
         onHoverEnd={onItemHoverEnd}
         onRemove={removeFor(item)}
         onShowPoints={item.onShowPoints}
-        hideAriaLabel={t.hide(item.label)}
-        showPointsAriaLabel={t.showPoints(item.label)}
         asFragment
         isLegendExpanded={itemsExpanded}
         sidebarMode={isSidebar}
@@ -471,7 +468,7 @@ export default function ChartLegend({
 
   const hasBottomControls =
     switchElements || (!isSidebar && actionElements) || keyIndicators || hasAtomFootnote;
-  // Sidebar controls cap at the panel cap minus 6rem so the toolbar and one legend row stay visible.
+  // Leave room for a wrapped toolbar and a full points row on phones.
   // The mobile padding keeps the Advanced toggle's enlarged tap area inside the scroller.
   const bottomControls = hasBottomControls ? (
     <div
@@ -479,7 +476,7 @@ export default function ChartLegend({
       className={cn(
         'shrink-0 grow-0',
         isSidebar &&
-          'min-w-0 border-t border-border/50 [contain:inline-size] custom-scrollbar overflow-y-auto max-h-72 lg:max-h-[479px] max-md:pb-2.5 max-md:-mb-2.5',
+          'min-w-0 border-t border-border/50 [contain:inline-size] custom-scrollbar overflow-y-auto max-h-52 md:max-h-72 lg:max-h-[479px] max-md:pb-2.5 max-md:-mb-2.5',
       )}
     >
       {!isSidebar && actionElements}
@@ -502,14 +499,18 @@ export default function ChartLegend({
       <div
         aria-hidden="true"
         data-testid="legend-overflow-strip"
-        className="shrink-0"
+        className="flex shrink-0 justify-center"
         style={{
           height: OVERFLOW_STRIP_PX,
           background: hasMoreBelow
             ? 'linear-gradient(to bottom, color-mix(in srgb, var(--background) 0%, transparent), var(--background))'
             : undefined,
         }}
-      />
+      >
+        {hasMoreBelow && (
+          <ChevronDown className="no-export size-3.5 text-muted-foreground md:hidden" />
+        )}
+      </div>
     );
 
   const scrollContent =

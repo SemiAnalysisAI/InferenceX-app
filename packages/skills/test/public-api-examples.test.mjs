@@ -68,6 +68,7 @@ before(() => {
       'Dataset discovery and conversation inspection',
       'Benchmark history for a GPU and workload',
       'Basic benchmark lookup',
+      'Public site lookup',
     ].map((heading) => {
       const section = cookbook.split(`## ${heading}\n`)[1]?.split('\n## ')[0];
       const snippet = section?.match(
@@ -145,6 +146,29 @@ function run(
 }
 
 const response = (value) => ({ body: JSON.stringify(value) });
+test('the installed page recipe discovers content and captures one exact article path', () => {
+  const path = '/api/v1/content';
+  const article = { path: '/blog/new-post', detail: { mdx: 'Published body' } };
+  for (const target of ['codex', 'claude']) {
+    const result = run(
+      4,
+      {
+        '/api/v1/site': response({
+          openapi: '/api/openapi.json',
+          pages: [{ pattern: '/blog/[slug]', reads: [path] }],
+        }),
+        '/api/v1/content?section=blog&tag=agentx': response({
+          entries: [{ path: article.path, detail: null }],
+        }),
+        '/api/v1/content?path=%2Fblog%2Fnew-post': response({ entries: [article] }),
+      },
+      { target, openapi: { paths: { [path]: { get: {} } } } },
+    );
+    const output = succeeded(result);
+    assert.deepEqual(output.article, article);
+    assert.equal(output.requests.length, 4);
+  }
+});
 const evaluation = (id, date, overrides = {}) => ({
   id,
   config_id: 9,

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 
 import {
+  costCapPoints,
   getCostField,
   hermiteInterpolate,
   interpolateForGPU,
+  costEligiblePoints,
   maxInteractivityAtCost,
   monotoneSlopes,
   paretoFrontUpperLeft,
@@ -497,6 +499,15 @@ describe('maxInteractivityAtCost', () => {
     expect(maxInteractivityAtCost(slow, 5, 'costh', 'total')).toBeCloseTo(0.256, 9);
   });
 
+  it('admits no cost cap for hardware with no rate on the selected tier', () => {
+    const unpriced = POINTS.map((p) => ({ ...p, costr: 0, costri: 0, costrOutput: 0 }));
+    for (const type of ['total', 'input', 'output'] as const) {
+      expect(maxInteractivityAtCost(unpriced, 1000, 'costr', type)).toBeNull();
+    }
+    expect(maxInteractivityAtCost([unpriced[0]], 1000, 'costr', 'total')).toBeNull();
+    expect(maxInteractivityAtCost(unpriced, 5, 'costh', 'total')).toBeCloseTo(25.6, 9);
+  });
+
   it('needs points and a positive target', () => {
     expect(maxInteractivityAtCost([], 5, 'costh', 'total')).toBeNull();
     const free = gpuPoint(20, 200, 80, { costh: 0 });
@@ -510,5 +521,235 @@ describe('maxInteractivityAtCost', () => {
     expect(maxInteractivityAtCost([cheap], 0.49, 'costh', 'total')).toBeNull();
     expect(maxInteractivityAtCost([cheap], 3, 'costr', 'output')).toBe(20);
     expect(maxInteractivityAtCost([cheap], 2.9, 'costr', 'output')).toBeNull();
+  });
+});
+
+function mixedPoint(interactivity: number, throughput: number, costh: number, unpriced = false) {
+  return {
+    interactivity,
+    throughput,
+    outputThroughput: throughput,
+    inputThroughput: 0,
+    costh,
+    costr: 0,
+    ...(unpriced ? { deploymentSpecs: { power: 1.5, costh: 0, costr: 0 } } : {}),
+  } as GPUDataPoint;
+}
+
+describe('cost caps over mixed-hardware points with an unpriced pool', () => {
+  it('drops only mixed points that lack the selected rate', () => {
+    const priced = [mixedPoint(10, 100, 1), mixedPoint(20, 80, 2)];
+    expect(costEligiblePoints(priced, 'costh')).toBe(priced);
+    const withUnpriced = [...priced, mixedPoint(30, 120, 0, true)];
+    expect(costEligiblePoints(withUnpriced, 'costh')).toEqual(priced);
+  });
+
+  it('neither selects an unpriced point as free nor lets it shadow a priced one', () => {
+    // The unpriced point beats the priced one on both axes.
+    const points = [mixedPoint(10, 100, 1), mixedPoint(30, 120, 0, true)];
+    expect(maxInteractivityAtCost(points, 0.5, 'costh', 'total')).toBeNull();
+    expect(maxInteractivityAtCost(points, 5, 'costh', 'total')).toBe(10);
+  });
+
+  it('finds a measured point that is the only affordable spot between two samples', () => {
+    // Different hourly rates per point, so cost dips at the middle point only.
+    const points = [
+      { ...mixedPoint(10, 300, 2), costhOutput: 2 },
+      { ...mixedPoint(41, 200, 1), costhOutput: 1 },
+      { ...mixedPoint(110, 100, 3), costhOutput: 3 },
+    ];
+    const found = maxInteractivityAtCost(points, 1, 'costh', 'total');
+    expect(found).not.toBeNull();
+    expect(found!).toBeGreaterThanOrEqual(41);
+    expect(found!).toBeLessThan(41.2);
+  });
+
+  it('returns a later affordable measured point over an earlier affordable stretch', () => {
+    // Affordable below about 12 and again only at 41: the true maximum is 41.
+    const points = [
+      { ...mixedPoint(10, 400, 0.8), costhOutput: 0.8 },
+      { ...mixedPoint(30, 300, 2), costhOutput: 2 },
+      { ...mixedPoint(41, 200, 1), costhOutput: 1 },
+      { ...mixedPoint(110, 100, 3), costhOutput: 3 },
+    ];
+    const found = maxInteractivityAtCost(points, 1, 'costh', 'total');
+    expect(found).not.toBeNull();
+    expect(found!).toBeGreaterThanOrEqual(41);
+    expect(found!).toBeLessThan(41.2);
+  });
+});
+
+// One chip mix throughout: $2.15/h behind total, $1.73/h input, $2.78/h output.
+function mixedCurvePoint(interactivity: number, throughput: number): GPUDataPoint {
+  return {
+    hwKey: 'sn50',
+    interactivity,
+    throughput,
+    inputThroughput: throughput * 1.5,
+    outputThroughput: throughput / 10,
+    concurrency: 1,
+    costh: 2.15 / ((throughput * 3600) / 1e6),
+    costhi: 1.73 / ((throughput * 1.5 * 3600) / 1e6),
+    costhOutput: 2.78 / (((throughput / 10) * 3600) / 1e6),
+    costr: 0,
+    costri: 0,
+    costrOutput: 0,
+    tpPerMw: 1,
+    inputTpPerMw: 1,
+    outputTpPerMw: 1,
+    deploymentSpecs: { power: 1.558, costh: 2.15, costr: 0 },
+  } as GPUDataPoint;
+}
+
+describe('interpolated cost on a mixed-hardware curve', () => {
+  it('keeps each token type on its own hourly rate between points', () => {
+    const result = interpolateForGPU(
+      [mixedCurvePoint(10, 2000), mixedCurvePoint(30, 1000)],
+      20,
+      'interactivity_to_throughput',
+      'costh',
+    )!;
+    expect(result.cost * ((result.value * 3600) / 1e6)).toBeCloseTo(2.15, 6);
+    expect(result.costInput * ((result.inputTputValue * 3600) / 1e6)).toBeCloseTo(1.73, 6);
+    expect(result.costOutput * ((result.outputTputValue * 3600) / 1e6)).toBeCloseTo(2.78, 6);
+  });
+});
+
+const ratioPoint = (interactivity: number, throughput: number, rate: number) =>
+  ({
+    interactivity,
+    throughput,
+    outputThroughput: throughput / 10,
+    inputThroughput: throughput,
+    costh: rate / ((throughput * 3600) / 1e6),
+    costr: 0,
+    deploymentSpecs: { power: 1.5, costh: rate, costr: 0 },
+  }) as GPUDataPoint;
+
+describe('cost caps over mixed-hardware points with different pool ratios', () => {
+  // B200:SN50 at 1:1 ($2.255/h) and 1:3 ($2.5175/h): the second point is ahead on both
+  // axes and costs more per token.
+  const points = [ratioPoint(20, 1000, 2.255), ratioPoint(30, 1010, 2.5175)];
+
+  it('keeps an affordable point that a dearer one dominates on throughput', () => {
+    expect(points[0].costh).toBeCloseTo(0.6264, 4);
+    expect(points[1].costh).toBeCloseTo(0.6924, 4);
+    expect(maxInteractivityAtCost(points, 0.65, 'costh', 'total')).toBe(20);
+    expect(costCapPoints(points, 0.65, 'costh', 'total')).toEqual([points[0]]);
+  });
+
+  it('still returns the furthest point once the cap covers it, and nothing below every point', () => {
+    expect(maxInteractivityAtCost(points, 1, 'costh', 'total')).toBe(30);
+    expect(maxInteractivityAtCost(points, 0.5, 'costh', 'total')).toBeNull();
+    expect(costCapPoints(points, 0.5, 'costh', 'total')).toEqual([]);
+  });
+
+  it('leaves a curve on one hourly rate to the usual frontier search', () => {
+    const sameMix = [ratioPoint(20, 1000, 2.255), ratioPoint(30, 800, 2.255)];
+    expect(costCapPoints(sameMix, 0.65, 'costh', 'total')).toBe(sameMix);
+    const singleChip = sameMix.map(
+      ({ deploymentSpecs: _specs, ...point }) => point as GPUDataPoint,
+    );
+    expect(costCapPoints(singleChip, 0.65, 'costh', 'total')).toBe(singleChip);
+    expect(maxInteractivityAtCost(singleChip, 0.65, 'costh', 'total')!).toBeCloseTo(
+      maxInteractivityAtCost(sameMix, 0.65, 'costh', 'total')!,
+      6,
+    );
+  });
+});
+
+describe('a group mixing a priced and an unpriced configuration', () => {
+  // A B200-only point with a rental rate and a mixed point whose other chip has none.
+  const pricedPoint = {
+    hwKey: 'b200',
+    interactivity: 10,
+    throughput: 2000,
+    inputThroughput: 3000,
+    outputThroughput: 200,
+    concurrency: 1,
+    costr: 6 / ((2000 * 3600) / 1e6),
+    costri: 6 / ((3000 * 3600) / 1e6),
+    costrOutput: 6 / ((200 * 3600) / 1e6),
+    tpPerMw: 1,
+    inputTpPerMw: 1,
+    outputTpPerMw: 1,
+  } as GPUDataPoint;
+  const unpricedPoint = {
+    ...pricedPoint,
+    interactivity: 30,
+    throughput: 1000,
+    inputThroughput: 1500,
+    outputThroughput: 100,
+    costr: 0,
+    costri: 0,
+    costrOutput: 0,
+    deploymentSpecs: { power: 1.5, costh: 2, costr: 0 },
+  } as GPUDataPoint;
+  const at = (interactivity: number) =>
+    interpolateForGPU(
+      [pricedPoint, unpricedPoint],
+      interactivity,
+      'interactivity_to_throughput',
+      'costr',
+    )!;
+
+  it('never gives the unpriced configuration the priced one’s rate', () => {
+    for (const interactivity of [30, 20, 10.5]) {
+      const result = at(interactivity);
+      expect([result.cost, result.costInput, result.costOutput]).toEqual([0, 0, 0]);
+    }
+  });
+
+  it('keeps the priced measured point priced', () => {
+    const result = at(10);
+    expect(result.cost).toBeCloseTo(pricedPoint.costr, 9);
+    expect(result.costOutput).toBeCloseTo(pricedPoint.costrOutput, 9);
+  });
+
+  it('records where the result sits between its two measured points', () => {
+    expect(at(10).nearestShare).toBe(0);
+    expect(at(25).nearestShare).toBeCloseTo(0.75, 12);
+    expect(at(30).nearestShare).toBe(0);
+    expect(at(30).nearestPoints).toEqual([unpricedPoint]);
+  });
+});
+
+describe('interpolated cost between mixed points in different pool ratios', () => {
+  it('is the interpolated hourly rate over the interpolated throughput, as fleet sizing reads it', () => {
+    const points = [ratioPoint(20, 2000, 2.255), ratioPoint(40, 1000, 2.5175)];
+    const result = interpolateForGPU(points, 30, 'interactivity_to_throughput', 'costh')!;
+    expect(result.nearestShare).toBeCloseTo(0.5, 12);
+    const rate = (2.255 + 2.5175) / 2;
+    expect(result.cost).toBeCloseTo(rate / ((result.value * 3600) / 1e6), 9);
+    // On a measured point it is that point's own cost.
+    const atPoint = interpolateForGPU(points, 40, 'interactivity_to_throughput', 'costh')!;
+    expect(atPoint.cost).toBeCloseTo(points[1].costh, 9);
+  });
+});
+
+// The furthest point measured no input throughput, so it has no input cost (0).
+const withInput = (interactivity: number, throughput: number, inputThroughput: number) =>
+  ({
+    interactivity,
+    throughput,
+    inputThroughput,
+    outputThroughput: throughput / 10,
+    costh: 2 / ((throughput * 3600) / 1e6),
+    costhi: inputThroughput > 0 ? 2 / ((inputThroughput * 3600) / 1e6) : 0,
+    costhOutput: 2 / (((throughput / 10) * 3600) / 1e6),
+  }) as GPUDataPoint;
+
+describe('cost caps and points with no throughput of the capped token type', () => {
+  const points = [withInput(10, 1000, 900), withInput(20, 800, 700), withInput(30, 600, 0)];
+
+  it('never counts the missing cost as meeting the cap', () => {
+    expect(costCapPoints(points, 0.5, 'costh', 'input')).toEqual(points.slice(0, 2));
+    expect(maxInteractivityAtCost(points, 0.5, 'costh', 'input')).toBeNull();
+    expect(maxInteractivityAtCost(points, 10, 'costh', 'input')).toBe(20);
+  });
+
+  it('leaves the other token types, which the point does measure, alone', () => {
+    expect(costCapPoints(points, 10, 'costh', 'total')).toBe(points);
+    expect(maxInteractivityAtCost(points, 10, 'costh', 'total')).toBe(30);
   });
 });

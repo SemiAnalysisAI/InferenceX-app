@@ -56,6 +56,8 @@ describe('Profit estimator power option', { testIsolation: true }, () => {
     });
     const label = 'Full-chassis extrapolation';
     cy.get('#profit-target').should('have.value', '150');
+    cy.get('[data-testid="profit-benchmark-panel"] #profit-power').should('be.visible');
+    cy.get('#profit-cache-hit').should('not.exist');
     chart().find('text.revenue-label').should('have.length', 4);
     chart()
       .should('contain', 'GB300')
@@ -219,6 +221,12 @@ describe('Profit estimator power option', { testIsolation: true }, () => {
       onBeforeLoad: unlockPowerGate,
     });
     chart().find('text.revenue-label').should('have.length', 9);
+    cy.get('[data-testid="profit-secondary-controls"] > button').click();
+    cy.get('[data-testid="profit-secondary-controls"] #profit-power')
+      .should('be.visible')
+      .and('contain', 'Compare both');
+    cy.get('#profit-cache-hit').should('not.exist');
+    cy.get('[data-testid="profit-secondary-controls"] > button').click();
     chart().find('image.bar-vendor-mark').should('not.exist');
     scroller().should('not.have.attr', 'tabindex');
     chart().contains('Scroll horizontally').should('not.exist');
@@ -310,7 +318,13 @@ describe('Profit Estimator — responsive control panels', () => {
         cy.viewport(width, 1000);
         cy.visit(route, { onBeforeLoad: suppressNudges });
         chart().should('exist');
-        if (width < 768) cy.get('[data-testid="profit-secondary-controls"] > button').click();
+        if (width < 768) {
+          cy.get('[data-testid="profit-secondary-controls"] > button').click();
+          cy.get('[data-testid="profit-secondary-controls"] #profit-price-source').should(
+            'be.visible',
+          );
+        }
+        cy.get('#profit-cache-hit, [data-testid="profit-cache-hit-selector"]').should('not.exist');
         cy.get('[data-testid="profit-benchmark-panel"]').within(() => {
           cy.get('legend').should('have.text', 'Benchmark Config');
           cy.get('#profit-model').should('contain.text', 'Kimi K3');
@@ -320,24 +334,21 @@ describe('Profit Estimator — responsive control panels', () => {
           const bounds = (selector: string) => $controls.find(selector)[0]!.getBoundingClientRect();
           const model = bounds('#profit-model');
           const target = bounds('#profit-target');
-          const cache = bounds('#profit-cache-hit');
+          const benchmark = bounds('[data-testid="profit-benchmark-panel"]');
           const pricing = bounds('#profit-price-source');
           if (width >= 768) {
             expect(Math.abs(model.bottom - target.bottom), 'model/target aligned').to.be.lessThan(
               2,
             );
-            expect(Math.abs(target.bottom - cache.bottom), 'target/cache aligned').to.be.lessThan(
-              2,
-            );
             expect(target.left, 'target beside model').to.be.greaterThan(model.right);
-            expect(cache.left, 'cache beside target').to.be.greaterThan(target.right);
+            expect(benchmark.right - target.right, 'no empty benchmark column').to.be.lessThan(24);
           } else {
             expect(target.top, 'target below model').to.be.greaterThan(model.bottom);
-            expect(cache.top, 'cache below target').to.be.greaterThan(target.bottom);
+            expect(pricing.top, 'pricing below target').to.be.greaterThan(target.bottom);
           }
           if (width >= 1280) {
-            expect(Math.abs(cache.bottom - pricing.bottom), 'pricing aligned').to.be.lessThan(2);
-            expect(pricing.left, 'pricing beside benchmark').to.be.greaterThan(cache.right);
+            expect(Math.abs(target.bottom - pricing.bottom), 'pricing aligned').to.be.lessThan(2);
+            expect(pricing.left, 'pricing beside benchmark').to.be.greaterThan(benchmark.right);
           }
           const history = bounds('[data-testid="profit-history-panel"]');
           const chip = bounds('#profit-history-gpu');
@@ -387,7 +398,11 @@ describe('Profit Estimator — responsive control panels', () => {
             expect(bounds.left).to.be.at.least(0);
             expect(bounds.right).to.be.at.most(width);
             for (const control of panel.querySelectorAll('input, button[role="combobox"]')) {
-              const rect = control.getBoundingClientRect();
+              const target =
+                control.matches('[type="checkbox"]') && control.closest('label')
+                  ? control.closest('label')!
+                  : control;
+              const rect = target.getBoundingClientRect();
               expect(rect.left, `${control.id} left`).to.be.at.least(bounds.left);
               expect(rect.right, `${control.id} right`).to.be.at.most(bounds.right);
               expect(rect.height, `${control.id} height`).to.be.at.least(width < 768 ? 44 : 36);

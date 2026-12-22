@@ -57,6 +57,7 @@ import {
   type GpuSpecs,
   type TcoBasis,
 } from '@/lib/catalog/constants';
+import { benchmarkRowPoolHardware } from '@/lib/catalog/pool-specs';
 import {
   supportedTokenMetrics,
   supportsTokenMetric,
@@ -110,11 +111,17 @@ type TrendPointBase = Pick<
   | 'prefill_num_workers'
   | 'decode_num_workers'
   | 'chip_basis'
+  | 'prefill_hw'
+  | 'decode_hw'
   | 'isl'
   | 'osl'
   | 'total_prompt_tokens'
   | 'total_generation_tokens'
   | 'server_gpu_cache_hit_rate'
+  | 'server_cache_incomplete'
+  | 'server_counter_status'
+  | 'server_profile_invalid'
+  | 'server_cache_available'
   | 'server_external_cache_hit_rate'
   | 'server_cpu_cache_hit_rate'
   | 'theoretical_cache_hit_rate'
@@ -224,6 +231,7 @@ function createTrendRowPreparer(): (row: ChipBasisRow) => TrendRow | null {
     // Output-only sources store no total; their output rate orders the frontier.
     const tputPerGpu = metrics.tput_per_gpu ?? metrics.output_tput_per_gpu ?? 0;
     const inputTputPerGpu = metrics.input_tput_per_gpu ?? 0;
+    const poolHardware = benchmarkRowPoolHardware(row);
     return {
       row,
       hwKey,
@@ -251,16 +259,23 @@ function createTrendRowPreparer(): (row: ChipBasisRow) => TrendRow | null {
         prefill_num_workers: row.prefill_num_workers,
         decode_num_workers: row.decode_num_workers,
         chip_basis: row.chip_basis,
+        prefill_hw: poolHardware.prefill_hw,
+        decode_hw: poolHardware.decode_hw,
         isl: row.isl,
         osl: row.osl,
-        total_prompt_tokens: metrics.total_prompt_tokens,
-        total_generation_tokens: metrics.total_generation_tokens,
-        server_gpu_cache_hit_rate: metrics.server_gpu_cache_hit_rate,
-        server_external_cache_hit_rate: metrics.server_external_cache_hit_rate,
-        server_cpu_cache_hit_rate: metrics.server_cpu_cache_hit_rate,
+        total_prompt_tokens: (agenticEntry ?? metrics).total_prompt_tokens,
+        total_generation_tokens: (agenticEntry ?? metrics).total_generation_tokens,
+        server_gpu_cache_hit_rate: (agenticEntry ?? metrics).server_gpu_cache_hit_rate,
+        server_cache_incomplete: (agenticEntry ?? metrics).server_cache_incomplete,
+        server_counter_status: agenticEntry?.server_counter_status,
+        server_profile_invalid: agenticEntry?.server_profile_invalid,
+        server_cache_available: agenticEntry?.server_cache_available,
+        server_external_cache_hit_rate: (agenticEntry ?? metrics).server_external_cache_hit_rate,
+        server_cpu_cache_hit_rate: (agenticEntry ?? metrics).server_cpu_cache_hit_rate,
         theoretical_cache_hit_rate: metrics.theoretical_cache_hit_rate,
       },
       derivedThroughput: {
+        ...poolHardware,
         tput_per_gpu: tputPerGpu,
         output_tput_per_gpu: metrics.output_tput_per_gpu ?? tputPerGpu,
         input_tput_per_gpu: inputTputPerGpu,
@@ -317,9 +332,9 @@ function trendPoint(
       trendRow.row,
       rowToAggDataEntry(trendRow.row, { modelSystemPower }),
     );
-    writeDerivedChartFields(point, trendRow.derivedEntry, request, specs);
+    writeDerivedChartFields(point, trendRow.derivedEntry, request, specs, tcoBasis);
   } else {
-    writeThroughputChartFields(point, trendRow.derivedThroughput, request, specs);
+    writeThroughputChartFields(point, trendRow.derivedThroughput, request, specs, tcoBasis);
   }
   if (priceRevenue && tokenRevenuePricing) {
     const revenue = tokenRevenuePerGpuHour(point, tokenRevenuePricing);

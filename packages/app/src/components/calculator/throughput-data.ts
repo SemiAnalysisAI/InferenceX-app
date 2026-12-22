@@ -3,6 +3,7 @@ import { DB_MODEL_TO_DISPLAY, rowToScenario } from '@semianalysisai/inferencex-c
 import {
   DEFAULT_CHIP_BASIS,
   measuredInputShare,
+  storedPoolChips,
   withChipBasis,
   type ChipBasis,
   type ChipBasisRow,
@@ -11,13 +12,10 @@ import type { HardwareConfig } from '@/components/inference/types';
 import type { BenchmarkRow } from '@/lib/api/api';
 import { rowLatencyMetric } from '@/lib/benchmarks/benchmark-transform';
 import { pricingCacheHitRate } from '@/lib/calculator/cache-pricing';
+import { cacheUnavailable, countersUnavailable } from '@/lib/benchmarks/server-evidence';
 import { getHardwareKey } from '@/lib/charts/chart-utils';
-import {
-  DEFAULT_TCO_BASIS,
-  getGpuSpecs,
-  getHardwareConfig,
-  type TcoBasis,
-} from '@/lib/catalog/constants';
+import { DEFAULT_TCO_BASIS, getHardwareConfig, type TcoBasis } from '@/lib/catalog/constants';
+import { gpuPointRates } from '@/lib/catalog/pool-specs';
 import { Percentile, Scenario } from '@/lib/catalog/data-mappings';
 import { supportsTokenMetric } from '@/lib/benchmarks/token-metric-support';
 
@@ -52,9 +50,6 @@ import {
   resolveEffectivePrecisions,
 } from '@/lib/benchmarks/default-precisions';
 /** Cost per million tokens: costPerHour / (tokPerSec * 3600 / 1_000_000) */
-const computeGpuCost = (costPerHour: number, tps: number) =>
-  costPerHour && tps > 0 ? costPerHour / ((tps * 3600) / 1_000_000) : 0;
-
 /** Metadata describing what a group key stands for. */
 export interface GroupMeta {
   hwKey: string;
@@ -158,6 +153,7 @@ function inputTokenShare(row: ChipBasisRow): number | null {
       num_decode_gpu: row.num_decode_gpu,
       prefill_num_workers: row.prefill_num_workers,
       decode_num_workers: row.decode_num_workers,
+      ...storedPoolChips(m),
       isl: row.isl,
       osl: row.osl,
       tput_per_gpu: m.tput_per_gpu,
@@ -172,6 +168,7 @@ function inputTokenShare(row: ChipBasisRow): number | null {
   if (typeof isl === 'number' && typeof osl === 'number' && isl + osl > 0) {
     return isl / (isl + osl);
   }
+  if (countersUnavailable(m)) return null;
   const prompt = row.metrics.total_prompt_tokens;
   const generated = row.metrics.total_generation_tokens;
   if (typeof prompt === 'number' && typeof generated === 'number' && prompt + generated > 0) {
@@ -224,6 +221,8 @@ export function buildGpuGroups<M extends GroupMeta>(
   const hwConfigMap: HardwareConfig = {};
 
   for (const row of rows) {
+    if (row.benchmark_type === 'agentic_traces' && row.metrics.server_profile_invalid === 1)
+      continue;
     if (rowToScenario(row) !== scenario) continue;
     if (!precisions.includes(row.precision)) continue;
     if (!supportsTokenMetric(row, tokenType)) continue;
@@ -252,7 +251,9 @@ export function buildGpuGroups<M extends GroupMeta>(
     const tput = m.tput_per_gpu ?? m.output_tput_per_gpu ?? 0;
     const outputTput = m.output_tput_per_gpu ?? tput;
     const inputTput = m.input_tput_per_gpu ?? 0;
+    const unavailable = cacheUnavailable(m);
     const cacheHitRate = pricingCacheHitRate({
+      server_cache_incomplete: unavailable ? 1 : undefined,
       server_gpu_cache_hit_rate: m.server_gpu_cache_hit_rate,
       server_external_cache_hit_rate: m.server_external_cache_hit_rate,
       server_cpu_cache_hit_rate: m.server_cpu_cache_hit_rate,
@@ -265,8 +266,6 @@ export function buildGpuGroups<M extends GroupMeta>(
         ? Math.max(0, Math.min(1, m.theoretical_cache_hit_rate))
         : null;
     const tokenShare = inputTokenShare(ratedRow);
-    const specs = getGpuSpecs(hwKey, tcoBasis);
-    const power = specs.power;
 
     if (!grouped[groupKey]) grouped[groupKey] = [];
     groupMeta[groupKey] = meta;
@@ -291,6 +290,7 @@ export function buildGpuGroups<M extends GroupMeta>(
       outputThroughput: outputTput,
       inputThroughput: inputTput,
       ...(cacheHitRate === null ? {} : { cacheHitRate }),
+      ...(unavailable ? { cacheIncomplete: true } : {}),
       ...(theoreticalRate === null ? {} : { theoreticalCacheHitRate: theoreticalRate }),
       ...(tokenShare === null ? {} : { inputTokenShare: tokenShare }),
       concurrency: row.conc,
@@ -300,15 +300,7 @@ export function buildGpuGroups<M extends GroupMeta>(
       ep: row.decode_ep,
       dp_attention: row.decode_dp_attention,
       disagg: row.disagg,
-      costh: computeGpuCost(specs.costh, tput),
-      costr: computeGpuCost(specs.costr, tput),
-      costhi: computeGpuCost(specs.costh, inputTput),
-      costri: computeGpuCost(specs.costr, inputTput),
-      costhOutput: computeGpuCost(specs.costh, outputTput),
-      costrOutput: computeGpuCost(specs.costr, outputTput),
-      tpPerMw: power && power > 0 ? (tput * 1000) / power : 0,
-      inputTpPerMw: power && power > 0 ? (inputTput * 1000) / power : 0,
-      outputTpPerMw: power && power > 0 ? (outputTput * 1000) / power : 0,
+      ...gpuPointRates(ratedRow, hwKey, tput, inputTput, outputTput, tcoBasis),
     });
   }
 

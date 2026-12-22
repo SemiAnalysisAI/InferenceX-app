@@ -2,13 +2,19 @@
 import { act, memo, useEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
-import { afterEach, beforeEach, describe, expect, it, vi, mock } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 
 import type { AvailabilityRow } from '@/lib/api/api';
 import { type AvailabilityIndex, indexAvailability } from '@/lib/benchmarks/availability-index';
 import { compactAvailability } from '@/lib/benchmarks/compact-availability';
 import { Model, Precision, Scenario } from '@/lib/catalog/data-mappings';
 import { useFeatureGatedModel } from '@/lib/testing/feature-gated-model';
+import { loadVideoPowerX } from '@/lib/power/use-video-powerx-module';
+import fixture from '../../cypress/fixtures/api/video-history.json';
+import type { VideoHistoryPage } from '@/components/video-benchmark/history';
+import type { VideoPoint } from '@/components/video-benchmark/metrics';
+import { videoPoints } from '@/components/video-benchmark/points';
+import { refreshUrlParams } from '@/lib/routing/url-state';
 
 const indexRows = (rows: readonly object[]) =>
   indexAvailability(compactAvailability(rows as AvailabilityRow[]));
@@ -41,6 +47,11 @@ const mocks = {
   setUrlParams: vi.fn(),
   setNavigationModel: vi.fn(),
   workflowDates: vi.fn(),
+  pathname: null as string | null,
+  videoHistory: undefined as VideoPoint[] | undefined,
+  videoHistoryEnabled: vi.fn<(enabled: boolean) => void>(),
+  /** Mount `VideoPowerXOffers`, as PowerX's page does. */
+  powerXPage: false,
 };
 
 mock.module('@/lib/runtime/use-feature-gate', async () => {
@@ -66,6 +77,13 @@ mock.module('@/hooks/api/use-workflow-info', () => ({
     return mocks.workflow;
   },
 }));
+mock.module('@/hooks/api/use-video-history', () => ({
+  useVideoHistoryPoints: (enabled = true) => {
+    mocks.videoHistoryEnabled(enabled);
+    return { data: enabled ? mocks.videoHistory : undefined };
+  },
+}));
+mock.module('next/navigation', () => ({ usePathname: () => mocks.pathname }));
 mock.module('@/lib/routing/inference-navigation-state', () => ({
   setInferenceNavigationModel: mocks.setNavigationModel,
 }));
@@ -76,12 +94,15 @@ mock.module('@/providers/unofficial-run-provider', () => ({
   useUnofficialRun: () => ({ availableModelsAndScenarios: mocks.unofficialAvailable }),
 }));
 
+import { VideoPowerXOffers } from '@/components/inference/powerx/VideoPowerXOffers';
 import {
   GlobalFilterProvider,
   useGlobalFilterActions,
   useGlobalFilterAvailability,
   useGlobalFilterSelection,
   useGlobalFilterWorkflow,
+  useSelectedDrafter,
+  useSetSelectedModelDrafter,
   type GlobalFilterActionsContextType,
   type GlobalFilterAvailabilityContextType,
   type GlobalFilterSelectionContextType,
@@ -138,9 +159,11 @@ const ActionIdentityProbe = memo(() => {
 function ProviderHarness({
   initialModel = Model.DeepSeek_V4_Pro,
   initialRunDate,
+  initialScenario = Scenario.EightK_OneK,
 }: {
   initialModel?: Model;
   initialRunDate?: string;
+  initialScenario?: Scenario | null;
 }) {
   const [, setRevision] = useState(0);
   rerenderProvider = () => setRevision((revision) => revision + 1);
@@ -148,7 +171,7 @@ function ProviderHarness({
     <GlobalFilterProvider
       initialModel={initialModel}
       initialRunDate={initialRunDate}
-      initialScenario={Scenario.EightK_OneK}
+      initialScenario={initialScenario ?? undefined}
       initialPrecisions={[Precision.FP4]}
     >
       <SelectionProbe />
@@ -156,15 +179,26 @@ function ProviderHarness({
       <WorkflowProbe />
       <AvailabilityProbe />
       <ActionIdentityProbe />
+      {mocks.powerXPage && <VideoPowerXOffers />}
     </GlobalFilterProvider>
   );
 }
 
-function mountProvider(initialModel?: Model, initialRunDate?: string): void {
+function mountProvider(
+  initialModel?: Model,
+  initialRunDate?: string,
+  initialScenario?: Scenario | null,
+): void {
   container = document.createElement('div');
   root = createRoot(container);
   act(() =>
-    root?.render(<ProviderHarness initialModel={initialModel} initialRunDate={initialRunDate} />),
+    root?.render(
+      <ProviderHarness
+        initialModel={initialModel}
+        initialRunDate={initialRunDate}
+        initialScenario={initialScenario}
+      />,
+    ),
   );
 }
 
@@ -184,6 +218,10 @@ beforeEach(() => {
   mocks.workflow.isLoading = false;
   mocks.workflow.error = null;
   mocks.unofficialAvailable = [];
+  mocks.pathname = null;
+  mocks.videoHistory = undefined;
+  mocks.videoHistoryEnabled.mockClear();
+  mocks.powerXPage = false;
   mocks.getUrlParam.mockReset();
   mocks.getUrlParam.mockReturnValue(undefined);
   mocks.setUrlParams.mockReset();
@@ -437,7 +475,7 @@ describe('GlobalFilterProvider context isolation', () => {
       mocks.featureGateUnlocked = false;
       rerenderProvider?.();
     });
-    expect(selectionSnapshot?.selectedModel).toBe(Model.Kimi_K3_1_Pro);
+    expect(selectionSnapshot?.selectedModel).toBe(Model.DeepSeek_V4_1_Flash);
     expect(availabilitySnapshot?.availableModels).not.toContain(Model.GLM_5_3_Flash);
   });
 
@@ -453,5 +491,172 @@ describe('GlobalFilterProvider context isolation', () => {
     });
     expect(selectionSnapshot?.selectedModel).toBe(Model.GLM_5_3_Flash);
     expect(selectionSnapshot?.effectiveScenario).toBe(Scenario.AgenticTraces);
+  });
+});
+
+function EngineSplitProbe() {
+  const drafter = useSelectedDrafter();
+  const setter = useSetSelectedModelDrafter();
+  return <span>{`${drafter?.id ?? 'none'}|${setter ? 'split' : 'single'}`}</span>;
+}
+
+const videoHistory = () => videoPoints([fixture as unknown as VideoHistoryPage]);
+
+describe('GlobalFilterProvider video models', () => {
+  const H3 = 'MiniMaxAI/MiniMax-H3' as Model;
+
+  beforeAll(() => loadVideoPowerX());
+
+  it('offers VideoGenX models only while PowerX offers them, under the video scenario', () => {
+    mocks.videoHistory = videoHistory();
+    mocks.pathname = '/infx/inference';
+    mountProvider();
+    expect(mocks.videoHistoryEnabled).not.toHaveBeenCalled();
+    expect(availabilitySnapshot?.availableModels).not.toContain(H3);
+    act(() => root?.unmount());
+    root = undefined;
+
+    mocks.pathname = '/zh/pwx';
+    mocks.powerXPage = true;
+    mountProvider();
+    expect(mocks.videoHistoryEnabled).toHaveBeenLastCalledWith(true);
+    expect(availabilitySnapshot?.availableModels).toContain(H3);
+
+    mocks.powerXPage = false;
+    act(() => rerenderProvider?.());
+    expect(availabilitySnapshot?.availableModels).not.toContain(H3);
+  });
+
+  it('moves onto the video scenario and back when a video, then a token model is picked', () => {
+    mocks.videoHistory = videoHistory();
+    mocks.pathname = '/pwx';
+    mocks.powerXPage = true;
+    mountProvider();
+    act(() => selectModel?.(H3));
+    expect(selectionSnapshot?.selectedModel).toBe(H3);
+    expect(selectionSnapshot?.effectiveScenario).toBe(Scenario.VideoClip);
+    expect(selectionSnapshot?.effectivePrecisions).toEqual(['bf16']);
+    expect(availabilitySnapshot?.availableScenarios).toEqual([Scenario.VideoClip]);
+    act(() => selectModel?.(Model.DeepSeek_V4_Pro));
+    expect(selectionSnapshot?.effectiveScenario).not.toBe(Scenario.VideoClip);
+  });
+});
+
+describe('GlobalFilterProvider engine split', () => {
+  it('lists Kimi K3.1 Pro per engine on the dashboard and once on compare pages', () => {
+    expect(
+      renderToString(
+        <GlobalFilterProvider initialModel={Model.Kimi_K3_1_Pro}>
+          <EngineSplitProbe />
+        </GlobalFilterProvider>,
+      ),
+    ).toContain('sglang|split');
+    expect(
+      renderToString(
+        <GlobalFilterProvider initialModel={Model.Kimi_K3_1_Pro} engineSplit={false}>
+          <EngineSplitProbe />
+        </GlobalFilterProvider>,
+      ),
+    ).toContain('none|single');
+  });
+});
+
+const lastUrlWrite = () => mocks.setUrlParams.mock.lastCall?.[0] as Record<string, unknown>;
+
+describe('GlobalFilterProvider URL defaults', () => {
+  beforeEach(() => {
+    mocks.featureGateUnlocked = true;
+    mocks.pathname = '/pwx';
+    mocks.availability.data = indexRows([
+      { model: 'kimik3', precision: 'fp4', sequence: 'agentic-traces' },
+      { model: 'kimik3', precision: 'fp4', isl: 8192, osl: 1024 },
+      { model: 'dsv4', precision: 'fp4', sequence: 'agentic-traces' },
+    ]);
+  });
+
+  it('leaves the default engine and scenario out of the URL', () => {
+    mountProvider(Model.Kimi_K3_1_Pro, undefined, null);
+    act(() => selectModel?.(Model.DeepSeek_V4_Pro));
+    act(() => selectModel?.(Model.Kimi_K3_1_Pro));
+    expect(selectionSnapshot?.effectiveScenario).toBe(Scenario.AgenticTraces);
+    expect(lastUrlWrite()).toMatchObject({ g_engine: undefined, i_seq: undefined });
+  });
+
+  it('keeps a scenario the visitor asked for', () => {
+    mountProvider(Model.Kimi_K3_1_Pro, undefined, Scenario.EightK_OneK);
+    act(() => selectModel?.(Model.DeepSeek_V4_Pro));
+    act(() => selectModel?.(Model.Kimi_K3_1_Pro));
+    expect(lastUrlWrite()).toMatchObject({ i_seq: Scenario.EightK_OneK });
+  });
+});
+
+const kimiOverlay = (framework: string, specMethod: string) => ({
+  model: Model.Kimi_K3_1_Pro,
+  sequence: Scenario.AgenticTraces,
+  precision: Precision.FP4,
+  precisions: ['fp4'],
+  engines: [{ framework, specMethod }],
+});
+
+let drafterId: string | undefined;
+let setModelDrafter: ((model: Model, drafter: string | null) => void) | null | undefined;
+function DrafterProbe() {
+  drafterId = useSelectedDrafter()?.id;
+  setModelDrafter = useSetSelectedModelDrafter();
+  return null;
+}
+
+function mountWithDrafterProbe(initialModel: Model) {
+  container = document.createElement('div');
+  root = createRoot(container);
+  act(() =>
+    root?.render(
+      <GlobalFilterProvider initialModel={initialModel} initialPrecisions={[Precision.FP4]}>
+        <SelectionProbe />
+        <ActionProbe />
+        <DrafterProbe />
+      </GlobalFilterProvider>,
+    ),
+  );
+}
+
+describe('GlobalFilterProvider unofficial run overlay picks', () => {
+  beforeEach(() => {
+    mocks.featureGateUnlocked = true;
+    mocks.availability.data = indexRows([
+      { model: 'kimik3.1', precision: 'fp4', sequence: 'agentic-traces' },
+      { model: 'dsv4', precision: 'fp4', sequence: 'agentic-traces' },
+    ]);
+    window.history.replaceState(null, '', '/infx/inference');
+    refreshUrlParams();
+  });
+
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    refreshUrlParams();
+  });
+
+  it('opens the engine of a one-engine run, then keeps the engine a reader picks with the model', () => {
+    mocks.unofficialAvailable = [kimiOverlay('vllm', 'mtp')];
+    mountWithDrafterProbe(Model.DeepSeek_V4_Pro);
+    expect(selectionSnapshot?.selectedModel).toBe(Model.Kimi_K3_1_Pro);
+    expect(drafterId).toBe('vllm');
+    act(() => selectModel?.(Model.DeepSeek_V4_Pro));
+    act(() => setModelDrafter?.(Model.Kimi_K3_1_Pro, 'sglang'));
+    expect(selectionSnapshot?.selectedModel).toBe(Model.Kimi_K3_1_Pro);
+    expect(drafterId).toBe('sglang');
+  });
+
+  it('lets a reader leave the overlay model a g_model link pinned', () => {
+    window.history.replaceState(null, '', `/infx/inference?g_model=${Model.Kimi_K3_1_Pro}`);
+    refreshUrlParams();
+    mocks.getUrlParam.mockImplementation((key: string) =>
+      key === 'g_model' ? Model.Kimi_K3_1_Pro : undefined,
+    );
+    mocks.unofficialAvailable = [kimiOverlay('vllm', 'mtp')];
+    mountWithDrafterProbe(Model.Kimi_K3_1_Pro);
+    expect(selectionSnapshot?.selectedModel).toBe(Model.Kimi_K3_1_Pro);
+    act(() => selectModel?.(Model.DeepSeek_V4_Pro));
+    expect(selectionSnapshot?.selectedModel).toBe(Model.DeepSeek_V4_Pro);
   });
 });

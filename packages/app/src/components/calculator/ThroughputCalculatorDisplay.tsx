@@ -1,5 +1,6 @@
 'use client';
 
+import { deploymentSpecsFor } from '@/components/calculator/fleet';
 import { chipBasisCsvNote, withTotalChipQualifier } from '@/lib/benchmarks/chip-basis';
 import { ControlPanel } from '@/components/ui/control-panel';
 import { MobileControlSection } from '@/components/ui/mobile-control-section';
@@ -10,7 +11,8 @@ import Link from 'next/link';
 import { BarChart3, Table2 } from 'lucide-react';
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
 import { useLocale } from '@/lib/i18n/use-locale';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCalculatorLegend } from './calculator-legend';
 
 import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
 
@@ -29,7 +31,11 @@ import { Card } from '@/components/ui/card';
 import { getDisplayLabel } from '@/lib/shared/utils';
 import { ChartButtons } from '@/components/ui/chart-buttons';
 import ChartLegend from '@/components/ui/chart-legend';
-import { ChartShareActions, PricesSourceLink } from '@/components/ui/chart-display-helpers';
+import {
+  ChartShareActions,
+  MixedPoolRatesNote,
+  PricesSourceLink,
+} from '@/components/ui/chart-display-helpers';
 import { DashboardSectionHeader } from '@/components/ui/dashboard-section-header';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import {
@@ -42,12 +48,14 @@ import { ExternalLinkIcon } from '@/components/ui/external-link-icon';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import {
   includesJalapenoResult,
-  includesVeraRubinResult,
+  includesVeraRubinPreview,
   includesTpuv7Result,
+  includesSn50Result,
   includesTrainium3Result,
   JalapenoOfficialPreviewNotice,
   VeraRubinOfficialPreviewNotice,
   Tpuv7OfficialPreviewNotice,
+  Sn50NonStandardPreviewNotice,
   Trainium3OfficialPreviewNotice,
 } from '@/components/ui/official-preview-notice';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
@@ -411,10 +419,16 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     effectivePrecisions: selectedPrecisions,
     tcoBasis,
     chipBasis,
+    selectedDrafter,
   } = useGlobalFilterSelection();
   const scenarioShowsTcoBasis = useShowsTcoBasisSelector();
-  const { setSelectedModel, setSelectedScenario, setSelectedPrecisions, setChipBasis } =
-    useGlobalFilterActions();
+  const {
+    setSelectedModel,
+    setSelectedModelDrafter,
+    setSelectedScenario,
+    setSelectedPrecisions,
+    setChipBasis,
+  } = useGlobalFilterActions();
   const warmThroughputChange = useWarmThroughputChange();
   const chipBasisControl = useMemo(
     () => ({ value: chipBasis, onChange: setChipBasis, source: 'calculator' }),
@@ -472,6 +486,10 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     [unofficialBenchmarkRows, runIndexByUrl],
   );
 
+  // An undated cold load needs availability to pick the run and scenario. Explicit dates
+  // and unofficial runs can start immediately; a failed availability lookup also settles.
+  const throughputEnabled = availabilitySettled || Boolean(selectedRunDate) || isUnofficialRun;
+
   const {
     gpuDataByGroupKey,
     hardwareConfig,
@@ -492,11 +510,12 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     overlayInput,
     selectedPercentile,
     undefined,
-    true,
+    throughputEnabled,
     costType,
     tcoBasis,
     false,
     chipBasis,
+    selectedDrafter,
   );
   const error = throughputError;
   // Until availability settles the precision/sequence may still change, so rows that match the
@@ -588,8 +607,10 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
   const barResults = useMemo(
     () =>
       [...results, ...overlayResults].filter((result) => {
-        if (barMetric === 'power') return getGpuSpecs(result.hwKey).power > 0;
-        if (barMetric === 'cost') return getGpuSpecs(result.hwKey, tcoBasis)[costProvider] > 0;
+        // The deployment's own figures: a mixed-hardware result needs both of its chips.
+        const specs = deploymentSpecsFor(result, getGpuSpecs(result.hwKey, tcoBasis));
+        if (barMetric === 'power') return specs.power > 0;
+        if (barMetric === 'cost') return specs[costProvider] > 0;
         return true;
       }),
     [results, overlayResults, barMetric, costProvider, tcoBasis],
@@ -598,9 +619,11 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     () => includesJalapenoResult(results.map((result) => result.hwKey)),
     [results],
   );
-  const showsVeraRubinPreview = useMemo(
-    () => includesVeraRubinResult(results.map((result) => result.hwKey)),
-    [results],
+  const showsVeraRubinPreview = includesVeraRubinPreview(
+    results.flatMap((result) => result.nearestPoints),
+    selectedModel,
+    selectedScenario,
+    selectedPrecisions,
   );
   const showsTpuv7Preview = useMemo(
     () => includesTpuv7Result(results.map((result) => result.hwKey)),
@@ -608,6 +631,10 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
   );
   const showsTrainium3Preview = useMemo(
     () => includesTrainium3Result(results.map((result) => result.hwKey)),
+    [results],
+  );
+  const showsSn50Preview = useMemo(
+    () => includesSn50Result(results.map((result) => result.hwKey)),
     [results],
   );
   const barResultsKey = useMemo(
@@ -656,6 +683,14 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     },
     [setSelectedModel],
   );
+  const handleModelDrafterChange = useCallback(
+    (value: Model, drafter: string | null) => {
+      setSelectedModelDrafter(value, drafter);
+      // Switching only the engine keeps the calculator's GPU and seed state.
+      if (value !== selectedModel) handleModelChange(value);
+    },
+    [setSelectedModelDrafter, handleModelChange, selectedModel],
+  );
 
   const handleScenarioChange = useCallback(
     (value: string) => {
@@ -689,43 +724,16 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     track('calculator_bar_metric_changed', { metric: value });
   }, []);
 
-  const toggleGpuVisibility = useCallback(
-    (hwKey: string) => {
-      const visibleLegendKeys = legendHwKeys.filter((key) => visibleHwKeys.has(key));
-      const allVisible = visibleLegendKeys.length === legendHwKeys.length;
-      const isVisible = visibleHwKeys.has(hwKey);
-      let next: Set<string>;
-      if (isVisible && allVisible) {
-        next = new Set([hwKey]);
-      } else if (isVisible && visibleLegendKeys.length === 1) {
-        next = new Set(legendHwKeys);
-      } else {
-        next = new Set(visibleHwKeys);
-        if (isVisible) next.delete(hwKey);
-        else next.add(hwKey);
-      }
-      setVisibilityIntent({
-        scopeKey: selectionKey,
-        visible: next,
-        known: new Set(legendHwKeys),
-      });
-      track('calculator_gpu_toggled', { gpu: hwKey });
-    },
-    [legendHwKeys, visibleHwKeys, selectionKey],
-  );
-
-  const removeGpu = useCallback(
-    (hwKey: string) => {
-      const next = new Set(visibleHwKeys);
-      next.delete(hwKey);
-      setVisibilityIntent({
-        scopeKey: selectionKey,
-        visible: next,
-        known: new Set(legendHwKeys),
-      });
-    },
-    [visibleHwKeys, selectionKey, legendHwKeys],
-  );
+  const figureRef = useRef<HTMLElement>(null);
+  const { toggleGpuVisibility, removeGpu, handleResetGpus, onItemHover, onItemHoverEnd } =
+    useCalculatorLegend(
+      'calculator',
+      figureRef,
+      selectionKey,
+      legendHwKeys,
+      visibleHwKeys,
+      setVisibilityIntent,
+    );
 
   const handleExportCsv = useCallback(() => {
     const { headers, rows } = calculatorChartToCsv(results, targetValue, (hwKey) => {
@@ -747,15 +755,6 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     setHideSkuAboveConfigLimit(checked);
     track('calculator_hide_over_limit_toggled', { enabled: checked });
   }, []);
-
-  const handleResetGpus = useCallback(() => {
-    setVisibilityIntent({
-      scopeKey: selectionKey,
-      visible: new Set(legendHwKeys),
-      known: new Set(legendHwKeys),
-    });
-    track('calculator_gpu_reset', { gpu_count: legendHwKeys.length });
-  }, [legendHwKeys, selectionKey]);
 
   const runUrl = availableRuns[selectedRunId]?.runUrl;
 
@@ -853,6 +852,7 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
           hw: `overlay-run-${info.id}`,
           isActive: true,
           isRemovable: false,
+          staticKey: true,
           onClick: () => {},
           tooltip: (
             <div className="font-normal text-xs">
@@ -1076,6 +1076,8 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
               >
                 <div className="min-w-0 lg:grow">
                   <ModelSelector
+                    drafter={selectedDrafter?.id ?? null}
+                    onDrafterChange={handleModelDrafterChange}
                     id="calc-model"
                     data-testid="calc-model-selector"
                     value={selectedModel}
@@ -1217,6 +1219,7 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
 
       <section data-testid="calculator-chart-section">
         <figure
+          ref={figureRef}
           id="calculator-chart-body"
           data-testid="calculator-figure"
           className="relative min-w-0"
@@ -1258,7 +1261,8 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                       {(showsJalapenoPreview ||
                         showsVeraRubinPreview ||
                         showsTpuv7Preview ||
-                        showsTrainium3Preview) && (
+                        showsTrainium3Preview ||
+                        showsSn50Preview) && (
                         <div className="mt-3 space-y-1">
                           {showsJalapenoPreview && (
                             <JalapenoOfficialPreviewNotice variant="inline" />
@@ -1270,6 +1274,7 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                           {showsTrainium3Preview && (
                             <Trainium3OfficialPreviewNotice variant="inline" />
                           )}
+                          {showsSn50Preview && <Sn50NonStandardPreviewNotice variant="inline" />}
                         </div>
                       )}
                     </>
@@ -1277,6 +1282,9 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                   const plottedBases = plottedChipBases(
                     barResults.map((r) => r.hwKey),
                     (base) => base in HW_REGISTRY,
+                  );
+                  const barHasMixedPools = barResults.some((r) =>
+                    r.nearestPoints?.some((point) => point.deploymentSpecs),
                   );
                   const priceTable =
                     plottedBases.length > 0 && barMetric !== 'throughput' ? (
@@ -1319,19 +1327,25 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                           )} · ${getScenarioLabel(selectedScenario, locale)} · SemiAnalysis InferenceX™`}
                         metaEnd={
                           barMetric === 'cost' && plottedBases.length > 0 ? (
-                            <PricesSourceLink />
+                            <>
+                              <PricesSourceLink />
+                              {barHasMixedPools && <MixedPoolRatesNote />}
+                            </>
                           ) : barMetric === 'power' && plottedBases.length > 0 ? (
-                            <span>
-                              {t.source}
-                              <Link
-                                target="_blank"
-                                className="text-brand hover:underline"
-                                href="https://semianalysis.com/datacenter-industry-model/"
-                              >
-                                SemiAnalysis Datacenter Industry Model
-                                <ExternalLinkIcon />
-                              </Link>
-                            </span>
+                            <>
+                              <span>
+                                {t.source}
+                                <Link
+                                  target="_blank"
+                                  className="text-brand hover:underline"
+                                  href="https://semianalysis.com/datacenter-industry-model/"
+                                >
+                                  SemiAnalysis Datacenter Industry Model
+                                  <ExternalLinkIcon />
+                                </Link>
+                              </span>
+                              {barHasMixedPools && <MixedPoolRatesNote />}
+                            </>
                           ) : undefined
                         }
                       />
@@ -1372,6 +1386,8 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                           <ChartLegend
                             variant="sidebar"
                             legendItems={legendItems}
+                            onItemHover={onItemHover}
+                            onItemHoverEnd={onItemHoverEnd}
                             onItemRemove={removeGpu}
                             isLegendExpanded={isLegendExpanded}
                             onExpandedChange={(expanded) => {

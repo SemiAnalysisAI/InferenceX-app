@@ -7,6 +7,7 @@ import {
   getAvailableMetrics,
   type GpuMetricRow,
   parseCsvData,
+  tdpLineFor,
 } from './types';
 
 describe('GPU metric localization registry', () => {
@@ -246,6 +247,23 @@ describe('detectTdpFromArtifactName', () => {
 
   it('returns null for unrecognized GPU', () => {
     expect(detectTdpFromArtifactName('gpu_metrics_model_fp8_unknown_0')).toBeNull();
+  });
+
+  it('uses the production VR200 rating for both hardware and artifact TDP lines', () => {
+    const line = { sku: 'VR200', tdp: 2300 };
+    expect(tdpLineFor('vr200', 'gpu_metrics_blob')).toEqual(line);
+    expect(tdpLineFor(undefined, 'gpu_metrics_model_fp4_vr200-nvl72_0')).toEqual(line);
+  });
+
+  it('draws no TDP line for a chip whose TDP is unverified', () => {
+    expect(detectTdpFromArtifactName('gpu_metrics_glm5.2_fp4_vllm_conc64_trn3_0')).toBeNull();
+    // The point's own hardware decides: another chip named in the artifact lends no line.
+    expect(tdpLineFor('trn3', 'gpu_metrics_cfg-mn_b200-slurm_0')).toBeNull();
+    expect(tdpLineFor('h200', 'gpu_metrics_blob')).toEqual({ sku: 'H200', tdp: 700 });
+    expect(tdpLineFor(undefined, 'gpu_metrics_model_fp4_gb200-nvl72_0')).toEqual({
+      sku: 'GB200',
+      tdp: 1200,
+    });
   });
 });
 

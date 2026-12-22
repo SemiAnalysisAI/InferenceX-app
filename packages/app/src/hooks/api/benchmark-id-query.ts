@@ -7,7 +7,7 @@ import {
 } from '@tanstack/react-query';
 
 import { ApiRequestError } from '@/lib/api/api-request-error';
-import { readJsonResponse } from '@/lib/api/gzip-json-response';
+import { readJsonResponse, REDIRECT_PARAM } from '@/lib/api/gzip-json-response';
 
 const STALE_TIME_MS = 5 * 60 * 1000;
 
@@ -140,6 +140,8 @@ export function useByIdQuery<T, TSelected = T>(
   enabled: boolean,
   select?: (data: T) => TSelected,
   revalidate = false,
+  /** The route may redirect to its Blob copy, so a network failure is retried with `redirect=0`. */
+  blobRedirect = false,
 ) {
   const selectNullable = useCallback(
     (data: T | null): TSelected | null =>
@@ -154,10 +156,11 @@ export function useByIdQuery<T, TSelected = T>(
       const url = `/api/v1/${endpoint}?id=${id}`;
       const previous = revalidate ? asObject(client.getQueryData(queryKey)) : undefined;
       const validator = previous && payloadValidators.get(previous);
-      const res = await fetch(
-        url,
-        validator ? { signal, headers: { 'If-None-Match': validator } } : { signal },
-      );
+      const init = validator ? { signal, headers: { 'If-None-Match': validator } } : { signal };
+      const res = await fetch(url, init).catch((error: unknown) => {
+        if (!blobRedirect || signal.aborted || !(error instanceof TypeError)) throw error;
+        return fetch(`${url}&${REDIRECT_PARAM}=0`, init);
+      });
       if (validator && res.status === 304) return previous as T;
       if (res.status === 404) return null;
       if (!res.ok) throw new ApiRequestError(`${endpoint} ${res.status}`, res.status, url);

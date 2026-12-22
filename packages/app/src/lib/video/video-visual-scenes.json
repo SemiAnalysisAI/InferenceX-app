@@ -1,0 +1,235 @@
+{
+  "pottery-wheel": {
+    "promptSha256": "a21fdf56f1c41d0e1b366f73c224b896aaa0537ec320c81de036d7ba487e08af",
+    "questions": [
+      ["Is the potter working at a wheel?", "陶艺师在拉坯机前做陶器吗？"],
+      ["Are both hands shaping the clay?", "陶艺师用双手给陶泥塑形吗？", "sequence"],
+      ["Does the clay rise into a narrow cylinder?", "陶泥被拉成了细高的圆筒吗？", "sequence"],
+      ["Is there a green bucket beside the wheel?", "拉坯机旁有绿色水桶吗？"]
+    ]
+  },
+  "night-market-wok": {
+    "promptSha256": "3ba8b15ca944e534321c8fb4f648de9876176ac1c8dfe44a36a54ce502193643",
+    "questions": [
+      ["Is the cook at a brightly lit night market stall?", "厨师在亮着灯的夜市摊位上吗？"],
+      ["Do noodles fly above the rim of the wok?", "面条被颠到锅沿上方了吗？", "sequence"],
+      ["Does an orange flame flare at the far rim?", "锅沿远端腾起了橙色火苗吗？", "sequence"],
+      ["Does the camera move closer to the cook?", "镜头向厨师靠近了吗？", "sequence"]
+    ]
+  },
+  "surfer-aerial": {
+    "promptSha256": "77f3d73b86073d04c8d614ee55af127e94f3e2bd6fdbaeea72b9c182bed52c48",
+    "questions": [
+      ["Is the surfer riding a white surfboard?", "冲浪者脚下的冲浪板是白色的吗？"],
+      ["Does the surfer turn near the foot of the wave?", "冲浪者在浪底转弯了吗？", "sequence"],
+      ["Does the surfer climb back toward the crest?", "冲浪者又滑向浪顶了吗？", "sequence"],
+      ["Does the camera follow from above?", "镜头从上方跟拍冲浪者吗？", "sequence"]
+    ]
+  },
+  "rainy-crosswalk": {
+    "promptSha256": "fd5479663f93416af00f98137b544cfc8bbbfc1201717f4c53b620dc2e9fc472",
+    "questions": [
+      ["Are people carrying umbrellas at a striped crossing?", "斑马线上有人打着伞吗？"],
+      ["Do people cross in both directions?", "行人从两侧相向过马路吗？", "sequence"],
+      ["Is a yellow taxi waiting on the right?", "右侧有黄色出租车在等候吗？"],
+      ["Does the wet road reflect pink and blue light?", "湿路面映出了粉色和蓝色的灯光吗？"]
+    ]
+  },
+  "forest-deer": {
+    "promptSha256": "2d079126d1cd5c4804d64278759c4b25e7b2fe5e210be1894f1a9e4f43783dee",
+    "questions": [
+      ["Is a young deer standing in tall grass?", "高草丛里站着一头小鹿吗？"],
+      ["Does the deer lift its head after grazing?", "小鹿吃草后抬头了吗？", "sequence"],
+      ["Does the deer look to the left?", "小鹿望向左侧了吗？"],
+      ["Does a bird fly from right to left?", "有鸟从右向左飞过吗？", "sequence"]
+    ]
+  },
+  "latte-art": {
+    "promptSha256": "f858bb823f64bda0ee4af66b423561d4e6963cb6e1894ffce3312396b683ee92",
+    "questions": [
+      ["Is the cup seen from directly above?", "镜头从正上方俯拍杯子吗？"],
+      ["Does milk pour from a pitcher into the coffee?", "牛奶从奶缸倒进咖啡里了吗？", "sequence"],
+      ["Does a five-leaf pattern form in the foam?", "奶泡形成了五片叶子的图案吗？", "sequence"],
+      ["Does a thin line run through the pattern?", "有一道细线穿过图案吗？"]
+    ]
+  },
+  "glass-blowing": {
+    "promptSha256": "dedcc2b30a01f27e96a7fd28329f55af9fe4501b2c3072f6bb284fea57cb5254",
+    "questions": [
+      ["Is there glowing orange glass on the end of a pipe?", "吹管末端有发着橙光的玻璃吗？"],
+      [
+        "Does the glassworker press a wooden block against the glass?",
+        "工匠把木块压在玻璃上了吗？",
+        "sequence"
+      ],
+      ["Does the glass form a round bubble?", "玻璃鼓成了圆球吗？", "sequence"],
+      ["Is a lit furnace behind the glassworker?", "工匠身后的熔炉亮着吗？"]
+    ]
+  },
+  "lake-kayak": {
+    "promptSha256": "a8c203001c30fd821da6664cadc402fcef2394c4354d7419f821c5a33e077334",
+    "questions": [
+      [
+        "Is a person in a red life vest paddling a yellow kayak?",
+        "穿红色救生衣的人在划黄色皮艇吗？",
+        "sequence"
+      ],
+      [
+        "Does the kayak move from the right toward the center?",
+        "皮艇从画面右侧向中央移动吗？",
+        "sequence"
+      ],
+      ["Does a V-shaped wake trail behind the kayak?", "皮艇后方留下了 V 形水纹吗？"],
+      ["Are snowy mountains reflected in the lake?", "湖面上映出了雪山吗？"]
+    ]
+  },
+  "watch-turntable": {
+    "promptSha256": "3f417142db4b8a408809b63eda07cc0a95e34d1e86e13e90e57c6edd593057fb",
+    "questions": [
+      ["Is there a blue dial on the watch?", "这块手表的表盘是蓝色的吗？"],
+      [
+        "Does the watch turn clockwise on a black stand?",
+        "手表在黑色转台上顺时针旋转吗？",
+        "sequence"
+      ],
+      ["Does a highlight move across the watch glass?", "表镜上的亮斑移动了吗？", "sequence"],
+      ["Does the red-tipped second hand advance?", "尖端为红色的秒针往前走了吗？", "sequence"]
+    ]
+  },
+  "chopping-carrots": {
+    "promptSha256": "f0f2b929bf2c00770fca94eb830b890e80875b60b49803045a0fabacd8b1b139",
+    "questions": [
+      ["Does the left hand hold two peeled carrots?", "左手按住了两根削皮的胡萝卜吗？"],
+      ["Does the right hand cut with a knife?", "右手握刀切胡萝卜吗？", "sequence"],
+      ["Do round carrot slices pile up on the board?", "砧板上堆起了圆形胡萝卜片吗？", "sequence"],
+      ["Is half an onion near the top of the board?", "砧板上方放着半个洋葱吗？"]
+    ]
+  },
+  "dog-frisbee": {
+    "promptSha256": "c2c5a158da3046e8e49cc7f76a8d44d611e310dd4f1dc88188dd0e4e6cf30e60",
+    "questions": [
+      [
+        "Is a black-and-white dog running on a beach?",
+        "一只黑白相间的狗在沙滩上奔跑吗？",
+        "sequence"
+      ],
+      ["Does the dog chase an orange disc?", "狗在追橙色飞盘吗？", "sequence"],
+      [
+        "Does it catch the disc in its mouth while airborne?",
+        "狗在半空中用嘴接住了飞盘吗？",
+        "sequence"
+      ],
+      ["Does sand fly up as the dog lands?", "狗落地时扬起了沙子吗？", "sequence"]
+    ]
+  },
+  "skate-bowl": {
+    "promptSha256": "cefbcf26404d8c360081b4649adce2f18c27b250bafb195e1a69ffcec979d650",
+    "questions": [
+      ["Is the skateboarder wearing a green hoodie?", "滑手穿着绿色连帽衫吗？"],
+      ["Does the skater cross the bottom of the bowl?", "滑手穿过了碗池底部吗？", "sequence"],
+      [
+        "Do the back wheels slide along the metal rim?",
+        "滑板后轮沿着金属池沿滑过了吗？",
+        "sequence"
+      ],
+      ["Does the skater drop back into the bowl?", "滑手又滑回了碗池吗？", "sequence"]
+    ]
+  },
+  "window-portrait": {
+    "promptSha256": "d5bec97f8d6de50c9c3c7925358ca5da401101223d4d62c1277276397f02ea78",
+    "questions": [
+      [
+        "Is a white-bearded elder sitting by a rain-streaked window?",
+        "窗玻璃上淌着雨水，窗边坐着一位白胡子老人吗？"
+      ],
+      ["Is he holding a white mug with both hands?", "他用双手捧着白色杯子吗？"],
+      ["Does he look out the window?", "他望向窗外了吗？"],
+      ["Does steam rise from the mug?", "杯子里冒出了热气吗？", "sequence"]
+    ]
+  },
+  "train-arrival": {
+    "promptSha256": "8fc633936cdc97660a9ad4591e9a6365f1034ec1ff8ff507ac87b6617e1d895c",
+    "questions": [
+      [
+        "Does a silver train with a red stripe approach from the right?",
+        "有红色条纹的银色列车从右侧驶来吗？",
+        "sequence"
+      ],
+      ["Does the front car stop near the left edge?", "车头停在了画面左侧边缘附近吗？", "sequence"],
+      ["Is a woman waiting behind the yellow line?", "有女子在黄线后等车吗？"],
+      ["Is there a black suitcase beside her?", "她身旁有黑色行李箱吗？"]
+    ]
+  },
+  "harbor-fireworks": {
+    "promptSha256": "a3c0544ca42ef32435e998b448d2dd3d6b64bc55624a078d43dcfc477e73b91a",
+    "questions": [
+      ["Do gold sparks fall toward the harbor?", "金色火花向港湾水面落下吗？", "sequence"],
+      [
+        "Does a red firework burst after the gold one?",
+        "金色烟花之后绽放了红色烟花吗？",
+        "sequence"
+      ],
+      [
+        "Does a green ring expand after the red burst?",
+        "红色烟花之后出现了向外扩展的绿色光环吗？",
+        "sequence"
+      ],
+      ["Are long reflections visible on the water?", "水面上能看到长条状的倒影吗？"]
+    ]
+  },
+  "chef-plating": {
+    "promptSha256": "5c1e262ed4e6332aea0ff38ec87144999234cd5dad0105bab0d2b28b7bb6b11a",
+    "questions": [
+      ["Is salmon plated beside three asparagus spears?", "盘中的三文鱼旁有三根芦笋吗？"],
+      [
+        "Does the chef use tweezers to place purple flowers on the salmon?",
+        "厨师用镊子把紫色小花放在三文鱼上了吗？",
+        "sequence"
+      ],
+      ["Does yellow sauce trace an arc across the plate?", "黄色酱汁在盘上画出了一道弧线吗？"],
+      ["Does the camera move closer to the dish?", "镜头向这道菜靠近了吗？", "sequence"]
+    ]
+  },
+  "horse-meadow": {
+    "promptSha256": "747064d0ad6cc58aefdea51626f6588506e0e1e097d0b9b1e24d25eb13a15e41",
+    "questions": [
+      [
+        "Does the chestnut horse have a white stripe down its face?",
+        "栗色马的脸上有一道白色纵纹吗？"
+      ],
+      ["Does it gallop from left to right?", "马从左向右疾驰吗？", "sequence"],
+      ["Does the horse pass a wooden fence?", "马从木栅栏旁跑过吗？", "sequence"],
+      ["Does the camera pan to follow the horse?", "镜头水平转动跟拍这匹马吗？", "sequence"]
+    ]
+  },
+  "kitchen-dialogue": {
+    "promptSha256": "eda7bfeabfed5124f39cdcff4e4d2ffc15500ca6d59d3d2a01d446caa60daebb",
+    "questions": [
+      [
+        "Is a woman working on a laptop at a kitchen table?",
+        "一名女子坐在厨房的桌前用笔记本电脑吗？"
+      ],
+      ["Does she press a key?", "她按下了一个键吗？", "sequence"],
+      ["Does she lean back?", "她向后靠了吗？", "sequence"],
+      ["Does her frown turn into a smile?", "她先皱眉，随后露出了笑容吗？", "sequence"]
+    ]
+  },
+  "robot-plant": {
+    "promptSha256": "4696287b2a6ff74c7c817adf5c30d8efb1c763426ef10e658227c832dd6407f1",
+    "questions": [
+      ["Is a small white robot beside a potted sprout?", "一台白色小机器人站在盆栽幼苗旁吗？"],
+      ["Does the robot tilt a red watering can?", "机器人倾斜了红色浇水壶吗？", "sequence"],
+      ["Does water fall onto the soil?", "水浇到了土上吗？", "sequence"],
+      ["Does a new leaf unfold on the sprout?", "幼苗展开了一片新叶吗？", "sequence"]
+    ]
+  },
+  "ink-water": {
+    "promptSha256": "f5aeb00eb3955fd280f955548929eff82f944a0e031505943b8c2dc03b8a6d1f",
+    "questions": [
+      ["Does blue ink enter the water first?", "先滴入水中的是蓝色墨水吗？", "sequence"],
+      ["Does magenta ink follow the blue?", "蓝色墨水之后滴入了品红色墨水吗？", "sequence"],
+      ["Does gold ink follow the magenta?", "品红色墨水之后滴入了金色墨水吗？", "sequence"],
+      ["Do the colors swirl together as they sink?", "几种颜色一边下沉一边旋转交融吗？", "sequence"]
+    ]
+  }
+}

@@ -61,6 +61,7 @@ export function BlogPostCard({
         tag={tags[0] && blogTagLabel(tags[0], locale)}
         readingLabel={readingLabel}
         priority={priority}
+        variant={placement === 'related' ? 'related' : 'tile'}
         className="border-b border-border/30"
       />
       <div className="flex flex-1 flex-col gap-3 p-5">

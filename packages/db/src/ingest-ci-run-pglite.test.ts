@@ -49,9 +49,11 @@ beforeAll(async () => {
   writeJson('bmk_dsr1_1k1k_fp8_vllm_tp8-ep1-dpafalse_conc4-8_h200/results.json', [
     benchmarkRow(4, 1000),
     benchmarkRow(8, 1800),
+    // REQUIRE_POWER failed this point, so ingest withholds it.
+    { ...benchmarkRow(32, 2400), require_power: true, power_valid: 0 },
   ]);
-  // One agentic point whose trace replay has a truncated server metrics export: the point and its
-  // trace are written, and the empty server-derived stats surface as a receipt warning.
+  // A truncated time series should not prevent the independent CSV summary
+  // from providing counters, even when the producer no longer publishes totals.
   writeJson(`bmk_agentic_${TRACE_SUFFIX}/results.json`, [
     {
       infmax_model_prefix: 'dsr1',
@@ -60,6 +62,9 @@ beforeAll(async () => {
       precision: 'fp8',
       scenario_type: 'agentic-coding',
       users: 16,
+      num_requests_successful: 2,
+      request_metrics: { tokens: { input: { total: 3000 } } },
+      server_metrics_metadata: { version: 1, endpoint_roles: { 'proxy:8000': 'router' } },
       tp: 8,
       ep: 1,
       tput_per_gpu: 500,
@@ -84,6 +89,15 @@ beforeAll(async () => {
       .join('\n'),
   );
   fs.writeFileSync(path.join(traceDir, 'server_metrics_export.json'), '{"metrics": {"vllm:');
+  fs.writeFileSync(
+    path.join(traceDir, 'server_metrics_export.csv'),
+    [
+      'Endpoint,Type,Metric,total,engine',
+      'proxy:8000,counter,vllm:prompt_tokens,2999,0',
+      'worker:6100,counter,vllm:prompt_tokens,3000,0',
+      'worker:6100,counter,vllm:generation_tokens,200,0',
+    ].join('\n'),
+  );
   writeJson('run-stats/run_stats.json', { h200: { n_success: 2, total: 3 } });
   writeJson('eval_results_all/agg.json', [
     {
@@ -177,6 +191,16 @@ async function rows(query: string): Promise<Record<string, unknown>[]> {
 }
 
 describe('ingest-ci-run writes a tiny bundle to the database', () => {
+  it('uses the worker CSV and the client request count without a producer roll-up', async () => {
+    const [row] = await rows(
+      "select metrics from benchmark_results where benchmark_type = 'agentic_traces'",
+    );
+    expect(row!.metrics).toMatchObject({
+      total_prompt_tokens: 3000,
+      total_generation_tokens: 200,
+      total_requests_completed: 2,
+    });
+  });
   it('succeeds, and its receipt lists only the unreadable server metrics as a warning', () => {
     expect(exitCode).toBeUndefined();
     expect(receipt).toEqual({
@@ -199,10 +223,11 @@ describe('ingest-ci-run writes a tiny bundle to the database', () => {
       runAttempt: RUN_ATTEMPT,
       status: 'succeeded',
       counts: {
-        benchmark: { new: 3, duplicate: 0, skipped: 0, unmapped: 0, failed: 0 },
+        benchmark: { new: 3, duplicate: 0, skipped: 1, unmapped: 0, failed: 0 },
         eval: { new: 1, duplicate: 0, failed: 0 },
         trace: { new: 1, duplicate: 0, skipped: 0, failed: 0 },
       },
+      withheldRequiredPower: [expect.stringMatching(/ conc 32: power_invalid_reasons /u)],
     });
   });
 

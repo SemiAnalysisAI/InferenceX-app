@@ -1,0 +1,81 @@
+{
+  "test": "gemm",
+  "sources": [
+    {
+      "repository": "SemiAnalysisAI/InferenceX-app",
+      "commit": "6297b9689692ec18052d6fb9bb24ac1a527b7d31",
+      "path": "packages/app/public/images/huawei-deepseek/ascend-gemm-utilization.png",
+      "sha256": "013acf6f1a058f3ccf6bdcbcabd83454d892ac828897234a62de85c204741b49"
+    },
+    {
+      "repository": "SemiAnalysisAI/InferenceX-app",
+      "commit": "6297b9689692ec18052d6fb9bb24ac1a527b7d31",
+      "path": "packages/app/public/images/huawei-deepseek/ascend-gemm-absolute-performance.png",
+      "sha256": "81f01f5d57f0eaa37469befae6fbeecb2dba3339a49cae8ebc36e6978b301412"
+    }
+  ],
+  "run": {
+    "device": "Ascend 950PR_9579: 28 Cube cores, 56 Vector cores, 128 GiB HBM",
+    "article": "The Huawei-DeepSeek Symbiosis (SemiAnalysis, 2026-10-21)",
+    "article_url": "https://newsletter.semianalysis.com/p/huawei-deepseek",
+    "figure": "BF16 GEMM across eight accelerators; BF16 GEMM throughput across eight accelerators",
+    "operator": "stock torch.matmul; on Ascend it resolves to aclnnMatmul_MatMulV3Common_MatMulV3",
+    "shapes": "1,055 BF16 GEMM shapes from several open-sourced models, as the article states",
+    "provenance": "transcribed from the values printed on the bars of the two published figures"
+  },
+  "method": "The article runs stock torch.matmul over 1,055 BF16 GEMM shapes taken from several open-sourced models, on eight accelerators, and draws each shape against its accelerator's roofline. Its bar panels summarize each accelerator by the median and the best shape. median_flop_utilization_pct and best_flop_utilization_pct are the values the first figure prints as GEMM MFU: achieved throughput as a percentage of the accelerator's dense BF16 peak. median_tflops and best_tflops are the achieved TFLOPS the second figure prints. utilization_rank and throughput_rank are the positions of the accelerator's bar in the two figures, from the top. Every value is printed on a bar and transcribed exactly; none is recomputed. The per-shape points of the figures' roofline panels are not part of this result.",
+  "limitations": [
+    "Transcribed from two published figures: eight medians and eight bests in each, at the precision the figures print (0.1% and 1 TFLOPS).",
+    "The article does not state over which shapes a median is taken. A reconstruction from the public OperatorX runs reproduces the seven GPU bars when a median is over the shapes at or above each accelerator's own roofline ridge, but not the Ascend 950PR median, whose run of the article's date is not stored; see docs/ubenchx-huawei/gemm.md.",
+    "The article notes that some NVIDIA results were power-limited below the maximum SM clock, and that Ascend ran near 600 W at 1,500 to 1,550 MHz against a 1,650 MHz reference.",
+    "The Ascend 950PR peak (378 TFLOPS) counts its 28 Cube cores only.",
+    "A percentage and its TFLOPS are two printed numbers; they agree with the peak of each accelerator to the rounding of both, with the exceptions listed here.",
+    "B300's median is printed as 68.3% and as 1,539 TFLOPS, which is 68.4% of its 2,250 TFLOPS peak; both are kept as printed.",
+    "The current per-shape OperatorX measurements of the same accelerators are on /opx/gemm; they are newer runs and differ from these figures."
+  ],
+  "charts": [],
+  "tables": [
+    {
+      "id": "accelerators",
+      "columns": [
+        "accelerator",
+        "label",
+        "vendor",
+        "median_flop_utilization_pct",
+        "best_flop_utilization_pct",
+        "median_tflops",
+        "best_tflops",
+        "utilization_rank",
+        "throughput_rank"
+      ],
+      "rows": [
+        ["ascend950pr", "Ascend 950PR", "huawei", 86.0, 99.7, 325, 377, 1, 8],
+        ["h100", "H100", "nvidia", 75.5, 84.8, 747, 839, 2, 4],
+        ["h200", "H200", "nvidia", 74.3, 82.7, 735, 818, 3, 5],
+        ["b300", "B300", "nvidia", 68.3, 83.4, 1539, 1876, 4, 1],
+        ["b200", "B200", "nvidia", 65.4, 74.4, 1472, 1674, 5, 2],
+        ["mi355x", "MI355X", "amd", 51.9, 61.7, 1307, 1552, 6, 3],
+        ["mi325x", "MI325X", "amd", 45.3, 58.9, 592, 770, 7, 6],
+        ["mi300x", "MI300X", "amd", 39.7, 48.8, 519, 638, 8, 7]
+      ]
+    }
+  ],
+  "extras": {
+    "provenance": {
+      "kind": "transcribed",
+      "digitized": false,
+      "figures": ["ascend-gemm-utilization.png", "ascend-gemm-absolute-performance.png"]
+    },
+    "peak_bf16_tflops": {
+      "ascend950pr": 378,
+      "h100": 989,
+      "h200": 989,
+      "b300": 2250,
+      "b200": 2250,
+      "mi355x": 2516,
+      "mi325x": 1307,
+      "mi300x": 1307
+    },
+    "peak_note": "Dense BF16 peaks the dashboard holds for these accelerators (GPU specifications; OperatorX reference for Ascend 950PR). They are used only to check the transcription, not to compute a value."
+  }
+}

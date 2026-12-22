@@ -59,10 +59,9 @@ export const fmtCount = (n: number): string =>
       : String(Math.round(n));
 
 export const fmtSeconds = (s: number): string => {
-  if (s < 60) return `${Math.round(s)}s`;
-  const m = Math.floor(s / 60);
-  const rem = Math.round(s % 60);
-  return `${m}m ${rem}s`;
+  const seconds = Math.round(s);
+  if (seconds < 60) return `${seconds}s`;
+  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 };
 
 /** Empty state with the chart's aspect ratio, so it occupies the same box as the skeleton. */

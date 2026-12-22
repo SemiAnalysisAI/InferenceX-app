@@ -20,6 +20,19 @@ describe('buildScale', () => {
     }
   });
 
+  it('applies optional outer padding and alignment to a band scale', () => {
+    const scale = buildScale(
+      { type: 'band', domain: ['a', 'b'], padding: 0.75, paddingOuter: 0.5, align: 1 },
+      [0, 100],
+    );
+    if (!isBandScale(scale)) throw new Error('expected a band scale');
+    expect(scale.paddingInner()).toBeCloseTo(0.75);
+    expect(scale.paddingOuter()).toBeCloseTo(0.5);
+    // align 1 puts all the outer padding before the first band.
+    expect(scale.align()).toBe(1);
+    expect(scale('b')! + scale.bandwidth()).toBeCloseTo(100);
+  });
+
   it('builds a linear scale with nice by default', () => {
     const scale = buildScale({ type: 'linear', domain: [0, 97] }, [500, 0]);
     expect(isContinuousScale(scale)).toBe(true);
@@ -65,4 +78,14 @@ describe('type guards', () => {
     expect(isContinuousScale(buildScale({ type: 'log', domain: [1, 100] }, [0, 100]))).toBe(true);
     expect(isContinuousScale(buildScale({ type: 'band', domain: ['a'] }, [0, 100]))).toBe(false);
   });
+});
+
+it.each([150, 240, 1000])('preserves log endpoint clearance in a %spx plot', (width) => {
+  const scale = buildScale({ type: 'log', domain: [1024, 2 ** 30], nice: false, paddingPx: 8 }, [
+    0,
+    width,
+  ]);
+  if (!isContinuousScale(scale)) throw new Error('expected a continuous scale');
+  expect(scale(1024)).toBeCloseTo(8);
+  expect(scale(2 ** 30)).toBeCloseTo(width - 8);
 });

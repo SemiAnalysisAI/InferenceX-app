@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import type { ConversationStructure } from '@/hooks/api/use-datasets';
@@ -248,7 +248,7 @@ export function TraceFlamegraph({
         className="max-h-[520px] overflow-auto rounded-md border border-border/30 bg-muted/10 p-2"
         data-testid="flamegraph-scroll"
       >
-        <div className="flex min-w-[36rem] flex-col gap-0">
+        <div className="flex flex-col md:min-w-[36rem]">
           {rows.map((row, idx) => {
             const denom = row.isGroup ? maxGroupTotal : maxTotal;
             const widthPct = Math.min(100, Math.max(0.5, (row.total / denom) * 100));
@@ -323,13 +323,15 @@ export function TraceFlamegraph({
                 )}
 
                 <div
-                  className="flex flex-1 items-center gap-2 py-0.5"
-                  style={{ paddingLeft: row.indent * 20 }}
+                  className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 py-1.5 md:flex-nowrap md:py-0.5 md:pl-(--row-indent)"
+                  style={{ '--row-indent': `${row.indent * 20}px` } as CSSProperties}
                 >
-                  <div className="flex w-52 shrink-0 items-center overflow-hidden">
+                  {/* Indent just the label on phones so every meter uses the same width. */}
+                  <div className="flex min-w-0 items-center overflow-hidden max-md:flex-[1_1_5rem] max-md:pl-(--row-indent) md:w-52 md:shrink-0">
                     {row.isGroup ? (
                       <button
                         type="button"
+                        aria-expanded={row.isExpanded}
                         onClick={() => {
                           track('datasets_flamegraph_group_toggled', {
                             enabled: !row.isExpanded,
@@ -352,12 +354,12 @@ export function TraceFlamegraph({
                         <span className="truncate">{row.label}</span>
                       </button>
                     ) : (
-                      <span className="truncate pl-4 text-xs text-foreground">{row.label}</span>
+                      <span className="truncate text-xs text-foreground md:pl-4">{row.label}</span>
                     )}
                   </div>
 
                   <div
-                    className="min-w-36 shrink-0 whitespace-nowrap text-2xs tabular-nums text-muted-foreground"
+                    className="text-2xs tabular-nums text-muted-foreground max-md:wrap-anywhere md:min-w-36 md:shrink-0 md:whitespace-nowrap"
                     data-testid={`flamegraph-time-${row.key}`}
                   >
                     {row.timeLabel ?? '—'}
@@ -365,7 +367,7 @@ export function TraceFlamegraph({
 
                   <div
                     data-testid={`flamegraph-bar-${row.key}`}
-                    className="relative flex h-5 flex-1 items-center"
+                    className="relative flex h-5 items-center max-md:order-last max-md:basis-full md:flex-1"
                     role="meter"
                     tabIndex={0}
                     aria-label={row.label}
@@ -397,7 +399,7 @@ export function TraceFlamegraph({
                     </div>
                   </div>
 
-                  <div className="min-w-16 shrink-0 whitespace-nowrap text-right text-2xs tabular-nums text-muted-foreground">
+                  <div className="shrink-0 text-right text-2xs whitespace-nowrap text-muted-foreground tabular-nums max-md:ml-auto md:min-w-16">
                     {compact(row.total)}
                   </div>
                 </div>

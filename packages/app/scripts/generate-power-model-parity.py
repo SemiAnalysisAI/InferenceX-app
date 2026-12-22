@@ -1,27 +1,33 @@
 #!/usr/bin/env python3
 """Regenerate the TypeScript power-model port's manifest and parity fixture.
 
-Usage: python3 packages/app/scripts/generate-power-model-parity.py [--inferencex PATH]
+Usage: python3 packages/app/scripts/generate-power-model-parity.py [--inferencex PATH] [--check]
 
 PATH is a local SemiAnalysisAI/InferenceX clone that contains REVISION (default:
 $INFERENCEX_REPO, else an InferenceX checkout next to this repository). The script
 extracts power_model at REVISION into a temporary directory and imports it, so it
-needs Python >= 3.12 with pydantic 2, the upstream package's only dependency.
+needs Python >= 3.12 with pydantic >= 2.12, the upstream package's only dependency
+(before 2.12 its model_dump fails with "Circular reference detected").
 
-It writes two files next to the port (packages/app/src/lib/power/power_model):
+It writes three files next to the port (packages/app/src/lib/power/power_model):
 - power-model.manifest.json: the revision, its source tree, and every upstream
   Python module, which power-model-parity.test.ts maps one-to-one onto the port.
 - power-model.parity.json: the upstream model's own output for every catalog
-  system, workload, scale-out state, measured Grace-socket or x86 CPU input, and a
+  system, workload, scale-out state, measured rack-socket or x86 CPU input, and a
   sweep of GPU watts (including out-of-domain inputs and their errors), plus seeded
   random GPU and socket watts for every system.
-Output is byte-stable across reruns.
+- power-validity-thresholds.json: a copy of InferenceX's power validity thresholds
+  (THRESHOLDS_PATH at REVISION), which the PowerX validity widget shows.
+Output is byte-stable across reruns on one platform. Across C libraries a float can differ
+in its last bit (upstream `x**3` rounds through libm pow), so --check, which CI runs,
+compares the committed files with numbers at the parity test's relative tolerance.
 """
 
 import argparse
 import io
 import itertools
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -30,9 +36,10 @@ import tarfile
 import tempfile
 
 sys.dont_write_bytecode = True
-REVISION = "95a63a2334be970a2f6d6ed2b6dbe6fe7efd3513"
+REVISION = "02f7bdd13563771dde6004c98872f12bddb38c12"
 SOURCE_PATH = "power_model"
 PACKAGE_PATH = "power_model/src/power_model"
+THRESHOLDS_PATH = "inferencex-e2e/infx/results/power/thresholds.json"
 SOURCE_URL = f"https://github.com/SemiAnalysisAI/InferenceX/tree/{REVISION}/{SOURCE_PATH}"
 REPO_ROOT = Path(__file__).resolve().parents[3]
 OUTPUT_DIR = REPO_ROOT / "packages/app/src/lib/power"
@@ -54,12 +61,14 @@ GPU_WATTS = (
 SPARSE_WATTS = (0.0, 700.0, 1400.0)
 # Four-system clusters scale the shared network allocation.
 CLUSTER_WATTS = (700.0, 1440.0)
-# None models Grace; 98.066 W is a measured GB300 NVL72 replay mean.
+# None models the rack CPU socket; 98.066 W is a measured GB300 NVL72 replay mean.
 RACK_SOCKET_WATTS = (None, 0.0, 98.066, 250.0, 500.0)
 # None models the x86 CPU; 180 W per package is the upstream CLI test's input.
 CHASSIS_CPU_WATTS = (None, 0.0, 180.0, 400.0)
 # Full component trees (with provenance and configuration) for these GPU watts.
 DETAIL_WATTS = (0.0, 612.375)
+# power-model-parity.test.ts compares the port with the fixture at this relative tolerance.
+REL_TOL = 1e-12
 SUMMARY_KEYS = ("it_power_w", "facility_overhead_w", "facility_power_w", "AllInPower_per_gpu")
 # Seeded random inputs beyond the grid, drawn like the 2026-10 differential fuzz.
 FUZZ_SEED = 20261012
@@ -70,6 +79,7 @@ REPORT_CASES = (
     ("mi355", "fixed-seq-len", True, 1, 1200.0, None, 180.0),
     ("gb200-nvl72", "agentic", True, 1, 1000.0, None, None),
     ("gb300-nvl72", "fixed-seq-len", False, 4, 1200.0, 98.066, None),
+    ("vr200-nvl72", "agentic", True, 1, 1800.0, 184.0, None),
 )
 
 
@@ -94,7 +104,8 @@ def load_upstream(repo, workdir):
         for path in git(repo, "ls-tree", "-r", "--name-only", REVISION, PACKAGE_PATH).splitlines()
         if path.endswith(".py")
     )
-    return tree, files
+    thresholds = json.loads(git(repo, "show", f"{REVISION}:{THRESHOLDS_PATH}"))
+    return tree, files, thresholds
 
 
 def error_of(error):
@@ -168,17 +179,12 @@ def grid():
     from power_model.models.advanced.systems.catalog import SYSTEMS
 
     for system, system_class in SYSTEMS.items():
-        rack = system_class.has_grace_sockets
-        # A rack measures its Grace sockets, a chassis its x86 CPU packages; the dense
-        # value is swept across every GPU watt.
+        rack = system_class.system_unit == "rack"
+        # A rack measures its whole CPU sockets (Grace or Vera), a chassis its x86 CPU
+        # packages; the dense value is swept across every GPU watt.
         measured, dense = (RACK_SOCKET_WATTS, 98.066) if rack else (CHASSIS_CPU_WATTS, 180.0)
         inputs = (lambda watts: (watts, None)) if rack else (lambda watts: (None, watts))
         for workload, scale_out in itertools.product(WORKLOADS, SCALE_OUT):
-            if rack and workload == "idle":
-                # Grace has no idle profile: one modeled and one measured rejection suffice.
-                for gpu_watts, socket_watts in ((700.0, None), (700.0, 98.066)):
-                    yield system, workload, scale_out, 1, gpu_watts, socket_watts, None, False
-                continue
             for gpu_watts in GPU_WATTS:
                 for watts in measured:
                     if watts not in (None, dense) and gpu_watts not in SPARSE_WATTS:
@@ -209,7 +215,7 @@ def fuzz():
         system = rng.choice(names)
         gpu_watts = rng.uniform(0.0, 2000.0 if rng.random() < 0.8 else 40000.0)
         watts = rng.uniform(0.0, 1500.0) if rng.random() < 0.6 else None
-        rack = SYSTEMS[system].has_grace_sockets
+        rack = SYSTEMS[system].system_unit == "rack"
         socket_watts, cpu_watts = (watts, None) if rack else (None, watts)
         workload, scale_out, systems = rng.choice(WORKLOADS), rng.random() < 0.5, rng.randint(1, 8)
         yield system, workload, scale_out, systems, gpu_watts, socket_watts, cpu_watts, False
@@ -336,6 +342,32 @@ def catalog():
     }
 
 
+def differences(committed, generated, path):
+    """Where regenerated output departs from the committed file, numbers within REL_TOL."""
+    if type(committed) in (int, float) and type(generated) in (int, float):
+        if math.isclose(committed, generated, rel_tol=REL_TOL):
+            return []
+    elif isinstance(committed, list) and isinstance(generated, list):
+        if len(committed) != len(generated):
+            return [f"{path}: {len(generated)} items, committed {len(committed)}"]
+        return [
+            found
+            for index, pair in enumerate(zip(committed, generated))
+            for found in differences(*pair, f"{path}[{index}]")
+        ]
+    elif isinstance(committed, dict) and isinstance(generated, dict):
+        if committed.keys() != generated.keys():
+            return [f"{path}: keys {sorted(generated)}, committed {sorted(committed)}"]
+        return [
+            found
+            for key in committed
+            for found in differences(committed[key], generated[key], f"{path}.{key}")
+        ]
+    elif type(committed) is type(generated) and committed == generated:
+        return []
+    return [f"{path}: generated {generated!r:.80}, committed {committed!r:.80}"]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -344,10 +376,15 @@ def main():
         default=Path(os.environ.get("INFERENCEX_REPO", REPO_ROOT.parent / "InferenceX")),
     )
     parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR)
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="compare with the files in --output-dir instead of writing them",
+    )
     args = parser.parse_args()
     provenance, configuration = Interner(), Interner()
     with tempfile.TemporaryDirectory() as workdir:
-        tree, files = load_upstream(args.inferencex.resolve(), workdir)
+        tree, files, thresholds = load_upstream(args.inferencex.resolve(), workdir)
         missing = sorted(set(SKIPPED) - set(files))
         if missing:
             raise SystemExit(f"Skipped modules are not upstream: {missing}")
@@ -371,20 +408,32 @@ def main():
             "cases": parity_cases,
             "reports": parity_reports,
         },
+        "power-validity-thresholds.json": thresholds,
     }
-    args.output_dir.mkdir(parents=True, exist_ok=True)
+    found = []
+    if not args.check:
+        args.output_dir.mkdir(parents=True, exist_ok=True)
     for filename, payload in outputs.items():
-        # The small manifest is reviewed by hand; the fixture is stored minified
-        # (and excluded from formatting in .oxfmtrc.json).
-        indent = 2 if filename.endswith("manifest.json") else None
+        # The small manifest and thresholds are reviewed by hand; the fixture is stored
+        # minified (and excluded from formatting in .oxfmtrc.json).
+        indent = None if filename.endswith("parity.json") else 2
         separators = None if indent else (",", ":")
-        (args.output_dir / filename).write_text(
-            json.dumps(payload, indent=indent, separators=separators, allow_nan=False) + "\n"
+        text = json.dumps(payload, indent=indent, separators=separators, allow_nan=False) + "\n"
+        path = args.output_dir / filename
+        if args.check:
+            found += differences(json.loads(path.read_text()), json.loads(text), filename)
+        else:
+            path.write_text(text)
+    if found:
+        print("\n".join(found[:20]), file=sys.stderr)
+        raise SystemExit(
+            f"{len(found)} differences from {REVISION[:12]}; rerun without --check to regenerate"
         )
     errors = sum("error" in case for case in parity_cases)
     print(
-        f"Wrote {len(files)} upstream modules ({len(SKIPPED)} skipped) and {len(parity_cases)} "
-        f"parity cases ({errors} rejected) at {REVISION[:12]} (tree {tree[:12]})"
+        f"{'Checked' if args.check else 'Wrote'} {len(files)} upstream modules "
+        f"({len(SKIPPED)} skipped) and {len(parity_cases)} parity cases ({errors} rejected) "
+        f"at {REVISION[:12]} (tree {tree[:12]})"
     )
 
 

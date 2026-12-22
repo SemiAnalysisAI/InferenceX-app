@@ -1,8 +1,11 @@
+import { availabilityBody, expectNoPageOverflow } from '../support/e2e';
 import {
   interceptCalculatorOverlayRun,
   OVERLAY_ONLY_HARDWARE,
   OVERLAY_RUN_BRANCH,
   OVERLAY_RUN_ID,
+  singleTurnAvailability,
+  singleTurnRows,
 } from '../support/overlay-fixtures';
 
 const SEQUENCE = '1k/1k';
@@ -156,6 +159,44 @@ describe('First-Token Limits', () => {
     });
   });
 
+  it('keeps cap summaries, prices and the last point readable on phones', () => {
+    cy.viewport(390, 844);
+    const hardware = 'mi355x';
+    cy.intercept('GET', '/api/v1/availability/compact', {
+      body: availabilityBody([
+        singleTurnAvailability[0],
+        { ...singleTurnAvailability[0], hardware },
+      ]),
+    });
+    cy.intercept('GET', '/api/v1/benchmarks*', {
+      body: [...singleTurnRows(null), ...singleTurnRows(null, { hardware, tputScale: 0.6 })],
+    });
+    cy.visit(`/infx/first-token?i_seq=${encodeURIComponent(SEQUENCE)}&c_ttft=2,5,10,15,20`, {
+      onBeforeLoad: dismissNudges,
+    });
+    cy.get(BARS).should('have.length', 10);
+    const chart = '[data-testid="first-token-chart"]';
+    cy.get(`${chart} [data-chart-scroll]`).should('have.attr', 'role', 'region');
+    cy.get(`${chart} svg[data-testid="d3-chart-svg"]`).should('have.css', 'touch-action', 'auto');
+    expectNoPageOverflow();
+    for (const selector of ['.ft-summary-who', '.ft-summary-gap', '.ft-value']) {
+      cy.get(`${chart} ${selector}`).should(($labels) => {
+        const boxes = [...$labels].map((label) => label.getBoundingClientRect());
+        for (const [i, box] of boxes.entries()) {
+          expect(box.width).to.be.greaterThan(0);
+          if (i > 0) expect(box.left).to.be.greaterThan(boxes[i - 1].right);
+        }
+      });
+    }
+    cy.get(`${chart} [data-chart-scroll]`).scrollIntoView().scrollTo('right');
+    cy.get(BARS).last().click({ scrollBehavior: false });
+    cy.get(`${chart} [data-testid="point-details-panel"]`).should(($panel) => {
+      const box = $panel[0].getBoundingClientRect();
+      expect(box.left).to.be.at.least(0);
+      expect(box.right).to.be.at.most(390);
+    });
+  });
+
   describe('unofficial-run overlay', () => {
     before(() => {
       interceptCalculatorOverlayRun();
@@ -176,7 +217,10 @@ describe('First-Token Limits', () => {
       });
       cy.get(`${BARS}[data-series="run:0"]`).should('have.attr', 'data-hw', 'b300_sglang');
       cy.get(EMPTY_MARKS).should('have.length', 2);
-      cy.get('.sidebar-legend').should('contain.text', OVERLAY_RUN_BRANCH);
+      cy.contains('.sidebar-legend li', OVERLAY_RUN_BRANCH)
+        .should('exist')
+        .find('input, label, button')
+        .should('not.exist');
       cy.get('.sidebar-legend').should('contain.text', OVERLAY_ONLY_HARDWARE.toUpperCase());
 
       cy.get('[data-testid="first-token-table"] tbody tr').should('have.length', 2);

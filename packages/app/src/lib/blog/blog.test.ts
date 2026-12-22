@@ -379,6 +379,7 @@ describe('getAllPosts — publishDate filtering', () => {
     const slugs = posts.map((p) => p.slug);
     expect(slugs).toContain('future-post');
     expect(slugs).toContain('no-publish');
+    expect(getAllPosts('en', true)).toEqual([]);
   });
 
   it('returns empty array when all posts are future-dated in production', () => {

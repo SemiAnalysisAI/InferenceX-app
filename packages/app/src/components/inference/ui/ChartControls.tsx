@@ -1,8 +1,9 @@
 'use client';
 
 import { ControlPanel } from '@/components/ui/control-panel';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useId, useMemo, useState } from 'react';
 
+import { useSelectedDrafter, useSetSelectedModelDrafter } from '@/providers/GlobalFilterContext';
 import { track } from '@/lib/analytics/analytics';
 import { replaceRouterPathname } from '@/lib/routing/client-navigation';
 import { AGENTX_NEW_MODEL_DISPLAY_NAMES } from '@/lib/compare/compare-agentx';
@@ -33,9 +34,12 @@ import {
 } from '@/components/ui/select';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { cn } from '@/lib/shared/utils';
 import { MobileControlSection } from '@/components/ui/mobile-control-section';
 import {
+  isPerPointOnlyMetric,
   METRIC_CONTROL_GROUPS,
+  PRIMARY_Y_AXIS_METRICS,
   METRIC_REGISTRY,
   costMetricFamily,
   isMetricKey,
@@ -57,17 +61,19 @@ import {
 import { useOpenDropdown } from '@/hooks/useOpenDropdown';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { ModelArchitectureInfoLink } from './ModelArchitectureInfoLink';
-import { MetricExplanation } from './MetricExplanation';
+import { MetricExplanation } from './metric-explanation-lazy';
 import { MeasuredMetricControls } from './MeasuredMetricControls';
 import { usePowerXSurface } from './powerx-surface';
-import { powerXChangedCount } from '../powerx/powerx-views';
-import type { PowerXChartConfigSlots } from '../powerx/PowerXLayout';
+import { usePowerXModelBadges } from '../powerx/PowerXModelBadges';
+import type { PowerXChartConfigSlots } from '../powerx/PowerXChartConfig';
 import {
   changeMeasuredMetricConfig,
   getMeasuredMetricConfig,
   MEASURED_METRIC_DEFAULTS,
   type MeasuredMetricFamily,
 } from '../measured-metric-config';
+import { VideoWorkloadSelector } from './VideoPowerXSelectors';
+import { VIDEO_POWERX_DEFAULT_X } from '@/lib/power/video-powerx-axis';
 import { XAxisModeSelector } from './XAxisModeSelector';
 import { TokenBasisToggle } from './TokenBasisToggle';
 import {
@@ -89,6 +95,9 @@ const STRINGS = {
     measuredPower: 'Measured Power',
     measuredEnergy: 'Measured Energy',
     measuredGroup: 'Measured',
+    advanced: 'Advanced',
+    newsMetricTooltip:
+      'Compare total or output tokens per dollar, throughput per chip, or total throughput per megawatt.',
     benchmarkControls: 'Benchmark Config',
     chartControls: 'Chart Config',
     compareHistory: 'Compare history',
@@ -131,6 +140,8 @@ const STRINGS = {
     measuredPower: '实测功率',
     measuredEnergy: '实测能耗',
     measuredGroup: '实测',
+    advanced: '高级',
+    newsMetricTooltip: '可比较每美元的总 token 数或输出 token 数、单芯片吞吐量，或每兆瓦总吞吐量。',
     benchmarkControls: '基准测试配置',
     chartControls: '图表配置',
     compareHistory: '对比历史趋势',
@@ -186,6 +197,31 @@ const METRIC_TITLE_ZH_MAP = new Map(
   ]),
 );
 
+const metricGroupMap = new Map<string, string>(
+  METRIC_GROUPS.flatMap((g) => g.metrics.map((m) => [m, g.label] as const)),
+);
+
+export function ChartConfigPanel({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  const locale = useLocale();
+  return (
+    <ControlPanel
+      legend={STRINGS[locale].chartControls}
+      data-testid="inference-chart-configuration"
+      className={className}
+    >
+      <div className="min-w-0 items-start gap-3 grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        {children}
+      </div>
+    </ControlPanel>
+  );
+}
+
 interface ChartControlsProps {
   scenarioInFooter?: boolean;
   hideGpuComparison?: boolean;
@@ -193,9 +229,9 @@ interface ChartControlsProps {
   showXAxisMode?: boolean;
   runContext?: ReactNode;
   trailingPanel?: ReactNode;
-  /** PowerX: the Count / Per / Show as controls that stand in for the Y-axis metric pick. */
-  /** PowerX's Chart Config cells; receives the X-Axis Metric cell so it can place it. */
+  /** PowerX arranges the shared selectors beside the active view's own controls. */
   powerXControls?: (slots: PowerXChartConfigSlots) => ReactNode;
+  drafterHelp?: ReactNode;
   /** Extra details on each model's row in the model dropdown, e.g. its benchmark history. */
   modelDetails?: ReadonlyMap<string, ReactNode>;
 }
@@ -208,8 +244,10 @@ export default function ChartControls({
   runContext,
   trailingPanel,
   powerXControls,
+  drafterHelp,
   modelDetails,
 }: ChartControlsProps) {
+  const chipConfigId = useId();
   const locale = useLocale();
   const t = STRINGS[locale];
   const isMobile = useIsMobileViewport();
@@ -219,6 +257,8 @@ export default function ChartControls({
   const { openDropdown, handleDropdownOpenChange } = useOpenDropdown<string>();
   const { selectedModel, selectedScenario, selectedPrecisions, selectedGPUs, selectedDateRange } =
     useInferenceFilters();
+  const selectedDrafter = useSelectedDrafter();
+  const setSelectedModelDrafter = useSetSelectedModelDrafter();
   const {
     graphs,
     availableGPUs,
@@ -240,6 +280,7 @@ export default function ChartControls({
     defaultXAxisMode,
     scaleType,
     powerCompare,
+    video,
   } = useInferenceDisplay();
   const {
     setSelectedModel,
@@ -272,8 +313,523 @@ export default function ChartControls({
         : availableModels,
     [availableModels, powerXSurface, tcoSource, featureGateUnlocked],
   );
+  const powerXModelBadges = usePowerXModelBadges(powerXSurface, selectableModels);
   const analyticsContext = useInferenceAnalyticsContext();
 
+  // Measured power and energy live on PowerX; only Historical Trends keeps them here.
+  const showsMeasuredMetrics = tcoSource === 'historical';
+
+  // The setters commit on a later render, so the handler passes the value it just chose.
+  const trackCombinedFilters = ({
+    model = selectedModel,
+    sequence = selectedScenario,
+    precisions = selectedPrecisions,
+    metric = selectedYAxisMetric,
+  }: {
+    model?: Model;
+    sequence?: Scenario;
+    precisions?: string[];
+    metric?: string;
+  }) => {
+    if (model && sequence && precisions.length > 0 && metric) {
+      track('inference_filters_changed', {
+        model,
+        sequence,
+        precision: precisions.join(','),
+        metric,
+        metric_label: METRIC_TITLE_MAP.get(metric) ?? metric,
+        metric_group: metricGroupMap.get(metric) ?? 'Unknown',
+      });
+    }
+  };
+
+  const handleModelDrafterChange = (value: Model, drafter: string | null) => {
+    setSelectedModelDrafter?.(value, drafter);
+    if (value === selectedModel) {
+      track('inference_drafter_selected', { ...analyticsContext, model: value, drafter });
+      return;
+    }
+    handleModelChange(value);
+  };
+
+  const handleModelChange = (value: Model) => {
+    setSelectedModel(value);
+    const target = inferenceModelRouteForSelection(window.location.pathname, value);
+    // Re-picking the shown model only canonicalizes a bare /infx/inference path. That is not a new page.
+    if (target !== null) {
+      replaceRouterPathname(target, MODEL_ROUTE_DROPPED_PARAMS, {
+        pageview: value !== selectedModel,
+      });
+    }
+    track('inference_model_selected', {
+      ...analyticsContext,
+      model: value,
+    });
+    trackCombinedFilters({ model: value });
+  };
+
+  // The provider re-applies route selections when the pick moves the page to another path.
+  const handleModelIntent = (value: Model, drafter: string | null) => {
+    const target = inferenceModelRouteForSelection(window.location.pathname, value);
+    const search = new URLSearchParams(window.location.search);
+    for (const param of MODEL_ROUTE_DROPPED_PARAMS) search.delete(param);
+    // The hovered engine replaces the current one in the warmed URL.
+    if (drafter) search.delete('g_engine');
+    warmFilterChange({
+      model: value,
+      // A Kimi K3.1 Pro engine entry warms that engine's graph, not the default one.
+      ...(drafter ? { drafter } : {}),
+      navigation:
+        target === null || target === window.location.pathname
+          ? undefined
+          : { pathname: target, search: search.toString() },
+    });
+  };
+
+  const handleScenarioChange = (value: Scenario) => {
+    setSelectedScenario(value);
+    track('inference_sequence_selected', {
+      ...analyticsContext,
+      sequence: value,
+    });
+    trackCombinedFilters({ sequence: value });
+  };
+
+  const handlePrecisionChange = (value: string[]) => {
+    setSelectedPrecisions(value);
+    track('inference_precision_selected', {
+      ...analyticsContext,
+      precision: value.join(','),
+    });
+    trackCombinedFilters({ precisions: value });
+  };
+
+  const handleYAxisMetricChange = (value: string) => {
+    setSelectedYAxisMetric(value);
+    track('inference_y_axis_metric_selected', {
+      ...analyticsContext,
+      metric: value,
+      metric_label: METRIC_TITLE_MAP.get(value) ?? value,
+      metric_group: metricGroupMap.get(value) ?? 'Unknown',
+    });
+    trackCombinedFilters({ metric: value });
+  };
+
+  const handleGPUChange = (value: string[]) => {
+    const applied = setSelectedGPUs(value);
+    track('inference_gpu_selected', {
+      ...analyticsContext,
+      gpus: value.join(','),
+    });
+    trackCombinedFilters({});
+    return applied;
+  };
+
+  const handleXAxisMetricChange = (value: string) => {
+    setSelectedXAxisMetric(value);
+    track('inference_x_axis_metric_selected', {
+      ...analyticsContext,
+      metric: value,
+    });
+  };
+
+  const handleScaleTypeChange = (value: 'auto' | 'linear' | 'log') => {
+    setScaleType(value);
+    track('inference_scale_type_selected', {
+      ...analyticsContext,
+      scale_type: value,
+    });
+  };
+
+  const selectedIsInputMetric = isInputMetric(selectedYAxisMetric);
+
+  const handleDateRangeChange = (range: { startDate: string; endDate: string }) => {
+    setSelectedDateRange(range);
+    track('inference_date_range_changed', {
+      start_date: range.startDate,
+      end_date: range.endDate,
+    });
+  };
+
+  const secondaryCount =
+    (selectedYAxisMetric === DEFAULT_Y_AXIS_METRIC ? 0 : 1) +
+    // A video model swaps in its own x axis and fixes the token x-axis mode.
+    (video
+      ? video.x === VIDEO_POWERX_DEFAULT_X
+        ? 0
+        : 1
+      : (showXAxisMode && selectedXAxisMode !== defaultXAxisMode ? 1 : 0) +
+        (selectedXAxisMetric === undefined || selectedXAxisMetric === 'p90_ttft' ? 0 : 1)) +
+    (scaleType === 'auto' ? 0 : 1) +
+    (selectedGPUs.length > 0 ? 1 : 0) +
+    (selectedDateRange.startDate && selectedDateRange.endDate ? 1 : 0);
+  const tokenBasisVisible =
+    mounted &&
+    featureGateUnlocked &&
+    tcoSource === 'inference' &&
+    selectedScenario === Scenario.AgenticTraces &&
+    countsInputTokens(selectedYAxisMetric);
+
+  const scenarioSelector = !scenarioInFooter && (
+    <div className="min-w-0">
+      <ScenarioSelector
+        value={selectedScenario}
+        onChange={handleScenarioChange}
+        open={openDropdown === 'sequence'}
+        onOpenChange={handleDropdownOpenChange('sequence')}
+        onOptionIntent={(scenario) => warmFilterChange({ sequence: scenario })}
+        availableScenarios={availableScenarios}
+        model={selectedModel}
+        data-testid="scenario-selector"
+      />
+    </div>
+  );
+
+  const phoneModel = powerXSurface && isMobile;
+  const workload = video
+    ? video.workloads.length > 1 && <VideoWorkloadSelector />
+    : availableScenarios.length > 1 && scenarioSelector;
+  const modelSelector = (
+    <ModelSelector
+      value={selectedModel}
+      onChange={handleModelChange}
+      drafter={selectedDrafter?.id ?? null}
+      onDrafterChange={setSelectedModelDrafter && handleModelDrafterChange}
+      open={openDropdown === 'model'}
+      onOpenChange={handleDropdownOpenChange('model')}
+      onOptionIntent={handleModelIntent}
+      availableModels={selectableModels}
+      data-testid="model-selector"
+      heading={phoneModel}
+      trailing={
+        <>
+          {phoneModel && drafterHelp}
+          <ModelArchitectureInfoLink model={selectedModel} locale={locale} />
+        </>
+      }
+      newModels={AGENTX_NEW_MODEL_DISPLAY_NAMES}
+      modelDetails={modelDetails}
+      modelBadges={powerXModelBadges}
+    />
+  );
+  const precisionSelector = (
+    <PrecisionSelector
+      inline={phoneModel}
+      value={selectedPrecisions}
+      onChange={handlePrecisionChange}
+      open={openDropdown === 'precision'}
+      onOpenChange={handleDropdownOpenChange('precision')}
+      onOptionIntent={(precisions) => warmFilterChange({ precisions })}
+      availablePrecisions={availablePrecisions}
+      data-testid="precision-multiselect"
+    />
+  );
+  const xAxisScale = graphs.some((g) => g.chartDefinition?.chartType === 'interactivity') &&
+    selectedIsInputMetric && (
+      <div className="flex flex-col space-y-1.5 lg:col-span-1">
+        <LabelWithTooltip
+          htmlFor="scale-type-select"
+          label={t.xAxisScale}
+          tooltip={t.xAxisScaleTooltip}
+        />
+        <Select onValueChange={handleScaleTypeChange} value={scaleType}>
+          <SelectTrigger
+            id="scale-type-select"
+            data-testid="scale-type-selector"
+            className="w-full"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent portalled={false}>
+            <SelectItem value="auto">{t.scaleAuto}</SelectItem>
+            <SelectItem value="linear">{t.scaleLinear}</SelectItem>
+            <SelectItem value="log">{t.scaleLog}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+    );
+  const historyControls = (
+    <>
+      {runContext && (
+        <div
+          className={cn(
+            'min-w-0',
+            powerXSurface ? 'lg:col-span-8' : 'lg:order-last lg:col-span-12',
+            // PowerX's run context shares its row with Compare history, so the date and run
+            // fields share the width and Changelog keeps the far right, as on Infx.
+            powerXSurface &&
+              'lg:[&_[data-testid=inference-run-context]>div]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]',
+          )}
+        >
+          {runContext}
+        </div>
+      )}
+      {!hideGpuComparison && (
+        <ControlPanel
+          legend={t.compareHistory}
+          className={powerXSurface && !runContext ? 'lg:col-span-12' : 'lg:col-span-4'}
+        >
+          <div className="grid min-w-0 gap-3">
+            <div className="flex min-w-0 flex-col space-y-1.5">
+              <LabelWithTooltip
+                htmlFor={chipConfigId}
+                label={t.gpuConfig}
+                tooltip={t.gpuConfigTooltip}
+              />
+              <div data-testid="gpu-multiselect" className="min-w-0">
+                <MultiSelect
+                  triggerId={chipConfigId}
+                  options={availableGPUs}
+                  value={selectedGPUs}
+                  onChange={handleGPUChange}
+                  open={openDropdown === 'gpu'}
+                  onOpenChange={handleDropdownOpenChange('gpu')}
+                  placeholder={t.gpuConfigPlaceholder}
+                  maxSelections={4}
+                  searchPlaceholder={locale === 'zh' ? '搜索…' : undefined}
+                  noResultsLabel={locale === 'zh' ? '无结果' : undefined}
+                  clearSearchLabel={locale === 'zh' ? '清除搜索' : undefined}
+                  selectedSuffix={locale === 'zh' ? ' 已选' : undefined}
+                />
+              </div>
+            </div>
+
+            {selectedGPUs.length > 0 && (
+              <div className="flex min-w-0 flex-col space-y-1.5">
+                <LabelWithTooltip
+                  htmlFor="date-picker"
+                  label={t.comparisonDateRange}
+                  tooltip={t.comparisonDateRangeTooltip}
+                />
+                <DateRangePicker
+                  dateRange={selectedDateRange}
+                  onChange={handleDateRangeChange}
+                  placeholder={t.dateRangePlaceholder}
+                  availableDates={dateRangeAvailableDates}
+                  isCheckingAvailableDates={isCheckingAvailableDates}
+                />
+              </div>
+            )}
+          </div>
+        </ControlPanel>
+      )}
+    </>
+  );
+
+  if (powerXSurface) {
+    return (
+      <TooltipProvider>
+        {powerXControls?.({
+          benchmark: (
+            <fieldset
+              className={cn(
+                'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:items-start md:gap-3',
+                workload
+                  ? 'md:flex-[1_1_38rem] md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(7rem,0.75fr)]'
+                  : 'md:flex-[1_1_29rem] md:grid-cols-[minmax(0,3fr)_minmax(7rem,1fr)]',
+              )}
+            >
+              <legend className="sr-only">{t.benchmarkControls}</legend>
+              <div
+                className={cn(
+                  'min-w-0 max-md:[&_a]:size-11 max-md:[&_a]:border-transparent max-md:[&_a]:shadow-none max-md:[&_[data-slot=select-content]]:min-w-[calc(100vw-4rem)]',
+                  availablePrecisions.length === 0 && 'max-md:col-span-full',
+                )}
+              >
+                {modelSelector}
+              </div>
+              {!isMobile && workload && <div className="min-w-0">{workload}</div>}
+              {availablePrecisions.length > 0 && (
+                <div className="min-w-0 max-md:max-w-24">{precisionSelector}</div>
+              )}
+            </fieldset>
+          ),
+          phoneWorkload: isMobile && workload,
+          xAxisSelector: showXAxisMode ? <XAxisModeSelector /> : null,
+          xAxisScale,
+          runs: !hideGpuComparison && (
+            <div className="grid min-w-0 items-start gap-3 lg:grid-cols-12">{historyControls}</div>
+          ),
+        })}
+      </TooltipProvider>
+    );
+  }
+
+  return (
+    <TooltipProvider>
+      <div className="grid min-w-0 items-start gap-x-6 gap-y-4 lg:grid-cols-12">
+        <ControlPanel legend={t.benchmarkControls} className="lg:col-span-12">
+          <div
+            className={`grid min-w-0 grid-cols-2 items-start gap-3 ${scenarioInFooter ? 'md:grid-cols-3' : 'md:grid-cols-4'}`}
+          >
+            <div className="min-w-0 col-span-2">{modelSelector}</div>
+            {!isMobile && <div className="hidden md:contents">{scenarioSelector}</div>}
+            <div className="min-w-0 col-span-2 md:col-span-1">{precisionSelector}</div>
+          </div>
+        </ControlPanel>
+
+        <MobileControlSection
+          label={t.secondaryControls}
+          count={secondaryCount}
+          countLabel={t.changed}
+          testId="inference-secondary-controls"
+        >
+          {isMobile && scenarioSelector && (
+            <div className="grid min-w-0 grid-cols-2 items-start gap-3 md:hidden">
+              {scenarioSelector}
+            </div>
+          )}
+          <ChartConfigPanel
+            className={
+              trailingPanel
+                ? 'lg:col-span-5'
+                : hideGpuComparison
+                  ? 'lg:col-span-12'
+                  : 'lg:col-span-8'
+            }
+          >
+            {showXAxisMode && <XAxisModeSelector />}
+            <YAxisMetricSelector
+              className={showXAxisMode ? undefined : 'sm:col-span-2'}
+              tokenBasisVisible={tokenBasisVisible}
+              showsMeasuredMetrics={showsMeasuredMetrics}
+              onValueChange={handleYAxisMetricChange}
+            />
+
+            {mounted && showsMeasuredMetrics && getMeasuredMetricConfig(selectedYAxisMetric) && (
+              <MeasuredMetricControls
+                metric={selectedYAxisMetric}
+                onChange={handleYAxisMetricChange}
+                compare={powerCompare}
+                onCompareChange={setPowerCompare}
+              />
+            )}
+
+            {mounted && usesTokenSalePricing(selectedYAxisMetric) && (
+              <div className="flex min-w-0 flex-col space-y-1.5 sm:col-span-2">
+                <LabelWithTooltip
+                  htmlFor="token-revenue-price-source"
+                  label={t.revenuePriceSource}
+                  tooltip={t.revenuePriceSourceTooltip}
+                />
+                <Select
+                  value={tokenRevenuePriceSource}
+                  onValueChange={(value) => {
+                    setTokenRevenuePriceSource(value as 'normalized' | 'openrouter');
+                    track('inference_token_revenue_price_source_selected', {
+                      ...analyticsContext,
+                      source: value,
+                    });
+                  }}
+                >
+                  <SelectTrigger
+                    id="token-revenue-price-source"
+                    data-testid="token-revenue-price-source"
+                    className="w-full"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent portalled={false}>
+                    <SelectItem value="normalized">{t.normalizedPrice}</SelectItem>
+                    <SelectItem value="openrouter">{t.openRouterPrice}</SelectItem>
+                  </SelectContent>
+                </Select>
+                {tokenRevenuePriceSource === 'openrouter' && (
+                  <p
+                    data-testid="openrouter-price-summary"
+                    className="text-xs text-muted-foreground"
+                  >
+                    {openRouterPricingLoading
+                      ? t.openRouterLoading
+                      : openRouterPricingError || !tokenRevenuePricing
+                        ? t.openRouterUnavailable
+                        : t.openRouterSummary(
+                            formatTokenPriceLabel(tokenRevenuePricing.inputPerMillion),
+                            selectedScenario === Scenario.AgenticTraces
+                              ? formatTokenPriceLabel(
+                                  cachedInputPricePerMillion(tokenRevenuePricing),
+                                )
+                              : null,
+                            formatTokenPriceLabel(tokenRevenuePricing.outputPerMillion),
+                          )}{' '}
+                    {openRouterModelId && (
+                      <a
+                        href={`https://openrouter.ai/${openRouterModelId}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline underline-offset-2"
+                        data-testid="openrouter-pricing-link"
+                        onClick={() => {
+                          track('inference_openrouter_pricing_opened', {
+                            model: selectedModel,
+                            openrouter_model_id: openRouterModelId,
+                          });
+                        }}
+                      >
+                        {t.viewOpenRouter}
+                      </a>
+                    )}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {!showXAxisMode &&
+              graphs.some((g) => g.chartDefinition?.chartType === 'interactivity') &&
+              selectedIsInputMetric &&
+              selectedScenario !== Scenario.AgenticTraces && (
+                <div className="flex flex-col space-y-1.5 lg:col-span-1">
+                  <LabelWithTooltip
+                    htmlFor="x-axis-select"
+                    label={t.xAxisMetric}
+                    tooltip={t.xAxisMetricTooltip}
+                  />
+                  <Select
+                    onValueChange={handleXAxisMetricChange}
+                    value={selectedXAxisMetric ?? 'p90_ttft'}
+                  >
+                    <SelectTrigger
+                      id="x-axis-select"
+                      data-testid="xaxis-metric-selector"
+                      className="w-full"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent portalled={false}>
+                      <SelectItem value="p90_ttft">P90 TTFT</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
+            {xAxisScale}
+          </ChartConfigPanel>
+
+          {historyControls}
+        </MobileControlSection>
+        {trailingPanel && <div className="min-w-0 lg:col-span-7">{trailingPanel}</div>}
+      </div>
+    </TooltipProvider>
+  );
+}
+
+export function YAxisMetricSelector({
+  onValueChange,
+  primaryOnly = false,
+  showsMeasuredMetrics = false,
+  tokenBasisVisible = false,
+  className,
+}: {
+  onValueChange: (value: string) => void;
+  primaryOnly?: boolean;
+  showsMeasuredMetrics?: boolean;
+  tokenBasisVisible?: boolean;
+  className?: string;
+}) {
+  const locale = useLocale();
+  const t = STRINGS[locale];
+  const { selectedYAxisMetric } = useInferenceDisplay();
+  const featureGateUnlocked = useFeatureGate();
   const visibleGroups = useMemo(
     () =>
       METRIC_GROUPS.filter(
@@ -283,13 +839,6 @@ export default function ChartControls({
           (g.metrics as readonly string[]).includes(selectedYAxisMetric),
       ),
     [featureGateUnlocked, selectedYAxisMetric],
-  );
-  const metricGroupMap = useMemo(
-    () =>
-      new Map<string, string>(
-        visibleGroups.flatMap((g) => g.metrics.map((m) => [m, g.label] as const)),
-      ),
-    [visibleGroups],
   );
   const selectedMetricKey = selectedYAxisMetric.replace(/^y_/u, '');
   const selectedTier: CostTier | undefined = isMetricKey(selectedMetricKey)
@@ -302,7 +851,9 @@ export default function ChartControls({
     return visibleGroups
       .map((group) => {
         const options = group.metrics.flatMap((m) => {
-          if (!METRIC_TITLE_MAP.has(m)) return [];
+          // A trend value blends points whose basis is Measured or Assumed, so J per active
+          // token and the per-query percentiles are offered only per point on PowerX.
+          if (!METRIC_TITLE_MAP.has(m) || isPerPointOnlyMetric(m)) return [];
           const key = m.replace(/^y_/u, '') as MetricKey;
           const family = costMetricFamily(key);
           if (family) {
@@ -335,8 +886,6 @@ export default function ChartControls({
       .filter((g) => g.options.length > 0);
   }, [visibleGroups, locale, carriedTier]);
 
-  // Measured power and energy live on PowerX; only Historical Trends keeps them here.
-  const showsMeasuredMetrics = tcoSource === 'historical';
   const pickerYAxisOptions = useMemo(
     () =>
       showsMeasuredMetrics
@@ -382,462 +931,60 @@ export default function ChartControls({
     }));
   }, [pickerYAxisOptions, selectedYAxisMetric, t]);
 
-  const trackCombinedFilters = () => {
-    if (selectedModel && selectedScenario && selectedPrecisions.length > 0 && selectedYAxisMetric) {
-      track('inference_filters_changed', {
-        model: selectedModel,
-        sequence: selectedScenario,
-        precision: selectedPrecisions.join(','),
-        metric: selectedYAxisMetric,
-        metric_label: METRIC_TITLE_MAP.get(selectedYAxisMetric) ?? selectedYAxisMetric,
-        metric_group: metricGroupMap.get(selectedYAxisMetric) ?? 'Unknown',
-      });
-    }
-  };
-
-  const handleModelChange = (value: Model) => {
-    setSelectedModel(value);
-    const target = inferenceModelRouteForSelection(window.location.pathname, value);
-    // Re-picking the shown model only canonicalizes a bare /infx/inference path. That is not a new page.
-    if (target !== null) {
-      replaceRouterPathname(target, MODEL_ROUTE_DROPPED_PARAMS, {
-        pageview: value !== selectedModel,
-      });
-    }
-    track('inference_model_selected', {
-      ...analyticsContext,
-      model: value,
+  const options = groupedYAxisOptions.flatMap((group) => group.options);
+  const primary = PRIMARY_Y_AXIS_METRICS.flatMap((metric) => {
+    const family = costMetricFamily(metric.slice(2) as MetricKey);
+    const tiered = family && metricForCostTier(family, carriedTier);
+    return options.filter((option) => option.value === (tiered ? `y_${tiered}` : metric));
+  });
+  const groups = [{ label: '', options: primary }];
+  if (!primaryOnly) {
+    groups.push({
+      label: t.advanced,
+      options: options.filter((option) => !primary.includes(option)),
     });
-    setTimeout(trackCombinedFilters, 0);
-  };
-
-  // The provider re-applies route selections when the pick moves the page to another path.
-  const handleModelIntent = (value: Model) => {
-    const target = inferenceModelRouteForSelection(window.location.pathname, value);
-    const search = new URLSearchParams(window.location.search);
-    for (const param of MODEL_ROUTE_DROPPED_PARAMS) search.delete(param);
-    warmFilterChange({
-      model: value,
-      navigation:
-        target === null || target === window.location.pathname
-          ? undefined
-          : { pathname: target, search: search.toString() },
-    });
-  };
-
-  const handleScenarioChange = (value: Scenario) => {
-    setSelectedScenario(value);
-    track('inference_sequence_selected', {
-      ...analyticsContext,
-      sequence: value,
-    });
-    setTimeout(trackCombinedFilters, 0);
-  };
-
-  const handlePrecisionChange = (value: string[]) => {
-    setSelectedPrecisions(value);
-    track('inference_precision_selected', {
-      ...analyticsContext,
-      precision: value.join(','),
-    });
-    setTimeout(trackCombinedFilters, 0);
-  };
-
-  const handleYAxisMetricChange = (value: string) => {
-    setSelectedYAxisMetric(value);
-    track('inference_y_axis_metric_selected', {
-      ...analyticsContext,
-      metric: value,
-      metric_label: METRIC_TITLE_MAP.get(value) ?? value,
-      metric_group: metricGroupMap.get(value) ?? 'Unknown',
-    });
-    setTimeout(trackCombinedFilters, 0);
-  };
-
-  const handleGPUChange = (value: string[]) => {
-    const applied = setSelectedGPUs(value);
-    track('inference_gpu_selected', {
-      ...analyticsContext,
-      gpus: value.join(','),
-    });
-    setTimeout(trackCombinedFilters, 0);
-    return applied;
-  };
-
-  const handleXAxisMetricChange = (value: string) => {
-    setSelectedXAxisMetric(value);
-    track('inference_x_axis_metric_selected', {
-      ...analyticsContext,
-      metric: value,
-    });
-  };
-
-  const handleScaleTypeChange = (value: 'auto' | 'linear' | 'log') => {
-    setScaleType(value);
-    track('inference_scale_type_selected', {
-      ...analyticsContext,
-      scale_type: value,
-    });
-  };
-
-  const selectedIsInputMetric = isInputMetric(selectedYAxisMetric);
-
-  const handleDateRangeChange = (range: { startDate: string; endDate: string }) => {
-    setSelectedDateRange(range);
-    track('inference_date_range_changed', {
-      start_date: range.startDate,
-      end_date: range.endDate,
-    });
-  };
-
-  const secondaryCount =
-    // PowerX picks the metric through its tabs; its Count, Per, Show as, Scope,
-    // Power statistic and Rated boundaries controls count instead.
-    (powerXSurface
-      ? powerXChangedCount({
-          metric: selectedYAxisMetric,
-          compare: powerCompare,
-        })
-      : selectedYAxisMetric === DEFAULT_Y_AXIS_METRIC
-        ? 0
-        : 1) +
-    (showXAxisMode && selectedXAxisMode !== defaultXAxisMode ? 1 : 0) +
-    (selectedXAxisMetric === undefined || selectedXAxisMetric === 'p90_ttft' ? 0 : 1) +
-    (scaleType === 'auto' ? 0 : 1) +
-    (selectedGPUs.length > 0 ? 1 : 0) +
-    (selectedDateRange.startDate && selectedDateRange.endDate ? 1 : 0);
-  const tokenBasisVisible =
-    mounted &&
-    featureGateUnlocked &&
-    tcoSource === 'inference' &&
-    selectedScenario === Scenario.AgenticTraces &&
-    countsInputTokens(selectedYAxisMetric);
-  // Chart Config columns: PowerX keeps an X-Axis Metric column of 11rem, or 18rem on agentic
-  // traces where its options are longer, and splits the rest in two, so its Count toggle (two
-  // cells) and then Per or Show as, Scope, Power statistic and Rated boundaries (one cell
-  // each) flow left to right in rows of three. Elsewhere the X and Y pickers share the row
-  // evenly. Below sm every cell is a row.
-  const xAxisWide = selectedScenario === Scenario.AgenticTraces;
-  const chartConfigGridClass = powerXSurface
-    ? xAxisWide
-      ? 'sm:grid-cols-[minmax(0,18rem)_minmax(0,1fr)_minmax(0,1fr)]'
-      : 'sm:grid-cols-[11rem_minmax(0,1fr)_minmax(0,1fr)]'
-    : 'sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]';
-
-  const scenarioSelector = !scenarioInFooter && (
-    <div className="min-w-0">
-      <ScenarioSelector
-        value={selectedScenario}
-        onChange={handleScenarioChange}
-        open={openDropdown === 'sequence'}
-        onOpenChange={handleDropdownOpenChange('sequence')}
-        onOptionIntent={(scenario) => warmFilterChange({ sequence: scenario })}
-        availableScenarios={availableScenarios}
-        model={selectedModel}
-        data-testid="scenario-selector"
-      />
-    </div>
-  );
-
-  // Benchmark config takes its own row. Chart config shares the next row with compare history
-  // (or takes it alone when that is hidden), and run context closes out the panel. PowerX keeps
-  // chart config on its own row because it holds up to six cells.
-  const spans = powerXSurface
-    ? {
-        benchmark: 'lg:col-span-12',
-        chart: 'lg:col-span-12',
-        run: 'lg:col-span-8',
-        history: 'lg:col-span-4',
-      }
-    : {
-        benchmark: 'lg:col-span-12',
-        chart: trailingPanel
-          ? 'lg:col-span-5'
-          : hideGpuComparison
-            ? 'lg:col-span-12'
-            : 'lg:col-span-8',
-        run: 'lg:order-last lg:col-span-12',
-        history: 'lg:col-span-4',
-      };
+  }
 
   return (
-    <TooltipProvider>
-      <div className="grid min-w-0 items-start gap-x-6 gap-y-4 lg:grid-cols-12">
-        <ControlPanel legend={t.benchmarkControls} className={spans.benchmark}>
-          <div
-            className={`grid min-w-0 grid-cols-2 items-start gap-3 ${scenarioInFooter ? 'md:grid-cols-3' : 'md:grid-cols-4'}`}
-          >
-            <div className="min-w-0 col-span-2">
-              <ModelSelector
-                value={selectedModel}
-                onChange={handleModelChange}
-                open={openDropdown === 'model'}
-                onOpenChange={handleDropdownOpenChange('model')}
-                onOptionIntent={handleModelIntent}
-                availableModels={selectableModels}
-                data-testid="model-selector"
-                trailing={<ModelArchitectureInfoLink model={selectedModel} locale={locale} />}
-                newModels={AGENTX_NEW_MODEL_DISPLAY_NAMES}
-                modelDetails={modelDetails}
-              />
-            </div>
-            {!isMobile && <div className="hidden md:contents">{scenarioSelector}</div>}
-            <div className="min-w-0 col-span-2 md:col-span-1">
-              <PrecisionSelector
-                value={selectedPrecisions}
-                onChange={handlePrecisionChange}
-                open={openDropdown === 'precision'}
-                onOpenChange={handleDropdownOpenChange('precision')}
-                onOptionIntent={(precisions) => warmFilterChange({ precisions })}
-                availablePrecisions={availablePrecisions}
-                data-testid="precision-multiselect"
-              />
-            </div>
-          </div>
-        </ControlPanel>
-
-        <MobileControlSection
-          label={t.secondaryControls}
-          count={secondaryCount}
-          countLabel={t.changed}
-          testId="inference-secondary-controls"
-        >
-          {isMobile && scenarioSelector && (
-            <div className="grid min-w-0 grid-cols-2 items-start gap-3 md:hidden">
-              {scenarioSelector}
-            </div>
-          )}
-          <ControlPanel
-            legend={t.chartControls}
-            data-testid="inference-chart-configuration"
-            className={spans.chart}
-          >
-            <div className={`grid min-w-0 items-start gap-3 ${chartConfigGridClass}`}>
-              {powerXSurface && powerXControls
-                ? powerXControls({
-                    xAxisSelector: showXAxisMode ? <XAxisModeSelector /> : null,
-                    xAxisChanged: showXAxisMode && selectedXAxisMode !== defaultXAxisMode,
-                  })
-                : showXAxisMode && <XAxisModeSelector />}
-              <div
-                className={`flex min-w-0 flex-col space-y-1.5 ${showXAxisMode ? '' : 'sm:col-span-2'}`}
-                hidden={powerXSurface}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <LabelWithTooltip
-                    htmlFor="y-axis-select"
-                    label={t.yAxisMetric}
-                    tooltip={t.yAxisMetricTooltip}
-                  />
-                  {tokenBasisVisible && <TokenBasisToggle />}
-                </div>
-                <SearchableSelect
-                  triggerId="y-axis-select"
-                  triggerTestId="yaxis-metric-selector"
-                  value={selectedYAxisMetric}
-                  onValueChange={handleYAxisMetricChange}
-                  placeholder={t.yAxisMetric}
-                  trackPrefix="yaxis_metric"
-                  groups={groupedYAxisOptions.map((g) => ({
-                    label: g.groupLabel,
-                    options: g.options,
-                  }))}
-                  searchGroups={groupedYAxisOptions.map((g, index) => ({
-                    label: g.groupLabel,
-                    options: [
-                      ...g.options.filter((option) => getMeasuredMetricConfig(option.value)),
-                      ...pickerYAxisOptions[index].options,
-                    ],
-                  }))}
-                  searchPlaceholder={locale === 'zh' ? '搜索…' : undefined}
-                  searchAriaLabel={locale === 'zh' ? '搜索指标选项' : undefined}
-                  noResultsLabel={locale === 'zh' ? '无结果' : undefined}
-                  clearSearchLabel={locale === 'zh' ? '清除搜索' : undefined}
-                />
-              </div>
-
-              {mounted && showsMeasuredMetrics && getMeasuredMetricConfig(selectedYAxisMetric) && (
-                <MeasuredMetricControls
-                  metric={selectedYAxisMetric}
-                  onChange={handleYAxisMetricChange}
-                  compare={powerCompare}
-                  onCompareChange={setPowerCompare}
-                />
-              )}
-
-              {mounted && usesTokenSalePricing(selectedYAxisMetric) && (
-                <div className="flex min-w-0 flex-col space-y-1.5 sm:col-span-2">
-                  <LabelWithTooltip
-                    htmlFor="token-revenue-price-source"
-                    label={t.revenuePriceSource}
-                    tooltip={t.revenuePriceSourceTooltip}
-                  />
-                  <Select
-                    value={tokenRevenuePriceSource}
-                    onValueChange={(value) => {
-                      setTokenRevenuePriceSource(value as 'normalized' | 'openrouter');
-                      track('inference_token_revenue_price_source_selected', {
-                        ...analyticsContext,
-                        source: value,
-                      });
-                    }}
-                  >
-                    <SelectTrigger
-                      id="token-revenue-price-source"
-                      data-testid="token-revenue-price-source"
-                      className="w-full"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent portalled={false}>
-                      <SelectItem value="normalized">{t.normalizedPrice}</SelectItem>
-                      <SelectItem value="openrouter">{t.openRouterPrice}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  {tokenRevenuePriceSource === 'openrouter' && (
-                    <p
-                      data-testid="openrouter-price-summary"
-                      className="text-xs text-muted-foreground"
-                    >
-                      {openRouterPricingLoading
-                        ? t.openRouterLoading
-                        : openRouterPricingError || !tokenRevenuePricing
-                          ? t.openRouterUnavailable
-                          : t.openRouterSummary(
-                              formatTokenPriceLabel(tokenRevenuePricing.inputPerMillion),
-                              selectedScenario === Scenario.AgenticTraces
-                                ? formatTokenPriceLabel(
-                                    cachedInputPricePerMillion(tokenRevenuePricing),
-                                  )
-                                : null,
-                              formatTokenPriceLabel(tokenRevenuePricing.outputPerMillion),
-                            )}{' '}
-                      {openRouterModelId && (
-                        <a
-                          href={`https://openrouter.ai/${openRouterModelId}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="underline underline-offset-2"
-                          data-testid="openrouter-pricing-link"
-                          onClick={() => {
-                            track('inference_openrouter_pricing_opened', {
-                              model: selectedModel,
-                              openrouter_model_id: openRouterModelId,
-                            });
-                          }}
-                        >
-                          {t.viewOpenRouter}
-                        </a>
-                      )}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {!showXAxisMode &&
-                graphs.some((g) => g.chartDefinition?.chartType === 'interactivity') &&
-                selectedIsInputMetric &&
-                selectedScenario !== Scenario.AgenticTraces && (
-                  <div className="flex flex-col space-y-1.5 lg:col-span-1">
-                    <LabelWithTooltip
-                      htmlFor="x-axis-select"
-                      label={t.xAxisMetric}
-                      tooltip={t.xAxisMetricTooltip}
-                    />
-                    <Select
-                      onValueChange={handleXAxisMetricChange}
-                      value={selectedXAxisMetric ?? 'p90_ttft'}
-                    >
-                      <SelectTrigger
-                        id="x-axis-select"
-                        data-testid="xaxis-metric-selector"
-                        className="w-full"
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent portalled={false}>
-                        <SelectItem value="p90_ttft">P90 TTFT</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-
-              {graphs.some((g) => g.chartDefinition?.chartType === 'interactivity') &&
-                selectedIsInputMetric && (
-                  <div className="flex flex-col space-y-1.5 lg:col-span-1">
-                    <LabelWithTooltip
-                      htmlFor="scale-type-select"
-                      label={t.xAxisScale}
-                      tooltip={t.xAxisScaleTooltip}
-                    />
-                    <Select onValueChange={handleScaleTypeChange} value={scaleType}>
-                      <SelectTrigger
-                        id="scale-type-select"
-                        data-testid="scale-type-selector"
-                        className="w-full"
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent portalled={false}>
-                        <SelectItem value="auto">{t.scaleAuto}</SelectItem>
-                        <SelectItem value="linear">{t.scaleLinear}</SelectItem>
-                        <SelectItem value="log">{t.scaleLog}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-            </div>
-          </ControlPanel>
-
-          {runContext && <div className={`min-w-0 ${spans.run}`}>{runContext}</div>}
-          {!hideGpuComparison && (
-            <ControlPanel legend={t.compareHistory} className={spans.history}>
-              <div className="grid min-w-0 gap-3">
-                <div className="flex min-w-0 flex-col space-y-1.5">
-                  <LabelWithTooltip
-                    htmlFor="gpu-config-select"
-                    label={t.gpuConfig}
-                    tooltip={t.gpuConfigTooltip}
-                  />
-                  <div data-testid="gpu-multiselect" className="min-w-0">
-                    <MultiSelect
-                      options={availableGPUs}
-                      value={selectedGPUs}
-                      onChange={handleGPUChange}
-                      open={openDropdown === 'gpu'}
-                      onOpenChange={handleDropdownOpenChange('gpu')}
-                      placeholder={t.gpuConfigPlaceholder}
-                      maxSelections={4}
-                      searchPlaceholder={locale === 'zh' ? '搜索…' : undefined}
-                      noResultsLabel={locale === 'zh' ? '无结果' : undefined}
-                      clearSearchLabel={locale === 'zh' ? '清除搜索' : undefined}
-                      selectedSuffix={locale === 'zh' ? ' 已选' : undefined}
-                    />
-                  </div>
-                </div>
-
-                {selectedGPUs.length > 0 && (
-                  <div className="flex min-w-0 flex-col space-y-1.5">
-                    <LabelWithTooltip
-                      htmlFor="date-picker"
-                      label={t.comparisonDateRange}
-                      tooltip={t.comparisonDateRangeTooltip}
-                    />
-                    <DateRangePicker
-                      dateRange={selectedDateRange}
-                      onChange={handleDateRangeChange}
-                      placeholder={t.dateRangePlaceholder}
-                      availableDates={dateRangeAvailableDates}
-                      isCheckingAvailableDates={isCheckingAvailableDates}
-                    />
-                  </div>
-                )}
-              </div>
-            </ControlPanel>
-          )}
-        </MobileControlSection>
-        {trailingPanel && <div className="min-w-0 lg:col-span-7">{trailingPanel}</div>}
+    <div className={cn('flex min-w-0 flex-col space-y-1.5', className)}>
+      <div className="flex items-center justify-between gap-2">
+        <LabelWithTooltip
+          htmlFor="y-axis-select"
+          label={t.yAxisMetric}
+          tooltip={primaryOnly ? t.newsMetricTooltip : t.yAxisMetricTooltip}
+        />
+        {tokenBasisVisible && <TokenBasisToggle />}
       </div>
-    </TooltipProvider>
+      <SearchableSelect
+        triggerId="y-axis-select"
+        triggerTestId="yaxis-metric-selector"
+        fallbackLabel={
+          primaryOnly && isMetricKey(selectedMetricKey)
+            ? metricChartTitle(selectedMetricKey, locale)
+            : undefined
+        }
+        value={selectedYAxisMetric}
+        onValueChange={onValueChange}
+        placeholder={t.yAxisMetric}
+        trackPrefix="yaxis_metric"
+        groups={groups}
+        searchable={!primaryOnly}
+        searchGroups={
+          primaryOnly
+            ? undefined
+            : groupedYAxisOptions.map((g, index) => ({
+                label: g.groupLabel,
+                options: [
+                  ...g.options.filter((option) => getMeasuredMetricConfig(option.value)),
+                  ...pickerYAxisOptions[index].options,
+                ],
+              }))
+        }
+        searchPlaceholder={locale === 'zh' ? '搜索…' : undefined}
+        searchAriaLabel={locale === 'zh' ? '搜索指标选项' : undefined}
+        noResultsLabel={locale === 'zh' ? '无结果' : undefined}
+        clearSearchLabel={locale === 'zh' ? '清除搜索' : undefined}
+      />
+    </div>
   );
 }

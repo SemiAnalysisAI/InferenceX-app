@@ -7,6 +7,7 @@ import { TABLE_HEAD_CELL_STYLE, TABLE_HEAD_ROW_STYLE } from '@/components/ui/con
 import { ResultContext } from '@/components/ui/result-context';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { track } from '@/lib/analytics/analytics';
+import { huaweiTestPath } from './huawei/tests';
 import { huaweiSkuConfigurations } from './huawei-sku-configurations';
 
 const STRINGS = {
@@ -131,7 +132,7 @@ export function HuaweiSkuConfigurations() {
           <div className="mt-3 space-y-2 rounded-lg bg-muted/30 px-4 py-3">
             <p className="text-sm max-w-4xl">{t.measured}</p>
             <IntentPrefetchLink
-              href={`${locale === 'zh' ? '/zh' : ''}/ubx/core-memory-profiles`}
+              href={`${locale === 'zh' ? '/zh' : ''}${huaweiTestPath('core-memory-profile')}`}
               className="text-sm underline underline-offset-4"
               onClick={() => track('ubenchx_sku_profiles_opened', { gpu: 'PR_9579' })}
             >

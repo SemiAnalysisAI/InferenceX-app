@@ -71,5 +71,7 @@ export function useRequestChartData(id: number | null, enabled = false) {
     id,
     enabled && Boolean(id),
     decodeRequestChartData,
+    false,
+    true,
   );
 }

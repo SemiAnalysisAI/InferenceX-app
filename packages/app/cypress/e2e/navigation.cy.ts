@@ -177,18 +177,30 @@ describe('First-load navigation', () => {
     cy.location('pathname').should('eq', '/blog');
   });
 
-  it('navigates to overview from the top-level header link', () => {
-    cy.get('[data-testid="nav-link-overview"]').click();
-    cy.location('pathname').should('eq', '/overview');
+  [
+    { home: '/', path: '/overview', label: 'Overview', heading: 'Tools' },
+    { home: '/zh', path: '/zh/overview', label: '总览', heading: '工具' },
+  ].forEach(({ home, path, label, heading }) => {
+    it(`opens ${path} from the footer tools with one click`, () => {
+      if (home !== '/') cy.visit(home);
+      cy.get(`[data-testid="header"] a[href="${path}"]`).should('not.exist');
+      cy.get('[data-testid="footer-links-tools"]').within(() => {
+        cy.get('h2').should('have.text', heading);
+        cy.get('[data-testid="footer-link-overview"]')
+          .should('have.text', label)
+          .and('have.attr', 'href', path)
+          .and('not.have.attr', 'aria-current');
+      });
+      cy.get('[data-testid="footer-link-overview"]').scrollIntoView().click();
+      cy.location('pathname').should('eq', path);
+      cy.get('[data-testid="footer-link-overview"]').should('have.attr', 'aria-current', 'page');
+    });
   });
 
   it('navigates to dashboard from the header with one click', () => {
     cy.get('[data-testid="nav-link-dashboard"]').click();
-    cy.location('pathname').should('eq', '/infx/inference/kimi-k31-pro');
-    cy.get('[data-testid="model-selector"]').should(($selector) => {
-      // The captured availability snapshot predates K3.1; retain its routed identity.
-      expect(['Kimi K3.1 Pro 2.8T', 'Kimi-K3.1-Pro']).to.include($selector.text().trim());
-    });
+    cy.location('pathname').should('eq', '/infx/inference/deepseek-v41-flash');
+    cy.get('[data-testid="model-selector"]').should('contain.text', 'DeepSeek V4.1 Flash');
   });
 
   it('navigates to comparisons from the footer with one click', () => {
@@ -206,73 +218,31 @@ describe('First-load navigation', () => {
     cy.get('[data-testid="compare-agentx-revenue-calculator-link"]').click();
     cy.location('pathname').should('eq', '/infx/profit-estimator-per-gigawatt');
   });
-
-  it('navigates to submissions from the landing CTA', () => {
-    cy.get('[data-testid="landing-submissions-link"]').click();
-    cy.location('pathname').should('eq', '/infx/submissions');
-  });
 });
 
-describe('Trainium3 launch banner', { testIsolation: true }, () => {
+describe('Paused Trainium3 launch banner', { testIsolation: true }, () => {
   for (const locale of ['', '/zh']) {
     for (const variant of ['ubenchx', 'operatorx']) {
-      it(`opens Trainium3 GLM 5.2 results from ${locale || '/'} on the ${variant} arm`, () => {
+      it(`leaves the banner off ${locale || '/'} for the saved ${variant} arm`, () => {
         cy.visit(locale || '/', {
           onBeforeLoad(win) {
-            win.localStorage.removeItem('inferencex-trainium3-glm-5-2-banner-dismissed');
             win.localStorage.setItem('inferencex-landing-banner-variant', variant);
-            win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
+            win.localStorage.removeItem('inferencex-landing-news-modal-dismissed');
           },
         });
-        cy.get('[data-testid="launch-banner"]:visible')
-          .should('have.length', 1)
-          .and('have.attr', 'href', `${locale}/infx/inference/glm-5-3`)
-          .and('contain.text', locale ? 'Amazon Trainium3 结果' : 'Amazon Trainium3 Results')
-          .and(
-            'contain.text',
-            locale ? 'GLM 5.2 AgentX 预览结果' : 'GLM 5.2 AgentX Preview Results',
-          )
-          .click();
-        cy.location('pathname').should('eq', `${locale}/infx/inference/glm-5-3`);
-        cy.location('search').should('eq', '');
-      });
-    }
-  }
-
-  it('assigns a sticky arm on first visit and shows only that arm', () => {
-    cy.clearAllLocalStorage();
-    cy.visit('/', {
-      onBeforeLoad(win) {
-        win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
-      },
-    });
-    cy.get('html')
-      .invoke('attr', 'data-landing-banner-variant')
-      .then((variant) => {
-        expect(variant).to.be.oneOf(['ubenchx', 'operatorx']);
+        cy.get('[data-testid="launch-modal"] h2').should(
+          'have.text',
+          locale ? '最新动态' : 'Latest News',
+        );
+        cy.get('[data-testid="launch-banner"]').should('not.exist');
+        cy.get('html').should('not.have.attr', 'data-landing-banner-variant');
         cy.window()
           .its('localStorage')
           .invoke('getItem', 'inferencex-landing-banner-variant')
           .should('eq', variant);
-        cy.get('[data-testid="launch-banner"]:visible')
-          .should('have.length', 1)
-          .and('have.attr', 'href', '/infx/inference/glm-5-3');
-        cy.reload();
-        cy.get('html').should('have.attr', 'data-landing-banner-variant', variant);
       });
-  });
-
-  it('shares dismissal across arms', () => {
-    cy.visit('/', {
-      onBeforeLoad(win) {
-        win.localStorage.setItem('inferencex-trainium3-glm-5-2-banner-dismissed', '1');
-        win.localStorage.setItem('inferencex-landing-banner-variant', 'operatorx');
-        win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
-      },
-    });
-    cy.get('[data-testid="intro-section"]').should('be.visible');
-    cy.get('[data-testid="launch-banner"]').should('not.exist');
-  });
+    }
+  }
 });
 
 describe('TPUv7 results', { testIsolation: true }, () => {
@@ -294,30 +264,31 @@ describe('TPUv7 results', { testIsolation: true }, () => {
         url.searchParams.set('i_metric', 'y_costh');
         cy.visit(url.toString());
       });
-      cy.get('[data-testid="tco-basis-internal"]').should('have.attr', 'aria-pressed', 'true');
+      cy.get('[data-testid="tco-basis-external"]').should('have.attr', 'aria-pressed', 'true');
       expectHwKeyPoints('tpuv7', true);
       cy.scatterPoints().then((initial) => {
-        const internal = { ...tpuDatum(initial) };
-        cy.get('[data-testid="tco-basis-external"]').click();
+        const external = { ...tpuDatum(initial) };
+        const internalCost = (external.y * 1.03) / 1.21;
+        cy.get('[data-testid="tco-basis-internal"]').click();
         cy.scatterPoints().should((points) => {
-          expect(tpuDatum(points).y).to.be.closeTo((internal.y * 1.21) / 1.03, 1e-8);
-          expect(tpuDatum(points).x).to.equal(internal.x);
+          expect(tpuDatum(points).y).to.be.closeTo(internalCost, 1e-8);
+          expect(tpuDatum(points).x).to.equal(external.x);
         });
         cy.get('[data-testid="share-button"]').first().click();
         cy.get('[data-testid="share-url-input"]')
           .invoke('val')
-          .should('include', 'g_tco=external')
+          .should('include', 'g_tco=internal')
           .then((url) => cy.visit(String(url)));
-        cy.get('[data-testid="tco-basis-external"]').should('have.attr', 'aria-pressed', 'true');
+        cy.get('[data-testid="tco-basis-internal"]').should('have.attr', 'aria-pressed', 'true');
         cy.scatterPoints().should((points) => {
-          expect(tpuDatum(points).y).to.be.closeTo((internal.y * 1.21) / 1.03, 1e-8);
+          expect(tpuDatum(points).y).to.be.closeTo(internalCost, 1e-8);
         });
         cy.viewport(390, 844);
         cy.get('[data-testid="inference-secondary-controls"] > button').click();
         cy.get('[data-testid="tco-basis-toggle"]').scrollIntoView().should('be.visible');
-        cy.get('[data-testid="tco-basis-internal"]').click();
+        cy.get('[data-testid="tco-basis-external"]').click();
         cy.scatterPoints().should((points) => {
-          expect(tpuDatum(points).y).to.be.closeTo(internal.y, 1e-8);
+          expect(tpuDatum(points).y).to.be.closeTo(external.y, 1e-8);
         });
       });
     });
@@ -342,7 +313,7 @@ describe('H3 video performance history', () => {
       nextPage: null,
     }).as('historyList');
   });
-  it('keeps the hidden Video tab behind the shared unlock and noindex', () => {
+  it('keeps the hidden VideoGenX tab behind the shared unlock and noindex', () => {
     cy.viewport(1440, 1000);
     cy.visit('/vgx', {
       onBeforeLoad(win) {
@@ -352,13 +323,20 @@ describe('H3 video performance history', () => {
     // The dashboard loads published history in the same hydration pass that attaches the unlock
     // key listener, so wait for that request before typing.
     cy.wait('@historyList');
-    cy.get('video[data-role]').should('not.exist');
+    cy.get('[data-testid="video-results-stage"] video').should('not.exist');
     cy.get('[data-testid="tab-trigger-hidden"]').should('not.exist');
+    cy.viewport(390, 844);
+    cy.get('[data-testid="mobile-tab-video"]').should(($tab) => {
+      const { left, right } = $tab[0].getBoundingClientRect();
+      expect(left).to.be.at.least(0);
+      expect(right).to.be.at.most(390);
+    });
+    cy.viewport(1440, 1000);
     cy.get('body').type(
       '{upArrow}{upArrow}{downArrow}{downArrow}{leftArrow}{rightArrow}{leftArrow}{rightArrow}BA',
     );
     cy.get('[data-testid="tab-trigger-hidden"]').click();
-    cy.contains('a', 'Video').should('have.attr', 'href', '/vgx');
+    cy.get('[data-testid="tab-trigger-video"][href="/vgx"]').should('have.text', 'VideoGenX');
     cy.get('head meta[name="robots"]').should('have.attr', 'content', 'noindex, nofollow');
   });
 });

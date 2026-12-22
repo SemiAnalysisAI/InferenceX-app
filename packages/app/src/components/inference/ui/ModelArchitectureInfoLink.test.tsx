@@ -6,7 +6,7 @@ import { ModelArchitectureInfoLink } from './ModelArchitectureInfoLink';
 mock.module('@/lib/analytics/analytics', () => ({ track: vi.fn() }));
 
 // Registered for ingest ahead of sourced architecture data and an article.
-const UNSOURCED_MODELS: readonly Model[] = [Model.GLM_5_3_Flash, Model.Kimi_K3_1_Pro];
+const UNSOURCED_MODELS: readonly Model[] = [Model.GLM_5_3_Flash, Model.Kimi_K3_1_Pro, Model.Ergo];
 
 describe('ModelArchitectureInfoLink', () => {
   it.each(UNSOURCED_MODELS)(

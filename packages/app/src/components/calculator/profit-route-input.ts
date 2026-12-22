@@ -5,7 +5,7 @@ import {
   modelRoutePath,
   resolveModelRouteSlug,
 } from '@/lib/routing/model-routes';
-import { hasRetiredPercentileSegment } from '@/lib/routing/model-route-redirect';
+import { hasRetiredProfitSegment } from '@/lib/routing/model-route-redirect';
 import {
   parseProfitRouteFilters,
   profitRoutePathname,
@@ -25,7 +25,7 @@ export async function profitRouteInput(
   const resolved = resolveModelRouteSlug(model);
   const route = parseProfitRouteFilters(filters);
   if (!resolved || !modelRouteAvailableForTab(tab, resolved.route.model) || !route) notFound();
-  if (resolved.isAlias || hasRetiredPercentileSegment(filters)) {
+  if (resolved.isAlias || hasRetiredProfitSegment(filters)) {
     const base = `${zh ? '/zh' : ''}${modelRoutePath(tab, resolved.route.slug)}`;
     permanentRedirect(profitRoutePathname(base, route) ?? base);
   }

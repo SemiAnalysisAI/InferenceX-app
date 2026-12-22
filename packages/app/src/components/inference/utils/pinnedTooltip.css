@@ -19,6 +19,7 @@
 
 .inferencex-pinned-tooltip .pinned-topology td {
   padding: 2px 6px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   border-top: 1px solid color-mix(in srgb, var(--foreground) 7%, transparent);
 }
@@ -44,6 +45,18 @@
   color: var(--muted-foreground);
   font-size: 12px;
   white-space: normal;
+}
+
+.inferencex-pinned-tooltip .pinned-idle td:first-child {
+  white-space: nowrap;
+}
+
+.inferencex-pinned-tooltip .pinned-idle .pinned-idle-energy {
+  white-space: normal;
+}
+
+.inferencex-pinned-tooltip .pinned-idle-energy > span {
+  white-space: nowrap;
 }
 
 .inferencex-pinned-tooltip .pinned-latency-unit {
@@ -158,4 +171,174 @@
   margin-top: 0;
   padding-top: 0;
   border-top: 0;
+}
+
+.inferencex-pinned-tooltip .pinned-subheading {
+  margin-bottom: 2px;
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.inferencex-pinned-tooltip .pinned-note {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.inferencex-pinned-tooltip .pinned-power-table {
+  margin: 4px 0;
+}
+
+.inferencex-pinned-tooltip .pinned-power-table + .pinned-power-table {
+  margin-top: 8px;
+}
+
+.inferencex-pinned-tooltip .pinned-power-table td {
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
+
+.inferencex-pinned-tooltip .pinned-worker-table td:first-child {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.inferencex-pinned-tooltip .pinned-worker-table td.pinned-worker-host {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
+.inferencex-pinned-tooltip .pinned-power-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.inferencex-pinned-tooltip .pinned-power-status {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.inferencex-pinned-tooltip .pinned-power-status-legacy {
+  color: var(--foreground);
+}
+
+.inferencex-pinned-tooltip .pinned-power-details {
+  margin-top: 4px;
+}
+
+.inferencex-pinned-tooltip .pinned-power-details > summary {
+  cursor: pointer;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.inferencex-pinned-tooltip .pinned-power-details > summary:hover {
+  color: var(--foreground);
+}
+
+.inferencex-pinned-tooltip .pinned-power-details[open] > summary {
+  margin-bottom: 4px;
+}
+
+.inferencex-pinned-tooltip .pinned-worker-hosts > summary,
+.inferencex-pinned-tooltip .pinned-note-details > summary {
+  cursor: pointer;
+  width: fit-content;
+  color: var(--muted-foreground);
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+
+.inferencex-pinned-tooltip .pinned-worker-hosts > summary:hover,
+.inferencex-pinned-tooltip .pinned-note-details > summary:hover {
+  color: var(--foreground);
+}
+
+.inferencex-pinned-tooltip .pinned-worker-hosts {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.inferencex-pinned-tooltip .pinned-note-details {
+  max-width: 260px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 14px;
+  white-space: normal;
+}
+
+.inferencex-pinned-tooltip .pinned-note-details[open] > summary {
+  margin-bottom: 2px;
+}
+
+.powerx-run [data-slot='point-details-title'] span {
+  display: inline-block;
+}
+
+.powerx-run .pinned-metric-label {
+  text-wrap: balance;
+}
+
+.powerx-run .pinned-idle td {
+  padding-block: 0.25rem;
+}
+
+.powerx-run .pinned-idle :is(th, td) {
+  padding-inline: 2px;
+}
+
+.powerx-run .pinned-idle td:first-child {
+  white-space: normal;
+}
+
+.powerx-run .pinned-idle [data-basis] {
+  margin-left: 0;
+}
+
+.powerx-run tr[aria-current] {
+  font-weight: 600;
+  background: color-mix(in srgb, var(--brand) 7%, transparent);
+}
+
+.powerx-run :is(.pinned-note, .pinned-power-status) {
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.powerx-run :is(summary, .tooltip-line > a) {
+  min-height: 1.5rem;
+  align-content: center;
+}
+
+.powerx-run .pinned-power-details > summary {
+  font-size: var(--text-sm);
+}
+
+.powerx-run [data-action] {
+  flex: auto;
+  padding-inline: 0.25rem;
+}
+
+.powerx-run [data-action='view-power-trace'] {
+  background: var(--foreground);
+  color: var(--background);
+}
+
+@media (max-width: 1023px) {
+  [data-slot='chart-details-frame']:has(.powerx-run) {
+    max-height: min(38rem, 80dvh);
+  }
+}
+
+@media (max-width: 767px) {
+  .powerx-run :is([data-action], summary, .tooltip-line > a) {
+    min-height: 2.75rem;
+  }
 }

@@ -8,6 +8,11 @@ export interface ExclusionSpec {
   groupAliases?: Record<string, string>;
   participatingFamilies?: readonly string[];
   scope?: 'hardware';
+  /**
+   * Read any framework naming vLLM or SGLang (`vllm-disagg`, `infera-sglang`) as that engine, so
+   * engine guards cannot be sidestepped by a wrapper.
+   */
+  byEngineFamily?: boolean;
 }
 
 export interface Exclusion {
@@ -45,6 +50,10 @@ function familyForSpec(hwKey: string, spec: ExclusionSpec): string | null {
     }
   }
   if (!framework) return null;
+  if (spec.byEngineFamily) {
+    if (framework.includes('vllm')) framework = 'vllm';
+    else if (framework.includes('sglang')) framework = 'sglang';
+  }
   if (spec.participatingFamilies && !spec.participatingFamilies.includes(framework)) return null;
   return framework;
 }

@@ -54,7 +54,41 @@ function renderTagged(locale: 'en' | 'zh', tag: string): string {
   );
 }
 
+const source = (html: string) => html.match(/<source [^>]+>/u)?.[0];
+const images = (html: string) => html.match(/<img [^>]+>/gu) ?? [];
+
 describe('BlogIndexContent', () => {
+  it('shares mobile candidates between the featured post and its filtered tile', () => {
+    const thumbnail = { light: '/images/example/photo 1.png', dark: '/images/example/photo 1.png' };
+    const data = blogIndexData('en');
+    const cards = data.cards.map((card) => ({ ...card, thumbnail, tags: ['agentx'] }));
+    const render = (activeTag?: string) =>
+      renderToStaticMarkup(
+        withQueryClient(
+          <BlogIndexPosts locale="en" {...data} cards={cards} activeTag={activeTag} />,
+        ),
+      );
+    const index = render();
+    const filtered = render('agentx');
+    expect(source(index)).toContain('media="(width &lt; 640px)"');
+    expect(index.match(/rel="preload" as="image"/gu)).toHaveLength(2);
+    expect(filtered).not.toContain('rel="preload" as="image"');
+    expect(source(index)).toContain('sizes="calc(100vw - 4rem)"');
+    expect(source(index)).toContain('%2Fimages%2Fexample%2Fphoto%201.png&amp;w=828&amp;q=75 828w');
+    expect(source(index)).toContain('&amp;w=1080&amp;q=75 1080w');
+    expect(source(filtered)).toBe(source(index));
+    expect(images(index)[0]).toMatch(/fetchpriority="high"/iu);
+    expect(images(index).filter((img) => img.includes('loading="eager"'))).toHaveLength(1);
+    expect(images(index).filter((img) => img.includes('loading="lazy"'))).toHaveLength(3);
+    expect(images(filtered).filter((img) => img.includes('loading="eager"'))).toHaveLength(3);
+    expect(images(filtered).at(-1)).toContain('loading="lazy"');
+    for (const img of images(index)) {
+      expect(img).toContain('640w');
+      expect(img).not.toContain('828w');
+      expect(img).toContain('1200w');
+    }
+  });
+
   it('features the newest post once and lists the rest in the grid', () => {
     const html = renderToStaticMarkup(withQueryClient(<BlogIndexContent locale="en" />));
 
@@ -62,6 +96,9 @@ describe('BlogIndexContent', () => {
     expect(html).toContain('href="/blog/newest"');
     expect(html.match(/data-testid="blog-post-card"/gu)).toHaveLength(POSTS.length - 1);
     expect(html).toContain('href="/glossary"');
+    expect(html.match(/<a [^>]*href="\/glossary"[^>]*>/u)?.[0]).toContain(
+      'text-brand-fill underline',
+    );
     expect(html).not.toContain('opengraph-image');
     expect(html).toContain('4 min read');
   });
@@ -154,6 +191,9 @@ describe('BlogIndexContent', () => {
     expect(html).toContain('href="/zh/blog?tag=nvidia"');
     expect(html).toContain('href="/zh/blog/newest"');
     expect(html).toContain('href="/zh/glossary"');
+    expect(html.match(/<a [^>]*href="\/zh\/glossary"[^>]*>/u)?.[0]).toContain(
+      'text-brand-fill underline',
+    );
     expect(html).toContain('href="/zh/blog/newest"');
     expect(html).toContain('文章');
     expect(html).not.toContain('min read');

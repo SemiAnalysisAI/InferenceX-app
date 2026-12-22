@@ -237,7 +237,15 @@ export function animateTransitionGeometry(
   isVisible: GeometryVisibility = isGeometryVisible,
   isPointVisible: ((datum: ScatterDatum) => boolean) | null = null,
 ): void {
-  if (!previous || durationMs <= 0) return;
+  if (!previous || durationMs <= 0) {
+    // The render just wrote final geometry; an earlier transition would overwrite it with a stale target.
+    group
+      .selectAll<SVGElement, unknown>(
+        `${TRANSITION_POINT_SELECTOR}, ${TRANSITION_ROOFLINE_SELECTOR}`,
+      )
+      .interrupt('data-update');
+    return;
+  }
   if (previous.points) {
     canvasPointLayerOf(group.node())?.animateFrom(previous.points, durationMs, isPointVisible);
   }
@@ -793,8 +801,6 @@ export function useD3ChartRenderer<T>(props: D3ChartProps<T>, deps: RendererDeps
               const { xScale: zoomXScale, yScale: zoomYScale } = currentScales;
               const zoomLayout = currentLayout;
               const zoomLayers = layersRef.current;
-              const { xAxisConfig: zoomXAxisConfig, yAxisConfig: zoomYAxisConfig } =
-                axesRef.current;
               const currentZoomConfig = zoomConfigRef.current;
               const currentZoomAxes = currentZoomConfig?.axes ?? 'both';
               const zoomRenderGroup = clipContent ? zoomLayout.zoomGroup : zoomLayout.g;
@@ -840,6 +846,8 @@ export function useD3ChartRenderer<T>(props: D3ChartProps<T>, deps: RendererDeps
               }
 
               zoomFrameBatcherRef.current?.schedule(() => {
+                const { xAxisConfig: zoomXAxisConfig, yAxisConfig: zoomYAxisConfig } =
+                  axesRef.current;
                 const updatesX = currentZoomAxes === 'x' || currentZoomAxes === 'both';
                 const updatesY = currentZoomAxes === 'y' || currentZoomAxes === 'both';
                 const xTickValues = updatesX
@@ -873,7 +881,7 @@ export function useD3ChartRenderer<T>(props: D3ChartProps<T>, deps: RendererDeps
                   currentZoomAxes,
                   gridVisibility(zoomXAxisConfig, zoomYAxisConfig),
                 );
-                for (const layer of zoomLayers) {
+                for (const layer of layersRef.current) {
                   updateLayerDecorationOnZoom(
                     layer,
                     zoomRenderGroup,
@@ -885,7 +893,7 @@ export function useD3ChartRenderer<T>(props: D3ChartProps<T>, deps: RendererDeps
                   );
                 }
                 raiseInOrder(zoomRenderGroup, LINE_LABEL_RAISE);
-                currentZoomConfig?.onZoom?.(event, zoomContext);
+                zoomConfigRef.current?.onZoom?.(event, zoomContext);
               });
             },
           },

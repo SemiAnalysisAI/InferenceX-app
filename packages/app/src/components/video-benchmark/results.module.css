@@ -1,11 +1,102 @@
 .page {
   --results-rule: color-mix(in srgb, var(--muted-foreground) 25%, transparent);
 }
-.controls {
+.page [data-overridden] input {
+  color: var(--brand-fill);
+}
+.stageColumn {
+  max-width: var(--stage-width);
+}
+.stageColumn:fullscreen {
+  --stage-reserve: 5rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  align-items: center;
+  padding: 1rem;
+  overflow: auto;
+  background: var(--background);
+}
+.stageColumn:fullscreen:has(.transport [aria-expanded='true']) {
+  --stage-reserve: 9rem;
+}
+.stageColumn:fullscreen > * {
+  width: min(100%, var(--stage-width));
+  flex-shrink: 0;
+}
+.transport {
+  container-type: inline-size;
   display: grid;
-  gap: 12px;
-  align-items: start;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.5rem clamp(0.25rem, 1.5%, 0.75rem);
+}
+.transport > input {
+  --range-fill: var(--foreground);
+  grid-area: 1 / 2;
+  width: 100%;
+}
+.play {
+  width: 5.5rem;
+}
+@container (width < 26rem) {
+  .play {
+    width: auto;
+    aspect-ratio: 1;
+    padding-inline: 0;
+  }
+  .play > span {
+    display: none;
+  }
+}
+@media (width < 40rem) and (orientation: portrait) {
+  .transport {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .transport > input {
+    grid-column: 1 / -1;
+  }
+  @container (width >= 19rem) {
+    .play {
+      width: 5.5rem;
+    }
+    .play > span {
+      display: inline;
+    }
+  }
+}
+@property --vgx-split {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 50%;
+}
+.wipeDivider {
+  transform: translateX(var(--vgx-split, 50%));
+}
+/* Both boxes stay stage-sized: the mask clips at the divider while the picture stays
+   registered with the other clip, including when the lens inside it is zoomed. */
+.wipeMask {
+  --wipe-origin: 0%;
+  overflow: hidden;
+  transform: translateX(calc(var(--vgx-split, 50%) - var(--wipe-origin)));
+}
+.wipeMask[data-wipe-side='left'] {
+  --wipe-origin: 100%;
+}
+.wipeMask > div {
+  transform: translateX(calc(var(--wipe-origin) - var(--vgx-split, 50%)));
+}
+:root:has(.stageColumn > [data-wipe-moving='touch']) {
+  overflow-y: hidden;
+  overscroll-behavior-y: none;
+}
+.stageColumn > [data-wipe-moving='touch'] {
+  overscroll-behavior-y: none;
+}
+[data-wipe-moving] .wipeDivider,
+[data-wipe-moving] .wipeMask,
+[data-wipe-moving] .wipeMask > div {
+  will-change: transform;
 }
 .scroll {
   max-width: 100%;
@@ -31,6 +122,10 @@
 .table th:last-child {
   padding-right: 0;
 }
+/* Time the engine reported about itself: hatched, so it never reads as a client-measured segment. */
+.reported {
+  background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--card) 3px 5px);
+}
 .dot {
   width: 10px;
   height: 10px;
@@ -38,46 +133,9 @@
   display: inline-block;
   flex-shrink: 0;
 }
-@media (min-width: 768px) {
-  .controls {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    /* Compare history fills the half row beside Benchmark config. */
-    grid-auto-flow: row dense;
-  }
-  .chartConfig {
-    grid-column: 1 / -1;
-  }
-  .runContext {
-    grid-column: 1 / -1;
-  }
-}
-@media (min-width: 1024px) {
-  .controls {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  /* Benchmark config fills the first column with the model picker over the precision picker, and
-     Compare history sits under Run context, so neither adds a row above the chart. */
-  .benchmarkConfig {
-    grid-column: 1;
-    grid-row: 1 / span 2;
-  }
-  .compareHistory {
-    grid-column: 3;
-    grid-row: 2;
-  }
-  .chartConfig {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-  }
-  .runContext {
-    grid-column: 3 / span 2;
-    grid-row: 1;
-  }
-}
-
 /* A cut-off edge of a sideways-scrolling table fades; `useScrollFade` names the edges with more
    content. A table that hides none gets no mask, which would redraw its rounded corners. */
-.page [data-scroll-more]:not([data-scroll-more='']) {
+.page [data-scroll-more]:where(:not([data-scroll-more=''], .deploymentTable)) {
   --fade-start: 0px;
   --fade-end: 0px;
   mask-image: linear-gradient(
@@ -93,6 +151,18 @@
 }
 .page [data-scroll-more~='end'] {
   --fade-end: 24px;
+}
+/* The GPU and its Compare action stay pinned on the left, including in the legend dialog. */
+.deploymentTable[data-scroll-more~='end'] {
+  mask-image: linear-gradient(to right, black calc(100% - 16px), transparent);
+}
+/* A pinned point's panel is as tall as the plot and scrolls inside, as on the inference chart, so
+   pinning moves nothing under the chart. Beside the plot it starts at the top of the chart, as
+   PowerX's does, which gives its body the whole height. */
+@media (min-width: 1024px) {
+  .page [data-slot='chart-legend-wrapper']:has([data-slot='chart-details-frame']) {
+    margin-top: 0;
+  }
 }
 
 /* Touch screens: the same query as `useIsCoarsePointer`. A control keeps its size and gets a
@@ -213,30 +283,18 @@
   }
 }
 
-/* A phone on its side keeps only the sticky header and the transport in view with the picture;
-   the stage sentence follows the transport, which keeps Play on screen under the whole picture. */
-@media (hover: none) and (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
-  .page {
-    --stage-reserve: 8rem;
-  }
-  .stageColumn {
-    display: flex;
-    flex-direction: column;
-  }
-  .stageSentence {
-    order: 1;
-    margin-block: 0.75rem 0;
+/* Shared phone rows already fill the available height. Extra hit areas would cross rows. */
+@media (max-width: 767px) {
+  .page :global(.sidebar-legend) li label:has(~ [data-testid^='legend-points-'])::after,
+  .page [data-testid^='legend-points-']::after {
+    content: none;
   }
 }
 
-/* The phone layout, clip first. The chart card's wrappers leave no box, so the chart and the clip
-   blocks join the page column, where the stage block leads by `order` (LEAD_BLOCK in
-   VideoResultsClips.tsx). The page's title row moves into that block. */
-@media (max-width: 767px) {
-  .lifted {
-    display: contents;
-  }
-  .intro h1 {
-    display: none;
+/* A phone on its side keeps only the sticky header and the transport in view with the picture;
+   the controls stay on one row. */
+@media (hover: none) and (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  .page {
+    --stage-reserve: 8rem;
   }
 }

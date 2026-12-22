@@ -2,9 +2,9 @@ import {
   DB_MODEL_TO_DISPLAY,
   DISPLAY_MODEL_TO_DB,
   POWER_METRIC_KEYS,
-  SCENARIO_KEYS,
+  TOKEN_SCENARIO_KEYS,
 } from '@semianalysisai/inferencex-constants';
-import { COLLECTIVEX_VERSIONS } from '@semianalysisai/inferencex-db/collectivex/types';
+import { COLLECTIVEX_READER_VERSION, COLLECTIVEX_VERSIONS } from '@/components/collectivex/types';
 
 import {
   text,
@@ -21,12 +21,19 @@ import {
 
 import { POWER_VALIDITY_FILTERS } from '../benchmarks/benchmark-power-validity';
 import { PUBLIC_API_ERRORS } from './public-api-errors';
+import { operations as siteOperations } from './site-docs';
+import { operations as runPageOperations } from './run-pages-docs';
 import { MODEL_PARAM_FORMS } from './api-documentation-base';
 import { PARETO_DIRECTIONS } from './pareto-api';
 import { operations as calculatorViews } from '../views-api/docs/calculator';
 import { operations as compareViews } from '../views-api/docs/compare';
 import { operations as evaluationViews } from '../views-api/docs/evaluation';
-import { extendViewOperations, operations as extensionViews } from '../views-api/docs/extensions';
+import {
+  collectiveXEpCaseSchema,
+  collectiveXEpSeriesSchema,
+  extendViewOperations,
+  operations as extensionViews,
+} from '../views-api/docs/extensions';
 import { operations as fleetViews } from '../views-api/docs/fleet';
 import { operations as gpuSpecsViews } from '../views-api/docs/gpu-specs';
 import { operations as historicalViews } from '../views-api/docs/historical';
@@ -35,11 +42,19 @@ import { operations as modelArchitectureViews } from '../views-api/docs/model-ar
 import { operations as operatorXViews } from '../views-api/docs/operatorx';
 import { operations as optionsViews } from '../views-api/docs/options';
 import { operations as overviewViews } from '../views-api/docs/overview';
+import { operations as powerxRatingViews } from '../views-api/docs/powerx-rating';
 import { operations as rankingsViews } from '../views-api/docs/rankings';
 import { operations as reliabilityViews } from '../views-api/docs/reliability';
 
 export type ApiDocumentationLocale = 'en' | 'zh';
-export type ApiGroupId = 'views' | 'core' | 'external' | 'datasets' | 'collectivex' | 'diagnostics';
+export type ApiGroupId =
+  | 'views'
+  | 'site'
+  | 'core'
+  | 'external'
+  | 'datasets'
+  | 'collectivex'
+  | 'diagnostics';
 export type ApiHttpMethod = 'GET';
 export type ApiParameterLocation = 'path' | 'query';
 export type ApiAudience = 'public';
@@ -69,6 +84,7 @@ export interface ApiSchema {
 export interface ApiParameter {
   readonly name: string;
   readonly location: ApiParameterLocation;
+  readonly allowEmptyValue?: boolean;
   readonly required: boolean;
   readonly type: string;
   readonly description: BilingualText;
@@ -239,6 +255,11 @@ const powerMetricDescriptions: Readonly<Record<(typeof POWER_METRIC_KEYS)[number
   p90_total_gpu_power_w:
     'Time-weighted P90 of synchronized total GPU-board watts over the validated benchmark window with piecewise-linear interpolation. Accelerator boards only, not chassis or facility power.',
   joules_per_successful_query: 'Whole-deployment energy in joules divided by successful requests.',
+  active_token_joules_per_query_p50:
+    'Median GPU joules per request when the window energy is split across completed requests by active tokens (uncached prompt + output). The split’s mean is joules_per_successful_query; active_token_weight_source says how cached tokens were counted.',
+  active_token_joules_per_query_p90:
+    'P90 GPU joules per request from the same split as active_token_joules_per_query_p50.',
+  active_token_request_count: 'Completed requests the per-request energy split covers.',
   joules_per_output_token:
     'Energy per generated output token in joules; cluster-wide on schema-version-2 rows, including disaggregated runs.',
   joules_per_total_token:
@@ -272,22 +293,144 @@ const powerMetricDescriptions: Readonly<Record<(typeof POWER_METRIC_KEYS)[number
     'Sum over Grace sockets of window-mean CPU core rail power in watts (ACPI CPU Power Socket sensor, no SysIO); emitted only when every socket reports a gap-free rail. A breakdown inside avg_total_cpu_power_w, not additive to it. NVL72 only.',
   total_cpu_rail_energy_j:
     'CPU core rail energy in joules over the validated window across every socket; emitted with avg_total_cpu_rail_power_w and already included in total_cpu_energy_j.',
+  avg_total_vera_plus_gpu_power_w:
+    'vr200 only: both Vera sockets’ Total Input Power plus every GPU on those hosts, in watts, so it already includes avg_total_gpu_power_w. Present only when every host had all 4 GPUs sampled, cpu_power_valid is 1 and power_valid is not 0.',
+  total_vera_plus_gpu_energy_j:
+    'total_cpu_energy_j plus total_gpu_energy_j, in joules: the energy behind avg_total_vera_plus_gpu_power_w.',
+  idle_power_valid:
+    "Idle-window verdict, independent of power_valid: 1 = the window recorded after startup and before the first request passed the producer's idle gate (GPUs near 0% utilization throughout, power settled); 0 = it failed; absent = the run recorded no idle window. The idle_* keys are present only when this is 1.",
+  idle_duration_s:
+    'Seconds of idle window averaged into the idle_* keys, after the first 15 seconds are dropped to let power settle.',
+  idle_avg_power_w: 'Mean per-GPU power draw in watts over the validated idle window.',
+  idle_avg_total_gpu_power_w:
+    'Mean total GPU power draw in watts across the deployment over the validated idle window.',
+  idle_avg_cpu_socket_power_w:
+    'Mean per-socket CPU-side power in watts over the validated idle window, from the same sensor as avg_cpu_socket_power_w (Grace side on NVL72, RAPL package on single-node AMD); emitted only when the CPU-side leg covered the idle window.',
+  idle_avg_total_module_power_w:
+    'Sum over sockets of mean compute-module power in watts over the validated idle window; includes the GPU-board watts, like avg_total_module_power_w.',
   avg_total_cpu_sysio_power_w:
     'Sum over Grace sockets of window-mean SysIO rail power in watts (ACPI SysIO Power Socket sensor); emitted only when every socket reports a gap-free rail. A breakdown inside avg_total_cpu_power_w, not additive to it. NVL72 only.',
   total_cpu_sysio_energy_j:
     'SysIO rail energy in joules over the validated window across every socket; emitted with avg_total_cpu_sysio_power_w and already included in total_cpu_energy_j.',
 };
+const agentxEvidenceProperties = {
+  server_profile_invalid: {
+    type: 'integer',
+    enum: [1],
+    description:
+      'One or more profiling counts are missing or invalid: completed requests, mean input tokens or mean output tokens. All trace measurements, including worker and response data, are withheld.',
+  },
+  server_trace_identity_mismatch: {
+    type: 'integer',
+    enum: [1],
+    description:
+      'The attached trace does not match the benchmark point. No trace measurements, including worker and response data, are usable.',
+  },
+  server_response_prompt_tokens: {
+    type: 'number',
+    description: 'Sum of input tokens reported by successful profiling responses.',
+  },
+  server_response_generation_tokens: {
+    type: 'number',
+    description: 'Sum of output tokens reported by successful profiling responses.',
+  },
+  server_response_requests: {
+    type: 'number',
+    description:
+      'Successful profiling requests contributing both response usage totals. All three fields appear together and require a matching trace and a valid profiling population.',
+  },
+  server_counter_status: {
+    type: 'string',
+    enum: ['verified', 'mismatch', 'missing', 'unverified'],
+    description:
+      'Only verified AgentX profiling totals are published. Missing means required counts are absent or invalid. Mismatch indicates a trace identity failure, a mixed warmup and profiling window, or a difference above 5% on either token count. Unverified means the aligned pair lacks verified ingest.',
+  },
+  server_cache_available: {
+    type: 'boolean',
+    description:
+      'Whether profiling cache rates passed the counter and tier checks. False means unavailable, not zero.',
+  },
+} as const;
+
 const benchmarkMetricsSchema: ApiSchema = {
   type: 'object',
   additionalProperties: numberSchema,
   description:
-    'Scalar metric map. Time metrics, including p99_itl and p99_tpot, are in seconds. p99_itl measures inter-token latency; p99_tpot measures per-request time per output token. Use the actual p99_itl field for an inter-token latency requirement, not the reciprocal of p99_intvty. Throughput metrics use tokens per second per GPU unless their name states otherwise; output_tput_per_gpu counts output tokens. On disaggregated rows tput_per_gpu divides by every chip, input_tput_per_gpu by prefill chips and output_tput_per_gpu by decode chips, for fixed-sequence and agentic runs alike. Agentic disaggregated rows also keep the original per-total-chip rates from the producer as input_tput_per_total_gpu and output_tput_per_total_gpu. Keys evolve independently; measured power / energy / GPU-telemetry keys are typed below.',
-  properties: Object.fromEntries(
-    POWER_METRIC_KEYS.map((key): [string, ApiSchema] => [
-      key,
-      { type: 'number', description: powerMetricDescriptions[key] },
-    ]),
-  ),
+    'Scalar metric map. For agentic_traces, metrics.server_counter_status must be verified for total_prompt_tokens and total_generation_tokens to appear. When server_cache_available is false, server cache hit rates are omitted. This read filter leaves stored measurements unchanged. If server_trace_identity_mismatch is 1, the attached trace does not belong to this point. If server_profile_invalid is 1, the completed request count or the mean input or output token count is missing or invalid. Either flag withholds service counters, response usage and trace gauges. The optional server_response_prompt_tokens, server_response_generation_tokens and server_response_requests report usage from successful profiling responses. They can appear together despite a token-count mismatch, but never for a mismatched trace, an invalid profile or as substitute service counters. Time metrics, including p99_itl and p99_tpot, are in seconds. p99_itl measures inter-token latency; p99_tpot measures per-request time per output token. Use the actual p99_itl field for an inter-token latency requirement, not the reciprocal of p99_intvty. Throughput metrics use tokens per second per GPU unless their name states otherwise; output_tput_per_gpu counts output tokens. On disaggregated rows tput_per_gpu divides by every chip, input_tput_per_gpu by prefill chips and output_tput_per_gpu by decode chips, for fixed-sequence and agentic runs alike. Agentic disaggregated rows also keep the original per-total-chip rates from the producer as input_tput_per_total_gpu and output_tput_per_total_gpu. A disaggregated row whose pools run on different chips also carries the string keys prefill_hw and decode_hw, the chip key of each pool; both are absent when the two pools use the same chip. Keys evolve independently; measured power / energy / GPU-telemetry keys are typed below.',
+  properties: {
+    ...agentxEvidenceProperties,
+    total_prompt_tokens: numberSchema,
+    total_generation_tokens: numberSchema,
+    prefill_hw: {
+      type: 'string',
+      description:
+        'Chip key of the prefill pool. Present only on a disaggregated row whose pools run on different chips.',
+    },
+    decode_hw: {
+      type: 'string',
+      description:
+        'Chip key of the decode pool. Present only on a disaggregated row whose pools run on different chips.',
+    },
+    server_gpu_cache_hit_rate: numberSchema,
+    server_cpu_cache_hit_rate: numberSchema,
+    server_external_cache_hit_rate: numberSchema,
+    ...Object.fromEntries(
+      POWER_METRIC_KEYS.map((key): [string, ApiSchema] => [
+        key,
+        { type: 'number', description: powerMetricDescriptions[key] },
+      ]),
+    ),
+    server_cache_hit_rate_source: {
+      type: 'string',
+      enum: ['producer', 'trace_counters'],
+      description:
+        'Agentic rows: where the cache hit rates came from. producer = the benchmark result’s own valid rates; trace_counters = rates derived from the trace’s prompt-token counters. Absent on older rows.',
+    },
+    server_cache_incomplete: {
+      type: 'integer',
+      enum: [1],
+      description:
+        'Cache evidence is incomplete, inconsistent or cannot be assigned to prefill. This includes conflicting mirror rates, missing worker counters and contradictory tier totals. Missing rates do not imply zero hits.',
+    },
+    server_cache_tiers_verified: {
+      type: 'integer',
+      enum: [1],
+      description:
+        'TRT tier counters close to an independent cached-token measurement within one percentage point. External includes host.',
+    },
+    server_token_coverage_mismatch: {
+      type: 'integer',
+      enum: [1],
+      description:
+        'Server counters failed a coverage, endpoint identity or profiling window check. This can occur even if both counts are within 5% of client totals.',
+    },
+    server_metrics_ingest_version: {
+      type: 'integer',
+      description: 'Version of the AgentX profiling CSV derivation used at ingest.',
+    },
+    server_warmup_requests_excluded: {
+      type: 'integer',
+      minimum: 1,
+      description:
+        'Number of warmup responses excluded after both phase-tagged usage sums matched the two whole-window server counters exactly.',
+    },
+    server_cache_worker_excess_requests: {
+      type: 'integer',
+      minimum: 1,
+      description:
+        'Requests the worker cache counters covered beyond the completed requests, on rows whose token totals come from a verified frontend pair. The cache hit rates include those extra requests.',
+    },
+    server_request_histogram_verified: {
+      type: 'integer',
+      enum: [1],
+      description:
+        'Request histogram counts and token sums matched the profiling window or reconciled with phase-tagged response usage after warmup exclusion.',
+    },
+    server_kv_ingest_version: {
+      type: 'integer',
+      description: 'Version of the AgentX KV capacity derivation from profiling gauges.',
+    },
+  },
 };
 const powerAuditSchema: ApiSchema = {
   type: 'object',
@@ -307,7 +450,7 @@ const powerAuditSchema: ApiSchema = {
       properties: {
         sensor_kind: {
           type: 'string',
-          enum: ['module', 'grace_socket', 'dcgm_cpu_rail', 'rapl_package'],
+          enum: ['module', 'grace_socket', 'vera_socket', 'dcgm_cpu_rail', 'rapl_package'],
         },
         source: {
           ...stringSchema,
@@ -323,10 +466,27 @@ const powerAuditSchema: ApiSchema = {
       description:
         'CPU-side leg provenance emitted alongside cpu_power_valid: the sensor kind that fed the CPU-side keys (on NVL72, module preferred over grace_socket over dcgm_cpu_rail; rapl_package on single-node AMD EPYC hosts), its collector, expected vs. observed sockets (two per compute tray or AMD host), stored sample rows, and the leg’s reason codes (empty when valid). Absent on runs without the CPU-side leg.',
     },
+    idle_window_start_unix: numberSchema,
+    idle_window_end_unix: numberSchema,
+    idle_sample_count: integerSchema,
+    idle_reason_codes: {
+      ...arraySchema(stringSchema),
+      description:
+        'Reason codes of the idle window recorded before the first request (empty when idle_power_valid = 1), such as idle_gpu_busy or idle_not_settled.',
+    },
+    warnings: {
+      ...arraySchema(stringSchema),
+      description:
+        'Producer warning codes that do not withhold power by themselves; power_valid and power_invalid_reasons still carry the verdict. topology_env_mismatch_warning means the job’s declared role GPU counts differed from the srt-slurm manifest placement, and the row took its GPU counts from the placement.',
+    },
+    warning_details: {
+      ...arraySchema(stringSchema),
+      description: 'Human-readable text for the warnings, such as both role GPU counts.',
+    },
   },
   additionalProperties: true,
   description:
-    'Compact power measurement-window audit emitted alongside the power_valid verdict: window bounds, expected vs. observed GPU counts, sample statistics, and producer identity (producer_sha / exporter_image_sha256 are null for single-node telemetry without an srt-slurm producer). source names the validation document: a relative path within the source run artifact bundle or, on AgentX rows whose retained window ingest or backfill recovered, the alias power_validation_<stem>_conc<N>.json for LOGS/agentic/conc_<N>/power_validation.json in the power_audit_<stem> artifact (such rows carry only source and the window bounds); observed_gpu_ids contains producer device identifiers, which may be indices rather than physical UUIDs. cpu carries the CPU-side leg’s provenance (NVL72 or single-node AMD) when that leg ran. Present on valid and invalid rows when emitted; absence alone does not establish age or validity.',
+    'Compact power measurement-window audit emitted alongside the power_valid verdict: window bounds, expected vs. observed GPU counts, sample statistics, and producer identity (producer_sha / exporter_image_sha256 are null for single-node telemetry without an srt-slurm producer). source names the validation document: a relative path within the source run artifact bundle or, on AgentX rows whose retained window ingest or backfill recovered, the alias power_validation_<stem>_conc<N>.json for LOGS/agentic/conc_<N>/power_validation.json in the power_audit_<stem> artifact (such rows carry only source and the window bounds); observed_gpu_ids contains producer device identifiers, which may be indices rather than physical UUIDs. cpu carries the CPU-side leg’s provenance (NVL72 or single-node AMD) when that leg ran. warnings and warning_details list producer warnings that do not withhold power by themselves, such as topology_env_mismatch_warning. Present on valid and invalid rows when emitted; absence alone does not establish age or validity.',
 };
 const workerPowerSchema = objectSchemaWithOptional(
   {
@@ -386,19 +546,161 @@ const benchmarkRowSchema = objectSchemaWithOptional(
         'Producer snake_case reason codes explaining a withheld measurement, present when metrics.power_valid == 0. Absent on legacy rows and validated rows.',
     },
     power_audit: powerAuditSchema,
+    active_token_weight_source: {
+      type: ['string', 'null'],
+      description:
+        'How metrics.active_token_joules_per_query_p50/p90 counted cached prompt tokens: per_request = each request’s reported cached tokens (Measured); uniform_share = the point’s engine cache share for every request (Assumed); total_tokens = no cached tokens (Assumed). Null without those metrics.',
+    },
     date: { type: 'string', format: 'date' },
     workflow_run_id: integerSchema,
     run_started_at: { type: ['string', 'null'], format: 'date-time' },
     run_url: nullableStringSchema,
   },
-  ['workers', 'power_invalid_reasons', 'power_audit', 'workflow_run_id', 'run_started_at'],
+  [
+    'workers',
+    'power_invalid_reasons',
+    'power_audit',
+    'active_token_weight_source',
+    'workflow_run_id',
+    'run_started_at',
+  ],
 );
 const benchmarkRowsSchema = arraySchema(benchmarkRowSchema);
+const nullableIntegerSchema: ApiSchema = { type: ['integer', 'null'] };
+const benchmarkApiHeadlineSchema: ApiSchema = {
+  ...objectSchema({
+    stat: { type: 'string', enum: ['p90'] },
+    intvty: {
+      ...nullableNumberSchema,
+      description:
+        'P90 interactivity in tok/s/user, 1 / P90 full-response ITL, the value the AgentX chart plots.',
+    },
+    ttft: { ...nullableNumberSchema, description: 'P90 time to first token, seconds.' },
+    e2el: {
+      ...nullableNumberSchema,
+      description: 'P90 end-to-end latency, seconds (P90 TTLT on rows without p90_e2el).',
+    },
+  }),
+  type: ['object', 'null'],
+  description:
+    'AgentX (agentic_traces) rows only, null on fixed-sequence rows: the P90 stats the dashboard plots by default for AgentX. Null members mean the producer did not record that metric.',
+};
+/**
+ * `/api/v1/benchmarks` and Pareto observation rows: the stored row plus the
+ * additive dashboard fields from lib/benchmarks/benchmark-api-row.ts.
+ */
+const benchmarkApiRowSchema: ApiSchema = {
+  ...benchmarkRowSchema,
+  properties: {
+    ...benchmarkRowSchema.properties,
+    metrics: {
+      ...benchmarkMetricsSchema,
+      description: `${benchmarkMetricsSchema.description} On agentic_traces rows the keys are ordered p90_intvty, p90_ttft, p90_e2el, then the other p90_* keys, then the rest; JSON key order is a convenience, not a contract.`,
+    },
+    scenario: {
+      ...nullableStringSchema,
+      description:
+        'Workload scenario key for the row (one of the scenario parameter values, e.g. agentic-traces or 8k/1k), as the CSV Scenario column; null when ISL/OSL match no scenario.',
+    },
+    github_run_id: {
+      ...nullableStringSchema,
+      description:
+        'GitHub Actions run ID parsed from run_url, as a string. workflow_run_id is the separate InferenceX ingest ID. Null without a GitHub run URL.',
+    },
+    github_run_attempt: {
+      ...nullableIntegerSchema,
+      description:
+        'GitHub Actions run attempt parsed from run_url; null when the URL has no attempt.',
+    },
+    configuration: {
+      ...nullableStringSchema,
+      description:
+        'Dashboard configuration (legend) label, as in the CSV Configuration column. Configuration, parallelism, topology and the hoisted parallelism fields are null only for a row the dashboard transform cannot read.',
+    },
+    parallelism: {
+      ...nullableStringSchema,
+      description:
+        'Dashboard parallelism label, as in the inference table and CSV Parallelism column (e.g. TP8, DEP8, 1xTEP4+2xDEP8).',
+    },
+    topology: {
+      ...nullableStringSchema,
+      description:
+        'Dashboard topology label in English, as in the CSV Topology column (e.g. Single-node · GPU 8 · TP 8 · EP 1 · PP 1 · …).',
+    },
+    physical_chips: {
+      ...nullableIntegerSchema,
+      description: 'Physical chips the deployment occupies, as the CSV Physical Chips column.',
+    },
+    pp: {
+      ...nullableIntegerSchema,
+      description:
+        'Pipeline-parallel size: the value the chart uses, else metrics.pp; null when not recorded.',
+    },
+    dp: {
+      ...nullableIntegerSchema,
+      description: 'Attention data-parallel size; null when not recorded.',
+    },
+    ...Object.fromEntries(
+      [
+        ['prefill_pp', 'Prefill pipeline-parallel size (aggregate rows fall back to metrics.pp)'],
+        ['decode_pp', 'Decode pipeline-parallel size (aggregate rows fall back to metrics.pp)'],
+        ['prefill_dcp_size', 'Prefill decode-context-parallel size'],
+        ['decode_dcp_size', 'Decode decode-context-parallel size'],
+        ['prefill_pcp_size', 'Prefill prefill-context-parallel size'],
+        ['decode_pcp_size', 'Decode prefill-context-parallel size'],
+        ['prefill_dwdp_size', 'Prefill DWDP size'],
+      ].map(([key, label]): [string, ApiSchema] => [
+        key,
+        {
+          ...nullableIntegerSchema,
+          description: `${label}, hoisted from metrics the way the dashboard reads it; null when not recorded.`,
+        },
+      ]),
+    ),
+    kv_offloading: {
+      ...nullableStringSchema,
+      description: 'KV offloading mode, hoisted from metrics.',
+    },
+    spec_algorithm: {
+      ...nullableStringSchema,
+      description: 'Speculative algorithm, hoisted from metrics.',
+    },
+    spec_draft_model: {
+      ...nullableStringSchema,
+      description: 'Draft model, hoisted from metrics.',
+    },
+    headline: benchmarkApiHeadlineSchema,
+  },
+  required: [
+    ...(benchmarkRowSchema.required ?? []),
+    'scenario',
+    'github_run_id',
+    'github_run_attempt',
+    'configuration',
+    'parallelism',
+    'topology',
+    'physical_chips',
+    'pp',
+    'dp',
+    'prefill_pp',
+    'decode_pp',
+    'prefill_dcp_size',
+    'decode_dcp_size',
+    'prefill_pcp_size',
+    'decode_pcp_size',
+    'prefill_dwdp_size',
+    'kv_offloading',
+    'spec_algorithm',
+    'spec_draft_model',
+    'headline',
+  ],
+};
+const benchmarkApiRowsSchema = arraySchema(benchmarkApiRowSchema);
 const paretoBoundarySchema = arraySchema(
   objectSchema({
     x: numberSchema,
     y: numberSchema,
-    observations: benchmarkRowsSchema,
+    observations: benchmarkApiRowsSchema,
   }),
 );
 const paretoResponseSchema = objectSchema({
@@ -410,10 +712,10 @@ const paretoResponseSchema = objectSchema({
   selection: objectSchema({
     model: stringSchema,
     rawModel: stringSchema,
-    scenario: { type: 'string', enum: SCENARIO_KEYS },
+    scenario: { type: 'string', enum: TOKEN_SCENARIO_KEYS },
     sequence: {
       type: 'string',
-      enum: SCENARIO_KEYS,
+      enum: TOKEN_SCENARIO_KEYS,
       description: 'Older name of scenario, kept for existing clients.',
     },
     xMetric: stringSchema,
@@ -486,6 +788,26 @@ const benchmarkExample = [
     },
     date: '2026-08-08',
     run_url: 'https://github.com/semianalysis/inference-benchmarks/actions/runs/123456789',
+    scenario: '1k/1k',
+    github_run_id: '123456789',
+    github_run_attempt: null,
+    configuration: 'H200 (vLLM)',
+    parallelism: 'TP8',
+    topology: 'Single-node · GPU 8 · TP 8 · EP 1 · offload off',
+    physical_chips: 8,
+    pp: null,
+    dp: null,
+    prefill_pp: null,
+    decode_pp: null,
+    prefill_dcp_size: null,
+    decode_dcp_size: null,
+    prefill_pcp_size: null,
+    decode_pcp_size: null,
+    prefill_dwdp_size: null,
+    kv_offloading: null,
+    spec_algorithm: null,
+    spec_draft_model: null,
+    headline: null,
   },
 ];
 
@@ -545,7 +867,13 @@ const evaluationsSchema = arraySchema(
     task: stringSchema,
     date: { type: 'string', format: 'date' },
     conc: nullableNumberSchema,
-    metrics: metricMapSchema,
+    metrics: {
+      ...metricMapSchema,
+      properties: {
+        prefill_hw: benchmarkMetricsSchema.properties!.prefill_hw,
+        decode_hw: benchmarkMetricsSchema.properties!.decode_hw,
+      },
+    },
     timestamp: { type: 'string', format: 'date-time' },
     run_url: nullableStringSchema,
   }),
@@ -565,6 +893,18 @@ const workflowInfoSchema = objectSchema({
   changelogs: arraySchema(anyObjectSchema),
   configs: arraySchema(anyObjectSchema),
   runConfigs: arraySchema(anyObjectSchema),
+});
+const workflowChangelogRangeSchema = objectSchema({
+  from: { type: 'string', format: 'date' },
+  to: { type: 'string', format: 'date' },
+  dates: arraySchema(
+    objectSchema({
+      date: { type: 'string', format: 'date' },
+      runs: workflowInfoSchema.properties!.runs!,
+      changelogs: arraySchema(anyObjectSchema),
+      runConfigs: arraySchema(anyObjectSchema),
+    }),
+  ),
 });
 const reliabilitySchema = arraySchema(
   objectSchema({
@@ -673,6 +1013,16 @@ const conversationItemSchema = objectSchema({
   total_out: integerSchema,
   total_cached: integerSchema,
 });
+const collectiveXReaderParam = parameter(
+  'v',
+  'query',
+  false,
+  'integer',
+  'Use v=2 to bypass responses cached before EP model selection. The stored contract stays at version=1.',
+  '传入 v=2 可避开支持 EP 模型选择之前缓存的响应。已存储数据的契约版本仍为 version=1。',
+  integerSchema,
+  COLLECTIVEX_READER_VERSION,
+);
 const collectiveXDatasetSchema = objectSchema(
   {
     version: integerSchema,
@@ -682,7 +1032,11 @@ const collectiveXDatasetSchema = objectSchema(
         run_attempt: integerSchema,
         generated_at: { type: 'string', format: 'date-time' },
         conclusion: nullableStringSchema,
-        source_sha: stringSchema,
+        source_sha: {
+          ...stringSchema,
+          description:
+            'Last upload revision. Retained measurements may use older revisions. 最近一次上传的版本，沿用的测量结果可能来自更早版本。',
+        },
         source_repository: stringSchema,
         requested_cases: integerSchema,
         terminal_cases: integerSchema,
@@ -706,8 +1060,8 @@ const collectiveXDatasetSchema = objectSchema(
         'swap_measured_cases',
       ],
     ),
-    coverage: arraySchema(anyObjectSchema),
-    series: arraySchema(anyObjectSchema),
+    coverage: arraySchema(collectiveXEpCaseSchema),
+    series: arraySchema(collectiveXEpSeriesSchema),
     kv: arraySchema(anyObjectSchema),
     swap_blocks: arraySchema(
       objectSchema({
@@ -774,9 +1128,72 @@ const percentileSchema = objectSchema({
   n: integerSchema,
 });
 const nullablePercentileSchema: ApiSchema = { oneOf: [percentileSchema, { type: 'null' }] };
+const tokenLengthPercentileSchema: ApiSchema = {
+  oneOf: [
+    objectSchema({
+      p50: numberSchema,
+      p75: numberSchema,
+      p90: numberSchema,
+      p95: numberSchema,
+      p99: numberSchema,
+      n: integerSchema,
+    }),
+    { type: 'null' },
+  ],
+};
 const idListSchema: ApiSchema = { type: 'string', pattern: String.raw`^\d+(,\d+)*$` };
 const positiveIdSchema: ApiSchema = { type: 'integer', minimum: 1 };
 const safePositiveIdSchema: ApiSchema = { ...positiveIdSchema, maximum: Number.MAX_SAFE_INTEGER };
+const contentBlobRedirectParameter = parameter(
+  'redirect',
+  'query',
+  false,
+  'enum',
+  'Send 0 to receive the body from this route instead of a 307 redirect to the CDN copy, for clients that cannot reach the CDN host.',
+  '传入 0 时由本接口直接返回响应体，不再 307 重定向到 CDN 副本，适用于无法访问 CDN 主机的客户端。',
+  { type: 'string', enum: ['0'] },
+  '0',
+);
+const nullableBooleanSchema: ApiSchema = { type: ['boolean', 'null'] };
+const loadSwingTraceSchema = objectSchema({
+  unit: { type: 'string', enum: ['W per GPU'] },
+  startUnixMs: numberSchema,
+  bucketSeconds: numberSchema,
+  servingWindow: {
+    oneOf: [objectSchema({ startUnixMs: numberSchema, endUnixMs: numberSchema }), { type: 'null' }],
+  },
+  t: arraySchema(numberSchema),
+  gpus: arraySchema(integerSchema),
+  devices: {
+    oneOf: [
+      arraySchema(
+        objectSchema({
+          id: stringSchema,
+          role: { oneOf: [{ type: 'string', enum: ['prefill', 'decode'] }, { type: 'null' }] },
+        }),
+      ),
+      { type: 'null' },
+    ],
+  },
+  power: arraySchema(arraySchema(nullableNumberSchema)),
+  meanWatts: arraySchema(nullableNumberSchema),
+});
+const evalSampleSchema = objectSchema({
+  docId: integerSchema,
+  prompt: nullableStringSchema,
+  target: nullableStringSchema,
+  response: nullableStringSchema,
+  rawResponse: nullableStringSchema,
+  demonstrations: {
+    oneOf: [
+      arraySchema(objectSchema({ question: stringSchema, answer: stringSchema })),
+      { type: 'null' },
+    ],
+  },
+  passed: nullableBooleanSchema,
+  score: nullableNumberSchema,
+  metrics: metricMapSchema,
+});
 
 export const apiDocumentationGroups: readonly ApiDocumentationGroup[] = [
   {
@@ -785,6 +1202,14 @@ export const apiDocumentationGroups: readonly ApiDocumentationGroup[] = [
     description: text(
       'Dashboard data and calculations with explicit filters.',
       '通过显式筛选参数读取仪表板数据和计算结果。',
+    ),
+  },
+  {
+    id: 'site',
+    title: text('Site directory and publications', '站点目录与已发布内容'),
+    description: text(
+      'Find the public reads behind a page, or retrieve articles and news directly.',
+      '按页面查找公开的只读接口，或直接获取文章和动态。',
     ),
   },
   {
@@ -853,6 +1278,7 @@ export const apiOperations: readonly ApiOperation[] = [
     ...evaluationViews,
     ...reliabilityViews,
     ...gpuSpecsViews,
+    ...powerxRatingViews,
     ...overviewViews,
     ...rankingsViews,
     ...compareViews,
@@ -860,6 +1286,8 @@ export const apiOperations: readonly ApiOperation[] = [
   ]),
   ...extensionViews,
   ...modelArchitectureViews,
+  ...siteOperations,
+  ...runPageOperations,
 
   {
     id: 'get-pareto',
@@ -868,8 +1296,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/pareto',
     summary: text('Read Pareto frontier and hinterland', '读取 Pareto 前沿和最差边界'),
     description: text(
-      'Computes both global boundaries over stored benchmark observations using the chart’s dominance algorithm. Frontier uses the requested axis preferences; hinterland reverses both. Coordinates are raw metrics (no display-unit conversion), ordered by ascending x; observations preserves all ties and producer/snapshot fields. No interpolation, shaded geometry or scenery is returned. Missing/non-finite axes are excluded and counted; zero and negative finite values remain valid. The selected workload and raw model are required. This is not a reproduction of browser-only Optimal Only, quick filters, hidden series, log-axis exclusions or unofficial artifact overlays. Power axes require powerValid=strictV2. Empty selections return 200 with empty boundaries. Chart Advanced has a separate Pareto Frontier control: i_frontier=1 means plain green shading, 2 means scenic background; omit to disable. Retired i_hinterland share params are ignored by the dashboard and rejected here. Do not pass chart UI parameters to this endpoint.',
-      '使用图表共用的支配关系算法，计算已存储基准测试观测值的两条全局边界。前沿遵循请求指定的坐标轴优劣方向；最差边界将两个方向同时反转。坐标直接使用原始指标，不转换显示单位，并按 x 升序排列；observations 保留同坐标的全部观测值及其来源、快照字段。不返回插值、填充区域或背景图。缺失或非有限的坐标会被排除并计数；有限的零值和负值仍有效。必须指定工作负载和原始模型。此接口不复现浏览器中的 Optimal Only、快捷筛选、隐藏系列、对数轴排除规则或非官方产物叠加。功率或能耗坐标轴必须指定 powerValid=strictV2。空选择返回 200 和空边界。图表 Advanced 另有独立的 Pareto Frontier 控件：i_frontier=1 表示绿色填充，2 表示场景背景，省略则关闭。已停用的 i_hinterland 分享参数会被仪表板忽略，并被此接口拒绝。不要向此端点传入图表界面参数。',
+      'Computes both global boundaries over stored benchmark observations using the chart’s dominance algorithm. Frontier uses the requested axis preferences; hinterland reverses both. Coordinates are raw metrics (no display-unit conversion), ordered by ascending x; observations preserves all ties and producer/snapshot fields. No interpolation, shaded geometry or scenery is returned. Missing/non-finite axes are excluded and counted; zero and negative finite values remain valid. The selected workload and raw model are required. Axes are required for fixed-sequence scenarios; for agentic-traces an omitted xMetric defaults to p90_intvty (max) and an omitted yMetric to tput_per_gpu (max). Observations carry the same additive dashboard fields as /api/v1/benchmarks rows. This is not a reproduction of browser-only Optimal Only, quick filters, hidden series, log-axis exclusions or unofficial artifact overlays. Power axes require powerValid=strictV2. Empty selections return 200 with empty boundaries. Chart Advanced has a separate Pareto Frontier control: i_frontier=1 means plain green shading, 2 means scenic background; omit to disable. Retired i_hinterland share params are ignored by the dashboard and rejected here. Do not pass chart UI parameters to this endpoint.',
+      '使用图表共用的支配关系算法，计算已存储基准测试观测值的两条全局边界。前沿遵循请求指定的坐标轴优劣方向；最差边界将两个方向同时反转。坐标直接使用原始指标，不转换显示单位，并按 x 升序排列；observations 保留同坐标的全部观测值及其来源、快照字段。不返回插值、填充区域或背景图。缺失或非有限的坐标会被排除并计数；有限的零值和负值仍有效。必须指定工作负载和原始模型。固定长度场景必须指定两个坐标轴；agentic-traces 省略 xMetric 时默认为 p90_intvty（max），省略 yMetric 时默认为 tput_per_gpu（max）。observations 与 /api/v1/benchmarks 数据行带有相同的新增仪表板字段。此接口不复现浏览器中的 Optimal Only、快捷筛选、隐藏系列、对数轴排除规则或非官方产物叠加。功率或能耗坐标轴必须指定 powerValid=strictV2。空选择返回 200 和空边界。图表 Advanced 另有独立的 Pareto Frontier 控件：i_frontier=1 表示绿色填充，2 表示场景背景，省略则关闭。已停用的 i_hinterland 分享参数会被仪表板忽略，并被此接口拒绝。不要向此端点传入图表界面参数。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -901,7 +1329,7 @@ export const apiOperations: readonly ApiOperation[] = [
         'enum',
         'Exact workload scenario. AgentX uses benchmark_type=agentic_traces; fixed workloads use single_turn and matching ISL/OSL.',
         '精确匹配的工作负载场景。AgentX 对应 benchmark_type=agentic_traces；固定长度工作负载对应 single_turn 和匹配的 ISL/OSL。',
-        { type: 'string', enum: SCENARIO_KEYS },
+        { type: 'string', enum: TOKEN_SCENARIO_KEYS },
         '1k/1k',
       ),
       parameter(
@@ -911,17 +1339,17 @@ export const apiOperations: readonly ApiOperation[] = [
         'enum',
         'Older name of scenario, still accepted in its place. scenario takes precedence when both are sent.',
         'scenario 的旧参数名，仍可代替 scenario 使用。同时传入时以 scenario 为准。',
-        { type: 'string', enum: SCENARIO_KEYS },
+        { type: 'string', enum: TOKEN_SCENARIO_KEYS },
         '1k/1k',
       ),
       ...(['xMetric', 'yMetric'] as const).map((key) =>
         parameter(
           key,
           'query',
-          true,
+          false,
           'string',
-          'Raw metrics object key, not a chart label. Unknown or absent keys produce no eligible observations. Units follow BenchmarkRow.metrics.',
-          '原始 metrics 对象中的键，不是图表标签。未知或缺失的键不会产生有效观测值。单位遵循 BenchmarkRow.metrics。',
+          `Raw metrics object key, not a chart label. Unknown or absent keys produce no eligible observations. Units follow BenchmarkRow.metrics. Required for fixed-sequence scenarios. For scenario=agentic-traces it defaults to ${key === 'xMetric' ? 'p90_intvty (P90, as the AgentX chart plots)' : 'tput_per_gpu'}.`,
+          `原始 metrics 对象中的键，不是图表标签。未知或缺失的键不会产生有效观测值。单位遵循 BenchmarkRow.metrics。固定长度场景必填。scenario=agentic-traces 时默认为 ${key === 'xMetric' ? 'p90_intvty（P90，与 AgentX 图表一致）' : 'tput_per_gpu'}。`,
           { type: 'string', pattern: '^[a-z][a-z0-9_.]{0,99}$' },
           key === 'xMetric' ? 'median_intvty' : 'output_tput_per_gpu',
         ),
@@ -930,10 +1358,10 @@ export const apiOperations: readonly ApiOperation[] = [
         parameter(
           key,
           'query',
-          true,
+          false,
           'enum',
-          'Explicit preference: max for higher-is-better, min for lower-is-better.',
-          '显式指定优劣方向：max 表示越高越好，min 表示越低越好。',
+          'Explicit preference: max for higher-is-better, min for lower-is-better. Required whenever its metric is sent; defaults to max only when an agentic-traces metric is defaulted.',
+          '显式指定优劣方向：max 表示越高越好，min 表示越低越好。传入对应指标时必填；仅当 agentic-traces 的指标使用默认值时默认为 max。',
           { type: 'string', enum: PARETO_DIRECTIONS },
           'max',
         ),
@@ -999,6 +1427,16 @@ export const apiOperations: readonly ApiOperation[] = [
         '已注册的功率或能耗指标作为坐标轴时必须设为 strictV2，其他情况可选。在选择和计数前筛选原始数据行。',
         { type: 'string', enum: POWER_VALIDITY_FILTERS },
         'strictV2',
+      ),
+      parameter(
+        'engine',
+        'query',
+        false,
+        'enum',
+        'Kimi-K3.1-Pro only: sglang, vllm or csplash. Keeps the rows that plot on that graph before selection and counting, so the boundary matches the dashboard’s graph for that drafter: the engine’s own rows plus the rows of other engines assigned to that graph (TokenSpeed with MTP plots on vllm, TokenSpeed with a draft model on sglang). Rows of an engine that no graph claims stay on every graph. csplash keeps the vLLM rows served with the Celeris CSplash draft model, which vllm leaves out; TokenSpeed MTP and draft-model rows plot on the other two graphs, never on csplash. Omit it to use every row; other models reject any value.',
+        '仅适用于 Kimi-K3.1-Pro：sglang、vllm 或 csplash。在选择和计数前仅保留绘制在该图表上的数据行，使边界与仪表板中该 drafter 的图表一致：包括该引擎自身的数据行，以及归入该图表的其他引擎数据行（使用 MTP 的 TokenSpeed 归入 vllm，使用 draft model 的 TokenSpeed 归入 sglang）。没有任何图表认领的引擎，其数据行保留在每个图表上。csplash 保留使用 Celeris CSplash draft model 的 vLLM 数据行（vllm 不包含这些数据行）；使用 MTP 或 draft model 的 TokenSpeed 数据行归入另外两个图表，不出现在 csplash 上。省略则使用全部数据行；其他模型传入任何取值都会被拒绝。',
+        { type: 'string', enum: ['sglang', 'vllm', 'csplash'] },
+        'sglang',
       ),
     ],
     responses: [
@@ -1087,8 +1525,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/benchmarks',
     summary: text('Read benchmark results', '读取基准结果'),
     description: text(
-      'Returns raw benchmark rows for a display model. Use date for an as-of snapshot, exact=true for that exact date, runId to constrain the latest lookup, or exactRun=true with a numeric runId for that run’s logical snapshot. An AgentX curve is scoped by model, hardware, framework, precision, and workload: a normal run replaces all prior topology, speculative-decoding, and offload variants in that curve. Explicit append-only runs may include the preceding same-image snapshot; producer IDs and URLs are preserved. TPU tooltips and point-detail headers omit GitHub run links; API run_url remains the original producer URL. Official preview results published outside CI carry their source page as run_url, or null. Historical snapshots remain accessible. view=calculator returns a trimmed page-owned projection (measured power metrics and workers are removed; its allowlist may change). powerValid=strictV2 selects validated schema-v2 power measurements and cannot be combined with view=calculator. Omit powerValid to keep general benchmark results regardless of power validity.',
-      '返回指定展示模型的原始基准测试数据行。使用 date 可获取截至指定日期的快照；exact=true 仅返回该日期的数据；runId 用于限定最新结果的查询范围；将 exactRun=true 与数值型 runId 搭配使用，可获取该次运行对应的逻辑快照。AgentX 按模型、硬件、框架、精度和工作负载划分曲线；常规运行会整体替换同一曲线中此前的所有拓扑、推测解码和 offload 变体。显式标记为 append-only 的运行可继承此前使用相同镜像的快照，并保留各数据点来源运行的 ID 和 URL。TPU 提示框和数据点详情页头部不显示 GitHub 运行链接，API 的 run_url 仍保留来源运行的原始 URL。非 CI 发布的官方预览结果以其来源页面作为 run_url，或为 null。历史快照仍可查询。view=calculator 返回页面专用的裁剪投影（会移除实测功率指标和 workers，其允许列表可能变化）。powerValid=strictV2 仅返回采用 schema v2 且功率测量通过验证的数据行，不能与 view=calculator 组合使用。省略 powerValid 则保留常规基准测试结果，不按功率有效性筛选。',
+      'Returns benchmark rows for a display model. For agentic_traces, metrics.server_counter_status must be verified for total_prompt_tokens and total_generation_tokens to appear. When server_cache_available is false, server cache hit rates are omitted. This read filter leaves stored measurements unchanged. If server_trace_identity_mismatch is 1, the attached trace does not belong to this point. If server_profile_invalid is 1, the completed request count or the mean input or output token count is missing or invalid. Either flag withholds service counters, response usage and trace gauges. The optional server_response_prompt_tokens, server_response_generation_tokens and server_response_requests report usage from successful profiling responses. They can appear together despite a token-count mismatch, but never for a mismatched trace, an invalid profile or as substitute service counters. Use date for an as-of snapshot, exact=true for that exact date, runId to constrain the latest lookup, or exactRun=true with a numeric runId for that run’s logical snapshot. AgentX groups curves by model, hardware, framework, precision and workload. When the speculative method selects a registered drafter graph, each graph updates independently. A normal run replaces all previous topology, speculative decoding and offload variants within each curve it updates. Each point release of a grouped model (for example glm5.2 and glm5.3 under GLM-5.2) keeps its own curve here; where a model marks its releases interchangeable (interchangeableReleases in /api/v1/views/options, today only GLM-5.2), the dashboard and /api/v1/views/* draw only the release that ran last on a hardware, framework, and precision line that more than one has run. Explicit append-only runs may include the preceding same-image snapshot; producer IDs and URLs are preserved. TPU tooltips and point-detail headers omit GitHub run links; API run_url remains the original producer URL. Official preview results published outside CI carry their source page as run_url, or null. Historical snapshots remain accessible. view=calculator returns a trimmed page-owned projection (measured power metrics and workers are removed; its allowlist may change). powerValid=strictV2 selects validated schema-v2 power measurements and cannot be combined with view=calculator. Omit powerValid to keep general benchmark results regardless of power validity. Every row except view=calculator also carries the dashboard fields the inference table and CSV export show: scenario, github_run_id and github_run_attempt (from run_url), configuration, parallelism, topology, physical_chips, and pp, dp, prefill/decode pp, dcp_size and pcp_size, prefill_dwdp_size, kv_offloading, spec_algorithm and spec_draft_model hoisted from metrics (null when not recorded). AgentX (agentic_traces) rows default to P90, as the dashboard does: headline holds P90 interactivity (tok/s/user), TTFT (s) and E2E latency (s), and metrics lists p90_intvty, p90_ttft and p90_e2el first, then the other p90_* keys. Fixed-sequence rows have headline null and their metrics in stored order. These fields are additive; no stored field changes.',
+      '返回指定展示模型的基准测试数据行。对 agentic_traces，只有 metrics.server_counter_status 为 verified 时才返回 total_prompt_tokens 和 total_generation_tokens。server_cache_available 为 false 时省略服务端 cache 命中率。过滤仅作用于响应，不修改存储值。server_trace_identity_mismatch 为 1 表示关联的 trace 与该数据点不匹配。server_profile_invalid 为 1 表示已完成请求数、平均输入或平均输出 token 数中至少有一项缺失或无效。两种情况下均不返回服务计数器、响应计量或 trace 采样值。可选字段 server_response_prompt_tokens、server_response_generation_tokens 和 server_response_requests 同时返回，分别统计 profiling 阶段成功响应中的输入 token、输出 token 和请求数。token 计数不一致时仍可返回这三项，但 trace 不匹配或 profiling 数据无效时不返回，也不能用它们代替服务计数器。使用 date 可获取截至指定日期的快照；exact=true 仅返回该日期的数据；runId 用于限定最新结果的查询范围；将 exactRun=true 与数值型 runId 搭配使用，可获取该次运行对应的逻辑快照。AgentX 按模型、硬件、框架、精度和工作负载划分曲线。如果推测解码方法决定数据点归属哪张 drafter 图，各图的曲线独立更新。常规运行会整体替换所更新曲线上此前的所有拓扑、推测解码和 offload 变体。归入同一展示模型的各个小版本（point release，例如 GLM-5.2 下的 glm5.2 和 glm5.3）在本接口中各自保留自己的曲线；如果模型把小版本标记为可互换（/api/v1/views/options 中的 interchangeableReleases，目前只有 GLM-5.2），且多个小版本在同一硬件、框架和精度下都有数据，仪表板和 /api/v1/views/* 只绘制最近一次运行的那个小版本。显式标记为 append-only 的运行可继承此前使用相同镜像的快照，并保留各数据点来源运行的 ID 和 URL。TPU 提示框和数据点详情页头部不显示 GitHub 运行链接，API 的 run_url 仍保留来源运行的原始 URL。非 CI 发布的官方预览结果以其来源页面作为 run_url，或为 null。历史快照仍可查询。view=calculator 返回页面专用的裁剪投影（会移除实测功率指标和 workers，其允许列表可能变化）。powerValid=strictV2 仅返回采用 schema v2 且功率测量通过验证的数据行，不能与 view=calculator 组合使用。省略 powerValid 则保留常规基准测试结果，不按功率有效性筛选。除 view=calculator 外，每行还包含推理表格和 CSV 导出显示的仪表板字段：scenario、从 run_url 解析的 github_run_id 和 github_run_attempt、configuration、parallelism、topology、physical_chips，以及从 metrics 提升到顶层的 pp、dp、prefill/decode 的 pp、dcp_size、pcp_size、prefill_dwdp_size、kv_offloading、spec_algorithm 和 spec_draft_model（未记录时为 null）。AgentX（agentic_traces）数据行与仪表板一致默认使用 P90：headline 给出 P90 交互性（tok/s/user）、TTFT（秒）和端到端时延（秒），metrics 依次以 p90_intvty、p90_ttft、p90_e2el 开头，随后是其他 p90_* 键。固定长度数据行的 headline 为 null，metrics 保持存储顺序。这些字段均为新增，不改变任何已有字段。',
     ),
     audience: 'public',
     stability: 'stable',
@@ -1160,7 +1598,7 @@ export const apiOperations: readonly ApiOperation[] = [
         'enum',
         'Required when view=calculator and ignored otherwise. Unknown values yield 400 Unknown calculator scenario.',
         '当 view=calculator 时必填，其余情况会被忽略。未知值返回 400 Unknown calculator scenario。',
-        { type: 'string', enum: SCENARIO_KEYS },
+        { type: 'string', enum: TOKEN_SCENARIO_KEYS },
         '1k/1k',
       ),
       parameter(
@@ -1170,7 +1608,7 @@ export const apiOperations: readonly ApiOperation[] = [
         'enum',
         'Older name of scenario, still accepted in its place. scenario takes precedence when both are sent. Unknown values yield 400 Unknown calculator sequence.',
         'scenario 的旧参数名，仍可代替 scenario 使用。同时传入时以 scenario 为准。未知值返回 400 Unknown calculator sequence。',
-        { type: 'string', enum: SCENARIO_KEYS },
+        { type: 'string', enum: TOKEN_SCENARIO_KEYS },
         '1k/1k',
       ),
       parameter(
@@ -1183,18 +1621,28 @@ export const apiOperations: readonly ApiOperation[] = [
         { type: 'string', enum: POWER_VALIDITY_FILTERS },
         'strictV2',
       ),
+      parameter(
+        'engine',
+        'query',
+        false,
+        'enum',
+        'For Kimi-K3.1-Pro, whose vLLM results (Inferact DSpark drafter) and SGLang results (RadixArk DFlash drafter) have different golden acceptance lengths: sglang keeps SGLang rows, vllm keeps vLLM rows other than CSplash ones (wrappers such as dynamo-, llmd- and -disagg count as their engine), and every value keeps rows from other engines, the rows the dashboard plots on that engine’s graph. TokenSpeed serves both drafters, so its rows follow their spec_method: draft_model rows go with sglang, mtp rows with vllm, and any other TokenSpeed row with every value. csplash keeps the vLLM rows whose spec_method is draft_model, the Celeris CSplash draft, which vllm leaves out. Omit it to return every row. A value the model does not offer, including any value for other models, yields 400 Unknown engine for this model with param: "engine" and the allowed ids.',
+        '适用于 Kimi-K3.1-Pro：其 vLLM 结果（Inferact DSpark drafter）与 SGLang 结果（RadixArk DFlash drafter）的 golden acceptance length 不同。sglang 保留 SGLang 数据行，vllm 保留 CSplash 之外的 vLLM 数据行（dynamo-、llmd-、-disagg 等封装按其底层引擎计），所有取值都保留其他引擎的数据行，与仪表板在该引擎图表中绘制的数据一致。TokenSpeed 同时支持这两种 drafter，因此其数据行按 spec_method 划分：draft_model 归入 sglang，mtp 归入 vllm，其他 TokenSpeed 数据行所有取值都保留。csplash 保留 spec_method 为 draft_model 的 vLLM 数据行（Celeris CSplash draft），vllm 不包含这些数据行。省略则返回全部数据行。模型不提供的取值（包括其他模型传入的任何取值）返回 400 Unknown engine for this model，并附带 param: "engine" 和允许的取值。',
+        { type: 'string', enum: ['sglang', 'vllm', 'csplash'] },
+        'sglang',
+      ),
     ],
     responses: [
       success(
-        'Benchmark rows with scalar metrics in the metrics object.',
-        '基准行，标量指标位于 metrics 对象中。',
-        benchmarkRowsSchema,
+        'Benchmark rows with scalar metrics in the metrics object, plus the additive dashboard fields (null headline on fixed-sequence rows).',
+        '基准行，标量指标位于 metrics 对象中，并附带新增的仪表板字段（固定长度数据行的 headline 为 null）。',
+        benchmarkApiRowsSchema,
         benchmarkExample,
       ),
       errorResponse(
         '400',
-        'A query parameter is malformed, so nothing is read from the database: the model is missing or unsupported, date is not a YYYY-MM-DD calendar date, exact or exactRun is not true or false, runId is not a positive integer, exactRun=true has no runId, view is not calculator, the calculator scenario is unknown, a supplied powerValid value is not strictV2, or powerValid=strictV2 is combined with view=calculator. For an unknown model the body also has param: "model" and allowed, the display names. Unknown parameters are ignored.',
-        '查询参数格式错误，请求不会读取数据库：模型缺失或不受支持、date 不是 YYYY-MM-DD 格式的有效日期、exact 或 exactRun 不是 true 或 false、runId 不是正整数、exactRun=true 但未提供 runId、view 不是 calculator、计算器场景未知、提供的 powerValid 取值不是 strictV2，或 powerValid=strictV2 与 view=calculator 组合使用。模型未知时，响应体还包含 param: "model" 和列出展示名称的 allowed。未知参数会被忽略。',
+        'A query parameter is malformed, so nothing is read from the database: the model is missing or unsupported, date is not a YYYY-MM-DD calendar date, exact or exactRun is not true or false, runId is not a positive integer, exactRun=true has no runId, view is not calculator, the calculator scenario is unknown, a supplied powerValid value is not strictV2, powerValid=strictV2 is combined with view=calculator, or engine names an engine the model is not split by. For an unknown model the body also has param: "model" and allowed, the display names. Unknown parameters are ignored.',
+        '查询参数格式错误，请求不会读取数据库：模型缺失或不受支持、date 不是 YYYY-MM-DD 格式的有效日期、exact 或 exactRun 不是 true 或 false、runId 不是正整数、exactRun=true 但未提供 runId、view 不是 calculator、计算器场景未知、提供的 powerValid 取值不是 strictV2、powerValid=strictV2 与 view=calculator 组合使用，或 engine 不是该模型提供的取值。模型未知时，响应体还包含 param: "model" 和列出展示名称的 allowed。未知参数会被忽略。',
         PUBLIC_API_ERRORS.unknownModel,
         UNKNOWN_MODEL_EXAMPLE,
       ),
@@ -1364,6 +1812,106 @@ export const apiOperations: readonly ApiOperation[] = [
     curlUrl: `${API_BASE_URL}/api/v1/workflow-info?date=2026-08-08`,
   },
   {
+    id: 'list-workflow-changelogs',
+    group: 'core',
+    method: 'GET',
+    path: '/api/v1/workflow-info/changelogs',
+    summary: text('List workflow changelogs in a date range', '列出日期范围内的工作流变更记录'),
+    description: text(
+      'Returns every date from from to to (inclusive) that has at least one changelog entry, in ascending order, with that date’s workflow runs, changelogs and per-run configuration coverage. These are the changelog markers the comparison and historical charts draw, in one request instead of one workflow-info call per date. Rows have the workflow-info row types; the per-date configs list is not included. Dates without a changelog are omitted.',
+      '返回 from 到 to（含首尾）之间至少有一条变更记录的每个日期，按升序排列，并附带该日期的工作流运行、变更记录和各次运行涵盖的配置。即比较图表和历史图表绘制的变更标记，一次请求即可获取，无需逐日调用 workflow-info。各行与 workflow-info 的行类型相同，但不含按日期列出的 configs。没有变更记录的日期不会返回。',
+    ),
+    audience: 'public',
+    stability: 'stable',
+    parameters: [
+      parameter(
+        'from',
+        'query',
+        true,
+        'date',
+        'Required YYYY-MM-DD start date, inclusive.',
+        '必填的 YYYY-MM-DD 起始日期（含）。',
+        { type: 'string', format: 'date' },
+        '2026-08-01',
+      ),
+      parameter(
+        'to',
+        'query',
+        true,
+        'date',
+        'Required YYYY-MM-DD end date, inclusive, on or after from.',
+        '必填的 YYYY-MM-DD 结束日期（含），不得早于 from。',
+        { type: 'string', format: 'date' },
+        '2026-08-31',
+      ),
+      parameter(
+        'benchmarkType',
+        'query',
+        false,
+        'string',
+        'Set to agentic_traces to scope per-run configuration coverage to Agentic Traces.',
+        '设为 agentic_traces 可将每次运行的配置覆盖限定为 Agentic Traces。',
+        { type: 'string', enum: ['agentic_traces'] },
+        'agentic_traces',
+      ),
+    ],
+    responses: [
+      success(
+        'The range and its changelog dates.',
+        '日期范围及其中有变更记录的日期。',
+        workflowChangelogRangeSchema,
+        {
+          from: '2026-08-01',
+          to: '2026-08-31',
+          dates: [
+            {
+              date: '2026-08-08',
+              runs: [
+                {
+                  github_run_id: 123456789,
+                  name: 'nightly-h200',
+                  conclusion: 'success',
+                  run_attempt: 1,
+                  html_url:
+                    'https://github.com/semianalysis/inference-benchmarks/actions/runs/123456789',
+                  created_at: '2026-08-08T03:00:00Z',
+                  date: '2026-08-08',
+                },
+              ],
+              changelogs: [
+                {
+                  workflow_run_id: 123456789,
+                  date: '2026-08-08',
+                  base_ref: 'main',
+                  head_ref: 'update-h200-sglang',
+                  config_keys: ['dsr1-fp8-h200-sglang'],
+                  description: 'Bump SGLang image',
+                  pr_link: 'https://github.com/semianalysis/inference-benchmarks/pull/1',
+                  append_only: false,
+                },
+              ],
+              runConfigs: [],
+            },
+          ],
+        },
+      ),
+      errorResponse(
+        '400',
+        'from or to is missing or not YYYY-MM-DD, or from is after to.',
+        '缺少 from 或 to，或其格式不是 YYYY-MM-DD，或 from 晚于 to。',
+        PUBLIC_API_ERRORS.invalidDate,
+      ),
+      errorResponse(
+        '500',
+        'The workflow query failed.',
+        '工作流查询失败。',
+        PUBLIC_API_ERRORS.internal,
+      ),
+    ],
+    responseShapeName: 'WorkflowChangelogRange',
+    curlUrl: `${API_BASE_URL}/api/v1/workflow-info/changelogs?from=2026-08-01&to=2026-08-31`,
+  },
+  {
     id: 'list-evaluations',
     group: 'core',
     method: 'GET',
@@ -1419,6 +1967,135 @@ export const apiOperations: readonly ApiOperation[] = [
     curlUrl: `${API_BASE_URL}/api/v1/evaluations`,
   },
   {
+    id: 'list-evaluation-samples',
+    group: 'core',
+    method: 'GET',
+    path: '/api/v1/evaluations/{evalResultId}/samples',
+    summary: text('List evaluation samples', '列出评估样本'),
+    description: text(
+      'Per-question drill-down for one stored evaluation result (the id of /api/v1/evaluations): prompt, target, parsed response, raw model response, few-shot demonstrations, pass/fail verdict, score and per-sample metrics, ordered by docId and paginated. total counts the samples matching filter; passedTotal and failedTotal count the whole result (samples without a verdict are in neither). nextOffset is null on the last page. docId returns the page of limit samples that contains it, unfiltered. Only stored samples are served: unofficial runs read from live workflow artifacts are not published. Unknown parameters return 400.',
+      '某条已存储评估结果（/api/v1/evaluations 中的 id）的逐题下钻：提示词、目标答案、解析后的回答、模型原始回答、少样本示例、通过/未通过判定、得分及每样本指标，按 docId 排序并分页。total 为符合 filter 的样本数；passedTotal 与 failedTotal 统计整条结果（没有判定的样本不计入两者）。最后一页的 nextOffset 为 null。docId 返回包含该样本、不经过滤、大小为 limit 的那一页。只提供已存储的样本：从实时工作流产物读取的非官方运行不公开。未知参数返回 400。',
+    ),
+    audience: 'public',
+    stability: 'beta',
+    parameters: [
+      parameter(
+        'evalResultId',
+        'path',
+        true,
+        'integer',
+        'Evaluation result id, the id field of /api/v1/evaluations rows. Digits only.',
+        '评估结果 ID，即 /api/v1/evaluations 数据行的 id 字段。仅限数字。',
+        safePositiveIdSchema,
+        72,
+      ),
+      parameter(
+        'filter',
+        'query',
+        false,
+        'enum',
+        'all, passed (verdict true) or failed (verdict false). Cannot be combined with docId.',
+        'all、passed（判定为 true）或 failed（判定为 false）。不能与 docId 同时使用。',
+        { type: 'string', enum: ['all', 'passed', 'failed'], default: 'all' },
+        'failed',
+      ),
+      parameter(
+        'offset',
+        'query',
+        false,
+        'integer',
+        'Zero-based sample offset within the filtered, docId-ordered list. Cannot be combined with docId.',
+        '在已过滤、按 docId 排序的列表中从 0 开始的样本偏移。不能与 docId 同时使用。',
+        { type: 'integer', minimum: 0, default: 0 },
+        0,
+      ),
+      parameter(
+        'limit',
+        'query',
+        false,
+        'integer',
+        'Page size, 1 through 500. Out-of-range values return 400.',
+        '每页数量，1 到 500。超出范围返回 400。',
+        { type: 'integer', minimum: 1, maximum: 500, default: 100 },
+        100,
+      ),
+      parameter(
+        'docId',
+        'query',
+        false,
+        'integer',
+        'Return the unfiltered page that contains this sample; offset in the response is that page start. 404 when the result has no such sample.',
+        '返回包含该样本的未过滤页面；响应中的 offset 为该页起点。结果中没有该样本时返回 404。',
+        { type: 'integer', minimum: 0 },
+        12,
+      ),
+    ],
+    responses: [
+      success(
+        'One page of stored samples with totals.',
+        '一页已存储样本及其计数。',
+        objectSchema({
+          apiVersion: { type: 'string', enum: ['v1'] },
+          evalResultId: safePositiveIdSchema,
+          filter: { type: 'string', enum: ['all', 'passed', 'failed'] },
+          docId: nullableIntegerSchema,
+          offset: integerSchema,
+          limit: integerSchema,
+          total: integerSchema,
+          passedTotal: integerSchema,
+          failedTotal: integerSchema,
+          nextOffset: nullableIntegerSchema,
+          samples: arraySchema(evalSampleSchema),
+        }),
+        {
+          apiVersion: 'v1',
+          evalResultId: 72,
+          filter: 'all',
+          docId: null,
+          offset: 0,
+          limit: 100,
+          total: 198,
+          passedTotal: 155,
+          failedTotal: 43,
+          nextOffset: 100,
+          samples: [
+            {
+              docId: 0,
+              prompt: 'What is the oxidation state of Mn in KMnO4? ...',
+              target: '(B)',
+              response: '(B)',
+              rawResponse: 'Potassium is +1 and each oxygen is -2, so Mn is +7. The answer is (B).',
+              demonstrations: null,
+              passed: true,
+              score: 1,
+              metrics: { exact_match: 1 },
+            },
+          ],
+        },
+      ),
+      errorResponse(
+        '400',
+        'evalResultId is not a positive integer, filter / offset / limit / docId is invalid, docId is combined with offset or filter, or the query has an unknown parameter.',
+        'evalResultId 不是正整数，filter / offset / limit / docId 无效，docId 与 offset 或 filter 同时使用，或查询包含未知参数。',
+        'evalResultId must be a positive integer',
+      ),
+      errorResponse(
+        '404',
+        'The evaluation result has no stored samples, or docId is not one of them.',
+        '该评估结果没有已存储的样本，或 docId 不在其中。',
+        PUBLIC_API_ERRORS.notFound,
+      ),
+      errorResponse(
+        '500',
+        'The sample query failed.',
+        '样本查询失败。',
+        PUBLIC_API_ERRORS.internal,
+      ),
+    ],
+    responseShapeName: 'EvaluationSamplesPage',
+    curlUrl: `${API_BASE_URL}/api/v1/evaluations/72/samples?filter=failed&limit=50`,
+  },
+  {
     id: 'list-reliability',
     group: 'core',
     method: 'GET',
@@ -1452,8 +2129,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/tco-feed',
     summary: text('Compute a TCO feed', '计算 TCO 数据源'),
     description: text(
-      'Computes Pareto-frontier throughput points or weighted scores for spreadsheet TCO models. Every scoring assumption is encoded in the URL. CSV returns the same selected view as a flat table.',
-      '为电子表格中的 TCO 模型计算帕累托前沿上的吞吐量数据点或加权分数。所有评分假设都编码在 URL 中。CSV 会以扁平表格形式返回当前所选视图中的相同数据。',
+      'Computes Pareto-frontier throughput points or weighted scores for spreadsheet TCO models. GLM-5.2 and GLM-5.3 are interchangeable releases of one model: a hardware, framework, and precision line that both have run contributes only the release that ran there last. Every scoring assumption is encoded in the URL. CSV returns the same selected view as a flat table.',
+      '为电子表格中的 TCO 模型计算帕累托前沿上的吞吐量数据点或加权分数。GLM-5.2 与 GLM-5.3 是同一模型下可互换的小版本（point release）：两者在同一硬件、框架和精度下都有数据时，只取最近一次运行的那个小版本。所有评分假设都编码在 URL 中。CSV 会以扁平表格形式返回当前所选视图中的相同数据。',
     ),
     audience: 'public',
     stability: 'stable',
@@ -2013,8 +2690,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/collectivex/latest',
     summary: text('Read the latest CollectiveX dataset', '读取最新 CollectiveX 数据集'),
     description: text(
-      'Returns the versioned neutral dataset of the newest stored run. Each run is one uploaded CollectiveX results directory laid over the previous latest run (each uploaded case replaces the stored result of the same case) and holds at least one measured result: run_id is the upload time in epoch seconds (raised past the newest stored run when needed), run_attempt is 1, and run.source_sha is the collectivex/ commit the uploaded results were measured from. run.covered_skus lists only pools with a measured result. Runs are ingested when an operator uploads them, never on read. In series[].points[], components.*.latency_us, components.*.activation_data_rate_gbps_at_latency_percentile, components.*.payload_data_rate_gbps_at_latency_percentile and roundtrip_token_rate_at_latency_percentile carry p50, p90, p95 and p99; p90, p95 and p99 are null where the harness withheld a tail because too many samples were misaligned or host-stalled, while p50 is always a number. series[].library_version is the backend build the case ran (null where the result recorded none). Optional swap_blocks results contain verified copy latency in microseconds and payload GB/s (bytes counted once), with block_bytes, num_blocks, runtime provenance and skipped-point counts. Multi-pool sweeps preserve each GPU pool as an independent result. Each series carries maturity (candidate when no serving engine can select the configuration), and components.pair_period is the chained steady-state period, the headline latency.',
-      '返回最新已存储运行的带版本中立数据集。每次运行对应一次上传的 CollectiveX 结果目录，叠加在上一次最新运行之上（上传的 case 会替换该 case 已存储的结果），且至少包含一个已测量结果：run_id 为上传时间的 Unix 秒级时间戳（必要时递增至最新已存储运行之后），run_attempt 为 1，run.source_sha 为测量这些上传结果所用的 collectivex/ 提交。run.covered_skus 只列出有已测量结果的资源池。运行在运维人员上传时导入，读取时不会导入。 在 series[].points[] 中，components.*.latency_us、components.*.activation_data_rate_gbps_at_latency_percentile、components.*.payload_data_rate_gbps_at_latency_percentile 与 roundtrip_token_rate_at_latency_percentile 包含 p50、p90、p95 和 p99；若测试工具因过多样本未对齐或被主机阻塞而未发布尾部延迟，p90、p95 和 p99 为 null，p50 始终为数值。series[].library_version 为该 case 运行的后端构建版本（结果未记录时为 null）。可选的 swap_blocks 结果包含校验通过的复制延迟（微秒）和有效载荷 GB/s（字节数仅计算一次），并保留 block_bytes、num_blocks、运行环境来源及未测量组合数。多池扫描分别保留各 GPU 池的独立结果。 每个序列带有 maturity（candidate 表示目前没有推理引擎可以选用该配置），components.pair_period 为连续成对的稳态周期，即主延迟指标。',
+      'Returns the versioned neutral dataset of the newest stored run. Each run is one uploaded CollectiveX results directory laid over the previous latest run (each uploaded case replaces the stored result of the same case) and holds at least one measured result: run_id is the upload time in epoch seconds (raised past the newest stored run when needed), run_attempt is 1, and run.source_sha identifies the last upload. Retained measurements can differ. Use series[].source_sha for each EP measurement. run.covered_skus lists only pools with a measured result. Runs are ingested when an operator uploads them, never on read. In series[].points[], components.*.latency_us, components.*.activation_data_rate_gbps_at_latency_percentile, components.*.payload_data_rate_gbps_at_latency_percentile and roundtrip_token_rate_at_latency_percentile carry p50, p90, p95 and p99; p90, p95 and p99 are null where the harness withheld a tail because too many samples were misaligned or host-stalled, while p50 is always a number. series[].library_version is the backend build the case ran (null where the result recorded none). Optional swap_blocks results contain verified copy latency in microseconds and payload GB/s (bytes counted once), with block_bytes, num_blocks, runtime provenance and skipped-point counts. Multi-pool sweeps preserve each GPU pool as an independent result. Each (sku, case_id) must be unique in the matrix. EP replacements must match the stored workload, routing, hidden, topk and experts. Series and coverage rows agree on workload, routing, hidden (token width), topk and experts. Unrecorded fields are null. Activation rates and payload_bytes aggregate all ranks. Payload rates are per rank (aggregate divided by EP size). Each series carries maturity (candidate when no serving engine can select the configuration), and components.pair_period is the chained steady-state period, the headline latency.',
+      '返回最新已存储运行的带版本中立数据集。每次运行对应一次上传的 CollectiveX 结果目录，叠加在上一次最新运行之上（上传的 case 会替换该 case 已存储的结果），且至少包含一个已测量结果：run_id 为上传时间的 Unix 秒级时间戳（必要时递增至最新已存储运行之后），run_attempt 为 1，run.source_sha 对应最近一次上传。沿用的 EP 测量结果可能来自其他版本，具体见 series[].source_sha。run.covered_skus 只列出有已测量结果的资源池。运行在运维人员上传时导入，读取时不会导入。 在 series[].points[] 中，components.*.latency_us、components.*.activation_data_rate_gbps_at_latency_percentile、components.*.payload_data_rate_gbps_at_latency_percentile 与 roundtrip_token_rate_at_latency_percentile 包含 p50、p90、p95 和 p99；若测试工具因过多样本未对齐或被主机阻塞而未发布尾部延迟，p90、p95 和 p99 为 null，p50 始终为数值。series[].library_version 为该 case 运行的后端构建版本（结果未记录时为 null）。可选的 swap_blocks 结果包含校验通过的复制延迟（微秒）和有效载荷 GB/s（字节数仅计算一次），并保留 block_bytes、num_blocks、运行环境来源及未测量组合数。多池扫描分别保留各 GPU 池的独立结果。矩阵中的 (sku, case_id) 必须唯一。替换 EP 结果时，workload、routing、hidden、topk 和 experts 须与已存储的结果一致。序列与覆盖记录中的 workload、routing、hidden（token 维度）、topk 和 experts 须一致。未记录的字段为 null。激活数据速率和 payload_bytes 均为所有 rank 的合计值，载荷速率为每个 rank 的平均值（总速率除以 EP 规模）。每个序列带有 maturity（candidate 表示目前没有推理引擎可以选用该配置），components.pair_period 为连续成对的稳态周期，即主延迟指标。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -2029,6 +2706,7 @@ export const apiOperations: readonly ApiOperation[] = [
         { type: 'integer', enum: [...COLLECTIVEX_VERSIONS] },
         COLLECTIVEX_VERSIONS.at(-1) ?? 1,
       ),
+      collectiveXReaderParam,
     ],
     responses: [
       success(
@@ -2081,7 +2759,7 @@ export const apiOperations: readonly ApiOperation[] = [
       ),
     ],
     responseShapeName: 'CollectiveXDataset',
-    curlUrl: `${API_BASE_URL}/api/v1/collectivex/latest?version=1`,
+    curlUrl: `${API_BASE_URL}/api/v1/collectivex/latest?version=1&v=${COLLECTIVEX_READER_VERSION}`,
   },
   {
     id: 'list-collectivex-runs',
@@ -2159,8 +2837,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/collectivex/changelog',
     summary: text('List CollectiveX changelog entries', '列出 CollectiveX 变更记录'),
     description: text(
-      'Returns the InferenceX collectivex/perf-changelog.yaml entries linked to stored runs, newest first: one row per run and entry, with the pair-period p50 before and after for every selected case that run changed. An entry is omitted for a run that changed none of its selected cases.',
-      '按从新到旧返回已关联到已存储运行的 InferenceX collectivex/perf-changelog.yaml 记录：每个运行与记录一行，并附上该运行改变的每个被选中用例在之前和之后的 pair-period p50。若某次运行未改变某条记录选中的任何用例，则不返回该行。',
+      'Returns the InferenceX collectivex/perf-changelog.yaml entries linked to stored runs, newest first. Each row covers one entry in one run and gives the pair-period p50 before and after each selected case changed. When linking runs, a new case or a change in workload, routing, hidden, topk or experts yields before=null. For older changes without an EP workload, the API matches (sku, case_id) in the linked run’s request matrix or result documents before filtering. Entries with no matching changes are omitted. With v=2, each change includes workload, which is null if no model could be recovered. The dashboard shows the smallest and largest tokens-per-rank values in after and matches before by token count. Compare only successful results. A rounded zero baseline has no percentage change. The pools field retains the original scope of the entry. Use changes[].sku for pools affected by the selected model.',
+      '按时间从新到旧返回已关联到运行的 InferenceX collectivex/perf-changelog.yaml 变更记录。每次运行的每条记录占一行，列出相关用例变更前后的成对周期 p50。关联运行时，若用例为新增用例，或 workload、routing、hidden、topk、experts 中任一字段发生变化，before 为 null。若旧记录缺少 EP 模型键，API 会先按 (sku, case_id) 在关联运行的用例矩阵或结果文件中查找 workload，再筛选变更。没有匹配用例变更的记录不会返回。传入 v=2 时，每项变更都包含 workload 字段。若仍无法确定模型，该字段为 null。仪表板选取 after 中每个 rank 的最小和最大 token 数，按相同的 token 数匹配 before。仅比较测量成功的结果。若基准值舍入后为零，则不计算变化百分比。pools 保留原记录涉及的全部 GPU 池。要查看所选模型涉及哪些池，请读取 changes[].sku。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -2175,11 +2853,22 @@ export const apiOperations: readonly ApiOperation[] = [
         { type: 'integer', enum: [...COLLECTIVEX_VERSIONS] },
         COLLECTIVEX_VERSIONS.at(-1) ?? 1,
       ),
+      parameter(
+        'workload',
+        'query',
+        false,
+        'string',
+        'Filter changes by a nonempty EP model key. Only changes that still lack an EP model appear under every model. Omit to read all models in this version, as the dashboard does for swap-only runs. The dashboard shows the first six changes per entry after filtering.',
+        '按非空的 EP 模型键筛选用例变更。只有仍无法确定 EP 模型的变更才会在所有模型下显示。省略此参数时返回该版本中所有模型的变更，与仅含 swap_blocks 的运行在仪表板上的展示范围一致。仪表板在筛选后只展示每条记录的前六项变更。',
+        { type: 'string', minLength: 1, pattern: String.raw`\S` },
+        'deepseek-v4-pro',
+      ),
+      collectiveXReaderParam,
     ],
     responses: [
       success(
-        'Version and linked changelog entries.',
-        '版本与已关联的变更记录。',
+        'Version and linked changelog entries. The example uses synthetic case data.',
+        '版本和已关联的变更记录。示例中的用例数据为模拟数据。',
         objectSchema({
           version: integerSchema,
           entries: arraySchema(
@@ -2192,7 +2881,18 @@ export const apiOperations: readonly ApiOperation[] = [
               pools: arraySchema(stringSchema),
               selectors: anyObjectSchema,
               description: stringSchema,
-              changes: arraySchema(anyObjectSchema),
+              changes: arraySchema(
+                objectSchema(
+                  {
+                    sku: stringSchema,
+                    case_id: stringSchema,
+                    workload: nullableStringSchema,
+                    before: { type: ['object', 'null'], additionalProperties: true },
+                    after: anyObjectSchema,
+                  },
+                  ['sku', 'case_id', 'before', 'after'],
+                ),
+              ),
             }),
           ),
         }),
@@ -2207,16 +2907,30 @@ export const apiOperations: readonly ApiOperation[] = [
               date: '2026-10-30',
               pools: ['mi300x'],
               selectors: { backends: ['uccl-ep'], modes: ['low-latency'], precisions: ['fp8'] },
-              description: "Model uccl-ep's in-kernel FP8 cast exactly in low-latency mode.",
-              changes: [],
+              description: "Model UCCL-EP's in-kernel FP8 cast exactly in Low-latency mode.",
+              changes: [
+                {
+                  sku: 'mi300x',
+                  case_id: 'mi300x-uccl-ep-deepseek-v4-pro-low-latency-decode-ep8-uniform-fp8',
+                  workload: 'deepseek-v4-pro',
+                  before: null,
+                  after: {
+                    run_id: '1793344844',
+                    status: 'success',
+                    kernel_generation: null,
+                    library_version: null,
+                    pair_period_p50_us: [[1, 871]],
+                  },
+                },
+              ],
             },
           ],
         },
       ),
       errorResponse(
         '400',
-        'version is missing or unsupported.',
-        'version 缺失或不受支持。',
+        'version is missing or unsupported, or workload is blank.',
+        'version 缺失或不受支持，或 workload 为空。',
         'Unknown version',
       ),
       errorResponse(
@@ -2227,7 +2941,7 @@ export const apiOperations: readonly ApiOperation[] = [
       ),
     ],
     responseShapeName: 'CollectiveXChangelog',
-    curlUrl: `${API_BASE_URL}/api/v1/collectivex/changelog?version=1`,
+    curlUrl: `${API_BASE_URL}/api/v1/collectivex/changelog?version=1&v=${COLLECTIVEX_READER_VERSION}`,
   },
   {
     id: 'get-collectivex-run',
@@ -2236,8 +2950,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/collectivex/runs/{runId}',
     summary: text('Read a CollectiveX run', '读取 CollectiveX 运行'),
     description: text(
-      'Returns one stored run as a versioned CollectiveX dataset. The run ID is the upload time in epoch seconds (raised past the newest stored run when needed), as listed by /api/v1/collectivex/runs. In series[].points[], components.*.latency_us, components.*.activation_data_rate_gbps_at_latency_percentile, components.*.payload_data_rate_gbps_at_latency_percentile and roundtrip_token_rate_at_latency_percentile carry p50, p90, p95 and p99; p90, p95 and p99 are null where the harness withheld a tail because too many samples were misaligned or host-stalled, while p50 is always a number. Each series carries maturity (candidate when no serving engine can select the configuration), and components.pair_period is the chained steady-state period, the headline latency.',
-      '以带版本的 CollectiveX 数据集返回一次已存储的运行。运行 ID 为上传时间的 Unix 秒级时间戳（必要时递增至最新已存储运行之后），与 /api/v1/collectivex/runs 列出的一致。 在 series[].points[] 中，components.*.latency_us、components.*.activation_data_rate_gbps_at_latency_percentile、components.*.payload_data_rate_gbps_at_latency_percentile 与 roundtrip_token_rate_at_latency_percentile 包含 p50、p90、p95 和 p99；若测试工具因过多样本未对齐或被主机阻塞而未发布尾部延迟，p90、p95 和 p99 为 null，p50 始终为数值。 每个序列带有 maturity（candidate 表示目前没有推理引擎可以选用该配置），components.pair_period 为连续成对的稳态周期，即主延迟指标。',
+      'Returns one stored run as a versioned CollectiveX dataset. The run ID is the upload time in epoch seconds (raised past the newest stored run when needed), as listed by /api/v1/collectivex/runs. run.source_sha identifies the last upload. Retained measurements can differ. Use series[].source_sha for each EP measurement. In series[].points[], components.*.latency_us, components.*.activation_data_rate_gbps_at_latency_percentile, components.*.payload_data_rate_gbps_at_latency_percentile and roundtrip_token_rate_at_latency_percentile carry p50, p90, p95 and p99; p90, p95 and p99 are null where the harness withheld a tail because too many samples were misaligned or host-stalled, while p50 is always a number. Each (sku, case_id) must be unique in the matrix. EP replacements must match the stored workload, routing, hidden, topk and experts. Series and coverage rows agree on workload, routing, hidden (token width), topk and experts. Unrecorded fields are null. Activation rates and payload_bytes aggregate all ranks. Payload rates are per rank (aggregate divided by EP size). Each series carries maturity (candidate when no serving engine can select the configuration), and components.pair_period is the chained steady-state period, the headline latency.',
+      '以带版本的 CollectiveX 数据集返回一次已存储的运行。运行 ID 为上传时间的 Unix 秒级时间戳（必要时递增至最新已存储运行之后），与 /api/v1/collectivex/runs 列出的一致。run.source_sha 对应最近一次上传。沿用的 EP 测量结果可能来自其他版本，具体见 series[].source_sha。在 series[].points[] 中，components.*.latency_us、components.*.activation_data_rate_gbps_at_latency_percentile、components.*.payload_data_rate_gbps_at_latency_percentile 与 roundtrip_token_rate_at_latency_percentile 包含 p50、p90、p95 和 p99；若测试工具因过多样本未对齐或被主机阻塞而未发布尾部延迟，p90、p95 和 p99 为 null，p50 始终为数值。矩阵中的 (sku, case_id) 必须唯一。替换 EP 结果时，workload、routing、hidden、topk 和 experts 须与已存储的结果一致。序列与覆盖记录中的 workload、routing、hidden（token 维度）、topk 和 experts 须一致。未记录的字段为 null。激活数据速率和 payload_bytes 均为所有 rank 的合计值，载荷速率为每个 rank 的平均值（总速率除以 EP 规模）。每个序列带有 maturity（candidate 表示目前没有推理引擎可以选用该配置），components.pair_period 为连续成对的稳态周期，即主延迟指标。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -2262,6 +2976,7 @@ export const apiOperations: readonly ApiOperation[] = [
         { type: 'integer', enum: [...COLLECTIVEX_VERSIONS] },
         COLLECTIVEX_VERSIONS.at(-1) ?? 1,
       ),
+      collectiveXReaderParam,
     ],
     responses: [
       success(
@@ -2304,7 +3019,7 @@ export const apiOperations: readonly ApiOperation[] = [
       errorResponse('500', 'The run query failed.', '运行查询失败。', 'Internal server error'),
     ],
     responseShapeName: 'CollectiveXDataset',
-    curlUrl: `${API_BASE_URL}/api/v1/collectivex/runs/1792089351?version=1`,
+    curlUrl: `${API_BASE_URL}/api/v1/collectivex/runs/1792089351?version=1&v=${COLLECTIVEX_READER_VERSION}`,
   },
   {
     id: 'get-agentic-aggregates',
@@ -2313,8 +3028,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/agentic-aggregates',
     summary: text('Read agentic aggregate percentiles', '读取智能体汇总百分位'),
     description: text(
-      'Returns ISL, OSL, KV-cache utilization, and prefix-cache hit-rate percentiles keyed by benchmark result ID. IDs are deduplicated and at most 200 are accepted.',
-      '按基准结果 ID 返回 ISL、OSL、KV 缓存利用率和前缀缓存命中率百分位。ID 会去重，最多接受 200 个。',
+      'Returns ISL, OSL, KV-cache utilization, and prefix-cache hit-rate percentiles keyed by benchmark result ID. Prefix percentiles are null when cache evidence or interval coverage cannot be verified. Split deployments require verified service or frontend measurements for prefix percentiles. Pooled samples are excluded. KV utilization is independent. The optional serverChartWindow gives profiling bounds in nanoseconds. Only metrics flagged true use chart samples within that window, excluding ambiguous boundary samples. If the trace identity does not match the point or server_profile_invalid is 1, all four percentile sets are null. IDs are deduplicated and at most 200 are accepted.',
+      '按基准结果 ID 返回 ISL、OSL、KV 缓存利用率和前缀缓存命中率百分位。无法核实缓存计数或采样区间覆盖范围时，前缀缓存命中率百分位为 null。分离式部署的前缀缓存命中率百分位仅使用经过核实的服务或前端数据，不采用 pooled 样本。KV 利用率独立统计。可选的 serverChartWindow 给出 profiling 阶段的起止时间（纳秒）。仅标记为 true 的指标采用该范围内的图表样本，已排除边界不明确的样本。关联的 trace 与数据点不匹配或 server_profile_invalid 为 1 时，四类百分位均为 null。ID 会去重，最多接受 200 个。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -2335,13 +3050,30 @@ export const apiOperations: readonly ApiOperation[] = [
         'Result IDs mapped to aggregate percentiles or null metric groups.',
         '结果 ID 映射到汇总百分位或 null 指标组。',
         mapSchema(
-          objectSchema({
-            id: integerSchema,
-            isl: nullablePercentileSchema,
-            osl: nullablePercentileSchema,
-            kvCacheUtil: nullablePercentileSchema,
-            prefixCacheHitRate: nullablePercentileSchema,
-          }),
+          objectSchemaWithOptional(
+            {
+              id: integerSchema,
+              isl: nullablePercentileSchema,
+              osl: nullablePercentileSchema,
+              kvCacheUtil: nullablePercentileSchema,
+              prefixCacheHitRate: nullablePercentileSchema,
+              serverChartWindow: objectSchema(
+                {
+                  startNs: integerSchema,
+                  endNs: integerSchema,
+                  missingEndSeconds: {
+                    type: 'number',
+                    description:
+                      'Partial coverage: seconds missing at the end of profiling. No samples are interpolated.',
+                  },
+                  kvCacheUtil: { type: 'boolean', enum: [true] },
+                  prefixCacheHitRate: { type: 'boolean', enum: [true] },
+                },
+                ['startNs', 'endNs'],
+              ),
+            },
+            ['serverChartWindow'],
+          ),
         ),
         {
           '421': {
@@ -2376,6 +3108,65 @@ export const apiOperations: readonly ApiOperation[] = [
     ],
     responseShapeName: 'AgenticAggregateMap',
     curlUrl: `${API_BASE_URL}/api/v1/agentic-aggregates?ids=421,422`,
+  },
+  {
+    id: 'get-sequence-lengths',
+    group: 'diagnostics',
+    method: 'GET',
+    path: '/api/v1/sequence-lengths',
+    summary: text('Read pooled ISL and OSL percentiles', '读取合并后的 ISL 与 OSL 百分位'),
+    description: text(
+      'Returns completed-request input (ISL) and output (OSL) token-length percentiles pooled over the given AgentX benchmark result IDs: the line the inference chart prints under its legend for the points it draws. Each point’s stored sketch is merged before percentiles are read, so the result is not an average of per-point percentiles. Sketch bins are 1/256 octave wide, so percentiles are approximate to about 0.3%. coveredPoints counts IDs with a usable sketch; the chart prints the line only when complete is true. isl and osl are null when no ID has a sketch. IDs are deduplicated and at most 1000 are accepted.',
+      '返回给定 AgentX 基准结果 ID 合并后的已完成请求输入（ISL）与输出（OSL）token 长度百分位，即推理图表在图例下方为所绘数据点显示的一行。先合并各数据点存储的 sketch，再读取百分位，因此结果并非各点百分位的平均值。sketch 分箱宽度为 1/256 倍频程，百分位误差约 0.3%。coveredPoints 为具有可用 sketch 的 ID 数；仅当 complete 为 true 时图表才显示该行。所有 ID 均无 sketch 时 isl 和 osl 为 null。ID 会去重，最多接受 1000 个。',
+    ),
+    audience: 'public',
+    stability: 'beta',
+    parameters: [
+      parameter(
+        'ids',
+        'query',
+        true,
+        'comma-separated integers',
+        'One to 1000 positive AgentX benchmark result IDs.',
+        '1 到 1000 个正整数 AgentX 基准结果 ID。',
+        idListSchema,
+        '421,422',
+      ),
+    ],
+    responses: [
+      success(
+        'Pooled ISL and OSL percentiles with sketch coverage.',
+        '合并后的 ISL 与 OSL 百分位及 sketch 覆盖情况。',
+        objectSchema({
+          isl: tokenLengthPercentileSchema,
+          osl: tokenLengthPercentileSchema,
+          coveredPoints: integerSchema,
+          requestedPoints: integerSchema,
+          complete: booleanSchema,
+        }),
+        {
+          isl: { p50: 16440, p75: 20110, p90: 24880, p95: 27940, p99: 31900, n: 1024 },
+          osl: { p50: 412, p75: 655, p90: 1010, p95: 1290, p99: 2050, n: 1024 },
+          coveredPoints: 2,
+          requestedPoints: 2,
+          complete: true,
+        },
+      ),
+      errorResponse(
+        '400',
+        'ids is missing, malformed, or exceeds 1000 unique IDs.',
+        'ids 缺失、格式错误或超过 1000 个唯一 ID。',
+        PUBLIC_API_ERRORS.idsRequired,
+      ),
+      errorResponse(
+        '500',
+        'The sketch query failed.',
+        'sketch 查询失败。',
+        PUBLIC_API_ERRORS.internal,
+      ),
+    ],
+    responseShapeName: 'SequenceLengthPercentiles',
+    curlUrl: `${API_BASE_URL}/api/v1/sequence-lengths?ids=421,422`,
   },
   {
     id: 'get-benchmark-siblings',
@@ -2417,6 +3208,7 @@ export const apiOperations: readonly ApiOperation[] = [
             github_run_id: 123456789,
             date: '2026-08-08',
             dataset_slug: 'cc-traces-weka',
+            mixed_pool_hardware: false,
           },
           siblings: [
             {
@@ -2548,6 +3340,7 @@ export const apiOperations: readonly ApiOperation[] = [
         safePositiveIdSchema,
         421,
       ),
+      contentBlobRedirectParameter,
     ],
     responses: [
       success(
@@ -2619,8 +3412,8 @@ export const apiOperations: readonly ApiOperation[] = [
       ),
       errorResponse(
         '404',
-        'No timeline exists for this result.',
-        '该结果没有时间线。',
+        'No timeline exists for this result, or the attached trace does not match the result.',
+        '该结果没有时间线，或关联的 trace 与结果不匹配。',
         PUBLIC_API_ERRORS.notFound,
       ),
       errorResponse(
@@ -3174,8 +3967,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/gpu-metrics-point/stats',
     summary: text('Read power load-swing statistics', '读取功耗负载波动统计'),
     description: text(
-      'Load-swing statistics of the PowerX power trace recorded while one benchmark point ran, from the stored one-second buckets of the per-GPU mean: peak, min, idle floor (P5 before the serving window), window mean, P5/P95, largest 1 s and 5 s change, ramp up/down per second and volatility (std ÷ mean), with the recorded serving window and the count of telemetry gaps that were skipped rather than bridged. One entry per linked power series (a single-node artifact, or one validation window of a sweep bundle). The same function serves the PowerX Over time view. scale=nvl72 multiplies by 72 into kW per rack as an upper bound that assumes every GPU swings together. format=csv returns the per-second trace instead. Every read checks the live telemetry revision; responses are no-store.',
-      '一个基准测试点运行期间记录的 PowerX 功耗曲线的负载波动统计，基于已存的每 GPU 均值一秒桶：峰值、最小值、空闲底线（服务窗口前的 P5）、窗口均值、P5/P95、最大 1 秒与 5 秒变化、每秒上升/下降速率以及波动率（标准差 ÷ 均值），并附记录的服务窗口和被跳过（而非补插）的遥测间断数。每个关联功耗序列（单节点产物，或 sweep bundle 的一个验证窗口）各一条。PowerX 的“随时间变化”视图使用同一函数。scale=nvl72 乘以 72 换算为每机架 kW，是假设全部 GPU 同步波动的上限。format=csv 改为返回逐秒曲线。每次读取都核对实时遥测版本；响应为 no-store。',
+      'Load-swing statistics of one benchmark point’s power trace, from stored per-GPU one-second means: peak, min, pre-window P5, window mean, P5/P95, largest 1 s and 5 s change, ramp rates, volatility and skipped telemetry gaps. One entry per power series. scale=nvl72 gives kW per rack as an upper bound; format=csv returns the per-second trace. series=1 (JSON only) adds a trace object to each entry: the per-GPU one-second buckets the Power Timeline draws (t, gpus, devices with worker role, power rows in W per GPU, meanWatts) plus the serving window in unix ms. Responses are no-store.',
+      '某基准测试点的功耗负载波动统计，基于每 GPU 一秒均值：峰值、最小值、窗口前 P5、窗口均值、P5/P95、最大 1 秒与 5 秒变化、升降速率、波动率及遥测间断数。每个功耗序列一条。scale=nvl72 为每机架 kW 上限；format=csv 返回逐秒曲线。series=1（仅 JSON）为每条记录增加 trace 对象：功耗时间线绘制所用的每 GPU 一秒数据桶（t、gpus、带工作角色的 devices、以每 GPU 瓦数计的 power 行、meanWatts），以及以 unix 毫秒表示的服务窗口。响应为 no-store。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -3210,6 +4003,26 @@ export const apiOperations: readonly ApiOperation[] = [
         { type: 'string', enum: ['gpu', 'nvl72'], default: 'gpu' },
         'gpu',
       ),
+      parameter(
+        'role',
+        'query',
+        false,
+        'enum',
+        'GPU role (PowerX i_role). all: every GPU of the trace. prefill / decode: only that worker pool’s GPU rows (devices[].role), same buckets, window and function. split: one entry per pool. Traces without role pools (aggregated serving: every GPU does both) are skipped; 404 when none has the pool. CSV adds a role column for roles other than all.',
+        'GPU 角色（PowerX i_role）。all：曲线中的全部 GPU。prefill / decode：仅该工作池的 GPU 行（devices[].role），使用同样的数据桶、窗口与函数。split：每个池各一条。没有分池的曲线（聚合部署：每块 GPU 同时承担两者）会被跳过；均无该池时返回 404。非 all 角色的 CSV 增加 role 列。',
+        { type: 'string', enum: ['all', 'prefill', 'decode', 'split'], default: 'all' },
+        'decode',
+      ),
+      parameter(
+        'series',
+        'query',
+        false,
+        'enum',
+        '1 adds series[].trace: the entry’s per-GPU one-second buckets (t in seconds from startUnixMs, gpus, devices[].role, power rows in W per GPU whatever scale is, meanWatts as the per-GPU mean the statistics read) and servingWindow in unix ms from the power audit. Under role=prefill|decode|split each trace holds only that pool’s GPU rows. JSON only: series=1 with format=csv returns 400.',
+        '1 增加 series[].trace：该记录的每 GPU 一秒数据桶（t 为距 startUnixMs 的秒数、gpus、devices[].role、power 行，无论 scale 为何均为每 GPU 瓦数、meanWatts 即统计所读的每 GPU 均值），以及来自功耗审计、以 unix 毫秒表示的 servingWindow。role=prefill|decode|split 时每条 trace 只含该池的 GPU 行。仅限 JSON：series=1 与 format=csv 同时使用返回 400。',
+        { type: 'string', enum: ['0', '1'], default: '0' },
+        '1',
+      ),
     ],
     responses: [
       success(
@@ -3219,53 +4032,61 @@ export const apiOperations: readonly ApiOperation[] = [
           benchmarkResultId: safePositiveIdSchema,
           apiVersion: { type: 'string', enum: ['v1'] },
           scale: { type: 'string', enum: ['gpu', 'nvl72'] },
+          role: { type: 'string', enum: ['all', 'prefill', 'decode', 'split'] },
           unit: { type: 'string', enum: ['W per GPU', 'kW per NVL72 rack'] },
           gpusPerRack: integerSchema,
           definitions: mapSchema(stringSchema),
           caveats: arraySchema(stringSchema),
           series: arraySchema(
-            objectSchema({
-              artifact: stringSchema,
-              source: nullableStringSchema,
-              gpuCount: integerSchema,
-              window: {
-                oneOf: [
-                  objectSchema({ startSeconds: numberSchema, endSeconds: numberSchema }),
-                  { type: 'null' },
-                ],
+            objectSchemaWithOptional(
+              {
+                artifact: stringSchema,
+                role: { type: 'string', enum: ['all', 'prefill', 'decode'] },
+                source: nullableStringSchema,
+                gpuCount: integerSchema,
+                window: {
+                  oneOf: [
+                    objectSchema({ startSeconds: numberSchema, endSeconds: numberSchema }),
+                    { type: 'null' },
+                  ],
+                },
+                trace: loadSwingTraceSchema,
+                stats: objectSchema({
+                  unit: stringSchema,
+                  sampleIntervalSeconds: numberSchema,
+                  sampleCount: integerSchema,
+                  windowSampleCount: integerSchema,
+                  preServingSampleCount: integerSchema,
+                  gapCount: integerSchema,
+                  peak: numberSchema,
+                  min: numberSchema,
+                  preWindowP5: nullableNumberSchema,
+                  mean: nullableNumberSchema,
+                  p5: nullableNumberSchema,
+                  p95: nullableNumberSchema,
+                  maxDelta1s: numberSchema,
+                  maxDelta5s: numberSchema,
+                  rampUpPerSecond: numberSchema,
+                  rampDownPerSecond: numberSchema,
+                  volatility: nullableNumberSchema,
+                }),
               },
-              stats: objectSchema({
-                unit: stringSchema,
-                sampleIntervalSeconds: numberSchema,
-                sampleCount: integerSchema,
-                windowSampleCount: integerSchema,
-                preServingSampleCount: integerSchema,
-                gapCount: integerSchema,
-                peak: numberSchema,
-                min: numberSchema,
-                idleFloor: nullableNumberSchema,
-                mean: nullableNumberSchema,
-                p5: nullableNumberSchema,
-                p95: nullableNumberSchema,
-                maxDelta1s: numberSchema,
-                maxDelta5s: numberSchema,
-                rampUpPerSecond: numberSchema,
-                rampDownPerSecond: numberSchema,
-                volatility: nullableNumberSchema,
-              }),
-            }),
+              ['trace'],
+            ),
           ),
         }),
         {
           benchmarkResultId: 445805,
           apiVersion: 'v1',
           scale: 'gpu',
+          role: 'all',
           unit: 'W per GPU',
           gpusPerRack: 72,
           definitions: {
             peak_min_delta_ramp: 'whole run, per-GPU mean of each one-second bucket',
             mean_p5_p95_volatility: 'validated serving window only',
-            idle_floor: 'P5 of the samples before the serving window starts',
+            pre_window_p5:
+              '5th percentile of the samples before the serving window starts; those seconds can carry requests, so it is not an idle measurement',
             ramp: 'largest change over a 5-second span divided by that span',
             gaps: 'buckets more than 1.5× the sample interval apart are counted and never bridged',
           },
@@ -3276,28 +4097,31 @@ export const apiOperations: readonly ApiOperation[] = [
           ],
           series: [
             {
-              artifact: 'gpu_metrics_dsv4pro_8k1k_fp4_vllm_tp8_c64',
-              source: null,
+              artifact:
+                'power_audit_dsv4_tp8_conc64_kvdram-vllm-simple_spec-draft_model_fp4_vllm_tp8-pp1-dcp1-pcp1-ep8-dpatrue_disagg-f-157e2edfb5381ab6c590',
+              role: 'all',
+              source:
+                'power_validation_dsv4_tp8_conc64_kvdram-vllm-simple_spec-draft_model_fp4_vllm_tp8-pp1-dcp1-pcp1-ep8-dpatrue_disagg-f-157e2edfb5381ab6c590.json',
               gpuCount: 8,
-              window: { startSeconds: 212, endSeconds: 1407 },
+              window: { startSeconds: 59.4, endSeconds: 3699.4 },
               stats: {
                 unit: 'W per GPU',
                 sampleIntervalSeconds: 1,
-                sampleCount: 1480,
-                windowSampleCount: 1196,
-                preServingSampleCount: 212,
+                sampleCount: 3760,
+                windowSampleCount: 3640,
+                preServingSampleCount: 60,
                 gapCount: 0,
-                peak: 1012.4,
-                min: 141.2,
-                idleFloor: 143.8,
-                mean: 871.5,
-                p5: 744.1,
-                p95: 968.3,
-                maxDelta1s: 318.6,
-                maxDelta5s: 612.9,
-                rampUpPerSecond: 122.6,
-                rampDownPerSecond: 97.4,
-                volatility: 0.071,
+                peak: 773.9,
+                min: 291.5,
+                preWindowP5: 384.9,
+                mean: 658,
+                p5: 448.8,
+                p95: 738.6,
+                maxDelta1s: 273.8,
+                maxDelta5s: 319.2,
+                rampUpPerSecond: 63.4,
+                rampDownPerSecond: 62.5,
+                volatility: 0.126,
               },
             },
           ],
@@ -3307,20 +4131,20 @@ export const apiOperations: readonly ApiOperation[] = [
             mediaType: 'text/csv',
             schema: stringSchema,
             example:
-              'artifact,source,t_s,since_serving_s,in_validated_window,w_per_gpu\r\ngpu_metrics_dsv4pro_8k1k_fp4_vllm_tp8_c64,,0,-212,0,143.8',
+              'artifact,source,t_s,since_serving_s,in_validated_window,w_per_gpu\r\npower_audit_dsv4_tp8_conc64_kvdram-vllm-simple_spec-draft_model_fp4_vllm_tp8-pp1-dcp1-pcp1-ep8-dpatrue_disagg-f-157e2edfb5381ab6c590,power_validation_dsv4_tp8_conc64_kvdram-vllm-simple_spec-draft_model_fp4_vllm_tp8-pp1-dcp1-pcp1-ep8-dpatrue_disagg-f-157e2edfb5381ab6c590.json,0.3,-59.1,0,513.3',
           },
         ],
       ),
       errorResponse(
         '400',
-        'id is missing or not a positive safe integer, or format / scale is not an allowed value.',
-        'id 缺失或不是正安全整数，或 format / scale 不是允许的值。',
+        'id is missing or not a positive safe integer, or format / scale / role / series is not an allowed value (series=1 needs format=json).',
+        'id 缺失或不是正安全整数，或 format / scale / role / series 不是允许的值（series=1 需要 format=json）。',
         PUBLIC_API_ERRORS.idRequired,
       ),
       errorResponse(
         '404',
-        'The point has no linked telemetry or no usable power series.',
-        '该数据点没有关联遥测或没有可用的功耗序列。',
+        'The point has no linked telemetry or no usable power series, or (role other than all) no trace has the requested worker pool.',
+        '该数据点没有关联遥测或没有可用的功耗序列，或（非 all 角色）没有曲线包含所请求的工作池。',
         PUBLIC_API_ERRORS.notFound,
       ),
       errorResponse(
@@ -3356,6 +4180,7 @@ export const apiOperations: readonly ApiOperation[] = [
         idListSchema,
         '421,422',
       ),
+      contentBlobRedirectParameter,
     ],
     responses: [
       success(
@@ -3393,8 +4218,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/trace-server-metrics',
     summary: text('Read trace server metrics', '读取跟踪服务器指标'),
     description: text(
-      'Returns point metadata, including prefill/decode TP, EP, DP attention, worker counts, physical GPU counts and recipe_fingerprint for cache-reuse links, and chart-ready aggregate time series for cache usage, queue depth, prefill and decode throughput, and prompt-token sources. metricSources contains source descriptors; source-specific arrays are loaded by the point-detail UI only when selected. TokenSpeed exports device KV utilization and running/waiting request gauges; unavailable cache-hit and token-throughput measurements remain empty. Disaggregated TRT-LLM aggregate prompt and cache-hit series exclude identified decode endpoints; per-source drilldowns retain their own measurements. Source endpoint URLs, source ids and engine labels are sanitized like server logs: public addresses read ***REDACTED***, and ids that would then collide gain a #2, #3 suffix.',
-      '返回数据点元数据（含 prefill/decode TP、EP、DP attention、worker 数、物理 GPU 数及 recipe_fingerprint，用于缓存复用链接），以及可直接用于图表的聚合时间序列，涵盖缓存使用率、队列深度、prefill/decode 吞吐量和 prompt token 来源。metricSources 包含各来源的描述信息；仅当用户在数据点详情界面选择某个来源时，才会加载该来源对应的数组。TokenSpeed 提供设备 KV 使用率以及运行中和排队请求数；未提供的缓存命中率和 token 吞吐量指标保留为空。分离式 TRT-LLM 的聚合 prompt 和缓存命中率序列不计入已识别的 decode 端点；按来源查看时，仍保留各端点自身的测量值。来源端点 URL、来源 ID 和引擎标签按服务器日志的规则脱敏：公网地址显示为 ***REDACTED***，脱敏后重复的 ID 会加上 #2、#3 后缀。',
+      'If meta.server_trace_identity_mismatch or meta.server_profile_invalid is 1, the response contains point metadata but no trace data: all series and sources are empty and zero time bounds indicate an unavailable window. A linked replay with valid completed response usage but no server metrics file also returns metadata with zero bounds and empty series, retaining the three response usage fields. If meta.server_partial_capture is 1, stored aggregate throughput intervals failed coverage checks and gauges reflect only reporting endpoints. A gauge-only capture does not set this flag. When meta.server_counter_status is not verified, the default throughput and cache series are empty. Physical worker and role throughput, queue depth and KV occupancy remain independent. When meta.server_cache_available is false, cache rates are null and cache series are empty for all sources. A verified profiling total does not guarantee valid intervals. When invalid default prefix hit rates are omitted, meta.server_prefix_samples_omitted and meta.server_prefix_samples_total cover the full trace. If none remain, meta.server_prefix_samples_reason is no_valid_samples. The optional server_response_prompt_tokens, server_response_generation_tokens and server_response_requests report usage from successful profiling responses. They can appear together despite a token-count mismatch, but never for a mismatched trace, an invalid profile or as substitute service counters. ATOM divides cache hits by admitted prompt tokens. Do not add prefill bootstrap tokens when decode already covers client output. Scope identifies the token series: aggregate for a non-disaggregated deployment, service for prefill input and decode output, frontend for checked request-level counters and pooled for potentially overlapping endpoints. In pooled scope the default prefillTps, decodeTps, prefixCacheHitRate, prefixCacheHitsTps and promptTokensBySource are empty even if separate profiling totals are verified. Select an explicit source to inspect physical work. Role totals and physical work are alternatives to worker series, not additional measurements. Returns point metadata, including prefill/decode TP, EP, DP attention, worker counts, physical GPU counts and recipe_fingerprint for cache-reuse links, and chart-ready aggregate time series for cache usage, queue depth, prefill and decode throughput, and prompt-token sources. metricSources contains source descriptors; source-specific arrays are loaded by the point-detail UI only when selected. For TokenSpeed, the cache-hit rate and prompt-token sources divide device (HBM) and host (CPU offload) prefix hits by the prompt tokens of admitted requests, excluding the decode endpoints of a disaggregated deployment; prefillTps counts the prompt tokens of ended requests and decodeTps the generated tokens. hostKvCacheUsage stays empty, as does any series whose counters the run did not export. Disaggregated TRT-LLM aggregate prompt and cache-hit series exclude identified decode endpoints; per-source drilldowns retain their own measurements. Source endpoint URLs, source ids and engine labels are sanitized like server logs: public addresses read ***REDACTED***, and ids that would then collide gain a #2, #3 suffix.',
+      'meta.server_trace_identity_mismatch 或 meta.server_profile_invalid 为 1 时只返回数据点元数据，各项序列和来源均为空，时间边界为 0 表示采集窗口不可用。已关联的回放若有有效的已完成响应计量但缺少服务端指标文件，也只返回元数据、零时间边界和空序列，保留三项响应计量。meta.server_partial_capture 为 1 表示已有的汇总吞吐量序列未通过覆盖范围检查，KV 占用率和队列仅反映上报数据的端点。仅采集占用率或队列时不设置此标记。meta.server_counter_status 不为 verified 时，默认吞吐量和缓存序列为空。各 worker 和角色的物理吞吐量、队列深度和 KV 占用率独立显示。meta.server_cache_available 为 false 时，缓存命中率为 null，所有来源的缓存命中和构成序列均为空。profiling 汇总值已核实不代表各时间区间均有效。默认前缀缓存命中率存在无效样本时，meta.server_prefix_samples_omitted 和 meta.server_prefix_samples_total 分别表示完整 trace 中排除的样本数和原始样本总数。全部无效时，meta.server_prefix_samples_reason 为 no_valid_samples。可选字段 server_response_prompt_tokens、server_response_generation_tokens 和 server_response_requests 同时返回，分别统计 profiling 阶段成功响应中的输入 token、输出 token 和请求数。token 计数不一致时仍可返回这三项，但 trace 不匹配或 profiling 数据无效时不返回，也不能用它们代替服务计数器。ATOM 的缓存命中率以准入阶段的输入 token 总数为分母；解码端计数覆盖客户端输出时，不再重复加上预填充端生成的首个 token。scope 表示 token 计数范围：aggregate 为非分离部署，service 统计预填充端输入和解码端输出，frontend 采用与客户端核对过的前端计数，pooled 表示各端点可能重复计数。scope 为 pooled 时，即使单独核实了 profiling 汇总值，默认的 prefillTps、decodeTps、prefixCacheHitRate、prefixCacheHitsTps 和 promptTokensBySource 仍为空。需要主动选择数据源才能查看物理工作量。不要把角色汇总值与各工作进程的数值相加。返回数据点元数据（含 prefill/decode TP、EP、DP attention、worker 数、物理 GPU 数及 recipe_fingerprint，用于缓存复用链接），以及可直接用于图表的聚合时间序列，涵盖缓存使用率、队列深度、prefill/decode 吞吐量和 prompt token 来源。metricSources 包含各来源的描述信息；仅当用户在数据点详情界面选择某个来源时，才会加载该来源对应的数组。TokenSpeed 的缓存命中率和 prompt token 来源以已准入请求的 prompt token 数为分母，分别统计设备（HBM）和主机（CPU offload）的 prefix 命中，且不计入分离式部署的 decode 端点；prefillTps 统计已结束请求的 prompt token，decodeTps 统计生成的 token。hostKvCacheUsage 保持为空，运行未导出对应计数器的序列同样为空。分离式 TRT-LLM 的聚合 prompt 和缓存命中率序列不计入已识别的 decode 端点；按来源查看时，仍保留各端点自身的测量值。来源端点 URL、来源 ID 和引擎标签按服务器日志的规则脱敏：公网地址显示为 ***REDACTED***，脱敏后重复的 ID 会加上 #2、#3 后缀。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -3422,6 +4247,40 @@ export const apiOperations: readonly ApiOperation[] = [
               prefill_ep: integerSchema,
               prefill_dp_attention: booleanSchema,
               prefill_num_workers: integerSchema,
+              ...agentxEvidenceProperties,
+              server_partial_capture: {
+                type: 'integer',
+                enum: [1],
+                description:
+                  'A verified aggregate had stored token series but failed the interval coverage check. Gauges describe reporting endpoints only. Absent on gauge-only captures.',
+              },
+              server_prefix_samples_total: {
+                ...integerSchema,
+                description:
+                  'Full-trace sample count before filtering invalid default prefix cache hit rates. Present only when samples were omitted.',
+              },
+              server_prefix_samples_omitted: {
+                ...integerSchema,
+                description:
+                  'Number of invalid default prefix cache hit rates omitted across the full trace. Not a phase or worker count.',
+              },
+              server_prefix_samples_reason: {
+                type: 'string',
+                enum: ['no_valid_samples'],
+                description:
+                  'Present only if all default prefix cache hit-rate samples were invalid.',
+              },
+              server_cache_tiers_verified: nullableNumberSchema,
+              server_gpu_cache_hit_rate: nullableNumberSchema,
+              server_cpu_cache_hit_rate: nullableNumberSchema,
+              server_external_cache_hit_rate: {
+                ...nullableNumberSchema,
+                description:
+                  'External KV reuse includes host hits. Do not add the CPU share again.',
+              },
+              server_metrics_ingest_version: nullableNumberSchema,
+              server_cache_incomplete: nullableNumberSchema,
+              server_cache_hit_rate_source: nullableStringSchema,
               decode_tp: integerSchema,
               decode_ep: integerSchema,
               decode_dp_attention: booleanSchema,
@@ -3444,13 +4303,25 @@ export const apiOperations: readonly ApiOperation[] = [
           prefixCacheHitsTps: arraySchema(anyObjectSchema),
           hostKvCacheUsage: arraySchema(anyObjectSchema),
           kvCacheUsageByEngine: arraySchema(anyObjectSchema),
-          kvCachePoolTokens: nullableNumberSchema,
+          kvCachePoolTokens: {
+            ...nullableNumberSchema,
+            description:
+              'For split TRT-LLM deployments, only the independently measured decode pool is shown. A combined prefill and decode capacity cannot support this reference line.',
+          },
+          scope: {
+            type: 'string',
+            enum: ['aggregate', 'service', 'frontend', 'pooled'],
+            description:
+              'Scope of token series. Pooled scope withholds default throughput and cache-hit intervals. Queue and occupancy still describe the deployment.',
+          },
           metricSources: arraySchema(anyObjectSchema),
         }),
         {
           meta: {
             id: 421,
             hardware: 'h200_sxm',
+            server_counter_status: 'missing',
+            server_cache_available: false,
             framework: 'vllm',
             model: 'dsr1',
             conc: 32,
@@ -3470,6 +4341,7 @@ export const apiOperations: readonly ApiOperation[] = [
           hostKvCacheUsage: [],
           kvCacheUsageByEngine: [],
           kvCachePoolTokens: 983040,
+          scope: 'aggregate',
           metricSources: [],
         },
       ),
@@ -3567,8 +4439,8 @@ const overview = {
       id: 'benchmark-row',
       title: text('BenchmarkRow', 'BenchmarkRow'),
       description: text(
-        'Configuration fields sit beside a metrics map. Time metrics are seconds. Throughput fields ending in _per_gpu retain their legacy names but measure tokens per second per physical chip, including TPUs. num_prefill_gpu and num_decode_gpu count physical chips independently of logical TP; aggregate engines may mirror one count in both columns, so sum them only for disaggregated rows with nonzero prefill_num_workers and decode_num_workers or unequal counts; legacy disaggregated rows without workers (2025-09-29 to 2025-12-05) mirror the deployment size in both columns too. Optional metrics.dp records data parallelism when supplied. For a P99 inter-token latency requirement, compare p99_itl in seconds (multiply by 1000 for milliseconds). p99_tpot measures per-request time per output token; the reciprocal of p99_intvty is not a substitute for p99_itl.',
-        '配置字段与 metrics 映射位于同一层级，时间指标以秒为单位。以 _per_gpu 结尾的吞吐量字段保留历史名称，实际表示每颗物理芯片每秒处理的 token 数，TPU 也使用此单位。num_prefill_gpu 和 num_decode_gpu 表示物理芯片数，与逻辑 TP 独立；聚合部署可能在两列中重复记录同一芯片数；只有 prefill_num_workers 与 decode_num_workers 均非零、或两列数值不同的分离式部署才应将两列相加；2025-09-29 至 2025-12-05 期间未记录 worker 的旧分离式数据同样在两列中重复记录整套部署的芯片数。可选字段 metrics.dp 记录产物中提供的数据并行度。判断 P99 inter-token latency 是否达标时，应使用以秒为单位的 p99_itl（乘以 1000 可换算为毫秒）。p99_tpot 表示请求内每个输出 token 的平均耗时；不能用 p99_intvty 的倒数代替 p99_itl。',
+        'Configuration fields sit beside a metrics map. Time metrics are seconds. Throughput fields ending in _per_gpu retain their legacy names but measure tokens per second per physical chip, including TPUs. num_prefill_gpu and num_decode_gpu count physical chips independently of logical TP; aggregate engines may mirror one count in both columns, so sum them only for disaggregated rows with nonzero prefill_num_workers and decode_num_workers, unequal counts, or different chips named in metrics.prefill_hw and metrics.decode_hw; legacy disaggregated rows without workers (2025-09-29 to 2025-12-05) mirror the deployment size in both columns too. Optional metrics.dp records data parallelism when supplied. For a P99 inter-token latency requirement, compare p99_itl in seconds (multiply by 1000 for milliseconds). p99_tpot measures per-request time per output token; the reciprocal of p99_intvty is not a substitute for p99_itl.',
+        '配置字段与 metrics 映射位于同一层级，时间指标以秒为单位。以 _per_gpu 结尾的吞吐量字段保留历史名称，实际表示每颗物理芯片每秒处理的 token 数，TPU 也使用此单位。num_prefill_gpu 和 num_decode_gpu 表示物理芯片数，与逻辑 TP 独立；聚合部署可能在两列中重复记录同一芯片数；只有 prefill_num_workers 与 decode_num_workers 均非零、两列数值不同，或 metrics.prefill_hw 与 metrics.decode_hw 给出不同芯片的分离式部署才应将两列相加；2025-09-29 至 2025-12-05 期间未记录 worker 的旧分离式数据同样在两列中重复记录整套部署的芯片数。可选字段 metrics.dp 记录产物中提供的数据并行度。判断 P99 inter-token latency 是否达标时，应使用以秒为单位的 p99_itl（乘以 1000 可换算为毫秒）。p99_tpot 表示请求内每个输出 token 的平均耗时；不能用 p99_intvty 的倒数代替 p99_itl。',
       ),
       shape: 'BenchmarkRows',
       example: benchmarkExample[0],
@@ -3654,6 +4526,9 @@ function localizeOperation(
     ...operation,
     summary: operation.summary[locale],
     description: operation.description[locale],
+    // Keep the original OpenAPI component key for clients with stored $refs.
+    responseShapeName:
+      operation.id === 'get-collectivex-view' ? 'CollectiveXView' : operation.responseShapeName,
     parameters: operation.parameters.map((item) => ({
       ...item,
       type: localizeParameterText(item.type, locale),
@@ -3777,6 +4652,7 @@ export function buildOpenApiDocument(serverUrl: string = API_BASE_URL): OpenApiD
         parameters: operation.parameters.map((item) => ({
           name: item.name,
           in: item.location,
+          ...(item.allowEmptyValue ? { allowEmptyValue: true } : {}),
           required: item.required,
           description: item.description.en,
           'x-description-zh': item.description.zh,

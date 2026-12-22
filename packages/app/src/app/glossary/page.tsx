@@ -1,3 +1,4 @@
+import { glossarySearchText } from '@/lib/content/glossary-search';
 import { ArrowRight } from 'lucide-react';
 import type { Metadata } from 'next';
 import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
@@ -17,7 +18,7 @@ import { analyticsPlacement } from '@/lib/analytics/placement';
 import { cn } from '@/lib/shared/utils';
 import { AGENTX_ROUTE, getDashboardRoute } from '@/lib/routing/dashboard-routes';
 
-const MORE_LINK = 'inline-flex items-center gap-1 text-brand hover:underline';
+const MORE_LINK = 'inline-flex items-center gap-1 text-brand-fill hover:underline';
 
 const title = 'AI Inference Glossary';
 const description =
@@ -54,17 +55,7 @@ export default function GlossaryPage() {
     ...(entry.abbreviation && { abbreviation: entry.abbreviation }),
     category: entry.category,
     plainEnglish: entry.plainEnglish,
-    searchText: [
-      entry.term,
-      entry.abbreviation,
-      ...(entry.aliases ?? []),
-      entry.category,
-      entry.plainEnglish,
-      entry.definition,
-    ]
-      .filter(Boolean)
-      .join(' ')
-      .toLocaleLowerCase(),
+    searchText: glossarySearchText(entry, entry.category),
   }));
   const glossaryUrl = `${SITE_URL}/glossary`;
   const jsonLd = {

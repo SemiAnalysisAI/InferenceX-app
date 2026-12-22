@@ -4,7 +4,7 @@ import type { QuickFilters } from '@/components/inference/types';
 import { mountWithProviders } from '../support/test-utils';
 
 const availableQuickFilters: QuickFilters = {
-  vendors: ['NVIDIA', 'AMD', 'Google'],
+  vendors: ['NVIDIA', 'AMD', 'Google', 'AWS'],
   frameworks: ['vllm', 'sglang'],
   deployment: ['single-node', 'multi-node', 'disagg'],
   spec: ['mtp', 'stp'],
@@ -12,6 +12,93 @@ const availableQuickFilters: QuickFilters = {
 };
 
 describe('QuickFiltersDialog', () => {
+  const dialog = '[data-testid="quick-filters-dialog"]';
+  const body = '[data-testid="quick-filters-body"]';
+  const topology = '[data-testid="quick-filter-topology-options"]';
+  const topologies = Array.from({ length: 20 }, (_, i) => `Single|GPU=${i + 1}|TP=1|EP=1`);
+
+  function mountLongList(locale: 'en' | 'zh') {
+    mountWithProviders(
+      <PathnameContext.Provider value={locale === 'zh' ? '/zh/infx/inference' : '/infx/inference'}>
+        <QuickFiltersDialog
+          open
+          onOpenChange={cy.stub().as('changeOpen')}
+          bestPerSku={{ checked: false, onCheckedChange: cy.stub() }}
+        />
+      </PathnameContext.Provider>,
+      {
+        inference: {
+          availableQuickFilters: { ...availableQuickFilters, topologies },
+          quickFilters: { vendors: ['AMD'], frameworks: [], deployment: [], spec: [], power: [] },
+        },
+      },
+    );
+  }
+
+  for (const [locale, width, height] of [
+    ['en', 375, 812],
+    ['zh', 430, 480],
+  ] as const) {
+    it(`keeps actions below one scrolling list (${locale}, ${width}×${height})`, () => {
+      cy.viewport(width, height);
+      mountLongList(locale);
+      const clear = locale === 'zh' ? '清除筛选' : 'Clear filters';
+      const done = locale === 'zh' ? '完成' : 'Done';
+      function checkActions() {
+        cy.get(dialog).should(([$dialog]) => {
+          expect($dialog.scrollHeight).to.equal($dialog.clientHeight);
+          const list = $dialog.querySelector(body)!;
+          expect(list.scrollHeight).to.be.greaterThan(list.clientHeight);
+          for (const label of [clear, done]) {
+            const button = [...$dialog.querySelectorAll('button')].find(
+              (item) => item.textContent === label,
+            )!;
+            const rect = button.getBoundingClientRect();
+            expect(rect.top).to.be.at.least(list.getBoundingClientRect().bottom);
+            expect(rect.bottom).to.be.at.most(height);
+          }
+        });
+      }
+      checkActions();
+      cy.get(topology).should(([group]) => expect(group.scrollHeight).to.equal(group.clientHeight));
+      cy.get(topology).find('button').last().focus();
+      cy.focused().should(([button]) => {
+        const list = button.closest(body)!;
+        expect(list.scrollTop).to.be.greaterThan(0);
+        const rect = button.getBoundingClientRect();
+        expect(rect.top).to.be.at.least(list.getBoundingClientRect().top);
+        expect(rect.bottom).to.be.at.most(list.getBoundingClientRect().bottom);
+      });
+      checkActions();
+      cy.press(Cypress.Keyboard.Keys.SPACE);
+      cy.get('@setQuickFilterTopologies').should('have.been.calledOnceWith', [topologies.at(-1)]);
+      cy.contains('button', clear).click();
+      cy.get('@setQuickFilterVendors').should('have.been.calledOnceWith', []);
+      cy.get('@setQuickFilterTopologies').should('have.been.calledWith', []);
+      cy.get('@changeOpen').should('not.have.been.called');
+      cy.contains('button', done).click();
+      cy.get('@changeOpen').should('have.been.calledOnceWith', false);
+    });
+  }
+
+  it('lets the whole dialog scroll on very short screens', () => {
+    cy.viewport(430, 280);
+    mountLongList('en');
+    cy.get(body).should(([list]) => expect(list.scrollHeight).to.equal(list.clientHeight));
+    cy.get(dialog).scrollTo('bottom');
+    cy.contains('button', 'Done').click({ scrollBehavior: false });
+    cy.get('@changeOpen').should('have.been.calledOnceWith', false);
+  });
+
+  it('retains the bounded topology list on desktop', () => {
+    cy.viewport(1280, 900);
+    mountLongList('en');
+    cy.get(body).should(([list]) => expect(list.scrollHeight).to.equal(list.clientHeight));
+    cy.get(topology).should(([group]) =>
+      expect(group.scrollHeight).to.be.greaterThan(group.clientHeight),
+    );
+  });
+
   for (const [locale, width] of [
     ['en', 390],
     ['zh', 1280],

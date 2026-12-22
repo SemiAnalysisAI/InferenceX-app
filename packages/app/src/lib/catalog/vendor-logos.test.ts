@@ -10,12 +10,9 @@ import {
   VENDOR_MARK_HREFS,
   getAxisVendorIcon,
   getLineLabelVendorIcon,
-  getHwVendorDarkLogo,
   getHwVendorLogo,
   vendorMarkVariants,
 } from './vendor-logos';
-
-const pathsOf = (svg: string) => [...svg.matchAll(/ d="(?<d>[^"]+)"/gu)].map((m) => m.groups?.d);
 
 describe('vendor logo icons', () => {
   it('maps NVIDIA hardware keys to the full-color NVIDIA mark', () => {
@@ -53,22 +50,28 @@ describe('vendor logo icons', () => {
     expect(getAxisVendorIcon('tpuv7')?.href).toBe(`data:image/svg+xml,${encodeURIComponent(svg)}`);
   });
 
-  it('gives Trainium3 the official AWS logo, Squid Ink in light mode and white in dark', () => {
-    const light = readFileSync('public/logos/aws.svg', 'utf8').trim();
-    const dark = readFileSync('public/logos/aws-dark.svg', 'utf8').trim();
-    expect(light).toContain('fill="#161D26"');
-    expect(dark).toBe(light.replace('#161D26', '#FFFFFF'));
-    expect(getHwVendorLogo('AWS')).toBe('aws.svg');
-    expect(getHwVendorDarkLogo('AWS')).toBe('aws-dark.svg');
-    expect(getHwVendorDarkLogo('NVIDIA')).toBeUndefined();
+  it('embeds the Amazon mark in black for the vendor picker and white for exported Trainium3 labels', () => {
+    expect(getHwVendorLogo(GPU_VENDORS.trn3)).toBe('amazon-color.svg');
+    const svg = readFileSync('public/logos/amazon-color.svg', 'utf8').trim();
+    const black = svg.replace('#FF9900', '#000000');
+    const white = black.replaceAll('#000000', '#ffffff');
+    expect(VENDOR_MARK_HREFS.Amazon).toBe(`data:image/svg+xml,${encodeURIComponent(black)}`);
+    expect(VENDOR_LOGO_ICONS.Amazon).toEqual({
+      href: `data:image/svg+xml,${encodeURIComponent(white)}`,
+      width: 16.5,
+      height: 16.5,
+    });
+    for (const key of ['trn3', 'trn3_vllm', 'AWS', 'Amazon']) {
+      expect(getLineLabelVendorIcon(key)).toBe(VENDOR_LOGO_ICONS.Amazon);
+    }
+  });
 
+  it('keeps the full Amazon wordmark and its dark-theme treatment on Trainium3 axes', () => {
     const axis = getAxisVendorIcon('trn3_vllm');
     expect(axis?.href).toBe('/logos/amazon.svg');
     expect(vendorMarkVariants(axis!)).toEqual([
       { href: '/logos/amazon.svg', className: 'dark:invert dark:hue-rotate-180' },
     ]);
-    expect(getLineLabelVendorIcon('trn3')).toBe(VENDOR_LOGO_ICONS.AWS);
-    expect(pathsOf(decodeURIComponent(VENDOR_MARK_HREFS.AWS ?? ''))).toEqual(pathsOf(light));
   });
 
   it('keeps one image per mark for vendors without a dark variant', () => {
@@ -82,6 +85,10 @@ describe('vendor logo icons', () => {
     for (const vendor of new Set(Object.values(GPU_VENDORS))) {
       // Jalapeño (OpenAI) only ever appears as a line label, never as a chip or bar.
       if (vendor === 'OpenAI') continue;
+      // Ascend 950PR (Huawei) has VideoGenX results only, and /vgx draws no vendor mark.
+      if (vendor === 'Huawei') continue;
+      // SN50 (SambaNova) has no published results yet and no SambaNova mark asset exists.
+      if (vendor === 'SambaNova') continue;
       expect(getHwVendorLogo(vendor), vendor).toBeDefined();
       expect(VENDOR_MARK_HREFS[vendor], vendor).toBeDefined();
       expect(VENDOR_LOGO_ICONS[vendor], vendor).toBeDefined();

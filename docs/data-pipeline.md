@@ -59,6 +59,21 @@ refresh step: every writer, manual SQL included, leaves both exact when it commi
 A run ingest publishes in about 20 ms of database time where
 `REFRESH MATERIALIZED VIEW CONCURRENTLY` took about half a second.
 
+A CI run ingest commits each benchmark file on its own, so the published state must
+not follow those commits while the run is still landing (migration 035). Before it
+creates the run row, the ingest adds the run attempt to `pending_run_ingests` when the
+attempt has no results yet. Both refreshes rank runs through `published_workflow_runs`,
+the newest attempt of each GitHub run that is not pending, so the previous attempt or
+run stays published. Once every point and availability row has been written, the
+ingest deletes the row, which queues every line of the GitHub run and publishes the
+whole run at that commit. If a point, config or availability write fails, a benchmark
+file is unreadable, or the ingest stops, the attempt stays pending and a rerun of the
+ingest publishes it. A re-ingest of an attempt that already has results is not held.
+To publish what a stopped ingest wrote without a rerun, delete its row from
+`pending_run_ingests`. Truncating the table republishes every stored line. Two
+overlapping ingests of the same run attempt are not supported, because whichever
+finishes first publishes the run while the other is still writing.
+
 To check the maintained points against a full recompute, compare
 `latest_benchmark_points` before and after
 `select refresh_latest_benchmark_points(array(select distinct curve_scope from benchmark_curve_run_lines))`
@@ -113,7 +128,7 @@ which rebuilds every run.
 Every INSERT uses `ON CONFLICT DO UPDATE` or `DO NOTHING`. This means:
 
 - **Re-running ingest is safe**: Same CI run ingested twice produces identical results.
-- **Partial failures recover**: If ingest crashes mid-batch, re-running picks up where it left off.
+- **Partial failures recover**: If ingest crashes mid-batch, re-running picks up where it left off. A first ingest that did not finish stays unpublished until then.
 - **No cleanup needed**: No "delete old data first" step that could leave the DB empty on failure.
 
 The unique constraints match natural keys (for benchmarks, workflow/config/scenario,
@@ -134,9 +149,11 @@ metrics for those points.
 ### AgentX Curve Replacement Scope
 
 For `agentic_traces`, a curve is identified by model, hardware, framework, precision,
-and workload (benchmark type and sequence lengths). AGG/disagg, parallelism,
-speculative decoding, offload mode, and recipe fingerprint describe individual
-points within that curve; they do not start independently replaceable curves.
+and workload (benchmark type and sequence lengths). When a method selects a
+registered drafter graph, each graph has its own curve. AGG/disagg, parallelism,
+other speculative decoding choices, offload mode and recipe fingerprint remain
+point attributes. Keep the SQL snapshot of `AGENTX_DRAFTER_GRAPHS` in sync with
+the registry through a new migration when the mapping changes.
 A new normal sweep owns the complete curve, including which variants are absent.
 If one sweep contains both AGG and disagg points, both remain visible.
 Fixed-sequence workloads retain their existing separate spec-method, disagg, and
@@ -153,34 +170,64 @@ contract; the app does not infer completion from a missing config or workflow
 conclusion. A normal partial sweep still replaces its curve, so intentional deltas
 must use the append-only contract below.
 
-### Required Power Publication
+### Required Power
 
-Required sweeps publish a versioned
-`required-power-sweep-manifest/sweep_manifest.json` binding the required matrix to
-source run/head/attempt, point identities, topology, measurement windows and hashed
-evidence. Required intent also travels in the dispatch payload so a missing manifest
-cannot silently downgrade the gate. Unversioned required manifests fail closed;
-optional legacy bundles retain their existing behavior.
+InferenceX enforces required power per benchmark job:
 
-Artifact preparation validates evidence before workflow migrations. Ingestion checks
-it again before upserts and rejects unexplained loss of existing recipes or concurrency
-points under the normal curve-replacement rules. Destructive replacement requires
-explicit old-snapshot and lost-point identities; the ordinary producer grants none.
-Required energy must be finite and positive, with physical evidence for both roles
-in disaggregated deployments. Successful earlier attempts of the same run/head may
-supply retained evidence when failed jobs are rerun.
+- Fixed-sequence aggregate rows and AgentX rows carry `require_power`, `true` only
+  when the job ran with `REQUIRE_POWER` on (the matrix row's or the workflow's
+  `require-power`); invalid GPU power then fails the job.
+- A multinode AgentX point that the launcher collects with `power: true` also fails
+  on invalid power, but its rows carry `require_power: false`, so they publish with
+  power marked invalid, like any other point with `power_valid=0`.
+
+A failed job's AgentX results still upload, and a job can pass without measuring
+power, so `requiredPowerFailure` (`etl/benchmark-mapper.ts`) treats a row with
+`require_power: true` and `power_valid` other than 1 as a failed point:
+
+- CI ingest, GCS backup ingest, artifact lookups for backfills and the
+  `?unofficialrun=` overlay all leave it out.
+- CI ingest logs each withheld point with its config, concurrency and `power_missing`
+  (else `power_invalid_reasons`), lists it under "Required-power points not
+  published" in the step-summary report, and records it as a publication warning in
+  the receipt.
+- A withheld point is not fatal, so the run's other points still publish.
+- The previous run's point at a withheld concurrency also leaves the latest curve,
+  as with any partial sweep.
+- Rows without `require_power` (older artifacts) are unaffected.
+
+### Retried Attempts
 
 GitHub keeps artifacts from every attempt, so a point that passed on several attempts
-arrives as several job copies with unrelated hashed names. Preparation keeps the copy
-whose benchmark artifact is newest, which is the latest attempt that produced the
-point, and removes every sibling artifact of older copies (power audit, telemetry,
-traces, server logs). Ingest skips `results_*` aggregate rows for points that a
-per-job file already holds, and replaces a point's telemetry links instead of adding
-to them, so the row, its power series and the publication receipt share one copy.
+arrives as several job copies with unrelated hashed names:
 
-These checks are preflight, not atomic publication: concurrent writers and partial
-import failures remain possible. The publication receipt verifies DB and exact-run
-API values after ingest; it does not prove latest-curve visibility or browser rendering.
+- Preparation keeps the copy whose benchmark artifact is newest, which is the latest
+  attempt that produced the point, and removes every sibling artifact of older copies
+  (power audit, telemetry, traces, server logs).
+- A withheld required-power row still counts as producing its point, so a rerun
+  replaces the older copy as a whole, and GCS backup ingest likewise drops older
+  copies of a point a newer copy withheld.
+- Ingest skips `results_*` aggregate rows for points that a per-job file already
+  holds, and replaces a point's telemetry links instead of adding to them, so the row,
+  its power series and the publication receipt share one copy.
+
+The publication receipt verifies DB and exact-run API values after ingest; it does
+not prove latest-curve visibility or browser rendering.
+
+### Point Releases on One Chart Line
+
+A model can group several DB keys, listed oldest first in `ModelEntry.dbKeys` (`glm5.2`
+and `glm5.3` under GLM-5.2). Each key keeps its own curve scope, so `latest_benchmarks`
+and the raw `/api/v1/benchmarks` route return every key's latest curve; InferenceX reads
+those per-key rows. The chart draws a model's keys on one line per hardware, framework
+and precision. By default every key's latest curve is on that line. A model with
+`interchangeableReleases: true` (GLM-5.2 only) treats its keys as one model instead: the
+dashboard and the `/api/v1/views/*` projections keep only the key that ran last on a line
+(`keepLatestReleaseRunPerLine` in
+`packages/app/src/lib/benchmarks/benchmark-run-selection.ts`), as a re-run of one key
+would. Run date decides, not release order: a later sweep of `glm5.2` takes a line back
+from `glm5.3`. An explicitly selected run holds its line whatever its release. A history
+keeps a run until the date a later run of the other release takes the line.
 
 ### Append-Only Curve Extensions
 
@@ -244,9 +291,10 @@ and the target table's complete natural-key selector. The source-control history
 who approved the correction and why, while the stable ID appears in ingest and apply logs.
 
 Changelog backfills select `(githubRunId, runAttempt, baseRef, headRef)` and can patch
-`configKeys`, `description`, `prLink`, or `appendOnly`. An `appendOnly` correction updates
-both `changelog_entries.append_only` and `workflow_runs.append_only` atomically because
-the materialized benchmark view reads the run-level value.
+`configKeys`, `description`, `prLink`, or `appendOnly`. When a changelog file holds several
+entries under those refs, the backfill patches the last one (highest `entry_index`). An
+`appendOnly` correction updates `append_only` on every entry of that run and refs and on
+`workflow_runs` atomically because the materialized benchmark view reads the run-level value.
 
 Benchmark point backfills use the same complete point selector as audited point purges:
 `githubRunId`, `runAttempt`, `configId`, `benchmarkType`, `isl`, `osl`, `conc`,
@@ -337,14 +385,15 @@ and samples; run stats; changelog entries; run datasets; configs; datasets; and 
 
 `--run-id <id>[#<attempt>][,…]` restricts the sync to those runs; without an attempt every
 attempt of the run is copied. An id the public database lacks fails the command, and a run the
-target already holds in full is reported and skipped. In this mode the global `availability`
-table is not copied, because it could advertise dates whose runs were not synced. Instead the
-sync inserts the availability rows implied by the selected runs' benchmark rows, exactly as
-ingest does. Configs and datasets are limited the same way: only the ones the selected runs
-reference are copied, so nothing of another run reaches the target. `--dry-run` lists the
-plan, `--limit <n>` caps the number of runs, and `--max-value-bytes <n>` skips individual log
-and blob values above `n` bytes for a target compute that cannot hold them; a later uncapped
-run fills what was skipped.
+target already holds in full is reported and skipped. A run whose first ingest has not finished
+in the public database (a `pending_run_ingests` row) is left out until it has. In this mode the
+global `availability` table is not copied, because it could advertise dates whose runs were not
+synced. Instead the sync inserts the availability rows implied by the selected runs' benchmark
+rows, exactly as ingest does. Configs and datasets are limited the same way: only the ones the
+selected runs reference are copied, so nothing of another run reaches the target. `--dry-run`
+lists the plan, `--limit <n>` caps the number of runs, and `--max-value-bytes <n>` skips
+individual log and blob values above `n` bytes for a target compute that cannot hold them; a
+later uncapped run fills what was skipped.
 
 The `Sync Runs From Public Database` workflow (`sync-run-from-public-db.yml`) runs the sync for
 the dispatched `run-ids`, migrates the target first, then invalidates and warms `APP_URL`. It
@@ -380,13 +429,22 @@ Setup is in [Deployment configuration](./deployment-configuration.md#showing-pub
 `Promote Runs To Public Database` (`promote-to-public.yml`) publishes downstream runs. It runs
 `bun run admin:db:promote-to-public --run-id <ids>` in the `public-promotion` environment,
 which copies the selected runs, including their GPU telemetry, into the public database with
-only the configs and datasets they reference, re-counts each run in public, and only then
-deletes them from the downstream database. A run short in public is not deleted and the job
-fails; rerunning finishes it. The command refuses when the public schema lacks a column the
-downstream one has. Promoted points take new public ids, so links to their downstream ids stop
-resolving. The command only inserts into the public database, but its publication triggers
-rewrite derived tables, so the role needs the public ingest role's privileges. The job then
-invalidates and warms both sites. It does not run in `SemiAnalysisAI/InferenceX-app`.
+only the configs and datasets they reference, compares each run's rows in the two databases by
+content, and only then deletes them from the downstream database. A run short in public is not
+deleted and the job fails, and rerunning finishes it. A run whose rows differ, for example one
+re-ingested or overridden downstream after an earlier attempt copied it, is not deleted either.
+The copy never replaces public rows, so that job fails until the public copy is fixed by hand.
+The delete locks the run's rows and checks that they did not change since the comparison, so a
+downstream write that lands during a promotion also fails the job with nothing deleted.
+The delete records each run in `promoted_runs` (migration 037). Rerunning a promotion whose
+delete already committed reports those runs as already promoted and succeeds, so the cache steps
+run, while any other run missing from the downstream database still fails the job. A run whose
+first ingest has not finished (a `pending_run_ingests` row) is refused. The command refuses when
+the public schema lacks a column the downstream one has. Promoted points take new public ids, so
+links to their downstream ids stop resolving. The command only inserts into the public database,
+but its publication triggers rewrite derived tables, so the role needs the public ingest role's
+privileges. The job then invalidates and warms both sites. It does not run in
+`SemiAnalysisAI/InferenceX-app`.
 
 ### Connection drivers and policy
 
@@ -454,6 +512,146 @@ The cluster average is then a mean across those logical engines on the union of 
 
 Engines are ordered by role, then numeric rank, then worker — never by the composed display string, which would sort `"decode 10"` before `"decode 2"` and scramble DP ranks. The role is only shown when engines actually differ in role, so an aggregated deployment reads `DP 0…DP 3` rather than `decode 0…decode 3`.
 
+### AgentX headline counters at ingest
+
+Deploy the app reader before removing the InferenceX producer roll-up. The
+per-point benchmark JSON supplies client statistics, the successful request
+count and optional `server_metrics_metadata` (version 1, endpoint roles by
+host:port). Ingest normalizes host case, trailing dots and surrounding whitespace
+before comparing role hints. An aggregate worker can also serve as the frontend.
+If only a router hint survived and excluding it breaks an exact match on both
+client counts, ingest withholds verification.
+
+In the matching artifact, ingest looks for `profile_export.jsonl`
+directly under `aiperf_artifacts/`, then in the first child directory by name
+that contains it (for example, `run_0/`). It reads the server exports from the
+same directory for both single-node and multinode bundles.
+
+`server_metrics_export.csv` supplies the profiling summary. If only
+`server_metrics_export.json` is available, ingest warns before the trace-link
+check and leaves missing server totals unset. The JSON still feeds the trace
+charts. Ingest retains producer observations and sets `server_cache_incomplete=1`
+when there are no producer rates, so trace linking cannot fill the gap from
+the time series.
+
+Worker startup logs and capacity gauges supply KV pool sizes. With separate
+prefill and decode, only the decode pool supplies the headline. Incomplete
+TRT-LLM decode coverage invalidates the legacy sum of both pools. Verified
+prefill capacity remains available separately.
+
+Ingest counts DP workers separately and averages duplicate shard copies.
+If redaction collapses two endpoints with identical labels, including shard
+ranks, ingest withholds the affected totals.
+It excludes a known forwarding router when engines report directly. For older
+vLLM runs without a router label, the engine counter vectors must match and
+the client count must corroborate removing a copy within each role. Prefill
+generation includes bootstrap work, so the output check applies to decode.
+Client counts only check coverage. A complete prefill group supplies
+prompt counts and cache hits. When prefill coverage is incomplete, a complete
+decode prompt counter can supply the total if independently corroborated.
+
+Ingest checks cache denominators separately from prompt totals. For vLLM,
+both GPU and external hits use the full prompt population even when only GPU
+misses query the connector. When the source partition is incomplete, both
+independent hit counters use the full local query denominator. Query and hit
+counters must cover the same engines. Conflicting prefill or aggregate
+mirrors withhold cache rates even when the token totals agree. Each measured
+SGLang tier must cover every contributing prompt worker. Its worker-level
+tier sum must match `cache_source=total` wherever supplied. Decode transfers
+cannot establish reuse. Incomplete coverage sets `server_cache_incomplete=1`
+and withholds affected rates through subsequent trace backfills.
+Only collecting all prefill ranks on a new run can restore those measurements.
+
+Where client totals are available, the 5% screen applies separately to input
+and output. A short frontend window cannot override a complete worker pair.
+If the CSV still disagrees, keep an existing complete pair together and flag
+unresolved differences with `server_token_coverage_mismatch=1`. A raw-only
+result can carry the measured discrepancy. Never rescale a server counter.
+Cache shares outside [0, 1] or with a combined share above one are withheld.
+External includes host hits when present. Only explicit host measurements
+populate CPU. SGLang storage, ATOM offload and vLLM external transfer alone
+do not establish CPU residency.
+
+Chart series version 25 and aggregate stats version 11 use the new scope rules.
+Version 24 can contain older pooled measurements. The response
+projection advertises the scope it can recover. Unresolved P/D stays pooled;
+the physical view may count the same prompt on both sides. Do not infer
+profiling-window token shares from averages of sampled full-trace rates.
+Rebuilding historical charts or changing published rows requires separate
+review of each candidate, including downstream cache-based prices.
+
+For a rejected CSV pair, compare the two request-level histogram counts
+to successful completions and require both token sums to match the rounded
+client totals exactly. Check for a longer histogram window even when prefill
+bootstrap debits hide an excess. When both measurements span a longer window,
+ingest withholds verification and cache rates. When either
+CSV counter runs high, also check the original phase-tagged responses.
+Exclude warmup only if all server usage records are valid, warmup plus
+profiling reproduces both whole-window token sums exactly and profiling
+covers the completed requests. Neither recovery
+supplies cache rates. The metadata records the histogram check or the
+number of warmup responses excluded.
+
+Passing the 5% check does not rule out aborts. For vLLM worker counters,
+match each engine's generation histogram sum to its token counter and
+the histogram count to its finish reasons. If normal finishes already
+cover completed requests and that same measurement includes aborts,
+retain the observed work. Withhold service totals and cache rates unless
+the entire trace accounts for the extra requests. For aborts, split stages
+and longer histograms, the excess on each measured leg must fit the number
+of distinct cancelled profiling requests. Exclude warmup, failures and
+overflow skips. Duplicate request IDs, an incomplete successful population
+or a malformed stream give no allowance. The token checks still apply.
+Some AIPerf versions omit cancelled rows from JSONL. Only use the explicit
+profiling request count from the same export's `logs/aiperf.log` when sent,
+completed and cancelled reconcile. A failed request does not void that
+count when the log's request errors equal its error records and the JSONL
+holds an explicit error record for every failure. It adds no allowance. The
+excess must still fit the cancelled count alone, and a window that mixes
+failed requests with rejected responses stays withheld.
+A rejected response (`InvalidInferenceResultError`) is a request the engine
+completed, so it counts toward the excess only when its prompt closes
+exactly: the measured prompt sum must equal the successful responses'
+prompts plus every rejected request's `error_isl`. For vLLM, the normal
+finishes must also equal the requests sent, with no cancellations, even when
+reconciliation drops the finish counters. Engines that export no finish
+reasons (SGLang) use the closure alone. Extra requests beyond the rejected ones must fit the logged
+cancellations. JSONL omits a cancelled request's prompt, so each of those
+must add at least one prompt token, and with none the closure must be exact.
+Session counts and started-minus-success are not substitutes. A later
+replay can reuse those counts only with a matching fingerprint of the CSV,
+JSONL and counts.
+Show completed response usage separately when available. Never subtract
+an estimated token count per abort or classify the excess as warmup.
+If a separate frontend pair passes coverage, keep those totals and the
+worker cache rates, and record the extra worker requests as
+`server_cache_worker_excess_requests`.
+
+For TRT, a zero `prompt_cached_tokens` can coexist with positive
+`prompt_cache_hit_tokens` per level. Withhold the rate unless independent
+frontend evidence verifies the tier breakdown. Only split a headline into tiers when
+the sum is at most the prompt and agrees within one percentage point with
+an independent cached-token observation. The flag
+`server_cache_tiers_verified=1` records that check, not proof that every
+transfer was exclusive. Block ratios and lifetime gauges are diagnostics.
+For vLLM, a source partition off by more than one percentage point requires
+a compatible query denominator or the rate is unavailable. For ATOM P/D,
+use decode output alone if it covers the client window; keep bootstrap work
+visible on the prefill worker.
+
+To repair a published point, re-ingest its original run **and attempt** with
+its matching raw artifacts. Derivation runs before the trace-link check, so
+it does not upload an already linked trace again. Older aggregate-only inputs
+retain producer fields when no better evidence exists. A later aggregate-only
+retry preserves prior CSV corrections (`server_metrics_ingest_version=1`).
+Replaying the same window retains linked cache rates and log-derived role
+capacities absent from the CSV. A GPU-only measurement can retain compatible
+offload measurements. A fresh external measurement supersedes prior tier
+assignments because those hits may already have been counted on GPU or CPU.
+Aggregate-only unofficial overlays do not download raw trace bundles and
+cannot supply server-only metrics absent from the aggregate. Throughput is
+always computed from the client, independently of the server counters.
+
 ### TensorRT-LLM Disaggregated Prompt Counters
 
 A disaggregated TRT-LLM decode worker re-reports prompts received from prefill
@@ -471,15 +669,141 @@ which carries neither label; there the `phase` label on `trtllm_openengine_*`
 series names the endpoint's role (both phases on one endpoint mean an aggregated
 engine). Per-worker sources retain their own counters, including decode
 measurements. Decode-only scrapes do not supply aggregate prefill measurements.
-When a disaggregated run's endpoints carry no role at all, the totals still
-count every endpoint, so ingest keeps the run's reported hit rate and records a
-warning instead of writing the doubled-denominator rate.
+When the JSON identifies neither role, its totals count every endpoint.
+Ingest warns and skips the JSON-derived rate. If the CSV and role metadata
+also fail to identify prefill, CSV ingestion removes producer rates and sets
+`server_cache_incomplete=1`. JSON-only ingestion can retain a producer rate.
 
-The same scoped token totals produce chart data and the ingested
-`server_gpu_cache_hit_rate`. `db:backfill-chart-series` refreshes stored chart
-series and linked row rates atomically; failure leaves the previous chart version
-retryable. Merging changes to this parser triggers the existing
-`recompute-agentic-metrics.yml` stale-only repair and cache invalidation workflow.
+Ingest picks each row's cache hit rates and records the choice in
+`server_cache_hit_rate_source`:
+
+- `producer`: the result's own `server_gpu_cache_hit_rate` and
+  `server_cpu_cache_hit_rate`, kept when each is in 0-1 and they sum to at most 1.
+  On aggregated TRT-LLM without `trtllm_prompt_tokens` this is the KV block
+  reuse ratio, not a token ratio.
+- `trace_counters`: measured profiling CSV rates, including external-only
+  observations. When the CSV makes no cache decision and fallback is allowed,
+  trace-derived rates can replace missing or invalid producer rates and the
+  ATOM P/D producer pair, which sums both roles.
+- No label: the row was ingested before the label existed, or neither source
+  gave a usable rate.
+
+`db:backfill-chart-series` refreshes stored chart series and linked row rates
+atomically on stale rows, preserving `producer` rates. A failed write leaves
+the previous version retryable. Forced rebuilds leave benchmark rows unchanged.
+
+Endpoint roles supplied only in `server_metrics_metadata` are absent from
+stored benchmark metrics. For a multi-endpoint aggregate without a recoverable
+router identity, both forced and stale chart rebuilds skip the row. A router
+can copy a worker's profiling totals while reporting different intervals.
+If the trace cannot distinguish prefill from decode,
+backfill keeps per-worker diagnostics and withholds pooled throughput and
+cache series. Independently verified frontend counters remain usable. If
+withholding would erase a populated series, backfill skips the row and keeps
+the previous chart and summary together.
+
+### Rolling out AgentX evidence
+
+Deploy the reader first. An unmarked row keeps its prior measurements with
+no verified status. Once assessed, a row with missing, rejected or mixed
+evidence cannot fall back to those measurements. Deploying the parser does
+not start a write. The separate derived-data workflow is manual.
+
+From the repository root, use the target's approved `DATABASE_WRITE_URL`
+and independently set `AGENTX_EXPECTED_DATABASE`, `AGENTX_EXPECTED_BRANCH`
+and `AGENTX_EXPECTED_ENDPOINT` to the database name, Neon branch ID and
+compute ID. Do not derive the expected identity from the connection string.
+The same CLI works on a review child or the intended production target.
+
+```sh
+bun packages/db/src/backfill-agentx-evidence.ts --audit plan.csv
+```
+
+The default opens read-only snapshots. Inspect the row-level plan, including
+missing exports, profile mismatches, held counters and lost measurements.
+
+A row is written only if nothing the site shows for it today would disappear.
+For each row the backfill compares what the readers serve now with what they
+would serve after the write, in three places. The benchmarks view covers
+server token totals, cache hit rates, response usage, KV usage, and whether
+the site still treats the counters and cache as available. When they become
+unavailable, token revenue and energy per active token disappear. The trace
+server-metrics view covers each throughput, cache, prompt source, KV and
+queue series, plus the KV pool size. A series that would keep fewer than half
+of its points counts as lost. The aggregates view covers KV
+utilization, prefix cache hit rate and their profiling window. A series the
+reader already withholds today cannot be lost. If anything would disappear,
+the whole row is left as it is, including its chart and statistics, and it
+stays a legacy row. The ledger marks it `protected` and names what would have
+disappeared in `benchmark_loss`, `trace_loss` and `stats_loss`.
+
+The five presence columns for each stage distinguish deployed fields
+(`production`), the new reader before replay (`reader`), the unguarded
+candidate (`proposed`) and the plan after protection (`guarded`). Zero is
+present. A protected point keeps the whole old row and trace without
+borrowing a new verification flag. `apply_loss` compares reader to guarded;
+`guarded_loss` includes any reader-only effect versus production.
+Check the exit status and every shard. A dry run on a child is not permission
+to apply to production. After separate approval for that target and scope,
+repeat the same command with a new audit path and `--apply`. The CLI checks
+the database identity again and locks the unchanged benchmark, configuration
+and trace before committing each point. No export is rewritten.
+
+Before any point changes, that same transaction saves the previous metrics,
+chart, summary, aggregate statistics, sketches and versions in
+`agentx_private.before_images`. The audit records the image UUID, not its
+contents. A dry run creates no schema or images. An authorized restore uses
+the same database, branch and endpoint with `--restore-image UUID --apply
+--audit restore.csv` instead of scan flags. It refuses repeated restores,
+changed row revisions, changed configurations and shared or relinked traces.
+
+Use `--shard I --shards N` for disjoint benchmark ID partitions, starting at
+zero. For a small pilot, add `--limit N`. Resume with `--after-id ID` only
+after checking earlier failures. Retry failed rows from before the first
+failure. Run the same scope read-only again with a new audit path; check
+remaining planned changes and skip reasons before invalidating caches.
+
+The Recompute Agentic Metrics workflow runs the same CLI in 32 shards. Dispatch
+it with `run-id` set to `all` and `evidence-backfill` set to `dry-run` or
+`apply`. Fill in `neon-branch` to target an existing Neon child branch, or
+leave it empty to target production. That gives four modes.
+
+- Dry run on a child: `evidence-backfill=dry-run`, `neon-branch=<child>`.
+- Apply on a child: `evidence-backfill=apply`, `neon-branch=<child>`.
+- Dry run on production: `evidence-backfill=dry-run`, empty `neon-branch`,
+  dispatched from the default branch.
+- Apply on production: `evidence-backfill=apply`, empty `neon-branch`,
+  dispatched from the default branch, with `confirm-production-apply` set to
+  `apply agentx evidence to production`.
+
+A dry run never writes. The workflow looks up the target's database name,
+branch ID and read-write compute ID in the Neon API and passes them as the
+expected identity, then checks that the connection reaches that compute.
+Each shard uploads its ledger as an artifact kept for 30 days. After a
+production apply the workflow invalidates the app caches, even when a shard
+failed, because the other shards have already written their rows.
+
+### TokenSpeed Server Metrics
+
+TokenSpeed exports `tokenspeed:` counters with or without the `_total` suffix.
+Prefix hits are counted at admission, so hit rates, the token-source breakdown
+and the ingested `server_gpu_cache_hit_rate` and `server_cpu_cache_hit_rate`
+divide `prefix_device_hit_tokens` (HBM) and `prefix_host_hit_tokens` (CPU
+offload, exported once a Host cache serves a hit) by `prefix_prompt_tokens`,
+not by the ended-request `prompt_tokens` that the throughput chart plots.
+`compute (miss)` is admitted tokens minus both hit counters. A disaggregated
+decode engine reports the transferred prompt again and exposes
+`decode_prefix_prompt_tokens`; prompt and hit counters skip its endpoints. Every
+endpoint is its own engine, so these counters are summed across endpoints even
+when their labels and load match, which the mirrored-frontend rule above would
+fuse. This mirrors InferenceX's `backends/tokenspeed.py`, so charts and row
+rates agree. While `prefix_host_hit_tokens` is absent, a configured Host cache
+(`host_cache_blocks{state="total"}` above zero) takes its hit tokens from the
+sum of the `prefix_host_hit_ratio` histogram, so a Host cache that served no
+hits ingests a CPU rate of 0 and a run without one keeps it empty. TokenSpeed
+exports that histogram with the Host cache off as well. `prefix_host_gain_tokens`
+is a recovery-probe gain and `host_cache_blocks` and `host_cache_entries` are
+not a used/total token pair, so neither is charted.
 
 ### ATOM Server Metrics
 
@@ -498,7 +822,10 @@ selected pool and already sums independent DP pools. Do not sum worker estimates
 or multiply by TP. Checkpoints may share this nominal pool with token KV storage.
 Missing or inconsistent capacity metadata stays unset rather than guessed.
 
-Ingestion derives `metrics.kv_cache_pool_tokens` when it links the trace artifact.
+Ingestion derives `metrics.kv_cache_pool_tokens` when it links the trace artifact, and again when
+a server log is linked after the trace (a rerun, or `backfill-server-log-files`), reading the block
+count from the stored trace. That late derivation runs after the log link commits, so a trace
+whose stored metrics cannot be read leaves the log linked and the capacity unset.
 The startup lines are pulled from `server_logs.server_log` in bounded 64 MiB character
 chunks (with a small overlap) because PostgreSQL's regex engine needs 4 bytes per
 character and rejects a single allocation over 1 GiB; LMCache runs store 290–690 MiB logs.
@@ -706,7 +1033,10 @@ blocks are decoded and compared. Rerunning is safe because sanitized text is a f
 backfill exits 1 whenever a file failed, `--downstream` included.
 
 Besides log text, it clears `workflow_runs.html_url` for runs from repositories that are not
-public, once every file succeeded. Each cleared URL is first appended to an operator-only JSONL
+public, once every file succeeded. A run with a server log stored after the backfill listed its
+files keeps its URL until a rerun sanitizes that log. Do not run the backfill alongside an ingest
+of a private-repository run: a log linked after the URL is cleared keeps the repository name, and
+no rerun can find it. Each cleared URL is first appended to an operator-only JSONL
 file (`--url-map <path>`, default `~/.inferencex/redacted-run-urls/`, mode 600 even for an existing
 file) whose path is printed; `sync-public-db` records the URLs it does not copy the same way. Keep
 that file out of git and CI logs: it is the only record of those runs' repositories. Admin
@@ -951,7 +1281,15 @@ flat and role-shaped metadata, physical GPU counts, disaggregation, and aggregat
 role mirroring before config identity is created:
 
 - **v1 (pre-2025-12-19)**: Only `tp`, `ep`, and `dp_attention` are present. These are copied symmetrically: `prefillTp = decodeTp = tp`, `prefillEp = decodeEp = ep`. Both `numPrefillGpu` and `numDecodeGpu` are set to `tp * ep`.
-- **v2 (2025-12-19+)**: Separate `prefill_tp` / `decode_tp` / `prefill_ep` / `decode_ep` / `prefill_dp_attention` / `decode_dp_attention` / `prefill_num_workers` / `decode_num_workers` / `num_prefill_gpu` / `num_decode_gpu` fields are present. These map directly; `num_prefill_gpu` / `num_decode_gpu` fall back to the per-worker count times the role worker count if absent. Legacy per-worker counts use `tp * ep`; explicitly identified SGLang AgentX topology uses `tp * pp * pcp_size`.
+- **v2 (2025-12-19+)**: Separate `prefill_tp` / `decode_tp` / `prefill_ep` / `decode_ep` / `prefill_dp_attention` / `decode_dp_attention` / `prefill_num_workers` / `decode_num_workers` / `num_prefill_gpu` / `num_decode_gpu` fields are present. These map directly. The counts fall back to the per-worker count times the role worker count if absent. Legacy per-worker counts use `tp * ep`; explicitly identified SGLang AgentX topology uses `tp * pp * pcp_size`.
+  - On a fixed-sequence multinode row, InferenceX writes the role GPU counts from the power manifest's placement only when all of these hold; otherwise the declared counts stand:
+    - The manifest comes from the pinned producer and parses.
+    - The job's samples cover exactly the planned GPUs.
+    - The placement plans exactly the row's declared roles.
+    - The row's result binds to one of the package's completed windows by concurrency and content.
+  - A point without a completed window of its own, or whose result differs from that window's result, keeps its declared counts. Its counts then differ from its job's other points only when the declared counts differ from the placement.
+  - AgentX and single-node rows keep their own counts.
+  - Power is withheld as `topology_row_mismatch` when a row's GPU counts differ from the placement role for role.
 - **v3 AgentX single-node**: Nested `request_metrics` with explicit `is_multinode: false` and `disagg: false` uses the producer's physical count, `tp * pp * pcp_size`, when `num_gpus` is absent. EP and DCP share TP devices. Explicit counts win; ambiguous legacy rows retain the TP × EP per-worker fallback. For example, Qwen3.8 H200 TP4/EP4 uses four GPUs, mirrored into both aggregate role columns. GPU counts participate in config identity, so correcting ingestion does not repair existing rows: historical data needs explicit reconciliation against retained artifacts rather than blind reingestion.
 
 The shared v1/v2 role-shape check is `'prefill_tp' in row`; the v3 fallback additionally checks the nested metrics and explicit topology flags. No version field is required in the artifact.
@@ -963,6 +1301,8 @@ and the complete run/attempt/point key so staging and rebuilt databases remain
 safe. Without a known config ID, the registry conservatively rejects any purge
 with the same remaining point identity. The P90 power backfill records original
 artifact hashes and windows in `docs/data/power-p90-backfill.json`.
+The RTX PRO 6000 serving-GPU power recompute records its windows and stored
+values in `docs/data/power-unused-gpu-recompute.json`.
 
 Corrections with `expectedMetrics` are bound to their original telemetry: ingest
 requires a known, matching run attempt and leaves the row unchanged if those
@@ -1006,9 +1346,19 @@ re-ingest that could leave the incorrect config alongside the corrected one.
 Producers (`aggregate_power.py`) annotate every aggregate result row with two optional provenance fields alongside the `power_valid` verdict:
 
 - **`power_invalid_reasons`** — array of snake_case reason-code strings explaining a withheld verdict (emitted when `power_valid == 0`), e.g. `sampling_gap_exceeded`, `expected_gpu_count_mismatch`.
-- **`power_audit`** — compact measurement-window audit object with optional fields: `window_start_unix`, `window_end_unix`, `expected_gpu_count`, `observed_gpu_count`, `sample_count`, `max_sample_gap_s`, `producer_sha`, `exporter_image_sha256`, `source`, `observed_gpu_ids`, `cpu`. `source` is a safe relative path inside the original artifact bundle, except on AgentX rows whose retained window ingest or backfill recovered: there it is the alias `power_validation_<stem>_conc<N>.json` for `LOGS/agentic/conc_<N>/power_validation.json` in `power_audit_<stem>`, and only the window bounds accompany it. Device identifiers may be indices on older collectors. Present on valid and invalid rows alike.
+- **`power_audit`** — compact measurement-window audit object with optional fields: `window_start_unix`, `window_end_unix`, `expected_gpu_count`, `observed_gpu_count`, `sample_count`, `max_sample_gap_s`, `producer_sha`, `exporter_image_sha256`, `source`, `observed_gpu_ids`, `cpu`, `warnings`, `warning_details`. `warnings` lists producer warning codes that do not withhold power by themselves, such as `topology_env_mismatch_warning` (the job's declared role GPU counts differed from the srt-slurm manifest placement, and the row took its counts from the placement), and `warning_details` carries their human-readable text. `source` is a safe relative path inside the original artifact bundle, except on AgentX rows whose retained window ingest or backfill recovered: there it is the alias `power_validation_<stem>_conc<N>.json` for `LOGS/agentic/conc_<N>/power_validation.json` in `power_audit_<stem>`, and only the window bounds accompany it. Device identifiers may be indices on older collectors. Present on valid and invalid rows alike.
 
-`mapBenchmarkRow()` narrows them defensively (`extractPowerInvalidReasons` / `extractPowerAudit`): reason codes must match `/^[a-z][a-z0-9_]*$/` (≤ 64 chars, deduplicated, capped at 32), audit numerics must be finite (counts: non-negative safe integers), shas collapse to `null` unless a non-empty string ≤ 128 chars, and unknown audit keys are dropped. A failed `benchmark_outcome.status` is rejected as a performance point, retaining its original artifact as evidence. An empty result maps to `undefined`, so the dedicated `benchmark_results.power_invalid_reasons` / `power_audit` JSONB columns (migration 015, mirroring the `workers` precedent from migration 006) store SQL NULL — never `[]` or `{}`. Legacy artifacts without the fields flow through every layer as NULL/undefined.
+`mapBenchmarkRow()` narrows them defensively (`extractPowerInvalidReasons` / `extractPowerAudit`):
+
+- Reason codes must match `/^[a-z][a-z0-9_]*$/` (≤ 64 chars, deduplicated, capped at 32); warning codes follow the same rules.
+- Audit numerics must be finite (counts: non-negative safe integers).
+- Shas collapse to `null` unless a non-empty string ≤ 128 chars.
+- `warning_details` keeps non-empty strings ≤ 256 chars (capped at 32) and is stored only beside at least one warning.
+- Unknown audit keys are dropped.
+
+A failed `benchmark_outcome.status` is rejected as a performance point, retaining its original artifact as evidence.
+
+An empty result maps to `undefined`, so the dedicated `benchmark_results.power_invalid_reasons` / `power_audit` JSONB columns (migration 015, mirroring the `workers` precedent from migration 006) store SQL NULL — never `[]` or `{}`. Legacy artifacts without the fields flow through every layer as NULL/undefined.
 
 `queries/benchmarks.ts` selects the columns directly. Its readers need migration 023, which runs after 015, so the columns always exist when those reads run.
 
@@ -1101,6 +1451,10 @@ every artifact in scope has a current one and otherwise buckets the samples per
 request, so a missing, stale or failed row is slower, never wrong. Incomplete
 artifacts get no row and keep returning `STORED_TELEMETRY_INCOMPLETE`.
 
+One query reads the latest run attempt, each selected artifact's current inputs
+and its compressed series in the same snapshot. Grouping the inputs by artifact
+avoids transferring a copy of the series for each host.
+
 Run `bun run admin:db:backfill-power-series --yes` once after migration 019, after
 bumping `POWER_SERIES_FORMAT_VERSION`, and after point overrides or telemetry
 backfills; it rewrites only missing or stale rows (`--run-id ID --force` for one
@@ -1139,6 +1493,11 @@ files, purged points, missing siblings, telemetry not collected), `unmapped` and
 write or telemetry errors). For
 dispatched merge ingests it also sends `ingest-results-completed` to `BENCHMARK_REPO`, whose
 `ingest-results-callback` workflow comments the counts on the merged PR.
+
+A staging ingest has no merged PR, so the workflow returns the report as its `ingest-report`
+output and `stage-results.yml` forwards it in `stage-results-completed`. A report of 32 KB or more
+is left out, because the dispatch refuses a 64 KB payload. The Slack failure message lists the
+unmapped names, because the separate unmapped notice is skipped once a step has failed.
 
 A dispatched ingest whose artifacts come from the dispatching run first polls that run every 10 s
 until GitHub reports it completed, for at most 300 s, and then proceeds either way.
@@ -1215,7 +1574,11 @@ The redirect target holds the same body bytes (the stored gzip, or gzip of the
 same JSON) but is served as `Content-Type: application/gzip` without
 `Content-Encoding`, with no ETag. `useByIdQuery` decodes such bodies with
 `DecompressionStream` (`lib/api/gzip-json-response.ts`). Clients whose
-Accept-Encoding excludes gzip are never redirected. A results purge keeps the
+Accept-Encoding excludes gzip are never redirected, and neither is a request
+with `redirect=0`. `useByIdQuery` repeats a `request-chart-data` or
+`request-timeline` request once with `redirect=0` when it fails at the network
+level, so a reader who cannot reach the Blob host still gets the body from the
+route. A results purge keeps the
 `content/` subtree because its keys change with the data, and an immediate purge
 deletes it too.
 

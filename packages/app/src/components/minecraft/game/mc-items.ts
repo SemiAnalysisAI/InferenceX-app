@@ -1,13 +1,13 @@
 import type { IconName } from './mc-atlas';
 import { BLOCKS, type ToolKind } from './mc-blocks';
 
-export interface ToolStats {
+interface ToolStats {
   kind: ToolKind;
   tier: number;
   speed: number;
   durability: number;
 }
-export interface ItemDef {
+interface ItemDef {
   key: string;
   en: string;
   zh: string;
@@ -157,11 +157,6 @@ const simple: [string, string, string, Partial<ItemDef>?][] = [
 for (const [key, en, zh, extra] of simple) add({ key, en, zh, ...extra });
 ITEMS.shears.tool = { kind: 'shears', tier: 1, speed: 15, durability: 238 };
 
-export function itemDef(id: string): ItemDef {
-  const def = ITEMS[id];
-  if (!def) throw new Error(`Unknown item ${id}`);
-  return def;
-}
 export const maxStack = (id: string) => ITEMS[id]?.stack ?? 64;
 export const itemName = (id: string, locale: 'en' | 'zh') => {
   const def = ITEMS[id];
@@ -212,7 +207,7 @@ const storage = (block: string, item: string): Recipe[] => [
   { shapeless: [block], result: { id: item, count: 9 } },
 ];
 
-export const RECIPES: Recipe[] = [
+const RECIPES: Recipe[] = [
   { shapeless: ['blaze_rod'], result: { id: 'blaze_powder', count: 2 } },
   { shapeless: ['blaze_powder', 'ender_pearl'], result: { id: 'ender_eye', count: 1 } },
   {

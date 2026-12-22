@@ -15,7 +15,7 @@ import { World } from './mc-world';
 
 const LIST_KEY = 'inferencex-minecraft-worlds';
 const WORLD_PREFIX = 'inferencex-minecraft-world-';
-export const SAVE_VERSION = 2;
+const SAVE_VERSION = 2;
 
 export interface WorldMeta {
   id: string;
@@ -46,7 +46,7 @@ interface SavedItem {
   age: number;
 }
 
-export interface SavedDimension {
+interface SavedDimension {
   edits: Record<string, string>;
   furnaces: Record<string, Furnace>;
   chests: Record<string, (Stack | null)[]>;
@@ -55,7 +55,7 @@ export interface SavedDimension {
   animalChunks: number[];
 }
 
-export interface SaveData extends SavedDimension {
+interface SaveData extends SavedDimension {
   version: number;
   meta: WorldMeta;
   time: number;
@@ -74,6 +74,8 @@ export interface SaveData extends SavedDimension {
   dimension?: Dimension;
   dimensions?: Partial<Record<Dimension, SavedDimension>>;
   progress?: Progress;
+  /** The read-out's run stats (tick numbers, so they continue with the saved clock). */
+  bench?: { start: number; first: number; breaks: number[] };
 }
 
 const PLAYER_FIELDS = [
@@ -112,7 +114,7 @@ function fromBase64(text: string) {
   return out;
 }
 
-export function encodeEdits(edits: Map<number, number>) {
+function encodeEdits(edits: Map<number, number>) {
   const bytes = new Uint8Array(edits.size * 4);
   let o = 0;
   for (const [index, v] of edits) {
@@ -124,7 +126,7 @@ export function encodeEdits(edits: Map<number, number>) {
   return toBase64(bytes);
 }
 
-export function decodeEdits(text: string) {
+function decodeEdits(text: string) {
   const bytes = fromBase64(text);
   const map = new Map<number, number>();
   for (let o = 0; o + 3 < bytes.length; o += 4)
@@ -228,6 +230,7 @@ export function serialize(game: Game, meta: WorldMeta): SaveData {
     dimension: game.dimension,
     dimensions,
     progress: structuredClone(game.endgame.progress),
+    bench: { ...game.bench, breaks: [...game.bench.breaks] },
   };
 }
 
@@ -258,6 +261,13 @@ export function restore(data: SaveData): Game {
   game.resetDimension();
   if (data.progress) game.endgame.progress = { ...game.endgame.progress, ...data.progress };
   game.endgame.portalCooldown = 100;
+  const bench = data.bench;
+  if (bench && Number.isFinite(bench.start) && Array.isArray(bench.breaks))
+    game.bench = {
+      start: Number(bench.start),
+      first: Number(bench.first),
+      breaks: bench.breaks.filter(Number.isFinite).slice(-1200),
+    };
   const p = game.player as unknown as Record<string, number | boolean | string>;
   for (const f of PLAYER_FIELDS) {
     const v = data.player?.[f];
@@ -266,6 +276,8 @@ export function restore(data: SaveData): Game {
   game.player.px = game.player.x;
   game.player.py = game.player.y;
   game.player.pz = game.player.z;
+  // The batch read-out counts hostile mobs around the player, so it needs the saved position.
+  game.countBatch();
   game.inventory = cleanStacks(data.inventory, 36);
   game.selected = Math.max(0, Math.min(8, Number(data.selected) || 0));
   return game;

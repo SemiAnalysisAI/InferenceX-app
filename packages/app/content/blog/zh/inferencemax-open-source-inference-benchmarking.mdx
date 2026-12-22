@@ -35,7 +35,7 @@ AMD 和 Nvidia GPU 都能在不同的工作负载下提供有竞争力的性能�
 
 在分析 InferenceMAX 的结果时有许多细微差别和需要考量的因素，这在很大程度上是因为它被设计为一个中立的基准测试，不会为了推广任何特定供应商或解决方案而进行数据筛选。因此，存在一些模型和交互性（tok/s/user）水平，在这些场景下 AMD 目前表现优于同代 Nvidia GPU；同样也存在 Nvidia 目前表现更好的交互性水平。InferenceMAX 的目标简单而宏大——提供既尽可能模拟真实应用场景、又反映软件创新持续步伐的基准测试。
 
-在 InferenceMAX v1 的首次发布中，我们对 GB200 NVL72、B200、MI355X、H200、MI325X、H100 和 MI300X 进行了基准测试。在接下来的两个月内，我们将扩展 InferenceMAX 以纳入 Google TPU 和 AWS Trainium 后端，使其成为首个真正跨 AMD、NVIDIA 和定制加速器的多供应商开放基准测试项目。
+在 InferenceMAX v1 的首次发布中，我们对 GB200 NVL72、B200、MI355X、H200、MI325X、H100 和 MI300X 进行了基准测试。在接下来的两个月内，我们将扩展 InferenceMAX 以纳入 Google TPU 和 Amazon Trainium 后端，使其成为首个真正跨 AMD、NVIDIA 和定制加速器的多供应商开放基准测试项目。
 
 InferenceMAX v1 远非完美，但我们相信它是朝着正确方向迈出的良好第一步。在未来的版本中，还有优化工作负载、扩展模型覆盖范围以及更好地反映真实工作负载的空间。
 
@@ -633,7 +633,7 @@ _本文继续发表在我们的 Substack 上。[订阅 SemiAnalysis](https://new
       "name": "InferenceMAX 对哪些 GPU 进行基准测试？",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "InferenceMAX v1 对 NVIDIA GB200 NVL72、B200、H200 和 H100，以及 AMD MI355X、MI325X 和 MI300X 进行基准测试。该项目正在扩展以纳入 Google TPU 和 AWS Trainium 后端，使其成为首个真正的多供应商开放基准测试项目。"
+        "text": "InferenceMAX v1 对 NVIDIA GB200 NVL72、B200、H200 和 H100，以及 AMD MI355X、MI325X 和 MI300X 进行基准测试。该项目正在扩展以纳入 Google TPU 和 Amazon Trainium 后端，使其成为首个真正的多供应商开放基准测试项目。"
       }
     },
     {

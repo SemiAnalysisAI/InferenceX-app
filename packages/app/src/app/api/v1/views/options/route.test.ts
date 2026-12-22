@@ -30,6 +30,16 @@ describe('GET /api/v1/views/options', () => {
     });
   });
 
+  it('returns a null tdpW for a chip whose TDP is unverified', async () => {
+    const res = await GET(request('/api/v1/views/options'));
+    const body = await res.json();
+    expect(body.hardware.find((hw: { key: string }) => hw.key === 'trn3')).toMatchObject({
+      vendor: 'AWS',
+      tdpW: null,
+      costPerHour: { h: 1.05, r: 1.05 },
+    });
+  });
+
   it('returns every option domain with the envelope', async () => {
     const res = await GET(request('/api/v1/views/options'));
     expect(res.status).toBe(200);
@@ -66,6 +76,10 @@ describe('GET /api/v1/views/options', () => {
     const body = await bodyRes.json();
     const dsv4 = body.models.find((m: { name: string }) => m.name === 'DeepSeek-V4-Pro');
     expect(dsv4).toBeDefined();
+    const interchangeable = (name: string) =>
+      body.models.find((m: { name: string }) => m.name === name).interchangeableReleases;
+    expect(interchangeable('GLM-5.2')).toBe(true);
+    expect(interchangeable('Kimi-K2.5')).toBe(false);
     expect(dsv4.dbKeys).toContain('dsv4');
     expect(dsv4.category).toBe('deprecated');
     expect(body.models.find((m: { name: string }) => m.name === 'Kimi-K3')).toMatchObject({
@@ -120,6 +134,34 @@ describe('GET /api/v1/views/options', () => {
     expect(nonFlash.deprecatedSequences).not.toContain('8k/1k');
   });
 
+  it('lists the drafter graphs of a model plotted once per drafter, default first', async () => {
+    const res = await GET(request('/api/v1/views/options'));
+    const body = await res.json();
+    const engines = (name: string) =>
+      body.models
+        .find((model: { name: string }) => model.name === name)
+        .engines.map((engine: { id: string }) => engine.id);
+    expect(engines('Kimi-K3.1-Pro')).toEqual(['sglang', 'vllm', 'csplash']);
+    expect(engines('DeepSeek-V4-Pro')).toEqual([]);
+    const csplash = body.models
+      .find((model: { name: string }) => model.name === 'Kimi-K3.1-Pro')
+      .engines.at(-1);
+    expect(csplash).toEqual({
+      id: 'csplash',
+      label: expect.stringContaining('CSplash'),
+      labelZh: expect.stringContaining('CSplash'),
+      nonStandardized: true,
+    });
+    const kimiEngines = body.models.find(
+      (model: { name: string }) => model.name === 'Kimi-K3.1-Pro',
+    ).engines;
+    expect(kimiEngines.map((e: { nonStandardized: boolean }) => e.nonStandardized)).toEqual([
+      false,
+      false,
+      true,
+    ]);
+  });
+
   it('returns default models in selector order without changing the selected default', async () => {
     const res = await GET(request('/api/v1/views/options'));
     const body = await res.json();
@@ -128,8 +170,9 @@ describe('GET /api/v1/views/options', () => {
         .filter((model: { category: string }) => model.category === 'default')
         .map((model: { name: string }) => model.name),
     ).toEqual([
-      'Kimi-K3.1-Pro',
+      'Ergo',
       'DeepSeek-V4.1-Flash',
+      'Kimi-K3.1-Pro',
       'GLM-5.2',
       'GLM-5.3-Flash',
       'MiniMax-M3.1-Flash',
@@ -176,6 +219,26 @@ describe('GET /api/v1/views/options', () => {
     expect(metric.polarity).toBe('higher');
   });
 
+  it('lists the news and dashboard Y-axis choices in order alongside the full catalog', async () => {
+    const res = await GET(request('/api/v1/views/options'));
+    const body = await res.json();
+    expect(body.primaryYAxisMetrics).toEqual([
+      'y_tokensPerDollarH',
+      'y_tpPerGpu',
+      'y_tpPerMw',
+      'y_outputTokensPerDollarH',
+      'y_outputTputPerGpu',
+    ]);
+    const keys = body.metrics.map((metric: { configKey: string }) => metric.configKey);
+    expect(keys).toEqual(
+      expect.arrayContaining([
+        ...body.primaryYAxisMetrics,
+        'y_tokensPerDollarR',
+        'y_inputTputPerGpu',
+      ]),
+    );
+  });
+
   it('exposes dashboard-parity defaults', async () => {
     const bodyRes = await GET(request('/api/v1/views/options'));
     const body = await bodyRes.json();
@@ -188,6 +251,16 @@ describe('GET /api/v1/views/options', () => {
     });
     expect(body.quickFilters.vendors).toEqual(VENDOR_ORDER);
     expect(body.quickFilters.deployments).toEqual(['single-node', 'multi-node', 'disagg']);
+    expect(body.quickFilters.deploymentAliases).toEqual({ agg: ['single-node', 'multi-node'] });
+    expect(body.quickFilters.powerTiers).toEqual(['certified', 'legacy']);
+    expect(body.quickFilters.topologies).toEqual({
+      dynamic: true,
+      source: '/api/v1/views/inference',
+      field: 'availableTopologies',
+    });
+    expect(body.tokenBases).toEqual(['total', 'uncached']);
+    expect(body.memoryBases).toEqual(['provisioned', 'by-use']);
+    expect(body.defaults).toMatchObject({ tokenBasis: 'total', memoryBasis: 'provisioned' });
     expect(body.fleet.defaults).toEqual({
       rampMonths: LIFECYCLE_DEFAULTS.rampMonths,
       cachedInputPricePercent: LIFECYCLE_DEFAULTS.cachedInputPct,

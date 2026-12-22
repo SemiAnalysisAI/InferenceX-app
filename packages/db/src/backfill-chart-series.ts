@@ -1,21 +1,13 @@
 import { hasNoSslFlag } from './cli-utils.js';
-import {
-  CHART_SERIES_VERSION,
-  computeChartData,
-  type ChartSeries,
-} from './etl/compute-chart-series.js';
+import { CHART_SERIES_VERSION } from './etl/compute-chart-series.js';
 import { createAdminSql } from './etl/db-utils.js';
-import { cacheHitRatesFromPromptTokenTotals } from './etl/trace-replay-ingest.js';
-import { writeChartSeriesBackfill } from './lib/backfill-chart-series-row.js';
+import { backfillChartSeriesRow } from './lib/backfill-chart-series-row.js';
 import {
   parseLimitForceFlags,
   parseRunIdFlag,
-  requireBackfillPayload,
-  retainPopulatedFields,
   runBackfillMain,
   runCandidateIdBackfill,
 } from './lib/backfill-runner.js';
-import { readServerMetricsGz } from './lib/server-metrics-storage.js';
 
 const flags = parseLimitForceFlags();
 const githubRunId = parseRunIdFlag();
@@ -76,54 +68,7 @@ async function main(): Promise<void> {
           `;
       return candidates.map((candidate) => candidate.id);
     },
-    async (id) => {
-      const [row] = await sql<
-        {
-          framework: string | null;
-          disagg: boolean | null;
-          chart_series: ChartSeries | null;
-        }[]
-      >`
-        select atr.chart_series, source.framework, source.disagg
-        from agentic_trace_replay atr
-        left join lateral (
-          select c.framework, c.disagg
-          from benchmark_results br
-          join configs c on c.id = br.config_id
-          where br.trace_replay_id = atr.id
-          order by br.id
-          limit 1
-        ) source on true
-        where atr.id = ${id}
-      `;
-      if (!row) {
-        console.warn(`  id=${id}: row vanished, skipping`);
-        return 'skipped';
-      }
-
-      const { series, promptTokenTotals } = requireBackfillPayload(
-        await computeChartData(await readServerMetricsGz(sql, id), {
-          framework: row.framework,
-          disagg: row.disagg ?? false,
-        }),
-        'chart_series',
-      );
-      retainPopulatedFields(row.chart_series, series, [
-        'kvCacheUsage',
-        'queueDepth',
-        'prefixCacheHitRate',
-        'prefillTps',
-        'decodeTps',
-        'prefixCacheHitsTps',
-        'hostKvCacheUsage',
-      ]);
-
-      // Same profiling-window rates trace-replay ingest writes, for every framework.
-      const rates = cacheHitRatesFromPromptTokenTotals(promptTokenTotals);
-      const updated = await writeChartSeriesBackfill(sql, id, series, rates);
-      if (!updated) return 'skipped';
-      return 'ok';
-    },
+    (id) => backfillChartSeriesRow(sql, id, flags.force),
   );
 }
 

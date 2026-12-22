@@ -47,7 +47,7 @@ export function HardwareHero({ meta, locale }: { meta: HardwarePageMeta; locale:
             <IntentPrefetchLink
               href={hardwarePagePath(meta.slug)}
               hrefLang="en"
-              className="text-brand hover:underline"
+              className="text-brand-fill hover:underline"
             >
               {blog.readOriginal}
             </IntentPrefetchLink>

@@ -1,3 +1,5 @@
+import { hasDistinctPoolChips } from '@semianalysisai/inferencex-constants';
+
 import type { BenchmarkRow } from '@/lib/api/api';
 
 /**
@@ -15,12 +17,16 @@ export const DEFAULT_CHIP_BASIS: ChipBasis = 'pool';
 /** A benchmark row that may carry rescaled per-total-chip rates. */
 export type ChipBasisRow<T extends BenchmarkRow = BenchmarkRow> = T & { chip_basis?: ChipBasis };
 
-interface ChipCounts {
+export interface ChipCounts {
   disagg?: boolean;
   prefill_num_workers?: number;
   decode_num_workers?: number;
   num_prefill_gpu?: number;
   num_decode_gpu?: number;
+  /** Chip key of the prefill pool; stored only when the two pools run on different chips. */
+  prefill_hw?: string;
+  /** Chip key of the decode pool; stored only when the two pools run on different chips. */
+  decode_hw?: string;
 }
 
 function chipCount(value: unknown): value is number {
@@ -29,8 +35,10 @@ function chipCount(value: unknown): value is number {
 
 /**
  * Whether a disaggregated row records its real prefill and decode pool sizes:
- * worker counts are present, or the two pool fields differ. Only the legacy shape
- * (no workers, the whole deployment mirrored in both fields) is treated as unsplit.
+ * worker counts are present, the two pool fields differ, or the two pools are named
+ * as different chips (two chip types cannot be one mirrored pool, so equal sizes
+ * are then two real pools). Only the legacy shape (no workers, one chip type, the
+ * whole deployment mirrored in both fields) is treated as unsplit.
  */
 export function hasPoolSplit(row: ChipCounts): boolean {
   if (row.disagg !== true || !chipCount(row.num_prefill_gpu) || !chipCount(row.num_decode_gpu)) {
@@ -38,7 +46,8 @@ export function hasPoolSplit(row: ChipCounts): boolean {
   }
   return (
     row.num_prefill_gpu !== row.num_decode_gpu ||
-    (chipCount(row.prefill_num_workers) && chipCount(row.decode_num_workers))
+    (chipCount(row.prefill_num_workers) && chipCount(row.decode_num_workers)) ||
+    hasDistinctPoolChips(row)
   );
 }
 
@@ -169,6 +178,12 @@ export function inputTputPerTotalChip(row: RateRow): number | undefined {
   return perTotalChipRates(row).input;
 }
 
+/** The pool chip keys a stored row's metrics carry, for the pool-split test. */
+export function storedPoolChips(metrics: unknown): Pick<ChipCounts, 'prefill_hw' | 'decode_hw'> {
+  const { prefill_hw, decode_hw } = (metrics ?? {}) as Record<string, string>;
+  return hasDistinctPoolChips({ prefill_hw, decode_hw }) ? { prefill_hw, decode_hw } : {};
+}
+
 /**
  * Returns the row on the requested basis. Per-pool rows come back unchanged;
  * total-chip rows get a rescaled copy of their metrics and `chip_basis: 'total'`
@@ -187,6 +202,7 @@ export function withChipBasis<T extends BenchmarkRow>(
     num_decode_gpu: row.num_decode_gpu,
     prefill_num_workers: row.prefill_num_workers,
     decode_num_workers: row.decode_num_workers,
+    ...storedPoolChips(stored),
     isl: row.isl,
     osl: row.osl,
     tput_per_gpu: stored.tput_per_gpu,

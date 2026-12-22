@@ -15,7 +15,11 @@ import { printIngestSummaryFooter } from './etl/ingest-summary';
 import { GPU_KEYS, parseIslOsl } from './etl/normalizers';
 import { createConfigCache } from './etl/config-cache';
 import { createWorkflowRunServices, type GithubRunInfo } from './etl/workflow-run';
-import { mapBenchmarkRow, type BenchmarkParams } from './etl/benchmark-mapper';
+import {
+  mapBenchmarkRow,
+  requiredPowerFailure,
+  type BenchmarkParams,
+} from './etl/benchmark-mapper';
 import {
   bulkIngestBenchmarkRows,
   bulkIngestRunStats,
@@ -34,6 +38,7 @@ import {
 } from './etl/changelog-ingest';
 import { readZipJson, readZipJsonAndText, readZipJsonMap } from './etl/zip-reader';
 import { readServerLogArtifactZip, serverLogArtifactSuffix } from './etl/server-log-artifacts';
+import { dropPointsWithheldLater } from './etl/retry-copies';
 
 const GCS_DIR = path.join(import.meta.dirname, '..', '..', '..', 'gcs');
 const CONCURRENCY = 20;
@@ -218,7 +223,7 @@ async function mapWorkflowDir(
 
   const bmkSources = sortedBmkZips.length > 0 ? sortedBmkZips : resultZips;
 
-  const bmkZips: WorkflowMapResult['bmkZips'] = [];
+  const copies: (WorkflowMapResult['bmkZips'][number] & { withheld: BenchmarkParams[] })[] = [];
   for (const zipFile of bmkSources) {
     const allJsons = readZipJsonMap(path.join(artifactsPath, zipFile));
     if (!allJsons || allJsons.size === 0) {
@@ -233,13 +238,20 @@ async function mapWorkflowDir(
     }
     const snap = local.snapshot();
     const rows: BenchmarkParams[] = [];
+    const withheld: BenchmarkParams[] = [];
     for (const row of rawRows) {
       if (typeof row !== 'object' || row === null) {
         local.skips.badZip++;
         continue;
       }
       const mapped = mapBenchmarkRow(row, local, islOslFallback, githubRunId);
-      if (mapped) rows.push(mapped);
+      const reason = mapped && requiredPowerFailure(row, mapped);
+      if (reason) {
+        warnings.push(
+          `  [WARN] ${dateDir}/${zipFile}: required-power point not published: ${reason}`,
+        );
+        withheld.push(mapped);
+      } else if (mapped) rows.push(mapped);
     }
     const d = local.diff(snap);
     if (d.droppedModel + d.droppedHw + d.droppedIslOsl > 0) {
@@ -252,7 +264,7 @@ async function mapWorkflowDir(
         `  [WARN] ${dateDir}/${zipFile}: ${d.droppedModel + d.droppedHw + d.droppedIslOsl} rows dropped — ${parts.join('; ')}`,
       );
     }
-    if (rows.length > 0) {
+    if (rows.length + withheld.length > 0) {
       let serverLogArtifact: { zipPath: string; artifactName: string } | undefined;
       if (zipFile.startsWith('bmk_')) {
         const bmkConfigKey = zipFile.replace(/^bmk_/u, '').replace(/_\d+_\d+\.zip$/u, '');
@@ -260,9 +272,14 @@ async function mapWorkflowDir(
           serverLogArtifacts.get(bmkConfigKey) ??
           serverLogArtifacts.get(bmkConfigKey.replace(/^agentic_/u, ''));
       }
-      bmkZips.push({ zipFile, rows, serverLogArtifact });
+      copies.push({ zipFile, rows, serverLogArtifact, withheld });
     }
   }
+  // Zips are oldest first and a later insert wins, so a withheld retry must also drop older copies.
+  dropPointsWithheldLater(copies);
+  const bmkZips: WorkflowMapResult['bmkZips'] = copies
+    .filter((copy) => copy.rows.length > 0)
+    .map(({ zipFile, rows, serverLogArtifact }) => ({ zipFile, rows, serverLogArtifact }));
 
   const statsRows: WorkflowMapResult['statsRows'] = [];
   for (const zipFile of statsZips) {

@@ -68,8 +68,11 @@ const SERIES: LineSeries[] = [
 ];
 
 describe('shared D3 explorer charts', () => {
-  it('renders shared line/point layers and keeps missing-day gaps', () => {
+  it('renders shared line/point layers and keeps missing-day gaps', async () => {
     act(() => root.render(<TrendsLineChart title="Trend" series={SERIES} filename="trend.png" />));
+    await act(async () => {
+      await import('@/components/ui/chart-legend');
+    });
     const lines = container.querySelectorAll('.line-path');
     expect(lines).toHaveLength(2);
     expect(lines[0].getAttribute('d')?.match(/M/g)).toHaveLength(2);
@@ -77,6 +80,13 @@ describe('shared D3 explorer charts', () => {
     expect(lines[1].getAttribute('stroke')).toBe('#0000ff');
     expect(container.querySelector('script')).toBeNull();
     expect(container.querySelector('[data-testid="d3-chart-svg"]')).not.toBeNull();
+    expect(container.querySelectorAll('.point')).toHaveLength(3);
+    const other = container.querySelector<HTMLInputElement>('input[id$="-other"]')!;
+    act(() => other.click());
+    expect(container.querySelectorAll('.line-path')).toHaveLength(1);
+    expect(container.querySelector('.line-path')?.getAttribute('stroke')).toBe('#0000ff');
+    expect(container.querySelectorAll('.point')).toHaveLength(1);
+    act(() => other.click());
     expect(container.querySelectorAll('.point')).toHaveLength(3);
   });
 
@@ -125,7 +135,7 @@ describe('shared D3 explorer charts', () => {
     expect(container.querySelectorAll('.line-path')).toHaveLength(0);
   });
 
-  it('normalizes each stacked day to 100% and keeps zero-total days finite', () => {
+  it('normalizes each stacked day to 100% and keeps zero-total days finite', async () => {
     act(() =>
       root.render(
         <TrendsStackedChart
@@ -142,6 +152,9 @@ describe('shared D3 explorer charts', () => {
         />,
       ),
     );
+    await act(async () => {
+      await import('@/components/ui/chart-legend');
+    });
     const bars = [...container.querySelectorAll('.stacked-segment')];
     expect(bars).toHaveLength(4);
     expect(Number(bars[1].getAttribute('height'))).toBeCloseTo(
@@ -154,14 +167,16 @@ describe('shared D3 explorer charts', () => {
     act(() => bars[0].dispatchEvent(new MouseEvent('mouseenter', { bubbles: true })));
     expect(bars[1].getAttribute('opacity')).not.toBe('0.2');
     act(() => bars[0].dispatchEvent(new MouseEvent('mouseleave', { bubbles: true })));
-    const legendItem = [...container.querySelectorAll('span')].find(
-      (span) => span.textContent === 'a' && span.querySelector('span') !== null,
-    )!;
+    const legendItem = container.querySelector<HTMLButtonElement>('button[aria-label="Hide a"]')!;
     act(() => legendItem.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
     expect(bars[0].getAttribute('opacity')).toBe('1');
     expect(bars[1].getAttribute('opacity')).toBe('0.2');
     act(() => legendItem.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })));
     expect(bars[1].getAttribute('opacity')).toBe('1');
+    const height = bars[1].getAttribute('height');
+    act(() => legendItem.click());
+    expect(container.querySelectorAll('.stacked-segment')).toHaveLength(2);
+    expect(container.querySelector('.stacked-segment')!.getAttribute('height')).toBe(height);
   });
 
   it('updates stack geometry when switching to count mode', () => {

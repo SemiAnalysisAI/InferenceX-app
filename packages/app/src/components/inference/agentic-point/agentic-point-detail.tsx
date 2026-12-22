@@ -11,11 +11,11 @@ import { useAgenticAggregates } from '@/hooks/api/use-agentic-aggregates';
 import { type RequestChartData, useRequestChartData } from '@/hooks/api/use-request-chart-data';
 import { useRequestTimeline } from '@/hooks/api/use-request-timeline';
 import {
-  type MetricSourceDescriptor,
+  type PointMeta,
   useTraceServerMetrics,
   useTraceServerMetricSource,
 } from '@/hooks/api/use-trace-server-metrics';
-import { useBenchmarkSiblings } from '@/hooks/api/use-benchmark-siblings';
+import { type BenchmarkSibling, useBenchmarkSiblings } from '@/hooks/api/use-benchmark-siblings';
 import { NudgeEngine } from '@/components/nudges/nudge-engine';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SegmentedToggle, type SegmentedToggleOption } from '@/components/ui/segmented-toggle';
@@ -29,8 +29,10 @@ import { currentChartSearch } from '@/lib/routing/url-state';
 import { resolveAgenticDetailOrigin } from '@/lib/routing/agentic-detail-origin';
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
 
-import { AggregatesGrid } from './aggregates-grid';
-import { MetricSourceToolbar } from './metric-source-toolbar';
+import { MetricScopeNote, metricScope, MetricSourceToolbar } from './metric-source-toolbar';
+import { InfoHelp } from '@/components/ui/option-info';
+import { METRIC_HELP } from './metric-help';
+import { chartAvailability, traceBlockReason } from './counter-availability';
 import {
   phaseBoundarySec,
   sliceRequestChartDataByPhase,
@@ -40,7 +42,7 @@ import {
   type ServerSeriesLike,
   type StagePhase,
 } from './phase-slice';
-import { PointSummary } from './point-summary';
+import { combinedChartCache, PointSummary } from './point-summary';
 import { RequestMetricOverTime, SequenceMetricCard } from './request-metric-cards';
 import {
   InflightUniqueTokensCard,
@@ -51,7 +53,6 @@ import {
   ThroughputCard,
   type RequestActivityView,
 } from './server-metric-cards';
-import { SiblingNav } from './sibling-nav';
 import type { ThroughputSeriesKey } from './time-series-math';
 import { useDetailView, type DetailView } from './use-detail-view';
 
@@ -63,7 +64,10 @@ export const AGENTIC_POINT_DETAIL_STRINGS = {
     siblingError: 'Failed to load the SKU navigator',
     loadingPoint: 'Loading point metadata…',
     configsInSku: 'configs in SKU',
-    requests: 'requests',
+    requests: 'client requests · all phases',
+    windows: (server: number, client: number) =>
+      `Server ${server}s · Client ${client}s. Capture windows differ. Each chart uses its own measured time.`,
+    fullTrace: 'No client phase boundary available. Server charts use the full capture.',
     interactivityOverTime: 'Interactivity over Time',
     ttftOverTime: 'TTFT over Time',
     perPoint: 'Per-point',
@@ -79,9 +83,7 @@ export const AGENTIC_POINT_DETAIL_STRINGS = {
     warmupNoServerData:
       ' Warmup server-side metrics aren’t available for this point, so the server charts below are empty — the request-level charts above still reflect warmup.',
     metricSourceError: 'The selected server-metrics source could not be loaded',
-    traceFailure: 'Failed to load trace data for benchmark point #{id}',
-    missingTrace:
-      'No stored trace_replay blob for benchmark point #{id}. This point predates the aiperf time-series capture, or its source artifacts have expired on GitHub.',
+    traceFailure: 'Failed to load server metrics for benchmark point #{id}',
     loadingAggregates: 'loading…',
     loadingTimeline: 'Loading request timeline…',
     missingTimeline:
@@ -97,7 +99,10 @@ export const AGENTIC_POINT_DETAIL_STRINGS = {
     siblingError: 'SKU 导航数据加载失败',
     loadingPoint: '加载数据点元信息……',
     configsInSku: '个配置',
-    requests: '个请求',
+    requests: '个客户端请求 · 全部阶段',
+    windows: (server: number, client: number) =>
+      `服务端 ${server} 秒 · 客户端 ${client} 秒。采集窗口不同，各图均按实测时间显示。`,
+    fullTrace: '缺少客户端阶段边界，服务端图表显示完整采集时段。',
     interactivityOverTime: '交互性随时间变化',
     ttftOverTime: 'TTFT 随时间变化',
     perPoint: '单点',
@@ -113,9 +118,7 @@ export const AGENTIC_POINT_DETAIL_STRINGS = {
     warmupNoServerData:
       ' 该数据点没有 warmup 阶段的服务器端指标，因此下方服务器图表为空——上方请求级图表仍反映 warmup 阶段数据。',
     metricSourceError: '无法加载所选服务器指标来源',
-    traceFailure: '无法加载基准测试数据点 #{id} 的 trace 数据',
-    missingTrace:
-      '基准测试数据点 #{id} 未存储 trace_replay 数据。该数据点生成于 aiperf 时间序列采集功能上线前，或 GitHub 上的源产物已过期。',
+    traceFailure: '无法加载基准测试数据点 #{id} 的服务端指标',
     loadingAggregates: '加载中……',
     loadingTimeline: '正在加载请求时间线……',
     missingTimeline:
@@ -166,8 +169,25 @@ export function showMetricSourceToolbar({
   sourceCount: number;
   hasWarmup: boolean;
 }): boolean {
-  return sourceCount > 1 || hasWarmup;
+  return sourceCount > 0 || hasWarmup;
 }
+
+function SiblingNavLoading() {
+  const t = AGENTIC_POINT_DETAIL_STRINGS[useLocale()];
+  return (
+    <div className="mb-4 min-h-58 border-b border-border/40 pb-4 text-sm text-muted-foreground sm:min-h-33">
+      {t.loadingSku}
+    </div>
+  );
+}
+
+const SiblingNav = dynamic(() => import('./sibling-nav').then((module_) => module_.SiblingNav), {
+  loading: SiblingNavLoading,
+});
+
+const AggregatesGrid = dynamic(() =>
+  import('./aggregates-grid').then((module_) => module_.AggregatesGrid),
+);
 
 const RequestTimelineView = dynamic(() =>
   import('./request-timeline').then((module_) => module_.RequestTimelineView),
@@ -185,7 +205,26 @@ interface Props {
   id: number;
 }
 
+// The sibling query and both client reads independently reject wrong replay
+// links and invalid profiles. A failed metrics read alone proves neither.
+export function clientTraceAccess(
+  id: number,
+  meta: PointMeta | null | undefined,
+  failed: boolean,
+  siblings?: readonly Pick<BenchmarkSibling, 'id' | 'has_trace'>[],
+) {
+  if (traceBlockReason(meta)) return 'blocked';
+  if (meta !== undefined) return 'ready';
+  if (!failed) return 'pending';
+  return siblings?.some((s) => s.id === id && s.has_trace === true) ? 'ready' : 'blocked';
+}
+
 export function AgenticPointDetail({ id }: Props) {
+  // The URL owns the view. Worker, phase and chart controls belong to a single point.
+  return <PointDetail key={id} id={id} />;
+}
+
+function PointDetail({ id }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const locale = useLocale();
@@ -207,6 +246,14 @@ export function AgenticPointDetail({ id }: Props) {
 
   const metrics = metricsQuery.data;
   const siblingsData = siblingsQuery.data;
+  const access = clientTraceAccess(
+    id,
+    metrics === null ? null : metrics?.meta,
+    metricsQuery.isError,
+    siblingsData?.siblings,
+  );
+  const traceBlocked = access === 'blocked';
+  const traceReady = access === 'ready';
   // Back and the chart link open the chart of this point's own model, named in the path: the bare
   // Inference path redirects to the featured model whenever chart state leaves `g_model` out (it
   // does for the default model). The point's data names the model; until it loads (or if it
@@ -237,16 +284,19 @@ export function AgenticPointDetail({ id }: Props) {
   useEffect(() => {
     setOpenedFromChart(resolveAgenticDetailOrigin(id));
   }, [id]);
-  const [metricSourceId, setMetricSourceId] = useState('all');
+  const [selection, setSelection] = useState('all');
   const [requestActivityView, setRequestActivityView] = useState<RequestActivityView>('queue');
   const [throughputSeries, setThroughputSeries] = useState<ReadonlySet<ThroughputSeriesKey>>(
     () => new Set(['input', 'decode']),
   );
-  const siblingIds = siblingsData?.siblings.map((s) => s.id) ?? [];
+  const aggregateSiblings = traceBlocked
+    ? siblingsData?.siblings.filter((s) => s.id !== id)
+    : siblingsData?.siblings;
+  const siblingIds = aggregateSiblings?.map((s) => s.id) ?? [];
   const aggregatesQuery = useAgenticAggregates(siblingIds, view === 'aggregates');
-  const requestChartQuery = useRequestChartData(id, view === 'point');
-  const requestChartData = requestChartQuery.data;
-  const timelineQuery = useRequestTimeline(id, view === 'timeline');
+  const requestChartQuery = useRequestChartData(id, view === 'point' && !traceBlocked);
+  const requestChartData = traceReady ? requestChartQuery.data : undefined;
+  const timelineQuery = useRequestTimeline(id, view === 'timeline' && !traceBlocked);
 
   const [phase, setPhase] = useState<StagePhase>('profiling');
   const hasWarmup = useMemo(() => timelineHasWarmup(requestChartData), [requestChartData]);
@@ -262,14 +312,23 @@ export function AgenticPointDetail({ id }: Props) {
     [requestChartData, effectivePhase],
   );
 
-  const metricSources = metrics?.metricSources ?? [];
-  const selectedMetricSource = metricSources.find(({ source }) => source.id === metricSourceId);
+  const scope = useMemo(() => metricScope(metrics, locale), [metrics, locale]);
+  const selectedMetricSource = scope.sources.find(({ source }) => source.id === selection);
+  const metricSourceId = selectedMetricSource?.source.id ?? 'all';
+  const scopeLabel = selectedMetricSource?.label ?? scope.label;
+  const availability = chartAvailability(
+    scope.responseOnly ? null : metrics,
+    locale,
+    Boolean(selectedMetricSource),
+  );
   const metricSourceQuery = useTraceServerMetricSource(
     id,
     metricSourceId,
     view === 'point' && metricSourceId !== 'all',
   );
   const baseServerSeries: ServerSeriesLike | undefined = useMemo(() => {
+    if (traceBlocked || scope.responseOnly) return undefined;
+    if (metricSourceId === 'all') return metrics ?? undefined;
     const src = metricSourceQuery.data;
     if (src) {
       return {
@@ -284,8 +343,10 @@ export function AgenticPointDetail({ id }: Props) {
         kvCacheUsageByEngine: src.kvCacheUsageByEngine,
       };
     }
-    return metricSourceId === 'all' ? (metrics ?? undefined) : undefined;
-  }, [metrics, metricSourceId, metricSourceQuery.data]);
+    return undefined;
+  }, [metrics, metricSourceId, metricSourceQuery.data, traceBlocked, scope.responseOnly]);
+  const serverLoading =
+    metricSourceId === 'all' ? metricsQuery.isLoading : metricSourceQuery.isLoading;
   const sliced = useMemo(
     () =>
       baseServerSeries
@@ -295,14 +356,19 @@ export function AgenticPointDetail({ id }: Props) {
             boundarySec,
             metrics?.durationS ?? 0,
           )
-        : null,
-    [baseServerSeries, effectivePhase, boundarySec, metrics?.durationS],
+        : serverLoading
+          ? null
+          : undefined,
+    [baseServerSeries, effectivePhase, boundarySec, metrics?.durationS, serverLoading],
   );
   const slicedHasServerData =
     (sliced?.series.kvCacheUsage.length ?? 0) > 1 ||
     (sliced?.series.queueDepth.length ?? 0) > 1 ||
     (sliced?.series.prefillTps.length ?? 0) > 1 ||
+    (sliced?.series.decodeTps.length ?? 0) > 1 ||
     (sliced?.series.prefixCacheHitRate.length ?? 0) > 1;
+  const serverSeconds = sliced && Math.round(sliced.durationS);
+  const clientSeconds = phaseRequestData && Math.round(phaseRequestData.durationS);
 
   return (
     <div className="flex flex-col gap-4 py-6">
@@ -345,13 +411,14 @@ export function AgenticPointDetail({ id }: Props) {
       ) : siblingsData ? (
         <SiblingNav sku={siblingsData.sku} siblings={siblingsData.siblings} />
       ) : siblingsQuery.isLoading ? (
-        <div className="mb-4 min-h-58 border-b border-border/40 pb-4 text-sm text-muted-foreground sm:min-h-33">
-          {t.loadingSku}
-        </div>
+        <SiblingNavLoading />
       ) : null}
 
       {metrics ? (
-        <PointSummary meta={metrics.meta} />
+        <PointSummary
+          meta={metrics.meta}
+          prefillSources={scope.prefillComplete ? metrics.promptTokensBySource : undefined}
+        />
       ) : metricsQuery.isLoading ? (
         <div className="mb-4 min-h-34 text-sm text-muted-foreground lg:min-h-[66px]">
           {t.loadingPoint}
@@ -367,9 +434,10 @@ export function AgenticPointDetail({ id }: Props) {
         />
       )}
       {renderedView !== 'logs' &&
-        metricsQuery.data === null &&
+        (metricsQuery.data === null || scope.responseOnly) &&
+        !traceBlocked &&
         !metricsQuery.isLoading &&
-        !metricsQuery.isError && <EmptyState>{withId(t.missingTrace)}</EmptyState>}
+        !metricsQuery.isError && <EmptyState>{availability.throughput}</EmptyState>}
 
       <div className="flex min-w-0 items-center justify-between gap-3">
         <SegmentedToggle
@@ -387,7 +455,7 @@ export function AgenticPointDetail({ id }: Props) {
             {aggregatesQuery.isLoading ? ` · ${t.loadingAggregates}` : ''}
           </span>
         )}
-        {renderedView === 'timeline' && timelineQuery.data && (
+        {renderedView === 'timeline' && traceReady && timelineQuery.data && (
           <span className="text-xs text-muted-foreground">
             {timelineQuery.data.requests.length} {t.requests}
           </span>
@@ -395,14 +463,16 @@ export function AgenticPointDetail({ id }: Props) {
       </div>
 
       {renderedView === 'point' &&
-        (showMetricSourceToolbar({ sourceCount: metricSources.length, hasWarmup }) ? (
+        !traceBlocked &&
+        (showMetricSourceToolbar({ sourceCount: scope.sources.length, hasWarmup }) ? (
           <MetricSourceToolbar
             hasWarmup={hasWarmup}
             phase={phase}
             onPhaseChange={setPhase}
-            metricSources={metricSources}
+            metricSources={scope.sources}
+            defaultLabel={scope.choice}
             selectedSource={selectedMetricSource}
-            onSourceChange={setMetricSourceId}
+            onSourceChange={setSelection}
             fallbackAdapter={metrics?.meta.framework}
           />
         ) : (
@@ -413,7 +483,15 @@ export function AgenticPointDetail({ id }: Props) {
         {renderedView === 'logs' ? (
           <ServerLogViewer id={id} enabled />
         ) : renderedView === 'power' ? (
-          <PowerTelemetryView id={id} enabled hardware={siblingsData?.sku.hardware} />
+          <PowerTelemetryView
+            id={id}
+            enabled
+            // A mixed-hardware run lists its decode chip, which is not the prefill traces' chip.
+            hardware={
+              siblingsData?.sku.mixed_pool_hardware ? undefined : siblingsData?.sku.hardware
+            }
+            serverMetricsEnabled={!traceBlocked}
+          />
         ) : renderedView === 'aggregates' ? (
           aggregatesQuery.isError ? (
             <RetryableQueryError
@@ -422,15 +500,16 @@ export function AgenticPointDetail({ id }: Props) {
               onRetry={aggregatesQuery.refetch}
               testId="agentic-aggregates-query-error"
             />
-          ) : (
+          ) : traceBlocked && !aggregateSiblings?.length ? null : (
             <AggregatesGrid
-              siblings={siblingsData?.siblings ?? []}
+              siblings={aggregateSiblings ?? []}
               aggregates={aggregatesQuery.data}
               isLoading={aggregatesQuery.isLoading}
+              blockedPrefixId={metrics && chartAvailability(metrics, locale).cache ? id : undefined}
             />
           )
-        ) : renderedView === 'timeline' ? (
-          timelineQuery.isLoading ? (
+        ) : traceBlocked ? null : renderedView === 'timeline' ? (
+          timelineQuery.isLoading || metricsQuery.isLoading ? (
             <EmptyState>{t.loadingTimeline}</EmptyState>
           ) : timelineQuery.isError ? (
             <RetryableQueryError
@@ -439,17 +518,35 @@ export function AgenticPointDetail({ id }: Props) {
               onRetry={timelineQuery.refetch}
               testId="agentic-timeline-query-error"
             />
-          ) : timelineQuery.data ? (
+          ) : traceReady && timelineQuery.data ? (
             <RequestTimelineView
               data={timelineQuery.data}
               datasetSlug={siblingsQuery.data?.sku.dataset_slug}
               pointId={id}
             />
-          ) : (
+          ) : metricsQuery.isError ? null : (
             <EmptyState>{withId(t.missingTimeline)}</EmptyState>
           )
         ) : (
           <>
+            <MetricScopeNote scope={scope} diagnostic={Boolean(selectedMetricSource)} />
+            {sliced &&
+              !requestChartQuery.isLoading &&
+              (!phaseRequestData || (hasWarmup && boundarySec === null) ? (
+                <p className="text-xs text-muted-foreground">{t.fullTrace}</p>
+              ) : serverSeconds && clientSeconds && serverSeconds !== clientSeconds ? (
+                <div className="flex items-start gap-1 text-xs text-muted-foreground">
+                  <p>{t.windows(serverSeconds, clientSeconds)}</p>
+                  <InfoHelp
+                    label={t.windows(serverSeconds, clientSeconds)}
+                    value="trace-window"
+                    align="start"
+                    analyticsEvent="selector_help_opened"
+                  >
+                    {METRIC_HELP[locale].window}
+                  </InfoHelp>
+                </div>
+              ) : null)}
             {requestChartQuery.isError && (
               <RetryableQueryError
                 message={t.requestChartsError}
@@ -469,7 +566,8 @@ export function AgenticPointDetail({ id }: Props) {
                 {!slicedHasServerData && t.warmupNoServerData}
               </p>
             )}
-            {metricSourceQuery.isError && (
+            {(metricSourceQuery.isError ||
+              (selectedMetricSource && metricSourceQuery.data === null)) && (
               <RetryableQueryError
                 message={t.metricSourceError}
                 analyticsEvent="inference_agentic_metric_source_retry_clicked"
@@ -480,12 +578,32 @@ export function AgenticPointDetail({ id }: Props) {
             <PointCharts
               strings={t}
               timeline={phaseRequestData}
-              timelineLoading={requestChartQuery.isLoading}
+              timelineLoading={requestChartQuery.isLoading || metricsQuery.isLoading}
               timelineFailed={requestChartQuery.isError}
               sliced={sliced}
               requestActivityView={requestActivityView}
               onRequestActivityViewChange={setRequestActivityView}
-              selectedMetricSource={selectedMetricSource}
+              scopeLabel={scopeLabel}
+              throughputUnavailable={availability.throughput}
+              cacheUnavailable={availability.cache}
+              intervalsUnavailable={availability.intervals}
+              prefixMeta={selectedMetricSource || availability.cache ? undefined : metrics?.meta}
+              pooledGauges={!selectedMetricSource && scope.pooledGauges}
+              responseOnly={scope.responseOnly || (metricsQuery.isError && !metrics)}
+              promptDenominator={
+                selectedMetricSource
+                  ? ['role:prefill', 'role:decode'].includes(metricSourceId)
+                  : scope.scope === 'service' &&
+                    scope.family !== 'atom' &&
+                    scope.family !== 'tokenspeed'
+              }
+              combinedCache={Boolean(
+                metrics &&
+                (combinedChartCache(metrics.meta, baseServerSeries?.promptTokensBySource) ||
+                  (scope.family === 'trt' &&
+                    baseServerSeries?.promptTokensBySource['cache hit']?.length)),
+              )}
+              atom={scope.family === 'atom'}
               throughputSeries={throughputSeries}
               onThroughputSeriesChange={setThroughputSeries}
               kvCachePoolTokens={metrics?.kvCachePoolTokens ?? null}
@@ -508,7 +626,16 @@ const PointCharts = memo(
     sliced,
     requestActivityView,
     onRequestActivityViewChange,
-    selectedMetricSource,
+    scopeLabel,
+    throughputUnavailable,
+    cacheUnavailable,
+    intervalsUnavailable,
+    prefixMeta,
+    pooledGauges,
+    responseOnly,
+    promptDenominator,
+    combinedCache,
+    atom,
     throughputSeries,
     onThroughputSeriesChange,
     kvCachePoolTokens,
@@ -517,10 +644,19 @@ const PointCharts = memo(
     timeline: RequestChartData | null;
     timelineLoading: boolean;
     timelineFailed: boolean;
-    sliced: PhaseSlicedSeries<ServerSeriesLike> | null;
+    sliced: PhaseSlicedSeries<ServerSeriesLike> | null | undefined;
     requestActivityView: RequestActivityView;
     onRequestActivityViewChange: (view: RequestActivityView) => void;
-    selectedMetricSource: MetricSourceDescriptor | undefined;
+    scopeLabel: string;
+    throughputUnavailable?: string;
+    cacheUnavailable?: string;
+    intervalsUnavailable?: string;
+    prefixMeta?: PointMeta;
+    pooledGauges: boolean;
+    responseOnly: boolean;
+    promptDenominator: boolean;
+    combinedCache: boolean;
+    atom: boolean;
     throughputSeries: ReadonlySet<ThroughputSeriesKey>;
     onThroughputSeriesChange: (next: ReadonlySet<ThroughputSeriesKey>) => void;
     kvCachePoolTokens: number | null;
@@ -548,27 +684,57 @@ const PointCharts = memo(
         </>
       )}
 
-      <KvCacheUtilizationCard sliced={sliced} />
+      {!responseOnly && (
+        <KvCacheUtilizationCard sliced={sliced} scopeLabel={pooledGauges ? null : scopeLabel} />
+      )}
 
       <RequestActivityCard
         sliced={sliced}
+        scopeLabel={pooledGauges ? null : scopeLabel}
         phaseTimeline={timeline}
         timelineLoading={timelineLoading}
         timelineError={timelineFailed ? t.requestChartsError : undefined}
-        view={requestActivityView}
+        view={responseOnly ? undefined : requestActivityView}
         onViewChange={onRequestActivityViewChange}
       />
 
-      <PrefixCacheHitRateCard sliced={sliced} />
+      {!responseOnly && (
+        <>
+          <PrefixCacheHitRateCard
+            sliced={sliced}
+            prefixMeta={prefixMeta}
+            unavailable={
+              cacheUnavailable ??
+              (sliced?.series.prefixCacheHitRate.length === 0 ? intervalsUnavailable : undefined)
+            }
+            scopeLabel={scopeLabel}
+            combinedCache={combinedCache}
+            promptDenominator={promptDenominator}
+          />
 
-      <ThroughputCard
-        sliced={sliced}
-        selectedSource={selectedMetricSource}
-        selected={throughputSeries}
-        onSelectedChange={onThroughputSeriesChange}
-      />
+          <ThroughputCard
+            sliced={sliced}
+            unavailable={throughputUnavailable}
+            scopeLabel={scopeLabel}
+            selected={throughputSeries}
+            onSelectedChange={onThroughputSeriesChange}
+          />
 
-      <PromptTokenSourceCard sliced={sliced} />
+          <PromptTokenSourceCard
+            sliced={sliced}
+            unavailable={
+              cacheUnavailable ??
+              (sliced &&
+              !Object.values(sliced.series.promptTokensBySource).some((points) => points.length)
+                ? intervalsUnavailable
+                : undefined)
+            }
+            atom={atom}
+            scopeLabel={scopeLabel}
+            combinedCache={combinedCache}
+          />
+        </>
+      )}
 
       {!timelineFailed && (
         <InflightUniqueTokensCard

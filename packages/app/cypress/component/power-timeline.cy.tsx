@@ -3,8 +3,8 @@ import { useState } from 'react';
 
 import type { GpuPowerSeries, GpuPowerSeriesResponse } from '@/components/gpu-power/power-series';
 import { InferenceContextsProvider } from '@/components/inference/InferenceContext';
-import PowerTimeline from '@/components/inference/ui/PowerTimeline';
-import { PowerXSurfaceProvider } from '@/components/inference/ui/powerx-surface';
+import PowerTimeline from '@/components/inference/ui/PowerTimelineLoader';
+import { PowerXSurfaceProvider } from '@/components/inference/ui/powerx-surface-provider';
 import type { InferenceData } from '@/components/inference/types';
 import { traceKeyForPoint } from '@/components/inference/utils/powerTimeline';
 import { Model, Precision, Scenario } from '@/lib/catalog/data-mappings';
@@ -17,6 +17,7 @@ import {
   createMockInferenceData,
   createMockUnofficialRunContext,
 } from '../support/mock-data';
+import { clickScatterPoint } from '../support/scatter-points';
 import { mountWithProviders } from '../support/test-utils';
 
 const RUN_ID = '34716669498';
@@ -264,6 +265,34 @@ describe('PowerTimeline', () => {
     });
   });
 
+  it('requests only the visible PowerX sources at the default load until All is selected', () => {
+    const b16 = measuredPoint('b200', 16, 700);
+    const b64 = measuredPoint('b200', 64, 900);
+    cy.intercept('POST', `/api/gpu-metrics?runId=${RUN_ID}*`, { body: response }).as('series');
+    mountTimeline([b16, b64, measuredPoint('h100', 16, 500)], {
+      activeHwTypes: ['b200'],
+      powerx: true,
+    });
+    cy.wait('@series').its('request.body.sources').should('deep.equal', [b16.power_audit?.source]);
+    svg().find('path.power-trace[data-segment="window"]').should('have.length', 1);
+    cy.scatterPoints('[data-testid="power-timeline-chart-svg"]')
+      .should('have.length', 61)
+      .then((points) => {
+        // At serving start the 30-second line averages the idle and loaded samples.
+        const start = points.find((p) => p.key.endsWith(':40'))!;
+        expect(start.datum.y).to.be.lessThan(705);
+        clickScatterPoint(start);
+      });
+    cy.get('[data-testid="point-details-panel"]').should('contain.text', '705.0');
+    cy.get('[data-testid="chart-pin-ring"]').should('exist');
+    cy.get('[data-testid="point-details-close"]').click();
+    cy.get('[data-testid="power-timeline-concurrency"]').should('have.value', '16').select('All');
+    cy.wait('@series')
+      .its('request.body.sources')
+      .should('deep.equal', [b16.power_audit?.source, b64.power_audit?.source]);
+    svg().find('path.power-trace[data-segment="window"]').should('have.length', 2);
+  });
+
   it('marks overlay traces in the same-load summary with their run colour', () => {
     const overlayPoint = measuredPoint('h200', 16, 500, {
       run_url: OVERLAY_RUN_URL,
@@ -283,7 +312,7 @@ describe('PowerTimeline', () => {
       `[data-testid="power-timeline-summary-trace"][data-trace="${traceKeyForPoint(overlayPoint)}"]`,
     )
       .should('contain.text', 'unofficial')
-      .find('th > span')
+      .find('td > span')
       .first()
       .should('have.attr', 'style')
       .and('contain', overlayRunColor(0));
@@ -563,7 +592,7 @@ describe('PowerTimeline', () => {
       status().should('have.attr', 'data-status', 'empty').and('contain.text', 'predate');
       plotSvg().should('have.css', 'visibility', 'hidden');
     });
-    it('gives the plot the card width on a phone and names traces in a key above it', () => {
+    it('gives the plot the card width on a phone and names traces in the legend', () => {
       cy.viewport(PHONE, 800);
       cy.intercept('POST', `/api/gpu-metrics?runId=${RUN_ID}*`, {
         body: { ...response, series: [series('b200', 16, 700), series('h100', 16, 500)] },
@@ -572,8 +601,17 @@ describe('PowerTimeline', () => {
         width: '100%',
       });
       cy.wait('@series');
-      cy.get('[data-testid="power-timeline-key"] li').should('have.length', 2);
-      cy.get('[data-testid="power-timeline-key"] li[data-hw="b200"]').should('be.visible');
+      cy.get('[data-testid="chart-legend"] [data-testid="legend-section-heading"]').should(
+        'have.text',
+        'Traces',
+      );
+      cy.get('[data-testid="chart-legend"] input[id^="checkbox-power-trace-key:"]').should(
+        'have.length',
+        2,
+      );
+      cy.get('[data-testid="chart-legend"] label[for^="checkbox-power-trace-key:"]')
+        .contains('B200')
+        .should('be.visible');
       cy.get('text.power-trace-label').should('not.exist');
       cy.get('[data-testid="power-timeline-chart-svg"] svg[data-testid="d3-chart-svg"]').then(
         ($svg) => {
@@ -639,7 +677,7 @@ describe('PowerTimeline', () => {
       mountTimeline([measuredPoint('b200', 16, 700)]);
       cy.wait('@series');
       cy.get('text.power-trace-label').should('have.length', 1);
-      cy.get('[data-testid="power-timeline-key"]').should('not.exist');
+      cy.get('[data-testid="legend-section-heading"]').should('not.exist');
     });
 
     it('lays the PowerX stats out as cards on a phone, below the chart, without clipping', () => {
@@ -649,6 +687,11 @@ describe('PowerTimeline', () => {
       cy.wait('@series');
       cy.get('[data-testid="powerx-load-swings-table"]').should('not.exist');
       cy.get('[data-testid="powerx-load-swings-row"]').should('have.length', 1);
+      cy.get('[data-testid="powerx-load-swings-unit"] [data-testid="power-basis-pill"]').should(
+        'have.attr',
+        'data-basis',
+        'gpu',
+      );
       cy.get('[data-testid="power-timeline-chart-svg"]').then(($chart) => {
         cy.get('[data-testid="powerx-load-swings"]').should(($swings) => {
           expect($swings[0].getBoundingClientRect().top).to.be.greaterThan(
@@ -676,6 +719,21 @@ describe('PowerTimeline', () => {
       cy.get('[data-testid="powerx-load-swings-table"] td').each(($cell) => {
         expect($cell.css('white-space')).to.equal('nowrap');
       });
+    });
+
+    it('scales the y axis and the load swings to kW per NVL72 rack from the legend switch', () => {
+      cy.intercept('POST', `/api/gpu-metrics?runId=${RUN_ID}*`, { body: response }).as('series');
+      mountTimeline([measuredPoint('b200', 16, 1237)], { powerx: true });
+      cy.wait('@series');
+      cy.get('[data-testid="powerx-load-swings-table"]').should('contain.text', ' W');
+      cy.get('[data-testid="power-timeline-rack"]').click();
+      cy.get('[data-testid="power-timeline-rack"]').should('have.attr', 'aria-checked', 'true');
+      cy.get('[data-testid="power-timeline-chart-svg"]').should(
+        'contain.text',
+        'Power per GPU × 72 (kW)',
+      );
+      cy.get('[data-testid="powerx-load-swings-table"]').should('contain.text', ' kW');
+      cy.get('[data-testid="powerx-load-swings"]').should('contain.text', 'kW per NVL72 rack');
     });
   });
 });

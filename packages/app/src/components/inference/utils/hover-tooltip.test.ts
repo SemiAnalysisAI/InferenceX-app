@@ -9,6 +9,7 @@ import {
 } from '@/components/inference/utils/tooltipUtils';
 import { detailsText } from '@/components/inference/utils/point-details-test-helpers';
 import { axisLabelUnit } from '@/lib/d3-chart/tooltip-shell';
+import { MIXED_POOLS } from '@/lib/testing/mixed-pools';
 
 const hardwareConfig: HardwareConfig = {
   b300_sglang: {
@@ -78,6 +79,8 @@ const hover = (c: TooltipConfig) => {
   };
 };
 
+const energy = (value: number) => formatHoverValue(value, 'y_measuredJPerOutputToken');
+
 describe('formatHoverValue', () => {
   it('abbreviates large values and trims small ones', () => {
     expect(formatHoverValue(31_264_799.83)).toBe('31.26M');
@@ -86,6 +89,16 @@ describe('formatHoverValue', () => {
     expect(formatHoverValue(144.092)).toBe('144');
     expect(formatHoverValue(39.308)).toBe('39.3');
     expect(formatHoverValue(0.8512)).toBe('0.85');
+    expect(formatHoverValue(0.0456)).toBe('0.05');
+  });
+
+  it('keeps two significant figures of energy below 1, so small J/tok never reads 0', () => {
+    expect(energy(0.005_12)).toBe('0.0051');
+    expect(energy(0.002)).toBe('0.002');
+    expect(energy(0.0456)).toBe('0.046');
+    expect(energy(-0.004_37)).toBe('-0.0044');
+    expect(energy(0)).toBe('0');
+    expect(energy(2.004)).toBe('2');
   });
 
   it('keeps watt metrics as whole watts', () => {
@@ -124,6 +137,46 @@ describe('generateHoverTooltipContent', () => {
     expect(text).toContain('theoretical 97.3%');
     expect(text).toContain('Click for full details');
     expect(hasCacheBar).toBe(true);
+  });
+
+  it('shows J per active token beside J per total token, then the cached share', () => {
+    const data = agenticPoint({
+      active_token_energy: {
+        joulesPerToken: 2.44,
+        joulesPerTotalToken: 0.0546,
+        cachedShare: 0.949,
+        cachedShareSource: 'measured',
+      },
+      measuredJPerActiveToken: { y: 2.44, roof: false },
+      y: 2.44,
+    });
+    const axis: Partial<TooltipConfig> = {
+      yLabel: 'Measured J per Active Token (J/tok)',
+      selectedYAxisMetric: 'y_measuredJPerActiveToken',
+    };
+    const { text } = hover(config(data, axis));
+    expect(text).toMatch(/2\.44 J\/active token\s*0\.055 J\/total token/);
+    expect(text).toContain('94.9% of prompt cached (measured)');
+    expect(hover(config(data)).text).not.toContain('of prompt cached');
+    const assumed = agenticPoint({
+      ...data,
+      active_token_energy: { ...data.active_token_energy!, cachedShareSource: 'assumed' },
+    });
+    expect(hover(config(assumed, axis)).text).toContain('94.9% of prompt cached (assumed)');
+  });
+
+  it('names the per-query split and whether it is Measured or Assumed on a P90 query', () => {
+    const data = agenticPoint({
+      query_energy: { medianJ: 1800, p90J: 7200, requestCount: 40, weightSource: 'uniform_share' },
+      measuredP90WhPerSuccessfulQuery: { y: 2, roof: false },
+    });
+    const note = 'split by point cache share (Assumed) · 40 queries';
+    const axis: Partial<TooltipConfig> = {
+      yLabel: 'P90 Wh per Query (Wh/query)',
+      selectedYAxisMetric: 'y_measuredP90WhPerSuccessfulQuery',
+    };
+    expect(hover(config(data, axis)).text).toContain(note);
+    expect(hover(config(data)).text).not.toContain(note);
   });
 
   it('leaves pinned-only details out of the hover card', () => {
@@ -260,5 +313,25 @@ describe('generateHoverTooltipContent', () => {
       color: 'red',
     });
     expect(html).not.toContain('<img src=x>');
+  });
+});
+
+describe('hover tooltip of a row whose pools run on different chips', () => {
+  const pools = { ...MIXED_POOLS, physicalChips: 320 };
+
+  it('names each pool chip in place of the chip count', () => {
+    const { text } = hover(config(agenticPoint(pools)));
+    expect(text).toContain('192 × B200 prefill + 128 × SN50 decode');
+    expect(text).not.toContain('320 chips');
+    expect(hover(config(agenticPoint(pools), { locale: 'zh' })).text).toContain(
+      '192 × B200 预填充 + 128 × SN50 解码',
+    );
+  });
+
+  it('keeps the chip count for a row on one chip type', () => {
+    const single = { ...pools, prefill_hw: undefined, decode_hw: undefined };
+    const { text } = hover(config(agenticPoint(single)));
+    expect(text).toContain('320 chips');
+    expect(text).not.toContain('B200 prefill');
   });
 });

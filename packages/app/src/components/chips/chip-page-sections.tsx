@@ -5,6 +5,7 @@ import { JsonLd } from '@/components/seo/json-ld';
 import { Card } from '@/components/ui/card';
 import { HwVendorLogo } from '@/components/ui/hw-vendor-logo';
 import { Heading } from '@/components/ui/heading';
+import { READING_LINK_CLASS } from '@/components/ui/reading-layout';
 import { CatalogLinkCard } from '@/components/catalog/catalog-link-card';
 import { ExternalLinkIcon } from '@/components/ui/external-link-icon';
 import { analyticsPlacement } from '@/lib/analytics/placement';
@@ -34,8 +35,14 @@ import { getZhGlossaryEntry } from '@/lib/content/glossary-zh';
 import { formatScaleUpTopology } from '@/lib/catalog/gpu-specs';
 import { type Locale, localePath, ZH_LANG_TAG } from '@/lib/i18n/i18n';
 import {
+  basicChipProfiles,
+  relatedChipBenchmarks,
+  type ChipProfile,
+} from '@/lib/catalog/chip-profiles';
+import {
   ACCELERATOR_MODEL_TITLE,
   ACCELERATOR_MODEL_URL,
+  publishedTdp,
   SITE_URL,
   TCO_MODEL_TITLE,
   TCO_SOURCE_URL,
@@ -47,8 +54,10 @@ const STRINGS = {
     backToIndex: 'All AI Inference Chips',
     indexTitle: 'AI Chips for LLM Inference',
     indexIntro:
-      'Specs, cloud pricing and continuously measured inference benchmarks for every chip InferenceX covers. Each page joins the hardware data used by the live dashboard with the SemiAnalysis AI Cloud TCO rates.',
-    chipPages: 'Chip Pages',
+      'Chip guides cover specifications, cloud pricing and inference benchmarks. Profiles list the hardware details available for other accelerators.',
+    chipPages: 'Chip Guides',
+    profiles: 'More Accelerators',
+    updates: 'Related Benchmarks',
     vsPages: 'Head-to-Head Comparisons',
     specsHeading: 'Specifications',
     pricingHeading: 'Power & Cloud Pricing',
@@ -107,9 +116,10 @@ const STRINGS = {
     breadcrumbRoot: 'AI 芯片',
     backToIndex: '全部 AI 推理芯片',
     indexTitle: '面向 LLM 推理的 AI 芯片',
-    indexIntro:
-      'InferenceX 覆盖的每一款芯片的规格、云端价格与持续测量的推理基准测试。每个页面都将实时仪表板使用的硬件数据与 SemiAnalysis AI Cloud TCO 费率相结合。',
-    chipPages: '芯片页面',
+    indexIntro: '芯片指南介绍规格、云端价格和推理基准测试。其他加速器的页面列出已公布的硬件信息。',
+    chipPages: '芯片指南',
+    profiles: '其他加速器',
+    updates: '相关基准测试',
     vsPages: '芯片对比',
     specsHeading: '规格参数',
     pricingHeading: '功耗与云端价格',
@@ -242,7 +252,7 @@ const LiveResultsSection = ({ locale }: { locale: Locale }) => {
           <li key={link.href}>
             <IntentPrefetchLink
               href={link.href}
-              className="text-sm font-medium text-brand hover:underline"
+              className={`text-sm font-medium ${READING_LINK_CLASS}`}
             >
               {link.label}
             </IntentPrefetchLink>
@@ -533,14 +543,14 @@ export const ChipVsContent = ({ page, locale }: { page: ChipVsPage; locale: Loca
                 {t.vsIntroPrefix}{' '}
                 <IntentPrefetchLink
                   href={localePath(`/chips/${page.a.slug}`, locale)}
-                  className="text-brand hover:underline"
+                  className={READING_LINK_CLASS}
                 >
                   {page.a.title}
                 </IntentPrefetchLink>{' '}
                 {t.vsIntroAnd}{' '}
                 <IntentPrefetchLink
                   href={localePath(`/chips/${page.b.slug}`, locale)}
-                  className="text-brand hover:underline"
+                  className={READING_LINK_CLASS}
                 >
                   {page.b.title}
                 </IntentPrefetchLink>{' '}
@@ -613,9 +623,75 @@ export const ChipVsContent = ({ page, locale }: { page: ChipVsPage; locale: Loca
   );
 };
 
+export function ChipProfileContent({ profile, locale }: { profile: ChipProfile; locale: Locale }) {
+  const { hw } = profile;
+  const t = STRINGS[locale];
+  // An assumed power figure is not a vendor rating, so it is not shown as the chip TDP.
+  const ratedTdp = publishedTdp(hw);
+  const links = relatedChipBenchmarks(profile, locale);
+  return (
+    <main className="mx-auto w-full max-w-5xl px-4 py-8 lg:px-8" {...analyticsPlacement('chips')}>
+      <IntentPrefetchLink
+        href={localePath('/chips', locale)}
+        className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+      >
+        <ArrowLeft aria-hidden="true" className="size-4" />
+        {t.backToIndex}
+      </IntentPrefetchLink>
+      <header className="mt-6 rounded-2xl bg-black bg-[linear-gradient(90deg,#101416bf_50%,transparent),url('/brand/social/hardware.jpg')] bg-cover bg-left px-6 py-12 text-white md:px-10 md:py-16">
+        <Heading
+          as="h1"
+          level="display"
+          className="max-w-[80%] text-balance break-words text-white sm:max-w-[58%]"
+        >
+          {profile.title}
+        </Heading>
+        <dl className="mt-8 flex flex-wrap gap-x-6 gap-y-3 text-sm sm:gap-x-10">
+          <div>
+            <dt>{t.specLabels.arch}</dt>
+            <dd className="text-lg font-semibold">{hw.arch}</dd>
+          </div>
+          {ratedTdp !== null && (
+            <div>
+              <dt>{t.specLabels.tdp}</dt>
+              <dd className="text-lg font-semibold">{ratedTdp.toLocaleString('en-US')} W</dd>
+            </div>
+          )}
+        </dl>
+      </header>
+      {links.length > 0 && (
+        <section className="mt-8">
+          <Heading level="section">{t.updates}</Heading>
+          <ul className="mt-3 divide-y divide-border/30">
+            {links.map(({ href, title, date }) => (
+              <li key={href} className="flex flex-col gap-x-6 gap-y-1 py-3 sm:flex-row">
+                {date && (
+                  <time className="shrink-0 text-sm text-muted-foreground tabular-nums">
+                    {date}
+                  </time>
+                )}
+                <IntentPrefetchLink href={href} className={READING_LINK_CLASS}>
+                  {title}
+                </IntentPrefetchLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <IntentPrefetchLink
+        href={localePath('/infx/inference', locale)}
+        className={`mt-6 inline-block ${READING_LINK_CLASS}`}
+      >
+        {t.liveLinkInference}
+      </IntentPrefetchLink>
+    </main>
+  );
+}
+
 export const ChipsIndexContent = ({ locale }: { locale: Locale }) => {
   const t = STRINGS[locale];
   const chips = getAllChipPages();
+  const profiles = basicChipProfiles();
   const vsPages = getAllChipVsPages();
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -661,6 +737,25 @@ export const ChipsIndexContent = ({ locale }: { locale: Locale }) => {
               })}
             </div>
           </section>
+          {profiles.length > 0 && (
+            <section aria-labelledby="chip-profiles" className="mt-12">
+              <h2 id="chip-profiles" className="text-xl font-semibold">
+                {t.profiles}
+              </h2>
+              <div className="-mx-3 mt-3 grid gap-x-4 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
+                {profiles.map((profile) => (
+                  <CatalogLinkCard
+                    key={profile.slug}
+                    href={localePath(`/chips/${profile.slug}`, locale)}
+                    title={profile.title}
+                    slug={profile.slug}
+                    locale={locale}
+                    event="chip_index_entry_clicked"
+                  />
+                ))}
+              </div>
+            </section>
+          )}
           <section aria-labelledby="vs-list" className="mt-12 pb-12">
             <h2 id="vs-list" className="text-xl font-semibold">
               {t.vsPages}

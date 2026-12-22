@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
 
 import { InferenceProvider } from '@/components/inference/InferenceContext';
+import { HistoricalEarlyFetch } from '@/components/trends/historical-early-fetch';
 import HistoricalTrendsDisplay from '@/components/trends/HistoricalTrendsDisplay';
 import { MODEL_ROUTES, modelRoutePath, resolveModelRouteSlug } from '@/lib/routing/model-routes';
 import { modelTabMetadata } from '@/lib/routing/tab-meta';
@@ -29,8 +30,11 @@ export default async function HistoricalModelPage({ params }: Props) {
   // redirects known aliases with their query; this only catches other casings.
   if (resolved.isAlias) permanentRedirect(modelRoutePath('historical', resolved.route.slug));
   return (
-    <InferenceProvider activeTab="historical">
-      <HistoricalTrendsDisplay />
-    </InferenceProvider>
+    <>
+      <HistoricalEarlyFetch />
+      <InferenceProvider activeTab="historical">
+        <HistoricalTrendsDisplay />
+      </InferenceProvider>
+    </>
   );
 }

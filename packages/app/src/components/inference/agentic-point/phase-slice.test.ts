@@ -207,6 +207,40 @@ describe('sliceTimelineByPhase', () => {
 });
 
 describe('sliceRequestChartDataByPhase', () => {
+  it('retains the first and final profiling completions at epoch scale (#440016)', () => {
+    const startNs = 1_790_000_000_000_000_000;
+    const boundary = 323_544_655_000;
+    const last = 3_930_392_094_000;
+    const data: RequestChartData = {
+      version: 1,
+      timelineVersion: 6,
+      startNs,
+      endNs: startNs + last - 304,
+      durationS: (last - 304) / 1e9,
+      requests: [
+        req({ phase: 'warmup', start: boundary - 1000, end: boundary }),
+        req({ start: boundary, end: boundary + 1000 }),
+        req({ start: last - 1000, end: last }),
+      ],
+    };
+    const profile = sliceRequestChartDataByPhase(data, 'profiling');
+    expect(profile.requests.map((r) => r.start)).toEqual([0, last - 1000 - boundary]);
+    expect(profile.durationS).toBe((last - boundary) / 1e9);
+    expect(
+      profile.requests.filter((r) => !r.cancelled && r.end / 1e9 <= profile.durationS),
+    ).toHaveLength(2);
+    const warmup = sliceRequestChartDataByPhase(data, 'warmup');
+    expect(warmup.requests.map((r) => r.phase)).toEqual(['warmup']);
+    expect(warmup.durationS).toBe(boundary / 1e9);
+    const timelineData = { ...data, requests: data.requests.map(req) };
+    expect(sliceTimelineByPhase(timelineData, 'profiling').requests[0]?.start).toBe(0);
+  });
+
+  it('does not extend the window for an unrelated late completion', () => {
+    const data = { ...timeline([req({ end: 1_000_001_000 })]), timelineVersion: 6 };
+    expect(sliceRequestChartDataByPhase(data, 'profiling').durationS).toBe(1);
+  });
+
   it('filters and rebases the compact request payload without Gantt-only fields', () => {
     const data: RequestChartData = {
       version: 1,

@@ -1,6 +1,7 @@
 import createBundler from '@bahmutov/cypress-esbuild-preprocessor';
 import { defineConfig } from 'cypress';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'path';
 import { setupTimingSplit } from './cypress/plugins/timings';
 
@@ -15,6 +16,8 @@ export default defineConfig({
   viewportWidth: 1280,
   viewportHeight: 720,
   defaultCommandTimeout: 6000,
+  // Merge-queue Firefox shards time out on a different test most runs; retry in CI only.
+  retries: { runMode: 2, openMode: 0 },
   e2e: {
     testIsolation: false,
     baseUrl: 'http://localhost:3000',
@@ -31,13 +34,17 @@ export default defineConfig({
         }
         return launchOptions;
       });
-      on(
-        'file:preprocessor',
-        createBundler({
-          define: { 'process.env.NODE_ENV': '"test"' },
-          alias: { '@': path.resolve(__dirname, 'src') },
-        }),
-      );
+      const bundle = createBundler({
+        define: { 'process.env.NODE_ENV': '"test"' },
+        alias: { '@': path.resolve(__dirname, 'src') },
+      });
+      // Cypress's own output path is shared by every process in this checkout, so parallel shards
+      // can serve a support file that another is still writing, which runs as an empty one.
+      const bundleDir = mkdtempSync(path.join(tmpdir(), 'cypress-bundles-'));
+      on('file:preprocessor', (file) => {
+        file.outputPath = path.join(bundleDir, path.relative(config.projectRoot, file.filePath));
+        return bundle(file);
+      });
       registerAxeSource(on);
       setupTimingSplit(on, config);
       return config;

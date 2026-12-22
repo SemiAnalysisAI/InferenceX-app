@@ -5,9 +5,11 @@ import {
   OG_IMAGE,
   SITE_NAME,
   SITE_TITLE,
+  SITE_URL,
 } from '@semianalysisai/inferencex-constants';
 
-import { ZH_OG_LOCALE } from '@/lib/i18n/i18n';
+import { type Locale, ZH_OG_LOCALE } from '@/lib/i18n/i18n';
+import { socialPagePath, socialVideoPath } from './social-video';
 
 export interface SocialImage {
   url: string;
@@ -23,6 +25,18 @@ export const DEFAULT_SOCIAL_IMAGE: SocialImage = {
   alt: SITE_TITLE,
 };
 
+export const VIDEO_SOCIAL_IMAGE = { url: '/og-vgx.jpg', width: 1200, height: 630 };
+
+export function pageSocialImage(path: string, locale: Locale, alt: string): SocialImage {
+  if (path === '/feedback') return DEFAULT_SOCIAL_IMAGE;
+  return {
+    url: `${SITE_URL}/social-card/${locale}${path === '/' ? '' : path}`,
+    width: 1200,
+    height: 630,
+    alt,
+  };
+}
+
 export function socialMetadata(opts: {
   title: string;
   description: string;
@@ -31,7 +45,16 @@ export function socialMetadata(opts: {
   images?: SocialImage[];
   type?: 'website' | 'article';
 }): Pick<Metadata, 'openGraph' | 'twitter'> {
-  const images = opts.images && opts.images.length > 0 ? opts.images : [DEFAULT_SOCIAL_IMAGE];
+  const pageUrl = new URL(opts.url, SITE_URL);
+  const local = pageUrl.origin === new URL(SITE_URL).origin;
+  const enPath = socialPagePath(pageUrl.pathname, opts.locale);
+  const images =
+    opts.images && opts.images.length > 0
+      ? opts.images
+      : local
+        ? [pageSocialImage(enPath, opts.locale, opts.title)]
+        : [DEFAULT_SOCIAL_IMAGE];
+  const video = local ? socialVideoPath(pageUrl.pathname, opts.locale) : undefined;
   return {
     openGraph: {
       title: opts.title,
@@ -41,6 +64,9 @@ export function socialMetadata(opts: {
       locale: opts.locale === 'zh' ? ZH_OG_LOCALE : 'en_US',
       type: opts.type ?? 'website',
       images,
+      videos: video
+        ? [{ url: SITE_URL + video, type: 'video/mp4', width: 1200, height: 630 }]
+        : undefined,
     },
     twitter: {
       card: 'summary_large_image',

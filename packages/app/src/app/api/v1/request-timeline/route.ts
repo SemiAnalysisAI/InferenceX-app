@@ -26,7 +26,7 @@ export const dynamic = 'force-dynamic';
 // version-derived key is what rolls the namespace on a bump — a hand-written
 // string would serve stale blob-cached timelines forever.
 /** Version-derived blob-cache key namespace (exported for the key-derivation test). */
-export const CACHE_KEY_PREFIX = `request-timeline-v${REQUEST_TIMELINE_VERSION}`;
+export const CACHE_KEY_PREFIX = `request-timeline-v${REQUEST_TIMELINE_VERSION}-identity-v2`;
 
 const STORED_GZIP_NAMESPACE = 'request-timeline-gz';
 

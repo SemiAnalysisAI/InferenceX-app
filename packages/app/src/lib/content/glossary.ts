@@ -1434,7 +1434,13 @@ const entries = [
     benchmarkContext:
       'InferenceX articles compare NVFP4 with FP8 or INT4 at matched interactivity. Model workload and cost assumptions stay explicit because a precision label alone cannot establish a fair benchmark.',
     relatedTerms: ['fp4', 'quantization', 'fp8', 'memory-bandwidth', 'cuda'],
-    articleSlugs: [B200_GLM5, B200_MINIMAX, B200_KIMI, SGLANG_056],
+    articleSlugs: [
+      B200_GLM5,
+      B200_MINIMAX,
+      B200_KIMI,
+      SGLANG_056,
+      'aws-trainium3-deep-dive-a-potential',
+    ],
   },
   {
     slug: 'mxfp4',
@@ -1452,7 +1458,7 @@ const entries = [
     benchmarkContext:
       'InferenceX records MXFP4 as part of a complete engine and hardware recipe. Comparisons with NVFP4 or FP8 should use the same model, sequence length, quality requirements, and interactivity target.',
     relatedTerms: ['fp4', 'quantization', 'nvfp4', 'rocm', 'memory-bandwidth'],
-    articleSlugs: [MI355X_KIMI, INFERENCEX_V2, JALAPENO],
+    articleSlugs: [MI355X_KIMI, INFERENCEX_V2, JALAPENO, 'aws-trainium3-deep-dive-a-potential'],
   },
   {
     slug: 'mixture-of-experts',
@@ -2440,7 +2446,7 @@ const entries = [
     benchmarkContext:
       'InferenceX tracks delivered tokens per chip over time rather than reporting MFU directly, and the repeated pattern of large gains on unchanged hardware, such as order of magnitude improvements within weeks of a model release, is utilization being recovered by better software.',
     relatedTerms: ['arithmetic-intensity', 'roofline', 'memory-bandwidth', 'throughput'],
-    articleSlugs: [MI355X_DSV4, DEEPSEEK_V4, INFERENCEX_V2],
+    articleSlugs: [MI355X_DSV4, DEEPSEEK_V4, INFERENCEX_V2, 'amazons-trainium-takes-a-strike-at'],
   },
   {
     slug: 'memory-bound-vs-compute-bound',
@@ -3243,7 +3249,7 @@ const entries = [
     benchmarkContext:
       'CollectiveX and NetworkingX measure collective latency directly. The InferenceX Official Preview reports that the TPU torus often beats a single-hop NVSwitch on latency for the small expert-parallel messages that dominate MoE decode, even though it has more hops.',
     relatedTerms: ['ici', 'optical-circuit-switch', 'boardfly', 'all-to-all', 'expert-parallelism'],
-    articleSlugs: [TPU_IRONWOOD],
+    articleSlugs: [TPU_IRONWOOD, 'aws-trainium3-deep-dive-a-potential'],
   },
   {
     slug: 'optical-circuit-switch',
@@ -3873,7 +3879,7 @@ const entries = [
     benchmarkContext:
       'The Qwen3.5 397B numbers in the TPU InferenceX preview run through torch.compile into XLA. Low-concurrency tuning that bucketed request metadata by active requests rather than the configured maximum cut GDN scheduling overhead from 283 to 97 microseconds and raised 8k1k throughput from 2,328 to 2,516 tokens per chip per second at concurrency 64.',
     relatedTerms: ['torchtpu', 'xla', 'stablehlo', 'shape-bucketing', 'cuda-graphs', 'triton'],
-    articleSlugs: [TPU_IRONWOOD],
+    articleSlugs: [TPU_IRONWOOD, 'amazons-trainium-takes-a-strike-at'],
   },
   {
     slug: 'functionalization',

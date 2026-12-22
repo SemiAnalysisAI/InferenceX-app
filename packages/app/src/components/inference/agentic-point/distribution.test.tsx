@@ -2,7 +2,7 @@
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 
-import { $, $$, contains, isVisible, render } from '@/test/dom';
+import { $, $$, contains, focus, get, isVisible, press, render } from '@/test/dom';
 
 import { Distribution } from './distribution';
 
@@ -47,6 +47,18 @@ function mountDistribution(values: number[], pathname = '/infx/inference/agentic
 const visibleText = (text: string) => expect(isVisible(contains(text))).toBe(true);
 
 describe('Agentic ISL/OSL distribution', () => {
+  it('announces the bin, count and cumulative percentage during keyboard navigation', () => {
+    mountDistribution([1, 1, 1024]);
+    const slider = get('[role="slider"]');
+    expect(slider.getAttribute('aria-label')).toBe('value (tokens, log scale)');
+    focus(slider);
+    expect(slider.getAttribute('aria-valuetext')).toContain('Bin:');
+    expect(slider.getAttribute('aria-valuetext')).toContain('Count: 2');
+    press('End', slider);
+    expect(slider.getAttribute('aria-valuetext')).toContain('Count: 1');
+    expect(slider.getAttribute('aria-valuetext')).toContain('Cumulative: 100.0%');
+  });
+
   it('bins on a log axis without a fitted overlay', () => {
     mountDistribution(lognormalSample(1500, 7.3, 0.9));
     visibleText('1,500 requests');

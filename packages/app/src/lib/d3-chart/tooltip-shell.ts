@@ -96,6 +96,13 @@ export interface ChartHoverCardContent {
   body?: string;
 }
 
+/** A hover card's image box, or '' without one. */
+export function hoverMedia(image: string | undefined, imagePending: boolean | undefined): string {
+  if (!image && !imagePending) return '';
+  // Inline-size containment keeps the image from widening the card; it fills the card's width.
+  return `<div data-hover-media style="contain: inline-size; margin-bottom: 8px;">${image ? chartHoverCardImage(image) : `<div data-hover-image-pending class="animate-pulse" style="${HOVER_IMAGE_STYLE} background: var(--accent);"></div>`}</div>`;
+}
+
 /** Compact hover card. Title, subtitle, labels, summary, warning and the image URL are escaped here. Metric values and body are inserted raw. */
 export function chartHoverCard(
   {
@@ -120,14 +127,10 @@ export function chartHoverCard(
   const heading = subtitle
     ? `<span style="min-width: 0;">${escapeHtml(title)} <span style="font-weight: 400; color: var(--muted-foreground);">${escapeHtml(subtitle)}</span></span>`
     : escapeHtml(title);
-  // Inline-size containment keeps the image from widening the card; it fills the card's width.
-  const framed = image || imagePending;
-  const media = framed
-    ? `<div data-hover-media style="contain: inline-size; margin-bottom: 8px;">${image ? chartHoverCardImage(image) : `<div data-hover-image-pending class="animate-pulse" style="${HOVER_IMAGE_STYLE} background: var(--accent);"></div>`}</div>`
-    : '';
+  const media = hoverMedia(image, imagePending);
   return chartTooltipShell(
     `${warning ? `<div data-hover-notice style="color: #dc2626; font-size: 11px; font-weight: 600; margin-bottom: 4px;">${escapeHtml(warning)}</div>` : ''}${media}${chartTooltipTitle(heading, color)}${values ? `<div style="display: flex; flex-wrap: wrap; gap: 4px 20px;">${values}</div>` : ''}${body ? `<div style="margin-top: 6px;">${body}</div>` : ''}${summary ? `<div style="margin-top: 6px; font-size: 11px; line-height: 14px; color: var(--muted-foreground); font-variant-numeric: tabular-nums;">${escapeHtml(summary)}</div>` : ''}`,
-    { maxWidth: 280, ...(framed ? { minWidth: 212 } : {}), ...options },
+    { maxWidth: 280, ...(media ? { minWidth: 212 } : {}), ...options },
   );
 }
 

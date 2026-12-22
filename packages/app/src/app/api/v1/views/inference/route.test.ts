@@ -2,21 +2,40 @@ import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 
 import {
+  POWERX_ROLES,
+  powerXRolePools,
+  resolvePowerXRole,
+  type PowerXRole,
+} from '@/components/inference/powerx/powerx-role';
+import type { AggDataEntry } from '@/components/inference/types';
+import {
   buildEqualServiceComparison,
   getEqualServiceSources,
 } from '@/components/inference/utils/equal-service-comparison';
+import { expandPowerCompareSeries } from '@/components/inference/utils/power-compare';
+import { transformBenchmarkRows } from '@/lib/benchmarks/benchmark-transform';
+import { applyByUseMemoryCost } from '@/lib/benchmarks/memory-basis';
+import { remapInferencePoint } from '@/lib/charts/chart-utils';
 import { buildInferenceSeries } from '@/lib/views-api/series';
 import { Scenario } from '@/lib/catalog/data-mappings';
 import type { BenchmarkRow } from '@/lib/api/api';
 
-const { mockGetLatestBenchmarks, mockGetBenchmarksForRun, mockUnofficialRun, mockGetDb } = {
+const {
+  mockGetLatestBenchmarks,
+  mockGetBenchmarksForRun,
+  mockUnofficialRun,
+  mockDerivedMetrics,
+  mockGetDb,
+} = {
   mockGetLatestBenchmarks: vi.fn(),
   mockGetBenchmarksForRun: vi.fn(),
   mockUnofficialRun: vi.fn(),
+  mockDerivedMetrics: vi.fn(),
   mockGetDb: vi.fn(() => 'mock-sql'),
 };
 
 mock.module('@/app/api/unofficial-run/route', () => ({ GET: mockUnofficialRun }));
+mock.module('@/app/api/v1/derived-agentic-metrics/route', () => ({ GET: mockDerivedMetrics }));
 
 mock.module('@semianalysisai/inferencex-db/connection', () => ({
   getDb: mockGetDb,
@@ -37,9 +56,27 @@ mock.module('@/lib/cache/api-cache', () => ({
 }));
 
 import { GET } from './route';
+import { EQUAL_POOL_COUNTS } from '@/lib/testing/mixed-pools';
 
 function request(path: string): NextRequest {
   return new NextRequest(new URL(path, 'http://localhost'));
+}
+
+interface RoleEntry {
+  series: { hwKey: string; powerRole?: string; points: { x: number; y: number }[] }[];
+}
+/** Every drawn point as [hwKey, GPU pool, x, y]. */
+const drawn = (entry: RoleEntry) =>
+  entry.series.flatMap(({ hwKey, powerRole, points }) =>
+    points.map(({ x, y }) => [hwKey, powerRole ?? null, x, y]),
+  );
+const drawnY = (entry: RoleEntry) => drawn(entry).map((point) => point[3]);
+const sorted = (points: unknown[][]) => points.map(String).toSorted();
+const viewsUrl = (params: string) => `/api/v1/views/inference?model=DeepSeek-R1-0528&${params}`;
+
+async function getResponse(path: string, as: 'json' | 'text' = 'json') {
+  const response = await GET(request(path));
+  return as === 'json' ? response.json() : response.text();
 }
 
 let nextId = 1;
@@ -87,6 +124,16 @@ function makeRow(overrides: Partial<BenchmarkRow> = {}): BenchmarkRow {
   } as BenchmarkRow;
 }
 
+const power = {
+  ...makeRow().metrics,
+  power_valid: 1,
+  power_metric_schema_version: 2,
+  avg_power_w: 600,
+  avg_total_gpu_power_w: 4800,
+  joules_per_total_token: 0.5,
+};
+const idle = { idle_power_valid: 1, idle_avg_power_w: 150, idle_avg_total_gpu_power_w: 1200 };
+
 const ROWS = [
   makeRow({ conc: 16, metrics: { ...makeRow().metrics, median_intvty: 40, tput_per_gpu: 200 } }),
   makeRow(),
@@ -100,7 +147,71 @@ beforeEach(() => {
   mockUnofficialRun.mockImplementation(() => Response.json({ benchmarks: [], evaluations: [] }));
 });
 
+const kimiRow = (framework: string, spec_method: string, hardware: string) =>
+  makeRow({ model: 'kimik3.1', framework, spec_method, hardware });
+
+const seriesHardware = (series: { hwKey: string }[]) =>
+  series.map((s) => s.hwKey.split('_')[0]).toSorted();
+
+const agenticUrl = (params: string) =>
+  `/api/v1/views/inference?model=DeepSeek-V4.1-Flash&sequence=agentic-traces&optimal=false&${params}`;
+const agenticRow = (overrides: Partial<BenchmarkRow['metrics']> = {}) =>
+  makeRow({
+    model: 'dsv41flash',
+    precision: 'fp4',
+    benchmark_type: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc: 28,
+    metrics: {
+      tput_per_gpu: 1200,
+      output_tput_per_gpu: 200,
+      input_tput_per_gpu: 1000,
+      theoretical_cache_hit_rate: 0.6,
+      median_full_response_itl: 0.00775,
+      p90_full_response_itl: 0.01509,
+      p90_ttft: 1.25,
+      p90_e2el: 18.5,
+      ...overrides,
+    },
+  });
+/** The page's points: transformBenchmarkRows, then the by-use repricing ChartDisplay applies. */
+const pagePoint = (
+  rows: BenchmarkRow[],
+  tokenBasis: 'total' | 'uncached',
+  memoryBasis: 'provisioned' | 'by-use' = 'provisioned',
+) => {
+  const points = transformBenchmarkRows(rows, 'p90', 'external', tokenBasis).chartData[0];
+  return memoryBasis === 'by-use' ? applyByUseMemoryCost(points, 'external') : points;
+};
+
 describe('GET /api/v1/views/inference', () => {
+  it('includes TPU7x on Qwen3.8 Flash Next unless the link selects FP4 alone', async () => {
+    const rows = ['fp4', 'fp8'].flatMap((precision) =>
+      ['b200', 'b300', 'gb200', precision === 'fp4' ? 'gb300' : 'tpuv7'].map((hardware) =>
+        makeRow({
+          model: 'qwen3.8next',
+          hardware,
+          precision,
+          framework: 'vllm',
+          benchmark_type: 'agentic_traces',
+          isl: null,
+          osl: null,
+          metrics: { tput_per_gpu: 1000, p90_intvty: 100, p90_itl: 0.01 },
+        }),
+      ),
+    );
+    mockGetLatestBenchmarks.mockResolvedValue(rows);
+    const path =
+      '/api/v1/views/inference?model=Qwen3.8-Flash-Next&scenario=agentic-traces&metric=tpPerGpu';
+    const defaults = await getResponse(path);
+    expect(defaults.params.precisions).toEqual(['fp4', 'fp8']);
+    expect(seriesHardware(defaults.series)).toContain('tpuv7');
+    const explicit = await getResponse(`${path}&precisions=fp4`);
+    expect(explicit.params.precisions).toEqual(['fp4']);
+    expect(seriesHardware(explicit.series)).not.toContain('tpuv7');
+  });
+
   it('filters A100 overlays and uses the dashboard ownership rate', async () => {
     const a100 = makeRow({
       hardware: 'a100',
@@ -134,6 +245,35 @@ describe('GET /api/v1/views/inference', () => {
     expect(body.overlays[0].series).toHaveLength(1);
     expect(body.overlays[0].series[0].hwKey).toBe('a100_vllm');
     expect(body.overlays[0].series[0].points[0].y).toBeCloseTo((21089.85878 * 3600) / 0.78);
+  });
+
+  it('writes the per-query weight source into the CSV beside the P90', async () => {
+    mockGetLatestBenchmarks.mockResolvedValue([
+      makeRow({
+        active_token_weight_source: 'uniform_share',
+        metrics: {
+          ...makeRow().metrics,
+          avg_power_w: 500,
+          power_valid: 1,
+          power_metric_schema_version: 2,
+          joules_per_successful_query: 3600,
+          active_token_joules_per_query_p50: 1800,
+          active_token_joules_per_query_p90: 7200,
+          active_token_request_count: 40,
+        },
+      }),
+    ]);
+    const response = await GET(
+      request(
+        '/api/v1/views/inference?model=DeepSeek-R1-0528&metric=measuredP90WhPerSuccessfulQuery&format=csv',
+      ),
+    );
+    const csv = await response.text();
+    const [header, line] = csv.trim().split('\r\n');
+    const columns = header.split(',');
+    const values = line.split(',');
+    expect(values[columns.indexOf('queryWeightSource')]).toBe('uniform_share');
+    expect(values[columns.indexOf('metric_queryRequestCount')]).toBe('40');
   });
 
   it('keeps unavailable all-in table rows in official, compared and unofficial scopes and CSV', async () => {
@@ -337,6 +477,174 @@ describe('GET /api/v1/views/inference', () => {
     expect(body.overlays[0]).not.toHaveProperty('observedPoints');
   });
 
+  describe('GPU role', () => {
+    const POWER = {
+      ...makeRow().metrics,
+      power_valid: 1,
+      power_metric_schema_version: 2,
+      avg_power_w: 900,
+      p90_power_w: 1080,
+      joules_per_output_token: 4,
+      joules_per_input_token: 0.5,
+      joules_per_total_token: 0.45,
+    };
+    // A disaggregated GB200 with pool telemetry and an aggregated MI355X (every GPU does both).
+    const disagg = makeRow({
+      hardware: 'gb200',
+      framework: 'dynamo-sglang',
+      disagg: true,
+      is_multinode: true,
+      num_prefill_gpu: 4,
+      num_decode_gpu: 12,
+      prefill_num_workers: 1,
+      decode_num_workers: 1,
+      metrics: {
+        ...POWER,
+        prefill_avg_power_w: 700,
+        decode_avg_power_w: 960,
+        prefill_joules_per_input_token: 0.2,
+        // Reconstructed prefill J/output = 0.2 × (4 ÷ 0.5) = 1.6, so 1.6 + 2.4 = 4.
+        decode_joules_per_output_token: 2.4,
+      },
+    });
+    const aggregated = makeRow({ hardware: 'mi355x', framework: 'sglang', metrics: POWER });
+    beforeEach(() => mockGetLatestBenchmarks.mockResolvedValue([disagg, aggregated]));
+
+    /** The page's path: remap, pin the role's metric, expand per pool, keep the role's pools. */
+    function pagePoints(metric: string, role: PowerXRole, xField: string) {
+      const selection = resolvePowerXRole({ metric, compare: 'none' }, role);
+      const key = selection.metric.slice(2) as Parameters<typeof remapInferencePoint>[1];
+      const pools = new Set<string>(powerXRolePools(role));
+      const remapped = transformBenchmarkRows([disagg, aggregated], 'p90')
+        .chartData[0].filter((point) => key in point)
+        .map((point) => remapInferencePoint(point, key, xField as keyof AggDataEntry));
+      return expandPowerCompareSeries(remapped, selection.metric, selection.compare)
+        .filter((point) =>
+          role === 'all' ? !point.powerVariant : pools.has(point.powerVariant?.id ?? ''),
+        )
+        .map((point) => [point.hwKey, point.powerVariant?.id ?? null, point.x, point.y]);
+    }
+
+    it.each(
+      [
+        'y_measuredJPerOutputToken',
+        'y_measuredJPerTotalToken',
+        'y_measuredJPerInputToken',
+        'y_measuredAvgPower',
+        'y_measuredP90Power',
+        'y_measuredPowerPercentTdp',
+      ].flatMap((metric) => POWERX_ROLES.map((role) => [metric, role] as const)),
+    )('draws the same points as the page for %s under role=%s', async (metric, role) => {
+      const body = await getResponse(viewsUrl(`metric=${metric}&role=${role}`));
+      expect(drawn(body).length).toBeGreaterThan(0);
+      expect(sorted(drawn(body))).toEqual(sorted(pagePoints(metric, role, body.xAxis.field)));
+      // The aggregated MI355X row is listed under a role, never drawn as a 0 W / 0 J pool.
+      if (role !== 'all') {
+        expect(body.roleAggregated).toMatchObject([
+          { hwKey: 'mi355x_sglang', reason: 'aggregated' },
+        ]);
+      }
+    });
+
+    it('leaves GPU-role views as measured below 100% utilization', async () => {
+      const withIdle = makeRow({
+        ...disagg,
+        id: 9001,
+        conc: 16,
+        metrics: {
+          ...disagg.metrics,
+          median_intvty: 40,
+          idle_power_valid: 1,
+          idle_avg_power_w: 225,
+          idle_avg_total_gpu_power_w: 225 * 16,
+        },
+      });
+      mockGetLatestBenchmarks.mockResolvedValue([withIdle, disagg, aggregated]);
+      for (const role of ['prefill', 'decode', 'split']) {
+        const url = viewsUrl(
+          `metric=y_measuredJPerOutputToken&role=${role}&optimal=false&best=false`,
+        );
+        const half = await getResponse(`${url}&utilization=50`);
+        expect(sorted(drawn(half))).toEqual(sorted(drawn(await getResponse(url))));
+        expect(half.hiddenByUtilization).toBe(0);
+      }
+    });
+
+    it('pins and echoes the metric for official and overlay rows, rewrites old role metrics and rejects bad roles', async () => {
+      mockUnofficialRun.mockImplementation(() =>
+        Response.json({
+          benchmarks: [
+            { ...disagg, id: 991, run_url: 'https://github.com/org/repo/actions/runs/991' },
+            { ...aggregated, id: 992, run_url: 'https://github.com/org/repo/actions/runs/991' },
+          ],
+          evaluations: [],
+        }),
+      );
+      const body = await getResponse(
+        viewsUrl('metric=y_measuredJPerTotalToken&role=split&unofficialrun=991'),
+      );
+      // Per total token has no pools: a role pins J per output token, so prefill + decode = 4.
+      expect(body.params).toMatchObject({ role: 'split', metric: 'y_measuredJPerOutputToken' });
+      expect(drawn(body).map(([hwKey, pool, , y]) => [hwKey, pool, y])).toEqual([
+        ['gb200_dynamo-sglang', 'prefill', 1.6],
+        ['gb200_dynamo-sglang', 'decode', 2.4],
+      ]);
+      // Two pool series, one chip.
+      expect(body.hardware.map((entry: { key: string }) => entry.key)).toEqual([
+        'gb200_dynamo-sglang',
+      ]);
+      expect(drawn(body.overlays[0])).toEqual(drawn(body));
+      expect(body.overlays[0].roleAggregated).toMatchObject([{ hwKey: 'mi355x_sglang' }]);
+
+      const legacy = await getResponse(viewsUrl('metric=y_measuredDecodeAvgPower'));
+      expect(legacy.params).toMatchObject({ role: 'decode', metric: 'y_measuredAvgPower' });
+      expect(drawn(legacy).map(([, pool, , y]) => [pool, y])).toEqual([['decode', 960]]);
+
+      const csv = await getResponse(
+        viewsUrl('metric=measuredAvgPower&role=prefill&format=csv'),
+        'text',
+      );
+      const [header, line] = csv.trim().split(/\r?\n/u);
+      expect(line.split(',')[header.split(',').indexOf('powerRole')]).toBe('prefill');
+
+      for (const params of ['role=roles', 'role=prefill&metric=y_tpPerGpu']) {
+        const invalid = await GET(request(viewsUrl(params)));
+        expect(invalid.status).toBe(400);
+        const error = await invalid.json();
+        expect(error.param).toBe('role');
+      }
+    });
+
+    it('draws All GPUs under the requested metric when no official or overlay row has pool telemetry', async () => {
+      mockGetLatestBenchmarks.mockResolvedValue([aggregated]);
+      const url = viewsUrl('metric=y_measuredJPerTotalToken&role=decode');
+      const body = await getResponse(url);
+      expect(body.params).toMatchObject({ role: 'all', metric: 'y_measuredJPerTotalToken' });
+      expect(drawn(body).map(([hwKey, pool, , y]) => [hwKey, pool, y])).toEqual([
+        ['mi355x_sglang', null, 0.45],
+      ]);
+      expect(body).not.toHaveProperty('roleAggregated');
+
+      // One unofficial-run row that splits keeps the role for every scope, as on the page.
+      mockUnofficialRun.mockImplementation(() =>
+        Response.json({
+          benchmarks: [
+            { ...disagg, id: 991, run_url: 'https://github.com/org/repo/actions/runs/991' },
+          ],
+          evaluations: [],
+        }),
+      );
+      const split = await getResponse(`${url}&unofficialrun=991`);
+      expect(split.params).toMatchObject({ role: 'decode', metric: 'y_measuredJPerOutputToken' });
+      expect(drawn(split)).toEqual([]);
+      expect(split.roleAggregated).toMatchObject([{ hwKey: 'mi355x_sglang' }]);
+      expect(drawn(split.overlays[0]).map(([hwKey, pool, , y]) => [hwKey, pool, y])).toEqual([
+        ['gb200_dynamo-sglang', 'decode', 2.4],
+      ]);
+      expect(split.overlays[0]).not.toHaveProperty('roleSplit');
+    });
+  });
+
   it('applies chipBasis to official and unofficial disaggregated rows and rejects unknown values', async () => {
     const row = makeRow({
       hardware: 'gb200',
@@ -387,6 +695,55 @@ describe('GET /api/v1/views/inference', () => {
     expect(invalidBody.param).toBe('chipBasis');
   });
 
+  it('plots only the selected engine’s rows plus other engines’ rows, for official and overlay data', async () => {
+    const rows = [
+      kimiRow('vllm', 'mtp', 'b300'),
+      kimiRow('dynamo-sglang', 'draft_model', 'mi355x'),
+      kimiRow('vllm', 'none', 'h200'),
+      kimiRow('atom', 'none', 'h100'),
+    ];
+    mockGetLatestBenchmarks.mockResolvedValue(rows);
+    mockUnofficialRun.mockImplementation(() =>
+      Response.json({
+        benchmarks: rows.map((row) => ({
+          ...row,
+          id: row.id + 1000,
+          run_url: 'https://github.com/org/repo/actions/runs/999',
+        })),
+        evaluations: [],
+      }),
+    );
+    const hardware = async (query: string) => {
+      const response = await GET(
+        request(
+          `/api/v1/views/inference?model=Kimi-K3.1-Pro&sequence=8k/1k&unofficialrun=999${query}`,
+        ),
+      );
+      const body = await response.json();
+      return {
+        engine: body.params.engine,
+        official: seriesHardware(body.series),
+        overlay: seriesHardware(body.overlays[0].series),
+      };
+    };
+    expect(await hardware('')).toEqual({
+      engine: 'sglang',
+      official: ['h100', 'mi355x'],
+      overlay: ['h100', 'mi355x'],
+    });
+    expect(await hardware('&engine=vllm')).toEqual({
+      engine: 'vllm',
+      official: ['b300', 'h100', 'h200'],
+      overlay: ['b300', 'h100', 'h200'],
+    });
+    const invalid = await GET(
+      request('/api/v1/views/inference?model=DeepSeek-R1-0528&engine=vllm'),
+    );
+    expect(invalid.status).toBe(400);
+    const invalidBody = await invalid.json();
+    expect(invalidBody.param).toBe('engine');
+  });
+
   it('resolves the fixed-sequence statistic and rejects unknown values', async () => {
     mockGetLatestBenchmarks.mockResolvedValue([
       makeRow({ metrics: { ...makeRow().metrics, mean_tpot: 0.025, mean_intvty: 99 } }),
@@ -406,10 +763,12 @@ describe('GET /api/v1/views/inference', () => {
     expect(invalidBody.param).toBe('xstat');
   });
 
-  it('defaults Qwen to E2EL and newer GPUs, with explicit axis and hardware overrides', async () => {
+  it('defaults Qwen to E2EL and newer GPUs for throughput, but includes every GPU for PowerX', async () => {
     const hardware = ['mi300x', 'mi325x', 'h100', 'h200', 'mi355x', 'b200'];
     mockGetLatestBenchmarks.mockResolvedValue(
-      hardware.map((gpu) => makeRow({ model: 'qwen3.5', hardware: gpu, framework: 'sglang' })),
+      hardware.map((gpu) =>
+        makeRow({ model: 'qwen3.5', hardware: gpu, framework: 'sglang', metrics: power }),
+      ),
     );
     const url = '/api/v1/views/inference?model=Qwen-3.5-397B-A17B&metric=tpPerGpu';
     const defaultResponse = await GET(request(url));
@@ -434,6 +793,10 @@ describe('GET /api/v1/views/inference', () => {
     expect(all.series.map((series: { gpu: string }) => series.gpu).sort()).toEqual(
       hardware.toSorted(),
     );
+    const energy = await getResponse(
+      '/api/v1/views/inference?model=Qwen-3.5-397B-A17B&metric=measuredJPerTotalToken',
+    );
+    expect(seriesHardware(energy.series)).toEqual(hardware.toSorted());
   });
 
   it('defaults Qwen to the cross-framework winner while best=false keeps both engines', async () => {
@@ -543,6 +906,103 @@ describe('GET /api/v1/views/inference', () => {
     expect(body.allowed).toContain('interactivity');
   });
 
+  it('scales energy to utilization from the idle window, counting the points it hides', async () => {
+    mockGetLatestBenchmarks.mockResolvedValue([
+      makeRow({ conc: 16, metrics: { ...power, ...idle, median_intvty: 40 } }),
+      makeRow({ conc: 64, metrics: power }),
+    ]);
+    const url = viewsUrl('metric=measuredJPerTotalToken&optimal=false&best=false');
+    const asMeasured = await getResponse(url);
+    expect(asMeasured.params.utilization).toBe(100);
+    expect(asMeasured).not.toHaveProperty('hiddenByUtilization');
+    expect(drawnY(asMeasured)).toEqual([0.5, 0.5]);
+
+    const half = await getResponse(`${url}&utilization=50`);
+    expect(half.params.utilization).toBe(50);
+    expect(half.hiddenByUtilization).toBe(1);
+    expect(drawnY(half)).toEqual([0.625]);
+
+    const frontierUrl = viewsUrl('metric=measuredJPerTotalToken&optimal=true&best=false');
+    const frontier = await getResponse(frontierUrl);
+    const frontierHalf = await getResponse(`${frontierUrl}&utilization=50`);
+    expect(drawnY(frontier)).toEqual([0.5]);
+    expect(frontierHalf.hiddenByUtilization).toBe(0);
+
+    const halfCsv: string = await getResponse(`${url}&utilization=50&format=csv`, 'text');
+    const [csvHeader, csvRow] = halfCsv.trim().split('\r\n');
+    const cell = (name: string) => csvRow.split(',')[csvHeader.split(',').indexOf(name)];
+    expect([cell('utilization'), cell('hiddenByUtilization')]).toEqual(['50', '1']);
+    expect(await getResponse(`${url}&format=csv`, 'text')).not.toContain('hiddenByUtilization');
+
+    for (const bad of ['5', '101']) {
+      const response = await GET(request(`${url}&utilization=${bad}`));
+      const body = await response.json();
+      expect(response.status).toBe(400);
+      expect(body.param).toBe('utilization');
+    }
+  });
+
+  it('counts each point utilization hides once, in JSON and CSV', async () => {
+    const url = viewsUrl('metric=measuredJPerTotalToken&optimal=false&best=false&utilization=50');
+    mockGetLatestBenchmarks.mockResolvedValue([makeRow({ metrics: power })]);
+    const csv: string = await getResponse(`${url}&format=csv`, 'text');
+    const [header, row] = csv.trim().split('\r\n');
+    expect(row?.split(',')[header.split(',').indexOf('hiddenByUtilization')]).toBe('1');
+    mockUnofficialRun.mockImplementation(() =>
+      Response.json({
+        benchmarks: [
+          { metrics: { ...power, ...idle }, recipe_fingerprint: 'a' },
+          { metrics: power, recipe_fingerprint: 'b' },
+        ].map((recipe) =>
+          makeRow({ ...recipe, id: 0, run_url: 'https://github.com/org/repo/actions/runs/991' }),
+        ),
+        evaluations: [],
+      }),
+    );
+    const body = await getResponse(`${url}&unofficialrun=991`);
+    expect([drawnY(body.overlays[0]), body.overlays[0].hiddenByUtilization]).toEqual([[0.625], 1]);
+  });
+
+  it('keeps the watts panels as measured below 100% utilization', async () => {
+    const watts = {
+      ...makeRow().metrics,
+      power_valid: 1,
+      power_metric_schema_version: 2,
+      avg_power_w: 900,
+      p90_power_w: 1080,
+      avg_total_gpu_power_w: 900 * 8,
+      joules_per_total_token: 0.45,
+    };
+    const idle225 = {
+      idle_power_valid: 1,
+      idle_avg_power_w: 225,
+      idle_avg_total_gpu_power_w: 1800,
+    };
+    mockGetLatestBenchmarks.mockResolvedValue([
+      makeRow({ conc: 16, metrics: { ...watts, ...idle225, median_intvty: 40 } }),
+      makeRow({ conc: 64, metrics: { ...watts, ...idle225 } }),
+      makeRow({ hardware: 'mi300x', framework: 'vllm', conc: 32, metrics: watts }),
+      makeRow({
+        hardware: 'mi300x',
+        framework: 'vllm',
+        conc: 8,
+        metrics: { ...watts, median_intvty: 60 },
+      }),
+    ]);
+    const url = viewsUrl(
+      'metric=measuredJPerTotalToken&optimal=false&best=false&headroom=true&powerFit=true',
+    );
+    const full = await getResponse(url);
+    const half = await getResponse(`${url}&utilization=50`);
+    expect(half.hiddenByUtilization).toBe(2);
+    expect(full.headroom.rows.map((row: { hwKey: string }) => row.hwKey)).toEqual([
+      'h200_trt',
+      'mi300x_vllm',
+    ]);
+    expect(half.headroom).toEqual(full.headroom);
+    expect(half.powerFits).toEqual(full.powerFits);
+  });
+
   it('resolves e2e-normalized-interactivity to the interactivity chart', async () => {
     const res = await GET(
       request(
@@ -553,6 +1013,39 @@ describe('GET /api/v1/views/inference', () => {
     const body = await res.json();
     expect(body.params.xmode).toBe('interactivity');
     expect(body.xAxis.mode).toBe('interactivity');
+  });
+
+  it('plots e2e-normalized-interactivity for agentic rows whose ids arrive as strings', async () => {
+    const row = makeRow({
+      model: 'dsv41flash',
+      precision: 'fp4',
+      benchmark_type: 'agentic_traces',
+      isl: null,
+      osl: null,
+      conc: 28,
+      metrics: {
+        tput_per_gpu: 21089.85878,
+        output_tput_per_gpu: 135.93515,
+        median_full_response_itl: 0.00775,
+        p90_full_response_itl: 0.01509,
+      },
+    });
+    mockGetLatestBenchmarks.mockResolvedValue([{ ...row, id: String(row.id) }]);
+    mockDerivedMetrics.mockImplementation((derivedRequest: NextRequest) => {
+      expect(derivedRequest.nextUrl.searchParams.get('ids')).toBe(String(row.id));
+      return Response.json({
+        [row.id]: { id: row.id, p75_e2e_norm_intvty: 40, p90_e2e_norm_intvty: 30 },
+      });
+    });
+    const res = await GET(
+      request(
+        '/api/v1/views/inference?model=DeepSeek-V4.1-Flash&sequence=agentic-traces&metric=tpPerGpu&optimal=false&xmode=e2e-normalized-interactivity',
+      ),
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.xAxis.mode).toBe('e2e-normalized-interactivity');
+    expect(drawn(body).map((point) => point[2])).toEqual([30]);
   });
 
   it('fetches an exact run snapshot when runId is given', async () => {
@@ -754,6 +1247,9 @@ describe('GET /api/v1/views/inference', () => {
     expect(b200.cells.map((cell: unknown) => cell !== null)).toEqual([true, true, true, true]);
     expect(h200).toMatchObject({ tdpWatts: 700, interactivityMin: 40, interactivityMax: 120 });
     expect(h200.cells.map((cell: unknown) => cell !== null)).toEqual([false, true, true, false]);
+    expect(h200.rating.points).toBe(2);
+    expect(b200.rating.minPercent).toBeLessThanOrEqual(b200.rating.medianPercent);
+    expect(b200.rating.maxP90Percent).toBeGreaterThanOrEqual(b200.rating.maxPercent);
     for (const cell of b200.cells) {
       expect(cell.percentTdpP90).toBeCloseTo((cell.p90Watts / 1000) * 100, 6);
       expect(cell.headroomPercent).toBeCloseTo(100 - cell.percentTdpP90, 6);
@@ -772,6 +1268,66 @@ describe('GET /api/v1/views/inference', () => {
       request('/api/v1/views/inference?model=DeepSeek-R1-0528&headroom=true&format=csv'),
     );
     expect(csv.status).toBe(400);
+  });
+
+  it('sizes a gigawatt to measured P90 power plus headroom and omits lines off the range', async () => {
+    // B200 covers 150 tok/s/user at 720 W P90; H200 stops at 120.
+    const sweep = [
+      { hardware: 'b200', conc: 64, interactivity: 60, tput: 2400, avg: 800, p90: 880 },
+      { hardware: 'b200', conc: 16, interactivity: 150, tput: 1200, avg: 650, p90: 720 },
+      { hardware: 'b200', conc: 4, interactivity: 320, tput: 500, avg: 500, p90: 560 },
+      { hardware: 'h200', conc: 32, interactivity: 40, tput: 1500, avg: 600, p90: 650 },
+      { hardware: 'h200', conc: 8, interactivity: 120, tput: 700, avg: 450, p90: 520 },
+    ];
+    mockGetLatestBenchmarks.mockResolvedValue(
+      sweep.map(({ hardware, conc, interactivity, tput, avg, p90 }, index) =>
+        makeRow({
+          id: 500 + index,
+          hardware,
+          conc,
+          metrics: {
+            ...makeRow().metrics,
+            median_intvty: interactivity,
+            tput_per_gpu: tput,
+            avg_power_w: avg,
+            p90_power_w: p90,
+            avg_total_gpu_power_w: avg * 8,
+            power_valid: 1,
+            power_metric_schema_version: 2,
+          },
+        }),
+      ),
+    );
+    const res = await GET(
+      request(
+        '/api/v1/views/inference?model=DeepSeek-R1-0528&metric=measuredPowerPercentTdp&sizing=true&sizingHeadroom=25',
+      ),
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.params).toMatchObject({ sizing: true, sizingAt: 150, sizingHeadroom: 25 });
+    expect(body.sizing).toMatchObject({ interactivity: 150, headroomPercent: 25 });
+    expect(body.sizing.rows).toHaveLength(1);
+    const [b200] = body.sizing.rows;
+    expect(b200).toMatchObject({ hwKey: 'b200_trt', tdpWatts: 1000, gpusPerGwAtRating: 1e6 });
+    expect(b200.p90Watts).toBeCloseTo(720, 6);
+    expect(b200.gpusPerGw).toBeCloseTo(1e9 / (720 * 1.25), 3);
+    expect(b200.gainPercent).toBeCloseTo((1000 / 900 - 1) * 100, 6);
+    expect(b200.breakEvenHeadroomPercent).toBeCloseTo((1000 / 720 - 1) * 100, 6);
+    const offResponse = await GET(
+      request('/api/v1/views/inference?model=DeepSeek-R1-0528&metric=tpPerGpu'),
+    );
+    const off = await offResponse.json();
+    expect(off).not.toHaveProperty('sizing');
+    expect(off.params).toMatchObject({ sizing: false, sizingAt: null, sizingHeadroom: null });
+    const csv = await GET(
+      request('/api/v1/views/inference?model=DeepSeek-R1-0528&sizing=true&format=csv'),
+    );
+    expect(csv.status).toBe(400);
+    const bad = await GET(
+      request('/api/v1/views/inference?model=DeepSeek-R1-0528&sizing=true&sizingHeadroom=-5'),
+    );
+    expect(bad.status).toBe(400);
   });
 
   it('canonicalizes list params and applies quick filters', async () => {
@@ -815,5 +1371,243 @@ describe('GET /api/v1/views/inference', () => {
     expect(header).toContain('x');
     expect(header).toContain('y');
     expect(lines).toHaveLength(3);
+  });
+
+  describe('dashboard parity: token basis, memory basis, table columns, topologies', () => {
+    it('applies tokenBasis like i_tokens and echoes the basis the metric uses', async () => {
+      const kept = agenticRow();
+      const noRate = {
+        ...agenticRow({ theoretical_cache_hit_rate: undefined, tput_per_gpu: 900 }),
+        conc: 56,
+      };
+      mockGetLatestBenchmarks.mockResolvedValue([kept, noRate]);
+      const total = await getResponse(agenticUrl('metric=tpPerGpu'));
+      expect(total.params.tokenBasis).toBe('total');
+      expect(drawnY(total).toSorted((a, b) => Number(a) - Number(b))).toEqual([900, 1200]);
+
+      const uncached = await getResponse(agenticUrl('metric=tpPerGpu&tokenBasis=uncached'));
+      expect(uncached.params.tokenBasis).toBe('uncached');
+      const page = pagePoint([kept, noRate], 'uncached');
+      expect(page).toHaveLength(1);
+      expect(drawnY(uncached)).toEqual([page[0].tpPerGpu.y]);
+      expect(drawnY(uncached)[0]).toBeCloseTo(1200 - 1000 * 0.6, 9);
+
+      // Output-token metrics count no input tokens, so the page keeps the total basis.
+      const output = await getResponse(agenticUrl('metric=outputTputPerGpu&tokenBasis=uncached'));
+      expect(output.params.tokenBasis).toBe('total');
+      expect(drawnY(output).toSorted()).toEqual([200, 200]);
+
+      const invalid = await GET(request(agenticUrl('tokenBasis=cached')));
+      expect(invalid.status).toBe(400);
+      expect(await invalid.json()).toMatchObject({
+        param: 'tokenBasis',
+        allowed: ['total', 'uncached'],
+      });
+    });
+
+    it('prices owning cost by host memory use like i_mem=by-use, on AgentX only', async () => {
+      const row = agenticRow();
+      mockGetLatestBenchmarks.mockResolvedValue([row]);
+      const provisioned = await getResponse(agenticUrl('metric=tokensPerDollarH'));
+      expect(provisioned.params.memoryBasis).toBe('provisioned');
+      expect(drawnY(provisioned)[0]).toBeCloseTo(
+        pagePoint([row], 'total')[0].tokensPerDollarH!.y,
+        6,
+      );
+
+      const byUse = await getResponse(agenticUrl('metric=tokensPerDollarH&memoryBasis=by-use'));
+      expect(byUse.params.memoryBasis).toBe('by-use');
+      const page = pagePoint([row], 'total', 'by-use')[0].tokensPerDollarH!.y;
+      expect(drawnY(byUse)[0]).toBeCloseTo(page, 6);
+      // H200 provisions 256 GB host DRAM per GPU; the point used the 16 GB server baseline.
+      expect(Number(drawnY(byUse)[0])).toBeGreaterThan(Number(drawnY(provisioned)[0]));
+
+      // Fixed-sequence points declare no offload pools: the page stays on provisioned.
+      const fixed = await getResponse(viewsUrl('metric=tokensPerDollarH&memoryBasis=by-use'));
+      const fixedDefault = await getResponse(viewsUrl('metric=tokensPerDollarH'));
+      expect(fixed.params.memoryBasis).toBe('provisioned');
+      expect(drawnY(fixed)).toEqual(drawnY(fixedDefault));
+
+      const invalid = await GET(request(agenticUrl('memoryBasis=used')));
+      expect(invalid.status).toBe(400);
+      const invalidBody = await invalid.json();
+      expect(invalidBody.allowed).toEqual(['provisioned', 'by-use']);
+    });
+
+    it('carries the table columns on points and CSV rows', async () => {
+      const disagg = makeRow({
+        hardware: 'gb200',
+        framework: 'trt',
+        disagg: true,
+        is_multinode: true,
+        num_prefill_gpu: 4,
+        num_decode_gpu: 12,
+        prefill_num_workers: 1,
+        decode_num_workers: 1,
+        metrics: { ...makeRow().metrics, p90_e2el: 2.9 },
+      });
+      mockGetLatestBenchmarks.mockResolvedValue([makeRow(), disagg]);
+      const body = await getResponse(viewsUrl('metric=tpPerGpu&optimal=false'));
+      const byHw = Object.fromEntries(
+        body.series.map((entry: { hwKey: string; points: unknown[] }) => [
+          entry.hwKey,
+          entry.points[0],
+        ]),
+      );
+      expect(byHw.h200_trt).toMatchObject({
+        parallelism: 'TP8',
+        dp: null,
+        physicalChips: 8,
+        prefillGpus: null,
+        decodeGpus: null,
+        p90TtftS: 0.3,
+        p90E2elS: null,
+      });
+      const gb200 = Object.entries(byHw).find(([key]) => key.startsWith('gb200'))![1];
+      expect(gb200).toMatchObject({
+        physicalChips: 16,
+        prefillGpus: 4,
+        decodeGpus: 12,
+        prefillHw: null,
+        decodeHw: null,
+        p90TtftS: 0.3,
+        p90E2elS: 2.9,
+      });
+
+      const csv = (await getResponse(
+        viewsUrl('metric=tpPerGpu&optimal=false&format=csv'),
+        'text',
+      )) as string;
+      const [header, ...lines] = csv.trim().split(/\r?\n/u);
+      const columns = header.split(',');
+      for (const column of [
+        'parallelism',
+        'dp',
+        'physicalChips',
+        'prefillGpus',
+        'decodeGpus',
+        'p90TtftS',
+        'p90E2elS',
+      ])
+        expect(columns).toContain(column);
+      const h200 = lines.find((line) => line.includes('h200_trt'))!.split(',');
+      expect(h200[columns.indexOf('parallelism')]).toBe('TP8');
+      expect(h200[columns.indexOf('p90TtftS')]).toBe('0.3');
+      expect(h200[columns.indexOf('p90E2elS')]).toBe('');
+    });
+
+    it('names both chips of a point whose pools run on different hardware', async () => {
+      const mixed = makeRow({
+        hardware: 'gb200',
+        framework: 'trt',
+        ...EQUAL_POOL_COUNTS,
+        is_multinode: true,
+        metrics: {
+          ...makeRow().metrics,
+          prefill_hw: 'b200',
+          decode_hw: 'gb200',
+        } as unknown as ReturnType<typeof makeRow>['metrics'],
+      });
+      mockGetLatestBenchmarks.mockResolvedValue([makeRow(), mixed]);
+      const body = await getResponse(viewsUrl('metric=tpPerGpu&optimal=false'));
+      const firstPoint = (match: (hwKey: string) => boolean) =>
+        body.series.find((entry: { hwKey: string }) => match(entry.hwKey)).points[0];
+      expect(firstPoint((hwKey) => hwKey.startsWith('gb200'))).toMatchObject({
+        physicalChips: 16,
+        prefillGpus: 8,
+        decodeGpus: 8,
+        prefillHw: 'b200',
+        decodeHw: 'gb200',
+      });
+      expect(firstPoint((hwKey) => hwKey === 'h200_trt')).toMatchObject({
+        prefillHw: null,
+        decodeHw: null,
+      });
+
+      const csv = (await getResponse(
+        viewsUrl('metric=tpPerGpu&optimal=false&format=csv'),
+        'text',
+      )) as string;
+      const [header, ...lines] = csv.trim().split(/\r?\n/u);
+      const columns = header.split(',');
+      // Every CSV row leads with its source column, so match on the hardware key inside it.
+      const cells = (key: string) => lines.find((line) => line.includes(`,${key}`))!.split(',');
+      expect(cells('gb200_')[columns.indexOf('prefillHw')]).toBe('b200');
+      expect(cells('gb200_')[columns.indexOf('decodeHw')]).toBe('gb200');
+      expect(cells('h200_trt')[columns.indexOf('prefillHw')]).toBe('');
+    });
+
+    it('lists the topology keys and rejects unknown ones with a 400', async () => {
+      const body = await getResponse(viewsUrl('metric=tpPerGpu'));
+      expect(body.availableTopologies.length).toBeGreaterThan(0);
+      const known = body.availableTopologies[0] as string;
+      const filtered = await GET(
+        request(viewsUrl(`metric=tpPerGpu&topologies=${encodeURIComponent(known)}`)),
+      );
+      expect(filtered.status).toBe(200);
+      const filteredBody = await filtered.json();
+      expect(filteredBody.params.topologies).toEqual([known]);
+
+      const invalid = await GET(request(viewsUrl(`metric=tpPerGpu&topologies=${known},zzz`)));
+      expect(invalid.status).toBe(400);
+      expect(await invalid.json()).toEqual({
+        error: 'Unknown topologies: zzz',
+        param: 'topologies',
+        allowed: body.availableTopologies,
+      });
+    });
+  });
+});
+
+const pueUrl = (params: string) =>
+  viewsUrl(`metric=utilityModeledWatts&powerBreakdown=true${params}`);
+const drawnWatts = (body: RoleEntry) => drawnY(body) as number[];
+
+describe('GET /api/v1/views/inference — pue', () => {
+  beforeEach(() => {
+    mockGetLatestBenchmarks.mockResolvedValue([makeRow({ metrics: { ...power, ...idle } })]);
+  });
+
+  it('rejects a pue that is not a finite number of at least 1', async () => {
+    for (const pue of ['abc', '0.5', '0', '-1', 'Infinity', 'NaN', '1e999']) {
+      const response = await GET(request(pueUrl(`&pue=${pue}`)));
+      expect(response.status, pue).toBe(400);
+      expect(await response.json()).toEqual({
+        error: `Invalid pue: ${pue} (finite number >= 1 required)`,
+        param: 'pue',
+      });
+    }
+  });
+
+  it('leaves the response unchanged without pue and echoes it only when given', async () => {
+    const plain = await getResponse(pueUrl(''), 'text');
+    expect(await getResponse(pueUrl('&pue='), 'text')).toBe(plain);
+    expect(JSON.parse(plain as string).params).not.toHaveProperty('pue');
+
+    const override = await getResponse(pueUrl('&pue=1.5'));
+    expect(override.params.pue).toBe(1.5);
+  });
+
+  it('scales modeled facility values by the PUE and leaves IT values unchanged', async () => {
+    const plain = await getResponse(pueUrl(''));
+    const override = await getResponse(pueUrl('&pue=1.5'));
+    const [before] = drawnWatts(plain);
+    const [after] = drawnWatts(override);
+    expect(before).toBeGreaterThan(0);
+    expect(after / before).toBeCloseTo(1.5 / 1.3, 9);
+
+    const [plainPoint] = plain.powerBreakdowns[0].points;
+    const [overridePoint] = override.powerBreakdowns[0].points;
+    for (const key of ['gpu', 'cpu', 'memory', 'nic', 'fans', 'psuLoss']) {
+      expect(overridePoint.wattsPerGpu[key]).toBe(plainPoint.wattsPerGpu[key]);
+    }
+    const itWatts = plainPoint.totalWattsPerGpu - plainPoint.wattsPerGpu.facility;
+    expect(plainPoint.wattsPerGpu.facility).toBeCloseTo(itWatts * 0.3, 6);
+    expect(overridePoint.wattsPerGpu.facility).toBeCloseTo(itWatts * 0.5, 6);
+    expect(overridePoint.totalWattsPerGpu).toBeCloseTo(itWatts * 1.5, 6);
+
+    const itPlain = await getResponse(viewsUrl('metric=itModeledWatts'));
+    const itOverride = await getResponse(viewsUrl('metric=itModeledWatts&pue=1.5'));
+    expect(drawnWatts(itOverride)).toEqual(drawnWatts(itPlain));
   });
 });

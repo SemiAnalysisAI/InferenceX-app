@@ -1,1 +1,5 @@
 * @adibarra
+
+# VideoGenX vendor previews: an InferenceX core member approves every snapshot and registry entry.
+/packages/app/src/components/video-benchmark/previews/ @SemiAnalysisAI/core
+/packages/app/src/components/video-benchmark/preview-ascend950pr.json @SemiAnalysisAI/core

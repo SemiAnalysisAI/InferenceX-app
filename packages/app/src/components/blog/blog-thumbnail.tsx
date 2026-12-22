@@ -5,7 +5,11 @@ import type { CSSProperties } from 'react';
 import { ThemedFigureImage } from '@/components/blog/themed-figure-image';
 import { Badge } from '@/components/ui/badge';
 import type { PostThumbnail } from '@/lib/blog/blog';
-import { optimizedThumbnailSrc, THUMBNAIL_WIDTHS } from '@/lib/blog/blog-thumbnail-src';
+import {
+  optimizedThumbnailSrc,
+  THUMBNAIL_WIDTHS,
+  thumbnailSrcSet,
+} from '@/lib/blog/blog-thumbnail-src';
 import { cn } from '@/lib/shared/utils';
 
 export interface BlogThumbnailProps {
@@ -13,12 +17,15 @@ export interface BlogThumbnailProps {
   tag?: string;
   readingLabel?: string;
   priority?: boolean;
-  variant?: 'tile' | 'card';
+  variant?: 'tile' | 'card' | 'related';
   className?: string;
 }
 
 const TILE_SIZES = '(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw';
 const CARD_SIZES = '(min-width: 1024px) 50vw, 100vw';
+// Share the grid slot across the index so filtering the featured post into a tile reuses its URL.
+const MOBILE_SIZES = 'calc(100vw - 4rem)';
+const MOBILE_MEDIA = '(width < 640px)';
 
 const IMG_CLASS =
   'block h-full w-full rounded-md border border-border/30 bg-card object-cover object-top';
@@ -104,13 +111,38 @@ export function BlogThumbnail({
       </div>
     );
   }
-  const single = thumbnail.dark ?? thumbnail.light;
+  const themed = thumbnail.light && thumbnail.dark && thumbnail.light !== thumbnail.dark;
+  const single = themed ? undefined : (thumbnail.dark ?? thumbnail.light);
+  const srcSet = single ? thumbnailSrcSet(single) : undefined;
+  const mobileSet = single && variant !== 'related' ? thumbnailSrcSet(single, true) : undefined;
+  const featured = priority && variant === 'card';
   return (
     <div
       className={cn('relative aspect-[1200/630] w-full overflow-hidden bg-muted/50 p-3', className)}
       data-testid="blog-thumbnail-figure"
     >
-      {thumbnail.light && thumbnail.dark && thumbnail.light !== thumbnail.dark ? (
+      {/* React skips automatic image preloads inside picture. Only preload the matching source. */}
+      {featured && mobileSet && (
+        <>
+          <link
+            rel="preload"
+            as="image"
+            media={MOBILE_MEDIA}
+            imageSrcSet={mobileSet}
+            imageSizes={MOBILE_SIZES}
+            fetchPriority="high"
+          />
+          <link
+            rel="preload"
+            as="image"
+            media="(width >= 640px)"
+            imageSrcSet={srcSet}
+            imageSizes={CARD_SIZES}
+            fetchPriority="high"
+          />
+        </>
+      )}
+      {themed && thumbnail.light && thumbnail.dark ? (
         <ThemedFigureImage
           srcLight={optimizedThumbnailSrc(thumbnail.light, width)}
           srcDark={optimizedThumbnailSrc(thumbnail.dark, width)}
@@ -119,17 +151,21 @@ export function BlogThumbnail({
           className={IMG_CLASS}
         />
       ) : single ? (
-        <img
-          src={optimizedThumbnailSrc(single, width)}
-          srcSet={`${optimizedThumbnailSrc(single, THUMBNAIL_WIDTHS.tile)} ${THUMBNAIL_WIDTHS.tile}w, ${optimizedThumbnailSrc(single, THUMBNAIL_WIDTHS.card)} ${THUMBNAIL_WIDTHS.card}w`}
-          sizes={variant === 'card' ? CARD_SIZES : TILE_SIZES}
-          alt=""
-          width={1200}
-          height={630}
-          loading={loading}
-          decoding="async"
-          className={IMG_CLASS}
-        />
+        <picture className="contents">
+          {mobileSet && <source media={MOBILE_MEDIA} sizes={MOBILE_SIZES} srcSet={mobileSet} />}
+          <img
+            src={optimizedThumbnailSrc(single, width)}
+            srcSet={srcSet}
+            sizes={variant === 'card' ? CARD_SIZES : TILE_SIZES}
+            alt=""
+            width={1200}
+            height={630}
+            loading={loading}
+            fetchPriority={featured ? 'high' : undefined}
+            decoding="async"
+            className={IMG_CLASS}
+          />
+        </picture>
       ) : null}
     </div>
   );

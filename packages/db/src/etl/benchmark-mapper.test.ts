@@ -77,6 +77,10 @@ function dirtyPowerPayload(): Record<string, any> {
     p90_power_w: 710,
     p90_total_gpu_power_w: 5680,
     joules_per_successful_query: 1542.75,
+    active_token_joules_per_query_p50: 980.5,
+    active_token_joules_per_query_p90: 3120.25,
+    active_token_request_count: 40,
+    active_token_weight_source: 'per_request',
     joules_per_output_token: 8.4,
     joules_per_total_token: 0.8,
     prefill_avg_power_w: 612.3,
@@ -447,6 +451,41 @@ describe('mapBenchmarkRow', () => {
       for (const key of GPU_SIDE_KEYS) expect(malformed!.metrics[key]).toBe(dirty[key]);
     });
 
+    it.each([
+      { power_valid: 0, idle_power_valid: 1, stored: 1, idleKept: true },
+      { power_valid: 1, idle_power_valid: 0, stored: 0, idleKept: false },
+      { power_valid: 1, idle_power_valid: 'garbage', stored: 0, idleKept: false },
+      { power_valid: 1, idle_power_valid: undefined, stored: undefined, idleKept: false },
+    ])(
+      'keeps idle keys only on idle_power_valid=1, whatever power_valid says: power_valid=$power_valid idle_power_valid=$idle_power_valid',
+      ({ power_valid, idle_power_valid, stored, idleKept }) => {
+        const idle = {
+          idle_duration_s: 25,
+          idle_avg_power_w: 118.2,
+          idle_avg_total_gpu_power_w: 945.4,
+          idle_avg_cpu_socket_power_w: 94.8,
+          idle_avg_total_module_power_w: 2156,
+        };
+        const tracker = createSkipTracker();
+        const result = mapBenchmarkRow(
+          makeV2Row({
+            power_valid,
+            power_metric_schema_version: 2,
+            ...(idle_power_valid === undefined ? {} : { idle_power_valid }),
+            ...idle,
+          }),
+          tracker,
+        );
+
+        expect(result!.metrics.idle_power_valid).toBe(stored);
+        for (const [key, value] of Object.entries(idle)) {
+          if (idleKept) expect(result!.metrics[key]).toBe(value);
+          else expect(result!.metrics).not.toHaveProperty(key);
+        }
+        expect(tracker.unexpectedMetrics.size).toBe(0);
+      },
+    );
+
     it('keeps every measured key and the workers payload on valid verdicts', () => {
       const tracker = createSkipTracker();
       const dirty = dirtyPowerPayload();
@@ -555,6 +594,40 @@ describe('mapBenchmarkRow', () => {
         exporter_image_sha256: null,
       });
     });
+
+    it.each([
+      ['a valid verdict', { power_valid: 1 }, 'per_request'],
+      ['an invalid verdict, which strips the percentiles', { power_valid: 0 }, undefined],
+      ['an unknown source', { power_valid: 1, active_token_weight_source: 'mean' }, undefined],
+      ['a negative median', { power_valid: 1, active_token_joules_per_query_p50: -5 }, undefined],
+      [
+        'a P90 below the median',
+        { power_valid: 1, active_token_joules_per_query_p90: 1 },
+        undefined,
+      ],
+      ['no request count', { power_valid: 1, active_token_request_count: undefined }, undefined],
+      ['a zero request count', { power_valid: 1, active_token_request_count: 0 }, undefined],
+      [
+        'a fractional request count',
+        { power_valid: 1, active_token_request_count: 1.5 },
+        undefined,
+      ],
+    ])(
+      'keeps the per-query weight source outside metrics only beside both percentiles: %s',
+      (_case, patch, expected) => {
+        const result = mapBenchmarkRow(
+          makeV2Row({
+            power_metric_schema_version: 2,
+            ...dirtyPowerPayload(),
+            ...patch,
+          }),
+          createSkipTracker(),
+        );
+
+        expect(result!.activeTokenWeightSource).toBe(expected);
+        expect(result!.metrics).not.toHaveProperty('active_token_weight_source');
+      },
+    );
   });
 
   describe('skip tracking', () => {
@@ -1070,6 +1143,27 @@ describe('scrubWithheldPowerMetrics (direct)', () => {
     expect(metrics.avg_total_module_power_w).toBe(17203);
   });
 
+  it('withholds the Vera plus GPU keys when either the CPU-side or the GPU verdict fails', () => {
+    const veraPlusGpu = {
+      avg_total_vera_plus_gpu_power_w: 5872.489,
+      total_vera_plus_gpu_energy_j: 352_349.34,
+    };
+    for (const [verdicts, published] of [
+      [{ power_valid: 1, cpu_power_valid: 1 }, true],
+      [{ power_valid: 1, cpu_power_valid: 0 }, false],
+      [{ power_valid: 0, cpu_power_valid: 1 }, false],
+      [{ power_valid: 1 }, false],
+      [{ cpu_power_valid: 1 }, true],
+    ] as const) {
+      const metrics: Record<string, number> = { ...supplementalMetrics(verdicts), ...veraPlusGpu };
+      scrubWithheldPowerMetrics(metrics);
+      for (const [key, value] of Object.entries(veraPlusGpu)) {
+        if (published) expect(metrics[key]).toBe(value);
+        else expect(metrics).not.toHaveProperty(key);
+      }
+    }
+  });
+
   it('normalizes cpu_power_valid as a verdict, independent of power_valid', () => {
     const metrics = supplementalMetrics({ power_valid: 1, cpu_power_valid: '1' });
     normalizePowerContractMetrics(metrics, metrics);
@@ -1260,6 +1354,15 @@ describe('extractPowerAudit', () => {
     expect(extractPowerAudit(fullAudit)).toEqual(fullAudit);
   });
 
+  it('keeps topology warnings with their details', () => {
+    const warned = {
+      ...fullAudit,
+      warnings: ['topology_env_mismatch_warning'],
+      warning_details: ["declared role GPUs {'agg': 8}, manifest plans {'agg': 4}"],
+    };
+    expect(extractPowerAudit(warned)).toEqual(warned);
+  });
+
   it('omits Infinity / NaN / junk-string numerics (partial audit beats none)', () => {
     expect(
       extractPowerAudit({
@@ -1368,6 +1471,30 @@ describe('extractPowerAudit', () => {
     expect(extractPowerAudit({ sample_count: 1, cpu: 'acpi' })).not.toHaveProperty('cpu');
   });
 
+  it('keeps the idle window bounds, sample count and reasons and drops malformed ones', () => {
+    const idle = {
+      idle_window_start_unix: 1756174740.5,
+      idle_window_end_unix: 1756174780.5,
+      idle_sample_count: 320,
+      idle_reason_codes: [],
+    };
+    expect(extractPowerAudit({ ...fullAudit, ...idle })).toEqual({ ...fullAudit, ...idle });
+    expect(
+      extractPowerAudit({
+        sample_count: 1,
+        idle_window_start_unix: Number.POSITIVE_INFINITY,
+        idle_window_end_unix: 'junk',
+        idle_sample_count: -4,
+        idle_reason_codes: ['idle_gpu_busy', 'idle_gpu_busy', '<img>', 7],
+      }),
+    ).toEqual({
+      sample_count: 1,
+      producer_sha: null,
+      exporter_image_sha256: null,
+      idle_reason_codes: ['idle_gpu_busy'],
+    });
+  });
+
   it('drops unknown keys (fixed 9-key shape bounds the stored object)', () => {
     expect(extractPowerAudit({ sample_count: 3, integration_method: 'trapezoid' })).toEqual({
       sample_count: 3,
@@ -1442,6 +1569,24 @@ describe('mapBenchmarkRow — power audit provenance', () => {
     expect(result!.powerInvalidReasons).toBeUndefined();
     expect(tracker.unexpectedMetrics.has('power_invalid_reasons')).toBe(false);
   });
+});
+
+it('never accepts server response evidence from a producer artifact', () => {
+  const row = makeAgenticRow({
+    server_counter_pair_verified: 1,
+    server_mixed_window: 1,
+    server_trace_identity_mismatch: 1,
+    server_response_prompt_tokens: 2000,
+    server_response_generation_tokens: 100,
+    server_response_requests: 10,
+  });
+  const { metrics } = mapBenchmarkRow(row, createSkipTracker())!;
+  expect(metrics.server_response_prompt_tokens).toBeUndefined();
+  expect(metrics.server_response_generation_tokens).toBeUndefined();
+  expect(metrics.server_response_requests).toBeUndefined();
+  expect(metrics.server_counter_pair_verified).toBeUndefined();
+  expect(metrics.server_mixed_window).toBeUndefined();
+  expect(metrics.server_trace_identity_mismatch).toBeUndefined();
 });
 
 describe('mapBenchmarkRow — agentic interactivity normalization', () => {
@@ -1948,37 +2093,40 @@ describe('CPU-side power ingestion', () => {
     },
   );
 
-  it('preserves Grace socket evidence while bounding malformed CPU audit fields', () => {
-    const cpu = {
-      sensor_kind: 'grace_socket',
-      source: 'acpi',
-      expected_sockets: 4,
-      observed_sockets: 4,
-      sample_row_count: 6268,
-      reason_codes: [],
-    };
-    const result = mapBenchmarkRow(makeV2Row({ power_audit: { cpu } }), createSkipTracker());
-    expect(result!.powerAudit).toMatchObject({ cpu });
-    expect(
-      extractPowerAudit({
+  it.each(['grace_socket', 'vera_socket'])(
+    'preserves %s evidence while bounding malformed CPU audit fields',
+    (sensor_kind) => {
+      const cpu = {
+        sensor_kind,
+        source: 'acpi',
+        expected_sockets: 4,
+        observed_sockets: 4,
+        sample_row_count: 6268,
+        reason_codes: [],
+      };
+      const result = mapBenchmarkRow(makeV2Row({ power_audit: { cpu } }), createSkipTracker());
+      expect(result!.powerAudit).toMatchObject({ cpu });
+      expect(
+        extractPowerAudit({
+          sample_count: 1,
+          cpu: {
+            sensor_kind: 'unknown',
+            source: 'x'.repeat(33),
+            expected_sockets: -1,
+            observed_sockets: Number.NaN,
+            sample_row_count: '12',
+            reason_codes: ['cpu_socket_count_mismatch', 'cpu_socket_count_mismatch', '<img>', 7],
+          },
+        }),
+      ).toEqual({
         sample_count: 1,
-        cpu: {
-          sensor_kind: 'unknown',
-          source: 'x'.repeat(33),
-          expected_sockets: -1,
-          observed_sockets: Number.NaN,
-          sample_row_count: '12',
-          reason_codes: ['cpu_socket_count_mismatch', 'cpu_socket_count_mismatch', '<img>', 7],
-        },
-      }),
-    ).toEqual({
-      sample_count: 1,
-      producer_sha: null,
-      exporter_image_sha256: null,
-      cpu: { sample_row_count: 12, reason_codes: ['cpu_socket_count_mismatch'] },
-    });
-    expect(extractPowerAudit({ sample_count: 1, cpu: 'acpi' })).not.toHaveProperty('cpu');
-  });
+        producer_sha: null,
+        exporter_image_sha256: null,
+        cpu: { sample_row_count: 12, reason_codes: ['cpu_socket_count_mismatch'] },
+      });
+      expect(extractPowerAudit({ sample_count: 1, cpu: 'acpi' })).not.toHaveProperty('cpu');
+    },
+  );
 
   it('keeps AMD RAPL package provenance and CPU keys on single-node rows', () => {
     const cpu = {

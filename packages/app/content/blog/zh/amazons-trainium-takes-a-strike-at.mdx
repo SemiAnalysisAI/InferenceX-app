@@ -1,0 +1,287 @@
+---
+title: 'Amazon 的 Trainium 向训练之王发起挑战'
+subtitle: 'Trainium 最适合推理？如今训练也表现不错：原生 Trainium PyTorch、高质量 CI、TorchTitan、GPU 不可能做到的 profiler'
+date: '2026-10-23'
+publishDate: '2026-10-23'
+tags:
+  - asic
+  - aws
+  - trainium
+  - pytorch
+thumbnail: '/images/amazons-trainium-takes-a-strike-at/intro-1.png'
+---
+
+本文最初于 2026 年 10 月 23 日发表于 [SemiAnalysis newsletter](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)，作者为 Kimbo Chen 和 Dylan Patel。
+
+本次转载保留原文公开可读的部分。文中的性能数据、软件计划和路线图均为该文发表时的历史表述。订阅者专享的后续内容请阅读[原文](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)。
+
+Trainium 已经在推理领域证明了自己。Anthropic 正在 Trainium2 和 Trainium3 上运行生产推理和 RL rollout。过去，Trainium 非常适合推理，却不是研究型训练的最佳选择。在推理中，模型架构的变化速度远慢于训练；而在训练中，研究人员要对模型架构做大量实验和消融，需要一个覆盖广泛 API 的软件栈。Trainium 过去正是在这方面有所欠缺。
+
+AWS Neuron 团队正在大力改变这一短板，其中最大的转变是走向一流的原生 PyTorch 训练体验。在训练循环里到处插入 xm.step()、与定制的 XLA 式执行模型反复较劲的日子已经过去。现在 Trainium 以 PyTorch 用户期望的方式运行 PyTorch：支持 eager 模式、torch.compile 和标准 API。
+
+SemiAnalysis 工程团队过去几周一直在试用 Trainium3 机架，整体体验很好，我们非常认可它的发展方向。需要说明的是，它还不完美，我们自己也遇到过几个 bug。它的成熟度远不及 CUDA 生态，但方向是对的。借助智能体编程，他们的团队进展很快。
+
+此外，与其他加速器公司不同（我们曾不得不拼尽全力，才让这些公司的工程师拿到一个相对稳定的 CI 集群），Trainium 为自动化质量控制分配了多达 80,000 个物理核心。
+
+本文将介绍我们在 Trainium3 TorchTitan 和 TorchNeuron 软件栈上的使用体验，以及 Trainium Neuron Explorer profiler 的使用体验。它远远优于 Nvidia 和 AMD 的 profiler。我们制作了一系列演示，展示 Trainium 的 profiler 如何做到“GPU 不可能做到”的事情。
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/intro-1.png"
+  alt="Nafea Bshara 的像素画肖像，绘制于 Trainium Neuron Explorer profiler trace 中，旁边是他的照片"
+  caption="在 Trainium Profiler 中可视化 AWS 副总裁 Nafea Bshara，展示 Trainium 的细粒度 profiler。[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+**在后续文章中，我们将深入介绍如何在 Trainium3 上编写达到理论极限性能的 NKI kernel，以及如何做微基准测试。** 关于 Trainium 硬件的深度解析，请参阅我们此前对硬件做了完整拆解的文章。
+
+相关文章：[Amazon Trainium3 Deep Dive | A Potential Challenger Approaching](/zh/blog/aws-trainium3-deep-dive-a-potential)
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/intro-2.png"
+  alt="Trainium3 NL72x2 Switched 机架示意图"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+## 走向一流的 PyTorch 体验
+
+Amazon 对其软件战略做了一次重大修正，我们认为这将显著扩大 Trainium3 的采用范围。TorchNeuron 代表一种原生 PyTorch 体验，不再通过 PyTorch/XLA 项目把 Trainium 勉强拼接到 PyTorch 上。新后端面向的是所有不属于前沿实验室 kernel 工程师的用户。AWS 甚至聘请了 Google 原生 Torch on TPU 项目的负责人来推进 Trainium 的原生 Torch。他从 Google 这一项目启动之初就担任 TPU 软件负责人，涵盖 XLA、xprof、Cloud TPU 等。
+
+旧方法让任何来自 CUDA 的人都觉得 Trainium 很陌生。PyTorch/XLA 依赖惰性张量图捕获，没有一流的 eager 模式。它也不支持 PyTorch 原生的分布式 API（torch.distributed.\*）或原生并行 API（DTensor、SimpleFSDP、DDP）。用户只能依赖树外的 XLA SPMD API，例如 torch_xla.experimental.spmd_fsdp 和 torch_xla.distributed.spmd。对于习惯在 CUDA 上使用原生 PyTorch 的研究人员来说，切换到 Trainium 意味着要重新学习如何编写训练循环。
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/moving-towards-first-class-1.png"
+  alt="使用 XLA 专用 API 的 PyTorch/XLA SPMD FSDPv2 示例代码"
+  caption="[来源：AWS](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+把 GPU 研究代码库转换过来时，需要到处添加 XLA 标记，这种痛苦让所有用过 PyTorch/XLA 的人望而却步。
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/moving-towards-first-class-2.png"
+  alt="从 PyTorch 模型到 Amazon Trainium 的 TorchNeuron 软件栈示意图"
+  caption="[来源：AWS](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+从高层看，唯一需要的改动是把 `.to("cuda")` 替换为 `.to("neuron")`，理论上绝大多数 PyTorch ATen 算子开箱即可良好运行。
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/moving-towards-first-class-3.png"
+  alt="训练循环代码：只需把 .to('cuda') 改为 .to('neuron') 即可在 Trainium 上运行"
+  caption="[来源：AWS](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+理论上，借助 PyTorch 与硬件无关的 torch.accelerator API，像 bf16 autocast 这样的代码行甚至都不需要修改。不过，PyTorch 中的一些 API 和一些研究代码库仍未迁移到 torch.accelerator 命名空间，依然直接调用 torch.cuda.\* 命名空间。
+
+由于机器人、生物技术、世界模型和自动驾驶领域的大多数学者和研究人员主要使用 BF16，Trainium Torch 在把 BF16 训练体验做好之前，不会在第 0 天支持 TorchAO MXFP8。我们并不反对这一顺序，因为做 MXFP8 训练的大多是一线大型实验室，它们有足够的 kernel 工程师为大规模训练编写定制 kernel。
+
+## Trainium Torch 生态
+
+PyTorch 之所以流行，不仅因为核心 PyTorch，还因为围绕它的整个库生态，包括 Hugging Face Transformers、PEFT、diffusers、TRL、Accelerate、TorchTitan 等。我们惊讶地看到 Trainium Torch 已经支持了生态中的大量库，其中包括间接层多得惊人的 Hugging Face Accelerate。Trainium 支持最流行、最简洁的开源训练代码库之一 TorchTitan，许多二线实验室都会 fork 它作为内部训练代码库的基础。Trainium 新的 PyTorch 体验也完全支持它。
+
+我们看到 Google 成功与 Inferact/RadixArk 合作，把 TPU 带入 vLLM/SGLang 生态，并拿下 Meta 作为 TPU 生产客户。此外，通过把 TPU 带入 vLLM/SGLang 生态，[TPU 已经自动获得了 Muse Spark Open 的第 0 天支持](https://www.lmsys.org/blog/2026-10-15-meta-muse-spark-open#multi-platform-support)，并获得了对即将发布的热门模型提供第 0 天 TPU 支持的承诺。
+
+诚然，智能体编程的兴起让推理引擎代码本身变得不那么重要，但 vLLM/SGLang 真正带来的是生态。无论是哪个开源模型，在第 0 天，全球 ML 社区都信任 vLLM/SGLang 作为首选推理引擎。没有任何 vibe coding 出来的引擎能有这样的影响力。
+
+[我们开始看到 Trainium 快速投入 vLLM/SGLang 社区，提供硬件访问，并让用户抢先在基于原生 PyTorch（TorchNeuron）构建的 SGLang 上使用 Trainium，这与 TorchTPU 的做法类似。](https://x.com/sgl_project/status/2113299489394205121)
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/trainium-torch-ecosystem-1.png"
+  alt="InferenceX Qwen3.5 智能体推理每 BI TCO 总 token 数与交互性关系图"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+## TorchTitan 使用体验
+
+TorchTitan 是最流行的开源预训练框架之一。我们测试了 Neuron 对它的支持，以评估研究人员在 Trainium 上训练一个非平凡模型时的用户体验。具体来说，我们在 16 颗 Trainium2 芯片（共 64 个 LNC=2 逻辑核心）上训练了 Qwen3-32B，也尝试在拥有 64 颗物理芯片的机架级 Trainium3 UltraServer 上进行训练。
+
+总体而言，我们喜欢这一用户体验，尽管还有一些粗糙之处，而 Amazon 团队已把它们列入修复路线图。
+
+虽然为完整起见我们会在下面给出 Trainium2 的 MFU，但需要关注的是：对于 ML 研究中的消融实验，最重要的并不是针对理论极限优化的软件栈，而是不错的性能，以及对各种模型架构修改的广泛支持，让研究人员无需与软件栈搏斗就能快速迭代。
+
+使用 Neuron 官方 TorchTitan 镜像，我们顺利启动了训练。我们测得 **eager 模式下平均训练吞吐为每秒 11,099 个 token，MFU 为 23.89%**。在编译模式下，我们测得 **每秒 14,156 个 token，MFU 为 30.47%，吞吐比 eager 模式提升 1.28 倍。** 我们还在建模代码中稍微修改了模型架构，同样运行良好。
+
+Neuron 还为更现代的模型架构提供训练方案，因此我们测试了其 gpt-oss 20B 训练方案。Neuron 通过集成 TorchTitan 的实验性训练模块 [GraphTrainer](https://github.com/pytorch/torchtitan/blob/main/torchtitan/experiments/graph_trainer/README.md) 来支持 gpt-oss 训练。具体来说，Neuron 添加了兼容 Trainium 的 SimpleFSDP 配置、一个用于捕获 PyTorch 计算图的编译后端，以及用于注意力和 MoE 运算的定制 NKI kernel。就用户体验而言，该方案开箱即用，一切顺利。
+
+尚未基于上游 API 实现的一项是 TokenSwitch。在 MoE 时代，无论推理还是训练，MoE combine 和 MoE dispatch 都是最重要的通信操作之一，占通信量的 60-70%，而 TokenSwitch 正是 PyTorch 为它们提供的一流 API。Trainium 目前还不支持它，而是依赖一个名为 NeuronEPTokenDispatcher 的定制 TorchTitan 类。迁移到 TokenSwitch API 看起来很容易，AWS 团队已承诺与 Meta PyTorch 团队合作修改 TokenSwitch ABC，使其也能支持 Trainium。
+
+稍显令人失望的是，Neuron 编译器编译耗时很长，导致第一步要等很久。具体来说，eager 模式的第一步耗时 184.6 秒（编译模式为 255.7 秒），是不计第一步的平均步长时间的 30-55 倍。对于 gpt-oss，这次训练的编译时间高达离谱的 27 分 17 秒，用户体验很糟糕，对于尝试新模型架构的研究人员尤其如此。原因在于，Trainium 编译器栈历来主要面向推理：在推理中编译时间并不重要，因为编译是离线完成的，每个镜像只需缓存一次，不会影响生产推理；而在训练中，编译时间很重要。对当时的推理来说这是正确的选择，但对于迭代模型架构的研究人员而言，这是一个明显的摩擦点。
+
+Neuron 团队已经在直接解决这个问题。即将发布的 TorchNeuron 版本将引入新的编译器后端，带有大量预编译 NKI kernel，并对编译栈进行重新架构以实现快速编译，目标是将 eager 和编译模式下的首步耗时降低最多 2 个数量级，同时性能几乎没有或完全没有回退。如果他们能兑现，编译时间将不再是问题。
+
+## 训练 MatMul 性能
+
+对于实验性训练来说，最重要的事情之一是在各种形状下都有不错的性能，因为 ML 研究人员会尝试大量不同的东西。我们在 PyTorch nn.functional.linear API 上对单个 Trainium3 逻辑核心（LNC=2）进行基准测试，以了解其矩阵乘法性能，并与 GB300 和 B200 对比作为参考。我们遍历了主流开放权重模型中投影运算的矩阵形状，并把 M 维度设为 1、128 和 2048，以代表不同的 batch size 场景。
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/training-matmul-performance-1.png"
+  alt="Trainium3、GB300 和 B200 的 MFU 与每次 matmul FLOPs 关系图"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+在我们的基准测试中，从中等规模（矩阵乘法计算量为 1 GFLOP）开始，Trainium3 的 MFU 明显高于 GB300。直到超过 100 GFLOP 后，GB300 和 B200 才开始超过 Trainium3，而在 1 TFLOP 之后 Trainium3 再次领先。
+
+## FlexAttention API
+
+FlexAttention 是一个高层 API，允许用 PyTorch 实现不同的注意力变体，同时自动生成反向传播并提供合理的性能。良好的 FlexAttention 支持体现了硬件对研究人员的灵活性和易用性。我们在 Trainium3 上运行了 [FlexAttention 基准测试套件](https://github.com/meta-pytorch/attention-gym/blob/main/benchmarks/flex_perf.py)，以检验其 FlexAttention 支持情况。
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/flexattention-api-1.png"
+  alt="FlexAttention 基准测试配置空间表"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+总体而言，Trainium3 通过了 96 个测试用例中的 89 个，通过率为 93%。7 个失败用例都出现在大 batch size（4）和长序列长度（8192）下，并且**全部是因为编译超出时间预算，而不是数值错误**。这些问题将在 TorchNeuron 的后续版本中修复。
+
+此外，我们还尝试在 Trainium3 上实现 FlexAttention 基准测试套件之外的定制注意力变体，其数值结果与 Nvidia GPU 一致。
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/flexattention-api-2.png"
+  alt="Trainium3 上按注意力模式划分的 FlexAttention 基准测试结果"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+## 自动化质量保证
+
+SemiAnalysis 在全球 ML 社区以“CI Karen”著称：我们为所有硬件厂商设定了很高的标准，并不惜一切代价推动 AI 芯片公司的高层真正为工程师提供足够的资源和 CI 集群，以保持高标准的自动化质量控制。
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/automated-quality-assurance-1.png"
+  alt="梗图：SemiAnalysis be like can talk to ur CI manager"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+最近的一项成果是：经过与 AMD 高层 9 个多月的拉锯，我们终于让他们的工程师拿到了足够多的稳定节点，在门控测试组上实现了 93% 的一致性。
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/automated-quality-assurance-2.png"
+  alt="vLLM CI 健康看板显示 AMD 镜像覆盖率为 93%"
+  caption="[来源：vLLM Dashboard](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+推理是一个范围较窄的问题。一个只服务少数生产模型的实验室，需要的是前向传播、基本固定的架构，以及一小组热点 kernel。
+
+训练则是一个通用性问题。数千个算子中的每一个都需要反向传播，而且研究代码库有时会意外地以更高精度运行算子，这也必须得到支持。为确保 Trainium 能覆盖广泛的模型架构，并且在 eager 模式和编译模式下都表现良好，AWS 收集了一个包含 10 万多个热门 Hugging Face 模型的庞大列表，覆盖各种不同的归一化、MLP、MoE 布局和注意力类型。他们不仅测试是否会崩溃，还测试性能、哪些算子使用 CPU 回退且尚无原生支持、图中断发生在哪里，最重要的是，他们会对照 CPU 和 Nvidia 基线测试数值。他们还会测试张量级一致性和 loss 曲线偏离。10 分钟内交卷很容易，但如果考了 0 分，交卷再快也没有意义。训练栈也是如此。获得不错的 MFU% 很容易，难的是在获得不错的 MFU% 的同时不引入数值问题。
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/automated-quality-assurance-3.png"
+  alt="AWS Hugging Face 模型测试按任务类别划分的通过率"
+  caption="[来源：AWS](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+虽然通过率还没有达到 100%，但重要的是趋势。AWS 正在快速提升，用智能体集群系统性地修复剩余的失败用例。我们认为，AWS 内部汇总表（即高层看到的那张表）透明地展示差距而不是掩盖差距，这是一种优势。
+
+我们这么说是有亲身经历的。当 SemiAnalysis 和上游维护者试图修正其他硬件厂商的质量控制文化时，我们发现，高层在看到真实的一致性通过率时往往大吃一惊。特别是在某家厂商，中层管理层层过滤，以至于 CI 数字到达高层时显示为 99.99%，而当时实际的门控一致性通过率还不到 5%。
+
+## Neuron Explorer：优于 Nvidia 和 AMD 的 profiler
+
+Trainium 的 profiler 在业界遥遥领先，处于 SOTA 水平。这里我们先分享初步印象，计划在未来一篇关于 Trainium kernel 的文章中分享完整的使用体验。
+
+Anthropic 的所有性能工程师都很喜欢 Trainium 的 profiler。Anthropic 的性能负责人（原文称其为 ex-Jane and Finch Street）曾公开表示，在 Trainium 上做性能分析远远好于在 Nvidia GPU 上（显然也好于 AMD GPU）。
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/neuron-explorer-better-than-1.png"
+  alt="Tristan Hume 发帖称 Trainium 的性能分析工具优于 GPU 工具"
+  caption="[来源：Tristan Hume on Twitter](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+我们同意 Tristan Hume 的看法。根据我们的经验，在跨过最初 profiling 配置略显混乱（但并非不可能）的门槛之后，性能分析体验非常出色。需要设置多个环境变量，保存不同类型的文件，并使用各种命令来捕获和查看 profile trace。这还只是 kernel profiling 的配置，PyTorch profiling 的配置与之类似但略有不同，让事情更加混乱。在 Codex 的帮助下（[因为在我们刚开始测试 Trainium 时，Claude 拒绝编写 Trainium kernel](https://x.com/jakehalloran1/status/2102480535369208157)，不过 Anthropic 之后已修复了这一问题），我们尽力摸索出的可用配置如下：
+
+- 启动一个常驻的 Neuron Explorer 服务器
+- 使用 neuron-explorer capture 命令对 kernel 进行 profiling
+- 通过 Web 请求把 profile trace 作为 artifact 上传到 Neuron Explorer 服务器
+
+我们向 AWS 反馈，希望文档能更清楚地说明工作流程，解释需要设置哪些环境变量、原因是什么，以及每种文件类型的用途。
+
+配置完成后，profiler 的用户体验非常好。Neuron Explorer 与硬件协同设计。我们特别喜欢它的时间线把不同硬件单元分在不同的行中，一眼就能看到气泡。相比之下，GPU 程序员必须自己搭建 SM 内部的 profiling 方案，因为官方 Nsight 工具并不支持。
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/neuron-explorer-better-than-2.png"
+  alt="Neuron Explorer 时间线，不同硬件单元分行显示"
+  caption="[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+我们也喜欢查看器对依赖关系的可视化方式。选中一个块时，它的依赖项和被依赖项会以不同颜色高亮，帮助我们推断工作的重叠情况，例如计算是否与内存加载充分重叠。下图显示，选中的白色块：
+
+- 对红色块存在流依赖
+- 对橙色块存在顺序依赖
+- 是蓝色块的流依赖
+- 是紫色块的输出依赖
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/neuron-explorer-better-than-3.png"
+  alt="Neuron Explorer 依赖关系可视化，依赖块按颜色区分"
+  caption="Neuron Explorer 依赖关系可视化。[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/neuron-explorer-better-than-4.png"
+  alt="Neuron Explorer 代码编辑器映射，将 profile 事件对应到 NKI 源码"
+  caption="Neuron Explorer 代码编辑器映射。[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/neuron-explorer-better-than-5.png"
+  alt="Neuron Explorer 中一条 matmul 指令的事件详情提示框"
+  caption="Neuron Explorer：鼠标悬停在事件上时显示的事件信息。[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/neuron-explorer-better-than-6.png"
+  alt="Neuron Explorer PSUM 内存 bank 利用率提示框"
+  caption="Neuron Explorer 内存 bank 利用率可视化。[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/neuron-explorer-better-than-7.png"
+  alt="Neuron Explorer DMA 吞吐提示框"
+  caption="Neuron Explorer 微秒级内存吞吐可视化。[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+### Trainium Profiler 演示：像素画
+
+Neuron Explorer 还有更多功能，包括代码编辑器映射、MFU 估算、内存使用情况，由于 profiler 极其精确，甚至可以用来创作像素画。下面的图片都来自在真实 Trainium 硬件上运行得到的 profiler trace，而不是伪造的 profile 报告。我们的灵感主要来自 Daniel Liu（Anthropic 性能工程师）的 Bad Apple 帖子，并为生成图像编写了自己的智能体编程 `SKILL.md`。我们还没来得及编写一个逐帧自动生成视频的版本，但未来会做，并把这个 `SKILL.md` 开源给所有人使用。我们主要利用每个物理核心的 16 个 DMA 引擎来生成这些像素画：通过让 DMA 引擎进入活跃状态来“涂色”，着色区域的宽度则由每个 DMA 引擎搬运的数据量决定。
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/trainium-profiler-demo-pixel-1.png"
+  alt="在 Neuron Explorer trace 中绘制的 Bad Apple 动画帧"
+  caption="Neuron Explorer 上的 Bad Apple。来源：[Daniel Liu](https://x.com/daniel_c0deb0t/status/2096008740306874716)"
+/>
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/trainium-profiler-demo-pixel-2.png"
+  alt="在 Neuron Explorer trace 中绘制的 SemiAnalysis logo 像素画"
+  caption="可视化 SemiAnalysis logo。[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/trainium-profiler-demo-pixel-3.png"
+  alt="在 Neuron Explorer trace 中绘制的 Jeff Bezos 像素画肖像"
+  caption="可视化 Jeff Bezos（looksmaxxing 之前）。[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/trainium-profiler-demo-pixel-4.png"
+  alt="在 Neuron Explorer trace 中绘制的 Dylan Patel 像素画肖像"
+  caption="可视化 Dylan Patel（looksmaxxing 之前）。[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+既然 AWS 是 Nvidia 的合作伙伴，Jensen 应该让他的工程师约 Amazon Trainium 团队开个会，了解实现精确细粒度 profiling 所需的硬件特性，这样 Nvidia 就能学会如何在 Feynman 或 Feynman-Next GPU 上加入这一能力。
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/trainium-profiler-demo-pixel-5.png"
+  alt="在 Trainium3 上的 Neuron Explorer trace 中绘制的 Jensen Huang 像素画肖像"
+  caption="在 Trainium3 上可视化 Jensen。[来源：SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+Nvidia 的 kernel 内 profiler Nsight Compute 采用了不同的设计。它提供聚合指标和关于性能特征的详细信息，而不是基于事件的时间线查看器。我们找到的最接近的工具是 Tri Dao 的 QuACK kernel 内 profiler，它使用了 [Nvidia 的 In-Kernel Event Tracing API](https://docs.nvidia.com/cutlass/latest/media/docs/pythonDSL/guides/iket_profiling.html)。QuACK 需要定制设计才能让 Perfetto 相应地进行可视化，而 AWS 已在 Neuron Explorer 中把这做成了集成良好的一流体验，这一点很棒。
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/trainium-profiler-demo-pixel-6.png"
+  alt="QuACK kernel 内 profiler 在 Perfetto 中对 GEMM kernel 的可视化"
+  caption="QuACK 的 kernel 内 profiler：QuACK GEMM kernel 的可视化。[来源：QuACK](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/trainium-profiler-demo-pixel-7.png"
+  alt="Nsight Compute 对 FlashAttention 4 kernel 的工作负载分析视图"
+  caption="Nsight Compute 对 FlashAttention 4 的工作负载分析视图。[来源：Nvidia Nsight](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>

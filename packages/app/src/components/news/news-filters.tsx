@@ -1,0 +1,205 @@
+'use client';
+
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+
+import { NewsCalendar, type NewsCalendarData } from '@/components/news/news-calendar';
+import { Button } from '@/components/ui/button';
+import { MultiSelect } from '@/components/ui/multi-select';
+import { track } from '@/lib/analytics/analytics';
+import type { Locale } from '@/lib/i18n/i18n';
+import { newsSelection } from '@/lib/news/news-selection';
+import { notifyClientSearchChange } from '@/lib/routing/client-navigation';
+
+const STRINGS = {
+  en: {
+    all: 'All',
+    engine: 'Engine',
+    vendor: 'Accelerator Vendor',
+    clear: 'Clear filters',
+    none: 'No news matches these filters.',
+  },
+  zh: {
+    all: '全部',
+    engine: '推理引擎',
+    vendor: '加速器厂商',
+    clear: '清除筛选',
+    none: '没有符合筛选条件的动态。',
+  },
+} as const;
+
+export interface NewsFilterOption {
+  value: string;
+  label: string;
+}
+
+type Facet = 'engine' | 'vendor';
+
+const ATTRIBUTE: Record<Facet, string> = { engine: 'data-engines', vendor: 'data-vendors' };
+
+/** Matches rows that feature none of the selected values of a facet. */
+function missingSelector(facet: Facet, values: readonly string[]): string {
+  return values.map((value) => `:not([${ATTRIBUTE[facet]}~="${value}"])`).join('');
+}
+
+function hideRule(listId: string, facet: Facet, values: readonly string[]): string {
+  return values.length === 0 ? '' : `#${listId}>li${missingSelector(facet, values)}{display:none}`;
+}
+
+/**
+ * Multi-select engine and accelerator vendor filters for the news list `listId`. Rows carry the
+ * values they feature in `data-engines` and `data-vendors`; the selection lives in the URL
+ * (`?engine=vllm,sglang&vendor=nvidia`) so a filtered list can be shared.
+ */
+export function NewsFilters({
+  listId,
+  engines,
+  vendors,
+  calendar,
+  locale,
+}: {
+  listId: string;
+  engines: readonly NewsFilterOption[];
+  vendors: readonly NewsFilterOption[];
+  calendar: NewsCalendarData;
+  locale: Locale;
+}) {
+  const t = STRINGS[locale];
+  const [selected, setSelected] = useState<Record<Facet, string[]>>({ engine: [], vendor: [] });
+  const [empty, setEmpty] = useState(false);
+  const pendingFragment = useRef('');
+
+  useEffect(() => {
+    const onHashChange = () => notifyClientSearchChange(window.location.href);
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
+    // Only known options are kept: the values land in a CSS selector.
+    const fromUrl = () => {
+      const params = new URLSearchParams(window.location.search);
+      return {
+        engine: newsSelection(params, 'engine', engines),
+        vendor: newsSelection(params, 'vendor', vendors),
+      };
+    };
+    const next = fromUrl();
+    pendingFragment.current =
+      next.engine.length + next.vendor.length > 0 ? window.location.hash : '';
+    setSelected(next);
+    // Calendar days push fragment entries that keep the page mounted, so Back can restore a filter.
+    const onPopState = () => setSelected(fromUrl());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [engines, vendors]);
+
+  useLayoutEffect(() => {
+    // Native fragment navigation can run before the URL filters hide preceding rows.
+    // Only realign the initial selection, never a subsequent in-page filter change.
+    if (selected.engine.length + selected.vendor.length === 0) return;
+    const hash = pendingFragment.current;
+    pendingFragment.current = '';
+    if (hash !== window.location.hash || !/^#[\w.-]+$/.test(hash)) return;
+    const entry = document.querySelector<HTMLElement>(`#${listId}>li[id="${hash.slice(1)}"]`);
+    if (entry && entry.offsetParent !== null) {
+      entry.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+  }, [listId, selected]);
+
+  useEffect(() => {
+    const rows = document.querySelectorAll<HTMLElement>(`#${listId}>li`);
+    setEmpty(rows.length > 0 && [...rows].every((row) => row.offsetParent === null));
+  }, [listId, selected]);
+
+  const update = (next: Record<Facet, string[]>) => {
+    setSelected(next);
+    const url = new URL(window.location.href);
+    for (const facet of ['engine', 'vendor'] as const) {
+      if (next[facet].length > 0) url.searchParams.set(facet, next[facet].join(','));
+      else url.searchParams.delete(facet);
+    }
+    window.history.replaceState(window.history.state, '', url);
+    notifyClientSearchChange(url.href);
+  };
+
+  const change = (facet: Facet, values: string[]) => {
+    // MultiSelect defers changes, but the next pick or calendar click needs the current filters.
+    flushSync(() => update({ ...selected, [facet]: values }));
+    for (const value of values) {
+      if (!selected[facet].includes(value)) track('news_filter_selected', { facet, value });
+    }
+    for (const value of selected[facet]) {
+      if (!values.includes(value)) track('news_filter_deselected', { facet, value });
+    }
+  };
+
+  const active = selected.engine.length + selected.vendor.length > 0;
+  const revealEntry = (id: string) => {
+    if (!active) return;
+    const row = document.querySelector(`#${listId}>li[id="${id}"]`);
+    if (!row) return;
+    const next = { ...selected };
+    for (const facet of ['engine', 'vendor'] as const) {
+      const missing = missingSelector(facet, selected[facet]);
+      if (missing && row.matches(missing)) next[facet] = [];
+    }
+    // Remove only the rules hiding this entry before the browser follows the fragment.
+    if (next.engine !== selected.engine || next.vendor !== selected.vendor) {
+      flushSync(() => update(next));
+    }
+  };
+
+  return (
+    <>
+      <NewsCalendar {...calendar} locale={locale} onSelectEntry={revealEntry} />
+      <div className="flex flex-col gap-3" data-testid="news-filters">
+        <style>
+          {hideRule(listId, 'engine', selected.engine) +
+            hideRule(listId, 'vendor', selected.vendor)}
+        </style>
+        <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[minmax(0,15rem)_minmax(0,15rem)_auto] lg:flex lg:items-center lg:gap-5">
+          {(['vendor', 'engine'] as const).map((facet) => (
+            <div
+              key={facet}
+              className="grid min-w-0 gap-1.5 lg:grid-cols-[auto_15rem] lg:items-center lg:gap-2"
+            >
+              <span className="block text-sm text-muted-foreground">{t[facet]}</span>
+              <MultiSelect
+                ariaLabel={t[facet]}
+                options={[...(facet === 'engine' ? engines : vendors)]}
+                value={selected[facet]}
+                onChange={(values) => change(facet, values)}
+                placeholder={t.all}
+                searchable={false}
+                closeOnSelect={false}
+                showClearAll={false}
+                plainSelectedText
+                contentClassName={
+                  facet === 'engine'
+                    ? 'max-sm:right-0 max-sm:min-w-48 max-sm:max-h-[40dvh]'
+                    : 'max-sm:left-0 max-sm:min-w-48 max-sm:max-h-[40dvh]'
+                }
+              />
+            </div>
+          ))}
+          {active && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="justify-self-start self-end lg:self-center"
+              onClick={() => {
+                update({ engine: [], vendor: [] });
+                track('news_filters_cleared');
+              }}
+            >
+              {t.clear}
+            </Button>
+          )}
+        </div>
+        {empty && <p className="text-base text-muted-foreground">{t.none}</p>}
+      </div>
+    </>
+  );
+}

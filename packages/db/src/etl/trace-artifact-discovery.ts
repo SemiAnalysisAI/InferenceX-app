@@ -15,14 +15,30 @@ const MULTINODE_PREFIX = /^multinode_server_logs_/u;
 const CONC_DIR_PATTERN = /^conc_(?<conc>\d+)$/u;
 const SUFFIX_CONC_PATTERN = /(?:^|_)conc(?<conc>\d+)(?:_|$)/u;
 
+function hasProfile(dir: string) {
+  return fs.statSync(path.join(dir, 'profile_export.jsonl'), { throwIfNoEntry: false })?.isFile();
+}
+
+// Match find_artifact_dir in the producer. Select the profile before looking
+// for either scrape so a stale parent CSV cannot be paired with a child run.
+function aiperfDirectory(base: string): string {
+  if (hasProfile(base)) return base;
+  for (const child of fs.readdirSync(base).sort()) {
+    const dir = path.join(base, child);
+    if (fs.statSync(dir).isDirectory() && hasProfile(dir)) return dir;
+  }
+  return base;
+}
+
 function traceFilesIn(dir: string): TraceReplayArtifactPaths | null {
   let profileJsonl: string | null = null;
   let serverMetricsCsv: string | null = null;
   let serverMetricsJson: string | null = null;
 
   for (const subdir of TRACE_SUBDIRS) {
-    const traceDir = path.join(dir, subdir);
-    if (!fs.existsSync(traceDir) || !fs.statSync(traceDir).isDirectory()) continue;
+    const base = path.join(dir, subdir);
+    if (!fs.statSync(base, { throwIfNoEntry: false })?.isDirectory()) continue;
+    const traceDir = subdir === 'aiperf_artifacts' ? aiperfDirectory(base) : base;
 
     const profilePath = path.join(traceDir, 'profile_export.jsonl');
     const csvPath = path.join(traceDir, 'server_metrics_export.csv');

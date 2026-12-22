@@ -66,6 +66,7 @@ export const CURATED_SUPPORTER_GROUPS: SupporterGroup[] = [
       { label: 'Prime Intellect', logo: 'prime-intellect.svg', quoteOrg: 'Prime Intellect' },
       { label: 'Adaptive ML', logo: 'adaptive-ml.svg', quoteOrg: 'Adaptive ML' },
       { label: 'Periodic Labs', logo: 'periodic-labs.png', quoteOrg: 'Periodic Labs' },
+      { label: 'Perplexity', logo: 'perplexity-mark.svg', quoteOrg: 'Perplexity' },
     ],
   },
   {
@@ -115,6 +116,7 @@ export const CURATED_SUPPORTER_GROUPS: SupporterGroup[] = [
     logos: [
       { label: 'SGLang', logo: 'sglang.webp', quoteOrg: 'SGLang' },
       { label: 'vLLM', logo: 'vllm.svg', quoteOrg: 'vLLM' },
+      { label: 'TokenSpeed', logo: 'tokenspeed.svg', quoteOrg: 'TokenSpeed' },
       { label: 'PyTorch Foundation', logo: 'pytorch.svg', quoteOrg: 'PyTorch Foundation' },
       { label: 'Hugging Face', logo: 'huggingface.svg', quoteOrg: 'Hugging Face' },
       { label: 'KVCache.AI', logo: 'kvcache-ai.svg', quoteOrg: 'Mooncake' },

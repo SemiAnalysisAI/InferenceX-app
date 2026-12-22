@@ -1,16 +1,26 @@
 // @test-environment jsdom
 
+import { setTimeout as wait } from 'node:timers/promises';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 
-import type { InferenceData } from '@/components/inference/types';
-import { PowerXSurfaceProvider } from '@/components/inference/ui/powerx-surface';
+import type { AggDataEntry, InferenceData } from '@/components/inference/types';
+import { PowerXSurfaceProvider } from '@/components/inference/ui/powerx-surface-provider';
 import type { BenchmarkRow } from '@/lib/api/api';
 import { getHardwareConfig } from '@/lib/catalog/constants';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { modelSystemPower } from '@/lib/power/modeled-system-power';
+import { modelVideoSystemPower } from '@/lib/power/video-system-power';
+import { modeledFacilityWattsPerGpu } from '@/lib/power/power-basis';
+import { VIDEO_X_FIELDS } from '@/lib/power/video-powerx';
 import { getDisplayLabel } from '@/lib/shared/utils';
+import {
+  compareAt,
+  CompareAtProbe,
+  resetCompareAt,
+  setCompareAt,
+} from '@/test/powerx-compare-at-probe';
 
 const urlState = {
   params: {} as Record<string, string | undefined>,
@@ -45,15 +55,19 @@ mock.module('@/hooks/useMediaQuery', () => ({
   useIsCoarsePointer: () => media.coarsePointer,
   useIsMobileViewport: () => media.mobile,
 }));
-// The breakdown plot is D3 against a measured layout; jsdom has none, so the chart is a stub.
-mock.module('@/lib/d3-chart/D3Chart', () => ({
-  D3Chart: () => <div data-testid="d3-chart-stub" />,
-}));
+// jsdom has no measured layout; the stub runs the charts' D3 layers on fixed scales.
+mock.module('@/lib/d3-chart/D3Chart', () => import('./d3-chart-test-stub'));
 mock.module('@/components/ui/chart-buttons', () => ({
   ChartButtons: () => <div data-testid="chart-buttons" />,
 }));
 
+// The video drill-in reads its deployment's artifact; it stays loading here.
+mock.module('@/components/video-benchmark/use-published-cell', () => ({
+  usePublishedCell: () => ({ status: 'loading' }),
+}));
+
 import PowerAnalysisPanels from './PowerAnalysisPanels';
+import type { PowerXRole } from '../powerx/powerx-role';
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -135,8 +149,8 @@ function point(
   } as unknown as InferenceData;
 }
 
-// Two chips whose sweeps overlap: the slider lands at sqrt(30 × 120) = 60, exactly on a
-// vLLM point, and its lowest stop (20 tok/s/user) is exactly an SGLang point.
+// Two chips whose sweeps overlap: Compare at 60 is exactly a vLLM point, and 20 and the
+// default 80 tok/s/user are exactly SGLang points.
 const sglang = [
   point(1, 'b200_sglang', 64, 20, 640),
   point(2, 'b200_sglang', 16, 45, 520),
@@ -158,20 +172,27 @@ const VLLM_TITLE = `${label('b200_vllm')} FP8 across load`;
 let container: HTMLDivElement;
 let root: Root;
 
-const mount = (data: InferenceData[], overlayData: InferenceData[] = []) => {
+const mount = (
+  data: InferenceData[],
+  overlayData: InferenceData[] = [],
+  role: PowerXRole = 'all',
+) => {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
   act(() => {
     root.render(
       <PowerXSurfaceProvider>
+        <CompareAtProbe />
         <PowerAnalysisPanels
+          breakdownView="area"
           data={data}
           overlayData={overlayData}
           xField="mean_tpot_intvty"
           xLabel="Interactivity (output tok/s/user)"
           chartId="chart-0"
           placement="before"
+          role={role}
         />
       </PowerXSurfaceProvider>,
     );
@@ -190,6 +211,7 @@ beforeEach(() => {
   media.mobile = false;
   unofficial.runIndexByUrl = {};
   unofficial.unofficialRunInfos = [];
+  resetCompareAt();
   mount([...sglang, ...vllm]);
 });
 
@@ -202,34 +224,30 @@ const expandedRow = () =>
   container.querySelector<HTMLButtonElement>(
     '[data-testid="power-chip-compare-row"][aria-expanded="true"]',
   );
+const cardName = (row: Element) =>
+  row.querySelector('[data-testid="power-chip-compare-name"]')?.textContent;
 const rowFor = (title: string) =>
   [...container.querySelectorAll<HTMLButtonElement>('[data-testid="power-chip-compare-row"]')].find(
-    (row) => title.startsWith(row.querySelector('span span span.truncate')?.textContent ?? '\0'),
+    (row) => title.startsWith(cardName(row) ?? '\0'),
   );
-const moveSlider = (step: number) => {
-  const slider = container.querySelector<HTMLInputElement>(
-    '[data-testid="power-chip-compare-target"]',
-  )!;
-  act(() => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
-      slider,
-      String(step),
-    );
-    slider.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-};
-
+const clickRow = (row: Element) =>
+  act(() => row.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+const mouse = (target: Element, type: 'mouseover' | 'mouseout') =>
+  act(() => target.dispatchEvent(new MouseEvent(type, { bubbles: true })));
 describe('PowerAnalysisPanels inline drill-down', () => {
-  it('follows the slider to the chip nearest the new interactivity, parts list included', () => {
+  it('follows Compare at to the chip nearest the new interactivity, parts list included', () => {
     const heading = () =>
       container.querySelector('[data-testid="power-parts-heading"]')?.textContent;
+    // The default Compare at, 80 tok/s/user, is SGLang c4; 60 is vLLM c16.
+    expect(heading()).toBe(`${label('b200_sglang')} FP8 · c4 · 80 tok/s/user`);
+    setCompareAt(60);
+    expect(drilldownTitle()).toBe(VLLM_TITLE);
     expect(heading()).toBe(`${label('b200_vllm')} FP8 · c16 · 60 tok/s/user`);
-    moveSlider(0);
-    expect(container.querySelector('[data-testid="power-chip-compare-value"]')?.textContent).toBe(
-      '20 tok/s/user',
-    );
+    setCompareAt(20);
     expect(drilldowns()).toHaveLength(1);
     expect(drilldownTitle()).toBe(SGLANG_TITLE);
+    // The drill-down opens right under its chip's row, not after the list.
+    expect(expandedRow()!.nextElementSibling).toBe(drilldowns()[0]);
     // The list re-reads the new chip at its c64 point: GPU 640 W, the heaviest row first.
     expect(heading()).toBe(`${label('b200_sglang')} FP8 · c64 · 20 tok/s/user`);
     const rows = [...container.querySelectorAll<HTMLElement>('[data-testid="power-part-row"]')];
@@ -243,7 +261,7 @@ describe('PowerAnalysisPanels inline drill-down', () => {
     ).toBeGreaterThan(0);
   });
 
-  it('stays collapsed after Collapse until a bar is clicked, even when the slider moves, and a second click closes it', () => {
+  it('stays collapsed after Collapse until a bar is clicked, even when Compare at moves, and a second click closes it', () => {
     act(() =>
       container
         .querySelector<HTMLButtonElement>('[data-testid="power-breakdown-collapse"]')!
@@ -251,14 +269,35 @@ describe('PowerAnalysisPanels inline drill-down', () => {
     );
     expect(drilldowns()).toHaveLength(0);
     expect(expandedRow()).toBeNull();
-    moveSlider(0);
+    setCompareAt(20);
     expect(drilldowns()).toHaveLength(0);
-    act(() => rowFor(VLLM_TITLE)!.click());
+    clickRow(rowFor(VLLM_TITLE)!);
     expect(drilldowns()).toHaveLength(1);
     expect(drilldownTitle()).toBe(VLLM_TITLE);
     // Clicking the open bar closes it again.
-    act(() => rowFor(VLLM_TITLE)!.click());
+    clickRow(rowFor(VLLM_TITLE)!);
     expect(drilldowns()).toHaveLength(0);
+  });
+
+  it('lights a layer hovered on a bar on that chip only, official or overlay', () => {
+    const RUN_URL = 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/780/attempts/1';
+    const overlay = [
+      point(61, 'h200_sglang', 64, 25, 300, RUN_URL),
+      point(62, 'h200_sglang', 16, 50, 250, RUN_URL),
+      point(63, 'h200_sglang', 4, 90, 200, RUN_URL),
+    ];
+    unofficial.runIndexByUrl = { [RUN_URL]: 0 };
+    unofficial.unofficialRunInfos = [{ id: 780, branch: 'hover-run' }];
+    unmount();
+    mount([...sglang, ...vllm, ...overlay], overlay);
+    // The rows: SGLang, vLLM, the overlay run.
+    const lit = () =>
+      rows().map((row) => segmentsOf(row).some((s) => s.dataset.emphasis === 'highlighted'));
+    mouse(segmentsOf(runRow('hover-run'))[0], 'mouseover');
+    expect(lit()).toEqual([false, false, true]);
+    mouse(segmentsOf(runRow('hover-run'))[0], 'mouseout');
+    mouse(segmentsOf(rowFor(VLLM_TITLE)!)[0], 'mouseover');
+    expect(lit()).toEqual([false, true, false]);
   });
 });
 
@@ -270,7 +309,6 @@ const partRows = () => [
 ];
 const partsToggle = () =>
   container.querySelector<HTMLButtonElement>('[data-testid="power-parts-toggle"]');
-const cardName = (row: HTMLElement) => row.querySelector('.truncate')?.textContent;
 const segmentsOf = (row: HTMLElement) => [
   ...row.querySelectorAll<HTMLElement>('[data-testid="power-chip-compare-segment"]'),
 ];
@@ -299,15 +337,18 @@ describe('PowerAnalysisPanels on a PowerX phone (compact chip cards, folded part
     const card = cards[2];
     expect(card.dataset.layout).toBe('compact');
     expect(cardName(card)).toContain('phone-rows');
-    expect(card.querySelector('span[aria-hidden]')?.getAttribute('style')).toContain(
-      overlayRunColor(0),
-    );
+    expect(
+      card.querySelector<HTMLElement>('[data-testid="power-chip-compare-swatch"]')?.style
+        .backgroundColor,
+    ).toBe(overlayRunColor(0));
+    expect(segmentsOf(card).length).toBeGreaterThan(0);
+    // The thin phone bar carries no in-bar watt labels.
     for (const segment of segmentsOf(card)) {
       expect(segment.getAttribute('style')).toContain('--overlay-run-0');
       expect(segment.textContent).toBe('');
     }
     // Its drill-down lists the run's parts in the run colour, folded like an official chip's.
-    if (card.getAttribute('aria-expanded') !== 'true') act(() => card.click());
+    if (card.getAttribute('aria-expanded') !== 'true') clickRow(card);
     expect(cardName(expandedRow()!)).toContain('phone-rows');
     expect(container.querySelector('[data-testid="power-parts-heading"]')?.textContent).toContain(
       'phone-rows',
@@ -319,5 +360,148 @@ describe('PowerAnalysisPanels on a PowerX phone (compact chip cards, folded part
       ).toContain('--overlay-run-0');
     }
     expect(partsToggle()!.textContent).toMatch(/^All \d+ parts · across load$/u);
+  });
+});
+
+// A disaggregated run: 16 prefill GPUs at 971 W and 16 decode GPUs at 914 W.
+const disaggregated = (p: InferenceData): InferenceData =>
+  ({
+    ...p,
+    disagg: true,
+    num_prefill_gpu: 16,
+    num_decode_gpu: 16,
+    measuredPrefillAvgPower: metric(971),
+    measuredDecodeAvgPower: metric(914),
+  }) as InferenceData;
+const poolSegments = (row: HTMLElement) =>
+  segmentsOf(row).filter((segment) => segment.dataset.pool !== undefined);
+const runRow = (branch: string) => rows().find((row) => cardName(row)?.includes(branch))!;
+
+describe('PowerAnalysisPanels under a GPU role', () => {
+  it('splits official and overlay disaggregated GPU layers by pool, keeping aggregated ones whole', () => {
+    const PD_URL = 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/778/attempts/1';
+    const AGG_URL = 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/779/attempts/1';
+    const overlay = [
+      disaggregated(point(41, 'h200_sglang', 64, 25, 300, PD_URL)),
+      disaggregated(point(42, 'h200_sglang', 16, 50, 250, PD_URL)),
+      point(51, 'b200_vllm', 64, 25, 600, AGG_URL),
+      point(52, 'b200_vllm', 16, 50, 500, AGG_URL),
+    ];
+    unofficial.runIndexByUrl = { [PD_URL]: 0, [AGG_URL]: 1 };
+    unofficial.unofficialRunInfos = [
+      { id: 778, branch: 'pd-run' },
+      { id: 779, branch: 'agg-run' },
+    ];
+    unmount();
+    mount([...sglang.map(disaggregated), ...vllm, ...overlay], overlay, 'decode');
+    // Both overlay runs stop at 50 tok/s/user: compare there, where each has a point.
+    setCompareAt(50);
+    const [official, pdRun] = [rowFor(SGLANG_TITLE)!, runRow('pd-run')];
+    // Decode keeps the prefill pool on the bar, dimmed; the modeled layers stay whole.
+    for (const row of [official, pdRun]) {
+      const pools = poolSegments(row).map((s) => `${s.dataset.pool}:${s.dataset.poolEmphasis}`);
+      expect(pools).toEqual(['prefill:dimmed', 'decode:shown']);
+    }
+    expect(segmentsOf(official).filter((s) => s.dataset.band === 'server')).toHaveLength(1);
+    // Highlighting another layer fades both pools, the one decode leaves out still fainter.
+    const serverKey = container.querySelector(
+      '[data-testid="power-chip-compare-legend-item"][data-band="server"]',
+    )!;
+    act(() => serverKey.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
+    expect(poolSegments(official).map((s) => s.style.opacity)).toEqual(['0.075', '0.25']);
+    act(() => serverKey.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })));
+    for (const segment of poolSegments(pdRun))
+      expect(segment.getAttribute('style')).toContain('--overlay-run-0');
+    // Aggregated chips and runs stay listed, never split into 0 W pools.
+    for (const row of [rowFor(VLLM_TITLE)!, runRow('agg-run')]) {
+      expect(row.dataset.roleSplit).toBe('whole');
+      expect(poolSegments(row)).toHaveLength(0);
+    }
+    expect(
+      container.querySelector('[data-testid="power-chip-compare-unsplit-note"]')?.textContent,
+    ).toContain('every GPU does both prefill and decode');
+    expect(container.querySelector('[data-testid="power-chip-compare-role-note"]')).not.toBeNull();
+  });
+});
+
+/** A video deployment row as `videoPowerXData` draws it, on the GPU-count axis. */
+const videoPoint = (gpus: number, wattsPerGpu: number) => {
+  const modeledSystemPower = modelVideoSystemPower('h200', gpus, wattsPerGpu);
+  return {
+    hwKey: 'h200_sglang',
+    framework: 'sglang',
+    precision: 'bf16',
+    tp: gpus,
+    conc: 1,
+    x: gpus,
+    y: 400,
+    date: '2026-12-01',
+    measuredAvgPower: metric(wattsPerGpu),
+    modeledSystemPower,
+    utilityModeledWatts: metric(modeledFacilityWattsPerGpu({ modeledSystemPower })!),
+    video: {
+      key: `run:h200:${gpus}`,
+      id: `h200-${gpus}:c1`,
+      runId: 'run',
+      artifactId: 1,
+      cell: null,
+      allocated: gpus,
+      validClips: 20,
+      p50Seconds: 240 / gpus,
+      videosPerGpuHour: null,
+      powerValid: true,
+      powerSamples: 100,
+      peakWattsPerGpu: wattsPerGpu + 50,
+      tdpWatts: 700,
+    },
+  } as unknown as InferenceData;
+};
+
+describe('PowerAnalysisPanels for the video scenario', () => {
+  it('stacks the modeled parts of the deployment at Compare At, with its GPUs behind the GPU row', async () => {
+    unmount();
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(
+        <PowerXSurfaceProvider>
+          <CompareAtProbe range={[4, 8]} axis="gpus" />
+          <PowerAnalysisPanels
+            breakdownView="bars"
+            data={[videoPoint(4, 500), videoPoint(8, 600)]}
+            overlayData={[]}
+            // The chart's video x field, cast as ChartDisplay casts x_scale_field.
+            xField={VIDEO_X_FIELDS.gpus as keyof AggDataEntry}
+            xLabel="GPUs per deployment"
+            chartId="chart-0"
+            placement="before"
+            role="all"
+          />
+        </PowerXSurfaceProvider>,
+      );
+    });
+    const row = container.querySelector('[data-testid="power-chip-compare-row"]')!;
+    // The default is the geometric middle of 4–8 GPUs, 6, nearest the 8-GPU deployment.
+    expect(compareAt.value).toBe(6);
+    expect(row.textContent).toContain('8 GPUs');
+    setCompareAt(4);
+    expect(row.textContent).toContain('4 GPUs');
+    const categories = partRows().map((part) => part.dataset.category);
+    expect(categories).toContain('cpu');
+    expect(categories).toContain('facility');
+    const toggle = container.querySelector<HTMLButtonElement>(
+      '[data-testid="power-part-gpu-detail-toggle"]',
+    )!;
+    expect(
+      toggle.closest('li')?.querySelector<HTMLElement>('[data-testid="power-part-row"]')?.dataset
+        .category,
+    ).toBe('gpu');
+    act(() => toggle.click());
+    const split = () =>
+      document.querySelector(`[id="${toggle.getAttribute('aria-controls')}"] [role="status"]`);
+    // The per-GPU split is loaded on demand; wait for its chunk.
+    for (let i = 0; i < 50 && !split(); i++) await act(() => wait(10));
+    expect(split()).not.toBeNull();
   });
 });

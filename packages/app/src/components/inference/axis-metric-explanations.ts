@@ -1,6 +1,7 @@
+import type { XAxisKind } from './x-axis-explanations';
 import { AIR_COOLED_SYSTEM_PUE, LIQUID_COOLED_RACK_PUE } from '@/lib/power/facility-pue';
 
-import { metricOptionTitle, type MetricKey } from './metric-registry';
+import type { MetricKey } from './metric-registry';
 
 export interface LocalizedText {
   en: string;
@@ -283,6 +284,70 @@ function measuredRoleJoulesPerToken(role: 'prefill' | 'decode'): MetricExplanati
   };
 }
 
+const QUERY_STATISTIC_TEXT = {
+  median: { en: 'median', zh: '中位数' },
+  p90: { en: 'P90', zh: 'P90' },
+} as const;
+
+/** Chinese copy spaces a Latin word such as P90 off the Han character before it. */
+const afterHan = (zh: string) => (/^[A-Za-z0-9]/.test(zh) ? ` ${zh}` : zh);
+
+/** GPU energy per query at one percentile of the request split (Inference from Measured energy). */
+function measuredQueryPercentile(
+  statistic: keyof typeof QUERY_STATISTIC_TEXT,
+  unit: 'J' | 'Wh',
+): MetricExplanation {
+  const stat = QUERY_STATISTIC_TEXT[statistic];
+  const toUnit = unit === 'Wh' ? ' ÷ 3,600' : '';
+  const median = statistic === 'median';
+  return {
+    description: {
+      en:
+        `The ${stat.en} request’s share of the window’s measured GPU energy (Inference), split ` +
+        `by active tokens (uncached prompt + output, OpenAI’s eq. 1), so the split’s mean is J ` +
+        `per successful query. The hover card says whether cached tokens were counted per ` +
+        `request (Measured) or Assumed${median ? ', which reads the median high' : ''}. Points ` +
+        `without a split are omitted.${MEASURED_TIER_NOTE_EN}`,
+      zh:
+        `按活跃 token（未缓存提示词 + 输出，即 OpenAI 公式 1）把窗口 GPU 实测能耗分摊到各请求后的` +
+        `${afterHan(stat.zh)}（推算），其均值即每次成功请求能耗。悬停卡片注明缓存 token 是逐请求统计` +
+        `（实测）还是假设${median ? '（中位数会偏高）' : ''}。无分摊结果的数据点不显示。${MEASURED_TIER_NOTE_ZH}`,
+    },
+    formula: {
+      en: `${unit}/query = ${stat.en} of (window GPU J × request active tokens ÷ all active tokens)${toUnit}`,
+      zh: `${unit}/query = （窗口 GPU 能耗 × 该请求活跃 token ÷ 全部活跃 token）的${afterHan(stat.zh)}${toUnit}`,
+    },
+  };
+}
+
+/** Per-query energy carried to the IT or facility boundary by the J-per-token power ratio. */
+function modeledQuery(
+  boundary: 'it' | 'facility',
+  statistic: 'average' | keyof typeof QUERY_STATISTIC_TEXT,
+): MetricExplanation {
+  const stat =
+    statistic === 'average' ? { en: 'mean', zh: '均值' } : QUERY_STATISTIC_TEXT[statistic];
+  const it = boundary === 'it';
+  const watts = it ? 'modeled IT W per GPU' : 'modeled facility W per GPU';
+  const split = statistic !== 'average';
+  return {
+    description: {
+      en:
+        `The ${stat.en} GPU energy per successful query scaled to the ${
+          it ? 'modeled IT boundary (no PUE)' : 'facility boundary (modeled IT × assumed PUE)'
+        } by the same power ratio as the per-token All in Measured metrics. Missing where the system ` +
+        `power model${split ? ', validated measured power or the request split is' : ' or validated measured power is'} unavailable.`,
+      zh: `每次成功请求 GPU 能耗的${afterHan(stat.zh)}，按与每 token 整体实测能耗相同的功耗比例缩放到${
+        it ? '估算的 IT 功耗边界（不含 PUE）' : '数据中心边界（IT 估算 × 假设 PUE）'
+      }。缺少系统功耗模型${split ? '、通过验证的实测功耗或请求分摊结果' : '或通过验证的实测功耗'}时不显示。`,
+    },
+    formula: {
+      en: `Wh/query = GPU J per query (${stat.en}) × ${watts} ÷ measured W per GPU ÷ 3,600`,
+      zh: `Wh/query = 每次请求 GPU 能耗（${stat.zh}）× 每 GPU ${it ? 'IT' : '数据中心'}功耗估算（W）÷ 每 GPU 实测功耗（W）÷ 3,600`,
+    },
+  };
+}
+
 export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
   tpPerGpu: throughputPerChip('total'),
   inputTputPerGpu: throughputPerChip('input'),
@@ -372,6 +437,23 @@ export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
   measuredJPerOutputToken: measuredJoulesPerToken('output'),
   measuredJPerInputToken: measuredJoulesPerToken('input'),
   measuredJPerTotalToken: measuredJoulesPerToken('total'),
+  measuredJPerActiveToken: {
+    description: {
+      en:
+        'Measured accelerator energy per active token of an AgentX point: the same run energy ' +
+        'as J per token, divided by the uncached prompt tokens plus the output tokens. The ' +
+        'cached share is the engine hit rate where its counters check out (Measured), otherwise ' +
+        `the trace's theoretical hit rate (Assumed); each point says which.${MEASURED_TIER_NOTE_EN}`,
+      zh:
+        'AgentX 数据点每个未缓存 token 的加速器实测能耗：与每 token 能耗使用同一段运行能耗，' +
+        '但分母只计未命中前缀缓存的提示词与输出 token。缓存占比在引擎计数可信时取引擎命中率（实测），' +
+        `否则取 trace 理论命中率（假设），各数据点注明来源。${MEASURED_TIER_NOTE_ZH}`,
+    },
+    formula: {
+      en: 'J/tok = measured accelerator energy over the run ÷ (prompt tokens × (1 − cached share) + output tokens)',
+      zh: 'J/tok = 运行期间加速器实测能耗 ÷（提示词 token 数 ×（1 − 缓存占比）+ 输出 token 数）',
+    },
+  },
   measuredPrefillJPerInputToken: measuredRoleJoulesPerToken('prefill'),
   measuredDecodeJPerOutputToken: measuredRoleJoulesPerToken('decode'),
   measuredJPerSuccessfulQuery: {
@@ -389,6 +471,63 @@ export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
       zh: 'J/query = 运行期间加速器实测能耗 ÷ 成功完成的请求数',
     },
   },
+  measuredKjPerClip: {
+    description: {
+      en:
+        'Measured GPU board energy of a VideoGenX run divided by the clips it generated ' +
+        'successfully.',
+      zh: 'VideoGenX 运行的 GPU 板卡实测能耗除以成功生成的视频条数。',
+    },
+    formula: {
+      en: 'kJ/clip = measured GPU energy over the run ÷ valid clips ÷ 1,000',
+      zh: 'kJ/clip = 运行期间 GPU 实测能耗 ÷ 有效视频条数 ÷ 1,000',
+    },
+  },
+  itModeledKjPerClip: {
+    description: {
+      en:
+        'Measured GPU energy per clip scaled to the IT boundary (no PUE) by the power model, fed ' +
+        'the measured W per GPU. The power model has no video operating state, so video assumes ' +
+        'fixed-seq-len: CPUs modeled, scale-out off.',
+      zh:
+        '将每条视频的 GPU 实测能耗按功耗模型缩放到 IT 边界（不含 PUE），模型输入为每 GPU 实测功耗。' +
+        '功耗模型没有视频专用的运行状态，因此假定视频按 fixed-seq-len 状态估算：CPU 为建模值，scale-out 关闭。',
+    },
+    formula: {
+      en: 'kJ/clip = measured GPU kJ per clip × modeled IT W per GPU ÷ measured W per GPU',
+      zh: 'kJ/clip = 每条视频 GPU 实测能耗 × 每 GPU 建模 IT 功耗（W）÷ 每 GPU 实测功耗（W）',
+    },
+  },
+  utilityModeledKjPerClip: {
+    description: {
+      en: 'Measured GPU energy per clip scaled to the facility boundary: IT energy per clip times the assumed PUE.',
+      zh: '将每条视频的 GPU 实测能耗换算到数据中心边界，即每条视频 IT 能耗乘以假定的 PUE。',
+    },
+    formula: {
+      en: 'kJ/clip = measured GPU kJ per clip × modeled facility W per GPU ÷ measured W per GPU',
+      zh: 'kJ/clip = 每条视频 GPU 实测能耗 × 每 GPU 建模数据中心功耗（W）÷ 每 GPU 实测功耗（W）',
+    },
+  },
+  gpuProvisionedKjPerClip: {
+    description: {
+      en: 'Energy per clip if every GPU that generated clips drew exactly its rated TDP for the whole run.',
+      zh: '假设每块参与生成的 GPU 在整个运行中恒以额定 TDP 耗电时的每条视频能耗。',
+    },
+    formula: {
+      en: 'kJ/clip = measured GPU kJ per clip × rated TDP ÷ measured W per GPU',
+      zh: 'kJ/clip = 每条视频 GPU 实测能耗 × 额定 TDP ÷ 每 GPU 实测功耗（W）',
+    },
+  },
+  utilityProvisionedKjPerClip: {
+    description: {
+      en: 'Energy per clip at the all-in provisioned power boundary, per GPU that generated clips.',
+      zh: '在整体预配功耗边界下的每条视频能耗，按参与生成视频的 GPU 归一。',
+    },
+    formula: {
+      en: 'kJ/clip = measured GPU kJ per clip × all-in provisioned W per GPU ÷ measured W per GPU',
+      zh: 'kJ/clip = 每条视频 GPU 实测能耗 × 每 GPU 整体预配功耗（W）÷ 每 GPU 实测功耗（W）',
+    },
+  },
   measuredWhPerSuccessfulQuery: {
     description: {
       en:
@@ -401,6 +540,10 @@ export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
       zh: 'Wh/query = 每次成功请求实测能耗（J）÷ 3,600',
     },
   },
+  measuredMedianJPerSuccessfulQuery: measuredQueryPercentile('median', 'J'),
+  measuredP90JPerSuccessfulQuery: measuredQueryPercentile('p90', 'J'),
+  measuredMedianWhPerSuccessfulQuery: measuredQueryPercentile('median', 'Wh'),
+  measuredP90WhPerSuccessfulQuery: measuredQueryPercentile('p90', 'Wh'),
   measuredPowerPercentTdp: {
     description: {
       en:
@@ -500,7 +643,7 @@ export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
   itModeledWatts: {
     description: {
       en:
-        'Measured IT power per allocated accelerator, no PUE: measured GPU power plus the InferenceX ' +
+        'Modeled IT power per allocated accelerator, no PUE: measured GPU power plus the InferenceX ' +
         'power model’s CPU, server parts, fans and PSU loss, and the scale-out network share for the ' +
         'run’s workload state. The facility (PUE) overhead is left out. Same hardware coverage as ' +
         'All in Measured.',
@@ -509,29 +652,29 @@ export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
         '不计数据中心（PUE）开销。硬件覆盖范围与整体实测功耗相同。',
     },
     formula: {
-      en: 'W/GPU = measured IT power (W) ÷ allocated GPUs = All in Measured W/GPU ÷ PUE',
-      zh: 'W/GPU = 实测 IT 功耗（W）÷ 已分配 GPU 数 = 每 GPU 整体实测功耗 ÷ PUE',
+      en: 'W/GPU = modeled IT power (W) ÷ allocated GPUs = All in Measured W/GPU ÷ PUE',
+      zh: 'W/GPU = IT 功耗估算（W）÷ 已分配 GPU 数 = 每 GPU 整体实测功耗 ÷ PUE',
     },
   },
   itModeledJPerOutputToken: {
     description: {
       en:
-        'Measured energy per output token scaled to the measured IT boundary (no PUE), so its ratio to ' +
-        'measured GPU energy equals the ratio of measured IT power to measured GPU power. ' +
+        'Measured energy per output token scaled to the modeled IT boundary (no PUE), so its ratio to ' +
+        'measured GPU energy equals the ratio of modeled IT power to measured GPU power. ' +
         'Missing where the system power model or validated measured power is unavailable.',
       zh:
-        '将实测每输出 token 能耗按整体实测 IT 功耗边界（不含 PUE）缩放，其与 GPU 实测能耗之比等于实测 IT 功耗与 GPU 实测功耗之比。' +
+        '将实测每输出 token 能耗按整体实测 IT 功耗边界（不含 PUE）缩放，其与 GPU 实测能耗之比等于 IT 功耗估算与 GPU 实测功耗之比。' +
         '系统功耗模型或通过验证的实测功耗缺失时不显示。',
     },
     formula: {
-      en: 'J/tok = measured J per output token × measured IT W per GPU ÷ measured W per GPU',
-      zh: 'J/tok = 实测每输出 token 能耗 × 每 GPU 实测 IT 功耗（W）÷ 每 GPU 实测功耗（W）',
+      en: 'J/tok = measured J per output token × modeled IT W per GPU ÷ measured W per GPU',
+      zh: 'J/tok = 实测每输出 token 能耗 × 每 GPU IT 功耗估算（W）÷ 每 GPU 实测功耗（W）',
     },
   },
   itModeledJPerTotalToken: {
     description: {
       en:
-        'Measured energy per total token (input + output) scaled to the measured IT boundary (no PUE) ' +
+        'Measured energy per total token (input + output) scaled to the modeled IT boundary (no PUE) ' +
         'by the same power ratio as All in Measured IT J per Output Token. Missing where the system ' +
         'power model or validated measured power is unavailable.',
       zh:
@@ -539,46 +682,54 @@ export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
         '系统功耗模型或通过验证的实测功耗缺失时不显示。',
     },
     formula: {
-      en: 'J/tok = measured J per total token × measured IT W per GPU ÷ measured W per GPU',
-      zh: 'J/tok = 实测每总 token 能耗 × 每 GPU 实测 IT 功耗（W）÷ 每 GPU 实测功耗（W）',
+      en: 'J/tok = measured J per total token × modeled IT W per GPU ÷ measured W per GPU',
+      zh: 'J/tok = 实测每总 token 能耗 × 每 GPU IT 功耗估算（W）÷ 每 GPU 实测功耗（W）',
     },
   },
+  itModeledWhPerSuccessfulQuery: modeledQuery('it', 'average'),
+  itModeledMedianWhPerSuccessfulQuery: modeledQuery('it', 'median'),
+  itModeledP90WhPerSuccessfulQuery: modeledQuery('it', 'p90'),
+  utilityModeledWhPerSuccessfulQuery: modeledQuery('facility', 'average'),
+  utilityModeledMedianWhPerSuccessfulQuery: modeledQuery('facility', 'median'),
+  utilityModeledP90WhPerSuccessfulQuery: modeledQuery('facility', 'p90'),
   utilityModeledWatts: {
     description: {
       en:
-        'Measured facility power per allocated accelerator: the InferenceX power model carries measured ' +
+        'Modeled facility power per allocated accelerator: the InferenceX power model carries measured ' +
         'GPU power to IT power for the run’s workload state and scale-out, then multiplies once by an ' +
         `assumed PUE (${AIR_COOLED_SYSTEM_PUE} air-cooled, ${LIQUID_COOLED_RACK_PUE} liquid-cooled). ` +
-        'Supports eight-GPU HGX/OAM chassis and GB200/GB300 NVL72, where measured Grace-socket power ' +
-        'is a second input and every compute tray takes an equal share of a modeled rack.',
+        'Supports eight-GPU HGX/OAM chassis and GB200/GB300 NVL72, where every compute tray takes an ' +
+        'equal share of a modeled rack. Validated CPU socket power is a second input: Grace sockets on ' +
+        'NVL72, RAPL CPU packages on a fully allocated x86 chassis.',
       zh:
-        `每个已分配加速器的实测数据中心功耗：InferenceX 功耗模型根据该次运行的工作负载状态和 scale-out 设置，将 GPU 实测功耗换算为 IT 功耗，再乘以一次假定 PUE（风冷 ${AIR_COOLED_SYSTEM_PUE}，液冷 ${LIQUID_COOLED_RACK_PUE}）。` +
-        '支持八卡 HGX/OAM 机箱和 GB200/GB300 NVL72；NVL72 另以 Grace socket 实测功耗为输入，每个计算 tray 平均分摊建模机架的功耗。',
+        `每个已分配加速器的数据中心功耗估算：InferenceX 功耗模型根据该次运行的工作负载状态和 scale-out 设置，将 GPU 实测功耗换算为 IT 功耗，再乘以一次假定 PUE（风冷 ${AIR_COOLED_SYSTEM_PUE}，液冷 ${LIQUID_COOLED_RACK_PUE}）。` +
+        '支持八卡 HGX/OAM 机箱和 GB200/GB300 NVL72，NVL72 的每个计算 tray 平均分摊建模机架的功耗。' +
+        '通过验证的 CPU 实测功耗作为第二个输入：NVL72 为 Grace socket，完整分配的 x86 机箱为 RAPL 测得的 CPU 封装功耗。',
     },
     formula: {
-      en: 'W/GPU = measured IT power (W) × PUE ÷ allocated GPUs',
-      zh: 'W/GPU = 实测 IT 功耗（W）× PUE ÷ 已分配 GPU 数',
+      en: 'W/GPU = modeled IT power (W) × PUE ÷ allocated GPUs',
+      zh: 'W/GPU = IT 功耗估算（W）× PUE ÷ 已分配 GPU 数',
     },
   },
   utilityModeledJPerOutputToken: {
     description: {
       en:
-        'Measured energy per output token scaled to the measured facility boundary, so its ratio to ' +
-        'measured GPU energy equals the ratio of measured facility power to measured GPU power. ' +
+        'Measured energy per output token scaled to the modeled facility boundary, so its ratio to ' +
+        'measured GPU energy equals the ratio of modeled facility power to measured GPU power. ' +
         'Missing where the system power model or validated measured power is unavailable.',
       zh:
-        '将实测每输出 token 能耗按实测数据中心功耗边界缩放，其与 GPU 实测能耗之比等于实测数据中心功耗与 GPU 实测功耗之比。' +
+        '将实测每输出 token 能耗按整体实测功耗边界缩放，其与 GPU 实测能耗之比等于数据中心功耗估算与 GPU 实测功耗之比。' +
         '系统功耗模型或通过验证的实测功耗缺失时不显示。',
     },
     formula: {
-      en: 'J/tok = measured J per output token × measured facility W per GPU ÷ measured W per GPU',
-      zh: 'J/tok = 实测每输出 token 能耗 × 每 GPU 实测数据中心功耗（W）÷ 每 GPU 实测功耗（W）',
+      en: 'J/tok = measured J per output token × modeled facility W per GPU ÷ measured W per GPU',
+      zh: 'J/tok = 实测每输出 token 能耗 × 每 GPU 数据中心功耗估算（W）÷ 每 GPU 实测功耗（W）',
     },
   },
   utilityModeledJPerTotalToken: {
     description: {
       en:
-        'Measured energy per total token (input + output) scaled to the measured facility ' +
+        'Measured energy per total token (input + output) scaled to the modeled facility ' +
         'boundary by the same power ratio as All in Measured J per Output Token. Missing where ' +
         'the system power model or validated measured power is unavailable.',
       zh:
@@ -586,13 +737,11 @@ export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
         '系统功耗模型或通过验证的实测功耗缺失时不显示。',
     },
     formula: {
-      en: 'J/tok = measured J per total token × measured facility W per GPU ÷ measured W per GPU',
-      zh: 'J/tok = 实测每总 token 能耗 × 每 GPU 实测数据中心功耗（W）÷ 每 GPU 实测功耗（W）',
+      en: 'J/tok = measured J per total token × modeled facility W per GPU ÷ measured W per GPU',
+      zh: 'J/tok = 实测每总 token 能耗 × 每 GPU 数据中心功耗估算（W）÷ 每 GPU 实测功耗（W）',
     },
   },
 };
-
-export type XAxisKind = 'interactivity' | 'e2eLatency' | 'ttft' | 'e2eNormalizedInteractivity';
 
 export const X_AXIS_KINDS: readonly XAxisKind[] = [
   'interactivity',
@@ -600,83 +749,6 @@ export const X_AXIS_KINDS: readonly XAxisKind[] = [
   'ttft',
   'e2eNormalizedInteractivity',
 ];
-
-export interface XAxisExplanation {
-  name: {
-    en: (pctl: string | null) => string;
-    zh: (pctl: string | null) => string;
-  };
-  description: LocalizedText;
-}
-
-const zhPctl = (pctl: string | null): string =>
-  pctl === null ? '' : pctl === 'Median' ? '中位' : pctl === 'Mean' ? '平均' : `${pctl} `;
-
-const enPctl = (pctl: string | null): string => (pctl === null ? '' : `${pctl} `);
-
-export const X_AXIS_EXPLANATIONS: Record<XAxisKind, XAxisExplanation> = {
-  interactivity: {
-    name: {
-      en: (pctl) => `${enPctl(pctl)}Interactivity (tok/s/user)`,
-      zh: (pctl) => `${zhPctl(pctl)}交互性（tok/s/user）`,
-    },
-    description: {
-      en:
-        'Interactivity is the rate at which a single user receives generated tokens while the ' +
-        'model streams its answer — how quickly new words appear on screen. Higher values feel ' +
-        'snappier; operators trade it against batch throughput. For fixed-sequence Mean, the rate ' +
-        'is 1 divided by mean TPOT in seconds, not the arithmetic mean of per-request rates.',
-      zh:
-        '交互性（interactivity）指模型流式输出回答时，单个用户接收生成 token 的速率——' +
-        '即新内容出现在屏幕上的快慢。数值越高体验越流畅；运营方需要在交互性与批量吞吐量之间权衡。',
-    },
-  },
-  e2eLatency: {
-    name: {
-      en: (pctl) => `${enPctl(pctl)}End-to-end Latency (s)`,
-      zh: (pctl) => `${zhPctl(pctl)}端到端延迟（s）`,
-    },
-    description: {
-      en:
-        'End-to-end latency is the total wall-clock time from submitting a request until the ' +
-        'complete response finishes — the wait before the first token plus the entire ' +
-        'generation. Lower is better.',
-      zh:
-        '端到端延迟指从提交请求到完整响应结束的总耗时——包括收到首个 token 之前的等待和之后的全部生成过程。' +
-        '数值越低越好。',
-    },
-  },
-  ttft: {
-    name: {
-      en: (pctl) => `${enPctl(pctl)}Time To First Token (s)`,
-      zh: (pctl) => `${zhPctl(pctl)}首 token 延迟（TTFT，s）`,
-    },
-    description: {
-      en:
-        'Time to first token (TTFT) is the delay from submitting a request until the first ' +
-        'generated token arrives — the “thinking…” pause before the answer starts. Percentile ' +
-        'prefixes (Median, P90, P99) report that delay across all requests in the run.',
-      zh:
-        '首 token 延迟（TTFT，Time To First Token）指从提交请求到收到第一个生成 token 的等待时间——' +
-        '也就是回答开始前的“思考”停顿。百分位前缀（Median、P90、P99）表示该延迟在整个运行的所有请求上的分布。',
-    },
-  },
-  e2eNormalizedInteractivity: {
-    name: {
-      en: (pctl) => `${enPctl(pctl)}E2E Normalized Interactivity (tok/s/user)`,
-      zh: (pctl) => `${zhPctl(pctl)}端到端归一化交互性（tok/s/user）`,
-    },
-    description: {
-      en:
-        'E2E normalized interactivity is the effective per-user token rate over a complete ' +
-        'request: output tokens divided by end-to-end latency. Unlike plain interactivity it ' +
-        'also counts the wait before the first token, so slow prefill lowers the score.',
-      zh:
-        '端到端归一化交互性是完整请求内的等效单用户 token 速率：输出 token 数除以端到端延迟。' +
-        '与普通交互性不同，它把首个 token 之前的等待也计算在内，prefill 越慢得分越低。',
-    },
-  },
-};
 
 export function resolveXAxisKind(
   chartType: 'interactivity' | 'e2e',
@@ -701,8 +773,4 @@ export function xAxisPercentileFromLabel(xAxisLabel: string): string | null {
     : pctl.toLowerCase() === 'mean'
       ? 'Mean'
       : pctl.toUpperCase();
-}
-
-export function metricRowLabel(metricKey: MetricKey, locale: 'en' | 'zh'): string {
-  return metricOptionTitle(metricKey, locale);
 }

@@ -5,6 +5,7 @@ import type { DbClient } from '../connection.js';
 import {
   percentilesOf,
   pushRecordIslOsl,
+  readableStatsVersion,
   readNum,
   sequenceLengthSketches,
   STATS_VERSION,
@@ -143,6 +144,17 @@ export async function getDerivedAgenticMetrics(
         else atr.aggregate_stats->'prefixCacheHitRate' end as prefix_cache_hit_rate
     from benchmark_results br
     join agentic_trace_replay atr on atr.id = br.trace_replay_id
+      and br.metrics->>'server_trace_identity_mismatch' is distinct from '1'
+      and not (
+        br.metrics->>'total_requests_completed' is not null
+        and br.metrics->>'mean_input_tokens' is null
+        and br.metrics->>'mean_output_tokens_actual' is null
+      )
+      and least(1,
+        (br.metrics->>'total_requests_completed')::numeric,
+        (br.metrics->>'mean_input_tokens')::numeric,
+        (br.metrics->>'mean_output_tokens_actual')::numeric
+      ) > 0
     where br.id = any(${benchmarkResultIds}::bigint[])
   `) as unknown as StoredDerivedRow[];
 
@@ -150,7 +162,7 @@ export async function getDerivedAgenticMetrics(
   const staleRowsById = new Map<number, StoredDerivedRow>();
   for (const row of statsRows) {
     const id = Number(row.benchmark_result_id);
-    if (Number(row.version) === STATS_VERSION) {
+    if (readableStatsVersion(Number(row.version))) {
       result[id] = {
         id,
         p75_e2e_norm_intvty: invertRatio(row.e2el_per_osl_p75),
@@ -178,6 +190,17 @@ export async function getDerivedAgenticMetrics(
         atr.server_metrics_json_gz is not null as has_server_metrics
       from benchmark_results br
       join agentic_trace_replay atr on atr.id = br.trace_replay_id
+        and br.metrics->>'server_trace_identity_mismatch' is distinct from '1'
+        and not (
+          br.metrics->>'total_requests_completed' is not null
+          and br.metrics->>'mean_input_tokens' is null
+          and br.metrics->>'mean_output_tokens_actual' is null
+        )
+        and least(1,
+          (br.metrics->>'total_requests_completed')::numeric,
+          (br.metrics->>'mean_input_tokens')::numeric,
+          (br.metrics->>'mean_output_tokens_actual')::numeric
+        ) > 0
       where br.id = any(${chunk}::bigint[])
         and (atr.profile_export_jsonl_gz is not null or atr.profile_export_chunk_count > 0)
     `) as { benchmark_result_id: number; trace_replay_id: number; has_server_metrics: boolean }[];

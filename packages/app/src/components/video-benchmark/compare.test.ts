@@ -4,7 +4,6 @@ import { at, type Json } from './bundle';
 import { caseRecords, compareSide } from './compare';
 import type { VideoHistoryPage } from './history';
 import { qualifies, videoPoints } from './points';
-import { servingCells } from './serving';
 import { servingFixture } from './serving.fixture';
 import type { StoredArtifact, StoredSource } from './stored';
 
@@ -60,22 +59,6 @@ function stored(
 }
 
 describe('caseRecords', () => {
-  it('lists measurement requests with plan-derived case identity and safe media paths', () => {
-    const [cell] = servingCells(servingFixture('123', 'NVIDIA H200', 4));
-    const records = caseRecords(cell);
-    expect(records).toHaveLength(4);
-    expect(records[0]).toEqual({
-      slotId: 'measurement-r001-c001',
-      caseId: 'drum-taps',
-      prompt: 'A drummer taps a snare drum.',
-      seed: 11,
-      status: 'succeeded',
-      valid: true,
-      seconds: 120,
-      mediaPath: 'gpu/c1/baseline/artifacts/measurement-r001-c001.mp4',
-    });
-    expect(records.map((r) => r.slotId)).not.toContain('warmup-001');
-  });
   it('prefers the record’s own case fields and drops unsafe or missing paths', () => {
     const fixture = servingFixture('123', 'NVIDIA H200', 4);
     const run = fixture.documents.get('gpu/c1/baseline/run.json')!;
@@ -88,6 +71,8 @@ describe('caseRecords', () => {
     set(second, 'artifact_path', null);
     set(second, 'submit_to_media_seconds', 0);
     set(at(second, 'media'), 'valid', null);
+    set(second, 'outcome', 'timed_out');
+    set(second, 'latency_seconds', 300);
     const records = caseRecords({ run, runPath: 'gpu/c1/baseline/run.json' });
     expect(records[0]).toMatchObject({
       caseId: 'own-case',
@@ -96,6 +81,8 @@ describe('caseRecords', () => {
       mediaPath: null,
     });
     expect(records[1]).toMatchObject({ mediaPath: null, seconds: null, valid: null });
+    // A request without media still says how it ended and how long the attempt took.
+    expect(records[1]).toMatchObject({ outcome: 'timed_out', attemptSeconds: 300 });
     // A slot that names no plan case carries no identity.
     set(at(run, 'records', 3), 'slot_id', 'measurement-r003');
     expect(caseRecords({ run, runPath: 'gpu/c1/baseline/run.json' })[2]).toMatchObject({
@@ -108,13 +95,6 @@ describe('caseRecords', () => {
 
 describe('compareSide', () => {
   const h100 = points.filter(qualifies).find((p) => p.hardwareKey === 'h100')!;
-  it('resolves the point’s C1 records and published media URLs from a stored artifact', () => {
-    const side = compareSide(stored(h100.runId, h100.artifactId, 'NVIDIA H100 80GB HBM3'), h100);
-    expect(side.records).toHaveLength(4);
-    expect(side.media.get(side.records[0].mediaPath!)?.url).toBe(
-      'https://media.test/gpu/c1/baseline/artifacts/measurement-r001-c001.mp4',
-    );
-  });
   it('prefers the source whose manifest SHA the point id names', () => {
     const sha = h100.id.split(':')[0];
     const other = stored(h100.runId, h100.artifactId, 'NVIDIA H100 80GB HBM3', 3);
@@ -138,30 +118,6 @@ describe('compareSide', () => {
     const fidelityOnly = stored(h100.runId, h100.artifactId, 'NVIDIA H100 80GB HBM3');
     fidelityOnly.sources[0].kind = 'fidelity';
     expect(() => compareSide(fidelityOnly, h100)).toThrow('Published artifact has no c1 cell');
-  });
-  it('skips a malformed source so a readable sibling still resolves', () => {
-    const sha = h100.id.split(':')[0];
-    const hardware = 'NVIDIA H100 80GB HBM3';
-    // Manifest names another run, so storedBundle rejects the source.
-    const misbundled = stored(h100.runId, h100.artifactId, hardware, 3);
-    set(document(misbundled.sources[0], 'manifest.json'), 'run_id', '999');
-    // Manifest mode no longer matches CI, so servingCells rejects the source.
-    const inconsistent = stored(h100.runId, h100.artifactId, hardware, 5);
-    set(document(inconsistent.sources[0], 'manifest.json'), 'mode', 'fidelity');
-    const corrupt = [...misbundled.sources, ...inconsistent.sources];
-    // The readable sibling wins whether the point names its manifest SHA…
-    const exact = stored(h100.runId, h100.artifactId, hardware, 6, sha);
-    expect(
-      compareSide({ ...exact, sources: [...corrupt, ...exact.sources] }, h100).records,
-    ).toHaveLength(6);
-    // …or it is merely the first source with the cell, before or after the corrupt ones.
-    const other = stored(h100.runId, h100.artifactId, hardware, 4);
-    expect(
-      compareSide({ ...other, sources: [...corrupt, ...other.sources] }, h100).records,
-    ).toHaveLength(4);
-    expect(
-      compareSide({ ...other, sources: [...other.sources, ...corrupt] }, h100).records,
-    ).toHaveLength(4);
   });
   it('rethrows the first source error only when no source publishes the cell', () => {
     const hardware = 'NVIDIA H100 80GB HBM3';

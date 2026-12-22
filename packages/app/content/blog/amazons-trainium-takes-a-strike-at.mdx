@@ -1,0 +1,287 @@
+---
+title: 'Amazon’s Trainium Takes a Strike at the Training King'
+subtitle: 'Trainium Best for Inference? But now good for Training too, Native Trainium PyTorch, High Quality CI, TorchTitan, GPU Impossible Profiler'
+date: '2026-10-23'
+publishDate: '2026-10-23'
+tags:
+  - asic
+  - aws
+  - trainium
+  - pytorch
+thumbnail: '/images/amazons-trainium-takes-a-strike-at/intro-1.png'
+---
+
+Originally published on the [SemiAnalysis newsletter](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at) on October 23, 2026, by Kimbo Chen and Dylan Patel.
+
+This port preserves the publicly available portion of the original article. Performance figures, software plans, and roadmap items are historical statements from that publication. The subscriber-only continuation remains in the [original article](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at).
+
+Trainium has already proven itself in the realm of inference. Anthropic is running production inference and RL rollouts on Trainium2 and Trainium3. Historically, Trainium has been great for inference but not the best fit for research training. In inference, the model architecture changes at a much slower pace compared to training, where researchers iterate on many different experiments and ablations of model architecture and need a stack that covers a broad API surface. In the past, that is where Trainium fell short.
+
+The AWS Neuron team is aggressively working to change this pitfall with the biggest shift being moving towards a first-class, native PyTorch training experience. Gone are the days of sprinkling xm.step() through your training loop and wrestling with a bespoke XLA-style execution model. Trainium now runs PyTorch the way PyTorch users expect, in eager mode, with torch.compile and the standard APIs.
+
+The SemiAnalysis engineering team has been trying out the Trainium3 racks for the past couple of weeks and has found the experience to be great – we love the overall direction of where it is heading. To be clear, it isn’t perfect yet, and we have personally run into a couple of bugs ourselves. It’s nowhere close to the maturity of the CUDA ecosystem, but the direction is right. Their team is making rapid progress with the help of agentic coding.
+
+Furthermore, unlike other accelerator companies, where we had to fight tooth and nail to get their engineers a reasonably stable CI fleet, Trainium uses up to 80,000 physical cores allocated towards automated quality control.
+
+In this article, we walk through our experience on the Trainium3 TorchTitan and TorchNeuron stack, along with our experience of Trainium’s Neuron Explorer profiler, which is way better than both Nvidia’s and AMD’s profilers. We created a bunch of demos to show how Trainium’s profiler is “GPU Impossible.”
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/intro-1.png"
+  alt="Pixel-art portrait of Nafea Bshara rendered in a Trainium Neuron Explorer profiler trace beside his photo"
+  caption="Visualizing Nafea Bshara, VP at AWS In Trainium Profiler Showcasing Trainium’s Finegrain Profiler. [Source: SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+**In an upcoming article, we will go deep on writing speed-of-light NKI kernels and microbenchmarking on Trainium3.** For our deep dive into the Trainium hardware, check out our previous article where we do a complete hardware breakdown.
+
+Related: [Amazon Trainium3 Deep Dive | A Potential Challenger Approaching](/blog/aws-trainium3-deep-dive-a-potential)
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/intro-2.png"
+  alt="Trainium3 NL72x2 Switched rack diagram"
+  caption="[Source: SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+## Moving Towards a First-Class PyTorch Experience
+
+Amazon has made a major course correction to its software strategy, and we believe it will meaningfully broaden Trainium3 adoption. TorchNeuron represents a native PyTorch experience instead of duct-taping Trainium onto PyTorch through the PyTorch/XLA project. The new backend is aimed at everyone who isn’t a frontier-lab kernel engineer. AWS has even hired the lead of Google’s native Torch on TPU effort to work on native Torch for Trainium. He was the TPU SW lead from the start of the program at Google, including XLA, xprof, Cloud TPU, etc.
+
+The old approach made Trainium feel foreign to anyone coming from CUDA. PyTorch/XLA relied on lazy tensor graph capture and had no first-class eager mode. It also didn’t support PyTorch’s native distributed APIs (torch.distributed.\*) or its native parallelism APIs (DTensor, SimpleFSDP, DDP). Users had to rely on out-of-tree XLA SPMD APIs such as torch_xla.experimental.spmd_fsdp and torch_xla.distributed.spmd. For researchers who are used to native PyTorch on CUDA, switching to Trainium meant relearning how to write a training loop.
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/moving-towards-first-class-1.png"
+  alt="PyTorch/XLA SPMD FSDPv2 example code with XLA-specific APIs"
+  caption="[Source: AWS](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+The pain of converting GPU research codebases by adding XLA markers everywhere was a massive turnoff to anyone who used PyTorch/XLA before.
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/moving-towards-first-class-2.png"
+  alt="TorchNeuron software stack diagram from PyTorch models down to Amazon Trainium"
+  caption="[Source: AWS](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+At a high level, the only change needed is replacing `.to("cuda")` with `.to("neuron")`, and in theory the vast majority of the PyTorch ATen operators will work decently well out of the box.
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/moving-towards-first-class-3.png"
+  alt="Training loop code where only .to('cuda') changes to .to('neuron') to run on Trainium"
+  caption="[Source: AWS](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+In theory, with PyTorch’s torch.accelerator hardware-agnostic API, lines of code like bf16 autocast won’t even need to be changed, though some APIs in PyTorch and some research codebases still haven’t migrated to the torch.accelerator namespace and still directly call the torch.cuda.\* namespace.
+
+As most academics and researchers across robotics, biotech, world models, and self-driving mainly use BF16, Trainium Torch will not support TorchAO MXFP8 on day 0 until they have made the BF16 training experience great. We don’t disagree with this sequence, as most people doing MXFP8 training are big Tier 1 labs that have enough kernel engineers to write custom kernels for the big training run.
+
+## Trainium Torch Ecosystem
+
+PyTorch is popular not only because of core PyTorch but also because of the entire ecosystem of libraries, including Hugging Face Transformers, PEFT, diffusers, TRL, Accelerate, TorchTitan, etc. We are amazed to see that Trainium Torch already supports a ton of these libraries in the ecosystem, including Hugging Face Accelerate, which an insane number of layers of indirection. Trainium supports one of the most popular clean open-source training codebases called TorchTitan with many Tier 2 labs forking it to serve as the foundation of their internal training codebase. Trainium’s new PyTorch experience fully supports that too.
+
+We saw how Google was able to successfully partner with Inferact/RadixArk to bring TPUs into the vLLM/SGLang ecosystem, and also land Meta as a production TPU customer. Furthermore, by bringing TPUs into the vLLM/SGLang ecosystem, [TPUs were already able to automatically get day 0 support for Muse Spark Open](https://www.lmsys.org/blog/2026-10-15-meta-muse-spark-open#multi-platform-support) and commitments for day 0 TPU support for popular upcoming models.
+
+While it is true that the increase in agentic coding has made the engine code itself less important, what vLLM/SGLang brings to the table is the ecosystem. No matter the open source model, on day 0, the global ML community trusts vLLM/SGLang as the go-to engine for inference. No vibe-coded engine has that reach.
+
+[We are starting to see Trainium rapidly invest in the vLLM/SGLang community with hardware access and early access to Trainium on SGLang built on native PyTorch (TorchNeuron), similar to the TorchTPU approach.](https://x.com/sgl_project/status/2113299489394205121)
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/trainium-torch-ecosystem-1.png"
+  alt="InferenceX Qwen3.5 agentic total tokens per BI TCO versus interactivity chart"
+  caption="[Source: SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+## TorchTitan Experience
+
+TorchTitan is one of the most popular open-source pre-training frameworks, and we tested Neuron’s support to gauge the user experience of a researcher training a non-trivial model with Trainium. Specifically, we trained a Qwen3-32B on 16 Trainium2 chips, 64 LNC=2 logical cores in total, and we also tried doing it on a rack-scale Trainium3 UltraServer with 64 physical chips.
+
+Overall, we liked the user experience, though there were some rough edges that the Amazon team already has on its roadmap to fix.
+
+While we will provide the Trainium2 MFU below for completeness, the part to focus on is that for ML research ablations, what matters most isn’t a speed-of-light-optimized stack but decent performance and broad support across model architecture modifications, so researchers can iterate without fighting the stack.
+
+With Neuron’s official TorchTitan image, we were able to launch the run without any issues. We measured **11,099 tokens per second in average training throughput on eager mode, at 23.89% MFU**. For compiled mode, we saw **14,156 tokens per second and 30.47% MFU, a 1.28x throughput improvement over eager mode.** We tried changing the model architecture slightly in the modeling code and it worked great also.
+
+Neuron also offers training recipes for more modern model architectures, so we tested its gpt-oss 20B training recipe. Neuron supports gpt-oss training through integration with [GraphTrainer](https://github.com/pytorch/torchtitan/blob/main/torchtitan/experiments/graph_trainer/README.md), TorchTitan’s experimental trainer module. Specifically, Neuron adds Trainium-compatible configurations of SimpleFSDP, a compilation backend for PyTorch computation graph capture, and custom NKI kernels for attention and MoE operations. In terms of user experience, the recipe worked out of the box, and everything went well.
+
+One thing that was not yet implemented using the upstream APIs was TokenSwitch. In the age of MoE, for inference and training, MoE combine and MoE dispatch are among the most important comms ops and take anywhere from 60-70% of the communication volume, and TokenSwitch is PyTorch’s first-class API for them. Trainium doesn’t support it yet and instead relies on a custom TorchTitan class called NeuronEPTokenDispatcher. Moving it onto the TokenSwitch API looks like a simple fix, and the AWS team has committed to collaborating with the Meta PyTorch team to modify the TokenSwitch ABC such that it can support Trainium too.
+
+The part where it was slightly disappointing was the Neuron compiler took a long time to compile, leading to a long wait in the first step. Concretely, the first step took 184.6 seconds for eager mode (255.7 seconds for compiled mode), which is 30-55x longer than the average step time, excluding the first step. For gpt-oss, this training run came at a ridiculously high compilation time of 27 minutes and 17 seconds, which leads to a terrible user experience, especially for researchers who experiment with new model architectures. The reason for this is that historically the Trainium compiler stack has mainly been focused on inference, where compile time doesn’t matter because compilation is done offline and cached once per image and doesn’t affect production inference, whereas in training it does. While this is the right call for inference at the time, for researchers iterating on model architecture, that’s a meaningful friction point.
+
+The Neuron team is already addressing this directly. Upcoming TorchNeuron releases introduce a new compiler backend with a broad set of precompiled NKI kernels and a compile stack re-architected for fast compilation, targeting up to a 2 orders of magnitude reduction in time-to-first-step for both eager and compiled modes, with minimal or no performance regression. If they deliver on that, compilation time stops being a conversation.
+
+## Training MatMul Performance
+
+One of the most important things for experimental training is to have decent performance across a broad range of shapes as ML researchers try lots of different things. We benchmarked a single Trainium3 logical core (LNC=2) on the PyTorch nn.functional.linear API to understand its matrix multiplication performance, and we compared it with GB300 and B200 for reference. We swept through the matrix shapes of projection operations in major open weight models, and we set the M dimension to 1, 128, and 2048 to represent different batch size scenarios.
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/training-matmul-performance-1.png"
+  alt="MFU versus FLOPs per matmul for Trainium3, GB300 and B200"
+  caption="[Source: SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+In our benchmark, Trainium3 achieved a visibly higher MFU than GB300, starting from the mid-range, where the matrix multiplication performs 1 GFLOP of computation. It was only after 100 GFLOP that GB300 and B200 started outperforming Trainium3, and Trainium3 won again after 1 TFLOP.
+
+## FlexAttention API
+
+FlexAttention is a high-level API that allows implementing different attention variants using PyTorch, while offering backward pass auto-generation and reasonable performance. Good FlexAttention support shows a hardware’s flexibility and ease-of-use to researchers. We ran the [FlexAttention benchmark suite](https://github.com/meta-pytorch/attention-gym/blob/main/benchmarks/flex_perf.py) on Trainium3 to see its FlexAttention support.
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/flexattention-api-1.png"
+  alt="FlexAttention benchmark configuration space table"
+  caption="[Source: SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+Overall, Trainium3 passed 89 out of 96 test cases, a 93% pass rate. All 7 failed cases were at large batch size (4) and sequence length (8192), and **all failed due to compilation exceeding the time budget rather than numerical errors**. These issues will be fixed in later versions of TorchNeuron.
+
+Additionally, we tried implementing custom attention variants not in the FlexAttention benchmark suite for Trainium3, and it matched the numerics of Nvidia GPUs.
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/flexattention-api-2.png"
+  alt="FlexAttention benchmark results by attention pattern on Trainium3"
+  caption="[Source: SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+## Automated Quality Assurance
+
+SemiAnalysis is known in the global ML community to be the “CI Karen,” setting a high bar across all hardware vendors and doing whatever it takes to get senior leadership of AI chip companies to actually provide their engineers with enough resources and CI fleet to maintain a high bar of automated quality control.
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/automated-quality-assurance-1.png"
+  alt="Meme: SemiAnalysis be like can talk to ur CI manager"
+  caption="[Source: SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+One recent achievement, which took over 9 months of fighting with AMD senior leadership, was getting their engineers enough stable nodes to achieve 93% parity on gating test groups.
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/automated-quality-assurance-2.png"
+  alt="vLLM CI health dashboard showing 93% AMD mirror coverage"
+  caption="[Source: vLLM Dashboard](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+Inference is a narrow problem. A lab serving a handful of production models needs a forward pass, mostly fixed architectures, and a small set of hot kernels.
+
+Training is a generality problem. Each of the thousands of operators needs a backward pass, and research codebases sometimes accidentally run operators in higher precision, which must also be supported. To ensure that Trainium works across a wide range of model architectures and can do eager mode and compile mode well, AWS collected a giant list of top 100k+ Hugging Face models that spread across a whole range of different normalization, MLP, MoE layouts and attention types. Not only do they test that it doesn’t crash, but they also test performance, which ops use CPU fallbacks and don’t have native support yet, where graph breaks are and most importantly, they test numerics against CPU and Nvidia baselines. They test tensor level parity and loss curve divergence also. It is easy to finish an exam within 10 minutes, but it doesn’t matter how fast you finish an exam if you get a 0% on it. Same thing with training stacks. It is easy to get decent MFU%, but it is hard to get decent MFU% while not introducing numeric issues.
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/automated-quality-assurance-3.png"
+  alt="AWS Hugging Face model test pass rates by task category"
+  caption="[Source: AWS](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+Although the pass rates aren’t at 100% yet, what matters is the trajectory. AWS is climbing rapidly, with agent swarms systematically fixing the remaining failures. We think it’s a strength that AWS’s internal summary table, the one senior leadership sees, shows gaps transparently rather than hiding them.
+
+We say this from experience. When SemiAnalysis and upstream maintainers have tried to fix quality control culture at other hardware vendors, we’ve found that senior leadership is genuinely shocked when shown the real parity pass rates. At one vendor in particular, there was so much middle management filtering that by the time CI numbers reached senior leadership, they showed 99.99%, while the actual gating parity pass rate at the time was below 5%.
+
+## Neuron Explorer - Better than Nvidia and AMD Profilers
+
+Trainium’s profiler is by far leading the industry and is SOTA status. Here we share our initial impressions and plan on sharing our full user experience in a future Trainium kernel article.
+
+Trainium’s profiler is loved by all the performance engineers at Anthropic. Anthropic’s head of performance (who is ex-Jane and Finch Street) has publicly said that performance analysis on Trainium is way better than performance analysis on Nvidia GPUs (and obviously better than on AMD GPUs).
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/neuron-explorer-better-than-1.png"
+  alt="Tristan Hume post saying Trainium performance analysis tools are better than GPU ones"
+  caption="[Source: Tristan Hume on Twitter](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+We agree with Tristan Hume. In our experience, the profiling experience was amazing, after getting over the initial hump of the profiling setup being slightly confusing (but not impossible). There are multiple environment variables to set, different file types to save, and various commands to capture and view the profile traces. This is only the kernel profiling setup, and the PyTorch profiling setup is similar but with slight differences, making things even more confusing. With the help of Codex ([since during the beginning time of testing Trainium, Claude refuses to write Trainium kernels](https://x.com/jakehalloran1/status/2102480535369208157), but that has since been fixed by Anthropic), our best effort working setup is as follows:
+
+- Launch a persistent Neuron Explorer server
+- Profile the kernel with neuron-explorer capture command
+- Upload the profile trace as an artifact to the Neuron Explorer server as a web request
+
+We shared feedback with AWS that we wished the documentation could be clearer on the workflow, explaining what environment variables need to be set for what reasons, and what purpose each file type serves.
+
+Once the setup is done, the profiler user experience is great. Neuron Explorer is co-designed with the hardware. We particularly like the timeline separating hardware units in different rows, so that bubbles are visible at a glance. In contrast, GPU programmers have to roll their own setup for intra-SM profiling as the official Nsight tools don’t support that.
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/neuron-explorer-better-than-2.png"
+  alt="Neuron Explorer timeline with hardware units in separate rows"
+  caption="[Source: SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+We also like how the viewer visualizes dependencies. When a block is selected, its dependencies and dependents light up in different colors, which helps us reason about work overlapping, e.g. whether computation sufficiently overlaps with memory loading. The image below shows that the selected white block is:
+
+- Flow-dependent on the red block
+- Order-dependent on the orange block
+- A flow dependency of the blue block
+- An output dependency of the purple block
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/neuron-explorer-better-than-3.png"
+  alt="Neuron Explorer dependency visualization with color-coded dependent blocks"
+  caption="Neuron Explorer dependency visualization. [Source: SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/neuron-explorer-better-than-4.png"
+  alt="Neuron Explorer code editor mapping profile events to NKI source"
+  caption="Neuron Explorer code editor mapping. [Source: SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/neuron-explorer-better-than-5.png"
+  alt="Neuron Explorer event details tooltip for a matmul instruction"
+  caption="Neuron Explorer: Event information when hovering on an event. [Source: SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/neuron-explorer-better-than-6.png"
+  alt="Neuron Explorer PSUM memory bank utilization tooltip"
+  caption="Neuron Explorer memory bank utilization visualization. [Source: SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/neuron-explorer-better-than-7.png"
+  alt="Neuron Explorer DMA throughput tooltip"
+  caption="Neuron Explorer microsecond-level memory throughput visualization. [Source: SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+### Trainium Profiler Demo - Pixel Art
+
+Neuron Explorer has many more features, including code editor mapping, MFU estimation, memory usage, and even creating pixel art due to how precise the profiler is. The images below are all from profiler traces of running on actual Trainium hardware, not fake profile reports. We were mainly inspired by the Bad Apple post from Daniel Liu (Anthropic Performance Engineer) and have created our own agentic coding `SKILL.md` for creating images. We did not have the time yet to create one to automatically generate videos frame by frame but will in the future and open source this `SKILL.md` for everyone to use. We mainly generate this pixel art by using the 16 DMA engines per physical core by “coloring in” regions by turning the DMA engines active, and the width of the shaded area is determined by how much data we have each DMA engine move.
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/trainium-profiler-demo-pixel-1.png"
+  alt="Bad Apple animation frame drawn in a Neuron Explorer trace"
+  caption="Bad Apple on Neuron Explorer. Source: [Daniel Liu](https://x.com/daniel_c0deb0t/status/2096008740306874716)"
+/>
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/trainium-profiler-demo-pixel-2.png"
+  alt="SemiAnalysis logo drawn as pixel art in a Neuron Explorer trace"
+  caption="Visualizing the SemiAnalysis logo. [Source: SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/trainium-profiler-demo-pixel-3.png"
+  alt="Jeff Bezos portrait drawn as pixel art in a Neuron Explorer trace"
+  caption="Visualizing Jeff Bezos (pre looksmaxxing). [Source: SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/trainium-profiler-demo-pixel-4.png"
+  alt="Dylan Patel portrait drawn as pixel art in a Neuron Explorer trace"
+  caption="Visualizing Dylan Patel (pre looksmaxxing). [Source: SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+Since AWS is a partner of Nvidia, Jensen should tell his engineers to book a meeting with the Amazon Trainium team on the hardware features needed to do accurate fine-grained profiling such that Nvidia can learn how to add this capability to Feynman or Feynman-Next GPUs.
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/trainium-profiler-demo-pixel-5.png"
+  alt="Jensen Huang portrait drawn as pixel art in a Neuron Explorer trace on Trainium3"
+  caption="Visualizing Jensen on Trainium3. [Source: SemiAnalysis](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+Nvidia’s intra-kernel profiler Nsight Compute employs a different design. It offers aggregate metrics and detailed information on performance properties, rather than an event-based timeline viewer. The closest thing we found was Tri Dao’s QuACK intra-kernel profiler, which uses [Nvidia’s In-Kernel Event Tracing API](https://docs.nvidia.com/cutlass/latest/media/docs/pythonDSL/guides/iket_profiling.html). While QuACK requires custom design to make Perfetto visualize accordingly, it’s great to see that AWS made this a well-integrated, first-class experience in Neuron Explorer.
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/trainium-profiler-demo-pixel-6.png"
+  alt="QuACK intra-kernel profiler visualization of a GEMM kernel in Perfetto"
+  caption="QuACK’s intra-kernel profiler: Visualization of a QuACK GEMM kernel. [Source: QuACK](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>
+
+<Figure
+  src="/images/amazons-trainium-takes-a-strike-at/trainium-profiler-demo-pixel-7.png"
+  alt="Nsight Compute workload analysis view of a FlashAttention 4 kernel"
+  caption="Nsight Compute view of FlashAttention 4 workload analysis. [Source: Nvidia Nsight](https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at)"
+/>

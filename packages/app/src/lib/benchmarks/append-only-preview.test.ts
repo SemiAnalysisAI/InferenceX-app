@@ -155,7 +155,7 @@ describe('stitchAppendOnlyPreview', () => {
     ).toEqual([16, 4096]);
   });
 
-  it('does not inherit across an image change or from a mixed-image run', () => {
+  it('does not inherit across an image change', () => {
     const differentImage = published({
       prefill_tp: 4,
       decode_tp: 4,
@@ -163,8 +163,18 @@ describe('stitchAppendOnlyPreview', () => {
     });
     const added = row();
     expect(stitchAppendOnlyPreview([added], [differentImage], SNAPSHOT)).toEqual([added]);
+  });
 
-    const mixed = [row(), row({ conc: 44, image: 'lmsysorg/sglang:v0.6.0' })];
-    expect(stitchAppendOnlyPreview(mixed, [published({ prefill_tp: 4 })], SNAPSHOT)).toEqual(mixed);
+  it('inherits from a run whose line mixes images', () => {
+    const mixed = [
+      published({ prefill_tp: 4, decode_tp: 4, image: 'lmsysorg/sglang:v0.6.0' }),
+      published({ id: 7002, conc: 44 }),
+    ];
+    const added = row({ conc: 16 });
+    expect(
+      stitchAppendOnlyPreview([added], mixed, SNAPSHOT)
+        .map((r) => r.conc)
+        .toSorted((a, b) => a - b),
+    ).toEqual([16, 40, 44]);
   });
 });

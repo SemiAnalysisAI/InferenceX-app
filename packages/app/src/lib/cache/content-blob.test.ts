@@ -105,6 +105,15 @@ describe('contentBlobRedirect', () => {
     expect(await contentBlobRedirect(request(), KEY)).toBeNull();
   });
 
+  it('serves the route itself when the client switches the redirect off', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
+    const noRedirect = new Request('http://localhost/api/v1/x?id=1&redirect=0', {
+      headers: { 'Accept-Encoding': 'gzip, br' },
+    });
+    expect(await contentBlobRedirect(noRedirect, KEY)).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('never redirects clients that cannot decode gzip', async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
     expect(await contentBlobRedirect(request('identity'), KEY)).toBeNull();

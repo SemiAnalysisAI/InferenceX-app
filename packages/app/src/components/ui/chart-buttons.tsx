@@ -46,6 +46,8 @@ function useTitleSlot(enabled: boolean, placeRef: RefObject<HTMLElement | null>)
       }
       if (!anchor) host.remove();
       else if (anchor.nextSibling !== host) anchor.after(host);
+      // A reordered title (Breakdown's `order-first`) keeps its toolbar right under it.
+      if (anchor) host.style.order = getComputedStyle(anchor).order;
       setSlot(anchor ? host : null);
     };
     place();
@@ -73,6 +75,8 @@ interface ChartButtonsProps {
   hideLegendOnExport?: boolean;
   hideZoomReset?: boolean;
   hideImageExport?: boolean;
+  /** A figure that is not one D3 chart can only be exported at the size it has on screen. */
+  hidePngAspectRatio?: boolean;
   onExportCsv?: () => void;
   onExportMp4?: () => void;
   exportFileName?: string;
@@ -94,6 +98,7 @@ export function ChartButtons({
   hideLegendOnExport,
   hideZoomReset,
   hideImageExport,
+  hidePngAspectRatio,
   onExportCsv,
   onExportMp4,
   exportFileName,
@@ -200,7 +205,7 @@ export function ChartButtons({
             </Button>
           </PopoverTrigger>
           <PopoverContent align="end" className="w-56 p-1">
-            {!hideImageExport && (
+            {!hideImageExport && !hidePngAspectRatio && (
               <label className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
                 <span>{t.aspectRatio}</span>
                 <select

@@ -8,6 +8,7 @@ import { listDatasets } from '@semianalysisai/inferencex-db/queries/datasets';
 import { AGENTX_OPTIMIZATION_SLUGS } from '@/lib/agentx/agentx-optimizations';
 import { AGENTX_ROUTE, DASHBOARD_ROUTES, getDashboardRoute } from '@/lib/routing/dashboard-routes';
 import { getAllPosts } from '@/lib/blog/blog';
+import { getAllNews } from '@/lib/news/news';
 import { getAllHardwarePages } from '@/lib/hardware/hardware';
 import { getModelPageSlugs } from '@/lib/catalog/model-pages';
 import {
@@ -93,6 +94,7 @@ function localizedHeroImagePair(
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const news = getAllNews();
   const availabilityRead = getCachedAvailability();
   const [compareSlugs, precisionSlugs, specDecodeSlugs, datasets, runEntries, availability] =
     await Promise.all([
@@ -225,6 +227,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'weekly',
       priority: 0.8,
     }),
+    ...localizedPair('/news', {
+      lastModified: news[0]?.date,
+      changeFrequency: 'weekly',
+      priority: 0.7,
+    }),
+    ...news.flatMap((entry) =>
+      localizedPair(`/news/${entry.id}`, {
+        lastModified: entry.date,
+        changeFrequency: 'monthly',
+        priority: 0.6,
+      }),
+    ),
     ...localizedPair('/glossary', {
       changeFrequency: 'monthly',
       priority: 0.7,

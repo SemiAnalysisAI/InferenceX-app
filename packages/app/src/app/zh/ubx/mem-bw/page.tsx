@@ -1,26 +1,11 @@
-import type { Metadata } from 'next';
-
 import { UbenchxContent } from '@/components/ubenchx/UbenchxContent';
-import { zhAlternates, ZH_OG_LOCALE } from '@/lib/i18n/i18n';
-import { SITE_URL } from '@semianalysisai/inferencex-constants';
+import { ubenchxMetadata } from '@/lib/routing/ubenchx-meta';
 
 const TITLE = 'uBenchX：HBM 带宽';
 const DESCRIPTION =
-  '在 NVIDIA 和 AMD GPU 上测量显存拷贝带宽的微基准测试：展示从 8 B 到 16 GiB 各消息大小下的延迟、带宽和显存带宽利用率（MBU）。';
+  '在 NVIDIA 和 AMD GPU、Huawei 950PR 及 Amazon Trainium3 上测量显存拷贝带宽的微基准测试：展示从 8 B 到 16 GiB 各消息大小下的延迟、带宽和显存带宽利用率（MBU）。';
 
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  alternates: zhAlternates('/ubx/mem-bw'),
-  robots: { index: false, follow: false },
-  openGraph: {
-    title: `${TITLE} | InferenceX`,
-    description: DESCRIPTION,
-    url: `${SITE_URL}/zh/ubx/mem-bw`,
-    locale: ZH_OG_LOCALE,
-  },
-  twitter: { title: `${TITLE} | InferenceX`, description: DESCRIPTION },
-};
+export const metadata = ubenchxMetadata(TITLE, DESCRIPTION, '/ubx/mem-bw', 'zh');
 
 export default function UbenchxMemBwPageZh() {
   return (

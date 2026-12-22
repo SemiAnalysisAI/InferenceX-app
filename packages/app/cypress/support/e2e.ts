@@ -5,6 +5,15 @@ import { registerScatterPointsQuery } from './scatter-points';
 
 registerScatterPointsQuery();
 
+// Chromium reports "ResizeObserver loop completed with undelivered notifications" when a
+// ResizeObserver callback (Floating UI's autoUpdate, under every Radix popover) changes layout
+// that is observed in the same frame. It is a benign notice, not a page error, and it fires
+// nondeterministically when a select opens inside another popover. Ignore only that message.
+Cypress.on('uncaught:exception', (error) => {
+  if (/ResizeObserver loop/.test(error.message)) return false;
+  return undefined;
+});
+
 let suppressLaunchModal = true;
 let suppressTelemetryTutorial = true;
 
@@ -38,11 +47,9 @@ Cypress.on('window:before:load', (win) => {
   win.addEventListener('pageswap', skipCrossDocumentTransition);
   win.addEventListener('pagereveal', skipCrossDocumentTransition);
   try {
+    win.localStorage.setItem('inferencex-powerx-guide-visits', '1');
     if (suppressLaunchModal) {
-      win.localStorage.setItem(
-        'inferencex-trainium3-agentx-modal-dismissed',
-        String(win.Date.now()),
-      );
+      win.localStorage.setItem('inferencex-landing-news-modal-dismissed', String(win.Date.now()));
     }
     if (suppressTelemetryTutorial) {
       win.localStorage.setItem('inferencex-agentx-telemetry-tutorial-dismissed', '1');
@@ -129,12 +136,14 @@ export function expectNoPageOverflow(): void {
 }
 
 export function openXAxisMenu(): void {
-  cy.get('[data-testid="x-axis-mode-selector"]').should('have.attr', 'data-value');
-  cy.get('[data-testid="inference-secondary-controls"] > button').then(($toggle) => {
+  cy.get(
+    '[data-testid="inference-secondary-controls"] > button, [data-testid="powerx-advanced-toggle"]',
+  ).then(($toggle) => {
     if ($toggle.is(':visible') && $toggle.attr('aria-expanded') !== 'true') {
       cy.wrap($toggle).click();
     }
   });
+  cy.get('[data-testid="x-axis-mode-selector"]').should('have.attr', 'data-value');
   // Centered so the sticky header cannot cover it, and on the chevron so the selected option's
   // help icon does not take the click.
   cy.get('[data-testid="x-axis-mode-selector"]').click('right', { scrollBehavior: 'center' });

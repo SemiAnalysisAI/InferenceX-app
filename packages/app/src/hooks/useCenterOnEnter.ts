@@ -24,7 +24,7 @@ export function centeredScrollTop({
 export function useCenterOnEnter(
   rootRef: RefObject<HTMLElement | null>,
   selector: string,
-  { enabled, ready }: { enabled: boolean; ready: boolean },
+  { enabled, ready, topPadding = 0 }: { enabled: boolean; ready: boolean; topPadding?: number },
 ): void {
   const hydrating = useSyncExternalStore(
     subscribeNoop,
@@ -50,7 +50,7 @@ export function useCenterOnEnter(
         elementTop: rect.top,
         elementHeight: rect.height,
         viewportHeight: window.innerHeight,
-        stickyOffset: header?.getBoundingClientRect().height ?? 0,
+        stickyOffset: (header?.getBoundingClientRect().height ?? 0) + topPadding,
         scrollY: window.scrollY,
       }),
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',

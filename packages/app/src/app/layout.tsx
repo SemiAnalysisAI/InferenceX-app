@@ -30,8 +30,10 @@ import { PostHogProvider, PostHogPageView } from '@/providers/posthog-provider';
 import {
   landingBannerPrepaintScript as buildLandingBannerPrepaintScript,
   landingBannerPrepaintStyle as buildLandingBannerPrepaintStyle,
+  LANDING_BANNER_ENABLED,
 } from '@/lib/nudges/landing-banner';
 import { unofficialDomainPrepaintScript as buildUnofficialDomainPrepaintScript } from '@/lib/runtime/unofficial-domain';
+import { themePrepaintScript as buildThemePrepaintScript } from '@/lib/themes/theme-prepaint';
 
 const dm_sans = DM_Sans({
   subsets: ['latin'],
@@ -170,6 +172,9 @@ const jsonLd = {
 const landingBannerPrepaintScript = buildLandingBannerPrepaintScript();
 const landingBannerPrepaintStyle = buildLandingBannerPrepaintStyle();
 const unofficialDomainPrepaintScript = buildUnofficialDomainPrepaintScript();
+const themePrepaintScript = buildThemePrepaintScript(
+  (process.env.VERCEL_GIT_COMMIT_SHA ?? '').slice(0, 12),
+);
 
 export default function RootLayout({
   children,
@@ -179,21 +184,30 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body className={`${dm_sans.variable} antialiased relative min-h-screen flex flex-col`}>
-        <style
-          id="landing-banner-prepaint-style"
-          dangerouslySetInnerHTML={{ __html: landingBannerPrepaintStyle }}
-        />
-        <script
-          id="landing-banner-prepaint"
-          suppressHydrationWarning
-          dangerouslySetInnerHTML={{ __html: landingBannerPrepaintScript }}
-        />
+        {LANDING_BANNER_ENABLED && (
+          <>
+            <style
+              id="landing-banner-prepaint-style"
+              dangerouslySetInnerHTML={{ __html: landingBannerPrepaintStyle }}
+            />
+            <script
+              id="landing-banner-prepaint"
+              suppressHydrationWarning
+              dangerouslySetInnerHTML={{ __html: landingBannerPrepaintScript }}
+            />
+          </>
+        )}
         <script
           id="unofficial-domain-prepaint"
           suppressHydrationWarning
           dangerouslySetInnerHTML={{ __html: unofficialDomainPrepaintScript }}
         />
-        <AutumnLeaves />
+        <script
+          id="theme-prepaint"
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{ __html: themePrepaintScript }}
+        />
+        <AutumnLeaves shape="snowflake" />
         <PostHogProvider>
           <JsonLd data={jsonLd} />
           <QueryProvider>

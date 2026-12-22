@@ -1,6 +1,11 @@
 import { NORMALIZED_TOKEN_REVENUE_PRICING } from '@/components/inference/token-revenue';
 import { fetchOpenRouterPricing } from '@/lib/calculator/openrouter-pricing.server';
-import { getOpenRouterModelId, type Model, Scenario } from '@/lib/catalog/data-mappings';
+import {
+  getModelDefaultPrecisions,
+  getOpenRouterModelId,
+  type Model,
+  Scenario,
+} from '@/lib/catalog/data-mappings';
 import {
   validateParams as validateViewParams,
   matchesHardware,
@@ -22,7 +27,13 @@ import {
 import { VIEW_QUERY_PARAMS } from '@/lib/views-api/registry';
 import type { NextRequest } from 'next/server';
 
-import { rowToScenario, scenarioToIslOsl } from '@semianalysisai/inferencex-constants';
+import {
+  resolveDrafterVariant,
+  rowInDrafterVariant,
+  rowToScenario,
+  scenarioToIslOsl,
+  vendorDisplayName,
+} from '@semianalysisai/inferencex-constants';
 import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
 
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
@@ -34,6 +45,8 @@ import {
   trendMetricDependencies,
 } from '@/components/inference/hooks/interpolated-trend-core';
 import {
+  ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
+  isQueryPercentileConfigKey,
   METRIC_REGISTRY,
   resolveMetricConfigKey,
   type MetricKey,
@@ -78,7 +91,7 @@ import {
   vendorsAtOtherPrecisions,
 } from '@/components/trends/frontier-history-core';
 import { GET as getWorkflowInfo } from '@/app/api/v1/workflow-info/route';
-import { readResponse, sourceRequest } from '@/lib/views-api/source';
+import { parseDrafterParam, readResponse, sourceRequest } from '@/lib/views-api/source';
 import type { WorkflowInfoResponse } from '@/lib/api/api';
 import {
   buildImprovementWaterfall,
@@ -98,7 +111,7 @@ export const dynamic = 'force-dynamic';
  *
  * Query params: model (required), sequence (default 8k/1k), metric (default
  * tokensPerDollarN), target (tok/s/user interactivity, default 35), precisions
- * (default: densest-precision auto-resolution), gpus, vendors, frameworks,
+ * (default: model and scenario defaults, then curve counts), gpus, vendors, frameworks,
  * deployment, start, end (YYYY-MM-DD snapshot-date bounds), format (json|csv).
  *
  * Like the dashboard, lines extend to the current UTC date unless extendToDate
@@ -114,8 +127,23 @@ export function GET(request: NextRequest) {
     const search = request.nextUrl.searchParams;
 
     const { displayName, dbModelKeys } = resolveModelParam(search.get('model'));
+    const engine = parseDrafterParam(displayName, search.get('engine'));
     const scenario = parseScenarioParam(search, Scenario.EightK_OneK);
     const metricConfigKey = parseMetricParam(search.get('metric'));
+    // Each point's cached share is Measured or Assumed; a trend value blends points, so it could
+    // not say which. The per-point metric stays on the inference view.
+    if (metricConfigKey === ACTIVE_TOKEN_ENERGY_CONFIG_KEY) {
+      throw new ViewsApiParamError(
+        'metric',
+        'measuredJPerActiveToken is reported per point only; use /api/v1/views/inference',
+      );
+    }
+    if (isQueryPercentileConfigKey(metricConfigKey)) {
+      throw new ViewsApiParamError(
+        'metric',
+        'median and P90 energy per query are reported per point only; use /api/v1/views/inference',
+      );
+    }
     const target = parseNumberParam(search.get('target'), 'target', DEFAULT_TARGET_INTERACTIVITY, {
       min: 1,
       max: 1000,
@@ -173,19 +201,24 @@ export function GET(request: NextRequest) {
     const isAgentic = scenario === Scenario.AgenticTraces;
     const interactivity = historicalInteractivityAxis(isAgentic);
     const islOsl = scenarioToIslOsl(scenario);
-    const allRows: BenchmarkRow[] = FIXTURES_MODE
+    const modelRows: BenchmarkRow[] = FIXTURES_MODE
       ? loadFixture<BenchmarkRow[]>('benchmarks').filter((row) => rowToScenario(row) === scenario)
       : isAgentic
         ? await getCachedAgenticBenchmarkHistory([...dbModelKeys])
         : await getCachedBenchmarkHistory([...dbModelKeys], islOsl?.isl ?? 0, islOsl?.osl ?? 0);
+    // Same engine graph as the dashboard's Historical Trends.
+    const variant = resolveDrafterVariant(displayName, engine);
+    const allRows = modelRows.filter((row) =>
+      rowInDrafterVariant(variant, row.spec_method, row.framework),
+    );
 
-    // Precision auto-resolution mirrors the dashboard's densest-precision default.
     const availablePrecisions = [...new Set(allRows.map((row) => row.precision))].toSorted();
     const resolvedPrecisions = resolveEffectivePrecisions({
       selectedPrecisions: [...precisions],
       availablePrecisions,
       curveCounts: countCurvesByPrecision(allRows),
       explicit: precisions.length > 0,
+      modelDefaultPrecisions: getModelDefaultPrecisions(displayName as Model, scenario),
     });
 
     const trendMetricKey = resolveMetricConfigKey(metricConfigKey).slice(2) as YAxisMetricKey;
@@ -243,7 +276,7 @@ export function GET(request: NextRequest) {
       const labelOf = (key: string) => {
         const series = history.series.find((entry) => entry.key === key);
         if (!series) return key;
-        if (groupBy === 'vendor') return series.key;
+        if (groupBy === 'vendor') return vendorDisplayName(series.key);
         return groupBy === 'gpu'
           ? getHardwareConfig(series.hwKey).label
           : hardwareLegendLabel(series.hwKey);
@@ -453,6 +486,7 @@ export function GET(request: NextRequest) {
 
     const resolvedParams = {
       model: displayName,
+      engine,
       scenario: scenario as string,
       sequence: scenario as string,
       metric: metricConfigKey,

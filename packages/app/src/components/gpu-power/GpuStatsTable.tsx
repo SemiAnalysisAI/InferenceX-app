@@ -19,13 +19,15 @@ interface GpuStatsTableProps {
   data: GpuMetricRow[];
   metricKey: GpuMetricKey;
   storedStats?: readonly GpuMetricStatRow[];
+  /** What span the statistics cover; defaults to the full-record note. */
+  scope?: string;
 }
 
 type SortCol = keyof GpuStats;
 
 const fmtStat = (v: number) => (v >= 1000 ? v.toFixed(0) : v.toFixed(1));
 
-const GpuStatsTable = React.memo(({ data, metricKey, storedStats }: GpuStatsTableProps) => {
+const GpuStatsTable = React.memo(({ data, metricKey, storedStats, scope }: GpuStatsTableProps) => {
   const locale = useLocale();
   const [sortCol, setSortCol] = useState<SortCol>('gpuIndex');
   const [sortAsc, setSortAsc] = useState(true);
@@ -77,9 +79,10 @@ const GpuStatsTable = React.memo(({ data, metricKey, storedStats }: GpuStatsTabl
   return (
     <div>
       <p className="mb-2 text-xs text-muted-foreground" data-testid="gpu-stats-scope">
-        {locale === 'zh'
-          ? '全记录统计，包含服务启动与 warmup；不随图表所选时间窗口变化。'
-          : 'Full-record statistics include startup and warmup; the selected chart window does not change this table.'}
+        {scope ??
+          (locale === 'zh'
+            ? '全记录统计，包含服务启动与 warmup；不随图表所选时间窗口变化。'
+            : 'Full-record statistics include startup and warmup; the selected chart window does not change this table.')}
       </p>
       <div className="overflow-x-auto">
         <table className="w-full text-xs tabular-nums">

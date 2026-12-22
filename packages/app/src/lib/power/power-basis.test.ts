@@ -49,6 +49,7 @@ function row(overrides: Partial<BenchmarkRow> = {}): BenchmarkRow {
     image: 'lmsysorg/sglang:v0.5.19-cu130',
     date: '2026-09-08',
     run_url: 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/34175132645/attempts/1',
+    active_token_weight_source: 'per_request',
     metrics: {
       power_valid: 1,
       power_metric_schema_version: 2,
@@ -57,6 +58,10 @@ function row(overrides: Partial<BenchmarkRow> = {}): BenchmarkRow {
       total_gpu_energy_j: 120361.299,
       joules_per_output_token: 12.937902,
       joules_per_total_token: 12.937902 / 9,
+      joules_per_successful_query: 12000,
+      active_token_joules_per_query_p50: 6000,
+      active_token_joules_per_query_p90: 21600,
+      active_token_request_count: 40,
       tput_per_gpu: 270,
       output_tput_per_gpu: 30,
       pp: 1,
@@ -84,6 +89,16 @@ function derive(source: BenchmarkRow) {
 }
 
 describe('power boundaries through the derived-field builder', () => {
+  it('leaves every TDP-based metric off a chip whose registry TDP is unverified', () => {
+    const { fields } = derive(row({ hardware: 'trn3', framework: 'vllm' }));
+    expect(fields.gpuProvisionedJPerOutputToken).toBeUndefined();
+    expect(fields.gpuProvisionedJPerTotalToken).toBeUndefined();
+    expect(fields.measuredPowerPercentTdp).toBeUndefined();
+    // The all-in boundary rests on the published 1.2 kW per chip, not on TDP.
+    expect(fields.utilityProvisionedJPerOutputToken?.y).toBeCloseTo(1200 / 30, 9);
+    expect(fields.measuredAvgPower?.y).toBe(349.859);
+  });
+
   it.each([
     ['b200', 8, 2, 1, 16, 759.752, 12156.029],
     ['h200', 16, 1, 2, 32, 167.357, 5355.413],
@@ -189,10 +204,27 @@ describe('power boundaries through the derived-field builder', () => {
       (row().metrics.joules_per_total_token * itWatts!) / row().metrics.avg_power_w,
       9,
     );
+    // Per-query Wh: the stored mean, median and P90 scale by the same IT and facility ratios.
+    const gpuWatts = row().metrics.avg_power_w;
+    for (const [field, joules] of [
+      ['itModeledWhPerSuccessfulQuery', 12000],
+      ['itModeledMedianWhPerSuccessfulQuery', 6000],
+      ['itModeledP90WhPerSuccessfulQuery', 21600],
+    ] as const)
+      expect(fields[field]?.y, field).toBeCloseTo((joules * itWatts!) / gpuWatts / 3600, 9);
+    expect(fields.utilityModeledP90WhPerSuccessfulQuery?.y).toBeCloseTo(
+      (21600 * facility!) / gpuWatts / 3600,
+      9,
+    );
+    expect(fields.measuredMedianWhPerSuccessfulQuery?.y).toBe(6000 / 3600);
+    expect(fields.measuredP90JPerSuccessfulQuery?.y).toBe(21600);
     expect(POWER_BASIS_FIELDS['it-modeled']).toEqual({
       watts: 'itModeledWatts',
       joulesPerOutputToken: 'itModeledJPerOutputToken',
       joulesPerTotalToken: 'itModeledJPerTotalToken',
+      whPerQuery: 'itModeledWhPerSuccessfulQuery',
+      medianWhPerQuery: 'itModeledMedianWhPerSuccessfulQuery',
+      p90WhPerQuery: 'itModeledP90WhPerSuccessfulQuery',
     });
   });
 

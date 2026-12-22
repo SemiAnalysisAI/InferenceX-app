@@ -677,3 +677,32 @@ describe('resolveExclusionToggle', () => {
     expect(resolveExclusionToggle(prev, 'h100_vllm_mtp', all, ex)).toEqual({ kind: 'fallthrough' });
   });
 });
+
+describe('engine guard applies per SKU only', () => {
+  const engineEx = buildExclusion([
+    {
+      suffix: null,
+      stripPrefixes: ['dynamo-'],
+      scope: 'hardware',
+      byEngineFamily: true,
+      participatingFamilies: ['vllm', 'sglang'],
+    },
+  ]);
+  const all = new Set(['gb200_dynamo-sglang', 'gb300_dynamo-vllm', 'gb300_dynamo-sglang']);
+
+  it('blocks SGLang on the SKU that already shows vLLM', () => {
+    const prev = new Set(['gb300_dynamo-vllm']);
+    expect(resolveExclusionToggle(prev, 'gb300_dynamo-sglang', all, engineEx)).toEqual({
+      kind: 'block',
+      attempted: 'sglang',
+      existing: 'vllm',
+    });
+  });
+
+  it('allows SGLang on another SKU when only vLLM is selected', () => {
+    const prev = new Set(['gb300_dynamo-vllm']);
+    expect(resolveExclusionToggle(prev, 'gb200_dynamo-sglang', all, engineEx).kind).not.toBe(
+      'block',
+    );
+  });
+});

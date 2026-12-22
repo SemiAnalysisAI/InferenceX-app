@@ -220,6 +220,14 @@ export async function addWatermark(
   return canvas.toDataURL('image/png');
 }
 
+// Restore standalone names on the clone, including rows shortened for a narrow viewport.
+export function restoreLegendLabelsForExport(legend: HTMLElement) {
+  for (const span of legend.querySelectorAll<HTMLElement>('[data-export-label]')) {
+    span.textContent = span.dataset.exportLabel!;
+    span.style.flex = 'none';
+  }
+}
+
 export async function exportChartImage(
   { chartId, setIsLegendExpanded, hideLegend = false, exportFileName }: ChartImageExportOptions,
   ratio: PngAspectRatio,
@@ -250,6 +258,10 @@ export async function exportChartImage(
       select.value = liveSelects[i].value;
     });
     clone.removeAttribute('id');
+    // A card of HTML rows has no chart to size it: keep the width it has on screen.
+    if (clone.dataset.exportWidth === 'live') {
+      clone.style.width = `${(element as HTMLElement).offsetWidth}px`;
+    }
     const nestedExport = clone.querySelector(`[id="${chartId}-export"]`);
     if (nestedExport) nestedExport.remove();
     if (hideLegend) {
@@ -344,6 +356,7 @@ export async function exportChartImage(
         paddingRight: '8px',
       });
 
+      restoreLegendLabelsForExport(legendContainer);
       legendContainer.querySelectorAll('label').forEach((label) => {
         applyStyles(label, { width: '100%', whiteSpace: 'nowrap' });
       });
@@ -476,6 +489,17 @@ export async function exportChartImage(
       }
       resolveCssVarsForExport(exportElement);
       inlineComputedFontFamilyForExport(exportElement, resolvedExportFontFamily);
+    }
+    // html-to-image deep-clones SVG without copying descendant stylesheet rules.
+    // Capture Neon after the final geometry pass, leaving gradient URLs local to the clone.
+    for (const path of clone.querySelectorAll<SVGPathElement>(
+      '.rooflines-layer path[data-neon="true"]',
+    )) {
+      const style = getComputedStyle(path);
+      path.style.color = style.color;
+      path.style.strokeWidth = style.strokeWidth;
+      path.style.filter = style.filter;
+      if (!path.getAttribute('stroke')?.startsWith('url(')) path.style.stroke = style.stroke;
     }
     const chartDataUrl = await toPng(exportElement, {
       ...captureDimensions,

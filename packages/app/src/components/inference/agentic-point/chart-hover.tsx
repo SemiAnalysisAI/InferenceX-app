@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, type ReactNode } from 'react';
+import { createContext, useContext, useId, useState, type ReactNode } from 'react';
 
 import { ChartHoverCardBody } from '@/components/ui/chart-hover-card';
 
@@ -11,6 +11,19 @@ export interface HoverItem {
   hint?: string;
 }
 
+export const TraceChartTitle = createContext<string | null>(null);
+
+function closestSample(samples: readonly number[], value: number) {
+  let low = 0;
+  let high = samples.length - 1;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (samples[mid]! < value) low = mid + 1;
+    else high = mid;
+  }
+  return low > 0 && value - samples[low - 1]! < samples[low]! - value ? low - 1 : low;
+}
+
 interface ChartHoverProps {
   pad: { top: number; right: number; bottom: number; left: number };
   width: number;
@@ -18,6 +31,9 @@ interface ChartHoverProps {
   resolve: (xFraction: number) => { items: HoverItem[]; title?: string } | null;
   ariaLabel?: string;
   keyboardSteps?: number;
+  showTooltips?: boolean;
+  /** Sorted positions for irregular samples. Histograms default to uniform bin centers. */
+  keyboardFractions?: readonly number[];
   formatAriaValueText?: (items: HoverItem[]) => string;
   children: ReactNode;
 }
@@ -29,47 +45,38 @@ export function ChartHover({
   resolve,
   ariaLabel,
   keyboardSteps,
+  showTooltips = true,
+  keyboardFractions,
   formatAriaValueText,
   children,
 }: ChartHoverProps) {
   const tooltipId = useId();
-  const [keyboardIndex, setKeyboardIndex] = useState(0);
-  const [hover, setHover] = useState<{
-    xPx: number;
-    yPx: number;
-    fraction: number;
-    items: HoverItem[];
-    title?: string;
-  } | null>(null);
-
+  const title = useContext(TraceChartTitle);
+  const [index, setIndex] = useState(0);
+  const [cursor, setCursor] = useState<number | 'keyboard' | null>(null);
   const innerW = width - pad.left - pad.right;
   const innerH = height - pad.top - pad.bottom;
-  const accessible = Boolean(ariaLabel && keyboardSteps && keyboardSteps > 0);
-  const steps = accessible ? keyboardSteps! : 0;
-  const keyboardFraction = steps > 0 ? (keyboardIndex + 0.5) / steps : 0;
-  const keyboardResolved = accessible ? resolve(keyboardFraction) : null;
-  const ariaValueText = keyboardResolved
-    ? (formatAriaValueText?.(keyboardResolved.items) ??
-      keyboardResolved.items.map((item) => `${item.label}: ${item.value}`).join('; '))
+  const label = title ?? ariaLabel;
+  const steps = keyboardFractions?.length ?? keyboardSteps ?? 0;
+  const accessible = Boolean(label && steps > 0);
+  const keyboardIndex = Math.min(index, Math.max(0, steps - 1));
+  const keyboardFraction =
+    keyboardFractions?.[keyboardIndex] ?? (keyboardIndex + 0.5) / (steps || 1);
+  const activeFraction = typeof cursor === 'number' ? cursor : keyboardFraction;
+  const current = accessible || cursor !== null ? resolve(activeFraction) : null;
+  const hover =
+    showTooltips && cursor !== null && current ? { ...current, fraction: activeFraction } : null;
+  const ariaValueText = current
+    ? (formatAriaValueText?.(current.items) ??
+      [current.title, ...current.items.map((item) => `${item.label}: ${item.value}`)]
+        .filter(Boolean)
+        .join('; '))
     : undefined;
 
-  const showKeyboardStep = (index: number) => {
+  const showKeyboardStep = (next: number) => {
     if (!accessible) return;
-    const nextIndex = Math.max(0, Math.min(steps - 1, index));
-    const fraction = (nextIndex + 0.5) / steps;
-    const resolved = resolve(fraction);
-    setKeyboardIndex(nextIndex);
-    if (!resolved) {
-      setHover(null);
-      return;
-    }
-    setHover({
-      xPx: pad.left + fraction * innerW,
-      yPx: pad.top + innerH / 2,
-      fraction,
-      items: resolved.items,
-      title: resolved.title,
-    });
+    setIndex(Math.max(0, Math.min(steps - 1, next)));
+    setCursor('keyboard');
   };
 
   const onMove = (e: React.MouseEvent<SVGRectElement>) => {
@@ -77,28 +84,32 @@ export function ChartHover({
     if (!svg) return;
     const rect = svg.getBoundingClientRect();
     const sx = ((e.clientX - rect.left) * width) / rect.width;
-    const sy = ((e.clientY - rect.top) * height) / rect.height;
     const fraction = Math.max(0, Math.min(1, (sx - pad.left) / innerW));
-    const resolved = resolve(fraction);
-    if (!resolved) {
-      setHover(null);
-      return;
-    }
     if (accessible) {
-      setKeyboardIndex(Math.min(steps - 1, Math.floor(fraction * steps)));
+      setIndex(
+        keyboardFractions
+          ? closestSample(keyboardFractions, fraction)
+          : Math.min(steps - 1, Math.floor(fraction * steps)),
+      );
     }
-    setHover({ xPx: sx, yPx: sy, fraction, items: resolved.items, title: resolved.title });
+    setCursor(fraction);
   };
 
-  const onLeave = (e: React.MouseEvent<SVGRectElement>) => {
-    if (e.currentTarget.ownerDocument.activeElement !== e.currentTarget) setHover(null);
+  const onLeave = () => {
+    setCursor((previous) => (previous === 'keyboard' ? previous : null));
   };
 
   const onKeyDown = (e: React.KeyboardEvent<SVGRectElement>) => {
     if (!accessible) return;
     let nextIndex: number | null = null;
-    if (e.key === 'ArrowLeft') nextIndex = keyboardIndex - 1;
-    if (e.key === 'ArrowRight') nextIndex = keyboardIndex + 1;
+    if (e.key === 'Escape' && hover) {
+      e.preventDefault();
+      e.stopPropagation();
+      setCursor(null);
+      return;
+    }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') nextIndex = keyboardIndex - 1;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') nextIndex = keyboardIndex + 1;
     if (e.key === 'Home') nextIndex = 0;
     if (e.key === 'End') nextIndex = steps - 1;
     if (nextIndex === null) return;
@@ -116,8 +127,8 @@ export function ChartHover({
         {children}
         {hover && (
           <line
-            x1={hover.xPx}
-            x2={hover.xPx}
+            x1={pad.left + hover.fraction * innerW}
+            x2={pad.left + hover.fraction * innerW}
             y1={pad.top}
             y2={pad.top + innerH}
             stroke="currentColor"
@@ -139,15 +150,18 @@ export function ChartHover({
             ? {
                 role: 'slider',
                 tabIndex: 0,
-                'aria-label': ariaLabel,
+                'aria-label': label,
+                className:
+                  'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground',
                 'aria-orientation': 'horizontal' as const,
                 'aria-valuemin': 1,
                 'aria-valuemax': steps,
                 'aria-valuenow': keyboardIndex + 1,
                 'aria-valuetext': ariaValueText,
-                'aria-describedby': hover ? tooltipId : undefined,
-                onFocus: () => showKeyboardStep(keyboardIndex),
-                onBlur: () => setHover(null),
+                'aria-describedby': hover?.items.length ? tooltipId : undefined,
+                onMouseDown: onMove,
+                onFocus: () => setCursor((previous) => previous ?? 'keyboard'),
+                onBlur: () => setCursor(null),
                 onKeyDown,
               }
             : {})}

@@ -5,6 +5,9 @@ import path from 'node:path';
 import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 
+import type { BenchmarkArtifactFile } from './benchmark-artifacts';
+import type { BenchmarkParams } from './benchmark-mapper';
+import { expectedRunTelemetryArtifacts, type GpuMetricsArtifact } from './gpu-metrics-artifacts';
 import { computeGpuMetricStats } from './gpu-metrics-csv';
 import {
   gpuMetricsArtifactHoldsTelemetry,
@@ -136,6 +139,36 @@ function sidecarOnlyArtifact() {
   fs.writeFileSync(path.join(artifactDir, 'LOGS', 'power', 'manifest.json'), '{}');
   return { artifactName, artifactDir };
 }
+
+function benchmarkFile(dir: string, withheld: (string | null)[]): BenchmarkArtifactFile {
+  const rows = withheld.map((reason) => ({
+    raw: {},
+    mapped: {} as BenchmarkParams,
+    failed: false,
+    withheld: reason,
+  }));
+  return { path: `${dir}/agg.json`, sha256: '', bytes: 0, rows, nonObjectRows: 0 };
+}
+
+describe('expectedRunTelemetryArtifacts', () => {
+  it('leaves out the telemetry of a file whose every row ingest withholds', () => {
+    const artifacts = new Map<string, GpuMetricsArtifact>(
+      ['dsr1_conc4', 'dsr1_conc8', 'dsr1_conc16'].map((suffix) => [
+        suffix,
+        { artifactName: `gpu_metrics_${suffix}`, artifactDir: '' },
+      ]),
+    );
+    const files = [
+      benchmarkFile('bmk_agentic_dsr1_conc4', [null]),
+      benchmarkFile('bmk_agentic_dsr1_conc8', ['power_missing power_artifacts_missing']),
+      benchmarkFile('bmk_dsr1_conc16', ['power_missing x', null]),
+    ];
+    expect(expectedRunTelemetryArtifacts(files, artifacts)).toEqual([
+      'gpu_metrics_dsr1_conc16',
+      'gpu_metrics_dsr1_conc4',
+    ]);
+  });
+});
 
 describe('gpuMetricsArtifactHoldsTelemetry', () => {
   it('is false when the artifact holds only sidecars', () => {

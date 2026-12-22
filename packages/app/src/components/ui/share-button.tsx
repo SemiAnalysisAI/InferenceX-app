@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Copy, Share2 } from 'lucide-react';
+import { Check, Copy, Download, Share2 } from 'lucide-react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
@@ -12,6 +12,7 @@ import { track } from '@/lib/analytics/analytics';
 import { useDialogCloseTracking } from '@/lib/analytics/use-dialog-close-tracking';
 import { buildShareUrl } from '@/lib/routing/url-state';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { socialVideoPath } from '@/lib/seo/social-video';
 import { cn } from '@/lib/shared/utils';
 import { GlobalFilterSelectionContext } from '@/providers/GlobalFilterContext';
 
@@ -29,6 +30,7 @@ export function ShareButton({ className }: { className?: string } = {}) {
       copied: 'Copied',
       copy: 'Copy',
       shareOn: 'Or share on',
+      video: 'Download cover video',
     },
     zh: {
       trigger: '分享',
@@ -38,6 +40,7 @@ export function ShareButton({ className }: { className?: string } = {}) {
       copied: '已复制',
       copy: '复制链接',
       shareOn: '分享到',
+      video: '下载动态封面',
     },
   }[locale];
   const [open, setOpen] = useState(false);
@@ -50,6 +53,7 @@ export function ShareButton({ className }: { className?: string } = {}) {
   });
   const [copied, setCopied] = useState(false);
   const [url, setUrl] = useState('');
+  const video = url ? socialVideoPath(new URL(url).pathname, locale) : undefined;
   const inputRef = useRef<HTMLInputElement>(null);
   const socialAnalyticsProperties = { ...modelProperties, placement: 'share_popover' };
 
@@ -151,7 +155,16 @@ export function ShareButton({ className }: { className?: string } = {}) {
             </Button>
           </div>
           <div className="flex items-center justify-between border-t pt-3">
-            <span className="text-muted-foreground text-xs">{t.shareOn}</span>
+            {video ? (
+              <Button size="xs" variant="ghost" asChild>
+                <a href={video} download>
+                  <Download className="size-3.5" />
+                  {t.video}
+                </a>
+              </Button>
+            ) : (
+              <span className="text-muted-foreground text-xs">{t.shareOn}</span>
+            )}
             <div className="flex items-center gap-1.5">
               <ShareTwitterButton analyticsProperties={socialAnalyticsProperties} />
               <ShareLinkedInButton analyticsProperties={socialAnalyticsProperties} />

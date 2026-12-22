@@ -8,6 +8,7 @@ import { describeDataQueryFailure } from '@/lib/analytics/query-error-analytics'
 import { CLIENT_SEARCH_CHANGE_EVENT } from '@/lib/routing/client-navigation';
 
 import './unofficial-chart-data';
+import * as chartLoader from './load-unofficial-chart-data';
 import {
   UnofficialRunProvider,
   UnofficialRunUnavailableError,
@@ -124,6 +125,37 @@ afterEach(() => {
 });
 
 describe('UnofficialRunProvider query lifecycle', () => {
+  it('stops waiting after a failed chart import and retries for a replacement run', async () => {
+    installPendingFetch();
+    vi.spyOn(chartLoader, 'loadUnofficialChartData').mockRejectedValueOnce(
+      new Error('chunk failed'),
+    );
+    window.history.replaceState({}, '', '/infx/cache-reuse?unofficialrun=1');
+    const root = mountProvider();
+    await flush();
+    expect(latestContextValue?.loading).toBe(false);
+    expect(latestContextValue?.isUnofficialRunRequested).toBe(false);
+    expect(latestContextValue?.error).toBe('Failed to load unofficial chart data');
+    act(() => {
+      window.history.replaceState({}, '', '/infx/cache-reuse?unofficialrun=2');
+      window.dispatchEvent(new CustomEvent(CLIENT_SEARCH_CHANGE_EVENT));
+    });
+    await flush();
+    expect(latestContextValue?.loading).toBe(true);
+    expect(latestContextValue?.error).toBeNull();
+    requests.at(-1)!.resolve({
+      ok: true,
+      json: () => Promise.resolve({ runInfos: [runInfo(2)], benchmarks: [], evaluations: [] }),
+    } as Response);
+    await waitForRunIds([2]);
+    expect(latestContextValue?.loading).toBe(false);
+    act(() => clearLatest?.());
+    await flush();
+    expect(latestContextValue?.error).toBeNull();
+    expect(latestContextValue?.isUnofficialRunRequested).toBe(false);
+    act(() => root.unmount());
+  });
+
   it('preserves the context value identity when provider fields are unchanged', () => {
     const root = mountProvider();
     const initialValue = latestContextValue;

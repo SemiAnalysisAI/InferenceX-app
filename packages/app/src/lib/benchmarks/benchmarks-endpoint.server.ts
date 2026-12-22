@@ -1,9 +1,11 @@
+import { rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
 
 import { publicApiError } from '@/lib/api/public-api-errors';
 import { agenticWorkflowMetadataOnly } from '@/lib/benchmarks/agentic-workflow-metadata';
 import { toCalculatorBenchmarkRows } from '@/lib/benchmarks/benchmark-api-view';
+import { type BenchmarkApiRow, toBenchmarkApiRows } from '@/lib/benchmarks/benchmark-api-row';
 import { filterByPowerValidity } from '@/lib/benchmarks/benchmark-power-validity';
 import {
   getCachedBenchmarks,
@@ -22,6 +24,26 @@ export function parseBenchmarksQuery(params: URLSearchParams): BenchmarkRequestP
 }
 
 export async function loadBenchmarks(query: BenchmarkRequestParams): Promise<BenchmarkRow[]> {
+  const rows = await loadModelBenchmarks(query);
+  const { drafter } = query;
+  return drafter === null
+    ? rows
+    : rows.filter((row) => rowInDrafterVariant(drafter, row.spec_method, row.framework));
+}
+
+/**
+ * The public `/api/v1/benchmarks` body: the stored rows plus the additive
+ * dashboard fields (see benchmark-api-row.ts). The compact calculator view
+ * keeps its trimmed rows unchanged.
+ */
+export async function loadBenchmarkApiRows(
+  query: BenchmarkRequestParams,
+): Promise<BenchmarkRow[] | BenchmarkApiRow[]> {
+  const rows = await loadBenchmarks(query);
+  return query.view === 'calculator' ? rows : toBenchmarkApiRows(rows);
+}
+
+async function loadModelBenchmarks(query: BenchmarkRequestParams): Promise<BenchmarkRow[]> {
   const { dbModelKeys, date, runId, scenario, powerValid } = query;
   if (FIXTURES_MODE) {
     const fixture = loadFixture<BenchmarkRow[]>('benchmarks');

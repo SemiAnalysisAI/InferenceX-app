@@ -43,6 +43,44 @@ const openRouterPricing: TokenRevenuePricing = {
 };
 
 describe('token revenue', () => {
+  it('never prices stale tiers or falls back to disputed token counts', () => {
+    for (const status of ['missing', 'mismatch', 'unverified'] as const) {
+      const p = point({
+        hw: 'gb300',
+        server_counter_status: status,
+        server_cache_available: true,
+        server_gpu_cache_hit_rate: 0.5,
+        theoretical_cache_hit_rate: 0.95,
+        total_prompt_tokens: 9,
+        total_generation_tokens: 1,
+      });
+      expect(tokenRevenuePerGpuHour(p, openRouterPricing)).toBeNull();
+      expect(inputTokenShareForRevenue(p)).toBeCloseTo(0.8);
+      expect(
+        inputTokenShareForRevenue({
+          ...p,
+          input_tput_per_gpu: undefined,
+          output_tput_per_gpu: undefined,
+        }),
+      ).toBeNull();
+    }
+  });
+
+  it('drops stale revenue only when pricing depends on incomplete counters', () => {
+    const p = point({
+      hw: 'gb300',
+      server_cache_incomplete: 1,
+      theoretical_cache_hit_rate: 0.95,
+      tokenRevenuePerGpuHour: { y: 123, roof: false },
+    });
+    expect(tokenRevenuePerGpuHour(p, NORMALIZED_TOKEN_REVENUE_PRICING)).toBeNull();
+    expect(
+      applyTokenRevenuePricing([p], openRouterPricing)[0].tokenRevenuePerGpuHour,
+    ).toBeUndefined();
+    const flat = { ...NORMALIZED_TOKEN_REVENUE_PRICING, cachedInputPerMillion: 1 };
+    expect(tokenRevenuePerGpuHour(p, flat)).toBeCloseTo(7.2);
+  });
+
   it('scopes the token price source to revenue', () => {
     expect(usesTokenSalePricing('y_tokenRevenuePerGpuHour')).toBe(true);
     expect(usesTokenSalePricing('y_tokensPerDollarH')).toBe(false);

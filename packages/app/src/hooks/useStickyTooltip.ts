@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from 'react';
 import { canvasPointLayerOf } from '@/lib/d3-chart/layers/canvas-point-registry';
 import { setDotHovered } from '@/lib/d3-chart/pin-ring';
 
-export const useStickyTooltip = <T = any>() => {
+export const useStickyTooltip = <T = any>(preserveReplacementPin = false) => {
   const [pinnedPoint, setPinnedPoint] = useState<T | null>(null);
   const [pinnedPointIsOverlay, setPinnedPointIsOverlay] = useState(false);
 
@@ -16,19 +16,25 @@ export const useStickyTooltip = <T = any>() => {
     setPinnedPointIsOverlay(isOverlay);
   }, []);
 
-  const dismissTooltip = useCallback((deferred = false) => {
-    pinnedPointRef.current = null;
+  const dismissTooltip = useCallback(
+    (deferred = false) => {
+      pinnedPointRef.current = null;
 
-    if (deferred) {
-      requestAnimationFrame(() => {
+      if (deferred) {
+        requestAnimationFrame(() => {
+          // A chart can regain data and accept a new pin before the old close runs.
+          if (preserveReplacementPin && pinnedPointRef.current !== null) return;
+          pinnedPointRef.current = null;
+          setPinnedPoint(null);
+          setPinnedPointIsOverlay(false);
+        });
+      } else {
         setPinnedPoint(null);
         setPinnedPointIsOverlay(false);
-      });
-    } else {
-      setPinnedPoint(null);
-      setPinnedPointIsOverlay(false);
-    }
-  }, []);
+      }
+    },
+    [preserveReplacementPin],
+  );
 
   const isPinned = useCallback(() => pinnedPointRef.current !== null, []);
 

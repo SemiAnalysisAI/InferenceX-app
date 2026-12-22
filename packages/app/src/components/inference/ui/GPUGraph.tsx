@@ -3,6 +3,7 @@
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
 import { getMeasuredMetricConfig } from '@/components/inference/measured-metric-config';
 import { track } from '@/lib/analytics/analytics';
+import { usePerfRulerStore } from '@/components/inference/perf-ruler-store';
 import { useDialogCloseTracking } from '@/lib/analytics/use-dialog-close-tracking';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { useEphemeralUrlState } from '@/hooks/useUrlState';
@@ -52,6 +53,9 @@ import {
   logTickFormat,
 } from '@/lib/charts/chart-rendering';
 import { computeTooltipPosition, syncPointLabel } from '@/lib/d3-chart/layers/scatter-points';
+import { zoomRedrawLayer } from '@/lib/d3-chart/layers/zoom-redraw-layer';
+import { betterCornerLayer, betterCornerTopInset } from '@/lib/d3-chart/layers/better-corner';
+import { betterDirectionFor } from '@/components/inference/utils/global-pareto';
 import {
   attachOverlayXMarkerHandlers,
   overlayMarkerPosition,
@@ -82,6 +86,7 @@ import {
   generateHoverTooltipContent,
 } from '@/components/inference/utils/tooltipUtils';
 import { PointDetailsPanel } from '@/components/inference/ui/PointDetailsPanel';
+import { usePowerXSurface } from '@/components/inference/ui/powerx-surface';
 import { useComparisonSeries } from '@/components/inference/hooks/useComparisonSeries';
 import { usePowerTraceAction } from '@/components/inference/hooks/usePowerTraceAction';
 import { pointLabelText } from '@/components/inference/ui/point-label';
@@ -97,6 +102,7 @@ import {
 import { matchKnownConfigIssues, pointMatchesIssue } from '@/lib/benchmarks/known-issues';
 import { renderOffloadHalo } from '@/components/inference/utils/offload-halo';
 import {
+  ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
   isMeasuredEnergyConfigKey,
   isRoleLocalMeasuredEnergyConfigKey,
 } from '@/components/inference/metric-registry';
@@ -115,6 +121,9 @@ import {
   perfRulerCurveSet,
   prunePerfRulers,
   renderPerfRulers,
+  renderMaxXRulers,
+  computeMaxXRulerGeometry,
+  type MaxXRulerGeometry,
   type PerfRulerEndInput,
   type PerfRulerGeometry,
   type PerfRulerRenderEntry,
@@ -207,7 +216,9 @@ const GPU_STRINGS = {
     noRoleEnergyDataHint:
       'This dataset does not report role-level prefill/decode energy. Choose a different model, scenario, precision, date, or measured-energy metric.',
     noMeasuredDataHint:
-      'No measured GPU power is reported for this selection. Choose other chip configs, or a different model, scenario, precision or date.',
+      'No measured GPU power is reported for this selection. Choose other GPU configs, or a different model, scenario, precision or date.',
+    noActiveTokenDataHint:
+      'J per active token is reported for AgentX points only. Choose the AgentX scenario or another energy denominator.',
     unofficialTitle: (branch: string) => `Unofficial: ${branch}`,
   },
   zh: {
@@ -232,7 +243,9 @@ const GPU_STRINGS = {
     noRoleEnergyDataHint:
       '当前数据集未提供 Prefill/Decode 各角色的能耗数据。请选择其他模型、场景、精度、日期或实测能耗指标。',
     noMeasuredDataHint:
-      '当前选择没有实测 GPU 功耗数据。请选择其他芯片配置，或更换模型、场景、精度或日期。',
+      '当前选择没有实测 GPU 功耗数据。请选择其他 GPU 配置，或更换模型、场景、精度或日期。',
+    noActiveTokenDataHint:
+      '每未缓存 token 能耗仅适用于 AgentX 数据点。请选择 AgentX 场景或其他能耗分母。',
     unofficialTitle: (branch: string) => `非官方：${branch}`,
   },
 } as const;
@@ -264,6 +277,7 @@ const GPUGraph = React.memo(
     } = useInferenceFilters();
     const {
       selectedYAxisMetric,
+      tokenBasis,
       hideNonOptimal: savedHideNonOptimal,
       showPointLabels,
       logScale,
@@ -300,8 +314,11 @@ const GPUGraph = React.memo(
     } = useInferenceActions();
     const locale = useLocale();
     const featureGateUnlocked = useFeatureGate();
+    // View PowerX opens the PowerX telemetry dialog; on PowerX itself the page is already that.
+    const powerXSurface = usePowerXSurface();
     const showPowerTelemetry =
-      featureGateUnlocked || getMeasuredMetricConfig(selectedYAxisMetric) !== undefined;
+      !powerXSurface &&
+      (featureGateUnlocked || getMeasuredMetricConfig(selectedYAxisMetric) !== undefined);
     const showPowerTelemetryRef = useRef(showPowerTelemetry);
     showPowerTelemetryRef.current = showPowerTelemetry;
     const legendT = GPU_STRINGS[locale];
@@ -310,11 +327,22 @@ const GPUGraph = React.memo(
     ] as ParetoDirection | undefined;
     const hideNonOptimal = Boolean(frontierDirection) && savedHideNonOptimal;
     const powerEnvelopeMode = isPowerCurveMetric(selectedYAxisMetric);
+    const betterDirection = useMemo(
+      () => betterDirectionFor(frontierDirection, selectedYAxisMetric),
+      [frontierDirection, selectedYAxisMetric],
+    );
+    const betterCorner = useMemo(
+      () => betterCornerLayer(betterDirection, locale),
+      [betterDirection, locale],
+    );
     const noDataHint = isRoleLocalMeasuredEnergyConfigKey(selectedYAxisMetric)
       ? legendT.noRoleEnergyDataHint
-      : isMeasuredEnergyConfigKey(selectedYAxisMetric)
-        ? legendT.noMeasuredDataHint
-        : legendT.noDataHint;
+      : selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY &&
+          selectedScenario !== Scenario.AgenticTraces
+        ? legendT.noActiveTokenDataHint
+        : isMeasuredEnergyConfigKey(selectedYAxisMetric)
+          ? legendT.noMeasuredDataHint
+          : legendT.noDataHint;
     const ephemeralUrlState = useEphemeralUrlState();
     const chartRef = useRef<D3ChartHandle>(null);
     const [quickFiltersOpen, setQuickFiltersOpen] = useState(false);
@@ -537,6 +565,7 @@ const GPUGraph = React.memo(
             background: getCssColor('--background'),
             foreground: getCssColor('--foreground'),
             mutedForeground: getCssColor('--muted-foreground'),
+            topInset: betterCornerTopInset(betterDirection),
             onLinkClick: (annotation) =>
               annotation.issue &&
               track('inference_known_issue_clicked', {
@@ -549,9 +578,10 @@ const GPUGraph = React.memo(
             },
             dismissLabel: locale === 'zh' ? '关闭提示' : 'Dismiss notice',
           }),
-          `${paletteIdentity}:${[...dismissedNotices].join(',')}`,
+          `${paletteIdentity}:${[...dismissedNotices].join(',')}:${betterCornerTopInset(betterDirection)}`,
         ),
       [
+        betterDirection,
         chartId,
         knownIssueAnnotations,
         getCssColor,
@@ -781,8 +811,19 @@ const GPUGraph = React.memo(
       unofficialRunInfos,
     ]);
 
-    const [perfRulerMode, setPerfRulerMode] = useState(false);
+    // Rulers from a saved link (i_rulers, i_hrulers), e.g. a news before/after chart.
+    const perfRulerStore = usePerfRulerStore();
+    const linkedRulers = perfRulerStore?.chartId === chartId ? perfRulerStore : undefined;
+    const [perfRulerMode, setPerfRulerMode] = useState(
+      () => (linkedRulers?.pending?.length ?? 0) > 0 || (linkedRulers?.maxX.length ?? 0) > 0,
+    );
     const [perfRulerState, setPerfRulerState] = useState<PerfRulerState>(EMPTY_PERF_RULER_STATE);
+    const linkedRulersSeededRef = useRef(false);
+    const linkedPendingRef = useRef(linkedRulers?.pending ?? null);
+    linkedPendingRef.current = linkedRulers?.pending ?? null;
+    const maxXRulersRef = useRef(linkedRulers?.maxX ?? []);
+    maxXRulersRef.current = linkedRulers?.maxX ?? [];
+    const maxXRulerPickMax = chartDefinition.chartType === 'interactivity';
     usePerfRulerAxisReset(
       perfRulerAxisMetricKey(chartDefinition.x_scale_field, selectedYAxisMetric),
       setPerfRulerState,
@@ -990,6 +1031,22 @@ const GPUGraph = React.memo(
       ) => {
         perfRulerDrawCtxRef.current = { zoomGroup, xScale, yScale, width, height };
         syncPerfRulerHitPaths(zoomGroup);
+        const pending = linkedPendingRef.current;
+        if (!linkedRulersSeededRef.current && pending && pending.length > 0) {
+          const ready = pending.every((ruler) =>
+            [ruler.curveA, ruler.curveB].every(
+              (cls) => !zoomGroup.select(`.${CSS.escape(cls)}`).empty(),
+            ),
+          );
+          if (ready) {
+            linkedRulersSeededRef.current = true;
+            setPerfRulerState({
+              rulers: pending.map((ruler, index) => ({ ...ruler, id: index + 1 })),
+              draft: null,
+              nextId: pending.length + 1,
+            });
+          }
+        }
         const state = perfRulerStateRef.current;
         const entries: PerfRulerRenderEntry[] = [];
         if (perfRulerModeRef.current && state.rulers.length > 0) {
@@ -1011,6 +1068,7 @@ const GPUGraph = React.memo(
             chartWidth: width,
             chartHeight: height,
             obstacles: pillObstacles(zoomGroup),
+            fontSize: width < 500 ? 22 : undefined,
           });
           for (const [index, ruler] of state.rulers.entries()) {
             const geometry = geometries[index];
@@ -1018,9 +1076,33 @@ const GPUGraph = React.memo(
             if (geometry && layout) entries.push({ id: ruler.id, geometry, layout });
           }
         }
+        const maxXEntries: MaxXRulerGeometry[] = [];
+        for (const ruler of maxXRulersRef.current) {
+          const ends: { px: number; py: number; rawX: number }[] = [];
+          for (const cls of [ruler.curveA, ruler.curveB]) {
+            const node = zoomGroup.select<SVGPathElement>(`.${CSS.escape(cls)}`).node();
+            if (!node || typeof node.getPointAtLength !== 'function') break;
+            if (!isPerfRulerCurveVisible(node.style.opacity)) break;
+            const p0 = node.getPointAtLength(0);
+            const p1 = node.getPointAtLength(node.getTotalLength());
+            const end = p1.x >= p0.x === maxXRulerPickMax ? p1 : p0;
+            ends.push({ px: end.x, py: end.y, rawX: Number(xScale.invert(end.x)) });
+          }
+          if (ends.length !== 2) continue;
+          const geometry = computeMaxXRulerGeometry(ends[0], ends[1]);
+          if (geometry) maxXEntries.push(geometry);
+        }
+        renderMaxXRulers(zoomGroup, maxXEntries, {
+          color: 'var(--primary)',
+          halo: 'var(--background)',
+          caption: maxXRulerPickMax ? 'max interactivity' : 'min latency',
+          chartWidth: width,
+          chartHeight: height,
+        });
         renderPerfRulers(zoomGroup, entries, {
           color: 'var(--primary)',
           halo: 'var(--background)',
+          labelFontSize: width < 500 ? 22 : undefined,
           onDelete: (id) => {
             track('gpu_timeseries_perf_ruler_deleted');
             setPerfRulerState((prev) => deletePerfRuler(prev, id));
@@ -1031,31 +1113,12 @@ const GPUGraph = React.memo(
         );
         if (!dragHandles.empty()) dragHandles.call(perfRulerDrag);
       },
-      [syncPerfRulerHitPaths, perfRulerDrag],
+      [syncPerfRulerHitPaths, perfRulerDrag, maxXRulerPickMax],
     );
     drawPerfRulerRef.current = drawPerfRuler;
 
-    const perfRulerLayer: CustomLayerConfig = useMemo(
-      () => ({
-        type: 'custom',
-        key: 'perf-ruler',
-        render: (zoomGroup, ctx) =>
-          drawPerfRuler(
-            zoomGroup,
-            (ctx.renderedXScale ?? ctx.xScale) as ContinuousScale,
-            (ctx.renderedYScale ?? ctx.yScale) as ContinuousScale,
-            ctx.width,
-            ctx.height,
-          ),
-        onZoom: (zoomGroup, ctx) =>
-          drawPerfRuler(
-            zoomGroup,
-            ctx.newXScale as ContinuousScale,
-            ctx.newYScale as ContinuousScale,
-            ctx.width,
-            ctx.height,
-          ),
-      }),
+    const perfRulerLayer = useMemo(
+      () => zoomRedrawLayer('perf-ruler', drawPerfRuler),
       [drawPerfRuler],
     );
 
@@ -1079,6 +1142,7 @@ const GPUGraph = React.memo(
         display.ctx.width,
         display.ctx.height,
       );
+      if (Object.keys(rooflines).length === 0) return;
       setPerfRulerState((prev) =>
         prunePerfRulers(prev, (cls) => {
           if (!cls.startsWith(ROOFLINE_CLASS_PREFIX)) return false;
@@ -1165,6 +1229,8 @@ const GPUGraph = React.memo(
             ? presenceRef.current?.log.has(d.id) === true
             : false,
           locale,
+          powerLabelStyle: powerXSurface ? 'count' : 'basis',
+          tokenBasis,
           color: getColor(d),
         }),
       [
@@ -1176,6 +1242,8 @@ const GPUGraph = React.memo(
         getColor,
         runNumbering,
         locale,
+        powerXSurface,
+        tokenBasis,
       ],
     );
     const hoverCard = useCallback(
@@ -1505,6 +1573,7 @@ const GPUGraph = React.memo(
           lineLabelLayer,
           perfRulerLayer,
           knownIssueLayer,
+          betterCorner,
         ]}
         zoom={{
           enabled: true,
@@ -1631,7 +1700,7 @@ const GPUGraph = React.memo(
         legendElement={
           <>
             <InlineNudgeSlot slot={NUDGE_SLOTS.inferenceLegend} className="mb-2" />
-            <EngineComparisonConflictNotice className="mb-2" />
+            <EngineComparisonConflictNotice />
             <ChartLegend
               variant="sidebar"
               grouped={true}

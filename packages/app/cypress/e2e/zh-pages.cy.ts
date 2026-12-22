@@ -136,10 +136,10 @@ describe('Chinese (/zh) pages', () => {
     });
 
     it('renders the Chinese h1', () => {
-      cy.location('pathname').should('eq', '/zh/infx/inference/kimi-k31-pro');
+      cy.location('pathname').should('eq', '/zh/infx/inference/deepseek-v41-flash');
       cy.get('[data-testid="inference-page-heading"]').should(
         'have.text',
-        'Kimi K3.1 Pro 推理基准测试',
+        'DeepSeek V4.1 Flash 推理基准测试',
       );
       cy.get('[data-testid="tab-trigger-evaluation"]')
         .should('contain.text', '准确率评估')
@@ -308,7 +308,9 @@ describe('Chinese (/zh) pages', () => {
       });
       cy.contains('a[href="/zh"]', '返回首页').click();
       cy.location('pathname').should('eq', '/zh');
-      cy.get('[data-testid="intro-section"]').should('contain.text', 'AI 加速器系统基准测试');
+      cy.get('[data-testid="intro-section"] a[href="/zh/quotes"]')
+        .should('be.visible')
+        .and('contain.text', '支持者');
     });
   });
 

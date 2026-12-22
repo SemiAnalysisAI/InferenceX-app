@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'bun:test';
+import { withoutMapGroupBy } from '@/test/helpers';
 import fixture from '../../../cypress/fixtures/api/video-history.json';
 import type { VideoHistoryPage } from './history';
 import type { VideoPoint } from './metrics';
 import { videoPoints } from './points';
 import {
   DEFAULT_RESULTS_STATE,
+  isResultsParam,
   parseResultsState,
   resultMetadata,
   resultProjection,
   resultsSearch,
   type ResultCell,
   type ResultsState,
+  workloadMenuLabels,
   workloadSummary,
 } from './results';
 import type { ResultsEvidence } from './results-evidence';
@@ -49,71 +52,74 @@ const run = (id: string, runId: string, observedAt: string, hardwareKey = 'h200'
   hardwareKey,
 });
 
-describe('VideoGenX results contract', () => {
-  it('uses one complete 20-clip C1 workload, the same ten-sample floor and the requested hardware roster', () => {
-    const result = resultProjection(points, state());
-    expect(result.cells.map((c) => c.point.hardwareKey).sort()).toEqual(['b200', 'h100', 'h200']);
-    expect(new Set(result.cells.map((c) => c.point.workloadKey)).size).toBe(1);
-    expect(result.cells.every((c) => c.point.scheduled === 20 && c.point.concurrency === 1)).toBe(
-      true,
-    );
-    for (const change of [
-      { samples: 9 },
-      { scheduled: 4 },
-      { concurrency: 2 },
-      { workloadKey: null },
-    ])
-      expect(resultProjection([{ ...eligible, ...change }], state()).cells).toEqual([]);
-    expect(
-      resultProjection([{ ...eligible, hardwareKey: 'a100' }], state()).cells.map(
-        (c) => c.point.hardwareKey,
-      ),
-    ).toEqual(['a100']);
-    expect(resultProjection([], state()).cells).toEqual([]);
-  });
+const engineRun = (id: string, engine: string, hardwareKey = 'h200') => ({
+  ...run(id, '300', '2026-11-03T05:00:00Z', hardwareKey),
+  results: { ...eligible.results!, engine },
+});
 
+describe('VideoGenX results contract', () => {
   it('preserves unknown allocation and planned measures rather than synthesizing values', () => {
     const point: VideoPoint = { ...eligible, allocated: null, energyKj: null };
     const row = resultProjection([point], state()).cells[0];
     expect(row.cost.participating).not.toBeNull();
     expect(row.cost.allocated).toBeNull();
     expect(row.joulesPerClip).toBeNull();
-    expect(row.p95).toBeNull();
+    expect(
+      resultProjection([{ ...point, energyKj: 0 }], state()).cells[0].joulesPerClip,
+    ).toBeNull();
+    expect([row.deliveryMin, row.deliveryMax]).toEqual([null, null]);
     expect(row.deadlineAttainment).toBeNull();
     expect(row.metadata.mode).toBeNull();
     expect(row.videoSecondsPerSecond).toBeNull();
     expect(row.cost.participating!.perVideoSecond).toBeNull();
   });
 
-  it('computes both cost bases from measured throughput', () => {
+  it('prices a clip on the reader’s own rate and on measured electricity without moving the published tiers', () => {
+    // B200 on 8 GPUs: 20 valid clips in 390.865 s, 103.3333 decoded video-s, 150.78 kJ per clip.
     const point = {
       ...eligible,
-      participating: 2,
+      hardwareKey: 'b200',
+      participating: 8,
       allocated: 8,
       valid: 20,
-      wallSeconds: 200,
-      videoSecondsPerHour: 1860,
+      wallSeconds: 390.865,
+      videoSecondsPerHour: 951.735,
+      energyKj: 150.78,
+      avgPowerW: 7715,
       results: evidence(),
     };
-    const row = resultProjection([point], state()).cells[0];
-    expect(row.cost.allocated!.perVideo).toBeCloseTo(row.cost.participating!.perVideo * 4);
-    expect(row.cost.participating!.perVideoSecond).toBeCloseTo(
-      row.cost.participating!.perHour / 1860,
-    );
-    expect(row.videoSecondsPerSecond).toBeCloseTo(31 / 60);
-    expect(row.metadata.duration).toBe(eligible.durationSeconds);
+    const cost = (change: Partial<ResultsState>, measured: Partial<VideoPoint> = {}) =>
+      resultProjection([{ ...point, ...measured }], { ...state(), ...change }).cells[0].cost;
+    expect(cost({}).participating!.perVideo).toBeCloseTo(0.07513, 5);
+    expect(cost({ costTier: 'r' }).participating!.perVideo).toBeCloseTo(0.16069, 5);
+
+    // $2.00 × 8 GPUs; a GPU the reader has not priced keeps the ownership rate.
+    const custom = cost({ costTier: 'u', userRates: { b200: 2 } }).participating!;
+    expect(custom.perVideo).toBeCloseTo(0.08686, 5);
+    expect(custom.perHour).toBe(16);
+    expect(cost({ costTier: 'u' }).participating!.perVideo).toBeCloseTo(0.07513, 5);
+
+    // 150.78 kJ = 0.041883 kWh at the default $0.10; 7.715 kW of boards for an hour.
+    const electricity = cost({ costTier: 'e' }).participating!;
+    expect(electricity.perVideo).toBeCloseTo(0.004188, 6);
+    expect(electricity.perVideoSecond).toBeCloseTo(0.000811, 6);
+    expect(electricity.perHour).toBeCloseTo(0.7715, 6);
+    expect(cost({ costTier: 'e', kwhPrice: 0.2 }).participating!.perVideo).toBeCloseTo(0.008377, 6);
+    // No valid power measurement is no electricity cost, never $0; idle reserved boards were not metered.
+    expect(cost({ costTier: 'e' }, { energyKj: null }).participating).toBeNull();
+    expect(cost({ costTier: 'e' }, { participating: 4 })).toMatchObject({ allocated: null });
   });
 
-  it('uses complete per-request populations for P95 and deadline metrics without treating late clips as failures', () => {
+  it('uses complete per-request populations for the clip-time range and deadline metrics without treating late clips as failures', () => {
     const point = { ...eligible, valid: 20, scheduled: 20, wallSeconds: 200, results: evidence() };
     const row = resultProjection([point], { ...state(), deadlineSeconds: 10 }).cells[0];
-    expect(row.p95).toBe(19);
+    expect([row.deliveryMin, row.deliveryMax]).toEqual([1, 20]);
     expect(row.deadlineAttainment).toBe(0.5);
     expect(row.deadlineGoodput).toBe(0.05);
     expect(row.point.failed).toBe(point.failed);
     const partial = { ...point, results: evidence({ latencies: [1, 2] }) };
     expect(resultProjection([partial], state()).cells[0].deadlineAttainment).toBeNull();
-    expect(resultProjection([partial], state()).cells[0].p95).toBeNull();
+    expect(resultProjection([partial], state()).cells[0].deliveryMax).toBeNull();
   });
 
   it('keeps official and already-published overlay rows separate and respects every data selector', () => {
@@ -130,8 +136,16 @@ describe('VideoGenX results contract', () => {
     expect(result.cells.map((c) => c.point.id)).toEqual(['official:c1']);
     expect(result.overlayCells.map((c) => c.point.id)).toEqual(['overlay:c1']);
     expect(result.overlayCells[0].overlay).toBe(true);
-    expect(result.deploymentCells.map((cell) => cell.point.id)).toEqual(['official:c1']);
-    expect(result.workloadMix.map((cell) => cell.point.id)).toEqual(['official:c1']);
+    // The named run's cells of another workload stay out of the workload mix too.
+    const plan = JSON.parse(eligible.workloadKey!);
+    plan.plan.generation.height = 512;
+    const elsewhere = { ...overlay, id: 'overlay:512', workloadKey: JSON.stringify(plan) };
+    expect(ids(resultProjection([official, overlay, elsewhere], selection).workloadMix)).toEqual(
+      [],
+    );
+    expect(ids(resultProjection([official, overlay, elsewhere], state()).workloadMix)).toEqual([
+      'overlay:512',
+    ]);
     expect(resultProjection([official, overlay], selection, [overlay]).overlayCells).toHaveLength(
       1,
     );
@@ -141,9 +155,6 @@ describe('VideoGenX results contract', () => {
     );
     expect(resultProjection([official], { ...state(), engine: 'different' }).cells).toEqual([]);
     expect(resultProjection([official], { ...state(), mode: 'i2v' }).cells).toEqual([]);
-    expect(
-      resultProjection([official, overlay], { ...state(), gpuCount: 2 }).deploymentCells,
-    ).toHaveLength(2);
   });
 
   it('keeps an exact unapproved overlay out of official cells, options for other runs and aggregates', () => {
@@ -160,8 +171,6 @@ describe('VideoGenX results contract', () => {
     const selection = { ...state(), unofficialRun: '200' };
     const result = resultProjection([official], selection, [named, other]);
     expect(result.cells.map((cell) => cell.point.id)).toEqual(['official:c1']);
-    expect(result.deploymentCells.map((cell) => cell.point.id)).toEqual(['official:c1']);
-    expect(result.workloadMix.map((cell) => cell.point.id)).toEqual(['official:c1']);
     expect(result.overlayCells).toHaveLength(1);
     expect(result.overlayCells[0].point).toMatchObject({ id: 'named:c1', approved: false });
     expect(result.overlayCells[0].cost.participating).not.toBeNull();
@@ -169,7 +178,6 @@ describe('VideoGenX results contract', () => {
     expect(JSON.stringify(result)).not.toContain('other:c1');
     for (const filter of [
       { hidden: ['b200'] },
-      { gpuCount: 2 },
       { engine: 'other' },
       { model: 'other' },
       { resolution: '1×1' },
@@ -187,94 +195,37 @@ describe('VideoGenX results contract', () => {
     expect(cleared.cells.map((cell) => cell.point.id)).toEqual(['official:c1']);
   });
 
-  it('retains every named-run GPU count for deployment charts while filtering cards and tables', () => {
-    const official = { ...eligible, id: 'official:c1', runId: '100', results: evidence() };
-    const named = [2, 4].map((participating) => ({
-      ...official,
-      id: `named:${participating}g`,
-      runId: '200',
-      hardwareKey: 'b200',
-      approved: false,
-      participating,
-    }));
-    const selection = { ...state(), unofficialRun: '200', gpuCount: 4 };
-    const result = resultProjection([official], selection, named);
-    expect(result.overlayCells.map((cell) => cell.point.id)).toEqual(['named:4g']);
-    expect(result.overlayDeploymentCells).toEqual(
-      resultProjection([official], { ...selection, gpuCount: null }, named).overlayCells,
-    );
-    expect(result.overlayDeploymentCells.map((cell) => cell.point.participating)).toEqual([2, 4]);
-    expect(result.overlayDeploymentCells.every((cell) => cell.overlay)).toBe(true);
-    expect(result.deploymentCells.map((cell) => cell.point.id)).toEqual(['official:c1']);
-    expect(result.workloadMix.map((cell) => cell.point.id)).toEqual(['official:c1']);
-    expect(result.options.gpuCounts.toSorted()).toEqual([2, 4]);
-    for (const change of [
-      { hidden: ['b200'] },
-      { unofficialRun: null },
-      { engine: 'different' },
-      { workload: 'missing' },
-    ])
-      expect(
-        resultProjection([official], { ...selection, ...change }, named).overlayDeploymentCells,
-      ).toEqual([]);
-  });
-
-  it('prefers an approved cohort but permits explicit or fallback diagnostic-only selection', () => {
+  it('lists a workload once when a later prompt set supersedes an older one', () => {
     const identity = JSON.parse(eligible.workloadKey!);
-    identity.plan.generation.frame_count = 124;
-    const named = {
-      ...eligible,
-      id: 'diagnostic:c1',
-      runId: '200',
-      hardwareKey: 'h100',
-      approved: false,
+    identity.plan.cases[0].prompt = 'A potter shapes a clay bowl.';
+    const older = run('older:c1', '100', '2026-11-19T08:00:00Z');
+    const newer = {
+      ...run('newer:c1', '200', '2026-12-01T20:00:00Z'),
       workloadKey: JSON.stringify(identity),
     };
-    const selection = { ...state(), unofficialRun: '200' };
-    const preferred = resultProjection([eligible], selection, [named]);
-    expect(preferred.workloadKey).toBe(eligible.workloadKey);
-    expect(preferred.overlayCells).toEqual([]);
-    const explicit = resultProjection([eligible], { ...selection, workload: named.id }, [named]);
-    expect(explicit.cells).toEqual([]);
-    expect(explicit.overlayCells[0].point.id).toBe(named.id);
-    expect(explicit.options.workloads.map((workload) => workload.key)).toContain(named.id);
-    expect(explicit.workloadKey).toBe(named.workloadKey);
-    expect(new URLSearchParams(resultsSearch(explicit.state)).get('r_workload')).toBe(named.id);
-    // A model slug shares the model's best-covered workload under any filter; the rest keep a point ID.
-    expect(explicit.options.workloads.map((workload) => workload.slug)).toEqual([
-      'minimax-h3',
-      undefined,
+    const shown = resultProjection([older, newer], state());
+    expect(shown.options.workloads).toEqual([
+      { key: newer.id, label: newer.workload, slug: 'minimax-h3' },
     ]);
+    expect(ids(shown.cells)).toEqual([newer.id]);
+    expect(shown.workloadMix).toEqual([]);
+    // The older prompt set's runs stay under Run date, and its cells never join the newer ones.
+    expect(shown.runs.map((r) => r.id)).toEqual(['100', '200']);
+    const earlier = resultProjection([older, newer], { ...state(), date: '2026-11-19' });
+    expect(ids(earlier.cells)).toEqual([older.id]);
+    expect(earlier.options.workloads.map((workload) => workload.key)).toEqual([older.id]);
+    // A link that names the older prompt set opens the same entry on its latest run.
     expect(
-      resultProjection([eligible], { ...state(), workload: 'minimax-h3', engine: 'other' })
-        .workloadKey,
-    ).toBe(eligible.workloadKey);
-    expect(resultProjection([eligible], { ...state(), workload: 'missing' }).cells).toEqual([]);
-    // A shared link keeps its workload after another point of it becomes the representative.
-    const republished = { ...eligible, id: 'republished:c1', hardwareKey: 'h200' };
-    const shared = resultProjection([republished, eligible], { ...state(), workload: eligible.id });
-    expect(shared.workloadKey).toBe(eligible.workloadKey);
-    expect(shared.state.workload).toBe(republished.id);
-    expect(explicit.workloadMix.every((cell) => cell.point.approved === true)).toBe(true);
-    const fallback = resultProjection([], selection, [named]);
-    expect(fallback.cells).toEqual([]);
-    expect(fallback.deploymentCells).toEqual([]);
-    expect(fallback.workloadMix).toEqual([]);
-    expect(fallback.overlayCells[0].point.id).toBe(named.id);
-    expect(fallback.state.workload).toBe(named.id);
-    // Official data arriving later would take the slug, so a named-only workload never gets one.
-    expect(fallback.options.workloads[0].slug).toBeUndefined();
-    expect(resultProjection([], state(), [named]).options.workloads).toEqual([]);
-    for (const change of [
-      { samples: 9 },
-      { scheduled: 4 },
-      { concurrency: 2 },
-      { workloadKey: null },
-    ])
-      expect(resultProjection([], selection, [{ ...named, ...change }]).overlayCells).toEqual([]);
+      resultProjection([older, newer], { ...state(), workload: older.id }).state.workload,
+    ).toBe(newer.id);
+    // A named run is drawn against its own prompt set only.
+    const named = { ...older, id: 'named:c1', runId: '300', hardwareKey: 'b200' };
+    const overlay = resultProjection([older, newer, named], { ...state(), unofficialRun: '300' });
+    expect(ids(overlay.cells)).toEqual([older.id]);
+    expect(ids(overlay.overlayCells)).toEqual([named.id]);
   });
 
-  it('offers a second approved model as a selectable workload and names it by its derived duration', () => {
+  it('offers a second approved model as a selectable workload and names it by its delivered clip length', () => {
     const identity = JSON.parse(eligible.workloadKey!);
     identity.plan.model_id = 'Wan-AI/Wan2.2-T2V-A14B-Diffusers';
     Object.assign(identity.plan.generation, { width: 832, height: 480, frame_count: 81, fps: 16 });
@@ -284,6 +235,7 @@ describe('VideoGenX results contract', () => {
       id: 'wan:c1',
       runId: '300',
       hardwareKey: 'b200',
+      frameCount: 81,
       workloadKey: JSON.stringify(identity),
     };
     const offered = resultProjection([eligible, wan], state());
@@ -292,10 +244,105 @@ describe('VideoGenX results contract', () => {
     );
     const selected = resultProjection([eligible, wan], { ...state(), workload: wan.id });
     expect(selected.cells.map((cell) => cell.point.id)).toEqual([wan.id]);
-    expect(workloadSummary(wan, 'steps')).toContain(
-      'Wan-AI/Wan2.2-T2V-A14B-Diffusers · 832×480 · 5.06 s · 16 fps',
+    const units = {
+      stepsUnit: 'steps',
+      clipLength: (clip: { seconds: number; frames: number; fps: number }) =>
+        `${clip.seconds} s | ${clip.frames} | ${clip.fps}`,
+    };
+    expect(workloadSummary(wan, units)).toContain(
+      'Wan-AI/Wan2.2-T2V-A14B-Diffusers · 832×480 · 5.06 s | 81 | 16 · ',
     );
     expect(resultMetadata(wan).size?.latentTokens).toBe(32_760);
+    // No recorded frame count: the requested duration is never shown as the delivered length.
+    expect(workloadSummary({ ...wan, frameCount: null }, units)).toContain('832×480 · 50 steps');
+  });
+
+  it('shows a preview result beside the latest run only and keeps it off the run list', () => {
+    const preview = {
+      ...run('preview', 'preview-run', '2026-11-05T05:00:00Z', 'a100'),
+      preview: true,
+    } satisfies VideoPoint;
+    const input = [
+      preview,
+      run('b200', '200', '2026-11-03T01:00:00Z', 'b200'),
+      run('h200', '100', '2026-11-01T06:00:00Z'),
+      // Another GPU count of hardware a CI run measured: it would mix into that CI line.
+      {
+        ...run('h200:preview', 'preview-run', '2026-11-06T00:00:00Z'),
+        participating: eligible.participating! * 2,
+        preview: true,
+      },
+      // Hardware a CI run measured in FP8 only: the BF16 view holds no CI cell of it.
+      {
+        ...run('h100:fp8', '200', '2026-11-03T01:00:00Z', 'h100'),
+        results: { ...eligible.results!, precision: 'fp8' },
+      },
+      { ...run('h100:preview', 'preview-run', '2026-11-06T00:00:00Z', 'h100'), preview: true },
+    ] satisfies VideoPoint[];
+    const latest = resultProjection(input, state());
+    expect(latest.runs.map((r) => r.id)).toEqual(['100', '200']);
+    expect(ids(latest.cells)).toEqual(['b200', 'h200', 'preview']);
+    expect(latest.chipConfigs.map(({ point }) => point.hardwareKey)).toEqual(['b200', 'h200']);
+    expect(latest.roster).toContain('a100');
+    const earlier = resultProjection(input, { ...state(), date: '2026-11-01' });
+    expect(ids(earlier.cells)).toEqual(['h200']);
+    // With no CI run in view there is nothing to show it beside.
+    expect(resultProjection([preview], state()).cells).toEqual([]);
+    // A numeric label that equals the named run does not make the preview that run's overlay.
+    const labelled = resultProjection([{ ...preview, runId: '200' }, ...input.slice(1)], {
+      ...state(),
+      unofficialRun: '200',
+    });
+    expect(labelled.cells.find((cell) => cell.point.preview)?.overlay).toBe(false);
+  });
+
+  it('leaves the default workload and a workload’s version to CI runs, whatever a preview adds', () => {
+    const identity = JSON.parse(eligible.workloadKey!);
+    identity.plan.cases[0].prompt = 'A potter shapes a clay bowl.';
+    const older = run('older', '100', '2026-11-19T08:00:00Z');
+    const newer = {
+      ...run('newer', '200', '2026-12-01T20:00:00Z'),
+      workloadKey: JSON.stringify(identity),
+    };
+    identity.plan.model_id = 'Wan-AI/Wan2.2-T2V-A14B-Diffusers';
+    const wan = {
+      ...run('wan', '300', '2026-12-02T00:00:00Z'),
+      workloadKey: JSON.stringify(identity),
+    };
+    // Two previews: a second hardware type on Wan, and a later observation of the older prompt set.
+    const previews = [
+      { ...wan, id: 'wan:preview', hardwareKey: 'mi355x', runId: 'preview-run', preview: true },
+      { ...run('older:preview', 'preview-run', '2026-12-05T00:00:00Z'), preview: true },
+    ] satisfies VideoPoint[];
+    const shown = resultProjection([older, newer, wan, ...previews], state());
+    expect(ids(shown.cells)).toEqual(['newer']);
+    expect(
+      resultProjection([older, newer, wan, ...previews], {
+        ...state(),
+        workload: 'wan',
+      }).options.workloads.map((workload) => workload.key),
+    ).toEqual(['newer', 'wan']);
+  });
+
+  it('names a model’s workloads by resolution unless two share one, in either language', () => {
+    const identity = JSON.parse(eligible.workloadKey!);
+    Object.assign(identity.plan.generation, { width: 832, height: 480, frame_count: 81, fps: 16 });
+    const small = {
+      ...eligible,
+      id: 'small:c1',
+      frameCount: 81,
+      workloadKey: JSON.stringify(identity),
+    };
+    const [large] = workloadMenuLabels([eligible], 'en');
+    expect(workloadMenuLabels([eligible, small], 'zh')).toEqual([large, '832×480']);
+    // Two workloads at one resolution read by their settings, in the page's language.
+    const twin = { ...small, id: 'twin:c1' };
+    const [en] = workloadMenuLabels([small, twin], 'en');
+    const [zh] = workloadMenuLabels([small, twin], 'zh');
+    expect(en).toStartWith('832×480 · 5.06 s (81 frames at 16 fps) · ');
+    expect(en).toContain(' steps');
+    expect(zh).toStartWith('832×480 · 5.06 s（81 帧，16 fps） · ');
+    expect(zh).toContain(' 步');
   });
 
   it('shows each deployment as of the selected run date and run', () => {
@@ -307,19 +354,15 @@ describe('VideoGenX results contract', () => {
     const input = [rerun, republished, b200, first];
     const shown = (selection: Partial<ResultsState>) => {
       const result = resultProjection(input, { ...state(), ...selection });
-      return [result.run?.id, ids(result.cells), ids(result.workloadMix)];
+      return [result.run?.id, ids(result.cells)];
     };
     const latest = resultProjection(input, state());
     expect(latest.runs.map((r) => r.id)).toEqual(['100', '200', '300']);
     expect(latest.options.dates).toEqual(['2026-11-01', '2026-11-03']);
-    expect(shown({})).toEqual(['300', ['b200', 'h200:new'], ['b200', 'h200:new']]);
-    expect(shown({ date: '2026-11-03', run: '200' })).toEqual([
-      '200',
-      ['b200', 'h200:old'],
-      ['b200', 'h200:old'],
-    ]);
-    expect(shown({ date: '2026-11-01' })).toEqual(['100', ['h200:old'], ['h200:old']]);
-    expect(shown({ date: '2026-11-02', run: '300' })).toEqual(['100', ['h200:old'], ['h200:old']]);
+    expect(shown({})).toEqual(['300', ['b200', 'h200:new']]);
+    expect(shown({ date: '2026-11-03', run: '200' })).toEqual(['200', ['b200', 'h200:old']]);
+    expect(shown({ date: '2026-11-01' })).toEqual(['100', ['h200:old']]);
+    expect(shown({ date: '2026-11-02', run: '300' })).toEqual(['100', ['h200:old']]);
     const h200 = latest.chipConfigs.find(({ point }) => point.hardwareKey === 'h200')!.key;
     expect(latest.chipConfigs.map(({ point }) => point.hardwareKey)).toEqual(['b200', 'h200']);
     const history = (selection: Partial<ResultsState>) =>
@@ -336,6 +379,27 @@ describe('VideoGenX results contract', () => {
     expect(overlaid.filter((c) => c.overlay).map((c) => c.point.id)).toEqual(['h200:named']);
   });
 
+  it('keeps Chip config history to one engine per GPU', () => {
+    const input = [
+      engineRun('h200:sglang', 'sglang'),
+      engineRun('h200:vllm', 'vllm-omni'),
+      engineRun('b200:vllm', 'vllm-omni', 'b200'),
+    ];
+    const { chipConfigs } = resultProjection(input, state());
+    const key = (id: string) => chipConfigs.find(({ point }) => point.id === id)!.key;
+    // The second engine picked on H200 is dropped; another GPU's engine stays.
+    const picked = [key('h200:vllm'), key('h200:sglang'), key('b200:vllm')];
+    const projection = resultProjection(input, { ...state(), configs: picked });
+    expect(projection.state.configs).toEqual([key('h200:vllm'), key('b200:vllm')]);
+    expect(ids(projection.history).toSorted()).toEqual(['b200:vllm', 'h200:vllm']);
+  });
+
+  it('projects the same results in browsers without Map.groupBy', () => {
+    expect(withoutMapGroupBy(() => resultProjection(points, state()))).toEqual(
+      resultProjection(points, state()),
+    );
+  });
+
   it('parses public control keys and preserves explicit zero prices', () => {
     const selection: ResultsState = {
       ...state(),
@@ -345,7 +409,6 @@ describe('VideoGenX results contract', () => {
       duration: 8,
       mode: 't2v',
       steps: 50,
-      gpuCount: null,
       engine: 'sglang',
       date: '2026-10-18',
       run: '456',
@@ -386,11 +449,81 @@ describe('VideoGenX results contract', () => {
     ).toMatchObject({
       deadlineSeconds: 120,
       xMetric: 'p50',
-      yMetric: 'videoSecondsPerDollar',
+      yMetric: 'usdPerClip',
       costBasis: 'participating',
       optimal: true,
       point: null,
     });
+    // The former default is now spelled out, so a link shared before the change still opens it.
+    const perDollar = { ...state(), yMetric: 'videoSecondsPerDollar' as const };
+    expect(parseResultsState('r_y=videoSecondsPerDollar')).toEqual(perDollar);
+    expect(resultsSearch(perDollar, 'api')).toBe('r_y=videoSecondsPerDollar');
+    // The address bar names each selection as the rest of the site does; the API keeps r_ names.
+    const page = new URLSearchParams(resultsSearch(selection));
+    expect(Object.fromEntries(page)).toEqual({
+      g_model: 'MiniMaxAI/MiniMax-H3',
+      i_vwork: 'selected-source:c1',
+      v_resolution: '1344×768',
+      v_duration: '8',
+      v_mode: 't2v',
+      v_steps: '50',
+      i_fw: 'sglang',
+      g_rundate: '2026-10-18',
+      g_runid: '456',
+      i_gpus: 'b200:4g:tp2:u2',
+      i_dstart: '2026-09-01',
+      i_dend: '2026-10-18',
+      // The hardware shown, as the inference legend keeps it.
+      i_active: 'gb200,b300,b200,h200,h100,a100,rtx5090,rtx4090,ascend950pr',
+      v_deadline: '60',
+      v_tier: 'r',
+      i_vx: 'gpus',
+      i_metric: 'y_kjPerClip',
+      i_optimal: '0',
+      v_point: '123:selected-source:c1',
+      unofficialruns: '123',
+    });
+    expect([...page.keys()].some((key) => key.startsWith('r_'))).toBe(false);
+    // The API keeps its names, and the hidden hardware.
+    const api = new URLSearchParams(resultsSearch(selection, 'api'));
+    expect(api.get('r_hidden')).toBe('mi355x');
+    expect(api.get('r_y')).toBe('kjPerClip');
+    expect(api.has('i_active')).toBe(false);
+    expect(parseResultsState(api)).toEqual(selection);
+    // An unprefixed i_metric still reads, and the page name wins over an old link's.
+    expect(parseResultsState('i_metric=videosPerGpuHour').yMetric).toBe('videosPerGpuHour');
+    expect(parseResultsState('i_metric=y_kjPerClip&r_y=usdPerVideoSecond').yMetric).toBe(
+      'kjPerClip',
+    );
+    expect(parseResultsState('i_active=b200,h200').hidden).toEqual([
+      'gb200',
+      'b300',
+      'mi355x',
+      'h100',
+      'a100',
+      'rtx5090',
+      'rtx4090',
+      'ascend950pr',
+    ]);
+    for (const key of ['i_vwork', 'g_model', 'v_point', 'r_workload', 'r_gpus'])
+      expect(isResultsParam(key)).toBe(true);
+    for (const key of ['i_log', 'v_clip', 'i_seq', 'unofficialruns'])
+      expect(isResultsParam(key)).toBe(false);
+  });
+  it('shares the reader’s prices in the link and ignores one that is not a positive number', () => {
+    const priced: ResultsState = {
+      ...state(),
+      costTier: 'u',
+      userRates: { b200: 2, h100: 1.5 },
+      kwhPrice: 0.17,
+    };
+    expect(resultsSearch(priced)).toBe('v_tier=u&v_rates=b200%3A2%2Ch100%3A1.5&v_kwh=0.17');
+    expect(parseResultsState(resultsSearch(priced))).toEqual(priced);
+    expect(parseResultsState('r_tier=e&r_rates=b200:0,h100:x,:3&r_kwh=-1')).toEqual({
+      ...state(),
+      costTier: 'e',
+    });
+    expect(parseResultsState('r_tier=x').costTier).toBe('h');
   });
   it('keeps engines and workload-mix cohorts distinct rather than overwriting or pooling them', () => {
     const a = {
@@ -404,9 +537,9 @@ describe('VideoGenX results contract', () => {
     plan.plan.generation.height = 512;
     const c = { ...a, id: 'third:c1', workloadKey: JSON.stringify(plan) };
     const result = resultProjection([a, b, c], state());
-    expect(result.cells).toHaveLength(2);
-    expect(result.workloadMix).toHaveLength(3);
-    expect(new Set(result.workloadMix.map((row) => row.point.workloadKey)).size).toBe(2);
+    expect(ids(result.cells)).toEqual(['first:c1', 'second:c1']);
+    // The mix carries only the other workload; the selected one's cells are `cells`.
+    expect(ids(result.workloadMix)).toEqual(['third:c1']);
     // An engine only another workload measured is no choice for this cohort.
     const sol = { ...c, id: 'fourth:c1', results: evidence({ engine: 'sol-engine' }) };
     expect(resultProjection([a, b, c, sol], state()).options.engines).toEqual([
@@ -438,51 +571,6 @@ describe('VideoGenX results contract', () => {
     expect(ids(named.overlayCells)).toEqual(['fp8:c1']);
     expect(ids(named.cells)).toEqual(['bf16:c1']);
   });
-  it('keeps the workload and its engine choices when an engine is picked', () => {
-    const plan = JSON.parse(eligible.workloadKey!);
-    plan.plan.generation.height = 512;
-    const cell = (hardwareKey: string, engine: string, workloadKey = eligible.workloadKey) => ({
-      ...eligible,
-      id: `${hardwareKey}:${engine}:${workloadKey === eligible.workloadKey ? 'default' : 'other'}`,
-      hardwareKey,
-      workloadKey,
-      results: evidence({ engine }),
-    });
-    // vLLM-Omni covers more hardware on a workload SGLang never ran than on the default one.
-    const input = [
-      cell('b300', 'vllm-omni', JSON.stringify(plan)),
-      cell('b200', 'vllm-omni', JSON.stringify(plan)),
-      cell('h200', 'sglang'),
-      cell('h100', 'sglang'),
-      cell('b200', 'vllm-omni'),
-    ];
-    for (const engine of [null, 'sglang', 'vllm-omni']) {
-      const picked = resultProjection(input, { ...state(), engine });
-      expect(picked.workloadKey).toBe(eligible.workloadKey);
-      expect(picked.options.engines).toEqual(['sglang', 'vllm-omni']);
-    }
-    expect(ids(resultProjection(input, { ...state(), engine: 'vllm-omni' }).cells)).toEqual([
-      'b200:vllm-omni:default',
-    ]);
-  });
-  const b200Entry = (id: string, engine: string) => ({
-    ...eligible,
-    id,
-    hardwareKey: 'b200',
-    results: evidence({ engine }),
-  });
-
-  it('offers each engine as its own chip config and ignores a key from before engines', () => {
-    const input = [b200Entry('vllm:c1', 'vllm-omni'), b200Entry('sglang:c1', 'sglang')];
-    const offered = resultProjection(input, state()).chipConfigs;
-    expect(offered.map(({ point }) => point.id)).toEqual(['sglang:c1', 'vllm:c1']);
-    // A share link from before engines named the same B200 4-GPU TP2 × Ulysses 2 deployment.
-    const stale = resultProjection(input, { ...state(), configs: ['b200:4g:tp2:u2'] });
-    expect(stale.state.configs).toEqual([]);
-    expect(stale.history).toEqual([]);
-    const chosen = resultProjection(input, { ...state(), configs: [offered[1].key] });
-    expect(ids(chosen.history)).toEqual(['vllm:c1']);
-  });
   it.each([
     ['recorded results without an engine', evidence({ engine: null })],
     ['legacy results without engine metadata', undefined],
@@ -492,10 +580,6 @@ describe('VideoGenX results contract', () => {
     const recorded = { ...newest, id: 'recorded:c1', results: evidence({ engine: 'sglang' }) };
     const projection = resultProjection([newest, previous, recorded], state());
     expect(projection.cells.map((cell) => cell.point.id)).toEqual(['newest:c1', 'recorded:c1']);
-    expect(projection.workloadMix.map((cell) => cell.point.id)).toEqual([
-      'newest:c1',
-      'recorded:c1',
-    ]);
     expect(projection.cells[0].metadata.engine).toBeNull();
     expect(projection.options.engines).toEqual(['sglang']);
     expect(

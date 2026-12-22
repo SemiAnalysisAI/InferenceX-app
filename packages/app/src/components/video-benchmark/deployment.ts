@@ -1,6 +1,6 @@
 import { engineSort } from './engines';
 import { hardwareSort } from './hardware';
-import { metricValue, type MetricOptions, type VideoPoint } from './metrics';
+import { leadVideosPerGpuHour, positive, type VideoPoint } from './metrics';
 import { isLossy, optimizationsOf } from './optimizations';
 import { precisionOf, REFERENCE_PRECISION } from './precision';
 
@@ -54,19 +54,50 @@ export function isQueueing(p: Pick<VideoPoint, 'concurrency' | 'replicas'>): boo
   return (p.concurrency ?? 1) > (p.replicas ?? 1);
 }
 
-/** "TP2 × Ulysses 2"; null unless both splits were recorded. */
-export function serverSplit(p: Pick<VideoPoint, 'server'>): string | null {
+/**
+ * What the named factors of one replica leave of its GPUs: the GPU count over TP × CFG × Ulysses.
+ * 1 when they account for every board, 2 where a 2-GPU cell reads TP1 × Ulysses 1 because another
+ * factor splits the rest. A point carries no CFG-parallel factor, so `cfg` comes from a reader of
+ * the cell's artifact. Null when a split was not recorded, and for several replicas.
+ */
+export function unrecordedParallelism(p: Layout, cfg: number | null = null): number | null {
+  const tp = p.server?.tp,
+    ulysses = p.server?.ulysses;
+  return positive(p.participating) && positive(tp) && positive(ulysses) && (p.replicas ?? 1) === 1
+    ? p.participating / (tp * (cfg ?? 1) * ulysses)
+    : null;
+}
+
+/**
+ * "TP1 × CFG 2 × Ulysses 4"; null unless both splits were recorded. Factors that do not multiply
+ * to the GPUs end in "other 2", the part `unrecordedParallelism` leaves: this caller has not read what
+ * splits it, so the label says so instead of naming a factor.
+ */
+export function serverSplit(
+  p: Layout,
+  locale: 'en' | 'zh',
+  cfg: number | null = null,
+): string | null {
   const tp = p.server?.tp ?? null;
   const ulysses = p.server?.ulysses ?? null;
-  return tp !== null && ulysses !== null ? `TP${tp} × Ulysses ${ulysses}` : null;
+  if (tp === null || ulysses === null) return null;
+  const rest = unrecordedParallelism(p, cfg);
+  const other = locale === 'zh' ? '其他' : 'other';
+  return [
+    `TP${tp}`,
+    ...(cfg === null ? [] : [`CFG ${cfg}`]),
+    `Ulysses ${ulysses}`,
+    // A remainder that is not a whole factor has no number to give.
+    ...(rest === null || rest === 1 ? [] : [Number.isInteger(rest) ? `${other} ${rest}` : other]),
+  ].join(' × ');
 }
 
 /** "4 GPU · TP2 × Ulysses 2", plus the replica count when more than one. */
-export function layoutLabel(p: Layout, locale: 'en' | 'zh'): string {
+export function layoutLabel(p: Layout, locale: 'en' | 'zh', cfg: number | null = null): string {
   const parts: string[] = [];
   if (p.participating !== null)
     parts.push(locale === 'zh' ? `${p.participating} 张 GPU` : `${p.participating} GPU`);
-  const split = serverSplit(p);
+  const split = serverSplit(p, locale, cfg);
   if (split !== null) parts.push(split);
   if (p.replicas !== null && p.replicas > 1)
     parts.push(locale === 'zh' ? `${p.replicas} 个副本` : `${p.replicas} replicas`);
@@ -115,22 +146,25 @@ export function losslessTwin<T extends VideoPoint>(
 /**
  * The cell that stands for a hardware in cards and comparisons: its most
  * efficient deployment (highest videos per participating
- * GPU-hour), lowest P50 on ties. Queued cells never lead, and lossy cells lead
- * only when `lossy` admits them, so by default a hardware with only lossy cells
- * has no lead; one whose cells all lack the rate falls back to its first such
- * deployment cell.
+ * GPU-hour), lowest P50 on ties. Precisions never rank against each other, so a
+ * hardware with BF16 cells, the lossless tier, picks among those only. Queued cells
+ * never lead, and lossy cells lead only when `lossy` admits them, so by default a
+ * hardware with only lossy cells has no lead; one whose cells all lack the rate
+ * falls back to its first such deployment cell.
  */
 export function leadCell(
   cells: VideoPoint[],
   hardwareKey: string,
-  options: MetricOptions,
   { lossy = false }: { lossy?: boolean } = {},
 ): VideoPoint | undefined {
+  const eligible = cells.filter(
+    (p) => p.hardwareKey === hardwareKey && !isQueueing(p) && (lossy || !isLossy(p)),
+  );
+  const bf16 = eligible.filter((p) => precisionOf(p) === REFERENCE_PRECISION);
   let best: VideoPoint | undefined;
   let bestRate = Number.NEGATIVE_INFINITY;
-  for (const p of cells) {
-    if (p.hardwareKey !== hardwareKey || isQueueing(p) || (!lossy && isLossy(p))) continue;
-    const rate = metricValue(p, 'videosPerGpuHour', options) ?? Number.NEGATIVE_INFINITY;
+  for (const p of bf16.length > 0 ? bf16 : eligible) {
+    const rate = leadVideosPerGpuHour(p) ?? Number.NEGATIVE_INFINITY;
     const faster = rate === bestRate && (p.p50 ?? Infinity) < (best?.p50 ?? Infinity);
     if (best === undefined || rate > bestRate || faster) {
       best = p;

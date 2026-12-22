@@ -235,7 +235,7 @@ function comparisonAria(
 
 function costDeltaAlpha(pct: number): number {
   const strength = Math.min(Math.abs(pct), COST_DELTA_SATURATION) / COST_DELTA_SATURATION;
-  return 0.08 + strength * 0.24;
+  return 0.06 + strength * 0.16;
 }
 
 export function costDeltaCellStyle(
@@ -268,6 +268,7 @@ function CostDeltaBadge({
   strings,
   referenceLabel,
   phoneRow,
+  compare,
 }: {
   comparison: DisplayedComparison;
   comparisonMode: OverviewComparisonMode;
@@ -276,6 +277,8 @@ function CostDeltaBadge({
   strings: OverviewStrings;
   referenceLabel: string;
   phoneRow: boolean;
+  /** Links the badge to the then-vs-now curves when the cell has a comparable baseline. */
+  compare?: { href: string; model: string; ariaLabel: string } | null;
 }) {
   const { pct, status } = comparison;
   const polarity = comparisonPolarity(comparison);
@@ -287,30 +290,47 @@ function CostDeltaBadge({
     strings,
     referenceLabel,
   );
-  return (
+  const placement = phoneRow
+    ? 'col-start-2 justify-self-start'
+    : pct === null
+      ? 'self-center'
+      : 'xl:col-start-2 xl:justify-self-end';
+  const visible =
+    pct === null ? (
+      <span aria-hidden="true" className="text-base leading-none">
+        ∞
+      </span>
+    ) : (
+      <span aria-hidden="true">{formatters.percent.format(pct)}</span>
+    );
+  const badge = (
     <span
       data-testid="overview-cost-delta"
       data-hardware={hardware}
       data-cost-polarity={polarity}
       data-history-status={comparisonMode === 'hardware' ? undefined : status}
-      title={aria}
-      className={`inline-flex items-center whitespace-nowrap rounded-sm px-1 py-0.5 text-xs font-medium tabular-nums ${
-        phoneRow
-          ? 'col-start-2 justify-self-start'
-          : pct === null
-            ? 'self-center'
-            : 'xl:col-start-2 xl:justify-self-end'
+      title={compare ? undefined : aria}
+      className={`inline-flex items-center whitespace-nowrap text-xs font-medium tabular-nums ${
+        compare ? '' : `rounded-sm px-1 py-0.5 ${placement}`
       } ${COST_DELTA_CLASS[polarity]}`}
     >
-      {pct === null ? (
-        <span aria-hidden="true" className="text-base leading-none">
-          ∞
-        </span>
-      ) : (
-        <span aria-hidden="true">{formatters.percent.format(pct)}</span>
-      )}
+      {visible}
       <span className="sr-only">{aria}</span>
     </span>
+  );
+  if (!compare) return badge;
+  const visibleText = pct === null ? '∞' : formatters.percent.format(pct);
+  return (
+    <OverviewHistoryDetailLink
+      href={compare.href}
+      model={compare.model}
+      hardware={hardware}
+      ariaLabel={`${visibleText}: ${aria}. ${compare.ariaLabel}`}
+      title={`${aria}. ${strings.compareCurvesLink}`}
+      className={`px-1 py-0.5 ${placement} ${COST_DELTA_CLASS[polarity]}`}
+    >
+      {badge}
+    </OverviewHistoryDetailLink>
   );
 }
 
@@ -387,12 +407,23 @@ function CellValue({
     comparisonMode !== 'hardware' && member.historicalComparison?.status === 'comparable'
       ? member.historicalComparison.baselineConfig
       : null;
+  const apiRatio = (
+    <OverviewApiRatioBadge
+      model={model.model}
+      scenario={model.scenario}
+      hardware={member.hardware}
+      hardwareLabel={member.hardwareLabel}
+      hardwareCostPerMtok={member.costPerMtok}
+      strings={strings}
+      cost={formatters.cost}
+    />
+  );
   return (
-    <div className="min-w-0 space-y-0.5 text-sm">
+    <div className="min-w-0 space-y-1 text-sm">
       <div
         className={
           phoneRow
-            ? 'grid grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-1.5 gap-y-0.5'
+            ? 'flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5'
             : comparison?.pct === null
               ? 'flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5'
               : 'flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 xl:grid xl:grid-cols-[minmax(max-content,1fr)_3.5rem]'
@@ -441,42 +472,31 @@ function CellValue({
             strings={strings}
             referenceLabel={referenceLabel}
             phoneRow={phoneRow}
+            compare={
+              config === null || historicalConfig === null
+                ? null
+                : {
+                    href: buildOverviewHistoryDashboardHref(
+                      locale,
+                      model,
+                      config,
+                      historicalConfig,
+                    ),
+                    model: model.model,
+                    ariaLabel: strings.compareCurvesAria(model.modelLabel, member.hardwareLabel),
+                  }
+            }
           />
         )}
       </div>
-      {member.precision === null ? null : (
-        <div className="min-w-0 text-2xs leading-tight font-normal text-muted-foreground">
-          {config === null ? (
-            member.precision.toUpperCase()
-          ) : phoneRow && stackPrefix !== null && decodeLabel !== null ? (
-            <>
-              <span className="block">{stackPrefix}</span>
-              <span className="block">{decodeLabel}</span>
-            </>
-          ) : (
-            stackBadge
-          )}
-        </div>
-      )}
-      <OverviewApiRatioBadge
-        model={model.model}
-        scenario={model.scenario}
-        hardware={member.hardware}
-        hardwareLabel={member.hardwareLabel}
-        hardwareCostPerMtok={member.costPerMtok}
-        strings={strings}
-        cost={formatters.cost}
-      />
-      {config === null || historicalConfig === null ? null : (
-        <OverviewHistoryDetailLink
-          href={buildOverviewHistoryDashboardHref(locale, model, config, historicalConfig)}
-          model={model.model}
-          hardware={member.hardware}
-          ariaLabel={strings.compareCurvesAria(model.modelLabel, member.hardwareLabel)}
-        >
-          {strings.compareCurvesLink}
-        </OverviewHistoryDetailLink>
-      )}
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-2xs leading-tight">
+        {member.precision === null ? null : (
+          <span data-testid="overview-pair-stack" className="font-normal text-muted-foreground">
+            {config === null ? member.precision.toUpperCase() : stackBadge}
+          </span>
+        )}
+        <span className={phoneRow ? 'ml-auto md:ml-0' : 'basis-full'}>{apiRatio}</span>
+      </div>
     </div>
   );
 }
@@ -726,24 +746,30 @@ export function MobileOverviewList({
 }: SurfaceProps) {
   const referenceLabel = overviewHardwareLabel(referenceHardware);
   return (
-    <ul data-testid="overview-mobile-list" className="divide-y divide-border/50 xl:hidden">
+    <ul
+      data-testid="overview-mobile-list"
+      className="-mb-px grid grid-cols-1 md:grid-cols-2 xl:hidden"
+    >
       {models.map((model) => {
         const referenceCost =
           model.platforms.find((platform) => platform.hardware === referenceHardware)
             ?.costPerMtok ?? null;
         return (
-          <li key={`${model.model}-${model.scenario}`}>
+          <li
+            key={`${model.model}-${model.scenario}`}
+            className="min-w-0 border-b border-border/50 md:odd:border-r md:odd:last:border-r-0"
+          >
             <article
               data-testid="overview-mobile-model"
               data-model={model.model}
               data-scenario={model.scenario}
-              className="space-y-1 px-4 py-3"
+              className="space-y-1 px-2 py-3 *:mx-2"
             >
               <ModelName model={model} strings={strings} />
               {model.platforms.every(isPlatformBlank) ? (
                 <NoResultsRow text={strings.noResultsRow} />
               ) : (
-                <div className="grid grid-cols-1">
+                <div className="mx-0! grid grid-cols-1 gap-y-0.5">
                   {model.platforms.map((platform) => (
                     <div
                       key={platform.hardware}
@@ -755,7 +781,7 @@ export function MobileOverviewList({
                         referenceHardware,
                         referenceCost,
                       )}
-                      className="grid min-w-0 grid-cols-[6.5rem_minmax(0,1fr)] items-baseline gap-x-3 border-b border-border/30 py-1 last:border-b-0"
+                      className="grid min-w-0 grid-cols-[5.5rem_minmax(0,1fr)] items-baseline gap-x-2 rounded-md px-2 py-2"
                     >
                       <span
                         data-testid="overview-mobile-hardware"
@@ -781,7 +807,7 @@ export function MobileOverviewList({
               )}
               <div
                 data-testid="overview-mobile-api-row"
-                className="grid min-w-0 grid-cols-[6.5rem_minmax(0,1fr)] items-baseline gap-x-3 border-t border-dashed border-border/60 pt-1.5"
+                className="grid min-w-0 grid-cols-[5.5rem_minmax(0,1fr)] items-baseline gap-x-2 border-t border-dashed border-border/60 pt-1.5"
               >
                 <span
                   title={strings.apiHeaderTitle}

@@ -1,6 +1,8 @@
 import { nightlyCommit } from '@/components/latest-image/latest-image-utils';
 import type { InferenceData } from '@/components/inference/types';
 
+import { isRunnerLocalImage } from './launch-command';
+
 import type { ReproducePayload } from './reproduce-payload';
 
 export type EnvironmentKey =
@@ -78,7 +80,10 @@ export function buildReproduceEnvironment(
     { key: 'gpu_sku', value: point.hw ?? null },
     { key: 'gpu_model', value: distinct(fingerprints.map((print) => print.gpu)) },
     { key: 'container_image', value: point.image ?? null },
-    { key: 'launched_container', value: launch?.container ?? null },
+    {
+      key: 'launched_container',
+      value: launch?.container && !isRunnerLocalImage(launch.container) ? launch.container : null,
+    },
     { key: 'framework', value: point.framework ?? null },
     {
       key: 'framework_build',

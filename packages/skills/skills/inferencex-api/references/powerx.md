@@ -71,6 +71,39 @@ readings combine CPU and LPDDR5X power; a module reading already includes GPU
 power. Missing measurements stay unavailable. These fields add no CPU samples to
 the `gpu-metrics` view and do not change the CLI export format.
 
+## Vera Rubin CPU plus GPU power
+
+`vr200` rows may include `avg_total_vera_plus_gpu_power_w` /
+`total_vera_plus_gpu_energy_j`: both Vera sockets' Total Input Power plus every GPU
+on those hosts, only when every host had all 4 GPUs sampled. They include GPU
+power: use them only when `cpu_power_valid === 1` and `power_valid === 1`, and
+never add GPU power to them.
+
+## Idle measurements
+
+Runs that hold the server idle before the first request may include
+`idle_power_valid` and five `idle_*` metrics (`idle_duration_s`,
+`idle_avg_power_w`, `idle_avg_total_gpu_power_w`, `idle_avg_cpu_socket_power_w`,
+`idle_avg_total_module_power_w`). Use them only when `idle_power_valid === 1`, a
+verdict independent of `power_valid`; `power_audit.idle_reason_codes` says why a
+window failed. Idle power is not the pre-window P5 that the power trace calls
+its idle floor.
+
+`/api/v1/views/inference?utilization=<10-100>` is the percent of wall time a
+deployment serves at each point's measured load, idling the rest. The default,
+100, returns the measured values; below it:
+
+- Measured and all-in energy per unit of work is multiplied by
+  1 + ((100 − u) / u) × idle W ÷ serving W, with the idle window's GPU ratio at
+  the GPU boundary and the power model's idle-state IT ratio at IT and facility.
+- The utilization is Assumed, the GPU factor Measured and the IT and facility
+  factor Modelled.
+- A point without a valid idle window, or at IT and facility without an idle
+  estimate, loses the metric. `hiddenByUtilization` counts those the same view
+  returns at 100; CSV rows add `utilization` and the count.
+- Watts, rated and prefill or decode metrics, GPU-role views and the optional
+  panels stay as measured. `historical` rejects the parameter with a 400.
+
 ## GPU temperature telemetry
 
 The PowerX run explorer can display per-GPU Celsius readings from native SRT
@@ -349,6 +382,9 @@ All fields below are inside `row.metrics` and may be absent on individual rows.
 | `avg_power_w`                               | Mean measured power per GPU during the load window, in W.                    |
 | `prefill_avg_power_w`, `decode_avg_power_w` | Mean measured W per GPU in the named role.                                   |
 | `joules_per_successful_query`               | Whole-deployment GPU energy divided by successful requests, in J/query.      |
+| `active_token_joules_per_query_p50`         | Median request share of that energy, split by active tokens, in J/query.     |
+| `active_token_joules_per_query_p90`         | P90 request share of that energy, split by active tokens, in J/query.        |
+| `active_token_request_count`                | Successful requests behind that median and P90.                              |
 | `joules_per_output_token`                   | Whole-deployment GPU energy divided by generated output tokens, in J/token.  |
 | `joules_per_total_token`                    | Whole-deployment GPU energy divided by input plus output tokens, in J/token. |
 | `joules_per_input_token`                    | Whole-deployment GPU energy divided by input tokens, in J/token.             |
@@ -356,6 +392,25 @@ All fields below are inside `row.metrics` and may be absent on individual rows.
 | `decode_joules_per_output_token`            | Decode-role GPU energy per generated output token, in J/token.               |
 | `avg_temp_c`, `peak_temp_c`                 | Mean and peak per-GPU temperature, in °C.                                    |
 | `avg_util_pct`, `avg_mem_used_mb`           | Mean per-GPU utilization (%) and memory use (MB).                            |
+
+J per active token is not a row field. The `inference` view derives it for AgentX rows as
+`1 ÷ ((1 − s) ÷ joules_per_total_token + s ÷ joules_per_output_token)` under
+`metric=measuredJPerActiveToken`, with `s` the engine's prefix-cache hit rate where its counters
+check out (Measured), otherwise `theoretical_cache_hit_rate` (Assumed). Each point's `metrics`
+(CSV `metric_*` columns) adds `measuredJPerTotalToken` and `cachedShareMeasured` or
+`cachedShareAssumed`; the `historical` view returns 400 for it. Report it with its label and
+J per total token beside it.
+
+The per-request split gives request `i` the energy `E × a_i ÷ Σa`, where `a_i` is its uncached
+prompt plus output tokens, so the split's mean equals `joules_per_successful_query`.
+
+- The row's `active_token_weight_source` column (beside `metrics`, not inside it) says how `a_i`
+  counted the cache: `per_request` uses each request's own cached tokens (Measured),
+  `uniform_share` applies the row's cached share to every request and `total_tokens` ignores the
+  cache (both Assumed).
+- The `inference` view serves the median and P90 as `measuredMedianWhPerSuccessfulQuery` and
+  `measuredP90WhPerSuccessfulQuery` (J, IT and Facility forms too); the `historical` view returns
+  400 for them. Report them with that label and the mean beside them.
 
 For `joules_per_output_token`, GPU energy across the whole deployment is the
 numerator; generated output-token count is the denominator. "Whole deployment"

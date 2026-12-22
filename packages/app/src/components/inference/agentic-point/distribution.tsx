@@ -142,7 +142,14 @@ export function Distribution({
         {sorted.length.toLocaleString()} {t.requests} · {t.range} {fmt(min)}–{fmt(max)} {unit} ·{' '}
         {t.logScale}
       </div>
-      <ChartHover pad={pad} width={W} height={H} resolve={resolve}>
+      <ChartHover
+        pad={pad}
+        width={W}
+        height={H}
+        resolve={resolve}
+        ariaLabel={t.valueAxis(unit)}
+        keyboardSteps={nBins}
+      >
         {yTickVals.map((v, i) => {
           const y = yScale(v);
           return (

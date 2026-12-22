@@ -1,5 +1,8 @@
 import { isDeepStrictEqual } from 'node:util';
-import { MEASURED_POWER_METRIC_KEYS } from '@semianalysisai/inferencex-constants';
+import {
+  IDLE_POWER_METRIC_KEY_LIST,
+  MEASURED_POWER_METRIC_KEYS,
+} from '@semianalysisai/inferencex-constants';
 import { isAgenticRow, type BenchmarkParams } from './benchmark-mapper';
 import type { ConfigParams } from './config-cache';
 import type { TelemetryReceipt } from './telemetry-receipt';
@@ -39,6 +42,8 @@ const POWER_FIELDS = [
   'power_valid',
   'power_metric_schema_version',
   'cpu_power_valid',
+  'idle_power_valid',
+  ...IDLE_POWER_METRIC_KEY_LIST,
 ];
 export const POWER_WORKLOADS = [
   { scenario: 'agentic', benchmarkType: 'agentic_traces', isl: null, osl: null },
@@ -70,15 +75,14 @@ export function rawPowerWorkloadOf(raw: Record<string, unknown>): PowerWorkload 
   );
 }
 
-export function powerWorkloadForScenario(scenario: string): PowerWorkload | undefined {
-  return POWER_WORKLOADS.find((workload) => workload.scenario === scenario);
-}
 export interface PowerPublicationPoint {
   identity: Record<string, unknown>;
   metrics: Record<string, number>;
   workers: unknown;
   power_invalid_reasons: unknown;
   power_audit: unknown;
+  /** Which tokens split the run's energy across requests; Median and P90 draw only where it is set. */
+  active_token_weight_source: string | null;
   artifact: { path: string; sha256: string };
 }
 export interface PowerPublicationManifest {
@@ -188,6 +192,7 @@ export function powerPublicationPoint(
     workers: row.workers ?? null,
     power_invalid_reasons: row.powerInvalidReasons ?? null,
     power_audit: row.powerAudit ?? null,
+    active_token_weight_source: row.activeTokenWeightSource ?? null,
     artifact,
   };
 }
@@ -220,6 +225,11 @@ export function verifyPowerPublication(
     for (const key of ['workers', 'power_invalid_reasons', 'power_audit'] as const) {
       if (!isDeepStrictEqual(point[key], row[key] ?? null)) errors.push(`${label}: ${key} differs`);
     }
+    const split = row.active_token_weight_source ?? null;
+    if (point.active_token_weight_source !== split)
+      errors.push(
+        `${label}: active_token_weight_source expected ${point.active_token_weight_source ?? 'absent'}, got ${split ?? 'absent'}`,
+      );
   }
   return errors;
 }

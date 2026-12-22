@@ -25,6 +25,7 @@ import PowerPartsList from './PowerPartsList';
 import {
   buildPowerBreakdownsWithOverlays,
   breakdownSeriesAtBoundary,
+  powerBreakdownAxis,
 } from '../utils/power-breakdown';
 
 declare global {
@@ -138,6 +139,7 @@ const render = (props: Partial<React.ComponentProps<typeof PowerPartsList>> = {}
         highlight={null}
         onHover={onHover}
         onTogglePin={onTogglePin}
+        at={powerBreakdownAxis('p50_intvty').at(props.entry ?? series.points[1])}
         {...props}
       />,
     ),

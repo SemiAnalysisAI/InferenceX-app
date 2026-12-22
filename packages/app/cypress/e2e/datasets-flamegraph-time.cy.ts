@@ -126,17 +126,36 @@ describe('Dataset conversation flamegraph timing', () => {
       .and('have.attr', 'data-overlap-group', 'subagent-1-2');
   });
 
-  it('keeps the flamegraph reachable through internal scrolling at 375px', () => {
-    cy.viewport(375, 812);
-    cy.visit('/zh/infx/agentx/test-dataset/conversations/conversation-1', {
-      onBeforeLoad: unlockAgenticGate,
+  for (const prefix of ['', '/zh']) {
+    it(`fits token meters below their timing labels at 375px on ${prefix || '/'}`, () => {
+      cy.viewport(375, 812);
+      if (prefix) {
+        cy.visit(`${prefix}/infx/agentx/test-dataset/conversations/conversation-1`, {
+          onBeforeLoad: unlockAgenticGate,
+        });
+      }
+      cy.contains('button', 'Explore').click();
+      cy.get('[data-testid="flamegraph-scroll"]').should(([$pane]) => {
+        expect($pane.scrollWidth).to.be.at.most($pane.clientWidth);
+        const meters = [...$pane.querySelectorAll('[role="meter"]')];
+        expect(meters).to.have.length(6);
+        const first = meters[0].getBoundingClientRect();
+        const pane = $pane.getBoundingClientRect();
+        for (const meter of meters) {
+          const rect = meter.getBoundingClientRect();
+          const time = meter
+            .closest('[data-rowkey]')!
+            .querySelector('[data-testid^="flamegraph-time-"]')!;
+          expect(rect.top).to.be.at.least(time.getBoundingClientRect().bottom);
+          expect(rect.left).to.be.closeTo(first.left, 1);
+          expect(rect.right).to.be.at.most(pane.right);
+          expect(rect.right).to.be.closeTo(first.right, 1);
+          expect(rect.width).to.be.greaterThan($pane.clientWidth / 2);
+        }
+      });
+      cy.get('[data-testid="flamegraph-bar-g-1-c-0"]').focus();
+      cy.get('[data-testid="flamegraph-tooltip"]').should('be.visible');
+      expectNoPageOverflow();
     });
-
-    cy.get('[data-testid="flamegraph-scroll"]').should(($scroll) => {
-      const element = $scroll[0];
-      expect(getComputedStyle(element).overflowX).to.eq('auto');
-      expect(element.scrollWidth).to.be.greaterThan(element.clientWidth);
-    });
-    expectNoPageOverflow();
-  });
+  }
 });

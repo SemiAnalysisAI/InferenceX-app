@@ -62,9 +62,13 @@ export default function LegendPointsDialog({
     locale === 'zh'
       ? {
           concurrency: '并发数',
+          details: '数据点详情',
+          run: 'GitHub Actions 运行记录（在新标签页中打开）',
+          trace: 'Trace 详情',
           parallelism: '并行配置',
           offload: 'offload',
           throughput: '单芯片吞吐量',
+          p90Interactivity: 'p90 交互性',
           empty: '当前筛选条件下，该系列没有可见数据点。',
           overlayFootnote: '非官方叠加数据点没有存储的基准测试记录，仅提供指标，不提供详情链接。',
           officialFootnote:
@@ -73,9 +77,13 @@ export default function LegendPointsDialog({
         }
       : {
           concurrency: 'Conc',
+          details: 'Point details',
+          run: 'GitHub Actions run (opens in a new tab)',
+          trace: 'Trace details',
           parallelism: 'Parallelism',
           offload: 'Offload',
           throughput: 'Tput/Chip',
+          p90Interactivity: 'p90 Interactivity',
           empty: 'No visible points for this series under the current filters.',
           overlayFootnote:
             'Unofficial overlay points have no stored benchmark records — metrics only, no detail links.',
@@ -93,9 +101,7 @@ export default function LegendPointsDialog({
       { key: 'parallelism', label: t.parallelism, numeric: false },
       ...(hasOffload ? [{ key: 'offload', label: t.offload, numeric: false } as Column] : []),
       { key: 'tputPerGpu', label: t.throughput, numeric: true },
-      { key: 'p50Intvty', label: 'p50 Int', numeric: true },
-      { key: 'p90Intvty', label: 'p90 Int', numeric: true },
-      { key: 'p50Ttft', label: 'p50 TTFT', numeric: true },
+      { key: 'p90Intvty', label: t.p90Interactivity, numeric: true },
       { key: 'p90Ttft', label: 'p90 TTFT', numeric: true },
     ],
     [hasOffload, t],
@@ -113,7 +119,8 @@ export default function LegendPointsDialog({
     );
   };
 
-  const gridTemplateColumns = `${columns.map(() => 'auto').join(' ')} min-content`;
+  const hasLinks = rows.some((row) => row.href);
+  const gridTemplateColumns = `${columns.map(() => 'auto').join(' ')}${hasLinks ? ' min-content' : ''}`;
 
   const renderCells = (row: LegendPointsTableRow) => (
     <>
@@ -126,14 +133,28 @@ export default function LegendPointsDialog({
           {cellValue(row, col)}
         </span>
       ))}
-      <span role="cell" className="px-2 py-1 text-muted-foreground">
-        {row.href &&
-          (row.isExternal ? (
-            <ExternalLink size={12} aria-hidden="true" />
-          ) : (
-            <span aria-hidden="true">&rarr;</span>
-          ))}
-      </span>
+      {hasLinks && (
+        <span role="cell" className="text-muted-foreground sm:px-2 sm:py-1">
+          {row.href && (
+            <a
+              href={row.href}
+              aria-label={`${row.isExternal ? t.run : t.trace}: ${t.concurrency} ${row.conc}, ${row.parallelism}, ${t.throughput} ${formatRowValue(row.tputPerGpu)}`}
+              {...(row.isExternal ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+              onClick={() => {
+                if (!row.isExternal && !ephemeralUrlState) rememberChartStateInUrl();
+                onRowClick?.(row);
+              }}
+              className="block scroll-mt-10 max-sm:flex max-sm:min-h-11 max-sm:min-w-11 max-sm:scroll-mt-12 max-sm:items-center max-sm:justify-center after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-foreground"
+            >
+              {row.isExternal ? (
+                <ExternalLink size={12} aria-hidden="true" />
+              ) : (
+                <span aria-hidden="true">&rarr;</span>
+              )}
+            </a>
+          )}
+        </span>
+      )}
     </>
   );
 
@@ -141,10 +162,10 @@ export default function LegendPointsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-testid="legend-points-dialog"
-        className="sm:max-w-3xl max-h-[80vh] flex flex-col gap-3"
+        className="sm:max-w-3xl max-h-[80vh] flex flex-col gap-3 max-sm:max-h-[calc(100dvh-2rem)] max-sm:gap-2 max-sm:p-4"
       >
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-base">
+          <DialogTitle className="flex items-center gap-2 text-base max-sm:pr-7">
             <span
               className="size-3 shrink-0 rounded-full"
               style={{ backgroundColor: accentColor }}
@@ -152,7 +173,9 @@ export default function LegendPointsDialog({
             />
             {title}
           </DialogTitle>
-          <DialogDescription>{subtitle}</DialogDescription>
+          <DialogDescription className="max-sm:mx-8 max-sm:wrap-anywhere">
+            {subtitle}
+          </DialogDescription>
         </DialogHeader>
 
         {sortedRows.length === 0 ? (
@@ -160,66 +183,62 @@ export default function LegendPointsDialog({
         ) : (
           <div
             role="table"
-            className="grid content-start overflow-y-auto overflow-x-auto min-h-0 text-xs"
+            aria-label={title}
+            className="grid content-start overflow-y-auto overflow-x-auto min-h-0 text-sm sm:text-xs"
             style={{ gridTemplateColumns }}
           >
             <div
               role="row"
-              className="col-span-full grid grid-cols-subgrid items-center border-b border-border sticky top-0 bg-background"
+              className="col-span-full grid grid-cols-subgrid items-center border-b border-border sticky top-0 z-10 bg-background"
             >
               {columns.map((col) => {
                 const active = sort?.key === col.key;
                 return (
-                  <button
+                  <div
                     role="columnheader"
-                    aria-sort={active ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                    type="button"
+                    aria-sort={
+                      active ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : undefined
+                    }
                     key={col.key}
-                    onClick={() => toggleSort(col.key)}
-                    className={cn(
-                      'flex items-center gap-0.5 px-2 py-1.5 font-medium text-muted-foreground hover:text-foreground whitespace-nowrap',
-                      col.numeric && 'justify-end',
-                    )}
                   >
-                    {col.label}
-                    {active &&
-                      (sort!.dir === 'asc' ? <ArrowUp size={11} /> : <ArrowDown size={11} />)}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleSort(col.key)}
+                      className={cn(
+                        'flex w-full max-sm:min-h-11 max-sm:min-w-11 items-center gap-0.5 px-2 py-1.5 font-medium text-muted-foreground hover:text-foreground whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground',
+                        col.numeric && 'justify-end',
+                      )}
+                    >
+                      {col.label}
+                      {active &&
+                        (sort!.dir === 'asc' ? <ArrowUp size={11} /> : <ArrowDown size={11} />)}
+                    </button>
+                  </div>
                 );
               })}
-              <span role="columnheader" className="px-2" />
+              {hasLinks && (
+                <span role="columnheader" className="px-2">
+                  <span className="sr-only">{t.details}</span>
+                </span>
+              )}
             </div>
-            {sortedRows.map((row) =>
-              row.href ? (
-                <a
-                  role="row"
-                  data-testid="legend-points-row"
-                  key={row.key}
-                  href={row.href}
-                  {...(row.isExternal ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-                  onClick={() => {
-                    if (!row.isExternal && !ephemeralUrlState) rememberChartStateInUrl();
-                    onRowClick?.(row);
-                  }}
-                  className="col-span-full grid grid-cols-subgrid items-center rounded-sm hover:bg-accent whitespace-nowrap"
-                >
-                  {renderCells(row)}
-                </a>
-              ) : (
-                <div
-                  role="row"
-                  data-testid="legend-points-row"
-                  key={row.key}
-                  className="col-span-full grid grid-cols-subgrid items-center whitespace-nowrap"
-                >
-                  {renderCells(row)}
-                </div>
-              ),
-            )}
+            {sortedRows.map((row) => (
+              <div
+                role="row"
+                data-testid="legend-points-row"
+                key={row.key}
+                className={cn(
+                  'col-span-full grid grid-cols-subgrid items-center whitespace-nowrap max-sm:min-h-11',
+                  row.href && 'relative rounded-sm hover:bg-accent focus-within:bg-accent',
+                )}
+              >
+                {renderCells(row)}
+              </div>
+            ))}
           </div>
         )}
 
-        <p className="text-3xs text-muted-foreground/70 leading-tight">
+        <p className="text-xs text-muted-foreground sm:text-3xs sm:text-muted-foreground/70 sm:leading-tight">
           {isOverlay ? t.overlayFootnote : t.officialFootnote} {t.units}
         </p>
       </DialogContent>

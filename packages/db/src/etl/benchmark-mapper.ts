@@ -1,11 +1,16 @@
+import { responseKeys } from '../agentx-evidence';
 import type { ConfigParams } from './config-cache';
-import { resolveConfigTopology } from './topology';
+import { knownMixedPoolChips, resolveConfigTopology } from './topology';
 import type { SkipTracker } from './skip-tracker';
 import {
   CPU_SIDE_POWER_METRIC_KEYS,
+  IDLE_POWER_METRIC_KEYS,
+  isActiveTokenWeightSource,
   MEASURED_POWER_METRIC_KEYS,
   METRIC_KEYS,
   PRECISION_KEYS,
+  VERA_PLUS_GPU_POWER_METRIC_KEY_LIST,
+  type ActiveTokenWeightSource,
 } from '@semianalysisai/inferencex-constants';
 import { flattenAgenticAggRow } from './agentic-v3-flatten';
 import { hasRealPoolSplit, perPoolThroughputPatch } from './disagg-throughput';
@@ -42,6 +47,7 @@ const NON_METRIC_KEYS = new Set([
   'disagg',
   'is_multinode',
   'spec_decoding',
+  'spec_method',
   'tp',
   'ep',
   'dp_attention',
@@ -68,13 +74,34 @@ const NON_METRIC_KEYS = new Set([
   'router',
   'spec_algorithm',
   'spec_draft_model',
+  'prefill_hw',
+  'decode_hw',
   'request_metrics',
   'server_metrics',
+  'server_metrics_metadata',
+  'server_metrics_ingest_version',
+  'server_phase_cancellations',
+  'server_phase_response_errors',
+  'server_phase_request_errors',
+  'server_phase_fingerprint',
+  'server_counter_pair_verified',
+  'server_mixed_window',
+  'server_trace_identity_mismatch',
+  'server_kv_ingest_version',
+  'server_cache_incomplete',
+  'server_cache_tiers_verified',
+  'server_token_coverage_mismatch',
+  'server_warmup_requests_excluded',
+  'server_cache_worker_excess_requests',
+  'server_request_histogram_verified',
+  ...responseKeys,
   'dataset',
   'workers',
   'power_invalid_reasons',
   'power_audit',
+  'active_token_weight_source',
   'benchmark_outcome',
+  'require_power',
 ]);
 
 export type BenchmarkType = 'single_turn' | 'agentic_traces';
@@ -107,11 +134,18 @@ export interface PowerAudit {
   source?: string;
   observed_gpu_ids?: string[];
   cpu?: PowerAuditCpu;
+  warnings?: string[];
+  warning_details?: string[];
+  idle_window_start_unix?: number;
+  idle_window_end_unix?: number;
+  idle_sample_count?: number;
+  idle_reason_codes?: string[];
 }
 
 export const POWER_AUDIT_CPU_SENSOR_KINDS = [
   'module',
   'grace_socket',
+  'vera_socket',
   'dcgm_cpu_rail',
   'rapl_package',
 ] as const;
@@ -135,9 +169,13 @@ export interface BenchmarkParams {
   image: string | null;
   recipeFingerprint: string | null;
   metrics: Record<string, number>;
+  /** Cache tiers and pools measured or invalidated by the CSV, excluding producer fallbacks. */
+  agentxScrapeKeys?: string[];
   workers?: WorkerPower[];
   powerInvalidReasons?: string[];
   powerAudit?: PowerAudit;
+  /** Set only when the row also keeps both per-query energy percentiles. */
+  activeTokenWeightSource?: ActiveTokenWeightSource;
 }
 
 export interface MapBenchmarkRowOptions {
@@ -147,6 +185,26 @@ export interface MapBenchmarkRowOptions {
 
 export function isAgenticRow(row: Record<string, unknown>): boolean {
   return String(row.scenario_type ?? '').startsWith('agentic');
+}
+
+/**
+ * Describes a mapped row the producer marked `require_power` whose power is not valid, else null.
+ * REQUIRE_POWER failed that point, but AgentX results upload even from a failed job.
+ * The reason prefers the producer's `power_missing`, which says why no power package arrived.
+ */
+export function requiredPowerFailure(
+  raw: Record<string, unknown>,
+  point: BenchmarkParams,
+): string | null {
+  if (raw.require_power !== true || point.metrics.power_valid === 1) return null;
+  const { model, hardware, framework, precision } = point.config;
+  const why =
+    typeof raw.power_missing === 'string'
+      ? `power_missing ${raw.power_missing}`
+      : point.metrics.power_valid === undefined
+        ? 'no power verdict'
+        : `power_invalid_reasons ${(point.powerInvalidReasons ?? []).join(',') || 'none recorded'}`;
+  return `${model} ${hardware} ${framework} ${precision} ${point.benchmarkType} conc ${point.conc}: ${why}`;
 }
 
 export function mapBenchmarkRow(
@@ -213,8 +271,17 @@ export function mapBenchmarkRow(
   if (!PRECISION_KEYS.has(precision)) {
     tracker.unmappedPrecisions.add(precision);
   }
-  const specMethod = normalizeSpecMethod(row.spec_decoding);
+  // Producers write `spec_decoding`; a row that only has the stored name is read by it.
+  const specMethod = normalizeSpecMethod(row.spec_decoding ?? row.spec_method);
 
+  // Pool chips without pool sizes cannot be priced apart: the row keeps its own `hw` for
+  // every chip instead of a mix read off a deployment total mirrored into both pools.
+  const {
+    prefill_hw: _prefillHw,
+    decode_hw: _decodeHw,
+    ...otherMetadata
+  } = extractRuntimeMetadata(row);
+  const runtimeMetadata = { ...otherMetadata, ...knownMixedPoolChips(row) };
   const topology = resolveConfigTopology(row, framework, frameworkDisagg);
   let metrics = captureNumericMetrics(row, tracker);
   normalizePowerContractMetrics(row, metrics);
@@ -227,6 +294,7 @@ export function mapBenchmarkRow(
       num_decode_gpu: topology.numDecodeGpu,
       prefill_num_workers: topology.prefillNumWorkers,
       decode_num_workers: topology.decodeNumWorkers,
+      metrics: { ...runtimeMetadata },
     })
   ) {
     const perPool = perPoolThroughputPatch(metrics, topology.numPrefillGpu, topology.numDecodeGpu);
@@ -241,7 +309,7 @@ export function mapBenchmarkRow(
   if (isAgentic) {
     (metrics as Record<string, unknown>).offload_mode = offloadModeRaw;
   }
-  Object.assign(metrics, extractRuntimeMetadata(row));
+  Object.assign(metrics, runtimeMetadata);
 
   if (isAgentic) {
     for (const k of ['mean', 'median', 'p75', 'p90', 'p95', 'p99', 'p99.9']) {
@@ -265,6 +333,23 @@ export function mapBenchmarkRow(
   const workers = powerWithheld ? undefined : extractWorkers(row.workers);
   const powerInvalidReasons = extractPowerInvalidReasons(row.power_invalid_reasons);
   const powerAudit = extractPowerAudit(row.power_audit);
+  const p50 = metrics.active_token_joules_per_query_p50;
+  const p90 = metrics.active_token_joules_per_query_p90;
+  const requestCount = metrics.active_token_request_count;
+  // The app's `queryEnergy` test, so the label is never stored without a split the app draws.
+  const activeTokenWeightSource =
+    isActiveTokenWeightSource(row.active_token_weight_source) &&
+    p50 !== undefined &&
+    p90 !== undefined &&
+    Number.isFinite(p50) &&
+    p50 > 0 &&
+    Number.isFinite(p90) &&
+    p90 >= p50 &&
+    requestCount !== undefined &&
+    Number.isSafeInteger(requestCount) &&
+    requestCount > 0
+      ? row.active_token_weight_source
+      : undefined;
 
   return {
     config: {
@@ -286,6 +371,7 @@ export function mapBenchmarkRow(
     workers,
     powerInvalidReasons,
     powerAudit,
+    activeTokenWeightSource,
   };
 }
 
@@ -313,7 +399,7 @@ export function normalizePowerContractMetrics(
   row: Record<string, any>,
   metrics: Record<string, number>,
 ): void {
-  for (const field of ['power_valid', 'cpu_power_valid'] as const) {
+  for (const field of ['power_valid', 'cpu_power_valid', 'idle_power_valid'] as const) {
     if (Object.hasOwn(row, field)) {
       const verdict = row[field];
       metrics[field] = verdict === 1 || verdict === '1' ? 1 : 0;
@@ -344,6 +430,10 @@ export function normalizePowerContractMetrics(
 export function scrubWithheldPowerMetrics(metrics: Record<string, number>): boolean {
   if (metrics.cpu_power_valid !== 1) {
     for (const key of CPU_SIDE_POWER_METRIC_KEYS) delete metrics[key];
+    for (const key of VERA_PLUS_GPU_POWER_METRIC_KEY_LIST) delete metrics[key];
+  }
+  if (metrics.idle_power_valid !== 1) {
+    for (const key of IDLE_POWER_METRIC_KEYS) delete metrics[key];
   }
   if (metrics.power_valid !== 0) return false;
   for (const key of MEASURED_POWER_METRIC_KEYS) {
@@ -477,6 +567,24 @@ export function extractPowerAudit(raw: unknown): PowerAudit | undefined {
   }
   const cpu = extractPowerAuditCpu(e.cpu);
   if (cpu !== undefined) audit.cpu = cpu;
+  for (const field of ['idle_window_start_unix', 'idle_window_end_unix'] as const) {
+    const n = auditFiniteNum(e[field]);
+    if (n !== undefined) audit[field] = n;
+  }
+  const idle_sample_count = auditCount(e.idle_sample_count);
+  if (idle_sample_count !== undefined) audit.idle_sample_count = idle_sample_count;
+  if (Array.isArray(e.idle_reason_codes)) {
+    audit.idle_reason_codes = extractPowerInvalidReasons(e.idle_reason_codes) ?? [];
+  }
+  const warnings = extractPowerInvalidReasons(e.warnings);
+  if (warnings !== undefined) {
+    audit.warnings = warnings;
+    audit.warning_details = Array.isArray(e.warning_details)
+      ? e.warning_details
+          .filter((d): d is string => typeof d === 'string' && d.length > 0 && d.length <= 256)
+          .slice(0, MAX_POWER_REASON_CODES)
+      : [];
+  }
   const hasNumericField = Object.keys(audit).length > 0;
 
   audit.producer_sha = auditSha(e.producer_sha);

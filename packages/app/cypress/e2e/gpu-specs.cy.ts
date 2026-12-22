@@ -76,12 +76,11 @@ describe('GPU Specs Tab', () => {
     cy.contains('table tr', 'MI355X').should('contain.text', '4th Gen Infinity Fabric');
   });
 
-  it('preserves the English expand button label and identifies the scale-out SVG', () => {
-    cy.get('[data-testid="topology-h200-sxm"] button').should(
-      'have.attr',
-      'aria-label',
-      'Expand H200 SXM topology diagram',
-    );
+  it('keeps the diagram description separate from its visible expand prompt', () => {
+    cy.get('[data-testid="topology-h200-sxm"] button')
+      .should('have.text', 'Click to expand')
+      .and('have.attr', 'aria-label', 'Click to expand H200 SXM scale-out topology diagram');
+    cy.get('[data-testid="topology-h200-sxm"] button svg').should('not.exist');
     cy.get('[data-testid="topology-h200-sxm"] svg')
       .should('have.attr', 'aria-label')
       .and('contain', 'H200 SXM 8-rail optimized scale-out topology diagram');
@@ -164,11 +163,19 @@ describe('GPU Specs Radar Chart View', () => {
     cy.get('[data-testid="gpu-specs-radar-view-btn"]').should('have.attr', 'aria-selected', 'true');
   });
 
-  it('toggling a GPU off via sidebar legend removes its polygon', () => {
+  it('isolates and restores radar series, preserves the URL and hides one separately', () => {
     cy.get('[data-testid="gpu-specs-radar-chart"] svg .radar-polygon').should('have.length', 9);
-    cy.get('[data-testid="gpu-specs-radar-chart"] .sidebar-legend')
-      .contains('H100 SXM')
-      .click({ force: true });
+    const label = '.sidebar-legend label[for="checkbox-H100 SXM"]';
+    cy.get(label).trigger('mouseover', { force: true });
+    cy.get('.radar-polygon[style*="opacity: 0.15"]').should('have.length', 8);
+    cy.get(label).click({ force: true });
+    cy.get('.radar-polygon').should('have.length', 1);
+    cy.reload();
+    cy.get('.radar-polygon').should('have.length', 1);
+    cy.get(label).click({ force: true });
+    cy.get('.radar-polygon').should('have.length', 9);
+    cy.location('search').should('not.include', 'gs_hidden');
+    cy.get(label).siblings('[data-legend-remove]').click({ force: true });
     cy.get('[data-testid="gpu-specs-radar-chart"] svg .radar-polygon').should('have.length', 8);
 
     cy.get('[data-testid="gpu-specs-radar-chart"] .sidebar-legend')
@@ -320,7 +327,8 @@ describe('GPU Specs Chinese route', () => {
       .and('have.attr', 'aria-label')
       .and('contain', 'H200 SXM 8-rail 优化拓扑 横向扩展拓扑图');
     cy.get('[data-testid="topology-h200-sxm"] button')
-      .should('have.attr', 'aria-label', '展开 H200 SXM 横向扩展拓扑图')
+      .should('have.text', '点击展开')
+      .and('have.attr', 'aria-label', '点击展开 H200 SXM 横向扩展拓扑图')
       .click({ force: true });
     cy.get('[role="dialog"]')
       .should('contain.text', 'H200 SXM 横向扩展拓扑')

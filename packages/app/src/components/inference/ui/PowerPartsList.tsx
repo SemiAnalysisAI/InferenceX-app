@@ -1,9 +1,9 @@
 'use client';
 
 import * as d3 from 'd3';
-import { ChevronDown } from 'lucide-react';
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 
+import { DisclosureToggle } from '@/components/ui/disclosure-toggle';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
@@ -16,6 +16,8 @@ import {
   powerLayerFill,
   powerPartEmphasis,
   powerPartRows,
+  powerPartRowsByPool,
+  type GpuPool,
   sparklineGeometry,
   type PowerBreakdownPoint,
   type PowerBreakdownSeries,
@@ -25,13 +27,13 @@ import {
   type PowerPartRow,
   type SystemPowerCategory,
 } from '../utils/power-breakdown';
-import { formatInteractivity } from '../utils/interactivity-format';
 import { usePowerXSurface } from './powerx-surface';
+import { surfaceMetricText } from '../powerx/powerx-gpu-wording';
 
 const STRINGS = {
   en: {
     list: 'Power parts at the compared point',
-    at: (conc: number, x: string) => `c${conc} · ${x} tok/s/user`,
+    byGpu: 'By GPU',
     measured: 'Measured',
     modeledLoad: 'Modeled · moves with load',
     modeledFixed: 'Modeled · fixed',
@@ -41,10 +43,11 @@ const STRINGS = {
     acrossLoad: 'W/GPU across this chip’s points, lowest interactivity first',
     allParts: (count: number) => `All ${count} parts · across load`,
     categories: SYSTEM_POWER_CATEGORY_LABELS.en,
+    poolRow: (pool: GpuPool, gpus: number, w: string) => `GPU · ${pool} pool (${gpus} × ${w} W)`,
   },
   zh: {
     list: '对比点处的功耗部件',
-    at: (conc: number, x: string) => `c${conc} · ${x} tok/s/user`,
+    byGpu: '按 GPU 拆分',
     measured: '实测',
     modeledLoad: '建模 · 随负载变化',
     modeledFixed: '建模 · 固定',
@@ -54,6 +57,8 @@ const STRINGS = {
     acrossLoad: '该芯片各数据点的 W/GPU，按交互性从低到高',
     allParts: (count: number) => `全部 ${count} 项 · 随负载变化`,
     categories: SYSTEM_POWER_CATEGORY_LABELS.zh,
+    poolRow: (pool: GpuPool, gpus: number, w: string) =>
+      `GPU · ${pool === 'prefill' ? '预填充' : '解码'}池（${gpus} × ${w} W）`,
   },
 };
 
@@ -63,6 +68,8 @@ export const SPARKLINE_WIDTH = 72;
 export const SPARKLINE_HEIGHT = 18;
 /** PowerX on a phone: the heaviest parts stay in view, the rest sit behind one row. */
 export const PHONE_VISIBLE_PARTS = 3;
+/** A pool row the GPU role leaves out: still readable, plainly secondary. */
+const DIMMED_POOL_ROW_OPACITY = 0.6;
 
 const behaviourLabel = (behaviour: PowerPartBehaviour, t: (typeof STRINGS)['en']) =>
   behaviour === 'measured' ? t.measured : behaviour === 'load' ? t.modeledLoad : t.modeledFixed;
@@ -115,27 +122,46 @@ export default function PowerPartsList({
   highlight,
   onHover,
   onTogglePin,
+  pools = [],
+  at,
+  gpuDetail,
 }: {
   series: PowerBreakdownSeries;
   /** The compared point of `series`. */
   entry: PowerBreakdownPoint;
+  /** Where the point sits, as the breakdown axis names it (`PowerBreakdownAxis.at`). */
+  at: string;
   color: string;
   highlight: PowerLayerHighlight | null;
   onHover: (target: PowerLayerTarget | null) => void;
   onTogglePin: (target: PowerLayerTarget) => void;
+  /**
+   * The GPU pools the PowerX GPU role draws (`powerXRolePools`). When set, a disaggregated
+   * point's GPU row becomes one row per pool; a pool the role leaves out is dimmed.
+   */
+  pools?: readonly GpuPool[];
+  /** A drill-in under the GPU row, opened on demand (a video deployment's GPU-by-GPU split). */
+  gpuDetail?: ReactNode;
 }) {
   const locale = useLocale();
   const t = STRINGS[locale];
-  const rows = useMemo(() => powerPartRows(series, entry), [series, entry]);
+  const splitByRole = pools.length > 0;
+  const rows = useMemo(
+    () => (splitByRole ? powerPartRowsByPool(series, entry) : powerPartRows(series, entry)),
+    [series, entry, splitByRole],
+  );
   const maxWatts = Math.max(1, ...rows.map((row) => row.watts));
-  const heading = `${series.label} · ${t.at(entry.concurrency, formatInteractivity(entry.interactivity))}`;
+  const heading = `${series.label} · ${at}`;
   // PowerX under `md`: the accordion; desktop and other surfaces keep the full list.
   const powerX = usePowerXSurface();
   const mobile = useIsMobileViewport();
   const phone = powerX && mobile;
+  const acrossLoad = surfaceMetricText(t.acrossLoad, powerX, locale);
   const folded = phone && rows.length > PHONE_VISIBLE_PARTS;
   const [expanded, setExpanded] = useState(false);
+  const [gpuOpen, setGpuOpen] = useState(false);
   const restId = useId();
+  const gpuDetailId = useId();
   // A pinned part joins the visible rows only once the list folds: while it is open a
   // tap pins a row where it is, without moving it.
   const pinnedCategory = highlight?.pinned === true && !expanded ? highlight.category : null;
@@ -159,9 +185,12 @@ export default function PowerPartsList({
     const facility = row.category === 'facility';
     const name = (
       <span className={`truncate ${emphasis === 'plain' ? '' : 'font-semibold'}`}>
-        {t.categories[row.category]}
+        {row.pool
+          ? t.poolRow(row.pool.pool, row.pool.gpus, watts(row.pool.watts))
+          : t.categories[row.category]}
       </span>
     );
+    const dimmedPool = row.pool !== undefined && !pools.includes(row.pool.pool);
     // A faint track, so a 3 % part still reads as a short bar on a full-width scale.
     const bar = (
       <span
@@ -201,9 +230,9 @@ export default function PowerPartsList({
         data-testid="power-part-sparkline"
         data-max={row.max}
         role="img"
-        aria-label={t.acrossLoad}
+        aria-label={acrossLoad}
       >
-        <title>{t.acrossLoad}</title>
+        <title>{acrossLoad}</title>
         <path d={spark.area} fill={color} fillOpacity={emphasis === 'highlighted' ? 0.45 : 0.2} />
         <path
           d={spark.line}
@@ -216,13 +245,16 @@ export default function PowerPartsList({
     );
     return (
       <li
-        key={row.category}
+        key={row.pool ? `${row.category}-${row.pool.pool}` : row.category}
         className={facility ? 'mt-1 border-t border-border/60 pt-1' : undefined}
+        style={dimmedPool ? { opacity: DIMMED_POOL_ROW_OPACITY } : undefined}
       >
         <button
           type="button"
           data-testid="power-part-row"
           data-category={row.category}
+          data-pool={row.pool?.pool}
+          data-pool-emphasis={row.pool ? (dimmedPool ? 'dimmed' : 'shown') : undefined}
           data-band={row.band}
           data-emphasis={emphasis}
           data-share={row.share}
@@ -262,6 +294,25 @@ export default function PowerPartsList({
             </>
           )}
         </button>
+        {gpuDetail && row.category === 'gpu' && !row.pool && (
+          <div className="px-1.5">
+            <DisclosureToggle
+              open={gpuOpen}
+              aria-controls={gpuDetailId}
+              data-testid="power-part-gpu-detail-toggle"
+              onClick={() => {
+                setGpuOpen(!gpuOpen);
+                track('powerx_parts_gpu_detail_expanded', { enabled: !gpuOpen, gpu: series.hwKey });
+              }}
+              className="text-xs"
+            >
+              {t.byGpu}
+            </DisclosureToggle>
+            <div id={gpuDetailId} className="pt-1 pb-2">
+              {gpuOpen && gpuDetail}
+            </div>
+          </div>
+        )}
       </li>
     );
   };
@@ -279,23 +330,21 @@ export default function PowerPartsList({
       </ul>
       {folded && rest.length > 0 && (
         <>
-          <button
-            type="button"
+          <DisclosureToggle
+            open={expanded}
             data-testid="power-parts-toggle"
-            aria-expanded={expanded}
             aria-controls={restId}
             onClick={() => {
               setExpanded(!expanded);
-              track('powerx_parts_expanded', { enabled: !expanded, gpu: series.hwKey });
+              track('powerx_parts_expanded', {
+                enabled: !expanded,
+                gpu: series.hwKey,
+              });
             }}
-            className="mt-1 flex min-h-11 w-full items-center justify-between gap-3 rounded-md border border-border/70 bg-muted/10 px-3 text-left text-sm font-medium text-foreground"
+            className="mt-2 text-xs"
           >
-            <span>{t.allParts(rows.length)}</span>
-            <ChevronDown
-              aria-hidden="true"
-              className={cn('size-4 shrink-0 transition-transform', expanded && 'rotate-180')}
-            />
-          </button>
+            {t.allParts(rows.length)}
+          </DisclosureToggle>
           <ul id={restId} className="mt-1 space-y-px" data-testid="power-parts-rest">
             {expanded && rest.map(renderRow)}
           </ul>

@@ -1,0 +1,826 @@
+.south-park .sp-airwave,
+.south-park .sp-airwave *,
+.south-park .sp-town-ball {
+  pointer-events: none !important;
+}
+.south-park .sp-airwave {
+  position: fixed;
+  z-index: 51;
+  inset: auto 0 16px;
+  height: 88px;
+  overflow: hidden;
+  isolation: isolate;
+  color: #fff8dc;
+  border-block: 2px solid #213c3a;
+  box-shadow: 0 3px 0 #20382c80;
+  font:
+    700 16px/1.1 SouthParkBody,
+    system-ui,
+    sans-serif;
+  background: #315e58;
+}
+.south-park .sp-airwave[data-edge='upper'] {
+  inset: 68px 0 auto;
+}
+.south-park .sp-airwave[data-sp-moment='arrival'] {
+  padding: 12px max(24px, 6vw);
+  background:
+    linear-gradient(90deg, #173e39 0%, #244a3eea 40%, #244a3e55 68%),
+    url('/decorative/south-park/art/bus-stop.webp') 50% 54%/cover;
+}
+.south-park .sp-airwave small {
+  display: block;
+  letter-spacing: 0.15em;
+  color: #ffe49b;
+  font:
+    700 10px/1.4 SouthParkBody,
+    system-ui,
+    sans-serif;
+}
+.south-park .sp-airwave strong {
+  display: block;
+  font:
+    800 clamp(19px, 2vw, 29px)/1.25 SouthParkKuaiLe,
+    var(--font-display),
+    sans-serif;
+}
+.south-park .sp-arrival-bus {
+  position: absolute;
+  width: 175px;
+  height: 75px;
+  bottom: 1px;
+  left: 0;
+  animation: sp-town-ride 4s linear both;
+}
+.south-park .sp-bus-body {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  height: 58px;
+  object-fit: contain;
+}
+.south-park .sp-bus-rider {
+  position: absolute;
+  width: 62px;
+  height: 58px;
+  object-fit: contain;
+  right: 19px;
+  bottom: 22px;
+}
+@keyframes sp-town-ride {
+  from {
+    transform: translateX(-185px);
+  }
+  44% {
+    transform: translateX(46vw) rotate(-2deg);
+  }
+  54% {
+    transform: translateX(49vw) rotate(1deg);
+  }
+  to {
+    transform: translateX(calc(100vw + 10px));
+  }
+}
+.south-park .sp-airwave[data-sp-moment='channel-four'] {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding-inline: max(12px, 6vw);
+  background:
+    linear-gradient(102deg, #313f52 0%, #253944f8 46%, #345467e6),
+    url('/decorative/south-park/art/newsroom.webp') center/cover;
+  border-top: 4px solid #d9b351;
+}
+.south-park .sp-air-logo {
+  font:
+    900 54px/0.93 Georgia,
+    serif;
+  background: #a13c36;
+  color: white;
+  border: 2px solid #ebcc8b;
+  transform: rotate(-2deg);
+  padding: 1px 8px;
+}
+.south-park .sp-air-tom {
+  height: 83px;
+  width: 58px;
+  object-fit: contain;
+  align-self: end;
+}
+.south-park .sp-air-headline {
+  min-width: 0;
+}
+.south-park .sp-air-headline strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.south-park .sp-air-headline span {
+  display: block;
+  font-size: 13px;
+}
+.south-park .sp-town-ball {
+  position: fixed;
+  z-index: 45;
+  top: 0;
+  left: 0;
+  width: 14px;
+  height: 13px;
+  background: #fff8e8;
+  border-radius: 50%;
+  border: 2px solid #7c9699;
+  box-shadow: inset -2px -2px #b6ced0;
+}
+.south-park .sp-town-poof {
+  background: #eea935;
+  border-color: #a86232;
+  box-shadow: none;
+}
+@media (max-width: 600px) {
+  .south-park .sp-airwave {
+    height: 78px;
+    bottom: 9px;
+  }
+  .south-park .sp-airwave[data-sp-moment='channel-four'] {
+    gap: 7px;
+    padding-inline: 8px;
+  }
+  .south-park .sp-air-logo {
+    font-size: 37px;
+  }
+  .south-park .sp-air-tom {
+    width: 35px;
+    height: 63px;
+  }
+  .south-park .sp-arrival-bus {
+    width: 122px;
+    height: 62px;
+  }
+  .south-park .sp-bus-rider {
+    width: 44px;
+    height: 44px;
+    right: 14px;
+    bottom: 18px;
+  }
+  .south-park .sp-bus-body {
+    height: 43px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .south-park .sp-arrival-bus {
+    animation: none;
+    left: auto;
+    right: 5vw;
+  }
+  .south-park .sp-town-ball {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  .south-park :is(.sp-airwave, .sp-town-ball) {
+    display: none !important;
+  }
+}
+@media (max-width: 700px) {
+  .south-park [data-testid^='legend-points-'] {
+    min-width: 28px;
+    min-height: 28px;
+  }
+  .south-park [role='switch'][data-testid^='scatter-'] {
+    position: relative;
+    min-height: 26px;
+    margin-block: -4px;
+    border-radius: 0;
+    background: transparent !important;
+    border-color: transparent;
+  }
+  .south-park [role='switch'][data-testid^='scatter-']::before {
+    content: '';
+    position: absolute;
+    inset: 50% -1px auto;
+    height: 18px;
+    transform: translateY(-50%);
+    border-radius: 999px;
+    background: var(--input);
+    pointer-events: none;
+  }
+  .south-park [role='switch'][data-testid^='scatter-'][data-state='checked']::before {
+    background: var(--foreground);
+  }
+  .south-park [role='switch'][data-testid^='scatter-'] > [data-slot='switch-thumb'] {
+    position: relative;
+  }
+}
+.south-park [data-testid='inference-chart-display'] > section {
+  scroll-margin-top: 70px;
+}
+.south-park .sp-chart-rail[data-sp-rail='inference'] {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 37px;
+  padding: 0 5px;
+}
+.south-park .sp-chart-rail[data-sp-rail='inference'] > span {
+  position: static;
+  margin-inline-end: auto;
+}
+.south-park .sp-chart-rail[data-sp-rail='inference'] button {
+  position: static;
+  inset: auto;
+  min-height: 30px;
+  font-size: 12px;
+}
+.south-park .sp-platform-photo {
+  display: none;
+}
+.south-park .sp-chart-rail[role='group']:is([data-sp-rail='inference'], [data-sp-staged]) {
+  height: 94px;
+}
+.south-park .sp-chart-rail:is([data-sp-rail='inference'], [data-sp-staged]) .sp-platform-photo {
+  pointer-events: none;
+  position: absolute;
+  inset: auto auto 2px 23%;
+  display: flex;
+  align-items: end;
+  height: 82px;
+}
+.south-park .sp-platform-photo .sp-photo-boy {
+  display: block;
+  flex: none;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.south-park .sp-platform-photo .sp-photo-boy:focus-visible {
+  outline: 3px solid #f2a33a;
+  outline-offset: 1px;
+}
+.south-park .sp-platform-photo img {
+  display: block;
+  height: 100%;
+  width: auto;
+  object-fit: contain;
+}
+@media (max-width: 700px) {
+  .south-park .sp-chart-rail[role='group']:is([data-sp-rail='inference'], [data-sp-staged]) {
+    height: 62px;
+  }
+  .south-park .sp-chart-rail:is([data-sp-rail='inference'], [data-sp-staged]) .sp-platform-photo {
+    left: 2px;
+    width: 49%;
+    height: 56px;
+  }
+  .south-park .sp-platform-photo .sp-photo-boy {
+    width: 25%;
+  }
+  .south-park .sp-platform-photo img {
+    width: 100%;
+    object-position: center bottom;
+  }
+  .south-park
+    .sp-chart-rail[data-sp-rail='inference']:is([data-sp-rail='inference'], [data-sp-staged]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px;
+    align-content: center;
+    justify-items: end;
+  }
+  .south-park
+    .sp-chart-rail[data-sp-rail='inference']:is([data-sp-rail='inference'], [data-sp-staged])
+    > span {
+    grid-row: 1/3;
+    align-self: start;
+    justify-self: end;
+    max-width: 33px;
+    font-size: 8px;
+    line-height: 1.05;
+    margin-inline: 0 2px;
+  }
+  .south-park
+    .sp-chart-rail[data-sp-rail='inference']:is([data-sp-rail='inference'], [data-sp-staged])
+    > button {
+    grid-column: 2;
+    min-height: 25px;
+    padding: 1px 5px;
+  }
+}
+@media (forced-colors: active) {
+  .south-park .sp-chart-rail .sp-platform-photo {
+    display: none !important;
+  }
+}
+@media (max-width: 700px) {
+  .south-park .sp-chart-rail[data-sp-rail='inference'] > span {
+    font-size: 9px;
+    max-width: 23%;
+    line-height: 1.1;
+  }
+  .south-park .sp-chart-rail[data-sp-rail='inference'] button {
+    font-size: 10px;
+    padding: 2px 4px;
+  }
+  .south-park [data-testid='inference-chart-display'] figure > [data-slot='card'] {
+    padding: 10px;
+  }
+}
+.south-park .sp-banner-wrap[data-scenic] {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-block: 5px 10px;
+}
+.south-park .sp-banner-wrap[data-scenic] .sp-postcard {
+  display: block;
+  position: relative;
+  height: clamp(208px, 16.9vw, 247px);
+  overflow: hidden;
+  border: 2px solid #2a4035;
+  border-radius: 4px 7px 3px 3px;
+  box-shadow: 3px 3px #41584d70;
+}
+.south-park .sp-banner-wrap[data-scenic] .sp-postcard > .sp-scenery {
+  display: block;
+  inset: 0;
+  background-size: cover;
+}
+.south-park .sp-banner-wrap[data-scenic] .sp-sign {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 8% auto auto 3%;
+  width: 20%;
+  height: 78%;
+}
+.south-park .sp-banner-wrap[data-scenic] .sp-sign img {
+  height: 100%;
+  width: 100%;
+  object-fit: contain;
+}
+.south-park .sp-stamp-book {
+  position: absolute;
+  inset: auto 4% 6px auto;
+  z-index: 4;
+  min-width: 68px;
+  max-width: 38%;
+  border: 1px solid #314e43;
+  background: #f6e8b7;
+  color: #223e34;
+  font:
+    700 11px/1.18 SouthParkBody,
+    system-ui,
+    sans-serif;
+}
+.south-park .sp-stamp-book summary {
+  cursor: pointer;
+  min-height: 26px;
+  padding: 5px 8px;
+}
+.south-park .sp-stamp-book p {
+  margin: 0;
+  padding: 3px 7px;
+}
+@media (max-width: 700px) {
+  .south-park .sp-stamp-book {
+    inset: 7px auto auto 32%;
+    max-width: 39%;
+    font-size: 10px;
+  }
+}
+.south-park .sp-banner-wrap[data-scenic] .sp-sign > span {
+  display: none;
+}
+.south-park .sp-banner-wrap[data-scenic] .sp-postcard > .sp-lineup {
+  display: flex;
+  justify-content: space-around;
+  align-items: end;
+  inset: auto 30% 12% 25%;
+  height: 24px;
+}
+.south-park .south-park-scene[data-place='home'],
+html.south-park .south-park-scene[data-compact][data-place='home'] {
+  --kid-size: clamp(82px, 7vw, 105px);
+}
+.south-park .sp-banner-wrap[data-scenic] .sp-log {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  position: absolute;
+  inset: 14% 4% auto auto;
+  width: clamp(170px, 19vw, 260px);
+  height: auto;
+  min-height: 102px;
+  padding: 12px 14px;
+  transform: rotate(1.5deg);
+  background: #fff9e4;
+  box-shadow: 3px 3px #353a336e;
+}
+.south-park .sp-banner-wrap[data-scenic] .sp-log :is(.sp-log-note, .sp-log-cap) {
+  display: flex;
+  align-items: center;
+}
+.south-park .sp-banner-wrap[data-scenic] .sp-log-note {
+  font:
+    600 12px/1.18 SouthParkBody,
+    sans-serif;
+}
+.south-park .sp-banner-wrap[data-scenic] .sp-postcard > .sp-ticket-foot {
+  display: block;
+  position: absolute;
+  inset: auto auto 4px calc(3% + 20% + 34px);
+  width: auto;
+  font-size: 9px;
+  padding: 2px 6px;
+  background: #fff5d5;
+  color: #253b35;
+}
+.south-park .sp-banner-wrap[data-scenic] .sp-film-slate {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-height: 35px;
+}
+.south-park .sp-banner-wrap[data-scenic] .sp-film-slate > :is(small, .sp-place-name) {
+  display: inline-flex;
+}
+.south-park .sp-banner-wrap[data-scenic] .sp-station-row {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+}
+.south-park .sp-banner-wrap[data-scenic] .sp-station-row > * {
+  min-height: 41px;
+}
+.south-park .sp-banner-wrap[data-scenic] .sp-station-link > span:not(.sp-station-number),
+.south-park .sp-banner-wrap[data-scenic] .sp-station-link > strong {
+  display: inline;
+}
+.south-park .sp-banner-wrap[data-scenic] .sp-station-link img {
+  width: 36px;
+  height: 37px;
+}
+.south-park .sp-banner-wrap[data-scenic] .sp-postcard > .sp-transfer-slip {
+  display: flex;
+  z-index: 3;
+  inset: auto 4px 2px auto;
+  max-width: 42%;
+  width: max-content;
+  font-size: 11px;
+}
+.south-park .sp-banner-wrap[data-scenic] .sp-bus-transfer {
+  min-height: 43px;
+}
+.south-park .sp-banner-wrap[data-scenic] .sp-bus-transfer img {
+  width: 85px;
+  height: 33px;
+}
+.south-park .sp-banner-wrap[data-scenic] .sp-bus-transfer span {
+  display: inline;
+}
+.south-park .south-park-scene:is([data-place='curtain'], [data-place='card']) .sp-actor {
+  pointer-events: none;
+}
+.south-park .south-park-scene[data-place='curtain'] {
+  --kid-size: 45px;
+}
+.south-park[data-sp-stage]
+  .south-park-scene[data-place='plot']
+  :is(.sp-balloon, .sp-cameo, .sp-pellet) {
+  visibility: hidden;
+}
+.south-park .sp-chart-rail:not(:is([data-sp-rail='inference'], [data-sp-staged])) {
+  height: 118px;
+}
+.south-park .south-park-scene[data-place='plot'] {
+  --kid-size: 82px;
+}
+.south-park[data-sp-mode='mysterion'] figure:not([id$='-export']):not([id$='-export'] *) {
+  --background: #263348;
+  --foreground: #fbf7e9;
+  --muted-foreground: #d2dae7;
+  background-color: #263348 !important;
+  color: #fbf7e9;
+}
+.south-park[data-sp-mode='mysterion']
+  figure:not([id$='-export']):not([id$='-export'] *)
+  svg[data-testid='d3-chart-svg'] {
+  background: #344459;
+}
+.south-park[data-sp-mode='mysterion']
+  figure:not([id$='-export']):not([id$='-export'] *)
+  :is(.tick text, .x-axis-label, .y-axis-label, .axis-label, [class$='axis-title']) {
+  fill: #fff9e9 !important;
+}
+.south-park[data-sp-mode='mysterion']
+  figure:not([id$='-export']):not([id$='-export'] *)
+  figcaption
+  h2 {
+  color: #28253b !important;
+}
+.south-park[data-sp-mode='mysterion']
+  figure:not([id$='-export']):not([id$='-export'] *)
+  [data-testid='chart-legend'] {
+  --foreground: #24392e;
+  --muted-foreground: #354a3a;
+  background: #f0ecd8;
+  color: #24392e;
+}
+@media (max-width: 700px) {
+  .south-park .sp-banner-wrap[data-scenic] .sp-postcard {
+    height: 192px;
+  }
+  .south-park .sp-banner-wrap[data-scenic] .sp-sign {
+    inset: 3% auto auto 1%;
+    width: 27%;
+    height: 57%;
+  }
+  .south-park .sp-banner-wrap[data-scenic] .sp-postcard > .sp-lineup {
+    inset: auto 2% 43% 29%;
+    height: 12px;
+  }
+  .south-park .south-park-scene[data-place='home'],
+  html.south-park .south-park-scene[data-compact][data-place='home'] {
+    --kid-size: 56px;
+  }
+  .south-park .sp-banner-wrap[data-scenic] .sp-log {
+    inset: auto 5px 6px 7px;
+    min-height: 46px;
+    width: auto;
+    transform: none;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 2px 9px;
+    padding: 4px 6px;
+    text-align: left;
+  }
+  .south-park .sp-banner-wrap[data-scenic] .sp-log-cap {
+    font-size: 9px;
+    grid-column: 1/2;
+  }
+  .south-park .sp-banner-wrap[data-scenic] .sp-log-main {
+    grid-column: 1/2;
+    grid-row: 2;
+  }
+  .south-park .sp-banner-wrap[data-scenic] .sp-log-note {
+    grid-column: 2;
+    grid-row: 1/3;
+    font-size: 11px;
+    border: 0;
+    padding: 2px;
+  }
+  .south-park .sp-banner-wrap[data-scenic] .sp-postcard > .sp-ticket-foot {
+    inset: auto auto 63px 7px;
+    font-size: 8px;
+  }
+  .south-park .sp-banner-wrap[data-scenic] .sp-postcard > .sp-transfer-slip {
+    inset: auto 4px 60px auto;
+    max-width: 45%;
+    font-size: 9px;
+  }
+  .south-park .sp-banner-wrap[data-scenic] .sp-film-slate {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0;
+    padding: 0;
+  }
+  .south-park .sp-banner-wrap[data-scenic] .sp-film-slate > .sp-place-name {
+    grid-column: 1/3;
+    grid-row: 1;
+    padding: 4px 5px;
+    font-size: 10px;
+  }
+  .south-park .sp-banner-wrap[data-scenic] .sp-film-slate > small {
+    grid-column: 3/6;
+    grid-row: 1;
+    justify-content: flex-end;
+    text-align: right;
+    padding: 3px;
+    font-size: 9px;
+  }
+  .south-park .sp-banner-wrap[data-scenic] .sp-film-slate button {
+    grid-row: 2;
+    min-width: 0;
+    font-size: 10px;
+  }
+  .south-park .sp-banner-wrap[data-scenic] .sp-station-row {
+    display: grid;
+    grid-template-columns: auto 1fr;
+  }
+  .south-park .sp-banner-wrap[data-scenic] .sp-bus-transfer {
+    grid-column: 1/-1;
+    justify-content: flex-start;
+  }
+  .south-park .sp-banner-wrap[data-scenic] .sp-station-link {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    justify-content: flex-start;
+    gap: 2px 5px;
+    padding: 3px 6px;
+  }
+  .south-park .sp-banner-wrap[data-scenic] .sp-station-link > span:not(.sp-station-number) {
+    order: 4;
+    width: 100%;
+    font-size: 10px;
+  }
+  .south-park .sp-banner-wrap[data-scenic] .sp-station-link img {
+    width: 22px;
+    height: 29px;
+  }
+  .south-park .sp-chart-rail:not(:is([data-sp-rail='inference'], [data-sp-staged])) {
+    height: 94px;
+  }
+  .south-park .south-park-scene[data-place='plot'] {
+    --kid-size: 56px;
+  }
+}
+@media (max-width: 700px) {
+  html.south-park .sp-chart-rail[role='group'][data-sp-rail='inference'][data-sp-staged] {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    justify-content: flex-start;
+    align-items: flex-start;
+    gap: 4px 6px;
+    height: 118px;
+    padding: 4px 5px 0;
+    background-size:
+      auto 38px,
+      auto 36px,
+      cover;
+    background-position:
+      98% 100%,
+      96% 100%,
+      center 75%;
+  }
+  html.south-park .sp-chart-rail[role='group'][data-sp-rail='inference'][data-sp-staged] > span {
+    position: static;
+    flex: 0 0 100%;
+    max-width: none;
+    margin: 0;
+    font-size: 10.5px;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+  html.south-park .sp-chart-rail[role='group'][data-sp-rail='inference'][data-sp-staged] > button {
+    position: static;
+    flex: none;
+    min-height: 30px;
+    font-size: 11px;
+    padding: 3px 7px;
+  }
+  html.south-park
+    .sp-chart-rail[role='group'][data-sp-rail='inference'][data-sp-staged]
+    .sp-platform-photo {
+    inset: auto auto 2px 2px;
+    width: 58%;
+    height: 56px;
+  }
+}
+/* The export clone sits inside the live figure; keep its ink dark on its light sheet in Night Watch. */
+.south-park[data-sp-mode='mysterion']
+  [id$='-export'][id$='-export'][id$='-export']
+  :is(.tick text, .x-axis-label, .y-axis-label, .axis-label, [class$='axis-title']) {
+  fill: #393d43 !important;
+}
+.south-park[data-sp-mode='mysterion'] [id$='-export'][id$='-export'][id$='-export'] figcaption h2 {
+  color: #2b3440 !important;
+}
+.south-park[data-sp-mode='mysterion']
+  [id$='-export'][id$='-export'][id$='-export']
+  svg[data-testid='d3-chart-svg'] {
+  background: transparent;
+}
+
+/* Chart hints sit on the plot: dark ink on the pale plots, cream ink on the Night Watch plot. */
+.south-park
+  figure:not([id$='-export'])
+  p.no-export.pointer-events-none[class*='text-muted-foreground'] {
+  color: #46523f;
+  opacity: 1;
+}
+.south-park[data-sp-mode='mysterion']
+  figure:not([id$='-export'])
+  p.no-export.pointer-events-none[class*='text-muted-foreground'] {
+  color: #f1ebf6;
+}
+.south-park [data-testid='point-details-panel'] .pinned-latency-unit {
+  color: var(--foreground);
+  opacity: 1;
+}
+
+/* Phone exports: keep the cost table readable by words and numbers instead of one character per line. */
+@media (max-width: 570px) {
+  .south-park [id$='-export'] [data-export-table] :is(th, td) {
+    white-space: nowrap !important;
+    overflow-wrap: normal !important;
+    padding-inline: 3px !important;
+    font-size: 9px !important;
+  }
+  .south-park [id$='-export'] [data-export-table] label {
+    font-size: 9px !important;
+  }
+  .south-park [id$='-export'] [data-export-table] :is(th, td):first-child {
+    white-space: normal !important;
+    min-width: 52px;
+    max-width: 74px;
+  }
+}
+
+/* Empty-state bank note: the cast row and the copy get their own rows when the card is narrow. */
+.south-park
+  :is([data-testid='scatter-empty-state'], [data-testid='chart-empty-state'])
+  .sp-wire-note:not(:empty) {
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 4px;
+}
+.south-park
+  :is([data-testid='scatter-empty-state'], [data-testid='chart-empty-state'])
+  .sp-wire-note
+  .sp-wire-copy {
+  flex: 1 1 180px;
+  min-width: min(100%, 180px);
+}
+@media (max-width: 570px) {
+  .south-park [data-testid='scatter-empty-state'] {
+    gap: 6px;
+    padding-block: 12px;
+  }
+}
+/* The bus-stop rail keeps one height on the inference page; the banner and rail space is reserved from first paint in globals.css. */
+.south-park .sp-chart-rail[data-sp-rail='inference'][role='group'] {
+  height: 94px !important;
+}
+@media (max-width: 700px) {
+  .south-park .sp-chart-rail[data-sp-rail='inference'][role='group'] {
+    height: 118px !important;
+  }
+}
+.south-park .sp-chart-rail .sp-rail-say {
+  position: absolute;
+  bottom: 6px;
+  left: calc(23% + 288px);
+  max-width: min(380px, calc(77% - 300px));
+  z-index: 4;
+  pointer-events: none;
+  padding: 5px 9px;
+  border: 2px solid #3a3a2e;
+  border-radius: 10px;
+  background: #fff6d4;
+  color: #26261e;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-transform: none;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+.south-park .sp-chart-rail .sp-rail-say[hidden] {
+  display: none;
+}
+.south-park .sp-chart-rail .sp-rail-say::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  bottom: 10px;
+  border: 6px solid transparent;
+  border-right-color: #3a3a2e;
+  border-left: 0;
+}
+.south-park .sp-chart-rail .sp-photo-boy[data-talking] {
+  animation: sp-rail-hop 0.6s steps(4, end) 3;
+}
+@keyframes sp-rail-hop {
+  50% {
+    transform: translateY(-5px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .south-park .sp-chart-rail .sp-photo-boy[data-talking] {
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  .south-park .sp-chart-rail .sp-rail-say {
+    border-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+}
+@media (max-width: 700px) {
+  .south-park .sp-chart-rail .sp-rail-say {
+    left: 222px;
+    max-width: calc(100% - 230px);
+    font-size: 11px;
+    padding: 4px 7px;
+  }
+}

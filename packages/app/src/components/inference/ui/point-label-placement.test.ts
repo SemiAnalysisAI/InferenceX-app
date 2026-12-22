@@ -223,6 +223,28 @@ describe('point labels stay inside the plot bounding box', () => {
     expect(firstDy(second)).toBe(-8);
   });
 
+  it('keeps a label off extra obstacles and, when asked, off other points but not its own', () => {
+    const { zoomGroup } = renderChart();
+    const label = addPoint(zoomGroup, { x: 200, y: 150 });
+    // A mark 14 px above the point sits where the label goes by default.
+    zoomGroup.append('g').attr('class', 'dot-group').attr('transform', 'translate(200,136)');
+
+    placePointLabels(zoomGroup);
+    expect(firstDy(label)).toBe(-8);
+
+    placePointLabels(zoomGroup, { markerReach: 6 });
+    expect(firstDy(label)).toBe(14);
+
+    expect(label.style('opacity')).toBe('1');
+
+    // With the slots below blocked as well, no slot is free, so the label hides.
+    placePointLabels(zoomGroup, {
+      obstacles: [{ left: 150, right: 250, top: 155, bottom: 190 }],
+      markerReach: 6,
+    });
+    expect(label.style('opacity')).toBe('0');
+  });
+
   it('writes nothing on a repeat pass when the layout is unchanged', () => {
     const { zoomGroup } = renderChart();
     addPoint(zoomGroup, { x: 200, y: 150 });

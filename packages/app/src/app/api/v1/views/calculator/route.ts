@@ -21,14 +21,19 @@ import {
   resolveModelParam,
 } from '@/lib/views-api/params';
 import { VIEW_QUERY_PARAMS } from '@/lib/views-api/registry';
-import { unofficialRows } from '@/lib/views-api/source';
+import { parseDrafterParam, unofficialRows } from '@/lib/views-api/source';
 import type { NextRequest } from 'next/server';
 
 import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
+import { resolveDrafterVariant, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
 
 import { sizeFleetForResult } from '@/components/calculator/fleet';
-import { interpolateForGPU, maxInteractivityAtCost } from '@/components/calculator/interpolation';
+import {
+  costCapPoints,
+  interpolateForGPU,
+  maxInteractivityAtCost,
+} from '@/components/calculator/interpolation';
 import { getThroughputForType } from '@/components/calculator/power-ranking';
 import {
   buildGpuGroups,
@@ -44,6 +49,7 @@ import type {
 } from '@/components/calculator/types';
 import { cachedJson } from '@/lib/cache/api-cache';
 import { toCalculatorBenchmarkRows } from '@/lib/benchmarks/benchmark-api-view';
+import { keepLatestReleaseRunPerLine } from '@/lib/benchmarks/benchmark-run-selection';
 import {
   getCachedBenchmarksForRun,
   getCachedCalculatorBenchmarks,
@@ -73,7 +79,7 @@ async function calculatorRows(
   }
   return runId
     ? toCalculatorBenchmarkRows(await getCachedBenchmarksForRun(dbModelKeys, runId), scenario)
-    : getCachedCalculatorBenchmarks(dbModelKeys, scenario, date);
+    : keepLatestReleaseRunPerLine(await getCachedCalculatorBenchmarks(dbModelKeys, scenario, date));
 }
 
 /**
@@ -110,7 +116,7 @@ interface HardwareResult {
   value: number;
   inputThroughput: number;
   outputThroughput: number;
-  cost: { total: number; input: number; output: number };
+  cost: { total: number | null; input: number | null; output: number | null };
   tpPerMw: number;
   inputTpPerMw: number;
   outputTpPerMw: number;
@@ -172,6 +178,10 @@ export function GET(request: NextRequest): Promise<Response> {
     const search = request.nextUrl.searchParams;
 
     const model = resolveModelParam(search.get('model'));
+    const drafter = parseDrafterParam(model.displayName, search.get('engine'));
+    const drafterVariant = resolveDrafterVariant(model.displayName, drafter);
+    const onDrafterGraph = (row: BenchmarkRow) =>
+      rowInDrafterVariant(drafterVariant, row.spec_method, row.framework);
     const scenario = parseScenarioParam(search, Scenario.EightK_OneK);
     const requestedPrecisions = parsePrecisionsParam(search.get('precisions'));
     const target = parseNumberParam(search.get('target'), 'target', CALCULATOR_DEFAULT_TARGET, {
@@ -220,9 +230,11 @@ export function GET(request: NextRequest): Promise<Response> {
     );
     const format = parseFormatParam(search.get('format'));
 
-    const rows = await calculatorRows([...model.dbModelKeys], scenario, date, runId);
+    const modelRows = await calculatorRows([...model.dbModelKeys], scenario, date, runId);
+    const rows = modelRows.filter(onDrafterGraph);
 
-    const overlayRows = await unofficialRows(request);
+    const allOverlayRows = await unofficialRows(request);
+    const overlayRows = allOverlayRows.filter(onDrafterGraph);
     const precisions = resolveRowPrecisions(rows, scenario, requestedPrecisions, overlayRows);
     const multiPrecision = precisions.length > 1;
 
@@ -287,7 +299,12 @@ export function GET(request: NextRequest): Promise<Response> {
         value: result.value,
         inputThroughput: result.inputTputValue,
         outputThroughput: result.outputTputValue,
-        cost: { total: result.cost, input: result.costInput, output: result.costOutput },
+        // A cost of 0 has no published rate or no throughput behind it: unavailable, never $0.
+        cost: {
+          total: result.cost > 0 ? result.cost : null,
+          input: result.costInput > 0 ? result.costInput : null,
+          output: result.costOutput > 0 ? result.costOutput : null,
+        },
         tpPerMw: result.tpPerMw,
         inputTpPerMw: result.inputTpPerMw,
         outputTpPerMw: result.outputTpPerMw,
@@ -308,9 +325,10 @@ export function GET(request: NextRequest): Promise<Response> {
     let costCapResults: CostCapRow[] | undefined;
     if (costcap !== undefined) {
       costCapResults = [];
-      for (const [groupKey, points] of Object.entries(grouped)) {
+      for (const [groupKey, groupPoints] of Object.entries(grouped)) {
         const meta = groupMeta[groupKey];
         if (!matchesHardware(meta.hwKey, gpus)) continue;
+        const points = costCapPoints(groupPoints, costcap, costProvider, costType);
         const maxIv = maxInteractivityAtCost(points, costcap, costProvider, costType);
         if (maxIv === null) {
           costCapResults.push({
@@ -358,6 +376,7 @@ export function GET(request: NextRequest): Promise<Response> {
 
     const resolvedParams = {
       model: model.displayName,
+      engine: drafter,
       scenario,
       sequence: scenario,
       precisions,
@@ -389,9 +408,9 @@ export function GET(request: NextRequest): Promise<Response> {
           value: entry.value,
           inputThroughput: entry.inputThroughput,
           outputThroughput: entry.outputThroughput,
-          costTotal: entry.cost.total,
-          costInput: entry.cost.input,
-          costOutput: entry.cost.output,
+          costTotal: entry.cost.total ?? '',
+          costInput: entry.cost.input ?? '',
+          costOutput: entry.cost.output ?? '',
           tpPerMw: entry.tpPerMw,
           concurrency: entry.concurrency,
           clamped: entry.clamped,

@@ -23,6 +23,18 @@ const MODEL_ROUTE_TAB_DEFAULT_MODEL: Record<ModelRouteTab, Model> = {
   'profit-estimator-per-gigawatt': Model.Kimi_K3,
 };
 
+/** The model PowerX opens on when its URL names none. */
+export const POWERX_DEFAULT_MODEL: Model = Model.Kimi_K3_1_Pro;
+
+/** The model a tab without a model path opens on, or null when it keeps the global default. */
+export function tabDefaultModelForPathname(pathname: string | null | undefined): Model | null {
+  if (!pathname) return null;
+  const enPath = (pathname.split(/[?#]/u, 1)[0] ?? '')
+    .replace(/^\/zh(?=\/)/u, '')
+    .replace(/\/$/u, '');
+  return enPath === getDashboardRoute('powerx').path ? POWERX_DEFAULT_MODEL : null;
+}
+
 export function defaultRouteModel(tab: ModelRouteTab): Model {
   return MODEL_ROUTE_TAB_DEFAULT_MODEL[tab];
 }

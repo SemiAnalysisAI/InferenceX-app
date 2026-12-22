@@ -32,6 +32,17 @@ export function unstubAllGlobals(): void {
   stubbedGlobals.clear();
 }
 
+/** Runs `run` as a browser without `Map.groupBy` would (Chrome before 117, Safari before 17.4). */
+export function withoutMapGroupBy<T>(run: () => T): T {
+  const { groupBy } = Map;
+  Reflect.deleteProperty(Map, 'groupBy');
+  try {
+    return run();
+  } finally {
+    Map.groupBy = groupBy;
+  }
+}
+
 const stubbedEnv = new Map<string, string | undefined>();
 
 export function stubEnv(key: string, value: string | undefined): void {

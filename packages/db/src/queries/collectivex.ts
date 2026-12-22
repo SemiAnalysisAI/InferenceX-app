@@ -1,5 +1,6 @@
 import type { DbClient } from '../connection.js';
 import type { Sql } from '../etl/db-utils';
+import type { TransactionSql } from 'postgres';
 import type { ChangelogLinkRow } from '../collectivex/changelog';
 import { buildDatasetFromNeutral } from '../collectivex/reader';
 import type { CollectiveXDataset, CollectiveXRunSummary } from '../collectivex/types';
@@ -148,6 +149,10 @@ export type CollectiveXUpsertResult = 'inserted' | 'replaced' | 'conflict' | 'st
  * against, or null for an empty table), the write happens only if that is still
  * the highest stored run_id under the lock; otherwise it returns `stale` and
  * writes nothing, so two concurrent uploads cannot each drop the other's cases.
+ * `expectedBaseRunId` (the run the upload merged over) must likewise still be
+ * the latest visible run of the version, so a deleted base or a newer run
+ * stored under a reused run_id also makes the write `stale`. `links` are
+ * stored in the same transaction as the run.
  *
  * The `::jsonb`-cast parameters must be raw objects: both drivers
  * JSON-serialize objects exactly once, while pre-stringified values get
@@ -158,7 +163,15 @@ export async function upsertCollectiveXRun(
   sql: Sql,
   run: CollectiveXRunInsert,
   docs: unknown[],
-  { expectedMaxRunId }: { expectedMaxRunId?: string | null } = {},
+  {
+    expectedMaxRunId,
+    expectedBaseRunId,
+    links = [],
+  }: {
+    expectedMaxRunId?: string | null;
+    expectedBaseRunId?: string | null;
+    links?: ChangelogLinkRow[];
+  } = {},
 ): Promise<CollectiveXUpsertResult> {
   const rows = await sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(7384110219)`;
@@ -166,7 +179,18 @@ export async function upsertCollectiveXRun(
       const [current] = await tx`SELECT max(run_id)::text AS run_id FROM cx_runs`;
       if ((current?.run_id ?? null) !== expectedMaxRunId) return null;
     }
-    return tx`
+    if (expectedBaseRunId !== undefined) {
+      const [base] = await tx`
+        SELECT run_id::text FROM cx_runs
+        WHERE version = ${run.version}
+          AND COALESCE((summary->>'requested_cases')::int, 0) > 0
+          AND COALESCE((summary->>'measured_cases')::int, 0) > 0
+        ORDER BY run_id DESC
+        LIMIT 1
+      `;
+      if ((base?.run_id ?? null) !== expectedBaseRunId) return null;
+    }
+    const stored = await tx`
       WITH upserted AS (
         INSERT INTO cx_runs
           (run_id, run_attempt, version, generated_at, source_sha, source_branch, conclusion, matrix, summary)
@@ -197,6 +221,8 @@ export async function upsertCollectiveXRun(
       )
       SELECT inserted FROM upserted
     `;
+    if (stored.length > 0) await upsertCollectiveXChangelogLinks(tx, links);
+    return stored;
   });
   if (rows === null) return 'stale';
   if (rows.length === 0) return 'conflict';
@@ -232,7 +258,7 @@ export async function getStoredCollectiveXRun(
 
 /** Store (or refresh) the changelog entries a run publishes. */
 export async function upsertCollectiveXChangelogLinks(
-  sql: Sql,
+  sql: Sql | TransactionSql,
   rows: ChangelogLinkRow[],
 ): Promise<void> {
   for (const row of rows) {
@@ -255,6 +281,8 @@ export async function upsertCollectiveXChangelogLinks(
  * The linked changelog entries of a version's runs that changed at least one case, newest entry
  * first. An entry linked to a run in which none of its selected cases changed is stored (a later
  * `--link-run` can rewrite it) but has nothing to show, so it is not served.
+ * Recover historical EP models here so the dashboard's version-wide read and filtered API reads
+ * use the same identities. Only consult a result document if its request lacks a model.
  */
 export async function listCollectiveXChangelog(
   sql: DbClient,
@@ -262,7 +290,30 @@ export async function listCollectiveXChangelog(
 ): Promise<ChangelogLinkRow[]> {
   const rows = await sql`
     SELECT e.run_id::text, e.entry_index, e.pr_number, e.pr_link,
-      to_char(e.date, 'YYYY-MM-DD') AS date, e.pools, e.selectors, e.description, e.changes
+      to_char(e.date, 'YYYY-MM-DD') AS date, e.pools, e.selectors, e.description,
+      (
+        SELECT jsonb_agg(
+          CASE
+            WHEN change->>'workload' IS NOT NULL
+              OR request #>> '{case,suite}' IN ('kv-transfer', 'swap-blocks') THEN change
+            ELSE change || jsonb_strip_nulls(jsonb_build_object('workload', COALESCE(
+              NULLIF(trim(request #>> '{case,workload}'), ''),
+              (SELECT NULLIF(trim(d.doc #>> '{identity,case_factors,case,workload}'), '')
+               FROM cx_run_docs d
+               WHERE d.run_id = r.run_id AND d.run_attempt = r.run_attempt
+                 AND d.doc #>> '{identity,case_factors,sku}' = change->>'sku'
+                 AND d.doc #>> '{identity,case_id}' = change->>'case_id'
+                 AND COALESCE(d.doc #>> '{identity,case_factors,case,suite}', 'ep-core')
+                     NOT IN ('kv-transfer', 'swap-blocks')
+               LIMIT 1)
+            )))
+          END ORDER BY position
+        )
+        FROM jsonb_array_elements(e.changes) WITH ORDINALITY AS c(change, position)
+        LEFT JOIN jsonb_array_elements(r.matrix->'requested_cases') AS request
+          ON change->>'workload' IS NULL AND request->>'sku' = change->>'sku'
+          AND request #>> '{case,case_id}' = change->>'case_id'
+      ) AS changes
     FROM cx_changelog_entries e JOIN cx_runs r ON r.run_id = e.run_id
     WHERE r.version = ${version} AND e.changes <> '[]'::jsonb
     ORDER BY e.date DESC, e.entry_index DESC, e.run_id DESC

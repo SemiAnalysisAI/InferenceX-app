@@ -4,6 +4,8 @@ import type { Metadata } from 'next';
 import { ConversationView } from '@/components/datasets/conversation-view';
 import { zhAlternates } from '@/lib/i18n/i18n';
 import { AGENTX_ROUTE } from '@/lib/routing/dashboard-routes';
+import { pageSocialImage, socialMetadata } from '@/lib/seo/social-metadata';
+import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 interface Props {
   params: Promise<{ slug: string; convId: string }>;
@@ -20,6 +22,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description,
     alternates: zhAlternates(path),
     robots: { index: false },
+    ...socialMetadata({
+      title: 'AgentX 测试方法与数据集 | InferenceX',
+      description: '查看 AgentX 智能体轨迹数据集与逐对话火焰图。',
+      url: `${SITE_URL}/zh${path}`,
+      locale: 'zh',
+      images: [pageSocialImage(AGENTX_ROUTE.path, 'zh', 'AgentX 测试方法与数据集')],
+    }),
   };
 }
 

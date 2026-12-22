@@ -47,6 +47,13 @@ describe('timing input fingerprint', () => {
     expect(cypressSourceFingerprint(app)).not.toBe(original);
   });
 
+  it('ignores the site search index the build writes into public', () => {
+    const { app, write } = fixture();
+    const original = cypressSourceFingerprint(app);
+    write('packages/app/public/site-search/en.json', '{"pages":[]}');
+    expect(cypressSourceFingerprint(app)).toBe(original);
+  });
+
   it('allows committing measured timings and documentation without changing measured inputs', () => {
     const { app, write } = fixture();
     const original = cypressSourceFingerprint(app);

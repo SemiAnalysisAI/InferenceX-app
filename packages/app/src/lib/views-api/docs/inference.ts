@@ -1,7 +1,14 @@
-import { SCENARIO_KEYS } from '@semianalysisai/inferencex-constants';
+import {
+  ACTIVE_TOKEN_WEIGHT_SOURCES,
+  TOKEN_SCENARIO_KEYS,
+} from '@semianalysisai/inferencex-constants';
 
 import type { ApiOperation, ApiParameter, ApiResponse } from '@/lib/api/api-documentation';
-import { API_BASE_URL, MODEL_PARAM_FORMS } from '@/lib/api/api-documentation-base';
+import {
+  API_BASE_URL,
+  MODEL_PARAM_FORMS,
+  MODEL_RELEASE_LINE_NOTE,
+} from '@/lib/api/api-documentation-base';
 import { SYSTEM_POWER_CATEGORIES } from '@/lib/power/system-power-categories';
 import {
   text,
@@ -26,8 +33,8 @@ const parameters: readonly ApiParameter[] = [
     required: true,
     type: 'string',
     description: text(
-      `Frontend model (see /api/v1/views/options → models). ${MODEL_PARAM_FORMS.en}`,
-      `前端模型（见 /api/v1/views/options → models）。${MODEL_PARAM_FORMS.zh}`,
+      `Frontend model (see /api/v1/views/options → models). ${MODEL_PARAM_FORMS.en} ${MODEL_RELEASE_LINE_NOTE.en}`,
+      `前端模型（见 /api/v1/views/options → models）。${MODEL_PARAM_FORMS.zh}${MODEL_RELEASE_LINE_NOTE.zh}`,
     ),
     schema: stringSchema,
     example: 'DeepSeek-V4-Pro',
@@ -43,7 +50,7 @@ const parameters: readonly ApiParameter[] = [
     ),
     schema: {
       type: 'string',
-      enum: SCENARIO_KEYS,
+      enum: TOKEN_SCENARIO_KEYS,
       default: '8k/1k',
     },
     example: 'agentic-traces',
@@ -57,7 +64,7 @@ const parameters: readonly ApiParameter[] = [
       'Older name of scenario, still accepted. scenario takes precedence when both are sent, and params returns the resolved value under both names.',
       'scenario 的旧参数名，仍可使用。两者同时传入时以 scenario 为准；解析后的值在 params 中以两个名称同时返回。',
     ),
-    schema: { type: 'string', enum: SCENARIO_KEYS },
+    schema: { type: 'string', enum: TOKEN_SCENARIO_KEYS },
     example: 'agentic-traces',
   },
   {
@@ -66,11 +73,23 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'string',
     description: text(
-      'Y-axis metric key or config key, e.g. tpPerGpu or y_tokensPerDollarN (see options → metrics).',
-      'Y 轴指标键或配置键，如 tpPerGpu 或 y_tokensPerDollarN（见 options → metrics）。',
+      'Y-axis metric key or config key, e.g. tpPerGpu or y_tokensPerDollarN (see options → metrics). The old role-specific keys are rewritten onto role: y_measuredPrefillAvgPower → y_measuredAvgPower + role=prefill, y_measuredDecodeAvgPower → y_measuredAvgPower + role=decode, y_measuredPrefillJPerInputToken → y_measuredJPerInputToken + role=prefill, y_measuredDecodeJPerOutputToken → y_measuredJPerOutputToken + role=decode (an explicit role wins).',
+      'Y 轴指标键或配置键，如 tpPerGpu 或 y_tokensPerDollarN（见 options → metrics）。旧的按角色区分的指标键会改写为 role：y_measuredPrefillAvgPower → y_measuredAvgPower + role=prefill，y_measuredDecodeAvgPower → y_measuredAvgPower + role=decode，y_measuredPrefillJPerInputToken → y_measuredJPerInputToken + role=prefill，y_measuredDecodeJPerOutputToken → y_measuredJPerOutputToken + role=decode（显式 role 优先）。',
     ),
     schema: { type: 'string', default: 'y_tokensPerDollarH' },
     example: 'y_tpPerGpu',
+  },
+  {
+    name: 'role',
+    location: 'query',
+    required: false,
+    type: 'enum',
+    description: text(
+      'PowerX GPU role (i_role): all GPUs, only the prefill or decode GPUs of disaggregated runs, or both pools (split). A role other than all pins Energy metrics to GPU-only J per output token (J per input token for prefill with an input-token metric) and Power draw metrics to average W per GPU (or per-pool % of TDP), echoed in params.metric; other metrics return 400. Prefill J per output token is reconstructed so prefill + decode = measured J per output token. When no official or unofficial-run row of the selection has pool telemetry, the response is the role=all one for the requested metric, with params.role all.',
+      'PowerX GPU 角色（i_role）：全部 GPU、仅分离式部署的预填充或解码 GPU，或两个池并列（split）。非 all 角色会将能耗指标固定为仅 GPU 的每输出 token 焦耳（预填充且按输入 token 计时为每输入 token 焦耳），将功耗指标固定为每 GPU 平均功耗（或按池的 TDP 占比），并在 params.metric 中回显；其他指标返回 400。预填充每输出 token 焦耳为重建值，预填充 + 解码 = 实测每输出 token 焦耳。所选范围内的官方数据行和非官方运行数据行都没有分池遥测时，按请求的指标返回与 role=all 相同的响应，params.role 为 all。',
+    ),
+    schema: { type: 'string', enum: ['all', 'prefill', 'decode', 'split'], default: 'all' },
+    example: 'split',
   },
   {
     name: 'precisions',
@@ -78,8 +97,8 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'string',
     description: text(
-      'Comma-separated precisions. When omitted, the densest available precision is auto-selected, matching the dashboard default.',
-      '逗号分隔的精度列表。省略时按数据最密的精度自动选择，与仪表盘默认行为一致。',
+      'Comma-separated precisions. For AgentX on Qwen3.8-Flash-Next, Qwen3.5, GLM-5.2 and GLM-5.3-Flash, the default includes FP4 and FP8 where available. Otherwise the dashboard selects the precision with the most curves, or all precisions if any has fewer than four curves. Explicit selections such as precisions=fp8 override the default.',
+      '逗号分隔的精度列表。对于 Qwen3.8-Flash-Next、Qwen3.5、GLM-5.2 和 GLM-5.3-Flash 的 AgentX 数据，默认选中有数据的 FP4 和 FP8。其他情况下默认选择曲线最多的精度；若任一精度的曲线少于 4 条，则选中所有精度。显式指定精度（如 precisions=fp8）可覆盖默认值。',
     ),
     schema: { type: 'string', description: 'Comma-separated list of fp4|fp4fp8|fp8|bf16|int4' },
     example: 'fp8,bf16',
@@ -90,8 +109,8 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'enum',
     description: text(
-      'X-axis mode. Defaults to e2e for Qwen3.5 and interactivity for other models. An explicit value overrides the model default. e2e-normalized-interactivity uses persisted derived AgentX metrics, and unofficialrun overlays use the values reported by their run; points without eligible values are omitted.',
-      'X 轴模式。Qwen3.5 默认为 e2e，其他模型默认为 interactivity；显式值覆盖模型默认值。e2e-normalized-interactivity 使用已持久化的 AgentX 派生指标，unofficialrun 叠加数据则使用该 run 自身报告的数值；没有合格数值的数据点不参与此视图。',
+      'X-axis mode. Defaults to e2e for Qwen3.5 and GLM-5.2 and interactivity for other models. An explicit value overrides the model default. e2e-normalized-interactivity uses persisted derived AgentX metrics, and unofficialrun overlays use the values reported by their run; points without eligible values are omitted.',
+      'X 轴模式。Qwen3.5 与 GLM-5.2 默认为 e2e，其他模型默认为 interactivity；显式值覆盖模型默认值。e2e-normalized-interactivity 使用已持久化的 AgentX 派生指标，unofficialrun 叠加数据则使用该 run 自身报告的数值；没有合格数值的数据点不参与此视图。',
     ),
     schema: { type: 'string', enum: X_MODE_ENUM },
     example: 'e2e',
@@ -163,14 +182,17 @@ const parameters: readonly ApiParameter[] = [
   listParam(
     'gpus',
     text(
-      'Comma-separated hardware keys or bare GPU names to include (e.g. h200 or a full hwKey). When omitted, Qwen3.5 excludes MI300X, MI325X, H100, and H200. An explicit list overrides this default; gpus= includes all hardware.',
-      '逗号分隔的硬件键或 GPU 名称（如 h200 或完整 hwKey）。省略时，Qwen3.5 排除 MI300X、MI325X、H100 和 H200。显式列表覆盖此默认值；gpus= 包含所有硬件。',
+      'Comma-separated hardware keys or GPU names, such as h200. PowerX energy and power metrics include all compatible hardware by default. For other metrics Qwen3.5 excludes MI300X, MI325X, H100 and H200 by default. Set gpus= to include all hardware.',
+      '逗号分隔的硬件键或 GPU 名称，例如 h200。PowerX 能耗和功耗指标默认包含所有兼容的硬件。其他指标下，Qwen3.5 默认排除 MI300X、MI325X、H100 和 H200。设 gpus= 可包含所有硬件。',
     ),
     'h200,mi355x',
   ),
   listParam(
     'vendors',
-    text('Comma-separated GPU vendors.', '逗号分隔的 GPU 厂商。'),
+    text(
+      'Comma-separated vendor keys. Use AWS to select Amazon Trainium.',
+      '厂商键，多个值用逗号分隔。筛选 Amazon Trainium 时请使用 AWS。',
+    ),
     'NVIDIA',
     VENDOR_VALUES,
   ),
@@ -297,8 +319,8 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'boolean',
     description: text(
-      'Include powerBreakdowns: per hardware line (hwKey + precision, as in the chart legend), each point’s All in Measured W/GPU split into measured GPU, measured Grace CPU (NVL72 with valid socket telemetry), and the modeled host CPU, memory, NICs, NVSwitch, storage, PCIe and misc parts, fans, PSU loss, scale-out network share and PUE facility overhead. Parts are the deployment share ÷ allocated GPUs and sum to totalWattsPerGpu. Points without validated GPU telemetry or a supported system model are omitted. JSON only.',
-      '返回 powerBreakdowns：按硬件曲线（hwKey + 精度，与图例一致）将每个点的 All in Measured W/GPU 拆分为实测 GPU、实测 Grace CPU（NVL72 且插槽遥测有效时），以及建模的主机 CPU、内存、网卡、NVSwitch、存储、PCIe 及其他部件、风扇、电源损耗、Scale-out 网络分摊和 PUE 机房开销。各部分为部署分摊值 ÷ 已分配 GPU 数，总和等于 totalWattsPerGpu。缺少有效 GPU 遥测或系统模型不支持的点会被省略。仅支持 JSON。',
+      'Include powerBreakdowns: per hardware line (hwKey + precision, as in the chart legend), each point’s All in Measured W/GPU split into measured GPU, measured CPU (Grace sockets on NVL72, or RAPL packages on fully measured x86 chassis, when socket telemetry is valid), and the modeled host CPU, memory, NICs, NVSwitch, storage, PCIe and misc parts, fans, PSU loss, scale-out network share and PUE facility overhead. Parts are the deployment share ÷ allocated GPUs and sum to totalWattsPerGpu. Points without validated GPU telemetry or a supported system model are omitted. JSON only.',
+      '返回 powerBreakdowns：按硬件曲线（hwKey + 精度，与图例一致）将每个点的 All in Measured W/GPU 拆分为实测 GPU、实测 CPU（socket 遥测有效时计入：NVL72 为 Grace socket，完整分配的 x86 机箱为 RAPL 测得的 CPU 封装功耗），以及建模的主机 CPU、内存、网卡、NVSwitch、存储、PCIe 及其他部件、风扇、电源损耗、Scale-out 网络分摊和 PUE 机房开销。各部分为部署分摊值 ÷ 已分配 GPU 数，总和等于 totalWattsPerGpu。缺少有效 GPU 遥测或系统模型不支持的点会被省略。仅支持 JSON。',
     ),
     schema: { type: 'boolean', default: false },
     example: 'true',
@@ -316,13 +338,73 @@ const parameters: readonly ApiParameter[] = [
     example: 'true',
   },
   {
+    name: 'sizing',
+    location: 'query',
+    required: false,
+    type: 'boolean',
+    description: text(
+      'Include sizing: the PowerX sizing-to-measured-power panel. Per hardware line, measured P90 W per GPU read at sizingAt on interactivityField (same interpolation as headroom, never extrapolated), GPUs per GW of GPU power at the registry TDP (1 GW ÷ TDP) and at P90 × (1 + sizingHeadroom ÷ 100), the gain over the rating and the break-even headroom (TDP ÷ P90 − 1). Rows are ordered by gain; lines that do not cover sizingAt are omitted. GPU power only. JSON only.',
+      '返回 sizing：PowerX 按实测功耗规划面板。按硬件曲线给出在 interactivityField 的 sizingAt 处读取的每 GPU 实测 P90 功耗（插值方式同 headroom，不做外推），按注册表 TDP（1 GW ÷ TDP）与按 P90 × (1 + sizingHeadroom ÷ 100) 规划时每 GW GPU 功耗可容纳的 GPU 数、相对额定值的增幅以及盈亏平衡余量（TDP ÷ P90 − 1）。行按增幅排序；未覆盖 sizingAt 的曲线会被省略。仅 GPU 功耗。仅支持 JSON。',
+    ),
+    schema: { type: 'boolean', default: false },
+    example: 'true',
+  },
+  {
+    name: 'sizingAt',
+    location: 'query',
+    required: false,
+    type: 'number',
+    description: text(
+      'Interactivity (tok/s/user) the sizing panel reads P90 power at. Positive; default 150.',
+      'sizing 面板读取 P90 功耗的交互性（tok/s/user），须为正数，默认 150。',
+    ),
+    schema: { type: 'number', default: 150, minimum: 0 },
+    example: '150',
+  },
+  {
+    name: 'sizingHeadroom',
+    location: 'query',
+    required: false,
+    type: 'number',
+    description: text(
+      'Headroom above measured P90 GPU power, in percent, for the sizing panel. 0 to 200; default 10.',
+      'sizing 面板在实测 P90 GPU 功耗之上预留的余量百分比，范围 0 至 200，默认 10。',
+    ),
+    schema: { type: 'number', default: 10, minimum: 0, maximum: 200 },
+    example: '10',
+  },
+  {
+    name: 'pue',
+    location: 'query',
+    required: false,
+    type: 'number',
+    description: text(
+      'Facility PUE for every modeled facility value (utility-modeled metrics, the facility layer of powerBreakdowns, modeled idle power) in place of the power model’s assumed PUE: 1.3 for air-cooled chassis and 1.1 for liquid-cooled NVL72 racks. These defaults are model assumptions, not measurements of any site. Facility power is IT power × PUE, so facility values scale linearly; GPU-measured, IT-modeled and provisioned values do not change. Finite and at least 1; anything else returns 400 with param pue. Omit it for the defaults, with an unchanged response; when given, params.pue echoes it and each point’s modeledSystemPower.pue reports it.',
+      '用于所有建模数据中心功耗值（utility-modeled 指标、powerBreakdowns 中的数据中心层、建模空闲功耗）的设施 PUE，替代功耗模型假定的 PUE：风冷机箱 1.3，液冷 NVL72 机架 1.1。这两个默认值是模型假设，并非任何站点的实测值。数据中心功耗 = IT 功耗 × PUE，因此数据中心功耗值随之线性缩放；GPU 实测、IT 建模与预配功耗值不变。须为有限值且不小于 1，否则返回 400（param 为 pue）。省略时使用默认值，响应不变；指定时 params.pue 回显该值，各数据点的 modeledSystemPower.pue 也报告该值。',
+    ),
+    schema: { type: 'number', minimum: 1 },
+    example: '1.5',
+  },
+  {
+    name: 'utilization',
+    location: 'query',
+    required: false,
+    type: 'number',
+    description: text(
+      'Assumed percent u of wall time the deployment serves at each point’s measured load, idling the rest (10–100, default 100). Below 100, measured and modeled whole-deployment energy per unit of work is multiplied by 1 + ((100 − u) ÷ u) × idle ÷ serving watts, and points without idle data lose it (hiddenByUtilization); GPU-role views and panels stay as measured.',
+      '假设部署以各点实测负载服务的时长占比 u，其余空闲（10–100，默认 100）。低于 100 时，实测与估算的整个部署每单位工作能耗乘以 1 + ((100 − u) ÷ u) × 空闲功耗 ÷ 服务功耗，缺少空闲数据的点无此值（hiddenByUtilization）；GPU 角色视图与面板保持实测值。',
+    ),
+    schema: { type: 'integer', default: 100, minimum: 10, maximum: 100 },
+    example: '50',
+  },
+  {
     name: 'format',
     location: 'query',
     required: false,
     type: 'enum',
     description: text(
-      'Response encoding. csv returns plotted points, or tableRows for All in Measured with unavailable y cells blank. serviceCompare, roleShare, powerFit, powerBreakdown and headroom analytical results require JSON and return 400 with CSV.',
-      '响应编码。csv 返回图表数据点；整体实测指标则导出 tableRows，不可用的 y 留空。serviceCompare、roleShare、powerFit、powerBreakdown 和 headroom 分析结果仅支持 JSON，与 CSV 同用时返回 400。',
+      'Response encoding. csv returns plotted points, or tableRows for All in Measured with unavailable y cells blank; below utilization 100 every row adds utilization and hiddenByUtilization, and with no point left one row carries just those two. serviceCompare, roleShare, powerFit, powerBreakdown, headroom and sizing analytical results require JSON and return 400 with CSV.',
+      '响应编码。csv 返回图表数据点；整体实测指标则导出 tableRows，不可用的 y 留空；utilization 低于 100 时每行另含 utilization 与 hiddenByUtilization，若没有剩下的数据点，则只返回含这两列的一行。serviceCompare、roleShare、powerFit、powerBreakdown、headroom 和 sizing 分析结果仅支持 JSON，与 CSV 同用时返回 400。',
     ),
     schema: { type: 'string', enum: ['json', 'csv'], default: 'json' },
     example: 'csv',
@@ -342,7 +424,59 @@ const pointSchema = objectSchema(
     runId: integerSchema,
     frontier: booleanSchema,
     bestPerSku: booleanSchema,
-    metrics: { type: 'object', additionalProperties: numberSchema },
+    parallelism: {
+      ...stringSchema,
+      description:
+        'Parallelism label from the inference table and CSV, e.g. TP8, TEP4 or 4xTP1+1xDEP8.',
+    },
+    dp: {
+      type: ['integer', 'null'],
+      description: 'Attention data-parallel size; null when not recorded.',
+    },
+    physicalChips: {
+      ...integerSchema,
+      description:
+        'Physical chips the deployment occupies, as the CSV Physical Chips column (TP when not recorded).',
+    },
+    prefillGpus: {
+      type: ['integer', 'null'],
+      description: 'Prefill pool GPUs of a disaggregated point; null when aggregated.',
+    },
+    decodeGpus: {
+      type: ['integer', 'null'],
+      description: 'Decode pool GPUs of a disaggregated point; null when aggregated.',
+    },
+    prefillHw: {
+      type: ['string', 'null'],
+      description:
+        'Chip key of the prefill pool (e.g. b200) when the prefill and decode pools run on different chips; null otherwise. On such a point hwKey and gpu name the decode chip only, input cost uses the prefill chip, output cost the decode chip and total cost their chip-count-weighted average.',
+    },
+    decodeHw: {
+      type: ['string', 'null'],
+      description:
+        'Chip key of the decode pool when the prefill and decode pools run on different chips; null otherwise.',
+    },
+    p90TtftS: {
+      type: ['number', 'null'],
+      description: 'P90 time to first token in seconds; null when the row did not record it.',
+    },
+    p90E2elS: {
+      type: ['number', 'null'],
+      description:
+        'P90 end-to-end latency in seconds (AgentX rows without p90_e2el use P90 time to last token); null when not recorded.',
+    },
+    metrics: {
+      type: 'object',
+      additionalProperties: numberSchema,
+      description:
+        'The selected metric plus tpPerGpu, outputTputPerGpu and inputTputPerGpu. With metric=measuredJPerActiveToken (AgentX only) it also holds measuredJPerTotalToken and the cached prompt share removed from the denominator, as cachedShareMeasured (the engine hit rate, where its counters check out) or cachedShareAssumed (the trace’s theoretical hit rate).',
+    },
+    queryWeightSource: {
+      type: 'string',
+      enum: [...ACTIVE_TOKEN_WEIGHT_SOURCES],
+      description:
+        'Median and P90 per-query metrics only: how the request split counted cached prompt tokens. per_request uses each request’s own cached tokens (Measured); uniform_share applies the point’s cached share to every request and total_tokens ignores the cache (both Assumed). metrics.queryRequestCount holds the successful requests behind the median or P90.',
+    },
   },
   ['x', 'y', 'concurrency', 'topologyKey', 'tp', 'date', 'frontier', 'bestPerSku', 'metrics'],
 );
@@ -356,12 +490,18 @@ const seriesSchema = objectSchema(
     label: {
       ...stringSchema,
       description:
-        'Chart display label. If any point in a plain SGLang/vLLM series has router_name=smg, the entire series is labeled SMG SGLang/SMG vLLM. Canonical framework and hwKey are unchanged.',
+        'Chart display label. A plain SGLang/vLLM series is labeled SMG SGLang/SMG vLLM when any point uses SMG. A TokenSpeed series is labeled SMG TokenSpeed when any point uses SMG with P/D disaggregation. An aggregate-only TokenSpeed series keeps its original label. Canonical framework and hwKey are unchanged.',
     },
     vendor: stringSchema,
     deployment: stringSchema,
     kvOffload: booleanSchema,
     bestPerSku: booleanSchema,
+    powerRole: {
+      type: 'string',
+      enum: ['prefill', 'decode'],
+      description:
+        'GPU pool the series draws when role is prefill, decode or split; absent under role=all.',
+    },
     points: arraySchema(pointSchema),
   },
   [
@@ -388,7 +528,7 @@ const tableRowSchema = objectSchema(
     label: {
       ...stringSchema,
       description:
-        'Point-specific chart display label, including SMG SGLang/SMG vLLM when this point has router_name=smg. Canonical framework and hwKey are unchanged.',
+        'Point-specific chart display label, including SMG SGLang/SMG vLLM when the point uses SMG and SMG TokenSpeed when the TokenSpeed point uses SMG with P/D disaggregation. Canonical framework and hwKey are unchanged.',
     },
     vendor: stringSchema,
     deployment: stringSchema,
@@ -398,6 +538,8 @@ const tableRowSchema = objectSchema(
     measuredGpuWatts: { ...numberSchema, description: 'Validated measured mean W/GPU.' },
     status: { type: 'string', enum: ['available', 'unavailable'] },
     unavailableReason: {
+      description:
+        'Why y is null. idle: a utilization below 100 removed the value because the point has no validated idle window; energy: the point has no measured energy to scale to IT or facility.',
       oneOf: [
         {
           type: 'string',
@@ -410,6 +552,7 @@ const tableRowSchema = objectSchema(
             'role-power',
             'model-domain',
             'energy',
+            'idle',
             'model-unavailable',
           ],
         },
@@ -556,12 +699,44 @@ const responseSchema = objectSchema(
       ]),
     ),
     series: arraySchema(seriesSchema),
+    roleAggregated: {
+      ...arraySchema(
+        objectSchema(
+          {
+            hwKey: stringSchema,
+            gpu: stringSchema,
+            framework: stringSchema,
+            label: stringSchema,
+            reason: { type: 'string', enum: ['aggregated'] },
+            points: integerSchema,
+          },
+          ['hwKey', 'reason', 'points'],
+        ),
+      ),
+      description:
+        'role other than all only: chips whose rows have no prefill/decode telemetry (aggregated serving, every GPU does both), listed instead of drawn and never reported as 0. Also returned per comparison and overlay.',
+    },
     tableRows: {
       ...arraySchema(tableRowSchema),
       description:
         'All in Measured only: GPU-valid observations in the selected scope, including unavailable estimates. Honors hardware/best selection; under best=true, SKUs with no rankable estimate keep their rows. Not clipped by optimal or chart axes. Also returned per comparison and overlay. count remains the numeric series point count.',
     },
+    queryEnergyOmitted: {
+      ...integerSchema,
+      description:
+        'Median or P90 per query only: points the mean per query returns with the same parameters, after optimal, best and the chart limits, that have no per-request split, so the median or P90 series leaves them out. Absent when 0.',
+    },
     count: integerSchema,
+    availableTopologies: {
+      ...arraySchema(stringSchema),
+      description:
+        'Topology keys present in the selected scenario and precisions across the official, comparison and overlay scopes, before quick filters (the dashboard topology pills). topologies accepts only these keys; any other key returns 400 with this list as allowed.',
+    },
+    hiddenByUtilization: {
+      ...integerSchema,
+      description:
+        'Present only below utilization 100: how many points this view returns at 100 lose the selected energy metric for want of a valid idle window (or, at IT and Facility, an idle estimate); 0 where utilization changes nothing. Comparisons and overlays carry their own.',
+    },
     serviceSources: arraySchema(sourceSchema),
     equalServiceComparison: { ...comparisonSchema, type: ['object', 'null'] },
     equalServiceCurve: arraySchema(comparisonSchema),
@@ -683,8 +858,10 @@ const responseSchema = objectSchema(
             totalWattsPerGpu: { ...numberSchema, description: 'All in Measured W/GPU.' },
             pue: numberSchema,
             cpuBasis: {
-              type: ['string', 'null'],
-              description: '`measured` or `modeled` Grace sockets on NVL72 trays; null otherwise.',
+              type: 'string',
+              enum: ['measured', 'modeled'],
+              description:
+                '`measured` when validated socket telemetry replaces the modeled CPUs (Grace sockets on NVL72 trays, RAPL packages on fully measured x86 chassis); `modeled` otherwise, including partially allocated x86 chassis.',
             },
             chassisBasis: { type: 'string', enum: ['full', 'extrapolated'] },
             point: identitySchema,
@@ -726,6 +903,51 @@ const responseSchema = objectSchema(
               { type: 'null' },
             ],
           }),
+          rating: objectSchema({
+            points: { ...numberSchema, description: 'Measured points on the line.' },
+            minPercent: { ...numberSchema, description: 'Lowest average W ÷ TDP × 100.' },
+            medianPercent: { ...numberSchema, description: 'Median average W ÷ TDP × 100.' },
+            maxPercent: { ...numberSchema, description: 'Highest average W ÷ TDP × 100.' },
+            maxP90Percent: { ...numberSchema, description: 'Highest P90 W ÷ TDP × 100.' },
+          }),
+        }),
+      ),
+    }),
+    sizing: objectSchema({
+      interactivity: numberSchema,
+      interactivityField: { type: 'string' },
+      headroomPercent: numberSchema,
+      rows: arraySchema(
+        objectSchema({
+          key: { type: 'string', description: 'hwKey|precision.' },
+          hwKey: { type: 'string' },
+          precision: { type: 'string' },
+          label: { type: 'string' },
+          tdpWatts: { ...numberSchema, description: 'Rated board TDP per GPU from the registry.' },
+          p90Watts: { ...numberSchema, description: 'Interpolated measured P90 W per GPU.' },
+          p90PercentTdp: { ...numberSchema, description: 'P90 ÷ TDP × 100.' },
+          gpusPerGwAtRating: { ...numberSchema, description: '1 GW ÷ TDP.' },
+          gpusPerGw: { ...numberSchema, description: '1 GW ÷ (P90 × (1 + headroom)).' },
+          gainPercent: {
+            ...numberSchema,
+            description: '(gpusPerGw ÷ gpusPerGwAtRating − 1) × 100.',
+          },
+          breakEvenHeadroomPercent: { ...numberSchema, description: '(TDP ÷ P90 − 1) × 100.' },
+          tpPerGpu: {
+            type: ['number', 'null'],
+            description:
+              'Interpolated total (input + output) tok/s per GPU at the sizing interactivity.',
+          },
+          tpPerMwAtRating: {
+            type: ['number', 'null'],
+            description:
+              'tpPerGpu × 1 MW ÷ TDP: total tok/s per MW of GPU power sized at the rating.',
+          },
+          tpPerMw: {
+            type: ['number', 'null'],
+            description:
+              'tpPerGpu × 1 MW ÷ (P90 × (1 + headroom)): total tok/s per MW of GPU power sized to measured power.',
+          },
         }),
       ),
     }),
@@ -753,6 +975,7 @@ const responseExample = {
     sequence: '8k/1k',
     precisions: ['fp8'],
     metric: 'y_tpPerGpu',
+    role: 'all',
     xmode: 'interactivity',
     xstat: 'median',
     xmetric: 'p90_ttft',
@@ -766,6 +989,10 @@ const responseExample = {
     spec: [],
     topologies: [],
     optimal: true,
+    tcoBasis: 'external',
+    chipBasis: 'pool',
+    tokenBasis: 'total',
+    memoryBasis: 'provisioned',
     best: true,
     format: 'json',
     serviceCompare: false,
@@ -776,6 +1003,9 @@ const responseExample = {
     powerFit: false,
     powerBreakdown: false,
     headroom: false,
+    sizing: false,
+    sizingAt: null,
+    sizingHeadroom: null,
   },
   metric: {
     key: 'tpPerGpu',
@@ -816,12 +1046,22 @@ const responseExample = {
           runId: 12345678,
           frontier: true,
           bestPerSku: true,
+          parallelism: 'TP8',
+          dp: null,
+          physicalChips: 8,
+          prefillGpus: null,
+          decodeGpus: null,
+          prefillHw: null,
+          decodeHw: null,
+          p90TtftS: 0.3,
+          p90E2elS: 2.9,
           metrics: { tpPerGpu: 450.5, outputTputPerGpu: 400.2, inputTputPerGpu: 50.3 },
         },
       ],
     },
   ],
   count: 1,
+  availableTopologies: ['Single|GPU=8|DP=?|TP=8|EP=1|PP=?|DCP=?|PCP=?|DPA=0|offload=off'],
 };
 
 const responses: readonly ApiResponse[] = [
@@ -839,15 +1079,15 @@ const responses: readonly ApiResponse[] = [
         mediaType: 'text/csv',
         schema: stringSchema,
         example:
-          'hwKey,gpu,framework,specMethod,label,vendor,deployment,kvOffload,x,y,concurrency,topologyKey,tp,date,runId,frontier,bestPerSku,metric_tpPerGpu\r\nh200_trt,h200,trt,none,H200 (TRTLLM),NVIDIA,single-node,false,12.5,450.5,64,Single|GPU=8|DP=?|TP=8|EP=1|PP=?|DCP=?|PCP=?|DPA=0|offload=off,8,2026-08-20,12345678,true,true,450.5',
+          'hwKey,gpu,framework,specMethod,label,vendor,deployment,kvOffload,x,y,concurrency,topologyKey,tp,date,runId,frontier,bestPerSku,parallelism,dp,physicalChips,prefillGpus,decodeGpus,p90TtftS,p90E2elS,prefillHw,decodeHw,metric_tpPerGpu\r\nh200_trt,h200,trt,none,H200 (TRTLLM),NVIDIA,single-node,false,12.5,450.5,64,Single|GPU=8|DP=?|TP=8|EP=1|PP=?|DCP=?|PCP=?|DPA=0|offload=off,8,2026-08-20,12345678,true,true,TP8,,8,,,0.3,2.9,,,450.5',
       },
     ],
   },
   {
     status: '400',
     description: text(
-      'A parameter is invalid. The body names the parameter and, for enums, lists the allowed values.',
-      '参数无效。响应体会给出参数名，枚举参数还会列出允许的取值。',
+      'A parameter is invalid. The body names the parameter and, for enums, lists the allowed values. An unknown topologies key lists the selection’s availableTopologies as allowed.',
+      '参数无效。响应体会给出参数名，枚举参数还会列出允许的取值。topologies 含未知键时，allowed 列出当前选择的 availableTopologies。',
     ),
     schema: {
       type: 'object',
@@ -880,8 +1120,8 @@ export const operations: ApiOperation[] = [
     path: '/api/v1/views/inference',
     summary: text('Get the main inference chart view', '获取主推理图表视图'),
     description: text(
-      'Returns the chart-ready series the /infx/inference scatter chart renders: per hardware config, x/y points at each measured concurrency for the selected metric, sequence, precisions and x-axis mode, with boundary and best-per-SKU flags computed by the same code the dashboard runs. Filters mirror the dashboard quick filters (gpus, vendors, framework families, deployment, spec). Use optimal=true for boundary points or best=true for the best series per GPU SKU. Measured-power boundaries follow the higher-power outer envelope: frontier.direction describes that boundary, while metric.direction remains the optimization direction used by best-per-SKU selection. All in Measured watts and energy support single_turn and AgentX rows with validated telemetry and supported topology; AgentX uses the power model’s agentic workload state without independent workload calibration. All in Measured adds tableRows with every GPU-valid observation in the selected scope and best-series selection (SKUs with no rankable estimate keep their rows), before optimal or axis clipping; unavailable estimates have y=null and a reason. series and count remain numeric chart points.',
-      '返回 /infx/inference 散点图所用的序列：按硬件配置分组，在所选指标、序列、精度与 x 轴模式下给出各并发档位的 x/y 数据点，并复用仪表板代码计算边界与 best-per-SKU 标记。筛选参数与仪表板快捷筛选一致（gpus、vendors、框架系列、部署模式、投机解码）。设置 optimal=true 可只保留边界点，best=true 可只保留每个 GPU SKU 的最优曲线。实测功耗使用较高功耗侧的外包络：frontier.direction 描述这一边界，metric.direction 则保留 best-per-SKU 选择所用的优化方向。整体实测功耗及能耗支持遥测已验证、拓扑受支持的 single_turn 和 AgentX 数据；AgentX 采用功耗模型的智能体工作负载状态，尚未针对该工作负载单独校准。整体实测指标另返回 tableRows，保留当前筛选范围和最优曲线选择内所有 GPU 遥测有效的观测点（没有可排名估算的 SKU 保留其全部观测点），不按 optimal 或坐标轴显示范围裁剪；估算不可用时 y 为 null，并给出原因。series 和 count 仍仅包含可绘制的数值点。',
+      'Returns the chart-ready series the /infx/inference scatter chart renders: per hardware config, x/y points at each measured concurrency for the selected metric, sequence, precisions and x-axis mode, with boundary and best-per-SKU flags computed by the same code the dashboard runs. Filters mirror the dashboard quick filters (gpus, vendors, framework families, deployment, spec). Use optimal=true for boundary points or best=true for the best series per GPU SKU. Measured-power boundaries follow the higher-power outer envelope: frontier.direction describes that boundary, while metric.direction remains the optimization direction used by best-per-SKU selection. All in Measured watts and energy support single_turn and AgentX rows with validated telemetry and supported topology; AgentX uses the power model’s agentic workload state without independent workload calibration. All in Measured adds tableRows with every GPU-valid observation in the selected scope and best-series selection (SKUs with no rankable estimate keep their rows), before optimal or axis clipping; unavailable estimates have y=null and a reason. series and count remain numeric chart points. tokenBasis and memoryBasis apply the dashboard token basis (i_tokens) and host memory basis (i_mem). Each point also carries the inference table columns: parallelism, dp, physicalChips, prefillGpus, decodeGpus, p90TtftS and p90E2elS, which format=csv exports as well. A point whose prefill and decode pools run on different chips also names them in prefillHw and decodeHw (null on every other point).',
+      '返回 /infx/inference 散点图所用的序列：按硬件配置分组，在所选指标、序列、精度与 x 轴模式下给出各并发档位的 x/y 数据点，并复用仪表板代码计算边界与 best-per-SKU 标记。筛选参数与仪表板快捷筛选一致（gpus、vendors、框架系列、部署模式、投机解码）。设置 optimal=true 可只保留边界点，best=true 可只保留每个 GPU SKU 的最优曲线。实测功耗使用较高功耗侧的外包络：frontier.direction 描述这一边界，metric.direction 则保留 best-per-SKU 选择所用的优化方向。整体实测功耗及能耗支持遥测已验证、拓扑受支持的 single_turn 和 AgentX 数据；AgentX 采用功耗模型的智能体工作负载状态，尚未针对该工作负载单独校准。整体实测指标另返回 tableRows，保留当前筛选范围和最优曲线选择内所有 GPU 遥测有效的观测点（没有可排名估算的 SKU 保留其全部观测点），不按 optimal 或坐标轴显示范围裁剪；估算不可用时 y 为 null，并给出原因。series 和 count 仍仅包含可绘制的数值点。tokenBasis 与 memoryBasis 对应仪表板的 token 口径（i_tokens）和主机内存口径（i_mem）。每个数据点还带有推理表格的列：parallelism、dp、physicalChips、prefillGpus、decodeGpus、p90TtftS 和 p90E2elS，format=csv 也导出这些列。预填充池与解码池使用不同芯片的数据点还会在 prefillHw 和 decodeHw 中给出两种芯片（其他数据点为 null）。',
     ),
     audience: 'public',
     stability: 'beta',

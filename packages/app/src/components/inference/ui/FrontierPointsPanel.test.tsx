@@ -3,6 +3,10 @@ import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.share
 import { describe, expect, it } from 'bun:test';
 
 import type { InferenceData } from '@/components/inference/types';
+import {
+  frontierActiveTokenRow,
+  frontierQuerySplitRow,
+} from '@/components/inference/utils/frontier-points';
 import { globalParetoFrontier } from '@/components/inference/utils/global-pareto';
 import { $$, get, render } from '@/test/dom';
 import { createMockInferenceData, withProviders } from '@/test/mock-providers';
@@ -93,5 +97,81 @@ describe('FrontierPointsPanel', () => {
     }
     expect(get('th > span', mi355x[0]).getAttribute('style')).toContain('var(--overlay-run-0)');
     expect(get('[data-testid="frontier-points-table"]').textContent).not.toContain('206.3');
+  });
+
+  it('lists and exports J per total token and the cached share beside J per active token', () => {
+    const active = point({
+      id: 9,
+      conc: 1,
+      x: 120,
+      y: 2.44,
+      active_token_energy: {
+        joulesPerToken: 2.44,
+        joulesPerTotalToken: 0.0546,
+        cachedShare: 0.973,
+        cachedShareSource: 'assumed',
+      },
+    });
+    render(
+      withProviders(
+        <PathnameContext.Provider value="/pwx">
+          <FrontierPointsPanel
+            chartId="frontier-active"
+            eligible={[active]}
+            frontier={[active]}
+            xLabel="Interactivity (tok/s/user)"
+            yLabel="Measured J per Active Token (J/tok)"
+            overlayPoints={[]}
+            hardwareLabel={() => 'B200'}
+            hardwareColor={() => 'rgb(200, 0, 0)'}
+            cachedShare
+          />
+        </PathnameContext.Provider>,
+        { unofficial: { runIndexByUrl: {} } },
+      ),
+    );
+    // J per total token and the cached share get their own columns beside the Y value.
+    const headers = [...document.querySelectorAll('th')].map((th) => th.textContent);
+    expect(headers).toEqual(expect.arrayContaining(['J/total token', 'Cached prompt share']));
+    const cells = [...get('[data-testid="frontier-points-row"]').querySelectorAll('td')].map(
+      (td) => td.textContent,
+    );
+    expect(cells).toEqual(expect.arrayContaining(['0.0546', '97.3% (Assumed)']));
+    expect(frontierActiveTokenRow(active)).toEqual([0.0546, 0.973, 'Assumed']);
+  });
+
+  it('lists and exports the split source and request count beside a P90 per query', () => {
+    const p90 = point({
+      id: 10,
+      conc: 1,
+      x: 120,
+      y: 2,
+      query_energy: { medianJ: 1800, p90J: 7200, requestCount: 40, weightSource: 'total_tokens' },
+    });
+    render(
+      withProviders(
+        <PathnameContext.Provider value="/pwx">
+          <FrontierPointsPanel
+            chartId="frontier-query"
+            eligible={[p90]}
+            frontier={[p90]}
+            xLabel="Interactivity (tok/s/user)"
+            yLabel="Measured P90 Wh per Query (Wh/query)"
+            overlayPoints={[]}
+            hardwareLabel={() => 'B200'}
+            hardwareColor={() => 'rgb(200, 0, 0)'}
+            querySplit
+          />
+        </PathnameContext.Provider>,
+        { unofficial: { runIndexByUrl: {} } },
+      ),
+    );
+    const headers = [...document.querySelectorAll('th')].map((th) => th.textContent);
+    expect(headers).toEqual(expect.arrayContaining(['Split by', 'Queries']));
+    const cells = [...get('[data-testid="frontier-points-row"]').querySelectorAll('td')].map(
+      (td) => td.textContent,
+    );
+    expect(cells).toEqual(expect.arrayContaining(['all tokens (Assumed)', '40']));
+    expect(frontierQuerySplitRow(p90)).toEqual(['all tokens (Assumed)', 40]);
   });
 });

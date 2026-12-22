@@ -1,7 +1,13 @@
 import { at, number, rows, safePath, text } from './bundle';
 import type { VideoPoint } from './metrics';
-import { servingCells, type ServingCell } from './serving';
-import { storedBundle, type StoredArtifact, type StoredMedia, type StoredSource } from './stored';
+import type { ServingCell } from './serving';
+import {
+  storedCell,
+  type StoredArtifact,
+  type StoredCell,
+  type StoredMedia,
+  type StoredSource,
+} from './stored';
 
 /** One measurement request of a serving cell, with its case identity and retained media path. */
 export interface CaseRecord {
@@ -14,6 +20,10 @@ export interface CaseRecord {
   valid: boolean | null;
   /** Submit-to-downloaded-media seconds for this request. */
   seconds: number | null;
+  /** How the attempt ended, as recorded (`completed`, `timed_out`, `invalid_media`, …). */
+  outcome?: string;
+  /** Seconds the whole attempt took, which a request that produced no media still records. */
+  attemptSeconds?: number;
   /** Bundle-relative media path (`gpu/c1/baseline/artifacts/….mp4`); null without a safe path. */
   mediaPath: string | null;
 }
@@ -33,6 +43,11 @@ export function caseRecords(cell: Pick<ServingCell, 'run' | 'runPath'>): CaseRec
       const index = /-c(?<n>\d+)$/u.exec(slotId)?.groups?.n;
       const planCase = index === undefined ? null : (cases[Number(index) - 1] ?? null);
       const seconds = number(at(record, 'submit_to_media_seconds'));
+      const outcome =
+        text(at(record, 'outcome')) ||
+        text(at(record, 'failure_classification')) ||
+        text(at(record, 'error_type'));
+      const attempt = number(at(record, 'latency_seconds'));
       const valid = at(record, 'media', 'valid');
       let mediaPath: string | null = null;
       try {
@@ -49,6 +64,8 @@ export function caseRecords(cell: Pick<ServingCell, 'run' | 'runPath'>): CaseRec
         status: text(at(record, 'status')),
         valid: typeof valid === 'boolean' ? valid : null,
         seconds: seconds !== null && seconds > 0 ? seconds : null,
+        ...(outcome ? { outcome } : {}),
+        ...(attempt !== null && attempt > 0 ? { attemptSeconds: attempt } : {}),
         mediaPath,
       };
     });
@@ -61,28 +78,16 @@ export interface CompareSide {
 }
 
 /**
- * The cell's records inside one observation source, with that source's
- * manifest SHA; null when the source lacks the cell. Contract violations throw,
- * as in the run views.
+ * The cell's records inside one observation source, with the cell and bundle they were read from;
+ * null when the source lacks the cell. Contract violations throw, as in the run views.
  */
-function sourceSide(
-  source: StoredSource,
-  cellId: string,
-): { side: CompareSide; manifestSha256: string } | null {
-  const bundle = storedBundle(source);
-  const cell = servingCells(bundle).find((item) => item.id === cellId);
-  if (!cell) return null;
-  return {
-    manifestSha256: bundle.manifestSha256,
-    side: {
-      records: caseRecords(cell),
-      media: new Map(source.assets),
-    },
-  };
+function sourceSide(source: StoredSource, cellId: string): (CompareSide & StoredCell) | null {
+  const found = storedCell(source, cellId);
+  return found && { ...found, records: caseRecords(found.cell), media: new Map(source.assets) };
 }
 
 /**
- * Resolve a dashboard point inside its stored artifact (`format=media` or `format=published`): the
+ * Resolve a dashboard point inside its stored artifact (`format=published`): the
  * observation source whose manifest SHA the point id names, else the first
  * source that publishes the point's cell. A malformed source is skipped so a
  * readable sibling still resolves (as `videoHistoryEntry` isolates sources);
@@ -90,7 +95,7 @@ function sourceSide(
  * unreadable artifact is never reported as one without the cell. Nothing is
  * synthesised for a missing cell.
  */
-export function compareSide(saved: StoredArtifact, point: VideoPoint): CompareSide {
+export function compareSide(saved: StoredArtifact, point: VideoPoint): CompareSide & StoredCell {
   if (
     saved.storageVersion !== 1 ||
     saved.runId !== point.runId ||
@@ -98,8 +103,8 @@ export function compareSide(saved: StoredArtifact, point: VideoPoint): CompareSi
   )
     throw new Error('Stored artifact identity mismatch');
   const wanted = point.id.split(':')[0];
-  const cellId = point.cell ?? (point.concurrency === null ? 'c1' : `c${point.concurrency}`);
-  let fallback: CompareSide | null = null;
+  const cellId = point.cell ?? `c${point.concurrency ?? 1}`;
+  let fallback: ReturnType<typeof sourceSide> = null;
   let sourceError: Error | null = null;
   for (const source of saved.sources) {
     if (source.kind) continue;
@@ -111,8 +116,8 @@ export function compareSide(saved: StoredArtifact, point: VideoPoint): CompareSi
       continue;
     }
     if (found === null) continue;
-    if (found.manifestSha256 === wanted) return found.side;
-    fallback ??= found.side;
+    if (found.bundle.manifestSha256 === wanted) return found;
+    fallback ??= found;
   }
   if (fallback !== null) return fallback;
   if (sourceError !== null) throw sourceError;

@@ -1,4 +1,4 @@
-import { at, canonical, number, rows, safePath, text, type Bundle, type Json } from './bundle';
+import { at, canonical, rows, safePath, text, type Bundle, type Json } from './bundle';
 
 export interface ServingCell {
   id: string;
@@ -9,10 +9,16 @@ export interface ServingCell {
   power: Json;
   spec: Json;
   runPath: string;
-  jobPath: string;
-  powerPath: string;
-  specPath: string;
 }
+
+/** A run's measured clips that succeeded with valid media, in record order. */
+export const validMeasuredRecords = (run: Json): Json[] =>
+  rows(at(run, 'records')).filter(
+    (record) =>
+      at(record, 'phase') === 'measurement' &&
+      at(record, 'status') === 'succeeded' &&
+      at(record, 'media', 'valid') === true,
+  );
 
 /** Evidence kind the native srt-slurm launcher stamps on its matrix, receipts and power documents. */
 export const NATIVE_EVIDENCE_KIND = 'srt_slurm_h3_service';
@@ -231,28 +237,6 @@ export function servingCells(
       );
     // InferenceX's per-cell aggregate rides along when the launcher produced one.
     linked('aggregate', `${root}/aggregate.json`);
-    return { id, concurrency, cell, run, job, power, spec, runPath, jobPath, powerPath, specPath };
+    return { id, concurrency, cell, run, job, power, spec, runPath };
   });
-}
-
-export function selectServingRecord(run: Json, slot: string | null): Json | null {
-  const records = rows(at(run, 'records'));
-  return (
-    (slot ? records.find((row) => text(at(row, 'slot_id')) === slot) : undefined) ??
-    records.find((row) => at(row, 'phase') === 'measurement') ??
-    records[0] ??
-    null
-  );
-}
-
-export function participatingGpuCount(spec: Json): number | null {
-  const uuids = rows(at(spec, 'gpu_uuids')).map(text);
-  return uuids.length > 0 && uuids.every(Boolean) && new Set(uuids).size === uuids.length
-    ? uuids.length
-    : null;
-}
-
-export function perGpuHour(value: Json, gpuCount: number | null): number | null {
-  const n = number(value);
-  return n !== null && gpuCount !== null && gpuCount > 0 ? n * (3600 / gpuCount) : null;
 }

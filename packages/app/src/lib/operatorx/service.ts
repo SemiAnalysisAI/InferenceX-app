@@ -68,7 +68,9 @@ function normalizedRun(run: OperatorXRunRef): Promise<Normalized> {
   }
   const value = getOperatorXSource().getBundle(runId).then(normalizeBundle);
   datasets.set(key, value);
-  value.catch(() => datasets.delete(key));
+  value.catch(() => {
+    if (datasets.get(key) === value) datasets.delete(key);
+  });
   while (datasets.size > MAX_DATASETS) datasets.delete(datasets.keys().next().value!);
   return value;
 }

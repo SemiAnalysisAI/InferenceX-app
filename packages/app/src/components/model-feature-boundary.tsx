@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 
 import { isFeatureGatedModelPath } from '@/lib/routing/model-feature-visibility';
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
-import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
+import { DEFAULT_INFERENCE_MODEL_SLUG, getDashboardRoute } from '@/lib/routing/dashboard-routes';
 
 /** Presentation guard, not authorization. API and artifact access remain unchanged. */
 export function ModelFeatureBoundary({ children }: { children: ReactNode }) {
@@ -19,8 +19,8 @@ export function ModelFeatureBoundary({ children }: { children: ReactNode }) {
     if (ready && blocked) {
       router.replace(
         pathname?.startsWith('/zh/')
-          ? `/zh${getDashboardRoute('inference').path}/kimi-k31-pro`
-          : `${getDashboardRoute('inference').path}/kimi-k31-pro`,
+          ? `/zh${getDashboardRoute('inference').path}/${DEFAULT_INFERENCE_MODEL_SLUG}`
+          : `${getDashboardRoute('inference').path}/${DEFAULT_INFERENCE_MODEL_SLUG}`,
       );
     }
   }, [ready, blocked, pathname, router]);

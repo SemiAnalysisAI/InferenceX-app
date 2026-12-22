@@ -9,6 +9,7 @@ import {
   headroomCsvRows,
   headroomExample,
 } from './headroom';
+import { MIXED_POOLS } from '@/lib/testing/mixed-pools';
 
 const metric = (y: number) => ({ y, roof: false });
 
@@ -73,6 +74,21 @@ describe('buildHeadroomRows', () => {
     expect(p90s).toEqual([...p90s].toSorted((a, c) => c - a));
     expect(p90s[0]).toBeLessThanOrEqual(960);
     expect(p90s[3]).toBeGreaterThanOrEqual(560);
+  });
+
+  it('summarizes every measured point against TDP for the draw-vs-rating chart', () => {
+    const [b, h] = buildHeadroomRows([...b200, ...h200]);
+    // B200 averages 900/800/650/500 W of 1000 W; highest P90 is 960 W.
+    expect(b.rating).toEqual({
+      points: 4,
+      minPercent: 50,
+      medianPercent: 72.5,
+      maxPercent: 90,
+      maxP90Percent: 96,
+    });
+    // H200 (700 W): an even count takes the midpoint of 450 and 600 W.
+    expect(h.rating.medianPercent).toBeCloseTo((525 / 700) * 100, 9);
+    expect(h.rating.maxP90Percent).toBeCloseTo((650 / 700) * 100, 9);
   });
 
   it('skips chips without P90, throughput, a registry TDP or two points', () => {
@@ -223,5 +239,37 @@ describe('buildHeadroomRows', () => {
       basis: 'GPU',
       source: 'official',
     });
+  });
+});
+
+describe('buildHeadroomRows with mixed-hardware rows', () => {
+  // 192 B200 prefill chips and 128 SN50 decode chips: 1100 W per chip on average.
+  const pools = MIXED_POOLS;
+  const mixed = [
+    point('sn50_vllm', 20, 4000, 900, 990, pools),
+    point('sn50_vllm', 320, 500, 500, 550, pools),
+  ];
+
+  it('rates the line by the deployment average', () => {
+    const [row] = buildHeadroomRows(mixed, undefined, [100]);
+    expect(row.tdpWatts).toBeCloseTo(1100, 9);
+    const cell = row.cells[0]!;
+    expect(cell.percentTdpP90).toBeCloseTo((cell.p90Watts / 1100) * 100, 9);
+    expect(cell.headroomPercent).toBeCloseTo(100 - (cell.p90Watts / 1100) * 100, 9);
+    expect(row.rating.maxP90Percent).toBeCloseTo(90, 9);
+    // The same points on SN50 alone are read against SN50's 1250 W.
+    const [single] = buildHeadroomRows(
+      mixed.map((entry) => ({ ...entry, prefill_hw: undefined, decode_hw: undefined })),
+      undefined,
+      [100],
+    );
+    expect(single.tdpWatts).toBe(1250);
+    expect(single.cells[0]!.percentTdpP90).toBeCloseTo((cell.p90Watts / 1250) * 100, 9);
+    expect(single.rating.maxP90Percent).toBeCloseTo(79.2, 9);
+  });
+
+  it('drops a line whose rows mix the chips in different proportions', () => {
+    const uneven = [mixed[0], { ...mixed[1], num_prefill_gpu: 64 }];
+    expect(buildHeadroomRows(uneven, undefined, [100])).toEqual([]);
   });
 });

@@ -16,6 +16,7 @@ import { mountWithProviders } from '../support/test-utils';
 const VALUES = { gb300: 2.31, mi355x: 1.5 };
 const BASES = Object.keys(VALUES);
 const REGISTRY_BASES = Object.keys(HW_REGISTRY);
+const PRICED_BASES = REGISTRY_BASES.filter((base) => HW_REGISTRY[base].costh !== null);
 const PUBLISHED = Object.fromEntries(
   REGISTRY_BASES.map((base) => [base, getGpuSpecs(base, 'external').costh]),
 );
@@ -164,7 +165,7 @@ describe('InferenceTcoBadges', () => {
     cy.get('@setUserCosts').then((stub) => {
       const seeded = (stub as unknown as { firstCall: { args: unknown[] } }).firstCall
         .args[0] as Record<string, number>;
-      expect(Object.keys(seeded).sort()).to.deep.equal([...REGISTRY_BASES].sort());
+      expect(Object.keys(seeded).sort()).to.deep.equal([...PRICED_BASES].sort());
       expect(seeded.gb300).to.equal(2.314);
       expect(seeded.mi355x).to.equal(getGpuSpecs('mi355x').costh);
       expect(seeded.b200).to.equal(getGpuSpecs('b200').costh);
@@ -180,8 +181,8 @@ describe('InferenceTcoBadges', () => {
     cy.get('@setUserCosts').then((stub) => {
       const seeded = (stub as unknown as { firstCall: { args: unknown[] } }).firstCall
         .args[0] as Record<string, number>;
-      expect(Object.keys(seeded).sort()).to.deep.equal([...REGISTRY_BASES].sort());
-      for (const base of REGISTRY_BASES) expect(seeded[base]).to.equal(getGpuSpecs(base).costh);
+      expect(Object.keys(seeded).sort()).to.deep.equal([...PRICED_BASES].sort());
+      for (const base of PRICED_BASES) expect(seeded[base]).to.equal(getGpuSpecs(base).costh);
     });
     cy.get('@setSelectedYAxisMetric').should('not.have.been.called');
   });
@@ -216,7 +217,8 @@ describe('InferenceTcoBadges', () => {
     cy.get('@setUserCosts').should('have.been.calledWith', { gb300: 3, mi355x: 1.5 });
   });
 
-  it('drops a typed draft once the shared costs are reseeded or edited elsewhere', () => {
+  it('fits a long mobile draft and drops it when shared costs change elsewhere', () => {
+    cy.viewport(375, 812);
     const base = createMockInferenceContextValues({ selectedYAxisMetric: 'y_costUser' });
     function Harness() {
       const [userCosts, setUserCosts] = useState<Record<string, number | undefined> | null>({
@@ -239,6 +241,18 @@ describe('InferenceTcoBadges', () => {
       );
     }
     mountWithProviders(<Harness />, { globalFilters: {} });
+    a().clear();
+    a().should(($input) => {
+      const field = $input[0];
+      const rect = field.getBoundingClientRect();
+      expect(rect.height).to.be.at.least(44);
+      expect(rect.width).to.be.at.least(44);
+      expect($input.css('font-size')).to.equal('16px');
+    });
+    a().type('123.456789');
+    a().should('have.value', '123.456789').and('have.focus');
+    a().should(([field]) => expect(field.scrollWidth).to.be.at.most(field.clientWidth));
+    b().should('have.value', '123.46');
     a().clear().type('2.50');
     a().should('have.value', '2.50');
     b().should('have.value', '2.50');
@@ -269,6 +283,7 @@ describe('InferenceTcoBadges', () => {
   });
 
   it('marks overridden prices and resets to the published tier they came from', () => {
+    cy.viewport(375, 812);
     const published = Object.fromEntries(
       REGISTRY_BASES.map((base) => [base, getGpuSpecs(base).costh]),
     );
@@ -293,6 +308,8 @@ describe('InferenceTcoBadges', () => {
       cy.get('[data-testid="inference-tco-reset"]').should(($reset) => {
         const table = $table[0].getBoundingClientRect();
         const reset = $reset[0].getBoundingClientRect();
+        expect(reset.width).to.be.at.least(44);
+        expect(reset.height).to.be.at.least(44);
         expect(reset.top).to.be.at.least(table.bottom);
         expect(Math.abs(reset.left - table.left)).to.be.lessThan(1);
       });
@@ -375,6 +392,10 @@ describe('InferenceTcoBadges', () => {
         .first()
         .should(($cell) => expect($cell[0].getBoundingClientRect().right).to.be.at.most(width));
       cy.get(GB300_INPUT).scrollIntoView().should('be.visible');
+      cy.get(GB300_INPUT).should(($input) => {
+        expect($input[0].getBoundingClientRect().height).to.equal(width < 640 ? 44 : 20);
+        expect($input.css('font-size')).to.equal(width < 640 ? '16px' : '12px');
+      });
       cy.document().should((doc) => {
         expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth);
       });

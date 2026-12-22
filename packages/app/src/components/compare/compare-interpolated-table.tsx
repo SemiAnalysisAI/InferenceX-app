@@ -77,7 +77,8 @@ interface ColumnData extends ColumnIntent {
 
 interface MetricRow {
   label: string;
-  extract: (r: InterpolatedResult) => number;
+  /** Null when the figure is unavailable: shown as a dash and never the winner. */
+  extract: (r: InterpolatedResult) => number | null;
   format: (v: number) => string;
   direction: 'higher' | 'lower';
 }
@@ -91,13 +92,14 @@ const METRICS: MetricRow[] = [
   },
   {
     label: 'Cost ($/M tok)',
-    extract: (r) => r.cost,
+    // No published rate reads as cost 0.
+    extract: (r) => (r.cost > 0 ? r.cost : null),
     format: fmtCost,
     direction: 'lower',
   },
   {
     label: 'tok/s/MW',
-    extract: (r) => r.tpPerMw,
+    extract: (r) => (r.tpPerMw > 0 ? r.tpPerMw : null),
     format: (v) => Math.round(v).toLocaleString('en-US'),
     direction: 'higher',
   },

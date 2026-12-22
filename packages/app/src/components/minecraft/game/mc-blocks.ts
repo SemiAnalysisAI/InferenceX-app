@@ -10,7 +10,7 @@ export type SoundGroup =
   | 'cloth'
   | 'snow'
   | 'glass';
-export type RenderKind =
+type RenderKind =
   | 'none'
   | 'cube'
   | 'cross'
@@ -1485,7 +1485,7 @@ const DEFS: [number, Def][] = [
 ];
 
 export const BLOCKS: BlockDef[] = [];
-export const BLOCK_BY_KEY: Record<string, BlockDef> = {};
+const BLOCK_BY_KEY: Record<string, BlockDef> = {};
 for (const [id, key, en, zh, tile, hardness] of [
   [85, 'netherrack', 'Netherrack', '下界岩', 'netherrack', 0.4],
   [86, 'nether_bricks', 'Nether Bricks', '下界砖块', 'nether_bricks', 2],

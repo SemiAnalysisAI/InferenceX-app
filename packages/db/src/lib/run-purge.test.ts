@@ -143,6 +143,30 @@ describe('purgeRuns', () => {
   });
 });
 
+/**
+ * `tx`, where ingest links a deferred server log and a trace replay to point 2 right before the
+ * point delete, as a commit landing between the purge's statements would.
+ */
+const linkingBeforeDelete = (tx: Sql) =>
+  new Proxy(tx, {
+    apply(target, thisArg, args) {
+      if (!(args[0] as string[]).join('').includes('DELETE FROM benchmark_results')) {
+        return Reflect.apply(target, thisArg, args);
+      }
+      return (async () => {
+        await target`
+          WITH log AS (
+            INSERT INTO server_logs (id, server_log) VALUES (900, 'late log') RETURNING id
+          ), trace AS (INSERT INTO agentic_trace_replay (id) VALUES (900) RETURNING id)
+          UPDATE benchmark_results SET server_log_id = (SELECT id FROM log),
+            trace_replay_id = (SELECT id FROM trace)
+          WHERE id = 2
+        `;
+        return await Reflect.apply(target, thisArg, args);
+      })();
+    },
+  });
+
 describe('purgeBenchmarkResults', () => {
   it('deletes only the named points and keeps the run, its series and shared logs', async () => {
     await inTransaction((tx) => purgeBenchmarkResults(tx, [2, 3]));
@@ -159,6 +183,14 @@ describe('purgeBenchmarkResults', () => {
   it('changes nothing for no ids', async () => {
     await inTransaction((tx) => purgeBenchmarkResults(tx, []));
     expect(await snapshotRunTables(db)).toEqual(before);
+  });
+
+  it('deletes a log and trace linked to a point right before its delete', async () => {
+    await inTransaction((tx) => purgeBenchmarkResults(linkingBeforeDelete(tx), [2, 3]));
+
+    const after = await snapshotRunTables(db);
+    expect(after.server_logs).toEqual(before.server_logs);
+    expect(after.agentic_trace_replay).toEqual(before.agentic_trace_replay);
   });
 });
 

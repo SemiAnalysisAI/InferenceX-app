@@ -1,11 +1,12 @@
 'use client';
 
-import { GOOGLE_BLUE, HW_REGISTRY } from '@semianalysisai/inferencex-constants';
+import { GOOGLE_BLUE, HW_REGISTRY, vendorDisplayName } from '@semianalysisai/inferencex-constants';
 
 import { CHIP_BASIS_METRICS, chipBasisCsvNote } from '@/lib/benchmarks/chip-basis';
 import { track } from '@/lib/analytics/analytics';
 import { selectionAnalyticsContext } from '@/lib/analytics/selection-context';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { useChartChoice } from '@/hooks/useChartChoice';
 import dynamic from 'next/dynamic';
 import React, { useCallback, useMemo, useState } from 'react';
 
@@ -42,7 +43,6 @@ import { ResultContext } from '@/components/ui/result-context';
 import { TcoPriceTable, plottedChipBases } from '@/components/ui/editable-tco-badges';
 import { ModelLogo } from '@/components/ui/model-logo';
 import { exportToCsv } from '@/lib/export/csv-export';
-import { historicalTrendToCsv } from '@/lib/export/csv-export-helpers';
 import { ATOM_FOOTNOTE_MARKER, AtomEngineFootnote } from '@/components/ui/atom-engine-footnote';
 import ChartLegend from '@/components/ui/chart-legend';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
@@ -60,18 +60,22 @@ import { cn, getDisplayLabel } from '@/lib/shared/utils';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import {
   includesJalapenoResult,
-  includesVeraRubinResult,
+  includesVeraRubinPreview,
   includesTpuv7Result,
+  includesSn50Result,
   includesTrainium3Result,
   JalapenoOfficialPreviewNotice,
   VeraRubinOfficialPreviewNotice,
   Tpuv7OfficialPreviewNotice,
+  Sn50NonStandardPreviewNotice,
   Trainium3OfficialPreviewNotice,
 } from '@/components/ui/official-preview-notice';
 import { metricChartTitle, metricLabel } from '@/lib/charts/chart-utils';
 import { frameworkDasharray } from '@/lib/charts/framework-dash';
 import {
+  ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
   costTierOptionLabel,
+  isPerPointOnlyMetric,
   metricCostTier,
   METRIC_REGISTRY,
   type MetricKey,
@@ -149,6 +153,9 @@ const STRINGS = {
     targetHint: 'Adjust the operating point used by the trend interpolation.',
     targetGroup: 'Trend target',
     targetNotUsed: 'Frontier views cover every interactivity, so this target does not apply.',
+    activeTokenUnavailable: 'J per active token has no trend. Choose another option under Per.',
+    queryPercentileUnavailable:
+      'Median and P90 energy per query are shown per point on PowerX only. A trend value blends points whose token weights are Measured or Assumed, so choose the mean here.',
   },
   zh: {
     chartView: '图表视图',
@@ -184,11 +191,17 @@ const STRINGS = {
     targetHint: '调整趋势插值所使用的交互性水平。',
     targetGroup: '趋势目标',
     targetNotUsed: '前沿视图覆盖全部交互性水平，因此该目标不适用。',
+    activeTokenUnavailable: '每未缓存 token 能耗没有趋势图，请在“能耗分母”中选择其他选项。',
+    queryPercentileUnavailable:
+      '每次请求能耗的中位数与 P90 仅在 PowerX 中按数据点显示。趋势值会混合 token 权重为实测或假设的数据点，因此请在此处改用均值。',
   },
 };
 
 export default function HistoricalTrendsDisplay() {
-  const [chartView, setChartView] = useState<'line' | 'waterfall' | FrontierSection>('line');
+  const [chartView, setChartView] = useChartChoice<'line' | 'waterfall' | FrontierSection>(
+    'h_view',
+    ['line', 'waterfall', ...FRONTIER_SECTIONS],
+  );
   const isPhone = useIsMobileViewport();
   const frontierSection = isFrontierSection(chartView) ? chartView : null;
   const [memesEnabled, setMemesEnabled] = useState(false);
@@ -199,7 +212,7 @@ export default function HistoricalTrendsDisplay() {
   // A vendor narrows every chip view to that company's chips; null shows all vendors.
   const [frontierVendorFilter, setFrontierVendorFilter] = useState<string | null>(null);
   const PerformanceChart = chartView === 'waterfall' ? ImprovementWaterfallChart : TrendChart;
-  const { tcoBasis, chipBasis, scenarioResolved } = useGlobalFilterSelection();
+  const { tcoBasis, chipBasis, scenarioResolved, selectedDrafter } = useGlobalFilterSelection();
   const modelDetails = useModelHistoryDetails();
   const { setChipBasis } = useGlobalFilterActions();
   const chipBasisControl = useMemo(
@@ -239,6 +252,9 @@ export default function HistoricalTrendsDisplay() {
   const hasInteractivityChart =
     Object.keys(hardwareConfig).length > 0 &&
     graphs.some((g) => g.chartDefinition.chartType === 'interactivity');
+  // A selection carried over from PowerX: every trend view blends points whose basis may be
+  // Measured or Assumed, so none of them can label it per point.
+  const perPointOnlyMetric = isPerPointOnlyMetric(selectedYAxisMetric);
 
   const currentYLabel = useMemo(() => {
     if (graphs.length === 0) return '';
@@ -299,13 +315,16 @@ export default function HistoricalTrendsDisplay() {
     targetInteractivity,
     availableDates,
     tokenRevenuePricing,
-    enabled: shouldRequestTrendHistory({
-      scenarioResolved,
-      chartDataLoading: loading,
-      hasInteractivityChart,
-    }),
+    enabled:
+      !perPointOnlyMetric &&
+      shouldRequestTrendHistory({
+        scenarioResolved,
+        chartDataLoading: loading,
+        hasInteractivityChart,
+      }),
     tcoBasis,
     chipBasis,
+    drafter: selectedDrafter,
   });
 
   const higherIsBetter =
@@ -326,7 +345,8 @@ export default function HistoricalTrendsDisplay() {
     chipBasis,
     activeHwKeys: activeHwTypes,
     groupBy: frontierGrouping,
-    enabled: frontierSection !== null && hasInteractivityChart,
+    enabled: !perPointOnlyMetric && frontierSection !== null && hasInteractivityChart,
+    drafter: selectedDrafter,
   });
 
   const activeHwKeys = useMemo(() => [...activeHwTypes], [activeHwTypes]);
@@ -390,7 +410,7 @@ export default function HistoricalTrendsDisplay() {
             return [
               series.key,
               {
-                label: series.key,
+                label: vendorDisplayName(series.key),
                 color: VENDOR_COLORS[series.key] ?? resolveContrastColor(series.key),
               },
             ];
@@ -429,7 +449,7 @@ export default function HistoricalTrendsDisplay() {
   const frontierHiddenNotes = useMemo(
     () =>
       frontierHiddenVendors.map((entry) => ({
-        vendor: entry.vendor,
+        vendor: vendorDisplayName(entry.vendor),
         chips: entry.hardware.map((hw) => HW_REGISTRY[hw]?.label ?? hw).join(', '),
         precisions: entry.precisions,
         precisionLabel: entry.precisions
@@ -444,9 +464,15 @@ export default function HistoricalTrendsDisplay() {
   );
 
   const showsJalapenoPreview = includesJalapenoResult(lineConfigs.map((config) => config.hwKey));
-  const showsVeraRubinPreview = includesVeraRubinResult(lineConfigs.map((config) => config.hwKey));
+  const showsVeraRubinPreview = includesVeraRubinPreview(
+    lineConfigs,
+    selectedModel,
+    selectedScenario,
+    selectedPrecisions,
+  );
   const showsTpuv7Preview = includesTpuv7Result(lineConfigs.map((config) => config.hwKey));
   const showsTrainium3Preview = includesTrainium3Result(lineConfigs.map((config) => config.hwKey));
+  const showsSn50Preview = includesSn50Result(lineConfigs.map((config) => config.hwKey));
 
   // Chart heading: model, workload and the view's title, with the result's preview notices.
   const caption = (title: string, qualifier: string | null) => (
@@ -466,6 +492,7 @@ export default function HistoricalTrendsDisplay() {
       {showsVeraRubinPreview && <VeraRubinOfficialPreviewNotice />}
       {showsTpuv7Preview && <Tpuv7OfficialPreviewNotice />}
       {showsTrainium3Preview && <Trainium3OfficialPreviewNotice />}
+      {showsSn50Preview && <Sn50NonStandardPreviewNotice />}
     </>
   );
 
@@ -506,7 +533,7 @@ export default function HistoricalTrendsDisplay() {
       }
       setIsLegendExpanded={setIsLegendExpanded}
       exportFileName={`InferenceX_historical_${selectedModel}`}
-      onExportCsv={() => {
+      onExportCsv={async () => {
         if (frontierSection) {
           if (!frontierHistory) return;
           const { headers, rows } = frontierHistoryToCsv(
@@ -516,6 +543,7 @@ export default function HistoricalTrendsDisplay() {
           exportToCsv(`InferenceX_historical_frontier_${selectedModel}`, headers, rows);
           return;
         }
+        const { historicalTrendToCsv } = await import('@/lib/export/csv-export-helpers');
         const { headers, rows } = historicalTrendToCsv(
           trendLines,
           lineConfigs,
@@ -594,7 +622,7 @@ export default function HistoricalTrendsDisplay() {
 
   const legend = (
     <>
-      <EngineComparisonConflictNotice className="mb-2" />
+      <EngineComparisonConflictNotice />
       <ChartLegend
         variant="sidebar"
         busy={scopePickPending}
@@ -819,7 +847,13 @@ export default function HistoricalTrendsDisplay() {
         </div>
       </Card>
 
-      {hasInteractivityChart ? (
+      {perPointOnlyMetric ? (
+        <EmptyState>
+          {selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY
+            ? t.activeTokenUnavailable
+            : t.queryPercentileUnavailable}
+        </EmptyState>
+      ) : hasInteractivityChart ? (
         <section>
           <figure data-testid="historical-trend-figure" className="relative min-w-0">
             {frontierSection ? (

@@ -43,4 +43,13 @@ describe('quickFilterSummary', () => {
     ]);
     expect(filters.spec).toEqual(['mtp']);
   });
+  it('shows the AWS vendor value as Amazon in both locales', () => {
+    const filters = { ...EMPTY_QUICK_FILTERS, vendors: ['AWS'] };
+    for (const locale of ['en', 'zh'] as const) {
+      expect(quickFilterSummary(filters, locale)[0]).toMatchObject({
+        value: 'AWS',
+        label: 'Amazon',
+      });
+    }
+  });
 });

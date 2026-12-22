@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { track } from '@/lib/analytics/analytics';
+import { exportToCsv } from '@/lib/export/csv-export';
 import { useLocale } from '@/lib/i18n/use-locale';
 import type { Locale } from '@/lib/i18n/i18n';
 import {
@@ -14,14 +15,15 @@ import {
 } from '@/lib/d3-chart/tooltip-placement';
 import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { Card } from '@/components/ui/card';
+import { ChartButtons } from '@/components/ui/chart-buttons';
 import { TABLE_HEAD_CELL_STYLE, TABLE_HEAD_ROW_STYLE } from '@/components/ui/control-styles';
-import { Heading } from '@/components/ui/heading';
+import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import { ResultContext, sourceLinkClassName } from '@/components/ui/result-context';
 import { Stat } from '@/components/ui/stat';
 
 import { heatmapDataUrl } from './heatmap-image';
 import { SM_L2_RUNS } from './sm-l2-data';
-import { transformSmL2Run, type SmL2ViewResult } from './sm-l2-transform';
+import { smL2CsvTable, transformSmL2Run, type SmL2ViewResult } from './sm-l2-transform';
 import { MethodologyFold } from './MethodologyFold';
 
 const STRINGS = {
@@ -48,6 +50,8 @@ const STRINGS = {
     container: 'Container',
     aria: 'uBenchX SM-SM L2 latency difference heatmap',
     noData: 'No SM-L2 distance data available',
+    csvNote: (gpu: string) =>
+      `${gpu} SM-SM L2 latency difference, one row per ordered pair of SMs in the heatmap’s order`,
   },
   zh: {
     heatmapTitle: 'SM 间 L2 延迟差异',
@@ -72,13 +76,22 @@ const STRINGS = {
     container: '容器',
     aria: 'uBenchX SM 间 L2 延迟差异热力图',
     noData: '暂无 SM-L2 距离数据',
+    csvNote: (gpu: string) => `${gpu} SM 间 L2 延迟差异，每个有序 SM 对一行，按热力图顺序排列`,
   },
 } as const;
 
 const MIN_CELL = 3;
 const MAX_CELL = 6;
 
-function SmL2HeatmapChart({ result, locale }: { result: SmL2ViewResult; locale: Locale }) {
+function SmL2HeatmapChart({
+  result,
+  locale,
+  roundColorTicks = false,
+}: {
+  result: SmL2ViewResult;
+  locale: Locale;
+  roundColorTicks?: boolean;
+}) {
   const t = STRINGS[locale];
   const svgRef = useRef<SVGSVGElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
@@ -212,7 +225,10 @@ function SmL2HeatmapChart({ result, locale }: { result: SmL2ViewResult; locale: 
         .attr('height', barHeight / barSteps + 1)
         .attr('fill', colorScale(val));
     }
-    const tickVals = [0, result.stats.max / 2, result.stats.max];
+    // Round values along the bar, or its two ends and its middle.
+    const tickVals = roundColorTicks
+      ? d3.ticks(0, result.stats.max, 6)
+      : [0, result.stats.max / 2, result.stats.max];
     for (const tv of tickVals) {
       const ty = ((result.stats.max - tv) / result.stats.max) * barHeight;
       barG
@@ -339,7 +355,7 @@ function SmL2HeatmapChart({ result, locale }: { result: SmL2ViewResult; locale: 
         sm_col: result.smInfo[j].sm,
       });
     });
-  }, [n, colorScale, cellsHref, result, t, pinnedCell]);
+  }, [n, colorScale, cellsHref, result, t, pinnedCell, roundColorTicks]);
 
   useEffect(() => {
     drawChart();
@@ -366,7 +382,7 @@ function SmL2HeatmapChart({ result, locale }: { result: SmL2ViewResult; locale: 
   }, [pinnedCell]);
 
   return (
-    <div className="relative w-full overflow-x-auto" data-testid="sm-l2-heatmap">
+    <div className="relative w-full overflow-x-auto" data-testid="sm-l2-heatmap" data-chart-scroll>
       <svg ref={svgRef} className="block" />
       {mounted &&
         createPortal(
@@ -382,19 +398,43 @@ function SmL2HeatmapChart({ result, locale }: { result: SmL2ViewResult; locale: 
   );
 }
 
-export function SmL2Content({ gpu = 'all' }: { gpu?: string }) {
+export function SmL2Content({
+  gpu = 'all',
+  views,
+  roundColorTicks = false,
+  title,
+  subtitle,
+  methodology = true,
+}: {
+  gpu?: string;
+  /** Replaces the card title, which is otherwise the device followed by the heatmap's name. */
+  title?: string;
+  /** A line under the card title. */
+  subtitle?: string;
+  /** Shows the Methodology fold and the device table under the heatmap; off on a page that keeps them out. */
+  methodology?: boolean;
+  /**
+   * The results to draw, for a page that holds them already (the ones its read-only API serves).
+   * Without it, the runs that `gpu` selects are transformed here.
+   */
+  views?: readonly SmL2ViewResult[];
+  /** Labels the colour bar at round values (0, 50, 100, …) instead of its ends and its middle. */
+  roundColorTicks?: boolean;
+}) {
   const locale = useLocale();
   const t = STRINGS[locale];
 
   const results = useMemo(
     () =>
-      Object.entries(SM_L2_RUNS)
-        .filter(([key]) => gpu === 'all' || gpu === key)
-        .map(([key, run]) => ({
-          key,
-          view: transformSmL2Run(key, run),
-        })),
-    [gpu],
+      views
+        ? views.map((view) => ({ key: view.gpu, view }))
+        : Object.entries(SM_L2_RUNS)
+            .filter(([key]) => gpu === 'all' || gpu === key)
+            .map(([key, run]) => ({
+              key,
+              view: transformSmL2Run(key, run),
+            })),
+    [gpu, views],
   );
 
   if (results.length === 0) {
@@ -403,87 +443,137 @@ export function SmL2Content({ gpu = 'all' }: { gpu?: string }) {
 
   return (
     <div className="flex flex-col gap-4" role="group" aria-label={t.aria}>
-      {results.map(({ key, view }) => (
-        <section key={key} className="space-y-4">
-          <figure className="relative min-w-0">
-            <Card>
-              <figcaption>
-                <Heading as="h2" level="card">
-                  {key}: {t.heatmapTitle}
-                </Heading>
-              </figcaption>
-              <div className="mt-3">
-                <SmL2HeatmapChart result={view} locale={locale} />
-              </div>
+      {results.map(({ key, view }) => {
+        const chartId = `sm-l2-${key.toLowerCase().replaceAll(/[^a-z0-9]+/gu, '-')}`;
+        return (
+          <section key={key} className="space-y-4">
+            <figure className="relative min-w-0">
+              <Card className="relative">
+                <ChartButtons
+                  chartId={chartId}
+                  analyticsPrefix="ubenchx"
+                  hideZoomReset
+                  hidePngAspectRatio
+                  onExportCsv={() => {
+                    const table = smL2CsvTable(view);
+                    exportToCsv(`InferenceX_${chartId}`, table.headers, table.rows, [
+                      t.csvNote(key),
+                      view.metadata.sourceUrl,
+                    ]);
+                    track('ubenchx_csv_exported', { test: 'sm-l2-distance' });
+                  }}
+                  exportFileName={`InferenceX_${chartId}`}
+                  className="md:absolute md:right-6 md:top-6 md:z-10 md:mb-0"
+                />
+                <div id={chartId} data-export-width="live" className="min-w-0">
+                  <figcaption className="md:pr-24">
+                    <Heading as="h2" level="card">
+                      {title ?? `${key}: ${t.heatmapTitle}`}
+                      <HeadingQualifier>{subtitle}</HeadingQualifier>
+                    </Heading>
+                  </figcaption>
+                  <div className="mt-3">
+                    <SmL2HeatmapChart
+                      result={view}
+                      locale={locale}
+                      roundColorTicks={roundColorTicks}
+                    />
+                  </div>
 
-              <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
-                {(
-                  [
-                    [t.statsIntraGpc, view.stats.intraGpcMean],
-                    [t.statsInterGpc, view.stats.interGpcSameDieMean],
-                    [t.statsCrossDie, view.stats.crossDieMean],
-                  ] as const
-                ).map(([label, value]) => (
-                  <Stat key={label} label={label} value={`${value.toFixed(1)} ${t.cycles}`} />
-                ))}
-              </dl>
-              <div className="mt-3">
-                <ResultContext locale={locale} layout="footer" source="SemiAnalysis InferenceX™" />
-                <div className="mt-3 max-w-[80ch] space-y-1.5 text-xs leading-5 text-muted-foreground">
-                  <MethodologyFold title={t.methodology} testId="sm-l2">
-                    <p>{t.methodologyText}</p>
-                  </MethodologyFold>
-                </div>
-                <div className="mt-3 overflow-x-auto" data-testid="sm-l2-device-specs">
-                  <table className="w-full text-left text-xs text-muted-foreground tabular-nums">
-                    <thead>
-                      <tr className={TABLE_HEAD_ROW_STYLE}>
-                        {[t.device, t.hardware, t.driver, 'CUDA', t.container].map((header) => (
-                          <th
-                            key={header}
-                            scope="col"
-                            className={`${TABLE_HEAD_CELL_STYLE} py-1.5 pr-4`}
-                          >
-                            {header}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <th
-                          scope="row"
-                          className="py-1.5 pr-4 font-medium whitespace-nowrap text-foreground"
+                  <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    {(
+                      [
+                        [t.statsIntraGpc, view.stats.intraGpcMean],
+                        [t.statsInterGpc, view.stats.interGpcSameDieMean],
+                        [t.statsCrossDie, view.stats.crossDieMean],
+                      ] as const
+                    ).map(([label, value]) => (
+                      <Stat key={label} label={label} value={`${value.toFixed(1)} ${t.cycles}`} />
+                    ))}
+                  </dl>
+                  <div className="mt-3">
+                    <ResultContext
+                      locale={locale}
+                      layout="footer"
+                      source="SemiAnalysis InferenceX™"
+                    />
+                    {methodology && (
+                      <>
+                        <div className="no-export mt-3 max-w-[80ch] space-y-1.5 text-xs leading-5 text-muted-foreground">
+                          <MethodologyFold title={t.methodology} testId="sm-l2">
+                            <p>{t.methodologyText}</p>
+                          </MethodologyFold>
+                        </div>
+                        <div
+                          className="no-export mt-3 overflow-x-auto"
+                          data-testid="sm-l2-device-specs"
                         >
-                          {key}
-                        </th>
-                        <td className="py-1.5 pr-4 whitespace-nowrap">{view.metadata.gpu}</td>
-                        <td className="py-1.5 pr-4 whitespace-nowrap">{view.metadata.driver}</td>
-                        <td className="py-1.5 pr-4 whitespace-nowrap">{view.metadata.cuda}</td>
-                        <td className="min-w-64 py-1.5 pr-4 break-all">
-                          {view.metadata.container}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
+                          <table className="w-full text-left text-xs text-muted-foreground tabular-nums">
+                            <thead>
+                              <tr className={TABLE_HEAD_ROW_STYLE}>
+                                {[t.device, t.hardware, t.driver, 'CUDA', t.container].map(
+                                  (header) => (
+                                    <th
+                                      key={header}
+                                      scope="col"
+                                      className={`${TABLE_HEAD_CELL_STYLE} py-1.5 pr-4`}
+                                    >
+                                      {header}
+                                    </th>
+                                  ),
+                                )}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              <tr>
+                                <th
+                                  scope="row"
+                                  className="py-1.5 pr-4 font-medium whitespace-nowrap text-foreground"
+                                >
+                                  {key}
+                                </th>
+                                <td className="py-1.5 pr-4 whitespace-nowrap">
+                                  {view.metadata.gpu}
+                                </td>
+                                <td className="py-1.5 pr-4 whitespace-nowrap">
+                                  {view.metadata.driver}
+                                </td>
+                                <td className="py-1.5 pr-4 whitespace-nowrap">
+                                  {view.metadata.cuda}
+                                </td>
+                                <td className="min-w-64 py-1.5 pr-4 break-all">
+                                  {view.metadata.container}
+                                </td>
+                              </tr>
+                            </tbody>
+                          </table>
+                        </div>
+                      </>
+                    )}
+                    <p className="mt-3 text-xs text-muted-foreground">
+                      {t.source}
+                      <a
+                        href={view.metadata.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={sourceLinkClassName}
+                      >
+                        PR #
+                        {view.metadata.sourceUrl.slice(
+                          view.metadata.sourceUrl.lastIndexOf('/') + 1,
+                        )}
+                      </a>
+                    </p>
+                  </div>
+                  <div className="max-h-0 overflow-hidden" aria-hidden="true">
+                    <div id={`${chartId}-export`} className="p-4" />
+                  </div>
                 </div>
-                <p className="mt-3 text-xs text-muted-foreground">
-                  {t.source}
-                  <a
-                    href={view.metadata.sourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={sourceLinkClassName}
-                  >
-                    PR #
-                    {view.metadata.sourceUrl.slice(view.metadata.sourceUrl.lastIndexOf('/') + 1)}
-                  </a>
-                </p>
-              </div>
-            </Card>
-          </figure>
-        </section>
-      ))}
+              </Card>
+            </figure>
+          </section>
+        );
+      })}
     </div>
   );
 }

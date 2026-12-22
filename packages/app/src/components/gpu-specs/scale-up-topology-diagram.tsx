@@ -25,7 +25,6 @@ import { useLocale } from '@/lib/i18n/use-locale';
 
 const STRINGS = {
   en: {
-    expand: 'Expand',
     expandHint: 'Click to expand',
     previous: 'Previous Chip',
     next: 'Next Chip',
@@ -44,7 +43,6 @@ const STRINGS = {
     chip: 'Chip',
   },
   zh: {
-    expand: '展开',
     expandHint: '点击展开',
     previous: '上一款芯片',
     next: '下一款芯片',
@@ -105,14 +103,16 @@ export const ScaleUpTopologyDiagram = forwardRef<
     [allSpecs],
   );
 
-  useImperativeHandle(ref, () => ({
-    openDialog: () => {
-      const idx = allSpecs.findIndex((s) => s.name === spec.name);
-      setDisplayedIndex(Math.max(idx, 0));
-      setOpen(true);
-      track('gpu_specs_scaleup_topology_expanded', { gpu: spec.name });
-    },
-  }));
+  // A table cell and the compact diagram can open the same dialog.
+  const opener = useRef<HTMLElement | null>(null);
+  function openDialog(trigger: Element | null = document.activeElement) {
+    opener.current = trigger instanceof HTMLElement ? trigger : null;
+    const idx = allSpecs.findIndex((s) => s.name === spec.name);
+    setDisplayedIndex(Math.max(idx, 0));
+    setOpen(true);
+    track('gpu_specs_scaleup_topology_expanded', { gpu: spec.name });
+  }
+  useImperativeHandle(ref, () => ({ openDialog }));
 
   useEffect(() => {
     if (!open) return;
@@ -137,23 +137,26 @@ export const ScaleUpTopologyDiagram = forwardRef<
           {formatScaleUpTopology(spec.scaleUpTopology, locale)} &middot; {compactConfig.techName}
         </span>
       </div>
-      <button
-        type="button"
-        className="cursor-pointer rounded-md hover:bg-muted/50 transition-colors p-1 -m-1"
-        onClick={() => {
-          const idx = allSpecs.findIndex((s) => s.name === spec.name);
-          setDisplayedIndex(Math.max(idx, 0));
-          setOpen(true);
-          track('gpu_specs_scaleup_topology_expanded', { gpu: spec.name });
-        }}
-        aria-label={`${t.expand} ${spec.name} ${t.diagram}`}
-      >
+      <div className="relative rounded-md hover:bg-muted/50 transition-colors p-1 -m-1">
         <ScaleUpTopologyD3 spec={spec} config={compactConfig} compact locale={locale} />
-        <p className="text-3xs text-muted-foreground mt-1 text-center">{t.expandHint}</p>
-      </button>
+        <button
+          type="button"
+          className="block w-full cursor-pointer text-3xs text-muted-foreground mt-1 text-center after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:rounded-md focus-visible:after:outline-2 focus-visible:after:outline-foreground"
+          onClick={(event) => openDialog(event.currentTarget)}
+          aria-label={`${t.expandHint} ${spec.name} ${t.diagram}`}
+        >
+          {t.expandHint}
+        </button>
+      </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-4xl w-[95vw]">
+        <DialogContent
+          className="max-w-4xl w-[95vw]"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            opener.current?.focus();
+          }}
+        >
           <div className="flex items-center gap-2 pr-6">
             <Button
               variant="ghost"

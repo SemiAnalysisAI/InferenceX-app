@@ -34,12 +34,9 @@ export function reconcileRememberingHidden<T>(
   itemsWithData: Set<T>,
   resetOnChange: boolean,
 ): HiddenSelection<T> {
-  // Any selection change since the last reconcile was the reader's, so forget older hidden picks.
-  const unchanged =
-    last !== null &&
-    last.selection.size === prev.size &&
-    [...prev].every((item) => last.selection.has(item));
-  const hidden = unchanged ? last.hidden : new Set<T>();
+  // Hidden picks belong to the Set the last reconcile produced. Any write since, even of the same
+  // keys, was the reader's or a reset's, so forget them.
+  const hidden = last !== null && prev === last.selection ? last.hidden : new Set<T>();
   const intended = hidden.size > 0 ? new Set([...prev, ...hidden]) : prev;
   return {
     selection: reconcileActiveSet(intended, itemsWithData, resetOnChange),

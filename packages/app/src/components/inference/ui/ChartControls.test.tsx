@@ -4,6 +4,8 @@ import { Suspense, use, useState, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 
 import { ResultContext } from '@/components/ui/result-context';
+import { NewsAxes } from '@/components/news/news-axes';
+import { registerAnalyticsClient } from '@/lib/analytics/analytics';
 import { Model, Scenario } from '@/lib/catalog/data-mappings';
 import { stubGlobal, useFakeTimers, useRealTimers } from '@/test/helpers';
 import {
@@ -69,9 +71,92 @@ afterEach(() => {
   useRealTimers();
 });
 
+it('shows just the two axis pickers on fixed-sequence news charts', () => {
+  mount(<NewsAxes />, {
+    inference: { selectedScenario: Scenario.EightK_OneK },
+    unofficial: {},
+  });
+  expect($('[data-testid="fixed-sequence-statistic-selector"]')).toBeNull();
+  const panel = testId('inference-chart-configuration');
+  expect(panel.closest('[data-slot="card"]')).not.toBeNull();
+  expect(panel.matches('fieldset[data-slot="control-panel"]')).toBe(true);
+  expect(panel.querySelector('legend')?.textContent).toBe('Chart Config');
+  expect(panel.contains(testId('x-axis-mode-selector'))).toBe(true);
+  expect(panel.contains(testId('yaxis-metric-selector'))).toBe(true);
+  expect($('[data-testid="gpu-multiselect"]')).toBeNull();
+  expect(isVisible(testId('x-axis-mode-selector'))).toBe(true);
+  expect(isVisible(testId('yaxis-metric-selector'))).toBe(true);
+});
+
+const primaryMetrics = [
+  'y_tokensPerDollarH',
+  'y_tpPerGpu',
+  'y_tpPerMw',
+  'y_outputTokensPerDollarH',
+  'y_outputTputPerGpu',
+];
+
+it('labels a saved news metric without adding it to the five choices', async () => {
+  mount(<NewsAxes />, { inference: { selectedYAxisMetric: 'y_inputTputPerGpu' }, unofficial: {} });
+  expect(get('[data-testid="yaxis-metric-selector"]').textContent).toContain(
+    'Input Token Throughput per Chip',
+  );
+  await openMenu('yaxis-metric-selector');
+  expect(selectItems().map((item) => item.dataset.value)).toEqual(primaryMetrics);
+});
+
+it('limits news charts to five metrics and keeps the active cost tier', async () => {
+  mount(<NewsAxes />, { inference: { selectedYAxisMetric: 'y_tokensPerDollarR' }, unofficial: {} });
+  await openMenu('yaxis-metric-selector');
+  expect(selectItems().map((item) => item.dataset.value)).toEqual(
+    primaryMetrics.map((key) => key.replace(/DollarH$/u, 'DollarR')),
+  );
+  expect($('[data-slot="select-label"]')).toBeNull();
+  expect($('input[aria-label="Search options"]')).toBeNull();
+  click(contains('[data-slot="select-item"]', /^Output Tokens per \$1 TCO$/u));
+  expect(stubs.setSelectedYAxisMetric).toHaveBeenCalledWith('y_outputTokensPerDollarR');
+});
+
+it('associates each Chip Config label with its own chart trigger', () => {
+  mount(
+    <>
+      {[0, 1, 2, 3].map((id) => (
+        <InferenceChartControls key={id} showXAxisMode />
+      ))}
+    </>,
+    { inference: {}, unofficial: {} },
+  );
+  const triggers = $$('[data-testid="gpu-multiselect"] [role="combobox"]');
+  expect(triggers).toHaveLength(4);
+  expect(new Set(triggers.map((trigger) => trigger.id)).size).toBe(4);
+  for (const trigger of triggers) {
+    const label = trigger.closest('fieldset')?.querySelector('label');
+    expect(label?.textContent).toBe('Chip Config');
+    expect(label?.control).toBe(trigger);
+  }
+});
+
 describe('Inference ChartControls', () => {
   beforeEach(() => {
     mountControls();
+  });
+
+  it('lists five metrics in order, followed by searchable Advanced options', async () => {
+    await openMenu('yaxis-metric-selector');
+    const groups = $$('[role="rowgroup"]');
+    expect(groups).toHaveLength(2);
+    expect(
+      [...groups[0].querySelectorAll<HTMLElement>('[data-select-option]')].map(
+        (item) => item.dataset.value,
+      ),
+    ).toEqual(primaryMetrics);
+    expect(groups[1].querySelector('[data-slot="select-label"]')?.textContent).toBe('Advanced');
+    const keys = selectItems().map((item) => item.dataset.value);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys.slice(5)).toContain('y_inputTputPerGpu');
+    type(searchInput(), 'Input Token Throughput per Chip');
+    click(await eventually(() => get('[data-value="y_inputTputPerGpu"]')));
+    expect(stubs.setSelectedYAxisMetric).toHaveBeenCalledWith('y_inputTputPerGpu');
   });
 
   it('offers no measured power or energy metrics; they live on the PowerX tab', async () => {
@@ -111,6 +196,21 @@ describe('Inference ChartControls', () => {
     expect(stubs.setSelectedYAxisMetric).toHaveBeenCalledExactlyOnceWith('y_costh');
   });
 
+  it('reports the metric just picked in inference_filters_changed', async () => {
+    const capture = vi.fn();
+    registerAnalyticsClient({ capture });
+    capture.mockClear();
+    await openMenu('yaxis-metric-selector');
+    click(contains('[data-slot="select-item"]', /^Output Token Throughput per Chip$/u));
+    const combined = await eventually(() => {
+      const call = capture.mock.calls.find(([name]) => name === 'inference_filters_changed');
+      expect(call).toBeDefined();
+      return call![1];
+    });
+    expect(combined.metric).toBe('y_outputTputPerGpu');
+    expect(combined.metric_label).toBe('Output Token Throughput per Chip');
+  });
+
   it('selects an axis through the existing action and closes the menu', async () => {
     await openMenu('x-axis-mode-selector');
     click(testId('x-axis-mode-ttft'));
@@ -145,10 +245,10 @@ const mountCost = (
   });
 
 const expectBasisSwitch = () => {
-  expect(testId('tco-basis-internal').getAttribute('aria-pressed')).toBe('true');
-  click(testId('tco-basis-external'));
+  expect(testId('tco-basis-external').getAttribute('aria-pressed')).toBe('true');
+  click(testId('tco-basis-internal'));
   expect(stubs.setTcoBasis_global).toHaveBeenCalledTimes(1);
-  expect(stubs.setTcoBasis_global.mock.calls[0]).toEqual(['external']);
+  expect(stubs.setTcoBasis_global.mock.calls[0]).toEqual(['internal']);
 };
 
 describe('Inference ChartControls with a feature-gated model', () => {
@@ -382,7 +482,7 @@ describe('Axis option help', () => {
     pointer(help, 'pointerover');
     const content = await eventually(() => testId('option-help-content-y_tpPerGpu'));
     expect(isVisible(content)).toBe(true);
-    expect(content.textContent).toContain('Rate of total tokens');
+    await eventually(() => expect(content.textContent).toContain('Rate of total tokens'));
     expect(get('#y-axis-select').getAttribute('aria-expanded')).toBe('true');
   });
 
@@ -390,17 +490,17 @@ describe('Axis option help', () => {
     await openMenu('yaxis-metric-selector');
     type(searchInput(), 'Total Tokens per $1 TCO');
     await eventually(() => testId('option-help-y_tokensPerDollarH'));
-    useFakeTimers();
     pointer(testId('option-help-y_tokensPerDollarH'), 'pointerover');
-    expect(isVisible(testId('option-help-content-y_tokensPerDollarH'))).toBe(true);
+    const content = await eventually(() => testId('option-help-content-y_tokensPerDollarH'));
+    await eventually(() => expect(content.textContent).toContain('infrastructure spend'));
+    expect(isVisible(content)).toBe(true);
     expect(document.activeElement).toBe(searchInput());
+    useFakeTimers();
     pointer(testId('option-help-y_tokensPerDollarH'), 'pointerout');
     tick(100);
-    pointer(testId('option-help-content-y_tokensPerDollarH'), 'pointerover');
+    pointer(content, 'pointerover');
     tick(300);
-    const content = testId('option-help-content-y_tokensPerDollarH');
-    expect(isVisible(content)).toBe(true);
-    expect(content.textContent).toContain('infrastructure spend');
+    expect(isVisible(testId('option-help-content-y_tokensPerDollarH'))).toBe(true);
     pointer(content, 'pointerout');
     tick(300);
     expect($('[data-testid="option-help-content-y_tokensPerDollarH"]')).toBeNull();
@@ -438,7 +538,7 @@ describe('Axis option help', () => {
     click(await eventually(() => testId('option-help-y_tokensPerDollarH')));
     const content = await eventually(() => testId('option-help-content-y_tokensPerDollarH'));
     expect(isVisible(content)).toBe(true);
-    expect(content.textContent).toContain('infrastructure spend');
+    await eventually(() => expect(content.textContent).toContain('infrastructure spend'));
     expect(get('code', content).textContent).toBe(
       'tok/$ = (total tok/s/chip × 3,600) ÷ all-in cost per chip-hour ($)',
     );

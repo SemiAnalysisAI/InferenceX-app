@@ -502,6 +502,8 @@ export interface PowerEstimateFields {
   gpu_count: number;
   cooling_mode: CoolingMode;
   pue: number;
+  /** Echoes a facility PUE override; omitted (null) when the cooling default applies. */
+  pue_override?: number | null;
   it_power_w: number;
   facility_overhead_w: number;
   facility_power_w: number;
@@ -523,6 +525,7 @@ export class PowerEstimate extends FrozenModel {
   readonly gpu_count: number;
   readonly cooling_mode: CoolingMode;
   readonly pue: number;
+  readonly pue_override: number | null;
   readonly it_power_w: number;
   readonly facility_overhead_w: number;
   readonly facility_power_w: number;
@@ -552,6 +555,10 @@ export class PowerEstimate extends FrozenModel {
       throw new ValidationError('Input should be greater than or equal to 1');
     }
     this.pue = fields.pue;
+    this.pue_override = fields.pue_override ?? null;
+    if (this.pue_override !== null && this.pue_override !== this.pue) {
+      throw new ValidationError('pue_override must equal pue');
+    }
     this.it_power_w = validate_watts(fields.it_power_w);
     this.facility_overhead_w = validate_watts(fields.facility_overhead_w);
     this.facility_power_w = validate_watts(fields.facility_power_w);
@@ -585,6 +592,9 @@ export class PowerEstimate extends FrozenModel {
       gpu_count: this.gpu_count,
       cooling_mode: this.cooling_mode,
       pue: this.pue,
+      // Like the measured CPU inputs, the override appears only when given, so default
+      // output is unchanged.
+      ...(this.pue_override === null ? {} : { pue_override: this.pue_override }),
       it_power_w: this.it_power_w,
       facility_overhead_w: this.facility_overhead_w,
       facility_power_w: this.facility_power_w,
@@ -656,6 +666,7 @@ export abstract class PowerModel extends OperatingState {
       gpu_count: breakdown.gpu_count,
       cooling_mode: this.cooling.mode,
       pue: this.cooling.pue,
+      pue_override: this.cooling.pue_override,
       it_power_w: it_power,
       facility_overhead_w: facility_power - it_power,
       facility_power_w: facility_power,

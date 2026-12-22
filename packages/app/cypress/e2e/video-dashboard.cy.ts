@@ -16,18 +16,20 @@ describe('VideoGenX results routes', () => {
     });
   });
 
-  it('moves old /video links to /vgx with the query intact', () => {
+  it('moves old /video links to /vgx and keeps their selection under the site names', () => {
     cy.visit('/zh/video?r_hidden=b200');
     cy.location().should((location) => {
       expect(location.pathname).to.eq('/zh/vgx');
-      expect(location.search).to.eq('?r_hidden=b200');
+      const params = new URLSearchParams(location.search);
+      expect(params.has('r_hidden')).to.equal(false);
+      expect(params.get('i_active')?.split(',')).not.to.include('b200');
     });
     cy.get('#checkbox-b200').should('not.be.checked');
   });
 
   it('keeps the shared fixture projection across reload, language changes and detail history', () => {
     const search =
-      'r_hidden=b200&r_tier=r&r_y=videosPerGpuHour&r_gpus=999&r_x=p90&r_basis=allocated';
+      'r_hidden=b200&v_tier=r&i_metric=y_videosPerGpuHour&i_gpus=999&r_x=p90&r_basis=allocated';
     resultHistory().then((page) => {
       const projection = resultProjection(videoPoints([page]), parseResultsState(search));
       const h200 = projection.cells.find((cell) => cell.point.hardwareKey === 'h200');
@@ -45,8 +47,6 @@ describe('VideoGenX results routes', () => {
         );
         expect(point.x).to.equal(h200!.point.p50);
       });
-      for (const id of ['results-table', 'results-gpus', 'results-cost-basis'])
-        cy.get(`[data-testid="${id}"]`).should('not.exist');
     });
     cy.get('#checkbox-b200').should('not.be.checked');
     cy.reload();
@@ -57,14 +57,14 @@ describe('VideoGenX results routes', () => {
     hardwarePoints('h200').should('exist');
     cy.get('label[for="checkbox-b200"]').click();
     hardwarePoints('b200').should('exist');
-    cy.location('search').should('not.contain', 'r_hidden=');
+    cy.location('search').should('not.contain', 'i_active=');
     hardwarePoints('h200').find('.visible-shape').click({ force: true });
     cy.get('[data-testid="point-details-panel"] [data-action="view-telemetry"]').click();
     cy.get('[data-testid="video-results-detail"] h1').should('contain', 'H200');
-    cy.location('search').should('contain', 'r_point=');
+    cy.location('search').should('contain', 'v_point=');
     cy.go('back');
     cy.get('[data-testid="video-results-detail"]').should('not.exist');
-    cy.location('search').should('not.contain', 'r_point=');
+    cy.location('search').should('not.contain', 'v_point=');
     hardwarePoints('h200').should('be.visible');
     cy.go('forward');
     cy.get('[data-testid="video-results-detail"] h1').should('contain', 'H200');
@@ -76,7 +76,7 @@ describe('VideoGenX results routes', () => {
         expect(hydrated, 'detail Back is hydrated').to.equal(true);
       })
       .click();
-    cy.location('search').should('not.contain', 'r_point=');
+    cy.location('search').should('not.contain', 'v_point=');
     hardwarePoints('h200')
       .scrollIntoView({ offset: { top: -200, left: 0 } })
       .should('be.visible');
@@ -85,12 +85,13 @@ describe('VideoGenX results routes', () => {
   });
 
   it('preserves the selected published overlay through filtering and dismisses it explicitly', () => {
-    cy.visit('/vgx?unofficialrun=34342452354&other=1&r_y=videosPerGpuHour');
+    cy.visit('/vgx?unofficialrun=34342452354&other=1&i_metric=y_videosPerGpuHour');
     cy.get('[data-testid="results-overlay"]').should('contain', '34342452354');
     cy.get('[data-testid="results-overlay-dismiss"]').should('be.visible');
     hardwarePoints('h200').should('exist');
     cy.get('[data-testid="video-results-chart"] .dot-group[data-hardware="h200"]').should('exist');
-    cy.get('label[for="checkbox-h200"]').click();
+    // A row click isolates a GPU, as on the inference legend; its remove button hides only it.
+    cy.get('label[for="checkbox-h200"] ~ button[data-legend-remove]').click({ force: true });
     hardwarePoints('h200').should('not.exist');
     cy.get('[data-testid="video-results-chart"] .dot-group[data-hardware="h200"]').should(
       'not.exist',
@@ -105,7 +106,7 @@ describe('VideoGenX results routes', () => {
     cy.get('[data-testid="results-overlay-dismiss"]').click();
     cy.location('search').should((search) => {
       const params = new URLSearchParams(search);
-      expect(params.get('r_y')).to.equal('videosPerGpuHour');
+      expect(params.get('i_metric')).to.equal('y_videosPerGpuHour');
       expect(params.get('other')).to.equal('1');
       expect(params.has('unofficialrun')).to.equal(false);
       expect(params.has('unofficialruns')).to.equal(false);

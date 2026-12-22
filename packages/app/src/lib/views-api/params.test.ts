@@ -3,7 +3,7 @@ import { describe, expect, it } from 'bun:test';
 import { VENDOR_ORDER } from '@/components/inference/utils/quickFilters';
 import { DEFAULT_TCO_BASIS } from '@/lib/catalog/constants';
 import { Scenario } from '@/lib/catalog/data-mappings';
-import { GPU_VENDORS } from '@semianalysisai/inferencex-constants';
+import { GPU_VENDOR_KEYS } from '@semianalysisai/inferencex-constants';
 
 import { ViewsApiParamError } from './errors';
 import {
@@ -18,6 +18,7 @@ import {
   parseEnumParam,
   parseFormatParam,
   parseFreeListParam,
+  parsePueParam,
   parseListParam,
   parseMetricParam,
   parseNumberParam,
@@ -84,6 +85,12 @@ describe('parseScenarioValue', () => {
     );
     expect(() => parseScenarioValue('16k/1k', Scenario.EightK_OneK, 'scenario')).toThrow(
       ViewsApiParamError,
+    );
+  });
+
+  it.each(['video-clip', 'video'])('sends the video scenario %s to the video view', (value) => {
+    expect(() => parseScenarioValue(value, Scenario.EightK_OneK, 'scenario')).toThrow(
+      /views\/video\?view=powerx/u,
     );
   });
 
@@ -243,7 +250,7 @@ describe('parseRunIdParam / parseRunIdListParam', () => {
 describe('dashboard-derived allowlists', () => {
   it('exposes vendors in the dashboard pill order and covers the registry', () => {
     expect(VENDOR_VALUES).toEqual(VENDOR_ORDER);
-    expect(new Set(VENDOR_VALUES)).toEqual(new Set(Object.values(GPU_VENDORS)));
+    expect(new Set(VENDOR_VALUES)).toEqual(new Set(Object.values(GPU_VENDOR_KEYS)));
   });
 
   it('expands the legacy agg alias like the dashboard and sorts', () => {
@@ -275,5 +282,25 @@ describe('matchesHardware', () => {
     expect(matchesHardware('B200_sglang', ['b200_sglang'])).toBe(true);
     expect(matchesHardware('B200_sglang', ['b200_vllm'])).toBe(false);
     expect(matchesHardware('mi355x', ['b200'])).toBe(false);
+  });
+});
+
+describe('parsePueParam', () => {
+  it('omits an absent or empty pue and accepts a finite value of at least 1', () => {
+    expect(parsePueParam(null)).toBeUndefined();
+    expect(parsePueParam('')).toBeUndefined();
+    expect(parsePueParam('1')).toBe(1);
+    expect(parsePueParam('1.5')).toBe(1.5);
+  });
+
+  it.each(['abc', '0.99', '0', '-2', 'Infinity', 'NaN', '1e999'])('rejects pue=%s', (value) => {
+    let thrown: unknown;
+    try {
+      parsePueParam(value);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(ViewsApiParamError);
+    expect((thrown as ViewsApiParamError).param).toBe('pue');
   });
 });

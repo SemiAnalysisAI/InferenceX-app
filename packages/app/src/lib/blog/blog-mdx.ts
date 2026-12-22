@@ -33,6 +33,9 @@ function getHighlighter() {
         import('shiki/langs/rust.mjs'),
       ],
       engine: createOnigurumaEngine(import('shiki/wasm')),
+    }).catch((error: unknown) => {
+      highlighterPromise = null;
+      throw error;
     });
   }
   return highlighterPromise;

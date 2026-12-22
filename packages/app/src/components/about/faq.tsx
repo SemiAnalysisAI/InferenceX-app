@@ -1,15 +1,4 @@
-import {
-  DB_MODEL_RELEASE_NAMES,
-  FRAMEWORK_LABELS,
-  GPU_KEYS,
-  GPU_VENDORS,
-  HW_REGISTRY,
-  MODEL_REGISTRY,
-  PRECISION_REGISTRY,
-} from '@semianalysisai/inferencex-constants';
-
-import { CAROUSEL_LABELS, CAROUSEL_ORGS } from '@/components/quotes/quotes-data';
-import { isModelVisible, MODEL_OPTIONS } from '@/lib/catalog/data-mappings';
+import type { FaqItem } from './faq-shared';
 import {
   ARTICLE_H2_CLASS,
   READING_LINK_CLASS,
@@ -19,36 +8,7 @@ import { cn } from '@/lib/shared/utils';
 
 import { FaqQuestionLink } from './faq-question-link';
 
-export interface FaqLink {
-  readonly text: string;
-  readonly href: string;
-}
-
-export interface FaqItem {
-  readonly id: string;
-  readonly question: string;
-  readonly answer: string;
-  readonly link?: FaqLink;
-  readonly list?: readonly string[];
-}
-
-const gpusByVendor = [...GPU_KEYS].reduce<Record<string, string[]>>((groups, key) => {
-  const vendor = GPU_VENDORS[key] ?? 'Other';
-  (groups[vendor] ??= []).push(HW_REGISTRY[key]?.label ?? key.toUpperCase());
-  return groups;
-}, {});
-
-export const GENERATED_FAQ_DATA = {
-  gpuGroups: Object.entries(gpusByVendor).map(([vendor, gpus]) => `${vendor}: ${gpus.join(', ')}`),
-  modelNames: MODEL_OPTIONS.filter((model) => isModelVisible(model)).flatMap((model) =>
-    MODEL_REGISTRY[model].dbKeys.map((dbKey) => DB_MODEL_RELEASE_NAMES[dbKey]),
-  ),
-  frameworkNames: [...new Set(Object.values(FRAMEWORK_LABELS))].map((name) =>
-    name.replace(/[¹²³⁴⁵⁶⁷⁸⁹⁰]+$/u, ''),
-  ),
-  precisionNames: Object.values(PRECISION_REGISTRY).map((precision) => precision.label),
-  supporterOrgs: CAROUSEL_ORGS.map((org) => CAROUSEL_LABELS[org] ?? org),
-} as const;
+export { GENERATED_FAQ_DATA, type FaqLink, type FaqItem } from './faq-shared';
 
 export function buildFaqJsonLd(items: readonly FaqItem[], inLanguage?: string) {
   return {

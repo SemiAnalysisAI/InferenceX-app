@@ -6,6 +6,7 @@ import { Eyebrow } from '@/components/ui/eyebrow';
 import { Heading } from '@/components/ui/heading';
 import {
   READING_DEK_CLASS,
+  READING_HEADER_CLASS,
   READING_PAGE_CLASS,
   READING_TOP_CLASS,
 } from '@/components/ui/reading-layout';
@@ -75,10 +76,7 @@ export function BlogPostContent({
       <ReadingProgressBar slug={slug} />
       <div className={cn(READING_PAGE_CLASS, READING_TOP_CLASS, 'flex flex-col gap-10 lg:gap-12')}>
         <section data-blog-section="true" className="flex flex-col gap-10 lg:gap-12">
-          <header
-            className="flex flex-col gap-5 border-b border-border/30 pb-8 lg:pb-10"
-            data-testid="blog-post-hero"
-          >
+          <header className={READING_HEADER_CLASS} data-testid="blog-post-hero">
             <BlogBackLink href={basePath} label={t.backToIndex} />
             <div className="flex max-w-measure flex-col gap-4">
               {tags[0] && <Eyebrow as="p">{blogTagLabel(tags[0], locale)}</Eyebrow>}
@@ -105,7 +103,7 @@ export function BlogPostContent({
                   <IntentPrefetchLink
                     href={`/blog/${slug}`}
                     hrefLang="en"
-                    className="text-brand hover:underline"
+                    className="text-brand-fill hover:underline"
                   >
                     {t.readOriginal}
                   </IntentPrefetchLink>

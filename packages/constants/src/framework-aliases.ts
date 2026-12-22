@@ -7,9 +7,11 @@ export interface FwEntry {
 export const FW_REGISTRY: Record<string, FwEntry> = {
   atom: { label: 'ATOM¹' },
   'coreweave-vera-rubin': { label: 'Vera Rubin' },
+  'dynamo-gpt-ada': { label: 'GPT-Ada' },
   'dynamo-sglang': { label: 'Dynamo SGLang' },
   'dynamo-trt': { label: 'Dynamo TRTLLM' },
   'dynamo-vllm': { label: 'Dynamo vLLM' },
+  'gpt-ada': { label: 'GPT-Ada' },
   'infera-sglang': { label: 'Infera SGLang' },
   'llmd-vllm': { label: 'llm-d vLLM' },
   'mooncake-atom': { label: 'Mooncake ATOMesh¹' },
@@ -22,6 +24,7 @@ export const FW_REGISTRY: Record<string, FwEntry> = {
   tokenspeed: { label: 'TokenSpeed' },
   trt: { label: 'TRTLLM' },
   vllm: { label: 'vLLM' },
+  'vllm-omni': { label: 'vLLM-Omni' },
 };
 
 export const FRAMEWORK_KEYS = new Set(Object.keys(FW_REGISTRY));

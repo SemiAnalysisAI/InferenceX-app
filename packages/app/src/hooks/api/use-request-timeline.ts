@@ -31,5 +31,12 @@ export interface RequestTimeline {
 }
 
 export function useRequestTimeline(id: number | null, enabled = false) {
-  return useByIdQuery<RequestTimeline>('request-timeline', id, enabled && Boolean(id));
+  return useByIdQuery<RequestTimeline>(
+    'request-timeline',
+    id,
+    enabled && Boolean(id),
+    undefined,
+    false,
+    true,
+  );
 }

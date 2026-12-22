@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'bun:test';
 
-import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
+import {
+  GPU_KEYS_WITHOUT_RESULTS,
+  HW_REGISTRY,
+  publishedTdp,
+} from '@semianalysisai/inferencex-constants';
 
 import {
   DEFAULT_TCO_BASIS,
@@ -12,6 +16,7 @@ import {
   hardwareKeyMatchesAnyBase,
   hardwareKeyMatchesBase,
   isKnownGpu,
+  tcoBasisFromParam,
 } from '@/lib/catalog/constants';
 
 describe('GPU_KEY_ALIASES', () => {
@@ -143,10 +148,10 @@ describe('getHardwareConfig', () => {
 
   it('uses the OpenAI vendor while preserving the Teacup framework', () => {
     const config = getHardwareConfig('jalapeno_teacup');
-    expect(config.label).toBe('Jalapeño');
+    expect(config.label).toBe('OpenAI Jalapeño');
     expect(config.suffix).toBe('(Teacup)');
     expect(HW_REGISTRY.jalapeno.vendor).toBe('OpenAI');
-    expect(HW_REGISTRY.jalapeno.badgeLabel).toBe('Jalapeño (OpenAI)');
+    expect(HW_REGISTRY.jalapeno.badgeLabel).toBe('OpenAI Jalapeño');
   });
 
   it('uses the published Jalapeño and VR200 power and TCO assumptions', () => {
@@ -157,7 +162,7 @@ describe('getHardwareConfig', () => {
       costr: 1.27,
     });
     expect(getGpuSpecs('vr200_coreweave-vera-rubin')).toEqual({
-      tdp: 1800,
+      tdp: 2300,
       power: 3.3,
       costh: 3.61,
       costr: 8.5,
@@ -211,9 +216,9 @@ describe('getHardwareConfig', () => {
     expect(getHardwareConfig('b200_vllm_mtp').suffix).toBe('(vLLM, MTP)');
   });
 
-  it('registers a positive TDP and a positive or unpublished all-in power for every entry', () => {
+  it('registers TDP and all-in power as a positive figure or null for every entry', () => {
     for (const entry of Object.values(HW_REGISTRY)) {
-      expect(entry.tdp).toBeGreaterThan(0);
+      if (entry.tdp !== null) expect(entry.tdp).toBeGreaterThan(0);
       if (entry.power !== null) expect(entry.power).toBeGreaterThan(0);
     }
   });
@@ -226,9 +231,9 @@ describe('getHardwareConfig', () => {
     }
   });
 
-  it('never registers the old 9.99 placeholder as a power or cost value', () => {
+  it('never registers the old 9.99 placeholder as a TDP, power or cost value', () => {
     for (const [gpu, entry] of Object.entries(HW_REGISTRY)) {
-      expect([gpu, entry.power, entry.costh, entry.costr]).not.toContain(9.99);
+      expect([gpu, entry.tdp, entry.power, entry.costh, entry.costr]).not.toContain(9.99);
     }
   });
 
@@ -244,6 +249,22 @@ describe('getHardwareConfig', () => {
 
   it('leaves A100 rental and all-in power unpublished until the TCO model has them', () => {
     expect(HW_REGISTRY.a100).toMatchObject({ power: null, costh: 0.78, costr: null });
+  });
+
+  it('registers the pure-SN50 owned rate and all-in power with no rental rate', () => {
+    expect(HW_REGISTRY.sn50).toMatchObject({ tdp: 1250, power: 1.33, costh: 2.78, costr: null });
+    expect(getGpuSpecs('sn50')).toMatchObject({ power: 1.33, costh: 2.78, costr: 0 });
+  });
+
+  it('keeps the assumed SN50 power figure for power maths without calling it a rating', () => {
+    expect(HW_REGISTRY.sn50.tdpAssumed).toBe(true);
+    expect(publishedTdp(HW_REGISTRY.sn50)).toBeNull();
+    expect(getGpuSpecs('sn50').tdp).toBe(1250);
+    // A verified rating is published as it is; an unverified one stays null.
+    expect(publishedTdp(HW_REGISTRY.b200)).toBe(HW_REGISTRY.b200.tdp);
+    expect(publishedTdp(HW_REGISTRY.trn3)).toBeNull();
+    expect(GPU_KEYS_WITHOUT_RESULTS.has('sn50')).toBe(false);
+    expect([...GPU_KEYS_WITHOUT_RESULTS].every((key) => key in HW_REGISTRY)).toBe(true);
   });
 
   it('uses the July 2026 TCO rates for modeled datacenter GPUs', () => {
@@ -289,10 +310,10 @@ describe('getGpuSpecs', () => {
     expect(specs.costh).toBe(1.22);
   });
 
-  it('returns zero specs for unknown GPU', () => {
+  it('returns zero power and cost and a null TDP for an unknown GPU', () => {
     const specs = getGpuSpecs('nonexistent');
     expect(specs.power).toBe(0);
-    expect(specs.tdp).toBe(0);
+    expect(specs.tdp).toBeNull();
     expect(specs.costh).toBe(0);
     expect(specs.costr).toBe(0);
   });
@@ -327,10 +348,17 @@ describe('getGpuSpecs', () => {
     expect(getGpuSpecs('tpuv7_vllm', 'internal').costr).toBe(2);
   });
 
-  it('defaults to the internal owner cost basis', () => {
-    expect(DEFAULT_TCO_BASIS).toBe('internal');
-    expect(getGpuSpecs('tpuv7_vllm')).toEqual(getGpuSpecs('tpuv7_vllm', 'internal'));
-    expect(getGpuSpecs('tpuv7_vllm').costh).toBe(1.03);
+  it('defaults to the external customer pricing basis', () => {
+    expect(DEFAULT_TCO_BASIS).toBe('external');
+    expect(getGpuSpecs('tpuv7_vllm')).toEqual(getGpuSpecs('tpuv7_vllm', 'external'));
+    expect(getGpuSpecs('tpuv7_vllm').costh).toBe(1.21);
+  });
+
+  it('reads either basis from a URL param and falls back to the default', () => {
+    expect(tcoBasisFromParam('internal')).toBe('internal');
+    expect(tcoBasisFromParam('external')).toBe('external');
+    expect(tcoBasisFromParam(undefined)).toBe('external');
+    expect(tcoBasisFromParam('bogus')).toBe('external');
   });
 
   it('keeps hardware without an owner cost on external rates', () => {

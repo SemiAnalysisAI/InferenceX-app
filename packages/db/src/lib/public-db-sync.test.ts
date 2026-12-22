@@ -94,13 +94,14 @@ describe('findDriftedRuns', () => {
 
 describe('parseRunSelectors', () => {
   it('reads run ids with optional attempts', () => {
-    expect(parseRunSelectors(' 101, 102#3 ')).toEqual([
+    expect(parseRunSelectors(' 101, 102#3, -5#1 ')).toEqual([
       { githubRunId: '101', runAttempt: null },
       { githubRunId: '102', runAttempt: 3 },
+      { githubRunId: '-5', runAttempt: 1 },
     ]);
   });
 
-  it.each(['', ',', 'abc', '101#0', '101#', '101 102', '-5'])('rejects %j', (value) => {
+  it.each(['', ',', 'abc', '101#0', '101#', '101 102', '-', '--5', '5-'])('rejects %j', (value) => {
     expect(() => parseRunSelectors(value)).toThrow();
   });
 });

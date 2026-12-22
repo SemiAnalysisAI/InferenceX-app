@@ -45,6 +45,12 @@ describe('measured-power API documentation', () => {
         'producer_sha',
         'exporter_image_sha256',
         'cpu',
+        'warnings',
+        'warning_details',
+        'idle_window_start_unix',
+        'idle_window_end_unix',
+        'idle_sample_count',
+        'idle_reason_codes',
       ].toSorted(),
     );
     expect(audit?.required).toBeUndefined();

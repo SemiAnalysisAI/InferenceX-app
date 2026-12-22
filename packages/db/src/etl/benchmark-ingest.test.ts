@@ -127,7 +127,9 @@ describe('bulkIngestBenchmarkRows — power audit provenance lanes', () => {
     await bulkIngestBenchmarkRows(sql, [provenancedRow, legacyRow], 42, '2026-08-27');
 
     const { text } = calls[0];
-    expect(text).toContain('metrics, workers, power_invalid_reasons, power_audit )');
+    expect(text).toContain(
+      'metrics, workers, power_invalid_reasons, power_audit, active_token_weight_source )',
+    );
     expect(text.match(/::text\[\]\)::jsonb/gu)).toHaveLength(4);
     expect(text).toContain('power_invalid_reasons = excluded.power_invalid_reasons');
     expect(text).toContain('coalesce(excluded.power_audit, benchmark_results.power_audit)');

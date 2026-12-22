@@ -6,12 +6,13 @@ import {
   parseModelRoutePathname,
   resolveModelRouteSlug,
 } from './model-routes';
+import { isUnofficialRunParam } from './unofficial-run-param';
 
 export type ProfitRouteTab = 'profit-estimator' | 'profit-estimator-per-gigawatt';
 
 export const PROFIT_ROUTE_PARAMS = {
   target: 'c_ivtarget',
-  'cache-hit-mode': 'c_chmode',
+  'throughput-mode': 'c_tpmode',
   power: 'c_power',
   'tco-basis': 'g_tco',
   date: 'g_rundate',
@@ -38,7 +39,7 @@ export function parseProfitRouteFilters(filters: readonly string[]): URLSearchPa
     if (!value || [...value].some((char) => char < ' ' || char === '\u007F') || seen.has(name))
       return null;
     seen.add(name);
-    if (name === 'percentile') continue;
+    if (name === 'percentile' || name === 'cache-hit-mode') continue;
     if (!Object.hasOwn(PROFIT_ROUTE_PARAMS, name)) return null;
     const key = PROFIT_ROUTE_PARAMS[name as keyof typeof PROFIT_ROUTE_PARAMS];
     result.set(key, value);
@@ -62,6 +63,7 @@ export function profitRouteSearch(pathname: string, search: string): URLSearchPa
   if (!route) return result;
   result.delete('i_pctl');
   result.delete('percentile');
+  result.delete('c_chmode');
   for (const [key, value] of route) result.set(key, value);
   const parsed = parseModelRoutePathname(pathname);
   if (route.size > 0 && parsed?.slug) {
@@ -99,12 +101,13 @@ export function profitRouteForTab(pathname: string, tab: ProfitRouteTab): string
 
 export function setProfitRouteUnofficialRuns(url: URL, runIds: readonly string[]): void {
   const params = profitRouteSearch(url.pathname, url.search);
-  const oldKeys = [...params.keys()].filter((key) => /^unofficialruns?$/iu.test(key));
+  const oldKeys = [...params.keys()].filter((key) => isUnofficialRunParam(key));
   for (const key of oldKeys) params.delete(key);
   if (runIds.length > 0) params.set('unofficialruns', runIds.join(','));
   const pathname = profitRoutePathname(url.pathname, params);
   if (pathname === null) return;
   url.pathname = pathname;
-  const queryKeys = [...url.searchParams.keys()].filter((key) => /^unofficialruns?$/iu.test(key));
+  url.searchParams.delete('c_chmode');
+  const queryKeys = [...url.searchParams.keys()].filter((key) => isUnofficialRunParam(key));
   for (const key of queryKeys) url.searchParams.delete(key);
 }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export interface BoxSpec {
+interface BoxSpec {
   u: number;
   v: number;
   x: number;
@@ -74,7 +74,7 @@ function pushMirrored(
   for (let i = start; i < pos.length; i += 3) pos[i] = 2 * cx - pos[i];
 }
 
-export interface PartSpec {
+interface PartSpec {
   name: string;
   pivot: [number, number, number];
   rotation?: [number, number, number];
@@ -399,7 +399,7 @@ export function buildModel(
   return { root, parts, materials, overlay };
 }
 
-export interface Pose {
+interface Pose {
   limbSwing: number;
   limbAmount: number;
   headYaw: number;
@@ -469,10 +469,6 @@ export function poseModel(name: ModelName, m: ModelInstance, pose: Pose) {
     parts.wing0.rotation.z = flap;
     parts.wing1.rotation.z = -flap;
   }
-}
-
-export function setModelTint(m: ModelInstance, color: THREE.Color) {
-  for (const mat of m.materials) mat.color.copy(color);
 }
 
 export function disposeModel(m: ModelInstance) {

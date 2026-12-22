@@ -8,6 +8,21 @@ function freeze(value) {
 
 export const COLLECTIVEX_IDS = ['90071992547409930001', '90071992547409930002'];
 
+const deepseek = {
+  workload: 'deepseek-v4-pro',
+  routing: 'uniform',
+  hidden: 7168,
+  topk: 6,
+  experts: 384,
+};
+const kimi = {
+  workload: 'kimi-k3.1-pro',
+  routing: 'speedbench-coding',
+  hidden: 3584,
+  topk: 16,
+  experts: 896,
+};
+
 const topology = {
   ep_size: 8,
   nodes: 1,
@@ -38,9 +53,12 @@ export function collectivexDataset(runId, latency = 20, overrides = {}) {
       measured_points: 1,
       covered_skus: ['h200_sxm'],
     },
-    coverage: [{ case_id: 'case-a', outcome: 'success', reason: null, detail: 'raw coverage' }],
+    coverage: [
+      { ...deepseek, case_id: 'case-a', outcome: 'success', reason: null, detail: 'raw coverage' },
+    ],
     series: [
       {
+        ...deepseek,
         series_id: 'case-a',
         phase: 'decode',
         mode: 'normal',
@@ -138,13 +156,13 @@ function explicit(left, right) {
       { operation: 'openapi.json', url: `${origin}/api/openapi.json`, body: schema, status: 200 },
       {
         operation: left.run.run_id,
-        url: `${origin}/api/v1/collectivex/runs/${left.run.run_id}?version=1`,
+        url: `${origin}/api/v1/collectivex/runs/${left.run.run_id}?version=1&v=2`,
         body: left,
         status: 200,
       },
       {
         operation: right.run.run_id,
-        url: `${origin}/api/v1/collectivex/runs/${right.run.run_id}?version=1`,
+        url: `${origin}/api/v1/collectivex/runs/${right.run.run_id}?version=1&v=2`,
         body: right,
         status: 200,
       },
@@ -170,8 +188,42 @@ const discoveryList = {
   runs: [right.run, { ...left.run, run_id: '90071992547409930003', measured_cases: 0 }, left.run],
 };
 
+function mixed(dataset) {
+  const body = structuredClone(dataset);
+  body.series.push({ ...structuredClone(body.series[0]), ...kimi, series_id: 'case-b' });
+  const dispatch = body.series[1].points[0].components.dispatch;
+  dispatch.payload_bytes = 4096;
+  dispatch.latency_us = percentiles(dispatch.latency_us.p50 / 2);
+  body.coverage.push({ ...body.coverage[0], ...kimi, case_id: 'case-b' });
+  for (const key of [
+    'requested_cases',
+    'terminal_cases',
+    'measured_cases',
+    'requested_points',
+    'terminal_points',
+    'measured_points',
+  ]) {
+    body.run[key] = 2;
+  }
+  return body;
+}
+
+function withKv(dataset, archive) {
+  const body = mixed(dataset);
+  body.kv = archive.kv;
+  for (const key of ['requested_cases', 'terminal_cases', 'measured_cases']) body.run[key]++;
+  body.run.kv_requested_cases = 1;
+  body.run.kv_measured_cases = 1;
+  return body;
+}
+
+const both = explicit(mixed(left), mixed(right));
 export const COLLECTIVEX_BUNDLE_VARIANTS = freeze({
   positive: explicit(left, right),
+  mixed: both,
+  'mixed-kv': explicit(withKv(left, kvLeft), withKv(right, kvRight)),
+  'mixed-deepseek': { ...both, args: [...both.args, '--workload', 'deepseek-v4-pro'] },
+  'new-model': explicit(left, mixed(right)),
   'zero-denominator': explicit(zeroLeft, right),
   'kv-positive': explicit(kvLeft, kvRight),
   'topology-mismatch': explicit(left, topologyMismatch),
@@ -187,13 +239,13 @@ export const COLLECTIVEX_BUNDLE_VARIANTS = freeze({
       },
       {
         operation: COLLECTIVEX_IDS[0],
-        url: `${origin}/api/v1/collectivex/runs/${COLLECTIVEX_IDS[0]}?version=1`,
+        url: `${origin}/api/v1/collectivex/runs/${COLLECTIVEX_IDS[0]}?version=1&v=2`,
         body: left,
         status: 200,
       },
       {
         operation: COLLECTIVEX_IDS[1],
-        url: `${origin}/api/v1/collectivex/runs/${COLLECTIVEX_IDS[1]}?version=1`,
+        url: `${origin}/api/v1/collectivex/runs/${COLLECTIVEX_IDS[1]}?version=1&v=2`,
         body: right,
         status: 200,
       },

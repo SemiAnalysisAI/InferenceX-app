@@ -1,0 +1,8 @@
+/* Below 390px the longest hardware pair wraps. At sm the grid splits into two columns. */
+@media (24.375rem <= width < 40rem) {
+  :global(#model-comparisons) ~ section .pair {
+    content-visibility: auto;
+    /* Title, gap and scenario line: 17.5 + 4 + 16px at the default font size. */
+    contain-intrinsic-block-size: auto 2.34375rem;
+  }
+}

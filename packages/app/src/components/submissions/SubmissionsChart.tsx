@@ -2,8 +2,18 @@
 
 import * as d3 from 'd3';
 import { useTheme } from 'next-themes';
-import { type ReactNode, useCallback, useMemo, useState, useSyncExternalStore } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 
+import { useChartSeriesParam } from '@/hooks/useChartSeriesParam';
+import { computeHiddenToggle } from '@/lib/shared/toggle-set';
+import { emphasizeSeries } from '@/lib/d3-chart/series-emphasis';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 import type { Locale } from '@/lib/i18n/i18n';
@@ -128,7 +138,7 @@ const SUBMISSIONS_STRINGS = {
 
 export default function SubmissionsChart({ volume, mode, caption, footer }: SubmissionsChartProps) {
   const [isLegendExpanded, setIsLegendExpanded] = useState(true);
-  const [hiddenLines, setHiddenLines] = useState<ReadonlySet<string>>(new Set());
+  const plot = useRef<HTMLDivElement>(null);
   const [onChangeOnly, setOnChangeOnly] = useState(true);
   const locale = useLocale();
   const isNarrowViewport = useNarrowViewport();
@@ -137,20 +147,25 @@ export default function SubmissionsChart({ volume, mode, caption, footer }: Subm
   const theme = isDarkTheme(resolvedTheme) ? 'dark' : 'light';
   const vendors = useMemo(() => volumeVendors(volume), [volume]);
   const lineKeys = useMemo(() => [...vendors, 'total'], [vendors]);
+  const [hiddenLines, setHiddenLines] = useChartSeriesParam('s_hidden', lineKeys);
 
   const lineColor = useCallback(
     (key: string) => (key === 'total' ? TOTAL_COLOR : vendorColor(key as Vendor, theme)),
     [theme],
   );
 
-  const toggleLine = useCallback((name: string) => {
-    setHiddenLines((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(name)) next.add(name);
-      return next;
-    });
-    track('submissions_line_toggled', { line: name });
+  const highlight = useCallback((name: string | null) => {
+    emphasizeSeries(plot.current, name);
   }, []);
+
+  const toggleLine = useCallback(
+    (name: string, hide = false) => {
+      highlight(null);
+      setHiddenLines(computeHiddenToggle(lineKeys, hiddenLines, name, hide));
+      track('submissions_line_toggled', { line: name });
+    },
+    [highlight, hiddenLines, lineKeys, setHiddenLines],
+  );
 
   const legendItems = useMemo(
     () =>
@@ -278,7 +293,7 @@ export default function SubmissionsChart({ volume, mode, caption, footer }: Subm
   }
 
   return (
-    <div className="relative" role="group" aria-label={legendT.aria}>
+    <div ref={plot} className="relative" role="group" aria-label={legendT.aria}>
       <D3Chart<ChartPoint>
         chartId={CHART_ID}
         data={chartPoints}
@@ -338,7 +353,9 @@ export default function SubmissionsChart({ volume, mode, caption, footer }: Subm
           <ChartLegend
             variant="sidebar"
             legendItems={legendItems}
-            onItemRemove={toggleLine}
+            onItemHover={highlight}
+            onItemHoverEnd={() => highlight(null)}
+            onItemRemove={(name) => toggleLine(name, true)}
             isLegendExpanded={isLegendExpanded}
             onExpandedChange={(expanded) => {
               setIsLegendExpanded(expanded);
@@ -348,6 +365,7 @@ export default function SubmissionsChart({ volume, mode, caption, footer }: Subm
               id: 'submissions-reset-filter',
               disabled: hiddenLines.size === 0,
               onClick: () => {
+                highlight(null);
                 setHiddenLines(new Set());
                 track('submissions_legend_filter_reset');
               },

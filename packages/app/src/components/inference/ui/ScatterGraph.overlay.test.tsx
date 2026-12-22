@@ -33,6 +33,53 @@ const measurements = (offset: number, runUrl?: string): InferenceData[] => [
 ];
 
 describe('ScatterGraph unofficial overlays', () => {
+  it('keeps Neon selections independent for official hardware and an overlay of the same GPU', () => {
+    const url = 'https://github.com/o/r/actions/runs/123';
+    const toggle = vi.fn();
+    const points = measurements(0);
+    inferenceState.current = {
+      ...baseInferenceState(),
+      neonEnabled: true,
+      neonKeys: ['overlay-run-123'],
+      toggleNeonKey: toggle,
+    };
+    overlayState.current = {
+      ...baseOverlayState(),
+      isUnofficialRun: true,
+      activeOverlayHwTypes: new Set(['h100']),
+      allOverlayHwTypes: new Set(['h100']),
+      runIndexByUrl: { [url]: 0 },
+      unofficialRunInfos: [{ id: '123', branch: 'test', url }],
+    };
+    const { container, rerender, unmount } = mountChart({
+      data: points,
+      overlayData: {
+        data: measurements(100, url),
+        hardwareConfig: { h100: { ...HARDWARE_CONFIG.h100, suffix: '' } },
+        label: 'test',
+      },
+    });
+    const overlay = container.querySelector<SVGPathElement>('.overlay-roofline-path')!;
+    const official = container.querySelector<SVGPathElement>('.roofline-path')!;
+    expect(overlay.dataset.neon).toBe('true');
+    expect(official.dataset.neon).toBeUndefined();
+    expect(legendState.current!.onItemHover).toBeUndefined();
+    const items = legendState.current!.legendItems;
+    items.find((item: { hw: string }) => item.hw === 'overlay-run-123').onClick();
+    expect(toggle).toHaveBeenCalledWith('overlay-run-123');
+    items.find((item: { hw: string }) => item.hw === 'h100').onClick();
+    expect(toggle).toHaveBeenCalledWith('h100');
+    inferenceState.current = { ...inferenceState.current, neonKeys: ['h100', 'overlay-run-123'] };
+    rerender();
+    expect(official.dataset.neon).toBe('true');
+    expect(overlay.dataset.neon).toBe('true');
+    inferenceState.current = { ...inferenceState.current, neonEnabled: false, neonKeys: [] };
+    rerender();
+    expect(container.querySelector('[data-neon], .neon-hit')).toBeNull();
+    expect(legendState.current!.onItemHover).toBeFunction();
+    unmount();
+  });
+
   it('hides framework text for official and unofficial line labels without rebuilding points', () => {
     const hwKey = 'b200_trt';
     const points = [point(hwKey, 'fp8', 10, 300, 1), point(hwKey, 'fp8', 20, 200, 2)];
@@ -498,6 +545,99 @@ describe('ScatterGraph unofficial overlays', () => {
     });
 
     expect(container.querySelectorAll('.unofficial-overlay-pt')).toHaveLength(0);
+    unmount();
+  });
+});
+
+const a = point('h100', 'fp8', 30, 2, 1);
+const b = point('h100', 'fp8', 10, 3, 2);
+const c = point('h100', 'fp8', 40, 5, 4);
+const atHalf = () => ({
+  ...baseInferenceState(),
+  utilization: 50,
+  activeHwTypes: new Set(['h100']),
+  hwTypesWithData: new Set(['h100']),
+});
+const mountCounting = (props: Partial<Parameters<typeof ScatterGraph>[0]>) => {
+  const reports: (number | null)[] = [];
+  const chart = mountChart({
+    ...props,
+    onUtilizationHiddenChange: (_chartId, points) => reports.push(points),
+  });
+  return { ...chart, count: () => reports.at(-1) };
+};
+
+describe('ScatterGraph utilization hidden count', () => {
+  it('counts the hidden points the legend draws at 100%, a series utilization empties included', () => {
+    const toggledOff = point('b200', 'fp8', 20, 4, 1);
+    const emptied = point('mi355x', 'fp8', 20, 4, 1);
+    inferenceState.current = {
+      ...atHalf(),
+      activeHwTypes: new Set(['h100', 'mi355x']),
+      hwTypesWithData: new Set(['h100', 'b200']),
+    };
+    const { count, unmount } = mountCounting({
+      data: [{ ...a, y: 2.5 }],
+      utilizationBaseline: {
+        data: [a, b, c, toggledOff, emptied],
+        hidden: [b, c, toggledOff, emptied],
+      },
+    });
+    expect(count()).toBe(3);
+    unmount();
+    expect(count()).toBeNull();
+  });
+
+  it('judges Optimal Only on the frontier of the 100% points', () => {
+    inferenceState.current = { ...atHalf(), hideNonOptimal: true };
+    const onFrontier = mountCounting({
+      data: [{ ...a, y: 2.5 }],
+      utilizationBaseline: { data: [a, b, c], hidden: [b, c] },
+    });
+    expect(onFrontier.count()).toBe(1);
+    onFrontier.unmount();
+  });
+
+  it('counts hidden overlay points under the overlay toggles and the 100% overlay frontier', () => {
+    const runUrl = 'https://github.com/o/r/actions/runs/123';
+    const [overlayA, overlayB, overlayC] = [a, b, c].map((p) => ({ ...p, run_url: runUrl }));
+    overlayState.current = {
+      ...baseOverlayState(),
+      isUnofficialRun: true,
+      activeOverlayHwTypes: new Set(['h100']),
+      allOverlayHwTypes: new Set(['h100']),
+      runIndexByUrl: { [runUrl]: 0 },
+      unofficialRunInfos: [{ id: '123', branch: 'idle', url: runUrl }],
+    };
+    inferenceState.current = { ...atHalf(), hideNonOptimal: true };
+    const { count, rerender, unmount } = mountCounting({
+      data: [],
+      overlayData: {
+        data: [{ ...overlayA, y: 2.5 }],
+        hardwareConfig: HARDWARE_CONFIG,
+        label: 'idle',
+        utilizationBaseline: { data: [overlayA, overlayB, overlayC], hidden: [overlayB, overlayC] },
+      } as unknown as Parameters<typeof ScatterGraph>[0]['overlayData'],
+    });
+    expect(count()).toBe(1);
+    overlayState.current = { ...overlayState.current, activeOverlayHwTypes: new Set<string>() };
+    rerender();
+    expect(count()).toBe(0);
+    unmount();
+  });
+
+  it('blames the idle window for an empty chart only when its hidden points were drawn at 100%', () => {
+    inferenceState.current = { ...atHalf(), hwTypesWithData: new Set<string>() };
+    const { container, rerender, unmount } = mountChart({
+      data: [],
+      utilizationBaseline: { data: [b], hidden: [b] },
+    });
+    const description = () =>
+      container.querySelector('[data-testid="scatter-empty-state"]')?.textContent ?? '';
+    expect(description()).toContain('valid idle window');
+    inferenceState.current = { ...inferenceState.current, activeHwTypes: new Set(['b200']) };
+    rerender();
+    expect(description()).not.toContain('valid idle window');
     unmount();
   });
 });

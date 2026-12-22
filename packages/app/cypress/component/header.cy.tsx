@@ -19,6 +19,17 @@ const queryClient = new QueryClient({
 
 const MIN_TOUCH_PX = 44;
 const EPSILON = 0.5;
+const DASHBOARD_PATH = '/infx/inference/deepseek-v41-flash';
+const HEADER_LABELS = {
+  en: ['Home', 'Dashboard', 'UBenchX', 'AgentX', 'About'],
+  zh: ['首页', '仪表板', 'UBenchX', 'AgentX', '关于'],
+};
+
+function checkOrder(selector: string, expected: string[]) {
+  cy.get(selector).should(($links) => {
+    expect([...$links].map((link) => link.textContent?.trim())).to.deep.equal(expected);
+  });
+}
 
 function rectOf(selector: string) {
   return cy.get(selector).then(($el) => $el[0].getBoundingClientRect());
@@ -59,10 +70,10 @@ describe('Header', () => {
     });
   });
 
-  it('pushes the desktop Overview link exactly once — no timer-based re-push', () => {
+  it('pushes the desktop Dashboard link exactly once without a timer-based re-push', () => {
     cy.clock();
-    cy.get('[data-testid="nav-link-overview"]').click();
-    cy.wrap(mockRouter.push).should('have.been.calledOnceWith', '/overview');
+    cy.get('[data-testid="nav-link-dashboard"]').click();
+    cy.wrap(mockRouter.push).should('have.been.calledOnceWith', DASHBOARD_PATH);
     cy.tick(5000);
     cy.wrap(mockRouter.push).should('have.been.calledOnce');
   });
@@ -84,8 +95,8 @@ describe('Header', () => {
   it('reports whether a nav link was clicked in the desktop nav or the mobile menu', () => {
     registerAnalyticsClient({ capture: cy.stub().as('capture') });
     cy.viewport(1440, 900);
-    cy.get('[data-testid="nav-link-overview"]').click();
-    cy.get('@capture').should('have.been.calledWith', 'header_overview_clicked', {
+    cy.get('[data-testid="nav-link-dashboard"]').click();
+    cy.get('@capture').should('have.been.calledWith', 'header_dashboard_clicked', {
       placement: 'header_desktop',
     });
     cy.viewport(375, 812);
@@ -100,17 +111,18 @@ describe('Header', () => {
   });
 
   it('makes a click on the tab already showing a no-op', () => {
-    mountHeader('/overview');
-    cy.get('[data-testid="nav-link-overview"]').click();
+    mountHeader(DASHBOARD_PATH);
+    cy.get('[data-testid="nav-link-dashboard"]').should('have.attr', 'aria-current', 'page');
+    cy.get('[data-testid="nav-link-dashboard"]').click();
     cy.wrap(mockRouter.push).should('not.have.been.called');
   });
 
   it('navigates Dashboard straight to the default model, skipping the bare-path redirect', () => {
     mountHeader('/infx/evaluation');
     cy.get('[data-testid="nav-link-dashboard"]')
-      .should('have.attr', 'href', '/infx/inference/kimi-k31-pro')
+      .should('have.attr', 'href', DASHBOARD_PATH)
       .click();
-    cy.wrap(mockRouter.push).should('have.been.calledWith', '/infx/inference/kimi-k31-pro');
+    cy.wrap(mockRouter.push).should('have.been.calledWith', DASHBOARD_PATH);
     cy.wrap(mockRouter.push).should('not.have.been.calledWith', '/infx/inference');
   });
 
@@ -144,11 +156,14 @@ describe('Header', () => {
     cy.get('[data-testid="mobile-menu-toggle"]').should('have.attr', 'aria-label', '导航菜单');
   });
 
-  it('orders the nav as Home, Overview, Dashboard, AgentX, uBenchX, About', () => {
-    const expected = ['Home', 'Overview', 'Dashboard', 'AgentX', 'uBenchX', 'About'];
-    cy.get('[data-testid^="nav-link-"]').then(($links) => {
-      const labels = [...$links].map((link) => (link.textContent ?? '').replace('New', '').trim());
-      expect(labels).to.deep.equal(expected);
+  Object.entries(HEADER_LABELS).forEach(([locale, expected]) => {
+    it(`keeps desktop and mobile primary links in the same order in ${locale}`, () => {
+      cy.viewport(1280, 900);
+      mountHeader(locale === 'zh' ? '/zh' : '/');
+      checkOrder('[data-testid^="nav-link-"]:visible', expected);
+      cy.viewport(390, 844);
+      cy.get('[data-testid="mobile-menu-toggle"]').click();
+      checkOrder('[data-testid="mobile-menu"] a:visible', expected);
     });
   });
 
@@ -168,11 +183,9 @@ describe('Header', () => {
       .click()
       .should('have.attr', 'aria-expanded', 'true');
     cy.get('[data-testid="mobile-menu"]').within(() => {
-      cy.contains('a', 'Overview').should('be.visible').and('have.attr', 'href', '/overview');
-      cy.contains('a', 'Dashboard')
-        .should('be.visible')
-        .and('have.attr', 'href', '/infx/inference/kimi-k31-pro');
-      cy.contains('a', 'uBenchX').should('be.visible').and('have.attr', 'href', '/ubx/mem-bw');
+      cy.contains('a', 'Overview').should('not.exist');
+      cy.contains('a', 'Dashboard').should('be.visible').and('have.attr', 'href', DASHBOARD_PATH);
+      cy.contains('a', 'UBenchX').should('be.visible').and('have.attr', 'href', '/ubx/mem-bw');
       cy.contains('a', 'AgentX').should('be.visible').and('have.attr', 'href', '/infx/agentx');
       cy.contains('a', 'Comparisons').should('not.exist');
       cy.contains('a', 'Articles').should('not.exist');
@@ -180,6 +193,65 @@ describe('Header', () => {
       cy.contains('a', 'Telemetry').should('not.exist');
     });
   });
+
+  ['/about', '/zh/about'].forEach((pathname) => {
+    it(`dismisses the mobile menu without navigating when reselecting ${pathname}`, () => {
+      cy.viewport(390, 844);
+      mountHeader(pathname);
+      cy.get('[data-testid="mobile-menu-toggle"]').click();
+      cy.get('nav[data-testid="mobile-menu"]').then(($menu) => {
+        cy.get('[data-testid="mobile-menu-toggle"]')
+          .should('have.attr', 'aria-controls', $menu.attr('id'))
+          .and('have.attr', 'aria-label', $menu.attr('aria-label'));
+      });
+      cy.get(`[data-testid="mobile-menu"] a[href="${pathname}"]`).click();
+      cy.get('[data-testid="mobile-menu"]').should('not.exist');
+      cy.get('[data-testid="mobile-menu-toggle"]')
+        .should('be.focused')
+        .and('have.attr', 'aria-expanded', 'false');
+      cy.wrap(mockRouter.push).should('not.have.been.called');
+    });
+  });
+
+  it('leaves focus outside the menu when Escape comes from another control', () => {
+    cy.viewport(390, 844);
+    cy.get('[data-testid="mobile-menu-toggle"]').click();
+    cy.get('[data-testid="language-toggle"]').focus().type('{esc}');
+    cy.get('[data-testid="mobile-menu"]').should('not.exist');
+    cy.get('[data-testid="language-toggle"]').should('be.focused');
+  });
+
+  it('returns focus to the toggle on Escape from a mobile navigation link', () => {
+    cy.viewport(375, 812);
+    cy.get('[data-testid="mobile-menu-toggle"]').click();
+    cy.get('[data-testid="mobile-menu"] a').first().focus().type('{esc}');
+    cy.get('[data-testid="mobile-menu"]').should('not.exist');
+    cy.get('[data-testid="mobile-menu-toggle"]')
+      .should('be.focused')
+      .and('have.attr', 'aria-expanded', 'false');
+  });
+
+  for (const width of [390, 1440]) {
+    it(`shows a focus outline as Tab moves across the header actions at ${width}px`, () => {
+      cy.viewport(width, 844);
+      const actions = ['site-search-toggle', 'language-toggle', 'theme-toggle'];
+      if (width === 390) actions.push('mobile-menu-toggle');
+
+      const precedingLink = width === 390 ? 'header-brand' : 'header-star-button';
+      cy.get(`[data-testid="${precedingLink}"]`).focus();
+      for (const action of actions) {
+        cy.press(Cypress.Keyboard.Keys.TAB);
+        cy.get(`[data-testid="${action}"]`)
+          .should('be.focused')
+          .should(($control) => {
+            const style = getComputedStyle($control[0]);
+            expect(style.outlineStyle, action).to.equal('solid');
+            expect(style.outlineWidth, action).to.equal('2px');
+            expect(style.outlineOffset, action).to.equal('2px');
+          });
+      }
+    });
+  }
 
   it('uses the same resting icon color and shape for all three header utilities in light and dark', () => {
     cy.viewport(390, 844);
@@ -220,12 +292,12 @@ describe('Header', () => {
     });
   });
 
-  it('pushes the mobile Overview link exactly once — no timer-based re-push', () => {
+  it('pushes the mobile Dashboard link exactly once without a timer-based re-push', () => {
     cy.clock();
     cy.viewport(375, 812);
     cy.get('[data-testid="mobile-menu-toggle"]').click();
-    cy.get('[data-testid="mobile-menu"]').contains('a', 'Overview').click();
-    cy.wrap(mockRouter.push).should('have.been.calledOnceWith', '/overview');
+    cy.get('[data-testid="mobile-menu"]').contains('a', 'Dashboard').click();
+    cy.wrap(mockRouter.push).should('have.been.calledOnceWith', DASHBOARD_PATH);
     cy.tick(5000);
     cy.wrap(mockRouter.push).should('have.been.calledOnce');
   });
@@ -317,7 +389,7 @@ describe('Header', () => {
       cy.get('[data-testid="mobile-menu-toggle"]').click();
       cy.get('[data-testid="mobile-menu"]').should('be.visible');
       cy.get('[data-testid="mobile-menu"]').within(() => {
-        ['Home', 'Overview', 'Dashboard', 'uBenchX', 'AgentX', 'About'].forEach((label) => {
+        HEADER_LABELS.en.forEach((label) => {
           cy.contains('a', label).should('be.visible');
         });
         ['Comparisons', 'Articles', 'Supporters', 'Telemetry'].forEach((label) => {

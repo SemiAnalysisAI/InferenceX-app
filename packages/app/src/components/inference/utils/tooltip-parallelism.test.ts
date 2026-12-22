@@ -119,7 +119,8 @@ describe('tooltip parallelism — standard (ep field present)', () => {
   it('shows TP, EP and DP attention for non-multinode data', () => {
     const html = detailsText(tooltipConfig({ data: pt({ tp: 4, ep: 8, dp_attention: false }) }));
     expect(html).toContain('Single-node aggregate · 4 chips · EP8 · conc 64');
-    expect(html).toContain('EP 8 · DPA off · DWDP 1');
+    expect(html).toContain('EP 8');
+    expect(html).not.toMatch(/DPA off|DWDP 1/);
     expect(html).not.toMatch(/(?:TP|DP|PP|DCP|PCP) \?/);
   });
 
@@ -141,8 +142,8 @@ describe('tooltip parallelism — standard (ep field present)', () => {
         tooltipConfig({ data: pt({ tp: 8, ep: 1, pp, dp_attention: false }) }),
       );
       expect(html).toContain('8 chips · TP8 · conc 64');
-      if (pp === undefined) expect(html).not.toContain('PP ');
-      else expect(html).toContain(`PP ${pp} ·`);
+      if (pp === 0) expect(html).toContain('PP 0');
+      else expect(html).not.toContain('PP ');
     }
   });
 
@@ -179,7 +180,7 @@ describe('tooltip parallelism — standard (ep field present)', () => {
     );
 
     expect(html).toContain('8 chips · TP8 / EP1 · conc 64');
-    expect(html).toContain('DCP 1 · PCP 1');
+    expect(html).not.toMatch(/EP 1|DCP 1|PCP 1|DWDP 1|DPA off/);
   });
 
   it('keeps an unknown Expert width unknown when ep is null', () => {
@@ -218,6 +219,34 @@ describe('tooltip parallelism — multinode disagg', () => {
     expect(html).toContain('Chips Configuration Workers');
     expect(html).toContain('Prefill 16 TEP4 2');
     expect(html).toContain('Decode 24 DPAEP32 3');
+  });
+
+  it('marks a deployment whose prefill and decode pools run on different chips', () => {
+    const html = detailsText(
+      tooltipConfig({
+        data: pt({
+          tp: 8,
+          ep: 4,
+          is_multinode: true,
+          disagg: true,
+          prefill_tp: 4,
+          prefill_ep: 4,
+          prefill_dp_attention: false,
+          decode_tp: 8,
+          decode_ep: 32,
+          decode_dp_attention: true,
+          prefill_num_workers: 2,
+          decode_num_workers: 3,
+          num_prefill_gpu: 16,
+          num_decode_gpu: 24,
+          prefill_hw: 'b200',
+          decode_hw: 'sn50',
+        }),
+      }),
+    );
+    expect(html).toContain('Heterogeneous multi-node disaggregated ·');
+    expect(html).toContain('Prefill · B200 16 TEP4 2');
+    expect(html).toContain('Decode · SN50 24 DPAEP32 3');
   });
 
   it('falls back to shared values and keeps missing role fields unknown', () => {

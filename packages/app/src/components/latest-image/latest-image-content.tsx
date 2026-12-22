@@ -26,7 +26,7 @@ import { Scenario, getScenarioLabel, isModelVisible } from '@/lib/catalog/data-m
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { getFrameworkLabel } from '@/lib/shared/utils';
-import { ImageAgeChart } from './image-age-chart';
+import dynamic from 'next/dynamic';
 import { imageAgeSummary, matchesImageFilters, type ImageFilters } from './image-age';
 import {
   AGE_MAX_RED_DAYS,
@@ -45,6 +45,10 @@ import {
   resolveSelectedScenario,
   scenarioOptionsForModel,
 } from './latest-image-utils';
+
+const ImageAgeChart = dynamic(() => import('./image-age-chart').then((m) => m.ImageAgeChart), {
+  loading: () => <div className="mb-6 h-96" aria-hidden="true" />,
+});
 
 const STRINGS = {
   en: {

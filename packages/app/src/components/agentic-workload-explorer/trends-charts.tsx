@@ -1,6 +1,8 @@
 'use client';
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
+import { exportToCsv } from '@/lib/export/csv-export';
+import { useSeriesLegend } from './series-legend';
 import * as d3 from 'd3';
 import { D3ChartCard } from '@/components/ui/d3-chart-card';
 import type { D3ChartProps, LayerConfig, RenderContext } from '@/lib/d3-chart/D3Chart';
@@ -12,6 +14,8 @@ import { chartFont, measureTextWidth } from '@/lib/d3-chart/dynamic-margins';
 import { CHART_TYPE } from '@/lib/d3-chart/typography';
 
 interface LinePoint {
+  day: string;
+  seriesKey: string;
   x: number;
   y: number;
   label?: string;
@@ -20,11 +24,12 @@ interface LinePoint {
 interface NumericLineSeries {
   key: string;
   label: string;
-  color?: string;
+  color: string;
   points: LinePoint[];
 }
 
 interface StackedBarBucket {
+  day: string;
   label: string;
   values: Record<string, number>;
 }
@@ -184,30 +189,6 @@ function chartMargin(
   };
 }
 
-function Legend({
-  series,
-  onHighlight,
-}: {
-  series: { key: string; label: string; color: string }[];
-  onHighlight?: (key: string | null) => void;
-}) {
-  return (
-    <div className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1 px-2 text-xs text-muted-foreground">
-      {series.map((item) => (
-        <span
-          key={item.key}
-          className="inline-flex items-center gap-1.5"
-          onMouseEnter={onHighlight ? () => onHighlight(item.key) : undefined}
-          onMouseLeave={onHighlight ? () => onHighlight(null) : undefined}
-        >
-          <span className="size-2 rounded-sm" style={{ backgroundColor: item.color }} />
-          {item.label}
-        </span>
-      ))}
-    </div>
-  );
-}
-
 function TrendLineChart({
   title,
   series,
@@ -237,11 +218,9 @@ function TrendLineChart({
   controls?: ReactNode;
   showPoints?: boolean;
 }) {
+  const { active, highlighted, legend, tooltips, setExpanded } = useSeriesLegend(series, true);
+  const colored = useMemo(() => series.filter((s) => active.has(s.key)), [series, active]);
   const chart = useMemo<D3ChartProps<LinePoint>>(() => {
-    const colored = series.map((s, i) => ({
-      ...s,
-      color: s.color ?? CHART_COLORS[i % CHART_COLORS.length],
-    }));
     const data = colored
       .flatMap((s) => s.points)
       .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y))
@@ -323,20 +302,49 @@ function TrendLineChart({
             }),
           ),
       },
-      footer: colored.length > 1 ? <Legend series={colored} /> : undefined,
       noDataOverlay:
         data.length === 0 ? (
           <p className="p-8 text-center text-muted-foreground">{emptyLabel}</p>
         ) : undefined,
     };
-  }, [series, xTick, yTick, xTicks, yLabel, yMin, yCeiling, emptyLabel, showPoints]);
+  }, [colored, xTick, yTick, xTicks, yLabel, yMin, yCeiling, emptyLabel, showPoints]);
 
   return (
     <D3ChartCard
       title={title}
       subtitle={subtext}
       analyticsPrefix="agentic_workload"
-      chart={chart}
+      chart={{
+        ...chart,
+        legendElement: legend,
+        tooltip: tooltips ? chart.tooltip : undefined,
+        displayIdentity: highlighted ?? '',
+        onDisplayUpdate: ({ layout }) => {
+          layout.zoomGroup
+            .selectAll<SVGPathElement, unknown>('.line-path')
+            .attr('opacity', function () {
+              return highlighted === null ||
+                colored[Number(this.dataset.lineKey)]?.key === highlighted
+                ? 1
+                : 0.2;
+            });
+          layout.zoomGroup
+            .selectAll<SVGElement, LinePoint>('.point')
+            .attr('opacity', (p) =>
+              highlighted === null || p.seriesKey === highlighted ? 1 : 0.2,
+            );
+        },
+      }}
+      setIsLegendExpanded={setExpanded}
+      onExportCsv={() =>
+        exportToCsv(
+          (filename ?? title).replace(/\.png$/iu, ''),
+          ['day', 'series', 'value'],
+          colored.flatMap((s) =>
+            s.points.filter((p) => Number.isFinite(p.y)).map((p) => [p.day, s.key, p.y]),
+          ),
+        )
+      }
       controls={controls}
       filename={filename}
     />
@@ -384,12 +392,17 @@ function StackedBarChart({
   xTicks: TickPicker;
   yLabel?: string;
 }) {
-  const [highlighted, setHighlighted] = useState<string | null>(null);
+  const entries = useMemo(
+    () =>
+      keys.map((s, i) => ({
+        ...s,
+        color: colors?.[s.key] ?? CHART_COLORS[i % CHART_COLORS.length],
+      })),
+    [keys, colors],
+  );
+  const { active, highlighted, legend, tooltips, setExpanded } = useSeriesLegend(entries, false);
+  const colored = useMemo(() => entries.filter((s) => active.has(s.key)), [entries, active]);
   const chart = useMemo<D3ChartProps<Segment>>(() => {
-    const colored = keys.map((s, i) => ({
-      ...s,
-      color: colors?.[s.key] ?? CHART_COLORS[i % CHART_COLORS.length],
-    }));
     const segments = buckets.flatMap((bucket, index) => {
       let low = 0;
       return colored.map((s): Segment => {
@@ -488,14 +501,12 @@ function StackedBarChart({
               })),
           ),
       },
-      footer:
-        colored.length > 1 ? <Legend series={colored} onHighlight={setHighlighted} /> : undefined,
       noDataOverlay:
         buckets.length === 0 ? (
           <p className="p-8 text-center text-muted-foreground">{emptyLabel}</p>
         ) : undefined,
     };
-  }, [buckets, keys, colors, yTick, tooltipValue, fixedMax, emptyLabel, xTicks, yLabel]);
+  }, [buckets, colored, yTick, tooltipValue, fixedMax, emptyLabel, xTicks, yLabel]);
 
   return (
     <D3ChartCard
@@ -503,8 +514,20 @@ function StackedBarChart({
       subtitle={subtext}
       analyticsPrefix="agentic_workload"
       controls={controls}
+      setIsLegendExpanded={setExpanded}
+      onExportCsv={() =>
+        exportToCsv(
+          (filename ?? title).replace(/\.png$/iu, ''),
+          ['day', 'series', fixedMax === 100 ? 'share_percent' : 'value'],
+          buckets.flatMap((bucket) =>
+            colored.map((s) => [bucket.day, s.key, bucket.values[s.key] ?? 0]),
+          ),
+        )
+      }
       chart={{
         ...chart,
+        legendElement: legend,
+        tooltip: tooltips ? chart.tooltip : undefined,
         displayIdentity: highlighted ?? '',
         onDisplayUpdate: (ctx) => {
           ctx.layout.zoomGroup
@@ -632,6 +655,8 @@ export function TrendsLineChart({
       return {
         ...s,
         points: sortedDays.map((day, x) => ({
+          day,
+          seriesKey: s.key,
           x,
           y: values.get(day) ?? NaN,
           label: labels[x],
@@ -699,6 +724,7 @@ export function TrendsStackedChart({
       filledDays.map((day) => {
         const total = seriesKeys.reduce((sum, key) => sum + (day.values[key] ?? 0), 0);
         return {
+          day: day.day,
           label: xFormatter(day.day),
           values:
             mode === 'count'

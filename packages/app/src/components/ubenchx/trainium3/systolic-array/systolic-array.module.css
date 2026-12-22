@@ -1,0 +1,65 @@
+/* Step transitions of the systolic-array diagram. A cell that moved between two steps slides in
+   from where it was (`--dx`, `--dy`), a cell that is new grows in, and a cell that left fades out.
+   The drawing is remounted on every step, so each transition plays once. */
+.slide {
+  animation: slide 0.85s cubic-bezier(0.3, 0.7, 0.3, 1) both;
+}
+@keyframes slide {
+  from {
+    transform: translate(var(--dx, 0), var(--dy, 0));
+  }
+  to {
+    transform: translate(0, 0);
+  }
+}
+.pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pop 0.6s ease-out both;
+}
+@keyframes pop {
+  from {
+    transform: scale(0.4);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+.out {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: out 0.6s ease-in both;
+  pointer-events: none;
+}
+@keyframes out {
+  from {
+    opacity: var(--o, 1);
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+.pick {
+  cursor: pointer;
+}
+.cell:focus-visible {
+  outline: none;
+}
+.cell:focus-visible .focusRing {
+  visibility: visible;
+}
+.focusRing {
+  visibility: hidden;
+}
+/* With reduced motion every step is drawn in its final state at once. */
+@media (prefers-reduced-motion: reduce) {
+  .slide,
+  .pop {
+    animation: none;
+  }
+  .out {
+    display: none;
+  }
+}

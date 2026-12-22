@@ -22,10 +22,9 @@ import {
 } from './telemetry-smoothing';
 import {
   ALL_METRIC_OPTIONS,
-  detectTdpFromArtifactName,
-  tdpForHardware,
   getGpuMetricLabel,
   getGpuMetricYAxisLabel,
+  tdpLineFor,
   type GpuMetricKey,
   type GpuMetricRow,
 } from './types';
@@ -72,6 +71,8 @@ interface GpuMetricsChartProps {
   metricKey: GpuMetricKey;
   artifactName: string;
   hardware?: string;
+  /** False for a series whose chip is not known: no rated reference lines at all. */
+  ratedReferences?: boolean;
   legendElement?: React.ReactNode;
   caption?: React.ReactNode;
   maxPoints?: number;
@@ -195,6 +196,7 @@ const GpuMetricsChart = React.memo(
     metricKey,
     artifactName,
     hardware,
+    ratedReferences = true,
     legendElement,
     caption,
     maxPoints,
@@ -302,9 +304,7 @@ const GpuMetricsChart = React.memo(
     }, [allPoints]);
 
     const tdpInfo =
-      metricKey === 'power'
-        ? (tdpForHardware(hardware) ?? detectTdpFromArtifactName(artifactName))
-        : null;
+      metricKey === 'power' && ratedReferences ? tdpLineFor(hardware, artifactName) : null;
     const allInWatts =
       metricKey === 'power' && showAllIn && hardware ? allInWattsForHardware(hardware) : null;
 

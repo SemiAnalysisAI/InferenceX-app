@@ -1,8 +1,7 @@
 import { describe, it, expect, vi, mock } from 'bun:test';
 
-import type { AggDataEntry, InferenceData } from '@/components/inference/types';
+import type { AggDataEntry } from '@/components/inference/types';
 import { createChartDataPoint } from '@/lib/charts/chart-utils';
-import { computeEnergyFields } from '@/lib/shared/utils';
 
 const actual = { ...(await import('@/lib/catalog/constants')) };
 mock.module('@/lib/catalog/constants', () => ({
@@ -92,25 +91,6 @@ function makeEntry(overrides: Partial<AggDataEntry> = {}): AggDataEntry {
     num_decode_gpu: 0,
     spec_decoding: 'none',
     date: '2024-01-15',
-    ...overrides,
-  };
-}
-
-function makeInferenceData(overrides: Partial<InferenceData> = {}): InferenceData {
-  return {
-    date: '2024-01-15',
-    x: 1,
-    y: 5000,
-    tp: 8,
-    conc: 128,
-    hwKey: 'h100',
-    precision: 'fp8',
-    tpPerGpu: { y: 5000, roof: false },
-    tpPerMw: { y: 50, roof: false },
-    costh: { y: 1, roof: false },
-    costr: { y: 1, roof: false },
-    costhi: { y: 1, roof: false },
-    costri: { y: 1, roof: false },
     ...overrides,
   };
 }
@@ -238,79 +218,5 @@ describe('createChartDataPoint — energy fields (Joules per token)', () => {
 
     expect(pointB200.jTotal!.y).toBeGreaterThan(pointH100.jTotal!.y);
     expect(pointB200.jTotal!.y).toBeCloseTo(0.434, 3);
-  });
-});
-
-describe('computeEnergyFields', () => {
-  it('computes jTotal for data missing energy fields', () => {
-    const data = [makeInferenceData({ tpPerGpu: { y: 5000, roof: false } })];
-    const result = computeEnergyFields(data);
-
-    expect(result[0].jTotal).toBeDefined();
-    expect(result[0].jTotal!.y).toBeCloseTo(0.346, 3);
-  });
-
-  it('computes jOutput and jInput when throughput data is available', () => {
-    const data = [
-      makeInferenceData({
-        tpPerGpu: { y: 5000, roof: false },
-        outputTputPerGpu: { y: 4000, roof: false },
-        inputTputPerGpu: { y: 1000, roof: false },
-      }),
-    ];
-    const result = computeEnergyFields(data);
-
-    expect(result[0].jOutput).toBeDefined();
-    expect(result[0].jOutput!.y).toBeCloseTo(0.4325, 4);
-    expect(result[0].jInput).toBeDefined();
-    expect(result[0].jInput!.y).toBeCloseTo(1.73, 2);
-  });
-
-  it('does not overwrite existing energy fields', () => {
-    const data = [
-      makeInferenceData({
-        jTotal: { y: 99.99, roof: true },
-      }),
-    ];
-    const result = computeEnergyFields(data);
-
-    expect(result[0].jTotal!.y).toBe(99.99);
-    expect(result[0].jTotal!.roof).toBe(true);
-  });
-
-  it('does not add jOutput/jInput when throughput data is unavailable', () => {
-    const data = [
-      makeInferenceData({
-        tpPerGpu: { y: 5000, roof: false },
-      }),
-    ];
-    const result = computeEnergyFields(data);
-
-    expect(result[0].jTotal).toBeDefined();
-    expect(result[0].jOutput).toBeUndefined();
-    expect(result[0].jInput).toBeUndefined();
-  });
-
-  it('handles empty array', () => {
-    const result = computeEnergyFields([]);
-    expect(result).toEqual([]);
-  });
-
-  it('processes multiple data points independently', () => {
-    const data = [
-      makeInferenceData({ tpPerGpu: { y: 5000, roof: false } }),
-      makeInferenceData({ tpPerGpu: { y: 10000, roof: false } }),
-    ];
-    const result = computeEnergyFields(data);
-
-    expect(result[0].jTotal!.y).toBeCloseTo(0.346, 3);
-    expect(result[1].jTotal!.y).toBeCloseTo(0.173, 3);
-  });
-
-  it('sets jTotal to 0 when throughput is 0', () => {
-    const data = [makeInferenceData({ tpPerGpu: { y: 0, roof: false } })];
-    const result = computeEnergyFields(data);
-
-    expect(result[0].jTotal!.y).toBe(0);
   });
 });

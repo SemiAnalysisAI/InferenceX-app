@@ -1,9 +1,9 @@
 import { type NextRequest, NextResponse } from 'next/server';
 
 import { getPayloadDb } from '@semianalysisai/inferencex-db/lib/payload-db';
-import { CHART_SERIES_VERSION } from '@semianalysisai/inferencex-db/etl/compute-chart-series';
 import {
   getTraceServerMetricSource,
+  TRACE_SERVER_METRICS_VERSION,
   type MetricSourceSeries,
 } from '@semianalysisai/inferencex-db/queries/trace-server-metrics';
 
@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
 /** Version-derived blob-cache key namespace (exported for the key-derivation test). */
-export const CACHE_KEY_PREFIX = `trace-server-metric-source-v${CHART_SERIES_VERSION}`;
+export const CACHE_KEY_PREFIX = `trace-server-metric-source-v${TRACE_SERVER_METRICS_VERSION}`;
 
 const getCachedMetricSource = cachedQuery(
   async (id: number, source: string): Promise<MetricSourceSeries | null> =>

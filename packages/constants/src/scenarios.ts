@@ -1,6 +1,7 @@
 import type { CategoryTag } from './models';
 
-export type ScenarioKind = 'fixed-seq' | 'agentic';
+/** `video` scenarios are read from the VideoGenX store and measured per clip, not per token. */
+export type ScenarioKind = 'fixed-seq' | 'agentic' | 'video';
 
 export interface ScenarioEntry {
   label: string;
@@ -56,6 +57,14 @@ export const SCENARIO_REGISTRY = {
     category: 'default',
     kind: 'agentic',
   },
+  'video-clip': {
+    label: 'Video',
+    labelZh: '视频',
+    compact: 'video',
+    segment: 'video',
+    category: 'default',
+    kind: 'video',
+  },
 } as const satisfies Record<string, ScenarioEntry>;
 
 export type ScenarioKey = keyof typeof SCENARIO_REGISTRY;
@@ -63,6 +72,9 @@ export type ScenarioKey = keyof typeof SCENARIO_REGISTRY;
 export const SCENARIO_KEYS = Object.keys(SCENARIO_REGISTRY) as ScenarioKey[];
 
 const ENTRIES: Record<ScenarioKey, ScenarioEntry> = SCENARIO_REGISTRY;
+
+/** Scenarios of token benchmark rows: every one but `video`, which PowerX reads from VideoGenX. */
+export const TOKEN_SCENARIO_KEYS = SCENARIO_KEYS.filter((key) => ENTRIES[key].kind !== 'video');
 
 export function isScenarioKey(value: string): value is ScenarioKey {
   return Object.hasOwn(SCENARIO_REGISTRY, value);

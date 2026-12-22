@@ -11,8 +11,7 @@ import { videoQualityGuidePath } from '@/lib/video/quality-guide-path';
 import type { StageCandidate } from './clip-stage';
 import { hardwareLabel } from './hardware';
 import type { VideoPoint } from './metrics';
-import { referencePsnrRange, showMeTarget, type LossyPair } from './quality-method';
-import { PIXELS_DIFFER } from './VideoClipReadout';
+import { PIXELS_DIFFER, referencePsnrRange, showMeTarget } from './quality-method';
 
 const STRINGS = {
   en: {
@@ -260,14 +259,15 @@ function Lane({ name, sub, lossy = false }: { name: string; sub: string; lossy?:
 
 /**
  * Under the legend's lossy lines: what lossy configs trade, and "See what changes", which plays
- * `pair` on the stage. Without a pair with clips the button is absent and the note stays.
+ * the lossy cell `lossy` against its lossless twin on the stage. Without such a cell the button is
+ * absent and the note stays.
  */
 export function LossyQualityHint({
-  pair,
+  lossy,
   onSeeChanges,
 }: {
-  pair: LossyPair | null;
-  onSeeChanges: (pair: LossyPair) => void;
+  lossy: VideoPoint | null;
+  onSeeChanges: (lossy: VideoPoint) => void;
 }) {
   const s = STRINGS[useLocale()];
   return (
@@ -276,17 +276,17 @@ export function LossyQualityHint({
       className="no-export mt-2 text-xs text-muted-foreground"
     >
       {s.lossyHint}{' '}
-      {pair && (
+      {lossy && (
         <button
           type="button"
           data-testid="video-results-lossy-see-changes"
           className="font-semibold whitespace-nowrap text-brand-fill hover:underline"
           onClick={() => {
             track('video_results_lossy_see_changes', {
-              gpu: pair.lossy.hardwareKey,
-              engine: pair.lossy.results?.engine ?? null,
+              gpu: lossy.hardwareKey,
+              engine: lossy.results?.engine ?? null,
             });
-            onSeeChanges(pair);
+            onSeeChanges(lossy);
           }}
         >
           {s.seeChanges}

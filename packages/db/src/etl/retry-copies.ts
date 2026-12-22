@@ -56,6 +56,20 @@ export function perJobPointKeys(files: readonly BenchmarkArtifactFile[]): Set<st
   return keys;
 }
 
+/**
+ * Drops each row whose point a newer copy withheld, so a withheld retry supersedes the older copies
+ * of its point, as `dropSupersededJobCopies` makes it do in CI ingest. `copies` is oldest first.
+ */
+export function dropPointsWithheldLater(
+  copies: { rows: BenchmarkParams[]; withheld: readonly BenchmarkParams[] }[],
+): void {
+  const withheldLater = new Set<string>();
+  for (const copy of copies.toReversed()) {
+    copy.rows = copy.rows.filter((row) => !withheldLater.has(benchmarkPointKey(row)));
+    for (const row of copy.withheld) withheldLater.add(benchmarkPointKey(row));
+  }
+}
+
 function benchmarkSuffix(dir: string): string | null {
   const prefix = BENCHMARK_PREFIXES.find((candidate) => dir.startsWith(candidate));
   return prefix ? dir.slice(prefix.length) : null;

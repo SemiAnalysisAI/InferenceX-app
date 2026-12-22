@@ -10,10 +10,13 @@ import {
   profitRoutePathname,
 } from '@/lib/routing/profit-estimator-routes';
 
-const RETIRED_PROFIT_PARAMS = ['i_pctl', 'percentile'] as const;
+const RETIRED_PROFIT_PARAMS = ['i_pctl', 'percentile', 'c_chmode'] as const;
 
-export function hasRetiredPercentileSegment(filters: readonly string[]): boolean {
-  return filters.some((segment, index) => index % 2 === 0 && segment === 'percentile');
+export function hasRetiredProfitSegment(filters: readonly string[]): boolean {
+  return filters.some(
+    (segment, index) =>
+      index % 2 === 0 && (segment === 'percentile' || segment === 'cache-hit-mode'),
+  );
 }
 
 export function modelRouteRedirectUrl(url: URL): URL | null {
@@ -33,7 +36,7 @@ export function modelRouteRedirectUrl(url: URL): URL | null {
     if (!route || !modelRouteAvailableForTab(parsed.tab, resolved.route.model)) return null;
     const retired =
       RETIRED_PROFIT_PARAMS.some((key) => url.searchParams.has(key)) ||
-      hasRetiredPercentileSegment(filters);
+      hasRetiredProfitSegment(filters);
     if (!resolved.isAlias && !retired) return null;
     for (const key of RETIRED_PROFIT_PARAMS) target.searchParams.delete(key);
     target.pathname = profitRoutePathname(base, route) ?? base;

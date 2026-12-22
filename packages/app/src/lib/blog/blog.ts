@@ -80,7 +80,7 @@ export function blogDescription(meta: Pick<BlogPostMeta, 'seoDescription' | 'sub
   return meta.seoDescription ?? smartTruncate(meta.subtitle, 155);
 }
 
-export function getAllPosts(locale: BlogLocale = 'en'): BlogPostMeta[] {
+export function getAllPosts(locale: BlogLocale = 'en', publishedOnly = false): BlogPostMeta[] {
   if (!fs.existsSync(CONTENT_DIR)) return [];
 
   const files = fs.readdirSync(CONTENT_DIR).filter((f) => f.endsWith('.mdx'));
@@ -99,7 +99,7 @@ export function getAllPosts(locale: BlogLocale = 'en'): BlogPostMeta[] {
 
   const now = new Date();
   const visible =
-    process.env.NODE_ENV === 'production'
+    publishedOnly || process.env.NODE_ENV === 'production'
       ? posts.filter((p) => Boolean(p.publishDate) && new Date(`${p.publishDate}T00:00:00Z`) <= now)
       : posts;
 

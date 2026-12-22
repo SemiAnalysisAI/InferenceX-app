@@ -30,6 +30,7 @@ const STRINGS = {
     agentxHarness: 'AgentX Harness',
     visualization: 'Visualization',
     tools: 'Tools',
+    overview: 'Overview',
     data: 'Data',
     learn: 'Learn',
     supporters: 'Supporters',
@@ -37,6 +38,7 @@ const STRINGS = {
     telemetry: 'Telemetry',
     comparisons: 'Comparisons',
     articles: 'Articles',
+    news: 'News',
     hardwareResults: 'Hardware Results',
     whitepapers: 'Whitepapers',
     apiReference: 'API Reference',
@@ -71,6 +73,7 @@ const STRINGS = {
     agentxHarness: 'AgentX 测试框架',
     visualization: '可视化工具',
     tools: '工具',
+    overview: '总览',
     data: '数据',
     learn: '学习资源',
     supporters: '业界评价',
@@ -78,6 +81,7 @@ const STRINGS = {
     telemetry: '遥测数据',
     comparisons: '性能对比',
     articles: '技术文章',
+    news: '动态',
     hardwareResults: '硬件结果',
     whitepapers: '白皮书',
     historicalTrends: '历史趋势',
@@ -115,6 +119,7 @@ const LINK_GROUPS: readonly {
   {
     heading: 'tools',
     links: [
+      ['overview', '/overview', 'overview', 'footer_overview_clicked'],
       [
         'historical',
         getDashboardRoute('historical').path,
@@ -159,6 +164,7 @@ const LINK_GROUPS: readonly {
     links: [
       ['agentx', AGENTX_ROUTE.path, 'agentx', 'footer_agentx_clicked'],
       ['articles', '/blog', 'articles', 'footer_articles_clicked'],
+      ['news', '/news', 'news', 'footer_news_clicked'],
       ['whitepapers', '/whitepaper', 'whitepapers', 'footer_whitepapers_clicked'],
       ['model-architectures', '/model', 'modelArchitectures'],
       ['glossary', '/glossary', 'glossary'],
@@ -259,6 +265,12 @@ export const Footer = () => {
                       key={id}
                       data-testid={`footer-link-${id}`}
                       href={`${prefix}${href}`}
+                      aria-current={pathname === `${prefix}${href}` ? 'page' : undefined}
+                      onNavigate={
+                        id === 'overview' && pathname === `${prefix}${href}`
+                          ? (navigation) => navigation.preventDefault()
+                          : undefined
+                      }
                       onClick={event ? () => track(event, FOOTER_EVENT_PROPERTIES) : undefined}
                       className={LINK_CLASS}
                     >

@@ -1,7 +1,8 @@
 import { parallelismLabel } from '@/components/inference/utils/parallelism-label';
 import type { BenchmarkRow } from '@/lib/api/api';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
-import { isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
+import { combinedCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
+import { cacheUnavailable } from '@/lib/benchmarks/server-evidence';
 
 import type { GPUDataPoint } from './types';
 import type { GroupMeta, OverlayGroupMeta } from './useThroughputData';
@@ -32,20 +33,23 @@ export function cacheShareOf(point: GPUDataPoint): CacheShare | null {
   const row = point.sourceRow;
   if (!row) return null;
   const m = row.metrics;
+  if (cacheUnavailable(m)) return null;
   const gpu = m.server_gpu_cache_hit_rate;
   const external = m.server_external_cache_hit_rate;
   const cpu = m.server_cpu_cache_hit_rate;
   if (!finite(gpu) && !finite(external) && !finite(cpu)) return null;
 
-  const offloadOn = isKvOffloadEnabled({
+  const combined = combinedCacheHit({
+    framework: row.framework,
+    server_cache_tiers_verified: m.server_cache_tiers_verified,
     kv_offloading: typeof m.kv_offloading === 'string' ? m.kv_offloading : null,
     offload_mode: row.offload_mode,
   });
-  const combined = offloadOn && frameworkFamily(row.framework) === 'trt';
-
+  // Profiling external hits include host hits. Keep legacy CPU-first rows unchanged.
+  const profiled = m.server_metrics_ingest_version === 1 || m.server_cache_tiers_verified === 1;
   const hostSource: CacheShare['hostSource'] = combined
     ? null
-    : finite(cpu)
+    : finite(cpu) && (!profiled || !finite(external) || cpu === external)
       ? 'cpu'
       : finite(external)
         ? 'external'

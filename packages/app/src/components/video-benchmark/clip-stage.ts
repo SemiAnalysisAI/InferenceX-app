@@ -1,9 +1,9 @@
 import { replaceClientSearch } from '@/lib/routing/client-navigation';
-import { deploymentKey, isQueueing, losslessTwin, runtimeKey, servingKey } from './deployment';
+import { compareDeployments, deploymentKey, losslessTwin, runtimeKey } from './deployment';
 import type { VideoPoint } from './metrics';
 import { isLossy } from './optimizations';
 import { RESULTS_HARDWARE } from './points';
-import { precisionOf, REFERENCE_PRECISION } from './precision';
+import { leadPrecisionFirst, precisionOf } from './precision';
 import { resultsPointKey } from './results-chart';
 import { resultsClipGroups, type ResultsClipGroup, type ResultsClipSide } from './results-clips';
 
@@ -18,66 +18,79 @@ export interface StageState {
   /** `resultsPointKey` of the chart point the stage plays; null or an undrawn point plays the default. */
   clip: string | null;
   /**
-   * `StageOption.value` the subject is compared with; null, or a value the subject does not
-   * offer, pairs it by `defaultPairing`.
+   * `StageOption.value` the subject is compared with, or an old link's hardware key
+   * (`pairingValue`); null, or a value the subject does not offer, pairs it by `defaultPairing`.
    */
   vs: string | null;
   /** The two sides have exchanged places on the stage. */
   swap: boolean;
-  /** `resultsPointKey` of the chart point whose sheet a touch screen has open; null with none. */
-  sheet: string | null;
   /** The chart's Log Scale and High Contrast switches, kept as the inference page keeps `i_log` and `i_hc`. */
   log: boolean;
   hc: boolean;
+  /** Line Labels and Framework Line Label, on by default and kept as `i_linelabel` and `i_frameworklabel`. */
+  lineLabels: boolean;
+  frameworkLabel: boolean;
 }
 
-/** The stage's own URL keys and the chart's two display switches. VideoDashboard's `commit` rewrites every other `r_` key and keeps these. */
-const STAGE_PARAMS: readonly string[] = [
-  'r_prompt',
-  'r_view',
-  'r_clip',
-  'r_vs',
-  'r_swap',
-  'r_sheet',
-  'r_log',
-  'r_hc',
-];
-export const isStageParam = (key: string) => STAGE_PARAMS.includes(key);
+/**
+ * The stage's own URL keys (`v_`, as only VideoGenX has them) and the chart's display switches,
+ * kept under the inference chart's keys. VideoDashboard's `commit` rewrites the results keys and
+ * keeps these. An old link's `r_` key is read when the new one is absent.
+ */
+const STAGE_PARAMS = {
+  prompt: ['v_prompt', 'r_prompt'],
+  view: ['v_view', 'r_view'],
+  clip: ['v_clip', 'r_clip'],
+  vs: ['v_vs', 'r_vs'],
+  swap: ['v_swap', 'r_swap'],
+  log: ['i_log', 'r_log'],
+  hc: ['i_hc', 'r_hc'],
+  lineLabels: ['i_linelabel', 'r_linelabel'],
+  frameworkLabel: ['i_frameworklabel', 'r_frameworklabel'],
+} as const satisfies Record<keyof StageState, readonly [string, string]>;
+const STAGE_KEYS: ReadonlySet<string> = new Set(Object.values(STAGE_PARAMS).flat());
+export const isStageParam = (key: string) => STAGE_KEYS.has(key);
 
 export function parseStage(search: string): StageState {
   const params = new URLSearchParams(search);
-  const view = params.get('r_view');
+  const get = (field: keyof StageState) => {
+    const [key, legacy] = STAGE_PARAMS[field];
+    return params.get(key) ?? params.get(legacy);
+  };
+  const view = get('view');
   return {
-    prompt: params.get('r_prompt') || null,
+    prompt: get('prompt') || null,
     view: STAGE_VIEWS.find((item) => item === view) ?? 'wipe',
-    clip: params.get('r_clip') || null,
-    vs: params.get('r_vs') || null,
-    swap: params.get('r_swap') === '1',
-    sheet: params.get('r_sheet') || null,
-    log: params.get('r_log') === '1',
-    hc: params.get('r_hc') === '1',
+    clip: get('clip') || null,
+    vs: get('vs') || null,
+    swap: get('swap') === '1',
+    log: get('log') === '1',
+    hc: get('hc') === '1',
+    lineLabels: get('lineLabels') !== '0',
+    frameworkLabel: get('frameworkLabel') !== '0',
   };
 }
 
-/** `search` with the stage keys replaced and every other key kept. */
+/** `search` with the stage keys replaced, an old link's `r_` stage keys dropped, and every other key kept. */
 export function stageSearch(state: StageState, search: string): URLSearchParams {
   const params = new URLSearchParams(search);
-  if (state.prompt) params.set('r_prompt', state.prompt);
-  else params.delete('r_prompt');
-  if (state.view === 'wipe') params.delete('r_view');
-  else params.set('r_view', state.view);
-  if (state.clip) params.set('r_clip', state.clip);
-  else params.delete('r_clip');
-  if (state.vs) params.set('r_vs', state.vs);
-  else params.delete('r_vs');
-  if (state.swap) params.set('r_swap', '1');
-  else params.delete('r_swap');
-  if (state.sheet) params.set('r_sheet', state.sheet);
-  else params.delete('r_sheet');
-  if (state.log) params.set('r_log', '1');
-  else params.delete('r_log');
-  if (state.hc) params.set('r_hc', '1');
-  else params.delete('r_hc');
+  const values: Record<keyof StageState, string | null> = {
+    prompt: state.prompt,
+    view: state.view === 'wipe' ? null : state.view,
+    clip: state.clip,
+    vs: state.vs,
+    swap: state.swap ? '1' : null,
+    log: state.log ? '1' : null,
+    hc: state.hc ? '1' : null,
+    lineLabels: state.lineLabels ? null : '0',
+    frameworkLabel: state.frameworkLabel ? null : '0',
+  };
+  for (const [field, value] of Object.entries(values) as [keyof StageState, string | null][]) {
+    const [key, legacy] = STAGE_PARAMS[field];
+    params.delete(legacy);
+    if (value) params.set(key, value);
+    else params.delete(key);
+  }
   return params;
 }
 
@@ -88,31 +101,18 @@ export function writeStage(state: StageState) {
 /** Element id of the stage and its transport, which a reveal scrolls into view. */
 export const STAGE_ID = 'comparison-stage';
 
-/** A prompt's URL id: its case id, `~take` after the first take, `diag:` for the matched-noise rerun. */
+/** A prompt's URL id: its case id, with `~take` after the first take. */
 export function promptKey(group: ResultsClipGroup): string {
   const caseId = [...group.clips.values()][0]?.record.caseId ?? '';
-  if (group.scope === 'matched-noise-diagnostic') return `diag:${caseId}`;
   return group.take > 1 ? `${caseId}~${group.take}` : caseId;
 }
 
 export const stagePrompt = (groups: readonly ResultsClipGroup[], key: string | null) =>
   groups.find((group) => promptKey(group) === key) ?? groups[0] ?? null;
 
-/**
- * The other side's group for the subject's prompt: the same generation, prompt, seed and take. A
- * matched-noise rerun's key carries its own attachment, so reruns pair by case, prompt and seed.
- */
+/** The other side's group for the subject's prompt: the same generation, prompt, seed and take. */
 export const pairedGroup = (groups: readonly ResultsClipGroup[], group: ResultsClipGroup | null) =>
-  group
-    ? groups.find((g) =>
-        group.scope
-          ? g.scope === group.scope &&
-            promptKey(g) === promptKey(group) &&
-            g.prompt === group.prompt &&
-            g.seed === group.seed
-          : g.key === group.key,
-      )
-    : undefined;
+  group ? groups.find((g) => g.key === group.key) : undefined;
 
 export interface StageCandidate {
   point: VideoPoint;
@@ -139,7 +139,7 @@ export const stagePointKey = (point: VideoPoint) => resultsPointKey({ point });
 export const mayHaveClips = (point: VideoPoint) => Boolean(point.publishedAt);
 
 /**
- * The clip the stage plays. The chart point named by `clipKey` (`r_clip`) comes first. Then a
+ * The clip the stage plays. The chart point named by `clipKey` (`v_clip`) comes first. Then a
  * visible point of `namedRun` (the `?unofficialrun=` overlay), with or without media, so the run
  * the user loaded stays on the stage. Otherwise the B200 lead, else the first visible roster
  * hardware with a playable clip. A preferred side still loading holds its place, so the stage
@@ -173,40 +173,47 @@ export function stageSubject(
   return pool.find((subject) => subject.groups.length > 0) ?? pool[0] ?? null;
 }
 
+/**
+ * The order both Compare row selects list deployments in: `compareDeployments`, then precision,
+ * then a lossless config before a lossy one.
+ */
+export const compareOffered = (a: VideoPoint, b: VideoPoint): number =>
+  compareDeployments(a, b) ||
+  leadPrecisionFirst(precisionOf(a), precisionOf(b)) ||
+  Number(isLossy(a)) - Number(isLossy(b));
+
 /** What the stage's second side shows, and the point it plays; null for the reference. */
 export interface StageOption {
-  /** `reference`, `twin`, or the hardware key of the opening it plays. */
+  /** `reference`, `twin`, or the `stagePointKey` of the deployment it plays. */
   value: string;
-  kind: 'reference' | 'hardware' | 'twin';
+  kind: 'reference' | 'deployment' | 'twin';
   /** Null for the reference, and for a twin the subject's run does not have. */
   point: VideoPoint | null;
 }
 
 /**
- * What the subject can be compared with: its Diffusers reference (the default), each other
- * visible hardware's stage opening, the deployment the Compare row plays for that hardware,
- * `own` in place of its own hardware's, and, for a lossy subject, its lossless twin from
- * `deployments`. Without `own` its hardware is not offered.
+ * What the subject can be compared with: its Diffusers reference (the default), for a lossy
+ * subject its lossless twin from `deployments`, then every other deployment of `offered`, the
+ * points the chart draws, and `own`, its official counterpart, when the chart does not draw it.
  */
 export function stageOptions(
   subject: VideoPoint,
-  openings: readonly VideoPoint[],
+  offered: readonly VideoPoint[],
   deployments: readonly VideoPoint[],
   own: VideoPoint | null = null,
 ): StageOption[] {
+  const others = new Map(
+    [...offered, ...(own ? [own] : [])].map((point) => [stagePointKey(point), point]),
+  );
+  others.delete(stagePointKey(subject));
   return [
     { value: 'reference', kind: 'reference', point: null },
-    ...openings
-      .map((opening) => (opening.hardwareKey === subject.hardwareKey ? own : opening))
-      .filter((opening) => opening !== null)
-      .map((opening) => ({
-        value: opening.hardwareKey ?? '',
-        kind: 'hardware' as const,
-        point: opening,
-      })),
     ...(isLossy(subject)
       ? [{ value: 'twin', kind: 'twin' as const, point: losslessTwin(subject, deployments) }]
       : []),
+    ...[...others]
+      .toSorted(([, a], [, b]) => compareOffered(a, b))
+      .map(([value, point]) => ({ value, kind: 'deployment' as const, point })),
   ];
 }
 
@@ -238,12 +245,37 @@ export function officialCounterpart(
  * an unofficial run's `officialCounterpart` (`own`), else the Diffusers reference.
  */
 export const defaultPairing = (subject: VideoPoint, own: VideoPoint | null) =>
-  isLossy(subject) ? 'twin' : (own?.hardwareKey ?? 'reference');
+  isLossy(subject) ? 'twin' : own ? stagePointKey(own) : 'reference';
+
+/**
+ * `v_vs` as a `StageOption.value`. A link from before a pairing named a deployment holds a
+ * hardware key: that hardware's opening, or `own` on the subject's hardware.
+ */
+export function pairingValue(
+  vs: string | null,
+  subject: VideoPoint,
+  openings: readonly VideoPoint[],
+  own: VideoPoint | null,
+): string | null {
+  if (vs === null) return null;
+  const named =
+    vs === subject.hardwareKey ? own : openings.find((point) => point.hardwareKey === vs);
+  return named ? stagePointKey(named) : vs;
+}
+
+/**
+ * `v_vs` once `subject` plays: a deployment the reader picked as the baseline stays the baseline,
+ * so the next pick is read against it. A default pairing, the reference and a lossless twin
+ * belong to their subject, and a subject is never its own baseline; those return to the default.
+ */
+export const nextPairing = (vs: string | null, baseline: string | null, subject: string) =>
+  vs === null || vs === 'twin' || baseline === null || baseline === subject ? null : baseline;
 
 /**
  * The pairing a phone opens with when the link names none and `defaultPairing` is the reference:
- * of the offered hardware on the subject's workload, engine and GPU count that may have clips,
- * the one with the highest median latency. Null when there is none, which keeps the reference.
+ * of the offered deployments on another hardware with the subject's workload, engine and GPU
+ * count that may have clips, the one with the highest median latency. Null when there is none,
+ * which keeps the reference.
  */
 export function phonePairing(
   subject: VideoPoint,
@@ -251,7 +283,7 @@ export function phonePairing(
   hasClips: (point: VideoPoint) => boolean,
 ): string | null {
   const slowest = options
-    .flatMap((option) => (option.kind === 'hardware' && option.point ? [option.point] : []))
+    .flatMap((option) => (option.kind === 'deployment' && option.point ? [option.point] : []))
     .filter(
       (point) =>
         point.hardwareKey !== subject.hardwareKey &&
@@ -262,61 +294,7 @@ export function phonePairing(
         hasClips(point),
     )
     .toSorted((a, b) => b.p50! - a.p50!)[0];
-  return slowest?.hardwareKey ?? null;
-}
-
-/** A config's run channel: its hardware, and whether it is `namedRun`'s. */
-const channelId = (p: VideoPoint, namedRun?: string) =>
-  `${p.hardwareKey ?? ''}${p.runId === namedRun ? '-overlay' : ''}`;
-
-/**
- * A config's Compare-row id: its hardware, its runtime when lossy or not BF16, and whether it is
- * `namedRun`'s.
- */
-export const configId = (p: VideoPoint, namedRun?: string) =>
-  isLossy(p) || precisionOf(p) !== REFERENCE_PRECISION
-    ? `${p.hardwareKey ?? ''}+${runtimeKey(p)}${p.runId === namedRun ? '-overlay' : ''}`
-    : channelId(p, namedRun);
-
-/**
- * The configs the Compare row plays: each hardware's opening deployment, then each drawn config
- * that may have clips and is lossy or its channel's opening runtime in another precision, at its
- * lower-median latency deployment as a lead's opening is. Another engine's or a lossless twin's
- * precision is not offered, because the row's label names neither the engine nor the twin.
- */
-export function compareConfigs(
-  openings: readonly VideoPoint[],
-  drawn: readonly VideoPoint[],
-  namedRun?: string,
-): VideoPoint[] {
-  const offered = new Set(openings.map((p) => configId(p, namedRun)));
-  const opened = new Map(openings.map((p) => [channelId(p, namedRun), p]));
-  const otherPrecision = (p: VideoPoint) => {
-    const opening = opened.get(channelId(p, namedRun));
-    return (
-      opening !== undefined &&
-      servingKey(p) === servingKey(opening) &&
-      precisionOf(p) !== precisionOf(opening)
-    );
-  };
-  const extra = Map.groupBy(
-    drawn.filter(
-      (p) =>
-        (isLossy(p) || otherPrecision(p)) &&
-        mayHaveClips(p) &&
-        p.p50 !== null &&
-        !isQueueing(p) &&
-        !offered.has(configId(p, namedRun)),
-    ),
-    (p) => configId(p, namedRun),
-  );
-  return [
-    ...openings,
-    ...[...extra.values()].map((config) => {
-      const byLatency = config.toSorted((a, b) => a.p50! - b.p50!);
-      return byLatency[Math.floor((byLatency.length - 1) / 2)];
-    }),
-  ];
+  return slowest ? stagePointKey(slowest) : null;
 }
 
 /** The subject's speed against its pair, rounded to the two decimals the readout shows. */

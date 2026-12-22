@@ -1,4 +1,4 @@
-import { GPU_VENDORS } from '@semianalysisai/inferencex-constants';
+import { GPU_VENDOR_KEYS } from '@semianalysisai/inferencex-constants';
 
 import type { CalculatorMode, CostProvider, CostType } from '@/components/calculator/types';
 import {
@@ -15,6 +15,8 @@ import {
 } from '@/components/inference/utils/quickFilters';
 import { DEFAULT_TCO_BASIS, type TcoBasis } from '@/lib/catalog/constants';
 import { DEFAULT_CHIP_BASIS, type ChipBasis } from '@/lib/benchmarks/chip-basis';
+import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
+import { DEFAULT_MEMORY_BASIS, type MemoryBasis } from '@/lib/benchmarks/memory-basis';
 import {
   Percentile,
   PRECISION_OPTIONS,
@@ -75,6 +77,12 @@ export function parseScenarioValue(
 ): Scenario {
   if (!value) return fallback;
   const alias = value.toLowerCase();
+  if (alias === Scenario.VideoClip || alias === 'video')
+    throw new ViewsApiParamError(
+      param,
+      `${value} is VideoGenX's PowerX scenario; read it from /api/v1/views/video?view=powerx`,
+      SCENARIO_OPTIONS,
+    );
   if (!Object.hasOwn(SCENARIO_ALIASES, alias)) {
     throw new ViewsApiParamError(param, `Unknown ${param}: ${value}`, SCENARIO_OPTIONS);
   }
@@ -174,6 +182,19 @@ export function parseNumberParam(
   }
   if (options.max !== undefined && parsed > options.max) {
     throw new ViewsApiParamError(param, `Invalid ${param}: ${value} (maximum ${options.max})`);
+  }
+  return parsed;
+}
+
+/**
+ * Optional facility PUE override for modeled facility power: a finite number >= 1, or
+ * undefined when omitted (the model's cooling default, air 1.3 or liquid 1.1, applies).
+ */
+export function parsePueParam(value: string | null): number | undefined {
+  if (value === null || value === '') return undefined;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 1) {
+    throw new ViewsApiParamError('pue', `Invalid pue: ${value} (finite number >= 1 required)`);
   }
   return parsed;
 }
@@ -283,6 +304,24 @@ export function parseChipBasisParam(value: string | null, param = 'chipBasis'): 
   return parseEnumParam(value, param, CHIP_BASIS_VALUES, DEFAULT_CHIP_BASIS);
 }
 
+export const TOKEN_BASIS_VALUES = ['total', 'uncached'] as const satisfies readonly TokenBasis[];
+export const DEFAULT_TOKEN_BASIS: TokenBasis = 'total';
+
+/** Which input tokens token-rate metrics count (dashboard `i_tokens`); see `TokenBasis`. */
+export function parseTokenBasisParam(value: string | null, param = 'tokenBasis'): TokenBasis {
+  return parseEnumParam(value, param, TOKEN_BASIS_VALUES, DEFAULT_TOKEN_BASIS);
+}
+
+export const MEMORY_BASIS_VALUES = [
+  'provisioned',
+  'by-use',
+] as const satisfies readonly MemoryBasis[];
+
+/** Host memory the owning cost prices (dashboard `i_mem`); see `MemoryBasis`. */
+export function parseMemoryBasisParam(value: string | null, param = 'memoryBasis'): MemoryBasis {
+  return parseEnumParam(value, param, MEMORY_BASIS_VALUES, DEFAULT_MEMORY_BASIS);
+}
+
 export function parseCostProviderParam(value: string | null, param = 'costProvider'): CostProvider {
   return parseEnumParam(value, param, COST_PROVIDER_VALUES, DEFAULT_COST_PROVIDER);
 }
@@ -291,7 +330,7 @@ export function parseCostTypeParam(value: string | null, param = 'costType'): Co
   return parseEnumParam(value, param, COST_TYPE_VALUES, DEFAULT_COST_TYPE);
 }
 
-const REGISTRY_VENDORS = new Set(Object.values(GPU_VENDORS));
+const REGISTRY_VENDORS = new Set(Object.values(GPU_VENDOR_KEYS));
 /**
  * Vendors known to the hardware registry, in the dashboard's quick-filter pill
  * order; any registry vendor the pill order does not list follows, sorted.

@@ -7,6 +7,7 @@ import {
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
 
 import { globalParetoFrontier } from '../charts/pareto-frontier';
+import { toBenchmarkApiRow, type BenchmarkApiRow } from '../benchmarks/benchmark-api-row';
 
 export const PARETO_DIRECTIONS = ['min', 'max'] as const;
 export const PARETO_PARAMETERS = [
@@ -26,9 +27,30 @@ export const PARETO_PARAMETERS = [
   'runId',
   'exactRun',
   'powerValid',
+  'engine',
 ] as const;
-const SOURCE_PARAMETERS = ['model', 'date', 'exact', 'runId', 'exactRun', 'powerValid'] as const;
+const SOURCE_PARAMETERS = [
+  'model',
+  'date',
+  'exact',
+  'runId',
+  'exactRun',
+  'powerValid',
+  'engine',
+] as const;
 const metricPattern = /^[a-z][a-z0-9_.]{0,99}$/u;
+
+/**
+ * AgentX (agentic-traces) defaults when an axis is omitted: the dashboard's
+ * default chart, P90 interactivity (higher is better) against throughput per
+ * GPU (higher is better). Fixed-sequence scenarios still require both axes.
+ */
+export const AGENTIC_PARETO_DEFAULTS = {
+  xMetric: 'p90_intvty',
+  xDirection: 'max',
+  yMetric: 'tput_per_gpu',
+  yDirection: 'max',
+} as const;
 
 export interface ParetoSelection {
   model: string;
@@ -69,12 +91,21 @@ export function parseParetoRequest(params: URLSearchParams): {
       params.has('sequence') && !params.has('scenario') ? 'Unknown sequence' : 'Unknown scenario',
     );
   }
-  const xMetric = params.get('xMetric') ?? '';
-  const yMetric = params.get('yMetric') ?? '';
+  const agentic = scenario === 'agentic-traces';
+  const xDefault = agentic && !params.has('xMetric');
+  const yDefault = agentic && !params.has('yMetric');
+  const xMetric = xDefault ? AGENTIC_PARETO_DEFAULTS.xMetric : (params.get('xMetric') ?? '');
+  const yMetric = yDefault ? AGENTIC_PARETO_DEFAULTS.yMetric : (params.get('yMetric') ?? '');
   if (!metricPattern.test(xMetric) || !metricPattern.test(yMetric))
     throw new Error('Invalid metric key');
-  const xDirection = params.get('xDirection');
-  const yDirection = params.get('yDirection');
+  const xDirection =
+    xDefault && !params.has('xDirection')
+      ? AGENTIC_PARETO_DEFAULTS.xDirection
+      : params.get('xDirection');
+  const yDirection =
+    yDefault && !params.has('yDirection')
+      ? AGENTIC_PARETO_DEFAULTS.yDirection
+      : params.get('yDirection');
   if (xDirection !== 'min' && xDirection !== 'max') throw new Error('Invalid xDirection');
   if (yDirection !== 'min' && yDirection !== 'max') throw new Error('Invalid yDirection');
   const date = params.get('date');
@@ -164,6 +195,20 @@ export function computeParetoResponse(
     else coordinates.set(key, { x, y, observations: [row] });
   }
   const points = [...coordinates.values()];
+  // Observations carry the same additive fields as /api/v1/benchmarks rows.
+  const apiRows = new Map<BenchmarkRow, BenchmarkApiRow>();
+  const withApiRows = (boundary: typeof points) =>
+    boundary.map((point) => ({
+      ...point,
+      observations: point.observations.map((row) => {
+        let apiRow = apiRows.get(row);
+        if (!apiRow) {
+          apiRow = toBenchmarkApiRow(row);
+          apiRows.set(row, apiRow);
+        }
+        return apiRow;
+      }),
+    }));
   return {
     source_url: sourceUrl,
     selection,
@@ -173,15 +218,11 @@ export function computeParetoResponse(
       eligible,
       missing_or_nonfinite: selected.length - eligible,
     },
-    frontier: globalParetoFrontier(
-      points,
-      selection.xDirection === 'max',
-      selection.yDirection === 'max',
+    frontier: withApiRows(
+      globalParetoFrontier(points, selection.xDirection === 'max', selection.yDirection === 'max'),
     ),
-    hinterland: globalParetoFrontier(
-      points,
-      selection.xDirection !== 'max',
-      selection.yDirection !== 'max',
+    hinterland: withApiRows(
+      globalParetoFrontier(points, selection.xDirection !== 'max', selection.yDirection !== 'max'),
     ),
   };
 }

@@ -2,9 +2,10 @@ import { hardwareKeyMatchesAnyBase } from '@/lib/catalog/constants';
 import { Model } from '@/lib/catalog/data-mappings';
 
 const QWEN_DEFAULT_OFF_GPUS = ['mi300x', 'mi325x', 'h100', 'h200'] as const;
+const E2E_DEFAULT_MODELS: ReadonlySet<string> = new Set([Model.Qwen3_5, Model.GLM_5_2]);
 
 export function defaultInferenceXAxisMode(model: string): 'e2e' | 'interactivity' {
-  return model === Model.Qwen3_5 ? 'e2e' : 'interactivity';
+  return E2E_DEFAULT_MODELS.has(model) ? 'e2e' : 'interactivity';
 }
 
 /** Filter automatic selections only; keep the full universe available to the legend. */

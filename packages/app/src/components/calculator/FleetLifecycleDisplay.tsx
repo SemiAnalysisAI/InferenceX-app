@@ -2,7 +2,8 @@
 
 import { TcoBasisToggle, useShowsTcoBasisSelector } from '@/components/ui/tco-basis-toggle';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCalculatorLegend } from './calculator-legend';
 
 import FleetLifecycle from '@/components/calculator/FleetLifecycle';
 import {
@@ -20,12 +21,11 @@ import {
   useGlobalFilterSelection,
 } from '@/providers/GlobalFilterContext';
 import { Card } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
 import { ControlPanel } from '@/components/ui/control-panel';
 import { RangeField } from '@/components/ui/range-field';
 import { DashboardSectionHeader } from '@/components/ui/dashboard-section-header';
 import { EmptyState } from '@/components/ui/empty-state';
-import ChartLegendItem from '@/components/ui/chart-legend-item';
+import ChartLegend from '@/components/ui/chart-legend';
 import { ChartShareActions } from '@/components/ui/chart-display-helpers';
 import {
   ModelSelector,
@@ -33,12 +33,10 @@ import {
   PrecisionSelector,
   ScenarioSelector,
 } from '@/components/ui/chart-selectors';
-import { Label } from '@/components/ui/label';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import { MultiSelect } from '@/components/ui/multi-select';
 import { lockedCostProviderOptions, useLockedTierDialog } from '@/components/ui/tco-model-dialog';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Switch } from '@/components/ui/switch';
+import { ChartLoadingCard } from './ChartLoadingCard';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import { useOpenDropdown } from '@/hooks/useOpenDropdown';
@@ -76,6 +74,7 @@ const COST_TYPE_OPTIONS: { value: CostType; label: string }[] = [
 const STRINGS = {
   en: {
     title: 'Fleet Lifecycle',
+    loadingChart: 'Loading fleet data…',
     description:
       'Pick the model, workload, and target interactivity. The projection below sizes a fixed fleet of each chip against a facility power budget and reads the full run history at this operating point — see the section itself for what the lines mean.',
     benchmarkGroup: 'Benchmark Config',
@@ -96,10 +95,10 @@ const STRINGS = {
       `The ${percentile} interactivity operating point used for agentic workload interpolation. Each chip\u2019s fleet serves this speed; every run date is read at it.`,
     errorLoading: 'Error loading data. Please try a different selection.',
     highContrast: 'High Contrast',
-    resetFilter: 'Reset filter',
   },
   zh: {
     title: '集群生命周期',
+    loadingChart: '正在加载集群数据…',
     description:
       '选择模型、工作负载和目标交互性。下方会根据设施功率预算，分别确定各款芯片的固定集群规模，并按目标交互性读取历次运行的数据。各条曲线的含义见下方说明。',
     benchmarkGroup: '基准测试配置',
@@ -120,7 +119,6 @@ const STRINGS = {
       `用于智能体工作负载插值的 ${percentile} 交互性操作点。每款芯片的集群按此速度提供服务；每个运行日期都在该点读取。`,
     errorLoading: '加载数据出错，请尝试其他选择。',
     highContrast: '高对比度',
-    resetFilter: '重置筛选',
   },
 } as const;
 
@@ -161,9 +159,11 @@ function FleetLifecycleInner({ initialPercentile }: { initialPercentile: Percent
     selectedModel,
     effectiveScenario: selectedScenario,
     effectivePrecisions: selectedPrecisions,
+    selectedDrafter,
   } = useGlobalFilterSelection();
   const showsTcoBasis = useShowsTcoBasisSelector();
-  const { setSelectedModel, setSelectedScenario, setSelectedPrecisions } = useGlobalFilterActions();
+  const { setSelectedModel, setSelectedModelDrafter, setSelectedScenario, setSelectedPrecisions } =
+    useGlobalFilterActions();
   const warmThroughputChange = useWarmThroughputChange();
   const { selectedRunDate } = useGlobalFilterRun();
   const { availablePrecisions, availableScenarios, availableModels } =
@@ -177,6 +177,7 @@ function FleetLifecycleInner({ initialPercentile }: { initialPercentile: Percent
   const [selectedPercentile, setSelectedPercentile] = useState<Percentile>(initialPercentile);
   const [mwInput, setMwInput] = useState<string>(() => readUrlParams().c_mw ?? DEFAULT_FLEET_MW);
   const [visibilityIntent, setVisibilityIntent] = useState<CalculatorVisibilityIntent | null>(null);
+  const [isLegendExpanded, setIsLegendExpanded] = useState(true);
   const [highContrast, setHighContrast] = useState(false);
 
   const { hardwareConfig, ranges, loading, error, hasData, availableHwKeys } = useThroughputData(
@@ -190,6 +191,9 @@ function FleetLifecycleInner({ initialPercentile }: { initialPercentile: Percent
     true,
     costType,
     tcoBasis,
+    false,
+    undefined,
+    selectedDrafter,
   );
 
   const isAgenticScenario = selectedScenario === Scenario.AgenticTraces;
@@ -262,6 +266,14 @@ function FleetLifecycleInner({ initialPercentile }: { initialPercentile: Percent
     },
     [setSelectedModel],
   );
+  const handleModelDrafterChange = useCallback(
+    (value: Model, drafter: string | null) => {
+      setSelectedModelDrafter(value, drafter);
+      // Switching only the engine keeps the calculator's GPU and seed state.
+      if (value !== selectedModel) handleModelChange(value);
+    },
+    [setSelectedModelDrafter, handleModelChange, selectedModel],
+  );
 
   const handleScenarioChange = useCallback(
     (value: string) => {
@@ -290,39 +302,16 @@ function FleetLifecycleInner({ initialPercentile }: { initialPercentile: Percent
     [setUrlParam],
   );
 
-  const toggleGpuVisibility = useCallback(
-    (hwKey: string) => {
-      const visibleLegendKeys = availableHwKeys.filter((key) => visibleHwKeys.has(key));
-      const allVisible = visibleLegendKeys.length === availableHwKeys.length;
-      const isVisible = visibleHwKeys.has(hwKey);
-      let next: Set<string>;
-      if (isVisible && allVisible) {
-        next = new Set([hwKey]);
-      } else if (isVisible && visibleLegendKeys.length === 1) {
-        next = new Set(availableHwKeys);
-      } else {
-        next = new Set(visibleHwKeys);
-        if (isVisible) next.delete(hwKey);
-        else next.add(hwKey);
-      }
-      setVisibilityIntent({
-        scopeKey: selectionKey,
-        visible: next,
-        known: new Set(availableHwKeys),
-      });
-      track('fleet_gpu_toggled', { gpu: hwKey });
-    },
-    [availableHwKeys, visibleHwKeys, selectionKey],
-  );
-
-  const handleResetGpus = useCallback(() => {
-    setVisibilityIntent({
-      scopeKey: selectionKey,
-      visible: new Set(availableHwKeys),
-      known: new Set(availableHwKeys),
-    });
-    track('fleet_gpu_reset', { gpu_count: availableHwKeys.length });
-  }, [availableHwKeys, selectionKey]);
+  const figureRef = useRef<HTMLDivElement>(null);
+  const { toggleGpuVisibility, removeGpu, handleResetGpus, onItemHover, onItemHoverEnd } =
+    useCalculatorLegend(
+      'fleet',
+      figureRef,
+      selectionKey,
+      availableHwKeys,
+      visibleHwKeys,
+      setVisibilityIntent,
+    );
 
   const legendItems = useMemo(
     () =>
@@ -363,7 +352,7 @@ function FleetLifecycleInner({ initialPercentile }: { initialPercentile: Percent
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={figureRef} className="flex flex-col gap-4">
       <section data-testid="fleet-controls">
         <Card className="relative z-30">
           <div className="flex flex-col gap-4">
@@ -384,6 +373,8 @@ function FleetLifecycleInner({ initialPercentile }: { initialPercentile: Percent
               >
                 <div className="min-w-0 md:col-span-2">
                   <ModelSelector
+                    drafter={selectedDrafter?.id ?? null}
+                    onDrafterChange={handleModelDrafterChange}
                     id="fleet-model"
                     data-testid="fleet-model-selector"
                     value={selectedModel}
@@ -554,60 +545,48 @@ function FleetLifecycleInner({ initialPercentile }: { initialPercentile: Percent
                 )}
               </ControlPanel>
             </TooltipProvider>
-
-            {!loading && legendItems.length > 0 && (
-              <div
-                data-testid="fleet-legend"
-                className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border/30 pt-3"
-              >
-                <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                  {legendItems.map((item) => (
-                    <ChartLegendItem key={item.hw} {...item} sidebarMode />
-                  ))}
-                </ul>
-                {visibleHwKeys.size < availableHwKeys.length && (
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="sm"
-                    data-testid="fleet-reset-filter"
-                    onClick={handleResetGpus}
-                    className="text-muted-foreground hover:text-foreground"
-                  >
-                    {t.resetFilter}
-                  </Button>
-                )}
-                <div className="flex items-center gap-2">
-                  <Switch
-                    id="fleet-high-contrast"
-                    data-testid="fleet-high-contrast"
-                    checked={highContrast}
-                    onCheckedChange={(checked: boolean) => {
-                      setHighContrast(checked);
-                      track('fleet_high_contrast_toggled', { enabled: checked });
-                    }}
-                  />
-                  <Label
-                    htmlFor="fleet-high-contrast"
-                    className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-                  >
-                    {t.highContrast}
-                  </Label>
-                </div>
-              </div>
-            )}
           </div>
         </Card>
       </section>
 
-      {loading && (
-        <Card>
-          <Skeleton className="h-64 w-full" />
-        </Card>
-      )}
+      {loading && <ChartLoadingCard label={t.loadingChart} />}
 
       {!loading && hasData && (
         <FleetLifecycle
+          legendElement={
+            legendItems.length > 0 ? (
+              <div className="contents" data-testid="fleet-legend">
+                <ChartLegend
+                  variant="sidebar"
+                  legendItems={legendItems}
+                  isLegendExpanded={isLegendExpanded}
+                  onExpandedChange={(expanded) => {
+                    setIsLegendExpanded(expanded);
+                    track('fleet_legend_expanded', { enabled: expanded });
+                  }}
+                  onItemRemove={removeGpu}
+                  onItemHover={onItemHover}
+                  onItemHoverEnd={onItemHoverEnd}
+                  reset={{
+                    id: 'fleet-reset-filter',
+                    disabled: visibleHwKeys.size >= availableHwKeys.length,
+                    onClick: handleResetGpus,
+                  }}
+                  switches={[
+                    {
+                      id: 'fleet-high-contrast',
+                      label: t.highContrast,
+                      checked: highContrast,
+                      onCheckedChange: (checked) => {
+                        setHighContrast(checked);
+                        track('fleet_high_contrast_toggled', { enabled: checked });
+                      },
+                    },
+                  ]}
+                />
+              </div>
+            ) : undefined
+          }
           hardwareConfig={hardwareConfig}
           costProvider={costProvider}
           costType={costType}

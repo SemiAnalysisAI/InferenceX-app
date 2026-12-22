@@ -5,6 +5,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { ChartDefinition, InferenceData } from '@/components/inference/types';
 import InferenceTable, {
   formatInferenceTableNumber,
+  inferenceTableHeaderLabels,
+  p90LatencySeconds,
 } from '@/components/inference/ui/InferenceTable';
 import { expandPowerCompareSeries } from '../utils/power-compare';
 
@@ -77,7 +79,7 @@ describe('InferenceTable sorting logic', () => {
           (cell) => cell.groups!.cell,
         ),
       );
-      expect(cells.map((row) => [row[2], row[3]])).toEqual(
+      expect(cells.map((row) => [row[2], row[4]])).toEqual(
         mode === 'roles'
           ? [
               ['Decode GPUs', '691'],
@@ -92,6 +94,49 @@ describe('InferenceTable sorting logic', () => {
       expect(points.every((point) => point.measuredAvgPower?.y === 708.1)).toBe(true);
     },
   );
+
+  it('shows J per active token with its J per total token and cached share source', () => {
+    const point = makePoint({
+      hwKey: 'h200_vllm',
+      measuredJPerActiveToken: { y: 2.438, roof: false },
+      active_token_energy: {
+        joulesPerToken: 2.438,
+        joulesPerTotalToken: 0.0546,
+        cachedShare: 0.9836,
+        cachedShareSource: 'measured',
+      },
+    });
+    const html = renderToStaticMarkup(
+      createElement(InferenceTable, {
+        data: [point],
+        chartDefinition: chartDefinitions[0],
+        selectedYAxisMetric: 'y_measuredJPerActiveToken',
+      }),
+    );
+    expect(html).toContain('J/total token');
+    expect(html).toContain('0.055');
+    expect(html).toContain('98.4% (Measured)');
+  });
+
+  it('shows a P90 per query with its request split and count, and the mean without them', () => {
+    const point = makePoint({
+      measuredP90WhPerSuccessfulQuery: { y: 2, roof: false },
+      query_energy: { medianJ: 1800, p90J: 7200, requestCount: 40, weightSource: 'uniform_share' },
+    });
+    const table = (selectedYAxisMetric: string) =>
+      renderToStaticMarkup(
+        createElement(InferenceTable, {
+          data: [point],
+          chartDefinition: chartDefinitions[0],
+          selectedYAxisMetric,
+        }),
+      );
+    const html = table('y_measuredP90WhPerSuccessfulQuery');
+    expect(html).toContain('Split by');
+    expect(html).toContain('point cache share (Assumed)');
+    expect(html).toContain('>40<');
+    expect(table('y_measuredWhPerSuccessfulQuery')).not.toContain('Split by');
+  });
 
   it('provides locale-aware table headers without changing the English source', () => {
     const headerLabels = (
@@ -160,5 +205,21 @@ describe('formatInferenceTableNumber', () => {
     expect(formatInferenceTableNumber(12.34)).toBe('12.3');
     expect(formatInferenceTableNumber(0.1234)).toBe('0.123');
     expect(formatInferenceTableNumber(0.00123)).toBe('0.0012');
+  });
+});
+
+describe('InferenceTable P90 latency columns', () => {
+  it('labels P90 TTFT and P90 E2E latency in both locales and blanks unreported values', () => {
+    const chart = CHART_DEF;
+    expect(inferenceTableHeaderLabels(chart, 'y_tpPerGpu', 'en').p90Ttft).toBe('P90 TTFT (s)');
+    expect(inferenceTableHeaderLabels(chart, 'y_tpPerGpu', 'en').p90E2el).toBe(
+      'P90 E2E Latency (s)',
+    );
+    expect(inferenceTableHeaderLabels(chart, 'y_tpPerGpu', 'zh').p90Ttft).toBe(
+      'P90 首 token 延迟 (s)',
+    );
+    const row = { p90_ttft: 0.86, p90_e2el: 0, rawMetricKeys: ['p90_e2el'] } as never;
+    expect(p90LatencySeconds(row, 'p90_ttft')).toBeNull();
+    expect(p90LatencySeconds(row, 'p90_e2el')).toBe(0);
   });
 });

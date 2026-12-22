@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 
 import { ApiRequestError } from '@/lib/api/api-request-error';
+import type { ServerCounterStatus } from '@/lib/benchmarks/server-evidence';
 
 import { useByIdQuery } from './benchmark-id-query';
 
@@ -49,6 +50,23 @@ export interface PointMeta {
   run_url: string | null;
   server_gpu_cache_hit_rate: number | null;
   server_cpu_cache_hit_rate: number | null;
+  server_external_cache_hit_rate?: number | null;
+  server_metrics_ingest_version?: number | null;
+  server_cache_incomplete?: number | null;
+  server_cache_hit_rate_source?: string | null;
+  server_cache_tiers_verified?: number | null;
+  /** Older cached responses lack the profiling evidence fields. */
+  server_counter_status?: ServerCounterStatus;
+  server_trace_identity_mismatch?: 1;
+  server_profile_invalid?: 1;
+  server_partial_capture?: 1;
+  server_cache_available?: boolean;
+  server_prefix_samples_total?: number;
+  server_prefix_samples_omitted?: number;
+  server_prefix_samples_reason?: 'no_valid_samples';
+  server_response_prompt_tokens?: number;
+  server_response_generation_tokens?: number;
+  server_response_requests?: number;
 }
 
 export type MetricSourceRole = 'router' | 'prefill' | 'decode' | 'combined' | 'unknown';
@@ -83,6 +101,8 @@ export interface MetricSourceDescriptor {
 
 export interface TraceServerMetrics {
   meta: PointMeta;
+  /** Absent on cached responses from before role-aware chart projection. */
+  scope?: 'service' | 'frontend' | 'pooled' | 'aggregate';
   startNs: number;
   endNs: number;
   durationS: number;

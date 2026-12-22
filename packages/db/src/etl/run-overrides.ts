@@ -123,6 +123,14 @@ export const PURGED_RUNS: ReadonlySet<number> = new Set([
   38925477096, // 2026-10-27 | DeepSeek-V4-Pro FP4 B200 Dynamo-SGLang AgentX disagg | Reason: Klaud Cold image-update partial re-sweep (PR #4176) ingested without append-only; would become the latest curve once 38960572895 is purged and keep hiding the 2026-09-22 set (PR #3257)
   39339355047, // 2026-10-27 | DeepSeek-V4.1-Flash FP4 H100 SGLang AgentX | Reason: Klaud Cold image-update partial re-sweep (PR #4324) ingested without append-only, replacing the 10-point 2026-09-24 curve (PR #3345) with four points
   42394597374, // 2026-11-08 | Muse Spark FP4 MI355X SGLang AgentX (PR #4881) | Reason: TP8 conc 6 served with stream interval 128; every point is rerun at 50 in InferenceX PR #4983
+  35403089860, // 2026-12-03 | GLM-5.2 FP4 + FP8 MI355X SGLang AgentX (InferenceX PR #3277) | Reason: the v0.5.19-rocm720-mi35x-20260917 image attaches the glm47 EBNF grammar to every chat request, which ends turns despite ignore_eos; 24-44% of FP8 turns stopped early and each FP8 point generated 43-54% of the trace's output tokens, and the FP4 points are short the same way; FP8 reruns on v0.5.22 in InferenceX PR #5374
+  45218651930, // 2026-12-03 | Kimi-K3.1 FP4 MI355X vLLM AgentX (InferenceX PR #5196, sweep-reuse source run) | Reason: measured 2026-11-23 before the Kimi DSpark golden AL updates (#5250, #5335); #5196 is reverted and its duplicate reruns the full sweep on the new ALs
+  39551262792, // 2026-12-03 | GLM-5.3 FP4 B300 SGLang AgentX (InferenceX PR #3930) | Reason: SGLang v0.5.20 attaches the glm47 EBNF grammar to every chat request, which ends turns despite ignore_eos; 24-41% of turns stopped early and each point generated 49-57% of the trace's output tokens; rerun on v0.5.22 in InferenceX PR #5375
+  31235207041, // 2026-12-03 | GLM-5.2 FP8 H200 Dynamo-SGLang AgentX 2P2D (InferenceX PR #2529) | Reason: the decode workers' KV pool capped inputs at 218,554 tokens and SGLang rejected every longer turn with a 400 abort; Dynamo 1.3.0.dev1 predates ai-dynamo/dynamo#15065 and returned each rejection as a successful 1-token completion, so the harness counted it as completed and the 10% error gate never saw it; 372 of 2,998 profiling requests (12.4%; 10.9-14.4% per point) were rejected this way and no input above the limit was served; configs retired in InferenceX PR #5379
+  34643185284, // 2026-12-03 | GLM-5.2 FP8 H200 Dynamo-SGLang AgentX 1P1D HiCache (InferenceX PR #3021) | Reason: the decode worker's KV pool capped inputs at 218,362 tokens and SGLang rejected every longer turn with a 400 abort; Dynamo 1.3.0.dev1 predates ai-dynamo/dynamo#15065 and returned each rejection as a successful 1-token completion, so the harness counted it as completed and the 10% error gate never saw it; 383 of 2,865 profiling requests (13.4%; 10.5-16.7% per point) were rejected this way and no input above the limit was served; configs retired in InferenceX PR #5379
+  35177419428, // 2026-12-03 | GLM-5.2 FP8 H200 Dynamo-SGLang AgentX agg TP8 (InferenceX PR #3112) | Reason: at mem-fraction-static 0.75 the KV pool capped inputs at 219,514 tokens and SGLang rejected every longer turn with a 400 abort; Dynamo 1.5.0.dev20260913 predates ai-dynamo/dynamo#15065 and returned each rejection as HTTP 200 with a 1-token completion, so the harness counted it as completed and the 10% error gate never saw it; 566 of 3,738 profiling requests (15.1%; 9.2-29.7% per point) were rejected this way and no input above the limit was served. The recipe left 34.5 GB per GPU unused, but the AgentX trace set has turns up to 950,586 input tokens, which need about 60 GB of KV per GPU at TP8 against 49 GB free after the FP8 weights load, so a larger pool on one 8xH200 node still cannot serve the full trace set; configs retired in InferenceX PR #5379
+  49345139786, // 2026-12-15 | Kimi-K3.1-Pro FP4 GB300 llm-d vLLM AgentX (InferenceX #5613) | Reason: both DEP24 points (c752, c1024) used MXFP8 shared experts and KDA projections instead of native BF16.
+  50716537662, // 2026-12-21 | GLM-5.3 FP8 MI355X TileRT AgentX (InferenceX PR #5853) | Reason: the 2026-12-06 ionic driver update on the MI355X nodes left the TileRT decode image with 0 RDMA devices, so KV transfer fell back to TCP; decode wire_wait averaged 7.4 s, median TTFT was 8.9 s against 1.0 s published and output was 98 against 160 tok/s; #5853 is reverted in InferenceX PR #5877 and the 2026-10-07 result stays current
 ]);
 
 export const PURGED_RUN_ATTEMPTS: ReadonlyMap<number, ReadonlySet<number>> = new Map([
@@ -324,6 +332,170 @@ export const PURGED_BENCHMARK_POINTS: readonly PurgedBenchmarkPoint[] = [
     offloadMode: 'on',
     recipeFingerprint: '3624d3b7ef2eb998905c0e13bf5851c564acf6655ee5b866db8c25a85901033b',
   },
+  // 2026-12-03 | Point 440277 | GLM-5.2 FP8 H200 Dynamo-SGLang AgentX 2P2D, conc 8 (InferenceX PR #2684).
+  // Reason: same failure as run 31235207041 in PURGED_RUNS. The decode workers' KV pool capped inputs at 218,554 tokens, SGLang rejected every longer turn with a 400 abort, and Dynamo 1.3.0.dev1 (before ai-dynamo/dynamo#15065) returned each rejection as a successful 1-token completion that the 10% error gate never saw; 132 of 967 profiling requests (13.7%). Purged by point because run 32793067438 also carries the DeepSeek-V4-Pro FP8 H200 AgentX curve, which has no rejected requests and stays. Configs retired in InferenceX PR #5379.
+  {
+    githubRunId: 32793067438,
+    runAttempt: 1,
+    configId: 2272,
+    benchmarkType: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc: 8,
+    offloadMode: 'off',
+    recipeFingerprint: '0136f76d0e39b3cc0b16fa68f478701bb79122eed26cb0a9047f989d87c1635d',
+  },
+  // 2026-12-03 | Point 440276 | GLM-5.2 FP8 H200 Dynamo-SGLang AgentX 2P2D, conc 12 (InferenceX PR #2684).
+  // Reason: same failure as run 31235207041 in PURGED_RUNS. The decode workers' KV pool capped inputs at 218,554 tokens, SGLang rejected every longer turn with a 400 abort, and Dynamo 1.3.0.dev1 (before ai-dynamo/dynamo#15065) returned each rejection as a successful 1-token completion that the 10% error gate never saw; 155 of 1,096 profiling requests (14.1%). Purged by point because run 32793067438 also carries the DeepSeek-V4-Pro FP8 H200 AgentX curve, which has no rejected requests and stays. Configs retired in InferenceX PR #5379.
+  {
+    githubRunId: 32793067438,
+    runAttempt: 1,
+    configId: 2272,
+    benchmarkType: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc: 12,
+    offloadMode: 'off',
+    recipeFingerprint: '0136f76d0e39b3cc0b16fa68f478701bb79122eed26cb0a9047f989d87c1635d',
+  },
+  // 2026-12-03 | Point 440274 | GLM-5.2 FP8 H200 Dynamo-SGLang AgentX 2P2D, conc 16 (InferenceX PR #2684).
+  // Reason: same failure as run 31235207041 in PURGED_RUNS. The decode workers' KV pool capped inputs at 218,554 tokens, SGLang rejected every longer turn with a 400 abort, and Dynamo 1.3.0.dev1 (before ai-dynamo/dynamo#15065) returned each rejection as a successful 1-token completion that the 10% error gate never saw; 85 of 783 profiling requests (10.9%). Purged by point because run 32793067438 also carries the DeepSeek-V4-Pro FP8 H200 AgentX curve, which has no rejected requests and stays. Configs retired in InferenceX PR #5379.
+  {
+    githubRunId: 32793067438,
+    runAttempt: 1,
+    configId: 2272,
+    benchmarkType: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc: 16,
+    offloadMode: 'off',
+    recipeFingerprint: '0136f76d0e39b3cc0b16fa68f478701bb79122eed26cb0a9047f989d87c1635d',
+  },
+  // 2026-12-15 | Points 449506 and 449507 | Kimi-K3.1-Pro FP4 GB300 llm-d vLLM AgentX (InferenceX #5559).
+  // Only the hybrid points used MXFP8 shared experts and KDA projections instead of native BF16. Keep c1 and c46.
+  {
+    githubRunId: 49086659457,
+    runAttempt: 2,
+    configId: 3650,
+    benchmarkType: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc: 352,
+    offloadMode: 'on',
+    recipeFingerprint: 'dced663ddabfe976c2d7fa5dbcc885e3c21a2e3452bc73092e8c43f9b538facc',
+  },
+  {
+    githubRunId: 49086659457,
+    runAttempt: 2,
+    configId: 3650,
+    benchmarkType: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc: 448,
+    offloadMode: 'on',
+    recipeFingerprint: '64b75d2fdb5b9f38fa6f78d9ef594e4c5f13afbff3a4dc42d2acf289528df07d',
+  },
+  // 2026-12-18 | Points 448831–448839 | Qwen3.8-Flash-Next FP4 VR200 Dynamo SGLang AgentX.
+  // InferenceX #5732 (50182987012) replaces the Dec 3 preview. Keep earlier submissions.
+  {
+    githubRunId: 47006819175,
+    runAttempt: 3,
+    configId: 2780,
+    benchmarkType: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc: 128,
+    offloadMode: 'on',
+    recipeFingerprint: '0029132f7cc701c8406e695fd4934b52e846d4f7bc4542748f8723eeff17be4a',
+  },
+  {
+    githubRunId: 47006819175,
+    runAttempt: 3,
+    configId: 2780,
+    benchmarkType: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc: 22,
+    offloadMode: 'on',
+    recipeFingerprint: 'eed36b8e8bf7ff6030b82dcb1946e61da37339f65cc78efea9398ff61989e828',
+  },
+  {
+    githubRunId: 47006819175,
+    runAttempt: 3,
+    configId: 2780,
+    benchmarkType: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc: 256,
+    offloadMode: 'on',
+    recipeFingerprint: 'cc2802af16b58df6e94960e9d3a1e543bf39d91535146da6272107390e96134d',
+  },
+  {
+    githubRunId: 47006819175,
+    runAttempt: 3,
+    configId: 2780,
+    benchmarkType: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc: 30,
+    offloadMode: 'on',
+    recipeFingerprint: '8e935ffa40128738007f2957ad23bed1ab63213c4996db26be766b2dbfbc4312',
+  },
+  {
+    githubRunId: 47006819175,
+    runAttempt: 3,
+    configId: 3165,
+    benchmarkType: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc: 160,
+    offloadMode: 'on',
+    recipeFingerprint: 'fc925931e9745e61d6d0a3e35569bd9dfdf66a2c577c82a43377cbfc2c772f44',
+  },
+  {
+    githubRunId: 47006819175,
+    runAttempt: 3,
+    configId: 3067,
+    benchmarkType: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc: 1,
+    offloadMode: 'off',
+    recipeFingerprint: '76ac19d9c46fe4c47a981db2e71058cbd586dfa46d70657a72900576e4c89d62',
+  },
+  {
+    githubRunId: 47006819175,
+    runAttempt: 3,
+    configId: 3166,
+    benchmarkType: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc: 416,
+    offloadMode: 'on',
+    recipeFingerprint: '520fdd3f1d2a63c236f416ddf5f476879191bca58d3bb26fa54af1ecc472fca3',
+  },
+  {
+    githubRunId: 47006819175,
+    runAttempt: 3,
+    configId: 2778,
+    benchmarkType: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc: 320,
+    offloadMode: 'on',
+    recipeFingerprint: 'e647aadb8aa9d3d94fdc431845446f3e722d90174983e35bdfc7eb8297df4655',
+  },
+  {
+    githubRunId: 47006819175,
+    runAttempt: 3,
+    configId: 2778,
+    benchmarkType: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc: 416,
+    offloadMode: 'on',
+    recipeFingerprint: '8048c520d999594ca33e0d494979b016d21c21819ba09260fd38698ace3f3bb7',
+  },
 ];
 
 interface AuditedBackfill {
@@ -412,6 +584,42 @@ export const CHANGELOG_BACKFILLS: readonly ChangelogBackfill[] = [
     runAttempt: 1,
     baseRef: '7ee3766a19cb4a1048888c6eb1034b56038c0680',
     headRef: 'ad39ddd246b7feb092e05a0236545609cff37915',
+    set: {
+      appendOnly: true,
+    },
+  },
+  {
+    id: 'run-47059382670-restore-append-only',
+    reason:
+      'Audited exception: PR #5313 added five Kimi-K3.1-Pro MI355X vLLM MoRI disaggregated points under a new config key, which the sweep planner does not accept as append-only. It was ingested as a full replacement, which hid the six single-node points from run 47089346632 (PR #5360) on the same curve; those points run a separate line and image, were not affected, and carry forward.',
+    githubRunId: 47059382670,
+    runAttempt: 2,
+    baseRef: '470a9f1e5785a65409faa8a7adcbfd7ec3cf1c52',
+    headRef: '95e548ee401f8c982e62831c3b185b3cc8863e6d',
+    set: {
+      appendOnly: true,
+    },
+  },
+  {
+    id: 'run-49383464951-restore-append-only',
+    reason:
+      "Audited exception: PR #5468 added five Kimi-K3.1-Pro MI355X TokenSpeed disaggregated DSpark points under a new config key, which the sweep planner does not accept as append-only. Ingested as a full replacement, it would hide the 14 single-node points (7 DSpark, 7 DFlash) on the same curve. Those points share the image digest but use earlier TokenSpeed nightly wheels and SMG versions; they predate the PR's change to the shared tokenspeed-nightly-rocm.sh installer (raising the soft memlock limit for Mooncake KV registration) and were not rerun under it. They carry forward.",
+    githubRunId: 49383464951,
+    runAttempt: 1,
+    baseRef: '515f368c52fcbfbc5204af4be367858ea79c30fe',
+    headRef: 'ec3dc8fa21a13500d09230f613d3213ab0331624',
+    set: {
+      appendOnly: true,
+    },
+  },
+  {
+    id: 'run-50716574460-restore-append-only',
+    reason:
+      'Audited exception: PR #5856 reran the three DeepSeek-V4.1-Flash GB300 TileRT DEP32 points on tilert 0.2.1.post1 for decode metrics, and PR #5855 reran the TP8 and TP24 points of the same curve on 0.1.8.post1 in run 50716565768. The curve was one run before; split across two config keys and two PRs, the DEP32 run was ingested as a full replacement and hid the two TP points. Those points were measured the same day and carry forward.',
+    githubRunId: 50716574460,
+    runAttempt: 1,
+    baseRef: '0d5f4b1d61eabb7a426e3c5756e8f14a711a2ce5',
+    headRef: 'd39319ebf919c811b9bd7f19065b039b324e9b6d',
     set: {
       appendOnly: true,
     },
@@ -555,9 +763,77 @@ function gb200CacheHitRateMerge(donorConc: Gb200CacheHitRateConc) {
 const GB300_CACHE_HIT_RATE_REASON =
   'The GB300 dynamo-vllm recipe scraped only the Dynamo frontend, so AIPerf reported no prefix-cache hit rate; borrow the nearest-concurrency GB200 dynamo-vllm measurement so cache-aware pricing does not bill cached input at full price.';
 
+const RTX6000PRO_QWEN35_SGLANG_FP4_TP4 = {
+  hardware: 'rtx6000pro',
+  framework: 'sglang',
+  model: 'qwen3.5',
+  precision: 'fp4',
+  disagg: false,
+  isMultinode: false,
+  prefillTp: 4,
+  prefillDpAttn: false,
+  prefillNumWorkers: 0,
+  decodeTp: 4,
+  decodeDpAttn: false,
+  decodeNumWorkers: 0,
+} as const;
+
 export const BENCHMARK_POINT_BACKFILLS: readonly BenchmarkPointBackfill[] = [
   ...QWEN35_P90_POWER_BACKFILLS,
   ...SPEC_METHOD_BACKFILLS,
+  // Run 30252251058 averaged power over all 8 GPUs of the node while each point served on 4.
+  // docs/data/power-unused-gpu-recompute.json holds the windows and the stored values to undo.
+  ...(
+    [
+      [438081, 'none', 1, 4, 64, 1483.8949427727398, 265.858, 0.179163, 1.614936],
+      [438082, 'mtp', 4, 16, 64, 1729.301171735782, 257.428, 0.148862, 1.342197],
+      [438083, 'mtp', 1, 4, 64, 1659.0147286009185, 264.057, 0.159165, 1.43509],
+      [438084, 'mtp', 1, 4, 1, 311.6246139366735, 216.045, 0.693284, 6.207512],
+      [438085, 'none', 1, 4, 1, 164.06050057219974, 203.756, 1.241957, 11.117409],
+      [438086, 'none', 4, 16, 64, 1524.8650098054575, 259.847, 0.170406, 1.536002],
+      [438087, 'mtp', 4, 16, 16, 1208.136822607933, 251.014, 0.20777, 1.875601],
+      [438088, 'mtp', 4, 16, 1, 300.54786122850635, 210.51, 0.700422, 6.271421],
+      [438089, 'mtp', 1, 4, 16, 1176.2736889757937, 259.782, 0.220853, 1.993698],
+      [438090, 'none', 4, 16, 1, 167.79131538052727, 196.691, 1.172232, 10.493259],
+      [438091, 'none', 1, 4, 16, 971.0737891004965, 255.125, 0.262725, 2.371027],
+      [438092, 'none', 1, 4, 4, 446.6350694883221, 218.557, 0.489341, 4.398883],
+      [438093, 'none', 4, 16, 16, 976.7864114162974, 245.12, 0.250946, 2.264721],
+      [438094, 'none', 4, 16, 4, 439.91236611725674, 208.619, 0.47423, 4.263049],
+      [438095, 'mtp', 4, 16, 4, 713.9168007183357, 236.742, 0.33161, 2.981793],
+      [438096, 'mtp', 1, 4, 4, 729.599247495074, 246.842, 0.338326, 3.042182],
+    ] as const
+  ).map(
+    ([productionBenchmarkId, specMethod, ep, gpus, conc, tputPerGpu, watts, jTotal, jOutput]) => ({
+      id: `run-30252251058-row-${productionBenchmarkId}-recompute-serving-gpu-power`,
+      reason:
+        'Power was averaged over all 8 GPUs of the node while the deployment served on 4; recompute W per GPU from GPUs 0-3 over the benchmark window and scale energy per token to 4 GPUs. See docs/data/power-unused-gpu-recompute.json for windows and stored values.',
+      githubRunId: 30252251058,
+      runAttempt: 1,
+      productionBenchmarkId,
+      config: {
+        ...RTX6000PRO_QWEN35_SGLANG_FP4_TP4,
+        specMethod,
+        prefillEp: ep,
+        decodeEp: ep,
+        numPrefillGpu: gpus,
+        numDecodeGpu: gpus,
+      },
+      benchmarkType: 'single_turn',
+      isl: 8192,
+      osl: 1024,
+      conc,
+      offloadMode: 'off',
+      recipeFingerprint: null,
+      expectedMetrics: { tput_per_gpu: tputPerGpu },
+      set: {
+        metricsMerge: {
+          avg_power_w: watts,
+          joules_per_total_token: jTotal,
+          joules_per_output_token: jOutput,
+        },
+      },
+    }),
+  ),
   // Run 34744300699 remeasured these exact same-image TP16 points with valid
   // power. The earlier run predates recipe fingerprints, so backfill its ten
   // audited identities; the existing snapshot DISTINCT then selects the newer
@@ -1117,6 +1393,19 @@ export function validateRunBackfills(
     }
     const overlap = mergeKeys.find((key) => removeKeys.includes(key));
     if (overlap) throw new Error(`${backfill.id}: metric ${overlap} is both merged and removed`);
+    // planBenchmarkPointBackfill checks expectedMetrics before it recognizes an applied row,
+    // so a pin must still hold after the patch.
+    const pinnedChange = Object.entries(backfill.expectedMetrics ?? {}).find(
+      ([key, expected]) =>
+        removeKeys.includes(key) ||
+        (Object.hasOwn(backfill.set.metricsMerge ?? {}, key) &&
+          backfill.set.metricsMerge?.[key] !== expected),
+    );
+    if (pinnedChange) {
+      throw new Error(
+        `${backfill.id}: expectedMetrics pins metric ${pinnedChange[0]} the patch changes`,
+      );
+    }
 
     const sourceIdentity = backfillPointIdentity(backfill);
     if (pointSourceIdentities.has(sourceIdentity)) {
@@ -1375,17 +1664,6 @@ export function planBenchmarkPoint<T extends BackfillablePoint>(
   const applied = applyBenchmarkPointBackfill(run.githubRunId, run.runAttempt, point);
   recordBackfilledPointIdentity(seen, applied.sourceIdentity, applied.desiredIdentity);
   return { kind: 'planned', point: applied.point, backfillId: applied.backfillId };
-}
-
-export function backfilledPoints<T extends Omit<BackfillablePoint, 'configId'>>(
-  run: { githubRunId: number; runAttempt: number | null | undefined },
-  points: readonly T[],
-): T[] {
-  return points.map(
-    (point) =>
-      applyBenchmarkPointBackfill(run.githubRunId, run.runAttempt, { ...point, configId: -1 })
-        .point,
-  );
 }
 
 export function isRunAttemptPurged(githubRunId: number, runAttempt?: number): boolean {

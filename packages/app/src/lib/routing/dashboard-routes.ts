@@ -103,7 +103,7 @@ export const DASHBOARD_ROUTES = [
     indexable: false,
     localeMirrored: true,
     providers: STANDALONE_DASHBOARD_PROVIDERS,
-    shareParamScopes: ['v_', 'r_'],
+    shareParamScopes: ['g_', 'i_', 'v_'],
   },
   {
     key: 'inference',
@@ -129,6 +129,7 @@ export const DASHBOARD_ROUTES = [
   },
   {
     key: 'profit-estimator-per-gigawatt',
+    shareLiveParams: ['p_visible'],
     path: '/infx/profit-estimator-per-gigawatt',
     canonicalPath: '/infx/profit-estimator-per-gigawatt',
     legacyPath: '/profit-estimator-per-gigawatt',
@@ -140,6 +141,7 @@ export const DASHBOARD_ROUTES = [
   },
   {
     key: 'profit-estimator',
+    shareLiveParams: ['p_visible'],
     path: '/infx/profit-estimator',
     canonicalPath: '/infx/profit-estimator',
     legacyPath: '/profit-estimator',
@@ -162,6 +164,7 @@ export const DASHBOARD_ROUTES = [
   },
   {
     key: 'historical',
+    shareLiveParams: ['h_view'],
     path: '/infx/historical',
     canonicalPath: '/infx/historical',
     legacyPath: '/historical',
@@ -217,6 +220,7 @@ export const DASHBOARD_ROUTES = [
   },
   {
     key: 'gpu-specs',
+    shareLiveParams: ['gs_view', 'gs_metric', 'gs_hidden'],
     path: '/infx/gpu-specs',
     canonicalPath: '/infx/gpu-specs',
     legacyPath: '/gpu-specs',
@@ -228,6 +232,7 @@ export const DASHBOARD_ROUTES = [
   },
   {
     key: 'submissions',
+    shareLiveParams: ['s_hidden'],
     path: '/infx/submissions',
     canonicalPath: '/infx/submissions',
     legacyPath: '/submissions',
@@ -260,6 +265,29 @@ export const DASHBOARD_ROUTES = [
 
   {
     key: 'collectivex',
+    shareLiveParams: [
+      'cx_version',
+      'cx_suite',
+      'cx_workload',
+      'cx_ep',
+      'cx_phase',
+      'cx_mode',
+      'cx_precision',
+      'cx_operation',
+      'cx_percentile',
+      'cx_axis',
+      'cx_sku',
+      'cx_backend',
+      'cx_view',
+      'cx_hidden',
+      'cx_range_hidden',
+      'cx_swap_view',
+      'cx_swap_metric',
+      'cx_swap_direction',
+      'cx_swap_layout',
+      'cx_swap_percentile',
+      'cx_swap_hidden',
+    ],
     path: '/colx',
     canonicalPath: '/colx',
     legacyPath: '/collectivex',
@@ -271,6 +299,7 @@ export const DASHBOARD_ROUTES = [
   },
   {
     key: 'agentic-workload-explorer',
+    shareLiveParams: ['version'],
     path: '/infx/agentic-workload-explorer',
     canonicalPath: '/infx/agentic-workload-explorer',
     legacyPath: '/agentic-workload-explorer',
@@ -321,7 +350,7 @@ export const UBENCHX_ROUTE = { path: '/ubx', legacyPath: '/ubenchx' } as const;
  * The featured model the bare Inference URL redirects to, and the model the header's Dashboard
  * link opens directly. It can change, so the redirect is temporary.
  */
-export const DEFAULT_INFERENCE_MODEL_SLUG = 'kimi-k31-pro';
+export const DEFAULT_INFERENCE_MODEL_SLUG = 'deepseek-v41-flash';
 
 export type DashboardRoute = (typeof DASHBOARD_ROUTES)[number];
 export type DashboardRouteKey = DashboardRoute['key'];
@@ -356,6 +385,11 @@ export function dashboardRouteForPathname(pathname: string): DashboardRoute | un
       enPath.startsWith(`${route.path}/`) ||
       enPath === route.canonicalPath,
   );
+}
+
+/** True on /pwx and /zh/pwx, where the filters also offer VideoGenX models. */
+export function isPowerXPathname(pathname: string | null | undefined): boolean {
+  return pathname ? dashboardRouteForPathname(pathname)?.key === 'powerx' : false;
 }
 
 const MERGED_DASHBOARD_TABS: Partial<Record<DashboardRouteKey, DashboardRouteKey>> = {

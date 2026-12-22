@@ -1,6 +1,9 @@
+import type { ActiveTokenWeightSource } from '@semianalysisai/inferencex-constants';
 import type { DbClient } from '../connection.js';
 import type { PowerAudit, WorkerPower } from '../etl/benchmark-mapper.js';
 import { withStoredPerPoolBasis } from '../etl/disagg-throughput';
+import { publicServerEvidence } from '../agentx-evidence';
+import type { RunIdentity } from './across-dbs.js';
 export type { PowerAudit, WorkerPower } from '../etl/benchmark-mapper.js';
 
 /**
@@ -52,6 +55,8 @@ export interface BenchmarkRow {
   power_invalid_reasons?: string[] | null;
   /** Narrowed measurement-window audit; null/undefined on legacy rows. */
   power_audit?: PowerAudit | null;
+  /** How `active_token_joules_per_query_p50/p90` weighted requests; null without them. */
+  active_token_weight_source?: ActiveTokenWeightSource | null;
   date: string;
   /** Producer identity and timestamp; preserved for per-point provenance. */
   workflow_run_id?: number;
@@ -135,11 +140,13 @@ interface RecursiveBenchmarkPlan {
   pointOrder: SqlPiece;
   metricsExpression: SqlPiece;
   resultOrder: SqlPiece;
+  snapshotRunColumns?: SqlPiece;
 }
 
 // An AgentX curve spans AGG/disagg and offload lines that may run different images, so
 // append-only runs inherit only while every shared line keeps its image, as InferenceX's
-// append-only check requires. `line_images` is NULL when a line has a missing or second
+// append-only check requires. `line_images` is NULL when a row has no image; a line that
+// mixes images within one run is left out of it and pins no image.
 function curveRunBase(modelKeys: string[], runLineFilter: SqlPiece): SqlPiece {
   return sqlPiece`
     ranked_runs AS (
@@ -229,6 +236,7 @@ function executeRecursiveBenchmarkQuery(
       br.workers,
       br.power_invalid_reasons,
       br.power_audit,
+      br.active_token_weight_source,
       br.date::text,
       br.workflow_run_id,
       wr.run_started_at::text,
@@ -236,6 +244,7 @@ function executeRecursiveBenchmarkQuery(
       sp.snapshot_date::text AS curve_date,
       sp.snapshot_workflow_run_id AS curve_workflow_run_id,
       snapshot_wr.run_started_at::text AS curve_run_started_at
+      ${plan.snapshotRunColumns ?? sqlPiece``}
     FROM selected_points sp
     JOIN benchmark_results br ON br.id = sp.id
     JOIN configs c ON c.id = br.config_id
@@ -351,6 +360,7 @@ function queryRecursiveBenchmarks(
         metricsExpression: sqlPiece`br.metrics - '{std_ttft,std_tpot,std_e2el,std_intvty,std_itl,mean_ttft,mean_tpot,mean_e2el,mean_intvty,mean_itl}'::text[] AS metrics`,
         resultOrder: sqlPiece`sp.snapshot_date, c.id, br.conc, sp.snapshot_workflow_run_id,
           br.benchmark_type, br.isl, br.osl, br.offload_mode, br.recipe_fingerprint`,
+        snapshotRunColumns: sqlPiece`, snapshot_wr.github_run_id, snapshot_wr.run_attempt`,
       });
     }
   }
@@ -402,7 +412,7 @@ export async function getLatestBenchmarks(
       exact: exact ?? false,
       asOf,
     });
-    return withStoredPerPoolBasis(rows as unknown as BenchmarkRow[]);
+    return withStoredPerPoolBasis(rows as unknown as BenchmarkRow[]).map(publicServerEvidence);
   }
 
   const rows = await sql`
@@ -436,6 +446,7 @@ export async function getLatestBenchmarks(
       lb.workers,
       lb.power_invalid_reasons,
       lb.power_audit,
+      lb.active_token_weight_source,
       lb.date::text,
       lb.workflow_run_id,
       wr.run_started_at::text,
@@ -452,7 +463,7 @@ export async function getLatestBenchmarks(
     ORDER BY lb.config_id, lb.conc, lb.isl, lb.osl, lb.date DESC,
       lb.benchmark_type, lb.offload_mode, lb.recipe_fingerprint
   `;
-  return withStoredPerPoolBasis(rows as unknown as BenchmarkRow[]);
+  return withStoredPerPoolBasis(rows as unknown as BenchmarkRow[]).map(publicServerEvidence);
 }
 
 /**
@@ -471,17 +482,17 @@ export async function getBenchmarksForRun(
     kind: 'run',
     githubRunId: Number(githubRunId),
   });
-  return withStoredPerPoolBasis(rows as unknown as BenchmarkRow[]);
+  return withStoredPerPoolBasis(rows as unknown as BenchmarkRow[]).map(publicServerEvidence);
 }
 
-/** Fetch every logical curve snapshot across time for historical views. */
+/** Fetch every logical curve snapshot across time for historical views, with its run. */
 export async function getAllBenchmarksForHistory(
   sql: DbClient,
   modelKey: string | string[],
   isl: number | null,
   osl: number | null,
   benchmarkType?: string,
-): Promise<BenchmarkRow[]> {
+): Promise<(BenchmarkRow & RunIdentity)[]> {
   const modelKeys = Array.isArray(modelKey) ? modelKey : [modelKey];
   const rows = await queryRecursiveBenchmarks(sql, modelKeys, {
     kind: 'history',
@@ -489,5 +500,7 @@ export async function getAllBenchmarksForHistory(
     osl,
     benchmarkType,
   });
-  return withStoredPerPoolBasis(rows as unknown as BenchmarkRow[]);
+  return withStoredPerPoolBasis(rows as unknown as (BenchmarkRow & RunIdentity)[]).map(
+    publicServerEvidence,
+  );
 }

@@ -384,6 +384,33 @@ it('keeps 950PR FP8 points visible when normalized at /', () => {
 });
 
 describe('OperatorX progressive rendering', { testIsolation: true }, () => {
+  it('exports the metric points in the selected GPU scope without changing the URL', () => {
+    cy.intercept('GET', '/api/v1/operatorx/compare?op=gemm*', gemm).as('comparison');
+    let csv: Blob | undefined;
+    cy.visit('/opx/gemm?hardware=h200', {
+      onBeforeLoad: (win) => {
+        win.URL.createObjectURL = (blob) => {
+          if (blob instanceof win.Blob) csv = blob;
+          return 'blob:operatorx-test';
+        };
+        win.HTMLAnchorElement.prototype.click = () => {};
+      },
+    });
+    cy.wait('@comparison');
+    const card = '[data-testid="operatorx-viz-metric-vs-size"]';
+    cy.get(card).scrollIntoView();
+    cy.get(card).find('[data-testid="export-button"]').click();
+    cy.get('[data-testid="export-png-button"]').should('be.visible');
+    cy.get('[data-testid="export-csv-button"]').click();
+    cy.then(() => csv!.text()).then((text) => {
+      const rows = text.split('\n').filter((line) => !line.startsWith('#'));
+      expect(rows).to.have.length(3);
+      expect(rows[0]).to.match(/^workload,hardware,shape,M,/);
+      for (const row of rows.slice(1)) expect(row).to.include(',h200,');
+    });
+    cy.location('search').should('include', 'hardware=h200');
+  });
+
   it('mounts lower charts near the viewport and preserves their controls at /', () => {
     cy.intercept('GET', '/api/v1/operatorx/compare?op=gemm*', gemm).as('comparison');
     cy.visit('/opx');
@@ -409,17 +436,18 @@ describe('OperatorX progressive rendering', { testIsolation: true }, () => {
       cy.intercept('GET', '/api/v1/operatorx/**', gemm).as('operatorxIntent');
       cy.visit(prefix || '/');
       const link = '[data-testid="landing-huawei-results-link"]';
-      cy.get(link).should('have.attr', 'href', `${prefix}/ubx/core-memory-profiles`);
+      cy.get(link).should('have.attr', 'href', `${prefix}/ubx/huawei/core-memory-profile`);
       cy.get('@operatorxIntent.all').should('have.length', 0);
       cy.get(link).focus();
       cy.location('pathname').should('eq', prefix || '/');
       cy.get(link).trigger('mouseover').focus().click();
-      cy.location('pathname').should('eq', `${prefix}/ubx/core-memory-profiles`);
+      cy.location('pathname').should('eq', `${prefix}/ubx/huawei/core-memory-profile`);
       cy.get('[data-testid="ascend-core-profiles"] h2').should(
         'have.text',
         `Huawei 950PR Ascend 950PR_9579 · 128 MiB · ${prefix ? 'Cube 与 Vector 标量控制器' : 'Cube and Vector scalar controllers'}`,
       );
-      cy.get('[data-testid="sm-l2-heatmap"]').should('exist');
+      // The link opens the Ascend 950PR page of the Huawei set, which shows that device only.
+      cy.get('[data-testid="sm-l2-heatmap"]').should('not.exist');
       cy.get('@operatorxIntent.all').should('have.length', 0);
     });
   }
@@ -445,6 +473,9 @@ describe('OperatorX progressive rendering', { testIsolation: true }, () => {
     cy.get('[data-testid="operatorx-viz-metric-vs-size"]')
       .scrollIntoView()
       .should('have.attr', 'aria-busy', 'false');
+    cy.get('[data-testid="operatorx-viz-metric-vs-size"] [data-testid="export-button"]').should(
+      'be.visible',
+    );
     cy.window().then((win) => {
       const before = win.scrollY;
       cy.get('[data-testid="operatorx-viz-metric-vs-size"] li label')

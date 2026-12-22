@@ -20,7 +20,7 @@ describe('official preview notices', () => {
     cy.get(VERA_RUBIN_NOTICE).should('be.visible');
 
     cy.get(
-      '[data-testid="chart-legend"] [role="button"][aria-label^="Hide"][aria-label*="Jalapeño"]',
+      '[data-testid="chart-legend"] button[data-legend-remove][aria-label^="Hide"][aria-label*="OpenAI Jalapeño"]',
     )
       .first()
       .click({ force: true });
@@ -81,7 +81,7 @@ describe('official preview notices', () => {
   it('shows the Vera Rubin preview when its output-token fleet curve is visible', () => {
     cy.visit('/infx/fleet?g_model=DeepSeek-R1-0528&i_seq=8k%2F1k&i_prec=fp4');
 
-    cy.get('[data-testid="fleet-legend"]').should('be.visible');
+    cy.get('[data-testid="fleet-legend"] label').first().should('be.visible');
     cy.get('[data-testid="fleet-cost-type-selector"]').click();
     cy.get('[role="option"]').contains('Output Tokens').click();
     cy.get('[data-testid="fleet-legend"]').should('contain.text', 'Vera Rubin');

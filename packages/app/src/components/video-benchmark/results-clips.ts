@@ -1,13 +1,13 @@
 import { at, text } from './bundle';
 import { compareSide, type CaseRecord, type CompareSide } from './compare';
-import type { MetricOptions, VideoPoint } from './metrics';
+import type { VideoPoint } from './metrics';
 import { leadCell } from './deployment';
 import { RESULTS_HARDWARE } from './points';
 import type { ResultCell } from './results';
-import { servingCells } from './serving';
-import { storedBundle, type StoredArtifact } from './stored';
+import { deploymentSettings, gpuLayout } from './settings';
+import { manifestSources, type StoredArtifact } from './stored';
+import type { VisualAssessment, VisualClip } from './visual-checks';
 import type { ClipQuality, UnscoredClip } from './reference-quality';
-import type { DiagnosticPair } from './diagnostic-quality';
 
 /**
  * A named result owns its hardware's clip, even when the official result is newer,
@@ -15,19 +15,17 @@ import type { DiagnosticPair } from './diagnostic-quality';
  */
 export function resultsClipPoints(
   cells: readonly Pick<ResultCell, 'point' | 'overlay'>[],
-  options: MetricOptions,
 ): VideoPoint[] {
   return RESULTS_HARDWARE.flatMap((key) => {
-    const choices = cells.filter((cell) => cell.point.hardwareKey === key);
+    // A preview run publishes no clips.
+    const choices = cells.filter((cell) => cell.point.hardwareKey === key && !cell.point.preview);
     const namedPoints = choices.filter((cell) => cell.overlay).map((cell) => cell.point);
-    const named =
-      leadCell(namedPoints, key, options) ?? leadCell(namedPoints, key, options, { lossy: true });
+    const named = leadCell(namedPoints, key) ?? leadCell(namedPoints, key, { lossy: true });
     const lead =
       named ??
       leadCell(
         choices.filter((cell) => !cell.overlay).map((cell) => cell.point),
         key,
-        options,
       );
     return lead && lead.p50 !== null ? [lead] : [];
   });
@@ -46,22 +44,19 @@ export interface ResultsClipSide extends CompareSide {
   generationKey: string;
   quality: Map<string, ClipQuality>;
   unscored: Map<string, ClipUnscored>;
-  diagnostics?: DiagnosticPair[];
+  visual?: ReadonlyMap<string, VisualAssessment>;
+  /** The CFG-parallel factor the cell's artifact records; null when unrecorded. */
+  cfg?: number | null;
 }
 
-export function publishedResultsSide(saved: StoredArtifact, point: VideoPoint): ResultsClipSide {
+export function publishedResultsSide(
+  saved: StoredArtifact & { visual?: VisualClip[] },
+  point: VideoPoint,
+): ResultsClipSide {
   const manifestSha = point.id.split(':')[0];
-  const sources = saved.sources.filter(
-    (source) =>
-      !source.kind &&
-      source.checksums.some(([path, sha]) => path === 'manifest.json' && sha === manifestSha),
-  );
+  const sources = manifestSources(saved, manifestSha);
   if (sources.length !== 1) throw new Error('Selected observation is not published');
-  const exact = { ...saved, sources };
-  const side = compareSide(exact, point);
-  const cellId = point.cell ?? `c${point.concurrency ?? 1}`;
-  const cell = servingCells(storedBundle(sources[0])).find((item) => item.id === cellId);
-  if (!cell) throw new Error('Selected cell is not published');
+  const { bundle, cell, ...side } = compareSide({ ...saved, sources }, point);
   const plan = at(cell.run, 'plan');
   const model = text(at(plan, 'model_id'));
   const revision = text(at(plan, 'model_revision'));
@@ -76,7 +71,7 @@ export function publishedResultsSide(saved: StoredArtifact, point: VideoPoint): 
         c.artifact_id === saved.artifact.id &&
         c.source_id === sources[0].id &&
         c.manifest_sha256 === manifestSha &&
-        c.cell_id === cellId &&
+        c.cell_id === cell.id &&
         c.slot_id === record.slotId &&
         c.case_id === record.caseId &&
         c.prompt === record.prompt &&
@@ -96,42 +91,36 @@ export function publishedResultsSide(saved: StoredArtifact, point: VideoPoint): 
       ({ candidate: c }) =>
         c.source_id === sources[0].id &&
         c.manifest_sha256 === manifestSha &&
-        c.cell_id === cellId &&
+        c.cell_id === cell.id &&
         c.slot_id === record.slotId,
     );
     if (listed) unscored.set(record.slotId, { reason: listed.reason, fields: listed.fields });
     else if (saved.qualityUnreadable)
       unscored.set(record.slotId, { reason: 'unreadable', fields: [] });
   }
+  const visual = saved.visual && new Map<string, VisualAssessment>();
+  if (visual && saved.sources.length === 1) {
+    const hashes = new Map(sources[0].checksums);
+    for (const record of side.records) {
+      if (!record.mediaPath || !side.media.has(record.mediaPath)) continue;
+      const matches = saved.visual!.filter(
+        (v) =>
+          v.cell === cell.id &&
+          v.slot === record.slotId &&
+          v.mediaSha === hashes.get(record.mediaPath!),
+      );
+      if (matches.length === 1) visual.set(record.slotId, matches[0].assessment);
+    }
+  }
   return {
     ...side,
+    ...(visual && { visual }),
     pointId: point.id,
     hardwareKey: point.hardwareKey ?? '',
     generationKey: identified ? (point.workloadKey ?? '') : '',
     quality,
     unscored,
-    diagnostics: (saved.diagnostics ?? []).filter((pair) => {
-      const origin = pair.origin;
-      return (
-        origin.run_id === saved.runId &&
-        origin.artifact_id === saved.artifact.id &&
-        origin.source_id === sources[0].id &&
-        origin.manifest_sha256 === manifestSha &&
-        origin.cell_id === cellId &&
-        pair.candidate.hardware_key === point.hardwareKey &&
-        side.records.some(
-          (record) =>
-            record.slotId === origin.slot_id &&
-            record.caseId === origin.case_id &&
-            record.prompt === origin.prompt &&
-            record.seed === origin.seed &&
-            record.mediaPath === origin.media_path,
-        ) &&
-        sources[0].checksums.some(
-          ([path, sha]) => path === origin.media_path && sha === origin.media_sha256,
-        )
-      );
-    }),
+    cfg: gpuLayout(deploymentSettings(bundle, cell, point)).cfg,
   };
 }
 
@@ -144,11 +133,11 @@ export interface ResultsClip {
   previewUrl?: string;
   /** JPEG of the first decoded frame of `url`; presentation only. */
   posterUrl?: string;
-  quality: ClipQuality | DiagnosticPair | null;
+  quality: ClipQuality | null;
   unscored?: ClipUnscored;
+  visual?: VisualAssessment;
 }
 export interface ResultsClipGroup {
-  scope?: 'matched-noise-diagnostic';
   key: string;
   prompt: string;
   seed: number;
@@ -202,6 +191,7 @@ function buildClipGroups(sides: ResultsClipSide[]): ResultsClipGroup[] {
       group.clips.set(side.hardwareKey, {
         side,
         record,
+        visual: side.visual?.get(record.slotId),
         url: media?.url ?? '',
         previewUrl: media?.previewUrl,
         posterUrl: media?.posterUrl,
@@ -211,49 +201,7 @@ function buildClipGroups(sides: ResultsClipSide[]): ResultsClipGroup[] {
       groups.set(key, group);
     }
   }
-  const diagnostics = new Map<string, ResultsClipGroup>();
-  for (const side of sides) {
-    for (const pair of side.diagnostics ?? []) {
-      if (!pair.candidate.url) continue;
-      const c = pair.candidate;
-      const key = JSON.stringify([
-        'matched-noise-diagnostic',
-        pair.attachmentSha256,
-        c.case_id,
-        c.prompt,
-        c.seed,
-      ]);
-      const group = diagnostics.get(key) ?? {
-        scope: 'matched-noise-diagnostic',
-        key,
-        prompt: c.prompt,
-        seed: c.seed,
-        take: 0,
-        clips: new Map<string, ResultsClip>(),
-      };
-      if (group.clips.has(side.hardwareKey)) continue;
-      group.clips.set(side.hardwareKey, {
-        side,
-        url: c.url,
-        quality: pair,
-        record: {
-          slotId: '',
-          caseId: c.case_id,
-          prompt: c.prompt,
-          seed: c.seed,
-          status: 'succeeded',
-          valid: true,
-          seconds: null,
-          mediaPath: c.media_path,
-        },
-      });
-      diagnostics.set(key, group);
-    }
-  }
-  return [
-    ...diagnostics.values(),
-    ...[...groups.values()].sort((a, b) => b.clips.size - a.clips.size || a.take - b.take),
-  ];
+  return [...groups.values()].sort((a, b) => b.clips.size - a.clips.size || a.take - b.take);
 }
 
 /** One explicit reference for the visible paired clips; hardware identity never selects it. */
@@ -279,38 +227,19 @@ export function resultsClipReference(group: ResultsClipGroup | null, hidden: Rea
 /** Same per-clip projection as the UI, including absent pairs; no per-cell PSNR aggregation. */
 export function resultsClipEvidence(sides: ResultsClipSide[]) {
   return resultsClipGroups(sides).map((group) => ({
-    scope: group.scope ?? 'ci',
     key: group.key,
     prompt: group.prompt,
     seed: group.seed,
-    take: group.scope ? null : group.take,
+    take: group.take,
     clips: [...group.clips].map(([hardware, clip]) => ({
       hardware,
-      pointId: group.scope ? null : clip.side.pointId,
-      ...(group.scope ? { contextPointId: clip.side.pointId } : {}),
-      slotId: group.scope ? null : clip.record.slotId,
+      pointId: clip.side.pointId,
+      slotId: clip.record.slotId,
       caseId: clip.record.caseId,
       mediaPath: clip.record.mediaPath,
       quality: clip.quality,
       unscored: clip.unscored ?? null,
+      ...(clip.visual && { visual: clip.visual }),
     })),
   }));
-}
-
-/** Absolute RGB difference at matched geometry. This display is not a PSNR measurement. */
-export function absoluteFrameDifference(
-  reference: Uint8ClampedArray,
-  candidate: Uint8ClampedArray,
-  gain = 4,
-): Uint8ClampedArray {
-  if (reference.length !== candidate.length || reference.length % 4 !== 0)
-    throw new Error('Frame geometry mismatch');
-  const output = new Uint8ClampedArray(reference.length);
-  for (let i = 0; i < output.length; i += 4) {
-    output[i] = Math.abs(reference[i] - candidate[i]) * gain;
-    output[i + 1] = Math.abs(reference[i + 1] - candidate[i + 1]) * gain;
-    output[i + 2] = Math.abs(reference[i + 2] - candidate[i + 2]) * gain;
-    output[i + 3] = 255;
-  }
-  return output;
 }

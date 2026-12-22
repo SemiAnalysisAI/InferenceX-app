@@ -2,16 +2,18 @@
 
 import { Card } from '@/components/ui/card';
 import { Heading } from '@/components/ui/heading';
-import { useMemo } from 'react';
+import { useId, useMemo } from 'react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { track } from '@/lib/analytics/analytics';
 
 import { useLocale } from '@/lib/i18n/use-locale';
 
-import { collectiveXBackendLabel } from './data';
+import { DEEPSEEK_WORKLOAD, collectiveXBackendLabel, collectiveXWorkloadLabel } from './data';
 import {
   COLLECTIVEX_KNOWN_FOOTNOTES,
   COLLECTIVEX_KNOWN_LIBRARIES,
   COLLECTIVEX_KNOWN_SKUS,
-  COLLECTIVEX_KNOWN_SUPPORT,
+  collectiveXKnownSupport,
   collectiveXKnownFootnoteOrder,
   collectiveXKnownVersions,
   collectiveXShortLibraryVersion,
@@ -24,32 +26,42 @@ const MODES = ['normal', 'low-latency'] as const;
 const STRINGS = {
   en: {
     title: 'Known Kernel Support',
+    reference:
+      'With no EP model selected, these tables show DeepSeek V4 Pro support for reference. The notes explain limitations and historical measurements.',
     description:
-      'The full SKU × library picture, independent of the runs above: ✓ marks combinations that work on the fleet, ✕ marks combinations known not to work (the numbered notes say why), and a dash marks combinations that are unavailable or awaiting qualification (see notes). Under each cell is the backend version the selected runs measured.',
+      '✓ works on the fleet. Numbered notes explain ✕ (unsupported) and — (unavailable or pending qualification). Cells list versions measured for this model. Note figures come from DeepSeek V4 Pro tests.',
     modes: {
-      normal: 'Throughput kernels',
+      normal: 'Normal kernels (throughput)',
       'low-latency': 'Low-latency kernels',
     },
     axes: 'SKU / Library',
     works: 'Works',
     broken: 'Known not to work',
-    na: 'Not applicable',
+    na: 'Unavailable or awaiting qualification',
+    unavailable: 'No kernel qualifications are available for this model.',
+    separator: ', ',
+    colon: ': ',
     notes: 'Notes',
     note: (number: number) => ` (note ${number})`,
     version: 'Measured backend version',
   },
   zh: {
     title: '已知 Kernel 支持情况',
+    reference:
+      '当前未选择 EP 模型，以下列出 DeepSeek V4 Pro 的支持情况，供参考。限制条件和历史测试结果见注释。',
     description:
-      '下表展示完整的 SKU × 集合通信库支持情况，不受上方已选运行影响：✓ 表示该组合可在集群上运行，✕ 表示已知不可用（原因见编号注释），短横线表示该组合尚不可用或待验证（详见注释）。每个单元格下方是所选运行实测的后端版本。',
+      '✓ 表示可在集群上运行，✕ 表示不支持，— 表示暂不可用或待验证，原因见编号注释。各单元格列出当前模型实测的版本，注释中的性能数据来自 DeepSeek V4 Pro 测试。',
     modes: {
-      normal: '吞吐量 Kernel',
+      normal: '常规 Kernel（吞吐量优先）',
       'low-latency': '低延迟 Kernel',
     },
     axes: 'SKU / 集合通信库',
     works: '可用',
     broken: '已知不可用',
-    na: '不适用',
+    na: '尚不可用或待验证',
+    unavailable: '该模型暂无 Kernel 验证结果。',
+    separator: '、',
+    colon: '：',
     notes: '注释',
     note: (number: number) => `（注 ${number}）`,
     version: '实测后端版本',
@@ -74,40 +86,56 @@ function EpChip({
   degree,
   noteNumber,
   noteText,
-  formatNote,
 }: {
   ep: CollectiveXKnownEp;
   degree: 8 | 16;
   noteNumber: number | null;
   noteText: string | null;
-  formatNote: (number: number) => string;
 }) {
+  const t = STRINGS[useLocale()];
   const { glyph, className: glyphClass } = EP_GLYPH[ep.status];
-  const label = `EP${degree} ${glyph}${noteNumber === null ? '' : formatNote(noteNumber)}`;
+  const label = `EP${degree} ${t[ep.status]}${noteNumber === null ? '' : t.note(noteNumber)}`;
   return (
     <span
+      role="img"
       data-testid="collectivex-known-ep"
       data-degree={degree}
       data-status={ep.status}
       title={noteText ?? undefined}
-      aria-label={noteText ? `${label}: ${noteText}` : label}
+      aria-label={noteText ? `${label}${t.colon}${noteText}` : label}
       className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-2xs leading-none whitespace-nowrap ${EP_CHIP_CLASS[ep.status]}`}
     >
-      EP{degree} <span className={glyphClass}>{glyph}</span>
-      {noteNumber === null ? null : <sup className="font-sans">{noteNumber}</sup>}
+      <span aria-hidden="true" className="inline-flex items-center gap-1">
+        EP{degree} <span className={glyphClass}>{glyph}</span>
+        {noteNumber === null ? null : <sup className="font-sans">{noteNumber}</sup>}
+      </span>
     </span>
   );
 }
 
 export function CollectiveXSupportMatrices({
-  series = [],
+  series,
+  workload,
 }: {
+  workload: string | null;
   /** The selected runs' series; each cell lists the backend versions they recorded. */
-  series?: readonly CollectiveXVersionedSeries[];
+  series: readonly CollectiveXVersionedSeries[];
 }) {
   const locale = useLocale();
   const t = STRINGS[locale];
+  const id = useId();
+  const support = useMemo(() => collectiveXKnownSupport(workload), [workload]);
   const versions = useMemo(() => collectiveXKnownVersions(series), [series]);
+
+  if (!support)
+    return (
+      <Card data-testid="collectivex-support-matrices" className="min-w-0 [overflow-wrap:anywhere]">
+        <Heading level="card">
+          {t.title} · {collectiveXWorkloadLabel(workload!, locale)}
+        </Heading>
+        <p className="mt-1 text-sm text-muted-foreground">{t.unavailable}</p>
+      </Card>
+    );
 
   const noteTextOf = (note: string | undefined): string | null =>
     note ? COLLECTIVEX_KNOWN_FOOTNOTES[note][locale] : null;
@@ -115,20 +143,25 @@ export function CollectiveXSupportMatrices({
   return (
     <Card data-testid="collectivex-support-matrices" className="min-w-0">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-        <div>
-          <Heading level="card">{t.title}</Heading>
-          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{t.description}</p>
+        <div className="min-w-0">
+          <Heading level="card" className="h-12 overflow-y-auto xl:h-6">
+            {t.title}
+            {` · ${collectiveXWorkloadLabel(workload ?? DEEPSEEK_WORKLOAD, locale)}`}
+          </Heading>
+          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
+            {workload ? t.description : t.reference}
+          </p>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-3 text-xs text-muted-foreground">
+        <div className="flex min-w-0 flex-wrap items-center gap-3 text-xs text-muted-foreground lg:max-w-sm">
           <LegendKey status="works" label={t.works} />
           <LegendKey status="broken" label={t.broken} />
           <LegendKey status="na" label={t.na} />
         </div>
       </div>
 
-      <div className="mt-6 grid min-w-0 gap-8">
+      <div className="mt-6 grid min-w-0 grid-cols-1 gap-8">
         {MODES.map((mode) => {
-          const noteOrder = collectiveXKnownFootnoteOrder(mode);
+          const noteOrder = collectiveXKnownFootnoteOrder(mode, support);
           const noteNumberOf = (note: string | undefined): number | null =>
             note ? noteOrder.indexOf(note) + 1 : null;
           return (
@@ -137,9 +170,17 @@ export function CollectiveXSupportMatrices({
               data-testid={`collectivex-support-matrix-${mode}`}
               className="min-w-0 space-y-3"
             >
-              <h3 className="text-sm font-medium">{t.modes[mode]}</h3>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-max border-collapse text-sm">
+              <h3 id={`${id}-${mode}`} className="text-sm font-medium">
+                {t.modes[mode]}
+              </h3>
+              {/* `relative` keeps the cells' screen-reader-only labels inside this scroll area. */}
+              <div
+                className="relative overflow-x-auto"
+                role="region"
+                tabIndex={0}
+                aria-labelledby={`${id}-${mode}`}
+              >
+                <table className="w-full min-w-[72rem] table-fixed border-collapse text-sm">
                   <caption className="sr-only">
                     {t.modes[mode]} · {t.axes}
                   </caption>
@@ -147,7 +188,7 @@ export function CollectiveXSupportMatrices({
                     <tr className="border-b border-border/30">
                       <th
                         scope="col"
-                        className="px-3 py-2 text-left text-xs font-medium whitespace-nowrap text-muted-foreground"
+                        className="sticky left-0 z-10 w-28 bg-card px-2 py-2 text-left text-xs font-medium whitespace-nowrap text-muted-foreground"
                       >
                         {t.axes}
                       </th>
@@ -167,12 +208,12 @@ export function CollectiveXSupportMatrices({
                       <tr key={sku} className="border-t border-border/20">
                         <th
                           scope="row"
-                          className="px-3 py-2 text-left font-mono text-xs font-medium whitespace-nowrap"
+                          className="sticky left-0 z-10 bg-card px-2 py-2 text-left font-mono text-xs font-medium whitespace-nowrap"
                         >
                           {sku.toUpperCase()}
                         </th>
                         {COLLECTIVEX_KNOWN_LIBRARIES.map((library) => {
-                          const kase = COLLECTIVEX_KNOWN_SUPPORT[mode][sku][library];
+                          const kase = support[mode][sku][library];
                           const pairNa = kase.ep8.status === 'na' && kase.ep16.status === 'na';
                           const cellVersions = versions.get(`${mode}/${sku}/${library}`) ?? [];
                           return (
@@ -182,50 +223,80 @@ export function CollectiveXSupportMatrices({
                               data-mode={mode}
                               data-sku={sku}
                               data-library={library}
-                              className="border-l border-border/20 px-2 py-1.5 text-center"
+                              className="border-l border-border/20 px-1 py-1.5 text-center"
                             >
-                              {pairNa ? (
-                                <span
-                                  data-testid="collectivex-known-na"
-                                  title={noteTextOf(kase.ep8.note) ?? undefined}
-                                  aria-label={`${sku.toUpperCase()} × ${collectiveXBackendLabel(library)}: ${t.na}${
-                                    noteTextOf(kase.ep8.note)
-                                      ? ` — ${noteTextOf(kase.ep8.note)}`
-                                      : ''
-                                  }`}
-                                  className="text-muted-foreground/60"
-                                >
-                                  —{kase.ep8.note ? <sup>{noteNumberOf(kase.ep8.note)}</sup> : null}
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1">
-                                  <EpChip
-                                    ep={kase.ep8}
-                                    degree={8}
-                                    noteNumber={noteNumberOf(kase.ep8.note)}
-                                    noteText={noteTextOf(kase.ep8.note)}
-                                    formatNote={t.note}
-                                  />
-                                  <EpChip
-                                    ep={kase.ep16}
-                                    degree={16}
-                                    noteNumber={noteNumberOf(kase.ep16.note)}
-                                    noteText={noteTextOf(kase.ep16.note)}
-                                    formatNote={t.note}
-                                  />
-                                </span>
-                              )}
-                              {cellVersions.length > 0 ? (
-                                <span
-                                  data-testid="collectivex-known-version"
-                                  title={`${t.version}: ${cellVersions.join(', ')}`}
-                                  className="mt-1 block font-mono text-2xs leading-tight whitespace-nowrap text-muted-foreground"
-                                >
-                                  {[
-                                    ...new Set(cellVersions.map(collectiveXShortLibraryVersion)),
-                                  ].join(', ')}
-                                </span>
-                              ) : null}
+                              <div className="flex h-6 items-center justify-center">
+                                {pairNa ? (
+                                  <span
+                                    role="img"
+                                    data-testid="collectivex-known-na"
+                                    title={noteTextOf(kase.ep8.note) ?? undefined}
+                                    aria-label={`${sku.toUpperCase()} × ${collectiveXBackendLabel(library)}${t.colon}${t.na}${
+                                      noteTextOf(kase.ep8.note)
+                                        ? ` — ${noteTextOf(kase.ep8.note)}`
+                                        : ''
+                                    }`}
+                                    className="text-muted-foreground/60"
+                                  >
+                                    —
+                                    {kase.ep8.note ? (
+                                      <sup>{noteNumberOf(kase.ep8.note)}</sup>
+                                    ) : null}
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1">
+                                    <EpChip
+                                      ep={kase.ep8}
+                                      degree={8}
+                                      noteNumber={noteNumberOf(kase.ep8.note)}
+                                      noteText={noteTextOf(kase.ep8.note)}
+                                    />
+                                    <EpChip
+                                      ep={kase.ep16}
+                                      degree={16}
+                                      noteNumber={noteNumberOf(kase.ep16.note)}
+                                      noteText={noteTextOf(kase.ep16.note)}
+                                    />
+                                  </span>
+                                )}
+                              </div>
+                              <div className="mt-1 h-5">
+                                {cellVersions.length > 0 ? (
+                                  <Popover
+                                    onOpenChange={(open) => {
+                                      if (open)
+                                        track('collectivex_version_opened', {
+                                          gpu: sku,
+                                          backend: library,
+                                          mode,
+                                        });
+                                    }}
+                                  >
+                                    <PopoverTrigger
+                                      data-testid="collectivex-known-version"
+                                      title={`${t.version}${t.colon}${cellVersions.join(t.separator)}`}
+                                      className="block w-full truncate font-mono text-2xs leading-5 text-muted-foreground underline decoration-dotted underline-offset-2"
+                                    >
+                                      {[
+                                        ...new Set(
+                                          cellVersions.map(collectiveXShortLibraryVersion),
+                                        ),
+                                      ].join(t.separator)}
+                                    </PopoverTrigger>
+                                    <PopoverContent
+                                      aria-label={t.version}
+                                      className="max-h-64 max-w-[calc(100vw-2rem)] overflow-y-auto text-xs [overflow-wrap:anywhere]"
+                                    >
+                                      <p>{t.version}</p>
+                                      {cellVersions.map((version) => (
+                                        <code key={version} className="block">
+                                          {version}
+                                        </code>
+                                      ))}
+                                    </PopoverContent>
+                                  </Popover>
+                                ) : null}
+                              </div>
                             </td>
                           );
                         })}
@@ -235,10 +306,17 @@ export function CollectiveXSupportMatrices({
                 </table>
               </div>
               <div>
-                <h4 className="text-xs font-medium text-muted-foreground">{t.notes}</h4>
+                <h4
+                  id={`${id}-${mode}-notes`}
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  {t.notes}
+                </h4>
                 <ol
                   data-testid={`collectivex-known-notes-${mode}`}
-                  className="mt-1.5 list-decimal space-y-1 pl-5 text-xs text-muted-foreground"
+                  tabIndex={0}
+                  aria-labelledby={`${id}-${mode} ${id}-${mode}-notes`}
+                  className="mt-1.5 h-56 list-decimal space-y-1 overflow-y-auto pl-5 text-xs text-muted-foreground [overflow-wrap:anywhere]"
                 >
                   {noteOrder.map((note) => (
                     <li key={note}>{COLLECTIVEX_KNOWN_FOOTNOTES[note][locale]}</li>

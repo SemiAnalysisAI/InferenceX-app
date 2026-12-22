@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'bun:test';
+import { scaleLinear } from 'd3';
 
 import {
   POINT_SIZE,
@@ -226,6 +227,14 @@ describe('compactAxisTickFormat', () => {
   it('falls back to the per-value formatter below a billion', () => {
     expect(compactAxisTickFormat([0, 900_000])(500_000)).toBe('500k');
   });
+
+  it('keeps sub-cent and quarter-step ticks apart', () => {
+    const ticks = scaleLinear().domain([0, 0.012]).ticks(6);
+    const labels = ticks.map(compactAxisTickFormat([0, 0.012]));
+    expect(new Set(labels).size).toBe(ticks.length);
+    expect(labels.map(Number)).toEqual(ticks);
+    expect(compactAxisTickFormat([0, 0.3])(0.125)).toBe('0.125');
+  });
 });
 
 describe('logTickFormat', () => {
@@ -233,6 +242,11 @@ describe('logTickFormat', () => {
     const formatter = logTickFormat(mockScale(10, 50));
     expect(formatter(25)).toBe(formatLargeNumber(25));
     expect(formatter(10)).toBe(formatLargeNumber(10));
+  });
+
+  it('keeps narrow sub-cent ticks apart', () => {
+    const formatter = logTickFormat(mockScale(0.003, 0.008));
+    expect([0.003, 0.0035, 0.004].map(formatter).map(Number)).toEqual([0.003, 0.0035, 0.004]);
   });
 
   it('shows only powers of 10 when logRange >= 2', () => {

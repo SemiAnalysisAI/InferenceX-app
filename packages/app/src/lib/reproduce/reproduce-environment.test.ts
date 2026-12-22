@@ -32,6 +32,22 @@ const fingerprint = (file: string, driver: string) => ({
   frameworks: { vllm: '0.33.0rc1.dev1030+gcf5cea2da' },
 });
 
+function launchedContainer(container: string) {
+  return buildReproduceEnvironment(point, {
+    logs: {
+      launch: {
+        container,
+        srtctl_version: null,
+        recipe: null,
+        resources: { nodes: null, cpu: null, gpus: null },
+        steps: [],
+      },
+      fingerprints: [],
+      config_files: [],
+    },
+  } as unknown as ReproducePayload).find((row) => row.key === 'launched_container');
+}
+
 describe('buildReproduceEnvironment', () => {
   it('keeps expected-but-unrecorded values visible and hides facts the run type cannot have', () => {
     const rows = buildReproduceEnvironment({ ...point, image: undefined }, null);
@@ -75,6 +91,15 @@ describe('buildReproduceEnvironment', () => {
       value: 'abc123',
       href: 'https://github.com/SemiAnalysisAI/InferenceX/commit/abc123',
     });
+  });
+
+  it('hides a runner-local launched container and keeps a pullable one', () => {
+    expect(
+      launchedContainer('/data/home/sa-gha-runner/squash/vllm_sha256_f819.sqsh'),
+    ).toBeUndefined();
+    expect(launchedContainer('registry-1.docker.io#vllm/vllm-openai:sha256:f819')?.value).toBe(
+      'registry-1.docker.io#vllm/vllm-openai:sha256:f819',
+    );
   });
 
   it('prefers worker fingerprints over engine-log banners and lists each distinct value', () => {

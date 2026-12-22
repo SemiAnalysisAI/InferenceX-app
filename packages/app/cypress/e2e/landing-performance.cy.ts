@@ -42,15 +42,91 @@ function expectLowCls() {
     .should('be.lessThan', 0.01);
 }
 
+const marquee = '[data-testid="intro-section"] [data-testid="supporter-marquee"]';
+const supportersLink = '[data-testid="supporters-more-row"] > a';
+const primaryLinks = `${marquee} > div > ul:first-child > li > a[href*="#quote-"]`;
+
 describe('Landing page performance', () => {
-  it('features Google instead of Anyscale and links to its localized quote without loading a logo', () => {
+  it('keeps supporter logos on one line without overflowing the page', () => {
+    for (const path of ['/', '/zh']) {
+      cy.visit(path);
+      cy.document().then((doc) => doc.fonts.ready);
+      for (const width of [1440, 1024, 768, 430, 390, 375]) {
+        cy.viewport(width, 844);
+        cy.get('[data-testid="intro-section"]').should(($card) => {
+          const card = $card[0];
+          expect(card.querySelector('[data-testid="supporters-more-row"]')).to.equal(
+            card.firstElementChild,
+          );
+          const root = card.ownerDocument.documentElement;
+          expect(root.scrollWidth).to.be.at.most(root.clientWidth);
+          const rows = card.querySelectorAll('[data-testid="supporter-marquee"] > div > ul');
+          expect(rows).to.have.length(2);
+          expect(rows[0].getAttribute('aria-hidden')).not.to.equal('true');
+          expect(rows[1].getAttribute('aria-hidden')).to.equal('true');
+          const links = rows[0].querySelectorAll<HTMLAnchorElement>('a[href*="#quote-"]');
+          const copies = rows[1].querySelectorAll<HTMLAnchorElement>('a[href*="#quote-"]');
+          expect(links.length).to.be.greaterThan(1);
+          expect(copies).to.have.length(links.length);
+          const first = links[0].getBoundingClientRect();
+          for (const [index, link] of links.entries()) {
+            const rect = link.getBoundingClientRect();
+            expect(rect.width).to.be.greaterThan(0);
+            expect(rect.top + rect.height / 2).to.be.closeTo(first.top + first.height / 2, 1);
+            expect(link.tabIndex).to.equal(0);
+            expect(link.querySelector('img')!.alt).not.to.equal('');
+            expect(copies[index].href).to.equal(link.href);
+            expect(copies[index].tabIndex).to.equal(-1);
+            expect(copies[index].querySelector('img')!.getAttribute('alt')).to.equal('');
+          }
+          const hero = root.querySelector('[data-testid="compare-agentx-primary"]')!;
+          expect(card.getBoundingClientRect().bottom).to.be.at.most(
+            hero.getBoundingClientRect().top,
+          );
+          const more = card.querySelector<HTMLAnchorElement>(supportersLink)!;
+          expect(more.pathname).to.equal(path === '/' ? '/quotes' : '/zh/quotes');
+          const link = more.getBoundingClientRect();
+          const logos = card
+            .querySelector('[data-testid="supporter-marquee"]')!
+            .getBoundingClientRect();
+          expect(link.right).to.be.lessThan(logos.left);
+          expect(link.top + link.height / 2).to.be.closeTo(first.top + first.height / 2, 1);
+          expect(logos.width).to.be.greaterThan(0);
+        });
+      }
+    }
+  });
+
+  it('reveals the last logo when tabbing and skips the duplicate links', () => {
+    cy.viewport(375, 844);
+    cy.visit('/');
+    cy.get(supportersLink).focus();
+    cy.press(Cypress.Keyboard.Keys.TAB);
+    cy.get(primaryLinks).first().should('have.focus');
+    cy.get(primaryLinks).eq(-2).focus();
+    cy.press(Cypress.Keyboard.Keys.TAB);
+    cy.get(primaryLinks).last().should('have.focus').and('be.visible');
+    cy.get(marquee).should(($viewport) => {
+      const viewport = $viewport[0].getBoundingClientRect();
+      const last = $viewport[0]
+        .querySelector('ul:first-child li:last-child img')!
+        .getBoundingClientRect();
+      expect(last.left).to.be.at.least(viewport.left - 1);
+      expect(last.right).to.be.at.most(viewport.right + 1);
+    });
+    cy.press(Cypress.Keyboard.Keys.TAB);
+    cy.get('[data-testid="compare-agentx-revenue-calculator-link"]').should('have.focus');
+  });
+
+  it('opens the localized Google quote from the focused logo', () => {
     for (const prefix of ['', '/zh']) {
       cy.visit(prefix || '/');
-      cy.get('[data-testid="intro-section"]').within(() => {
-        cy.contains('a', 'Google').should('have.attr', 'href', `${prefix}/quotes#quote-google`);
-        cy.get('img[alt="Google"]').should('not.exist');
-        cy.contains('a', 'Google').click();
-      });
+      cy.get(`${primaryLinks} img[alt="Anyscale"]`).should('not.exist');
+      // Enter keyboard modality so :focus-visible stops the moving track.
+      cy.press(Cypress.Keyboard.Keys.TAB);
+      cy.get(`${primaryLinks} img[alt="Google"]`).closest('a').focus();
+      cy.focused().should('have.attr', 'href', `${prefix}/quotes#quote-google`);
+      cy.press(Cypress.Keyboard.Keys.ENTER);
       cy.location('pathname').should('eq', `${prefix}/quotes`);
       cy.location('hash').should('eq', '#quote-google');
       cy.get('#quote-google').should('be.visible');
@@ -61,12 +137,11 @@ describe('Landing page performance', () => {
     cy.viewport(412, 823);
     cy.request('/')
       .its('body')
-      .should('contain', 'All quotes and supporters')
+      .should('contain', 'InferenceX supporters')
       .and('contain', 'href="/quotes#quote-minimax"')
-      .and('contain', 'data-testid="launch-banner"')
-      // Both A/B arms are server-rendered; the pre-paint style shows only the assigned one.
-      .and('contain', 'data-banner-variant="ubenchx"')
-      .and('contain', 'data-banner-variant="operatorx"');
+      .and('not.contain', 'data-testid="launch-banner"')
+      .and('not.contain', 'data-banner-variant=')
+      .and('not.contain', 'id="landing-banner-prepaint"');
 
     // The previous page can still be loading a chunk when this intercept starts, and the visit
     // below aborts it. Cypress fails the test when a response callback loses its browser
@@ -87,21 +162,14 @@ describe('Landing page performance', () => {
       },
     });
 
-    // Hydration may already have dropped the unassigned arm by now, so only its visibility is
-    // checked here; the server-rendered markup is checked on the request above.
-    cy.get('[data-banner-variant="ubenchx"]:visible').should('not.exist');
-    cy.get('[data-testid="launch-banner"]:visible')
-      .should('have.length', 1)
-      .and('have.attr', 'href', '/infx/inference/glm-5-3');
-    cy.get('[data-testid="intro-section"]').should('contain.text', 'All quotes and supporters');
+    cy.get('[data-testid="launch-banner"]').should('not.exist');
+    cy.get(supportersLink).should('contain.text', 'InferenceX supporters');
     cy.get('[data-testid="compare-agentx-primary"]').should('be.visible');
-    cy.get('[data-testid="supporters-more-row"]')
-      .find('a')
-      .should('have.text', 'All quotes and supporters');
+    cy.get(supportersLink).find('span:visible').should('have.text', 'Supporters');
     expectLowCls();
   });
 
-  it('hides a dismissed server-rendered banner before paint without shifting content', () => {
+  it('ignores an old banner dismissal without shifting content', () => {
     cy.viewport(412, 823);
     cy.visit('/', {
       onBeforeLoad(win) {
@@ -110,19 +178,32 @@ describe('Landing page performance', () => {
       },
     });
 
-    cy.get('html').should('have.attr', 'data-landing-banner-dismissed');
+    cy.get('html').should('not.have.attr', 'data-landing-banner-dismissed');
     cy.get('[data-testid="launch-banner"]').should('not.exist');
-    cy.get('[data-testid="intro-section"]').should('contain.text', 'All quotes and supporters');
+    cy.get(supportersLink).find('span:visible').should('have.text', 'Supporters');
     expectLowCls();
   });
 
-  it('loads only colored supporter logos on mobile', () => {
+  it('loads the supporter images without extra logo variants on mobile', () => {
     cy.viewport(412, 823);
     cy.visit('/');
 
+    cy.get<HTMLImageElement>(`${primaryLinks} img`).should(($images) => {
+      for (const image of $images) expect(image.naturalWidth, image.alt).to.be.greaterThan(0);
+    });
     cy.window().then((win) => {
       const resourceNames = win.performance.getEntriesByType('resource').map((entry) => entry.name);
-      const landingLogos = new Set(resourceNames.filter((name) => name.includes('/logos/')));
+      const displayedLogos = new Set(
+        Array.from(
+          win.document.querySelectorAll<HTMLImageElement>(
+            `[data-testid="landing-latest-news"] img, ${primaryLinks} img`,
+          ),
+          (img) => img.currentSrc || img.src,
+        ),
+      );
+      const landingLogos = new Set(
+        resourceNames.filter((name) => name.includes('/logos/') && !displayedLogos.has(name)),
+      );
       expect(landingLogos.size).to.be.lessThan(6);
       expect(
         [...landingLogos].filter((name) => {
