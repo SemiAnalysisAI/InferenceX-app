@@ -8,8 +8,6 @@ import {
   fetchCollectiveXRun,
   fetchCollectiveXChangelog,
   fetchCollectiveXRunList,
-  fetchReliability,
-  fetchEvaluations,
   fetchFrameworkReleases,
   fetchLatestImages,
 } from './api';
@@ -163,25 +161,6 @@ describe('fetchDashboardAvailability', () => {
       expect.objectContaining({}),
     );
     expect(result.models).toEqual(['dsr1']);
-  });
-});
-
-describe('fetchReliability', () => {
-  it('fetches from /api/v1/reliability', async () => {
-    mockOk([{ hardware: 'h100', date: '2026-03-01', n_success: 10, total: 10 }]);
-    const result = await fetchReliability();
-    expect(mockFetch).toHaveBeenCalledWith('/api/v1/reliability', expect.objectContaining({}));
-    expect(result).toHaveLength(1);
-    expect(result[0].hardware).toBe('h100');
-  });
-});
-
-describe('fetchEvaluations', () => {
-  it('fetches from /api/v1/evaluations', async () => {
-    mockOk([{ task: 'gsm8k', model: 'dsr1' }]);
-    const result = await fetchEvaluations();
-    expect(mockFetch).toHaveBeenCalledWith('/api/v1/evaluations', expect.objectContaining({}));
-    expect(result[0].task).toBe('gsm8k');
   });
 });
 

@@ -396,7 +396,7 @@ const benchmarkMetricsSchema: ApiSchema = {
       type: 'integer',
       enum: [1],
       description:
-        'TRT tier counters close to an independent cached-token measurement within one percentage point. External includes host.',
+        'TRT or vLLM tier counters close to an independent cached-token measurement within one percentage point. External includes host.',
     },
     server_token_coverage_mismatch: {
       type: 'integer',

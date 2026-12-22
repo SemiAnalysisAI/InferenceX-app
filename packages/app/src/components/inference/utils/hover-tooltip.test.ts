@@ -122,6 +122,13 @@ describe('axisLabelUnit', () => {
 });
 
 describe('generateHoverTooltipContent', () => {
+  it('shows the chip count without a parallelism layout for GPT-Ada', () => {
+    const point = { ...agenticPoint(), framework: 'gpt-ada', decode_tp: 8, decode_dcp_size: 8 };
+    const { text } = hover(config(point));
+    expect(text).toContain('8 chips');
+    expect(text).not.toContain('TP8');
+  });
+
   it('shows the headline values, compact config and cache bar', () => {
     const { text, hasCacheBar } = hover(config(agenticPoint()));
     expect(text).toContain('B300 (SGLang)');

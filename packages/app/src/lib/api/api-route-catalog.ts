@@ -2251,7 +2251,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: '8ec33d1cbe8a0877e97b563aeb96e32b4730ddb9e0bc69947d2b9ac74d82ba48',
+    sourceSha256: '3f3cb56e0411389dc6b8f3a50c47f0b9bf57c667d8e70def28b531c30c4accfb',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2407,7 +2407,7 @@ export const apiContractSourceDigests = [
     source: 'src/lib/api/api.ts',
     // CollectiveX dataset and changelog reads use the documented v=2 cache
     // revision. A stale response triggers a reload that bypasses the early fetch.
-    sourceSha256: '780a8389092b762a94dfea27546d8154965d80edb48c2fa3b3d3cd40c800406e',
+    sourceSha256: '91b0322eb3af154fb7e44de0a6bcaa55aba13dd80375b616db2bcf0a55e343dc',
     reviewArea: {
       en: 'Public API client parameter serialization and TypeScript response contracts.',
       zh: '公开 API 客户端的参数序列化和 TypeScript 响应契约。',
@@ -2546,10 +2546,11 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/etl/compute-chart-series.ts',
+    // Version 26 splits the vLLM external KV transfer band by tier; 27 drops idle tiers.
     // Version 24 is readable with both summary formats. The response projection
     // distinguishes pooled work from role-scoped service and frontend counts.
     // The pooled flag stays on the internal computation result for backfill only.
-    sourceSha256: 'f4b554e87945a4c59c5ce0b84563efac0547589ba828efe35ec645615667d71c',
+    sourceSha256: '50503fe0b16348a07f192175147980e4983c0964e58561a2cc99d3457c74f22b',
     reviewArea: {
       en: 'Server metric chart version, supported engine metrics, source identity, and missing-data semantics.',
       zh: '服务器指标图表版本、支持的引擎指标、来源标识以及缺失数据语义。',
@@ -2679,7 +2680,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/trace-server-metrics.ts',
-    sourceSha256: '7ab1ea894af7decd84fe2fdf676685825ff04dc3c741fbd16b931bed1ea83379',
+    sourceSha256: '5a98f749307b493e4cda85bc8145274e502895d91931ffa31939e5de63a2f527',
     reviewArea: {
       en: 'Trace server metric metadata, time-series groups, source labels, and units.',
       zh: '跟踪服务器指标元数据、时间序列分组、来源标签和单位。',

@@ -6,3 +6,9 @@
 export function hidesServingImage(frameworkOrKey: string | null | undefined): boolean {
   return Boolean(frameworkOrKey) && /(?:^|[_-])gpt-ada$/u.test(frameworkOrKey ?? '');
 }
+
+/**
+ * Configurations whose parallelism layout is not shown: GPT-Ada preview results carry the chip
+ * count but not a verified TP/EP/DCP layout or prefill/decode split, so only the chip count shows.
+ */
+export const hidesParallelism = hidesServingImage;
