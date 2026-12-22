@@ -2550,7 +2550,7 @@ export const apiContractSourceDigests = [
     // Version 24 is readable with both summary formats. The response projection
     // distinguishes pooled work from role-scoped service and frontend counts.
     // The pooled flag stays on the internal computation result for backfill only.
-    sourceSha256: '88cfabf32aab1896c5bb70e8c62bc2981968f5ed306503aa64d8784d2ee8d8bd',
+    sourceSha256: '50503fe0b16348a07f192175147980e4983c0964e58561a2cc99d3457c74f22b',
     reviewArea: {
       en: 'Server metric chart version, supported engine metrics, source identity, and missing-data semantics.',
       zh: '服务器指标图表版本、支持的引擎指标、来源标识以及缺失数据语义。',
@@ -2680,7 +2680,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/trace-server-metrics.ts',
-    sourceSha256: '7ab1ea894af7decd84fe2fdf676685825ff04dc3c741fbd16b931bed1ea83379',
+    sourceSha256: '5a98f749307b493e4cda85bc8145274e502895d91931ffa31939e5de63a2f527',
     reviewArea: {
       en: 'Trace server metric metadata, time-series groups, source labels, and units.',
       zh: '跟踪服务器指标元数据、时间序列分组、来源标签和单位。',
