@@ -876,6 +876,7 @@ async function syncRunChildren(
 ): Promise<void> {
   const rows = await source<Row[]>`
     select ${source(columns[table])} from ${source(table)} where workflow_run_id = ${sourceRunId}
+    ${table === 'changelog_entries' ? source`order by id` : source``}
   `;
   await insertRows(
     db,
