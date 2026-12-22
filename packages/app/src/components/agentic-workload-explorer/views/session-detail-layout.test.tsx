@@ -4,7 +4,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, type AnchorHTMLAttributes, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, mock, vi } from 'bun:test';
-import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
+import {
+  advanceTimersByTime,
+  stubGlobal,
+  unstubAllGlobals,
+  useFakeTimers,
+  useRealTimers,
+} from '@/test/helpers';
 import { EXPLORER_BASE_PATH } from '@/lib/agentic-workload-explorer/paths';
 import { useSession } from '@/lib/agentic-workload-explorer/session-context';
 
@@ -37,6 +43,8 @@ import SessionLayout from '@/components/agentic-workload-explorer/views/session-
 
 class ControlledIntersectionObserver {
   static instances: ControlledIntersectionObserver[] = [];
+  /** The end of the list stays on screen, which a browser reports on every observe. */
+  static inView = false;
   target: Element | null = null;
   private readonly callback: IntersectionObserverCallback;
   constructor(callback: IntersectionObserverCallback) {
@@ -45,6 +53,10 @@ class ControlledIntersectionObserver {
   }
   observe(target: Element) {
     this.target = target;
+    if (!ControlledIntersectionObserver.inView) return;
+    queueMicrotask(() => {
+      if (this.target) this.intersect();
+    });
   }
   unobserve() {
     this.target = null;
@@ -87,6 +99,7 @@ const session = {
 interface Pending {
   url: URL;
   answer: () => void;
+  fail: () => void;
 }
 let pending: Pending[];
 let container: HTMLDivElement;
@@ -97,6 +110,7 @@ const client = new QueryClient();
 beforeEach(() => {
   currentPath = `${EXPLORER_BASE_PATH}/sessions/S1/conversation`;
   ControlledIntersectionObserver.instances = [];
+  ControlledIntersectionObserver.inView = false;
   pending = [];
   shown = null;
   stubGlobal('IntersectionObserver', ControlledIntersectionObserver);
@@ -122,6 +136,7 @@ beforeEach(() => {
             status: 200,
             json: () => Promise.resolve({ session, requests, total: TOTAL, limit, offset }),
           } as Response),
+        fail: () => resolve({ ok: false, status: 500 } as Response),
       });
       return promise;
     }),
@@ -132,6 +147,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  useRealTimers();
   act(() => root.unmount());
   container.remove();
   unstubAllGlobals();
@@ -217,6 +233,28 @@ describe('SessionLayout', () => {
 
     expect(ids()).toEqual(Array.from({ length: 100 }, (_, k) => `r-${TOTAL - 1 - k}`));
     expect(container.textContent).toContain('100 / 150');
+  });
+
+  it('asks for a failed page again only after a pause, at the full page size', async () => {
+    useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    ControlledIntersectionObserver.inView = true;
+    await settle(render);
+    await settle(() => pending[0].answer());
+
+    // The server fails at every page size the layout falls back to.
+    let next = 1;
+    while (next < pending.length && next < 40) {
+      const { fail } = pending[next++];
+      await settle(fail);
+    }
+    expect(next).toBeLessThan(40);
+    expect(pending[next - 1].url.searchParams.get('limit')).toBe('1');
+
+    await settle(() => advanceTimersByTime(2000));
+    expect(pending[next].url.searchParams.get('offset')).toBe('100');
+    expect(pending[next].url.searchParams.get('limit')).toBe('100');
+    await settle(() => pending[next].answer());
+    expect(ids()).toHaveLength(TOTAL);
   });
 
   it('drops a page without hash ids that lands after a hash tab reloads the list', async () => {

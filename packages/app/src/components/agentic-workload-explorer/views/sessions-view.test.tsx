@@ -5,7 +5,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, type AnchorHTMLAttributes, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, mock, vi } from 'bun:test';
-import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
+import {
+  advanceTimersByTime,
+  stubGlobal,
+  unstubAllGlobals,
+  useFakeTimers,
+  useRealTimers,
+} from '@/test/helpers';
 import type { Session } from '@/lib/agentic-workload-explorer/api-types';
 
 let currentParams = new URLSearchParams();
@@ -36,6 +42,8 @@ import SessionsPage from '@/components/agentic-workload-explorer/views/sessions-
 
 class ControlledIntersectionObserver implements IntersectionObserver {
   static instances: ControlledIntersectionObserver[] = [];
+  /** The end of the list stays on screen, which a browser reports on every observe. */
+  static inView = false;
   readonly root = null;
   readonly rootMargin: string;
   readonly scrollMargin = '0px';
@@ -49,6 +57,10 @@ class ControlledIntersectionObserver implements IntersectionObserver {
   }
   observe(target: Element) {
     this.target = target;
+    if (!ControlledIntersectionObserver.inView) return;
+    queueMicrotask(() => {
+      if (this.target) this.intersect();
+    });
   }
   unobserve() {
     this.target = null;
@@ -100,6 +112,7 @@ function makeSession(id: string): Session {
 interface Pending {
   url: URL;
   resolve: (sessions: Session[], stats?: { total: number }) => void;
+  fail: () => void;
 }
 
 let pending: Pending[];
@@ -109,6 +122,7 @@ let root: Root;
 beforeEach(() => {
   currentParams = new URLSearchParams();
   ControlledIntersectionObserver.instances = [];
+  ControlledIntersectionObserver.inView = false;
   pending = [];
   stubGlobal('IntersectionObserver', ControlledIntersectionObserver);
   stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -116,9 +130,10 @@ beforeEach(() => {
     'fetch',
     vi.fn((input: string | URL | Request) => {
       const url = new URL(String(input), 'http://x');
-      return new Promise<Response>((resolve) => {
+      return new Promise<Response>((resolve, reject) => {
         pending.push({
           url,
+          fail: () => reject(new TypeError('Failed to fetch')),
           resolve(sessions, stats) {
             resolve({
               ok: true,
@@ -140,6 +155,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  useRealTimers();
   act(() => root.unmount());
   container.remove();
   unstubAllGlobals();
@@ -211,6 +227,20 @@ describe('SessionsPage out-of-order responses', () => {
     await settle(() => pending[1].resolve(rows('all', 50)));
     const ids = shownIds();
     expect(ids.every((id) => id.startsWith('claude-'))).toBe(true);
+  });
+
+  it('asks for a failed page again only after a pause', async () => {
+    useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    ControlledIntersectionObserver.inView = true;
+    await settle(render);
+    await settle(() => pending[0].resolve(rows('all', 0)));
+    for (let i = 1; i < pending.length && i < 20; i++) await settle(pending[i].fail);
+    expect(pending).toHaveLength(2);
+
+    await settle(() => advanceTimersByTime(2000));
+    expect(pending).toHaveLength(3);
+    await settle(() => pending[2].resolve(rows('all', 50).slice(0, 10)));
+    expect(shownIds()).toHaveLength(60);
   });
 
   it('pages the new query without a gap after a filter change', async () => {
