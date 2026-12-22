@@ -307,6 +307,19 @@ describe('StatisticsPage', () => {
     expect(entry('turn 200').disabled).toBe(false);
   });
 
+  it('scrolls to a row past the row limit when a frame runs before the row renders', async () => {
+    stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => {
+      f(0);
+      return 0;
+    });
+    await openPage();
+    expect(document.querySelector('#turn-90')).toBeNull();
+
+    await settle(() => click(entry('turn 90')));
+
+    expect(scrolls).toEqual(['turn-90']);
+  });
+
   it('keeps the ring on a row for two seconds after a second jump to it', async () => {
     useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     await openPage();
