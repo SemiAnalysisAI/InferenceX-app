@@ -9,6 +9,7 @@ export const FW_REGISTRY: Record<string, FwEntry> = {
   'coreweave-vera-rubin': { label: 'Vera Rubin' },
   'dynamo-gpt-ada': { label: 'GPT-Ada' },
   'dynamo-sglang': { label: 'Dynamo SGLang' },
+  'dynamo-tilert': { label: 'Dynamo TileRT' },
   'dynamo-trt': { label: 'Dynamo TRTLLM' },
   'dynamo-vllm': { label: 'Dynamo vLLM' },
   'gpt-ada': { label: 'GPT-Ada' },
