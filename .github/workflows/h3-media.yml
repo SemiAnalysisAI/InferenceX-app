@@ -102,7 +102,6 @@ jobs:
             bun packages/app/scripts/video-renditions.ts --run "$H3_RUN_ID"
           fi
 
-      # Receipts mark finished clips, so re-running this job encodes only the rest.
       - name: Notify Slack on failure
         if: failure() || cancelled()
         uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d # v4.0.0
@@ -111,5 +110,5 @@ jobs:
           webhook-type: incoming-webhook
           payload: |
             {
-              "text": ":rotating_light: *H3 web playback renditions job ${{ job.status == 'cancelled' && 'was cancelled' || 'failed' }}*\nSource run ID: ${{ inputs.backfill_renditions && 'backfill' || inputs.run_id || github.event.client_payload.source_run_id }}\nOriginals keep serving; re-run the failed job to encode the remaining clips.\n<${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View run>"
+              "text": ":rotating_light: *H3 web playback renditions job ${{ job.status == 'cancelled' && 'was cancelled' || 'failed' }}*\nSource run ID: ${{ inputs.backfill_renditions && 'backfill' || inputs.run_id || github.event.client_payload.source_run_id }}\nOriginals keep serving; a re-run encodes only the clips without a receipt.\n<${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View run>"
             }
