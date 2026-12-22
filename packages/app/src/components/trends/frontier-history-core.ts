@@ -1,4 +1,5 @@
 import { DEFAULT_CHIP_BASIS, type ChipBasis } from '@/lib/benchmarks/chip-basis';
+import { hidesServingImage } from '@/lib/catalog/serving-image';
 import {
   rowSupportsTrendMetric,
   rowToLightweightPoint,
@@ -332,7 +333,7 @@ function buildSeries(
       measured: point.trendSource?.date ?? point.date,
       runUrl: point.trendSource?.runUrl ?? null,
       config: hwKey,
-      image: row.image ?? null,
+      image: hidesServingImage(hwKey) ? null : (row.image ?? null),
     });
     entry.byDate.set(date, list);
   }

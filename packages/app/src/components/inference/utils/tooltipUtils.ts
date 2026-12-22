@@ -1,4 +1,5 @@
 import { getPointHardwareConfig } from '@/lib/benchmarks/inference-labels';
+import { hidesServingImage } from '@/lib/catalog/serving-image';
 import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
 import {
   speculativeDecodingLabel,
@@ -1714,9 +1715,10 @@ export const buildPointDetails = (config: TooltipConfig): PointDetails => {
   const power = pinnedSectionHTML(
     powerSectionHTML(d, selectedYAxisMetric, locale, config.powerLabelStyle, token),
   );
-  const footer = d.image
-    ? `<div class="pinned-image"><span>${t.image}</span><p>${escapeHtml(d.image.trim())}</p></div>`
-    : '';
+  const footer =
+    d.image && !hidesServingImage(d.framework)
+      ? `<div class="pinned-image"><span>${t.image}</span><p>${escapeHtml(d.image.trim())}</p></div>`
+      : '';
   const entryDate = comparisonEntryDate(d.date);
   const comparisonDate = config.comparisonLabel ?? formatTooltipDate(entryDate, locale);
   const label =
