@@ -97,6 +97,7 @@ import {
   clearPerfRulers,
   computeIsoXRulerGeometry,
   computePerfRulerLabelLayouts,
+  perfRulerLabelFontSize,
   deletePerfRuler,
   intersectPathAtX,
   isPerfRulerCurveVisible,
@@ -2477,6 +2478,7 @@ const ScatterGraph = React.memo(
           chartHeight: height,
         });
         renderPerfRulers(zoomGroup, entries, {
+          labelFontSize: perfRulerLabelFontSize(width),
           color: 'var(--primary)',
           halo: 'var(--background)',
           onDelete: (id) => {

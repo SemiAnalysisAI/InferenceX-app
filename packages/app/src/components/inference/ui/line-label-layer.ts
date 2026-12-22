@@ -125,6 +125,7 @@ export interface PillOccluder {
 
 const NARROW_PLOT_WIDTH = 360;
 const NARROW_PILL_LIMIT = 3;
+const NARROW_PILL_FONT_SIZE = 11;
 const NARROW_PILL_SHARE = 0.45;
 
 export function pillWidthBudget(plotWidth: number): number {
@@ -889,10 +890,16 @@ export function renderLineLabels(
     .style('transition', 'opacity 150ms ease')
     .style('opacity', (label) => (label.visible ? opacity : 0));
 
+  // Phone-width plots get smaller pill text so the pills cover less of the curves.
+  const pillFontSize =
+    bounds !== null && bounds.right - bounds.left < NARROW_PLOT_WIDTH
+      ? NARROW_PILL_FONT_SIZE
+      : CHART_TYPE.lineLabel;
   selection.each(function (label) {
     const labelGroup = d3.select<SVGGElement, LineLabelPlacement>(this);
     options.configureGroup?.(labelGroup, label);
     const text = labelGroup.select<SVGTextElement>(':scope > text.ll-text');
+    text.attr('font-size', px(pillFontSize));
     const space = iconSpace(options.iconFor?.(label));
     if (space > 0) text.attr('x', space);
     else text.attr('x', null);
