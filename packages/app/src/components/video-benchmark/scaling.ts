@@ -1,3 +1,4 @@
+import { group as groupBy } from 'd3';
 import { gpuSecondsPerClip, medianSpeedup, over } from './comparison';
 import { positive, type VideoPoint } from './metrics';
 import type { ResultCell, ResultsState } from './results';
@@ -34,7 +35,7 @@ export function scalingLine<T extends ScalingCell>(
   cells: readonly T[],
   basis: CostBasis,
 ): ScalingLine<T> | null {
-  const byCount = Map.groupBy(
+  const byCount = groupBy(
     cells
       .filter(({ point }) => positive(point.participating))
       .toSorted(

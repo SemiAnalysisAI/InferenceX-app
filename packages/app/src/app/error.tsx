@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { track } from '@/lib/analytics/analytics';
 import { isZhPathname } from '@/lib/i18n/i18n';
+import { reloadOnChunkError } from '@/lib/runtime/chunk-load-recovery';
 
 const STRINGS = {
   en: {
@@ -32,7 +33,13 @@ export default function Error({
 
   useEffect(() => {
     console.error(error);
-    track('error_page_shown', { message: error.message, digest: error.digest, locale });
+    track('error_page_shown', {
+      message: error.message,
+      stack: error.stack,
+      digest: error.digest,
+      locale,
+    });
+    reloadOnChunkError(error);
   }, [error, locale]);
 
   return (

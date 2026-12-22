@@ -8,6 +8,7 @@ import {
   MoveHorizontal,
   PanelLeftDashed,
 } from 'lucide-react';
+import { group as groupBy } from 'd3';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { InfoHelp } from '@/components/ui/option-info';
@@ -291,7 +292,7 @@ function pickerLabels(points: readonly VideoPoint[], locale: 'en' | 'zh', unoffi
   const names = new Map(points.map((p) => [stagePointKey(p), identity(p)]));
   const label = (p: VideoPoint) => names.get(stagePointKey(p)) ?? identity(p);
   const distinguish = (detail: (p: VideoPoint) => string | null | undefined) => {
-    for (const [name, peers] of Map.groupBy(points, label)) {
+    for (const [name, peers] of groupBy(points, label)) {
       if (peers.length < 2 || new Set(peers.map(detail)).size < 2) continue;
       for (const p of peers) names.set(stagePointKey(p), `${name} · ${detail(p) ?? '—'}`);
     }

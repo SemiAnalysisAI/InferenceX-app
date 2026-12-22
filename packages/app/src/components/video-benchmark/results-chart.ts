@@ -1,3 +1,4 @@
+import { group as groupBy } from 'd3';
 import { costTierOptionLabel } from '@/components/inference/metric-registry';
 import { frontierArea } from '@/components/inference/utils/best-series-per-sku';
 import { comparePrecisions } from '@/lib/benchmarks/default-precisions';
@@ -475,7 +476,7 @@ export function resultsChartSeries(
   const x = RESULTS_X_METRICS[selection.x],
     y = RESULTS_Y_METRICS[selection.y];
   if (x.rankOn) return onAttributeAxis(cells, selection, x.rankOn);
-  const groups = Map.groupBy(plottedPoints(cells, selection), ({ point }) => seriesKey(point.cell));
+  const groups = groupBy(plottedPoints(cells, selection), ({ point }) => seriesKey(point.cell));
   const series = [...groups].map(([key, plotted]): ResultsChartSeries => {
     const points = plotted.map(({ point }) => point);
     const frontier = globalParetoFrontier(points, x.better === 'higher', y.better === 'higher');

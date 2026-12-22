@@ -1676,7 +1676,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/operatorx/service.ts',
-    sourceSha256: '225df1b266bf5ee0653aca2f03c4f8871bc535b52826082d81bb74673cf65743',
+    sourceSha256: '2686efd93e78648e29ec9c5f16fb2db63934ee00b5acaa951282028e93d135d0',
     reviewArea: {
       en: 'OperatorX bulk compact reads, revision-keyed shared Blob comparisons, raw fallback, partial/revision cache exclusion and bounded timeline reads.',
       zh: 'OperatorX 批量精简读取、按 revision 共享 Blob 对比缓存、原始数据回退、部分失败或 revision 变更时不缓存，以及时间线限流并行读取规则。',
@@ -1869,7 +1869,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results.ts',
-    sourceSha256: '86254c1afb70ab556e785d429c2495443e1e025ce4c2632dde038ff16fbcdc35',
+    sourceSha256: '89ac9aec2aa3f6127297d831cc5b9c7e8c50028a7e9cf352cd14ff421fd150ed',
     reviewArea: {
       en: 'Shared VideoGenX results selectors, sample admission and dual GPU cost bases.',
       zh: 'VideoGenX 结果页共用的筛选、样本准入及两种 GPU 成本口径。',
@@ -1885,7 +1885,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results-chart.ts',
-    sourceSha256: '025b152a5063bd69672af28755fb5311c041afb00d52fc266d208cbb424ef0f5',
+    sourceSha256: '99a84d8854a99a258e052c38d556c23846bfd795ea80f9c2f06360fe81962da4',
     reviewArea: {
       en: 'VideoGenX results chart axes, accepted r_x/r_y metric keys, GPU basis and deployment detail key.',
       zh: 'VideoGenX 结果图表的坐标轴、r_x/r_y 可接受的指标键、GPU 口径及部署详情键。',
@@ -1965,7 +1965,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/video/video-replay.ts',
-    sourceSha256: 'eaa91f55aa3370a55ba7e8f87450786f26bda815f03229f74bb7faa10576b36b',
+    sourceSha256: 'efa685882e807474f8653b1d3e7a4180b15a3a48aa484aaa48073b5c60bdfb49',
     reviewArea: {
       en: 'Development-only original artifact replay, exact source media membership and private byte-range delivery.',
       zh: '仅开发环境使用的原始产物回放、精确来源媒体匹配及私有字节区间读取。',

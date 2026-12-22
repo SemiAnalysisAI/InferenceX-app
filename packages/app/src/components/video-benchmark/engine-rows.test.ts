@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { withoutMapGroupBy } from '@/test/helpers';
 import { engineRows } from './engine-rows';
 import type { VideoPoint } from './metrics';
 
@@ -33,6 +34,12 @@ describe('engineRows', () => {
       [1, 'vllm-omni', 1.25, 'slower'],
       [8, null, null, null],
     ]);
+  });
+
+  it('compares engines in browsers without Map.groupBy', () => {
+    const cells = [cell('vllm-omni', 1, 160), cell('sglang', 1, 200), cell('sglang', 8, 20)];
+    const drawn = new Map([['mi355x', 'sglang']]);
+    expect(withoutMapGroupBy(() => engineRows(cells, drawn))).toEqual(engineRows(cells, drawn));
   });
 
   it('keeps a GPU count only one engine measured, and tells a missing count from a missing engine', () => {

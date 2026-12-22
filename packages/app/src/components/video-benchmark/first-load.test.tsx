@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, expect, it, vi, mock } from 'bun:test';
-import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
+import { stubGlobal, unstubAllGlobals, withoutMapGroupBy } from '@/test/helpers';
 import { click, eventually, get, render as mount } from '@/test/dom';
 import VideoResultsClips from './VideoResultsClips';
 import { videoHistoryEntry, type VideoHistoryPage } from './history';
@@ -108,6 +108,31 @@ it.each([true, false])(
     );
   },
 );
+
+it('renders the clips in a browser without Map.groupBy', () => {
+  const { stored } = referenceQualityFixture(20);
+  const point = namedRunPoints(
+    [{ schemaVersion: 1, entries: [videoHistoryEntry(stored, null)], nextPage: null }],
+    stored.runId,
+  ).find((p) => p.cell === 'c1')!;
+  const html = withoutMapGroupBy(() =>
+    renderToString(
+      <QueryClientProvider client={new QueryClient()}>
+        <VideoResultsClips
+          points={[point]}
+          initialSides={{ [videoClipSourceKey(point)]: null }}
+          colorFor={() => 'black'}
+          against="reference"
+          onAgainstChange={() => {}}
+          onSubjectChange={() => {}}
+          onShow={() => {}}
+          reveal={0}
+        />
+      </QueryClientProvider>,
+    ),
+  );
+  expect(html).toContain('data-testid="video-results-play"');
+});
 
 it('seeks the cited frame without PSNR and removes withdrawn checks on refocus without moving the player', async () => {
   const { stored, attachment } = referenceQualityFixture(20);

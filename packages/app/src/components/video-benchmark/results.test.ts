@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { withoutMapGroupBy } from '@/test/helpers';
 import fixture from '../../../cypress/fixtures/api/video-history.json';
 import type { VideoHistoryPage } from './history';
 import type { VideoPoint } from './metrics';
@@ -389,6 +390,12 @@ describe('VideoGenX results contract', () => {
     const projection = resultProjection(input, { ...state(), configs: picked });
     expect(projection.state.configs).toEqual([key('h200:vllm'), key('b200:vllm')]);
     expect(ids(projection.history).toSorted()).toEqual(['b200:vllm', 'h200:vllm']);
+  });
+
+  it('projects the same results in browsers without Map.groupBy', () => {
+    expect(withoutMapGroupBy(() => resultProjection(points, state()))).toEqual(
+      resultProjection(points, state()),
+    );
   });
 
   it('parses public control keys and preserves explicit zero prices', () => {

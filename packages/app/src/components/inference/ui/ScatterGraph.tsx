@@ -451,6 +451,7 @@ function visibleContinuationEndpoint(
   inset = 7,
   maxLength = 96,
 ): CurvedContinuationGeometry | null {
+  if (typeof path.getTotalLength !== 'function') return null;
   const totalLength = path.getTotalLength();
   if (!Number.isFinite(totalLength) || totalLength === 0) return null;
 
