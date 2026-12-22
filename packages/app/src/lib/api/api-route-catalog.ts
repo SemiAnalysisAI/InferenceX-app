@@ -261,7 +261,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-video-view',
-    sourceSha256: 'bf8d645b3ba65681293a1c9d5054c91950a0746c282b731578d32c0cff480112',
+    sourceSha256: 'cff299a522a104696fa12089cdd8b36a0d1aaa0d8b327cd1ebc7746bc15bd1ec',
   },
   {
     source: 'src/app/api/v1/views/operatorx/route.ts',
@@ -2208,7 +2208,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/source.ts',
-    sourceSha256: 'c8c6f62c651906810d6027762373749f05adcb9d2e398b6ebe4bb27c604323db',
+    sourceSha256: 'c0adc950f87505f822001a929d6b82b6929f6dd7f0e342b6308325279a16ae1f',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2260,7 +2260,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/params.ts',
-    sourceSha256: '96782238af947ae914eb48ffce5bcf7ce79f168013e21b1ad130d02baaf55780',
+    sourceSha256: '26955c89786e22c0bfabd9a700d46ce1539285074cb15235df16d06c36cffd4d',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2269,7 +2269,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/api/pareto-api.ts',
-    sourceSha256: 'ad6b4991e8851344111dfac537acef75b27ddb0e15f7152bc71949d58892d8e3',
+    sourceSha256: 'f8a1ab421674a4dfb9ca4fc45dc5c0b8e1bbe8c2dfec1a033f82161251c7f5e5',
     reviewArea: {
       en: 'Pareto selectors, validation, source scope, missing-axis counts and boundary observations.',
       zh: 'Pareto 选择条件、验证、来源范围、缺失坐标计数和边界观测值。',
@@ -2293,7 +2293,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/benchmarks/benchmark-request-params.ts',
-    sourceSha256: '3d9e9b21591687a0449aa883b7337d21c0b26425937f27f2b97dfdba9e19177b',
+    sourceSha256: '35ae6b872183cacbb2861957f25e46533bebfa103bb673c6db2307dfed7d1c42',
     reviewArea: {
       en: '/api/v1/benchmarks query validation and 400 messages.',
       zh: '/api/v1/benchmarks 查询参数校验与 400 错误信息。',

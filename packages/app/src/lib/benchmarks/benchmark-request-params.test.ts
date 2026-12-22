@@ -67,6 +67,19 @@ describe('parseBenchmarkRequest', () => {
     });
   });
 
+  it('accepts the negative ID of a run published outside GitHub Actions, but no malformed one', () => {
+    expect(parse('model=Kimi-K3.1-Pro&runId=-33&exactRun=true')).toMatchObject({
+      ok: true,
+      params: { runId: '-33', exactRun: true },
+    });
+    for (const runId of ['0', '-0', '-', '--33', '-1.5', '-9007199254740992']) {
+      expect(parse(`model=Kimi-K3.1-Pro&runId=${runId}`), runId).toEqual({
+        ok: false,
+        error: BENCHMARK_REQUEST_ERRORS.invalidRunId,
+      });
+    }
+  });
+
   it('still reads the calculator scenario from the older sequence parameter', () => {
     expect(parse('model=DeepSeek-R1-0528&view=calculator&sequence=8k%2F1k')).toMatchObject({
       ok: true,

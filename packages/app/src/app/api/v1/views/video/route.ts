@@ -38,8 +38,8 @@ import { pointCell, type StoredArtifact } from '@/components/video-benchmark/sto
 import { timeSplit } from '@/components/video-benchmark/time-split';
 import { runViewsRoute, ViewsApiParamError } from '@/lib/views-api/errors';
 import {
+  assertRunIdList,
   parseEnumParam,
-  parseRunIdParam,
   parsePueParam,
   validateParams as validateViewParams,
 } from '@/lib/views-api/params';
@@ -408,8 +408,10 @@ export function GET(request: NextRequest) {
       throw new ViewsApiParamError('r_point', 'view=detail needs r_point=runId:pointId');
     if (s.has('unofficialrun') && s.has('unofficialruns'))
       throw new ViewsApiParamError('unofficialruns', 'Use one overlay parameter alias, not both');
-    for (const key of ['unofficialrun', 'unofficialruns'])
-      if (s.has(key)) parseRunIdParam(s.get(key), key);
+    for (const key of ['unofficialrun', 'unofficialruns']) {
+      const overlay = s.get(key);
+      if (overlay) assertRunIdList([overlay], key);
+    }
     return viewResponse(request, view, format, pue);
   });
 }

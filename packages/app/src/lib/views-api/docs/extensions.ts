@@ -260,8 +260,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     '快照截止日期，格式为 YYYY-MM-DD。指定 runId 时改为读取该次运行的逻辑快照。',
   ],
   runId: [
-    'Positive safe integer workflow run ID. Omit to select the default run; required for GPU metrics.',
-    '正安全整数格式的工作流运行 ID。不填时选择默认运行；GPU 指标必须填写。',
+    'Safe integer workflow run ID; negative for results published outside GitHub Actions. Omit to select the default run; required for GPU metrics.',
+    '安全整数格式的工作流运行 ID；在 GitHub Actions 之外发布的结果为负数。不填时选择默认运行；GPU 指标必须填写。',
   ],
   precisions: [
     'Comma-separated precision keys; omitted selection uses available curve density. Calculator extensions auto-select the densest official precision and include precisions present in unofficial-run overlays.',
