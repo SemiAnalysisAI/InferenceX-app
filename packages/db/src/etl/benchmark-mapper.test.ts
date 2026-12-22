@@ -1143,6 +1143,27 @@ describe('scrubWithheldPowerMetrics (direct)', () => {
     expect(metrics.avg_total_module_power_w).toBe(17203);
   });
 
+  it('withholds the Vera plus GPU keys when either the CPU-side or the GPU verdict fails', () => {
+    const veraPlusGpu = {
+      avg_total_vera_plus_gpu_power_w: 5872.489,
+      total_vera_plus_gpu_energy_j: 352_349.34,
+    };
+    for (const [verdicts, published] of [
+      [{ power_valid: 1, cpu_power_valid: 1 }, true],
+      [{ power_valid: 1, cpu_power_valid: 0 }, false],
+      [{ power_valid: 0, cpu_power_valid: 1 }, false],
+      [{ power_valid: 1 }, false],
+      [{ cpu_power_valid: 1 }, true],
+    ] as const) {
+      const metrics: Record<string, number> = { ...supplementalMetrics(verdicts), ...veraPlusGpu };
+      scrubWithheldPowerMetrics(metrics);
+      for (const [key, value] of Object.entries(veraPlusGpu)) {
+        if (published) expect(metrics[key]).toBe(value);
+        else expect(metrics).not.toHaveProperty(key);
+      }
+    }
+  });
+
   it('normalizes cpu_power_valid as a verdict, independent of power_valid', () => {
     const metrics = supplementalMetrics({ power_valid: 1, cpu_power_valid: '1' });
     normalizePowerContractMetrics(metrics, metrics);
