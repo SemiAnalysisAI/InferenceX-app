@@ -1612,6 +1612,10 @@ export function InferenceProvider({
   }`;
   const lastHwResetKeyRef = useRef('');
   const lastHwResetModelRef = useRef(selectedModel);
+  // A selection made while comparison rows were still landing, redone once they all have.
+  const provisionalHwSelectionRef = useRef<Set<string> | null>(null);
+  // The engine notice the last hardware reset posted, so its re-apply does not reopen it.
+  const postedHwConflictRef = useRef('');
   // PowerX compares every compatible accelerator, including older Qwen hardware.
   const automaticHardware = useCallback(
     (hardware: Set<string>) =>
@@ -1648,6 +1652,7 @@ export function InferenceProvider({
       if (conflict) setEngineConflict({ kind: 'resolved', ...conflict });
     }
     setActiveHwTypes(restored);
+    provisionalHwSelectionRef.current = chartDataLoading ? restored : null;
     setRequestedHwSelection(matchedRequest ? restored : null);
     lastHwResetKeyRef.current = hwResetKey;
     lastHwResetModelRef.current = selectedModel;
@@ -1673,7 +1678,18 @@ export function InferenceProvider({
     const scopeChanged = lastHwResetKeyRef.current !== hwResetKey;
     const modelChanged = lastHwResetModelRef.current !== selectedModel;
     const presetFilter = presetHwFilterRef.current;
-    if (!scopeChanged && !bestPerSku && !presetFilter) return;
+    // Official legend picks replace the Set, which cancels the re-apply. Overlay-mode legend picks
+    // keep their own selection, so they are not seen here.
+    const settling =
+      !chartDataLoading && provisionalHwSelectionRef.current === activeHwTypesRef.current;
+    if (!chartDataLoading) provisionalHwSelectionRef.current = null;
+    if (!scopeChanged && !bestPerSku && !presetFilter && !settling) return;
+    const postedConflict = postedHwConflictRef.current;
+    postedHwConflictRef.current = '';
+    const select = (selection: Set<string>) => {
+      setActiveHwTypes(selection);
+      if (chartDataLoading) provisionalHwSelectionRef.current = selection;
+    };
     lastHwResetKeyRef.current = hwResetKey;
     lastHwResetModelRef.current = selectedModel;
     const previousSelection = modelChanged ? new Set<string>() : undefined;
@@ -1686,7 +1702,7 @@ export function InferenceProvider({
         const selection = exclusion
           ? resolveHwSelection(matched, previousSelection).result
           : matched;
-        setActiveHwTypes(selection);
+        select(selection);
         setRequestedHwSelection(selection);
         return;
       }
@@ -1696,7 +1712,7 @@ export function InferenceProvider({
         [...selectableHwTypes].filter((k) => matchesPresetHwFilter(k, presetFilter, selectedModel)),
       );
       if (filtered.size > 0) {
-        setActiveHwTypes(resolveHwSelection(filtered, previousSelection).result);
+        select(resolveHwSelection(filtered, previousSelection).result);
         return;
       }
     }
@@ -1707,22 +1723,25 @@ export function InferenceProvider({
         : candidates;
     if (exclusion) {
       const { result, droppedGroups } = resolveHwSelection(automaticSelection, previousSelection);
-      setActiveHwTypes(result);
+      select(result);
       if (droppedGroups.length > 0 && hardwareDefaultsOverridden === true) {
-        setEngineConflict({
-          kind: 'resolved',
-          ...exclusionResolutionFamilies(automaticSelection, result, exclusion),
-        });
+        const conflict = exclusionResolutionFamilies(automaticSelection, result, exclusion);
+        const conflictKey = JSON.stringify(conflict);
+        if (!settling || conflictKey !== postedConflict) {
+          setEngineConflict({ kind: 'resolved', ...conflict });
+        }
+        postedHwConflictRef.current = conflictKey;
       }
       return;
     }
-    setActiveHwTypes(automaticSelection);
+    select(automaticSelection);
   }, [
     selectedModel,
     effectiveScenario,
     precisionsKey,
     hwResetKey,
     selectableHwTypes,
+    chartDataLoading,
     bestHwTypes,
     bestPerSku,
     exclusion,
