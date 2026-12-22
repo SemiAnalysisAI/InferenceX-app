@@ -17,7 +17,55 @@ export type GithubRead = (
 
 const MAX_ARTIFACTS = 32;
 const CACHE_LIMIT = 32;
-const cache = new Map<string, Promise<StoredArtifact>>();
+/** How long one /api/video-runs request waits, inside its 300 s function limit. */
+export const VIDEO_RUNS_DEADLINE_MS = 270_000;
+
+export interface SharedRead<T> {
+  /**
+   * False once every caller has stopped waiting, or while the read is still pending past a
+   * caller's deadline, so a later caller starts its own read.
+   */
+  joinable: () => boolean;
+  read: Promise<T>;
+  /** The read, abandoned only by this caller when `signal` aborts first. */
+  join: (signal: AbortSignal) => Promise<T>;
+}
+
+/**
+ * One read shared by concurrent callers, each bounded by its own deadline. Another caller's
+ * deadline never fails a caller that is still waiting.
+ */
+export function sharedRead<T>(start: (signal: AbortSignal) => Promise<T>): SharedRead<T> {
+  const controller = new AbortController();
+  const started = Date.now();
+  const read = start(controller.signal);
+  let settled = false;
+  const settle = () => {
+    settled = true;
+  };
+  read.then(settle, settle);
+  let waiting = 0;
+  return {
+    joinable: () =>
+      settled || (!controller.signal.aborted && Date.now() - started < VIDEO_RUNS_DEADLINE_MS),
+    read,
+    join(signal) {
+      if (signal.aborted) return Promise.reject(signal.reason);
+      waiting += 1;
+      const { promise, resolve, reject } = Promise.withResolvers<T>();
+      const leave = () => {
+        reject(signal.reason);
+        waiting -= 1;
+        if (waiting === 0) controller.abort(signal.reason);
+      };
+      signal.addEventListener('abort', leave, { once: true });
+      read.then(resolve, reject).finally(() => signal.removeEventListener('abort', leave));
+      return promise;
+    },
+  };
+}
+
+const cache = new Map<string, SharedRead<StoredArtifact>>();
 
 /** Observation code reads only these; media, logs and stdout captures stay in the ZIP. */
 const isDocument = (path: string) =>
@@ -124,14 +172,16 @@ function cachedArtifact(
 ): Promise<StoredArtifact> {
   const key = `${artifact.id}:${artifact.digest ?? ''}`;
   const saved = cache.get(key);
-  if (saved) return saved;
+  if (saved?.joinable()) return saved.join(signal);
+  signal.throwIfAborted();
+  cache.delete(key);
   while (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value!);
-  const read = readArtifact(runId, artifact, github, signal);
-  cache.set(key, read);
-  read.catch(() => {
-    if (cache.get(key) === read) cache.delete(key);
+  const shared = sharedRead((read) => readArtifact(runId, artifact, github, read));
+  cache.set(key, shared);
+  shared.read.catch(() => {
+    if (cache.get(key) === shared) cache.delete(key);
   });
-  return read;
+  return shared.join(signal);
 }
 
 /**

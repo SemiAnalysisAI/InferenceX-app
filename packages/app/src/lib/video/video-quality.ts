@@ -12,7 +12,7 @@ import {
   type ClipQuality,
 } from '@/components/video-benchmark/reference-quality';
 import type { StoredArtifact, StoredQuality } from '@/components/video-benchmark/stored';
-import { artifactFiles, type GithubRead } from './video-live-run';
+import { artifactFiles, sharedRead, type GithubRead, type SharedRead } from './video-live-run';
 import { newestFirst, trustedMainRun } from './video-provenance';
 import { readStoredQuality, storeReferenceMedia, storeVideoQuality } from './video-storage';
 
@@ -182,7 +182,10 @@ export async function publishVideoQuality(
 
 const LIVE_QUALITY_TTL_MS = 300_000;
 const LIVE_QUALITY_LIMIT = 32;
-const liveQuality = new Map<string, { expires: number; read: Promise<StoredQuality | null> }>();
+const liveQuality = new Map<
+  string,
+  { expires: number; shared: SharedRead<StoredQuality | null> }
+>();
 
 /**
  * Trusted quality of an unstored run for public live reads. Hits and misses are reused briefly so
@@ -195,16 +198,20 @@ export function liveTrustedQuality(
 ): Promise<StoredQuality | null> {
   const key = `${saved.runId}:${saved.artifact.id}`;
   const cached = liveQuality.get(key);
-  if (cached && cached.expires > Date.now()) return cached.read;
+  if (cached && cached.expires > Date.now() && cached.shared.joinable())
+    return cached.shared.join(signal);
+  signal.throwIfAborted();
   liveQuality.delete(key);
   while (liveQuality.size >= LIVE_QUALITY_LIMIT)
     liveQuality.delete(liveQuality.keys().next().value!);
-  const read = readTrustedQuality(saved, github, signal).then((found) => found?.quality ?? null);
-  liveQuality.set(key, { expires: Date.now() + LIVE_QUALITY_TTL_MS, read });
-  read.catch(() => {
-    if (liveQuality.get(key)?.read === read) liveQuality.delete(key);
+  const shared = sharedRead((read) =>
+    readTrustedQuality(saved, github, read).then((found) => found?.quality ?? null),
+  );
+  liveQuality.set(key, { expires: Date.now() + LIVE_QUALITY_TTL_MS, shared });
+  shared.read.catch(() => {
+    if (liveQuality.get(key)?.shared === shared) liveQuality.delete(key);
   });
-  return read;
+  return shared.join(signal);
 }
 
 /**

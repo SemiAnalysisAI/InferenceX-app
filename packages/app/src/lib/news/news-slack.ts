@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
-import { list, put } from '@vercel/blob';
+import { del, get, list, put } from '@vercel/blob';
 
 import { type NewsEntry, newsEntryUrl, newsThumbnailUrl } from './news';
 
@@ -13,6 +13,10 @@ export interface SentStore {
   /** Ids already announced to the webhook, or null until a seed has completed. */
   sentIds: (webhookKey: string) => Promise<Set<string> | null>;
   markSent: (webhookKey: string, ids: readonly string[]) => Promise<void>;
+  /** Marks `id` sent before its post. False when another run marked it first. */
+  claim: (webhookKey: string, id: string) => Promise<boolean>;
+  /** Drops the mark of a post Slack refused, so a later run posts it. */
+  release: (webhookKey: string, id: string) => Promise<void>;
   /** Mark `ids` sent, then record the seed as complete. */
   seed: (webhookKey: string, ids: readonly string[]) => Promise<void>;
 }
@@ -24,6 +28,11 @@ export interface SlackPayload {
 }
 
 export type PostToWebhook = (url: string, payload: SlackPayload) => Promise<void>;
+
+/** Slack answered and did not post the message, so posting it again cannot duplicate it. */
+export class WebhookRefusedError extends Error {
+  override name = 'WebhookRefusedError';
+}
 
 export interface WebhookResult {
   webhook: string;
@@ -108,8 +117,19 @@ export function notifyNews({
         if (backfill.length > 0) await store.markSent(key, backfill);
         for (const entry of unseen) {
           if (entry.date < cutoff) continue;
-          await post(url, newsSlackPayload(entry));
-          await store.markSent(key, [entry.id]);
+          // Marked first, so an overlapping run or a retry after an unanswered post cannot repeat it.
+          if (!(await store.claim(key, entry.id))) continue;
+          try {
+            await post(url, newsSlackPayload(entry));
+          } catch (error) {
+            if (error instanceof WebhookRefusedError) await store.release(key, entry.id);
+            else
+              console.error(
+                `News entry ${entry.id} stays marked sent to webhook ${key}, but Slack may not have posted it:`,
+                error,
+              );
+            throw error;
+          }
           result.posted.push(entry.id);
         }
       } catch (error) {
@@ -132,7 +152,10 @@ function putMarker(pathname: string) {
   });
 }
 
-/** Layout: `<key>/sent/<id>` per announced entry and `<key>/seeded`, written last when seeding. */
+/**
+ * Layout: `<key>/sent/<id>` per entry, written before its post, and `<key>/seeded`, written last
+ * when seeding.
+ */
 export const blobSentStore: SentStore = {
   async sentIds(key) {
     const prefix = `${BLOB_PREFIX}/${key}/`;
@@ -153,6 +176,27 @@ export const blobSentStore: SentStore = {
   async markSent(key, ids) {
     await Promise.all(ids.map((id) => putMarker(`${BLOB_PREFIX}/${key}/${SENT_DIR}${id}`)));
   },
+  async claim(key, id) {
+    const pathname = `${BLOB_PREFIX}/${key}/${SENT_DIR}${id}`;
+    const run = randomUUID();
+    try {
+      await put(pathname, run, {
+        access: 'public',
+        addRandomSuffix: false,
+        allowOverwrite: false,
+        contentType: 'text/plain',
+      });
+      return true;
+    } catch (error) {
+      // A put whose answer was lost may still have landed, so only another run's marker means taken.
+      const stored = await get(pathname, { access: 'public', useCache: false });
+      if (!stored) throw error;
+      return (await new Response(stored.stream).text()) === run;
+    }
+  },
+  async release(key, id) {
+    await del(`${BLOB_PREFIX}/${key}/${SENT_DIR}${id}`);
+  },
   async seed(key, ids) {
     await blobSentStore.markSent(key, ids);
     await putMarker(`${BLOB_PREFIX}/${key}/${SEEDED}`);
@@ -166,5 +210,10 @@ export const postToSlackWebhook: PostToWebhook = async (url, payload) => {
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(POST_TIMEOUT_MS),
   });
-  if (!response.ok) throw new Error(`Slack webhook returned HTTP ${response.status}`);
+  if (response.ok) return;
+  const message = `Slack webhook returned HTTP ${response.status}`;
+  // A 408 or 5xx may come after Slack accepted the message.
+  if (response.status >= 400 && response.status < 500 && response.status !== 408)
+    throw new WebhookRefusedError(message);
+  throw new Error(message);
 };

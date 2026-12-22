@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi, mock } from 'bun:test';
-import { mocked, stubGlobal } from '@/test/helpers';
+import { mocked, setSystemTime, stubGlobal, useRealTimers } from '@/test/helpers';
 import { at, sha256 } from '@/components/video-benchmark/bundle';
 import { qualityFamily } from '@/components/video-benchmark/quality-family';
 import {
@@ -7,10 +7,17 @@ import {
   wan22QualityFixture,
 } from '@/components/video-benchmark/reference-quality.fixture';
 import { artifactFiles, type GithubRead } from './video-live-run';
-import { publishVideoQuality, readTrustedQuality, trustedQualityArtifact } from './video-quality';
+import {
+  liveTrustedQuality,
+  publishVideoQuality,
+  readTrustedQuality,
+  trustedQualityArtifact,
+} from './video-quality';
 import { readStoredQuality, storeReferenceMedia, storeVideoQuality } from './video-storage';
 
-mock.module('./video-live-run', () => ({ artifactFiles: vi.fn() }));
+// The factory cannot import the module it replaces, so the real exports are captured first.
+const actualLiveRun = { ...(await import('./video-live-run')) };
+mock.module('./video-live-run', () => ({ ...actualLiveRun, artifactFiles: vi.fn() }));
 mock.module('./video-storage', () => ({
   readStoredQuality: vi.fn(),
   storeReferenceMedia: vi.fn(),
@@ -18,7 +25,10 @@ mock.module('./video-storage', () => ({
 }));
 const fetchMock = vi.fn<typeof fetch>();
 stubGlobal('fetch', fetchMock);
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  useRealTimers();
+});
 const encode = (value: string) => new TextEncoder().encode(value);
 
 const trusted = {
@@ -259,6 +269,59 @@ describe('quality publication', () => {
       'https://github.com/SemiAnalysisAI/InferenceX/releases/download/wan22-release-v1-hopper-references/drum-taps.mp4',
       expect.anything(),
     );
+  });
+  it('answers a live viewer after another viewer sharing its quality read timed out', async () => {
+    const saved = await stage('reference-video');
+    const read = github({ 2: trusted });
+    const listed = Promise.withResolvers<void>();
+    const gated = vi.fn<GithubRead>(async (path, signal) => {
+      if (path.startsWith('/actions/artifacts?')) {
+        const aborted = Promise.withResolvers<never>();
+        signal.addEventListener('abort', () => aborted.reject(signal.reason), { once: true });
+        await Promise.race([listed.promise, aborted.promise]);
+      }
+      return read(path, signal);
+    });
+    const a = new AbortController();
+    const b = new AbortController();
+    const first = liveTrustedQuality(saved, gated, a.signal);
+    const second = liveTrustedQuality(saved, gated, b.signal);
+    expect(gated).toHaveBeenCalledTimes(1);
+
+    a.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+    await expect(first).rejects.toThrow('timed out');
+    listed.resolve();
+    expect(await second).toMatchObject({
+      source: { name: 'h3-quality-123-1' },
+      pairs: [{ psnrDb: 25 }],
+    });
+    expect(gated.mock.calls.filter(([path]) => path.startsWith('/actions/artifacts?'))).toEqual([
+      ['/actions/artifacts?name=h3-quality-123-1&per_page=100', expect.anything()],
+    ]);
+  });
+  it('starts a fresh live quality read once a stalled one outlived a viewer deadline', async () => {
+    const saved = referenceQualityFixture(4, '124').stored;
+    const stalled = vi.fn<GithubRead>((_path, signal) => {
+      const { promise, reject } = Promise.withResolvers<Response>();
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      return promise;
+    });
+    const start = Date.UTC(2026, 11, 21);
+    setSystemTime(start);
+    const viewers = [new AbortController(), new AbortController()];
+    const first = liveTrustedQuality(saved, stalled, viewers[0].signal);
+    setSystemTime(start + 270_000);
+    const second = liveTrustedQuality(saved, stalled, viewers[1].signal);
+    expect(stalled).toHaveBeenCalledTimes(2);
+    for (const viewer of viewers) viewer.abort(new DOMException('Timed out', 'TimeoutError'));
+    await expect(first).rejects.toThrow('Timed out');
+    await expect(second).rejects.toThrow('Timed out');
+  });
+  it('starts no live quality read for a viewer whose deadline already fired', () => {
+    const saved = referenceQualityFixture(4, '125').stored;
+    const read = github({ 2: trusted });
+    expect(() => liveTrustedQuality(saved, read, AbortSignal.abort())).toThrow();
+    expect(read).not.toHaveBeenCalled();
   });
   it('stores nothing when the release MP4 does not match the descriptor', async () => {
     const saved = await stage('tampered-video');

@@ -457,8 +457,11 @@ export default function VideoDashboard({
   );
   const overviewScroll = useRef(0);
   const pendingAnchor = useRef<string | null>(null);
+  /** A Back traversal is queued, so a second close before its popstate would leave the page. */
+  const leaving = useRef(false);
   useEffect(() => {
     const read = () => {
+      leaving.current = false;
       const next = parseResultsState(location.search);
       latest.current = next;
       setState(next);
@@ -469,9 +472,17 @@ export default function VideoDashboard({
           resultsParams(stageSearch(parseStage(location.search), location.search), next),
         );
     };
+    // A Back that left the document comes back from the back/forward cache with pageshow, not popstate.
+    const restored = () => {
+      leaving.current = false;
+    };
     read();
     window.addEventListener('popstate', read);
-    return () => window.removeEventListener('popstate', read);
+    window.addEventListener('pageshow', restored);
+    return () => {
+      window.removeEventListener('popstate', read);
+      window.removeEventListener('pageshow', restored);
+    };
   }, []);
   const commit = useCallback((next: ResultsState, mode: 'replace' | 'push') => {
     latest.current = next;
@@ -498,10 +509,13 @@ export default function VideoDashboard({
   const openFromTable = useCallback((key: string) => openPoint(key, 'table'), [openPoint]);
   const closeDetail = useCallback(
     (anchor: string | null = null) => {
+      if (leaving.current) return;
       pendingAnchor.current = anchor;
       track('video_results_detail_closed');
-      if (onDetailEntry()) window.history.back();
-      else commit({ ...latest.current, point: null }, 'replace');
+      if (onDetailEntry()) {
+        leaving.current = true;
+        window.history.back();
+      } else commit({ ...latest.current, point: null }, 'replace');
     },
     [commit],
   );

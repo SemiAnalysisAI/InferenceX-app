@@ -9,7 +9,11 @@ import {
   type VideoHistoryPage,
 } from '@/components/video-benchmark/history';
 import { recordVideoHistory } from '@/lib/video/video-history-store';
-import { liveVideoArtifact, liveVideoRunPage } from '@/lib/video/video-live-run';
+import {
+  liveVideoArtifact,
+  liveVideoRunPage,
+  VIDEO_RUNS_DEADLINE_MS,
+} from '@/lib/video/video-live-run';
 import {
   firstArtifactPage,
   inferenceXGithub as github,
@@ -91,7 +95,7 @@ export async function GET(request: NextRequest) {
       { headers: { ...headers, 'X-VideoGenX-Replay': '1' } },
     );
   }
-  const deadline = AbortSignal.timeout(270000);
+  const deadline = AbortSignal.timeout(VIDEO_RUNS_DEADLINE_MS);
   try {
     if (process.env.NODE_ENV === 'development' && !publishedVideoReadable() && !live) {
       // Read production's published results; a local read must never publish on a cache miss.
@@ -254,7 +258,7 @@ export async function POST(request: Request) {
     merge === undefined
   )
     return NextResponse.json({ error: 'Invalid publication identity' }, { status: 400, headers });
-  const deadline = AbortSignal.timeout(270000);
+  const deadline = AbortSignal.timeout(VIDEO_RUNS_DEADLINE_MS);
   try {
     let saved: StoredArtifact | null;
     let receipt: VideoPublicationReceipt | null;
