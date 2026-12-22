@@ -77,6 +77,23 @@ describe('AgentX worker logs', () => {
     });
   });
 
+  it('counts a pipeline-parallel prefill engine once when its stages log no TP tag', () => {
+    const topology = { ...config, framework: 'dynamo-sglang', disagg: true, prefillTp: 1 };
+    // SGLang prints no TP tag when tp_size is 1, so each of the four PP stages logs only its PP rank.
+    const stages = [0, 1, 2, 3].map(
+      (pp) => `[2026-11-27 04:51:54 PP${pp} PID29387${pp}] max_total_num_tokens=5886848, `,
+    );
+    const logs = [
+      { fileName: 'a_prefill_w0.out', text: stages.join('\n') },
+      { fileName: 'b_decode_w0.out', text: rank(0, 0, 27_852_288) },
+    ];
+    expect(deriveAgentxKvCapacity(topology, logs)).toEqual({
+      kv_cache_pool_tokens: 27_852_288,
+      kv_cache_pool_prefill_tokens: 5_886_848,
+      kv_cache_pool_decode_tokens: 27_852_288,
+    });
+  });
+
   it('reads older Watchtower logs without treating an unlabelled worker as a decode worker', () => {
     const logs = [
       { fileName: 'logs/watchtower-worker.out', text: 'GPU KV cache size: 900 tokens' },

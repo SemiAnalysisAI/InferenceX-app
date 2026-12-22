@@ -74,7 +74,8 @@ function sglangWorker(log: string): number | null {
     const tokens = Number(/\bmax_total_num_tokens=(?<tokens>\d+)\b/u.exec(line)?.groups?.tokens);
     if (!positive(tokens)) continue;
     const dp = /\bDP(?<rank>\d+)\b/u.exec(line)?.groups?.rank;
-    if (dp || /\bTP\d+\b/u.test(line)) ranks.set(dp ?? '0', tokens);
+    // SGLang omits the TP tag at tp_size 1, so a pipeline stage may carry only its PP tag.
+    if (dp || /\b(?:TP|PP)\d+\b/u.test(line)) ranks.set(dp ?? '0', tokens);
     else bare.push(tokens);
   }
   // Every TP/PP/EP shard logs its DP rank's pool. When only the leader
