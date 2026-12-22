@@ -248,7 +248,7 @@ function profilingRates(meta: PointMeta) {
   const host =
     family === 'sglang' ||
     family === 'tokenspeed' ||
-    (family === 'trt' && meta.server_cache_tiers_verified === 1);
+    ((family === 'trt' || family === 'vllm') && meta.server_cache_tiers_verified === 1);
   const local = meta.server_gpu_cache_hit_rate ?? null;
   const cpu = host ? (meta.server_cpu_cache_hit_rate ?? null) : null;
   const external = meta.server_external_cache_hit_rate ?? null;

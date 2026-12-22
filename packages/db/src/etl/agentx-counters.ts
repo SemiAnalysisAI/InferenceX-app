@@ -711,6 +711,47 @@ function incompleteTokenSpeedRanks(scrape: Scrape, histogramHost: boolean): bool
   return false;
 }
 
+/**
+ * Off-GPU hits from the per-tier admission counter (vllm-project/vllm#56318).
+ * Null unless every engine's tiers reproduce its own external hits: older
+ * images do not export the counter, and one worker without it would understate
+ * the host tier.
+ */
+function vllmOffloadTiers(scrape: Scrape): { host: number; total: number } | null {
+  const name = scrape.has('vllm:prompt_tokens_cached_by_source')
+    ? 'vllm:prompt_tokens_cached_by_source'
+    : 'vllm:prompt_tokens_cached_by_source_total';
+  const rows = (scrape.get(name) ?? []).filter(
+    (row) => row.labels.source && row.labels.source !== 'device',
+  );
+  if (rows.length === 0) return null;
+  const engines = Map.groupBy(rows, (row) => engineKey(row, 'source'));
+  const external = totalsByEngine(scrape, 'vllm:external_prefix_cache_hits');
+  const tiers = new Map<string, number>();
+  for (const key of new Set([...external.keys(), ...engines.keys()])) {
+    const own = sumByLabel(new Map([[name, engines.get(key) ?? []]]), name, 'source');
+    const hits = external.get(key);
+    if (!own.has('host') || hits === undefined) return null;
+    let sum = 0;
+    for (const [source, tokens] of own) {
+      if (tokens < 0) return null;
+      sum += tokens;
+      tiers.set(source, (tiers.get(source) ?? 0) + tokens);
+    }
+    // Both counters advance together at admission. Allow only scrape skew.
+    if (Math.abs(sum - hits) > hits * 0.01) return null;
+  }
+  const host = tiers.get('host') ?? 0;
+  // vLLM exports every tier as zero from startup, so a zero is a measurement
+  // only if a connector was queried and no hit has an unknown tier.
+  if (
+    host === 0 &&
+    (!counter(scrape, 'vllm:external_prefix_cache_queries') || tiers.get('external_unspecified'))
+  )
+    return null;
+  return { host, total: [...tiers.values()].reduce((sum, n) => sum + n, 0) };
+}
+
 function sglangPromptTotals(scrape: Scrape) {
   const byStream = totalsByEngine(scrape, 'sglang:prompt_tokens');
   const cached = scrape.get('sglang:cached_tokens') ?? scrape.get('sglang:cached_tokens_total');
@@ -905,9 +946,20 @@ function cacheRates(
       // the full source partition or the full local lookup population.
       const denominator = partial ? queries : total || (queries ?? prompt);
       const local = bySource.get('local_cache_hit') ?? read('prefix_cache_hits');
-      const external = bySource.get('external_kv_transfer') ?? read('external_prefix_cache_hits');
+      const reported = bySource.get('external_kv_transfer') ?? read('external_prefix_cache_hits');
+      const tiers = vllmOffloadTiers(scrape);
+      // Admission and completion can straddle the window edge. Attribute hits
+      // to a tier only when both agree, and then take both rates from the tiers.
+      const attributed =
+        tiers !== null &&
+        reported !== null &&
+        Boolean(denominator) &&
+        Math.abs(tiers.total - reported) <= denominator! * 0.01 &&
+        (local ?? 0) + tiers.total <= denominator!;
+      const external = attributed ? tiers.total : reported;
       return {
         denominator,
+        ...(attributed && { verified: true, cpu: rate(tiers.host, denominator) }),
         incomplete:
           (external !== null && !denominator) ||
           (!bySource.has('local_cache_hit') &&

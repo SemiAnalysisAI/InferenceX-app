@@ -925,6 +925,126 @@ w,counter,vllm:prompt_tokens_by_source,100,backend,local_compute`,
     expect(rates.server_cpu_cache_hit_rate).toBeUndefined();
   });
 
+  describe('vLLM cache tiers (vllm-project/vllm#56318)', () => {
+    // Token counts from InferenceX run 50498949033, Kimi-K3.1-Pro on B200 at 48 users.
+    const offload = `Endpoint,Type,Metric,total,engine,source
+w,counter,vllm:prompt_tokens,470228474,0
+w,counter,vllm:prompt_tokens_by_source,22926464,0,local_cache_hit
+w,counter,vllm:prompt_tokens_by_source,412284928,0,external_kv_transfer
+w,counter,vllm:prompt_tokens_by_source,35017082,0,local_compute
+w,counter,vllm:external_prefix_cache_queries,447302010,0
+w,counter,vllm:external_prefix_cache_hits,412284928,0
+w,counter,vllm:prompt_tokens_cached_by_source,22926464,0,device
+w,counter,vllm:prompt_tokens_cached_by_source,412284928,0,host
+w,counter,vllm:prompt_tokens_cached_by_source,0,0,disk
+w,counter,vllm:prompt_tokens_cached_by_source,0,0,p2p
+w,counter,vllm:prompt_tokens_cached_by_source,0,0,external_unspecified`;
+    const untiered = offload.replaceAll(/\n.*cached_by_source.*/gu, '');
+    /** Move `tokens` host hits to another tier, keeping the external total. */
+    const moveHost = (source: string, tokens: number) =>
+      offload
+        .replace('412284928,0,host', `${412_284_928 - tokens},0,host`)
+        .replace(`cached_by_source,0,0,${source}`, `cached_by_source,${tokens},0,${source}`);
+
+    it('publishes host hits as CPU without moving the GPU or external rate', () => {
+      const before = derive(untiered);
+      expect(before.server_cpu_cache_hit_rate).toBeUndefined();
+      expect(before.server_cache_tiers_verified).toBeUndefined();
+      for (const csv of [
+        offload,
+        offload.replaceAll('cached_by_source', 'cached_by_source_total'),
+      ]) {
+        const after = derive(csv);
+        // The dashboard names the tier only when the two rates are identical.
+        expect(after.server_cpu_cache_hit_rate).toBe(before.server_external_cache_hit_rate);
+        expect(after).toEqual({
+          ...before,
+          server_cpu_cache_hit_rate: 412_284_928 / 470_228_474,
+          server_cache_tiers_verified: 1,
+        });
+      }
+    });
+
+    it('counts disk, p2p and unspecified hits as external but not CPU', () => {
+      for (const source of ['disk', 'p2p', 'external_unspecified']) {
+        const mixed = derive(moveHost(source, 100_000_000));
+        expect(mixed.server_cpu_cache_hit_rate).toBe(312_284_928 / 470_228_474);
+        expect(mixed.server_external_cache_hit_rate).toBe(412_284_928 / 470_228_474);
+      }
+      expect(derive(moveHost('disk', 412_284_928)).server_cpu_cache_hit_rate).toBe(0);
+      // Mooncake Store does not report its tier, so its host share is unknown, not zero.
+      expect(derive(moveHost('external_unspecified', 412_284_928))).toEqual(derive(untiered));
+    });
+
+    it('distinguishes zero host hits from no offload connector', () => {
+      const noHit = offload.replaceAll('412284928', '0').replace('35017082', '447302010');
+      expect(derive(noHit)).toMatchObject({
+        server_cpu_cache_hit_rate: 0,
+        server_external_cache_hit_rate: 0,
+      });
+      const noConnector = derive(noHit.replace('queries,447302010', 'queries,0'));
+      expect(noConnector.server_cpu_cache_hit_rate).toBeUndefined();
+      expect(noConnector.server_external_cache_hit_rate).toBe(0);
+    });
+
+    it('takes both rates from the tiers when admission and completion differ slightly', () => {
+      const skewed = derive(
+        offload
+          .replace('412284928,0,external_kv_transfer', '412000000,0,external_kv_transfer')
+          .replace('35017082', '35302010'),
+      );
+      expect(skewed.server_cpu_cache_hit_rate).toBe(412_284_928 / 470_228_474);
+      expect(skewed.server_external_cache_hit_rate).toBe(skewed.server_cpu_cache_hit_rate!);
+    });
+
+    it('keeps the untiered rates when the tiers do not reproduce the external hits', () => {
+      const expected = derive(untiered);
+      for (const bad of [
+        offload.replace('412284928,0,host', '300000000,0,host'),
+        offload.replace('412284928,0,host', '-1,0,host'),
+        offload.replace(/\n.*,host/u, ''),
+        offload.replace(/\n.*external_prefix_cache_hits.*/u, ''),
+      ]) {
+        expect(derive(bad)).toEqual(expected);
+      }
+    });
+
+    it('requires the tiers on every engine', () => {
+      const second = offload
+        .split('\n')
+        .slice(1)
+        .map((line) => line.replace(/^(?<row>w,counter,[^,]+,\d+),0/u, '$<row>,1'));
+      const both = `${offload}\n${second.join('\n')}`;
+      expect(derive(both).server_cpu_cache_hit_rate).toBe(412_284_928 / 470_228_474);
+      const partial = `${offload}\n${second.filter((line) => !line.includes('cached_by_source')).join('\n')}`;
+      const result = derive(partial);
+      expect(result.server_cpu_cache_hit_rate).toBeUndefined();
+      expect(result.server_external_cache_hit_rate).toBe(412_284_928 / 470_228_474);
+    });
+
+    it('attributes only prefill reuse in P/D', () => {
+      const prefill = offload.replaceAll(/^w,/gmu, 'p,');
+      const decode = `d,counter,vllm:prompt_tokens,470228474,0
+d,counter,vllm:generation_tokens,1000,0
+d,counter,vllm:prompt_tokens_by_source,470228474,0,external_kv_transfer
+d,counter,vllm:external_prefix_cache_queries,470228474,0
+d,counter,vllm:external_prefix_cache_hits,470228474,0
+d,counter,vllm:prompt_tokens_cached_by_source,0,0,host
+d,counter,vllm:prompt_tokens_cached_by_source,470228474,0,p2p`;
+      expect(
+        derive(`${prefill}\n${decode}`, {
+          framework: 'dynamo-vllm',
+          disagg: true,
+          endpointRoles: { p: 'prefill', d: 'decode' },
+        }),
+      ).toMatchObject({
+        server_gpu_cache_hit_rate: 22_926_464 / 470_228_474,
+        server_cpu_cache_hit_rate: 412_284_928 / 470_228_474,
+        server_external_cache_hit_rate: 412_284_928 / 470_228_474,
+      });
+    });
+  });
+
   it('uses native and Atomesh names and a measured LMCache zero', () => {
     const result = derive(
       `Endpoint,Type,Metric,total

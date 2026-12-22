@@ -575,6 +575,17 @@ External includes host hits when present. Only explicit host measurements
 populate CPU. SGLang storage, ATOM offload and vLLM external transfer alone
 do not establish CPU residency.
 
+vLLM images with vllm-project/vllm#56318 also export
+`prompt_tokens_cached_by_source`, which splits hits into `device`, `host`,
+`disk`, `p2p` and `external_unspecified`. Ingest publishes `host` as the CPU rate
+and all off-GPU tiers as the external rate only when, on every engine, they are
+within 1% of `external_prefix_cache_hits`, and their total is within one
+percentage point of `external_kv_transfer`. It then sets
+`server_cache_tiers_verified=1`. Otherwise CPU stays absent and external keeps
+its untiered value. vLLM exports every tier as zero from startup, so zero host
+hits count as measured only when a connector was queried and no hit is
+`external_unspecified` (Mooncake Store and uninstrumented connectors).
+
 Chart series version 25 and aggregate stats version 11 use the new scope rules.
 Version 24 can contain older pooled measurements. The response
 projection advertises the scope it can recover. Unresolved P/D stays pooled;
