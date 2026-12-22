@@ -263,7 +263,7 @@ describe('getHardwareConfig', () => {
     // A verified rating is published as it is; an unverified one stays null.
     expect(publishedTdp(HW_REGISTRY.b200)).toBe(HW_REGISTRY.b200.tdp);
     expect(publishedTdp(HW_REGISTRY.trn3)).toBeNull();
-    expect(GPU_KEYS_WITHOUT_RESULTS.has('sn50')).toBe(true);
+    expect(GPU_KEYS_WITHOUT_RESULTS.has('sn50')).toBe(false);
     expect([...GPU_KEYS_WITHOUT_RESULTS].every((key) => key in HW_REGISTRY)).toBe(true);
   });
 
