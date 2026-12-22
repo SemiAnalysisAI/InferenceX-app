@@ -9,6 +9,7 @@ import {
   type ServerMetricsContext,
 } from './server-metrics-adapters';
 
+// Charts stored under a version missing from READABLE_CHART_VERSIONS rebuild from raw metrics, up to minutes each.
 export const CHART_SERIES_VERSION = 27;
 
 export interface TimeSeriesPoint {
