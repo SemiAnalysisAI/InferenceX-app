@@ -165,8 +165,9 @@ function videoBoundaryFields(
   wattsPerGpu: number,
   kjPerClip: number,
   specs: { tdp: number | null; power: number },
+  pue: number | undefined,
 ): Partial<InferenceData> {
-  const modeledSystemPower = modelVideoSystemPower(hardware, gpus, wattsPerGpu);
+  const modeledSystemPower = modelVideoSystemPower(hardware, gpus, wattsPerGpu, pue);
   const it = modeledItWattsPerGpu({ modeledSystemPower });
   const facility = modeledFacilityWattsPerGpu({ modeledSystemPower });
   const perClip = (watts: number | null) =>
@@ -188,7 +189,12 @@ function videoBoundaryFields(
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
 }
 
-export function videoPowerXPoint(cell: ResultCell, x: VideoPowerXXMetric): InferenceData | null {
+/** `pue` overrides the facility PUE of the modeled values; omitted keeps the cooling default. */
+export function videoPowerXPoint(
+  cell: ResultCell,
+  x: VideoPowerXXMetric,
+  pue?: number,
+): InferenceData | null {
   const hardware = cell.point.hardwareKey;
   const engine = cell.metadata.engine;
   const xValue = X_METRICS[x].value(cell, BASIS);
@@ -241,6 +247,7 @@ export function videoPowerXPoint(cell: ResultCell, x: VideoPowerXXMetric): Infer
             watts,
             cell.joulesPerClip! / 1000,
             specs,
+            pue,
           ),
         }
       : {}),
@@ -252,6 +259,7 @@ export function videoPowerXPoint(cell: ResultCell, x: VideoPowerXXMetric): Infer
 export function videoPowerXData(
   cells: readonly ResultCell[],
   x: VideoPowerXXMetric,
+  pue?: number,
 ): { points: InferenceData[]; hardwareConfig: HardwareConfig } {
   // The chart draws a line per GPU and run date; one workflow run that crosses midnight must
   // stay one line, so every row carries its run's first date.
@@ -263,7 +271,7 @@ export function videoPowerXData(
       runDates.set(cell.point.runId, date);
   }
   const points = cells.flatMap((cell) => {
-    const point = videoPowerXPoint(cell, x);
+    const point = videoPowerXPoint(cell, x, pue);
     return point ? [{ ...point, date: runDates.get(cell.point.runId) ?? point.date }] : [];
   });
   const hardwareConfig: HardwareConfig = {};
@@ -399,9 +407,10 @@ export function videoPowerDeployments<T extends Pick<InferenceData, 'hwKey' | 't
 export function videoPowerXView(
   points: VideoPoint[],
   selection: VideoPowerXSelection & { x: VideoPowerXXMetric },
+  pue?: number,
 ) {
   const { projection, cells, workloads, workload } = videoPowerXCells(points, selection);
-  const { points: rows } = videoPowerXData(cells, selection.x);
+  const { points: rows } = videoPowerXData(cells, selection.x, pue);
   return {
     model: selection.model,
     workload,

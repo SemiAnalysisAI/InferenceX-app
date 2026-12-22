@@ -374,6 +374,18 @@ const parameters: readonly ApiParameter[] = [
     example: '10',
   },
   {
+    name: 'pue',
+    location: 'query',
+    required: false,
+    type: 'number',
+    description: text(
+      'Facility PUE for every modeled facility value (utility-modeled metrics, the facility layer of powerBreakdowns, modeled idle power) in place of the power model’s assumed PUE: 1.3 for air-cooled chassis and 1.1 for liquid-cooled NVL72 racks. These defaults are model assumptions, not measurements of any site. Facility power is IT power × PUE, so facility values scale linearly; GPU-measured, IT-modeled and provisioned values do not change. Finite and at least 1; anything else returns 400 with param pue. Omit it for the defaults, with an unchanged response; when given, params.pue echoes it and each point’s modeledSystemPower.pue reports it.',
+      '用于所有建模数据中心功耗值（utility-modeled 指标、powerBreakdowns 中的数据中心层、建模空闲功耗）的设施 PUE，替代功耗模型假定的 PUE：风冷机箱 1.3，液冷 NVL72 机架 1.1。这两个默认值是模型假设，并非任何站点的实测值。数据中心功耗 = IT 功耗 × PUE，因此数据中心功耗值随之线性缩放；GPU 实测、IT 建模与预配功耗值不变。须为有限值且不小于 1，否则返回 400（param 为 pue）。省略时使用默认值，响应不变；指定时 params.pue 回显该值，各数据点的 modeledSystemPower.pue 也报告该值。',
+    ),
+    schema: { type: 'number', minimum: 1 },
+    example: '1.5',
+  },
+  {
     name: 'utilization',
     location: 'query',
     required: false,

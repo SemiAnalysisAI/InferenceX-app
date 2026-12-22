@@ -1120,6 +1120,16 @@ Measured table rules (rows without a model stay with their reason) and the same
 coverage. `utility-modeled` = `it-modeled` × PUE at every point. Storage and out-of-rack
 network are not modeled.
 
+The PUE is a power model assumption, not a measurement of any site: 1.3 for air-cooled
+chassis and 1.1 for liquid-cooled NVL72 racks. An optional `pue` query parameter (finite,
+at least 1; otherwise 400 with `param: "pue"`) replaces it for every modeled facility value:
+on `inference` (utility-modeled metrics, the `facility` part of `powerBreakdowns` and modeled
+idle power), on `profit-estimator-per-gigawatt` with `powerBasis=modeled` or `compare`
+(400 with `provisioned`; `powerSource.pue` reports it) and on `video` with `view=powerx`
+(400 for other views). Facility values scale linearly with it; GPU-measured, `it-modeled` and
+provisioned values do not change. Without `pue` the response is unchanged; with it,
+`params.pue` echoes the value. The dashboard has no PUE control.
+
 The PowerX dashboard tab (`/pwx`, `/zh/pwx`) is a presentation of the
 `inference` view; `role` (above) is its only selector of its own. Its Energy per Token, Power Draw, Breakdown and
 Over Time tabs select existing `metric` values; the chip comparison and
@@ -1192,6 +1202,7 @@ P90) and keeps the Boundary control; the Provisioned Bound toggle does not apply
 PowerX 仪表板标签页（`/pwx`、`/zh/pwx`）是 `inference` 视图的另一种呈现，除 `role`（见上文）外不新增选择项；
 芯片对比与单芯片下钻读取 `powerBreakdowns`；下钻图与对比横条把十二个部件合并为六层带斜线填充的分层（`gpu`；`measuredCpu`；服务器部件 `cpu` + `memory` + `nic` + `nvswitch` + `storage` + `other`；`fans` + `psuLoss`；`network`；`facility`），图旁的部件列表逐项列出对比点的各部件，API 仍返回十二个部件。没有受支持系统功耗模型的芯片会标注为未显示。
 “功耗边界”控件列出三个边界：GPU（`gpu-measured`）、IT（`it-modeled`，不含 PUE）与数据中心（`utility-modeled`），外加“全部”；“全部”（`i_pcompare=boundaries`）在“功耗”或“每 Token 能耗”散点图上按芯片绘制这三条（仅 GPU 实线、IT 虚线、数据中心点划线），图例、提示框、表格与 CSV 也沿用这一叫法；曲线标签沿用推理图表的标签样式，每个芯片一个；页面不再有第二层控件。页面上每个功耗数值都带有 GPU / IT / 数据中心标签，含义见标签自身的提示框。四个视图为图表上方的标签页；“功耗边界”“能耗计量”与“显示为”，以及“统计量”和“预配上限”（关闭 | 整体预配，`i_pcompare=provisioned`：每芯片仅绘制 GPU 实测功耗实线与整体预配功耗虚线两条线）都是图表配置中的普通控件，仅在适用的视图上显示。一个 GPU 角色控件（全部 GPU · 预填充 · 解码 · 预填充 vs 解码，`i_role=all|prefill|decode|split`，API 参数 `role`，见上文）作用于所有视图，位于图表配置的“高级”区域。“功耗”视图按 TDP 占比显示时，会在各芯片 P90 功耗与 100% 之间填充余量，并附带“功耗 vs 额定值”图（每条曲线全部实测点的平均功耗占 TDP 的最低、中位与最高值，以及最高 P90，即 `headroom.rows[].rating`；“所有当前模型”范围改读 `GET /api/v1/views/powerx-rating`：将所有当前（非弃用）模型或 `models` 指定模型的全部实测点按 GPU 类型汇总，先 NVIDIA 后 AMD，字段同为 `rating`，并给出各模型点数与 `excludedGpus`（额定值未定的 VR200）；`date` 读取快照，每个 `unofficialrun` 会按同样方式汇总为一条 `overlays`，以该运行的颜色绘于对应 GPU 类型下方）、余量表（`headroom=true`）与 CSV 下载，以及其下的“按实测功耗规划”面板（`sizing=true`，参数 `sizingAt` 默认 150 tok/s/user、`sizingHeadroom` 默认 10%：按每 GPU 实测 P90 功耗加余量规划时每 GW GPU 功耗可容纳的 GPU 数 `gpusPerGw = 1e9 ÷ (p90Watts × (1 + 余量))`，对比按额定值的 `gpusPerGwAtRating = 1e9 ÷ tdpWatts`，给出 `gainPercent` 与盈亏平衡余量 `breakEvenHeadroomPercent`；每行另含同一预算下的 token 吞吐量：`tpPerGpu`（sizingAt 处每 GPU 总 tok/s，插值方式相同）、`tpPerMwAtRating = tpPerGpu × 1e6 ÷ tdpWatts` 与 `tpPerMw = tpPerGpu × 1e6 ÷ (p90Watts × (1 + 余量))`，均按每兆瓦 GPU 功耗计，无吞吐量数据时为 null；面板的“显示”开关可在“每 GW GPU 数”与“每 MW token 数”之间切换（横条按 `tpPerMw` 排序，刻度线标出 `tpPerMwAtRating`）；未覆盖 sizingAt 的曲线省略；分享链接参数 `i_szat`、`i_szhr`、`i_szgpu`、`i_szmetric=tput`，非官方运行以其颜色绘制；仅为示意，不构成在无功率封顶时超额配置的建议）。“功耗构成”中芯片对比默认堆叠 IT 部分与数据中心开销（PUE）部分；关闭“计入数据中心开销”开关（仅为展示，不新增 API 选择项）后只显示 IT 部分；所对比芯片的“随负载变化”下钻图（堆叠柱状图或堆叠面积图，`i_pbview`）默认即在其横条下方内联展开，并随“对比点”滑块切换芯片（`i_at`，单位 tok/s/user，默认 80，并限制在可见芯片共同覆盖的范围内；每个芯片的行取其 `powerBreakdowns` 中按对数距离最接近该值的数据点，1.5 倍以内没有数据点的芯片会标注为未在该交互性附近测试；仅为展示，不新增 API 选择项），该视图本身为 `i_pcompare=breakdown`（不再有功耗边界曲线图；边界对比位于“功耗”视图的“功耗边界：全部”）。芯片行的顺序固定（按硬件注册表顺序，非官方运行的曲线排在其后），不随滑块变化。点击已展开下钻图中的某一列，会把该芯片的对比点固定在该列（`i_pbpoint`，以逗号分隔的 `seriesKey:concurrency`，仅包含已固定的芯片）；滑块不会移动，其他芯片仍按滑块取点，移动滑块会清除所有固定点，行上的 `×` 标记可单独取消该芯片的固定。这只是对 API 已返回的 `powerBreakdowns` 数据的展示方式，并非新的选择项。“随时间变化”新增每条曲线的负载波动表（峰值、最小值、窗口前 P5、均值、P5/P95、最大 1 秒与 5 秒变化、上升/下降速率、波动率；窗口前 P5 即 `stats.preWindowP5`，并非空闲功耗测量）、“×72（每 NVL72 机架）”开关，以及由 `/api/v1/gpu-metrics-point/stats`（`format=csv|json`、`scale=gpu|nvl72`、`role=all|prefill|decode|split`）提供的逐点 CSV / JSON 下载，该接口用同一函数基于同一已存数据桶计算统计；选择 GPU 角色时每条通道只取该池的 GPU 行（`devices[].role`）。加上 `series=1`（仅 JSON）可获得每条记录的 `trace`：功耗时间线绘制的每 GPU 一秒数据桶（`t` 为距 `startUnixMs` 的秒数、`gpus`、`devices[].role`、无论 `scale` 为何均为每 GPU 瓦数的 `power` 行、`meanWatts`），以及来自功耗审计、以 unix 毫秒表示的 `servingWindow`。除 `role` 外，这些都不新增 `inference` 视图的选择项。分享链接带 `i_pcompare=all`（界面不提供）时，会在这三个边界之上加入两个额定边界。
+PUE 是功耗模型的假设值，并非任何站点的实测值：风冷机箱 1.3，液冷 NVL72 机架 1.1。可选查询参数 `pue`（须为有限值且不小于 1，否则返回 400，`param: "pue"`）会替换所有建模数据中心功耗值所用的 PUE：`inference` 中的 utility-modeled 指标、`powerBreakdowns` 的 `facility` 部分与建模空闲功耗；`profit-estimator-per-gigawatt` 中 `powerBasis=modeled` 或 `compare` 时的预算（`provisioned` 时返回 400，`powerSource.pue` 报告该值）；以及 `video` 的 `view=powerx`（其他视图返回 400）。数据中心功耗值随之线性缩放；GPU 实测、`it-modeled` 与预配功耗值不变。不带 `pue` 时响应不变；带上时 `params.pue` 回显该值。仪表板不提供 PUE 控件。
 Inference Performance 不再提供功耗指标：带实测 `metric`，或带功耗等级筛选但未指定 `metric` 的 `/infx/inference` 链接会以相同筛选条件打开 `/pwx`（后者落在“功耗”散点图上，即 `i_metric=y_measuredAvgPower`，与其原先绘制功耗的行为一致）。Historical Trends 仍保留实测功耗与能耗指标。
 “能耗计量：未缓存 Token”即 `metric=measuredJPerActiveToken`，仅 AgentX 与 GPU 边界（见 powerx.md）。
 
@@ -1626,6 +1637,9 @@ here; `GET /api/v1/views/video?view=powerx` returns what the page draws.
   W per GPU; a deployment smaller than one chassis takes its GPUs' share.
 - Facility is IT × PUE; the per-clip values scale `kjPerClip` by those watts over the measured
   watts.
+- `pue` (optional, finite and at least 1) replaces the model's assumed PUE (1.3 air-cooled,
+  1.1 liquid-cooled) in the facility fields, `systemPower.pue` and `powerBreakdowns`, and is
+  echoed in `params.pue`; omitted, the response is unchanged. Other views reject it with 400.
 - The model has no video state, so video assumes `fixed-seq-len` (CPU modeled, scale-out off).
 - `systemPower` names the model revision, state, PUE and chassis basis, or is
   `{ status: 'unsupported', reason }` (A100: `hardware`) with the IT and facility fields null.
@@ -1650,6 +1664,7 @@ Example: `/api/v1/views/video?view=powerx&r_model=Wan-AI/Wan2.2-T2V-A14B-Diffuse
 - `rows[]` 每个部署一项：`{ key, runId, pointId, hwKey, engine, gpus, concurrency, precision, date, x, validClips, powerValid, powerSamples, kjPerClip, itKjPerClip, facilityKjPerClip, wattsPerGpu, itWattsPerGpu, facilityWattsPerGpu, systemPower, percentTdp, peakWattsPerGpu, tdpWatts }`。`kjPerClip`、`wattsPerGpu` 与 `percentTdp` 为 History 中的 GPU 实测值。功率无效的部署保留该行，所有功耗字段为 null，不填 0。
 - IT 与数据中心字段由 token 数据所用的服务器功耗模型根据每 GPU 实测功率估算；不足一台机箱的部署按其 GPU 数分摊。
 - 数据中心 = IT × PUE；每条视频的值按这两项功率与实测功率之比缩放 `kjPerClip`。
+- `pue`（可选，须为有限值且不小于 1）替换模型假定的 PUE（风冷 1.3，液冷 1.1），作用于数据中心字段、`systemPower.pue` 与 `powerBreakdowns`，并在 `params.pue` 中回显；省略时响应不变。其他视图带上该参数返回 400。
 - 功耗模型没有视频状态，因此视频按 `fixed-seq-len` 估算（CPU 为建模值，scale-out 关闭）。
 - `systemPower` 给出模型版本、运行状态、PUE 与机箱口径，或为 `{ status: 'unsupported', reason }`（A100 为 `hardware`），此时 IT 与数据中心字段为 null。
 - `powerBreakdowns` 与 inference 视图结构相同，每种 GPU 与精度一条序列。各点带部署 `key`、`gpus` 及每 GPU 的实测 GPU、建模服务器与数据中心部分，总和为 `totalWattsPerGpu`。单 GPU 数据与功率曲线由 `view=detail` 提供（`powerChips`、`powerTrace`）。

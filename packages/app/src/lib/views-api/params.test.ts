@@ -18,6 +18,7 @@ import {
   parseEnumParam,
   parseFormatParam,
   parseFreeListParam,
+  parsePueParam,
   parseListParam,
   parseMetricParam,
   parseNumberParam,
@@ -281,5 +282,25 @@ describe('matchesHardware', () => {
     expect(matchesHardware('B200_sglang', ['b200_sglang'])).toBe(true);
     expect(matchesHardware('B200_sglang', ['b200_vllm'])).toBe(false);
     expect(matchesHardware('mi355x', ['b200'])).toBe(false);
+  });
+});
+
+describe('parsePueParam', () => {
+  it('omits an absent or empty pue and accepts a finite value of at least 1', () => {
+    expect(parsePueParam(null)).toBeUndefined();
+    expect(parsePueParam('')).toBeUndefined();
+    expect(parsePueParam('1')).toBe(1);
+    expect(parsePueParam('1.5')).toBe(1.5);
+  });
+
+  it.each(['abc', '0.99', '0', '-2', 'Infinity', 'NaN', '1e999'])('rejects pue=%s', (value) => {
+    let thrown: unknown;
+    try {
+      parsePueParam(value);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(ViewsApiParamError);
+    expect((thrown as ViewsApiParamError).param).toBe('pue');
   });
 });

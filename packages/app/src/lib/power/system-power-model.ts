@@ -8,6 +8,7 @@ import type {
   EstimateOptions,
   PowerComponentBreakdown as PowerComponent,
 } from './power_model/base';
+import { validate_pue } from './power_model/cooling';
 import { SYSTEMS } from './power_model/models/advanced/systems/catalog';
 import { type CpuSocketSensorKind, RACK_SOCKET_KINDS } from './rack-sockets';
 import type { RackScaleSystem } from './power_model/models/advanced/systems/rack_scale/rack_scale';
@@ -112,14 +113,19 @@ export interface SystemUnitPower {
 
 const POWER_MODELS = new Map<string, PowerModel>();
 
-function powerModel(system: keyof typeof SYSTEMS, state: SystemPowerOperatingState): PowerModel {
-  const key = `${system}/${state.workload}/${state.scaleOut}`;
+function powerModel(
+  system: keyof typeof SYSTEMS,
+  state: SystemPowerOperatingState,
+  pue: number | undefined,
+): PowerModel {
+  const key = `${system}/${state.workload}/${state.scaleOut}/${pue ?? ''}`;
   let model = POWER_MODELS.get(key);
   if (!model) {
     model = create_power_model({
       system,
       workload_state: state.workload,
       using_scale_out: state.scaleOut,
+      pue,
     });
     POWER_MODELS.set(key, model);
   }
@@ -131,10 +137,13 @@ function estimateSystem(
   gpuWattsPerGpu: number,
   measuredSocket: EstimateOptions,
   state: SystemPowerOperatingState,
+  pue: number | undefined,
 ): SystemUnitPower | null {
+  // An invalid override is a caller error, not a point outside the model's domain.
+  if (pue !== undefined) validate_pue(pue);
   let estimate: PowerEstimate;
   try {
-    estimate = powerModel(system, state).estimate_breakdown(gpuWattsPerGpu, measuredSocket);
+    estimate = powerModel(system, state, pue).estimate_breakdown(gpuWattsPerGpu, measuredSocket);
   } catch (error) {
     if (error instanceof ValueError) return null;
     throw error;
@@ -152,19 +161,22 @@ const CHASSIS_GPU_COUNT = 8;
 /**
  * `raplSocketWatts` is one host CPU package's mean RAPL power, or null to model
  * the CPUs. RAPL package power has no DRAM domain, so it replaces only the
- * modeled CPU and the DIMMs stay modeled.
+ * modeled CPU and the DIMMs stay modeled. `pue` overrides the cooling default
+ * (validated by the model: finite, >= 1); omitted keeps it.
  */
 export function estimateChassisPower(
   hardware: SystemPowerHardware,
   chassisGpuWatts: number,
   raplSocketWatts: number | null,
   state: SystemPowerOperatingState,
+  pue?: number,
 ): SystemUnitPower | null {
   return estimateSystem(
     CHASSIS_SYSTEMS[hardware],
     chassisGpuWatts / CHASSIS_GPU_COUNT,
     { cpu_measured_power_per_socket: raplSocketWatts },
     state,
+    pue,
   );
 }
 
@@ -173,12 +185,14 @@ export function estimateRackPower(
   gpuWattsPerGpu: number,
   rackSocketWatts: number | null,
   state: SystemPowerOperatingState,
+  pue?: number,
 ): SystemUnitPower | null {
   return estimateSystem(
     RACK_SYSTEMS[hardware],
     gpuWattsPerGpu,
     { cpu_and_dram_measured_power_per_socket: rackSocketWatts },
     state,
+    pue,
   );
 }
 

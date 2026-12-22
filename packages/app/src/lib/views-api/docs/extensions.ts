@@ -387,6 +387,10 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'provisioned (default, All in Provisioned), modeled (All in Measured) or compare. For GW-year estimates, modeled filters source points to valid system-power inputs before building the curve at the same target, without extrapolation or historical substitution. compare uses identical valid-curve throughput for paired budgets; when no valid curve reaches the target, it retains the original provisioned estimate. provisioned-only keeps the original performance curve. All in Measured adds modeled components and PUE to measured inputs; it is not measured wall power. NVL72 rows need validated GPU telemetry; each compute tray takes an equal share of a modeled liquid-cooled rack, with measured Grace-socket power when the row has complete validated socket telemetry (CPU-rail-only and module-sensor readings are not accepted) and modeled Grace power otherwise. A fully measured x86 chassis uses measured RAPL package power for the host CPUs when the row has complete validated RAPL telemetry (DRAM stays modeled); partially allocated chassis and rows without that telemetry keep the modeled host CPU. Both interpolation knots must share a power basis, except that an x86 curve between a measured-CPU and a modeled-CPU knot uses the modeled host CPU at both. powerSource records topology (chassis or nvl72-tray), cpu (measured or modeled), PUE and the pinned power-model revision. powerLabel marks paired estimates and full-chassis extrapolation; skipped reasons preserve missing coverage.',
     'provisioned（默认，整体预配功耗）、modeled（整体实测功耗）或 compare。按 GW 年估算时，modeled 先筛选满足系统功耗要求的数据点，再在同一目标值上构建曲线，不外推，也不借用历史数据。compare 的两种功耗方案使用同一条有效曲线的吞吐量；没有有效曲线覆盖目标时，保留原曲线的预配估算。provisioned 单独使用时仍沿用原性能曲线。整体实测功耗在实测输入上叠加组件估算和 PUE，并非墙上电表读数。NVL72 需要通过验证的 GPU 遥测，每个计算 tray 平均分摊建模液冷机架的功耗；带有完整且通过验证的 Grace socket 遥测时使用实测 Grace 功耗（不接受仅有 CPU rail 或模块传感器的读数），否则使用 Grace 功耗估算值。完整分配的 x86 机箱若带有齐全且通过验证的 RAPL 遥测，主机 CPU 改用 RAPL 实测的 CPU 封装功耗（DRAM 仍为估算值）；部分分配的机箱以及缺少该遥测的数据行仍使用主机 CPU 功耗估算值。插值的两个数据点须采用相同功耗口径；x86 曲线在实测 CPU 与估算 CPU 数据点之间插值时，两端均使用主机 CPU 功耗估算值。powerSource 记录拓扑（chassis 或 nvl72-tray）、cpu（measured 或 modeled）、PUE 和固定的功耗模型版本；powerLabel 标明配对估算和整机外推，skipped 保留覆盖缺失原因。',
   ],
+  pue: [
+    'Facility PUE for modeled facility power in place of the power model’s assumed PUE: 1.3 for air-cooled chassis and 1.1 for liquid-cooled NVL72 racks. These defaults are model assumptions, not measurements of any site. Facility power is IT power × PUE, so modeled facility values scale linearly. Finite and at least 1; anything else returns 400 with param pue. profit-estimator-per-gigawatt: applies to the modeled (All in Measured) budget and requires powerBasis=modeled or compare; powerSource.pue reports it. video: applies to view=powerx (facility kJ per clip, facility W per GPU, systemPower.pue and powerBreakdowns); other views return 400. Omit it for the defaults, with an unchanged response; when given, params.pue echoes it.',
+    '建模数据中心功耗使用的设施 PUE，替代功耗模型假定的 PUE：风冷机箱 1.3，液冷 NVL72 机架 1.1。这两个默认值是模型假设，并非任何站点的实测值。数据中心功耗 = IT 功耗 × PUE，因此建模数据中心功耗值随之线性缩放。须为有限值且不小于 1，否则返回 400（param 为 pue）。profit-estimator-per-gigawatt：作用于建模（整体实测功耗）预算，须配合 powerBasis=modeled 或 compare，powerSource.pue 报告该值。video：作用于 view=powerx（每条视频数据中心 kJ、每 GPU 数据中心功耗、systemPower.pue 与 powerBreakdowns），其他视图返回 400。省略时使用默认值，响应不变；指定时 params.pue 回显该值。',
+  ],
   power: [
     'Comma-separated certified and/or legacy power tiers. Omit for all tiers.',
     '以逗号分隔的 certified、legacy 功率数据等级。省略时选择全部等级。',
@@ -771,7 +775,7 @@ export function viewParameter(view: ReadonlyView, name: string): ApiParameter {
       (name === 'model' &&
         !['current-inferencex-image', 'overview', 'rankings', 'compare'].includes(view)) ||
       (view === 'gpu-metrics' && name === 'runId'),
-    type: 'string',
+    type: name === 'pue' ? 'number' : 'string',
     schema:
       view === 'video' && name === 'format'
         ? { type: 'string', enum: ['json', 'csv'], default: 'json' }
@@ -783,7 +787,9 @@ export function viewParameter(view: ReadonlyView, name: string): ApiParameter {
             }
           : name === 'throughputMode'
             ? { type: 'string', enum: ['interpolated', 'measured'], default: 'measured' }
-            : { type: 'string' },
+            : name === 'pue'
+              ? { type: 'number', minimum: 1 }
+              : { type: 'string' },
     description: text(...note),
     example:
       name === 'workload'
@@ -792,7 +798,9 @@ export function viewParameter(view: ReadonlyView, name: string): ApiParameter {
           ? 'DeepSeek-V4-Pro'
           : name === 'runId'
             ? '123'
-            : '',
+            : name === 'pue'
+              ? '1.5'
+              : '',
   };
 }
 
