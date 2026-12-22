@@ -814,9 +814,12 @@ export function GlobalFilterProvider({
     },
     [featureGateUnlocked],
   );
+  // The model a reader last picked together with an engine. That engine wins over an overlay's.
+  const engineModelPickRef = useRef<Model | null>(null);
   const selectModelDrafter = useCallback(
     (model: Model, drafter: string | null) => {
       if (!isModelVisible(model, featureGateUnlocked)) return;
+      engineModelPickRef.current = model;
       setRequestedDrafter(drafter);
       selectModel(model);
     },
@@ -923,7 +926,12 @@ export function GlobalFilterProvider({
   // Re-evaluated whenever the model or the loaded overlays change, so a later or replaced run
   // opens its own engine's graph; a reader's pick for the same overlay is left alone.
   const overlayEngineKeyRef = useRef('');
+  const overlayEngineModelRef = useRef<Model | null>(null);
   useEffect(() => {
+    const modelChanged = overlayEngineModelRef.current !== selectedModel;
+    overlayEngineModelRef.current = selectedModel;
+    const readerPickedEngine = modelChanged && engineModelPickRef.current === selectedModel;
+    if (modelChanged) engineModelPickRef.current = null;
     if (isExplicit('g_engine')) return;
     const variant = overlayOnlyDrafter(unofficialAvailable, selectedModel);
     const key =
@@ -932,7 +940,7 @@ export function GlobalFilterProvider({
         : `${selectedModel}|${variant}|${overlayEnginesKey(unofficialAvailable, selectedModel)}`;
     if (key === overlayEngineKeyRef.current) return;
     overlayEngineKeyRef.current = key;
-    if (variant !== null) setRequestedDrafter(variant);
+    if (variant !== null && !readerPickedEngine) setRequestedDrafter(variant);
   }, [unofficialAvailable, selectedModel, isExplicit]);
 
   const availableModels = useMemo(

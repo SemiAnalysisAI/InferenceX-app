@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  useTransition,
 } from 'react';
 
 import { track } from '@/lib/analytics/analytics';
@@ -36,6 +37,7 @@ import {
   getInferenceNavigationModel,
   subscribeInferenceNavigationModel,
 } from '@/lib/routing/inference-navigation-state';
+import { dropPreparedNavigation } from '@/lib/routing/url-state';
 import { cn } from '@/lib/shared/utils';
 
 // Keep the quotes catalog out of the other dashboard tabs' initial JavaScript.
@@ -164,25 +166,42 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
 
   const { navRef, indicator, animate } = useTabIndicator(current, featureGateUnlocked);
   const router = useRouter();
+  const [crossTabPending, startCrossTab] = useTransition();
+  const crossTabDestination = useRef<DashboardRouteKey | null>(null);
+  const lastTabClick = useRef(0);
+  useEffect(() => {
+    if (!crossTabPending) dropPreparedNavigation();
+  }, [crossTabPending]);
+  /** Returns false for a click that does nothing. */
   const followCrossTab = (
     event: MouseEvent<HTMLAnchorElement>,
     destination: DashboardRouteKey,
     path: string,
-  ) => {
-    if (event.defaultPrevented || !isPlainClick(event)) return;
+  ): boolean => {
+    if (event.defaultPrevented || !isPlainClick(event)) return true;
+    // Another handoff to the tab still loading would rebuild it from what the first one consumed.
+    if (crossTabPending && crossTabDestination.current === destination) {
+      event.preventDefault();
+      return false;
+    }
+    const click = ++lastTabClick.current;
+    crossTabDestination.current = null;
     if (
       current === destination ||
       !SELECTION_TABS.has(current) ||
       !SELECTION_TABS.has(destination)
     ) {
-      return;
+      return true;
     }
     event.preventDefault();
     // Loaded on click so the selection handoff stays out of every dashboard route's first load.
     // The source page has already loaded its dependencies, so this resolves at once.
     void import('@/lib/routing/cross-tab-href').then(({ prepareCrossTabNavigation }) => {
-      router.push(prepareCrossTabNavigation(current, destination, path));
+      if (click !== lastTabClick.current) return;
+      crossTabDestination.current = destination;
+      startCrossTab(() => router.push(prepareCrossTabNavigation(current, destination, path)));
     });
+    return true;
   };
   const search = useClientRouteSearch();
   const retainedModel = useSyncExternalStore(
@@ -230,8 +249,7 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
             return enPath === route.path || enPath === route.canonicalPath;
           }}
           onSelect={(tab, event, href) => {
-            handleMobileSelect(tab);
-            followCrossTab(event, tab, href);
+            if (followCrossTab(event, tab, href)) handleMobileSelect(tab);
           }}
         />
 
@@ -249,8 +267,9 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
                 data-ph-capture-attribute-tab={route.key}
                 data-tab-active={current === route.key || undefined}
                 onClick={(event) => {
-                  handleDesktopClick(route.key);
-                  followCrossTab(event, route.key, localePath(route.path, locale));
+                  if (followCrossTab(event, route.key, localePath(route.path, locale))) {
+                    handleDesktopClick(route.key);
+                  }
                 }}
                 className={cn(
                   tabLinkClass,
@@ -276,8 +295,7 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
                 current={current}
                 tabHref={(path) => tabHref(localePath(path, locale))}
                 onSelect={(tab, event, href) => {
-                  handleDesktopClick(tab);
-                  followCrossTab(event, tab, href);
+                  if (followCrossTab(event, tab, href)) handleDesktopClick(tab);
                 }}
                 tabLabel={tabLabel}
                 locale={locale}
