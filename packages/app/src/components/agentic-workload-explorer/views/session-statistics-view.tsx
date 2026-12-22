@@ -181,6 +181,11 @@ export default function StatisticsPage() {
   const pendingScrollRef = useRef<HistogramEntry | null>(null);
   const ringRef = useRef<RowRing | null>(null);
   const [rowLimit, setRowLimit, showMoreRows] = useRowLimit();
+  // Set together with the row limit, so the scroll runs once the row is on the page.
+  const [revealed, setRevealed] = useState<{ turn: number } | null>(null);
+  useEffect(() => {
+    if (revealed) scrollToRow(revealed.turn, ringRef);
+  }, [revealed]);
 
   useEffect(() => {
     fetch(`/api/v1/agentic-workload-explorer/sessions/${id}/stats`)
@@ -216,7 +221,7 @@ export default function StatisticsPage() {
     if (info.kind === 'subagent_group') {
       setExpandedGroups((prev) => new Set(prev).add(info.turn));
     }
-    requestAnimationFrame(() => scrollToRow(info.turn, ringRef));
+    setRevealed({ turn: info.turn });
   }
 
   async function navigateToRequest(entry: HistogramEntry) {
