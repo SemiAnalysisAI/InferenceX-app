@@ -12,8 +12,19 @@ import {
   reciprocalMetricAt,
   recoverReciprocalNumerator,
   sign,
+  wholeInteractivityRange,
 } from './interpolation';
 import type { GPUDataPoint, InterpolatedResult } from './types';
+
+describe('wholeInteractivityRange', () => {
+  it('stays inside the measured range', () => {
+    expect(wholeInteractivityRange(12.2, 80.9)).toEqual({ min: 13, max: 80 });
+  });
+
+  it('never exceeds the only measured point, which would hide its chip', () => {
+    expect(wholeInteractivityRange(269.54, 269.54)).toEqual({ min: 269, max: 269 });
+  });
+});
 
 interface P {
   id: number;

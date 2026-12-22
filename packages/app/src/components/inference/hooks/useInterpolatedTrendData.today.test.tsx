@@ -65,7 +65,7 @@ function Harness() {
     selectedScenario: Scenario.EightK_OneK,
     selectedPrecisions: PRECISIONS,
     selectedYAxisMetric: 'y_tpPerGpu',
-    targetInteractivity: 40,
+    pickedTarget: 40,
     availableDates: [],
     enabled: true,
   }).trendLines;

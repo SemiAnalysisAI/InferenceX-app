@@ -30,6 +30,7 @@ import {
   reciprocalMetricAt,
   recoverReciprocalNumerator,
   sign,
+  wholeInteractivityRange,
 } from './interpolation';
 import type { CostProvider, CostType, GPUDataPoint, InterpolatedResult } from './types';
 import {
@@ -291,10 +292,7 @@ export function useThroughputData(
     }
 
     return {
-      interactivity: {
-        min: Math.ceil(minIntvty),
-        max: Math.floor(maxIntvty),
-      },
+      interactivity: wholeInteractivityRange(minIntvty, maxIntvty),
       throughput: {
         min: Math.floor(minTput),
         max: Math.ceil(maxTput),

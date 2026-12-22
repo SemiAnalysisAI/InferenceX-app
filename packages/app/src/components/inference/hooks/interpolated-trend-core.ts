@@ -439,6 +439,8 @@ function recoverProportionalMultiplier(
  */
 interface InterpolationCurve {
   readonly frontier: InferenceData[];
+  readonly minX: number;
+  readonly maxX: number;
   readonly at: (targetInteractivity: number) => number | null;
 }
 
@@ -472,6 +474,8 @@ function buildInterpolationCurve(
   // No extrapolation — target must be within frontier range
   const curve = (valueAt: (target: number) => number | null): InterpolationCurve => ({
     frontier,
+    minX,
+    maxX,
     at: (target) => (target < minX || target > maxX ? null : valueAt(target)),
   });
 
@@ -703,6 +707,8 @@ class TrendBucket {
   readonly index: number;
   readonly date: string;
   readonly time: number;
+  readonly minX: number;
+  readonly maxX: number;
   readonly at: InterpolationCurve['at'];
   readonly sources: readonly TrendSource[];
   readonly waterfallEligible: boolean;
@@ -711,13 +717,15 @@ class TrendBucket {
     index: number,
     date: string,
     time: number,
-    at: InterpolationCurve['at'],
+    { minX, maxX, at }: InterpolationCurve,
     sources: readonly TrendSource[],
     waterfallEligible: boolean,
   ) {
     this.index = index;
     this.date = date;
     this.time = time;
+    this.minX = minX;
+    this.maxX = maxX;
     this.at = at;
     this.sources = sources;
     this.waterfallEligible = waterfallEligible;
@@ -761,7 +769,7 @@ export function buildTrendCurves(
         bucketCount++,
         date,
         time,
-        curve.at,
+        curve,
         sources,
         !outputMetric ||
           curve.frontier.every(
@@ -780,6 +788,29 @@ export function buildTrendCurves(
   if (timeSorted) for (const group of byGroup.values()) group.sort((a, b) => a.time - b.time);
 
   return { byGroup, timeSorted };
+}
+
+/** The target a chart opens on: `preferred` when a line covers it, else the one most lines cover. */
+export function defaultTrendTarget({ byGroup }: TrendCurves, preferred: number): number {
+  const groups = [...byGroup.values()];
+  const linesAt = (target: number) =>
+    groups.filter((group) => group.some(({ at }) => at(target) !== null)).length;
+  let best = preferred;
+  let bestLines = linesAt(preferred);
+  if (bestLines > 0) return preferred;
+  for (const { minX, maxX } of groups.flat()) {
+    const [edge, whole] = minX > preferred ? [minX, Math.ceil(minX)] : [maxX, Math.floor(maxX)];
+    const target = whole >= minX && whole <= maxX ? whole : edge;
+    const lines = linesAt(target);
+    if (
+      lines > bestLines ||
+      (lines === bestLines && Math.abs(target - preferred) < Math.abs(best - preferred))
+    ) {
+      best = target;
+      bestLines = lines;
+    }
+  }
+  return best;
 }
 
 export function evaluateTrendCurves(

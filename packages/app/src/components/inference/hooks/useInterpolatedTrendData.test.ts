@@ -16,7 +16,10 @@ import interactivityCases from '../../../../../skills/test/fixtures/agentic-inte
 import { agenticP90Interactivity } from '../../../../../skills/skills/inferencex-api/scripts/agentic-interactivity.mjs';
 import { rowToAggDataEntry } from '@/lib/benchmarks/benchmark-transform';
 import {
+  buildTrendCurves,
   buildTrendLines,
+  defaultTrendTarget,
+  evaluateTrendCurves,
   groupTrendRows,
   groupTrendRowsByDate,
   prepareTrendRows,
@@ -849,6 +852,45 @@ function costhOutputWaterfallEligibility(rows: BenchmarkRow[]): (boolean | undef
     ).trendLines.values(),
   ].flatMap((line) => line.map((point) => point.waterfallEligible));
 }
+
+function targetAndLines(measured: Record<string, number[]>) {
+  const rows = Object.entries(measured).flatMap(([hardware, interactivities]) =>
+    interactivities.map((median_intvty, i) =>
+      makeBenchmarkRow({
+        hardware,
+        conc: 2 ** (9 - i),
+        metrics: { tput_per_gpu: 900 - i * 100, median_intvty },
+      }),
+    ),
+  );
+  const curves = buildTrendCurves(
+    groupTrendRowsByDate(rows, {
+      selectedPrecisions: ['fp8'],
+      selectedYAxisMetric: 'y_tpPerGpu',
+      requestedMetrics: trendMetricDependencies('tpPerGpu'),
+    }),
+    { trendMetricKey: 'tpPerGpu' },
+  );
+  const target = defaultTrendTarget(curves, 35);
+  return [target, evaluateTrendCurves(curves, { targetInteractivity: target }).trendLines.size];
+}
+
+describe('defaultTrendTarget', () => {
+  it('keeps the usual target while any line covers it', () => {
+    expect(targetAndLines({ h100: [30, 60], h200: [50, 90], b200: [50, 90] })).toEqual([35, 1]);
+  });
+
+  it('opens where the most lines have data, as near the usual target as possible', () => {
+    expect(targetAndLines({ h100: [43.6, 80], h200: [60.2, 200], b200: [61.4, 200] })).toEqual([
+      62, 3,
+    ]);
+    expect(targetAndLines({ h100: [5, 20.7], h200: [8, 25.3] })).toEqual([20, 2]);
+  });
+
+  it('opens on the exact measurement when no whole number was measured', () => {
+    expect(targetAndLines({ b200: [269.54] })).toEqual([269.54, 1]);
+  });
+});
 
 describe('buildTrendLines', () => {
   const RUN = 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/123';

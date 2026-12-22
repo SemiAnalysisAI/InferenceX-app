@@ -62,6 +62,7 @@ import { useLocale } from '@/lib/i18n/use-locale';
 
 import {
   buildCacheReuse,
+  cacheReuseModels,
   CACHE_TIER_COLORS,
   defaultCacheReuseGroup,
   formatShare,
@@ -121,6 +122,8 @@ const STRINGS = {
       'No measured data for the current selection. Try another model, workload, or precision.',
     noTiersFixed:
       'Fixed-sequence runs record no prefix-cache tiers, so there is nothing to stack here. Switch the scenario to AgentX.',
+    noAgenticRuns:
+      'Fixed-sequence runs record no prefix-cache tiers, and this model has no AgentX runs. Try another model.',
     noTiers:
       'None of the measured rows for this configuration reported a prefix-cache tier. Try another configuration or run date.',
     source: 'SemiAnalysis InferenceX™',
@@ -154,6 +157,7 @@ const STRINGS = {
     errorLoading: '加载数据出错，请尝试其他选择。',
     noData: '当前选择没有实测数据。请尝试其他模型、工作负载或精度。',
     noTiersFixed: '固定序列的运行不记录前缀缓存层级，此处没有可堆叠的数据。请将场景切换为 AgentX。',
+    noAgenticRuns: '固定序列的运行不记录前缀缓存层级，且该模型没有 AgentX 运行。请尝试其他模型。',
     noTiers: '该配置的实测数据行均未上报前缀缓存层级。请尝试其他配置或运行日期。',
     source: 'SemiAnalysis InferenceX™',
     sourceWithOverlays: 'SemiAnalysis InferenceX™ + 非官方 overlays',
@@ -226,8 +230,13 @@ function CacheReuseInner() {
     useGlobalFilterActions();
   const warmThroughputChange = useWarmThroughputChange();
   const { selectedRunDate } = useGlobalFilterRun();
-  const { availablePrecisions, availableScenarios, availableModels, availabilitySettled } =
-    useGlobalFilterAvailability();
+  const {
+    availablePrecisions,
+    availableScenarios,
+    availableModels,
+    availability,
+    availabilitySettled,
+  } = useGlobalFilterAvailability();
 
   const [configInput, setConfigInput] = useState<string>(() => readUrlParams().c_cfg ?? '');
   const [recipeInput, setRecipeInput] = useState<string>(() => readUrlParams().c_recipe ?? '');
@@ -236,11 +245,22 @@ function CacheReuseInner() {
 
   const {
     isUnofficialRun,
+    availableModelsAndScenarios,
     unofficialBenchmarkRows,
     unofficialRunInfos,
     runIndexByUrl,
     loading: overlayLoading,
   } = useUnofficialRun();
+  const offeredModels = useMemo(
+    () =>
+      cacheReuseModels(
+        availableModels,
+        selectedModel,
+        availability?.lines,
+        availableModelsAndScenarios,
+      ),
+    [availableModels, selectedModel, availability, availableModelsAndScenarios],
+  );
   const overlayInput = useMemo(
     () => ({ rows: unofficialBenchmarkRows, runIndexByUrl }),
     [unofficialBenchmarkRows, runIndexByUrl],
@@ -702,7 +722,7 @@ function CacheReuseInner() {
                     open={openDropdown === 'model'}
                     onOpenChange={handleDropdownOpenChange('model')}
                     onOptionIntent={(model) => warmThroughputChange({ model })}
-                    availableModels={availableModels}
+                    availableModels={offeredModels}
                   />
                 </div>
                 <ScenarioSelector
@@ -834,7 +854,11 @@ function CacheReuseInner() {
               <>
                 <figcaption>{caption}</figcaption>
                 <EmptyState bare className="h-48 px-6" data-testid="cache-reuse-no-tiers">
-                  {isAgenticScenario ? t.noTiers : t.noTiersFixed}
+                  {isAgenticScenario
+                    ? t.noTiers
+                    : availableScenarios.includes(Scenario.AgenticTraces)
+                      ? t.noTiersFixed
+                      : t.noAgenticRuns}
                 </EmptyState>
                 {footer}
               </>
