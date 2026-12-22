@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 
 import { deriveAgentxKvCapacity, workerOfLogFile, type KvConfig } from './index';
+import { ppCorrection } from './pp-backfill';
 
 const config: KvConfig = {
   framework: 'sglang',
@@ -204,5 +205,56 @@ d,gauge,trtllm_kv_cache_tokens_per_block,32,`,
       deriveAgentxKvCapacity(topology, logs, { scrapeCsv: csv.replace('8414,', '8000,') }),
     ).toEqual({});
     expect(deriveAgentxKvCapacity(topology, logs)).toEqual({});
+  });
+});
+
+describe('AgentX PP backfill', () => {
+  const pp = (n: number, tokens = 100) => `[PP${n}] max_total_num_tokens=${tokens},`;
+  const pool = { kv_cache_pool_tokens: 200 };
+  const pair = [pp(0), pp(1)].join('\n');
+  const tp1 = { ...config, decodeTp: 1, prefillTp: 1 };
+
+  it('requires the exact old sum and is idempotent', () => {
+    const files = server(pair);
+    const result = ppCorrection(tp1, files, pool);
+    expect(result).toEqual({
+      before: pool,
+      after: { kv_cache_pool_tokens: 100 },
+      stages: { agg: 2 },
+    });
+    for (const value of [50, 100, 199, 300]) {
+      expect(ppCorrection(tp1, files, { kv_cache_pool_tokens: value })).toBeNull();
+    }
+    expect(ppCorrection(tp1, files, {})).toBeNull();
+  });
+
+  it('skips ambiguous, mixed and unrelated lower recounts', () => {
+    for (const text of [
+      [pp(0), pp(0)],
+      [pp(0), pp(2)],
+      [pp(0, 120), pp(1, 80)],
+      [pp(0), 'max_total_num_tokens=100'],
+      [pp(0), rank(0, 0, 100)],
+      [rank(0, 0, 100)],
+      ['dp_size=2', pair],
+      ['pp_size=4', pair],
+    ]) {
+      expect(ppCorrection(tp1, server(text.join('\n')), pool)).toBeNull();
+    }
+  });
+
+  it('checks each metric separately and keeps worker pools independent', () => {
+    const files = [
+      { fileName: 'a_prefill_w0.out', text: pair },
+      { fileName: 'a_prefill_w1.out', text: pair },
+      { fileName: 'b_decode_w0.out', text: pair },
+    ];
+    const stored = { ...pool, kv_cache_pool_prefill_tokens: 400, kv_cache_pool_decode_tokens: 999 };
+    const topology = { ...tp1, disagg: true, prefillNumWorkers: 2 };
+    expect(ppCorrection(topology, files, stored)).toEqual({
+      before: { ...pool, kv_cache_pool_prefill_tokens: 400 },
+      after: { kv_cache_pool_tokens: 100, kv_cache_pool_prefill_tokens: 200 },
+      stages: { decode: 2, prefill: 2 },
+    });
   });
 });

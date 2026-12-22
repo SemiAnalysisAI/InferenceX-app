@@ -165,6 +165,18 @@ function allocatedBlocks(scrape: Scrape, keep: (s: ScrapeSeries) => boolean): nu
   return values.size === 1 ? [...values][0] : null;
 }
 
+export function logsByWorker(logFiles: readonly KvLogFile[], role: Role) {
+  const workers = new Map<string, string[]>();
+  for (const file of logFiles) {
+    const worker = workerOfLogFile(file.fileName);
+    if (worker?.role !== role) continue;
+    const logs = workers.get(worker.worker) ?? [];
+    logs.push('text' in file ? file.text : file.logText);
+    workers.set(worker.worker, logs);
+  }
+  return workers;
+}
+
 /** Derive only supported capacities from raw evidence. Never fill a missing role with zero. */
 export function deriveAgentxKvCapacity(
   config: KvConfig,
@@ -192,14 +204,7 @@ export function deriveAgentxKvCapacity(
           : config.decodeNumWorkers;
     const keep = (s: ScrapeSeries) =>
       role === 'agg' ? seriesRole(s) !== 'router' : seriesRole(s) === role;
-    const workers = new Map<string, string[]>();
-    for (const file of logFiles) {
-      const worker = workerOfLogFile(file.fileName);
-      if (worker?.role !== role) continue;
-      const logs = workers.get(worker.worker) ?? [];
-      logs.push('text' in file ? file.text : file.logText);
-      workers.set(worker.worker, logs);
-    }
+    const workers = logsByWorker(logFiles, role);
 
     let tokens: number | null;
     switch (engine) {
