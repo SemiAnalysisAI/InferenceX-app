@@ -417,3 +417,36 @@ describe('tooltip — chip count', () => {
     expect(html).toContain('32 chips');
   });
 });
+
+describe('tooltip parallelism — GPT-Ada preview results', () => {
+  const gptAda = pt({
+    framework: 'dynamo-gpt-ada',
+    tp: 16,
+    physicalChips: 56,
+    conc: 7,
+    disagg: true,
+    is_multinode: true,
+    ep: 1,
+    prefill_tp: 16,
+    decode_tp: 16,
+    prefill_dcp_size: 16,
+    decode_dcp_size: 16,
+    num_prefill_gpu: 0,
+    num_decode_gpu: 56,
+    prefill_num_workers: 0,
+    decode_num_workers: 1,
+  });
+
+  it('shows only the chip count and concurrency', () => {
+    const html = detailsText(tooltipConfig({ data: gptAda }));
+    expect(html).toContain('56 chips · conc 7');
+    for (const hidden of ['disaggregated', 'Workers', 'Prefill', 'Decode', 'TP16', 'DCP'])
+      expect(html).not.toContain(hidden);
+  });
+
+  it('keeps the layout for other engines with the same shape', () => {
+    const html = detailsText(tooltipConfig({ data: { ...gptAda, framework: 'dynamo-vllm' } }));
+    expect(html).toContain('Multi-node disaggregated');
+    expect(html).toContain('DCP');
+  });
+});
