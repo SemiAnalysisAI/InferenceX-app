@@ -145,7 +145,7 @@ async function main(): Promise<void> {
     process.env.SOURCE_RUN_ATTEMPT ||
       (sourceRunId === mergeRunId ? process.env.MERGE_RUN_ATTEMPT : undefined),
   );
-  if (Number.isFinite(attempt)) sourceMetadata.run_attempt = attempt;
+  sourceMetadata.run_attempt = attempt;
   const mergeMetadata =
     mergeRunId === sourceRunId ? sourceMetadata : fetchRunMetadata(repo, mergeRunId);
   const mergeArtifacts =
