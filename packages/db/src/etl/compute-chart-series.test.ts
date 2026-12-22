@@ -318,6 +318,12 @@ describe('computeChartSeries', () => {
   });
 
   describe('vLLM cache tiers (vllm-project/vllm#56318)', () => {
+    it('leaves idle tiers out of the bands', async () => {
+      expect(
+        await bands(tierBlob({ host: 600, disk: 0, p2p: 0, external_unspecified: 0 })),
+      ).toEqual({ local_cache_hit: 200, local_compute: 200, 'cache hit (CPU offload)': 600 });
+    });
+
     it('splits external KV transfer into CPU offload, storage and the rest', async () => {
       expect(
         await bands(tierBlob({ host: 450, disk: 100, p2p: 50, external_unspecified: 0 })),

@@ -591,6 +591,7 @@ Chart series version 26 applies the same split to the per-run time charts. The
 vLLM "External KV transfer" band becomes "CPU offload hit" (`host`), "Storage
 hit" (`disk`) and "External KV transfer" (the rest) only when the tiers sum to
 the reported external transfer within 1% and no hit is `external_unspecified`.
+Version 27 leaves tiers with no hits out of the chart.
 
 Chart series version 25 and aggregate stats version 11 use the new scope rules.
 Version 24 can contain older pooled measurements. The response

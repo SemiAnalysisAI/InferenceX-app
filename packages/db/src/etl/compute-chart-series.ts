@@ -9,7 +9,7 @@ import {
   type ServerMetricsContext,
 } from './server-metrics-adapters';
 
-export const CHART_SERIES_VERSION = 26;
+export const CHART_SERIES_VERSION = 27;
 
 export interface TimeSeriesPoint {
   t: number;
@@ -1392,8 +1392,9 @@ function buildChartData(
     if (countTotal(bySourceTier.get('external_unspecified')) > 0) return null;
     const total = countTotal(tiers);
     if (!(reported > 0) || Math.abs(total - reported) > reported * 0.01) return null;
+    // vLLM exports every tier from startup; leave idle tiers out of the legend.
     return tiers
-      .filter((row) => row.labels!.source !== 'external_unspecified')
+      .filter((row) => row.labels!.source !== 'external_unspecified' && countTotal([row]) > 0)
       .map((row) => [vllmTierLabel(row.labels!.source!), row]);
   };
   const promptBySrc = new Map<string, RawSeries[]>();
