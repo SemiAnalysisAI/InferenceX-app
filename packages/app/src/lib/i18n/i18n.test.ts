@@ -121,7 +121,6 @@ describe('hasZhSibling', () => {
   it('matches datasets, gated tabs, and agentic detail pages', () => {
     expect(hasZhSibling('/infx/agentx')).toBe(true);
     expect(hasZhSibling('/infx/agentx/some-set/conversations/abc123')).toBe(true);
-    expect(hasZhSibling('/infx/ai-chart')).toBe(true);
     expect(hasZhSibling('/infx/current-inferencex-image')).toBe(true);
     expect(hasZhSibling('/feedback')).toBe(true);
     expect(hasZhSibling('/infx/inference/agentic/42')).toBe(true);

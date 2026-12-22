@@ -880,7 +880,7 @@ describe('chart_series_summary_gz', () => {
     expect(result?.meta).not.toHaveProperty('server_prefix_samples_omitted');
   });
 
-  it('reads v20/23/24 summaries and physical workers without promoting unmarked counters', async () => {
+  it('reads v20/23/24/25 summaries and physical workers without promoting unmarked counters', async () => {
     const id = 29;
     const chart = { ...roleFixture(), version: 24 };
     await insertPoint(id, chart);
@@ -894,10 +894,10 @@ describe('chart_series_summary_gz', () => {
       expect(strings.join('?').trimStart()).toMatch(/^select/i);
       return pg(strings, ...values);
     };
-    for (const version of [2001, 2301, 2401, 2402]) {
+    for (const version of [2001, 2301, 2401, 2402, 2502]) {
       chart.version = Math.floor(version / 100);
       const summary =
-        version === 2402
+        version % 100 === 2
           ? encodeChartSeriesSummary(JSON.stringify(chart))
           : gzipSync(JSON.stringify(summarizeChartSeries(chart, chart.metricSources)));
       await pg`

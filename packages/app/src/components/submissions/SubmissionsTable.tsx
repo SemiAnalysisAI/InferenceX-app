@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronDown, ChevronRight, GitCompare } from 'lucide-react';
-import { hidesServingImage } from '@/lib/catalog/serving-image';
+import { hidesParallelism, hidesServingImage } from '@/lib/catalog/serving-image';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 
 import {
@@ -475,6 +475,7 @@ function SubmissionRowContent({
   const t = STRINGS[locale];
   const numberLocale = locale === 'zh' ? 'zh-CN' : undefined;
   const vendor = getVendor(row.hardware);
+  const hideParallelism = hidesParallelism(row.framework);
   const compareUrl = previousRun ? buildInferenceCompareUrl(row, previousRun) : null;
 
   return (
@@ -579,9 +580,11 @@ function SubmissionRowContent({
                     ? resolveFrameworkPartLabel(DB_MODEL_TO_DISPLAY[row.model], row.spec_method)
                     : '—'}
                 </DetailItem>
-                <DetailItem label={t.disaggLabel} tip={t.disaggTip}>
-                  {row.disagg ? t.yes : t.no}
-                </DetailItem>
+                {!hideParallelism && (
+                  <DetailItem label={t.disaggLabel} tip={t.disaggTip}>
+                    {row.disagg ? t.yes : t.no}
+                  </DetailItem>
+                )}
                 <DetailItem label={t.multinodeLabel} tip={t.multinodeTip}>
                   {row.is_multinode ? t.yes : t.no}
                 </DetailItem>
@@ -590,7 +593,7 @@ function SubmissionRowContent({
                     {row.disagg ? row.num_prefill_gpu + row.num_decode_gpu : row.num_prefill_gpu}
                   </span>
                 </DetailItem>
-                {row.disagg ? (
+                {hideParallelism ? null : row.disagg ? (
                   <>
                     <DetailItem label={t.prefillGpusLabel} tip={t.prefillGpusTip}>
                       <span className="tabular-nums">{row.num_prefill_gpu}</span>

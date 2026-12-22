@@ -4,6 +4,7 @@ import { parallelismLabel } from '@/components/inference/utils/parallelism-label
 import type { BenchmarkRow } from '@/lib/api/api';
 import { type Model, Scenario } from '@/lib/catalog/data-mappings';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
+import { hidesParallelism } from '@/lib/catalog/serving-image';
 import { combinedCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
 import { cacheUnavailable } from '@/lib/benchmarks/server-evidence';
 import type { AvailableModelScenario } from '@/providers/unofficial-run-provider';
@@ -177,6 +178,8 @@ export function recipeLabelOf(point: GPUDataPoint): string {
   const row = point.sourceRow;
   if (!row) return `TP${point.tp}`;
   const decodeOnly = !row.disagg && row.decode_tp > 0;
+  const chips = row.disagg ? row.num_prefill_gpu + row.num_decode_gpu : row.num_prefill_gpu;
+  const hidden = hidesParallelism(row.framework);
   const parallel = parallelismLabel({
     tp: decodeOnly ? row.decode_tp : row.prefill_tp,
     ep: decodeOnly ? row.decode_ep : row.prefill_ep,
@@ -195,7 +198,7 @@ export function recipeLabelOf(point: GPUDataPoint): string {
   });
   const workers = !row.disagg && row.decode_num_workers > 1 ? `${row.decode_num_workers}×` : '';
   const bareTp = [...parallel].every((c) => c >= '0' && c <= '9');
-  const parts = [`${workers}${bareTp ? `TP${parallel}` : parallel}`];
+  const parts = [hidden ? `${chips} chips` : `${workers}${bareTp ? `TP${parallel}` : parallel}`];
   if (row.spec_method && row.spec_method !== 'none') parts.push(row.spec_method.toUpperCase());
   const offloadOn = isKvOffloadEnabled({
     kv_offloading: typeof row.metrics.kv_offloading === 'string' ? row.metrics.kv_offloading : null,
