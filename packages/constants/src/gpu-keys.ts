@@ -255,7 +255,7 @@ export function publishedTdp(entry: HwEntry): number | null {
  * dashboard's preview notice, which marks SN50 results as a non-standard preview once
  * they exist and stays after the key is removed here.
  */
-export const GPU_KEYS_WITHOUT_RESULTS: ReadonlySet<string> = new Set(['sn50']);
+export const GPU_KEYS_WITHOUT_RESULTS: ReadonlySet<string> = new Set<string>();
 
 /**
  * Runner names that differ from their canonical GPU key. Benchmark artifacts and
