@@ -11,6 +11,7 @@ mock.module('@/lib/video/video-db-read', () => ({
   databaseVideoHistory: vi.fn(),
   databasePublishedArtifact: vi.fn(),
 }));
+mock.module('@/lib/video/video-visual', () => ({ withVisualChecks: vi.fn() }));
 // video-replay links the local replay readers eagerly, so the real module supplies them. They run
 // only when a local replay manifest is configured, which no test does.
 const actualQuality = { ...(await import('@/lib/video/video-quality')) };
@@ -61,6 +62,7 @@ const {
 
 const { databasePublishedArtifact, databaseVideoHistory } =
   await import('@/lib/video/video-db-read');
+const { withVisualChecks } = await import('@/lib/video/video-visual');
 
 const fetchMock = vi.fn<typeof fetch>();
 stubGlobal('fetch', fetchMock);
@@ -90,11 +92,50 @@ afterEach(() => {
   mocked(readVideoPublication).mockReset();
   mocked(requireSelectedSource).mockReset();
   mocked(derivedMedia).mockReset().mockResolvedValue(new Map());
+  mocked(withVisualChecks).mockReset();
   unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
 describe('H3 CI artifact access', () => {
+  it('serves compact scans after a cold timeout and keeps missing coverage retry free', async () => {
+    const artifact = { id: 20, name: 'h3-results-10-1', expired: false, size_in_bytes: 0 };
+    const saved = { storageVersion: 1 as const, runId: '10', artifact, sources: [] };
+    const stalled = Promise.withResolvers<Awaited<ReturnType<typeof withVisualChecks>>>();
+    mocked(videoStorageEnabled).mockReturnValue(true);
+    mocked(storedArtifacts).mockResolvedValue([artifact]);
+    mocked(readStoredArtifact).mockResolvedValue(saved);
+    stubEnv('VGX_VISUAL_PUBLIC', '1');
+    mocked(withVisualChecks).mockReturnValueOnce(stalled.promise);
+    const path = '?run=10&artifact=20&format=visual';
+    const failed = await GET(request(path));
+    expect(failed.status).toBe(503);
+    expect(failed.headers.get('cache-control')).toBe('private, no-store');
+    const draining = await GET(request(path));
+    expect(draining.status).toBe(503);
+    expect(withVisualChecks).toHaveBeenCalledTimes(1);
+    stalled.resolve({ ...saved, visual: [] });
+    await stalled.promise;
+    const visual = [
+      {
+        cell: 'c1',
+        slot: 'measurement-r001-c001',
+        mediaSha: 'f'.repeat(64),
+        assessment: { status: 'pending' as const },
+      },
+    ];
+    mocked(withVisualChecks).mockResolvedValueOnce({ ...saved, visual });
+    const recovered = await GET(request(path));
+    expect(await recovered.json()).toEqual({ visual });
+    mocked(withVisualChecks).mockResolvedValueOnce({ ...saved, visual: [] });
+    const empty = await GET(request(path));
+    expect(await empty.json()).toEqual({ visual: [] });
+    delete process.env.VGX_VISUAL_PUBLIC;
+    const disabled = await GET(request(path));
+    expect(disabled.status).toBe(204);
+    expect(withVisualChecks).toHaveBeenCalledTimes(3);
+  });
+
   it('keeps metadata-only fixture media reads local instead of falling through to production', async () => {
     stubEnv('NODE_ENV', 'development');
     stubEnv('E2E_FIXTURES', '1');

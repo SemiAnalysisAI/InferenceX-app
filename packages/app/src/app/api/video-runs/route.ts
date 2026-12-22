@@ -33,6 +33,7 @@ import {
 import { purgeVideo } from '@/lib/cache/api-cache';
 import {
   cachedPublishedArtifact,
+  cachedPublishedVisual,
   cachedVideoHistory,
   publishedVideoReadable,
 } from '@/lib/video/video-read-cache';
@@ -52,6 +53,7 @@ export async function GET(request: NextRequest) {
   const history = format === 'history';
   const live = format === 'live';
   const published = format === 'published';
+  const visual = format === 'visual';
   // Without a format the read is one run's artifact catalog, which the publication workflow lists.
   const catalog = format === null;
   if (
@@ -60,9 +62,9 @@ export async function GET(request: NextRequest) {
     !id(page) ||
     (history && (runId || artifactId)) ||
     (live && !runId) ||
-    (published && !artifactId) ||
+    ((published || visual) && !artifactId) ||
     (catalog && (!runId || artifactId)) ||
-    !(history || live || published || catalog || format === 'replay-asset') ||
+    !(history || live || published || visual || catalog || format === 'replay-asset') ||
     !/^[1-9]$/u.test(pages) ||
     Number(pages) > VIDEO_HISTORY_MAX_PAGES ||
     (pages !== '1' && !history)
@@ -77,10 +79,10 @@ export async function GET(request: NextRequest) {
   if (
     process.env.NODE_ENV === 'development' &&
     process.env.E2E_FIXTURES === '1' &&
-    (history || published || live)
+    (history || published || visual || live)
   ) {
     // The committed History fixture has metadata only; media needs an explicit local replay.
-    if (published) return new Response(null, { status: 204, headers });
+    if (published || visual) return new Response(null, { status: 204, headers });
     // Fixture runs stay hermetic: an unknown named run never reaches GitHub.
     if (live && artifactId) return new Response(null, { status: 204, headers });
     if (live)
@@ -100,7 +102,7 @@ export async function GET(request: NextRequest) {
       if (runId) url.searchParams.set('run', runId);
       if (artifactId) {
         url.searchParams.set('artifact', artifactId);
-        url.searchParams.set('format', 'published');
+        url.searchParams.set('format', visual ? 'visual' : 'published');
       } else if (!runId) url.searchParams.set('page', page);
       if (pages !== '1') url.searchParams.set('pages', pages);
       const response = await fetch(url, {
@@ -116,7 +118,9 @@ export async function GET(request: NextRequest) {
       }
       const data = await response.json();
       if (response.ok) {
-        if (artifactId) {
+        if (visual) {
+          if (!Array.isArray(data.visual)) throw new TypeError('Published scan unavailable');
+        } else if (artifactId) {
           if (
             data.storageVersion !== 1 ||
             data.runId !== runId ||
@@ -167,6 +171,17 @@ export async function GET(request: NextRequest) {
       const result = await cachedPublishedArtifact(runId!, artifactId!);
       if (result) return NextResponse.json(result, { headers });
       return new Response(null, { status: 204, headers });
+    }
+    if (visual) {
+      if (!publishedVideoReadable()) return new Response(null, { status: 204, headers });
+      const read = await cachedPublishedVisual(runId!, artifactId!);
+      if (read.status === 'unavailable')
+        return NextResponse.json(
+          { error: 'Frame scan read unavailable' },
+          { status: 503, headers },
+        );
+      if (read.status === 'absent') return new Response(null, { status: 204, headers });
+      return NextResponse.json({ visual: read.visual }, { headers });
     }
     const [runResponse, listing, saved] = await Promise.all([
       github(`/actions/runs/${runId}`),

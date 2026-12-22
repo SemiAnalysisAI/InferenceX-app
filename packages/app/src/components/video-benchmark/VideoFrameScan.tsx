@@ -5,16 +5,20 @@ import { ChevronRight } from 'lucide-react';
 import { track } from '@/lib/analytics/analytics';
 import { videoClipSourceKey } from './initial-data';
 import type { VideoPoint } from './metrics';
-import { readPointArtifact } from './point-artifact';
-import { publishedResultsSide, type ResultsClip } from './results-clips';
+import { matchedVisualChecks, type ResultsClip } from './results-clips';
+import type { VisualAssessment, VisualClip } from './visual-checks';
 
 const patterns = ['darkFrames', 'stillSpans', 'brightnessAlternation'] as const;
+
+const transientVisualRead = new Error('Frame scan read unavailable');
 
 const STRINGS = {
   en: {
     title: 'Frame scan',
     pending: 'Scan pending',
     failed: 'Scan unavailable',
+    temporarilyUnavailable: 'Temporarily unavailable',
+    retry: 'Retry',
     found: (n: number) => `${n} of 3 patterns detected`,
     darkFrames: 'Near-black frames',
     stillSpans: 'Little change for at least 0.5 s',
@@ -29,6 +33,8 @@ const STRINGS = {
     title: '逐帧检查',
     pending: '等待检查',
     failed: '检查未完成',
+    temporarilyUnavailable: '暂时无法读取',
+    retry: '重试',
     found: (n: number) => `检测到 ${n} 类现象，共检查 3 类`,
     darkFrames: '接近全黑的帧数',
     stillSpans: '画面变化很小且持续至少 0.5 秒的片段数',
@@ -54,28 +60,57 @@ export default function VideoFrameScan({
   locale: 'en' | 'zh';
   onSeek: (seconds: number) => void;
 }) {
-  // The publication is immutable, but its checks can arrive late or be withdrawn.
-  // Share one read across slots and leave the media and PSNR caches alone.
+  // Checks can arrive late or be withdrawn. Share one compact read across slots.
   const checks = useQuery({
     queryKey: ['vgx-visual', videoClipSourceKey(point)],
-    // A timed-out read also returns an empty list. Recheck it once on mount.
     initialData: clip.side.visual?.size ? clip.side.visual : undefined,
     staleTime: 60_000,
     refetchOnWindowFocus: true,
-    retry: false,
+    retry: (failures, error) => failures < 3 && error === transientVisualRead,
+    retryDelay: (attempt) => 1_000 * 3 ** attempt,
     queryFn: async ({ signal }) => {
-      const saved = await readPointArtifact(point, null, signal);
-      return saved ? (publishedResultsSide(saved, point).visual ?? null) : null;
+      const response = await fetch(
+        `/api/video-runs?run=${encodeURIComponent(point.runId)}&artifact=${encodeURIComponent(String(point.artifactId))}&format=visual`,
+        { signal },
+      );
+      if (response.status === 204) return new Map<string, VisualAssessment>();
+      if (response.status === 503) throw transientVisualRead;
+      if (!response.ok) throw new Error('Frame scan read failed');
+      const data = (await response.json()) as { visual: VisualClip[] };
+      return matchedVisualChecks(data.visual, point.cell, clip.side);
     },
   });
-  const check = checks.data?.get(clip.record.slotId);
-  if (!check || checks.isError) return null;
   const s = STRINGS[locale];
   const heading = (
     <span className="font-semibold">
       {s.title} · {label}
     </span>
   );
+  if (checks.isFetching) return null;
+  if (checks.isError) {
+    if (checks.error !== transientVisualRead) return null;
+    return (
+      <p
+        role="status"
+        className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-foreground/5 p-3"
+      >
+        {heading}
+        <span className="ml-auto">{s.temporarilyUnavailable}</span>
+        <button
+          type="button"
+          className="min-h-11 cursor-pointer text-brand-fill underline underline-offset-2 pointer-fine:min-h-7"
+          onClick={() => {
+            track('video_results_visual_retry', {});
+            void checks.refetch();
+          }}
+        >
+          {s.retry}
+        </button>
+      </p>
+    );
+  }
+  const check = checks.data?.get(clip.record.slotId);
+  if (!check) return null;
   if (check.status !== 'complete')
     return (
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-foreground/5 p-3">

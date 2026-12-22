@@ -23,7 +23,8 @@ mock.module('./video-storage', () => ({
 const { publishedVideoHistory } = await import('./video-history-store');
 const { databasePublishedArtifact, databaseVideoHistory } = await import('./video-db-read');
 const { readPublishedArtifact, derivedMedia, storedArtifacts } = await import('./video-storage');
-const { cachedPublishedArtifact, cachedVideoHistory } = await import('./video-read-cache');
+const { cachedPublishedArtifact, cachedPublishedVisual, cachedVideoHistory } =
+  await import('./video-read-cache');
 
 const page = (entries: VideoHistoryPage['entries'] = []): VideoHistoryPage => ({
   schemaVersion: 1,
@@ -78,14 +79,53 @@ describe('shared VideoGenX read cache', () => {
     const stalled = Promise.withResolvers<typeof saved>();
     visualRead.mockReturnValueOnce(stalled.promise);
     process.env.VGX_VISUAL_PUBLIC = '1';
-    await expect(cachedPublishedArtifact('10', '20')).resolves.toEqual({ ...saved, visual: [] });
-    await expect(cachedPublishedArtifact('10', '20')).resolves.toEqual({ ...saved, visual: [] });
+    await expect(cachedPublishedArtifact('10', '20')).resolves.toEqual({
+      ...saved,
+      visual: [],
+      visualUnavailable: true,
+    });
+    await expect(cachedPublishedArtifact('10', '20')).resolves.toEqual({
+      ...saved,
+      visual: [],
+      visualUnavailable: true,
+    });
     expect(visualRead).toHaveBeenCalledTimes(1);
     stalled.resolve(saved);
     visualRead.mockResolvedValueOnce({ ...saved, visual: [] });
     await expect(cachedPublishedArtifact('10', '20')).resolves.toEqual({ ...saved, visual: [] });
     delete process.env.VGX_VISUAL_PUBLIC;
     await expect(cachedPublishedArtifact('10', '20')).resolves.toEqual(saved);
+    expect(visualRead).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries a cold scan read after its stalled query drains without reloading media', async () => {
+    mocked(storedArtifacts).mockResolvedValue([artifact]);
+    mocked(readPublishedArtifact).mockResolvedValue({ saved, complete: true });
+    const stalled = Promise.withResolvers<typeof saved>();
+    visualRead.mockReturnValueOnce(stalled.promise);
+    process.env.VGX_VISUAL_PUBLIC = '1';
+    await expect(cachedPublishedArtifact('10', '20')).resolves.toMatchObject({
+      visual: [],
+      visualUnavailable: true,
+    });
+    await expect(cachedPublishedVisual('10', '20')).resolves.toEqual({ status: 'unavailable' });
+    expect(visualRead).toHaveBeenCalledTimes(1);
+    stalled.resolve(saved);
+    await stalled.promise;
+    const visual = Array.from({ length: 20 }, (_, index) => ({
+      cell: 'c1',
+      slot: `measurement-r001-c${String(index + 1).padStart(3, '0')}`,
+      mediaSha: 'f'.repeat(64),
+      assessment: { status: 'pending' as const },
+    }));
+    visualRead.mockResolvedValueOnce({ ...saved, visual });
+    await expect(cachedPublishedVisual('10', '20')).resolves.toEqual({
+      status: 'available',
+      visual,
+    });
+    expect(readPublishedArtifact).toHaveBeenCalledTimes(1);
+    delete process.env.VGX_VISUAL_PUBLIC;
+    await expect(cachedPublishedVisual('10', '20')).resolves.toEqual({ status: 'absent' });
     expect(visualRead).toHaveBeenCalledTimes(2);
   });
 

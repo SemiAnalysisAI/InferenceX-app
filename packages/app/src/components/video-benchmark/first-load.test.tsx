@@ -10,9 +10,10 @@ import VideoResultsClips from './VideoResultsClips';
 import { videoHistoryEntry, type VideoHistoryPage } from './history';
 import { namedRunPoints } from './points';
 import { referenceQualityFixture } from './reference-quality.fixture';
-import { publishedResultsSide } from './results-clips';
+import { publishedResultsSide, resultsClipGroups } from './results-clips';
 import { useVideoPoints } from './use-video-points';
 import { videoClipSourceKey } from './initial-data';
+import VideoFrameScan from './VideoFrameScan';
 
 mock.module('@/lib/i18n/use-locale', () => ({ useLocale: () => 'en' }));
 
@@ -157,7 +158,8 @@ it('seeks the cited frame without PSNR and removes withdrawn checks on refocus w
       },
     ],
   ]);
-  const fetch = vi.fn(() => Promise.resolve(Response.json(stored)));
+  const refresh = Promise.withResolvers<Response>();
+  const fetch = vi.fn(() => refresh.promise);
   stubGlobal('fetch', fetch);
   vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
   const client = new QueryClient();
@@ -194,8 +196,121 @@ it('seeks the cited frame without PSNR and removes withdrawn checks on refocus w
   });
   await eventually(() => expect(panel.isConnected).toBe(false));
   expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith(expect.stringContaining('format=visual'), expect.anything());
+  await act(async () => {
+    refresh.resolve(Response.json({ visual: [] }));
+    await refresh.promise;
+  });
+  expect(panel.isConnected).toBe(false);
   expect(video.isConnected).toBe(true);
   expect(video.currentTime).toBeCloseTo(1.25 + 0.5 / 24);
+});
+
+it('recovers a cold Frame scan with a bounded compact retry', async () => {
+  const { stored, attachment } = referenceQualityFixture(20);
+  const candidate = attachment.pairs[0].candidate;
+  stored.sources[0].assets = [[candidate.media_path, { url: '/a.mp4', downloadUrl: '/a.mp4' }]];
+  const point = namedRunPoints(
+    [{ schemaVersion: 1, entries: [videoHistoryEntry(stored, null)], nextPage: null }],
+    stored.runId,
+  ).find((p) => p.cell === 'c1')!;
+  const side = publishedResultsSide({ ...stored, visual: [] }, point);
+  const assessment = {
+    status: 'complete' as const,
+    frameCount: 124,
+    revision: 'vgx-frames-v1',
+    checkedAt: '2026-12-17',
+    darkFrames: null,
+    stillSpans: { count: 1, first: 1.25 },
+    brightnessAlternation: null,
+  };
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ visual: [] }))
+    .mockResolvedValueOnce(Response.json({ error: 'Frame scan read unavailable' }, { status: 503 }))
+    .mockResolvedValueOnce(
+      Response.json({
+        visual: [
+          {
+            cell: candidate.cell_id,
+            slot: candidate.slot_id,
+            mediaSha: candidate.media_sha256,
+            assessment,
+          },
+        ],
+      }),
+    );
+  stubGlobal('fetch', fetch);
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+  const open = (initialSide: typeof side) =>
+    mount(
+      <QueryClientProvider client={new QueryClient()}>
+        <VideoResultsClips
+          points={[point]}
+          initialSides={{ [videoClipSourceKey(point)]: initialSide }}
+          colorFor={() => 'black'}
+          against="reference"
+          onAgainstChange={() => {}}
+          onSubjectChange={() => {}}
+          onShow={() => {}}
+          reveal={0}
+        />
+      </QueryClientProvider>,
+    );
+  open(side);
+  await eventually(() => expect(fetch).toHaveBeenCalledTimes(1));
+  open(side);
+  expect(document.querySelector('button[aria-label$="at 1.25 s"]')).toBeNull();
+  await eventually(() => get('button[aria-label$="at 1.25 s"]'));
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(fetch).toHaveBeenCalledWith(expect.stringContaining('format=visual'), expect.anything());
+});
+
+it('offers a manual retry only after transient Frame scan retries are exhausted', async () => {
+  const { stored, attachment } = referenceQualityFixture(20);
+  const candidate = attachment.pairs[0].candidate;
+  stored.sources[0].assets = [[candidate.media_path, { url: '/a.mp4', downloadUrl: '/a.mp4' }]];
+  const point = namedRunPoints(
+    [{ schemaVersion: 1, entries: [videoHistoryEntry(stored, null)], nextPage: null }],
+    stored.runId,
+  ).find((p) => p.cell === 'c1')!;
+  const side = publishedResultsSide({ ...stored, visual: [] }, point);
+  const clip = resultsClipGroups([side])[0].clips.get(side.hardwareKey)!;
+  const retry = Promise.withResolvers<Response>();
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockReturnValueOnce(retry.promise);
+  stubGlobal('fetch', fetch);
+  const client = new QueryClient();
+  const frame = (locale: 'en' | 'zh') => (
+    <QueryClientProvider client={client}>
+      <VideoFrameScan clip={clip} point={point} label="H200" locale={locale} onSeek={() => {}} />
+    </QueryClientProvider>
+  );
+  const view = mount(frame('en'));
+  const queryKey = ['vgx-visual', videoClipSourceKey(point)];
+  const query = client.getQueryCache().find({ queryKey })!;
+  await eventually(() => expect(query.state.fetchFailureReason).toBeInstanceOf(Error));
+  const error = query.state.fetchFailureReason;
+  await act(async () => {
+    await client.cancelQueries({ queryKey });
+    query.setState({ status: 'error', error, fetchStatus: 'idle' });
+  });
+  expect(query.state.error).toBe(error);
+  await eventually(() => expect(view.container.textContent).toContain('Frame scan · H200'));
+  expect(view.container.textContent).toContain('Temporarily unavailable');
+  view.rerender(frame('zh'));
+  expect(view.container.textContent).toContain('逐帧检查 · H200');
+  expect(view.container.textContent).toContain('暂时无法读取');
+  click(get('button', view.container));
+  await eventually(() => expect(fetch).toHaveBeenCalledTimes(2));
+  expect(view.container.textContent).not.toContain('暂时无法读取');
+  await act(async () => {
+    retry.resolve(Response.json({ visual: [] }));
+    await retry.promise;
+  });
+  await eventually(() => expect(view.container.textContent).toBe(''));
 });
 
 it('defers distant phone posters until their tiles approach the strip without changing the stage', async () => {
