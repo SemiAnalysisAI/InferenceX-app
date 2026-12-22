@@ -14,7 +14,8 @@ const H3 = {
     num_inference_steps: 49,
   },
 };
-const WAN = {
+// Wan2.2's v1 (832×480) and v2 (1280×720) plans share every setting but the resolution.
+const WAN_V1_480P = {
   model_id: 'Wan-AI/Wan2.2-T2V-A14B-Diffusers',
   generation: {
     width: 832,
@@ -26,6 +27,10 @@ const WAN = {
     guidance_scale_2: 3,
   },
 };
+const WAN_V2_720P = {
+  ...WAN_V1_480P,
+  generation: { ...WAN_V1_480P.generation, width: 1280, height: 720 },
+};
 
 describe('workloadSize', () => {
   it('counts each model’s latent tokens, guided forwards and DiT FLOPs per clip', () => {
@@ -35,19 +40,28 @@ describe('workloadSize', () => {
       ditForwards: 49,
       ditFlops: 171_098_376_744_960_000,
     });
-    // Wan2.2: 21 × 30 × 52 tokens; CFG doubles the 40 steps.
-    expect(workloadSize(WAN)).toEqual({
+    // Wan2.2 v1: 21 × 30 × 52 tokens; CFG doubles the 40 steps.
+    expect(workloadSize(WAN_V1_480P)).toEqual({
       latentTokens: 32_760,
       ditForwards: 80,
       ditFlops: 132_991_250_595_840_000,
+    });
+    // Wan2.2 v2: 21 × 45 × 80 tokens, where the quadratic attention term outgrows the weights.
+    expect(workloadSize(WAN_V2_720P)).toEqual({
+      latentTokens: 75_600,
+      ditForwards: 80,
+      ditFlops: 519_154_591_334_400_000,
     });
     expect(workloadSize({ ...H3, model_id: 'example/unknown' })).toBeNull();
   });
 
   it('states one clip as PFLOP and as a multiple of another workload', () => {
     const h3 = workloadSize(H3)!;
-    const wan = workloadSize(WAN)!;
-    expect([pflop(h3), pflop(wan)]).toEqual([171, 133]);
-    expect([timesOther(h3, wan), timesOther(wan, h3)]).toEqual([1.29, 0.78]);
+    const v1 = workloadSize(WAN_V1_480P)!;
+    const v2 = workloadSize(WAN_V2_720P)!;
+    expect([pflop(h3), pflop(v1), pflop(v2)]).toEqual([171, 133, 519]);
+    // H3 takes more work than Wan2.2 v1 but about a third of Wan2.2 v2.
+    expect([timesOther(h3, v1), timesOther(v1, h3)]).toEqual([1.29, 0.78]);
+    expect([timesOther(v2, h3), timesOther(h3, v2)]).toEqual([3.03, 0.33]);
   });
 });
