@@ -109,6 +109,7 @@ export default function SessionLayout({ children }: { children: React.ReactNode 
   const [data, setData] = useState<SessionDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [failures, setFailures] = useState(0);
   const [reversed, setReversed] = useState(false);
   const [loadDir, setLoadDir] = useState<'asc' | 'desc'>('asc');
   const chunkSizeRef = useRef(PAGE_SIZE);
@@ -150,6 +151,7 @@ export default function SessionLayout({ children }: { children: React.ReactNode 
     try {
       const more = await fetchPage(nextOffset, limit);
       if (generation !== generationRef.current) return;
+      setFailures(0);
       setData(
         (prev) =>
           prev && {
@@ -160,6 +162,12 @@ export default function SessionLayout({ children }: { children: React.ReactNode 
             limit: more.limit,
           },
       );
+    } catch (error) {
+      if (generation === generationRef.current) {
+        chunkSizeRef.current = PAGE_SIZE;
+        setFailures((count) => count + 1);
+      }
+      throw error;
     } finally {
       if (generation === generationRef.current) {
         loadingMoreRef.current = false;
@@ -171,6 +179,7 @@ export default function SessionLayout({ children }: { children: React.ReactNode 
   const sentinelRef = useInfiniteScroll({
     hasMore,
     loading: loadingMore,
+    failures,
     onLoadMore: () => void loadNextPage(chunkSizeRef.current).catch(console.error),
   });
 
@@ -178,6 +187,7 @@ export default function SessionLayout({ children }: { children: React.ReactNode 
     const generation = ++generationRef.current;
     loadingMoreRef.current = false;
     setLoadingMore(false);
+    setFailures(0);
     setLoading(true);
     setData(null);
     chunkSizeRef.current = PAGE_SIZE;

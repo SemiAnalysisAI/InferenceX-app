@@ -65,6 +65,7 @@ import {
   parseEnumParam,
   parseFormatParam,
   parseFrameworkFamiliesParam,
+  parsePueParam,
   parseFreeListParam,
   parseListParam,
   parseSpecModesParam,
@@ -142,7 +143,9 @@ export const dynamic = 'force-dynamic';
  * frameworks, deployment, spec, optimal, best, format (json|csv), role
  * (all|prefill|decode|split: the PowerX GPU role control, resolved by the same pure
  * transforms the page runs; old role-specific metric keys are rewritten onto it; a
- * selection with no prefill/decode pool telemetry resolves to all, as the page draws).
+ * selection with no prefill/decode pool telemetry resolves to all, as the page draws), pue
+ * (optional facility PUE, finite and >= 1, in place of the model's assumed 1.3 air / 1.1
+ * liquid; echoed in params only when given).
  */
 
 const XMETRIC_VALUES = ['median_ttft', 'p75_ttft', 'p90_ttft', 'p95_ttft', 'p99_ttft'] as const;
@@ -182,6 +185,7 @@ interface InferenceViewParams {
   readonly pricing?: TokenRevenuePricing;
   readonly powerRole: PowerRoleSelection;
   readonly utilization: number;
+  readonly pue?: number;
 }
 
 interface InferenceViewData {
@@ -252,6 +256,7 @@ function buildView(
     derivedMetrics,
     powerRole: params.powerRole,
     utilization: params.utilization,
+    ...(params.pue === undefined ? {} : { pue: params.pue }),
   });
 
   return { resolvedPrecisions, result };
@@ -495,6 +500,8 @@ export function GET(request: NextRequest) {
         'utilization',
         `Invalid utilization: ${rawUtilization} (a whole number from 10 to 100)`,
       );
+    // Facility PUE override for modeled facility values; omitted keeps the cooling default.
+    const pue = parsePueParam(search.get('pue'));
     const userCosts = parseNumberMap(search.get('userCosts'), 'userCosts');
     const userPowers = parseNumberMap(search.get('userPowers'), 'userPowers');
     const priceSource = parseEnumParam(
@@ -544,6 +551,7 @@ export function GET(request: NextRequest) {
       pricing,
       powerRole,
       utilization,
+      ...(pue === undefined ? {} : { pue }),
     };
 
     async function project(rows: BenchmarkRow[], scope: InferenceViewParams) {
@@ -812,6 +820,8 @@ export function GET(request: NextRequest) {
       sizing,
       sizingAt: sizing ? sizingAt : null,
       sizingHeadroom: sizing ? sizingHeadroom : null,
+      // Echoed only when given, so responses without it are unchanged.
+      ...(pue === undefined ? {} : { pue }),
     };
 
     if (format === 'csv') {

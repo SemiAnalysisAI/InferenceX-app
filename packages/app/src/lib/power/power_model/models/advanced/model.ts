@@ -15,6 +15,8 @@ export interface ForSystemOptions {
   workload_state?: WorkloadState | string;
   using_scale_out?: boolean;
   systems?: number;
+  /** Facility PUE in place of the system's cooling default (finite, >= 1). */
+  pue?: number | null;
 }
 
 export class OSSAllinPowerModel extends PowerModel {
@@ -28,9 +30,10 @@ export class OSSAllinPowerModel extends PowerModel {
 
   static for_system(
     system: string | GPUSystemType,
-    { workload_state, using_scale_out = false, systems = 1 }: ForSystemOptions = {},
+    { workload_state, using_scale_out = false, systems = 1, pue = null }: ForSystemOptions = {},
   ): OSSAllinPowerModel {
     const system_class = get_system_class(system);
+    const cooling = system_class.default_cooling.with_pue(pue);
     const hardware = new system_class();
     const system_group = new SystemGroup({ system: hardware, quantity: systems });
     if (hardware.default_networking === null) {
@@ -40,7 +43,7 @@ export class OSSAllinPowerModel extends PowerModel {
       group.scaled(system_group.quantity),
     );
     return new OSSAllinPowerModel({
-      cooling: system_class.default_cooling,
+      cooling,
       workload_state,
       using_scale_out,
       cluster: new Cluster({ systems: [system_group], networking }),

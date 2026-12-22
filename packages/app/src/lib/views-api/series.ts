@@ -138,6 +138,11 @@ export interface InferenceSeriesOptions {
    * `metricConfigKey`). Omitted or `all`: every GPU, as before.
    */
   readonly powerRole?: PowerRoleSelection;
+  /**
+   * Facility PUE for every modeled facility value in place of the cooling default (air 1.3,
+   * liquid 1.1). Omitted keeps the default.
+   */
+  readonly pue?: number;
   readonly utilization?: number;
 }
 
@@ -427,7 +432,9 @@ function buildSeries(
     percentile,
     options.tcoBasis,
     options.chipBasis,
-    modelSystemPower,
+    options.pue === undefined
+      ? modelSystemPower
+      : (row) => modelSystemPower(row, { pue: options.pue }),
     tokenBasisForMetric(metricConfigKey, options.tokenBasis ?? 'total'),
   );
   const availableTopologies = [...new Set(precisionScoped.map(pointTopologyKey))].toSorted();

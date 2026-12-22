@@ -691,3 +691,45 @@ describe('profit power basis preview', () => {
     ).toMatchObject({ rows: [], skipped: [{ reason }] });
   });
 });
+
+describe('profit power with a facility PUE override', () => {
+  it('scales the modeled kW per GPU by the PUE ratio and reports the PUE applied', () => {
+    const selected = interpolateProfitForGPU(
+      [point],
+      45,
+      'interactivity_to_throughput',
+      'costh',
+      'modeled',
+    )!;
+    const plain = modeledPowerAtTarget(selected, 45);
+    const override = modeledPowerAtTarget(selected, 45, 1.5);
+    if ('reason' in plain || 'reason' in override) throw new Error('unavailable');
+    expect(plain.kwPerGpu).toBeCloseTo(MODELED_KW_PER_GPU, 12);
+    expect(plain.source.pue).toBe(1.3);
+    expect(override.source.pue).toBe(1.5);
+    expect(override.kwPerGpu / plain.kwPerGpu).toBeCloseTo(1.5 / 1.3, 12);
+
+    const run = (pue?: number) =>
+      estimateProfitByPower(
+        [selected],
+        specs,
+        pricing,
+        assumptions,
+        'modeled',
+        45,
+        labels,
+        ...(pue === undefined ? [] : [pue]),
+      );
+    expect(JSON.stringify(run(undefined))).toBe(
+      JSON.stringify(
+        estimateProfitByPower([selected], specs, pricing, assumptions, 'modeled', 45, labels),
+      ),
+    );
+    const [before] = run().rows;
+    const [after] = run(1.5).rows;
+    expect(before.powerSource?.pue).toBe(1.3);
+    expect(after.powerSource?.pue).toBe(1.5);
+    // A gigawatt-year buys fewer GPU-hours at a higher PUE.
+    expect(after.gpuHours / before.gpuHours).toBeCloseTo(1.3 / 1.5, 9);
+  });
+});

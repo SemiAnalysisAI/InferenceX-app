@@ -21,6 +21,8 @@ export interface CreatePowerModelOptions {
   workload_state?: WorkloadState | string;
   using_scale_out?: boolean;
   systems?: number;
+  /** Facility PUE in place of the system's cooling default (finite, >= 1). */
+  pue?: number | null;
 }
 
 export function create_power_model({
@@ -29,13 +31,14 @@ export function create_power_model({
   workload_state = WorkloadState.FIXED_SEQ_LEN,
   using_scale_out = false,
   systems = 1,
+  pue = null,
 }: CreatePowerModelOptions): PowerModel {
   const selected = model_name(model);
   if (!Object.hasOwn(MODELS, selected)) throw new ValueError(`Unknown model: ${model}`);
   const system_class = get_system_class(system);
   if (selected === 'example') {
     return new ExamplePowerModel({
-      cooling: system_class.default_cooling,
+      cooling: system_class.default_cooling.with_pue(pue),
       workload_state,
       using_scale_out,
     });
@@ -44,5 +47,6 @@ export function create_power_model({
     workload_state,
     using_scale_out,
     systems,
+    pue,
   });
 }
