@@ -1,9 +1,14 @@
+import { DISPLAY_MODEL_TO_DB } from '@semianalysisai/inferencex-constants';
+
 import { parallelismLabel } from '@/components/inference/utils/parallelism-label';
 import type { BenchmarkRow } from '@/lib/api/api';
+import { type Model, Scenario } from '@/lib/catalog/data-mappings';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
 import { combinedCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
 import { cacheUnavailable } from '@/lib/benchmarks/server-evidence';
+import type { AvailableModelScenario } from '@/providers/unofficial-run-provider';
 
+import { modelsWithAgenticData } from './profit-estimator';
 import type { GPUDataPoint } from './types';
 import type { GroupMeta, OverlayGroupMeta } from './useThroughputData';
 
@@ -28,6 +33,23 @@ export interface CacheShare {
 const finite = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
+
+/** Only AgentX runs record cache tiers. A model carried over from another page stays listed. */
+export function cacheReuseModels(
+  models: readonly Model[],
+  selected: Model,
+  officialRows: Parameters<typeof modelsWithAgenticData>[1],
+  overlays: readonly Pick<AvailableModelScenario, 'model' | 'sequence'>[],
+): Model[] {
+  const listed = new Set([
+    selected,
+    ...modelsWithAgenticData(models, officialRows, (model) => DISPLAY_MODEL_TO_DB[model] ?? []),
+    ...overlays
+      .filter(({ sequence }) => sequence === Scenario.AgenticTraces)
+      .map(({ model }) => model),
+  ]);
+  return models.filter((model) => listed.has(model));
+}
 
 export function cacheShareOf(point: GPUDataPoint): CacheShare | null {
   const row = point.sourceRow;

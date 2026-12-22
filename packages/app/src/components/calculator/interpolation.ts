@@ -92,6 +92,12 @@ export function monotoneSlopes(xs: number[], ys: number[]): number[] {
   return m;
 }
 
+/** Whole-number targets inside the measured range, or the one below it when it holds none. */
+export function wholeInteractivityRange(min: number, max: number): { min: number; max: number } {
+  const top = Math.floor(max);
+  return { min: Math.min(Math.ceil(min), top), max: top };
+}
+
 export function hermiteInterpolate(
   xs: number[],
   ys: number[],

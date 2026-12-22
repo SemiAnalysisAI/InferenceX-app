@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 
 import type { BenchmarkRow } from '@/lib/api/api';
+import { Model, Scenario } from '@/lib/catalog/data-mappings';
 
 import {
   buildCacheReuse,
+  cacheReuseModels,
   cacheReuseRecipes,
   cacheShareOf,
   recipeKeyOf,
@@ -12,6 +14,32 @@ import {
   tieredRowCount,
 } from './cache-reuse';
 import type { GPUDataPoint } from './types';
+
+describe('cacheReuseModels', () => {
+  const models = [Model.Kimi_K3, Model.DeepSeek_R1, Model.Llama3_3_70B];
+  const rows = [
+    { model: 'kimik3', benchmark_type: 'agentic_traces' },
+    { model: 'dsr1', benchmark_type: 'single_turn' },
+    { model: 'llama70b', benchmark_type: 'single_turn' },
+  ];
+
+  it('offers only models with AgentX runs, official or overlaid', () => {
+    expect(cacheReuseModels(models, Model.Kimi_K3, rows, [])).toEqual([Model.Kimi_K3]);
+    expect(
+      cacheReuseModels(models, Model.Kimi_K3, rows, [
+        { model: Model.DeepSeek_R1, sequence: Scenario.AgenticTraces },
+        { model: Model.Llama3_3_70B, sequence: Scenario.EightK_OneK },
+      ]),
+    ).toEqual([Model.Kimi_K3, Model.DeepSeek_R1]);
+  });
+
+  it('keeps a model picked on another page', () => {
+    expect(cacheReuseModels(models, Model.DeepSeek_R1, rows, [])).toEqual([
+      Model.Kimi_K3,
+      Model.DeepSeek_R1,
+    ]);
+  });
+});
 
 function makeRow(overrides: Partial<BenchmarkRow> = {}): BenchmarkRow {
   return {

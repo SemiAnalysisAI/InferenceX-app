@@ -70,7 +70,7 @@ export function EvaluationProvider({ children }: { children: ReactNode }) {
   } = useGlobalFilterActions();
   const { selectedRunDate: globalRunDate, selectedRunDateRev } = useGlobalFilterRun();
   const {
-    availableModels,
+    availableModels: benchmarkedModels,
     availableDates: inferenceAvailableDates,
     availablePrecisions: globalAvailablePrecisions,
     availabilityError,
@@ -135,6 +135,17 @@ export function EvaluationProvider({ children }: { children: ReactNode }) {
     const set = new Set(value.split(',').filter(Boolean));
     return set.size > 0 ? set : null;
   });
+
+  // A model carried over from another page stays listed even without evaluations.
+  const availableModels = useMemo(() => {
+    if (!evaluationsSucceeded) return benchmarkedModels;
+    const evaluated = new Set([...rawData, ...unofficialRawData].map((row) => row.model));
+    return benchmarkedModels.filter(
+      (model) =>
+        model === selectedModel ||
+        (DISPLAY_MODEL_TO_DB[model] ?? []).some((key) => evaluated.has(key)),
+    );
+  }, [benchmarkedModels, evaluationsSucceeded, rawData, unofficialRawData, selectedModel]);
 
   const availableBenchmarks = useMemo(() => {
     const dbModelKeys = DISPLAY_MODEL_TO_DB[selectedModel] ?? [];

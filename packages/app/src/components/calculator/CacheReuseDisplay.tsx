@@ -62,6 +62,7 @@ import { useLocale } from '@/lib/i18n/use-locale';
 
 import {
   buildCacheReuse,
+  cacheReuseModels,
   CACHE_TIER_COLORS,
   defaultCacheReuseGroup,
   formatShare,
@@ -226,8 +227,13 @@ function CacheReuseInner() {
     useGlobalFilterActions();
   const warmThroughputChange = useWarmThroughputChange();
   const { selectedRunDate } = useGlobalFilterRun();
-  const { availablePrecisions, availableScenarios, availableModels, availabilitySettled } =
-    useGlobalFilterAvailability();
+  const {
+    availablePrecisions,
+    availableScenarios,
+    availableModels,
+    availability,
+    availabilitySettled,
+  } = useGlobalFilterAvailability();
 
   const [configInput, setConfigInput] = useState<string>(() => readUrlParams().c_cfg ?? '');
   const [recipeInput, setRecipeInput] = useState<string>(() => readUrlParams().c_recipe ?? '');
@@ -236,11 +242,22 @@ function CacheReuseInner() {
 
   const {
     isUnofficialRun,
+    availableModelsAndScenarios,
     unofficialBenchmarkRows,
     unofficialRunInfos,
     runIndexByUrl,
     loading: overlayLoading,
   } = useUnofficialRun();
+  const offeredModels = useMemo(
+    () =>
+      cacheReuseModels(
+        availableModels,
+        selectedModel,
+        availability?.lines,
+        availableModelsAndScenarios,
+      ),
+    [availableModels, selectedModel, availability, availableModelsAndScenarios],
+  );
   const overlayInput = useMemo(
     () => ({ rows: unofficialBenchmarkRows, runIndexByUrl }),
     [unofficialBenchmarkRows, runIndexByUrl],
@@ -702,7 +719,7 @@ function CacheReuseInner() {
                     open={openDropdown === 'model'}
                     onOpenChange={handleDropdownOpenChange('model')}
                     onOptionIntent={(model) => warmThroughputChange({ model })}
-                    availableModels={availableModels}
+                    availableModels={offeredModels}
                   />
                 </div>
                 <ScenarioSelector
@@ -834,7 +851,11 @@ function CacheReuseInner() {
               <>
                 <figcaption>{caption}</figcaption>
                 <EmptyState bare className="h-48 px-6" data-testid="cache-reuse-no-tiers">
-                  {isAgenticScenario ? t.noTiers : t.noTiersFixed}
+                  {isAgenticScenario
+                    ? t.noTiers
+                    : availableScenarios.includes(Scenario.AgenticTraces)
+                      ? t.noTiersFixed
+                      : t.noData}
                 </EmptyState>
                 {footer}
               </>

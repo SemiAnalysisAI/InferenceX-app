@@ -18,6 +18,7 @@ import {
 } from '@/components/inference/InferenceContext';
 import { useGlobalFilterActions, useGlobalFilterSelection } from '@/providers/GlobalFilterContext';
 import { useInterpolatedTrendData } from '@/components/inference/hooks/useInterpolatedTrendData';
+import { wholeInteractivityRange } from '@/components/calculator/interpolation';
 import { shouldRequestTrendHistory } from '@/components/trends/trend-history-gate';
 import type { TrendLineConfig } from '@/components/inference/types';
 import ChartControls from '@/components/inference/ui/ChartControls';
@@ -270,39 +271,27 @@ export default function HistoricalTrendsDisplay() {
     const g = graphs.find((graph) => graph.chartDefinition.chartType === 'interactivity');
     if (!g || g.data.length === 0) return { min: 0, max: 200 };
     const xs = g.data.map((d) => d.x);
-    return { min: Math.ceil(Math.min(...xs)), max: Math.floor(Math.max(...xs)) };
+    return wholeInteractivityRange(Math.min(...xs), Math.max(...xs));
   }, [graphs]);
 
-  const [targetInteractivity, setTargetInteractivity] = useState(35);
-  const [interactivityInput, setInteractivityInput] = useState('35');
+  const [pickedTarget, setPickedTarget] = useState<number | null>(null);
+  const [interactivityInput, setInteractivityInput] = useState<string | null>(null);
 
   const handleSliderChange = useCallback((val: number) => {
-    setTargetInteractivity(val);
-    setInteractivityInput(String(val));
+    setPickedTarget(val);
+    setInteractivityInput(null);
   }, []);
 
   const handleInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     setInteractivityInput(e.target.value);
     const parsed = parseFloat(e.target.value);
     if (!isNaN(parsed) && parsed >= 0) {
-      setTargetInteractivity(parsed);
+      setPickedTarget(parsed);
     }
   }, []);
 
-  const handleInputBlur = useCallback(() => {
-    const parsed = parseFloat(interactivityInput);
-    if (isNaN(parsed) || parsed < 0) {
-      setInteractivityInput(String(targetInteractivity));
-    } else {
-      const { min, max } = interactivityRange;
-      const clamped = Math.max(min, Math.min(max, parsed));
-      setTargetInteractivity(clamped);
-      setInteractivityInput(String(clamped));
-    }
-    track('historical_trend_target_input', { value: targetInteractivity });
-  }, [interactivityInput, targetInteractivity, interactivityRange]);
-
   const {
+    targetInteractivity,
     trendLines,
     loading: trendLoading,
     error: trendError,
@@ -312,7 +301,7 @@ export default function HistoricalTrendsDisplay() {
     selectedScenario: selectedScenario as Scenario,
     selectedPrecisions,
     selectedYAxisMetric,
-    targetInteractivity,
+    pickedTarget,
     availableDates,
     tokenRevenuePricing,
     enabled:
@@ -326,6 +315,18 @@ export default function HistoricalTrendsDisplay() {
     chipBasis,
     drafter: selectedDrafter,
   });
+
+  const shownTarget = Number(targetInteractivity.toFixed(2));
+
+  const handleInputBlur = useCallback(() => {
+    const parsed = parseFloat(interactivityInput ?? '');
+    if (parsed >= 0) {
+      const { min, max } = interactivityRange;
+      setPickedTarget(Math.max(min, Math.min(max, parsed)));
+    }
+    setInteractivityInput(null);
+    track('historical_trend_target_input', { value: targetInteractivity });
+  }, [interactivityInput, targetInteractivity, interactivityRange]);
 
   const higherIsBetter =
     METRIC_REGISTRY[selectedYAxisMetric.replace(/^y_/u, '') as MetricKey]?.polarity !== 'lower';
@@ -830,7 +831,7 @@ export default function HistoricalTrendsDisplay() {
                       sliderTestId="historical-target-slider"
                       input={{
                         id: 'historical-target',
-                        value: interactivityInput,
+                        value: interactivityInput ?? String(shownTarget),
                         onChange: handleInputChange,
                         onBlur: handleInputBlur,
                         'data-testid': 'historical-target-input',
@@ -916,7 +917,7 @@ export default function HistoricalTrendsDisplay() {
                   lowerIsBetter={!higherIsBetter}
                   caption={caption(
                     t.captionTitle(currentYTitle),
-                    t.captionQualifier(targetInteractivity, isAgentic),
+                    t.captionQualifier(shownTarget, isAgentic),
                   )}
                   footer={footer}
                   trendLines={trendLines}

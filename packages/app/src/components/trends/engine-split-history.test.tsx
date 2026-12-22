@@ -114,7 +114,7 @@ function Probe({ drafter }: { drafter: DrafterVariant | null }) {
     selectedScenario: Scenario.OneK_OneK,
     selectedPrecisions: ['fp4'],
     selectedYAxisMetric: 'y_tpPerGpu',
-    targetInteractivity: 10,
+    pickedTarget: 10,
     availableDates: ['2026-11-20'],
     enabled: true,
     drafter,

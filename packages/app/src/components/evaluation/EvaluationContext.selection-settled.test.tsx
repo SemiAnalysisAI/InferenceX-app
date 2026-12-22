@@ -19,7 +19,7 @@ import type { AvailabilityRow, EvalRow } from '@/lib/api/api';
 import { registerAnalyticsClient } from '@/lib/analytics/analytics';
 import { compactAvailability } from '@/lib/benchmarks/compact-availability';
 import { Model, Precision, Scenario } from '@/lib/catalog/data-mappings';
-import { refreshUrlParams } from '@/lib/routing/url-state';
+import { refreshUrlParams, writeUrlParams } from '@/lib/routing/url-state';
 import { GlobalFilterProvider } from '@/providers/GlobalFilterContext';
 import * as UnofficialRunProvider from '@/providers/unofficial-run-provider';
 
@@ -48,9 +48,12 @@ const RUNS = [
   ['h200', 'fp4'],
 ] as const;
 
+// Benchmarked but never evaluated.
+const UNEVALUATED_RUN = ['h100', 'fp8', DISPLAY_MODEL_TO_DB[Model.Llama3_3_70B]![0]!] as const;
+
 const AVAILABILITY = compactAvailability(
-  RUNS.map(([hardware, precision]): AvailabilityRow => ({
-    model: MODEL_KEY,
+  [...RUNS, UNEVALUATED_RUN].map(([hardware, precision, model = MODEL_KEY]): AvailabilityRow => ({
+    model,
     precision,
     hardware,
     framework: 'sglang',
@@ -123,6 +126,8 @@ const capture = vi.fn();
 let enabledHardware = new Set<string>();
 let selectedBenchmark: string | undefined;
 let availableBenchmarks: string[] = [];
+let availableModels: Model[] = [];
+let setSelectedModel: (model: string) => void = () => {};
 let toggleHardware: (hwKey: string) => void = () => {};
 let setSelectedPrecisions: (precisions: string[]) => void = () => {};
 
@@ -133,6 +138,8 @@ function Probe() {
     setSelectedPrecisions,
     selectedBenchmark,
     availableBenchmarks,
+    availableModels,
+    setSelectedModel,
   } = useEvaluation());
   return null;
 }
@@ -172,6 +179,7 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   window.history.replaceState(null, '', '/infx/evaluation');
+  writeUrlParams({ g_model: undefined });
   refreshUrlParams();
 });
 
@@ -195,6 +203,15 @@ describe('benchmark selection', () => {
     refreshUrlParams();
     await mount();
     expect(selectedBenchmark).toBe('gsm8k');
+  });
+});
+
+describe('model menu', () => {
+  it('leaves out models without evaluations unless one is already selected', async () => {
+    await mount();
+    expect(availableModels).toEqual([Model.DeepSeek_R1]);
+    act(() => setSelectedModel(Model.Llama3_3_70B));
+    expect(availableModels).toEqual([Model.DeepSeek_R1, Model.Llama3_3_70B]);
   });
 });
 

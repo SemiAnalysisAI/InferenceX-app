@@ -17,6 +17,7 @@ import type { Model, Scenario } from '@/lib/catalog/data-mappings';
 
 import {
   buildTrendCurves,
+  defaultTrendTarget,
   evaluateTrendCurves,
   groupTrendRows,
   prepareTrendRows,
@@ -29,12 +30,15 @@ export {
   trendMetricDependencies,
 } from './interpolated-trend-core';
 
+const PREFERRED_TARGET_INTERACTIVITY = 35;
+
 interface UseInterpolatedTrendDataParams {
   selectedModel: Model;
   selectedScenario: Scenario;
   selectedPrecisions: string[];
   selectedYAxisMetric: string;
-  targetInteractivity: number;
+  /** Null until the reader picks a target. */
+  pickedTarget: number | null;
   availableDates: string[];
   tokenRevenuePricing?: TokenRevenuePricing | null;
   enabled: boolean;
@@ -45,6 +49,7 @@ interface UseInterpolatedTrendDataParams {
 }
 
 interface UseInterpolatedTrendDataResult {
+  targetInteractivity: number;
   trendLines: Map<string, TrendDataPoint[]>;
   hwKeysWithData: string[];
   loading: boolean;
@@ -58,7 +63,7 @@ export function useInterpolatedTrendData({
   selectedScenario,
   selectedPrecisions,
   selectedYAxisMetric,
-  targetInteractivity,
+  pickedTarget,
   tokenRevenuePricing = NORMALIZED_TOKEN_REVENUE_PRICING,
   enabled,
   tcoBasis = DEFAULT_TCO_BASIS,
@@ -109,6 +114,11 @@ export function useInterpolatedTrendData({
     [dateGroupedData, trendMetricKey, tokenRevenuePricing],
   );
 
+  const targetInteractivity = useMemo(
+    () => pickedTarget ?? defaultTrendTarget(trendCurves, PREFERRED_TARGET_INTERACTIVITY),
+    [trendCurves, pickedTarget],
+  );
+
   const today = new Date().toISOString().slice(0, 10);
   const { trendLines, hwKeysWithData } = useMemo(
     () => evaluateTrendCurves(trendCurves, { targetInteractivity, extendToDate: today }),
@@ -135,6 +145,7 @@ export function useInterpolatedTrendData({
 
   if (!enabled) {
     return {
+      targetInteractivity,
       trendLines: new Map(),
       hwKeysWithData: [],
       loading: false,
@@ -144,5 +155,13 @@ export function useInterpolatedTrendData({
     };
   }
 
-  return { trendLines, hwKeysWithData, loading: isLoading, progress, error, refetch };
+  return {
+    targetInteractivity,
+    trendLines,
+    hwKeysWithData,
+    loading: isLoading,
+    progress,
+    error,
+    refetch,
+  };
 }
