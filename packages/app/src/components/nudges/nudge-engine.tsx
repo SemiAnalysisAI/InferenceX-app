@@ -95,6 +95,14 @@ export function NudgeEngine({ scope, onlyId, modalBodies }: NudgeEngineProps) {
   const triggerCountsRef = useRef<Record<string, number>>({});
   const eventDetailRef = useRef<Record<string, unknown> | null>(null);
   const sessionDismissedRef = useRef<Set<string>>(new Set());
+  // Delayed triggers outlive trigger re-arming so another nudge changing does not drop them.
+  const delayTimersRef = useRef<Set<number>>(new Set());
+  useEffect(() => {
+    const delayTimers = delayTimersRef.current;
+    return () => {
+      for (const t of delayTimers) window.clearTimeout(t);
+    };
+  }, []);
 
   const activeBanner = activeBannerId ? scopeNudges.find((n) => n.id === activeBannerId) : null;
   const activeOverlay = activeOverlayId ? scopeNudges.find((n) => n.id === activeOverlayId) : null;
@@ -156,6 +164,14 @@ export function NudgeEngine({ scope, onlyId, modalBodies }: NudgeEngineProps) {
     if (!activeOverlay) return;
     trackNudgeEvent(activeOverlay, 'dismissed');
     markDismissed(activeOverlay.storageKey, activeOverlay.dismissal);
+    sessionDismissedRef.current.add(activeOverlay.id);
+    setActiveOverlayId(null);
+    overlayShownRef.current = false;
+  }, [activeOverlay]);
+
+  // Another toast pushed this one out. It is not stored as dismissed, but this page view has shown it.
+  const releaseOverlay = useCallback(() => {
+    if (!activeOverlay) return;
     sessionDismissedRef.current.add(activeOverlay.id);
     setActiveOverlayId(null);
     overlayShownRef.current = false;
@@ -293,7 +309,14 @@ export function NudgeEngine({ scope, onlyId, modalBodies }: NudgeEngineProps) {
       );
 
       for (const trigger of triggers) {
-        const cleanup = setupTrigger(trigger, def, showNudge, triggerCountsRef, eventDetailRef);
+        const cleanup = setupTrigger(
+          trigger,
+          def,
+          showNudge,
+          triggerCountsRef,
+          eventDetailRef,
+          delayTimersRef.current,
+        );
         if (cleanup) cleanups.push(cleanup);
       }
 
@@ -379,7 +402,7 @@ export function NudgeEngine({ scope, onlyId, modalBodies }: NudgeEngineProps) {
       {activeOverlay?.type === 'toast' && !deferToastForCoachMark && (
         <ToastRenderer
           def={activeOverlay}
-          onDismiss={dismissOverlay}
+          onDismiss={(byReader) => (byReader ? dismissOverlay() : releaseOverlay())}
           onAction={() => handleOverlayAction()}
         />
       )}
@@ -408,6 +431,7 @@ function setupTrigger(
   showNudge: (def: NudgeDefinition) => void,
   countsRef: React.RefObject<Record<string, number>>,
   eventDetailRef: React.RefObject<Record<string, unknown> | null>,
+  delayTimers: Set<number>,
 ): (() => void) | null {
   const triggerKey = `${def.id}:${trigger.type}:${'event' in trigger ? trigger.event : ''}`;
 
@@ -441,7 +465,6 @@ function setupTrigger(
 
   if (trigger.type === 'event') {
     const threshold = trigger.threshold ?? 1;
-    const delayTimers = new Set<number>();
     const handler = (e: Event) => {
       if (!countsRef.current) return;
       countsRef.current[triggerKey] = (countsRef.current[triggerKey] ?? 0) + 1;
@@ -450,7 +473,10 @@ function setupTrigger(
       }
       if (countsRef.current[triggerKey] >= threshold) {
         if (trigger.delayMs) {
-          const t = window.setTimeout(() => showNudge(def), trigger.delayMs);
+          const t = window.setTimeout(() => {
+            delayTimers.delete(t);
+            showNudge(def);
+          }, trigger.delayMs);
           delayTimers.add(t);
         } else {
           showNudge(def);
@@ -460,13 +486,11 @@ function setupTrigger(
     window.addEventListener(trigger.event, handler);
     return () => {
       window.removeEventListener(trigger.event, handler);
-      for (const t of delayTimers) window.clearTimeout(t);
     };
   }
 
   if (trigger.type === 'dom-event') {
     const threshold = trigger.threshold ?? 1;
-    const delayTimers = new Set<number>();
     const handler = (e: Event) => {
       if (trigger.selector) {
         const target = e.target as HTMLElement | null;
@@ -476,7 +500,10 @@ function setupTrigger(
       countsRef.current[triggerKey] = (countsRef.current[triggerKey] ?? 0) + 1;
       if (countsRef.current[triggerKey] >= threshold) {
         if (trigger.delayMs) {
-          const t = window.setTimeout(() => showNudge(def), trigger.delayMs);
+          const t = window.setTimeout(() => {
+            delayTimers.delete(t);
+            showNudge(def);
+          }, trigger.delayMs);
           delayTimers.add(t);
         } else {
           showNudge(def);
@@ -489,7 +516,6 @@ function setupTrigger(
       handler(new Event('scroll'));
     return () => {
       document.removeEventListener(trigger.event, handler);
-      for (const t of delayTimers) window.clearTimeout(t);
     };
   }
 
@@ -516,7 +542,7 @@ function ToastRenderer({
   onAction,
 }: {
   def: NudgeDefinition;
-  onDismiss: () => void;
+  onDismiss: (byReader: boolean) => void;
   onAction: () => void;
 }) {
   const locale = useLocale();

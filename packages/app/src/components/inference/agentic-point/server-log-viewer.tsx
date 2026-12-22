@@ -207,7 +207,12 @@ export function ServerLogViewer({ id, enabled, analyticsContext = 'agentic' }: P
 
   const query = useServerLog(id, selectedFile, enabled && selectedFile !== null, initialOffset);
   const searchQuery = useServerLogSearch(id, searchTerm, enabled);
-  const [copied, setCopied] = useState(false);
+  const [copiedLog, setCopiedLog] = useState<{ pointId: number; fileName: string | null } | null>(
+    null,
+  );
+  const copied = copiedLog?.pointId === id && copiedLog.fileName === selectedFile;
+  const copiedTimerRef = useRef<number>(undefined);
+  useEffect(() => () => window.clearTimeout(copiedTimerRef.current), []);
   const rawLog = useMemo(
     () => query.data?.pages.map((page) => page?.serverLog ?? '').join('') ?? '',
     [query.data],
@@ -298,20 +303,22 @@ export function ServerLogViewer({ id, enabled, analyticsContext = 'agentic' }: P
   }, [highlightedLog, jumpTarget]);
 
   const copyLoadedLog = async () => {
+    const copiedFrom = { pointId: id, fileName: selectedFile };
     await navigator.clipboard.writeText(log);
-    setCopied(true);
+    setCopiedLog(copiedFrom);
     track(`${analyticsPrefix}_logs_copied`, {
       id,
       file_name: selectedFile,
       loaded_characters: log.length,
     });
-    window.setTimeout(() => setCopied(false), 1500);
+    window.clearTimeout(copiedTimerRef.current);
+    copiedTimerRef.current = window.setTimeout(() => setCopiedLog(null), 1500);
   };
 
   const selectFile = (fileName: string) => {
     suppressScrollLoadUntilRef.current = 0;
     setSelection({ pointId: id, fileName, initialOffset: 0, jumpTarget: null });
-    setCopied(false);
+    setCopiedLog(null);
     track(`${analyticsPrefix}_log_file_selected`, { id, file_name: fileName });
   };
 
@@ -324,7 +331,7 @@ export function ServerLogViewer({ id, enabled, analyticsContext = 'agentic' }: P
       initialOffset: startOffset,
       jumpTarget: { ...result, requestId: jumpRequestIdRef.current },
     });
-    setCopied(false);
+    setCopiedLog(null);
     track(`${analyticsPrefix}_log_search_match_opened`, {
       id,
       file_name: result.fileName,

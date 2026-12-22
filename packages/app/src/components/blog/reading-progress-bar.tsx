@@ -9,7 +9,7 @@ export function ReadingProgressBar({ slug }: { slug: string }) {
   const rafRef = useRef<number>(0);
 
   useEffect(() => {
-    function onScroll() {
+    function measure(onMount: boolean) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = requestAnimationFrame(() => {
         const article = document.querySelector('[data-blog-article]');
@@ -18,6 +18,7 @@ export function ReadingProgressBar({ slug }: { slug: string }) {
         const rect = article.getBoundingClientRect();
         const viewportHeight = window.innerHeight;
         const totalDistance = rect.height - viewportHeight;
+        if (onMount && totalDistance <= 0) return;
         const p = totalDistance <= 0 ? 1 : Math.min(1, Math.max(0, -rect.top / totalDistance));
 
         setProgress(p);
@@ -31,7 +32,9 @@ export function ReadingProgressBar({ slug }: { slug: string }) {
       });
     }
 
+    const onScroll = () => measure(false);
     window.addEventListener('scroll', onScroll, { passive: true });
+    measure(true);
     return () => {
       window.removeEventListener('scroll', onScroll);
       cancelAnimationFrame(rafRef.current);

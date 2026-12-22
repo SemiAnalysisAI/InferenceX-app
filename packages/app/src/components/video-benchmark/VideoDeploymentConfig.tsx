@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronRight } from 'lucide-react';
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { CopyableCodeBlock } from '@/components/ui/copyable-code-block';
 import { Heading } from '@/components/ui/heading';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -236,6 +236,8 @@ const UNITS: Partial<Record<RowId, (value: number) => string>> = {
 /** A commit, digest or build by its first 12 characters; a click copies the whole value. */
 function Hash({ id, full, copied }: { id: RowId; full: string; copied: string }) {
   const [done, setDone] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timerRef.current), []);
   return (
     <button
       type="button"
@@ -245,7 +247,8 @@ function Hash({ id, full, copied }: { id: RowId; full: string; copied: string })
         try {
           await navigator.clipboard.writeText(full);
           setDone(true);
-          setTimeout(() => setDone(false), 2000);
+          clearTimeout(timerRef.current);
+          timerRef.current = setTimeout(() => setDone(false), 2000);
           track('video_results_config_value_copied', { setting: id });
         } catch {
           // Without clipboard access the title still holds the whole value.

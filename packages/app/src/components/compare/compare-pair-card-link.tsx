@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowRight } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 
 import { track } from '@/lib/analytics/analytics';
 
@@ -9,6 +9,8 @@ import { HwVendorLogo } from '@/components/ui/hw-vendor-logo';
 import styles from './compare-pair-card-link.module.css';
 
 let lastTaggedTitle: HTMLElement | null = null;
+// A click on another card replaces this card's navigation.
+let setLastPending: Dispatch<SetStateAction<boolean>> | null = null;
 
 function tagSharedElementForNavigation(title: HTMLElement | null) {
   if (
@@ -76,6 +78,8 @@ export function ComparePairCardLink({
           label,
           ...(scenarioLabel ? { scenario: scenarioLabel } : {}),
         });
+        if (setLastPending !== setPending) setLastPending?.(false);
+        setLastPending = setPending;
         setPending(true);
         tagSharedElementForNavigation(titleRef.current);
         window.location.href = href;

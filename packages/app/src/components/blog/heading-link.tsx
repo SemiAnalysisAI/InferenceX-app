@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { LinkIcon } from 'lucide-react';
 import { track } from '@/lib/analytics/analytics';
 import type { Locale } from '@/lib/i18n/i18n';
@@ -14,6 +14,7 @@ export function HeadingLink({ id, locale = 'en' }: { id: string; locale?: Locale
   const t = STRINGS[locale];
   const [state, setState] = useState<'idle' | 'copied' | 'fading'>('idle');
   const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timerRef.current), []);
 
   const handleClick = useCallback(
     (e: React.MouseEvent) => {
@@ -24,6 +25,7 @@ export function HeadingLink({ id, locale = 'en' }: { id: string; locale?: Locale
         () => {
           track('blog_heading_link_copied', { id });
           setState('copied');
+          clearTimeout(timerRef.current);
           timerRef.current = setTimeout(() => {
             setState('fading');
             timerRef.current = setTimeout(() => setState('idle'), 300);

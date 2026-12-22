@@ -271,6 +271,11 @@ export class SiteSearchEngine {
       }
       await idle();
       if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+      // The live page was indexed while this fetch ran.
+      if (this.crawled.has(path) || this.crawled.has(finalCanonical)) {
+        this.crawled.add(path);
+        return;
+      }
       const parsed = new DOMParser().parseFromString(html, 'text/html');
       const docs = extractSections(parsed, url);
       const seed = this.seeds.get(path);
@@ -285,7 +290,7 @@ export class SiteSearchEngine {
         this.dequeue(finalCanonical);
       }
     } catch (error) {
-      if ((error as Error).name === 'AbortError') {
+      if ((error as Error).name === 'AbortError' && !this.crawled.has(path)) {
         this.queued.add(path);
         this.queue.unshift(path);
       } else {

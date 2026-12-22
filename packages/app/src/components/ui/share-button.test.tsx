@@ -2,7 +2,13 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi, mock } from 'bun:test';
-import { settle } from '@/test/helpers';
+import {
+  advanceTimersByTime,
+  getTimerCount,
+  settle,
+  useFakeTimers,
+  useRealTimers,
+} from '@/test/helpers';
 
 mock.module('@/lib/routing/url-state', () => ({
   buildShareUrl: () => 'https://inferencex.semianalysis.com/?g_model=dsr1#inference',
@@ -82,5 +88,52 @@ describe('ShareButton', () => {
     expect(document.querySelector('[data-testid="share-copy-button"]')).not.toBeNull();
     expect(document.querySelector('[data-testid="share-twitter"]')).not.toBeNull();
     expect(document.querySelector('[data-testid="share-linkedin"]')).not.toBeNull();
+  });
+});
+
+async function openAndCopy() {
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: vi.fn(() => Promise.resolve()) },
+  });
+  renderUi(<ShareButton />);
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="share-button"]')!.click());
+  await settle();
+  useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+}
+
+const copyButton = () =>
+  document.querySelector<HTMLButtonElement>('[data-testid="share-copy-button"]')!;
+
+async function copy() {
+  await act(async () => {
+    copyButton().click();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+}
+
+describe('ShareButton copy confirmation', () => {
+  afterEach(() => useRealTimers());
+
+  it('keeps Copied for the full 2 s after a second copy', async () => {
+    await openAndCopy();
+    await copy();
+    act(() => advanceTimersByTime(1500));
+    await copy();
+    act(() => advanceTimersByTime(1900));
+    expect(copyButton().textContent).toContain('Copied');
+    act(() => advanceTimersByTime(200));
+    expect(copyButton().textContent).not.toContain('Copied');
+  });
+
+  it('leaves no confirmation timer running after unmount', async () => {
+    await openAndCopy();
+    const idleTimers = getTimerCount();
+    await copy();
+    expect(getTimerCount()).toBe(idleTimers + 1);
+    act(() => root.render(null));
+    act(() => advanceTimersByTime(1));
+    expect(getTimerCount()).toBe(idleTimers);
   });
 });

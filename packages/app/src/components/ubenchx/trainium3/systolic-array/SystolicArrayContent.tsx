@@ -10,6 +10,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
+import { flushSync } from 'react-dom';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -182,8 +183,10 @@ export function SystolicArrayContent() {
 
   useEffect(() => {
     if (!playing) return;
+    // A step key or button reads `step` from the last render, so a played frame must commit
+    // before the next input event can run.
     const timer = window.setInterval(
-      () => dispatch({ type: 'advance' }),
+      () => flushSync(() => dispatch({ type: 'advance' })),
       SYSTOLIC_PLAY_INTERVAL_MS,
     );
     return () => window.clearInterval(timer);

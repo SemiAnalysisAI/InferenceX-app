@@ -111,6 +111,8 @@ export default function EvalSamplesDrawer({
   const [requestedDocId, setRequestedDocId] = useState<number | null>(initialDocId);
   const [copiedTarget, setCopiedTarget] = useState<number | 'drawer' | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(copiedTimerRef.current), []);
 
   useEffect(() => {
     if (!open) return;
@@ -139,7 +141,8 @@ export default function EvalSamplesDrawer({
     };
   }, [row]);
 
-  const { data, isLoading, isError, error } = useEvalSamples({
+  const samplesKey = row && (row.evalResultId > 0 ? row.evalResultId : JSON.stringify(liveContext));
+  const query = useEvalSamples({
     evalResultId: row?.evalResultId ?? null,
     liveContext,
     filter,
@@ -147,6 +150,11 @@ export default function EvalSamplesDrawer({
     limit: PAGE_SIZE,
     docId: requestedDocId,
   });
+  const { isError, error } = query;
+  const [dataKey, setDataKey] = useState(samplesKey);
+  if (query.data && !query.isPlaceholderData && dataKey !== samplesKey) setDataKey(samplesKey);
+  const data = dataKey === samplesKey ? query.data : undefined;
+  const isLoading = query.isLoading || (query.data !== undefined && data === undefined);
 
   const filteredSamples = useMemo(() => {
     if (!data) return [];
@@ -220,7 +228,11 @@ export default function EvalSamplesDrawer({
 
     const target = docId ?? 'drawer';
     setCopiedTarget(target);
-    setTimeout(() => setCopiedTarget((current) => (current === target ? null : current)), 2000);
+    clearTimeout(copiedTimerRef.current);
+    copiedTimerRef.current = setTimeout(
+      () => setCopiedTarget((current) => (current === target ? null : current)),
+      2000,
+    );
     track(docId === undefined ? 'evaluation_drawer_link_copied' : 'evaluation_sample_link_copied', {
       eval_result_id: row.evalResultId,
       ...(docId === undefined ? {} : { doc_id: docId }),

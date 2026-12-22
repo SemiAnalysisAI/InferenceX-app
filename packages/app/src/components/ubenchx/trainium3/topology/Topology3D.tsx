@@ -163,6 +163,9 @@ export function Topology3D({
       setReady(false);
       window.clearTimeout(wheelHintTimer.current);
       setWheelHint(false);
+      // The next scene does not know what was under the pointer, so it never clears this hover.
+      setHovered(null);
+      latest.current.onHover(null, null);
       scene.dispose();
     };
   }, [reducedMotion]);
