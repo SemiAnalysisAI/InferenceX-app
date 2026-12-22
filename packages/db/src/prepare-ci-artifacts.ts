@@ -6,9 +6,9 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { requireIngestRepo } from './cli-utils.js';
-import { selectAgentxAttempt } from './lib/agentx-attempts.js';
 import { buildArtifactPlan } from './lib/ci-artifact-preparation.js';
 import { downloadArtifact, listRunArtifacts, type ArtifactMeta } from './lib/github-artifacts.js';
+import { selectRunAttempt } from './lib/run-attempts.js';
 import { describeRetryCopySelection, dropSupersededJobCopies } from './etl/retry-copies.js';
 
 interface GithubRunMetadata {
@@ -137,7 +137,7 @@ async function main(): Promise<void> {
 
   const uploads = listRunArtifacts(repo, sourceRunId);
   const sourceMetadata = fetchRunMetadata(repo, sourceRunId);
-  const { artifacts: sourceArtifacts, attempt } = selectAgentxAttempt(
+  const { artifacts: sourceArtifacts, attempt } = selectRunAttempt(
     repo,
     sourceRunId,
     uploads,

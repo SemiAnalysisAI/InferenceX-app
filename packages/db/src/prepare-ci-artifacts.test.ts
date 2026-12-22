@@ -5,8 +5,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
 
 import { stubEnv, unstubAllEnvs } from './lib/test-helpers';
-import { selectAgentxAttempt } from './lib/agentx-attempts';
 import { buildArtifactPlan } from './lib/ci-artifact-preparation';
+import { selectRunAttempt } from './lib/run-attempts';
 
 const upload = (id: number, name: string, day: number) => ({
   id,
@@ -208,15 +208,25 @@ describe('artifact downloads', () => {
       upload(3, 'multinode_server_logs_job', 1),
       upload(4, 'bmk_agentic_job', 2),
     ];
-    const { artifacts } = selectAgentxAttempt('owner/repo', '11', uploads, 2);
+    const { artifacts } = selectRunAttempt('owner/repo', '11', uploads, 2);
     expect(buildArtifactPlan('11', '11', artifacts).artifacts.map((a) => a.id)).toEqual([4]);
-    expect(() => selectAgentxAttempt('owner/repo', '11', uploads, 2, '3')).toThrow(
-      'Invalid AgentX attempt',
+    expect(() => selectRunAttempt('owner/repo', '11', uploads, 2, '3')).toThrow(
+      'Invalid attempt 3',
     );
     mocks.metadata.mockReturnValue('{}');
-    expect(() => selectAgentxAttempt('owner/repo', '11', uploads, 2)).toThrow(
+    expect(() => selectRunAttempt('owner/repo', '11', uploads, 2)).toThrow(
       'Invalid attempt boundary',
     );
+  });
+
+  it('keeps an LLM-only run to the pinned attempt after a later rerun', () => {
+    mocks.metadata.mockReturnValue(
+      JSON.stringify({ run_attempt: 2, run_started_at: '2026-08-02T00:00:00Z' }),
+    );
+    const uploads = [upload(1, 'bmk_job', 1), upload(2, 'bmk_job', 2)];
+    const selected = selectRunAttempt('owner/repo', '11', uploads, 2, '1');
+    expect(selected.attempt).toBe(1);
+    expect(selected.artifacts.map((a) => a.id)).toEqual([1]);
   });
 
   it.each([
@@ -242,7 +252,7 @@ describe('artifact downloads', () => {
         upload(bmk, `bmk_agentic_${oldKey}`, 1),
         upload(trace, `agentic_${oldKey}`, 1),
       ];
-      const { artifacts } = selectAgentxAttempt('owner/repo', run, uploads, 2, '1');
+      const { artifacts } = selectRunAttempt('owner/repo', run, uploads, 2, '1');
       expect(artifacts.map((a) => a.id)).toEqual([bmk, trace]);
     },
   );

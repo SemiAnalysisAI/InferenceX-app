@@ -7,14 +7,13 @@ const SIBLING = /^(?:agentic|multinode_server_logs|server_logs|gpu_metrics|power
 // GitHub lists uploads for the entire run. The trailing runner slot isn't a
 // workflow attempt. Fetch attempt boundaries AFTER listing so an intervening
 // rerun cannot contribute uploads beyond the last boundary we know about.
-export function selectAgentxAttempt(
+export function selectRunAttempt(
   repo: string,
   runId: string,
   artifacts: ArtifactMeta[],
   current: number,
   requested?: string,
 ) {
-  if (!artifacts.some((a) => a.name.startsWith(BMK))) return { artifacts, attempt: current };
   const attempt = requested ? Number(requested) : current;
   if (
     !Number.isSafeInteger(current) ||
@@ -24,8 +23,11 @@ export function selectAgentxAttempt(
     attempt > current ||
     (requested && !/^\d+$/u.test(requested))
   ) {
-    throw new Error(`Invalid AgentX attempt ${requested} for run ${runId} (latest: ${current})`);
+    throw new Error(`Invalid attempt ${requested} for run ${runId} (latest: ${current})`);
   }
+  const agentx = artifacts.some((a) => a.name.startsWith(BMK));
+  // `current` was read after listing, so every listed upload belongs to an attempt through it.
+  if (!agentx && attempt === current) return { attempt, artifacts };
   const starts: number[] = [];
   for (let n = 2; n <= Math.min(current, attempt + 1); n++) {
     const meta = JSON.parse(
@@ -45,6 +47,7 @@ export function selectAgentxAttempt(
     return starts.findLastIndex((start) => created >= start) + 2;
   };
   const eligible = artifacts.filter((a) => !a.expired && uploadAttempt(a) <= attempt);
+  if (!agentx) return { attempt, artifacts: eligible };
   const benchmarkAttempts = new Map<string, number>();
   for (const a of eligible) {
     if (!a.name.startsWith(BMK)) continue;

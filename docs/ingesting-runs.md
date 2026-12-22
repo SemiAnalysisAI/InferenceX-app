@@ -57,7 +57,7 @@ gh api "repos/$REPO/actions/runs/$RUN/artifacts?per_page=100" --paginate \
 
 Things to check:
 
-- **Run attempt:** CI mode needs it as `INGEST_RUN_ATTEMPT`. Download mode reads it from the API.
+- **Run attempt:** CI mode needs it as `INGEST_RUN_ATTEMPT`. Download mode reads it from the API, or from a run URL ending in `/attempts/N`, and then ingests only uploads through that attempt.
 - **Framework and model:** Read them from the artifact names rather than assuming the requested framework produced the run.
 - **Server-log size:** Multinode `multinode_server_logs_*` artifacts can be large. Choose the download path below accordingly.
 - **Mappings:** Check `packages/constants/src/models.ts` and `gpu-keys.ts` for the model prefix and hardware in the artifact names. Unmapped rows are skipped; `UNMAPPED_ENTITIES_OUTPUT=<path>` writes a report for review.

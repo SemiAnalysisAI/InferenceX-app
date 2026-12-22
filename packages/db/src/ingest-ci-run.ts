@@ -15,16 +15,15 @@ import path from 'path';
 import { GPU_KEYS } from '@semianalysisai/inferencex-constants';
 
 import { hasNoSslFlag, requireIngestRepo } from './cli-utils';
-import { selectAgentxAttempt } from './lib/agentx-attempts';
 import { buildArtifactPlan } from './lib/ci-artifact-preparation';
 import {
-  assertRequestedRunAttempt,
   dedupeArtifactsByLogicalName,
   downloadArtifact,
   fetchRunAttempt,
   listRunArtifacts,
 } from './lib/github-artifacts';
 import { errorMessage } from './lib/error-message';
+import { selectRunAttempt } from './lib/run-attempts';
 import { pairServerLogArtifacts } from './lib/server-log-backfill';
 import { createAdminSql } from './etl/db-utils';
 import { materializePowerSeriesForRun } from './queries/gpu-power-series';
@@ -204,7 +203,7 @@ if (isDownloadMode) {
     requireIngestRepo();
 
   const uploads = listRunArtifacts(REPO, runIdStr);
-  const { artifacts, attempt } = selectAgentxAttempt(
+  const { artifacts, attempt } = selectRunAttempt(
     REPO,
     runIdStr,
     uploads,
@@ -212,7 +211,6 @@ if (isDownloadMode) {
     input.match(/\/attempts\/(?<attempt>\d+)/u)?.groups?.attempt,
   );
   runAttemptNum = attempt;
-  assertRequestedRunAttempt(input, runAttemptNum);
 
   tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ingest-'));
   artifactsDir = tempDir;
