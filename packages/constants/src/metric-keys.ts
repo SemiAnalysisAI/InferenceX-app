@@ -14,6 +14,12 @@ export const CPU_SIDE_POWER_METRIC_KEYS: ReadonlySet<string> = new Set(
   CPU_SIDE_POWER_METRIC_KEY_LIST,
 );
 
+/** Vera total input plus GPU energy on fully used vr200 hosts: needs both the CPU-side and GPU verdicts. */
+export const VERA_PLUS_GPU_POWER_METRIC_KEY_LIST = [
+  'avg_total_vera_plus_gpu_power_w',
+  'total_vera_plus_gpu_energy_j',
+] as const;
+
 export const MEASURED_POWER_METRIC_KEY_LIST = [
   'avg_power_w',
   'avg_total_gpu_power_w',
@@ -38,6 +44,7 @@ export const MEASURED_POWER_METRIC_KEY_LIST = [
   'avg_util_pct',
   'avg_mem_used_mb',
   ...CPU_SIDE_POWER_METRIC_KEY_LIST,
+  ...VERA_PLUS_GPU_POWER_METRIC_KEY_LIST,
 ] as const;
 
 export const MEASURED_POWER_METRIC_KEYS: ReadonlySet<string> = new Set(
