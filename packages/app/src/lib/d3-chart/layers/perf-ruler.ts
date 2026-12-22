@@ -654,12 +654,14 @@ export function renderMaxXRulers(
   const cap = opts.capHalfWidth ?? 6;
   const fontSize = opts.labelFontSize ?? 24;
   const narrow = (opts.chartWidth ?? Infinity) < 500;
-  // Label under the line when it fits above the x axis, else left of the line start.
+  // Label under the line when it fits above the x axis. A ruler on the x axis (the old curve
+  // ends at y = 0) has no room below, and a label beside it would cross the axis and be clipped,
+  // so the label goes above the line instead, still centered on it.
   const below = (e: MaxXRulerGeometry) =>
     opts.chartHeight === undefined || e.y + 6 + fontSize * 1.05 <= opts.chartHeight;
   const labelY = (e: MaxXRulerGeometry) =>
-    below(e) ? e.y + 6 + fontSize * 0.8 : e.y + fontSize * 0.35;
-  const labelX = (e: MaxXRulerGeometry) => (below(e) ? (e.x1 + e.x2) / 2 : e.x1 - 8);
+    below(e) ? e.y + 6 + fontSize * 0.8 : Math.max(fontSize * 0.8, e.y - cap - 4);
+  const labelX = (e: MaxXRulerGeometry) => (e.x1 + e.x2) / 2;
   merged
     .select('.prh-line')
     .attr('x1', (e) => e.x1)
@@ -707,5 +709,5 @@ export function renderMaxXRulers(
     .attr('fill', opts.color)
     .attr('stroke', opts.halo ?? 'var(--background)')
     .attr('stroke-width', 4)
-    .text((e) => (narrow || !below(e) ? '' : (opts.caption ?? '')));
+    .text(() => (narrow ? '' : (opts.caption ?? '')));
 }
