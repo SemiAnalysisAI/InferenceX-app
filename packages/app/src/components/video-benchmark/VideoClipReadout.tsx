@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowDownUp, ChevronDown, ChevronRight } from 'lucide-react';
-import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogTrigger } from '@/components/ui/dialog';
 import { InfoHelp } from '@/components/ui/option-info';
@@ -21,6 +21,7 @@ import { PIXELS_DIFFER } from './quality-method';
 import { precisionTag, type ResultCell } from './results';
 import type { ResultsClip, ResultsClipSide } from './results-clips';
 import { shortTierName } from './VideoCostContext';
+import VideoFileChecks from './VideoFileChecks';
 import { SideDot, stageLabel, type StageClip, type ShowFrame } from './VideoClipStage';
 
 const VideoFrameScan = lazy(() => import('./VideoFrameScan'));
@@ -830,16 +831,25 @@ export default function VideoClipReadout({
       {notice('limits', limits.join(s.separator))}
       {table(s.thisPrompt, row('wall'), row('psnr'), pairedRow)}
       {columns.map(({ clip, id, point, short, pill }) =>
-        point && !pill.unofficial && clip?.side.visual && onEvidence ? (
-          <Suspense key={id} fallback={null}>
-            <VideoFrameScan
-              point={point}
-              clip={clip}
+        point && !pill.unofficial && clip ? (
+          <Fragment key={id}>
+            <VideoFileChecks
+              report={clip.side.fileChecks?.get(clip.record.slotId)}
               label={short}
               locale={locale}
-              onSeek={(seconds) => onEvidence(id, seconds)}
             />
-          </Suspense>
+            {clip.side.visual && onEvidence && (
+              <Suspense fallback={null}>
+                <VideoFrameScan
+                  point={point}
+                  clip={clip}
+                  label={short}
+                  locale={locale}
+                  onSeek={(seconds) => onEvidence(id, seconds)}
+                />
+              </Suspense>
+            )}
+          </Fragment>
         ) : null,
       )}
     </section>

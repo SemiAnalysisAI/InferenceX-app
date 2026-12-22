@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { at, rows } from './bundle';
 import type { CaseRecord } from './compare';
 import { videoHistoryEntry, type VideoHistoryPage } from './history';
 import { namedRunPoints } from './points';
@@ -174,5 +175,57 @@ describe('results clip matching', () => {
       record({ mediaPath: null }),
     ];
     expect(resultsClipGroups([side('h200', records)])).toEqual([]);
+  });
+  it('binds safe file checks to the playable slot from its published cell', () => {
+    // A failed check makes the producer mark media invalid, and invalid clips never reach the
+    // player, so a playable clip's checks are passed, not applicable or unrecorded.
+    const f = referenceQualityFixture();
+    const candidate = f.attachment.pairs[0].candidate;
+    const source = f.stored.sources[0];
+    const run = source.documents.find(([path]) => path === 'gpu/c1/baseline/run.json')![1];
+    const measurement = rows(at(run, 'records')).find(
+      (item) => at(item, 'slot_id') === candidate.slot_id,
+    )!;
+    Object.assign(measurement as object, {
+      media: {
+        valid: true,
+        checks: [
+          { name: 'media.decode', status: 'passed', expected: true, observed: true },
+          { name: 'video.frame_count', status: 'passed', expected: 124, observed: 124 },
+          { name: 'audio.required', status: 'not_applicable', expected: false, observed: true },
+          { name: 'audio.codec', status: 'passed', expected: 'aac', observed: 'aac' },
+          { name: 'video.picture_presence', status: 'passed', observed: 1 },
+          { name: 'video.encoder_settings', status: 'passed', observed: { crf: '18.0' } },
+          { name: 'private.path', status: 'passed', detail: '/private/log' },
+        ],
+      },
+    });
+    source.assets = [[candidate.media_path, { url: '/clip.mp4', downloadUrl: '/clip.mp4' }]];
+    const page: VideoHistoryPage = {
+      schemaVersion: 1,
+      nextPage: null,
+      entries: [videoHistoryEntry(f.stored, null)],
+    };
+    const point = namedRunPoints([page], f.stored.runId).find((p) => p.cell === 'c1')!;
+    const resultSide = publishedResultsSide(f.stored, point);
+    const report = resultSide.fileChecks?.get(candidate.slot_id);
+    if (!report) throw new Error('Playable clip is missing its file checks');
+    expect(resultSide.fileChecks?.size).toBe(1);
+    expect(report.main.find((check) => check.name === 'video.frame_count')?.observed).toBe(124);
+    expect(report.main.find((check) => check.name === 'video.motion_presence')?.status).toBe(
+      'missing',
+    );
+    expect(report.main.find((check) => check.name === 'audio.required')?.status).toBe(
+      'not_applicable',
+    );
+    // Optional audio that is present still shows its recorded checks.
+    expect(report.main.find((check) => check.name === 'audio.codec')?.observed).toBe('aac');
+    expect(report.more.find((check) => check.name === 'video.picture_presence')?.status).toBe(
+      'passed',
+    );
+    expect(JSON.stringify(report)).not.toContain('/private/log');
+    expect(JSON.stringify(report)).not.toContain('crf');
+    expect(resultSide.records[0]).not.toHaveProperty('fileChecks');
+    expect(JSON.stringify(resultsClipEvidence([resultSide]))).not.toContain('fileChecks');
   });
 });
