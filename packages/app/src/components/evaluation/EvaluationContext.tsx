@@ -126,6 +126,8 @@ export function EvaluationProvider({ children }: { children: ReactNode }) {
     selectAll: selectAllHwRaw,
     remove: removeHwRaw,
   } = useChartToggleSet();
+  // Counts the reader's hardware actions, so only they send the settled-selection event.
+  const [readerHwPicks, setReaderHwPicks] = useState(0);
 
   const [pendingActiveHardware, setPendingActiveHardware] = useState<Set<string> | null>(() => {
     const value = getUrlParam('e_active');
@@ -288,16 +290,25 @@ export function EvaluationProvider({ children }: { children: ReactNode }) {
     setEnabledHardware,
   ]);
 
-  const selectAllHwTypes = useCallback(
-    () => selectAllHwRaw(hwTypesWithData),
-    [selectAllHwRaw, hwTypesWithData],
-  );
+  const selectAllHwTypes = useCallback(() => {
+    setReaderHwPicks((picks) => picks + 1);
+    selectAllHwRaw(hwTypesWithData);
+  }, [selectAllHwRaw, hwTypesWithData]);
 
   const toggleHardware = useCallback(
-    (hwKey: string) => toggleHwRaw(hwKey, hwTypesWithData),
+    (hwKey: string) => {
+      setReaderHwPicks((picks) => picks + 1);
+      toggleHwRaw(hwKey, hwTypesWithData);
+    },
     [toggleHwRaw, hwTypesWithData],
   );
-  const removeHardware = useCallback((hwKey: string) => removeHwRaw(hwKey), [removeHwRaw]);
+  const removeHardware = useCallback(
+    (hwKey: string) => {
+      setReaderHwPicks((picks) => picks + 1);
+      removeHwRaw(hwKey);
+    },
+    [removeHwRaw],
+  );
 
   const handleSetSelectedModel = useCallback(
     (model: string | undefined) => {
@@ -306,15 +317,15 @@ export function EvaluationProvider({ children }: { children: ReactNode }) {
     [setSelectedModel],
   );
 
-  const evalTrackMounted = useRef(false);
+  // Effects rebuild the same selection as a new Set, so only a change of keys counts.
+  const settledGpus = useMemo(() => [...enabledHardware].toSorted().join(','), [enabledHardware]);
+  // Automatic selections (defaults, URL restores, scope resets) are not reader picks.
+  const reportedReaderHwPicks = useRef(0);
   useEffect(() => {
-    if (!evalTrackMounted.current) {
-      evalTrackMounted.current = true;
-      return;
-    }
-    if (enabledHardware.size === 0) return;
+    if (readerHwPicks === reportedReaderHwPicks.current || !settledGpus) return;
     const timer = setTimeout(() => {
-      const gpus = [...enabledHardware].toSorted();
+      reportedReaderHwPicks.current = readerHwPicks;
+      const gpus = settledGpus.split(',');
       track('evaluation_hw_selection_settled', {
         gpus,
         gpu_count: gpus.length,
@@ -323,7 +334,7 @@ export function EvaluationProvider({ children }: { children: ReactNode }) {
       });
     }, 3000);
     return () => clearTimeout(timer);
-  }, [enabledHardware]);
+  }, [settledGpus, readerHwPicks]);
 
   const eActiveStr = useMemo(() => {
     if (enabledHardware.size === 0) return '';

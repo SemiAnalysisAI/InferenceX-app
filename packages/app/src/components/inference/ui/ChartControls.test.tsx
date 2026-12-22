@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 
 import { ResultContext } from '@/components/ui/result-context';
 import { NewsAxes } from '@/components/news/news-axes';
+import { registerAnalyticsClient } from '@/lib/analytics/analytics';
 import { Model, Scenario } from '@/lib/catalog/data-mappings';
 import { stubGlobal, useFakeTimers, useRealTimers } from '@/test/helpers';
 import {
@@ -193,6 +194,21 @@ describe('Inference ChartControls', () => {
     await openMenu('yaxis-metric-selector');
     click(contains('[data-slot="select-item"]', /^Cost per Million Total Tokens$/u));
     expect(stubs.setSelectedYAxisMetric).toHaveBeenCalledExactlyOnceWith('y_costh');
+  });
+
+  it('reports the metric just picked in inference_filters_changed', async () => {
+    const capture = vi.fn();
+    registerAnalyticsClient({ capture });
+    capture.mockClear();
+    await openMenu('yaxis-metric-selector');
+    click(contains('[data-slot="select-item"]', /^Output Token Throughput per Chip$/u));
+    const combined = await eventually(() => {
+      const call = capture.mock.calls.find(([name]) => name === 'inference_filters_changed');
+      expect(call).toBeDefined();
+      return call![1];
+    });
+    expect(combined.metric).toBe('y_outputTputPerGpu');
+    expect(combined.metric_label).toBe('Output Token Throughput per Chip');
   });
 
   it('selects an axis through the existing action and closes the menu', async () => {
