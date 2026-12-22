@@ -293,6 +293,10 @@ const powerMetricDescriptions: Readonly<Record<(typeof POWER_METRIC_KEYS)[number
     'Sum over Grace sockets of window-mean CPU core rail power in watts (ACPI CPU Power Socket sensor, no SysIO); emitted only when every socket reports a gap-free rail. A breakdown inside avg_total_cpu_power_w, not additive to it. NVL72 only.',
   total_cpu_rail_energy_j:
     'CPU core rail energy in joules over the validated window across every socket; emitted with avg_total_cpu_rail_power_w and already included in total_cpu_energy_j.',
+  avg_total_vera_plus_gpu_power_w:
+    'vr200 only: both Vera sockets’ Total Input Power plus every GPU on those hosts, in watts, so it already includes avg_total_gpu_power_w. Present only when every host had all 4 GPUs sampled, cpu_power_valid is 1 and power_valid is not 0.',
+  total_vera_plus_gpu_energy_j:
+    'total_cpu_energy_j plus total_gpu_energy_j, in joules: the energy behind avg_total_vera_plus_gpu_power_w.',
   idle_power_valid:
     "Idle-window verdict, independent of power_valid: 1 = the window recorded after startup and before the first request passed the producer's idle gate (GPUs near 0% utilization throughout, power settled); 0 = it failed; absent = the run recorded no idle window. The idle_* keys are present only when this is 1.",
   idle_duration_s:
