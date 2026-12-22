@@ -255,8 +255,22 @@ export interface PerfRulerRenderOptions {
 }
 
 export const DEFAULT_LABEL_FONT_SIZE = 32;
-const LABEL_OFFSET_X = 46;
-const LABEL_OFFSET_Y = 46;
+/** Ratio label size on phone-width charts, where 32px labels pile up over the curves. */
+export const NARROW_LABEL_FONT_SIZE = 14;
+/** Charts narrower than this get the narrow label size. */
+export const NARROW_CHART_WIDTH = 500;
+/** Label offset from the ruler, per pixel of font size (46px at the default 32px). */
+const LABEL_OFFSET_PER_FONT_PX = 46 / DEFAULT_LABEL_FONT_SIZE;
+
+/** Ratio label font size for a chart of this width. */
+export function perfRulerLabelFontSize(
+  chartWidth: number | undefined,
+  wide: number = DEFAULT_LABEL_FONT_SIZE,
+): number {
+  return chartWidth !== undefined && chartWidth < NARROW_CHART_WIDTH
+    ? NARROW_LABEL_FONT_SIZE
+    : wide;
+}
 const ARROW_TIP_GAP = 5;
 const ARROW_HEAD_LENGTH = 9;
 const ARROW_HEAD_HALF_WIDTH = 4.5;
@@ -299,7 +313,7 @@ function buildLabelLayout(
   fontSize: number,
 ): PerfRulerLabelLayout {
   const midY = (geometry.y1 + geometry.y2) / 2;
-  const labelX = geometry.x + side * LABEL_OFFSET_X;
+  const labelX = geometry.x + side * fontSize * LABEL_OFFSET_PER_FONT_PX;
   const above = labelY < midY;
   const startX = labelX + side * 4;
   const startY = labelY + (above ? 1 : -1) * (fontSize / 2 + 6);
@@ -327,10 +341,11 @@ export function computePerfRulerLabelLayout(
   geometry: Pick<PerfRulerGeometry, 'x' | 'y1' | 'y2' | 'ratioLabel'>,
   opts?: PerfRulerLabelLayoutOptions,
 ): PerfRulerLabelLayout {
-  const fontSize = opts?.fontSize ?? DEFAULT_LABEL_FONT_SIZE;
+  const fontSize = opts?.fontSize ?? perfRulerLabelFontSize(opts?.chartWidth);
   const midY = (geometry.y1 + geometry.y2) / 2;
   const estimatedWidth = estimateLabelWidth(geometry.ratioLabel, fontSize);
-  const requiredRoom = LABEL_OFFSET_X + estimatedWidth + 8;
+  const offset = fontSize * LABEL_OFFSET_PER_FONT_PX;
+  const requiredRoom = offset + estimatedWidth + 8;
 
   let side: 1 | -1 = 1;
   if (opts?.chartWidth !== undefined) {
@@ -338,11 +353,11 @@ export function computePerfRulerLabelLayout(
     if (roomRight < requiredRoom && geometry.x > roomRight) side = -1;
   }
 
-  let labelY = midY - LABEL_OFFSET_Y;
+  let labelY = midY - offset;
   if (labelY - fontSize / 2 < 4) {
-    labelY = midY + LABEL_OFFSET_Y;
+    labelY = midY + offset;
     if (opts?.chartHeight !== undefined && labelY + fontSize / 2 > opts.chartHeight - 4) {
-      labelY = Math.max(fontSize / 2 + 4, midY - LABEL_OFFSET_Y);
+      labelY = Math.max(fontSize / 2 + 4, midY - offset);
     }
   }
 
@@ -369,7 +384,7 @@ export function computePerfRulerLabelLayouts(
   geometries: (Pick<PerfRulerGeometry, 'x' | 'y1' | 'y2' | 'ratioLabel'> | null)[],
   opts?: PerfRulerLabelLayoutOptions,
 ): (PerfRulerLabelLayout | null)[] {
-  const fontSize = opts?.fontSize ?? DEFAULT_LABEL_FONT_SIZE;
+  const fontSize = opts?.fontSize ?? perfRulerLabelFontSize(opts?.chartWidth);
   const occupied = [...(opts?.obstacles ?? [])];
   return geometries.map((geometry) => {
     if (!geometry) return null;
@@ -652,14 +667,16 @@ export function renderMaxXRulers(
     .attr('stroke-linejoin', 'round');
   const merged = entered.merge(selection).style('pointer-events', 'none');
   const cap = opts.capHalfWidth ?? 6;
-  const fontSize = opts.labelFontSize ?? 24;
-  const narrow = (opts.chartWidth ?? Infinity) < 500;
-  // Label under the line when it fits above the x axis, else left of the line start.
+  const fontSize = opts.labelFontSize ?? perfRulerLabelFontSize(opts.chartWidth, 24);
+  const narrow = (opts.chartWidth ?? Infinity) < NARROW_CHART_WIDTH;
+  // Label under the line when it fits above the x axis. A ruler on the x axis (the old curve
+  // ends at y = 0) has no room below, and a label beside it would cross the axis and be clipped,
+  // so the label goes above the line instead, still centered on it.
   const below = (e: MaxXRulerGeometry) =>
     opts.chartHeight === undefined || e.y + 6 + fontSize * 1.05 <= opts.chartHeight;
   const labelY = (e: MaxXRulerGeometry) =>
-    below(e) ? e.y + 6 + fontSize * 0.8 : e.y + fontSize * 0.35;
-  const labelX = (e: MaxXRulerGeometry) => (below(e) ? (e.x1 + e.x2) / 2 : e.x1 - 8);
+    below(e) ? e.y + 6 + fontSize * 0.8 : Math.max(fontSize * 0.8, e.y - cap - 4);
+  const labelX = (e: MaxXRulerGeometry) => (e.x1 + e.x2) / 2;
   merged
     .select('.prh-line')
     .attr('x1', (e) => e.x1)
@@ -707,5 +724,5 @@ export function renderMaxXRulers(
     .attr('fill', opts.color)
     .attr('stroke', opts.halo ?? 'var(--background)')
     .attr('stroke-width', 4)
-    .text((e) => (narrow || !below(e) ? '' : (opts.caption ?? '')));
+    .text(() => (narrow ? '' : (opts.caption ?? '')));
 }
