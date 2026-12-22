@@ -152,8 +152,8 @@ describe('rollingRequestMetric', () => {
   });
 });
 
-// The slice-and-sort trend this module used before the sliding window. The sliding window
-// must reproduce it bit for bit.
+// The percentiles from a plain slice and sort. The sliding window and the running quantile
+// must reproduce them bit for bit.
 function referenceTrend(
   requests: readonly RequestRecord[],
   metric: RequestMetric,
@@ -219,7 +219,7 @@ describe('rollingRequestMetric sliding window', () => {
   const metrics: RequestMetric[] = ['interactivity', 'ttft', 'e2e'];
   const percentiles: RequestPercentile[] = ['p75', 'p90'];
 
-  it('matches the slice-and-sort trend on randomized inputs', () => {
+  it('matches the slice-and-sort percentiles on randomized inputs', () => {
     for (let seed = 1; seed <= 40; seed += 1) {
       const requests = randomRequests(seed, 20 + seed * 15);
       for (const windowSize of [1, 2, 3, 7, 50, 1000]) {
@@ -229,6 +229,13 @@ describe('rollingRequestMetric sliding window', () => {
               referenceTrend(requests, metric, percentile, windowSize),
             );
           }
+        }
+      }
+      for (const metric of metrics) {
+        for (const percentile of percentiles) {
+          expect(rollingRequestMetric(requests, metric, percentile).cumulative).toEqual(
+            referenceTrend(requests, metric, percentile, requests.length),
+          );
         }
       }
     }

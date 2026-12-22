@@ -259,8 +259,11 @@ export function SequenceMetricCard({
     [timeline, metric],
   );
   const inflightData = useMemo(
-    () => (timeline ? averageSequenceLengthInFlight(timeline.requests, metric) : null),
-    [timeline, metric],
+    () =>
+      timeline && view === 'inflight'
+        ? averageSequenceLengthInFlight(timeline.requests, metric)
+        : null,
+    [timeline, metric, view],
   );
   return (
     <ExpandableChart

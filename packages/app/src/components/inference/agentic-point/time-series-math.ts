@@ -79,6 +79,65 @@ export function interpAt(data: TimeSeriesPoint[], t: number): number | null {
   return a.value + (b.value - a.value) * frac;
 }
 
+class MinHeap {
+  size = 0;
+  private readonly items: Float64Array;
+
+  constructor(capacity: number) {
+    this.items = new Float64Array(capacity);
+  }
+
+  get top(): number {
+    return this.items[0]!;
+  }
+
+  push(value: number): void {
+    const { items } = this;
+    let at = this.size;
+    this.size += 1;
+    while (at > 0) {
+      const parent = (at - 1) >> 1;
+      if (items[parent]! <= value) break;
+      items[at] = items[parent]!;
+      at = parent;
+    }
+    items[at] = value;
+  }
+
+  pop(): number {
+    const { items } = this;
+    const { top } = this;
+    this.size -= 1;
+    const last = items[this.size]!;
+    let at = 0;
+    for (let child = 1; child < this.size; child = 2 * at + 1) {
+      if (child + 1 < this.size && items[child + 1]! < items[child]!) child += 1;
+      if (items[child]! >= last) break;
+      items[at] = items[child]!;
+      at = child;
+    }
+    items[at] = last;
+    return top;
+  }
+}
+
+/** Adds a value and returns the `q` quantile of every value added so far. */
+function runningQuantile(q: number, capacity: number): (value: number) => number {
+  // Values up to the quantile's rank, negated so the largest of them is on top, and the rest.
+  const lower = new MinHeap(capacity);
+  const upper = new MinHeap(capacity);
+  return (value) => {
+    if (lower.size > 0 && value > -lower.top) upper.push(value);
+    else lower.push(-value);
+    const position = (lower.size + upper.size - 1) * q;
+    const rank = Math.floor(position);
+    while (lower.size > rank + 1) upper.push(-lower.pop());
+    while (lower.size <= rank) lower.push(-upper.pop());
+    const low = -lower.top;
+    return position === rank ? low : low + (upper.top - low) * (position - rank);
+  };
+}
+
 export interface RollingRequestMetric {
   raw: TimeSeriesPoint[];
   trend: TimeSeriesPoint[];
@@ -150,42 +209,12 @@ export function rollingRequestMetric(
     return { t, value: metric === 'interactivity' ? 1000 / latencyMs : latencyMs / 1000 };
   });
 
-  const latencyValues = [...new Set(samples.map(({ latencyMs }) => latencyMs))].toSorted(
-    (a, b) => a - b,
-  );
-  const latencyIndex = new Map(latencyValues.map((value, index) => [value, index + 1]));
-  const counts = new Uint32Array(latencyValues.length + 1);
-  const addLatency = (index: number) => {
-    for (let cursor = index; cursor < counts.length; cursor += cursor & -cursor) {
-      counts[cursor]! += 1;
-    }
-  };
-  const kthLatency = (zeroBasedRank: number): number => {
-    let index = 0;
-    let target = zeroBasedRank + 1;
-    let step = 1;
-    while (step * 2 < counts.length) step *= 2;
-    for (; step > 0; step >>= 1) {
-      const next = index + step;
-      if (next < counts.length && counts[next]! < target) {
-        index = next;
-        target -= counts[next]!;
-      }
-    }
-    return latencyValues[index]!;
-  };
-  const cumulative = samples.map(({ t, latencyMs }, index) => {
-    addLatency(latencyIndex.get(latencyMs)!);
-    const count = index + 1;
-    const position = (count - 1) * q;
-    const lowRank = Math.floor(position);
-    const highRank = Math.ceil(position);
-    const low = kthLatency(lowRank);
-    const high = kthLatency(highRank);
-    const cumulativeLatencyMs = low + (high - low) * (position - lowRank);
+  const latencySoFar = runningQuantile(q, samples.length);
+  const cumulative = samples.map((sample) => {
+    const latencyMs = latencySoFar(sample.latencyMs);
     return {
-      t,
-      value: metric === 'interactivity' ? 1000 / cumulativeLatencyMs : cumulativeLatencyMs / 1000,
+      t: sample.t,
+      value: metric === 'interactivity' ? 1000 / latencyMs : latencyMs / 1000,
     };
   });
 
