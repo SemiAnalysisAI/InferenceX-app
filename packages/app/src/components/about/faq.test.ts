@@ -38,13 +38,10 @@ describe('generated FAQ lists', () => {
     }
   });
 
-  it('leaves out chips registered ahead of their first published results', () => {
+  it('lists SN50 now that its results are published', () => {
     for (const items of [FAQ_ITEMS, FAQ_ITEMS_ZH]) {
       const chips = items.find((item) => item.id === 'faq-chips')!.list!;
-      expect(chips.some((group) => group.includes('SN50') || group.includes('SambaNova'))).toBe(
-        false,
-      );
-      // Chips with results are still listed.
+      expect(chips.some((group) => group.includes('SN50'))).toBe(true);
       expect(chips.some((group) => group.includes('B200'))).toBe(true);
     }
   });

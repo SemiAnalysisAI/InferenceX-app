@@ -9,6 +9,7 @@ import {
   MEASURED_POWER_METRIC_KEYS,
   METRIC_KEYS,
   PRECISION_KEYS,
+  VERA_PLUS_GPU_POWER_METRIC_KEY_LIST,
   type ActiveTokenWeightSource,
 } from '@semianalysisai/inferencex-constants';
 import { flattenAgenticAggRow } from './agentic-v3-flatten';
@@ -429,6 +430,7 @@ export function normalizePowerContractMetrics(
 export function scrubWithheldPowerMetrics(metrics: Record<string, number>): boolean {
   if (metrics.cpu_power_valid !== 1) {
     for (const key of CPU_SIDE_POWER_METRIC_KEYS) delete metrics[key];
+    for (const key of VERA_PLUS_GPU_POWER_METRIC_KEY_LIST) delete metrics[key];
   }
   if (metrics.idle_power_valid !== 1) {
     for (const key of IDLE_POWER_METRIC_KEYS) delete metrics[key];

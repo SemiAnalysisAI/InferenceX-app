@@ -338,7 +338,8 @@ describe('history projection version', () => {
       // Web previews are attached at read time and do not enter History snapshots.
       // The VR200 TDP changed, but recorded entries use hardware names, not rated watts.
       // SN50 joined the shared hardware registry; no video entry names it.
-      sources: 'a9b6a1a481b28d2f17b71b201d29462a1b89e278ce561fa09f11cd25451a5b28',
+      // SN50 left the list of chips without results; recorded entries do not read that list.
+      sources: 'cb939f1b00f752e2244841e9cb67efb990e753ab0d9f4de0db1928f028b25827',
     });
   });
 });
