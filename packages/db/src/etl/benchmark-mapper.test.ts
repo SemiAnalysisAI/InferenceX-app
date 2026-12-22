@@ -2041,7 +2041,11 @@ describe('mapBenchmarkRow — v3 agentic nested agg schema', () => {
   it('skips rows where the server never came up (zero total requests)', () => {
     const tracker = createSkipTracker();
     const result = mapBenchmarkRow(
-      makeV3AgenticRow({ num_requests_successful: 0, num_requests_total: 0 }),
+      makeV3AgenticRow({
+        infmax_model_prefix: 'unregistered-model',
+        num_requests_successful: 0,
+        num_requests_total: 0,
+      }),
       tracker,
     );
     expect(result).toBeNull();

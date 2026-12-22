@@ -215,7 +215,10 @@ export function mapBenchmarkRow(
   options: MapBenchmarkRowOptions = {},
 ): BenchmarkParams | null {
   row = normalizeLegacyTpuRow(flattenAgenticAggRow(row), runId);
-  if (row.benchmark_outcome?.status === 'failed') {
+  if (
+    row.benchmark_outcome?.status === 'failed' ||
+    (row.num_requests_successful === 0 && typeof row.num_requests_total === 'number')
+  ) {
     tracker.skips.failedRun++;
     return null;
   }
@@ -245,15 +248,6 @@ export function mapBenchmarkRow(
   const conc = isAgentic ? (parseInt2(row.users) ?? parseInt2(row.conc)) : parseInt2(row.conc);
   if (!conc || (!isAgentic && (!isl || !osl))) {
     tracker.skips.noIslOsl++;
-    return null;
-  }
-
-  if (
-    typeof row.num_requests_successful === 'number' &&
-    row.num_requests_successful === 0 &&
-    typeof row.num_requests_total === 'number'
-  ) {
-    tracker.skips.failedRun++;
     return null;
   }
 
