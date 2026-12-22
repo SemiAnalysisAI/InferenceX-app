@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { useReproduce } from '@/hooks/api/use-reproduce';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { canReproduce } from '@/lib/reproduce/gpu-vendor';
 import {
   dropUnclaimedReproduceLink,
   parseReproduceLink,
@@ -56,6 +57,11 @@ export function ReproduceLinkHost() {
   const [shown, setShown] = useState(false);
   useEffect(() => {
     if (!point || shown) return;
+    if (!canReproduce(point)) {
+      setLink(null);
+      dropUnclaimedReproduceLink();
+      return;
+    }
     if (document.querySelector('[data-testid="reproduce-drawer"]')) setLink(null);
     else setShown(true);
   }, [point, shown]);
