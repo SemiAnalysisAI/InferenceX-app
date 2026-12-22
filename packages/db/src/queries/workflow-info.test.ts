@@ -106,6 +106,32 @@ describe('getChangelogDatesInRange', () => {
   });
 });
 
+describe('changelog readers with several runs on one day', () => {
+  it('list the runs in GitHub order, whichever was ingested first', async () => {
+    const db = await migratedPglite();
+    const sql = await pgliteDriverSql(db);
+    try {
+      await db.exec(`INSERT INTO workflow_runs (id, github_run_id, run_attempt, name, status, conclusion, created_at, date)
+        VALUES (1, 202, 1, 'Run Sweep', 'completed', 'success', '2026-09-11', '2026-09-11'),
+               (2, 101, 1, 'Run Sweep', 'completed', 'success', '2026-09-11', '2026-09-11');
+        INSERT INTO changelog_entries (workflow_run_id, date, base_ref, head_ref, config_keys, description)
+        VALUES (1, '2026-09-11', 'main', 'later', '{dsr1-fp8-h200-vllm}', 'later run'),
+               (2, '2026-09-11', 'main', 'earlier', '{dsr1-fp8-h200-vllm}', 'earlier run');`);
+
+      const byDate = await getChangelogByDate(sql, '2026-09-11');
+      const [inRange] = await getChangelogDatesInRange(sql, '2026-09-11', '2026-09-11');
+      expect(byDate.map((row) => row.description)).toEqual(['earlier run', 'later run']);
+      expect(inRange!.changelogs.map((row) => row.description)).toEqual([
+        'earlier run',
+        'later run',
+      ]);
+    } finally {
+      await sql.end();
+      await db.close();
+    }
+  });
+});
+
 describe('changelog readers with several entries in one run', () => {
   it('return the entries in file order', async () => {
     const db = await migratedPglite();
