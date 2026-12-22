@@ -21,8 +21,9 @@ async function main(): Promise<void> {
   console.log(`=== backfill-agentx-kv-capacity: ${runId ?? 'all runs'} (${mode}) ===`);
   const rows = await sql<{ id: string; framework: string; stored: Pools }[]>`
     select br.id, c.framework, (
-      select coalesce(jsonb_object_agg(key, value::numeric), '{}')
-      from jsonb_each_text(br.metrics) where key = any(${[...AGENTX_KV_METRIC_KEYS]})
+      select coalesce(jsonb_object_agg(key, value), '{}')
+      from jsonb_each(br.metrics)
+      where key = any(${[...AGENTX_KV_METRIC_KEYS]}) and jsonb_typeof(value) = 'number'
     ) as stored
     from benchmark_results br
     join configs c on c.id = br.config_id
@@ -85,6 +86,7 @@ async function main(): Promise<void> {
     written += updated.count;
   }
   console.log(`\n=== ${written} of ${changes.length} row(s) written ===`);
+  console.log('  Invalidate the API cache: bun run admin:cache:invalidate <origin> --immediate');
   if (written !== changes.length) process.exitCode = 1;
 }
 
