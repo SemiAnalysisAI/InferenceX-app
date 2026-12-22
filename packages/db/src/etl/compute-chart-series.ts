@@ -9,7 +9,7 @@ import {
   type ServerMetricsContext,
 } from './server-metrics-adapters';
 
-export const CHART_SERIES_VERSION = 25;
+export const CHART_SERIES_VERSION = 26;
 
 export interface TimeSeriesPoint {
   t: number;
@@ -129,6 +129,14 @@ const TOKENSPEED_PREFILL_COUNTERS = [
   TOKENSPEED_HOST_HIT_HISTOGRAM,
 ];
 
+/** Chart band for an off-GPU vLLM cache tier (vllm-project/vllm#56318). */
+const vllmTierLabel = (source: string): string =>
+  source === 'host'
+    ? 'cache hit (CPU offload)'
+    : source === 'disk'
+      ? 'cache hit (storage)'
+      : 'external_kv_transfer';
+
 export const CHART_METRIC_KEYS = new Set([
   'vllm:kv_cache_usage_perc',
   'vllm:gpu_cache_usage_perc',
@@ -139,6 +147,9 @@ export const CHART_METRIC_KEYS = new Set([
   'vllm:prompt_tokens',
   'vllm:generation_tokens',
   'vllm:prompt_tokens_by_source',
+  // Per-tier hits (vllm-project/vllm#56318), exported with or without `_total`.
+  'vllm:prompt_tokens_cached_by_source',
+  'vllm:prompt_tokens_cached_by_source_total',
   'vllm:request_decode_time_seconds',
   'tilert:prompt_tokens',
   'tilert:generation_tokens',
@@ -1365,17 +1376,41 @@ function buildChartData(
     );
   }
 
+  // Split vLLM's external KV transfer by tier (vllm-project/vllm#56318) only when
+  // the tiers reproduce it within 1% and no hit has an unknown tier, so a
+  // CPU offload band is never a lower bound.
+  const vllmOffloadTierSeries = (bySource: readonly RawSeries[]): [string, RawSeries][] | null => {
+    const tiers = (
+      metrics['vllm:prompt_tokens_cached_by_source'] ??
+      metrics['vllm:prompt_tokens_cached_by_source_total']
+    )?.series?.filter((row) => row.labels?.source && row.labels.source !== 'device');
+    if (!tiers?.some((row) => row.labels!.source === 'host')) return null;
+    const reported = countTotal(
+      bySource.filter((row) => row.labels?.source === 'external_kv_transfer'),
+    );
+    const bySourceTier = Map.groupBy(tiers, (row) => row.labels!.source!);
+    if (countTotal(bySourceTier.get('external_unspecified')) > 0) return null;
+    const total = countTotal(tiers);
+    if (!(reported > 0) || Math.abs(total - reported) > reported * 0.01) return null;
+    return tiers
+      .filter((row) => row.labels!.source !== 'external_unspecified')
+      .map((row) => [vllmTierLabel(row.labels!.source!), row]);
+  };
   const promptBySrc = new Map<string, RawSeries[]>();
   const addSeriesRates = (label: string, series: RawSeries): void => {
     const existing = promptBySrc.get(label);
     if (existing) existing.push(series);
     else promptBySrc.set(label, [series]);
   };
-  for (const series of metrics['vllm:prompt_tokens_by_source']?.series ?? []) {
+  const vllmBySource = metrics['vllm:prompt_tokens_by_source']?.series ?? [];
+  const vllmTiers = vllmOffloadTierSeries(vllmBySource);
+  for (const series of vllmBySource) {
     const labels = series.labels ?? {};
     const source = labels['source'] ?? labels['reason'] ?? labels['kind'] ?? 'unknown';
+    if (vllmTiers && source === 'external_kv_transfer') continue;
     addSeriesRates(source, series);
   }
+  for (const [label, series] of vllmTiers ?? []) addSeriesRates(label, series);
   if (promptBySrc.size === 0) {
     for (const series of metrics['sglang:realtime_tokens']?.series ?? []) {
       const labels = series.labels ?? {};
