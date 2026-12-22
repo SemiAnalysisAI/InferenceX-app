@@ -348,7 +348,6 @@ describe('proxy matcher', () => {
     '/cache-reuse',
     '/gpu-specs',
     '/submissions',
-    '/ai-chart',
     '/current-inferencex-image',
     '/agentx',
     '/zh/agentx/methodology',

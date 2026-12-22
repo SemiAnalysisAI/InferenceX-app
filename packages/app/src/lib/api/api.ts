@@ -221,16 +221,8 @@ export function fetchDashboardAvailability(signal?: AbortSignal) {
   return fetchJson<CompactAvailability>(DASHBOARD_AVAILABILITY_URL, signal);
 }
 
-export function fetchReliability(signal?: AbortSignal) {
-  return fetchJson<ReliabilityRow[]>('/api/v1/reliability', signal);
-}
-
 export function fetchReliabilityDaily(signal?: AbortSignal) {
   return fetchJson<ReliabilityRow[]>('/api/v1/reliability/daily', signal);
-}
-
-export function fetchEvaluations(signal?: AbortSignal) {
-  return fetchJson<EvalRow[]>('/api/v1/evaluations', signal);
 }
 
 export function fetchDashboardEvaluations(signal?: AbortSignal) {

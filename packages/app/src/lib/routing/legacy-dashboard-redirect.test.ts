@@ -22,7 +22,6 @@ const EXPECTED: readonly (readonly [string, string])[] = [
   ['/cache-reuse', '/infx/cache-reuse'],
   ['/gpu-specs', '/infx/gpu-specs'],
   ['/submissions', '/infx/submissions'],
-  ['/ai-chart', '/infx/ai-chart'],
   ['/current-inferencex-image', '/infx/current-inferencex-image'],
   ['/agentic-workload-explorer', '/infx/agentic-workload-explorer'],
   ['/agentx', '/infx/agentx'],
