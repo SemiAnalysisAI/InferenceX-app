@@ -2679,7 +2679,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/workflow-info.ts',
-    sourceSha256: '2935f30ed447cf579bae25cae9e81eb32671fe76b6b1a1d26c96807e2ce8a95e',
+    sourceSha256: '6afc26d9cd492b1d6c5744a408af730e3d585640804302082e89ea6bf940c4b4',
     reviewArea: {
       en: 'Availability rows plus workflow runs, changelogs, configurations, and run coverage responses.',
       zh: '可用配置行以及工作流运行、变更记录、配置和运行覆盖响应。',

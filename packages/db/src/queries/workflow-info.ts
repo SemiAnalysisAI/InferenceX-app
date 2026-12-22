@@ -64,7 +64,7 @@ export async function getChangelogByDate(sql: DbClient, date: string): Promise<C
     FROM changelog_entries cl
     JOIN latest_workflow_runs wr ON wr.id = cl.workflow_run_id
     WHERE cl.date = ${date}::date
-    ORDER BY cl.date DESC
+    ORDER BY cl.date DESC, cl.workflow_run_id, cl.id
   `;
   return rows as unknown as ChangelogRow[];
 }
@@ -188,7 +188,7 @@ export async function getChangelogDatesInRange(
         FROM changelog_entries cl
         JOIN latest_workflow_runs wr ON wr.id = cl.workflow_run_id
         WHERE cl.date BETWEEN ${from}::date AND ${to}::date
-        ORDER BY cl.date ASC
+        ORDER BY cl.date ASC, cl.workflow_run_id, cl.id
       `,
     ),
   )) as unknown as ChangelogRow[][];

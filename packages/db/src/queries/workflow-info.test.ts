@@ -1,6 +1,8 @@
 import { describe, expect, it, mock } from 'bun:test';
 
-import { getChangelogDatesInRange } from './workflow-info';
+import { ingestChangelogEntries, parseChangelogEntries } from '../etl/changelog-ingest';
+import { migratedPglite, pgliteDriverSql } from '../lib/test-pglite';
+import { getChangelogByDate, getChangelogDatesInRange } from './workflow-info';
 
 const changelog = (date: string, id: number, description: string) => ({
   workflow_run_id: id,
@@ -101,5 +103,35 @@ describe('getChangelogDatesInRange', () => {
     });
     expect(await getChangelogDatesInRange(sql, '2026-01-01', '2026-01-04')).toEqual([]);
     expect(texts).toHaveLength(1);
+  });
+});
+
+describe('changelog readers with several entries in one run', () => {
+  it('return the entries in file order', async () => {
+    const db = await migratedPglite();
+    const sql = await pgliteDriverSql(db);
+    try {
+      await db.exec(`INSERT INTO workflow_runs (id, github_run_id, run_attempt, name, status, conclusion, created_at, date)
+        VALUES (1, 101, 1, 'Run Sweep', 'completed', 'success', '2026-09-11', '2026-09-11');`);
+      await ingestChangelogEntries(
+        sql,
+        1,
+        '2026-09-11',
+        'main',
+        'feature-sha',
+        parseChangelogEntries([
+          { 'config-keys': ['dsr1-fp8-h200-vllm'], description: 'first' },
+          { 'config-keys': ['gptoss-fp4-b200-sglang'], description: 'last' },
+        ]),
+      );
+
+      const byDate = await getChangelogByDate(sql, '2026-09-11');
+      const [inRange] = await getChangelogDatesInRange(sql, '2026-09-11', '2026-09-11');
+      expect(byDate.map((row) => row.description)).toEqual(['first', 'last']);
+      expect(inRange!.changelogs.map((row) => row.description)).toEqual(['first', 'last']);
+    } finally {
+      await sql.end();
+      await db.close();
+    }
   });
 });
