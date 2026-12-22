@@ -168,6 +168,39 @@ const tokenSpeedGauge = (values: number[]) => ({
   })),
 });
 
+const rateSlice = (rate: number) => [{ start_ns: 0, end_ns: 1e9, rate }];
+const bands = async (blob: Buffer) =>
+  Object.fromEntries(
+    Object.entries((await computeChartSeries(blob))!.promptTokensBySource).map(([name, points]) => [
+      name,
+      points[0]!.value,
+    ]),
+  );
+
+const tierBlob = (tiers: Record<string, number>, external = 600) =>
+  gzipSync(
+    Buffer.from(
+      JSON.stringify({
+        metrics: {
+          'vllm:prompt_tokens': { series: [{ timeslices: rateSlice(1000) }] },
+          'vllm:prompt_tokens_by_source': {
+            series: [
+              { labels: { source: 'local_cache_hit' }, timeslices: rateSlice(200) },
+              { labels: { source: 'external_kv_transfer' }, timeslices: rateSlice(external) },
+              { labels: { source: 'local_compute' }, timeslices: rateSlice(1000 - 200 - external) },
+            ],
+          },
+          'vllm:prompt_tokens_cached_by_source': {
+            series: Object.entries({ device: 200, ...tiers }).map(([source, rate]) => ({
+              labels: { source },
+              timeslices: rateSlice(rate),
+            })),
+          },
+        },
+      }),
+    ),
+  );
+
 describe('computeChartSeries', () => {
   it('returns null when the blob is null', async () => {
     expect(await computeChartSeries(null)).toBeNull();
@@ -285,37 +318,6 @@ describe('computeChartSeries', () => {
   });
 
   describe('vLLM cache tiers (vllm-project/vllm#56318)', () => {
-    const slice = (rate: number) => [{ start_ns: 0, end_ns: 1e9, rate }];
-    const tierBlob = (tiers: Record<string, number>, external = 600) =>
-      gzipSync(
-        Buffer.from(
-          JSON.stringify({
-            metrics: {
-              'vllm:prompt_tokens': { series: [{ timeslices: slice(1000) }] },
-              'vllm:prompt_tokens_by_source': {
-                series: [
-                  { labels: { source: 'local_cache_hit' }, timeslices: slice(200) },
-                  { labels: { source: 'external_kv_transfer' }, timeslices: slice(external) },
-                  { labels: { source: 'local_compute' }, timeslices: slice(1000 - 200 - external) },
-                ],
-              },
-              'vllm:prompt_tokens_cached_by_source': {
-                series: Object.entries({ device: 200, ...tiers }).map(([source, rate]) => ({
-                  labels: { source },
-                  timeslices: slice(rate),
-                })),
-              },
-            },
-          }),
-        ),
-      );
-    const bands = async (blob: Buffer) =>
-      Object.fromEntries(
-        Object.entries((await computeChartSeries(blob))!.promptTokensBySource).map(
-          ([name, points]) => [name, points[0]!.value],
-        ),
-      );
-
     it('splits external KV transfer into CPU offload, storage and the rest', async () => {
       expect(
         await bands(tierBlob({ host: 450, disk: 100, p2p: 50, external_unspecified: 0 })),

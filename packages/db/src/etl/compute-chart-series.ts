@@ -129,6 +129,14 @@ const TOKENSPEED_PREFILL_COUNTERS = [
   TOKENSPEED_HOST_HIT_HISTOGRAM,
 ];
 
+/** Chart band for an off-GPU vLLM cache tier (vllm-project/vllm#56318). */
+const vllmTierLabel = (source: string): string =>
+  source === 'host'
+    ? 'cache hit (CPU offload)'
+    : source === 'disk'
+      ? 'cache hit (storage)'
+      : 'external_kv_transfer';
+
 export const CHART_METRIC_KEYS = new Set([
   'vllm:kv_cache_usage_perc',
   'vllm:gpu_cache_usage_perc',
@@ -1371,9 +1379,7 @@ function buildChartData(
   // Split vLLM's external KV transfer by tier (vllm-project/vllm#56318) only when
   // the tiers reproduce it within 1% and no hit has an unknown tier, so a
   // CPU offload band is never a lower bound.
-  const vllmOffloadTierSeries = (
-    bySource: readonly RawSeries[],
-  ): [string, RawSeries][] | null => {
+  const vllmOffloadTierSeries = (bySource: readonly RawSeries[]): [string, RawSeries][] | null => {
     const tiers = (
       metrics['vllm:prompt_tokens_cached_by_source'] ??
       metrics['vllm:prompt_tokens_cached_by_source_total']
@@ -1386,15 +1392,9 @@ function buildChartData(
     if (countTotal(bySourceTier.get('external_unspecified')) > 0) return null;
     const total = countTotal(tiers);
     if (!(reported > 0) || Math.abs(total - reported) > reported * 0.01) return null;
-    const label = (source: string) =>
-      source === 'host'
-        ? 'cache hit (CPU offload)'
-        : source === 'disk'
-          ? 'cache hit (storage)'
-          : 'external_kv_transfer';
     return tiers
       .filter((row) => row.labels!.source !== 'external_unspecified')
-      .map((row) => [label(row.labels!.source!), row]);
+      .map((row) => [vllmTierLabel(row.labels!.source!), row]);
   };
   const promptBySrc = new Map<string, RawSeries[]>();
   const addSeriesRates = (label: string, series: RawSeries): void => {
