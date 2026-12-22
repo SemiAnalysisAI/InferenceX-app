@@ -380,7 +380,7 @@ function SessionsPageContent() {
               }
             }}
             placeholder={t.searchPlaceholder}
-            className="h-11 md:h-8 pl-8 pr-7 w-56 rounded-md border border-input bg-background text-2xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-border"
+            className="h-11 md:h-8 pl-8 pr-7 w-52 md:w-56 rounded-md border border-input bg-background text-base text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-border md:text-2xs"
           />
           {searchQuery && (
             <button
@@ -399,7 +399,7 @@ function SessionsPageContent() {
         <SegmentedToggle
           role="group"
           variant={isMobile ? 'select' : 'segments'}
-          className={isMobile ? 'min-w-28 flex-1' : undefined}
+          className={isMobile ? 'min-w-34 flex-1' : undefined}
           ariaLabel={t.minReqsFilterLabel}
           value={minReqsFilter}
           onValueChange={(value) => setFilter('minReqs', value)}

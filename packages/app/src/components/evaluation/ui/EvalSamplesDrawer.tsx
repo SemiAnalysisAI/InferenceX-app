@@ -335,7 +335,7 @@ export default function EvalSamplesDrawer({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={t.searchPlaceholder}
-                className="h-11 w-full rounded-md border border-border bg-background pl-9 pr-3 text-sm focus:outline-none md:h-8 md:text-xs"
+                className="h-11 w-full rounded-md border border-border bg-background pl-9 pr-3 text-base focus:outline-none md:h-8 md:text-xs"
                 aria-label={t.searchAriaLabel}
                 aria-describedby="eval-samples-search-scope"
               />

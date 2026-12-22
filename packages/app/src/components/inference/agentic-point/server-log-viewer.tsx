@@ -458,7 +458,7 @@ export function ServerLogViewer({ id, enabled, analyticsContext = 'agentic' }: P
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
               placeholder={t.searchPlaceholder}
-              className="h-11 pr-9 pl-8.5 font-mono text-xs md:h-8 md:text-xs"
+              className="h-11 pr-9 pl-8.5 font-mono md:h-8 md:text-xs"
               data-testid="server-log-search"
             />
             {searchQuery.isFetching ? (

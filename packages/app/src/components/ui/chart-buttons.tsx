@@ -211,7 +211,7 @@ export function ChartButtons({
                 <select
                   data-testid="png-aspect-ratio"
                   aria-label={t.aspectRatio}
-                  className="h-11 rounded-md border border-input bg-background px-2 text-sm md:h-8"
+                  className="h-11 rounded-md border border-input bg-background px-2 text-base md:h-8 md:text-sm"
                   value={pngAspectRatio}
                   onChange={(event) => setPngAspectRatio(event.target.value as PngAspectRatio)}
                 >
