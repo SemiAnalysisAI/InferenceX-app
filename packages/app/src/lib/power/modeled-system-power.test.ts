@@ -1469,3 +1469,44 @@ describe('modelSystemPower with mixed-hardware pools', () => {
     });
   });
 });
+
+const idleRow = () =>
+  withIdle(row(), { idle_power_valid: 1, idle_avg_power_w: 140, idle_avg_total_gpu_power_w: 1120 });
+
+describe('modeled system power with a facility PUE override', () => {
+  it('leaves the default estimate unchanged when no PUE is given', () => {
+    expect(JSON.stringify(modelSystemPower(idleRow(), {}))).toBe(
+      JSON.stringify(modelSystemPower(idleRow())),
+    );
+  });
+
+  it('scales facility watts linearly and leaves IT watts unchanged', () => {
+    const plain = modelSystemPower(idleRow());
+    const override = modelSystemPower(idleRow(), { pue: 1.5 });
+    if (plain.status !== 'supported' || override.status !== 'supported') throw new Error('status');
+    expect(plain.pue).toBe(1.3);
+    expect(override.pue).toBe(1.5);
+    expect(override.itWatts).toBe(plain.itWatts);
+    expect(override.deploymentItWatts).toBe(plain.deploymentItWatts);
+    expect(override.facilityWatts).toBeCloseTo(plain.itWatts * 1.5, 6);
+    expect(override.deploymentFacilityWatts / plain.deploymentFacilityWatts).toBeCloseTo(
+      1.5 / 1.3,
+      12,
+    );
+    expect(override.deploymentBreakdownWatts.facility).toBeCloseTo(
+      plain.deploymentItWatts * 0.5,
+      6,
+    );
+    expect(override.idle!.itWattsPerGpu).toBe(plain.idle!.itWattsPerGpu);
+    expect(override.idle!.facilityWattsPerGpu).toBeCloseTo(plain.idle!.itWattsPerGpu * 1.5, 6);
+  });
+
+  it('applies the override to an NVL72 rack', () => {
+    const plain = modelSystemPower(gb300AggregateRow());
+    const override = modelSystemPower(gb300AggregateRow(), { pue: 1.5 });
+    if (plain.status !== 'supported' || override.status !== 'supported') throw new Error('status');
+    expect(plain.pue).toBe(1.1);
+    expect(override.itWatts).toBe(plain.itWatts);
+    expect(override.facilityWatts).toBeCloseTo(plain.itWatts * 1.5, 6);
+  });
+});

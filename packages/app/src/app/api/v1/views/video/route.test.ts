@@ -480,6 +480,49 @@ describe('VideoGenX view API', () => {
     }
   });
 
+  it('applies a facility pue to view=powerx only and rejects an invalid one', async () => {
+    const sglang = engine('sglang', 100, 3600);
+    sglang.results = { ...sglang.results, powerValid: true, peakPowerW: 2400 };
+    const history = page([sglang], null);
+    source.mockImplementation(() => Response.json(history));
+    const query = `view=powerx&r_model=${encodeURIComponent(observation.model)}&r_x=videosPerGpuHour`;
+    const plainResponse = await GET(request(query));
+    const plainText = await plainResponse.text();
+    const emptyResponse = await GET(request(`${query}&pue=`));
+    expect(await emptyResponse.text()).toBe(plainText);
+    const plain = JSON.parse(plainText);
+    expect(plain.params).not.toHaveProperty('pue');
+
+    const response = await GET(request(`${query}&pue=1.5`));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.params.pue).toBe(1.5);
+    const [before] = plain.rows;
+    const [after] = body.rows;
+    expect(before.systemPower.pue).toBe(1.3);
+    expect(after.systemPower.pue).toBe(1.5);
+    expect(after.kjPerClip).toBe(before.kjPerClip);
+    expect(after.wattsPerGpu).toBe(before.wattsPerGpu);
+    expect(after.facilityWattsPerGpu / before.facilityWattsPerGpu).toBeCloseTo(1.5 / 1.3, 9);
+    expect(after.facilityKjPerClip / before.facilityKjPerClip).toBeCloseTo(1.5 / 1.3, 9);
+    expect(body.powerBreakdowns[0].points[0].totalWattsPerGpu).toBeCloseTo(
+      after.facilityWattsPerGpu,
+      6,
+    );
+
+    for (const [rejected, error] of [
+      [`${query}&pue=0.9`, 'Invalid pue: 0.9 (finite number >= 1 required)'],
+      [`${query}&pue=abc`, 'Invalid pue: abc (finite number >= 1 required)'],
+      ['view=scaling&pue=1.5', 'pue applies to view=powerx only'],
+    ]) {
+      source.mockClear();
+      const refused = await GET(request(rejected));
+      expect(refused.status, rejected).toBe(400);
+      expect(await refused.json()).toMatchObject({ error, param: 'pue' });
+      expect(source).not.toHaveBeenCalled();
+    }
+  });
+
   it('answers 502 when the History read is incomplete', async () => {
     source.mockImplementation(() =>
       Response.json(page([observation], null), { headers: { 'X-VideoGenX-Incomplete': '1' } }),

@@ -1558,3 +1558,56 @@ describe('GET /api/v1/views/inference', () => {
     });
   });
 });
+
+const pueUrl = (params: string) =>
+  viewsUrl(`metric=utilityModeledWatts&powerBreakdown=true${params}`);
+const drawnWatts = (body: RoleEntry) => drawnY(body) as number[];
+
+describe('GET /api/v1/views/inference — pue', () => {
+  beforeEach(() => {
+    mockGetLatestBenchmarks.mockResolvedValue([makeRow({ metrics: { ...power, ...idle } })]);
+  });
+
+  it('rejects a pue that is not a finite number of at least 1', async () => {
+    for (const pue of ['abc', '0.5', '0', '-1', 'Infinity', 'NaN', '1e999']) {
+      const response = await GET(request(pueUrl(`&pue=${pue}`)));
+      expect(response.status, pue).toBe(400);
+      expect(await response.json()).toEqual({
+        error: `Invalid pue: ${pue} (finite number >= 1 required)`,
+        param: 'pue',
+      });
+    }
+  });
+
+  it('leaves the response unchanged without pue and echoes it only when given', async () => {
+    const plain = await getResponse(pueUrl(''), 'text');
+    expect(await getResponse(pueUrl('&pue='), 'text')).toBe(plain);
+    expect(JSON.parse(plain as string).params).not.toHaveProperty('pue');
+
+    const override = await getResponse(pueUrl('&pue=1.5'));
+    expect(override.params.pue).toBe(1.5);
+  });
+
+  it('scales modeled facility values by the PUE and leaves IT values unchanged', async () => {
+    const plain = await getResponse(pueUrl(''));
+    const override = await getResponse(pueUrl('&pue=1.5'));
+    const [before] = drawnWatts(plain);
+    const [after] = drawnWatts(override);
+    expect(before).toBeGreaterThan(0);
+    expect(after / before).toBeCloseTo(1.5 / 1.3, 9);
+
+    const [plainPoint] = plain.powerBreakdowns[0].points;
+    const [overridePoint] = override.powerBreakdowns[0].points;
+    for (const key of ['gpu', 'cpu', 'memory', 'nic', 'fans', 'psuLoss']) {
+      expect(overridePoint.wattsPerGpu[key]).toBe(plainPoint.wattsPerGpu[key]);
+    }
+    const itWatts = plainPoint.totalWattsPerGpu - plainPoint.wattsPerGpu.facility;
+    expect(plainPoint.wattsPerGpu.facility).toBeCloseTo(itWatts * 0.3, 6);
+    expect(overridePoint.wattsPerGpu.facility).toBeCloseTo(itWatts * 0.5, 6);
+    expect(overridePoint.totalWattsPerGpu).toBeCloseTo(itWatts * 1.5, 6);
+
+    const itPlain = await getResponse(viewsUrl('metric=itModeledWatts'));
+    const itOverride = await getResponse(viewsUrl('metric=itModeledWatts&pue=1.5'));
+    expect(drawnWatts(itOverride)).toEqual(drawnWatts(itPlain));
+  });
+});

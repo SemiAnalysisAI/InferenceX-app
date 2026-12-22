@@ -21,12 +21,13 @@ export const VIDEO_OPERATING_STATE: SystemPowerOperatingState = {
 /**
  * IT and facility power for one VideoGenX deployment on one host, from its measured W per
  * GPU. History records no CPU telemetry, so the CPUs are modeled; a deployment smaller than
- * the host is its share of the host, as for tokens.
+ * the host is its share of the host, as for tokens. `pue` overrides the facility PUE.
  */
 export function modelVideoSystemPower(
   hardware: string,
   gpuCount: number,
   wattsPerGpu: number,
+  pue?: number,
 ): SystemPowerEstimate {
   const system = powerSystem(hardware.toLowerCase());
   if (!system) return unavailable('hardware');
@@ -44,6 +45,7 @@ export function modelVideoSystemPower(
       measuredGpuWattsPerGpu: wattsPerGpu,
       telemetryBasis: 'video-history',
       topologyBasis: 'single-node',
+      ...(pue === undefined ? {} : { pue }),
     },
   );
 }

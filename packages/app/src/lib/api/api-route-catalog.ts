@@ -195,7 +195,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-inference-view',
-    sourceSha256: 'fb83e144daf441f19f820dcdaf0f8d5f2d975a1b26403e1494dee9c0e6b35e47',
+    sourceSha256: '4947c2c6edb8e6d0b99414d4710a659338b86339f7a92c7e15505226a9ae5b70',
   },
   {
     source: 'src/app/api/v1/views/options/route.ts',
@@ -261,7 +261,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-video-view',
-    sourceSha256: '7ac25c41f10dc2099869247f4386a943411f406db0ce8c912f554d88d1ee3a53',
+    sourceSha256: 'bf8d645b3ba65681293a1c9d5054c91950a0746c282b731578d32c0cff480112',
   },
   {
     source: 'src/app/api/v1/views/operatorx/route.ts',
@@ -1757,7 +1757,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/calculator/profit-power.ts',
-    sourceSha256: '898ba7034eece73332481115134aa55a9fb97349e7b61edd5cae28f821b8ffaa',
+    sourceSha256: '26e4da1a96a0e460ed617040e5cae5fab269eb6277c50476f8e7467371cde3c2',
     reviewArea: {
       en: 'Power-valid curve selection at fixed targets, compatible power bases, paired throughput and provisioned fallback shared by Profit UI and API.',
       zh: '利润界面与 API 共用的有效功耗曲线选择、固定目标值、功耗口径兼容性、配对吞吐量与预配估算回退。',
@@ -1989,7 +1989,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/power/video-powerx.ts',
-    sourceSha256: 'e5b34eccd93f2c096d70184c9dbfef79bb6747466e006356e27b69d778b33e43',
+    sourceSha256: '3d8cecb31bc58555b70f74d603befdce94872521760aedad5bf2bde80b3a2596',
     reviewArea: {
       en: 'VideoGenX measured GPU power as PowerX rows (view=powerx): /vgx charted cells with one engine per GPU, kJ per clip, W per GPU, % of TDP, IT and facility power and kJ per clip modeled from the chassis model at an assumed fixed-seq-len state, and headroom from the observed peak; invalid power keeps its row with null measurements, and the P90 and token-unit gaps are named.',
       zh: 'VideoGenX 实测 GPU 功率作为 PowerX 数据行（view=powerx）：沿用 /vgx 绘制的数据点，每种 GPU 一个引擎，给出每条视频 kJ、每 GPU 瓦数、TDP 占比，按假定的 fixed-seq-len 运行状态由机箱模型估算的 IT 与数据中心功耗及每条视频能耗，以及按观测峰值计算的余量；功率无效时保留该行、实测值为 null，并说明 P90 与 token 单位不可用的原因。',
@@ -2191,7 +2191,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/calculator-extensions.ts',
-    sourceSha256: '218b1db2d9dde9546acf7f1cfd158538d259aeb39b0407204d93b8d4b18332c6',
+    sourceSha256: '0d1c7bd66157a8507fb94458b156665edebb70732bc1542846d79c0144be4d71',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2218,7 +2218,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/series.ts',
-    sourceSha256: '302cc141a1eb4bf5b93f7397b87581f04de170cad56afd0a3b247129e5ae99e7',
+    sourceSha256: '589ee0622620967313c75b622ab9a32c4ee4f6855875d459118b8a33be8302c7',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2243,7 +2243,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: '01882fd9853077b6d7c64872720aeb8bd9eb1c6fbffb950ee99fcb0910edf83c',
+    sourceSha256: '8ec33d1cbe8a0877e97b563aeb96e32b4730ddb9e0bc69947d2b9ac74d82ba48',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2252,7 +2252,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/params.ts',
-    sourceSha256: 'f0785bfc027acbe5f9c141f240f72a19add6960a0ab111c6b7123ec2e51c5f68',
+    sourceSha256: '96782238af947ae914eb48ffce5bcf7ce79f168013e21b1ad130d02baaf55780',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
