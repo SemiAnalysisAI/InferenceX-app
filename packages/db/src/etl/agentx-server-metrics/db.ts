@@ -72,7 +72,7 @@ async function workerLogs(sql: Db, logId: string, marker: string): Promise<KvLog
 }
 
 /** Read only the linked AgentX rows for one scrape; each shared log bundle is scanned once. */
-export async function readAgentxKvCapacity(
+export function readAgentxKvCapacity(
   sql: Db,
   benchmarkIds: readonly number[],
   scrape: KvScrape = {},

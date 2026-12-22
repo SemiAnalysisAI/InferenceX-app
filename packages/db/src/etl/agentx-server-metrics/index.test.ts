@@ -208,8 +208,9 @@ d,gauge,trtllm_kv_cache_tokens_per_block,32,`,
   });
 });
 
+const pp = (n: number, tokens = 100) => `[PP${n}] max_total_num_tokens=${tokens},`;
+
 describe('AgentX PP backfill', () => {
-  const pp = (n: number, tokens = 100) => `[PP${n}] max_total_num_tokens=${tokens},`;
   const pool = { kv_cache_pool_tokens: 200 };
   const pair = [pp(0), pp(1)].join('\n');
   const tp1 = { ...config, decodeTp: 1, prefillTp: 1 };

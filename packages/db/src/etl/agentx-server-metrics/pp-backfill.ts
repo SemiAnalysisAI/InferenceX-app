@@ -19,7 +19,7 @@ function stageCount(log: string): number | null {
   let pool: number | undefined;
   for (const line of log.split('\n')) {
     if (!line.includes('max_total_num_tokens=')) continue;
-    const tokens = Number(/\bmax_total_num_tokens=(\d+)\b/u.exec(line)?.[1]);
+    const tokens = Number(/\bmax_total_num_tokens=(?<tokens>\d+)\b/u.exec(line)?.groups?.tokens);
     const tags = line.match(/\b(?:PP|DP|TP)\d+\b/gu);
     if (tags?.length !== 1 || !tags[0].startsWith('PP')) return null;
     const rank = Number(tags[0].slice(2));
@@ -32,8 +32,8 @@ function stageCount(log: string): number | null {
   for (let i = 0; i < ranks.size; i++) {
     if (!ranks.has(i)) return null;
   }
-  for (const match of log.matchAll(/\bpp_size['"]?\s*[=:]\s*(\d+)\b/gu)) {
-    if (Number(match[1]) !== ranks.size) return null;
+  for (const match of log.matchAll(/\bpp_size['"]?\s*[=:]\s*(?<size>\d+)\b/gu)) {
+    if (Number(match.groups?.size) !== ranks.size) return null;
   }
   return ranks.size;
 }
@@ -47,7 +47,7 @@ export function ppCorrection(config: KvConfig, files: KvLogFile[], stored: Pools
     config,
     files.map((file) => ({
       fileName: file.fileName,
-      text: ('text' in file ? file.text : file.logText).replace(/\bPP\d+\b/gu, ''),
+      text: ('text' in file ? file.text : file.logText).replaceAll(/\bPP\d+\b/gu, ''),
     })),
   );
   const before: Pools = {};
@@ -57,20 +57,20 @@ export function ppCorrection(config: KvConfig, files: KvLogFile[], stored: Pools
     const old = legacy[key];
     const next = current[key];
     if (stored[key] !== old || !Number.isSafeInteger(old) || !(next > 0 && next < old)) continue;
-    const role = !config.disagg
-      ? 'agg'
-      : key === 'kv_cache_pool_prefill_tokens'
+    const role = config.disagg
+      ? key === 'kv_cache_pool_prefill_tokens'
         ? 'prefill'
-        : 'decode';
+        : 'decode'
+      : 'agg';
     if (role === 'prefill' && config.prefillTp !== 1) continue;
     if (role === 'decode' && config.decodeTp !== 1) continue;
     const group = logsByWorker(files, role);
-    if (!group.size || !Number.isSafeInteger(old / next)) continue;
+    if (group.size === 0 || !Number.isSafeInteger(old / next)) continue;
     const count = old / next;
     if (![...group.values()].every((logs) => stageCount(logs.join('\n')) === count)) continue;
     before[key] = old;
     after[key] = next;
     stages[role] = count;
   }
-  return Object.keys(after).length ? { before, after, stages } : null;
+  return Object.keys(after).length > 0 ? { before, after, stages } : null;
 }

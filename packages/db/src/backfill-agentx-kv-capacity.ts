@@ -10,14 +10,14 @@ import { createAdminSql } from './etl/db-utils.js';
 import { confirmProceed, parseRunIdFlag, runBackfillMain } from './lib/backfill-runner.js';
 
 type KvKey = (typeof AGENTX_KV_METRIC_KEYS)[number];
-type Candidate = {
+interface Candidate {
   id: string;
   config_id: string;
   server_log_id: string;
   framework: string;
   topology: string;
   stored: Pools;
-};
+}
 
 const apply = process.argv.includes('--apply');
 const runId = parseRunIdFlag() ?? null;
@@ -58,7 +58,11 @@ async function main(): Promise<void> {
       batch.map((row) => Number(row.id)),
       (config, logs) => {
         const row = byId.get(String(config.id));
-        if (!row || row.server_log_id !== config.server_log_id || row.config_id !== config.config_id) {
+        if (
+          !row ||
+          row.server_log_id !== config.server_log_id ||
+          row.config_id !== config.config_id
+        ) {
           return null;
         }
         return ppCorrection(config, logs, row.stored);
@@ -70,7 +74,7 @@ async function main(): Promise<void> {
       if (!change) continue;
       const { before, after, stages } = change;
       changes.push({ row, before, after });
-      const group = row.topology + ' | PP ranks=' + JSON.stringify(stages);
+      const group = `${row.topology} | PP ranks=${JSON.stringify(stages)}`;
       counts.set(group, (counts.get(group) ?? 0) + 1);
       const diff = Object.keys(after).map(
         (key) => `${key} ${before[key as KvKey]} -> ${after[key as KvKey]}`,
