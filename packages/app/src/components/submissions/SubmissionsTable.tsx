@@ -1,6 +1,7 @@
 'use client';
 
 import { ChevronDown, ChevronRight, GitCompare } from 'lucide-react';
+import { hidesServingImage } from '@/lib/catalog/serving-image';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 
 import {
@@ -630,27 +631,29 @@ function SubmissionRowContent({
                     {row.max_concurrency ? ` (${t.maxPrefix}${row.max_concurrency})` : ''}
                   </span>
                 </DetailItem>
-                <div className="col-span-2 md:col-span-4">
-                  <DetailItem
-                    label={t.imageLabel}
-                    tip={previousImage ? t.imageTipChanged : t.imageTipDefault}
-                  >
-                    {previousImage ? (
-                      <span
-                        data-testid="submissions-image-diff"
-                        className="font-mono text-xs break-all"
-                      >
-                        <span className="text-muted-foreground">{previousImage}</span>
-                        <span className="mx-2 text-muted-foreground" aria-label={t.changedTo}>
-                          →
+                {!hidesServingImage(row.framework) && (
+                  <div className="col-span-2 md:col-span-4">
+                    <DetailItem
+                      label={t.imageLabel}
+                      tip={previousImage ? t.imageTipChanged : t.imageTipDefault}
+                    >
+                      {previousImage ? (
+                        <span
+                          data-testid="submissions-image-diff"
+                          className="font-mono text-xs break-all"
+                        >
+                          <span className="text-muted-foreground">{previousImage}</span>
+                          <span className="mx-2 text-muted-foreground" aria-label={t.changedTo}>
+                            →
+                          </span>
+                          <span>{row.image}</span>
                         </span>
-                        <span>{row.image}</span>
-                      </span>
-                    ) : (
-                      <span className="font-mono text-xs break-all">{row.image ?? '—'}</span>
-                    )}
-                  </DetailItem>
-                </div>
+                      ) : (
+                        <span className="font-mono text-xs break-all">{row.image ?? '—'}</span>
+                      )}
+                    </DetailItem>
+                  </div>
+                )}
                 {compareUrl && previousRun && (
                   <div className="col-span-2 md:col-span-4 flex justify-end">
                     <Button asChild variant="outline" size="sm">
