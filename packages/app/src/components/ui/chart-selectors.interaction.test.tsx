@@ -94,12 +94,12 @@ describe('Chart Selectors', () => {
           .slice(0, 9)
           .map((option) => option.textContent?.trim()),
       ).toEqual([
-        'GLM 5.4 754B',
         'Amazon Ergo 1.1T',
         'DeepSeek V4.1 Flash 552B',
         'Kimi K3.1 Pro 2.8T',
         'GLM5.2/GLM5.3 744B',
         'GLM 5.3 Flash',
+        'GLM 5.4 754B',
         'MiniMax M3.1 Flash 428B',
         'Muse Spark 1.3/Open 816B',
         'Qwen3.8 Flash Next 176B',
