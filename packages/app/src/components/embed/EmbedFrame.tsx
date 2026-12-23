@@ -28,8 +28,14 @@ export default function EmbedFrame({
   const { setTheme } = useTheme();
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const saved = localStorage.getItem(SITE_THEME_STORAGE_KEY);
+    let saved: string | null | undefined;
+    try {
+      saved = localStorage.getItem(SITE_THEME_STORAGE_KEY);
+    } catch {
+      // Browsers can block site data in frames of other sites. next-themes then saves nothing.
+    }
     setTheme(theme);
+    if (saved === undefined) return;
     if (saved === null) localStorage.removeItem(SITE_THEME_STORAGE_KEY);
     else if (KEPT_SITE_THEMES.has(saved)) localStorage.setItem(SITE_THEME_STORAGE_KEY, saved);
   }, [setTheme, theme]);

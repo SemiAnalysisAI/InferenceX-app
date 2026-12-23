@@ -31,7 +31,13 @@ export function relockFeatureGate(): void {
 
 /** Whether this browser has unlocked the gate. `useFeatureGate` hydrates locked, then adopts this. */
 export function readFeatureGateUnlocked(): boolean {
-  return typeof window !== 'undefined' && localStorage.getItem(FEATURE_GATE_KEY) === '1';
+  if (typeof window === 'undefined') return false;
+  try {
+    return localStorage.getItem(FEATURE_GATE_KEY) === '1';
+  } catch {
+    // The browser blocks site data, so nothing is saved.
+    return false;
+  }
 }
 
 function subscribeFeatureGate(onChange: () => void): () => void {
@@ -50,7 +56,9 @@ export function useFeatureGate(): boolean {
   const sequenceRef = useRef<string[]>([]);
 
   useEffect(() => {
-    localStorage.removeItem('inferencex-feature-gate');
+    try {
+      localStorage.removeItem('inferencex-feature-gate');
+    } catch {}
   }, []);
 
   useEffect(() => {
