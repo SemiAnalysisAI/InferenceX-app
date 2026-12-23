@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
 import { Card } from '@/components/ui/card';
+import { RetryableQueryError } from '@/components/ui/retryable-query-error';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 import {
@@ -51,6 +52,7 @@ const STRINGS = {
     requestsHeading: 'Requests',
     loading: (remaining: string) => `Loading... (${remaining} remaining)`,
     sessionNotFound: 'Session not found',
+    failedToLoad: 'Failed to load session',
     oldest: 'Oldest',
     newest: 'Newest',
     sessionView: 'Session view',
@@ -78,6 +80,7 @@ const STRINGS = {
     requestsHeading: '请求',
     loading: (remaining: string) => `加载中…（剩余 ${remaining}）`,
     sessionNotFound: '未找到会话',
+    failedToLoad: '会话加载失败',
     oldest: '最早',
     newest: '最新',
     sessionView: '会话视图',
@@ -108,6 +111,7 @@ export default function SessionLayout({ children }: { children: React.ReactNode 
   const id = params.id as string;
   const [data, setData] = useState<SessionDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [failures, setFailures] = useState(0);
   const [reversed, setReversed] = useState(false);
@@ -129,7 +133,7 @@ export default function SessionLayout({ children }: { children: React.ReactNode 
         `/api/v1/agentic-workload-explorer/sessions/${id}?limit=${limit}&offset=${offset}&sort=${loadDir}${withHashIds ? '' : '&hashes=0'}`,
       );
       if (!res.ok) {
-        if (limit > MIN_PAGE_SIZE) {
+        if (res.status !== 404 && limit > MIN_PAGE_SIZE) {
           const smaller = Math.max(MIN_PAGE_SIZE, Math.floor(limit / 2));
           chunkSizeRef.current = smaller;
           return fetchPage(offset, smaller);
@@ -183,7 +187,7 @@ export default function SessionLayout({ children }: { children: React.ReactNode 
     onLoadMore: () => void loadNextPage(chunkSizeRef.current).catch(console.error),
   });
 
-  useEffect(() => {
+  const loadFirstPage = useCallback(() => {
     const generation = ++generationRef.current;
     loadingMoreRef.current = false;
     setLoadingMore(false);
@@ -195,13 +199,14 @@ export default function SessionLayout({ children }: { children: React.ReactNode 
       .then((d) => {
         if (generation === generationRef.current) setData(d);
       })
-      .catch(() => {
-        if (generation === generationRef.current) setData(null);
+      .catch((error: Error) => {
+        if (generation === generationRef.current) setNotFound(error.message === '404');
       })
       .finally(() => {
         if (generation === generationRef.current) setLoading(false);
       });
   }, [fetchPage]);
+  useEffect(loadFirstPage, [loadFirstPage]);
 
   async function loadUntil(requestIndex: number) {
     if (!data || data.requests.length >= requestIndex) return;
@@ -223,10 +228,17 @@ export default function SessionLayout({ children }: { children: React.ReactNode 
   }
 
   if (!data) {
-    return (
+    return notFound ? (
       <div className="flex items-center justify-center h-64 text-muted-foreground">
         {t.sessionNotFound}
       </div>
+    ) : (
+      <RetryableQueryError
+        message={t.failedToLoad}
+        analyticsEvent="agentic_workload_session_retry_clicked"
+        onRetry={loadFirstPage}
+        testId="session-query-error"
+      />
     );
   }
   const { session, requests } = data;

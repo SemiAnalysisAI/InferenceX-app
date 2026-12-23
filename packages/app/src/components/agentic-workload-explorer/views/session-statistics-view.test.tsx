@@ -140,6 +140,7 @@ let pending: Pending[];
 // Pages at or past this offset answer 500, as the database did for pages that were too large.
 let failFrom: number;
 let failed: string[];
+let statsDown: boolean;
 let frames: Map<number, FrameRequestCallback>;
 let nextFrame = 0;
 let scrolls: string[];
@@ -151,6 +152,7 @@ beforeEach(() => {
   pending = [];
   failFrom = Infinity;
   failed = [];
+  statsDown = false;
   frames = new Map();
   scrolls = [];
   stubGlobal('IntersectionObserver', InertIntersectionObserver);
@@ -169,6 +171,13 @@ beforeEach(() => {
     vi.fn((input: string) => {
       const url = new URL(input, 'http://x');
       if (url.pathname.endsWith('/stats')) {
+        if (statsDown) {
+          return Promise.resolve({
+            ok: false,
+            status: 500,
+            json: () => Promise.resolve({ error: 'Internal server error' }),
+          } as Response);
+        }
         return Promise.resolve({
           ok: true,
           status: 200,
@@ -266,6 +275,21 @@ async function openPage() {
 const loaded = () => container.textContent?.match(/(?<n>\d+) \/ 250/u)?.groups?.n;
 
 describe('StatisticsPage', () => {
+  it('offers a retry when the token distributions fail to load', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    statsDown = true;
+    await settle(render);
+    await settle(() => pending[0].answer());
+
+    expect(container.textContent).toContain('Failed to load token distributions');
+    expect(container.textContent).toContain('100 / 250');
+
+    statsDown = false;
+    await settle(() => click(button('Retry')));
+    expect(button('bucket Output tokens')).toBeTruthy();
+    expect(container.textContent).not.toContain('Failed to load');
+  });
+
   it('fetches a request past the loaded rows once and lists it once', async () => {
     await openPage();
 
