@@ -2285,7 +2285,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/cache/api-cache.ts',
-    sourceSha256: '0853074e21822bdd7dbc2474fb216918757bfacde49ccc77f90e918fc2447468',
+    sourceSha256: '200a00b2a53435a0c0903407e3676a94123e0c9062b92e7fecb31e73b934fd51',
     reviewArea: {
       en: 'Public CDN tags, cache lifetimes, Blob key dimensions, and purge behavior.',
       zh: '公开 CDN 标签、缓存时长、Blob 键维度和清除行为。',
