@@ -5,7 +5,6 @@ import type { BenchmarkRow } from '@/lib/api/api';
 import { type Model, Scenario } from '@/lib/catalog/data-mappings';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
 import { hidesParallelism } from '@/lib/catalog/serving-image';
-import { benchmarkRowPhysicalChips } from '@/lib/benchmarks/benchmark-transform';
 import { combinedCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
 import { cacheUnavailable } from '@/lib/benchmarks/server-evidence';
 import type { AvailableModelScenario } from '@/providers/unofficial-run-provider';
@@ -180,7 +179,7 @@ export function recipeLabelOf(point: GPUDataPoint): string {
   if (!row) return `TP${point.tp}`;
   const decodeOnly = !row.disagg && row.decode_tp > 0;
   const chips = row.disagg ? row.num_prefill_gpu + row.num_decode_gpu : row.num_prefill_gpu;
-  const hidden = hidesParallelism(row, benchmarkRowPhysicalChips(row));
+  const hidden = hidesParallelism(row, chips);
   const parallel = parallelismLabel({
     tp: decodeOnly ? row.decode_tp : row.prefill_tp,
     ep: decodeOnly ? row.decode_ep : row.prefill_ep,
