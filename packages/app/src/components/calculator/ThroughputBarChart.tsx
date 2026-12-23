@@ -18,7 +18,11 @@ import { getHardwareConfig } from '@/lib/catalog/constants';
 import { twoRowYAxisLabels } from '@/lib/d3-chart/axis-labels';
 import { readableTextContrast } from '@/lib/d3-chart/contrast-colors';
 import { D3Chart } from '@/lib/d3-chart/D3Chart';
-import { hidesParallelism, hidesServingImage } from '@/lib/catalog/serving-image';
+import {
+  hiddenLayoutLabel,
+  hidesParallelism,
+  hidesServingImage,
+} from '@/lib/catalog/serving-image';
 import { benchmarkRowPhysicalChips } from '@/lib/benchmarks/benchmark-transform';
 import type {
   CustomLayerConfig,
@@ -358,7 +362,10 @@ function hidesResultParallelism(d: InterpolatedResult): boolean {
 }
 
 function parallelismLabel(d: InterpolatedResult, dpaValue: string): string {
-  if (hidesResultParallelism(d)) return '—';
+  if (hidesResultParallelism(d)) {
+    const row = d.nearestPoints[0]?.sourceRow;
+    return row ? hiddenLayoutLabel(benchmarkRowPhysicalChips(row)) : '—';
+  }
   const nearest = d.nearestPoints[0];
   const tp = nearest?.tp ?? 0;
   const ep = nearest?.ep;
@@ -407,7 +414,7 @@ export function getThroughputPointDetails(
         : barMetric === 'power'
           ? [power, cost]
           : [throughput, cost],
-    summary: [hidesResultParallelism(d) ? '' : parallelism, `${t.concurrency} ~${d.concurrency}`]
+    summary: [parallelism === '—' ? '' : parallelism, `${t.concurrency} ~${d.concurrency}`]
       .filter(Boolean)
       .join(' · '),
     rows: [

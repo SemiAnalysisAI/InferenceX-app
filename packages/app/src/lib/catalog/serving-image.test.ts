@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
-import { hidesParallelism, hidesServingImage } from './serving-image';
+import { hiddenLayoutLabel, hidesParallelism, hidesServingImage } from './serving-image';
 
 describe('hidesServingImage', () => {
   it('hides the image for GPT-Ada framework and hardware keys', () => {
@@ -36,5 +36,11 @@ describe('hidesParallelism', () => {
 
   it('never hides the layout of another engine', () => {
     expect(hidesParallelism({ ...agg, framework: 'dynamo-vllm' }, 56)).toBe(false);
+  });
+});
+
+describe('hiddenLayoutLabel', () => {
+  it('names a hidden layout by its chip count', () => {
+    expect(hiddenLayoutLabel(56)).toBe('AGIP56');
   });
 });

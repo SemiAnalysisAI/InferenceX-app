@@ -64,6 +64,16 @@ describe('skuHeading', () => {
 });
 
 describe('chipLabel', () => {
+  it('shows the AGIP label for a GPT-Ada layout that does not cover every chip', () => {
+    const helper = sibling({
+      conc: 7,
+      decode_tp: 16,
+      decode_ep: 1,
+      decode_num_workers: 1,
+      num_decode_gpu: 56,
+    });
+    expect(chipLabel(helper, 'dynamo-gpt-ada')).toBe('AGIP56 · c=7');
+  });
   it('shows DWDP group width and count on prefill-only runs', () => {
     expect(
       chipLabel(

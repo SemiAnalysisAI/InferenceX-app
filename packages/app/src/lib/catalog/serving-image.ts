@@ -35,3 +35,6 @@ export function layoutChipCount(r: EngineLayout): number {
 /** A GPT-Ada layout that does not account for every chip is hidden, so only the chip count shows. */
 export const hidesParallelism = (r: EngineLayout, chips: number): boolean =>
   hidesServingImage(r.framework) && layoutChipCount(r) !== chips;
+
+/** Label shown in place of a hidden GPT-Ada layout: `AGIP` and the chip count, e.g. `AGIP56`. */
+export const hiddenLayoutLabel = (chips: number): string => `AGIP${chips}`;
