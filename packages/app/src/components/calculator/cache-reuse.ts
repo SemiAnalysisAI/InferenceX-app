@@ -4,7 +4,7 @@ import { parallelismLabel } from '@/components/inference/utils/parallelism-label
 import type { BenchmarkRow } from '@/lib/api/api';
 import { type Model, Scenario } from '@/lib/catalog/data-mappings';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
-import { hidesParallelism } from '@/lib/catalog/serving-image';
+import { hiddenLayoutLabel, hidesParallelism } from '@/lib/catalog/serving-image';
 import { combinedCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
 import { cacheUnavailable } from '@/lib/benchmarks/server-evidence';
 import type { AvailableModelScenario } from '@/providers/unofficial-run-provider';
@@ -198,7 +198,9 @@ export function recipeLabelOf(point: GPUDataPoint): string {
   });
   const workers = !row.disagg && row.decode_num_workers > 1 ? `${row.decode_num_workers}×` : '';
   const bareTp = [...parallel].every((c) => c >= '0' && c <= '9');
-  const parts = [hidden ? `${chips} chips` : `${workers}${bareTp ? `TP${parallel}` : parallel}`];
+  const parts = [
+    hidden ? hiddenLayoutLabel(chips) : `${workers}${bareTp ? `TP${parallel}` : parallel}`,
+  ];
   if (row.spec_method && row.spec_method !== 'none') parts.push(row.spec_method.toUpperCase());
   const offloadOn = isKvOffloadEnabled({
     kv_offloading: typeof row.metrics.kv_offloading === 'string' ? row.metrics.kv_offloading : null,

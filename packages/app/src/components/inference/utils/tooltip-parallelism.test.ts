@@ -437,9 +437,9 @@ describe('tooltip parallelism — GPT-Ada preview results', () => {
     decode_num_workers: 1,
   });
 
-  it('shows only the chip count when the layout does not account for every chip', () => {
+  it('shows the AGIP label in place of a layout that does not account for every chip', () => {
     const html = detailsText(tooltipConfig({ data: uncovered }));
-    expect(html).toContain('56 chips · conc 12');
+    expect(html).toContain('56 chips · AGIP56 · conc 12');
     for (const hidden of ['Multi-node', 'TP16', 'DCP']) expect(html).not.toContain(hidden);
   });
 

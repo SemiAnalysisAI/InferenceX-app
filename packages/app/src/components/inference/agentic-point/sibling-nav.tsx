@@ -9,7 +9,7 @@ import {
   HW_REGISTRY,
 } from '@semianalysisai/inferencex-constants';
 import { noteAgenticSiblingStep } from '@/lib/routing/agentic-detail-origin';
-import { hidesParallelism } from '@/lib/catalog/serving-image';
+import { hiddenLayoutLabel, hidesParallelism } from '@/lib/catalog/serving-image';
 
 import type { BenchmarkSibling, BenchmarkSku } from '@/hooks/api/use-benchmark-siblings';
 import {
@@ -45,7 +45,7 @@ const siblingChips = (s: BenchmarkSibling): number =>
 
 export function chipLabel(s: BenchmarkSibling, framework?: string): string {
   if (hidesParallelism({ ...s, framework }, siblingChips(s)))
-    return `c=${s.conc}${s.offload_mode === 'on' ? ' · off=ON' : ''}`;
+    return `${hiddenLayoutLabel(siblingChips(s))} · c=${s.conc}${s.offload_mode === 'on' ? ' · off=ON' : ''}`;
   const usePrefill =
     !s.disagg &&
     (s.decode_tp <= 0 ||
