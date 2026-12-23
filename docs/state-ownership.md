@@ -276,8 +276,9 @@ on defaults.
 
 ### Re-hydration on client-side navigation
 
-`useUrlState` calls `refreshUrlParamsOnNavigation(pathname)` **during render**,
-guarded by a module-level last-pathname so it runs at most once per navigation.
+`useUrlState` calls `refreshUrlParamsOnNavigation(pathname, search)` **during render**.
+It runs at most once per navigation. `search` is the query the router opens the page
+with, because a link renders its page before the address bar shows it.
 The refresh first flushes pending debounced writes, then applies explicit
 destination parameters over that current state. This prevents a rapid filter
 change followed by a retained-provider tab switch from replaying the previous
@@ -286,8 +287,10 @@ selection.
 That ordering also matters because providers read `getUrlParam` in `useState`
 initialisers and mount effects, both of which run before any parent's layout
 effect. With the hook-level refresh, every provider sees the params of the page
-it actually landed on. The once-per-pathname guard keeps a late-mounting
-component from replaying a stale URL over subsequent filter changes.
+it actually landed on. A component that mounts late on the page on screen does not
+replay a stale URL over subsequent filter changes. `GlobalFilterProvider` starts on
+these values when a client navigation mounts it. Hydration has to match the server
+HTML, so a document load applies them in the provider's layout effect.
 
 A router push renders the destination before it writes the new URL. When the destination
 renders a `useUrlState` component, a write still waiting for its debounce settles on the page
@@ -298,15 +301,21 @@ already moved, so the write settles later on the page arrived at. A link to a pa
 `useUrlState` component, outside the dashboard shell, still loses a pick made in the last
 150 ms.
 
-The tab switch between inference and the profit estimators prepares the destination's URL
-state with `prepareNavigationUrlParams` instead of letting the destination read the old
-address bar. The prepared state applies when the destination first renders. If a component
-of the page being left renders again before the router commits, it gets its own state back.
-Code that runs in an event handler on that page in this window reads the destination's
-state. When `TabNav`'s switch stops pending without committing, the prepared state is dropped
-and the page being left gets its state back. `TabNav` ignores a second click on the tab that
-is still loading, and a tab click that a later click superseded. A click it ignores sends no
-`tab_changed` event.
+Until the router commits, the page being left stays on screen. `showUrlStatePage` tracks the
+page on screen. If a component of that page renders again, it gets its own state back, and the
+destination applies its state again on its next render. Code that runs in an event handler on
+the page being left in this window reads the destination's state. When `TabNav`'s switch stops
+pending without committing, `dropPreparedNavigation` gives the page on screen its state back.
+
+A profit estimator route's URL is its whole state, so opening one drops what the other pages
+remember. `url-state.ts` sets those values aside and brings back the ones the next page does
+not set itself. After a tab switch to inference only the other tabs' options come back, because
+that href names every chart option it keeps. Back to a page the reader left for a profit route
+shows it as it was left. Its values count as explicit there, so the filter provider that mounts
+applies the run date and precisions too.
+
+`TabNav` ignores a second click on the tab that is still loading, and a tab click that a later
+click superseded. A click it ignores sends no `tab_changed` event.
 
 ### Share URL construction
 

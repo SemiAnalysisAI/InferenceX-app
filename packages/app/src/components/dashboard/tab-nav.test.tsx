@@ -63,8 +63,15 @@ const { TabNav } = await import('./tab-nav');
 const { useClientPathname } = await import('@/hooks/useClientPathname');
 const { useUrlState } = await import('@/hooks/useUrlState');
 const { useUrlStateSync } = await import('@/hooks/useChartContext');
-const { buildShareUrl, refreshUrlParams, refreshUrlParamsOnNavigation } =
-  await import('@/lib/routing/url-state');
+const {
+  buildShareUrl,
+  hasExplicitUrlParam,
+  readUrlParams,
+  refreshUrlParams,
+  refreshUrlParamsOnNavigation,
+  showUrlStatePage,
+  writeUrlParams,
+} = await import('@/lib/routing/url-state');
 const { getProfitHardwareSeed, recordProfitPick, resetCrossTabSelection } =
   await import('@/lib/routing/cross-tab-selection');
 const { setInferenceNavigationModel } = await import('@/lib/routing/inference-navigation-state');
@@ -220,18 +227,20 @@ async function open(url: string) {
     root!.render(
       <QueryClientProvider client={new QueryClient()}>
         <Router>
-          {(path) => (
-            <>
-              <TabNav />
-              {path === '/infx/inference' ? (
-                <InferencePage />
-              ) : path.startsWith('/infx/profit-estimator') ? (
-                <ProfitPage key={path} />
-              ) : (
-                <OtherPage />
-              )}
-            </>
-          )}
+          {(path) =>
+            path === '/' ? null : (
+              <>
+                <TabNav />
+                {path === '/infx/inference' ? (
+                  <InferencePage />
+                ) : path.startsWith('/infx/profit-estimator') ? (
+                  <ProfitPage key={path} />
+                ) : (
+                  <OtherPage />
+                )}
+              </>
+            )
+          }
         </Router>
       </QueryClientProvider>,
     ),
@@ -284,10 +293,12 @@ beforeEach(() => {
   commitAfter = null;
   eventsInRender.length = 0;
   track.mockClear();
-  // A profit route drops every key its URL omits, so this starts each test from empty URL state.
-  history.replaceState(null, '', '/infx/profit-estimator');
-  refreshUrlParamsOnNavigation('/infx/profit-estimator');
-  refreshUrlParams();
+  // Start each test from empty URL state.
+  history.replaceState(null, '', '/infx/evaluation');
+  refreshUrlParamsOnNavigation('/infx/evaluation');
+  showUrlStatePage('/infx/evaluation')();
+  writeUrlParams(Object.fromEntries(Object.keys(readUrlParams()).map((key) => [key, undefined])));
+  runAllTimers();
 });
 
 afterEach(() => {
@@ -424,6 +435,7 @@ describe('TabNav switching between inference and the profit estimator', () => {
     await arrive();
     expect(location.pathname).toBe('/infx/profit-estimator');
 
+    recordProfitPick('i_prec', 'fp8');
     await clickTab('inference');
     await clickTab('profit-estimator');
     await arrive();
@@ -433,7 +445,61 @@ describe('TabNav switching between inference and the profit estimator', () => {
     await arrive();
 
     expect(location.search).toBe('?g_model=Kimi-K3');
-    expect(pages.inference!.opened.i_metric).toBeUndefined();
+    expect(pages.inference!.opened.i_prec).toBeUndefined();
+  });
+
+  it('shows the chart the reader left when they go back', async () => {
+    await open('/infx/inference?g_model=Kimi-K3&i_active=h200_vllm&i_prec=fp4');
+    await act(() =>
+      pages.inference!.sync({ i_log: '1', i_active: 'b200_sglang', g_rundate: '2026-11-05' }),
+    );
+    await settleWrites();
+    await clickTab('profit-estimator');
+    await arrive();
+    await act(() => pages.profit!.sync({ g_tco: 'internal', i_gpus: 'b200_sglang' }));
+    await settleWrites();
+    await back();
+
+    expect(location.pathname).toBe('/infx/inference');
+    expect(pages.inference!.opened).toEqual({
+      i_log: '1',
+      i_metric: undefined,
+      i_active: 'b200_sglang',
+      i_prec: 'fp4',
+      i_gpus: undefined,
+      g_tco: undefined,
+    });
+    // GlobalFilterProvider mounts again and applies a run date only when the URL names it.
+    expect(hasExplicitUrlParam('g_rundate')).toBe(true);
+  });
+
+  it('shows that chart after the reader went on to another tab and back twice', async () => {
+    await open('/infx/inference?g_model=Kimi-K3');
+    await act(() => pages.inference!.sync({ i_active: 'b200_sglang', g_rundate: '2026-11-05' }));
+    await settleWrites();
+    await clickTab('profit-estimator');
+    await arrive();
+    await act(() => routerPush('/infx/evaluation'));
+    await arrive();
+    await back();
+    await back();
+
+    expect(pages.inference!.opened.i_active).toBe('b200_sglang');
+    expect(hasExplicitUrlParam('g_rundate')).toBe(true);
+  });
+
+  it('gives the other tabs their options back, but not chips the reader reset', async () => {
+    await open('/infx/inference?g_model=Kimi-K3');
+    await act(() => pages.inference!.sync({ i_active: 'b200_sglang', e_active: 'h200_vllm' }));
+    await settleWrites();
+    await clickTab('profit-estimator');
+    await arrive();
+    recordProfitPick('i_active', '');
+    await clickTab('inference');
+    await arrive();
+
+    expect(pages.inference!.opened.i_active).toBeUndefined();
+    expect(readUrlParams().e_active).toBe('h200_vllm');
   });
 
   it('keeps a precision picked on the profit estimator when the Inference tab is double-clicked', async () => {
@@ -450,6 +516,78 @@ describe('TabNav switching between inference and the profit estimator', () => {
 
     expect(new URL(location.href).searchParams.get('i_prec')).toBe('fp8');
     expect(pages.inference!.opened.i_prec).toBe('fp8');
+  });
+});
+
+describe('Opening a chart by a link that names its options', () => {
+  const LINK = '/infx/inference?g_model=Kimi-K3&i_log=1&i_active=b200_sglang';
+
+  it('shows them when the reader comes from another tab', async () => {
+    await open('/infx/evaluation');
+    await act(() => routerPush(LINK));
+    await arrive();
+
+    expect(pages.inference!.opened).toMatchObject({ i_log: '1', i_active: 'b200_sglang' });
+  });
+
+  it('shows them on a chart the reader changed before', async () => {
+    await open('/infx/inference?g_model=Kimi-K3');
+    await act(() => pages.inference!.sync({ i_active: 'h200_vllm' }));
+    await settleWrites();
+    await clickTab('profit-estimator');
+    await arrive();
+    await back();
+    await act(() => routerPush('/'));
+    await arrive();
+    await act(() => routerPush(LINK));
+    await arrive();
+
+    expect(pages.inference!.opened).toMatchObject({ i_log: '1', i_active: 'b200_sglang' });
+  });
+
+  it('shows them after a tab switch the reader abandoned', async () => {
+    await open('/infx/inference?g_model=Kimi-K3&i_active=h200_vllm');
+    await clickTab('profit-estimator');
+    await act(() => routerPush('/'));
+    await arrive();
+    await act(() => routerPush(LINK));
+    await arrive();
+
+    expect(pages.inference!.opened).toMatchObject({ i_log: '1', i_active: 'b200_sglang' });
+  });
+
+  it('forgets them when the reader goes back before the chart is on screen', async () => {
+    await open('/infx/inference?g_model=Kimi-K3&i_active=h200_vllm');
+    await clickTab('profit-estimator');
+    await arrive();
+    const commit = Promise.withResolvers<void>();
+    commitAfter = commit.promise;
+    await act(() => routerPush(LINK));
+    await arrive();
+    commitAfter = null;
+    await back();
+
+    expect(pages.inference!.opened).toMatchObject({ i_log: undefined, i_active: 'h200_vllm' });
+  });
+});
+
+describe('Leaving a page by Back', () => {
+  it('keeps a pick made just before when the page renders again on the way out', async () => {
+    await open('/infx/evaluation');
+    await act(() => routerPush('/infx/inference?g_model=Kimi-K3'));
+    await arrive();
+    await act(() => pages.inference!.sync({ i_active: 'h200_vllm' }));
+    const commit = Promise.withResolvers<void>();
+    commitAfter = commit.promise;
+    await back();
+    await act(() => pages.inference!.rerender());
+    await act(async () => {
+      commit.resolve();
+      await commit.promise;
+    });
+
+    expect(location.pathname).toBe('/infx/evaluation');
+    expect(readUrlParams().i_active).toBe('h200_vllm');
   });
 });
 
