@@ -142,6 +142,34 @@ describe('a page render across an ingest purge', () => {
   });
 });
 
+describe('pages rendered at the same time', () => {
+  it('are each tagged for the next purge', async () => {
+    blob.enabled = true;
+    const rows = cachedQuery((slug: string) => Promise.resolve([{ slug }]), 'parallel-pages', {
+      blobOnly: true,
+    });
+    const pages: string[][] = [[], []];
+
+    await Promise.all(pages.map((tags, i) => inPageRender(() => rows(`page-${i}`), tags)));
+
+    expect(pages).toEqual([['db-page'], ['db-page']]);
+  });
+
+  it('read one generation each, however many reads they start together', async () => {
+    blob.enabled = true;
+    const rows = cachedQuery((slug: string) => Promise.resolve([{ slug }]), 'one-page', {
+      blobOnly: true,
+    });
+    nextMillisecond();
+    await purgeAll();
+    nextMillisecond();
+
+    await inPageRender(() => Promise.all([rows('a'), rows('b')]));
+
+    expect(new Set([...blobs.keys()].map((key) => key.split('/')[1])).size).toBe(1);
+  });
+});
+
 describe('a stored Blob response across an ingest purge', () => {
   it('is not served after the purge when its load was in flight', async () => {
     blob.enabled = true;

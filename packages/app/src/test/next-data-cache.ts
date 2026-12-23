@@ -81,8 +81,11 @@ export function inRouteHandler<T>(work: () => Promise<T>): Promise<T> {
   return inRequest('/api/v1/test', work);
 }
 
-/** Run `work` as an ISR page regeneration renders, in Next's legacy prerender work unit. */
-export function inPageRender<T>(work: () => Promise<T>): Promise<T> {
+/**
+ * Run `work` as an ISR page regeneration renders, in Next's legacy prerender work unit. Next adds
+ * the tags it would store with the HTML to `tags`.
+ */
+export function inPageRender<T>(work: () => Promise<T>, tags: string[] = []): Promise<T> {
   const store = {
     type: 'prerender-legacy',
     phase: 'render',
@@ -91,7 +94,7 @@ export function inPageRender<T>(work: () => Promise<T>): Promise<T> {
     revalidate: 31_536_000,
     expire: 31_536_000,
     stale: 31_536_000,
-    tags: [],
+    tags,
   };
   return inRequest('/compare/[slug]', () => workUnitAsyncStorage.run(store as never, work));
 }

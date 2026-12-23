@@ -292,8 +292,11 @@ const readGeneration = new AsyncLocalStorage<string>();
 const mintGeneration = () => Promise.resolve(packCachedEntry(randomUUID()));
 let generationEntry: (() => Promise<CachedEntry<string>>) | undefined;
 type GenerationVariant = 'route' | 'page';
-const generationLookups: Partial<Record<GenerationVariant, Promise<string>>> = {};
-const requestGenerations = new WeakMap<object, Partial<Record<GenerationVariant, string>>>();
+let routeLookup: Promise<string> | undefined;
+const requestGenerations = new WeakMap<
+  object,
+  Partial<Record<GenerationVariant, Promise<string>>>
+>();
 
 /**
  * The id of the data between two purges. A purge expires it, so a read that
@@ -302,10 +305,11 @@ const requestGenerations = new WeakMap<object, Partial<Record<GenerationVariant,
  * cache lookups inside an unstable_cache callback, so reading the entry there
  * would mint and store a new id on every call.
  *
- * Concurrent lookups in this process share one, so the reads that miss right
- * after a purge mint one id between them instead of each storing their own. A
- * request keeps the id it first read, so all its reads use one generation and
- * look it up once.
+ * Concurrent route handlers in this process share one lookup, so the reads that
+ * miss right after a purge mint one id between them instead of each storing
+ * their own. Next tags a page only with the cached reads that page makes, so a
+ * page looks the id up itself. Otherwise a purge would not reach it. A request
+ * keeps its first lookup, so all its reads use one generation.
  */
 function currentGeneration(): Promise<string> {
   const outer = readGeneration.getStore();
@@ -313,22 +317,19 @@ function currentGeneration(): Promise<string> {
   const variant = willConsumerServerCache(workUnitAsyncStorage.getStore()) ? 'page' : 'route';
   const request = workAsyncStorage.getStore();
   const held = request && requestGenerations.get(request)?.[variant];
-  if (held) return Promise.resolve(held);
+  if (held) return held;
   generationEntry ??= serverCached(mintGeneration, 'blob-generation', mintGeneration.toString());
-  let lookup = generationLookups[variant];
-  if (!lookup) {
-    lookup = generationEntry()
-      .then(unpackCachedEntry)
-      .finally(() => {
-        generationLookups[variant] = undefined;
-      });
-    generationLookups[variant] = lookup;
+  const lookUp = () => generationEntry!().then(unpackCachedEntry);
+  const lookup =
+    variant === 'page'
+      ? lookUp()
+      : (routeLookup ??= lookUp().finally(() => {
+          routeLookup = undefined;
+        }));
+  if (request) {
+    requestGenerations.set(request, { ...requestGenerations.get(request), [variant]: lookup });
   }
-  if (!request) return lookup;
-  return lookup.then((id) => {
-    requestGenerations.set(request, { ...requestGenerations.get(request), [variant]: id });
-    return id;
-  });
+  return lookup;
 }
 
 /**
