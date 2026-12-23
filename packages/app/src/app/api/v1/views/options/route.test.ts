@@ -170,12 +170,12 @@ describe('GET /api/v1/views/options', () => {
         .filter((model: { category: string }) => model.category === 'default')
         .map((model: { name: string }) => model.name),
     ).toEqual([
-      'GLM-5.4',
       'Ergo',
       'DeepSeek-V4.1-Flash',
       'Kimi-K3.1-Pro',
       'GLM-5.2',
       'GLM-5.3-Flash',
+      'GLM-5.4',
       'MiniMax-M3.1-Flash',
       'Muse-Spark-Open',
       'Qwen3.8-Flash-Next',
