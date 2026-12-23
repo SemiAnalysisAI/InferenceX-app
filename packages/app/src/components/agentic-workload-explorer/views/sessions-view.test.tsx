@@ -113,6 +113,7 @@ interface Pending {
   url: URL;
   resolve: (sessions: Session[], stats?: { total: number }) => void;
   fail: () => void;
+  refuse: () => void;
 }
 
 let pending: Pending[];
@@ -134,6 +135,12 @@ beforeEach(() => {
         pending.push({
           url,
           fail: () => reject(new TypeError('Failed to fetch')),
+          refuse: () =>
+            resolve({
+              ok: false,
+              status: 500,
+              json: () => Promise.resolve({ error: 'Internal server error' }),
+            } as Response),
           resolve(sessions, stats) {
             resolve({
               ok: true,
@@ -190,6 +197,41 @@ function shownIds(): string[] {
 function scrollToBottom() {
   ControlledIntersectionObserver.instances.find((o) => o.target)?.intersect();
 }
+
+function retry() {
+  const button = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Retry');
+  button!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+}
+
+describe('SessionsPage failed responses', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  it('offers a retry when the first list fails', async () => {
+    await settle(render);
+    await settle(() => pending[0].refuse());
+    expect(container.textContent).toContain('Failed to load sessions');
+    expect(container.textContent).not.toContain('No sessions match these filters');
+
+    await settle(retry);
+    await settle(() => pending[1].resolve(rows('all', 0)));
+    expect(shownIds()).toHaveLength(50);
+    expect(container.textContent).not.toContain('Failed to load sessions');
+  });
+
+  it('does not leave the old rows under a new filter that failed', async () => {
+    await settle(render);
+    await settle(() => pending[0].resolve(rows('all', 0), { total: 999 }));
+    currentParams = new URLSearchParams('harness=claude-code');
+    await settle(render);
+    await settle(() => pending[1].refuse());
+
+    expect(shownIds()).toEqual([]);
+    expect(container.textContent).not.toContain('999');
+    expect(container.textContent).toContain('Failed to load sessions');
+  });
+});
 
 describe('SessionsPage out-of-order responses', () => {
   it('keeps the current query list when an older query answers last', async () => {

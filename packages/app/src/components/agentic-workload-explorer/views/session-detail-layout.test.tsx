@@ -99,7 +99,7 @@ const session = {
 interface Pending {
   url: URL;
   answer: () => void;
-  fail: () => void;
+  fail: (status?: number) => void;
 }
 let pending: Pending[];
 let container: HTMLDivElement;
@@ -136,7 +136,7 @@ beforeEach(() => {
             status: 200,
             json: () => Promise.resolve({ session, requests, total: TOTAL, limit, offset }),
           } as Response),
-        fail: () => resolve({ ok: false, status: 500 } as Response),
+        fail: (status = 500) => resolve({ ok: false, status } as Response),
       });
       return promise;
     }),
@@ -188,6 +188,26 @@ const sentinel = () => ControlledIntersectionObserver.instances.find((o) => o.ta
 const ids = () => shown!.map((r) => r.id);
 
 describe('SessionLayout', () => {
+  it('says the session is missing after one 404', async () => {
+    await settle(render);
+    await settle(() => pending[0].fail(404));
+
+    expect(pending).toHaveLength(1);
+    expect(container.textContent).toContain('Session not found');
+  });
+
+  it('offers a retry when the session fails to load for another reason', async () => {
+    await settle(render);
+    for (let i = 0; i < pending.length && i < 40; i++) await settle(pending[i].fail);
+
+    expect(container.textContent).not.toContain('Session not found');
+    expect(container.textContent).toContain('Failed to load session');
+
+    await settle(() => click('Retry'));
+    await settle(() => pending.at(-1)!.answer());
+    expect(ids()).toHaveLength(100);
+  });
+
   it('keeps the list when the already selected Oldest order is pressed again', async () => {
     await settle(render);
     await settle(() => pending[0].answer());

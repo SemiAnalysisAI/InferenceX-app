@@ -31,6 +31,7 @@ import { useExplorerHref } from '@/hooks/agentic-workload-explorer/use-explorer-
 import { useLocale } from '@/lib/i18n/use-locale';
 import { track } from '@/lib/analytics/analytics';
 import { EmptyState } from '@/components/ui/empty-state';
+import { RetryableQueryError } from '@/components/ui/retryable-query-error';
 
 const STRINGS = {
   en: {
@@ -41,6 +42,7 @@ const STRINGS = {
     allVersions: 'All Versions',
     allHarnesses: 'All Harnesses',
     noMatch: 'No sessions match these filters',
+    failedToLoad: 'Failed to load sessions',
     colSession: 'Session',
     colUser: 'User',
     colReqs: 'Reqs',
@@ -72,6 +74,7 @@ const STRINGS = {
     allVersions: '所有版本',
     allHarnesses: '全部 harness',
     noMatch: '没有符合条件的会话',
+    failedToLoad: '会话列表加载失败',
     colSession: '会话',
     colUser: '用户',
     colReqs: '请求',
@@ -215,6 +218,8 @@ function SessionsPageContent() {
   const [stats, setStats] = useState<SessionStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [statsRefreshing, setStatsRefreshing] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [retries, setRetries] = useState(0);
   const [sortKey, setSortKey] = useState<SortKey>('active');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [searchQuery, setSearchQuery] = useState('');
@@ -284,6 +289,7 @@ function SessionsPageContent() {
       params.set('sort', sortRef.current.sortKey);
       params.set('dir', sortRef.current.sortDir);
       const res = await fetch(`/api/v1/agentic-workload-explorer/sessions?${params}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data: { sessions: Session[] } = await res.json();
       return { items: data.sessions, hasMore: data.sessions.length >= PAGE_SIZE };
     },
@@ -301,10 +307,12 @@ function SessionsPageContent() {
       params.set('sort', sortKey);
       params.set('dir', sortDir);
       const r = await fetch(`/api/v1/agentic-workload-explorer/sessions?${params}`, { signal });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const data: { sessions: Session[]; stats: SessionStats } = await r.json();
       if (signal.aborted) return;
       resetSessions(data.sessions, data.sessions.length >= PAGE_SIZE);
       setStats(data.stats);
+      setFailed(false);
     },
     [activeSearch, versionFilter, harnessFilter, minReqsFilter, sortKey, sortDir],
   );
@@ -316,7 +324,9 @@ function SessionsPageContent() {
     const controller = new AbortController();
     fetchSessions(controller.signal)
       .catch((error) => {
-        if (!controller.signal.aborted) console.error(error);
+        if (controller.signal.aborted) return;
+        console.error(error);
+        setFailed(true);
       })
       .finally(() => {
         if (controller.signal.aborted) return;
@@ -325,7 +335,7 @@ function SessionsPageContent() {
         initialLoad.current = false;
       });
     return () => controller.abort();
-  }, [fetchSessions]);
+  }, [fetchSessions, retries]);
 
   const sortChanged = sortKey !== 'active' || sortDir !== 'desc';
   function resetSort() {
@@ -349,7 +359,7 @@ function SessionsPageContent() {
         <span className="text-xs font-medium text-muted-foreground">{t.sessions}</span>
         <span className="flex-1 h-px bg-border/30" />
         {statsRefreshing && <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />}
-        {loading || !stats ? (
+        {failed ? null : loading || !stats ? (
           <Skeleton className="h-3 w-10" />
         ) : (
           <span className="text-3xs text-muted-foreground tabular-nums">
@@ -445,6 +455,13 @@ function SessionsPageContent() {
             <Skeleton key={i} className="h-14 w-full rounded-lg" />
           ))}
         </div>
+      ) : failed ? (
+        <RetryableQueryError
+          message={t.failedToLoad}
+          analyticsEvent="agentic_workload_sessions_retry_clicked"
+          onRetry={() => setRetries((count) => count + 1)}
+          testId="sessions-query-error"
+        />
       ) : sessions.length === 0 ? (
         <EmptyState className="py-16">{t.noMatch}</EmptyState>
       ) : (
