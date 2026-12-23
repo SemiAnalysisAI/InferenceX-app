@@ -5,9 +5,9 @@ import { useEffect, useState, type ReactNode } from 'react';
 
 import type { Locale } from '@/lib/i18n/i18n';
 import {
-  FEATURE_GATE_KEY,
   FEATURE_GATE_LOCKED_EVENT,
   FEATURE_GATE_UNLOCKED_EVENT,
+  readFeatureGateUnlocked,
 } from '@/lib/runtime/use-feature-gate';
 
 /** Where a locked visitor who opens a PowerX page is sent. */
@@ -28,7 +28,7 @@ export function PowerXFeatureGate({ locale, children }: { locale: Locale; childr
   useEffect(() => {
     const target = powerXLockedRedirectPath(locale);
     const sync = () => {
-      const open = localStorage.getItem(FEATURE_GATE_KEY) === '1';
+      const open = readFeatureGateUnlocked();
       setUnlocked(open);
       if (!open) router.replace(target);
     };
