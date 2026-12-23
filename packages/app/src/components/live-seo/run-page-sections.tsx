@@ -265,7 +265,9 @@ export function RunDetailContent({
   );
 }
 
-export function latencyQuote(data: RunPageData): { ttft: string; tpot: string } | null {
+export function latencyQuote(
+  data: Pick<RunPageData, 'bestMedianTtft' | 'bestMedianTpot'>,
+): { ttft: string; tpot: string } | null {
   if (data.bestMedianTtft === null || data.bestMedianTpot === null) return null;
-  return { ttft: fmtMs(data.bestMedianTtft), tpot: fmtMs(data.bestMedianTpot) };
+  return { ttft: fmtMs(data.bestMedianTtft * 1000), tpot: fmtMs(data.bestMedianTpot * 1000) };
 }
