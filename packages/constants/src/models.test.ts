@@ -4,6 +4,7 @@ import {
   DB_MODEL_TO_DISPLAY,
   DISPLAY_MODEL_TO_DB,
   MODEL_REGISTRY,
+  MODEL_TO_KEY,
   getModelReleaseDate,
   drafterVariantClaims,
   engineFamilyOf,
@@ -54,6 +55,13 @@ describe('DB_MODEL_TO_DISPLAY / DISPLAY_MODEL_TO_DB consistency', () => {
     expect(DISPLAY_MODEL_TO_DB['GLM-5.2']).toEqual(['glm5.2', 'glm5.3']);
     expect(DISPLAY_MODEL_TO_DB['GLM-5']).toEqual(['glm5', 'glm5.1']);
     expect(getModelReleaseDate('GLM-5.3-Flash')).toBeNull();
+  });
+
+  it('keeps GLM-5.4 in its own bucket, out of GLM-5.2/5.3', () => {
+    expect(DISPLAY_MODEL_TO_DB['GLM-5.4']).toEqual(['glm5.4']);
+    expect(DISPLAY_MODEL_TO_DB['GLM-5.2']).toEqual(['glm5.2', 'glm5.3']);
+    expect(MODEL_TO_KEY['zai-org/GLM-5.4']).toBe('glm5.4');
+    expect(getModelReleaseDate('GLM-5.4')).toBe('2026-12-23');
   });
 
   it('keeps minimaxm31flash in its own MiniMax-M3.1-Flash display bucket', () => {

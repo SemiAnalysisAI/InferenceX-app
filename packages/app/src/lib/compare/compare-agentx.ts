@@ -17,6 +17,7 @@ const FEATURED_AGENTX_MODEL_SLUGS = [
 const AGENTX_NEW_MODEL_SLUGS: readonly (typeof FEATURED_AGENTX_MODEL_SLUGS)[number][] = [];
 
 const AGENTX_ONLY_MODEL_SLUGS: readonly string[] = [
+  'glm-5-4',
   'amazon-ergo',
   'minimax-m31-flash',
   'glm-5-3-flash',

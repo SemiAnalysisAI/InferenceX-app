@@ -1,6 +1,7 @@
 import { TCO_SOURCE_TITLE, TCO_SOURCE_URL } from '@semianalysisai/inferencex-constants';
 
 const MODEL_LABELS = [
+  'GLM 5.4 754B',
   'Amazon Ergo 1.1T',
   'Muse Spark 1.3/Open 816B',
   'DeepSeek V4.1 Flash 552B',
@@ -20,7 +21,7 @@ const PLATFORM_HEADERS = [
 ];
 
 const SINGLE_TURN = 'single_turn_8k1k';
-const MATRIX_ROWS = 8;
+const MATRIX_ROWS = 9;
 const AGENTX = 'agentx';
 const AGENTX_LABEL = 'Long-Context Multi-Turn Realistic Agentic Scenario (AgentX)';
 const AGENTX_SHORT = 'AgentX';

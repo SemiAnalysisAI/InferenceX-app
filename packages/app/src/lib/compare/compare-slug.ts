@@ -15,6 +15,7 @@ export interface CompareModelSlug {
 
 // Order on the compare, rankings, run and model indexes; other models follow in selector order.
 const COMPARE_INDEX_ORDER: readonly Model[] = [
+  Model.GLM_5_4,
   Model.Ergo,
   Model.GLM_5_3_Flash,
   Model.Muse_Spark_Open,

@@ -39,8 +39,9 @@ it('defaults Qwen3.8 Flash Next to FP4 and FP8 on AgentX', () => {
 });
 
 describe('model selector ordering', () => {
-  it('puts Amazon Ergo first, followed by DeepSeek V4.1 Flash and Kimi K3.1 Pro', () => {
+  it('puts GLM-5.4 first, followed by Amazon Ergo, DeepSeek V4.1 Flash and Kimi K3.1 Pro', () => {
     expect(MODEL_OPTIONS.filter(isModelDefault)).toEqual([
+      Model.GLM_5_4,
       Model.Ergo,
       Model.DeepSeek_V4_1_Flash,
       Model.Kimi_K3_1_Pro,

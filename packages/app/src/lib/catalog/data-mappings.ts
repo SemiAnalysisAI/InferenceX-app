@@ -39,6 +39,7 @@ export enum Model {
   GLM_5 = 'GLM-5',
   GLM_5_2 = 'GLM-5.2',
   GLM_5_3_Flash = 'GLM-5.3-Flash',
+  GLM_5_4 = 'GLM-5.4',
   DeepSeek_V4_Pro = 'DeepSeek-V4-Pro',
   DeepSeek_V4_1_Flash = 'DeepSeek-V4.1-Flash',
   Muse_Spark_Open = 'Muse-Spark-Open',
@@ -96,6 +97,7 @@ function modelsByCategory(cat: CategoryTag): ReadonlySet<Model> {
 
 // Selector order is independent of the overview registry order and selected defaults.
 const MODEL_SELECTOR_ORDER: readonly Model[] = [
+  Model.GLM_5_4,
   Model.Ergo,
   Model.DeepSeek_V4_1_Flash,
   Model.Kimi_K3_1_Pro,

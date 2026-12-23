@@ -67,6 +67,14 @@ operation.
 
 ## Read published benchmark results
 
+GLM-5.4 uses display model `GLM-5.4`, raw DB key `glm5.4`, and dashboard route
+`/infx/inference/glm-5-4` (also under `/zh`). Use
+`model=GLM-5.4&scenario=agentic-traces` for the inference view. `zai-org/GLM-5.4`
+(MXFP8 weights as shipped, reported as `fp8`) observations land in this bucket;
+precision remains a separate field. GLM-5.4 is AgentX-only and has its own
+bucket: never substitute the GLM-5.2/5.3 bucket. Until rows are published the
+model returns empty responses; preserve them.
+
 Amazon Ergo uses display model `Ergo`, raw DB key `ergo`, and dashboard route
 `/infx/inference/amazon-ergo` (also under `/zh`). Use
 `model=Ergo&scenario=agentic-traces` for the inference view. `Amazon-FMR/Ergo`

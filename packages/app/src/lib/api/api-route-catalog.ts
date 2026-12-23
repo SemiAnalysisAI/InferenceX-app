@@ -2433,7 +2433,9 @@ export const apiContractSourceDigests = [
     // response shape and the documented cost formula are unchanged.
     // Ergo (InferenceX#5545) joins OVERVIEW_MODEL_SCENARIOS as AgentX-only. No
     // parameter or response shape change, so the docs stand.
-    sourceSha256: '2bda1ed5ad625431664fcfc6f689bac4e9721cc8a6acdd9357b8dc48d0929787',
+    // GLM-5.4 (InferenceX#5977) joins OVERVIEW_MODEL_SCENARIOS as AgentX-only. No
+    // parameter or response shape change, so the docs stand.
+    sourceSha256: 'd18c53f21231cfcaca724cf6c92eb0041e198826c07d7c1707eca6246c7328e5',
     reviewArea: {
       en: 'Overview BFF tier, engine, comparison-window, reference, and model-scope parameters plus the OverviewPageData response shape.',
       zh: '概览 BFF 的档位、引擎、对比时间窗口、参考硬件和模型范围参数，以及 OverviewPageData 响应结构。',
@@ -2479,7 +2481,11 @@ export const apiContractSourceDigests = [
     // Reviewed for the Amazon Ergo addition (InferenceX#5545): one new DB key,
     // `ergo`, with its own display name, slug and release date. No endpoint or
     // parameter shape changes; the AgentX skill reference names the model.
-    sourceSha256: '6bd2065ef8679b9d201d8511d3e9fc88ffc91e0afcd115187ebe6c3d0821af66',
+    // Reviewed for the GLM-5.4 addition (InferenceX#5977): one new DB key,
+    // `glm5.4`, with its own display name, slug and release date, separate from
+    // GLM-5.2/5.3. No endpoint or parameter shape changes; the AgentX skill
+    // reference names the model.
+    sourceSha256: 'ff043a81bcf79cae29cc5133a0180e119563c638fd817377ed69a42427b520b8',
     reviewArea: {
       en: 'Published benchmark and TCO model names, aliases, and parameter enums.',
       zh: '已发布基准与 TCO 模型名称、别名和参数枚举。',
