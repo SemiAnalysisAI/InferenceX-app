@@ -306,14 +306,17 @@ function navigationUrlParams(pathname: string, search: string): NavigationUrlPar
 
 export function refreshUrlParams(): UrlStateParams {
   if (typeof window === 'undefined') return _initialParams;
-  pendingNavigation();
   return applyNavigationUrlParams(window.location.pathname, window.location.search);
 }
 
 function applyNavigationUrlParams(pathname: string, search: string): UrlStateParams {
   flushPendingParams();
-  const { explicit, cleared } = navigationUrlParams(pathname, search);
   for (const key of URL_STATE_KEYS) delete explicitUrlParams[key];
+  if (broughtBack) {
+    Object.assign(explicitUrlParams, _initialParams);
+    return _initialParams;
+  }
+  const { explicit, cleared } = navigationUrlParams(pathname, search);
   for (const key of cleared) {
     delete _initialParams[key];
     delete currentState[key];
@@ -326,6 +329,45 @@ function applyNavigationUrlParams(pathname: string, search: string): UrlStatePar
   return _initialParams;
 }
 
+/** What the other pages remember, kept while a profit route is open. */
+let setAside: UrlStateParams | null = null;
+/** What each page had set when the reader last left it for a profit route. */
+const leftForProfit = new Map<string, UrlStateParams>();
+/** Back returned to such a page. It reads what it had set as if its URL named it. */
+let broughtBack = false;
+
+/**
+ * A profit route's URL is its whole state, so opening one drops what the other pages remember.
+ * This keeps it and brings it back when the reader leaves.
+ */
+function crossProfitRoute(pathname: string, leaving: string | null, tabSwitch: boolean): void {
+  broughtBack = false;
+  if (profitRouteParams(pathname) !== null) {
+    if (setAside) return;
+    setAside = lastRefreshedPathname === null ? {} : { ..._initialParams };
+    if (leaving !== null) leftForProfit.set(leaving, setAside);
+    return;
+  }
+  if (!setAside) return;
+  // Only Back and Forward show a page's address before it renders.
+  const left = window.location.pathname === pathname ? leftForProfit.get(pathname) : undefined;
+  const params = left ?? setAside;
+  setAside = null;
+  broughtBack = left !== undefined;
+  for (const key of URL_STATE_KEYS) {
+    if (broughtBack) {
+      delete _initialParams[key];
+      delete currentState[key];
+    }
+    const value = params[key];
+    // A tab switch names every chart option it keeps.
+    if (value === undefined || currentState[key] !== undefined) continue;
+    if (tabSwitch && /^[gi]_/u.test(key)) continue;
+    _initialParams[key] = value;
+    currentState[key] = value;
+  }
+}
+
 /**
  * The URL state a client navigation to `pathname` and `search` would hand the page, without
  * applying it. `params` is what `getUrlParam` returns there, remembered values included.
@@ -336,52 +378,61 @@ export function peekNavigationUrlParams(
   search: string,
 ): { params: UrlStateParams; explicit: UrlStateParams } {
   const { explicit, cleared } = navigationUrlParams(pathname, search);
-  const params: UrlStateParams = { ...readUrlParams() };
+  const params: UrlStateParams = { ...setAside, ...readUrlParams() };
   for (const key of cleared) delete params[key];
   return { params: { ...params, ...explicit }, explicit };
 }
 
+/** The page the URL state belongs to. */
 let lastRefreshedPathname: string | null = null;
+/** The page on screen, while one of its hooks is mounted. */
+let shownPathname: string | null = null;
+let mountedHooks = 0;
 
 interface UrlStateSnapshot {
+  pathname: string | null;
   current: Record<string, string>;
   initial: UrlStateParams;
   explicit: UrlStateParams;
+  setAside: UrlStateParams | null;
+  broughtBack: boolean;
 }
 
-interface PreparedNavigation {
-  /** The page being left. It stays on screen, and can render again, until the router commits. */
-  from: string | null;
-  to: string;
-  search: string;
-  /** The URL state of the page being left, kept while the destination renders. */
-  source: UrlStateSnapshot | null;
-}
+/**
+ * A page that rendered but is not on screen yet. The page being left can render again until the
+ * router commits, so its own state is kept.
+ */
+let uncommitted: { pathname: string; query: string; source: UrlStateSnapshot } | null = null;
+/** The tab switch the app started. */
+let tabSwitch: { pathname: string; query: string } | null = null;
 
-let preparedNavigation: PreparedNavigation | null = null;
-
-/** The prepared navigation until the router commits it, when the address bar shows its path. */
-function pendingNavigation(): PreparedNavigation | null {
-  if (preparedNavigation?.to === window.location.pathname) preparedNavigation = null;
-  return preparedNavigation;
-}
-
-function restoreUrlState(snapshot: UrlStateSnapshot): void {
+function restoreShownPage(): void {
+  if (!uncommitted) return;
+  const { source } = uncommitted;
+  uncommitted = null;
   for (const key of URL_STATE_KEYS) {
     delete currentState[key];
     delete _initialParams[key];
     delete explicitUrlParams[key];
   }
-  Object.assign(currentState, snapshot.current);
-  Object.assign(_initialParams, snapshot.initial);
-  Object.assign(explicitUrlParams, snapshot.explicit);
+  Object.assign(currentState, source.current);
+  Object.assign(_initialParams, source.initial);
+  Object.assign(explicitUrlParams, source.explicit);
+  ({ pathname: lastRefreshedPathname, setAside, broughtBack } = source);
 }
 
-/**
- * Hands the URL state of a client navigation the app is about to start to the destination's first
- * render. The destination renders before the browser URL changes, so its own refresh would read the
- * previous page's query. Until then the page being left keeps its own state.
- */
+/** Marks `pathname` as the page on screen until the returned cleanup of its last hook runs. */
+export function showUrlStatePage(pathname: string): () => void {
+  shownPathname = pathname;
+  mountedHooks++;
+  if (uncommitted?.pathname === pathname) uncommitted = null;
+  return () => {
+    mountedHooks--;
+    if (mountedHooks === 0) shownPathname = null;
+  };
+}
+
+/** Announces the tab switch to `href` that the app is about to start. */
 export function prepareNavigationUrlParams(href: string): void {
   if (typeof window === 'undefined') return;
   const url = new URL(href, window.location.origin);
@@ -390,52 +441,62 @@ export function prepareNavigationUrlParams(href: string): void {
     clearTimeout(writeTimer);
     settlePendingWrite();
   }
-  preparedNavigation = {
-    from: lastRefreshedPathname,
-    to: url.pathname,
-    search: url.search,
-    source: null,
-  };
+  tabSwitch = { pathname: url.pathname, query: url.searchParams.toString() };
 }
 
 /**
- * Forgets a prepared navigation the router no longer runs. If its destination rendered, the page
- * being left gets its own state back.
+ * Forgets a tab switch the router no longer runs. If a destination rendered, the page on screen
+ * gets its own state back.
  */
 export function dropPreparedNavigation(): void {
-  const prepared = typeof window === 'undefined' ? null : pendingNavigation();
-  if (!prepared) return;
-  if (prepared.source && lastRefreshedPathname === prepared.to) {
-    restoreUrlState(prepared.source);
-    lastRefreshedPathname = prepared.from;
-  }
-  preparedNavigation = null;
+  tabSwitch = null;
+  restoreShownPage();
 }
 
-export function refreshUrlParamsOnNavigation(pathname: string): boolean {
-  if (lastRefreshedPathname === pathname) return false;
-  const leaving = lastRefreshedPathname;
-  lastRefreshedPathname = pathname;
-  const prepared = typeof window === 'undefined' ? null : pendingNavigation();
-  // The destination rendered without committing, and another render replaces it.
-  if (prepared?.source && leaving === prepared.to) restoreUrlState(prepared.source);
-  if (prepared && pathname === prepared.from) return true;
+/**
+ * Reads the URL of the page being rendered, once per navigation. A link renders its page before
+ * the address bar shows it, so `search` is the query the router opens the page with.
+ */
+export function refreshUrlParamsOnNavigation(
+  pathname: string,
+  search: URLSearchParams | null = null,
+): boolean {
+  if (typeof window === 'undefined') return false;
+  if (pathname === shownPathname) {
+    restoreShownPage();
+    return false;
+  }
+  const query = (search ?? new URLSearchParams(window.location.search)).toString();
+  if (uncommitted?.pathname === pathname && uncommitted.query === query) return false;
+  restoreShownPage();
+  const address = window.location.pathname;
+  // After Back from a page without URL state, the state is still this page's.
+  if (lastRefreshedPathname === pathname && address === pathname) return false;
   // Until the router commits, the address bar shows the page being left, which owns this write.
-  if (writeTimer !== null && window.location.pathname !== pathname) {
+  if (writeTimer !== null && address !== pathname) {
     clearTimeout(writeTimer);
     settlePendingWrite(true);
   }
-  if (prepared && pathname === prepared.to) {
-    prepared.source = {
+  flushPendingParams();
+  uncommitted = {
+    pathname,
+    query,
+    source: {
+      pathname: lastRefreshedPathname,
       current: { ...currentState },
       initial: { ..._initialParams },
       explicit: { ...explicitUrlParams },
-    };
-    applyNavigationUrlParams(prepared.to, prepared.search);
-    return true;
-  }
-  preparedNavigation = null;
-  refreshUrlParams();
+      setAside,
+      broughtBack,
+    },
+  };
+  crossProfitRoute(
+    pathname,
+    address === pathname ? shownPathname : address,
+    tabSwitch?.pathname === pathname && tabSwitch.query === query,
+  );
+  applyNavigationUrlParams(pathname, query);
+  lastRefreshedPathname = pathname;
   return true;
 }
 

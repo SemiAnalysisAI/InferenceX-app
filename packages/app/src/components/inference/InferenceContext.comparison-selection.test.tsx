@@ -47,7 +47,7 @@ await loadSystemPowerModeler();
 // comparison query carries it.
 const OLD = '2026-06-01';
 const NEW = '2026-06-12';
-const MODELS = [Model.Kimi_K3, Model.DeepSeek_V4_Pro];
+const MODELS = [Model.Kimi_K3, Model.Kimi_K3_1_Pro, Model.DeepSeek_V4_Pro];
 const CONFIGS = [
   { hardware: 'b200', framework: 'vllm', dates: [OLD, NEW] },
   { hardware: 'b300', framework: 'vllm', dates: [OLD, NEW] },
@@ -190,7 +190,7 @@ afterEach(() => {
   unstubAllGlobals();
 });
 
-function mount(search: string, runDate = OLD) {
+function mount(search: string, runDate = OLD, model = Model.Kimi_K3) {
   window.history.replaceState(null, '', `/infx/inference?${search}`);
   refreshUrlParams();
   act(() =>
@@ -198,7 +198,7 @@ function mount(search: string, runDate = OLD) {
       <QueryClientProvider client={client}>
         <EphemeralUrlStateContext.Provider value>
           <GlobalFilterProvider
-            initialModel={Model.Kimi_K3}
+            initialModel={model}
             initialScenario={Scenario.EightK_OneK}
             initialPrecisions={[Precision.FP4]}
             initialRunDate={runDate}
@@ -299,4 +299,18 @@ describe('legend picks across run dates', () => {
     await settle(() => !loading && hwTypesWithData.size === 3);
     expect(active()).toEqual(['b200_vllm', 'h200_trt']);
   });
+});
+
+it('shows every chip a link names for another engine when the rows are already loaded', async () => {
+  heldModel = null;
+  mount('i_gpus=&i_dates=&i_active=&i_best=', NEW, Model.Kimi_K3_1_Pro);
+  await settle(() => !loading && activeHwTypes.size > 0);
+  act(() => root.unmount());
+  root = createRoot(container);
+  activeHwTypes = new Set();
+  // The default SGLang graph has only h200_trt of these.
+  mount('g_engine=vllm&i_active=b200_vllm,h200_trt', NEW, Model.Kimi_K3_1_Pro);
+  await settle(() => !loading && activeHwTypes.size > 0);
+
+  expect(active()).toEqual(['b200_vllm', 'h200_trt']);
 });

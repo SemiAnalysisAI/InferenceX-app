@@ -12,6 +12,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 
 import {
@@ -25,6 +26,7 @@ import {
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+const subscribeNoop = () => () => {};
 
 function isEnumValue<T extends Record<string, string>>(e: T, v: string): v is T[keyof T] {
   return (Object.values(e) as string[]).includes(v);
@@ -781,22 +783,26 @@ export function GlobalFilterProvider({
       initialPrecisions: initialValidPrecisions,
       initialChipBasis,
     });
-  // Unlike the browser URL, a saved link is available on both server and client. Seed before
-  // the first query so cached availability for another model cannot discard pinned hardware.
-  const [saved] = useState(() => (isSaved ? navigationOverrides() : null));
+  const hydrating = useSyncExternalStore(
+    subscribeNoop,
+    () => false,
+    () => true,
+  );
+  // Seed before the first query so rows cached for another model or engine cannot discard pinned
+  // hardware. The server does not know a browser URL, so hydration applies it in the layout pass.
+  const [seed] = useState(() => (isSaved || !hydrating ? navigationOverrides() : null));
 
   const featureGateUnlocked = useFeatureGate();
   const [featureGateReady, setFeatureGateReady] = useState(false);
   useEffect(() => setFeatureGateReady(true), []);
   const [requestedModel, setSelectedModel] = useState<Model>(
-    () => saved?.model ?? initialRequestedModel(initialModel, pathname),
+    () => seed?.model ?? initialRequestedModel(initialModel, pathname),
   );
   const modelGatePending = modelRequiresFeatureGate(requestedModel) && !featureGateReady;
   // Derive the safe value during render, including the first SSR/hydration render
   // and the render immediately after relocking. Every consumer sees this value.
   const selectedModel = visibleSelectedModel(requestedModel, featureGateUnlocked);
-  // Only saved links can seed g_engine during SSR. Browser URLs apply in the layout pass below.
-  const [requestedDrafter, setRequestedDrafter] = useState<string | null>(saved?.drafter ?? null);
+  const [requestedDrafter, setRequestedDrafter] = useState<string | null>(seed?.drafter ?? null);
   const selectedDrafter = useMemo(
     () => (engineSplit ? resolveDrafterVariant(selectedModel, requestedDrafter) : null),
     [engineSplit, selectedModel, requestedDrafter],
@@ -828,7 +834,7 @@ export function GlobalFilterProvider({
 
   const [selectedScenario, setSelectedScenarioRaw] = useState<Scenario>(
     () =>
-      saved?.sequence ??
+      seed?.sequence ??
       initialSelectedScenario(
         initialScenario,
         isExplicit('i_seq') ? getUrlParam('i_seq') : undefined,
@@ -844,11 +850,11 @@ export function GlobalFilterProvider({
 
   const [selectedPrecisions, setSelectedPrecisionsRaw] = useState<string[]>(
     () =>
-      saved?.precisions?.selected ??
+      seed?.precisions?.selected ??
       (initialValidPrecisions.length > 0 ? initialValidPrecisions : [Precision.FP4]),
   );
   const [precisionExplicit, setPrecisionExplicit] = useState<boolean>(
-    () => saved?.precisions?.explicit ?? initialValidPrecisions.length > 0,
+    () => seed?.precisions?.explicit ?? initialValidPrecisions.length > 0,
   );
   const setSelectedPrecisions = useCallback((precisions: string[]) => {
     setSelectedPrecisionsRaw(precisions);
@@ -856,7 +862,7 @@ export function GlobalFilterProvider({
   }, []);
 
   const [requestedRunDate, setRequestedRunDate] = useState<string>(
-    () => saved?.runDate ?? initialRunDate ?? '',
+    () => seed?.runDate ?? initialRunDate ?? '',
   );
   const [selectedRunDateRev, setSelectedRunDateRev] = useState(0);
   const requestedRunDateExplicitRef = useRef(
@@ -864,11 +870,11 @@ export function GlobalFilterProvider({
   );
 
   const [requestedRunId, setRequestedRunId] = useState<string>(
-    () => saved?.runId ?? initialRunId ?? '',
+    () => seed?.runId ?? initialRunId ?? '',
   );
-  const [tcoBasis, setTcoBasis] = useState<TcoBasis>(saved?.tcoBasis ?? DEFAULT_TCO_BASIS);
+  const [tcoBasis, setTcoBasis] = useState<TcoBasis>(seed?.tcoBasis ?? DEFAULT_TCO_BASIS);
   const [chipBasis, setChipBasis] = useState<ChipBasis>(
-    saved?.chipBasis ?? initialChipBasis ?? DEFAULT_CHIP_BASIS,
+    seed?.chipBasis ?? initialChipBasis ?? DEFAULT_CHIP_BASIS,
   );
 
   useIsomorphicLayoutEffect(() => {
