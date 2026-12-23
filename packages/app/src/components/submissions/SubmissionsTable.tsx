@@ -207,6 +207,23 @@ interface SubmissionsTableProps {
   data: SubmissionSummaryRow[];
 }
 
+/**
+ * Submission rows carry no worker counts, so each pool is taken to hold as many whole engines of
+ * its TP width as fit; a pool whose chips are not a multiple of that width hides its layout.
+ */
+const wholeEngines = (chips: number, tp: number) => (tp > 0 ? Math.floor(chips / tp) : 0);
+
+function hidesSubmissionParallelism(row: SubmissionSummaryRow): boolean {
+  return hidesParallelism(
+    {
+      ...row,
+      prefill_num_workers: wholeEngines(row.num_prefill_gpu, row.prefill_tp),
+      decode_num_workers: wholeEngines(row.num_decode_gpu, row.decode_tp),
+    },
+    row.disagg ? row.num_prefill_gpu + row.num_decode_gpu : row.num_prefill_gpu,
+  );
+}
+
 function getModelDisplayName(dbModel: string): string {
   const displayModel = MODEL_PREFIX_MAPPING[dbModel];
   if (displayModel) return getModelLabel(displayModel);
@@ -475,7 +492,7 @@ function SubmissionRowContent({
   const t = STRINGS[locale];
   const numberLocale = locale === 'zh' ? 'zh-CN' : undefined;
   const vendor = getVendor(row.hardware);
-  const hideParallelism = hidesParallelism(row.framework);
+  const hideParallelism = hidesSubmissionParallelism(row);
   const compareUrl = previousRun ? buildInferenceCompareUrl(row, previousRun) : null;
 
   return (

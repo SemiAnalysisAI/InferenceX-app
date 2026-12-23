@@ -29,11 +29,14 @@ export function AggregatesGrid({
   aggregates,
   isLoading,
   blockedPrefixId,
+  framework,
 }: {
   siblings: BenchmarkSibling[];
   aggregates: AgenticAggregateMap | undefined;
   isLoading: boolean;
   blockedPrefixId?: number;
+  /** Engine of the SKU, so each label follows the same layout rule as the sibling strip. */
+  framework?: string;
 }) {
   const locale = useLocale();
   const t =
@@ -81,7 +84,7 @@ export function AggregatesGrid({
   if (isLoading && !aggregates) {
     return <EmptyState>{t.loading(siblings.length)}</EmptyState>;
   }
-  const labeled = siblings.map((s) => ({ id: s.id, label: chipLabel(s) }));
+  const labeled = siblings.map((s) => ({ id: s.id, label: chipLabel(s, framework) }));
   const islPoints = labeled.map((s) => toAggPoint(s, aggregates?.[s.id]?.isl));
   const oslPoints = labeled.map((s) => toAggPoint(s, aggregates?.[s.id]?.osl));
   const serverPoints = (key: 'kvCacheUtil' | 'prefixCacheHitRate') =>

@@ -95,8 +95,12 @@ export interface TooltipConfig {
 const asBool = (v: boolean | string | undefined): boolean | undefined =>
   typeof v === 'string' ? v === 'true' : v;
 
+/** True when the point's layout is hidden; see `hidesParallelism`. */
+export const hidesPointParallelism = (d: InferenceData): boolean =>
+  hidesParallelism(d, d.physicalChips ?? d.tp);
+
 export const getPointLabel = (d: InferenceData): string =>
-  hidesParallelism(d.framework) ? '' : pointParallelismLabel(d);
+  hidesPointParallelism(d) ? '' : pointParallelismLabel(d);
 
 const labelColon = (label: string) => (/[\u4E00-\u9FFF]/u.test(label) ? '：' : ':');
 
@@ -1437,7 +1441,7 @@ const pinnedFactsHTML = (d: InferenceData, locale: Locale, deployment: string, c
 
 const topologyHTML = (d: InferenceData, locale: Locale): string => {
   const t = PARALLELISM_STRINGS[locale];
-  if (hidesParallelism(d.framework))
+  if (hidesPointParallelism(d))
     return `<div data-pinned-parallelism>${pinnedFactsHTML(d, locale, '')}</div>`;
   if (
     !d.disagg &&
@@ -1854,7 +1858,7 @@ export const generateHoverTooltipContent = (config: HoverTooltipConfig): string 
   const system = hwEntry ? getDisplayLabel(getPointHardwareConfig(d, hwEntry)) : String(d.hwKey);
   const setup = [
     mixedPoolLabel(d, t.pools) ?? t.chips(d.physicalChips ?? d.tp),
-    hidesParallelism(d.framework) ? '' : getPointLabel(d) || `TP${d.tp}`,
+    hidesPointParallelism(d) ? '' : getPointLabel(d) || `TP${d.tp}`,
     speculativeDecodingName({ method: d.spec_decoding, algorithm: d.spec_algorithm }, d.model),
   ].filter(Boolean);
   const cache = pointCacheHit(d, locale);

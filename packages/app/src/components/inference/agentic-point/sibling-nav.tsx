@@ -39,8 +39,13 @@ export function skuHeading(sku: BenchmarkSku): string {
   ].join(' · ');
 }
 
-export function chipLabel(s: BenchmarkSibling, hideParallelism = false): string {
-  if (hideParallelism) return `c=${s.conc}${s.offload_mode === 'on' ? ' · off=ON' : ''}`;
+/** Chips a sibling occupies: both pools when disaggregated, otherwise its one recorded pool. */
+const siblingChips = (s: BenchmarkSibling): number =>
+  s.disagg ? s.num_prefill_gpu + s.num_decode_gpu : s.num_decode_gpu || s.num_prefill_gpu;
+
+export function chipLabel(s: BenchmarkSibling, framework?: string): string {
+  if (hidesParallelism({ ...s, framework }, siblingChips(s)))
+    return `c=${s.conc}${s.offload_mode === 'on' ? ' · off=ON' : ''}`;
   const usePrefill =
     !s.disagg &&
     (s.decode_tp <= 0 ||
@@ -323,7 +328,7 @@ export function SiblingNav({ sku, siblings }: { sku: BenchmarkSku; siblings: Ben
               )}
               title={s.has_trace ? undefined : t.noTrace}
             >
-              {chipLabel(s, hidesParallelism(sku.framework))}
+              {chipLabel(s, sku.framework)}
             </Button>
           );
         })}
