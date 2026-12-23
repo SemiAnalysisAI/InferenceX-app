@@ -4,6 +4,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import type { Design } from '@/components/redesign/registry';
+import { DesignPicker } from '@/components/redesign/picker';
 import { track } from '@/lib/analytics/analytics';
 import { analyticsPlacement, placementFor } from '@/lib/analytics/placement';
 
@@ -114,7 +116,7 @@ function LanguageToggle({
   );
 }
 
-export const Header = () => {
+export const Header = ({ design }: { design?: Design } = {}) => {
   const pathname = usePathname() ?? '/';
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -129,6 +131,7 @@ export const Header = () => {
     const active = isActive(pathname, link.href);
     return {
       ...link,
+      href: String(link.href),
       label: isZh ? (NAV_LABELS_ZH[link.href] ?? link.label) : link.label,
       displayHref: isZh && hasZhSibling(link.href) ? zhPath(path) : path,
       active,
@@ -137,6 +140,17 @@ export const Header = () => {
         : 'text-muted-foreground hover:text-foreground hover:bg-muted/40',
     };
   });
+  if (design) {
+    navLinks.splice(-1, 0, {
+      href: '/news',
+      displayHref: isZh ? '/zh/news' : '/news',
+      label: isZh ? '最新动态' : 'News',
+      testId: 'nav-link-news',
+      event: 'header_news_clicked',
+      active: isActive(pathname, '/news'),
+      colors: 'text-muted-foreground hover:text-foreground',
+    });
+  }
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -191,7 +205,13 @@ export const Header = () => {
             data-testid="header-brand"
             className="flex items-center min-h-11 gap-2 shrink-0"
           >
-            <InferenceXWordmark christmas />
+            {design ? (
+              <span className="ix-wordmark">
+                Inference<span>X</span>
+              </span>
+            ) : (
+              <InferenceXWordmark christmas />
+            )}
             <span className="hidden sm:flex items-center gap-1.5 text-xs text-muted-foreground">
               {isZh ? '来自' : 'by'}
               <Image
@@ -236,6 +256,7 @@ export const Header = () => {
           </nav>
 
           <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-2">
+            {design && <DesignPicker design={design} />}
             <span className="hidden sm:flex">
               <GitHubStars owner="SemiAnalysisAI" repo="InferenceX" />
             </span>
