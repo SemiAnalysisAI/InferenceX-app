@@ -503,6 +503,7 @@ function PointDetail({ id }: Props) {
           ) : traceBlocked && !aggregateSiblings?.length ? null : (
             <AggregatesGrid
               siblings={aggregateSiblings ?? []}
+              framework={siblingsData?.sku.framework}
               aggregates={aggregatesQuery.data}
               isLoading={aggregatesQuery.isLoading}
               blockedPrefixId={metrics && chartAvailability(metrics, locale).cache ? id : undefined}

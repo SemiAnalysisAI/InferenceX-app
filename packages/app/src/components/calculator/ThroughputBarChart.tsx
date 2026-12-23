@@ -18,7 +18,8 @@ import { getHardwareConfig } from '@/lib/catalog/constants';
 import { twoRowYAxisLabels } from '@/lib/d3-chart/axis-labels';
 import { readableTextContrast } from '@/lib/d3-chart/contrast-colors';
 import { D3Chart } from '@/lib/d3-chart/D3Chart';
-import { hidesParallelism } from '@/lib/catalog/serving-image';
+import { hidesParallelism, hidesServingImage } from '@/lib/catalog/serving-image';
+import { benchmarkRowPhysicalChips } from '@/lib/benchmarks/benchmark-transform';
 import type {
   CustomLayerConfig,
   D3ChartHandle,
@@ -350,8 +351,14 @@ export interface ThroughputPointDetails {
   links: ChartPointDetailsLink<'run'>[];
 }
 
+/** Reads the layout rule from the nearest benchmark row; without one, every GPT-Ada result hides it. */
+function hidesResultParallelism(d: InterpolatedResult): boolean {
+  const row = d.nearestPoints[0]?.sourceRow;
+  return row ? hidesParallelism(row, benchmarkRowPhysicalChips(row)) : hidesServingImage(d.hwKey);
+}
+
 function parallelismLabel(d: InterpolatedResult, dpaValue: string): string {
-  if (hidesParallelism(d.hwKey)) return '—';
+  if (hidesResultParallelism(d)) return '—';
   const nearest = d.nearestPoints[0];
   const tp = nearest?.tp ?? 0;
   const ep = nearest?.ep;
@@ -400,7 +407,7 @@ export function getThroughputPointDetails(
         : barMetric === 'power'
           ? [power, cost]
           : [throughput, cost],
-    summary: [hidesParallelism(d.hwKey) ? '' : parallelism, `${t.concurrency} ~${d.concurrency}`]
+    summary: [hidesResultParallelism(d) ? '' : parallelism, `${t.concurrency} ~${d.concurrency}`]
       .filter(Boolean)
       .join(' · '),
     rows: [
@@ -428,7 +435,7 @@ export function getThroughputPointDetails(
       { label: t.concurrency, value: `~${d.concurrency}` },
       ...(precision ? [{ label: t.precision, value: precision.toUpperCase() }] : []),
       { label: t.parallelism, value: parallelism },
-      ...(hidesParallelism(d.hwKey)
+      ...(hidesResultParallelism(d)
         ? []
         : [{ label: t.disaggregated, value: d.nearestPoints[0]?.disagg ? t.yes : t.no }]),
     ],

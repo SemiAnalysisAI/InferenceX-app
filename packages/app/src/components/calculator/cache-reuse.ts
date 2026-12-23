@@ -179,7 +179,7 @@ export function recipeLabelOf(point: GPUDataPoint): string {
   if (!row) return `TP${point.tp}`;
   const decodeOnly = !row.disagg && row.decode_tp > 0;
   const chips = row.disagg ? row.num_prefill_gpu + row.num_decode_gpu : row.num_prefill_gpu;
-  const hidden = hidesParallelism(row.framework);
+  const hidden = hidesParallelism(row, chips);
   const parallel = parallelismLabel({
     tp: decodeOnly ? row.decode_tp : row.prefill_tp,
     ep: decodeOnly ? row.decode_ep : row.prefill_ep,

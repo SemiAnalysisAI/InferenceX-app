@@ -7,8 +7,31 @@ export function hidesServingImage(frameworkOrKey: string | null | undefined): bo
   return Boolean(frameworkOrKey) && /(?:^|[_-])gpt-ada$/u.test(frameworkOrKey ?? '');
 }
 
-/**
- * Configurations whose parallelism layout is not shown: GPT-Ada preview results carry the chip
- * count but not a verified TP/EP/DCP layout or prefill/decode split, so only the chip count shows.
- */
-export const hidesParallelism = hidesServingImage;
+/** Engine layout fields as benchmark rows, chart points and sibling rows name them. */
+export interface EngineLayout {
+  framework?: string | null;
+  disagg?: boolean | null;
+  prefill_tp?: number | null;
+  decode_tp?: number | null;
+  prefill_num_workers?: number | null;
+  decode_num_workers?: number | null;
+}
+
+const poolChips = (tp?: number | null, workers?: number | null) =>
+  (tp ?? 0) * Math.max(workers ?? 0, 1);
+
+/** Chips the layout accounts for: each pool's TP width times its worker count. */
+export function layoutChipCount(r: EngineLayout): number {
+  if (r.disagg) {
+    return (
+      poolChips(r.prefill_tp, r.prefill_num_workers) + poolChips(r.decode_tp, r.decode_num_workers)
+    );
+  }
+  return r.decode_tp
+    ? poolChips(r.decode_tp, r.decode_num_workers)
+    : poolChips(r.prefill_tp, r.prefill_num_workers);
+}
+
+/** A GPT-Ada layout that does not account for every chip is hidden, so only the chip count shows. */
+export const hidesParallelism = (r: EngineLayout, chips: number): boolean =>
+  hidesServingImage(r.framework) && layoutChipCount(r) !== chips;

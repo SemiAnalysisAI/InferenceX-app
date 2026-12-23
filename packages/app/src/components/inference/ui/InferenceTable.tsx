@@ -22,8 +22,7 @@ import {
 } from '@/components/inference/utils/inference-table-data';
 import { inferPowerCompare, powerSeriesLabel } from '@/components/inference/utils/power-compare';
 import { canonicalLatencyHeader } from '@/lib/export/latency-headers';
-import { getPointLabel } from '@/components/inference/utils/tooltipUtils';
-import { hidesParallelism } from '@/lib/catalog/serving-image';
+import { getPointLabel, hidesPointParallelism } from '@/components/inference/utils/tooltipUtils';
 import { sortRowsByYMetric } from '@/components/inference/ui/inference-table-sort';
 import { type Precision, getPrecisionLabel } from '@/lib/catalog/data-mappings';
 import { getDisplayLabel } from '@/lib/shared/utils';
@@ -185,8 +184,8 @@ export default function InferenceTable({
       {
         header: headers.tensorParallelism,
         align: 'right',
-        cell: (row) => (hidesParallelism(row.framework) ? '—' : (row.decode_tp ?? row.tp)),
-        sortValue: (row) => (hidesParallelism(row.framework) ? 0 : (row.decode_tp ?? row.tp)),
+        cell: (row) => (hidesPointParallelism(row) ? '—' : (row.decode_tp ?? row.tp)),
+        sortValue: (row) => (hidesPointParallelism(row) ? 0 : (row.decode_tp ?? row.tp)),
         className: 'tabular-nums',
         importance: 'secondary',
       },
@@ -200,8 +199,8 @@ export default function InferenceTable({
       {
         header: 'DP',
         align: 'right',
-        cell: (row) => (hidesParallelism(row.framework) ? '—' : (row.dp ?? '—')),
-        sortValue: (row) => (hidesParallelism(row.framework) ? 0 : (row.dp ?? 0)),
+        cell: (row) => (hidesPointParallelism(row) ? '—' : (row.dp ?? '—')),
+        sortValue: (row) => (hidesPointParallelism(row) ? 0 : (row.dp ?? 0)),
         importance: 'secondary',
       },
       {
@@ -287,7 +286,7 @@ export default function InferenceTable({
             header: pool === 'prefill' ? headers.prefillGpus : headers.decodeGpus,
             align: 'right' as const,
             cell: (row: InferenceData) => {
-              if (hidesParallelism(row.framework)) return '—';
+              if (hidesPointParallelism(row)) return '—';
               const count = roleGpuCounts(row)[pool];
               const text = roleGpuCountLabel(count, locale);
               return count === 'aggregated' ? (
