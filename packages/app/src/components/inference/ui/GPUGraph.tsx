@@ -37,6 +37,7 @@ import { perfRulerAxisMetricKey, usePerfRulerAxisReset } from '@/hooks/usePerfRu
 import { useBenchmarkPresence } from '@/hooks/api/use-benchmark-presence';
 import { D3Chart } from '@/lib/d3-chart/D3Chart';
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
+import { SCATTER_MEASURE_HINT } from '@/lib/d3-chart/scatter-hover-card';
 import type {
   CustomLayerConfig,
   D3ChartHandle,
@@ -831,6 +832,10 @@ const GPUGraph = React.memo(
     );
     const perfRulerModeRef = useRef(perfRulerMode);
     perfRulerModeRef.current = perfRulerMode;
+    // Rulers from a link only display; point clicks place rulers once the toggle is turned on.
+    const [perfRulerMeasuring, setPerfRulerMeasuring] = useState(false);
+    const perfRulerMeasuringRef = useRef(perfRulerMeasuring);
+    perfRulerMeasuringRef.current = perfRulerMeasuring;
     const perfRulerStateRef = useRef(perfRulerState);
     perfRulerStateRef.current = perfRulerState;
     const perfRulerLiveIsoXRef = useRef(new Map<number, number>());
@@ -905,8 +910,11 @@ const GPUGraph = React.memo(
       [clampPerfRulerIsoXToOverlap, seriesIdOf],
     );
 
-    const perfRulerRef = useRef({ mode: perfRulerMode, onPointClick: handlePerfRulerPointClick });
-    perfRulerRef.current = { mode: perfRulerMode, onPointClick: handlePerfRulerPointClick };
+    const perfRulerRef = useRef({
+      mode: perfRulerMeasuring,
+      onPointClick: handlePerfRulerPointClick,
+    });
+    perfRulerRef.current = { mode: perfRulerMeasuring, onPointClick: handlePerfRulerPointClick };
 
     useEffect(() => {
       if (!perfRulerMode) setPerfRulerState(clearPerfRulers);
@@ -919,7 +927,7 @@ const GPUGraph = React.memo(
           .selectAll<SVGPathElement, unknown>('.roofline-path')
           .nodes();
         const lastRoofline = rooflineNodes.at(-1);
-        if (!perfRulerModeRef.current || !lastRoofline) {
+        if (!perfRulerMeasuringRef.current || !lastRoofline) {
           hitLayer.remove();
           return;
         }
@@ -1154,6 +1162,7 @@ const GPUGraph = React.memo(
     }, [
       getDisplaySelection,
       perfRulerMode,
+      perfRulerMeasuring,
       perfRulerState,
       showLineLabels,
       showFrameworkLabel,
@@ -1259,6 +1268,7 @@ const GPUGraph = React.memo(
           color: getColor(d),
           comparisonLabel: comparisonEntryLabel(d.date, runNumbering),
           locale,
+          hint: perfRulerMeasuringRef.current ? SCATTER_MEASURE_HINT[locale] : undefined,
         }),
       [
         xLabel,
@@ -1830,10 +1840,11 @@ const GPUGraph = React.memo(
                   id: 'gpu-perf-ruler',
                   label: legendT.perfRuler,
                   advanced: true,
-                  checked: perfRulerMode,
+                  checked: perfRulerMeasuring,
                   infoTooltip: legendT.perfRulerInfo,
                   onCheckedChange: (c: boolean) => {
                     setPerfRulerMode(c);
+                    setPerfRulerMeasuring(c);
                     if (!c) setPerfRulerState(clearPerfRulers);
                     track('gpu_timeseries_perf_ruler_toggled', { enabled: c });
                   },

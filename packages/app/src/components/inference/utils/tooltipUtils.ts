@@ -1847,6 +1847,8 @@ export interface HoverTooltipConfig extends Pick<
   | 'comparisonLabel'
 > {
   color: string;
+  /** Replaces the closing hint when a click does something other than pin the details. */
+  hint?: string;
 }
 
 export const generateHoverTooltipContent = (config: HoverTooltipConfig): string => {
@@ -1913,6 +1915,6 @@ export const generateHoverTooltipContent = (config: HoverTooltipConfig): string 
         : cacheUnavailable(d)
           ? `<div>${CACHE_STRINGS[locale].hit}: ${CACHE_STRINGS[locale].unavailable}</div>`
           : ''),
-    hint: SCATTER_HOVER_HINT[locale],
+    hint: config.hint ?? SCATTER_HOVER_HINT[locale],
   });
 };

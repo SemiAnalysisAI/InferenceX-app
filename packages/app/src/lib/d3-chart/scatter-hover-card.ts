@@ -16,6 +16,12 @@ export const SCATTER_HOVER_HINT = {
   zh: '点击查看完整信息',
 } as const;
 
+/** The closing hint while Perf Ruler measuring owns point clicks. */
+export const SCATTER_MEASURE_HINT = {
+  en: 'Click to place a ruler',
+  zh: '点击放置标尺',
+} as const;
+
 /** A series dot inline with text. */
 export const hoverSwatch = (color: string, size: number, opacity = 1) =>
   `<span style="display: inline-block; flex: none; width: ${size}px; height: ${size}px; border-radius: 50%; background: ${color}; opacity: ${opacity}; margin-right: 5px;"></span>`;

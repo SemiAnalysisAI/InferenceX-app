@@ -102,7 +102,7 @@ describe('URL Parameter Persistence', () => {
       expandLegendAdvanced();
       cy.get('#scatter-neon').should('have.attr', 'aria-checked', 'false');
       cy.get('#scatter-neon').click();
-      cy.get('.neon-hit').first().click({ force: true });
+      cy.get('label[data-neon-selected="false"]').first().click();
       cy.get(selected).should('have.css', 'stroke-width', '4px');
       cy.get(enabled).should('have.length', 1);
       cy.get('label[data-neon-selected="false"]').first().click();
@@ -122,7 +122,7 @@ describe('URL Parameter Persistence', () => {
         cy.get(enabled).should('have.length', 1);
         expandLegendAdvanced();
         cy.get('#scatter-neon').click();
-        cy.get(`${selected}, .neon-hit, ${names}`).should('not.exist');
+        cy.get(`${selected}, ${names}`).should('not.exist');
       });
     });
 

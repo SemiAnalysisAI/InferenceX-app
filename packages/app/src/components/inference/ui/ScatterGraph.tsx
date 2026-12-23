@@ -15,6 +15,7 @@ import * as d3 from 'd3';
 import { chartFont, measureTextWidth, useFontsVersion } from '@/lib/d3-chart/dynamic-margins';
 import { CHART_TYPE } from '@/lib/d3-chart/typography';
 import { svgBBox } from '@/lib/d3-chart/svg-measure';
+import { SCATTER_MEASURE_HINT } from '@/lib/d3-chart/scatter-hover-card';
 import dynamic from 'next/dynamic';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
@@ -2124,8 +2125,8 @@ const ScatterGraph = React.memo(
       toggleNeonKey(key);
       track('inference_neon_curve_toggled', { gpu: key, enabled: !neonKeys.includes(key) });
     };
-    const neonRef = useRef({ neon, neonDrawn, neonKeys, toggleNeon, unofficialRunInfos });
-    neonRef.current = { neon, neonDrawn, neonKeys, toggleNeon, unofficialRunInfos };
+    const neonRef = useRef({ neonDrawn, neonKeys, unofficialRunInfos });
+    neonRef.current = { neonDrawn, neonKeys, unofficialRunInfos };
 
     const perfRulerStore = usePerfRulerStore();
     const persistedRulers = perfRulerStore?.chartId === chartId ? perfRulerStore : undefined;
@@ -2144,6 +2145,10 @@ const ScatterGraph = React.memo(
     );
     const perfRulerModeRef = useRef(perfRulerMode);
     perfRulerModeRef.current = perfRulerMode;
+    // Rulers from a link only display; point clicks place rulers once the toggle is turned on.
+    const [perfRulerMeasuring, setPerfRulerMeasuring] = useState(false);
+    const perfRulerMeasuringRef = useRef(perfRulerMeasuring);
+    perfRulerMeasuringRef.current = perfRulerMeasuring;
     const maxXRulersRef = useRef(persistedRulers?.maxX ?? []);
     maxXRulersRef.current = persistedRulers?.maxX ?? [];
     const maxXRulerPickMax = chartDefinition.chartType === 'interactivity';
@@ -2260,8 +2265,11 @@ const ScatterGraph = React.memo(
     const setActivePoint = useSetPowerXActivePoint();
     const activePointRef = useRef<((point: InferenceData | null) => void) | null>(null);
     activePointRef.current = setActivePoint;
-    const perfRulerRef = useRef({ mode: perfRulerMode, onPointClick: handlePerfRulerPointClick });
-    perfRulerRef.current = { mode: perfRulerMode, onPointClick: handlePerfRulerPointClick };
+    const perfRulerRef = useRef({
+      mode: perfRulerMeasuring,
+      onPointClick: handlePerfRulerPointClick,
+    });
+    perfRulerRef.current = { mode: perfRulerMeasuring, onPointClick: handlePerfRulerPointClick };
 
     useEffect(() => {
       if (perfRulerMode) return;
@@ -2269,12 +2277,12 @@ const ScatterGraph = React.memo(
       persistedRulers?.discardPending();
     }, [perfRulerMode]);
 
-    // The ruler owns plot clicks while measuring. Neon remains editable through the legend.
+    // The ruler owns plot clicks while measuring. Neon is edited through the legend only.
     const syncCurveHitPaths = useCallback(
       (zoomGroup: d3.Selection<SVGGElement, unknown, null, undefined>) => {
         let hitLayer = zoomGroup.select<SVGGElement>('.perf-ruler-hits');
         const rooflinesLayerNode = zoomGroup.select<SVGGElement>('.rooflines-layer').node();
-        const ruler = perfRulerModeRef.current;
+        const ruler = perfRulerMeasuringRef.current;
         const glow = neonRef.current;
         if ((!ruler && !glow.neonDrawn) || !rooflinesLayerNode) {
           if (hitLayer.empty()) return;
@@ -2322,8 +2330,8 @@ const ScatterGraph = React.memo(
             );
             const d = this.getAttribute('d');
             if (!curve || !d || !isPerfRulerCurveVisible(this.style.opacity)) return;
-            // Draw-only neon keeps clicks on the chart, so it adds no hit targets.
-            if (!ruler && !glow.neon) return;
+            // Neon only draws here, so clicks stay with the points unless the ruler is measuring.
+            if (!ruler) return;
             entries.push({ curve, d, key });
           });
         const selected = perfRulerCurveSet(perfRulerStateRef.current);
@@ -2339,18 +2347,15 @@ const ScatterGraph = React.memo(
               .style('pointer-events', 'stroke')
               .on('click', (event: MouseEvent, e: HitEntry) => {
                 event.stopPropagation();
-                if (perfRulerModeRef.current) {
-                  const [pixelX] = d3.pointer(event, zoomGroup.node());
-                  perfRulerCurveClickRef.current(e.curve, pixelX);
-                } else if (e.key && neonRef.current.neon) {
-                  neonRef.current.toggleNeon(e.key);
-                }
+                if (!perfRulerMeasuringRef.current) return;
+                const [pixelX] = d3.pointer(event, zoomGroup.node());
+                perfRulerCurveClickRef.current(e.curve, pixelX);
               }),
           )
           .each(function (entry) {
-            setAttrIfChanged(this, 'class', ruler ? 'perf-ruler-hit' : 'neon-hit');
+            setAttrIfChanged(this, 'class', 'perf-ruler-hit');
             setAttrIfChanged(this, 'd', entry.d);
-            setAttrIfChanged(this, 'cursor', ruler ? 'crosshair' : 'pointer');
+            setAttrIfChanged(this, 'cursor', 'crosshair');
             setAttrIfChanged(this, 'stroke-opacity', selected.has(entry.curve) ? '0.18' : '0');
           });
       },
@@ -2682,6 +2687,7 @@ const ScatterGraph = React.memo(
           overlayData: isOverlay ? (overlayData ?? undefined) : undefined,
           color: pointColor(d, isOverlay),
           locale,
+          hint: perfRulerMeasuringRef.current ? SCATTER_MEASURE_HINT[locale] : undefined,
         }),
       [xLabel, yLabel, selectedYAxisMetric, hardwareConfig, overlayData, pointColor, locale],
     );
@@ -2736,7 +2742,7 @@ const ScatterGraph = React.memo(
         onDetailsClose: powerXSurface ? () => activePointRef.current?.(null) : undefined,
         getRulerX: (d: InferenceData, xScale: any) => (xScale as ContinuousScale)(d.x),
         getRulerY: (d: InferenceData, yScale: any) => (yScale as ContinuousScale)(d.y),
-        shouldPinPoint: () => !perfRulerRef.current.mode && !neonRef.current.neon,
+        shouldPinPoint: () => !perfRulerRef.current.mode,
         onPointClick: (d: InferenceData) => {
           const ruler = perfRulerRef.current;
           if (ruler.mode) {
@@ -2747,10 +2753,6 @@ const ScatterGraph = React.memo(
               perf_ruler: true,
             });
             ruler.onPointClick(d, 'official');
-            return;
-          }
-          if (neonRef.current.neon) {
-            neonRef.current.toggleNeon(String(d.hwKey));
             return;
           }
           activePointRef.current?.(d);
@@ -3724,7 +3726,7 @@ const ScatterGraph = React.memo(
                   show: showRulers,
                   hide: () => zoomGroup.select('.ruler-group').style('display', 'none'),
                 },
-                shouldPinPoint: () => !perfRulerRef.current.mode && !neonRef.current.neon,
+                shouldPinPoint: () => !perfRulerRef.current.mode,
                 onClick: (point) => {
                   const ruler = perfRulerRef.current;
                   if (ruler.mode) {
@@ -3736,14 +3738,6 @@ const ScatterGraph = React.memo(
                       perf_ruler: true,
                     });
                     ruler.onPointClick(point, 'overlay');
-                    return;
-                  }
-                  if (neonRef.current.neon) {
-                    const run =
-                      neonRef.current.unofficialRunInfos[
-                        overlayRunIndex(point.run_url ?? null, runIndexByUrl)
-                      ];
-                    if (run) neonRef.current.toggleNeon(`overlay-run-${run.id}`);
                     return;
                   }
                   track('latency_data_point_clicked', {
@@ -4480,6 +4474,7 @@ const ScatterGraph = React.memo(
     }, [
       getDisplaySelection,
       perfRulerMode,
+      perfRulerMeasuring,
       perfRulerState,
       neon,
       neonDrawn,
@@ -4949,10 +4944,11 @@ const ScatterGraph = React.memo(
                     id: 'scatter-perf-ruler',
                     label: legendT.perfRuler,
                     advanced: true,
-                    checked: perfRulerMode,
+                    checked: perfRulerMeasuring,
                     infoTooltip: legendT.perfRulerInfo,
                     onCheckedChange: (checked: boolean) => {
                       setPerfRulerMode(checked);
+                      setPerfRulerMeasuring(checked);
                       if (!checked) {
                         setPerfRulerState(clearPerfRulers);
                         persistedRulers?.discardPending();

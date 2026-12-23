@@ -4,10 +4,15 @@ import { useState, type ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'bun:test';
 
 import { InferenceContextsProvider } from '@/components/inference/InferenceContext';
+import {
+  PerfRulerStoreContext,
+  type PerfRulerStore,
+} from '@/components/inference/perf-ruler-store';
 import type { ChartDefinition, InferenceData } from '@/components/inference/types';
 import { POWER_TIMELINE_METRIC_KEY } from '@/components/inference/utils/powerTimeline';
 import { Precision, Scenario } from '@/lib/catalog/data-mappings';
 import { overlayRooflineDasharray, overlayRunColor } from '@/lib/charts/overlay-run-style';
+import { EMPTY_PERF_RULER_STATE, parsePerfRulers } from '@/lib/d3-chart/layers/perf-ruler';
 import { computeToggle } from '@/lib/shared/toggle-set';
 import {
   UnofficialRunContext,
@@ -908,5 +913,77 @@ describe('GPU comparison with unofficial runs', () => {
       ),
     );
     expect(setSelectedYAxisMetric).toHaveBeenCalledWith(POWER_TIMELINE_METRIC_KEY);
+  });
+});
+
+const hint = () => get('[data-chart-tooltip="gpu-rulers"] [data-hover-hint]').textContent;
+
+describe('GPUGraph point clicks with rulers', () => {
+  const dates = ['2025-03-01', '2025-03-02'];
+  const data = dates.flatMap((date, d) =>
+    [16, 64].map((conc, i) =>
+      createMockInferenceData({
+        id: 200 + d * 2 + i,
+        date,
+        hwKey: 'b200_sglang',
+        x: 32 + i * 32 + d,
+        y: 240 - i * 60 + d * 10,
+        conc,
+        precision: Precision.FP4,
+      }),
+    ),
+  );
+  // A shared link's ruler, as a news chart carries.
+  const linked: PerfRulerStore = {
+    chartId: 'gpu-rulers',
+    state: EMPTY_PERF_RULER_STATE,
+    setState: vi.fn(),
+    pending: parsePerfRulers('48|roofline-2025-03-01|roofline-2025-03-02').rulers,
+    commitPending: vi.fn(),
+    discardPending: vi.fn(),
+    maxX: [],
+  };
+  const mountRulers = () =>
+    mountGpuGraph(
+      <PerfRulerStoreContext.Provider value={linked}>
+        <div style={{ width: 1000, height: 700 }}>
+          <GPUGraph
+            chartId="gpu-rulers"
+            modelLabel="DeepSeek R1"
+            data={data}
+            xLabel="Interactivity"
+            yLabel="Throughput / Chip (tok/s)"
+            chartDefinition={interactivityChart()}
+          />
+        </div>
+      </PerfRulerStoreContext.Provider>,
+      {
+        inference: {
+          hardwareConfig: hwConfig,
+          selectedGPUs: ['b200_sglang'],
+          selectedDates: dates,
+          selectedDateRange: { startDate: '', endDate: '' },
+          activeDates: new Set(dates.map((date) => `${date}_b200_sglang`)),
+          selectedPrecisions: [Precision.FP4],
+          selectedYAxisMetric: 'y_tpPerGpu',
+        },
+      },
+    );
+
+  it('opens point details while a linked ruler is shown, and places rulers once measuring', async () => {
+    mountRulers();
+    const point = await eventually(() => get('#gpu-rulers .dot-group'));
+    hoverPoint(point);
+    expect(hint()).toBe('Click for full details');
+    click(get('.visible-shape', point));
+    await eventually(() => get('[data-testid="point-details-panel"]'));
+    expect($('#gpu-rulers .perf-ruler-hit')).toBeNull();
+
+    click(get('[data-testid="legend-advanced-toggle"]'));
+    expect(switchState('#gpu-perf-ruler')).toBe('unchecked');
+    click(get('#gpu-perf-ruler'));
+    await eventually(() => get('#gpu-rulers .perf-ruler-hit'));
+    hoverPoint(point);
+    expect(hint()).toBe('Click to place a ruler');
   });
 });

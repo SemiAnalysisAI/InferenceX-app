@@ -71,8 +71,8 @@ const textOf = (html: string) => {
   return (host.textContent ?? '').replaceAll(/\s+/g, ' ');
 };
 
-const hover = (c: TooltipConfig) => {
-  const html = generateHoverTooltipContent({ ...c, color: 'rgb(156, 204, 101)' });
+const hover = (c: TooltipConfig, hint?: string) => {
+  const html = generateHoverTooltipContent({ ...c, color: 'rgb(156, 204, 101)', hint });
   return {
     text: textOf(html),
     hasCacheBar: html.includes('data-hover-cache-bar'),
@@ -129,6 +129,13 @@ describe('generateHoverTooltipContent', () => {
     const { text } = hover(config(uncovered));
     expect(text).toContain('16 chips');
     expect(text).not.toContain('DCP8');
+  });
+
+  it('closes with the hint for what a click does', () => {
+    expect(hover(config(agenticPoint())).text).toContain('Click for full details');
+    const { text } = hover(config(agenticPoint()), 'Click to place a ruler');
+    expect(text).toContain('Click to place a ruler');
+    expect(text).not.toContain('Click for full details');
   });
 
   it('shows the headline values, compact config and cache bar', () => {
