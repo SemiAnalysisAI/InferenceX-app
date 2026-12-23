@@ -94,6 +94,23 @@ describe('useFeatureGate', () => {
     unmount();
   });
 
+  it('stays locked instead of throwing when the browser blocks site data', () => {
+    const storage = Object.getOwnPropertyDescriptor(window, 'localStorage')!;
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new DOMException('Access is denied for this document.', 'SecurityError');
+      },
+    });
+    try {
+      const { result, unmount } = renderHook(() => useFeatureGate());
+      expect(result.current).toBe(false);
+      unmount();
+    } finally {
+      Object.defineProperty(window, 'localStorage', storage);
+    }
+  });
+
   it('rehydrates to true on mount when localStorage already holds the unlock flag', () => {
     localStorage.setItem(FEATURE_GATE_KEY, '1');
     const { result, unmount } = renderHook(() => useFeatureGate());

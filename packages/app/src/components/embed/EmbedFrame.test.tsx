@@ -37,6 +37,23 @@ describe('EmbedFrame theme', () => {
     expect(localStorage.getItem('theme')).toBeNull();
   });
 
+  it('shows the chart in the embed theme when the browser blocks site data', () => {
+    const storage = Object.getOwnPropertyDescriptor(window, 'localStorage')!;
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new DOMException('Access is denied for this document.', 'SecurityError');
+      },
+    });
+    try {
+      renderEmbed('dark');
+    } finally {
+      Object.defineProperty(window, 'localStorage', storage);
+    }
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(document.body.textContent).toContain('chart');
+  });
+
   it('replaces a saved optional theme with the embed theme', () => {
     localStorage.setItem('theme', 'minecraft');
     renderEmbed('light');
