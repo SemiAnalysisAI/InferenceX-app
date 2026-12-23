@@ -28,7 +28,11 @@ import {
 } from '../src/lib/site-search/prebuilt-index';
 
 const root = path.join(import.meta.dirname, '..');
-const appDir = path.join(root, '.next/server/app');
+// Vercel's Next adapter moves prerendered HTML out of .next/server/app.
+const adapterDir = path.join(root, '.next/output/functions');
+const onAdapter = existsSync(adapterDir);
+const appDir = onAdapter ? adapterDir : path.join(root, '.next/server/app');
+const htmlSuffix = onAdapter ? '.prerender-fallback.html' : '.html';
 const outDir = path.join(root, 'public');
 // Below this share of pages indexed from HTML, the browser crawl gives better results.
 const MIN_HTML_COVERAGE = 0.5;
@@ -51,7 +55,7 @@ const redirects = manifest.redirects.filter(
 
 function htmlFile(route: string): string | null {
   const name = route === '/' ? 'index' : route.slice(1);
-  const file = path.join(appDir, `${name}.html`);
+  const file = path.join(appDir, `${name}${htmlSuffix}`);
   return existsSync(file) && statSync(file).isFile() ? file : null;
 }
 
