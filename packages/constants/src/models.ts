@@ -92,6 +92,25 @@ export interface DrafterVariant {
  * is checkable by eye at review time.
  */
 const MODELS = {
+  'GLM-5.4': {
+    // GLM-5.4 (zai-org/GLM-5.4): 754B-total / ~32B-active MoE (256 routed + 1 shared
+    // experts, 8 active) with a loop transformer on the GLM-5 base, shipped as MXFP8.
+    // A new checkpoint with its own `glm5.4` prefix, so not in the GLM-5.2/5.3 bucket.
+    dbKeys: ['glm5.4'],
+    label: 'GLM 5.4 754B',
+    pageLabel: 'GLM 5.4 754B-A32B',
+    slug: 'glm-5-4',
+    seoName: 'GLM-5.4',
+    category: 'default',
+    // Z.ai announced GLM-5.4 on 2026-11-23 and opened the API on 2026-12-02; the MIT
+    // weights went up at https://huggingface.co/zai-org/GLM-5.4 on 2026-12-23
+    // (revision cd20088dd857fdd2f08cf7a040e7d82a1133e32c). sweep: 2026-12-23
+    // (MODELS.md "Date added", InferenceX#5977) — day zero.
+    releaseDate: '2026-12-23',
+    logo: 'zai-color.svg',
+    openRouterModelId: 'z-ai/glm-5.4',
+    requiresObservations: true,
+  },
   Ergo: {
     // Amazon Ergo (Amazon-FMR/Ergo): 1.1T-total / 55B-active MoE with native MXFP4
     // routed experts and a native DSpark drafter (Amazon-FMR/Ergo-dspark).
@@ -559,6 +578,7 @@ export const MODEL_TO_KEY: Record<string, DbModelKey> = {
   'zai-org/GLM-5.2-FP8': 'glm5.2',
   'zai-org/GLM-5.3': 'glm5.3',
   'zai-org/GLM-5.3-Flash': 'glm5.3flash',
+  'zai-org/GLM-5.4': 'glm5.4',
   'nvidia/GLM-5.3-Flash-NVFP4': 'glm5.3flash',
   'deepseek-ai/DeepSeek-V4-Pro': 'dsv4',
   'deepseek-ai/DeepSeek-V4.1-Flash': 'dsv41flash',

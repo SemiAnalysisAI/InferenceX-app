@@ -175,6 +175,7 @@ describe('GET /api/v1/views/options', () => {
       'Kimi-K3.1-Pro',
       'GLM-5.2',
       'GLM-5.3-Flash',
+      'GLM-5.4',
       'MiniMax-M3.1-Flash',
       'Muse-Spark-Open',
       'Qwen3.8-Flash-Next',

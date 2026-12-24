@@ -432,7 +432,8 @@ describe('history projection version', () => {
       // SN50 left the list of chips without results; recorded entries do not read that list.
       // Re-pinned after writes began merging every listed snapshot and retrying a raced write, which
       // leaves how entries are projected unchanged.
-      sources: 'ac6f2e62e7b693d285cd4e349b6c4bd211c4b8dce479b3be6dffe1029c790cf5',
+      // Re-pinned after the LLM model registry gained GLM-5.4; video entries do not read it.
+      sources: '57341c25b773d63f8bb9ebc3c65c1ddf1f8bfcc3441aeac8b7bc295f78900307',
     });
   });
 });

@@ -269,6 +269,7 @@ describe('compareModelSeoName', () => {
     'deepseek-v4': 'DeepSeek V4 Pro',
     'deepseek-v41-flash': 'DeepSeek V4.1 Flash',
     'deepseek-r1': 'DeepSeek R1',
+    'glm-5-4': 'GLM-5.4',
     'amazon-ergo': 'Amazon Ergo',
     'kimi-k31-pro': 'Kimi K3.1 Pro',
     'kimi-k3': 'Kimi K3',
