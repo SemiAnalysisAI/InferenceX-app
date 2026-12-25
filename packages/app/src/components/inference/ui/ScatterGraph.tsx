@@ -32,14 +32,16 @@ import { computeToggle } from '@/hooks/useTogglableSet';
 import {
   avoidPointLabelCollisions,
   fitPillSegments,
+  measurePillText,
+  NARROW_PILL_LIMIT,
   parallelismLabelBoxes,
   pillObstacles,
-  pillTextWidth,
   pillWidthBudget,
   placeGradientLabels,
   placeLineLabels,
   updateRenderedLineLabels,
   renderLineLabels,
+  renderPillSegments,
   type LineLabelPlacement,
   type GradientSegment,
   type LineLabelSeries,
@@ -253,9 +255,6 @@ import {
   buildFrontierContinuations,
   fitContinuationLabelBaseline,
 } from '@/components/inference/utils/overflowContinuations';
-
-const measurePillText = (value: string, weight: string) =>
-  measureTextWidth(value, chartFont(CHART_TYPE.lineLabel, weight), { whiteSpace: 'pre-wrap' });
 
 const PowerTelemetryDialog = dynamic(
   () =>
@@ -692,6 +691,7 @@ const ScatterGraph = React.memo(
     queryEnergyOmitted = 0,
     utilizationBaseline,
     onUtilizationHiddenChange,
+    hideLegend = false,
   }: ScatterGraphProps) => {
     const {
       hardwareConfig: contextHardwareConfig,
@@ -724,7 +724,7 @@ const ScatterGraph = React.memo(
       neonAvailable,
       neonEnabled,
       neonKeys,
-      showLineLabels,
+      showLineLabels: preferLineLabels,
       showOffloadingLabel,
       showFrameworkLabel,
       showParetoFrontier,
@@ -734,6 +734,7 @@ const ScatterGraph = React.memo(
       utilization,
       tokenBasis,
     } = useInferenceDisplay();
+    const showLineLabels = preferLineLabels || hideLegend;
     const {
       setBestPerSku,
       toggleHwType,
@@ -3328,34 +3329,7 @@ const ScatterGraph = React.memo(
                   ];
               const textX = Number(text.attr('x') ?? 0);
               const fitted = fitPillSegments(segments, widthBudget - textX - 10, measurePillText);
-              // Translators can insert tspans without bound data; those match no key and exit.
-              text
-                .selectAll<SVGTSpanElement, (typeof fitted)[number] | undefined>('tspan')
-                .data(fitted, (segment) => segment?.className ?? '')
-                .join('tspan')
-                .attr('class', (segment) => segment.className)
-                .attr('fill', (segment) => segment.fill)
-                .attr('font-weight', (segment) => segment.weight)
-                .attr('x', null)
-                .attr('dy', null)
-                .text((segment) => segment.text);
-              const maxLineWidth = ctx.width - textX - 10;
-              let lineWidth = 0;
-              text
-                .selectAll<SVGTSpanElement, (typeof fitted)[number]>('tspan')
-                .each(function (segment) {
-                  const width = pillTextWidth(segment.text, segment.weight, measurePillText);
-                  if (
-                    lineWidth > 0 &&
-                    (segment.lineBreak === true || lineWidth + width > maxLineWidth)
-                  ) {
-                    d3.select(this)
-                      .attr('x', textX)
-                      .attr('dy', CHART_TYPE.lineLabel + 3);
-                    lineWidth = 0;
-                  }
-                  lineWidth += width;
-                });
+              renderPillSegments(text, fitted, ctx.width - textX - 10, measurePillText);
             },
           });
           if (fitGradients) placeGradientLabels(zoomGroup, xScale, yScale, layout);
@@ -4591,6 +4565,12 @@ const ScatterGraph = React.memo(
       );
     }
 
+    const labeledCurveCount =
+      new Set(filteredData.map((point) => `${point.hwKey}__${point.precision}`)).size +
+      Object.values(displayedOverlayRooflines).filter(({ hwKey }) =>
+        activeOverlayHwTypes.has(hwKey),
+      ).length;
+
     return (
       <div
         className={cn(
@@ -4639,6 +4619,7 @@ const ScatterGraph = React.memo(
               </div>
             ) : undefined
           }
+          hideLegend={hideLegend && (labeledCurveCount > NARROW_PILL_LIMIT ? 'wide' : true)}
           legendElement={
             <>
               {compactPowerX && (

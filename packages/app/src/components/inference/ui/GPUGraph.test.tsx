@@ -523,6 +523,47 @@ describe('GPUGraph', () => {
     expect($('#test-gpu-no-line-labels svg .line-label')).toBeNull();
   });
 
+  it('labels every series when the legend is hidden, even one with a single point', async () => {
+    const data = [
+      createMockInferenceData({
+        hwKey: 'h100',
+        x: 8,
+        y: 240,
+        date: '2025-03-01',
+        precision: Precision.FP4,
+      }),
+    ];
+    mountGpuGraph(
+      <div style={{ width: 800, height: 600 }}>
+        <GPUGraph
+          chartId="test-gpu-hide-legend"
+          modelLabel="DeepSeek R1"
+          data={data}
+          xLabel="Interactivity"
+          yLabel="Throughput / Chip (tok/s)"
+          chartDefinition={createMockChartDefinition({
+            chartType: 'interactivity',
+            y_tpPerGpu_roofline: 'upper_left',
+          })}
+          hideLegend
+        />
+      </div>,
+      {
+        inference: {
+          hardwareConfig: hwConfig,
+          selectedGPUs: ['h100'],
+          selectedDates: ['2025-03-01'],
+          selectedDateRange: { startDate: '', endDate: '' },
+          activeDates: new Set(['2025-03-01_h100']),
+          selectedPrecisions: [Precision.FP4],
+          showLineLabels: false,
+        },
+      },
+    );
+    await eventually(() => expect($$('#test-gpu-hide-legend svg .line-label')).toHaveLength(1));
+    expect($('.sidebar-legend')).toBeNull();
+  });
+
   it('renders legend with GPU and date entries', async () => {
     mountGpuGraph(
       <div style={{ width: 800, height: 600 }}>

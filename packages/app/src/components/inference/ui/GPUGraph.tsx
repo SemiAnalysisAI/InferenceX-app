@@ -132,11 +132,13 @@ import {
 } from '@/lib/d3-chart/layers/perf-ruler';
 import {
   keepPointLabelsInPlot,
+  NARROW_PILL_LIMIT,
   parallelismLabelBoxes,
   pillObstacles,
   placeLineLabels,
   renderLineLabels,
   updateRenderedLineLabels,
+  wrapDateLabel,
   type LineLabelSeries,
   type PillOccluder,
 } from '@/components/inference/ui/line-label-layer';
@@ -263,6 +265,7 @@ const GPUGraph = React.memo(
     footer,
     overlayData,
     runNumbering: providedRunNumbering,
+    hideLegend = false,
   }: ScatterGraphProps) => {
     const { hardwareConfig } = useInferenceData();
     const {
@@ -286,10 +289,11 @@ const GPUGraph = React.memo(
       useAdvancedLabels,
       showConcurrencyLabels,
       highContrast,
-      showLineLabels,
+      showLineLabels: preferLineLabels,
       showOffloadingLabel,
       showFrameworkLabel,
     } = useInferenceDisplay();
+    const showLineLabels = preferLineLabels || hideLegend;
     const pointLabelsVisible = showPointLabels || useAdvancedLabels || showConcurrencyLabels;
     const {
       setSelectedDates,
@@ -697,7 +701,8 @@ const GPUGraph = React.memo(
           { key: string; graphId: string; points: InferenceData[] }
         >();
         for (const [key, points] of Object.entries(rooflines)) {
-          if (points.length < 2 || !isRooflineVisible(key)) continue;
+          // Without a legend, a one-point series still needs its name on the plot.
+          if (points.length < (hideLegend ? 1 : 2) || !isRooflineVisible(key)) continue;
           const graphId = seriesIdOf(points[0]);
           const previous = bestByGraph.get(graphId);
           if (!previous || points.length > previous.points.length) {
@@ -752,11 +757,17 @@ const GPUGraph = React.memo(
         };
       };
 
+      const configureTextFor = (
+        plotWidth: number,
+      ): Parameters<typeof renderLineLabels>[2]['configureText'] =>
+        hideLegend ? (text, label) => wrapDateLabel(text, label.label, plotWidth) : undefined;
+
       return {
         type: 'custom',
         key: 'line-labels',
         displayIdentity: `${showLineLabels ? 'visible' : 'hidden'}:${showFrameworkLabel}:${paletteIdentity}`,
         render: (zoomGroup, ctx) => {
+          const configureText = configureTextFor(ctx.width);
           const { labels, occluders } = placeLabels(
             ctx.xScale as ContinuousScale,
             ctx.yScale as ContinuousScale,
@@ -767,10 +778,12 @@ const GPUGraph = React.memo(
             opacity: showLineLabels ? 0.95 : 0,
             occluders,
             labelEverySeries: true,
+            configureText,
           });
         },
         onDisplayUpdate: (zoomGroup, ctx) => {
           const transform = d3.zoomTransform(ctx.layout.svg.node()!);
+          const configureText = configureTextFor(ctx.width);
           const { labels, occluders } = placeLabels(
             transform.rescaleX(ctx.xScale as ContinuousScale),
             transform.rescaleY(ctx.yScale as ContinuousScale),
@@ -781,6 +794,7 @@ const GPUGraph = React.memo(
             opacity: showLineLabels ? 0.95 : 0,
             occluders,
             labelEverySeries: true,
+            configureText,
           });
           zoomGroup.selectAll('.line-label').raise();
         },
@@ -798,6 +812,7 @@ const GPUGraph = React.memo(
         },
       };
     }, [
+      hideLegend,
       showLineLabels,
       showFrameworkLabel,
       rooflines,
@@ -1698,6 +1713,12 @@ const GPUGraph = React.memo(
           decorateRender(ctx);
         }}
         onExportRender={decorateRender}
+        hideLegend={
+          hideLegend &&
+          (allGraphs.filter(({ id }) => idsWithData.has(id)).length > NARROW_PILL_LIMIT
+            ? 'wide'
+            : true)
+        }
         legendElement={
           <>
             <InlineNudgeSlot slot={NUDGE_SLOTS.inferenceLegend} className="mb-2" />

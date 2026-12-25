@@ -5,6 +5,7 @@ import { whiteTextFill } from '@/lib/charts/dynamic-colors';
 import { setAttrIfChanged, setStyleIfChanged } from '@/lib/d3-chart/chart-update';
 import { POINT_LABEL_ANCHOR_CLASS } from '@/lib/d3-chart/layers/canvas-point-registry';
 import { childPointLabel } from '@/lib/d3-chart/layers/scatter-points';
+import { chartFont, measureTextWidth } from '@/lib/d3-chart/dynamic-margins';
 import { plotClipSize } from '@/lib/d3-chart/plot-bounds';
 import { svgBBox } from '@/lib/d3-chart/svg-measure';
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
@@ -124,7 +125,8 @@ export interface PillOccluder {
 }
 
 const NARROW_PLOT_WIDTH = 360;
-const NARROW_PILL_LIMIT = 3;
+/** A phone-width plot names at most this many curves. */
+export const NARROW_PILL_LIMIT = 3;
 const NARROW_PILL_FONT_SIZE = 11;
 const NARROW_PILL_SHARE = 0.45;
 
@@ -822,6 +824,82 @@ const ICON_TEXT_GAP = 4;
 
 function iconSpace(icon: LineLabelIconSpec | undefined): number {
   return icon ? icon.width + ICON_TEXT_GAP : 0;
+}
+
+export const measurePillText = (value: string, weight: string) =>
+  measureTextWidth(value, chartFont(CHART_TYPE.lineLabel, weight), { whiteSpace: 'pre-wrap' });
+
+/** Draws fitted pill segments as tspans, starting a new line at each break. */
+export function renderPillSegments<
+  TSegment extends { className: string; text: string; weight: string; fill: string },
+>(
+  text: d3.Selection<SVGTextElement, LineLabelPlacement, null, undefined>,
+  fitted: readonly FittedSegment<TSegment>[],
+  maxLineWidth: number,
+  measureText: (text: string, weight: string) => number,
+): void {
+  const textX = Number(text.attr('x') ?? 0);
+  // Translators can insert tspans without bound data; those match no key and exit.
+  text
+    .selectAll<SVGTSpanElement, FittedSegment<TSegment> | undefined>('tspan')
+    .data(fitted, (segment) => segment?.className ?? '')
+    .join('tspan')
+    .attr('class', (segment) => segment.className)
+    .attr('fill', (segment) => segment.fill)
+    .attr('font-weight', (segment) => segment.weight)
+    .attr('x', null)
+    .attr('dy', null)
+    .text((segment) => segment.text);
+  let lineWidth = 0;
+  text.selectAll<SVGTSpanElement, FittedSegment<TSegment>>('tspan').each(function (segment) {
+    const width = pillTextWidth(segment.text, segment.weight, measureText);
+    if (lineWidth > 0 && (segment.lineBreak === true || lineWidth + width > maxLineWidth)) {
+      d3.select(this)
+        .attr('x', textX)
+        .attr('dy', CHART_TYPE.lineLabel + 3);
+      lineWidth = 0;
+    }
+    lineWidth += width;
+  });
+}
+
+/** Wraps "GPU (engine) · date" on a phone-width plot, so the date is never cut off. */
+export function wrapDateLabel(
+  text: d3.Selection<SVGTextElement, LineLabelPlacement, null, undefined>,
+  label: string,
+  plotWidth: number,
+): void {
+  // Wider than other phone pills: the engine name has to fit without being shortened.
+  const budget = plotWidth < NARROW_PLOT_WIDTH ? plotWidth / 2 - 10 : Infinity;
+  const parts = /^(?<gpu>.*?)(?<engine> \([^()]*\))?(?: · (?<date>[^·]*))?$/u.exec(label)?.groups;
+  if (!Number.isFinite(budget) || !parts?.gpu) {
+    text.text(label);
+    return;
+  }
+  const { gpu, engine, date } = parts;
+  const head = [
+    { className: 'll-gpu', text: gpu, fill: 'white', weight: '700' },
+    ...(engine ? [{ className: 'll-engine', text: engine, fill: 'white', weight: '400' }] : []),
+  ];
+  renderPillSegments(
+    text,
+    [
+      ...fitPillSegments(head, budget, measurePillText),
+      ...(date
+        ? [
+            {
+              className: 'll-date',
+              text: date,
+              fill: 'white',
+              weight: '600',
+              lineBreak: true as const,
+            },
+          ]
+        : []),
+    ],
+    budget,
+    measurePillText,
+  );
 }
 
 export function renderLineLabels(

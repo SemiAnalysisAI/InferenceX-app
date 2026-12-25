@@ -426,6 +426,11 @@ export interface ScatterGraphProps {
   chartDefinition: ChartDefinition;
   caption?: React.ReactNode;
   footer?: React.ReactNode;
+  /**
+   * Drops the legend panel and names every curve on the plot instead. A phone-width plot with
+   * more curves than it can label keeps the legend.
+   */
+  hideLegend?: boolean;
   onShowTable?: () => void;
   showAllHardwareTypes?: boolean;
   hardwareConfigOverride?: HardwareConfig;
