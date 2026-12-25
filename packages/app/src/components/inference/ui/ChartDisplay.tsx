@@ -119,6 +119,7 @@ import { knownIssueCsvNote, matchKnownConfigIssues } from '@/lib/benchmarks/know
 import {
   calculateCostsForGpus,
   calculatePowerForGpus,
+  cn,
   getDisplayLabel,
   getFrameworkLabel,
 } from '@/lib/shared/utils';
@@ -176,7 +177,7 @@ import {
 import { overlayRunIndex } from '@/lib/charts/overlay-run-style';
 import { unplottedModeledPower } from '@/components/inference/utils/power-chip-coverage';
 import { ActiveQuickFilters } from '@/components/inference/ui/ActiveQuickFilters';
-import { ResultContext } from '@/components/ui/result-context';
+import { CaptionField, ResultContext } from '@/components/ui/result-context';
 import { InferenceScenarioSelector } from './InferenceScenarioSelector';
 import { ModelLogo } from '@/components/ui/model-logo';
 
@@ -393,7 +394,14 @@ export default function ChartDisplay({
   embedded = false,
   centerOnEnter = false,
   headerLevel = 'title',
-}: { embedded?: boolean; centerOnEnter?: boolean; headerLevel?: 'title' | 'card' } = {}) {
+  hideHeading = false,
+}: {
+  embedded?: boolean;
+  centerOnEnter?: boolean;
+  headerLevel?: 'title' | 'card';
+  /** For a page whose own title names the chart: keeps the heading for screen readers only. */
+  hideHeading?: boolean;
+} = {}) {
   const locale = useLocale();
   const t = STRINGS[locale];
   const chartRootRef = useRef<HTMLDivElement>(null);
@@ -1650,7 +1658,10 @@ export default function ChartDisplay({
                             <Heading
                               as="h2"
                               level="card"
-                              className={powerXLayout ? 'powerx-heading' : undefined}
+                              className={cn(
+                                powerXLayout && 'powerx-heading',
+                                hideHeading && 'sr-only',
+                              )}
                               logo={<ModelLogo model={graph.model as Model} className="size-6" />}
                             >
                               <span className="chart-heading-context">
@@ -1777,6 +1788,19 @@ export default function ChartDisplay({
                                       : `scenario-select-${graphIndex}`
                                   }
                                 />
+                              ) : hideHeading ? (
+                                <>
+                                  <CaptionField
+                                    label={locale === 'zh' ? '模型' : 'Model'}
+                                    value={getModelLabel(graph.model as Model)}
+                                    testId="result-context-model"
+                                  />
+                                  <CaptionField
+                                    label={locale === 'zh' ? '工作负载' : 'Workload'}
+                                    value={workload}
+                                    testId="result-context-workload"
+                                  />
+                                </>
                               ) : undefined
                             }
                             deprecated={isModelDeprecated(selectedModel)}

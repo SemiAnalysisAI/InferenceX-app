@@ -62,7 +62,7 @@ export function NewsChart({ href, locale, caption, summary, model }: ChartProps)
         <GlobalFilterProvider initialModel={model}>
           <InferenceProvider activeTab="inference" minimalChrome quietEngineResolution>
             <figure className="min-w-0 space-y-3" data-testid="news-chart">
-              <InferenceChartDisplay embedded headerLevel="card" />
+              <InferenceChartDisplay embedded headerLevel="card" hideHeading />
               <NewsAxes />
               <figcaption className="flow-root">
                 <DashboardLink href={href} locale={locale} />
