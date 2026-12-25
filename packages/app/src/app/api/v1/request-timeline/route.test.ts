@@ -42,7 +42,10 @@ function stored(gz: Buffer, sha256: string | null = null) {
     pulled = true;
     yield gz;
   })();
-  return { value: { sha256, byteLength: gz.length, chunks }, pulled: () => pulled };
+  return {
+    value: { sha256, requestCount: 1, byteLength: gz.length, chunks },
+    pulled: () => pulled,
+  };
 }
 
 describe('request timeline route', () => {

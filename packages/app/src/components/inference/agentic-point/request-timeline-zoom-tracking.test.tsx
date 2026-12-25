@@ -11,10 +11,10 @@ import {
   useRealTimers,
 } from '@/test/helpers';
 
-import type { RequestTimeline } from '@/hooks/api/use-request-timeline';
 import { track } from '@/lib/analytics/analytics';
 
 import { RequestTimelineView } from './request-timeline';
+import { timelineOf } from './timeline-test-helpers';
 
 mock.module('@/lib/analytics/analytics', () => ({ track: vi.fn() }));
 mock.module('next/navigation', () => ({
@@ -24,30 +24,24 @@ mock.module('next/navigation', () => ({
 
 Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', { value: true, writable: true });
 
-const data: RequestTimeline = {
-  version: 1,
-  startNs: 0,
-  endNs: 2_000_000_000,
-  durationS: 2,
-  requests: [
-    {
-      cid: 'conversation-1',
-      ti: 0,
-      wid: 'worker-1',
-      ad: 0,
-      phase: 'profiling',
-      credit: 0,
-      start: 0,
-      ack: null,
-      end: 2_000_000_000,
-      ttftMs: null,
-      tpotMs: null,
-      isl: null,
-      osl: null,
-      cancelled: false,
-    },
-  ],
-};
+const data = timelineOf([
+  {
+    cid: 'conversation-1',
+    ti: 0,
+    wid: 'worker-1',
+    ad: 0,
+    phase: 'profiling',
+    credit: 0,
+    start: 0,
+    ack: null,
+    end: 2_000_000_000,
+    ttftMs: null,
+    tpotMs: null,
+    isl: null,
+    osl: null,
+    cancelled: false,
+  },
+]);
 
 let container: HTMLDivElement;
 let root: Root;

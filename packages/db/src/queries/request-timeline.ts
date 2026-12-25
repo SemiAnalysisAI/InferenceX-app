@@ -139,6 +139,7 @@ export async function readRequestTimelineGz(
 
 export interface StoredRequestTimelineGz {
   sha256: string | null;
+  requestCount: number;
   byteLength: number;
   chunks: AsyncGenerator<Buffer>;
 }
@@ -155,6 +156,7 @@ export async function getStoredRequestTimelineGz(
   const [row] = await sql`
     select
       atr.id as trace_replay_id,
+      atr.request_count,
       octet_length(atr.request_timeline_gz) as gz_bytes,
       encode(atr.request_timeline_sha256, 'hex') as sha256
     from benchmark_results br
@@ -181,6 +183,7 @@ export async function getStoredRequestTimelineGz(
   }
   return {
     sha256: typeof row.sha256 === 'string' ? row.sha256 : null,
+    requestCount: Number(row.request_count),
     byteLength,
     chunks: requestTimelineGzSlices(sql, Number(row.trace_replay_id), byteLength, sliceBytes),
   };

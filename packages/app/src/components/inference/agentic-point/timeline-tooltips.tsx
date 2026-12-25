@@ -1,9 +1,8 @@
 'use client';
 
-import type { RequestRecord } from '@/hooks/api/use-request-timeline';
-
 import { formatDuration, formatTickLabel } from './timeline-format';
 import { cursorStatsAt, type SortedRequestTimes } from './timeline-cursor-stats';
+import type { TimelineRequest } from './timeline-lanes';
 import { requestSourceLabel, shortenWid, type RequestTimelineRow } from './timeline-rows';
 import { ChartHoverCardBody } from '@/components/ui/chart-hover-card';
 import { FloatingTooltip } from '@/lib/d3-chart/floating-tooltip';
@@ -44,7 +43,7 @@ export interface TooltipData {
   x: number;
   y: number;
   row: RequestTimelineRow;
-  req: RequestRecord;
+  req: TimelineRequest;
 }
 
 export function TimelineTooltip({ data, linkable }: { data: TooltipData; linkable?: boolean }) {

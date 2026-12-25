@@ -448,7 +448,7 @@ function PointDetail({ id }: Props) {
         )}
         {renderedView === 'timeline' && traceReady && timelineQuery.data && (
           <span className="text-xs text-muted-foreground">
-            {timelineQuery.data.requests.length} {t.requests}
+            {timelineQuery.data.count} {t.requests}
           </span>
         )}
       </div>

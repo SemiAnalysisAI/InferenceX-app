@@ -1,37 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
-import type { RequestRecord, RequestTimeline } from '@/hooks/api/use-request-timeline';
-import {
-  phaseBoundarySec,
-  requestsForPhase,
-  sliceServerSeriesByPhase,
-  sliceTimelineByPhase,
-  type ServerSeriesLike,
-} from './phase-slice';
-
-function req(overrides: Partial<RequestRecord>): RequestRecord {
-  return {
-    cid: 'c',
-    ti: 0,
-    wid: 'w',
-    ad: 0,
-    phase: 'profiling',
-    credit: 0,
-    start: 0,
-    ack: null,
-    end: 1,
-    ttftMs: null,
-    tpotMs: null,
-    isl: null,
-    osl: null,
-    cancelled: false,
-    ...overrides,
-  };
-}
-
-function timeline(requests: RequestRecord[], startNs = 1_000): RequestTimeline {
-  return { version: 3, startNs, endNs: startNs + 1, durationS: 1, requests };
-}
+import { phaseBoundarySec, sliceServerSeriesByPhase, type ServerSeriesLike } from './phase-slice';
 
 function makeSeries(ts: number[]): ServerSeriesLike {
   const pts = ts.map((t) => ({ t, value: t * 10 }));
@@ -103,62 +72,5 @@ describe('sliceServerSeriesByPhase', () => {
     const before = s.kvCacheUsage.map((p) => p.t);
     sliceServerSeriesByPhase(s, 'profiling', 1, 3);
     expect(s.kvCacheUsage.map((p) => p.t)).toEqual(before);
-  });
-});
-
-describe('requestsForPhase', () => {
-  const rs = [
-    req({ phase: 'warmup', isl: 1 }),
-    req({ phase: 'profiling', isl: 2 }),
-    req({ phase: 'unknown', isl: 3 }),
-  ];
-
-  it('profiling selects only profiling rows', () => {
-    expect(requestsForPhase(rs, 'profiling').map((r) => r.isl)).toEqual([2]);
-  });
-
-  it('warmup selects everything that is not profiling', () => {
-    expect(requestsForPhase(rs, 'warmup').map((r) => r.isl)).toEqual([1, 3]);
-  });
-});
-
-describe('sliceTimelineByPhase', () => {
-  const tl = timeline(
-    [
-      req({ phase: 'warmup', credit: 0, start: 0, ack: 10, end: 50, isl: 1 }),
-      req({ phase: 'profiling', credit: 90, start: 100, ack: 120, end: 300, isl: 2 }),
-    ],
-    1_000,
-  );
-  const tlDur: RequestTimeline = { ...tl, durationS: 3 };
-
-  it('returns the input unchanged for a single-phase timeline', () => {
-    const single = timeline([req({ phase: 'profiling', start: 5 })]);
-    expect(sliceTimelineByPhase(single, 'profiling')).toBe(single);
-  });
-
-  it('warmup keeps pre-boundary requests, no rebase, startNs unchanged', () => {
-    const out = sliceTimelineByPhase(tlDur, 'warmup');
-    expect(out.requests.map((r) => r.isl)).toEqual([1]);
-    expect(out.requests[0]!.start).toBe(0);
-    expect(out.startNs).toBe(1_000);
-  });
-
-  it('profiling keeps post-boundary requests and rebases offsets + startNs', () => {
-    const out = sliceTimelineByPhase(tlDur, 'profiling');
-    expect(out.requests.map((r) => r.isl)).toEqual([2]);
-    expect(out.requests[0]!.start).toBe(0);
-    expect(out.requests[0]!.end).toBe(200);
-    expect(out.requests[0]!.ack).toBe(20);
-    expect(out.startNs).toBe(1_100);
-  });
-
-  it('keeps the first profiling request at epoch scale (#440016)', () => {
-    const boundary = 323_544_655_000;
-    const epoch = timeline(
-      [req({ phase: 'warmup', start: boundary - 1000 }), req({ start: boundary })],
-      1_790_000_000_000_000_000,
-    );
-    expect(sliceTimelineByPhase(epoch, 'profiling').requests.map((r) => r.start)).toEqual([0]);
   });
 });

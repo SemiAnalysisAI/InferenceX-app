@@ -1,4 +1,3 @@
-import type { RequestRecord, RequestTimeline } from '@/hooks/api/use-request-timeline';
 import type {
   QueueDepthPoint,
   TimeSeriesPoint,
@@ -17,21 +16,6 @@ export interface ServerSeriesLike {
   prefixCacheHitsTps: TimeSeriesPoint[];
   hostKvCacheUsage: TimeSeriesPoint[];
   kvCacheUsageByEngine: { engineLabel: string; points: TimeSeriesPoint[] }[];
-}
-
-// Keep client offsets relative. Adding epoch nanoseconds and subtracting them
-// again can round the boundary past the first profiling request.
-function phaseOffsetNs(timeline: RequestTimeline): number | null {
-  let hasWarmup = false;
-  let minProfilingStart: number | null = null;
-  for (const r of timeline.requests) {
-    if (r.phase === 'profiling') {
-      if (minProfilingStart === null || r.start < minProfilingStart) minProfilingStart = r.start;
-    } else {
-      hasWarmup = true;
-    }
-  }
-  return hasWarmup ? minProfilingStart : null;
 }
 
 export function phaseBoundarySec(
@@ -87,31 +71,4 @@ export function sliceServerSeriesByPhase<S extends ServerSeriesLike>(
 
   const durationS = phase === 'warmup' ? b : Math.max(1, fullDurationS - b);
   return { series: { ...series, ...slicedFields } as S, durationS };
-}
-
-export function requestsForPhase(requests: RequestRecord[], phase: StagePhase): RequestRecord[] {
-  return phase === 'warmup'
-    ? requests.filter((r) => r.phase !== 'profiling')
-    : requests.filter((r) => r.phase === 'profiling');
-}
-
-export function sliceTimelineByPhase(
-  timeline: RequestTimeline,
-  phase: StagePhase,
-): RequestTimeline {
-  const boundaryOff = phaseOffsetNs(timeline);
-  if (boundaryOff === null) return timeline;
-  const inPhase = (r: RequestRecord) =>
-    phase === 'warmup' ? r.start < boundaryOff : r.start >= boundaryOff;
-  const shift = phase === 'profiling' ? boundaryOff : 0;
-  const requests = timeline.requests.filter(inPhase).map((r) => ({
-    ...r,
-    credit: r.credit - shift,
-    start: r.start - shift,
-    ack: r.ack === null ? null : r.ack - shift,
-    end: r.end - shift,
-  }));
-  const durationS =
-    phase === 'warmup' ? boundaryOff / 1e9 : Math.max(1, timeline.durationS - boundaryOff / 1e9);
-  return { ...timeline, startNs: timeline.startNs + shift, requests, durationS };
 }

@@ -1,6 +1,8 @@
-import type { RequestRecord } from '@/hooks/api/use-request-timeline';
 import { localePath, type Locale } from '@/lib/i18n/i18n';
 import { AGENTX_ROUTE } from '@/lib/routing/dashboard-routes';
+
+import type { SortedRequestTimes } from './timeline-cursor-stats';
+import type { RequestTimeline, TimelineLane, TimelineRequest } from './timeline-lanes';
 
 export type RowMode = 'conversation' | 'worker';
 
@@ -19,10 +21,10 @@ export function subagentIdOf(cid: string): string | null {
 
 export function conversationHref(
   datasetSlug: string,
-  req: RequestRecord,
+  req: TimelineRequest,
   locale: Locale = 'en',
 ): string {
-  const convId = req.srcTrace ?? datasetConvId(req.cid);
+  const convId = datasetConvId(req.cid);
   const params = new URLSearchParams({ turn: String(req.ti) });
   if (typeof req.srcOuter === 'number' && Number.isInteger(req.srcOuter) && req.srcOuter >= 0) {
     params.set('raw', String(req.srcOuter));
@@ -38,7 +40,7 @@ export function conversationHref(
   );
 }
 
-export function requestSourceLabel(req: RequestRecord, locale: Locale = 'en'): string {
+export function requestSourceLabel(req: TimelineRequest, locale: Locale = 'en'): string {
   if (typeof req.srcOuter === 'number') {
     if (typeof req.srcInner === 'number')
       return locale === 'zh'
@@ -54,22 +56,15 @@ export interface RequestIdleStats {
   spanNs: number;
 }
 
-export function requestIdleStats(requests: readonly RequestRecord[]): RequestIdleStats {
-  const intervals = requests
-    .filter(({ start, end }) => Number.isFinite(start) && Number.isFinite(end) && end >= start)
-    .map(({ start, end }) => ({ start, end }))
-    .toSorted((a, b) => a.start - b.start || a.end - b.end);
-  if (intervals.length === 0) return { idleNs: 0, spanNs: 0 };
-
-  const firstStart = intervals[0]!.start;
-  let mergedEnd = intervals[0]!.end;
+export function requestIdleStats({
+  starts,
+  ends,
+}: Pick<SortedRequestTimes, 'starts' | 'ends'>): RequestIdleStats {
+  if (starts.length === 0) return { idleNs: 0, spanNs: 0 };
   let idleNs = 0;
-  for (let i = 1; i < intervals.length; i++) {
-    const interval = intervals[i]!;
-    if (interval.start > mergedEnd) idleNs += interval.start - mergedEnd;
-    if (interval.end > mergedEnd) mergedEnd = interval.end;
-  }
-  return { idleNs, spanNs: mergedEnd - firstStart };
+  // The pause before starts[i] begins once the i requests that started earlier have all ended.
+  for (let i = 1; i < starts.length; i++) idleNs += Math.max(0, starts[i]! - ends[i - 1]!);
+  return { idleNs, spanNs: ends[starts.length - 1]! - starts[0]! };
 }
 
 const ROW_COLORS = [
@@ -87,13 +82,14 @@ const ROW_COLORS = [
   '#eab308',
 ];
 
-type RowKind = 'parent' | 'worker' | 'subagent' | 'stream' | 'aux';
+export type RowKind = 'parent' | 'worker' | 'subagent' | 'stream' | 'aux';
 
 export interface RequestTimelineRow {
   key: string;
   label: string;
   color: string;
-  requests: RequestRecord[];
+  lanes: TimelineLane[];
+  requestCount: number;
   depth: number;
   kind: RowKind;
   streamCount?: number;
@@ -136,57 +132,46 @@ export function splitTimelineCid(cid: string): {
   return { parent, subagentBase: raw, stream: null, aux: null };
 }
 
-export function conversationReplayKey(request: RequestRecord): string {
-  const parent = splitTimelineCid(request.cid).parent;
-  return request.ri === undefined ? parent : `${parent}::replay-lane:${request.ri}`;
+export function conversationReplayKey({ cid, ri }: Pick<TimelineLane, 'cid' | 'ri'>): string {
+  const parent = splitTimelineCid(cid).parent;
+  return ri === undefined ? parent : `${parent}::replay-lane:${ri}`;
 }
 
-/**
- * Calls `open` once per conversation and replay instead of once per request: large runs repeat a
- * few thousand conversations over millions of requests.
- */
-function oncePerReplay<T>(open: (request: RequestRecord) => T): (request: RequestRecord) => T {
-  const conversations = new Map<string, Map<number | undefined, T>>();
-  return (request) => {
-    let replays = conversations.get(request.cid);
-    if (!replays) {
-      replays = new Map();
-      conversations.set(request.cid, replays);
-    }
-    let value = replays.get(request.ri);
-    if (value === undefined) {
-      value = open(request);
-      replays.set(request.ri, value);
-    }
-    return value;
-  };
-}
-
-function requestsIn<K>(lanes: Map<K, RequestRecord[]>, key: K): RequestRecord[] {
-  let requests = lanes.get(key);
-  if (!requests) {
-    requests = [];
-    lanes.set(key, requests);
+function lanesIn<K>(rows: Map<K, TimelineLane[]>, key: K): TimelineLane[] {
+  let lanes = rows.get(key);
+  if (!lanes) {
+    lanes = [];
+    rows.set(key, lanes);
   }
-  return requests;
+  return lanes;
 }
+
+const firstStartOf = (lanes: TimelineLane[]): number =>
+  lanes.reduce((first, lane) => Math.min(first, lane.firstStart), Number.POSITIVE_INFINITY);
+
+const byFirstStart = (a: [string, TimelineLane[]], b: [string, TimelineLane[]]): number =>
+  firstStartOf(a[1]) - firstStartOf(b[1]);
+
+const countRequests = (lanes: TimelineLane[]): number =>
+  lanes.reduce((count, lane) => count + lane.to - lane.from, 0);
 
 export function computeStableRowIndex(
-  requests: readonly RequestRecord[],
+  { warmup, profiling }: RequestTimeline['phases'],
   mode: RowMode,
 ): Map<string, number> {
   const firstStart = new Map<string, number>();
-  const inProfiling = new Set<string>();
-  const inWarmup = new Set<string>();
-  const rowKey =
-    mode === 'conversation' ? oncePerReplay(conversationReplayKey) : (r: RequestRecord) => r.wid;
-  for (const r of requests) {
-    const key = rowKey(r);
-    const cur = firstStart.get(key);
-    if (cur === undefined || r.start < cur) firstStart.set(key, r.start);
-    if (r.phase === 'profiling') inProfiling.add(key);
-    else inWarmup.add(key);
-  }
+  const keysIn = (lanes: TimelineLane[]): Set<string> => {
+    const keys = new Set<string>();
+    for (const lane of lanes) {
+      const key = mode === 'conversation' ? conversationReplayKey(lane) : lane.wid;
+      const current = firstStart.get(key);
+      if (current === undefined || lane.firstStart < current) firstStart.set(key, lane.firstStart);
+      keys.add(key);
+    }
+    return keys;
+  };
+  const inWarmup = keysIn(warmup.lanes);
+  const inProfiling = keysIn(profiling.lanes);
   const spansBoth = (key: string) => inProfiling.has(key) && inWarmup.has(key);
   const keys = [...firstStart.keys()].toSorted(
     (a, b) =>
@@ -200,85 +185,72 @@ export function computeStableRowIndex(
 }
 
 export function buildRequestTimelineRows(
-  requests: RequestRecord[],
+  lanes: TimelineLane[],
   mode: RowMode,
   expandedSubagents: ReadonlySet<string>,
-  stableRowIndex?: ReadonlyMap<string, number>,
+  index: ReadonlyMap<string, number>,
   locale: Locale = 'en',
 ): RequestTimelineRow[] {
-  const index = stableRowIndex ?? computeStableRowIndex(requests, mode);
   const colorFor = (key: string) =>
     ROW_COLORS[
       (((index.get(key) ?? 0) % ROW_COLORS.length) + ROW_COLORS.length) % ROW_COLORS.length
     ]!;
   const orderOf = (key: string) => index.get(key) ?? Number.POSITIVE_INFINITY;
   if (mode !== 'conversation') {
-    const groups = new Map<string, RequestRecord[]>();
-    for (const r of requests) {
-      let list = groups.get(r.wid);
-      if (!list) {
-        list = [];
-        groups.set(r.wid, list);
-      }
-      list.push(r);
-    }
-    const rows: RequestTimelineRow[] = [];
-    for (const [key, list] of groups) {
-      list.sort((a, b) => a.start - b.start);
-      rows.push({
+    const workers = new Map<string, TimelineLane[]>();
+    for (const lane of lanes) lanesIn(workers, lane.wid).push(lane);
+    return [...workers]
+      .toSorted(([a], [b]) => orderOf(a) - orderOf(b))
+      .map(([key, workerLanes]) => ({
         key,
         label: shortenWid(key),
         color: colorFor(key),
-        requests: list,
+        lanes: workerLanes,
+        requestCount: countRequests(workerLanes),
         depth: 0,
         kind: 'worker',
-      });
-    }
-    rows.sort(
-      (a, b) => orderOf(a.key) - orderOf(b.key) || a.requests[0]!.start - b.requests[0]!.start,
-    );
-    return rows;
+      }));
   }
 
   interface SubagentLanes {
-    streams: Map<number | null, RequestRecord[]>;
-    aux: Map<string, RequestRecord[]>;
+    streams: Map<number | null, TimelineLane[]>;
+    aux: Map<string, TimelineLane[]>;
   }
   interface Tree {
     groupKey: string;
     parentCid: string;
     replayIndex?: number;
-    parentReqs: RequestRecord[];
-    parentAux: Map<string, RequestRecord[]>;
+    parentLanes: TimelineLane[];
+    parentAux: Map<string, TimelineLane[]>;
     subagents: Map<string, SubagentLanes>;
   }
   const trees = new Map<string, Tree>();
-  const laneOf = oncePerReplay((r) => {
-    const { parent, subagentBase, stream, aux } = splitTimelineCid(r.cid);
-    const groupKey = conversationReplayKey(r);
+  for (const lane of lanes) {
+    const { parent, subagentBase, stream, aux } = splitTimelineCid(lane.cid);
+    const groupKey = conversationReplayKey(lane);
     let tree = trees.get(groupKey);
     if (!tree) {
       tree = {
         groupKey,
         parentCid: parent,
-        replayIndex: r.ri,
-        parentReqs: [],
+        replayIndex: lane.ri,
+        parentLanes: [],
         parentAux: new Map(),
         subagents: new Map(),
       };
       trees.set(groupKey, tree);
     }
     if (subagentBase === null) {
-      return aux === null ? tree.parentReqs : requestsIn(tree.parentAux, aux);
+      (aux === null ? tree.parentLanes : lanesIn(tree.parentAux, aux)).push(lane);
+      continue;
     }
-    let lanes = tree.subagents.get(subagentBase);
-    if (!lanes) {
-      lanes = { streams: new Map(), aux: new Map() };
-      tree.subagents.set(subagentBase, lanes);
+    let subagent = tree.subagents.get(subagentBase);
+    if (!subagent) {
+      subagent = { streams: new Map(), aux: new Map() };
+      tree.subagents.set(subagentBase, subagent);
     }
-    return aux === null ? requestsIn(lanes.streams, stream) : requestsIn(lanes.aux, aux);
-  });
-  for (const r of requests) laneOf(r).push(r);
+    (aux === null ? lanesIn(subagent.streams, stream) : lanesIn(subagent.aux, aux)).push(lane);
+  }
 
   const sortedTrees = [...trees.values()].toSorted(
     (a, b) => orderOf(a.groupKey) - orderOf(b.groupKey),
@@ -286,8 +258,7 @@ export function buildRequestTimelineRows(
   const rows: RequestTimelineRow[] = [];
   for (const tree of sortedTrees) {
     const color = colorFor(tree.groupKey);
-    tree.parentReqs.sort((a, b) => a.start - b.start);
-    const parentRowKey = tree.parentReqs.length > 0 ? tree.groupKey : `__parent_${tree.groupKey}`;
+    const parentRowKey = tree.parentLanes.length > 0 ? tree.groupKey : `__parent_${tree.groupKey}`;
     const replayLabel =
       tree.replayIndex === undefined
         ? tree.parentCid
@@ -296,73 +267,59 @@ export function buildRequestTimelineRows(
       key: parentRowKey,
       label: replayLabel,
       color,
-      requests: tree.parentReqs,
+      lanes: tree.parentLanes,
+      requestCount: countRequests(tree.parentLanes),
       depth: 0,
       kind: 'parent',
     });
 
-    const parentAuxEntries = [...tree.parentAux.entries()].toSorted(
-      (a, b) =>
-        (a[1][0]?.start ?? Number.POSITIVE_INFINITY) - (b[1][0]?.start ?? Number.POSITIVE_INFINITY),
-    );
-    for (const [auxId, reqs] of parentAuxEntries) {
-      reqs.sort((a, b) => a.start - b.start);
+    for (const [auxId, auxLanes] of [...tree.parentAux].toSorted(byFirstStart)) {
       rows.push({
         key: `${tree.groupKey}::aux:${auxId}`,
         label: `aux ${auxId} · ${locale === 'zh' ? '并行' : 'parallel'}`,
         color,
-        requests: reqs,
+        lanes: auxLanes,
+        requestCount: countRequests(auxLanes),
         depth: 1,
         kind: 'aux',
         parentRowKey,
       });
     }
 
-    const subagentEntries = [...tree.subagents.entries()].toSorted((a, b) => {
-      const aStart = Math.min(
-        ...[...a[1].streams.values(), ...a[1].aux.values()].map(
-          (reqs) => reqs[0]?.start ?? Number.POSITIVE_INFINITY,
-        ),
-      );
-      const bStart = Math.min(
-        ...[...b[1].streams.values(), ...b[1].aux.values()].map(
-          (reqs) => reqs[0]?.start ?? Number.POSITIVE_INFINITY,
-        ),
-      );
-      return aStart - bStart;
-    });
-    for (const [saBase, lanes] of subagentEntries) {
+    const subagentStart = ({ streams, aux }: SubagentLanes) =>
+      firstStartOf([...streams.values(), ...aux.values()].flat());
+    const subagentEntries = [...tree.subagents].toSorted(
+      (a, b) => subagentStart(a[1]) - subagentStart(b[1]),
+    );
+    for (const [saBase, subagent] of subagentEntries) {
       const subagentKey = `${tree.groupKey}::sa:${saBase}`;
-      const allReqs: RequestRecord[] = [];
-      for (const reqs of lanes.streams.values()) {
-        for (const request of reqs) allReqs.push(request);
-      }
-      allReqs.sort((a, b) => a.start - b.start);
-      const streamCount = lanes.streams.size;
+      const streamLanes = [...subagent.streams.values()].flat();
+      const streamCount = subagent.streams.size;
       rows.push({
         key: subagentKey,
         label: `↳ ${formatSubagentLabel(saBase, locale)}`,
         color,
-        requests: allReqs,
+        lanes: streamLanes,
+        requestCount: countRequests(streamLanes),
         depth: 1,
         kind: 'subagent',
         streamCount,
-        auxCount: lanes.aux.size,
+        auxCount: subagent.aux.size,
       });
 
       if (streamCount > 1 && expandedSubagents.has(subagentKey)) {
-        const streamEntries = [...lanes.streams.entries()].toSorted((a, b) => {
+        const streamEntries = [...subagent.streams].toSorted((a, b) => {
           const ai = a[0] ?? -1;
           const bi = b[0] ?? -1;
           return ai - bi;
         });
-        for (const [streamIdx, reqs] of streamEntries) {
-          reqs.sort((a, b) => a.start - b.start);
+        for (const [streamIdx, lanesOfStream] of streamEntries) {
           rows.push({
             key: `${subagentKey}:s${streamIdx ?? '∅'}`,
             label: `${locale === 'zh' ? '流' : 'stream'} ${streamIdx ?? '∅'}`,
             color,
-            requests: reqs,
+            lanes: lanesOfStream,
+            requestCount: countRequests(lanesOfStream),
             depth: 2,
             kind: 'stream',
             parentRowKey: subagentKey,
@@ -370,18 +327,13 @@ export function buildRequestTimelineRows(
         }
       }
 
-      const auxEntries = [...lanes.aux.entries()].toSorted(
-        (a, b) =>
-          (a[1][0]?.start ?? Number.POSITIVE_INFINITY) -
-          (b[1][0]?.start ?? Number.POSITIVE_INFINITY),
-      );
-      for (const [auxId, reqs] of auxEntries) {
-        reqs.sort((a, b) => a.start - b.start);
+      for (const [auxId, auxLanes] of [...subagent.aux].toSorted(byFirstStart)) {
         rows.push({
           key: `${subagentKey}:aux:${auxId}`,
           label: `aux ${auxId} · ${locale === 'zh' ? '并行' : 'parallel'}`,
           color,
-          requests: reqs,
+          lanes: auxLanes,
+          requestCount: countRequests(auxLanes),
           depth: 2,
           kind: 'aux',
           parentRowKey: subagentKey,
