@@ -65,6 +65,16 @@ describe('News layout', () => {
         cy.get('[data-testid="news-dashboard-link"]').should('have.css', 'padding-left', '8px');
       }
       cy.get('[data-testid="news-chart"] [role="combobox"]').should('have.length', 2);
+      // The page title names the chart, so its own heading is for screen readers only.
+      cy.get('[data-testid="news-chart"] [data-testid="chart-figure"] h2')
+        .should('not.be.empty')
+        .and('have.class', 'sr-only');
+      cy.get('[data-testid="news-chart"] [data-testid="result-context-model"]').should(
+        'be.visible',
+      );
+      cy.get('[data-testid="news-chart"] [data-testid="result-context-workload"]').should(
+        'be.visible',
+      );
       cy.get('[data-testid="news-detail"]').should(($main) => {
         const bounds = (selector: string) => $main.find(selector)[0].getBoundingClientRect();
         const topic = bounds('[data-testid="news-topic"]');
