@@ -28,6 +28,26 @@ describe('AIPerf phase log identity', () => {
     return readAgentxPhaseLog(profile, 10);
   }
 
+  it('reads the same cancellation count from both final error labels', async () => {
+    // GLM-5.4 TP8 c12, InferenceX run 51800293455.
+    const snapshot =
+      '2026-12-25 16:19:30.251 - PhaseRunner - NOTICE - Phase profiling (profiling) sending complete | sent=1,640, completed=1,634, in_flight=6 | sessions: sent=22, completed=13 | timeout_triggered=True';
+    const final =
+      '2026-12-25 16:20:00.251 - PhaseRunner - NOTICE - Phase profiling (profiling) complete | completed=1,639, cancelled=1, worker_errors=0 | sessions: completed=13, cancelled=0 | elapsed=3630.00s | grace_period_timeout=True';
+    for (const line of [final.replace('worker_errors', 'errors'), final]) {
+      fs.writeFileSync(log, [snapshot, line].join('\n'));
+      expect(await readAgentxPhaseLog(profile, 1639)).toEqual({
+        sent: 1640,
+        completed: 1639,
+        cancelled: 1,
+        errors: 0,
+      });
+    }
+    expect(
+      await read(sending, complete.replace('errors=0', 'worker_errors=0, errors=0')),
+    ).toBeNull();
+  });
+
   it('uses final request counts rather than sessions, warmup or the sending snapshot', async () => {
     expect(
       await read(complete.replaceAll('profiling', 'warmup'), sending, complete, stats),
@@ -86,32 +106,35 @@ describe('AIPerf phase log identity', () => {
     expect(await readAgentxPhaseLog(profile, 1341)).toBeNull();
   });
 
-  it('binds failed requests to both PhaseRunner counts and to their own error records', async () => {
-    const failed = complete.replace('errors=0', 'errors=1');
-    const bound = stats
-      .replace('final_request_errors=0', 'final_request_errors=1')
-      .replace('success_records=10, error_records=0', 'success_records=9, error_records=1');
-    fs.writeFileSync(log, [sending, failed, bound].join('\n'));
-    expect(await readAgentxPhaseLog(profile, 9)).toEqual({
-      sent: 12,
-      completed: 10,
-      cancelled: 2,
-      errors: 1,
-      requestErrors: 1,
-    });
-    for (const events of [
-      [sending, failed],
-      [sending, failed, bound.replace('final_request_errors=1', 'final_request_errors=0')],
-      [
-        sending,
-        failed.replace('errors=1', 'errors=2'),
-        bound.replace('final_request_errors=1', 'final_request_errors=2'),
-      ],
-    ]) {
-      fs.writeFileSync(log, events.join('\n'));
-      expect(await readAgentxPhaseLog(profile, 9)).toBeNull();
-    }
-  });
+  it.each(['errors', 'worker_errors'])(
+    'binds %s to the final counts and error records',
+    async (label) => {
+      const failed = complete.replace('errors=0', `${label}=1`);
+      const bound = stats
+        .replace('final_request_errors=0', 'final_request_errors=1')
+        .replace('success_records=10, error_records=0', 'success_records=9, error_records=1');
+      fs.writeFileSync(log, [sending, failed, bound].join('\n'));
+      expect(await readAgentxPhaseLog(profile, 9)).toEqual({
+        sent: 12,
+        completed: 10,
+        cancelled: 2,
+        errors: 1,
+        requestErrors: 1,
+      });
+      for (const events of [
+        [sending, failed],
+        [sending, failed, bound.replace('final_request_errors=1', 'final_request_errors=0')],
+        [
+          sending,
+          failed.replace('errors=1', 'errors=2'),
+          bound.replace('final_request_errors=1', 'final_request_errors=2'),
+        ],
+      ]) {
+        fs.writeFileSync(log, events.join('\n'));
+        expect(await readAgentxPhaseLog(profile, 9)).toBeNull();
+      }
+    },
+  );
 
   it('does not borrow another run or follow a log symlink', async () => {
     const other = path.join(root, 'logs', 'aiperf.log');
