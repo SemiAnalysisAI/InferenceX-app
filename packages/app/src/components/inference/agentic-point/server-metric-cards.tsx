@@ -2,7 +2,6 @@
 
 import { useMemo } from 'react';
 
-import type { RequestChartData } from '@/hooks/api/use-request-chart-data';
 import type {
   PointMeta,
   QueueDepthPoint,
@@ -18,18 +17,15 @@ import { ChartEmpty, ChartSkeleton } from './chart-shared';
 import { ExpandableChart } from './expandable-chart';
 import { METRIC_HELP } from './metric-help';
 import type { PhaseSlicedSeries, ServerSeriesLike } from './phase-slice';
+import type { RequestCharts } from './request-charts';
 import { StackedAreaChart, TimeSeriesChart } from './time-series-chart';
 import {
-  cumulativeCompletedRequests,
   cumulativeDifferenceMonotonic,
-  cumulativeTimeAverage,
   cumulativeUniqueInputTokens,
   buildThroughputChartSeries,
-  inflightUniqueTokens,
   rollingAverage,
   rollingRatioFromComponents,
   rollingRatioOfSums,
-  timeRollingAverage,
   type ThroughputSeriesKey,
 } from './time-series-math';
 
@@ -257,15 +253,15 @@ export function KvCacheUtilizationCard({ sliced, scopeLabel }: GaugeProps) {
 export function RequestActivityCard({
   sliced,
   scopeLabel,
-  phaseTimeline,
-  timelineLoading,
-  timelineError,
+  requestCharts,
+  requestChartsLoading,
+  requestChartsError,
   view,
   onViewChange,
 }: GaugeProps & {
-  phaseTimeline: RequestChartData | null;
-  timelineLoading: boolean;
-  timelineError?: string;
+  requestCharts: RequestCharts | null;
+  requestChartsLoading: boolean;
+  requestChartsError?: string;
   view?: RequestActivityView;
   onViewChange: (view: RequestActivityView) => void;
 }) {
@@ -275,10 +271,6 @@ export function RequestActivityCard({
     { value: 'queue', label: t.queueOption, testId: 'request-activity-queue' },
     { value: 'completed', label: t.completedOption, testId: 'request-activity-completed' },
   ];
-  const completedRequests = useMemo(
-    () => (phaseTimeline ? cumulativeCompletedRequests(phaseTimeline.requests) : null),
-    [phaseTimeline],
-  );
   return (
     <ExpandableChart
       title={view === 'queue' ? `${t.queueTitle} · ${scopeLabel ?? t.pooled}` : t.completedTitle}
@@ -301,21 +293,21 @@ export function RequestActivityCard({
       }
       render={(size) => {
         if (view !== 'queue') {
-          if (!phaseTimeline) {
-            if (timelineLoading) return <ChartSkeleton />;
-            return <ChartEmpty message={timelineError} />;
+          if (!requestCharts) {
+            if (requestChartsLoading) return <ChartSkeleton />;
+            return <ChartEmpty message={requestChartsError} />;
           }
           return (
             <TimeSeriesChart
               series={[
                 {
                   name: t.completedSeries,
-                  data: completedRequests ?? [],
+                  data: requestCharts.completed,
                   color: '#3b82f6',
                   strokeWidth: 2.5,
                 },
               ]}
-              durationS={phaseTimeline.durationS}
+              durationS={requestCharts.durationS}
               yAxisLabel={t.requestsAxis}
               {...size}
             />
@@ -601,55 +593,43 @@ export function CumulativeUniqueInputTokensCard({ sliced }: { sliced: SlicedServ
 }
 
 export function InflightUniqueTokensCard({
-  phaseTimeline,
-  timelineLoading,
+  requestCharts,
+  isLoading,
   kvCachePoolTokens,
 }: {
-  phaseTimeline: RequestChartData | null;
-  timelineLoading: boolean;
+  requestCharts: RequestCharts | null;
+  isLoading: boolean;
   kvCachePoolTokens: number | null;
 }) {
   const locale = useLocale();
   const t = SERVER_STRINGS[locale];
-  const inflightSeries = useMemo(() => {
-    if (!phaseTimeline) return null;
-    const raw = inflightUniqueTokens(phaseTimeline.requests);
-    return {
-      raw,
-      smoothed: timeRollingAverage(raw, 30),
-      cumulative: cumulativeTimeAverage(raw),
-    };
-  }, [phaseTimeline]);
   return (
     <ExpandableChart
       title={t.inflightTitle}
       help={METRIC_HELP[locale].inflight}
       testId="unique-input-inflight-chart"
       render={(size) => {
-        if (!phaseTimeline) {
-          return timelineLoading ? <ChartSkeleton /> : <ChartEmpty />;
-        }
-        const raw = inflightSeries?.raw ?? [];
-        const smoothed = inflightSeries?.smoothed ?? [];
+        if (!requestCharts) return isLoading ? <ChartSkeleton /> : <ChartEmpty />;
+        const { raw, average, cumulative } = requestCharts.uniqueTokensInFlight;
         const pool = kvCachePoolTokens;
         return (
           <TimeSeriesChart
             series={[
               {
                 name: t.inflightSeries,
-                data: smoothed,
+                data: average,
                 rawData: raw,
                 color: '#a855f7',
                 strokeWidth: 2,
               },
               {
                 name: t.cumulativeAvg,
-                data: inflightSeries?.cumulative ?? [],
+                data: cumulative,
                 color: '#ef4444',
                 strokeWidth: 3,
               },
             ]}
-            durationS={phaseTimeline.durationS}
+            durationS={requestCharts.durationS}
             yAxisLabel={t.tokensAxis}
             refLines={
               pool && pool > 0

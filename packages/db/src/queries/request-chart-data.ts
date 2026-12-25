@@ -3,7 +3,12 @@ import {
   type RequestRecord,
   type RequestTimeline,
 } from '../etl/compute-request-timeline';
-import { decodeRequestChartColumns } from '../etl/request-chart-columns';
+import {
+  decodeRequestChartArrays,
+  decodeRequestChartColumns,
+  encodeRequestChartColumns,
+  type RequestChartArrays,
+} from '../etl/request-chart-columns';
 import {
   scanRequestTimelineGz,
   scanRequestTimelineText,
@@ -301,11 +306,12 @@ async function scanStoredRequestChartData(
   }
 }
 
-export async function getRequestChartData(
+async function loadRequestChartData<T>(
   sql: DbClient,
   benchmarkResultId: number,
-  legacyProjectionMaxRequests = LEGACY_PROJECTION_MAX_REQUESTS,
-): Promise<RequestChartDataWire | null> {
+  decode: (gz: Buffer) => T,
+  legacyProjectionMaxRequests: number,
+): Promise<T | RequestChartDataWire | null> {
   const rows = (await sql`
     select
       atr.id as trace_replay_id,
@@ -349,7 +355,7 @@ export async function getRequestChartData(
 
   if (row.columns_bytes !== null) {
     try {
-      return decodeRequestChartColumns(
+      return decode(
         await readRequestChartColumns(
           sql,
           row.trace_replay_id,
@@ -377,4 +383,33 @@ export async function getRequestChartData(
   if (!row.has_blob) return null;
   const timeline = await getRequestTimeline(sql, benchmarkResultId);
   return timeline ? encodeRequestChartData(timeline, timeline.requests) : null;
+}
+
+export function getRequestChartData(
+  sql: DbClient,
+  benchmarkResultId: number,
+  legacyProjectionMaxRequests = LEGACY_PROJECTION_MAX_REQUESTS,
+): Promise<RequestChartDataWire | null> {
+  return loadRequestChartData(
+    sql,
+    benchmarkResultId,
+    decodeRequestChartColumns,
+    legacyProjectionMaxRequests,
+  );
+}
+
+/** The same requests without a tuple each, which would take 2.5 million of them 500 MB. */
+export async function getRequestChartArrays(
+  sql: DbClient,
+  benchmarkResultId: number,
+): Promise<RequestChartArrays | null> {
+  const data = await loadRequestChartData(
+    sql,
+    benchmarkResultId,
+    decodeRequestChartArrays,
+    LEGACY_PROJECTION_MAX_REQUESTS,
+  );
+  return data && 'requests' in data
+    ? decodeRequestChartArrays(encodeRequestChartColumns(data))
+    : data;
 }

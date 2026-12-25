@@ -1058,7 +1058,7 @@ export const apiRouteCatalog = [
       en: 'Agentic point-detail BFF with a compact dictionary-encoded request projection coupled to the chart implementation.',
       zh: '智能体数据点详情页专用 BFF；其字典编码的精简请求投影与图表实现紧密耦合。',
     },
-    sourceSha256: 'fd4685f8d9632db8b4ff2de235d2fd4a2ffb64c5a0a4f99e22db196558194653',
+    sourceSha256: '50b33324cbc01f721391a47b7d7c9478c01fbc54f1277060bec46f96f74112ff',
   },
   {
     source: 'src/app/api/v1/request-timeline/route.ts',

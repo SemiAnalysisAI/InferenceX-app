@@ -143,6 +143,7 @@ export function useByIdQuery<T, TSelected = T>(
   /** The route may redirect to its Blob copy, so a network failure is retried with `redirect=0`. */
   blobRedirect = false,
   readResponse: (response: Response) => Promise<unknown> = readJsonResponse,
+  search = '',
 ) {
   const selectNullable = useCallback(
     (data: T | null): TSelected | null =>
@@ -154,7 +155,7 @@ export function useByIdQuery<T, TSelected = T>(
     queryKey: [endpoint, id] as const,
     queryFn: async ({ signal, client, queryKey }): Promise<T | null> => {
       if (!id) return null;
-      const url = `/api/v1/${endpoint}?id=${id}`;
+      const url = `/api/v1/${endpoint}?id=${id}${search}`;
       const previous = revalidate ? asObject(client.getQueryData(queryKey)) : undefined;
       const validator = previous && payloadValidators.get(previous);
       const init = validator ? { signal, headers: { 'If-None-Match': validator } } : { signal };
@@ -175,7 +176,7 @@ export function useByIdQuery<T, TSelected = T>(
     ...(revalidate
       ? { staleTime: 0, refetchOnWindowFocus: true, structuralSharing: shareValidated }
       : { staleTime: STALE_TIME_MS }),
-    // Blob copies hold every request of a run, up to 1 GB, so they go when the reader leaves.
+    // Blob copies can hold every request of a run, up to 1 GB, so they go when the reader leaves.
     ...(blobRedirect && { gcTime: 0 }),
     select: selectNullable,
   });

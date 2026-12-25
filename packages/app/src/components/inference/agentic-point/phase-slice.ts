@@ -1,4 +1,3 @@
-import type { RequestChartData, RequestChartRecord } from '@/hooks/api/use-request-chart-data';
 import type { RequestRecord, RequestTimeline } from '@/hooks/api/use-request-timeline';
 import type {
   QueueDepthPoint,
@@ -20,16 +19,9 @@ export interface ServerSeriesLike {
   kvCacheUsageByEngine: { engineLabel: string; points: TimeSeriesPoint[] }[];
 }
 
-type RequestPhaseData = Pick<RequestChartData, 'startNs' | 'durationS' | 'requests'>;
-
-export function timelineHasWarmup(timeline: RequestPhaseData | null | undefined): boolean {
-  return Boolean(timeline?.requests.some((r) => r.phase !== 'profiling'));
-}
-
 // Keep client offsets relative. Adding epoch nanoseconds and subtracting them
 // again can round the boundary past the first profiling request.
-function phaseOffsetNs(timeline: RequestPhaseData | null | undefined): number | null {
-  if (!timeline) return null;
+function phaseOffsetNs(timeline: RequestTimeline): number | null {
   let hasWarmup = false;
   let minProfilingStart: number | null = null;
   for (const r of timeline.requests) {
@@ -42,18 +34,11 @@ function phaseOffsetNs(timeline: RequestPhaseData | null | undefined): number | 
   return hasWarmup ? minProfilingStart : null;
 }
 
-export function phaseBoundaryNs(timeline: RequestPhaseData | null | undefined): number | null {
-  const offset = phaseOffsetNs(timeline);
-  return timeline && offset !== null ? timeline.startNs + offset : null;
-}
-
 export function phaseBoundarySec(
   serverMetrics: Pick<TraceServerMetrics, 'startNs'> | null | undefined,
-  timeline: RequestPhaseData | null | undefined,
+  boundaryNs: number | null | undefined,
 ): number | null {
-  if (!serverMetrics) return null;
-  const boundaryNs = phaseBoundaryNs(timeline);
-  if (boundaryNs === null) return null;
+  if (!serverMetrics || typeof boundaryNs !== 'number') return null;
   return Math.max(0, (boundaryNs - serverMetrics.startNs) / 1e9);
 }
 
@@ -129,30 +114,4 @@ export function sliceTimelineByPhase(
   const durationS =
     phase === 'warmup' ? boundaryOff / 1e9 : Math.max(1, timeline.durationS - boundaryOff / 1e9);
   return { ...timeline, startNs: timeline.startNs + shift, requests, durationS };
-}
-
-export function sliceRequestChartDataByPhase(
-  data: RequestChartData,
-  phase: StagePhase,
-): RequestChartData {
-  const boundaryOff = phaseOffsetNs(data);
-  // The compact wire format rounds request offsets to microseconds, but not
-  // durationS. Include a rounded final completion without admitting later data.
-  const endNs = data.durationS * 1e9;
-  let lastNs = endNs;
-  for (const r of data.requests) {
-    if (r.end > lastNs && r.end <= endNs + 500) lastNs = r.end;
-  }
-  if (boundaryOff === null) return lastNs === endNs ? data : { ...data, durationS: lastNs / 1e9 };
-  const inPhase = (request: RequestChartRecord) =>
-    phase === 'warmup' ? request.start < boundaryOff : request.start >= boundaryOff;
-  const shift = phase === 'profiling' ? boundaryOff : 0;
-  const requests = data.requests.filter(inPhase).map((request) => ({
-    ...request,
-    start: request.start - shift,
-    end: request.end - shift,
-  }));
-  const durationS =
-    phase === 'warmup' ? boundaryOff / 1e9 : Math.max(1, (lastNs - boundaryOff) / 1e9);
-  return { ...data, startNs: data.startNs + shift, requests, durationS };
 }
