@@ -402,7 +402,10 @@ export default function ChartDisplay({
   headerLevel?: 'title' | 'card';
   /** For a page whose own title names the chart: keeps the heading for screen readers only. */
   hideHeading?: boolean;
-  /** Drops the legend panel and names every curve on the plot instead. */
+  /**
+   * Drops the legend panel and names every curve on the plot instead. A phone-width plot with
+   * more curves than it can label keeps the legend.
+   */
   hideLegend?: boolean;
 } = {}) {
   const locale = useLocale();

@@ -124,7 +124,8 @@ export interface PillOccluder {
 }
 
 const NARROW_PLOT_WIDTH = 360;
-const NARROW_PILL_LIMIT = 3;
+/** A phone-width plot names at most this many curves. */
+export const NARROW_PILL_LIMIT = 3;
 const NARROW_PILL_FONT_SIZE = 11;
 const NARROW_PILL_SHARE = 0.45;
 

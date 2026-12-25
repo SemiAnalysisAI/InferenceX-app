@@ -49,7 +49,7 @@ function D3ChartInner<T>(
   }: D3ChartProps<T>,
   ref: React.ForwardedRef<D3ChartHandle>,
 ) {
-  const legendElement = hideLegend ? undefined : providedLegend;
+  const legendElement = hideLegend === true ? undefined : providedLegend;
   const svgRef = useRef<SVGSVGElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
   const scalesRef = useRef<{ xScale: BuiltScale; yScale: BuiltScale } | null>(null);
@@ -182,6 +182,7 @@ function D3ChartInner<T>(
       testId={testId}
       grabCursor={grabCursor}
       legendElement={legendElement}
+      phoneLegendOnly={hideLegend === 'wide'}
       noDataOverlay={noDataOverlay}
       figureLayout={figureLayout}
       caption={caption}

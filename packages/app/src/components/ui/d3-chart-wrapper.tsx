@@ -146,6 +146,8 @@ export interface D3ChartWrapperProps {
     svgRef: React.RefObject<SVGSVGElement | null>,
   ) => void;
   legendElement: React.ReactNode;
+  /** Hides the legend from the `sm` breakpoint up; point details still use its slot. */
+  phoneLegendOnly?: boolean;
   noDataOverlay?: React.ReactNode;
   /** Use a figure with a dedicated plot slot for sidebar layout. */
   figureLayout?: boolean;
@@ -172,6 +174,7 @@ export function D3ChartWrapper({
   dismissTooltip,
   hideTooltipElements,
   legendElement,
+  phoneLegendOnly = false,
   noDataOverlay,
   figureLayout,
   caption,
@@ -416,6 +419,7 @@ export function D3ChartWrapper({
           data-slot="chart-legend-wrapper"
           className={cn(
             'relative mt-3 w-full',
+            phoneLegendOnly && !hasDetails && 'sm:hidden',
             legendElement
               ? 'lg:max-w-96 lg:shrink-0 lg:mt-[var(--chart-legend-top)] lg:self-stretch'
               : 'max-w-96',

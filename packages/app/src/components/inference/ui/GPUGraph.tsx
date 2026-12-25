@@ -132,6 +132,7 @@ import {
 } from '@/lib/d3-chart/layers/perf-ruler';
 import {
   keepPointLabelsInPlot,
+  NARROW_PILL_LIMIT,
   parallelismLabelBoxes,
   pillObstacles,
   placeLineLabels,
@@ -1702,7 +1703,7 @@ const GPUGraph = React.memo(
           decorateRender(ctx);
         }}
         onExportRender={decorateRender}
-        hideLegend={hideLegend}
+        hideLegend={hideLegend && (idsWithData.size > NARROW_PILL_LIMIT ? 'wide' : true)}
         legendElement={
           <>
             <InlineNudgeSlot slot={NUDGE_SLOTS.inferenceLegend} className="mb-2" />

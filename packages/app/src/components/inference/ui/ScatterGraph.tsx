@@ -32,6 +32,7 @@ import { computeToggle } from '@/hooks/useTogglableSet';
 import {
   avoidPointLabelCollisions,
   fitPillSegments,
+  NARROW_PILL_LIMIT,
   parallelismLabelBoxes,
   pillObstacles,
   pillTextWidth,
@@ -4593,6 +4594,12 @@ const ScatterGraph = React.memo(
       );
     }
 
+    const labeledCurveCount =
+      new Set(filteredData.map((point) => `${point.hwKey}__${point.precision}`)).size +
+      Object.values(displayedOverlayRooflines).filter(({ hwKey }) =>
+        activeOverlayHwTypes.has(hwKey),
+      ).length;
+
     return (
       <div
         className={cn(
@@ -4641,7 +4648,7 @@ const ScatterGraph = React.memo(
               </div>
             ) : undefined
           }
-          hideLegend={hideLegend}
+          hideLegend={hideLegend && (labeledCurveCount > NARROW_PILL_LIMIT ? 'wide' : true)}
           legendElement={
             <>
               {compactPowerX && (
