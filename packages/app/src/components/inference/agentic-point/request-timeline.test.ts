@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 
-import type { RequestRecord } from '@/hooks/api/use-request-timeline';
+import type { RequestRecord } from '@semianalysisai/inferencex-db/etl/compute-request-timeline';
 
+import type { Locale } from '@/lib/i18n/i18n';
+
+import type { StagePhase } from './phase-slice';
 import {
   buildRequestTimelineRows,
   computeStableRowIndex,
@@ -13,17 +16,19 @@ import {
   timelineWheelZoomDirection,
   type TimelineViewSnapshot,
 } from './request-timeline';
+import { sortedRequestTimes } from './timeline-cursor-stats';
+import { timelineOf } from './timeline-test-helpers';
 
-const request = (start: number, end: number): RequestRecord => ({
+const request = (startUs: number, endUs: number): RequestRecord => ({
   cid: 'conversation',
-  ti: start,
+  ti: startUs,
   wid: 'worker',
   ad: 0,
   phase: 'profiling',
-  credit: start,
-  start,
+  credit: startUs * 1000,
+  start: startUs * 1000,
   ack: null,
-  end,
+  end: endUs * 1000,
   ttftMs: null,
   tpotMs: null,
   isl: null,
@@ -31,35 +36,63 @@ const request = (start: number, end: number): RequestRecord => ({
   cancelled: false,
 });
 
+function rowsOf(
+  records: RequestRecord[],
+  {
+    phase = 'profiling',
+    expanded = [],
+    locale,
+  }: { phase?: StagePhase; expanded?: string[]; locale?: Locale } = {},
+) {
+  const { phases, columns } = timelineOf(records);
+  return buildRequestTimelineRows(
+    phases[phase].lanes,
+    'conversation',
+    new Set(expanded),
+    computeStableRowIndex(phases, 'conversation'),
+    locale,
+  ).map((row) => ({
+    ...row,
+    turns: row.lanes
+      .flatMap(({ from, to }) => [...columns.turn.subarray(from, to)])
+      .toSorted((a, b) => a - b),
+  }));
+}
+
+function idleStatsOf(records: RequestRecord[]) {
+  const timeline = timelineOf(records);
+  return requestIdleStats(sortedRequestTimes(timeline, timeline.phases.profiling));
+}
+
 describe('requestIdleStats', () => {
   it('sums only gaps where no requests overlap', () => {
     expect(
-      requestIdleStats([
+      idleStatsOf([
         request(0, 10),
         request(5, 20),
         request(30, 40),
         request(35, 50),
         request(70, 80),
       ]),
-    ).toEqual({ idleNs: 30, spanNs: 80 });
+    ).toEqual({ idleNs: 30_000, spanNs: 80_000 });
   });
 
-  it('handles unsorted and nested requests without double-counting busy time', () => {
-    expect(requestIdleStats([request(20, 30), request(0, 100), request(10, 40)])).toEqual({
+  it('does not count busy time twice when requests contain each other', () => {
+    expect(idleStatsOf([request(0, 100), request(10, 40), request(20, 30)])).toEqual({
       idleNs: 0,
-      spanNs: 100,
+      spanNs: 100_000,
     });
   });
 
   it('does not count time before the first start or after the final end', () => {
-    expect(requestIdleStats([request(100, 200), request(300, 400)])).toEqual({
-      idleNs: 100,
-      spanNs: 300,
+    expect(idleStatsOf([request(100, 200), request(300, 400)])).toEqual({
+      idleNs: 100_000,
+      spanNs: 300_000,
     });
   });
 
   it('returns zeroes for an empty timeline', () => {
-    expect(requestIdleStats([])).toEqual({ idleNs: 0, spanNs: 0 });
+    expect(idleStatsOf([])).toEqual({ idleNs: 0, spanNs: 0 });
   });
 });
 
@@ -82,7 +115,7 @@ describe('subagent timeline hierarchy', () => {
       { ...request(40, 50), cid: 'conv::sa:subagent_002_ef01' },
     ];
 
-    const rows = buildRequestTimelineRows(records, 'conversation', new Set());
+    const rows = rowsOf(records);
     expect(rows.map(({ kind, depth }) => ({ kind, depth }))).toEqual([
       { kind: 'parent', depth: 0 },
       { kind: 'subagent', depth: 1 },
@@ -90,7 +123,7 @@ describe('subagent timeline hierarchy', () => {
       { kind: 'aux', depth: 2 },
       { kind: 'subagent', depth: 1 },
     ]);
-    expect(rows[1]!.requests.map((record) => record.cid)).toEqual(['conv::sa:subagent_001_abcd']);
+    expect(rows[1]!.lanes.map((lane) => lane.cid)).toEqual(['conv::sa:subagent_001_abcd']);
     expect(rows[1]!.auxCount).toBe(2);
     expect(rows[2]!.label).toBe('aux 011 · parallel');
     expect(rows[3]!.label).toBe('aux 012 · parallel');
@@ -103,10 +136,9 @@ describe('subagent timeline hierarchy', () => {
       { ...request(14, 18), cid: 'conv::sa:subagent_001_abcd:aux:001' },
     ];
 
-    const rows = buildRequestTimelineRows(records, 'conversation', new Set());
+    const rows = rowsOf(records);
     expect(rows.map((row) => row.kind)).toEqual(['parent', 'subagent', 'aux']);
-    expect(rows[1]!.requests).toHaveLength(2);
-    expect(rows[2]!.requests).toHaveLength(1);
+    expect(rows.map((row) => row.requestCount)).toEqual([0, 2, 1]);
   });
 
   it('parses aux lanes hanging directly off the main conversation', () => {
@@ -138,14 +170,14 @@ describe('subagent timeline hierarchy', () => {
       { ...request(20, 30), cid: 'conv::sa:subagent_001_abcd' },
     ];
 
-    const rows = buildRequestTimelineRows(records, 'conversation', new Set());
+    const rows = rowsOf(records);
     expect(rows.map(({ kind, depth }) => ({ kind, depth }))).toEqual([
       { kind: 'parent', depth: 0 },
       { kind: 'aux', depth: 1 },
       { kind: 'aux', depth: 1 },
       { kind: 'subagent', depth: 1 },
     ]);
-    expect(rows[0]!.requests.map((record) => record.cid)).toEqual(['conv']);
+    expect(rows[0]!.lanes.map((lane) => lane.cid)).toEqual(['conv']);
     expect(rows[1]!.label).toBe('aux 001 · parallel');
     expect(rows[1]!.parentRowKey).toBe('conv');
     expect(rows[2]!.label).toBe('aux red:002 · parallel');
@@ -161,11 +193,7 @@ describe('subagent timeline hierarchy', () => {
       { ...request(25, 35), cid: 'conv::sa:subagent_001_abcd:s0' },
     ];
     const starts = (expanded: string[]) =>
-      buildRequestTimelineRows(records, 'conversation', new Set(expanded)).map((row) => [
-        row.kind,
-        row.streamCount,
-        row.requests.map((record) => record.start),
-      ]);
+      rowsOf(records, { expanded }).map((row) => [row.kind, row.streamCount, row.turns]);
 
     const collapsed = [
       ['parent', undefined, [0]],
@@ -185,7 +213,7 @@ describe('subagent timeline hierarchy', () => {
       { ...request(0, 10), cid: 'conv::aux:000' },
       { ...request(5, 15), cid: 'conv' },
     ];
-    const index = computeStableRowIndex(records, 'conversation');
+    const index = computeStableRowIndex(timelineOf(records).phases, 'conversation');
     expect([...index.keys()].toSorted()).toEqual(['conv', 'other']);
     expect(index.get('conv')).toBe(0);
     expect(index.get('other')).toBe(1);
@@ -212,24 +240,18 @@ describe('reused conversation replay lanes', () => {
       },
     ];
 
-    const rows = buildRequestTimelineRows(records, 'conversation', new Set());
+    const rows = rowsOf(records);
     const parents = rows.filter((row) => row.kind === 'parent');
     expect(parents.map((row) => row.label)).toEqual([
       'reused-conversation · replay 1',
       'reused-conversation · replay 2',
     ]);
-    expect(parents.map((row) => row.requests.map((record) => record.ti))).toEqual([[26, 27], [40]]);
+    expect(parents.map((row) => row.turns)).toEqual([[26, 27], [40]]);
     expect(rows.find((row) => row.kind === 'subagent')?.key).toContain('replay-lane:1');
   });
 
   it('localizes replay labels in the Chinese timeline', () => {
-    const rows = buildRequestTimelineRows(
-      [{ ...request(0, 10), cid: 'conversation', ri: 2 }],
-      'conversation',
-      new Set(),
-      undefined,
-      'zh',
-    );
+    const rows = rowsOf([{ ...request(0, 10), cid: 'conversation', ri: 2 }], { locale: 'zh' });
     expect(rows[0]?.label).toBe('conversation · 重放 3');
   });
 
@@ -239,19 +261,8 @@ describe('reused conversation replay lanes', () => {
       { ...request(100, 110), cid: 'conversation', ri: 0, phase: 'profiling' },
       { ...request(50, 60), cid: 'conversation', ri: 1, phase: 'profiling' },
     ];
-    const index = computeStableRowIndex(records, 'conversation');
-    const warmup = buildRequestTimelineRows(
-      records.filter((record) => record.phase === 'warmup'),
-      'conversation',
-      new Set(),
-      index,
-    );
-    const profiling = buildRequestTimelineRows(
-      records.filter((record) => record.phase === 'profiling'),
-      'conversation',
-      new Set(),
-      index,
-    );
+    const warmup = rowsOf(records, { phase: 'warmup' });
+    const profiling = rowsOf(records);
 
     expect(warmup[0]?.label).toBe('conversation · replay 1');
     expect(profiling[0]?.label).toBe('conversation · replay 1');
@@ -288,9 +299,7 @@ describe('conversationHref', () => {
         ...request(0, 10),
         cid: '02bc0afb13f7a2d9efa86c28511261d85c0e::fa:003',
         ti: 3,
-        srcTrace: '02bc0afb13f7a2d9efa86c28511261d85c0e',
         srcOuter: 204,
-        srcKind: 'weka_flat',
       }),
     ).toBe('/infx/agentx/slug/conversations/02bc0afb13f7a2d9efa86c28511261d85c0e?turn=3&raw=204');
   });
@@ -301,10 +310,8 @@ describe('conversationHref', () => {
         ...request(0, 10),
         cid: '117ebe75819d050f308a0a81647893abd02d::sa:subagent_010_32ee2daa',
         ti: 16,
-        srcTrace: '117ebe75819d050f308a0a81647893abd02d',
         srcOuter: 39,
         srcInner: 16,
-        srcKind: 'weka_subagent',
       }),
     ).toBe(
       '/infx/agentx/slug/conversations/117ebe75819d050f308a0a81647893abd02d?turn=16&raw=39&inner=16',
@@ -352,19 +359,8 @@ describe('stable row order + color across phase filters', () => {
   ];
 
   it('keeps each conversation in the same position and color when the phase changes', () => {
-    const index = computeStableRowIndex(full, 'conversation');
-    const warmupRows = buildRequestTimelineRows(
-      full.filter((r) => r.phase === 'warmup'),
-      'conversation',
-      new Set(),
-      index,
-    ).filter((r) => r.kind === 'parent');
-    const profilingRows = buildRequestTimelineRows(
-      full.filter((r) => r.phase === 'profiling'),
-      'conversation',
-      new Set(),
-      index,
-    ).filter((r) => r.kind === 'parent');
+    const warmupRows = rowsOf(full, { phase: 'warmup' });
+    const profilingRows = rowsOf(full);
 
     expect(warmupRows.map((r) => r.label)).toEqual(['A', 'B']);
     expect(profilingRows.map((r) => r.label)).toEqual(['A', 'B', 'C']);
@@ -386,27 +382,9 @@ describe('stable row order + color across phase filters', () => {
       rec('B', 'profiling', 120, 130),
       rec('P', 'profiling', 50, 60),
     ];
-    const index = computeStableRowIndex(data, 'conversation');
-    const parentLabels = (phase: RequestRecord['phase']) =>
-      buildRequestTimelineRows(
-        data.filter((r) => r.phase === phase),
-        'conversation',
-        new Set(),
-        index,
-      )
-        .filter((r) => r.kind === 'parent')
-        .map((r) => r.label);
-    expect(parentLabels('warmup')).toEqual(['A', 'B', 'W1', 'W2']);
-    expect(parentLabels('profiling')).toEqual(['A', 'B', 'P']);
-  });
-
-  it('without a shared index, the same subset re-sorts by its own start times (regression guard)', () => {
-    const profilingOnly = buildRequestTimelineRows(
-      full.filter((r) => r.phase === 'profiling'),
-      'conversation',
-      new Set(),
-    ).filter((r) => r.kind === 'parent');
-    expect(profilingOnly.map((r) => r.label)).toEqual(['C', 'A', 'B']);
+    const labels = (phase: StagePhase) => rowsOf(data, { phase }).map((r) => r.label);
+    expect(labels('warmup')).toEqual(['A', 'B', 'W1', 'W2']);
+    expect(labels('profiling')).toEqual(['A', 'B', 'P']);
   });
 });
 

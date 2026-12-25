@@ -1069,6 +1069,17 @@ export const apiRouteCatalog = [
     sourceSha256: 'f1e708dca1585c4d84262a816fa49fca661a5146ac0064a01e86c8c1030b2cc7',
   },
   {
+    source: 'src/app/api/v1/request-timeline-lanes/route.ts',
+    path: '/api/v1/request-timeline-lanes',
+    method: 'GET',
+    classification: 'page-bff',
+    exclusionReason: {
+      en: 'Agentic point-detail BFF with the request timeline as delta-encoded columns coupled to the timeline view. The published form is /api/v1/request-timeline.',
+      zh: '智能体数据点详情页专用 BFF；以差分编码的列返回请求时间线，与时间线视图紧密耦合。公开接口为 /api/v1/request-timeline。',
+    },
+    sourceSha256: '0ab190a4cbd58f689b7e892619e958d6b24217fc6daa929dd3c607920c0e5469',
+  },
+  {
     source: 'src/app/api/v1/resident-sequence-lengths/route.ts',
     path: '/api/v1/resident-sequence-lengths',
     method: 'GET',
@@ -2650,7 +2661,7 @@ export const apiContractSourceDigests = [
     // stored timeline it cannot read. It returns the same RequestTimeline
     // document; current stored gzip can also stream directly with unchanged
     // CDN headers, bypassing the parsed-object Blob cache to bound memory.
-    sourceSha256: 'd05ee6cc7eb4f40fe0b91938c473d22ca6f9ff913065ef0991172d658f2ff084',
+    sourceSha256: 'f8e930069775eaeb95bbf0a0fdcf50da3ed8cef35a8333b639be6e460b1572c5',
     reviewArea: {
       en: 'Request timeline metadata, request event records, units, and nullable timings.',
       zh: '请求时间线元数据、请求事件记录、单位和可空计时字段。',
@@ -2678,7 +2689,7 @@ export const apiContractSourceDigests = [
     // stream the same ISL/OSL arrays in Node. Unreadable points are now logged
     // and, as before, omitted. The ID-keyed response shape is unchanged, so
     // the docs stand.
-    sourceSha256: '2c189f17f08f1839e3d642e4c847a356bedb97a7e675e4d51364bbb7c3255814',
+    sourceSha256: '3b33efba5a8a471dd491a050e2755f47156c16239adb05ad02a81ea492459182',
     reviewArea: {
       en: 'Trace histogram input/output token arrays and ID-keyed response shape.',
       zh: '跟踪直方图输入/输出 token 数组和按 ID 索引的响应结构。',

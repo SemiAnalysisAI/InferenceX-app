@@ -278,9 +278,7 @@ async function scanRequestChartData(
 }
 
 export function requestChartDataFromTimelineGz(gz: Buffer): Promise<RequestChartDataWire> {
-  return scanRequestChartData((onRequest) =>
-    scanRequestTimelineGz(gz, CHART_REQUEST_FIELDS, onRequest),
-  );
+  return scanRequestChartData((onRequest) => scanRequestTimelineGz([gz], onRequest));
 }
 
 async function scanStoredRequestChartData(

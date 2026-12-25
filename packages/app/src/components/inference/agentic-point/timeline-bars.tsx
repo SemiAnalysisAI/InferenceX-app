@@ -2,7 +2,6 @@
 
 import { memo } from 'react';
 
-import type { RequestRecord } from '@/hooks/api/use-request-timeline';
 import type { Locale } from '@/lib/i18n/i18n';
 
 import {
@@ -14,7 +13,9 @@ import {
   ROW_SPAN,
 } from './timeline-layout';
 import { formatTickLabel } from './timeline-format';
-import { conversationHref, type RequestTimelineRow } from './timeline-rows';
+import type { RequestTimeline, TimelinePhase, TimelineRequest } from './timeline-lanes';
+import { busyPaths, requestAt, requestsInView } from './timeline-row-shapes';
+import { conversationHref, type RequestTimelineRow, type RowKind } from './timeline-rows';
 
 const PHASE_COLORS: Record<string, string> = {
   profiling: '#22c55e',
@@ -22,11 +23,21 @@ const PHASE_COLORS: Record<string, string> = {
   unknown: '#64748b',
 };
 
+const BAR_OPACITY: Record<RowKind, number> = {
+  worker: 0.85,
+  parent: 0.85,
+  subagent: 0.6,
+  stream: 0.5,
+  aux: 0.5,
+};
+
 const NICE_TICK_MS = [
   100, 250, 500, 1000, 2000, 5000, 10_000, 30_000, 60_000, 120_000, 300_000, 600_000, 1_800_000,
 ];
 
 export interface TimelineBarsProps {
+  data: RequestTimeline;
+  phase: TimelinePhase;
   rows: RequestTimelineRow[];
   firstRowIndex: number;
   scrollTop: number;
@@ -37,13 +48,15 @@ export interface TimelineBarsProps {
   vEnd: number;
   datasetSlug?: string | null;
   locale: Locale;
-  onBarHover: (e: React.MouseEvent, row: RequestTimelineRow, req: RequestRecord) => void;
+  onBarHover: (e: React.MouseEvent, row: RequestTimelineRow, req: TimelineRequest) => void;
   onBarLeave: () => void;
-  onBarClick: (e: React.MouseEvent, req: RequestRecord) => void;
+  onBarClick: (e: React.MouseEvent, req: TimelineRequest) => void;
 }
 
 export const TimelineBars = memo(
   ({
+    data,
+    phase,
     rows,
     firstRowIndex,
     scrollTop,
@@ -145,15 +158,65 @@ export const TimelineBars = memo(
             ) {
               return null;
             }
-            return row.requests.map((req) => {
+            const requests = requestsInView(data, phase, row.lanes, xOf);
+            if (!requests) {
+              const { running, waiting } = busyPaths(data, phase, row.lanes, xOf);
+              const phaseName = data.phaseNames[data.columns.phase[row.lanes[0]!.from]!]!;
+              const pointedAt = (e: React.MouseEvent<SVGElement>) =>
+                requestAt(
+                  data,
+                  phase,
+                  row.lanes,
+                  xOf,
+                  e.clientX - e.currentTarget.ownerSVGElement!.getBoundingClientRect().left,
+                );
+              return (
+                <g
+                  key={row.key}
+                  data-testid="timeline-busy-row"
+                  transform={`translate(0 ${yTop + barH / 2})`}
+                  onMouseMove={(e) => {
+                    const req = pointedAt(e);
+                    if (req) onBarHover(e, row, req);
+                  }}
+                  onMouseLeave={onBarLeave}
+                  onClick={(e) => {
+                    const req = datasetSlug && pointedAt(e);
+                    if (req) onBarClick(e, req);
+                  }}
+                  style={{ cursor: datasetSlug ? 'pointer' : undefined }}
+                >
+                  <path
+                    d={waiting}
+                    stroke={row.color}
+                    strokeWidth={2}
+                    opacity={0.35}
+                    pointerEvents="none"
+                  />
+                  <path
+                    d={running}
+                    stroke={row.color}
+                    strokeWidth={barH}
+                    opacity={BAR_OPACITY[row.kind]}
+                  />
+                  <path
+                    d={running}
+                    transform={`translate(0 ${barH / 2 - 1})`}
+                    stroke={PHASE_COLORS[phaseName] ?? PHASE_COLORS.unknown!}
+                    strokeWidth={2}
+                    opacity={0.85}
+                  />
+                </g>
+              );
+            }
+            return requests.map((req) => {
               const xCredit = xOf(req.credit);
               const xStart = xOf(req.start);
               const xEnd = xOf(req.end);
-              if (xEnd < -2 || xCredit > CHART_WIDTH + 2) return null;
               const runW = Math.max(xEnd - xStart, 1);
               const queueW = Math.max(xStart - xCredit, 0);
               const phaseColor = PHASE_COLORS[req.phase] ?? PHASE_COLORS.unknown!;
-              const barKey = `${req.cid}-${req.ti}-${req.start}`;
+              const barKey = `${req.cid}-${req.ri}-${req.ti}-${req.start}`;
               const barChildren = (
                 <>
                   {queueW >= 1 && (
@@ -173,15 +236,7 @@ export const TimelineBars = memo(
                     height={barH}
                     rx={2}
                     fill={row.color}
-                    opacity={
-                      req.cancelled
-                        ? 0.35
-                        : row.kind === 'stream' || row.kind === 'aux'
-                          ? 0.5
-                          : row.kind === 'subagent'
-                            ? 0.6
-                            : 0.85
-                    }
+                    opacity={req.cancelled ? 0.35 : BAR_OPACITY[row.kind]}
                   />
                   <rect
                     x={xStart}

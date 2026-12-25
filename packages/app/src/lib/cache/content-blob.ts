@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
-import { gzip } from 'node:zlib';
+import { createGzip, gzip } from 'node:zlib';
 
 import { after } from 'next/server';
 
 import { REDIRECT_PARAM } from '@/lib/api/gzip-json-response';
 
-import { cachedJsonBytes, cdnHeaders, negotiateEncoding } from './api-cache';
+import { cachedGzipJson, cachedJsonBytes, cdnHeaders, negotiateEncoding } from './api-cache';
 import { contentBlobUrl, putContentBlob } from './blob-cache';
 
 const gzipAsync = promisify(gzip);
@@ -43,22 +45,40 @@ export async function contentBlobRedirect(request: Request, key: string): Promis
   });
 }
 
+function storeAfterResponse(key: string | null, gz: () => Buffer | Promise<Buffer>): void {
+  if (!key || !contentBlobUrl(key)) return;
+  after(async () => {
+    try {
+      await putContentBlob(key, await gz());
+    } catch (error) {
+      warnStoreFailure(key, error);
+    }
+  });
+}
+
 export function cachedJsonStoringContentBlob(
   request: Request,
   data: unknown,
   key: string | null,
 ): Response {
   const bytes = new TextEncoder().encode(JSON.stringify(data));
-  if (key && contentBlobUrl(key)) {
-    after(async () => {
-      try {
-        await putContentBlob(key, await gzipAsync(bytes));
-      } catch (error) {
-        warnStoreFailure(key, error);
-      }
-    });
-  }
+  storeAfterResponse(key, () => gzipAsync(bytes));
   return cachedJsonBytes(request, bytes);
+}
+
+/** The same for JSON of over 100 MB, which is never held whole and is compressed once. */
+export async function cachedJsonPiecesStoringContentBlob(
+  request: Request,
+  pieces: Iterable<string>,
+  key: string | null,
+): Promise<Response> {
+  const chunks: Buffer[] = [];
+  await pipeline(Readable.from(pieces), createGzip(), async (compressed: AsyncIterable<Buffer>) => {
+    for await (const chunk of compressed) chunks.push(chunk);
+  });
+  const gz = Buffer.concat(chunks);
+  storeAfterResponse(key, () => gz);
+  return cachedGzipJson(request, Readable.from([gz]));
 }
 
 export function copyingToContentBlob(

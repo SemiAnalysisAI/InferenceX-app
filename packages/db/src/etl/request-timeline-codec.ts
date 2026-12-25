@@ -7,11 +7,9 @@ import { parser } from 'stream-json';
 import type { Token } from 'stream-json/parser.js';
 
 import type { RequestRecord, RequestTimeline } from './compute-request-timeline';
-import { gunzipJsonWithinLimit } from './gzip-json-stream';
 
 const JSON_BATCH_CHARS = 1024 * 1024;
-
-export const REQUEST_TIMELINE_IN_MEMORY_JSON_BYTES = 16 * 1024 * 1024;
+const REQUESTS_START = '"requests":[';
 
 const PACKED_TOKENS = {
   packKeys: true,
@@ -174,28 +172,44 @@ export function scanRequestTimelineText(
   return scanTimelineTokens(chain([Readable.from(text), parser(PACKED_TOKENS)]), fields, onRequest);
 }
 
+/**
+ * Calls `onRequest` for each request of a gzip timeline. The largest timelines unpack to 1 GB of
+ * JSON, so it is parsed in pieces of about `pieceChars`, cut between two requests.
+ */
 export async function scanRequestTimelineGz(
-  gz: Buffer,
-  fields: ReadonlySet<string>,
-  onRequest: (request: ScannedRequest) => void,
-  maxInMemoryBytes = REQUEST_TIMELINE_IN_MEMORY_JSON_BYTES,
+  gz: Iterable<Uint8Array> | AsyncIterable<Uint8Array>,
+  onRequest: (request: RequestRecord) => void,
+  pieceChars = JSON_BATCH_CHARS,
 ): Promise<RequestTimelineHeader> {
-  const json = gunzipJsonWithinLimit(gz, maxInMemoryBytes);
-  if (json === null) {
-    return await scanTimelineTokens(
-      chain([Readable.from([gz]), createGunzip(), parser(PACKED_TOKENS)]),
-      fields,
-      onRequest,
-    );
-  }
-
-  const { requests, ...header } = parseRequestTimelineJson(json);
-  for (const request of requests) {
-    const value: unknown = request;
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-      throw notAnObjectError();
-    }
-    onRequest(request);
-  }
+  let head = '';
+  let text = '';
+  const scan = (requests: string) => {
+    for (const request of JSON.parse(`[${requests}]`) as RequestRecord[]) onRequest(request);
+  };
+  await pipeline(
+    Readable.from(gz),
+    createGunzip({ chunkSize: 1024 * 1024 }),
+    async (json: AsyncIterable<Buffer>) => {
+      const decoder = new TextDecoder();
+      for await (const chunk of json) {
+        text += decoder.decode(chunk, { stream: true });
+        if (!head) {
+          const start = text.indexOf(REQUESTS_START);
+          if (start === -1) continue;
+          head = text.slice(0, start + REQUESTS_START.length);
+          text = text.slice(head.length);
+        }
+        if (text.length < pieceChars) continue;
+        const end = text.lastIndexOf('},{') + 1;
+        if (end === 0) continue;
+        scan(text.slice(0, end));
+        text = text.slice(end + 1);
+      }
+    },
+  );
+  if (!head) throw new Error('request timeline has no requests array');
+  const end = text.lastIndexOf('}]') + 1;
+  scan(text.slice(0, end));
+  const { requests: _scanned, ...header } = JSON.parse(head + text.slice(end)) as RequestTimeline;
   return header;
 }

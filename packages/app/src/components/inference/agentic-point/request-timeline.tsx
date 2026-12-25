@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-import { type RequestRecord, type RequestTimeline } from '@/hooks/api/use-request-timeline';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InfoHelp } from '@/components/ui/option-info';
 import { SegmentedToggle, type SegmentedToggleOption } from '@/components/ui/segmented-toggle';
@@ -11,9 +10,9 @@ import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 import type { Locale } from '@/lib/i18n/i18n';
 
-import { sliceTimelineByPhase } from './phase-slice';
 import { TimelineBars } from './timeline-bars';
 import { formatDuration } from './timeline-format';
+import type { RequestTimeline, TimelineRequest } from './timeline-lanes';
 import {
   CHART_WIDTH,
   HEADER_HEIGHT,
@@ -34,7 +33,7 @@ import {
   type RequestTimelineRow,
   type RowMode,
 } from './timeline-rows';
-import type { SortedRequestTimes } from './timeline-cursor-stats';
+import { sortedRequestTimes } from './timeline-cursor-stats';
 import {
   consumeTimelineViewSnapshot,
   saveTimelineViewSnapshot,
@@ -170,6 +169,7 @@ const TIMELINE_STRINGS = {
 } as const;
 
 const PLOT_WIDTH = CHART_WIDTH - PADDING_RIGHT;
+const CLICK_TOLERANCE_PX = 3;
 
 export function RequestTimelineView({
   data,
@@ -205,7 +205,7 @@ export function RequestTimelineView({
   });
 
   const openConversation = useCallback(
-    (req: RequestRecord) => {
+    (req: TimelineRequest) => {
       if (!datasetSlug) return;
       if (scrollRef.current) {
         const live = liveStateRef.current;
@@ -234,47 +234,24 @@ export function RequestTimelineView({
     });
   }, []);
   const dragRef = useRef<{ startX: number; vs: number; ve: number } | null>(null);
+  const pannedRef = useRef(false);
 
-  const hasWarmup = useMemo(
-    () => data.requests.some((r) => r.phase !== 'profiling'),
-    [data.requests],
-  );
-
-  const filtered = useMemo(
-    () => sliceTimelineByPhase(data, hasWarmup ? phaseFilter : 'profiling').requests,
-    [data, phaseFilter, hasWarmup],
-  );
+  const shown = data.phases[phaseFilter];
   const stableRowIndex = useMemo(
-    () => computeStableRowIndex(data.requests, rowMode),
-    [data.requests, rowMode],
+    () => computeStableRowIndex(data.phases, rowMode),
+    [data, rowMode],
   );
   const rows = useMemo(
-    () => buildRequestTimelineRows(filtered, rowMode, expandedSubagents, stableRowIndex, locale),
-    [filtered, rowMode, expandedSubagents, stableRowIndex, locale],
+    () => buildRequestTimelineRows(shown.lanes, rowMode, expandedSubagents, stableRowIndex, locale),
+    [shown, rowMode, expandedSubagents, stableRowIndex, locale],
   );
-  const idleStats = useMemo(() => requestIdleStats(filtered), [filtered]);
-
-  const sortedTimes = useMemo<SortedRequestTimes>(
-    () => ({
-      credits: Float64Array.from(filtered, (r) => r.credit).sort(),
-      starts: Float64Array.from(filtered, (r) => r.start).sort(),
-      ends: Float64Array.from(filtered, (r) => r.end).sort(),
-    }),
-    [filtered],
-  );
+  const sortedTimes = useMemo(() => sortedRequestTimes(data, shown), [data, shown]);
+  const idleStats = useMemo(() => requestIdleStats(sortedTimes), [sortedTimes]);
 
   const [cursor, setCursor] = useState<CursorState | null>(null);
 
-  const { dataStart, dataEnd } = useMemo(() => {
-    if (filtered.length === 0) return { dataStart: 0, dataEnd: 1 };
-    let min = Number.POSITIVE_INFINITY;
-    let max = Number.NEGATIVE_INFINITY;
-    for (const r of filtered) {
-      if (r.credit < min) min = r.credit;
-      if (r.end > max) max = r.end;
-    }
-    return { dataStart: min, dataEnd: max };
-  }, [filtered]);
+  const dataStart = sortedTimes.credits[0] ?? 0;
+  const dataEnd = sortedTimes.ends[shown.count - 1] ?? 1;
   const totalNs = Math.max(dataEnd - dataStart, 1);
 
   const [viewStart, setViewStart] = useState(0);
@@ -378,6 +355,7 @@ export function RequestTimelineView({
     (e: React.MouseEvent<SVGSVGElement>) => {
       if (e.button !== 0) return;
       dragRef.current = { startX: e.clientX, vs: vStart, ve: vEnd };
+      pannedRef.current = false;
     },
     [vStart, vEnd],
   );
@@ -386,6 +364,7 @@ export function RequestTimelineView({
     (e: React.MouseEvent<SVGSVGElement>) => {
       if (dragRef.current) {
         const dx = e.clientX - dragRef.current.startX;
+        if (Math.abs(dx) > CLICK_TOLERANCE_PX) pannedRef.current = true;
         const nsPerPx = visibleDur / PLOT_WIDTH;
         const delta = -dx * nsPerPx;
         let ns = dragRef.current.vs + delta;
@@ -430,14 +409,18 @@ export function RequestTimelineView({
   }, []);
 
   const handleBarHover = useCallback(
-    (e: React.MouseEvent, row: RequestTimelineRow, req: RequestRecord) => {
+    (e: React.MouseEvent, row: RequestTimelineRow, req: TimelineRequest) => {
       setTooltip({ x: e.clientX, y: e.clientY, row, req });
     },
     [],
   );
   const handleBarLeave = useCallback(() => setTooltip(null), []);
   const handleBarClick = useCallback(
-    (e: React.MouseEvent, req: RequestRecord) => {
+    (e: React.MouseEvent, req: TimelineRequest) => {
+      if (pannedRef.current) {
+        e.preventDefault();
+        return;
+      }
       if (!shouldHandleTimelineBarClick(e)) return;
       e.preventDefault();
       openConversation(req);
@@ -448,8 +431,6 @@ export function RequestTimelineView({
   if (rows.length === 0) {
     return <EmptyState>{t.empty}</EmptyState>;
   }
-
-  const totalRequests = filtered.length;
 
   return (
     <div className="space-y-3">
@@ -470,7 +451,7 @@ export function RequestTimelineView({
             {t.rowModeHelp}
           </InfoHelp>
         </div>
-        {hasWarmup && (
+        {data.hasWarmup && (
           <SegmentedToggle
             value={phaseFilter}
             options={phaseOptions(locale)}
@@ -485,7 +466,7 @@ export function RequestTimelineView({
         )}
         <span className="ml-auto text-xs text-muted-foreground">
           <span className="inline-flex items-center align-middle">
-            {t.requests(totalRequests)}
+            {t.requests(shown.count)}
             <InfoHelp label={t.requestsLabel} value="timeline-client-requests">
               {t.requestsHelp}
             </InfoHelp>
@@ -605,7 +586,7 @@ export function RequestTimelineView({
                       )}
                     </span>
                     <span className="text-3xs font-mono tabular-nums text-muted-foreground ml-auto shrink-0">
-                      {row.requests.length > 0 ? row.requests.length : '—'}
+                      {row.requestCount > 0 ? row.requestCount : '—'}
                     </span>
                   </div>
                 );
@@ -633,6 +614,8 @@ export function RequestTimelineView({
                 }}
               >
                 <TimelineBars
+                  data={data}
+                  phase={shown}
                   rows={visibleRows}
                   firstRowIndex={visibleRange.start}
                   scrollTop={scrollTop}

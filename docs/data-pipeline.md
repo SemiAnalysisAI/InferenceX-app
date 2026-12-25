@@ -1134,14 +1134,12 @@ Neon driver, whose parser calls the deprecated `Buffer()` constructor). Every
 slice re-checks the version and `octet_length`. On the fork, streaming a 52 MB
 timeline took 8.7 to 11.8 s in sequential 1 MiB hex reads and 2.3 to 2.8 s this
 way.
-`request-timeline` returns the whole document, so it decompresses
-and parses all of it. `request-chart-data` and `trace-histograms` need a few
-fields per request and follow the bounded decode convention of
-`etl/gzip-json-stream.ts`: a timeline of up to 16 MiB of JSON is parsed in one
-piece, and a larger one is gunzipped and tokenized with stream-json, keeping
-only the chart fields or the ISL/OSL values of one request at a time. The
-ceiling is lower than the 128 MiB that ingest uses for server metrics because
-these reads run in request-serving functions. A stored timeline that cannot be
+`request-timeline` returns the stored bytes. `request-timeline-lanes`,
+`request-chart-data` and `trace-histograms` visit every request through
+`scanRequestTimelineGz`, which unzips the timeline chunk by chunk and calls
+`JSON.parse` on about 1 MiB of whole requests at a time. The largest timeline
+unpacks to 1 GB, more than one JavaScript string can hold, and its 2.5 million
+requests take about a second this way. A stored timeline that cannot be
 read (the value changed during the read, corrupt gzip, or malformed JSON) is
 logged with its `trace_replay_id` and served as missing data. When no current
 timeline is stored, the slow path recomputes it from the profile and writes
@@ -1251,8 +1249,8 @@ Disaggregated rows store `input_tput_per_gpu` per prefill chip, `output_tput_per
 The point-detail page deliberately splits its immutable trace data by use case.
 The default charts fetch `request-chart-data`, a projection containing only
 conversation, phase, request timing, latency, and sequence-length fields. The
-source-rich `request-timeline` document is fetched only after the user opens the
-Timeline view. Likewise, `trace-server-metrics` returns the aggregate series plus
+requests themselves are fetched only after the user opens the Timeline view, from
+`request-timeline-lanes`. Likewise, `trace-server-metrics` returns the aggregate series plus
 source descriptors; a selected endpoint's full arrays come from
 `trace-server-metric-source` on demand.
 
@@ -1262,7 +1260,20 @@ each server series. Reusing either full document for the default view multiplies
 JSON parsing, React Query memory, and cache-transfer cost by data the visible
 charts do not consume. The Timeline view also virtualizes rows, so the number of
 SVG bar/link nodes is bounded by the scroll viewport rather than total request
-count.
+count. A row with more than 230 requests in view, usually a client worker, is
+one path along the time in which it had a request running, and tooltip and click
+look up the request under the pointer. Its single bars come back when the user
+zooms in.
+
+`request-timeline-lanes` holds the fields the Timeline view draws, one array per
+field (`agentic-point/timeline-lanes.ts`). A lane is what one client worker sent
+for one replay of a conversation. Requests are ordered by conversation, replay,
+worker and start, so replays of one conversation follow each other and gzip finds
+their repeated turns and token counts. Fields that grow slowly are sent as steps
+and times as whole microseconds. For the largest point that is 36 MB instead of
+the 223 MB of `request-timeline`, and the browser keeps typed arrays instead of
+2.5 million objects. The response is internal to the page. API clients use
+`request-timeline`.
 
 The page asks for `request-chart-data?charts=1`. A run of up to 20,000 requests
 arrives as one array per field, and the browser computes its lines from them. A
@@ -1589,6 +1600,8 @@ written before the migration (4,723 fork rows in 293 s).
 The digest names immutable copies in Vercel Blob under
 `$BLOB_CACHE_PREFIX/content/` (`lib/cache/content-blob.ts`).
 `request-timeline` keys the stored gzip bytes themselves.
+`request-timeline-lanes` keys the gzip of its JSON by `REQUEST_TIMELINE_VERSION`,
+`TIMELINE_LANES_VERSION` and the timeline digest.
 `request-chart-data` keys the gzip of its JSON by `REQUEST_CHART_DATA_VERSION`
 and the timeline digest (`charts=1` responses have their own prefix, which also
 holds `REQUEST_CHARTS_VERSION`), and `trace-histograms` keys it by its version and every
@@ -1608,7 +1621,7 @@ same JSON) but is served as `Content-Type: application/gzip` without
 `DecompressionStream` (`lib/api/gzip-json-response.ts`). Clients whose
 Accept-Encoding excludes gzip are never redirected, and neither is a request
 with `redirect=0`. `useByIdQuery` repeats a `request-chart-data` or
-`request-timeline` request once with `redirect=0` when it fails at the network
+`request-timeline-lanes` request once with `redirect=0` when it fails at the network
 level, so a reader who cannot reach the Blob host still gets the body from the
 route. A results purge keeps the
 `content/` subtree because its keys change with the data, and an immediate purge
