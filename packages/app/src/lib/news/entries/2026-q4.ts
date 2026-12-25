@@ -4,6 +4,24 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
+    id: '2026-12-25-glm-5-4-loop-transformer-agentx',
+    date: '2026-12-25',
+    publishedAt: '2026-12-25T05:21:00Z',
+    tag: 'new-model',
+    logo: LOGO.zai,
+    href: '/infx/inference/glm-5-4',
+    en: {
+      title: 'Frontier Loop Transformer Architecture: GLM-5.4 Live on AgentX',
+      summary:
+        'GLM-5.4 uses a Loop Transformer architecture, which OpenAI Astra is also reported to use. This is relevant for accelerator benchmarking, as Loop Transformers change the ratio of memory capacity to store weights versus memory bandwidth to load weights per forward pass.',
+    },
+    zh: {
+      title: '前沿 Loop Transformer 架构：GLM-5.4 上线 AgentX',
+      summary:
+        'GLM-5.4 采用 Loop Transformer 架构，据报道 OpenAI Astra 也采用了这一架构。这对加速器基准测试很重要，因为 Loop Transformer 改变了存储权重所需的内存容量与每次前向传播加载权重所需的内存带宽之间的比例。',
+    },
+  },
+  {
     id: '2026-12-21-sambanova-sn50-agentx',
     date: '2026-12-21',
     publishedAt: '2026-12-21T22:10:00Z',
