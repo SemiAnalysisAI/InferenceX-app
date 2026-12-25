@@ -2125,6 +2125,14 @@ The TPC Skyline page (`/ubx/blackwell/tpc-skyline`), an entry of its own in the 
 - The cross-hardware set (`hardware=all`) returns the same entries as `test=tpc-skyline` (`gpus`, plus the Huawei `skuConfigurations`) and `test=sm-l2-distance` (`gpus`). The Blackwell response has no `skuConfigurations`: the Huawei table is on the cross-hardware TPC Skyline page only.
 - The page has no data controls. Hovering a cell shows the two SMs, their GPCs and dies and the value, clicking pins it, and the methodology fold opens the method: all presentation-only.
 
+### Rubin microbenchmark set
+
+`GET /api/v1/views/ubenchx?hardware=rubin&test=sm-l2-latency` returns the data of the `/ubx/rubin/sm-l2-latency` page. `test=all` is the default; `gpu` is rejected with 400.
+
+- `smL2Distance.gpus` has one entry, `VR NVL72`: one GPU with 212 SMs, 102 on die A and 110 on die B. `matrix[i][j]` is the mean absolute difference, in SM clock cycles, between the latencies two SMs see on the same L2 lines. It is not a direct SM-to-SM latency.
+- One SM runs at a time and each line is cached only in its home die's L2. The B200 heatmap uses another method: do not compare the two.
+- `stats.sameDieMeans` and `stats.crossDieMean` are the block means printed on the page. `smClockMhz` converts cycles to time.
+
 ### Ascend 950PR microbenchmark set
 
 `GET /api/v1/views/ubenchx?hardware=huawei&test=<slug>` returns one Huawei Ascend 950PR microbenchmark, the data of the `/ubx/huawei/<slug>` page. `test=all` (the default with `hardware=huawei`) returns `tests` and `results` keyed by slug; `gpu` is rejected with 400, and so is a test of another set. A result has the shape of a Trainium3 one (`metadata.sources`, `metadata.run`, `metadata.method`, `metadata.limitations`, `charts`, and `tables` or `extras` where a test has them). The benchmark-set switcher names the set "Ascend 950PR"; its key in the API and in the page path is `huawei`. The Ascend 950PR results that are compared with other accelerators stay under `hardware=all`: `test=mem-bw` (key `Huawei 950PR`) and the SKU configurations of `test=tpc-skyline`.

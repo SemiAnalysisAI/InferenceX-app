@@ -576,7 +576,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-ubenchx-view',
-    sourceSha256: '0c2fb4abcb79b06162188cacd5f2a9f749cb0f7a656a3f08229c8742d11d552b',
+    sourceSha256: '9f770d51663f6b0395f07c3d9a58f5eea53a92ce66fededc86ea91a13fcd808a',
   },
   {
     source: 'src/app/api/v1/operatorx/runs/route.ts',
@@ -1396,7 +1396,7 @@ export interface ApiContractSourceDigest {
 export const apiContractSourceDigests = [
   {
     source: 'src/lib/api/public-pages.ts',
-    sourceSha256: '9bc54c06bee5b1608d2fd70081af7cf646337ac708ce90ed2b1578483aac14e7',
+    sourceSha256: '0d4b1df0552cf49d4d05cdb410c411f972a8d7dd731a5e285fe2e705202d8640',
     reviewArea: {
       en: 'Page patterns and their published GET paths.',
       zh: '页面路径模板及其对应的公开 GET 接口。',
@@ -1593,6 +1593,14 @@ export const apiContractSourceDigests = [
     reviewArea: {
       en: 'The Blackwell microbenchmark results the uBenchX API serves for hardware=blackwell, one per test.',
       zh: 'uBenchX API 在 hardware=blackwell 时返回的 Blackwell 微基准测试结果，每个测试一项。',
+    },
+  },
+  {
+    source: 'src/components/ubenchx/rubin/results.ts',
+    sourceSha256: 'e306eecb844eb3239c30f6f9653fcfd850d0a4b6cd006666a9fce0979733a299',
+    reviewArea: {
+      en: 'The Rubin microbenchmark results the uBenchX API serves for hardware=rubin, one per test.',
+      zh: 'uBenchX API 在 hardware=rubin 时返回的 Rubin 微基准测试结果，每个测试一项。',
     },
   },
   {
