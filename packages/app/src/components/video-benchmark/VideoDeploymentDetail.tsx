@@ -5,6 +5,7 @@ import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { Distribution } from '@/components/inference/agentic-point/distribution';
+import { summarizeDistribution } from '@/components/inference/agentic-point/lognormal';
 import { GpuTelemetryPanels } from '@/components/gpu-power/GpuTelemetryPanels';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -716,7 +717,7 @@ export default function VideoDeploymentDetail({
               <Panel title={s.latency} note={s.latencyBoundary}>
                 {latenciesMs ? (
                   <Distribution
-                    values={latenciesMs}
+                    summary={summarizeDistribution(latenciesMs)}
                     unit="ms"
                     percentiles={['p50']}
                     width={phone ? 380 : 720}

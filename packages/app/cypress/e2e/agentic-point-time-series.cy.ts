@@ -28,24 +28,20 @@ const requestChartPayload = (requests: ReturnType<typeof timelineRequest>[]) => 
   const cids = [...new Set(requests.map((request) => request.cid))];
   const phases = [...new Set(requests.map((request) => request.phase))];
   return {
-    version: 602,
-    timelineVersion: 6,
     startNs: 0,
-    endNs: 7_000_000_000,
     durationS: 7,
-    cids,
     phases,
-    requests: requests.map((request) => [
-      cids.indexOf(request.cid),
-      phases.indexOf(request.phase),
-      Math.round(request.start / 1_000),
-      Math.round(request.end / 1_000),
-      request.ttftMs,
-      request.tpotMs,
-      request.isl,
-      request.osl,
-      request.cancelled ? 1 : 0,
-    ]),
+    columns: {
+      cid: requests.map((request) => cids.indexOf(request.cid)),
+      phase: requests.map((request) => phases.indexOf(request.phase)),
+      startUs: requests.map((request) => Math.round(request.start / 1_000)),
+      endUs: requests.map((request) => Math.round(request.end / 1_000)),
+      ttftMs: requests.map((request) => request.ttftMs),
+      tpotMs: requests.map((request) => request.tpotMs),
+      isl: requests.map((request) => request.isl),
+      osl: requests.map((request) => request.osl),
+      cancelled: requests.map((request) => (request.cancelled ? 1 : 0)),
+    },
   };
 };
 

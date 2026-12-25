@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'bun:test';
 
-import { logHistogram, logTicks, positiveValues } from './lognormal';
+import { logHistogram, logTicks, summarizeDistribution } from './lognormal';
 
-describe('positiveValues', () => {
-  it('drops zero, negative, and non-finite samples that cannot be logged', () => {
-    expect(positiveValues([5, 0, -3, Number.NaN, Number.POSITIVE_INFINITY, 2])).toEqual([5, 2]);
+describe('summarizeDistribution', () => {
+  it('counts the samples a log axis cannot place apart from the distribution', () => {
+    const summary = summarizeDistribution([5, 0, -3, Number.NaN, Number.POSITIVE_INFINITY, 2, 11]);
+    expect(summary).toMatchObject({ count: 3, excluded: 4, percentiles: { p50: 5, p75: 8 } });
+    expect(summarizeDistribution([0, -3])).toBeNull();
   });
 });
 

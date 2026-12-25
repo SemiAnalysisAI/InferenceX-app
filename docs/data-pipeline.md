@@ -1264,6 +1264,15 @@ charts do not consume. The Timeline view also virtualizes rows, so the number of
 SVG bar/link nodes is bounded by the scroll viewport rather than total request
 count.
 
+The page asks for `request-chart-data?charts=1`. A run of up to 20,000 requests
+arrives as one array per field, and the browser computes its lines from them. A
+longer run arrives as the lines themselves, up to 1,000 evenly spaced points
+each, for both phases. Counts, histograms and percentiles cover every request.
+Both sides use `agentic-point/request-charts.ts`, so the numbers cannot drift
+apart. The largest point, 2.5 million requests, is 57 MB of tuples and 0.3 MB of
+lines, and its lines take the function a few seconds to compute once. Without
+`charts=1` the route returns the tuples of any run.
+
 `trace-server-metrics` reads `chart_series_summary_gz` (migration 025), gzip
 JSON of exactly the series fields the route returns. That is the aggregate
 series, the per-worker KV overlay averaged from each source's ranks, and the
@@ -1581,7 +1590,8 @@ The digest names immutable copies in Vercel Blob under
 `$BLOB_CACHE_PREFIX/content/` (`lib/cache/content-blob.ts`).
 `request-timeline` keys the stored gzip bytes themselves.
 `request-chart-data` keys the gzip of its JSON by `REQUEST_CHART_DATA_VERSION`
-and the timeline digest, and `trace-histograms` keys it by its version and every
+and the timeline digest (`charts=1` responses have their own prefix, which also
+holds `REQUEST_CHARTS_VERSION`), and `trace-histograms` keys it by its version and every
 requested point's `id:digest`. A route reads only the digest (one Neon round
 trip, about 45 ms on the fork), checks the public Blob URL with a HEAD request,
 and answers a client that accepts gzip with a CDN-cacheable `307` to it. The

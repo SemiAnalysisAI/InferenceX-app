@@ -1,15 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 
 import type { RequestRecord, RequestTimeline } from '@/hooks/api/use-request-timeline';
-import type { RequestChartData } from '@/hooks/api/use-request-chart-data';
 import {
-  phaseBoundaryNs,
   phaseBoundarySec,
   requestsForPhase,
   sliceServerSeriesByPhase,
-  sliceRequestChartDataByPhase,
   sliceTimelineByPhase,
-  timelineHasWarmup,
   type ServerSeriesLike,
 } from './phase-slice';
 
@@ -52,66 +48,18 @@ function makeSeries(ts: number[]): ServerSeriesLike {
   };
 }
 
-describe('phaseBoundaryNs', () => {
-  it('returns null when there are no profiling requests', () => {
-    expect(phaseBoundaryNs(timeline([req({ phase: 'warmup', start: 5 })]))).toBeNull();
-  });
-
-  it('returns null when there are no warmup requests', () => {
-    expect(phaseBoundaryNs(timeline([req({ phase: 'profiling', start: 5 })]))).toBeNull();
-  });
-
-  it('returns startNs + earliest profiling start when both phases present', () => {
-    const t = timeline(
-      [
-        req({ phase: 'warmup', start: 0 }),
-        req({ phase: 'profiling', start: 900 }),
-        req({ phase: 'profiling', start: 700 }),
-      ],
-      1_000,
-    );
-    expect(phaseBoundaryNs(t)).toBe(1_700);
-  });
-
-  it('returns null for nullish timeline', () => {
-    expect(phaseBoundaryNs(null)).toBeNull();
-    expect(phaseBoundaryNs(undefined)).toBeNull();
-  });
-});
-
 describe('phaseBoundarySec', () => {
   it('rebases through absolute ns by subtracting serverMetrics.startNs (origin gap)', () => {
-    const tl = timeline(
-      [req({ phase: 'warmup', start: 0 }), req({ phase: 'profiling', start: 600 * 1e9 })],
-      200 * 1e9,
-    );
-    const boundarySec = phaseBoundarySec({ startNs: 76 * 1e9 }, tl);
-    expect(boundarySec).toBe(724);
+    expect(phaseBoundarySec({ startNs: 76 * 1e9 }, 800 * 1e9)).toBe(724);
   });
 
   it('clamps a negative mapping to 0', () => {
-    const tl = timeline(
-      [req({ phase: 'warmup', start: 0 }), req({ phase: 'profiling', start: 0 })],
-      0,
-    );
-    expect(phaseBoundarySec({ startNs: 5 * 1e9 }, tl)).toBe(0);
+    expect(phaseBoundarySec({ startNs: 5 * 1e9 }, 0)).toBe(0);
   });
 
   it('returns null when serverMetrics missing or no split', () => {
-    const tl = timeline(
-      [req({ phase: 'warmup', start: 0 }), req({ phase: 'profiling', start: 1e9 })],
-      0,
-    );
-    expect(phaseBoundarySec(null, tl)).toBeNull();
-    expect(phaseBoundarySec({ startNs: 0 }, timeline([req({ phase: 'profiling' })]))).toBeNull();
-  });
-});
-
-describe('timelineHasWarmup', () => {
-  it('detects warmup presence', () => {
-    expect(timelineHasWarmup(timeline([req({ phase: 'profiling' })]))).toBe(false);
-    expect(timelineHasWarmup(timeline([req({ phase: 'warmup' })]))).toBe(true);
-    expect(timelineHasWarmup(null)).toBe(false);
+    expect(phaseBoundarySec(null, 1e9)).toBeNull();
+    expect(phaseBoundarySec({ startNs: 0 }, null)).toBeNull();
   });
 });
 
@@ -204,80 +152,13 @@ describe('sliceTimelineByPhase', () => {
     expect(out.requests[0]!.ack).toBe(20);
     expect(out.startNs).toBe(1_100);
   });
-});
 
-describe('sliceRequestChartDataByPhase', () => {
-  it('retains the first and final profiling completions at epoch scale (#440016)', () => {
-    const startNs = 1_790_000_000_000_000_000;
+  it('keeps the first profiling request at epoch scale (#440016)', () => {
     const boundary = 323_544_655_000;
-    const last = 3_930_392_094_000;
-    const data: RequestChartData = {
-      version: 1,
-      timelineVersion: 6,
-      startNs,
-      endNs: startNs + last - 304,
-      durationS: (last - 304) / 1e9,
-      requests: [
-        req({ phase: 'warmup', start: boundary - 1000, end: boundary }),
-        req({ start: boundary, end: boundary + 1000 }),
-        req({ start: last - 1000, end: last }),
-      ],
-    };
-    const profile = sliceRequestChartDataByPhase(data, 'profiling');
-    expect(profile.requests.map((r) => r.start)).toEqual([0, last - 1000 - boundary]);
-    expect(profile.durationS).toBe((last - boundary) / 1e9);
-    expect(
-      profile.requests.filter((r) => !r.cancelled && r.end / 1e9 <= profile.durationS),
-    ).toHaveLength(2);
-    const warmup = sliceRequestChartDataByPhase(data, 'warmup');
-    expect(warmup.requests.map((r) => r.phase)).toEqual(['warmup']);
-    expect(warmup.durationS).toBe(boundary / 1e9);
-    const timelineData = { ...data, requests: data.requests.map(req) };
-    expect(sliceTimelineByPhase(timelineData, 'profiling').requests[0]?.start).toBe(0);
-  });
-
-  it('does not extend the window for an unrelated late completion', () => {
-    const data = { ...timeline([req({ end: 1_000_001_000 })]), timelineVersion: 6 };
-    expect(sliceRequestChartDataByPhase(data, 'profiling').durationS).toBe(1);
-  });
-
-  it('filters and rebases the compact request payload without Gantt-only fields', () => {
-    const data: RequestChartData = {
-      version: 1,
-      timelineVersion: 5,
-      startNs: 1_000,
-      endNs: 4_000,
-      durationS: 3,
-      requests: [
-        {
-          cid: 'warmup',
-          phase: 'warmup',
-          start: 0,
-          end: 50,
-          ttftMs: 1,
-          tpotMs: 2,
-          isl: 3,
-          osl: 4,
-          cancelled: false,
-        },
-        {
-          cid: 'profiling',
-          phase: 'profiling',
-          start: 100,
-          end: 300,
-          ttftMs: 5,
-          tpotMs: 6,
-          isl: 7,
-          osl: 8,
-          cancelled: false,
-        },
-      ],
-    };
-
-    const result = sliceRequestChartDataByPhase(data, 'profiling');
-    expect(result.requests).toEqual([
-      expect.objectContaining({ cid: 'profiling', start: 0, end: 200 }),
-    ]);
-    expect(result.startNs).toBe(1_100);
+    const epoch = timeline(
+      [req({ phase: 'warmup', start: boundary - 1000 }), req({ start: boundary })],
+      1_790_000_000_000_000_000,
+    );
+    expect(sliceTimelineByPhase(epoch, 'profiling').requests.map((r) => r.start)).toEqual([0]);
   });
 });

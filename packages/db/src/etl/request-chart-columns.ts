@@ -270,15 +270,47 @@ function readColumn(layout: ChartColumnsLayout, column: number): Float64Array {
   return values;
 }
 
-const nullIfNaN = (value: number): number | null => (Number.isNaN(value) ? null : value);
+type RequestChartField =
+  | 'cid'
+  | 'phase'
+  | 'startUs'
+  | 'endUs'
+  | 'ttftMs'
+  | 'tpotMs'
+  | 'isl'
+  | 'osl'
+  | 'cancelled';
 
-export function decodeRequestChartColumns(gz: Uint8Array): RequestChartDataWire {
+/** `RequestChartDataWire` with one array per request field. A missing value is NaN. */
+export interface RequestChartArrays extends Omit<RequestChartDataWire, 'requests'> {
+  columns: Record<RequestChartField, Float64Array>;
+}
+
+export function decodeRequestChartArrays(gz: Uint8Array): RequestChartArrays {
   const layout = readLayout(gz);
   const [cid, phase, startUs, endUs, ttftMs, tpotMs, isl, osl, cancelled] = COLUMNS.map(
     (_, column) => readColumn(layout, column),
   );
+  const [version, timelineVersion, startNs, endNs, durationS] = layout.header;
+  return {
+    version,
+    timelineVersion,
+    startNs,
+    endNs,
+    durationS,
+    cids: layout.cids,
+    phases: layout.phases,
+    columns: { cid, phase, startUs, endUs, ttftMs, tpotMs, isl, osl, cancelled },
+  };
+}
+
+const nullIfNaN = (value: number): number | null => (Number.isNaN(value) ? null : value);
+
+export function decodeRequestChartColumns(gz: Uint8Array): RequestChartDataWire {
+  const { columns, ...header } = decodeRequestChartArrays(gz);
+  const { cid, phase, startUs, endUs, ttftMs, tpotMs, isl, osl, cancelled } = columns;
   const requests: RequestChartTuple[] = [];
-  for (let index = 0; index < layout.count; index++) {
+  for (let index = 0; index < cid.length; index++) {
     requests.push([
       cid[index],
       phase[index],
@@ -291,17 +323,7 @@ export function decodeRequestChartColumns(gz: Uint8Array): RequestChartDataWire 
       cancelled[index] === 1 ? 1 : 0,
     ]);
   }
-  const [version, timelineVersion, startNs, endNs, durationS] = layout.header;
-  return {
-    version,
-    timelineVersion,
-    startNs,
-    endNs,
-    durationS,
-    cids: layout.cids,
-    phases: layout.phases,
-    requests,
-  };
+  return { ...header, requests };
 }
 
 export function decodeRequestChartSequenceLengths(gz: Uint8Array): {

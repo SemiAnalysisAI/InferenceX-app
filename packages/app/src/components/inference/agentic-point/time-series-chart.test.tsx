@@ -16,6 +16,7 @@ import {
 import { counterAvailability } from './counter-availability';
 import type { PointMeta } from '@/hooks/api/use-trace-server-metrics';
 import type { PhaseSlicedSeries, ServerSeriesLike } from './phase-slice';
+import { requestChartData } from './request-charts';
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -346,32 +347,29 @@ function renderCacheCards(path: string, combinedCache: boolean, hitKey: string |
 }
 
 it('keeps client completions without a queue selector for a metadata-only response', () => {
+  const { phases } = requestChartData({
+    startNs: 0,
+    durationS: 1,
+    phases: ['profiling'],
+    columns: {
+      cid: Float64Array.of(0),
+      phase: Float64Array.of(0),
+      startUs: Float64Array.of(0),
+      endUs: Float64Array.of(1e6),
+      ttftMs: Float64Array.of(Number.NaN),
+      tpotMs: Float64Array.of(Number.NaN),
+      isl: Float64Array.of(111),
+      osl: Float64Array.of(27),
+      cancelled: Float64Array.of(0),
+    },
+  });
   act(() =>
     root.render(
       <RequestActivityCard
         sliced={undefined}
         scopeLabel={null}
-        phaseTimeline={{
-          version: 1,
-          timelineVersion: 6,
-          startNs: 0,
-          endNs: 1e9,
-          durationS: 1,
-          requests: [
-            {
-              cid: 'a',
-              phase: 'profiling',
-              start: 0,
-              end: 1e9,
-              ttftMs: null,
-              tpotMs: null,
-              isl: 111,
-              osl: 27,
-              cancelled: false,
-            },
-          ],
-        }}
-        timelineLoading={false}
+        requestCharts={phases.profiling}
+        requestChartsLoading={false}
         onViewChange={() => {}}
       />,
     ),

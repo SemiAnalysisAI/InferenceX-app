@@ -6,11 +6,48 @@ export interface LogHistogram {
   lnMax: number;
 }
 
-export function positiveValues(values: readonly number[]): number[] {
-  return values.filter((v) => Number.isFinite(v) && v > 0);
+const PERCENTILES = { p50: 0.5, p75: 0.75, p90: 0.9, p95: 0.95 } as const;
+export type DistributionPercentile = keyof typeof PERCENTILES;
+
+/** What the distribution chart draws, however many values there are. */
+export interface DistributionSummary {
+  count: number;
+  /** Values a log axis cannot place. */
+  excluded: number;
+  histogram: LogHistogram;
+  percentiles: Record<DistributionPercentile, number>;
 }
 
-export function logHistogram(values: readonly number[], bins: number): LogHistogram | null {
+export function quantile(sortedAsc: ArrayLike<number>, q: number): number {
+  const position = (sortedAsc.length - 1) * q;
+  const low = sortedAsc[Math.floor(position)]!;
+  const high = sortedAsc[Math.ceil(position)]!;
+  return low + (high - low) * (position % 1);
+}
+
+export function positiveValues(values: ArrayLike<number>): Float64Array {
+  return new Float64Array(values).filter((v) => Number.isFinite(v) && v > 0);
+}
+
+export function summarizeDistribution(values: ArrayLike<number>): DistributionSummary | null {
+  const sorted = positiveValues(values).sort();
+  const bins = Math.min(50, Math.max(15, Math.ceil(Math.sqrt(sorted.length))));
+  const histogram = logHistogram(sorted, bins);
+  if (!histogram) return null;
+  return {
+    count: sorted.length,
+    excluded: values.length - sorted.length,
+    histogram,
+    percentiles: {
+      p50: quantile(sorted, PERCENTILES.p50),
+      p75: quantile(sorted, PERCENTILES.p75),
+      p90: quantile(sorted, PERCENTILES.p90),
+      p95: quantile(sorted, PERCENTILES.p95),
+    },
+  };
+}
+
+export function logHistogram(values: ArrayLike<number>, bins: number): LogHistogram | null {
   const positive = positiveValues(values);
   if (positive.length === 0) return null;
 

@@ -1,23 +1,16 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 
-import type { RequestChartData } from '@/hooks/api/use-request-chart-data';
 import { SegmentedToggle, type SegmentedToggleOption } from '@/components/ui/segmented-toggle';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import { ChartEmpty, ChartSkeleton } from './chart-shared';
 import { ExpandableChart } from './expandable-chart';
+import type { RequestCharts, RequestMetric, RequestPercentile } from './request-charts';
 import { TimeSeriesChart } from './time-series-chart';
-import {
-  averageSequenceLengthInFlight,
-  cachedRollingRequestMetric,
-  timeRollingAverage,
-  type RequestMetric,
-  type RequestPercentile,
-} from './time-series-math';
 
 const Distribution = dynamic(() => import('./distribution').then((m) => m.Distribution), {
   loading: () => <ChartSkeleton />,
@@ -119,13 +112,13 @@ const REQUEST_CARD_STRINGS = {
 export function RequestMetricOverTime({
   title,
   metric,
-  timeline,
+  requestCharts,
   isLoading,
   latencySelector = false,
 }: {
   title: string;
   metric: RequestMetric;
-  timeline: RequestChartData | null | undefined;
+  requestCharts: RequestCharts | null;
   isLoading: boolean;
   latencySelector?: boolean;
 }) {
@@ -134,18 +127,12 @@ export function RequestMetricOverTime({
   const [percentile, setPercentile] = useState<RequestPercentile>('p90');
   const [latencyMetric, setLatencyMetric] = useState<'ttft' | 'e2e'>('ttft');
   const selectedMetric = latencySelector ? latencyMetric : metric;
-  const result = useMemo(
-    () =>
-      timeline
-        ? cachedRollingRequestMetric(timeline.requests, selectedMetric, percentile, 50)
-        : null,
-    [timeline, selectedMetric, percentile],
-  );
+  const latency = requestCharts?.latency[selectedMetric];
   const metricLabel =
     selectedMetric === 'ttft' ? 'TTFT' : selectedMetric === 'e2e' ? t.e2eLatency : t.interactivity;
   const color =
     selectedMetric === 'ttft' ? '#f59e0b' : selectedMetric === 'e2e' ? '#a855f7' : '#06b6d4';
-  const pointCount = result?.raw.length || undefined;
+  const pointCount = latency?.count || undefined;
   const isLatency = selectedMetric !== 'interactivity';
 
   const controls = (
@@ -195,14 +182,14 @@ export function RequestMetricOverTime({
       controls={controls}
       testId={`${metric}-over-time-chart`}
       render={(size) => {
-        if (!timeline) return isLoading ? <ChartSkeleton /> : <ChartEmpty />;
+        if (!latency) return isLoading ? <ChartSkeleton /> : <ChartEmpty />;
         return (
           <TimeSeriesChart
             series={[
               {
                 name: t.rolling(percentile.toUpperCase()),
-                data: result?.trend ?? [],
-                rawData: result?.raw,
+                data: latency[percentile].trend,
+                rawData: latency.raw,
                 color,
                 strokeWidth: 2.5,
               },
@@ -210,12 +197,12 @@ export function RequestMetricOverTime({
                 name: isLatency
                   ? t.cumulative(percentile.toUpperCase(), metricLabel)
                   : t.inverseTpot(percentile.toUpperCase()),
-                data: result?.cumulative ?? [],
+                data: latency[percentile].cumulative,
                 color: '#ef4444',
                 strokeWidth: 3,
               },
             ]}
-            durationS={timeline.durationS}
+            durationS={requestCharts.durationS}
             yFmt={
               isLatency
                 ? (value) => `${Number(value.toFixed(1))}s`
@@ -232,12 +219,12 @@ export function RequestMetricOverTime({
 
 export function SequenceMetricCard({
   metric,
-  timeline,
-  timelineLoading,
+  requestCharts,
+  isLoading,
 }: {
   metric: 'isl' | 'osl';
-  timeline: RequestChartData | null | undefined;
-  timelineLoading: boolean;
+  requestCharts: RequestCharts | null;
+  isLoading: boolean;
 }) {
   const locale = useLocale();
   const t = REQUEST_CARD_STRINGS[locale];
@@ -249,22 +236,6 @@ export function SequenceMetricCard({
     { value: 'inflight', label: t.inflight },
   ];
   const testPrefix = `${metric}-metric`;
-  const values = useMemo(
-    () =>
-      timeline
-        ? timeline.requests
-            .map((r) => r[metric])
-            .filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
-        : undefined,
-    [timeline, metric],
-  );
-  const inflightData = useMemo(
-    () =>
-      timeline && view === 'inflight'
-        ? averageSequenceLengthInFlight(timeline.requests, metric)
-        : null,
-    [timeline, metric, view],
-  );
   return (
     <ExpandableChart
       title={`${view === 'distribution' ? t.distributionTitle(fullName) : t.avgInflight(acronym)} · ${t.client}`}
@@ -287,15 +258,17 @@ export function SequenceMetricCard({
         />
       }
       render={(size) => {
+        if (!requestCharts) return isLoading ? <ChartSkeleton /> : <ChartEmpty />;
         if (view === 'distribution') {
-          if (values && values.length > 0)
-            return (
-              <Distribution values={values} unit={locale === 'zh' ? 'token' : 'tokens'} {...size} />
-            );
-          return timelineLoading ? <ChartSkeleton /> : <ChartEmpty />;
+          return (
+            <Distribution
+              summary={requestCharts.lengths[metric]}
+              unit={locale === 'zh' ? 'token' : 'tokens'}
+              {...size}
+            />
+          );
         }
-        if (!timeline) return timelineLoading ? <ChartSkeleton /> : <ChartEmpty />;
-        const raw = inflightData ?? [];
+        const { raw, average } = requestCharts.lengthInFlight[metric];
         return (
           <div>
             {metric === 'osl' && (
@@ -305,13 +278,13 @@ export function SequenceMetricCard({
               series={[
                 {
                   name: t.avgSeries(acronym),
-                  data: timeRollingAverage(raw, 30),
+                  data: average,
                   rawData: raw,
                   color: metric === 'isl' ? '#3b82f6' : '#a855f7',
                   strokeWidth: 2.5,
                 },
               ]}
-              durationS={timeline.durationS}
+              durationS={requestCharts.durationS}
               yAxisLabel={t.tokensPerRequest}
               {...size}
             />

@@ -1,6 +1,5 @@
 import { ticks as d3Ticks } from 'd3';
 
-import type { RequestChartRecord } from '@/hooks/api/use-request-chart-data';
 import type { TimeSeriesPoint } from '@/hooks/api/use-trace-server-metrics';
 
 export interface ChartSeries {
@@ -37,8 +36,6 @@ export function niceAxis(
   return { top: last + step, ticks: [...values, last + step] };
 }
 
-export type RequestMetric = 'interactivity' | 'ttft' | 'e2e';
-export type RequestPercentile = 'p75' | 'p90';
 export type ThroughputSeriesKey = 'input' | 'decode';
 
 export function toggleThroughputSeries(
@@ -50,15 +47,6 @@ export function toggleThroughputSeries(
   if (next.has(key)) next.delete(key);
   else next.add(key);
   return next;
-}
-
-export function quantile(sortedAsc: number[], q: number): number {
-  if (sortedAsc.length === 1) return sortedAsc[0]!;
-  const pos = (sortedAsc.length - 1) * q;
-  const lo = Math.floor(pos);
-  const hi = Math.ceil(pos);
-  if (lo === hi) return sortedAsc[lo]!;
-  return sortedAsc[lo]! + (sortedAsc[hi]! - sortedAsc[lo]!) * (pos - lo);
 }
 
 export function interpAt(data: TimeSeriesPoint[], t: number): number | null {
@@ -77,204 +65,6 @@ export function interpAt(data: TimeSeriesPoint[], t: number): number | null {
   if (b.t === a.t) return a.value;
   const frac = (t - a.t) / (b.t - a.t);
   return a.value + (b.value - a.value) * frac;
-}
-
-class MinHeap {
-  size = 0;
-  private readonly items: Float64Array;
-
-  constructor(capacity: number) {
-    this.items = new Float64Array(capacity);
-  }
-
-  get top(): number {
-    return this.items[0]!;
-  }
-
-  push(value: number): void {
-    const { items } = this;
-    let at = this.size;
-    this.size += 1;
-    while (at > 0) {
-      const parent = (at - 1) >> 1;
-      if (items[parent]! <= value) break;
-      items[at] = items[parent]!;
-      at = parent;
-    }
-    items[at] = value;
-  }
-
-  pop(): number {
-    const { items } = this;
-    const { top } = this;
-    this.size -= 1;
-    const last = items[this.size]!;
-    let at = 0;
-    for (let child = 1; child < this.size; child = 2 * at + 1) {
-      if (child + 1 < this.size && items[child + 1]! < items[child]!) child += 1;
-      if (items[child]! >= last) break;
-      items[at] = items[child]!;
-      at = child;
-    }
-    items[at] = last;
-    return top;
-  }
-}
-
-/** Adds a value and returns the `q` quantile of every value added so far. */
-function runningQuantile(q: number, capacity: number): (value: number) => number {
-  // Values up to the quantile's rank, negated so the largest of them is on top, and the rest.
-  const lower = new MinHeap(capacity);
-  const upper = new MinHeap(capacity);
-  return (value) => {
-    if (lower.size > 0 && value > -lower.top) upper.push(value);
-    else lower.push(-value);
-    const position = (lower.size + upper.size - 1) * q;
-    const rank = Math.floor(position);
-    while (lower.size > rank + 1) upper.push(-lower.pop());
-    while (lower.size <= rank) lower.push(-upper.pop());
-    const low = -lower.top;
-    return position === rank ? low : low + (upper.top - low) * (position - rank);
-  };
-}
-
-export interface RollingRequestMetric {
-  raw: TimeSeriesPoint[];
-  trend: TimeSeriesPoint[];
-  cumulative: TimeSeriesPoint[];
-}
-
-export function rollingRequestMetric(
-  requests: readonly RequestChartRecord[],
-  metric: RequestMetric,
-  percentile: RequestPercentile,
-  windowSize = 50,
-): RollingRequestMetric {
-  const q = percentile === 'p75' ? 0.75 : 0.9;
-  const samples = requests
-    .filter((request) => !request.cancelled)
-    .flatMap((request) => {
-      const latencyMs =
-        metric === 'ttft'
-          ? request.ttftMs
-          : metric === 'e2e'
-            ? (request.end - request.start) / 1e6
-            : request.tpotMs;
-      if (latencyMs === null || !Number.isFinite(latencyMs) || latencyMs <= 0) return [];
-      return [{ t: request.end / 1e9, latencyMs }];
-    })
-    .toSorted((a, b) => a.t - b.t);
-
-  const raw = samples.map(({ t, latencyMs }) => ({
-    t,
-    value: metric === 'interactivity' ? 1000 / latencyMs : latencyMs / 1000,
-  }));
-  // A sorted copy of the trailing window, kept sorted by binary-search insert and remove, so
-  // each step costs one O(window) shift instead of a slice, map and sort. A point with 55k
-  // requests used to spend ~250 ms per card here.
-  const windowLength = Math.max(1, windowSize);
-  const sortedWindow = new Float64Array(Math.min(windowLength, samples.length));
-  let windowCount = 0;
-  const trend = samples.map(({ t, latencyMs: incoming }, i) => {
-    if (i >= windowLength) {
-      const outgoing = samples[i - windowLength]!.latencyMs;
-      let lo = 0;
-      let hi = windowCount;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (sortedWindow[mid]! < outgoing) lo = mid + 1;
-        else hi = mid;
-      }
-      sortedWindow.copyWithin(lo, lo + 1, windowCount);
-      windowCount -= 1;
-    }
-    let lo = 0;
-    let hi = windowCount;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (sortedWindow[mid]! <= incoming) lo = mid + 1;
-      else hi = mid;
-    }
-    sortedWindow.copyWithin(lo + 1, lo, windowCount);
-    sortedWindow[lo] = incoming;
-    windowCount += 1;
-    // Same interpolation as `quantile`, read from the typed window.
-    const position = (windowCount - 1) * q;
-    const low = Math.floor(position);
-    const high = Math.ceil(position);
-    const latencyMs =
-      low === high
-        ? sortedWindow[low]!
-        : sortedWindow[low]! + (sortedWindow[high]! - sortedWindow[low]!) * (position - low);
-    return { t, value: metric === 'interactivity' ? 1000 / latencyMs : latencyMs / 1000 };
-  });
-
-  const latencySoFar = runningQuantile(q, samples.length);
-  const cumulative = samples.map((sample) => {
-    const latencyMs = latencySoFar(sample.latencyMs);
-    return {
-      t: sample.t,
-      value: metric === 'interactivity' ? 1000 / latencyMs : latencyMs / 1000,
-    };
-  });
-
-  return { raw, trend, cumulative };
-}
-
-const rollingRequestMetricCache = new WeakMap<
-  readonly RequestChartRecord[],
-  Map<string, RollingRequestMetric>
->();
-
-/**
- * `rollingRequestMetric` memoized per requests array, outside React state, so switching back to
- * the Per-point view or between percentiles reuses series computed for the same phase slice.
- * Callers must treat the result as read-only.
- */
-export function cachedRollingRequestMetric(
-  requests: readonly RequestChartRecord[],
-  metric: RequestMetric,
-  percentile: RequestPercentile,
-  windowSize = 50,
-): RollingRequestMetric {
-  let byKey = rollingRequestMetricCache.get(requests);
-  if (!byKey) {
-    byKey = new Map();
-    rollingRequestMetricCache.set(requests, byKey);
-  }
-  const key = `${metric}:${percentile}:${windowSize}`;
-  let result = byKey.get(key);
-  if (!result) {
-    result = rollingRequestMetric(requests, metric, percentile, windowSize);
-    byKey.set(key, result);
-  }
-  return result;
-}
-
-export function timeRollingAverage(data: TimeSeriesPoint[], windowS: number): TimeSeriesPoint[] {
-  if (data.length === 0 || windowS <= 0) return data;
-  const areaAt = new Float64Array(data.length);
-  areaAt[0] = data[0]!.value * data[0]!.t;
-  for (let index = 1; index < data.length; index += 1) {
-    const previous = data[index - 1]!;
-    const current = data[index]!;
-    areaAt[index] = areaAt[index - 1]! + previous.value * (current.t - previous.t);
-  }
-  const out: TimeSeriesPoint[] = Array.from({ length: data.length });
-  let left = 0;
-  for (let i = 0; i < data.length; i++) {
-    const tEnd = data[i]!.t;
-    const tStart = Math.max(0, tEnd - windowS);
-    while (left + 1 <= i && data[left + 1]!.t <= tStart) left += 1;
-    const areaAtStart =
-      tStart <= data[0]!.t
-        ? data[0]!.value * tStart
-        : areaAt[left]! + data[left]!.value * (tStart - data[left]!.t);
-    const area = areaAt[i]! - areaAtStart;
-    const dur = tEnd - tStart;
-    out[i] = { t: tEnd, value: dur > 0 ? area / dur : data[i]!.value };
-  }
-  return out;
 }
 
 export function rollingAverage(data: TimeSeriesPoint[], windowSize: number): TimeSeriesPoint[] {
@@ -432,81 +222,6 @@ export function cumulativeAverage(data: TimeSeriesPoint[], burnInS = 0): TimeSer
   return out;
 }
 
-export function cumulativeTimeAverage(data: TimeSeriesPoint[]): TimeSeriesPoint[] {
-  if (data.length === 0) return [];
-  const points: TimeSeriesPoint[] = [];
-  for (const point of data.toSorted((a, b) => a.t - b.t)) {
-    if (!Number.isFinite(point.t) || !Number.isFinite(point.value)) continue;
-    const previous = points.at(-1);
-    if (previous?.t === point.t) previous.value = point.value;
-    else points.push({ ...point });
-  }
-  if (points.length === 0) return [];
-
-  const firstT = points[0]!.t;
-  let previousT = firstT;
-  let previousValue = points[0]!.value;
-  let area = 0;
-  return points.map((point, index) => {
-    if (index === 0) return { t: point.t, value: point.value };
-    area += previousValue * (point.t - previousT);
-    const duration = point.t - firstT;
-    previousT = point.t;
-    previousValue = point.value;
-    return { t: point.t, value: duration > 0 ? area / duration : point.value };
-  });
-}
-
-export function cumulativeCompletedRequests(
-  requests: readonly RequestChartRecord[],
-): TimeSeriesPoint[] {
-  const completionTimes = requests
-    .filter((request) => !request.cancelled)
-    .map((request) => request.end / 1e9)
-    .filter(Number.isFinite)
-    .toSorted((a, b) => a - b);
-  if (completionTimes.length === 0) return [];
-  return [{ t: 0, value: 0 }, ...completionTimes.map((t, index) => ({ t, value: index + 1 }))];
-}
-
-export function averageSequenceLengthInFlight(
-  requests: readonly RequestChartRecord[],
-  metric: 'isl' | 'osl',
-): TimeSeriesPoint[] {
-  const events = new Map<number, { tokenDelta: number; countDelta: number }>();
-  const addEvent = (t: number, tokenDelta: number, countDelta: number) => {
-    const current = events.get(t) ?? { tokenDelta: 0, countDelta: 0 };
-    current.tokenDelta += tokenDelta;
-    current.countDelta += countDelta;
-    events.set(t, current);
-  };
-
-  for (const request of requests) {
-    const tokens = request[metric];
-    if (
-      request.cancelled ||
-      tokens === null ||
-      !Number.isFinite(tokens) ||
-      tokens < 0 ||
-      request.end < request.start
-    ) {
-      continue;
-    }
-    addEvent(request.start / 1e9, tokens, 1);
-    addEvent(request.end / 1e9, -tokens, -1);
-  }
-
-  let tokensInFlight = 0;
-  let requestsInFlight = 0;
-  return [...events.entries()]
-    .toSorted((a, b) => a[0] - b[0])
-    .map(([t, event]) => {
-      tokensInFlight += event.tokenDelta;
-      requestsInFlight += event.countDelta;
-      return { t, value: requestsInFlight > 0 ? tokensInFlight / requestsInFlight : 0 };
-    });
-}
-
 const CACHE_SOURCE_RE = /cache|hit|transfer|reuse/iu;
 
 export function cumulativeUniqueInputTokens(
@@ -526,50 +241,6 @@ export function cumulativeUniqueInputTokens(
   for (const t of [...computedByT.keys()].toSorted((x, y) => x - y)) {
     sum += computedByT.get(t)!;
     out.push({ t, value: sum });
-  }
-  return out;
-}
-
-export function inflightUniqueTokens(
-  requests: readonly { cid: string; start: number; end: number; isl: number | null }[],
-): TimeSeriesPoint[] {
-  if (requests.length === 0) return [];
-  interface Event {
-    tNs: number;
-    kind: 'start' | 'end';
-    cid: string;
-    isl: number;
-  }
-  const events: Event[] = [];
-  for (const r of requests) {
-    const isl = r.isl ?? 0;
-    if (isl <= 0) continue;
-    events.push(
-      { tNs: r.start, kind: 'start', cid: r.cid, isl },
-      { tNs: r.end, kind: 'end', cid: r.cid, isl },
-    );
-  }
-  if (events.length === 0) return [];
-  events.sort((a, b) => a.tNs - b.tNs || (a.kind === 'end' ? -1 : 1));
-
-  const activeByCid = new Map<string, number>();
-  let total = 0;
-  const out: TimeSeriesPoint[] = [{ t: 0, value: 0 }];
-  for (const e of events) {
-    const tSec = e.tNs / 1e9;
-    if (e.kind === 'start') {
-      const prev = activeByCid.get(e.cid) ?? 0;
-      const next = Math.max(prev, e.isl);
-      activeByCid.set(e.cid, next);
-      total += next - prev;
-    } else {
-      const cur = activeByCid.get(e.cid) ?? 0;
-      if (cur > 0) {
-        total -= cur;
-        activeByCid.delete(e.cid);
-      }
-    }
-    out.push({ t: tSec, value: Math.max(0, total) });
   }
   return out;
 }

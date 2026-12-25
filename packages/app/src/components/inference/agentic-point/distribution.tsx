@@ -1,7 +1,5 @@
 'use client';
 
-import { useMemo } from 'react';
-
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import { ChartHover, type HoverItem } from './chart-hover';
@@ -16,17 +14,15 @@ import {
   type ChartLegendEntry,
 } from './chart-shared';
 import { layoutChartLegend } from './chart-legend';
-import { logHistogram, logTicks, positiveValues } from './lognormal';
-import { niceAxis, quantile } from './time-series-math';
+import { logTicks, type DistributionPercentile, type DistributionSummary } from './lognormal';
+import { niceAxis } from './time-series-math';
 
 const GUIDES = [
-  { label: 'p50', q: 0.5, color: PERCENTILE_COLORS.p50 },
-  { label: 'p75', q: 0.75, color: PERCENTILE_COLORS.p75 },
-  { label: 'p90', q: 0.9, color: PERCENTILE_COLORS.p90 },
-  { label: 'p95', q: 0.95, color: PERCENTILE_COLORS.p95 },
+  { label: 'p50', color: PERCENTILE_COLORS.p50 },
+  { label: 'p75', color: PERCENTILE_COLORS.p75 },
+  { label: 'p90', color: PERCENTILE_COLORS.p90 },
+  { label: 'p95', color: PERCENTILE_COLORS.p95 },
 ] as const;
-
-type Percentile = (typeof GUIDES)[number]['label'];
 
 const STRINGS = {
   en: {
@@ -55,43 +51,30 @@ const STRINGS = {
 } as const;
 
 export function Distribution({
-  values,
+  summary,
   unit,
   percentiles,
   width = 720,
   height = 260,
 }: {
-  values: readonly number[];
+  summary: DistributionSummary | null;
   unit: string;
-  percentiles?: readonly Percentile[];
+  percentiles?: readonly DistributionPercentile[];
   width?: number;
   height?: number;
 }) {
   const t = STRINGS[useLocale()];
   const W = width;
 
-  const computed = useMemo(() => {
-    const positive = positiveValues(values);
-    if (positive.length === 0) return null;
-    const nBins = Math.min(50, Math.max(15, Math.ceil(Math.sqrt(positive.length))));
-    const histogram = logHistogram(positive, nBins);
-    if (!histogram) return null;
-    return {
-      sorted: positive.toSorted((a, b) => a - b),
-      histogram,
-      excluded: values.length - positive.length,
-    };
-  }, [values]);
-
-  if (!computed) {
+  if (!summary) {
     return <ChartEmpty width={W} height={height} />;
   }
-  const { sorted, histogram, excluded } = computed;
+  const { count: total, excluded, histogram } = summary;
   const { counts, edges, lnMin, lnMax } = histogram;
 
   const guides = percentiles ? GUIDES.filter(({ label }) => percentiles.includes(label)) : GUIDES;
-  const legendEntries: ChartLegendEntry[] = guides.map(({ label, q, color }) => ({
-    label: `${label} ${fmtCount(quantile(sorted, q))}`,
+  const legendEntries: ChartLegendEntry[] = guides.map(({ label, color }) => ({
+    label: `${label} ${fmtCount(summary.percentiles[label])}`,
     color,
     swatch: 'dashed-line',
   }));
@@ -125,7 +108,7 @@ export function Distribution({
     const count = counts[binIdx] ?? 0;
     let cumCount = 0;
     for (let i = 0; i <= binIdx; i++) cumCount += counts[i] ?? 0;
-    const cumPct = (cumCount / sorted.length) * 100;
+    const cumPct = (cumCount / total) * 100;
     const items: HoverItem[] = [
       { color: 'currentColor', label: t.bin, value: `${fmt(binLo)}–${fmt(binHi)} ${unit}` },
       { color: 'currentColor', label: t.count, value: count.toLocaleString() },
@@ -139,7 +122,7 @@ export function Distribution({
   return (
     <div className="w-full">
       <div className="mb-2 text-xs text-muted-foreground">
-        {sorted.length.toLocaleString()} {t.requests} · {t.range} {fmt(min)}–{fmt(max)} {unit} ·{' '}
+        {total.toLocaleString()} {t.requests} · {t.range} {fmt(min)}–{fmt(max)} {unit} ·{' '}
         {t.logScale}
       </div>
       <ChartHover
@@ -193,12 +176,11 @@ export function Distribution({
           );
         })}
 
-        {guides.map(({ q, color }) => {
-          const v = quantile(sorted, q);
-          const x = xScale(v);
+        {guides.map(({ label, color }) => {
+          const x = xScale(summary.percentiles[label]);
           return (
             <line
-              key={q}
+              key={label}
               x1={x}
               x2={x}
               y1={PAD.top}

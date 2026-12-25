@@ -17,7 +17,11 @@ import { TRACE_SERVER_METRICS_VERSION } from '@semianalysisai/inferencex-db/quer
 
 import { CACHE_KEY_PREFIX as agenticAggregatesKey } from './agentic-aggregates/route';
 import { CACHE_KEY_PREFIX as requestTimelineKey } from './request-timeline/route';
-import { CACHE_KEY_PREFIX as requestChartDataKey } from './request-chart-data/route';
+import {
+  CACHE_KEY_PREFIX as requestChartDataKey,
+  CHARTS_CACHE_KEY_PREFIX as requestChartsKey,
+} from './request-chart-data/route';
+import { REQUEST_CHARTS_VERSION } from '@/components/inference/agentic-point/request-charts';
 import { CACHE_KEY_PREFIX as traceServerMetricSourceKey } from './trace-server-metric-source/route';
 import { CACHE_KEY_PREFIX as traceServerMetricsKey } from './trace-server-metrics/route';
 import { CACHE_KEY_PREFIX as traceHistogramsKey } from './trace-histograms/route';
@@ -35,6 +39,9 @@ describe('agentic blob-cache keys are version-derived', () => {
   it('request-chart-data key embeds REQUEST_CHART_DATA_VERSION', () => {
     expect(requestChartDataKey).toBe(
       `request-chart-data-v${REQUEST_CHART_DATA_VERSION}-identity-v2`,
+    );
+    expect(requestChartsKey).toBe(
+      `request-charts-v${REQUEST_CHART_DATA_VERSION}-lines-v${REQUEST_CHARTS_VERSION}`,
     );
   });
 
@@ -63,6 +70,7 @@ describe('agentic blob-cache keys are version-derived', () => {
       agenticAggregatesKey,
       requestTimelineKey,
       requestChartDataKey,
+      requestChartsKey,
       traceServerMetricsKey,
       traceServerMetricSourceKey,
       traceHistogramsKey,

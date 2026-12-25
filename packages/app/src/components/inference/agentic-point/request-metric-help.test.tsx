@@ -33,13 +33,13 @@ it('updates client latency help when the metric changes and explains inverse TPO
         title="TTFT"
         metric="ttft"
         latencySelector
-        timeline={null}
+        requestCharts={null}
         isLoading={false}
       />
       <RequestMetricOverTime
         title="Interactivity"
         metric="interactivity"
-        timeline={null}
+        requestCharts={null}
         isLoading={false}
       />
     </>,
@@ -54,8 +54,8 @@ it('switches Chinese sequence help between distributions and in-flight averages'
   pathname = '/zh/infx/inference/agentic/1';
   render(
     <>
-      <SequenceMetricCard metric="isl" timeline={null} timelineLoading={false} />
-      <SequenceMetricCard metric="osl" timeline={null} timelineLoading={false} />
+      <SequenceMetricCard metric="isl" requestCharts={null} isLoading={false} />
+      <SequenceMetricCard metric="osl" requestCharts={null} isLoading={false} />
     </>,
   );
   for (const [metric, distribution, inflight] of [
