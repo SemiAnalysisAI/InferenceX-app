@@ -395,12 +395,15 @@ export default function ChartDisplay({
   centerOnEnter = false,
   headerLevel = 'title',
   hideHeading = false,
+  hideLegend = false,
 }: {
   embedded?: boolean;
   centerOnEnter?: boolean;
   headerLevel?: 'title' | 'card';
   /** For a page whose own title names the chart: keeps the heading for screen readers only. */
   hideHeading?: boolean;
+  /** Drops the legend panel and names every curve on the plot instead. */
+  hideLegend?: boolean;
 } = {}) {
   const locale = useLocale();
   const t = STRINGS[locale];
@@ -2041,6 +2044,7 @@ export default function ChartDisplay({
                             footer={chartFooter}
                             overlayData={footerOverlay ?? undefined}
                             runNumbering={runNumbering}
+                            hideLegend={hideLegend}
                           />
                         );
                       const renderScatter = (caption: React.ReactNode) => (
@@ -2063,6 +2067,7 @@ export default function ChartDisplay({
                             utilizationBaseline={graph.utilizationBaseline}
                             onUtilizationHiddenChange={reportUtilizationHidden}
                             queryEnergyOmitted={queryEnergyOmitted}
+                            hideLegend={hideLegend}
                           />
                         </div>
                       );

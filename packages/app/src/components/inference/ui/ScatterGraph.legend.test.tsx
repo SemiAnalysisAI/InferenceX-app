@@ -13,6 +13,7 @@ import {
   baseInferenceState,
   inferenceState,
   legendState,
+  mountChart,
 } from './ScatterGraph.test-harness';
 
 const actual = { ...(await import('@/lib/d3-chart/dynamic-margins')) };
@@ -110,5 +111,28 @@ describe('ScatterGraph legend toggles', () => {
     await chart.release();
     expect([...chart.committed.current]).toEqual(['b200']);
     chart.unmount();
+  });
+});
+
+describe('hideLegend', () => {
+  const legend = '[data-slot="chart-legend-wrapper"]';
+
+  it('drops the legend and labels every curve on the plot', async () => {
+    inferenceState.current = baseInferenceState();
+    const shown = mountChart();
+    await settle();
+    expect(shown.container.querySelector(legend)).not.toBeNull();
+    expect(shown.container.querySelectorAll('.line-label')).toHaveLength(0);
+    shown.unmount();
+
+    const hidden = mountChart({ hideLegend: true });
+    await settle();
+    expect(hidden.container.querySelector(legend)).toBeNull();
+    const labels = [...hidden.container.querySelectorAll('.line-label .ll-text')].map(
+      (label) => label.textContent,
+    );
+    // H100 draws one curve per precision.
+    expect(labels).toEqual(['B200', 'H100', 'H100']);
+    hidden.unmount();
   });
 });

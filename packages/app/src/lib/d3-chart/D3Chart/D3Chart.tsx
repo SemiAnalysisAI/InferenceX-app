@@ -36,7 +36,8 @@ function D3ChartInner<T>(
     zoom: zoomConfig,
     tooltip: tooltipConfig,
     transitionDuration,
-    legendElement,
+    legendElement: providedLegend,
+    hideLegend = false,
     noDataOverlay,
     figureLayout,
     caption,
@@ -48,6 +49,7 @@ function D3ChartInner<T>(
   }: D3ChartProps<T>,
   ref: React.ForwardedRef<D3ChartHandle>,
 ) {
+  const legendElement = hideLegend ? undefined : providedLegend;
   const svgRef = useRef<SVGSVGElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
   const scalesRef = useRef<{ xScale: BuiltScale; yScale: BuiltScale } | null>(null);

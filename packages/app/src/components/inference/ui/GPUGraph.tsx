@@ -263,6 +263,7 @@ const GPUGraph = React.memo(
     footer,
     overlayData,
     runNumbering: providedRunNumbering,
+    hideLegend = false,
   }: ScatterGraphProps) => {
     const { hardwareConfig } = useInferenceData();
     const {
@@ -286,10 +287,11 @@ const GPUGraph = React.memo(
       useAdvancedLabels,
       showConcurrencyLabels,
       highContrast,
-      showLineLabels,
+      showLineLabels: preferLineLabels,
       showOffloadingLabel,
       showFrameworkLabel,
     } = useInferenceDisplay();
+    const showLineLabels = preferLineLabels || hideLegend;
     const pointLabelsVisible = showPointLabels || useAdvancedLabels || showConcurrencyLabels;
     const {
       setSelectedDates,
@@ -697,7 +699,8 @@ const GPUGraph = React.memo(
           { key: string; graphId: string; points: InferenceData[] }
         >();
         for (const [key, points] of Object.entries(rooflines)) {
-          if (points.length < 2 || !isRooflineVisible(key)) continue;
+          // Without a legend, a one-point series still needs its name on the plot.
+          if (points.length < (hideLegend ? 1 : 2) || !isRooflineVisible(key)) continue;
           const graphId = seriesIdOf(points[0]);
           const previous = bestByGraph.get(graphId);
           if (!previous || points.length > previous.points.length) {
@@ -798,6 +801,7 @@ const GPUGraph = React.memo(
         },
       };
     }, [
+      hideLegend,
       showLineLabels,
       showFrameworkLabel,
       rooflines,
@@ -1698,6 +1702,7 @@ const GPUGraph = React.memo(
           decorateRender(ctx);
         }}
         onExportRender={decorateRender}
+        hideLegend={hideLegend}
         legendElement={
           <>
             <InlineNudgeSlot slot={NUDGE_SLOTS.inferenceLegend} className="mb-2" />

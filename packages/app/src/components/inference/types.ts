@@ -426,6 +426,8 @@ export interface ScatterGraphProps {
   chartDefinition: ChartDefinition;
   caption?: React.ReactNode;
   footer?: React.ReactNode;
+  /** Drops the legend panel and names every curve on the plot instead. */
+  hideLegend?: boolean;
   onShowTable?: () => void;
   showAllHardwareTypes?: boolean;
   hardwareConfigOverride?: HardwareConfig;

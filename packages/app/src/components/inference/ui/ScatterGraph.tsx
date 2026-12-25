@@ -692,6 +692,7 @@ const ScatterGraph = React.memo(
     queryEnergyOmitted = 0,
     utilizationBaseline,
     onUtilizationHiddenChange,
+    hideLegend = false,
   }: ScatterGraphProps) => {
     const {
       hardwareConfig: contextHardwareConfig,
@@ -724,7 +725,7 @@ const ScatterGraph = React.memo(
       neonAvailable,
       neonEnabled,
       neonKeys,
-      showLineLabels,
+      showLineLabels: preferLineLabels,
       showOffloadingLabel,
       showFrameworkLabel,
       showParetoFrontier,
@@ -734,6 +735,7 @@ const ScatterGraph = React.memo(
       utilization,
       tokenBasis,
     } = useInferenceDisplay();
+    const showLineLabels = preferLineLabels || hideLegend;
     const {
       setBestPerSku,
       toggleHwType,
@@ -4639,6 +4641,7 @@ const ScatterGraph = React.memo(
               </div>
             ) : undefined
           }
+          hideLegend={hideLegend}
           legendElement={
             <>
               {compactPowerX && (

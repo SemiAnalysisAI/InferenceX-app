@@ -241,6 +241,8 @@ export interface D3ChartProps<T = any> {
 
   transitionDuration?: number;
   legendElement?: React.ReactNode;
+  /** Leaves the legend out and gives its width to the plot. */
+  hideLegend?: boolean;
   noDataOverlay?: React.ReactNode;
   /** Use a figure with a dedicated plot slot for sidebar layout. */
   figureLayout?: boolean;
