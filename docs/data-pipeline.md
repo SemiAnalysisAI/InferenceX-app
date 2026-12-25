@@ -1622,10 +1622,12 @@ same JSON) but is served as `Content-Type: application/gzip` without
 Accept-Encoding excludes gzip are never redirected, and neither is a request
 with `redirect=0`. `useByIdQuery` repeats a `request-chart-data` or
 `request-timeline-lanes` request once with `redirect=0` when it fails at the network
-level, so a reader who cannot reach the Blob host still gets the body from the
-route. A results purge keeps the
+level or the redirect leads to an error. So a reader who cannot reach the Blob host
+still gets the body from the route, and so does one whose cached redirect names a
+deleted copy. A results purge keeps the
 `content/` subtree because its keys change with the data, and an immediate purge
-deletes it too.
+deletes it too. That deletion can take four minutes, and a redirect answered
+meanwhile stays in the CDN until the next purge.
 
 On the fork, deciding the redirect took 45 to 50 ms for the 2, 10 and 147 MB
 timelines, which streamed in 401, 964 and 9,743 ms (medians of five,

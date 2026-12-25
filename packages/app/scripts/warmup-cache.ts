@@ -23,6 +23,8 @@ const headers: Record<string, string> = {
   'Accept-Encoding': 'gzip, deflate, br, zstd',
   ...(bypassSecret ? { 'x-vercel-protection-bypass': bypassSecret } : {}),
 };
+// After an ingest the CDN may still hold the stale payload; this asks it to revalidate first.
+const freshHeaders = { ...headers, Pragma: 'no-cache', 'Cache-Control': 'no-cache' };
 
 let total = 0;
 let ok = 0;
@@ -34,12 +36,12 @@ function apiPath(path: string, params: Record<string, string> = {}): string {
   return search ? `${path}?${search}` : path;
 }
 
-async function hit(path: string, redirect: 'follow' | 'manual' = 'follow'): Promise<void> {
+async function hit(path: string, init?: RequestInit): Promise<void> {
   const url = `${origin}${path}`;
   total++;
   try {
     const start = performance.now();
-    const res = await fetch(url, { headers, redirect });
+    const res = await fetch(url, { headers, ...init });
     // The CDN only stores a streamed response that was read to the end.
     await res.arrayBuffer();
     const ms = Math.round(performance.now() - start);
@@ -64,10 +66,7 @@ async function hitBatched(paths: string[]): Promise<void> {
 
 async function availableDates(): Promise<{ all: string[]; latestPerModel: string[] }> {
   try {
-    // After an ingest the CDN may still hold the stale payload; ask it to revalidate first.
-    const res = await fetch(`${origin}/api/v1/availability`, {
-      headers: { ...headers, Pragma: 'no-cache', 'Cache-Control': 'no-cache' },
-    });
+    const res = await fetch(`${origin}/api/v1/availability`, { headers: freshHeaders });
     if (!res.ok) return { all: [], latestPerModel: [] };
     const rows = (await res.json()) as { model: string; date: string }[];
     const latest = new Map<string, string>();
@@ -97,9 +96,11 @@ async function prepareLargeResults(): Promise<void> {
     order by br.id desc
   `;
   await sql.end();
+  // Stale redirects would answer at once and leave the CDN to refresh every result in parallel.
+  const init: RequestInit = { headers: freshHeaders, redirect: 'manual' };
   for (const { id } of results) {
-    await hit(apiPath('/api/v1/request-chart-data', { id, charts: '1' }), 'manual');
-    await hit(apiPath('/api/v1/request-timeline-lanes', { id }), 'manual');
+    await hit(apiPath('/api/v1/request-chart-data', { id, charts: '1' }), init);
+    await hit(apiPath('/api/v1/request-timeline-lanes', { id }), init);
   }
 }
 

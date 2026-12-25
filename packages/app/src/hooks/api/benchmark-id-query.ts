@@ -140,7 +140,7 @@ export function useByIdQuery<T, TSelected = T>(
   enabled: boolean,
   select?: (data: T) => TSelected,
   revalidate = false,
-  /** The route may redirect to its Blob copy, so a network failure is retried with `redirect=0`. */
+  /** The route may redirect to its Blob copy, so a failed download is retried with `redirect=0`. */
   blobRedirect = false,
   readResponse: (response: Response) => Promise<unknown> = readJsonResponse,
   search = '',
@@ -159,10 +159,13 @@ export function useByIdQuery<T, TSelected = T>(
       const previous = revalidate ? asObject(client.getQueryData(queryKey)) : undefined;
       const validator = previous && payloadValidators.get(previous);
       const init = validator ? { signal, headers: { 'If-None-Match': validator } } : { signal };
-      const res = await fetch(url, init).catch((error: unknown) => {
+      const fetchWithoutRedirect = () => fetch(`${url}&${REDIRECT_PARAM}=0`, init);
+      let res = await fetch(url, init).catch((error: unknown) => {
         if (!blobRedirect || signal.aborted || !(error instanceof TypeError)) throw error;
-        return fetch(`${url}&${REDIRECT_PARAM}=0`, init);
+        return fetchWithoutRedirect();
       });
+      // The CDN can keep a redirect for hours after an immediate purge deleted its Blob copy.
+      if (res.redirected && !res.ok) res = await fetchWithoutRedirect();
       if (validator && res.status === 304) return previous as T;
       if (res.status === 404) return null;
       if (!res.ok) throw new ApiRequestError(`${endpoint} ${res.status}`, res.status, url);

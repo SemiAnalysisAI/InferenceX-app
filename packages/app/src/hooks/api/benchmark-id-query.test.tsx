@@ -138,6 +138,25 @@ describe('useByIdQuery revalidation', () => {
     });
   });
 
+  it('asks the API for the body itself when the redirect leads to a deleted copy', async () => {
+    const options = byIdOptions(false, 'request-chart-data', true);
+    const deletedCopy = new Response('Not found', { status: 404 });
+    Object.defineProperty(deletedCopy, 'redirected', { value: true });
+    fetchMock.mockResolvedValueOnce(deletedCopy);
+    fetchMock.mockResolvedValueOnce(Response.json({ v: 1 }));
+    expect(await options.queryFn({ signal, client, queryKey: options.queryKey })).toEqual({ v: 1 });
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/v1/request-chart-data?id=7&redirect=0', {
+      signal,
+    });
+  });
+
+  it('asks once when the API itself has no data for the result', async () => {
+    const options = byIdOptions(false, 'request-chart-data', true);
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    expect(await options.queryFn({ signal, client, queryKey: options.queryKey })).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('fetches an endpoint that never redirects once when the network fails', async () => {
     const options = byIdOptions(false);
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
