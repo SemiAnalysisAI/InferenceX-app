@@ -138,6 +138,7 @@ import {
   placeLineLabels,
   renderLineLabels,
   updateRenderedLineLabels,
+  wrapDateLabel,
   type LineLabelSeries,
   type PillOccluder,
 } from '@/components/inference/ui/line-label-layer';
@@ -756,11 +757,17 @@ const GPUGraph = React.memo(
         };
       };
 
+      const configureTextFor = (
+        plotWidth: number,
+      ): Parameters<typeof renderLineLabels>[2]['configureText'] =>
+        hideLegend ? (text, label) => wrapDateLabel(text, label.label, plotWidth) : undefined;
+
       return {
         type: 'custom',
         key: 'line-labels',
         displayIdentity: `${showLineLabels ? 'visible' : 'hidden'}:${showFrameworkLabel}:${paletteIdentity}`,
         render: (zoomGroup, ctx) => {
+          const configureText = configureTextFor(ctx.width);
           const { labels, occluders } = placeLabels(
             ctx.xScale as ContinuousScale,
             ctx.yScale as ContinuousScale,
@@ -771,10 +778,12 @@ const GPUGraph = React.memo(
             opacity: showLineLabels ? 0.95 : 0,
             occluders,
             labelEverySeries: true,
+            configureText,
           });
         },
         onDisplayUpdate: (zoomGroup, ctx) => {
           const transform = d3.zoomTransform(ctx.layout.svg.node()!);
+          const configureText = configureTextFor(ctx.width);
           const { labels, occluders } = placeLabels(
             transform.rescaleX(ctx.xScale as ContinuousScale),
             transform.rescaleY(ctx.yScale as ContinuousScale),
@@ -785,6 +794,7 @@ const GPUGraph = React.memo(
             opacity: showLineLabels ? 0.95 : 0,
             occluders,
             labelEverySeries: true,
+            configureText,
           });
           zoomGroup.selectAll('.line-label').raise();
         },
@@ -1703,7 +1713,12 @@ const GPUGraph = React.memo(
           decorateRender(ctx);
         }}
         onExportRender={decorateRender}
-        hideLegend={hideLegend && (idsWithData.size > NARROW_PILL_LIMIT ? 'wide' : true)}
+        hideLegend={
+          hideLegend &&
+          (allGraphs.filter(({ id }) => idsWithData.has(id)).length > NARROW_PILL_LIMIT
+            ? 'wide'
+            : true)
+        }
         legendElement={
           <>
             <InlineNudgeSlot slot={NUDGE_SLOTS.inferenceLegend} className="mb-2" />

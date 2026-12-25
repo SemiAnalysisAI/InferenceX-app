@@ -32,15 +32,16 @@ import { computeToggle } from '@/hooks/useTogglableSet';
 import {
   avoidPointLabelCollisions,
   fitPillSegments,
+  measurePillText,
   NARROW_PILL_LIMIT,
   parallelismLabelBoxes,
   pillObstacles,
-  pillTextWidth,
   pillWidthBudget,
   placeGradientLabels,
   placeLineLabels,
   updateRenderedLineLabels,
   renderLineLabels,
+  renderPillSegments,
   type LineLabelPlacement,
   type GradientSegment,
   type LineLabelSeries,
@@ -254,9 +255,6 @@ import {
   buildFrontierContinuations,
   fitContinuationLabelBaseline,
 } from '@/components/inference/utils/overflowContinuations';
-
-const measurePillText = (value: string, weight: string) =>
-  measureTextWidth(value, chartFont(CHART_TYPE.lineLabel, weight), { whiteSpace: 'pre-wrap' });
 
 const PowerTelemetryDialog = dynamic(
   () =>
@@ -3331,34 +3329,7 @@ const ScatterGraph = React.memo(
                   ];
               const textX = Number(text.attr('x') ?? 0);
               const fitted = fitPillSegments(segments, widthBudget - textX - 10, measurePillText);
-              // Translators can insert tspans without bound data; those match no key and exit.
-              text
-                .selectAll<SVGTSpanElement, (typeof fitted)[number] | undefined>('tspan')
-                .data(fitted, (segment) => segment?.className ?? '')
-                .join('tspan')
-                .attr('class', (segment) => segment.className)
-                .attr('fill', (segment) => segment.fill)
-                .attr('font-weight', (segment) => segment.weight)
-                .attr('x', null)
-                .attr('dy', null)
-                .text((segment) => segment.text);
-              const maxLineWidth = ctx.width - textX - 10;
-              let lineWidth = 0;
-              text
-                .selectAll<SVGTSpanElement, (typeof fitted)[number]>('tspan')
-                .each(function (segment) {
-                  const width = pillTextWidth(segment.text, segment.weight, measurePillText);
-                  if (
-                    lineWidth > 0 &&
-                    (segment.lineBreak === true || lineWidth + width > maxLineWidth)
-                  ) {
-                    d3.select(this)
-                      .attr('x', textX)
-                      .attr('dy', CHART_TYPE.lineLabel + 3);
-                    lineWidth = 0;
-                  }
-                  lineWidth += width;
-                });
+              renderPillSegments(text, fitted, ctx.width - textX - 10, measurePillText);
             },
           });
           if (fitGradients) placeGradientLabels(zoomGroup, xScale, yScale, layout);

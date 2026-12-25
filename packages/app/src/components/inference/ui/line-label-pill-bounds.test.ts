@@ -13,6 +13,7 @@ import {
   renderLineLabels,
   updateRenderedLineLabels,
   verticalShiftIntoBounds,
+  wrapDateLabel,
   type LineLabelPlacement,
   type RectBounds,
 } from './line-label-layer';
@@ -811,5 +812,47 @@ describe('phone pill width budget', () => {
   it('leaves labels that fit untouched', () => {
     expect(fitPillSegments(segments, Infinity, measure)).toEqual(segments);
     expect(fitPillSegments(segments, 200, measure)).toEqual(segments);
+  });
+});
+
+const labelLines = (label: string, plotWidth: number) => {
+  const text = d3
+    .select(document.createElementNS(SVG_NS, 'text'))
+    .datum(placement('a', 0, 0, label)) as unknown as Parameters<typeof wrapDateLabel>[0];
+  wrapDateLabel(text, label, plotWidth);
+  const spans = [...text.node()!.querySelectorAll('tspan')];
+  if (spans.length === 0) return [text.text()];
+  const out: string[] = [];
+  for (const span of spans) {
+    if (out.length === 0 || span.hasAttribute('dy')) out.push('');
+    out[out.length - 1] += span.textContent;
+  }
+  return out;
+};
+
+describe('wrapDateLabel', () => {
+  const originalCanvas = globalThis.OffscreenCanvas;
+  beforeEach(() => {
+    globalThis.OffscreenCanvas = class {
+      getContext() {
+        return { font: '', measureText: (text: string) => ({ width: text.length * CHAR_WIDTH }) };
+      }
+    } as unknown as typeof OffscreenCanvas;
+  });
+  afterEach(() => {
+    globalThis.OffscreenCanvas = originalCanvas;
+  });
+
+  it('gives the date its own line on a phone-width plot', () => {
+    expect(labelLines('GB300 NVL72 (Dynamo) · 2026-10-20 #2', 240)).toEqual([
+      'GB300 NVL72',
+      '(Dynamo)',
+      '2026-10-20 #2',
+    ]);
+  });
+
+  it('keeps one line on a wide plot', () => {
+    const label = 'GB300 NVL72 (Dynamo) · 2026-10-20';
+    expect(labelLines(label, 900)).toEqual([label]);
   });
 });
