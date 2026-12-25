@@ -66,7 +66,7 @@ describe('RequestTimelineView bar clicks', () => {
   it('finds the request under the pointer in a row drawn as one path', () => {
     click(get('[data-testid="timeline-mode-worker"]'));
     const row = get('[data-testid="timeline-busy-row"] path:nth-child(2)');
-    press(row, 100.5);
+    press(row, 100.9);
     press(row, 450);
     expect(push.mock.calls).toEqual([
       ['/infx/agentx/traces/conversations/short?turn=100'],

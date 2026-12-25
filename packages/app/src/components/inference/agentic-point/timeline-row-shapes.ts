@@ -80,17 +80,20 @@ export function requestAt(
   lanes: TimelineLane[],
   xOf: (ns: number) => number,
   x: number,
+  slack = 0,
 ): TimelineRequest | null {
   const { start, end } = data.columns;
   let top: { lane: TimelineLane; entry: number } | null = null;
   for (const lane of lanes) {
     for (let entry = lane.from; entry < lane.to; entry++) {
       const left = xOf(start[entry]! - phase.originNs);
-      if (left - 1 / STEPS_PER_PX > x) break;
+      if (left - slack > x) break;
       const right = Math.max(xOf(end[entry]! - phase.originNs), left + 1);
-      if (right + 1 / STEPS_PER_PX < x) continue;
+      if (right + slack < x) continue;
       if (!top || start[entry]! >= start[top.entry]!) top = { lane, entry };
     }
   }
-  return top && timelineRequest(data, phase, top.lane, top.entry);
+  if (top) return timelineRequest(data, phase, top.lane, top.entry);
+  // The painted path is up to one step longer than the requests.
+  return slack ? null : requestAt(data, phase, lanes, xOf, x, 1 / STEPS_PER_PX);
 }
