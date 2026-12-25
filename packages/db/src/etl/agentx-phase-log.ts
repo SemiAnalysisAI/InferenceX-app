@@ -7,8 +7,9 @@ const runner =
   /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} - PhaseRunner - NOTICE - Phase profiling \(profiling\) (?<event>.*)$/u;
 const sending =
   /^sending complete \| sent=(?<sent>[\d,]+), completed=(?<done>[\d,]+), in_flight=(?<active>[\d,]+)(?: \| sessions: sent=[\d,]+, completed=[\d,]+)?(?: \| timeout_triggered=(?:True|False))?$/u;
+// AgentX 1.1.1 renamed the final_request_errors label from errors to worker_errors.
 const complete =
-  /^complete \| completed=(?<done>[\d,]+), cancelled=(?<cancelled>[\d,]+), errors=(?<failed>[\d,]+)(?: \| sessions: completed=[\d,]+, cancelled=[\d,]+)? \| elapsed=[\d,]+(?:\.\d+)?s(?: \| grace_period_timeout=(?:True|False))?$/u;
+  /^complete \| completed=(?<done>[\d,]+), cancelled=(?<cancelled>[\d,]+), (?:worker_)?errors=(?<failed>[\d,]+)(?: \| sessions: completed=[\d,]+, cancelled=[\d,]+)? \| elapsed=[\d,]+(?:\.\d+)?s(?: \| grace_period_timeout=(?:True|False))?$/u;
 
 function requestCount(value: string | undefined) {
   if (!value || !/^(?:0|[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+)$/u.test(value)) return NaN;
