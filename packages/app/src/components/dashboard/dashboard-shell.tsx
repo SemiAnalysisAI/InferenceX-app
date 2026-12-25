@@ -2,6 +2,8 @@
 
 import { GlobalFilterProvider } from '@/providers/GlobalFilterContext';
 import { TabNav } from '@/components/dashboard/tab-nav';
+import { UivSlot } from '@/components/redesign/uiv-slot';
+import { isZhPathname } from '@/lib/i18n/i18n';
 import { UnofficialRunBanner, UnofficialRunProvider } from '@/providers/unofficial-run-provider';
 import { dashboardShellCapabilitiesForPathname } from '@/lib/routing/dashboard-routes';
 import { inferenceModelForPathname } from '@/lib/routing/inference-model-slug';
@@ -67,6 +69,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       {dashboardNudge && <NudgeEngine scope="dashboard" />}
       {providerCapabilities.unofficialRuns && <ClosedSubmissionModal />}
       <main className="relative">
+        <UivSlot slot="band" page="dashboard" locale={isZhPathname(pathname ?? '') ? 'zh' : 'en'} />
         <div className="container mx-auto px-4 lg:px-8 flex flex-col gap-4">{content}</div>
       </main>
     </>

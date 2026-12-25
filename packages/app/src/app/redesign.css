@@ -1,0 +1,394 @@
+/*
+ * Site-wide redesign variants. Every rule is scoped to `html[data-uiv='<n>']`, which only the
+ * `infx-uiv` cookie sets, so the production design is untouched. Variant markup lives in
+ * `src/components/redesign/v<n>`; this file restyles the shared tokens and surfaces so every
+ * other page (dashboards, news, articles) follows the variant too.
+ */
+
+/* The production header, footer and landing page give way to the variant's own. */
+html[data-uiv] [data-uiv-default] {
+  display: none !important;
+}
+
+html[data-uiv] .autumn-leaves {
+  display: none;
+}
+
+/* ---------- 1 · Banner: the news banner's dark image hero, site-wide ---------- */
+
+html[data-uiv='1'] {
+  --radius: 0.875rem;
+}
+
+html.light[data-uiv='1'] {
+  --primary-foreground: #131416;
+  --background: #f3f5f7;
+  --card: #ffffff;
+  --muted: #cfd5da;
+  --muted-foreground: #3a4149;
+  --border: #5b6670;
+  --brand: #0a6fad;
+  --brand-fill: #0b1014;
+}
+
+html.dark[data-uiv='1'] {
+  --background: #0b1014;
+  --card: #121a21;
+  --popover: #121a21;
+  --accent: #172028;
+  --muted: #26313a;
+  --border-alt: #1d2830;
+  --brand-fill: var(--primary);
+}
+
+html[data-uiv='1'] [data-slot='card'] {
+  box-shadow:
+    0 1px 2px rgb(11 16 20 / 0.04),
+    0 8px 24px -12px rgb(11 16 20 / 0.12);
+}
+
+html[data-uiv='1'] :is(h1, h2) {
+  letter-spacing: -0.02em;
+}
+
+/* ---------- 2 · Broadsheet: editorial front page ---------- */
+
+html[data-uiv='2'] {
+  --radius: 0.125rem;
+}
+
+html.light[data-uiv='2'] {
+  --background: #f6f1e7;
+  --foreground: #1b1814;
+  --card: #fbf8f1;
+  --card-foreground: #1b1814;
+  --popover: #fbf8f1;
+  --popover-foreground: #1b1814;
+  --muted: #d6cdbb;
+  --muted-foreground: #4d463c;
+  --accent: #efe8da;
+  --accent-foreground: #1b1814;
+  --border: #6f6557;
+  --border-alt: #d9d0bf;
+  --input: #6f6557;
+  --ring: #1b1814;
+  --brand: #9b1c1c;
+  --brand-fill: #1b1814;
+  --primary: #9b1c1c;
+  --primary-foreground: #fbf8f1;
+}
+
+html.dark[data-uiv='2'] {
+  --background: #14120f;
+  --foreground: #ece5d8;
+  --card: #1b1814;
+  --card-foreground: #ece5d8;
+  --popover: #1b1814;
+  --popover-foreground: #ece5d8;
+  --muted: #2e2a24;
+  --muted-foreground: #b9b0a0;
+  --accent: #221f1a;
+  --accent-foreground: #ece5d8;
+  --border: #8b8171;
+  --border-alt: #2a2620;
+  --ring: #ece5d8;
+  --brand: #e8a23a;
+  --brand-fill: #e8a23a;
+  --primary: #e8a23a;
+  --primary-foreground: #14120f;
+}
+
+html[data-uiv='2'] :is(h1, h2, h3, [data-slot='card-title']) {
+  font-family: var(--font-uiv-serif), Georgia, 'Songti SC', serif;
+  letter-spacing: -0.01em;
+}
+
+html[data-uiv='2'] [data-slot='card'] {
+  border-color: color-mix(in oklab, var(--border) 45%, transparent);
+  border-top: 2px solid var(--foreground);
+}
+
+/* ---------- 3 · Terminal: dense monospace data terminal ---------- */
+
+html[data-uiv='3'] {
+  --radius: 0rem;
+}
+
+html.light[data-uiv='3'] {
+  --background: #f4f4ef;
+  --foreground: #10140f;
+  --card: #fbfbf7;
+  --card-foreground: #10140f;
+  --popover: #fbfbf7;
+  --popover-foreground: #10140f;
+  --muted: #d5d8cd;
+  --muted-foreground: #454b41;
+  --accent: #e9ebe2;
+  --accent-foreground: #10140f;
+  --border: #4f574a;
+  --border-alt: #d5d8cd;
+  --input: #4f574a;
+  --ring: #10140f;
+  --primary: #9a4b00;
+  --primary-foreground: #ffffff;
+  --brand: #9a4b00;
+  --brand-fill: #9a4b00;
+}
+
+html.dark[data-uiv='3'] {
+  --background: #070a08;
+  --foreground: #d7e0d2;
+  --card: #0c110e;
+  --card-foreground: #d7e0d2;
+  --popover: #0c110e;
+  --popover-foreground: #d7e0d2;
+  --muted: #1c241e;
+  --muted-foreground: #9aa694;
+  --accent: #141b16;
+  --accent-foreground: #d7e0d2;
+  --border: #5c6a58;
+  --border-alt: #1c241e;
+  --input: #5c6a58;
+  --ring: #ffb000;
+  --primary: #ffb000;
+  --primary-foreground: #070a08;
+  --brand: #ffb000;
+  --brand-fill: #ffb000;
+}
+
+html[data-uiv='3'] body {
+  --font-dm-sans: var(--font-uiv-mono), ui-monospace, 'SFMono-Regular', Menlo, monospace;
+}
+
+html[data-uiv='3'] [data-slot='card'] {
+  border-color: color-mix(in oklab, var(--border) 50%, transparent);
+  box-shadow: none;
+}
+
+/* ---------- 4 · Swiss: International Style grid ---------- */
+
+html[data-uiv='4'] {
+  --radius: 0rem;
+}
+
+html.light[data-uiv='4'] {
+  --background: #ffffff;
+  --foreground: #0a0a0a;
+  --card: #ffffff;
+  --card-foreground: #0a0a0a;
+  --popover: #ffffff;
+  --popover-foreground: #0a0a0a;
+  --muted: #dcdcdc;
+  --muted-foreground: #4a4a4a;
+  --accent: #f1f1f1;
+  --accent-foreground: #0a0a0a;
+  --border: #0a0a0a;
+  --border-alt: #e2e2e2;
+  --input: #0a0a0a;
+  --ring: #0a0a0a;
+  --primary: #d62410;
+  --primary-foreground: #ffffff;
+  --brand: #d62410;
+  --brand-fill: #d62410;
+}
+
+html.dark[data-uiv='4'] {
+  --background: #0a0a0a;
+  --foreground: #f4f4f4;
+  --card: #0a0a0a;
+  --card-foreground: #f4f4f4;
+  --popover: #111111;
+  --popover-foreground: #f4f4f4;
+  --muted: #2b2b2b;
+  --muted-foreground: #b4b4b4;
+  --accent: #1a1a1a;
+  --accent-foreground: #f4f4f4;
+  --border: #f4f4f4;
+  --border-alt: #262626;
+  --input: #7a7a7a;
+  --ring: #f4f4f4;
+  --primary: #ff5a45;
+  --primary-foreground: #0a0a0a;
+  --brand: #ff5a45;
+  --brand-fill: #ff5a45;
+}
+
+html[data-uiv='4'] body {
+  --font-dm-sans: var(--font-uiv-grotesk), 'Helvetica Neue', Helvetica, Arial, sans-serif;
+}
+
+html[data-uiv='4'] [data-slot='card'] {
+  border-color: color-mix(in oklab, var(--foreground) 18%, transparent);
+  box-shadow: none;
+}
+
+html[data-uiv='4'] :is(h1, h2) {
+  letter-spacing: -0.025em;
+}
+
+/* ---------- 5 · Midnight: glowing hero, floating pill nav, bento tiles ---------- */
+
+html[data-uiv='5'] {
+  --radius: 1.25rem;
+}
+
+html.light[data-uiv='5'] {
+  --background: #f4f3fb;
+  --foreground: #12122a;
+  --card: #ffffff;
+  --card-foreground: #12122a;
+  --popover: #ffffff;
+  --popover-foreground: #12122a;
+  --muted: #d7d5ea;
+  --muted-foreground: #45455f;
+  --accent: #ebe9f7;
+  --accent-foreground: #12122a;
+  --border: #5a5a80;
+  --border-alt: #dddbee;
+  --input: #5a5a80;
+  --ring: #4f46e5;
+  --primary: #f7b041;
+  --primary-foreground: #12122a;
+  --secondary: #4f46e5;
+  --brand: #4338ca;
+  --brand-fill: #4338ca;
+}
+
+html.dark[data-uiv='5'] {
+  --background: #070815;
+  --foreground: #eeeeff;
+  --card: #0f1124;
+  --card-foreground: #eeeeff;
+  --popover: #0f1124;
+  --popover-foreground: #eeeeff;
+  --muted: #23264a;
+  --muted-foreground: #b0b3d6;
+  --accent: #171a36;
+  --accent-foreground: #eeeeff;
+  --border: #8388c4;
+  --border-alt: #1c1f40;
+  --input: #8388c4;
+  --ring: #9aa2ff;
+  --secondary: #5b63ff;
+  --brand: #a5acff;
+  --brand-fill: #a5acff;
+}
+
+html[data-uiv='5'] :is(h1, h2, [data-slot='card-title']) {
+  font-family: var(--font-uiv-display), var(--font-dm-sans), sans-serif;
+  letter-spacing: -0.02em;
+}
+
+html[data-uiv='5'] [data-slot='card'] {
+  border-radius: 1.5rem;
+  border-color: color-mix(in oklab, var(--border) 25%, transparent);
+  box-shadow: 0 20px 50px -30px color-mix(in oklab, var(--secondary) 50%, transparent);
+}
+
+html[data-uiv='5'] body {
+  background-image:
+    radial-gradient(
+      60rem 38rem at 28% -8rem,
+      color-mix(in oklab, var(--secondary) 26%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      48rem 34rem at 78% -6rem,
+      color-mix(in oklab, var(--primary) 20%, transparent),
+      transparent 70%
+    );
+  background-repeat: no-repeat;
+}
+
+/* ---------- 6 · Console: app shell with a fixed navigation rail ---------- */
+
+html[data-uiv='6'] {
+  --radius: 0.75rem;
+}
+
+html.light[data-uiv='6'] {
+  --primary-foreground: #131416;
+  --background: #f5f6f8;
+  --card: #ffffff;
+  --muted: #d3d8de;
+  --muted-foreground: #414a54;
+  --border: #55606b;
+  --brand: #0a6fad;
+}
+
+html.dark[data-uiv='6'] {
+  --background: #0d0f12;
+  --card: #15181c;
+  --popover: #15181c;
+  --accent: #1b1f24;
+  --border-alt: #1e2328;
+}
+
+@media (min-width: 1024px) {
+  html[data-uiv='6'] body {
+    padding-left: 15rem;
+  }
+}
+
+html[data-uiv='6'] [data-slot='card'] {
+  border-color: color-mix(in oklab, var(--border) 25%, transparent);
+  box-shadow: none;
+}
+
+/* ---------- 7 · Poster: heavy type, flat colour blocks, hard shadows ---------- */
+
+html[data-uiv='7'] {
+  --radius: 0rem;
+  --uiv-line: var(--foreground);
+}
+
+html.light[data-uiv='7'] {
+  --uiv-line: #111111;
+  --primary-foreground: #111111;
+  --background: #fffaf0;
+  --foreground: #111111;
+  --card: #ffffff;
+  --card-foreground: #111111;
+  --popover: #ffffff;
+  --popover-foreground: #111111;
+  --muted: #e3dccb;
+  --muted-foreground: #45413a;
+  --accent: #f5eedd;
+  --accent-foreground: #111111;
+  --border: #111111;
+  --border-alt: #e3dccb;
+  --input: #111111;
+  --ring: #111111;
+  --brand: #0b5c94;
+  --brand-fill: #111111;
+}
+
+html.dark[data-uiv='7'] {
+  --uiv-line: #f5efe0;
+  --background: #141414;
+  --foreground: #f5efe0;
+  --card: #1e1e1e;
+  --card-foreground: #f5efe0;
+  --popover: #1e1e1e;
+  --popover-foreground: #f5efe0;
+  --muted: #333333;
+  --muted-foreground: #c4bdae;
+  --accent: #262626;
+  --accent-foreground: #f5efe0;
+  --border: #f5efe0;
+  --border-alt: #2c2c2c;
+  --input: #8a8478;
+  --ring: #f7b041;
+  --brand: #7cc4f0;
+  --brand-fill: #f7b041;
+}
+
+html[data-uiv='7'] :is(h1, h2, [data-slot='card-title']) {
+  font-family: var(--font-uiv-poster), var(--font-dm-sans), sans-serif;
+  font-weight: 800;
+}
+
+html[data-uiv='7'] [data-slot='card'] {
+  border: 2px solid var(--uiv-line);
+  box-shadow: 5px 5px 0 0 var(--uiv-line);
+}

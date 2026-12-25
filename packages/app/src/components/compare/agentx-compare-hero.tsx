@@ -456,7 +456,7 @@ export function VendorMark({
 
 // Square Amazon mark for the results list; the logo row above uses the wordmark.
 // From https://cdn.jsdelivr.net/npm/simple-icons/icons/amazon.svg (Simple Icons).
-const AMAZON_RESULT_MARK = {
+export const AMAZON_RESULT_MARK = {
   name: 'Amazon',
   viewBox: '0 0 24 24',
   width: 24,
@@ -473,7 +473,7 @@ const AMAZON_RESULT_MARK = {
   ],
 } as const;
 
-const LANDING_HIDDEN_LEDGER_MODELS: ReadonlySet<string> = new Set([
+export const LANDING_HIDDEN_LEDGER_MODELS: ReadonlySet<string> = new Set([
   // Already linked from the Google TPU row in LANDING_HARDWARE_RESULTS.
   'kimi-k31-pro',
   'muse-spark-open',
@@ -487,7 +487,7 @@ const LANDING_HIDDEN_LEDGER_MODELS: ReadonlySet<string> = new Set([
   'deepseek-v41-flash',
 ]);
 
-const LANDING_HARDWARE_RESULTS = [
+export const LANDING_HARDWARE_RESULTS = [
   {
     id: 'jalapeno',
     vendor: 'OpenAI',
@@ -564,11 +564,11 @@ const LANDING_HARDWARE_RESULTS = [
 
 const MODEL_SIZE_SUFFIX = /\s(?<amount>\d+(?:\.\d+)?)(?<unit>[BT])$/;
 
-function ledgerTitle(label: string): string {
+export function ledgerTitle(label: string): string {
   return label.replace(MODEL_SIZE_SUFFIX, '');
 }
 
-function ledgerSubtitle(label: string, locale: 'en' | 'zh'): string {
+export function ledgerSubtitle(label: string, locale: 'en' | 'zh'): string {
   const size = MODEL_SIZE_SUFFIX.exec(label)?.groups;
   if (!size) return 'AgentX';
   const { amount, unit } = size;
@@ -577,7 +577,7 @@ function ledgerSubtitle(label: string, locale: 'en' | 'zh'): string {
   return `${zh}参数 · AgentX`;
 }
 
-const STRINGS = {
+export const AGENTX_HERO_STRINGS = {
   en: {
     title: 'Accelerator System Performance',
     description:
@@ -613,7 +613,7 @@ export function AgentXCompareHero({
   headingLevel?: 'h1' | 'h2';
   surface?: 'compare' | 'landing';
 }) {
-  const t = STRINGS[locale];
+  const t = AGENTX_HERO_STRINGS[locale];
   const prefix = locale === 'zh' ? '/zh' : '';
   const Heading = headingLevel;
   const ledgerModels =
