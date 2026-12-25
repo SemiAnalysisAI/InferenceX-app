@@ -25,7 +25,7 @@ export function quantile(sortedAsc: ArrayLike<number>, q: number): number {
   return low + (high - low) * (position % 1);
 }
 
-export function positiveValues(values: ArrayLike<number>): Float64Array {
+function positiveValues(values: ArrayLike<number>): Float64Array {
   return new Float64Array(values).filter((v) => Number.isFinite(v) && v > 0);
 }
 

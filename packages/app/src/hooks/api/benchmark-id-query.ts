@@ -176,7 +176,7 @@ export function useByIdQuery<T, TSelected = T>(
     ...(revalidate
       ? { staleTime: 0, refetchOnWindowFocus: true, structuralSharing: shareValidated }
       : { staleTime: STALE_TIME_MS }),
-    // Blob copies hold every request of a run, up to 1 GB, so they go when the reader leaves.
+    // Blob copies can hold every request of a run, up to 1 GB, so they go when the reader leaves.
     ...(blobRedirect && { gcTime: 0 }),
     select: selectNullable,
   });

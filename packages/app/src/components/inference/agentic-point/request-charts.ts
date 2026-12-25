@@ -379,10 +379,11 @@ export function requestChartsForBrowser({
     return { startNs, durationS, phases, columns: mapColumns(columns, (column) => [...column]) };
   }
   const charts = requestChartData({ startNs, durationS, phases, columns }, LONG_RUN_SAMPLES);
-  const lines = JSON.stringify(charts, (key, value: unknown) =>
-    (key === 't' || key === 'value') && typeof value === 'number'
-      ? Number(value.toPrecision(LONG_RUN_DIGITS))
-      : value,
-  );
+  const lines = JSON.stringify(charts, (key, value: unknown) => {
+    if (typeof value !== 'number') return value;
+    // Rounded up, the last completion would lie past the end of the chart, out of reach of hover.
+    if (key === 't') return Math.floor(value * 1e3) / 1e3;
+    return key === 'value' ? Number(value.toPrecision(LONG_RUN_DIGITS)) : value;
+  });
   return JSON.parse(lines) as RequestChartData;
 }

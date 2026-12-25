@@ -1249,12 +1249,12 @@ Disaggregated rows store `input_tput_per_gpu` per prefill chip, `output_tput_per
 ### Agentic Point-Detail Payloads
 
 The point-detail page deliberately splits its immutable trace data by use case.
-The default charts fetch `request-chart-data`, a dictionary-encoded tuple
-projection containing only conversation, phase, request timing, latency, and
-sequence-length fields. The source-rich `request-timeline` document is fetched
-only after the user opens the Timeline view. Likewise, `trace-server-metrics`
-returns the aggregate series plus source descriptors; a selected endpoint's
-full arrays come from `trace-server-metric-source` on demand.
+The default charts fetch `request-chart-data`, a projection containing only
+conversation, phase, request timing, latency, and sequence-length fields. The
+source-rich `request-timeline` document is fetched only after the user opens the
+Timeline view. Likewise, `trace-server-metrics` returns the aggregate series plus
+source descriptors; a selected endpoint's full arrays come from
+`trace-server-metric-source` on demand.
 
 This split is a scale invariant, not only a transport optimization. A high-
 throughput point can contain more than 150,000 requests and several copies of

@@ -337,7 +337,8 @@ describe('requestChartsForBrowser', () => {
         const stride = Math.ceil(all.length / 1_000);
         const onLine = points.map((_point, i) => all[Math.min(i * stride, all.length - 1)]!);
         for (const [i, { t, value }] of onLine.entries()) {
-          expect(Math.abs(points[i]!.t - t)).toBeLessThan(1e-5);
+          expect(points[i]!.t).toBeLessThanOrEqual(t);
+          expect(points[i]!.t).toBeGreaterThan(t - 0.0011);
           expect(Math.abs(points[i]!.value - value)).toBeLessThanOrEqual(Math.abs(value) * 1e-6);
         }
         expect(onLine.at(-1)).toBe(all.at(-1)!);
