@@ -80,6 +80,8 @@ describe('next.config custom routes', () => {
     ['/zh/blog/some-post/', '/zh/blog/some-post'],
     ['/datasets', '/infx/agentx'],
     ['/zh/datasets', '/zh/infx/agentx'],
+    ['/cn', '/zh'],
+    ['/cn/model/kimi-k3?utm_source=test', '/zh/model/kimi-k3?utm_source=test'],
     ['/xvideo', '/vgx'],
     ['/zh/xxvideo', '/zh/vgx'],
     ['/ubx', '/ubx/mem-bw'],
