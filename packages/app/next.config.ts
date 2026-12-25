@@ -36,6 +36,8 @@ const INFERENCE_PATH = getDashboardRoute('inference').path;
 const SEO_REDIRECTS = [
   { source: '/datasets', destination: '/infx/agentx' },
   { source: '/zh/datasets', destination: '/zh/infx/agentx' },
+  { source: '/cn', destination: '/zh' },
+  { source: '/cn/:path+', destination: '/zh/:path+' },
   // Hero PNGs used to pick the language from `?lang=zh`; the /zh routes replace that.
   ...(
     [
