@@ -24,9 +24,12 @@ describe('uBenchX Rubin set', () => {
     cy.get(`#${SWEEP}`).should('be.visible');
     for (const key of ['own', 'other', 'default', 'remote-l2', 'gap-hbm', 'gap-l2'])
       cy.get(legendLabel(key)).should('exist');
-    // Both cross-die marks span the same +402 cycles, one in HBM and one in L2.
+    // Both cross-die marks span the same +402 cycles, one in HBM and one in L2, and each
+    // carries the gap beside the mark itself, not in the legend alone.
     cy.get(legendLabel('gap-hbm')).should('contain', '+402.3');
     cy.get(legendLabel('gap-l2')).should('contain', '+402.1');
+    cy.get(`#${SWEEP} [data-annotation="gap-hbm"]`).should('have.text', '+402.3 cycles');
+    cy.get(`#${SWEEP} [data-annotation="gap-l2"]`).should('have.text', '+402.1 cycles');
     // The hops are drawn as lines, with no p25 to p75 band around them.
     cy.get(`#${SWEEP} [data-band]`).should('not.exist');
     // The three cache marks stand on the x axis.

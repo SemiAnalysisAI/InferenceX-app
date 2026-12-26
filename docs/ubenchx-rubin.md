@@ -17,13 +17,13 @@ One SM chases a pointer list of 4 KiB to 64 GiB and the page draws the mean late
 
 The levels the chart shows are L1 hit 37, L2 hit on the SM's own die 313, HBM 720 mean (683 median) for the own domain, 1123 mean (1088 median) for the other one and 921 for the default placement. A dotted mark at 715 cycles is not part of the sweep: it is the first read of a line that an SM of its home die had just read, from a test of its own over lists of 1 to 8 MiB.
 
-Two vertical marks give the cross-die penalty at one list size, as the figure's arrows do: **+402.3 cycles between the two HBM plateaus at 48 GiB, and +402.1 between an L2 hit on the SM's own die and the remote-L2 value at 8 MiB.** The HBM figure is the same +402 the heatmap reports as its different-die mean, measured another way.
+Two vertical marks give the cross-die penalty at one list size, as the figure's arrows do, each with the gap written beside it: **+402.3 cycles between the two HBM plateaus at 48 GiB, and +402.1 between an L2 hit on the SM's own die and the remote-L2 value at 8 MiB.** The HBM figure is the same +402 the heatmap reports as its different-die mean, measured another way.
 
 Three marks stand on the x axis: the L1 of one SM (256 KiB), the L2 of one die (64 MiB) and both dies' L2 (128 MiB). They are the caches of the part, not boundaries this run measured, though the own curve does leave 37 cycles between 192 and 320 KiB. `cudaDevAttrL2CacheSize` reports 126 of the 128 MiB; the result keeps that as `l2AttrBytes`. The data is marked preliminary: the run had no second verifier.
 
 - `rubin/latency-sweep/data.json` is written by `packages/app/scripts/ubenchx-rubin/latency_sweep.py` from the sweep CSVs of a run, rounded to 0.1 cycles. It keeps the stable accessor SMs of 3 GPUs, 5 repeats each, and subtracts the measured timer overhead (3.0 cycles, kept in the file so a reader can put it back).
 - `mean` is the mean over the runs of each run's mean hop; `median` is the mean over the runs of each run's median hop, while p25 and p75 are the **median** over the runs of each run's quartiles. Those are different aggregations, so the median can fall outside the quartiles where the runs disagree; `result.test.ts` records this.
-- The page uses `Trn3LineChart`: three line series, the remote-L2 mark as a dotted two-point series, and each cross-die mark as a two-point series at one x, so it draws as a vertical between the two values. `Trn3LineChart` honours `labelAnchor` on a vertical reference line, which keeps the 128 MiB label clear of the 64 MiB one an octave to its left.
+- The page uses `Trn3LineChart`: three line series, the remote-L2 mark as a dotted two-point series, and each cross-die mark as a two-point series at one x, so it draws as a vertical between the two values, with its gap written beside it through the chart's new `annotations` prop (text at a point of the plot, which moves with a zoom and hides with its series). `Trn3LineChart` honours `labelAnchor` on a vertical reference line, which keeps the 128 MiB label clear of the 64 MiB one an octave to its left.
 
 ## TPC skyline
 

@@ -9,6 +9,7 @@ import { formatBytes } from '../../ubenchx-transform';
 import { trainium3SeriesColor } from '../../trainium3/palette';
 import {
   Trn3LineChart,
+  type Trn3Annotation,
   type Trn3Point,
   type Trn3ReferenceLine,
   type Trn3Series,
@@ -72,8 +73,6 @@ const EN = {
     remote: (from: string, to: string) =>
       `One value from a test of its own, over lists of ${from} to ${to}: the first read of a line that an SM of its home die had just read. It is not part of the sweep.`,
   },
-  legendKey:
-    'The two cross-die marks span the same list size: +402 cycles between the HBM plateaus, and the same +402 between an L2 hit on the SM’s own die and a line held only in the other die’s L2. The default list has no plateau of its own: half its lines are in each domain, so its hops are bimodal and its mean falls between the two.',
   csvNote: 'Rubin pointer chase latency against list size',
 };
 
@@ -114,8 +113,6 @@ const ZH: typeof EN = {
     remote: (from: string, to: string) =>
       `来自一项独立测试的单个值，链表大小为 ${from} 至 ${to}：由所属 die 的 SM 刚读过的缓存行被首次读取。该值不属于本次扫描。`,
   },
-  legendKey:
-    '两条跨 die 标记对应同一链表大小：HBM 两个平台之间相差 402 个周期；而 L2 命中（所属 die）与缓存行仅存在于另一个 die 的 L2 之间同样相差 402 个周期。默认链表没有自己的平台：其缓存行一半位于各自的域，各跳呈双峰分布，平均值落在两者之间。',
   csvNote: 'Rubin 指针追踪延迟随链表大小的变化',
 };
 
@@ -205,6 +202,35 @@ export function LatencySweepContent() {
     [l1Bytes, l2DieBytes, l2Bytes, t],
   );
 
+  // The gap in cycles beside each cross-die mark, as the figure writes it. The HBM label sits
+  // above the default line rather than across it; the L2 one has the plot to itself.
+  const annotations = useMemo<Trn3Annotation[]>(() => {
+    const color = trainium3SeriesColor(GAP_SLOT, theme);
+    const label = (from: number, to: number) => `+${cycles(to - from)}`;
+    const own = latencySweepPlateau('own').mean;
+    const other = latencySweepPlateau('other').mean;
+    const l2Own = latencySweepAt('own', remoteL2.toBytes).mean;
+    return [
+      {
+        key: 'gap-hbm',
+        x: HBM_GAP_BYTES,
+        y: (latencySweepPlateau('default').mean + other) / 2,
+        text: label(own, other),
+        color,
+        series: ['gap-hbm'],
+      },
+      {
+        key: 'gap-l2',
+        x: remoteL2.toBytes,
+        y: (l2Own + remoteL2.cycles) / 2,
+        text: label(l2Own, remoteL2.cycles),
+        anchor: 'start',
+        color,
+        series: ['gap-l2'],
+      },
+    ];
+  }, [remoteL2, theme]);
+
   const tooltip = (point: Trn3Point): Trn3TooltipContent => {
     const row = point.row as {
       placement: string;
@@ -261,8 +287,8 @@ export function LatencySweepContent() {
         y={{ label: t.yLabel, scale: 'linear', max: 1250 }}
         curve="linear"
         references={references}
+        annotations={annotations}
         tooltip={tooltip}
-        legendKey={t.legendKey}
         csv={() => ({
           headers: [
             'list_bytes',
