@@ -160,6 +160,8 @@ export interface AggDataEntry {
   router_version?: string;
   spec_algorithm?: string;
   spec_draft_model?: string;
+  /** Speculative-decoding acceptance length the run was pinned to (golden AL). */
+  spec_acceptance_length?: number;
   /** Chip key of the prefill pool; set only when it differs from the decode pool's. */
   prefill_hw?: string;
   /** Chip key of the decode pool; set only when it differs from the prefill pool's. */

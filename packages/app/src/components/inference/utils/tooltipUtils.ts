@@ -5,10 +5,7 @@ import {
   hidesServingImage,
 } from '@/lib/catalog/serving-image';
 import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
-import {
-  speculativeDecodingLabel,
-  speculativeDecodingName,
-} from '@/lib/benchmarks/speculative-decoding';
+import { speculativeDecodingName } from '@/lib/benchmarks/speculative-decoding';
 import { comparisonEntryDate } from '@/components/inference/utils/comparisonEntry';
 import { agenticDetailHref } from '@/lib/agentx/agentic-detail-link';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
@@ -214,6 +211,8 @@ const overlayNotice = (
 interface PointDetailRow {
   label: string;
   value: string;
+  /** Puts the value under its label, for values too long to share a line with it. */
+  wide?: boolean;
 }
 
 const row = (label: string, value: string | number): PointDetailRow => ({
@@ -221,8 +220,17 @@ const row = (label: string, value: string | number): PointDetailRow => ({
   value: String(value),
 });
 
+/** Lets a long identifier such as `Org/Model-Name` wrap after its slashes, not mid-word. */
+const breakAfterSlashes = (html: string): string => html.replaceAll('/', '/<wbr>');
+
 const rowsHTML = (rows: PointDetailRow[]): string =>
-  rows.map((r) => tooltipLine(escapeHtml(r.label), escapeHtml(r.value))).join('');
+  rows
+    .map((r) =>
+      r.wide
+        ? `<div class="tooltip-line pinned-line-wide"><strong>${escapeHtml(r.label)}${labelColon(r.label)}</strong> ${breakAfterSlashes(escapeHtml(r.value))}</div>`
+        : tooltipLine(escapeHtml(r.label), escapeHtml(r.value)),
+    )
+    .join('');
 
 const powerVariantRows = (
   d: InferenceData,
@@ -1132,6 +1140,9 @@ const pointCacheHit = (d: InferenceData, locale: Locale): PointCacheHit | undefi
 const AGENTIC_STRINGS = {
   en: {
     speculativeDecoding: 'Speculative Decoding',
+    acceptanceLength: 'Golden AL',
+    draftModel: 'Draft Model',
+    nativeDraft: 'native',
     off: 'Off',
     requests: 'Requests',
     promptTokens: 'Prompt Tokens',
@@ -1140,6 +1151,9 @@ const AGENTIC_STRINGS = {
   },
   zh: {
     speculativeDecoding: '投机解码',
+    acceptanceLength: '黄金 AL',
+    draftModel: '草稿模型',
+    nativeDraft: '原生',
     off: '关闭',
     requests: '请求',
     promptTokens: '提示 token',
@@ -1150,14 +1164,23 @@ const AGENTIC_STRINGS = {
 
 const speculativeRows = (d: InferenceData, locale: Locale): PointDetailRow[] => {
   const t = AGENTIC_STRINGS[locale];
-  const label = speculativeDecodingLabel(
-    { method: d.spec_decoding, algorithm: d.spec_algorithm, draftModel: d.spec_draft_model },
+  const name = speculativeDecodingName(
+    { method: d.spec_decoding, algorithm: d.spec_algorithm },
     d.model,
-    locale,
   );
-  return label || d.benchmark_type === 'agentic_traces'
-    ? [row(t.speculativeDecoding, label ?? t.off)]
-    : [];
+  if (!name && d.benchmark_type !== 'agentic_traces') return [];
+  const rows = [row(t.speculativeDecoding, name ?? t.off)];
+  if (!name) return rows;
+  const al = d.spec_acceptance_length;
+  if (typeof al === 'number' && Number.isFinite(al) && al > 0)
+    rows.push(row(t.acceptanceLength, al.toFixed(3)));
+  if (d.spec_algorithm && d.spec_draft_model)
+    rows.push({
+      label: t.draftModel,
+      value: d.spec_draft_model === 'native' ? t.nativeDraft : d.spec_draft_model,
+      wide: true,
+    });
+  return rows;
 };
 
 const tokenBreakdownHTML = (d: InferenceData, locale: Locale): string => {
@@ -1567,7 +1590,7 @@ const pinnedMetricHTML = (label: string, value: number, metricKey?: string, powe
 };
 
 const pinnedSectionHTML = (html: string) =>
-  html ? `<div class="pinned-section">${html}</div>` : '';
+  html ? `<div class="pinned-section pinned-lines">${html}</div>` : '';
 
 const LATENCY_STRINGS = {
   en: {
