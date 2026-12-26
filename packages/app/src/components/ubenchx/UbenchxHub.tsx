@@ -86,7 +86,7 @@ const STRINGS = {
       'mma-in-flight': 'Performance at Different In-Flight Instruction Count',
       'tpc-skyline': 'SM-to-SM Latency',
     },
-    rubinTests: { 'sm-l2-latency': 'SM-to-SM Latency' },
+    rubinTests: { 'sm-l2-latency': 'SM-to-SM Latency', 'latency-sweep': 'Latency Sweep' },
     huaweiGroups: {
       memory: 'Memory',
       compute: 'Compute',
@@ -145,7 +145,7 @@ const STRINGS = {
       'mma-in-flight': 'Performance at Different In-Flight Instruction Count',
       'tpc-skyline': 'SM 间延迟',
     },
-    rubinTests: { 'sm-l2-latency': 'SM 间延迟' },
+    rubinTests: { 'sm-l2-latency': 'SM 间延迟', 'latency-sweep': '延迟扫描' },
     huaweiGroups: {
       memory: '内存',
       // zh pending: translated in the final pass.

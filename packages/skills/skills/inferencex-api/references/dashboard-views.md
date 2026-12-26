@@ -2127,12 +2127,26 @@ The TPC Skyline page (`/ubx/blackwell/tpc-skyline`), an entry of its own in the 
 
 ### Rubin microbenchmark set
 
-`GET /api/v1/views/ubenchx?hardware=rubin&test=sm-l2-latency` returns the data of the `/ubx/rubin/sm-l2-latency` page. `test=all` is the default; `gpu` is rejected with 400.
+`GET /api/v1/views/ubenchx?hardware=rubin&test=<slug>` returns one Rubin microbenchmark, the data of the `/ubx/rubin/<slug>` page. Tests: `sm-l2-latency`, `latency-sweep`. `test=all` is the default and returns both; `gpu` is rejected with 400. Both are one Vera Rubin NVL72 GPU, neither has a `charts` or a `metadata` block, and neither names a source repository: the program is not published.
+
+#### `sm-l2-latency`
 
 - `smL2Distance.gpus` has one entry, `VR NVL72`: one GPU with 212 SMs, 102 on die A and 110 on die B. `matrix[i][j]` is the mean absolute difference, in SM clock cycles, between the latencies two SMs see on the same L2 lines. It is not a direct SM-to-SM latency.
 - One SM runs at a time and each line is cached only in its home die's L2. The B200 heatmap uses another method: do not compare the two.
 - `stats.sameDieMeans` and `stats.crossDieMean` are the block means printed on the page. `smClockMhz` converts cycles to time.
 - The GPC grouping of the same run is the page's subtitle, and the cross-hardware `test=tpc-skyline` lists it as `VR NVL72`: 22 GPCs, 106 TPCs, 212 SMs, with `tpcsPerGpcByDie` per die. The Rubin response itself has no `tpcSkyline` section.
+
+#### `latency-sweep`
+
+Pointer chase latency against list size, one SM at a time, the data of `/ubx/rubin/latency-sweep`. The data is **preliminary**: the run had no second verifier. Say so when quoting it.
+
+- `latencySweep.series` has one entry per `placement` of the chased list: `own` (the SM's own locality domain), `other` (the other one) and `default` (a plain `cudaMalloc`, whose lines land half in each domain). Each `points` entry has `bytes` (4 KiB to 64 GiB), `mean`, `p25`, `p75` and `median`, all in SM clock cycles.
+- `mean` is the mean over the runs of each run's mean hop and `median` the mean of each run's median hop, while `p25` and `p75` are the **median** over the runs of each run's quartiles. They are different aggregations, so `median` can fall outside `p25`..`p75` where the runs disagree; do not treat the two as an interval around the median. The page draws the mean alone, with no band.
+- Plateaus to quote: L1 hit 37, L2 hit on the SM's own die 313, and on the largest list 720 mean (683 median) for `own`, 1123 mean (1088 median) for `other` and 921 for `default` — a cross-die penalty of about +402 cycles, the same figure as the heatmap's `stats.crossDieMean`.
+- `latencySweep.remoteL2` is **not** part of the sweep: one value (`cycles` 715) from a test of its own over lists of `fromBytes` to `toBytes` (1 to 8 MiB, `samples` hops), the first read of a line that an SM of its home die had just read.
+- The caches of the part, not values the run measured: `l1Bytes` 256 KiB (one SM), `l2DieBytes` 64 MiB (one die), `l2Bytes` 128 MiB (both dies). `l2AttrBytes` is the 126 MiB `cudaDevAttrL2CacheSize` reports, less than the array the part carries. The page marks all three cache sizes on the x axis.
+- The page also draws two cross-die marks, each a vertical at one list size: +402.3 cycles between the HBM plateaus and +402.1 between an L2 hit on the SM's own die and `remoteL2`. Both are differences between values already in the payload, not measurements of their own.
+- `timerOverheadCycles` is already subtracted from every value; it is returned so a reader can put it back. `smClockMhz` converts cycles to time. `gpus`, `repeats` and `accessorSms` give what was averaged.
 
 ### Ascend 950PR microbenchmark set
 

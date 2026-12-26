@@ -81,14 +81,30 @@ export interface Trn3ReferenceLine {
   /** `y` (default): a horizontal line at a y value. `x`: a vertical line at an x value. */
   axis?: 'x' | 'y';
   /**
-   * Which end of a horizontal line carries the label: `end` (default, the right) or `start`, for
-   * a chart whose series reach the line at the right.
+   * Which side carries the label. On a horizontal line: `end` (default, the right) or `start`,
+   * for a chart whose series reach the line at the right. On a vertical line: `end` (default,
+   * just left of the line) or `start`, just right of it, to keep two nearby labels apart.
    */
   labelAnchor?: 'start' | 'end';
   /**
    * Drawn, and included in the y range, only while at least one of these series is visible;
    * always when omitted.
    */
+  series?: readonly string[];
+}
+
+/** A line of text at a point of the plot, for a mark the legend alone would not explain. */
+export interface Trn3Annotation {
+  key: string;
+  /** Where the text sits, in the units of the axes; it moves with a zoom, as the marks do. */
+  x: number;
+  y: number;
+  text: string;
+  /** Which side of `x` the text takes: `end` (default, its left) or `start`, its right. */
+  anchor?: 'start' | 'end';
+  /** The text colour; the muted foreground when omitted. */
+  color?: string;
+  /** Drawn only while at least one of these series is visible; always when omitted. */
   series?: readonly string[];
 }
 
@@ -171,6 +187,7 @@ export function Trn3LineChart({
   x,
   y,
   references = [],
+  annotations = [],
   tooltip,
   caption,
   footer,
@@ -220,6 +237,8 @@ export function Trn3LineChart({
     tickFormat?: (value: number) => string;
   };
   references?: readonly Trn3ReferenceLine[];
+  /** Text drawn in the plot, beside the mark it names. */
+  annotations?: readonly Trn3Annotation[];
   tooltip: (point: Trn3Point, series: Trn3Series) => Trn3TooltipContent;
   caption: ReactNode;
   footer?: ReactNode;
@@ -420,13 +439,14 @@ export function Trn3LineChart({
         .attr('x2', (reference) => (vertical(reference) ? xScale(reference.value) : width))
         .attr('y1', (reference) => (vertical(reference) ? top : yScale(reference.value)))
         .attr('y2', (reference) => (vertical(reference) ? bottom : yScale(reference.value)));
-      const atStart = (reference: Trn3ReferenceLine) =>
-        !vertical(reference) && reference.labelAnchor === 'start';
+      const atStart = (reference: Trn3ReferenceLine) => reference.labelAnchor === 'start';
       rows
         .select('text')
         .attr('text-anchor', (reference) => (atStart(reference) ? 'start' : 'end'))
         .attr('x', (reference) => {
-          if (vertical(reference)) return xScale(reference.value) - 4;
+          if (vertical(reference)) {
+            return atStart(reference) ? xScale(reference.value) + 4 : xScale(reference.value) - 4;
+          }
           return atStart(reference) ? 4 : width - 4;
         })
         .attr('y', (reference) => (vertical(reference) ? top + 10 : yScale(reference.value) - 5))
@@ -441,6 +461,43 @@ export function Trn3LineChart({
         draw(group, ctx.newXScale as Scale, ctx.newYScale as Scale, ctx.width),
     };
   }, [shownReferences, chartId]);
+
+  // The text beside a mark. It names its series, as a reference line does, so hiding the mark
+  // hides its label with it.
+  const annotationLayer = useMemo<CustomLayerConfig>(() => {
+    const shown = annotations.filter(
+      ({ series: owners }) =>
+        owners === undefined || visibleSeries.some((entry) => owners.includes(entry.key)),
+    );
+    const draw = (
+      group: d3.Selection<SVGGElement, unknown, null, undefined>,
+      xScale: Scale,
+      yScale: Scale,
+    ) => {
+      group
+        .selectAll<SVGTextElement, Trn3Annotation>('text.trn3-annotation')
+        .data(shown, (annotation) => annotation.key)
+        .join('text')
+        .attr('class', 'trn3-annotation')
+        .attr('data-annotation', (annotation) => annotation.key)
+        .attr('fill', (annotation) => annotation.color ?? 'var(--muted-foreground)')
+        .attr('font-size', px(CHART_TYPE.annotationSub))
+        .attr('pointer-events', 'none')
+        .attr('text-anchor', (annotation) => annotation.anchor ?? 'end')
+        .attr('dominant-baseline', 'middle')
+        .attr('x', (annotation) =>
+          annotation.anchor === 'start' ? xScale(annotation.x) + 6 : xScale(annotation.x) - 6,
+        )
+        .attr('y', (annotation) => yScale(annotation.y))
+        .text((annotation) => annotation.text);
+    };
+    return {
+      type: 'custom',
+      key: `trn3-annotations-${chartId}`,
+      render: (group, ctx: RenderContext) => draw(group, ctx.xScale as Scale, ctx.yScale as Scale),
+      onZoom: (group, ctx) => draw(group, ctx.newXScale as Scale, ctx.newYScale as Scale),
+    };
+  }, [annotations, visibleSeries, chartId]);
 
   // The whiskers of the points that carry a spread, from the lowest to the highest value measured
   // there. They lie under the lines and the markers.
@@ -786,6 +843,7 @@ export function Trn3LineChart({
   };
   const layers: LayerConfig<Trn3Point>[] = [
     referenceLayer,
+    annotationLayer,
     bandLayer,
     scatterLayer,
     spreadLayer,

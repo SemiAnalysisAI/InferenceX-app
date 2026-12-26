@@ -1,5 +1,9 @@
 import { assertSelectedSet } from '../support/ubenchx-sets';
 
+const SWEEP = 'rubin-latency-sweep';
+const legendLabel = (seriesKey: string) =>
+  `[data-testid="chart-legend"] label[for="checkbox-${seriesKey}"]`;
+
 describe('uBenchX Rubin set', () => {
   for (const prefix of ['', '/zh'])
     it(`draws the SM-to-SM heatmap with its block means${prefix && ' in Chinese'}`, () => {
@@ -13,4 +17,53 @@ describe('uBenchX Rubin set', () => {
         .should('contain', 'die 0 [14, 12, 12, 8, 1, 1, 1, 1, 1]')
         .and('contain', 'die 1 [14, 12, 12, 8, 1, 1, 1, 1, 1, 1, 1, 1, 1]');
     });
+
+  it('draws the latency sweep: a line per placement, the remote-L2 mark and both cross-die gaps', () => {
+    cy.visit('/ubx/rubin/latency-sweep');
+    assertSelectedSet('rubin');
+    cy.get(`#${SWEEP}`).should('be.visible');
+    for (const key of ['own', 'other', 'default', 'remote-l2', 'gap-hbm', 'gap-l2'])
+      cy.get(legendLabel(key)).should('exist');
+    // Both cross-die marks span the same +402 cycles, one in HBM and one in L2, and each
+    // carries the gap beside the mark itself, not in the legend alone.
+    cy.get(legendLabel('gap-hbm')).should('contain', '+402.3');
+    cy.get(legendLabel('gap-l2')).should('contain', '+402.1');
+    cy.get(`#${SWEEP} [data-annotation="gap-hbm"]`).should('have.text', '+402.3 cycles');
+    cy.get(`#${SWEEP} [data-annotation="gap-l2"]`).should('have.text', '+402.1 cycles');
+    // The hops are drawn as lines, with no p25 to p75 band around them.
+    cy.get(`#${SWEEP} [data-band]`).should('not.exist');
+    // The three cache marks stand on the x axis.
+    cy.get(`#${SWEEP}`)
+      .should('contain', 'L1, 256 KiB')
+      .and('contain', 'One die’s L2, 64 MiB')
+      .and('contain', 'L2, 128 MiB');
+  });
+
+  it('serves the sweep the page draws through the read-only API', () => {
+    cy.request('/api/v1/views/ubenchx?hardware=rubin&test=latency-sweep').then(({ body }) => {
+      expect(body.params).to.deep.equal({ hardware: 'rubin', test: 'latency-sweep' });
+      const placements = body.latencySweep.series.map(
+        (entry: { placement: string }) => entry.placement,
+      );
+      expect(placements).to.deep.equal(['own', 'other', 'default']);
+      for (const entry of body.latencySweep.series) expect(entry.points).to.have.length(97);
+      expect(body.latencySweep.remoteL2.cycles).to.equal(715);
+      // The plateaus the figure labels: the cross-die penalty is the +402 cycles of exp 042.
+      const plateau = (placement: string) =>
+        body.latencySweep.series
+          .find((entry: { placement: string }) => entry.placement === placement)
+          .points.at(-1).mean;
+      expect(plateau('own')).to.be.closeTo(720, 0.5);
+      expect(plateau('other')).to.be.closeTo(1123, 0.5);
+      expect(plateau('other') - plateau('own')).to.be.closeTo(402, 0.5);
+      expect(body.charts).to.equal(undefined);
+    });
+  });
+
+  it('draws the sweep on /zh', () => {
+    cy.visit('/zh/ubx/rubin/latency-sweep');
+    cy.get(`#${SWEEP}`).should('be.visible');
+    cy.get(legendLabel('own')).should('contain', '链表位于该 SM 所属的局部性域');
+    cy.get(`#${SWEEP}`).should('contain', '单个 die 的 L2，64 MiB');
+  });
 });
