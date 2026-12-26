@@ -6405,6 +6405,10 @@
     {
       "spec": "cypress/e2e/ubenchx-huawei.cy.ts",
       "duration": 11500
+    },
+    {
+      "spec": "cypress/e2e/ubenchx-rubin.cy.ts",
+      "duration": 1330
     }
   ]
 }

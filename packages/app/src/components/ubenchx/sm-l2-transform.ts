@@ -19,6 +19,8 @@ export interface SmL2Stats {
   readonly intraGpcMean: number;
   readonly interGpcSameDieMean: number;
   readonly crossDieMean: number;
+  /** Mean over the ordered pairs of distinct SMs inside each die. */
+  readonly sameDieMeans: { readonly A: number; readonly B: number };
 }
 
 export function computeSmL2Stats(run: SmL2Run): SmL2Stats {
@@ -34,6 +36,8 @@ export function computeSmL2Stats(run: SmL2Run): SmL2Stats {
   let interSameCount = 0;
   let crossSum = 0;
   let crossCount = 0;
+  const dieSum = { A: 0, B: 0 };
+  const dieCount = { A: 0, B: 0 };
 
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < n; j++) {
@@ -48,6 +52,11 @@ export function computeSmL2Stats(run: SmL2Run): SmL2Stats {
       const gpcJ = info[j].gpc;
       const dieI = info[i].die;
       const dieJ = info[j].die;
+
+      if (dieI === dieJ) {
+        dieSum[dieI] += val;
+        dieCount[dieI]++;
+      }
 
       if (gpcI === gpcJ) {
         intraSum += val;
@@ -69,6 +78,10 @@ export function computeSmL2Stats(run: SmL2Run): SmL2Stats {
     intraGpcMean: intraCount > 0 ? intraSum / intraCount : 0,
     interGpcSameDieMean: interSameCount > 0 ? interSameSum / interSameCount : 0,
     crossDieMean: crossCount > 0 ? crossSum / crossCount : 0,
+    sameDieMeans: {
+      A: dieCount.A > 0 ? dieSum.A / dieCount.A : 0,
+      B: dieCount.B > 0 ? dieSum.B / dieCount.B : 0,
+    },
   };
 }
 

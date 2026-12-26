@@ -1,6 +1,7 @@
 import { TRAINIUM3_TEST_SLUGS } from '@/components/ubenchx/trainium3/tests';
 
 import {
+  SET_LABELS,
   SET_TOGGLE,
   assertSelectedSet,
   assertTrainium3Logo,
@@ -120,7 +121,7 @@ describe('Trainium3 microbenchmark set', () => {
 
   it('keeps the /zh prefix in the switcher', () => {
     cy.visit('/zh/ubx/tpc-skyline', dismiss);
-    cy.get(`${SET_TOGGLE} button`).should('have.length', 4);
+    cy.get(`${SET_TOGGLE} button`).should('have.length', SET_LABELS.length);
     setSegment('trainium3').click();
     cy.location('pathname').should('equal', '/zh/ubx/trainium3/matmul-performance');
     cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'Matmul 性能');

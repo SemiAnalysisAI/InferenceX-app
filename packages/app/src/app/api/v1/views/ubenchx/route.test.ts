@@ -10,6 +10,7 @@ import { BLACKWELL_TEST_SLUGS } from '@/components/ubenchx/blackwell/tests';
 import { ASCEND_CORE_MEMORY_PROFILE } from '@/components/ubenchx/huawei/core-memory-profile/result';
 import { HUAWEI_RESULTS } from '@/components/ubenchx/huawei/results';
 import { HUAWEI_TEST_SLUGS } from '@/components/ubenchx/huawei/tests';
+import { RUBIN_RESULTS } from '@/components/ubenchx/rubin/results';
 import { SM_L2_RUNS } from '@/components/ubenchx/sm-l2-data';
 import { transformSmL2Run } from '@/components/ubenchx/sm-l2-transform';
 import { TRAINIUM3_RESULTS } from '@/components/ubenchx/trainium3/results';
@@ -455,7 +456,7 @@ describe('Huawei SKU configuration evidence', () => {
   it('keeps configuration rows separate from measured NVIDIA groupings', async () => {
     const bodyResponse = await GET(request({ test: 'tpc-skyline' }));
     const body = await bodyResponse.json();
-    expect(body.gpus).toHaveLength(5);
+    expect(body.gpus).toHaveLength(Object.keys(TPC_SKYLINE_RUNS).length);
     expect(body.skuConfigurations).toHaveLength(9);
     expect(
       body.skuConfigurations.find((row: { sku: string }) => row.sku === 'PR_957c'),
@@ -600,7 +601,7 @@ describe('ubenchx Trainium3 set (hardware=trainium3)', () => {
     expect(set.status).toBe(400);
     expect(await set.json()).toMatchObject({
       param: 'hardware',
-      allowed: ['all', 'trainium3', 'blackwell', 'huawei'],
+      allowed: ['all', 'trainium3', 'blackwell', 'rubin', 'huawei'],
     });
   });
 
@@ -1229,5 +1230,21 @@ describe('core memory-access profiles under their hardware sets', () => {
     }
     const crossHardware = await GET(request({ test: 'core-memory-profile' }));
     expect(crossHardware.status).toBe(400);
+  });
+});
+
+describe('ubenchx Rubin set (hardware=rubin)', () => {
+  it('serves the heatmap the page draws and rejects a gpu filter', async () => {
+    const body = await json({ hardware: 'rubin', test: 'sm-l2-latency' });
+    expect(body.params).toEqual({ hardware: 'rubin', test: 'sm-l2-latency' });
+    expect(body.smL2Distance).toEqual(RUBIN_RESULTS['sm-l2-latency'].smL2Distance);
+    const rejected = await GET(request({ hardware: 'rubin', gpu: 'all' }));
+    expect(rejected.status).toBe(400);
+  });
+
+  it('documents the set in both languages', () => {
+    const operation = operations.find((candidate) => candidate.id === 'get-ubenchx-view')!;
+    for (const copy of [operation.description.en, operation.description.zh])
+      expect(copy).toContain('hardware=rubin');
   });
 });
