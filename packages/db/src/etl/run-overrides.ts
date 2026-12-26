@@ -784,21 +784,22 @@ export const BENCHMARK_POINT_BACKFILLS: readonly BenchmarkPointBackfill[] = [
   ...SPEC_METHOD_BACKFILLS,
   // The MI355X GPT-Ada import (run -33) served Kimi K3.1 Pro with Inferact's DSpark
   // drafter, like the GB300 GPT-Ada import, but recorded no spec algorithm or draft
-  // model, so its points were labeled MTP.
+  // model, so its points were labeled MTP. It ran at the Kimi DSpark golden AL of
+  // 3.957 (K=7) for c1-c8 and 3.671 (K=5) for c16-c48, which the import also omitted.
   ...(
     [
-      [450105, 1, 'off', 3635.99381],
-      [450106, 4, 'off', 4353.52457],
-      [450111, 8, 'on', 7723.61657],
-      [450107, 16, 'on', 14028.30632],
-      [450108, 24, 'on', 20975.95587],
-      [450109, 32, 'on', 25986.10008],
-      [450110, 48, 'on', 31203.88616],
+      [450105, 1, 'off', 3635.99381, 3.957],
+      [450106, 4, 'off', 4353.52457, 3.957],
+      [450111, 8, 'on', 7723.61657, 3.957],
+      [450107, 16, 'on', 14028.30632, 3.671],
+      [450108, 24, 'on', 20975.95587, 3.671],
+      [450109, 32, 'on', 25986.10008, 3.671],
+      [450110, 48, 'on', 31203.88616, 3.671],
     ] as const
-  ).map(([productionBenchmarkId, conc, offloadMode, tputPerGpu]) => ({
+  ).map(([productionBenchmarkId, conc, offloadMode, tputPerGpu, acceptanceLength]) => ({
     id: `run-neg33-kimik31-mi355x-gpt-ada-conc-${conc}-dspark`,
     reason:
-      'GPT-Ada on MI355X ran Inferact/Kimi-K3.1-Pro-DSpark; the import omitted the spec algorithm and draft model.',
+      'GPT-Ada on MI355X ran Inferact/Kimi-K3.1-Pro-DSpark at the golden AL; the import omitted the spec algorithm, draft model and acceptance length.',
     githubRunId: -33,
     runAttempt: 1,
     productionBenchmarkId,
@@ -832,6 +833,7 @@ export const BENCHMARK_POINT_BACKFILLS: readonly BenchmarkPointBackfill[] = [
       metricsMerge: {
         spec_algorithm: 'dspark',
         spec_draft_model: 'Inferact/Kimi-K3.1-Pro-DSpark',
+        spec_acceptance_length: acceptanceLength,
       },
     },
   })),

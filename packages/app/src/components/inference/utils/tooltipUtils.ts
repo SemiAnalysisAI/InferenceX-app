@@ -1132,6 +1132,7 @@ const pointCacheHit = (d: InferenceData, locale: Locale): PointCacheHit | undefi
 const AGENTIC_STRINGS = {
   en: {
     speculativeDecoding: 'Speculative Decoding',
+    acceptanceLength: 'Golden AL',
     off: 'Off',
     requests: 'Requests',
     promptTokens: 'Prompt Tokens',
@@ -1140,6 +1141,7 @@ const AGENTIC_STRINGS = {
   },
   zh: {
     speculativeDecoding: '投机解码',
+    acceptanceLength: '黄金 AL',
     off: '关闭',
     requests: '请求',
     promptTokens: '提示 token',
@@ -1155,9 +1157,12 @@ const speculativeRows = (d: InferenceData, locale: Locale): PointDetailRow[] => 
     d.model,
     locale,
   );
-  return label || d.benchmark_type === 'agentic_traces'
-    ? [row(t.speculativeDecoding, label ?? t.off)]
-    : [];
+  if (!label && d.benchmark_type !== 'agentic_traces') return [];
+  const rows = [row(t.speculativeDecoding, label ?? t.off)];
+  const al = d.spec_acceptance_length;
+  if (label && typeof al === 'number' && Number.isFinite(al) && al > 0)
+    rows.push(row(t.acceptanceLength, al.toFixed(3)));
+  return rows;
 };
 
 const tokenBreakdownHTML = (d: InferenceData, locale: Locale): string => {

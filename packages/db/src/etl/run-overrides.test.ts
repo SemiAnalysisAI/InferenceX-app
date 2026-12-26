@@ -499,9 +499,10 @@ describe('audited run backfills', () => {
     );
   });
 
-  it('labels the MI355X GPT-Ada import as DSpark without touching its measurements', () => {
+  it('labels the MI355X GPT-Ada import as DSpark at its golden AL without touching its measurements', () => {
     const backfills = BENCHMARK_POINT_BACKFILLS.filter((backfill) => backfill.githubRunId === -33);
     expect(backfills.map((backfill) => backfill.conc)).toEqual([1, 4, 8, 16, 24, 32, 48]);
+    const goldenAl = new Map([1, 4, 8].map((conc) => [conc, 3.957]));
     for (const backfill of backfills) {
       const applied = applyBenchmarkPointBackfill(-33, 1, {
         configId: 999,
@@ -521,6 +522,7 @@ describe('audited run backfills', () => {
         ...backfill.expectedMetrics,
         spec_algorithm: 'dspark',
         spec_draft_model: 'Inferact/Kimi-K3.1-Pro-DSpark',
+        spec_acceptance_length: goldenAl.get(backfill.conc) ?? 3.671,
       });
     }
   });

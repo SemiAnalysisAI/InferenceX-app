@@ -465,6 +465,7 @@ export function rowToAggDataEntry(
   };
   // oxlint-disable-next-line unicorn/no-immediate-mutation -- V8 gives a 128-property literal a map per object
   entry.total_generation_tokens = totalsBlocked ? undefined : m.total_generation_tokens;
+  entry.spec_acceptance_length = m.spec_acceptance_length;
   if (status !== undefined) {
     entry.server_counter_status = status;
     entry.server_cache_available = !cacheBlocked;

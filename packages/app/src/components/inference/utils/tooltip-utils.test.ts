@@ -1278,6 +1278,37 @@ describe('buildPointDetails for unofficial overlays', () => {
     expect(html).not.toContain('Speculative Decoding: MTP');
   });
 
+  it('shows the golden AL under speculative decoding only when it is recorded', () => {
+    const base = {
+      benchmark_type: 'agentic_traces',
+      model: 'Kimi-K3.1-Pro',
+      spec_decoding: 'mtp',
+      spec_algorithm: 'dspark',
+      spec_draft_model: 'Inferact/Kimi-K3.1-Pro-DSpark',
+    } as const;
+    const recorded = detailsText(
+      overlayConfig({ data: pt({ ...base, spec_acceptance_length: 3.671 }) }),
+    );
+    const recordedZh = detailsText(
+      overlayConfig({ data: pt({ ...base, spec_acceptance_length: 3.957 }), locale: 'zh' }),
+    );
+    const missing = detailsText(overlayConfig({ data: pt(base) }));
+    const off = detailsText(
+      overlayConfig({
+        data: pt({
+          benchmark_type: 'agentic_traces',
+          spec_decoding: 'none',
+          spec_acceptance_length: 3.5,
+        }),
+      }),
+    );
+
+    expect(recorded).toContain('Golden AL: 3.671');
+    expect(recordedZh).toContain('黄金 AL： 3.957');
+    expect(missing).not.toContain('Golden AL');
+    expect(off).not.toContain('Golden AL');
+  });
+
   it('hides stale CPU cache hits for unofficial overlays without offload', () => {
     const html = detailsText(
       overlayConfig({
