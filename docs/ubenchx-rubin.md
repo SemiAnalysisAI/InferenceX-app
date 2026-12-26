@@ -1,9 +1,10 @@
 # uBenchX Rubin microbenchmark set
 
-"Rubin" follows "Blackwell" in the uBenchX benchmark-set switcher. It has two views, both of one Vera Rubin NVL72 GPU and both under `/ubx/rubin` (and the same paths under `/zh`):
+"Rubin" follows "Blackwell" in the uBenchX benchmark-set switcher. It has three views, all of one Vera Rubin NVL72 GPU and all under `/ubx/rubin` (and the same paths under `/zh`):
 
 - **SM-to-SM Latency** (`sm-l2-latency`): the SM-to-SM L2 latency heatmap, with the measured TPC skyline of the same run as its subtitle.
 - **Latency Sweep** (`latency-sweep`): pointer chase latency against list size, one SM at a time.
+- **MMA Shapes** (`mma-shapes`): FLOPs per cycle per SM for every `tcgen05.mma` shape, against what the marketed rate would need.
 
 The heatmap covers the 212 SMs of one Vera Rubin NVL72 GPU, ordered by die, GPC and SM id. A cell is the mean absolute difference between the latencies two SMs see on the same L2 lines, in SM clock cycles. One SM runs at a time, and before each timed load the line is cached only in the L2 of its home die. The B200 heatmap of the [Blackwell set](./ubenchx-blackwell.md) uses another method, so its values are not comparable.
 
@@ -32,3 +33,20 @@ The run's own SM map also gives the GPC grouping of the GPU, and the page carrie
 The same grouping is a row of the cross-hardware TPC Skyline table (`/ubx/tpc-skyline`), as `VR NVL72`, beside H100 SXM, H200 SXM, B200 SXM, B300 SXM and GB200 NVL72. It is the first entry of that table with `tpcsPerGpcByDie` (the per-die lists; `tpcsPerGpc` keeps every die's groups together, largest first, as the other devices' lists are) and the first with no `sourceUrl`, because the program is not published. It is also the first whose driver, CUDA version and container differ from the others', so the Methodology fold states none of those fields once and gives each as a column of its device table.
 
 - `RUBIN_TPCS_PER_GPC_BY_DIE` in `rubin/sm-l2-latency/result.ts` derives the lists from `data.json`; the table's literal entry in `tpc-skyline-data.ts` is checked against it in `rubin/sm-l2-latency/result.test.ts`, so the two cannot drift.
+
+## MMA shapes
+
+One chart, with the element format as its only control: BF16, FP8 E4M3, MXFP8, NVFP4 dense and NVFP4 sparse. x is N, the columns of D of one MMA; y is **FLOPs per cycle per SM**, which is `2 x M x N x K` over the cycles one MMA took, divided by the SMs of its cluster, so a `cta_group::2` shape is comparable with a `cta_group::1` one. Every shape the sweep ran is a line: a shape is a (`cta_group`, M, K), drawn once with A from tensor memory (solid) and once with A from shared memory (dashed), in two legend groups.
+
+Each format carries two kinds of reference line:
+
+- **ISA peak**, one per K of that format: `512 x K` FLOPs per SM and cycle.
+- **The marketed line**: NVIDIA's published rate for one Rubin GPU, over 212 SMs and the 2,424 MHz clock the runs quote. 4 PFLOP/s BF16, 17.5 FP8 (NVIDIA markets no MXFP8 figure of its own; the two share the tensor-core path and measure the same), 35 NVFP4 dense and **50 NVFP4 with the sparse instruction** — the figure NVIDIA headlines for inference.
+
+**What the chart shows, and the caveat it carries.** The best shape of each format sits within half a percent of the ISA peak of its K, so the shapes are not the limit. BF16 (8,182.7 of 8,192) and sparse NVFP4 (98,109.9 of 98,304) clear their marketed lines. FP8 (32,730.1), MXFP8 (32,727.9) and dense NVFP4 (65,452.7) do not — and cannot at this clock, because those two marketed figures are **above the ISA peak itself** at 2,424 MHz: 17.5 PFLOP/s over 212 SMs and 512 x 64 FLOPs implies 2,519 MHz, as does 35 PFLOP/s for dense NVFP4. The legend key says so, so the gap is not read as a shortfall of the instruction.
+
+- `rubin/mma-shapes/data.json` is written by `packages/app/scripts/ubenchx-rubin/mma_shapes.py` from two runs: the dense sweep (one row per configuration) and the sparse NVFP4 run. The script selects the dense rows exactly as the benchmark repository's own throughput figures do — the plain form of the instruction, tier A or Ap, 1,024 MMAs per commit — so the page and those figures draw the same measurements.
+- The dense formats come from a **verified** experiment. The sparse NVFP4 rows come from a **preliminary** one: one tray, one night, no second run. Choosing that format puts `preliminary` in the subtitle.
+- A sparse MMA is counted dense-equivalent, `2 x M x N x logical K`, as NVIDIA counts it: logical K 192 stores 96, costs what dense K 128 costs, and so reaches 1.5x its FLOPs per cycle. The tooltip says this whenever a sparse point is read.
+- The sparse run swept four values of N (64 to 256); the dense sweep ran 16 to 32 of them. `result.test.ts` holds both shapes of that fact.
+- `marketedPflops` lives in `result.ts`, not in `data.json`: it is NVIDIA's marketing material, not something the runs measured, and the comment there says so.

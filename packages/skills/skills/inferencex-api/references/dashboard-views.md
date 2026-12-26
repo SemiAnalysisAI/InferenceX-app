@@ -2127,7 +2127,7 @@ The TPC Skyline page (`/ubx/blackwell/tpc-skyline`), an entry of its own in the 
 
 ### Rubin microbenchmark set
 
-`GET /api/v1/views/ubenchx?hardware=rubin&test=<slug>` returns one Rubin microbenchmark, the data of the `/ubx/rubin/<slug>` page. Tests: `sm-l2-latency`, `latency-sweep`. `test=all` is the default and returns both; `gpu` is rejected with 400. Both are one Vera Rubin NVL72 GPU, neither has a `charts` or a `metadata` block, and neither names a source repository: the program is not published.
+`GET /api/v1/views/ubenchx?hardware=rubin&test=<slug>` returns one Rubin microbenchmark, the data of the `/ubx/rubin/<slug>` page. Tests: `sm-l2-latency`, `latency-sweep`, `mma-shapes`. `test=all` is the default and returns all three; `gpu` is rejected with 400. All are one Vera Rubin NVL72 GPU, none has a `charts` or a `metadata` block, and none names a source repository: the program is not published.
 
 #### `sm-l2-latency`
 
@@ -2147,6 +2147,16 @@ Pointer chase latency against list size, one SM at a time, the data of `/ubx/rub
 - The caches of the part, not values the run measured: `l1Bytes` 256 KiB (one SM), `l2DieBytes` 64 MiB (one die), `l2Bytes` 128 MiB (both dies). `l2AttrBytes` is the 126 MiB `cudaDevAttrL2CacheSize` reports, less than the array the part carries. The page marks all three cache sizes on the x axis.
 - The page also draws two cross-die marks, each a vertical at one list size: +402.3 cycles between the HBM plateaus and +402.1 between an L2 hit on the SM's own die and `remoteL2`. Both are differences between values already in the payload, not measurements of their own.
 - `timerOverheadCycles` is already subtracted from every value; it is returned so a reader can put it back. `smClockMhz` converts cycles to time. `gpus`, `repeats` and `accessorSms` give what was averaged.
+
+#### `mma-shapes`
+
+FLOPs per cycle per SM for every `tcgen05.mma` shape, the data of `/ubx/rubin/mma-shapes`. The dense formats are verified; the `nvfp4-sparse` rows come from a **preliminary** run (one tray, one night, no second run). Say so when quoting a sparse value.
+
+- `mmaShapes.series`: one entry per measured shape — `format` (`bf16`, `fp8`, `mxfp8`, `nvfp4`, `nvfp4-sparse`), `k`, `ctaGroup` (1 or 2), `m`, `source` (`tmem` or `smem`), and `points` of `n`, `flopPerCycleSm` and `cycPerMma`. 52 series, every shape at `depth` 1,024 MMAs per commit.
+- `flopPerCycleSm` is `2 x M x N x K` over the cycles of one MMA, **divided by the SMs of its cluster**, so a `cta_group` 2 shape is comparable with a `cta_group` 1 one. For a sparse shape `k` is the logical K (192 stores 96) and the FLOPs are dense-equivalent, as NVIDIA counts them.
+- `marketedPflops` is **NVIDIA's published rate per GPU, not a measurement**: 4 BF16, 17.5 FP8, 17.5 MXFP8 (NVIDIA markets no MXFP8 figure of its own; it shares the FP8 path), 35 dense NVFP4, 50 sparse NVFP4. What a shape would have to reach is that rate over `sms` (212) and `smClockMhz` (2,424): 7,784 / 34,054 / 34,054 / 68,108 / 97,297.
+- Numbers to quote: the best shape of each format is within half a percent of the ISA peak `512 x K` of its own K — BF16 8,182.7 of 8,192; FP8 32,730.1 and MXFP8 32,727.9 of 32,768; dense NVFP4 65,452.7 of 65,536; sparse NVFP4 98,109.9 of 98,304, each at N 256 with A in tensor memory.
+- BF16 and sparse NVFP4 clear their marketed lines at this clock. FP8 and dense NVFP4 cannot: those two marketed figures are above the ISA peak itself at 2,424 MHz and imply about 2,519 MHz. Do not report that as a shortfall of the instruction or of the shape.
 
 ### Ascend 950PR microbenchmark set
 

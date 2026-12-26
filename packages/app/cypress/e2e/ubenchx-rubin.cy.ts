@@ -1,6 +1,8 @@
 import { assertSelectedSet } from '../support/ubenchx-sets';
+import { chooseOption } from '../support/ubenchx-trainium3/common';
 
 const SWEEP = 'rubin-latency-sweep';
+const MMA = 'rubin-mma-shapes';
 const legendLabel = (seriesKey: string) =>
   `[data-testid="chart-legend"] label[for="checkbox-${seriesKey}"]`;
 
@@ -56,6 +58,50 @@ describe('uBenchX Rubin set', () => {
       expect(plateau('own')).to.be.closeTo(720, 0.5);
       expect(plateau('other')).to.be.closeTo(1123, 0.5);
       expect(plateau('other') - plateau('own')).to.be.closeTo(402, 0.5);
+      expect(body.charts).to.equal(undefined);
+    });
+  });
+
+  it('draws every MMA shape against what the marketed rate would need', () => {
+    cy.visit('/ubx/rubin/mma-shapes');
+    assertSelectedSet('rubin');
+    cy.get(`#${MMA}`).should('be.visible');
+    // NVFP4 dense opens the page: 14 shapes, three ISA peaks and the 35 PFLOP/s line.
+    cy.get(`#${MMA} [data-reference="marketed"]`).should(
+      'contain',
+      'the marketed 35 PFLOP/s: 68,108',
+    );
+    cy.get(`#${MMA} [data-reference="peak-128"]`).should('contain', 'ISA peak, K 128: 65,536');
+    cy.get(`#${MMA} [data-reference="peak-64"]`).should('exist');
+    cy.get(`#${MMA} [data-reference="peak-96"]`).should('exist');
+    // The sparse instruction is the one format that clears its line, and it says it is preliminary.
+    chooseOption('rubin-mma-shapes-format', 'NVFP4 sparse (tcgen05.mma.sp)');
+    cy.get(`#${MMA} [data-reference="marketed"]`).should(
+      'contain',
+      'the marketed 50 PFLOP/s: 97,297',
+    );
+    cy.contains('preliminary: one tray, one night, no second run').should('be.visible');
+  });
+
+  it('serves the MMA shapes through the read-only API', () => {
+    cy.request('/api/v1/views/ubenchx?hardware=rubin&test=mma-shapes').then(({ body }) => {
+      expect(body.params).to.deep.equal({ hardware: 'rubin', test: 'mma-shapes' });
+      expect(body.mmaShapes.series).to.have.length(52);
+      expect(body.marketedPflops).to.deep.equal({
+        bf16: 4,
+        fp8: 17.5,
+        mxfp8: 17.5,
+        nvfp4: 35,
+        'nvfp4-sparse': 50,
+      });
+      const sparse = body.mmaShapes.series.find(
+        (entry: { format: string; k: number; ctaGroup: number; source: string }) =>
+          entry.format === 'nvfp4-sparse' &&
+          entry.k === 192 &&
+          entry.ctaGroup === 2 &&
+          entry.source === 'tmem',
+      );
+      expect(sparse.points.at(-1).flopPerCycleSm).to.equal(98109.9);
       expect(body.charts).to.equal(undefined);
     });
   });

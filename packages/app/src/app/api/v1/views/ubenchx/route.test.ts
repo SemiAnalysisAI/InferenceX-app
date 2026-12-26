@@ -11,6 +11,7 @@ import { ASCEND_CORE_MEMORY_PROFILE } from '@/components/ubenchx/huawei/core-mem
 import { HUAWEI_RESULTS } from '@/components/ubenchx/huawei/results';
 import { HUAWEI_TEST_SLUGS } from '@/components/ubenchx/huawei/tests';
 import { LATENCY_SWEEP_RESULT } from '@/components/ubenchx/rubin/latency-sweep/result';
+import { MMA_SHAPES_RESULT } from '@/components/ubenchx/rubin/mma-shapes/result';
 import { SM_L2_LATENCY_RESULT } from '@/components/ubenchx/rubin/sm-l2-latency/result';
 import { SM_L2_RUNS } from '@/components/ubenchx/sm-l2-data';
 import { transformSmL2Run } from '@/components/ubenchx/sm-l2-transform';
@@ -1247,6 +1248,15 @@ describe('ubenchx Rubin set (hardware=rubin)', () => {
     const body = await json({ hardware: 'rubin', test: 'latency-sweep' });
     expect(body.params).toEqual({ hardware: 'rubin', test: 'latency-sweep' });
     expect(body.latencySweep).toEqual(LATENCY_SWEEP_RESULT.latencySweep);
+    expect(body.charts).toBeUndefined();
+  });
+
+  it('serves the MMA shapes the page draws, with the marketed rates beside them', async () => {
+    const body = await json({ hardware: 'rubin', test: 'mma-shapes' });
+    expect(body.params).toEqual({ hardware: 'rubin', test: 'mma-shapes' });
+    expect(body.mmaShapes).toEqual(MMA_SHAPES_RESULT.mmaShapes);
+    expect(body.marketedPflops).toEqual(MMA_SHAPES_RESULT.marketedPflops);
+    expect(body.sms).toBe(212);
     expect(body.charts).toBeUndefined();
   });
 

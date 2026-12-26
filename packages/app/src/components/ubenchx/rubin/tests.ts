@@ -2,7 +2,11 @@
  * The Rubin microbenchmark views, in menu order. This module holds no measurement data, so the hub
  * can import it on every uBenchX route.
  */
-export const RUBIN_TESTS = [{ slug: 'sm-l2-latency' }, { slug: 'latency-sweep' }] as const;
+export const RUBIN_TESTS = [
+  { slug: 'sm-l2-latency' },
+  { slug: 'latency-sweep' },
+  { slug: 'mma-shapes' },
+] as const;
 
 export type RubinTestSlug = (typeof RUBIN_TESTS)[number]['slug'];
 
