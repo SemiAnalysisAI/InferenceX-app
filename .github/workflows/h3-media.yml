@@ -75,7 +75,8 @@ jobs:
       group: h3-media-renditions-${{ inputs.backfill_renditions && 'backfill' || inputs.run_id || github.event.client_payload.source_run_id }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.backfill_renditions && 180 || 30 }}
+    # Clips encode one at a time at about 4.5 s each, so this covers about 2,400 pending clips.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -100,3 +101,14 @@ jobs:
           else
             bun packages/app/scripts/video-renditions.ts --run "$H3_RUN_ID"
           fi
+
+      - name: Notify Slack on failure
+        if: failure() || cancelled()
+        uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d # v4.0.0
+        with:
+          webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
+          webhook-type: incoming-webhook
+          payload: |
+            {
+              "text": ":rotating_light: *H3 web playback renditions job ${{ job.status == 'cancelled' && 'was cancelled' || 'failed' }}*\nSource run ID: ${{ inputs.backfill_renditions && 'backfill' || inputs.run_id || github.event.client_payload.source_run_id }}\nOriginals keep serving; a re-run encodes only the clips without a receipt.\n<${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View run>"
+            }

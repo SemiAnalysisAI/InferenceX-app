@@ -158,7 +158,8 @@ not, is reused for 5 minutes.
 The sealed CI MP4s are about 10 Mbit/s with `moov` at the end. Browsers must download
 most of each file before playback. After publication, the separate `renditions` job in
 `h3-media` installs ffmpeg and runs `scripts/video-renditions.ts --run <source run>`.
-Job failure leaves the publication and originals unchanged.
+Job failure leaves the publication and originals unchanged. A failed or timed-out job alerts
+Slack, and re-running it encodes only the clips that have no receipt.
 
 Dispatch with `backfill_renditions` to skip publication and process every stored index.
 The job logs unreadable indexes and fails after encoding the remaining clips.
@@ -205,7 +206,7 @@ unchanged.
 
 中文：封存的 CI MP4 码率约 10 Mbit/s，`moov` 位于文件末尾。浏览器须先下载大部分文件才能播放。
 
-发布成功后，`h3-media` 中独立的 `renditions` job 安装 ffmpeg 并运行 `scripts/video-renditions.ts --run <source run>`。该 job 失败不影响发布结果和原始视频。
+发布成功后，`h3-media` 中独立的 `renditions` job 安装 ffmpeg 并运行 `scripts/video-renditions.ts --run <source run>`。该 job 失败不影响发布结果和原始视频。job 失败或超时会发 Slack 告警，重跑时只转码还没有回执的视频。
 
 手动触发时勾选 `backfill_renditions` 可跳过发布，处理所有已存索引。遇到无法读取的索引，脚本会记录日志，待其余视频转码完成后再将 job 标为失败。
 
