@@ -4,6 +4,23 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
+    id: '2026-12-25-rubin-mma-shapes',
+    date: '2026-12-25',
+    publishedAt: '2026-12-26T03:15:00Z',
+    tag: 'feature',
+    logo: LOGO.nvidia,
+    href: '/ubx/rubin/mma-shapes',
+    en: {
+      title: 'Rubin SM107 FLOPs per cycle per SM for each MMA shape in the ISA',
+      summary:
+        'Merry Christmas! See what MNK shapes results in peak throughput and which K is needed for peak result on Rubin',
+    },
+    zh: {
+      title: 'Rubin SM107：ISA 中每种 MMA 形状的每周期每 SM FLOPs',
+      summary: '圣诞快乐！看看在 Rubin 上哪些 MNK 形状能达到峰值吞吐，以及达到峰值需要多大的 K。',
+    },
+  },
+  {
     id: '2026-12-25-rubin-ubenchx',
     date: '2026-12-25',
     publishedAt: '2026-12-26T01:30:00Z',
