@@ -203,7 +203,16 @@ interface SetLogoFiles {
  * it.
  */
 export const UBENCHX_SETS = [
-  { key: 'all', path: `/ubx/${UBENCHX_TESTS[0].slug}` },
+  {
+    key: 'rubin',
+    label: 'Rubin',
+    logo: {
+      light: 'nvidia.svg',
+      dark: 'nvidia-dark.svg',
+      selected: { light: 'nvidia-color.svg', dark: 'nvidia-color.svg' },
+    },
+    path: rubinTestPath(RUBIN_DEFAULT_TEST),
+  },
   {
     key: 'trainium3',
     label: 'Trainium3',
@@ -223,16 +232,6 @@ export const UBENCHX_SETS = [
     path: blackwellTestPath(BLACKWELL_DEFAULT_TEST),
   },
   {
-    key: 'rubin',
-    label: 'Rubin',
-    logo: {
-      light: 'nvidia.svg',
-      dark: 'nvidia-dark.svg',
-      selected: { light: 'nvidia-color.svg', dark: 'nvidia-color.svg' },
-    },
-    path: rubinTestPath(RUBIN_DEFAULT_TEST),
-  },
-  {
     key: 'huawei',
     label: 'Ascend 950PR',
     // The plain mark until the set is the chosen one, then Huawei's red mark. `selected` is the
@@ -245,6 +244,7 @@ export const UBENCHX_SETS = [
     },
     path: huaweiTestPath(HUAWEI_DEFAULT_TEST),
   },
+  { key: 'all', path: `/ubx/${UBENCHX_TESTS[0].slug}` },
 ] as const satisfies readonly {
   key: string;
   label?: string;
@@ -254,8 +254,11 @@ export const UBENCHX_SETS = [
 
 export type UbenchxHardware = (typeof UBENCHX_SETS)[number]['key'];
 
-/** The set a hub shows when a page names none: the cross-hardware views. */
-export const UBENCHX_DEFAULT_SET = UBENCHX_SETS[0].key;
+/**
+ * The set a hub shows when a page names none: the cross-hardware views. It is listed last in the
+ * switch; `/ubx` itself opens the Rubin set (see `next.config.ts`).
+ */
+export const UBENCHX_DEFAULT_SET: UbenchxHardware = 'all';
 
 const SET_LOGO_CLASS = 'h-4 w-auto shrink-0 object-contain';
 

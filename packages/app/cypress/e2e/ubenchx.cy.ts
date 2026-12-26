@@ -22,12 +22,13 @@ const boxOf = (doc: Document, selector: string) =>
 const byFirstCell = (a: readonly string[], b: readonly string[]) => a[0].localeCompare(b[0]);
 
 describe('uBenchX hub and test routes', () => {
-  it('opens /ubx on the mem-bw view with the Beta title badge and test selector', () => {
+  it('opens /ubx on the Rubin set, and the mem-bw view with the Beta title badge and test selector', () => {
     cy.visit('/ubx', dismissModal);
-    cy.url().should('include', '/ubx/mem-bw');
+    cy.location('pathname').should('equal', '/ubx/rubin/mma-best-k');
+    cy.get('[data-testid="nav-link-ubenchx"]').should('have.attr', 'href', '/ubx/rubin/mma-best-k');
+    cy.visit('/ubx/mem-bw', dismissModal);
     cy.contains('h1', 'uBenchX Microbenchmarks').should('be.visible');
     cy.get('h1 [data-slot="badge"]').should('have.text', 'Beta');
-    cy.get('[data-testid="nav-link-ubenchx"]').should('have.attr', 'href', '/ubx/mem-bw');
     cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'HBM Bandwidth');
     cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
     cy.contains('H100 SXM').should('be.visible');

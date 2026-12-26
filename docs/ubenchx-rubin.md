@@ -1,11 +1,11 @@
 # uBenchX Rubin microbenchmark set
 
-"Rubin" follows "Blackwell" in the uBenchX benchmark-set switcher. It has four views, all of one Vera Rubin NVL72 GPU and all under `/ubx/rubin` (and the same paths under `/zh`):
+"Rubin" is the first segment of the uBenchX benchmark-set switcher (Rubin, Trainium3, Blackwell, Ascend 950PR, then Cross-hardware), and uBenchX opens on it: `/ubx`, `/ubx/rubin` and their `/zh` siblings redirect to `/ubx/rubin/mma-best-k`, the first view of its menu, and the header's UBenchX link points there. Pages that name no set (the cross-hardware views) still use the cross-hardware set. It has four views, all of one Vera Rubin NVL72 GPU and all under `/ubx/rubin` (and the same paths under `/zh`):
 
+- **MMA Best per K** (`mma-best-k`): the best rate of each format at each K, over every shape.
 - **SM-to-SM Latency** (`sm-l2-latency`): the SM-to-SM L2 latency heatmap, with the measured TPC skyline of the same run as its subtitle.
 - **Latency Sweep** (`latency-sweep`): pointer chase latency against list size, one SM at a time.
 - **MMA Shapes** (`mma-shapes`): FLOPs per cycle per SM for every `tcgen05.mma` shape, against its marketed rate, with the SOL bound where shared memory sets it.
-- **MMA Best per K** (`mma-best-k`): the best rate of each format at each K, over every shape.
 
 The heatmap covers the 212 SMs of one Vera Rubin NVL72 GPU, ordered by die, GPC and SM id. A cell is the mean absolute difference between the latencies two SMs see on the same L2 lines, in SM clock cycles. One SM runs at a time, and before each timed load the line is cached only in the L2 of its home die. The B200 heatmap of the [Blackwell set](./ubenchx-blackwell.md) uses another method, so its values are not comparable.
 

@@ -3,7 +3,7 @@
 import type * as d3 from 'd3';
 import { useCallback, useMemo } from 'react';
 
-import { Heading, HeadingQualifier } from '@/components/ui/heading';
+import { Heading } from '@/components/ui/heading';
 import { contrastColors } from '@/lib/d3-chart/contrast-colors';
 import { useLocale } from '@/lib/i18n/use-locale';
 
@@ -31,9 +31,7 @@ const LABEL_INSET = 6;
 
 const EN = {
   aria: 'Rubin tcgen05.mma chart: the best FLOPs per cycle per SM at each K, grouped by format',
-  title: 'Best FLOPs per cycle per SM at each K, per format',
-  subtitle: (depth: string, mhz: string) =>
-    `VR NVL72 · the best shape at each K, over every cta_group, M, N and A source · ${depth} MMAs per commit · ${mhz} MHz SM clock`,
+  title: 'FLOP per K dim on SM107 Rubin tcgen05 MMA',
   yLabel: 'Best FLOPs per cycle per SM',
   formats: {
     bf16: 'BF16',
@@ -64,9 +62,7 @@ const EN = {
 
 const ZH: typeof EN = {
   aria: 'Rubin tcgen05.mma 图表：各 K 下的最佳每周期每 SM FLOPs，按格式分组',
-  title: '各格式在每个 K 下的最佳每周期每 SM FLOPs',
-  subtitle: (depth: string, mhz: string) =>
-    `VR NVL72 · 每个 K 下的最佳形状（遍历所有 cta_group、M、N 与 A 来源）· 每次 commit ${depth} 条 MMA · SM 时钟 ${mhz} MHz`,
+  title: 'SM107 Rubin tcgen05 MMA 各 K 维度的 FLOP',
   yLabel: '最佳每周期每 SM 的 FLOPs',
   formats: {
     bf16: 'BF16',
@@ -100,7 +96,9 @@ const STRINGS = { en: EN, zh: ZH } as const;
 const count = (value: number) => value.toLocaleString('en-US');
 const kKey = (k: number) => `k-${k}`;
 
-const { smClockMhz, sms, depth, mmaBestPerK, marketedFlopPerCycleSm } = MMA_BEST_K_RESULT;
+const { smClockMhz, sms, mmaBestPerK, marketedFlopPerCycleSm } = MMA_BEST_K_RESULT;
+/** PFLOP/s of one GPU at a rate per SM and cycle. */
+const perGpu = (flopPerCycleSm: number) => (flopPerCycleSm * sms * smClockMhz * 1e6) / 1e15;
 const KS = [...new Set(mmaBestPerK.map((entry) => entry.k))].toSorted((a, b) => a - b);
 const Y_TICKS = [0, 20_000, 40_000, 60_000, 80_000, 100_000];
 
@@ -126,7 +124,6 @@ function fitText(
 export function MmaBestKContent() {
   const t = STRINGS[useLocale()];
   const theme = useTrainium3Theme();
-  const perGpu = (flopPerCycleSm: number) => (flopPerCycleSm * sms * smClockMhz * 1e6) / 1e15;
   const colors = useMemo(
     () => new Map(KS.map((k, index) => [k, trainium3SeriesColor(index, theme)])),
     [theme],
@@ -341,7 +338,6 @@ export function MmaBestKContent() {
           <div className="md:pr-64">
             <Heading as="h2" level="card">
               {t.title}
-              <HeadingQualifier>{t.subtitle(count(depth), count(smClockMhz))}</HeadingQualifier>
             </Heading>
           </div>
         }

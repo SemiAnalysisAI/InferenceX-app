@@ -3,10 +3,10 @@
  * can import it on every uBenchX route.
  */
 export const RUBIN_TESTS = [
+  { slug: 'mma-best-k' },
   { slug: 'sm-l2-latency' },
   { slug: 'latency-sweep' },
   { slug: 'mma-shapes' },
-  { slug: 'mma-best-k' },
 ] as const;
 
 export type RubinTestSlug = (typeof RUBIN_TESTS)[number]['slug'];

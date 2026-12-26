@@ -5,6 +5,7 @@ import {
   TRAINIUM3_ROUTE_PREFIX,
   trainium3TestPath,
 } from './src/components/ubenchx/trainium3/tests';
+import { RUBIN_DEFAULT_TEST, rubinTestPath } from './src/components/ubenchx/rubin/tests';
 import { allowedDevOriginsFromEnv } from './src/lib/runtime/allowed-dev-origins';
 import {
   DEFAULT_INFERENCE_MODEL_SLUG,
@@ -53,7 +54,9 @@ const SEO_REDIRECTS = [
   ...LOCALE_PREFIXES.flatMap((prefix) => [
     { source: `${prefix}/xvideo`, destination: `${prefix}/vgx` },
     { source: `${prefix}/xxvideo`, destination: `${prefix}/vgx` },
-    { source: `${prefix}/ubx`, destination: `${prefix}/ubx/mem-bw` },
+    // uBenchX opens on the Rubin set; the cross-hardware views stay at their own paths.
+    { source: `${prefix}/ubx`, destination: `${prefix}${rubinTestPath(RUBIN_DEFAULT_TEST)}` },
+    { source: `${prefix}/ubx/rubin`, destination: `${prefix}${rubinTestPath(RUBIN_DEFAULT_TEST)}` },
     {
       source: `${prefix}${TRAINIUM3_ROUTE_PREFIX}`,
       destination: `${prefix}${trainium3TestPath(TRAINIUM3_DEFAULT_TEST)}`,

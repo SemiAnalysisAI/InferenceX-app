@@ -23,13 +23,13 @@ const logoPaths = (svg: string) =>
   }));
 
 describe('uBenchX benchmark sets', () => {
-  it('lists the cross-hardware set first and by default, then one set per accelerator', () => {
+  it('lists one set per accelerator, Rubin first, then the cross-hardware set, the default for a page naming none', () => {
     expect(UBENCHX_SETS.map((set) => set.key)).toEqual([
-      'all',
+      'rubin',
       'trainium3',
       'blackwell',
-      'rubin',
       'huawei',
+      'all',
     ]);
     expect(UBENCHX_DEFAULT_SET).toBe('all');
     for (const set of UBENCHX_SETS) expect(set.key).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u);
@@ -41,7 +41,7 @@ describe('uBenchX benchmark sets', () => {
       all: '/ubx/mem-bw',
       trainium3: '/ubx/trainium3/matmul-performance',
       blackwell: '/ubx/blackwell/async-copy-vs-tma',
-      rubin: '/ubx/rubin/sm-l2-latency',
+      rubin: '/ubx/rubin/mma-best-k',
       huawei: '/ubx/huawei/concurrent-pointer-chases',
     });
     expect(paths.all).toBe(`/ubx/${UBENCHX_TESTS[0].slug}`);
@@ -68,20 +68,19 @@ describe('uBenchX benchmark sets', () => {
 
   it('names an accelerator set by its product name and leaves the cross-hardware name to the hub strings', () => {
     const labels = UBENCHX_SETS.map((set) => ('label' in set ? set.label : null));
-    expect(labels).toEqual([null, 'Trainium3', 'Blackwell', 'Rubin', 'Ascend 950PR']);
+    expect(labels).toEqual(['Rubin', 'Trainium3', 'Blackwell', 'Ascend 950PR', null]);
   });
 
   it('puts its maker’s logo on the button of an accelerator set, and none on the cross-hardware one', () => {
     const logos = UBENCHX_SETS.map((set) => ('logo' in set ? set.logo : null));
     expect(logos).toEqual([
-      null,
-      'amazon-color.svg',
       {
         light: 'nvidia.svg',
         dark: 'nvidia-dark.svg',
         // NVIDIA green reads on a light and on a dark surface.
         selected: { light: 'nvidia-color.svg', dark: 'nvidia-color.svg' },
       },
+      'amazon-color.svg',
       {
         light: 'nvidia.svg',
         dark: 'nvidia-dark.svg',
@@ -93,6 +92,7 @@ describe('uBenchX benchmark sets', () => {
         dark: 'huawei-dark.svg',
         selected: { light: 'huawei-color.svg', dark: 'huawei-color.svg' },
       },
+      null,
     ]);
     // Every file is the site's own.
     for (const logo of logos)
