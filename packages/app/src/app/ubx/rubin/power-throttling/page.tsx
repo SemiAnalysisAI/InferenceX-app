@@ -3,7 +3,7 @@ import { ubenchxMetadata } from '@/lib/routing/ubenchx-meta';
 
 const TITLE = 'uBenchX: Rubin Power Throttling';
 const DESCRIPTION =
-  'Tensor core TFLOP/s per GPU over 180 s of sustained tcgen05.mma on a Vera Rubin NVL72 tray, per element format, on a log time axis.';
+  'Tensor core TFLOP/s per GPU in the first 10 s of sustained tcgen05.mma on a Vera Rubin NVL72 tray, per element format. Log time axis, 0.1 s at its middle.';
 
 export const metadata = ubenchxMetadata(TITLE, DESCRIPTION, '/ubx/rubin/power-throttling', 'en');
 

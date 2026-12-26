@@ -9,6 +9,7 @@ import { trainium3SeriesColor } from '../../trainium3/palette';
 import {
   Trn3LineChart,
   type Trn3Point,
+  type Trn3ReferenceLine,
   type Trn3Series,
   type Trn3TooltipContent,
 } from '../../trainium3/Trn3LineChart';
@@ -21,6 +22,7 @@ import {
   type PowerFormat,
   type PowerThrottlingSeries,
 } from './result';
+import { piecewiseLogAxis } from './time-axis';
 
 const TEST = 'power-throttling';
 const CHART = 'rubin-power-throttling';
@@ -59,10 +61,50 @@ const SLOT: Record<PowerFormat, number> = {
 };
 const DASHED: ReadonlySet<PowerFormat> = new Set<PowerFormat>(['fp8-k32', 'nvfp4-k64']);
 
-/** Half-decade ticks over the 10 ms to 180 s the load is drawn for. */
-const TIME_TICKS = [0.01, 0.03, 0.1, 0.3, 1, 3, 10, 30, 100];
-/** Pixels a time label needs; a narrow plot keeps the whole decades. */
+/**
+ * The time axis: the first 10 s of the load, log base 10 in two pieces joined at 0.1 s, which
+ * sits at the middle. The first 100 ms, where the cap cuts in, takes the left half; the two
+ * decades after it share the right half. The lines are flat after 10 s: those points stay in
+ * the API.
+ */
+const AXIS_START_S = 0.01;
+const AXIS_MIDDLE_S = 0.1;
+const AXIS_END_S = 10;
+const TIME_AXIS = piecewiseLogAxis({
+  from: AXIS_START_S,
+  breakpoint: AXIS_MIDDLE_S,
+  to: AXIS_END_S,
+  split: 0.5,
+});
+/** Room beside the first and the last point, as a share of the axis. */
+const AXIS_PAD = 0.02;
+/**
+ * Decade and half-decade ticks, the ones a narrow plot must keep first: the middle and the two
+ * ends, then the other decade, then the half decades.
+ */
+const TIME_TICKS = [AXIS_MIDDLE_S, AXIS_START_S, AXIS_END_S, 1, 0.03, 0.3, 3];
+/** Pixels a time label needs. */
 const TIME_TICK_SPACING = 44;
+
+/**
+ * The ticks that fit on the drawn axis, as positions. A tick is kept when it is clear of the
+ * ones before it in the list.
+ */
+function timeTicks(scale: { (position: number): number; range: () => number[] }): number[] {
+  const [left, right] = scale.range().toSorted((a, b) => a - b);
+  const kept: { position: number; at: number }[] = [];
+  for (const time of TIME_TICKS) {
+    const position = TIME_AXIS.position(time);
+    const at = scale(position);
+    // A zoom moves ticks out of the plot; those must not crowd out the ones in it.
+    if (at < left - 0.5 || at > right + 0.5) continue;
+    if (kept.every((tick) => Math.abs(tick.at - at) >= TIME_TICK_SPACING))
+      kept.push({ position, at });
+  }
+  return kept.map((tick) => tick.position).toSorted((a, b) => a - b);
+}
+/** The label of a tick: its time, without the rounding error of the way there and back. */
+const tickLabel = (position: number) => String(Number(TIME_AXIS.invert(position).toPrecision(3)));
 
 const count = (value: number) => Math.round(value).toLocaleString('en-US');
 const percent = (value: number) => `${value.toFixed(1)}%`;
@@ -77,19 +119,21 @@ const EN = {
     `VR NVL72 · MMA loop on all ${sms} SMs, random operands · ${gpus} GPUs loaded at once, mean of the ${gpus} · ${limit} W power limit per GPU · preliminary: one tray, one night`,
   xLabel: 'Time since the load started (s)',
   yLabel: 'TFLOP/s per GPU',
+  // Short enough for half of a phone's plot: the rule it names stands on the 0.1 s tick.
+  join: 'Time scale changes',
   tooltip: {
     window: (from: string, to: string) => `${from} to ${to} s`,
     mean: (gpus: number) => `TFLOP/s per GPU, mean of ${gpus}`,
     range: 'Lowest to highest GPU',
     rangeValue: (min: string, max: string) => `${min} to ${max}`,
     ofRoofline: (roofline: string) => `Of the dense roofline, ${roofline} TFLOP/s`,
-    sustained: (span: number) => `Sustained, last ${span} s`,
+    sustained: (span: number, load: number) => `Sustained, last ${span} s of ${load} s`,
     sustainedValue: (tflops: string, share: string) => `${tflops} TFLOP/s · ${share}`,
     clockPower: 'Sustained SM clock and board power',
     clockPowerValue: (mhz: string, watts: string) => `${mhz} MHz · ${watts} W`,
   },
   csvNote:
-    'Rubin tcgen05.mma throughput over time under the software power cap, mean of 4 GPUs loaded at once',
+    'Rubin tcgen05.mma throughput over time under the software power cap, mean of 4 GPUs loaded at once, first 10 s of a 180 s load',
 };
 
 const ZH: typeof EN = {
@@ -99,18 +143,20 @@ const ZH: typeof EN = {
     `VR NVL72 · 全部 ${sms} 个 SM 运行 MMA 循环，操作数为随机值 · ${gpus} 个 GPU 同时加载，取 ${gpus} 个 GPU 的平均值 · 单 GPU 功耗上限 ${limit} W · 初步结果：单个 tray、单晚测试`,
   xLabel: '负载开始后的时间（s）',
   yLabel: '单 GPU TFLOP/s',
+  join: '时间轴比例改变',
   tooltip: {
     window: (from: string, to: string) => `${from} 至 ${to} s`,
     mean: (gpus: number) => `单 GPU TFLOP/s，${gpus} 个 GPU 的平均值`,
     range: '最低与最高的 GPU',
     rangeValue: (min: string, max: string) => `${min} 至 ${max}`,
     ofRoofline: (roofline: string) => `占稠密 roofline（${roofline} TFLOP/s）的比例`,
-    sustained: (span: number) => `持续吞吐量（最后 ${span} s）`,
+    sustained: (span: number, load: number) => `持续吞吐量（${load} s 中的最后 ${span} s）`,
     sustainedValue: (tflops: string, share: string) => `${tflops} TFLOP/s · ${share}`,
     clockPower: '持续阶段的 SM 时钟与板级功耗',
     clockPowerValue: (mhz: string, watts: string) => `${mhz} MHz · ${watts} W`,
   },
-  csvNote: 'Rubin tcgen05.mma 在软件功耗上限下吞吐量随时间的变化，4 个 GPU 同时加载时的平均值',
+  csvNote:
+    'Rubin tcgen05.mma 在软件功耗上限下吞吐量随时间的变化，4 个 GPU 同时加载时的平均值，180 s 负载的前 10 s',
 };
 
 const STRINGS = { en: EN, zh: ZH } as const;
@@ -119,7 +165,7 @@ const STRINGS = { en: EN, zh: ZH } as const;
 export function PowerThrottlingContent() {
   const t = STRINGS[useLocale()];
   const theme = useTrainium3Theme();
-  const { sms, gpus, boardPowerLimitW, sustainedSeconds, powerThrottling } =
+  const { sms, gpus, boardPowerLimitW, loadSeconds, sustainedSeconds, powerThrottling } =
     RUBIN_POWER_THROTTLING_RESULT;
 
   // The legend lists the formats as their lines end, the highest sustained throughput first.
@@ -134,19 +180,37 @@ export function PowerThrottlingContent() {
           ...(DASHED.has(entry.format) ? { dash: '5 3' } : {}),
           // Sampled every 10 ms at the onset: markers would cover the line.
           marker: 'none' as const,
-          points: entry.points.map((point) => ({
-            x: point.t,
-            y: point.tflops,
-            seriesKey: entry.format,
-            row: { ...point, format: entry.format },
-          })),
+          points: entry.points
+            .filter((point) => point.t <= AXIS_END_S)
+            .map((point) => ({
+              // Where the window end sits on the axis; the time itself is in the row.
+              x: TIME_AXIS.position(point.t),
+              y: point.tflops,
+              seriesKey: entry.format,
+              row: { ...point, format: entry.format },
+            })),
         })),
     [powerThrottling, theme],
+  );
+
+  // A dotted rule where the two pieces of the time axis meet, so the change of scale is not hidden.
+  const references = useMemo<Trn3ReferenceLine[]>(
+    () => [
+      {
+        key: 'time-scale-join',
+        axis: 'x',
+        value: TIME_AXIS.position(AXIS_MIDDLE_S),
+        label: t.join,
+        labelAnchor: 'start',
+      },
+    ],
+    [t],
   );
 
   const tooltip = (point: Trn3Point): Trn3TooltipContent => {
     const row = point.row as unknown as {
       format: PowerFormat;
+      t: number;
       windowSeconds: number;
       min: number;
       max: number;
@@ -155,8 +219,8 @@ export function PowerThrottlingContent() {
     const { sustained } = entry;
     return {
       title: t.tooltip.window(
-        seconds(point.x - row.windowSeconds, row.windowSeconds),
-        seconds(point.x, row.windowSeconds),
+        seconds(row.t - row.windowSeconds, row.windowSeconds),
+        seconds(row.t, row.windowSeconds),
       ),
       subtitle: formatLabel(entry),
       metrics: [
@@ -167,7 +231,7 @@ export function PowerThrottlingContent() {
           value: percent(powerRooflinePct(entry, point.y)),
         },
         {
-          label: t.tooltip.sustained(sustainedSeconds),
+          label: t.tooltip.sustained(sustainedSeconds, loadSeconds),
           value: t.tooltip.sustainedValue(
             count(sustained.tflops),
             percent(powerRooflinePct(entry, sustained.tflops)),
@@ -193,11 +257,13 @@ export function PowerThrottlingContent() {
         series={series}
         x={{
           label: t.xLabel,
-          scale: 'log',
-          tickValues: TIME_TICKS,
-          minTickSpacing: TIME_TICK_SPACING,
-          tickFormat: String,
+          // Linear in axis positions, which are log in time: see TIME_AXIS.
+          scale: 'linear',
+          domain: [-AXIS_PAD, 1 + AXIS_PAD],
+          tickValues: timeTicks,
+          tickFormat: tickLabel,
         }}
+        references={references}
         y={{ label: t.yLabel, scale: 'linear', tickFormat: count }}
         curve="linear"
         tooltip={tooltip}
@@ -212,15 +278,17 @@ export function PowerThrottlingContent() {
             'tflops_per_gpu_max',
           ],
           rows: powerThrottling.series.flatMap((entry) =>
-            entry.points.map((point) => [
-              entry.format,
-              entry.k,
-              point.t,
-              point.windowSeconds,
-              point.tflops,
-              point.min,
-              point.max,
-            ]),
+            entry.points
+              .filter((point) => point.t <= AXIS_END_S)
+              .map((point) => [
+                entry.format,
+                entry.k,
+                point.t,
+                point.windowSeconds,
+                point.tflops,
+                point.min,
+                point.max,
+              ]),
           ),
           notes: [t.csvNote],
         })}

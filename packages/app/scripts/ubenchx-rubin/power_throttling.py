@@ -13,7 +13,8 @@ every one of the 212 SMs of each running the tcgen05.mma loop on random operands
     and the first point is the first 10 ms of the load.
   * The window is 10 ms in the first second (the in-kernel windows of the onset file), 100 ms up
     to 10 s, and 1 s from there to 180 s (both from the 100 ms file; a 1 s window is the mean of
-    its 100 ms windows). The widths keep the points apart on a log time axis.
+    its 100 ms windows). The widths keep the points apart on a log time axis. The page draws
+    the points up to 10 s; the rest are for the API.
   * A window in which a GPU's loop covers less than 98% of the time holds a relaunch of the
     kernel and reads low for that reason alone. The run's own figures leave such windows out,
     and so does this file: a window is kept only when all four GPUs cover it.

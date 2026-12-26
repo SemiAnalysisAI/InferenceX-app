@@ -1,5 +1,5 @@
 import { assertSelectedSet } from '../support/ubenchx-sets';
-import { chartPoint, chartPoints, chooseOption } from '../support/ubenchx-trainium3/common';
+import { chartPoints, chooseOption } from '../support/ubenchx-trainium3/common';
 
 const SWEEP = 'rubin-latency-sweep';
 const MMA = 'rubin-mma-shapes';
@@ -23,6 +23,9 @@ interface PowerSeries {
   sustained: { tflops: number };
   points: { t: number; tflops: number; min: number; max: number }[];
 }
+/** A drawn point: its share of the time axis, its throughput, and the window it stands for. */
+const powerDatum = (point: Element) =>
+  (point as unknown as { __data__: { x: number; y: number; row: { t: number } } }).__data__;
 const legendLabel = (seriesKey: string) =>
   `[data-testid="chart-legend"] label[for="checkbox-${seriesKey}"]`;
 
@@ -157,7 +160,7 @@ describe('uBenchX Rubin set', () => {
     });
   });
 
-  it('draws tensor core throughput over time on a log time axis, a line per element format', () => {
+  it('draws tensor core throughput over time, a line per element format, with 0.1 s at the middle of a log time axis', () => {
     cy.visit('/ubx/rubin/power-throttling');
     assertSelectedSet('rubin');
     cy.get(`#${POWER}`).should('be.visible');
@@ -169,21 +172,41 @@ describe('uBenchX Rubin set', () => {
       );
     });
     for (const [key, label] of POWER_LEGEND) cy.get(legendLabel(key)).should('contain', label);
-    // The time axis is logarithmic: each decade from 10 ms to 100 s takes the same width.
-    cy.get(`#${POWER} .x-axis .tick`).should(($ticks) => {
-      const at = (label: string) => {
-        const tick = [...$ticks].find(
-          (entry) => entry.querySelector('text')?.textContent === label,
-        );
-        expect(tick, `the ${label} s tick`).to.not.equal(undefined);
-        return tick!.querySelector('line')!.getBoundingClientRect().left;
-      };
-      const decades = ['0.01', '0.1', '1', '10', '100'].map(at);
-      const widths = decades.slice(1).map((left, index) => left - decades[index]);
-      for (const width of widths) {
-        expect(width).to.be.greaterThan(40);
-        expect(width).to.be.closeTo(widths[0], 1);
-      }
+    // The time axis runs from 10 ms to 10 s, log base 10 in two pieces that meet at 0.1 s.
+    cy.get(`#${POWER} .x-axis`).should(($axis) => {
+      const ticks = [...$axis[0].querySelectorAll('.tick')];
+      expect(ticks.map((tick) => tick.querySelector('text')?.textContent)).to.deep.eq([
+        '0.01',
+        '0.03',
+        '0.1',
+        '0.3',
+        '1',
+        '3',
+        '10',
+      ]);
+      const [start, third, middle, , one, , last] = ticks.map(
+        (tick) => tick.querySelector('line')!.getBoundingClientRect().left,
+      );
+      // 0.1 s sits at the middle of the plot width, with the first 100 ms on its left.
+      const plot = $axis[0].querySelector('.domain')!.getBoundingClientRect();
+      expect(plot.width).to.be.greaterThan(400);
+      expect(middle).to.be.closeTo(plot.left + plot.width / 2, 1);
+      expect(middle - start).to.be.closeTo(last - middle, 1);
+      // Log inside each piece: 0.03 s is log10(3) of the way through the decade before 0.1 s,
+      // and 1 s halves the two decades after it.
+      expect((third - start) / (middle - start)).to.be.closeTo(Math.log10(3), 0.01);
+      expect(one - middle).to.be.closeTo(last - one, 1);
+      // So a decade before 0.1 s takes twice the width of a decade after it.
+      expect((middle - start) / (one - middle)).to.be.closeTo(2, 0.02);
+    });
+    // A dotted rule marks where the scale changes, on the 0.1 s tick.
+    cy.get(`#${POWER} [data-reference="time-scale-join"]`).should(($join) => {
+      expect($join.text()).to.equal('Time scale changes');
+      const rule = $join[0].querySelector('line')!.getBoundingClientRect();
+      const tick = [...$join[0].ownerDocument.querySelectorAll(`#${POWER} .x-axis .tick`)].find(
+        (entry) => entry.querySelector('text')?.textContent === '0.1',
+      )!;
+      expect(rule.left).to.be.closeTo(tick.querySelector('line')!.getBoundingClientRect().left, 1);
     });
     cy.get(`#${POWER}`)
       .should('contain', 'Time since the load started (s)')
@@ -191,20 +214,26 @@ describe('uBenchX Rubin set', () => {
     // Lines alone: the lowest and the highest GPU are in the tooltip and the CSV, not a band.
     cy.get(`#${POWER} [data-band]`).should('not.exist');
     cy.contains('preliminary: one tray, one night').should('be.visible');
-    // Every drawn point is a row of the read-only API, and no point stands at time zero.
+    // Every drawn point is a row of the read-only API: its first 10 s, and no point at time zero.
     cy.request('/api/v1/views/ubenchx?hardware=rubin&test=power-throttling').then(({ body }) => {
       expect(body.params).to.deep.equal({ hardware: 'rubin', test: 'power-throttling' });
       const series = body.powerThrottling.series as PowerSeries[];
       expect(series).to.have.length(POWER_LEGEND.length);
       for (const entry of series) {
+        // The API keeps the whole 180 s load; the page stops its axis at 10 s.
         expect(entry.points[0].t).to.equal(0.01);
         expect(entry.points.at(-1)!.t).to.equal(180);
         chartPoints(POWER, entry.format).should(($points) => {
           const drawn = [...$points]
-            .map((point) => (point as unknown as { __data__: { x: number; y: number } }).__data__)
-            .toSorted((first, second) => first.x - second.x)
-            .map(({ x, y }) => [x, y]);
-          expect(drawn).to.deep.eq(entry.points.map((point) => [point.t, point.tflops]));
+            .map(powerDatum)
+            .toSorted((first, second) => first.x - second.x);
+          expect(drawn.map(({ row, y }) => [row.t, y])).to.deep.eq(
+            entry.points.filter((point) => point.t <= 10).map((point) => [point.t, point.tflops]),
+          );
+          // A point is placed by its share of the axis: 0 at 10 ms, 1 at 10 s.
+          expect(drawn[0].x).to.be.closeTo(0, 1e-9);
+          expect(drawn.at(-1)!.x).to.be.closeTo(1, 1e-9);
+          expect(drawn.at(-1)!.row.t).to.equal(10);
         });
       }
       // The sustained throughput of the run's headline, in TFLOP/s per GPU.
@@ -215,11 +244,15 @@ describe('uBenchX Rubin set', () => {
       expect(sustained('nvfp4-k128')).to.equal(20678.8);
       expect(body.charts).to.equal(undefined);
     });
-    // The tooltip of a point names its window and the sustained level of its format.
-    chartPoint(POWER, 'nvfp4-k128', 180).trigger('mouseenter', { force: true });
+    // The tooltip of a point names its window in seconds and the sustained level of its format.
+    chartPoints(POWER, 'nvfp4-k128')
+      .filter((_, point) => powerDatum(point).row.t === 10)
+      .should('have.length', 1)
+      .trigger('mouseenter', { force: true });
     cy.get(`[data-chart-tooltip="${POWER}"]`)
-      .should('contain', '179 to 180 s')
+      .should('contain', '9.9 to 10.0 s')
       .and('contain', 'NVFP4 (K=128)')
+      .and('contain', 'Sustained, last 60 s of 180 s')
       .and('contain', '20,679 TFLOP/s · 61.4%')
       .and('contain', '1,493 MHz · 2,285 W');
     // Selecting a format in the legend isolates its line.
@@ -233,6 +266,7 @@ describe('uBenchX Rubin set', () => {
     cy.get(`#${POWER} path.line-path`).should('have.length', POWER_LEGEND.length);
     cy.contains('功耗上限下 tcgen05.mma 吞吐量随时间的变化').should('be.visible');
     cy.get(`#${POWER}`).should('contain', '负载开始后的时间（s）').and('contain', '单 GPU TFLOP/s');
+    cy.get(`#${POWER} [data-reference="time-scale-join"]`).should('have.text', '时间轴比例改变');
     cy.get(legendLabel('nvfp4-k128')).should('contain', 'NVFP4 (K=128)');
   });
 
