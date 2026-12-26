@@ -782,6 +782,59 @@ const RTX6000PRO_QWEN35_SGLANG_FP4_TP4 = {
 export const BENCHMARK_POINT_BACKFILLS: readonly BenchmarkPointBackfill[] = [
   ...QWEN35_P90_POWER_BACKFILLS,
   ...SPEC_METHOD_BACKFILLS,
+  // The MI355X GPT-Ada import (run -33) served Kimi K3.1 Pro with Inferact's DSpark
+  // drafter, like the GB300 GPT-Ada import, but recorded no spec algorithm or draft
+  // model, so its points were labeled MTP.
+  ...(
+    [
+      [450105, 1, 'off', 3635.99381],
+      [450106, 4, 'off', 4353.52457],
+      [450111, 8, 'on', 7723.61657],
+      [450107, 16, 'on', 14028.30632],
+      [450108, 24, 'on', 20975.95587],
+      [450109, 32, 'on', 25986.10008],
+      [450110, 48, 'on', 31203.88616],
+    ] as const
+  ).map(([productionBenchmarkId, conc, offloadMode, tputPerGpu]) => ({
+    id: `run-neg33-kimik31-mi355x-gpt-ada-conc-${conc}-dspark`,
+    reason:
+      'GPT-Ada on MI355X ran Inferact/Kimi-K3.1-Pro-DSpark; the import omitted the spec algorithm and draft model.',
+    githubRunId: -33,
+    runAttempt: 1,
+    productionBenchmarkId,
+    config: {
+      hardware: 'mi355x',
+      framework: 'gpt-ada',
+      model: 'kimik3.1',
+      precision: 'fp4',
+      specMethod: 'mtp',
+      disagg: false,
+      isMultinode: false,
+      prefillTp: 8,
+      prefillEp: 1,
+      prefillDpAttn: false,
+      prefillNumWorkers: 0,
+      decodeTp: 8,
+      decodeEp: 1,
+      decodeDpAttn: false,
+      decodeNumWorkers: 0,
+      numPrefillGpu: 8,
+      numDecodeGpu: 8,
+    },
+    benchmarkType: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc,
+    offloadMode,
+    recipeFingerprint: null,
+    expectedMetrics: { tput_per_gpu: tputPerGpu },
+    set: {
+      metricsMerge: {
+        spec_algorithm: 'dspark',
+        spec_draft_model: 'Inferact/Kimi-K3.1-Pro-DSpark',
+      },
+    },
+  })),
   // Run 30252251058 averaged power over all 8 GPUs of the node while each point served on 4.
   // docs/data/power-unused-gpu-recompute.json holds the windows and the stored values to undo.
   ...(
@@ -1236,6 +1289,13 @@ function validatePositiveInteger(value: number, label: string, id: string): void
   }
 }
 
+// Results published outside GitHub Actions carry a negative run ID.
+function validateRunId(value: number, id: string): void {
+  if (!Number.isSafeInteger(value) || value === 0) {
+    throw new Error(`${id}: githubRunId must be a nonzero integer`);
+  }
+}
+
 function validateBackfillConfig(config: ConfigParams, id: string): void {
   for (const [label, value] of Object.entries({
     hardware: config.hardware,
@@ -1288,7 +1348,7 @@ export function validateRunBackfills(
     if (backfill.reason.trim().length === 0) {
       throw new Error(`${backfill.id}: reason must not be empty`);
     }
-    validatePositiveInteger(backfill.githubRunId, 'githubRunId', backfill.id);
+    validateRunId(backfill.githubRunId, backfill.id);
     validatePositiveInteger(backfill.runAttempt, 'runAttempt', backfill.id);
     if (PURGED_RUNS.has(backfill.githubRunId)) {
       throw new Error(`${backfill.id}: run is already in PURGED_RUNS`);

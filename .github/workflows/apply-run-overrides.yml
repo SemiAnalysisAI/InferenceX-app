@@ -72,7 +72,7 @@ jobs:
           : "${DATABASE_WRITE_URL:?DATABASE_WRITE_URL secret is not set}"
           args=(--yes)
           if [[ -n "$RUN_ID" ]]; then
-            args+=(--run-id "$RUN_ID")
+            args+=("--run-id=$RUN_ID")
           fi
           bun run admin:db:apply-overrides "${args[@]}"
 

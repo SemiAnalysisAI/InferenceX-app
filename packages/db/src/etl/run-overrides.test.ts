@@ -498,6 +498,41 @@ describe('audited run backfills', () => {
       /collision/u,
     );
   });
+
+  it('labels the MI355X GPT-Ada import as DSpark without touching its measurements', () => {
+    const backfills = BENCHMARK_POINT_BACKFILLS.filter((backfill) => backfill.githubRunId === -33);
+    expect(backfills.map((backfill) => backfill.conc)).toEqual([1, 4, 8, 16, 24, 32, 48]);
+    for (const backfill of backfills) {
+      const applied = applyBenchmarkPointBackfill(-33, 1, {
+        configId: 999,
+        config: backfill.config,
+        benchmarkType: backfill.benchmarkType,
+        isl: backfill.isl,
+        osl: backfill.osl,
+        conc: backfill.conc,
+        offloadMode: backfill.offloadMode,
+        recipeFingerprint: null,
+        metrics: { ...backfill.expectedMetrics },
+      });
+      expect(applied.backfillId).toBe(backfill.id);
+      expect(applied.point.config.specMethod).toBe('mtp');
+      expect(applied.point.offloadMode).toBe(backfill.offloadMode);
+      expect(applied.point.metrics).toEqual({
+        ...backfill.expectedMetrics,
+        spec_algorithm: 'dspark',
+        spec_draft_model: 'Inferact/Kimi-K3.1-Pro-DSpark',
+      });
+    }
+  });
+
+  it('accepts negative run IDs for results published outside GitHub Actions', () => {
+    expect(() =>
+      validateRunBackfills([], [examplePointBackfill({ githubRunId: -33 })]),
+    ).not.toThrow();
+    expect(() => validateRunBackfills([], [examplePointBackfill({ githubRunId: 0 })])).toThrow(
+      'nonzero integer',
+    );
+  });
 });
 
 describe('planBenchmarkPoint', () => {
