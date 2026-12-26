@@ -2,11 +2,20 @@ import '@/lib/runtime/polyfills';
 import './globals.css';
 
 import type { Metadata } from 'next';
-import { DM_Sans } from 'next/font/google';
+import {
+  DM_Sans,
+  Instrument_Serif,
+  JetBrains_Mono,
+  Plus_Jakarta_Sans,
+  Space_Grotesk,
+} from 'next/font/google';
 
 import { VercelAnalytics } from '@/components/analytics/vercel-analytics';
 import { Footer } from '@/components/footer/footer';
 import { Header } from '@/components/header/header';
+import { RedesignAppShell } from '@/components/redesign/redesign-app-shell';
+import { UiVariantProvider } from '@/components/redesign/shared/variant-context';
+import { getServerUiVariant } from '@/lib/redesign/server-variant';
 import { RouteTransition } from '@/components/motion/route-transition';
 import { ModelFeatureBoundary } from '@/components/model-feature-boundary';
 import { JsonLd } from '@/components/seo/json-ld';
@@ -39,6 +48,32 @@ const dm_sans = DM_Sans({
   subsets: ['latin'],
   display: 'optional',
   variable: '--font-dm-sans',
+});
+
+const instrument_serif = Instrument_Serif({
+  subsets: ['latin'],
+  weight: '400',
+  style: ['normal', 'italic'],
+  display: 'swap',
+  variable: '--font-display-serif',
+});
+
+const space_grotesk = Space_Grotesk({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-display-grotesk',
+});
+
+const plus_jakarta_sans = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-display-jakarta',
+});
+
+const jetbrains_mono = JetBrains_Mono({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-code-mono',
 });
 
 export const metadata: Metadata = {
@@ -176,14 +211,33 @@ const themePrepaintScript = buildThemePrepaintScript(
   (process.env.VERCEL_GIT_COMMIT_SHA ?? '').slice(0, 12),
 );
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const variant = await getServerUiVariant();
+  const fontVariables = [
+    dm_sans.variable,
+    variant && instrument_serif.variable,
+    variant && space_grotesk.variable,
+    variant && plus_jakarta_sans.variable,
+    variant && jetbrains_mono.variable,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const mainContent = (
+    <div className="grow flex flex-col">
+      <ModelFeatureBoundary>
+        <RouteTransition>{children}</RouteTransition>
+      </ModelFeatureBoundary>
+    </div>
+  );
+
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={`${dm_sans.variable} antialiased relative min-h-screen flex flex-col`}>
+    <html lang="en" data-uiv={variant ?? undefined} suppressHydrationWarning>
+      <body className={`${fontVariables} antialiased relative min-h-screen flex flex-col`}>
         {LANDING_BANNER_ENABLED && (
           <>
             <style
@@ -207,7 +261,7 @@ export default function RootLayout({
           suppressHydrationWarning
           dangerouslySetInnerHTML={{ __html: themePrepaintScript }}
         />
-        <AutumnLeaves shape="snowflake" />
+        {!variant && <AutumnLeaves shape="snowflake" />}
         <PostHogProvider>
           <JsonLd data={jsonLd} />
           <QueryProvider>
@@ -218,16 +272,23 @@ export default function RootLayout({
               enableSystem
               disableTransitionOnChange
             >
-              <PostHogPageView />
-              <Header />
-              <UnofficialDomainNotice />
-              <EasterEggThemeLazy />
-              <div className="grow flex flex-col">
-                <ModelFeatureBoundary>
-                  <RouteTransition>{children}</RouteTransition>
-                </ModelFeatureBoundary>
-              </div>
-              <Footer />
+              <UiVariantProvider variant={variant}>
+                <PostHogPageView />
+                {variant ? (
+                  <RedesignAppShell variant={variant}>
+                    <UnofficialDomainNotice />
+                    {mainContent}
+                  </RedesignAppShell>
+                ) : (
+                  <>
+                    <Header />
+                    <UnofficialDomainNotice />
+                    <EasterEggThemeLazy />
+                    {mainContent}
+                    <Footer />
+                  </>
+                )}
+              </UiVariantProvider>
             </ThemeProvider>
           </QueryProvider>
           {process.env.VERCEL && <VercelAnalytics />}

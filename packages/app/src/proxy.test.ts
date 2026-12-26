@@ -415,4 +415,37 @@ describe('proxy matcher', () => {
   ])('skips %s', (url) => {
     expect(unstable_doesMiddlewareMatch({ config, url })).toBe(false);
   });
+
+  it.each(['/?uiv=1', '/zh?uiv=4', '/news?uiv=8', '/about?uiv=0'])(
+    'runs on %s when uiv query is present',
+    (url) => {
+      expect(unstable_doesMiddlewareMatch({ config, url })).toBe(true);
+    },
+  );
+});
+
+describe('ui redesign variant query', () => {
+  it('sets infx-uiv cookie and request header for valid variants', () => {
+    const response = proxy(new NextRequest('https://inferencex.semianalysis.com/?uiv=3'), {
+      waitUntil: vi.fn(),
+    });
+    expect(response.headers.get('x-middleware-request-x-infx-uiv')).toBe('3');
+    expect(response.headers.get('set-cookie')).toContain('infx-uiv=3');
+  });
+
+  it('clears infx-uiv cookie when uiv=0', () => {
+    const response = proxy(new NextRequest('https://inferencex.semianalysis.com/about?uiv=0'), {
+      waitUntil: vi.fn(),
+    });
+    expect(response.headers.get('x-middleware-request-x-infx-uiv')).toBe('0');
+    expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
+  });
+
+  it('ignores invalid uiv values', () => {
+    const response = proxy(new NextRequest('https://inferencex.semianalysis.com/?uiv=99'), {
+      waitUntil: vi.fn(),
+    });
+    expect(response.headers.get('x-middleware-request-x-infx-uiv')).toBeNull();
+    expect(response.headers.get('set-cookie')).toBeNull();
+  });
 });

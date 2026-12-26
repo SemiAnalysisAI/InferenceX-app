@@ -12,8 +12,36 @@ import {
 } from '@/lib/routing/inference-model-slug';
 import { operatorXCategoryRedirectUrl } from '@/lib/routing/operatorx-category';
 import { legacyDashboardRedirectUrl } from '@/lib/routing/legacy-dashboard-redirect';
+import {
+  isResetUiVariant,
+  parseUiVariant,
+  UIV_COOKIE_NAME,
+  UIV_HEADER_NAME,
+  UIV_QUERY_PARAM,
+} from '@/lib/redesign/variants';
 
 const EMBED_CSP = 'frame-ancestors *';
+const UIV_COOKIE_MAX_AGE = 60 * 60 * 24 * 30;
+
+function applyUiVariantCookie(response: NextResponse, rawUiv: string | null): NextResponse {
+  if (isResetUiVariant(rawUiv)) {
+    response.cookies.set(UIV_COOKIE_NAME, '', {
+      path: '/',
+      maxAge: 0,
+      sameSite: 'lax',
+    });
+    return response;
+  }
+  const variant = parseUiVariant(rawUiv);
+  if (variant) {
+    response.cookies.set(UIV_COOKIE_NAME, variant, {
+      path: '/',
+      maxAge: UIV_COOKIE_MAX_AGE,
+      sameSite: 'lax',
+    });
+  }
+  return response;
+}
 
 // Next reads this statically, so it must stay a literal. Only requests with work to do run the
 // proxy. That means CLI analytics on API routes (only the CLI and skill user agents are counted,
@@ -68,22 +96,24 @@ export const config: ProxyConfig = {
         '/:locale(zh)?/:family(compare|compare-per-dollar|compare-precision|compare-spec-decode)/:slug/:scenario([aA][gG][eE][nN][tT][iI][cC]|[18][kK]-[18][kK])?',
       missing: [{ type: 'header', key: 'rsc' }],
     },
+    { source: '/:path*', has: [{ type: 'query', key: 'uiv' }] },
   ],
 };
 
 export function proxy(request: NextRequest, event: Pick<NextFetchEvent, 'waitUntil'>) {
   const capture = captureClientRequest(request);
   if (capture) event.waitUntil(capture);
+  const rawUiv = request.nextUrl.searchParams.get(UIV_QUERY_PARAM);
   const legacy = legacyDashboardRedirectUrl(request.nextUrl);
   const url = legacy ?? request.nextUrl;
   const powerX = powerXRedirectUrl(url);
-  if (powerX) return NextResponse.redirect(powerX);
+  if (powerX) return applyUiVariantCookie(NextResponse.redirect(powerX), rawUiv);
   const compare = compareCanonicalRedirectUrl(url);
-  if (compare) return NextResponse.redirect(compare, 308);
+  if (compare) return applyUiVariantCookie(NextResponse.redirect(compare, 308), rawUiv);
   const operatorX = operatorXCategoryRedirectUrl(url);
-  if (operatorX) return NextResponse.redirect(operatorX, 308);
+  if (operatorX) return applyUiVariantCookie(NextResponse.redirect(operatorX, 308), rawUiv);
   const modelRoute = modelRouteRedirectUrl(url);
-  if (modelRoute) return NextResponse.redirect(modelRoute, 308);
+  if (modelRoute) return applyUiVariantCookie(NextResponse.redirect(modelRoute, 308), rawUiv);
   // A saved gated selection must be known from the pathname during SSR,
   // before a fresh client provider can mount consumers on the default model.
   // This only canonicalizes presentation routes; it is not authorization.
@@ -96,10 +126,10 @@ export function proxy(request: NextRequest, event: Pick<NextFetchEvent, 'waitUnt
     if (pathname && pathname !== url.pathname) {
       const destination = new URL(url);
       destination.pathname = pathname;
-      return NextResponse.redirect(destination);
+      return applyUiVariantCookie(NextResponse.redirect(destination), rawUiv);
     }
   }
-  if (legacy) return NextResponse.redirect(legacy, 308);
+  if (legacy) return applyUiVariantCookie(NextResponse.redirect(legacy, 308), rawUiv);
   const isEmbedRoute = isEmbedPathname(request.nextUrl.pathname);
   const requestHeaders = new Headers(request.headers);
   if (isEmbedRoute) {
@@ -109,6 +139,12 @@ export function proxy(request: NextRequest, event: Pick<NextFetchEvent, 'waitUnt
     if (theme) requestHeaders.set(EMBED_THEME_HEADER, theme);
     if (skin) requestHeaders.set(EMBED_SKIN_HEADER, skin);
   }
+  if (isResetUiVariant(rawUiv)) {
+    requestHeaders.set(UIV_HEADER_NAME, '0');
+  } else {
+    const variant = parseUiVariant(rawUiv);
+    if (variant) requestHeaders.set(UIV_HEADER_NAME, variant);
+  }
 
   const response = NextResponse.next({
     request: { headers: requestHeaders },
@@ -117,5 +153,5 @@ export function proxy(request: NextRequest, event: Pick<NextFetchEvent, 'waitUnt
   if (isEmbedRoute) {
     response.headers.set('Content-Security-Policy', EMBED_CSP);
   }
-  return response;
+  return applyUiVariantCookie(response, rawUiv);
 }
