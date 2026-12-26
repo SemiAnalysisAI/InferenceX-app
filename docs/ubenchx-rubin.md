@@ -1,9 +1,11 @@
 # uBenchX Rubin microbenchmark set
 
-"Rubin" follows "Blackwell" in the uBenchX benchmark-set switcher. It has two views, both of one Vera Rubin NVL72 GPU and both under `/ubx/rubin` (and the same paths under `/zh`):
+"Rubin" is the first segment of the uBenchX benchmark-set switcher (Rubin, Trainium3, Blackwell, Ascend 950PR, then Cross-hardware), and uBenchX opens on it: `/ubx`, `/ubx/rubin` and their `/zh` siblings redirect to `/ubx/rubin/mma-best-k`, the first view of its menu, and the header's UBenchX link points there. Pages that name no set (the cross-hardware views) still use the cross-hardware set. It has four views, all of one Vera Rubin NVL72 GPU and all under `/ubx/rubin` (and the same paths under `/zh`):
 
+- **MMA Best per K** (`mma-best-k`): the best rate of each format at each K, over every shape.
 - **SM-to-SM Latency** (`sm-l2-latency`): the SM-to-SM L2 latency heatmap, with the measured TPC skyline of the same run as its subtitle.
 - **Latency Sweep** (`latency-sweep`): pointer chase latency against list size, one SM at a time.
+- **MMA Shapes** (`mma-shapes`): FLOPs per cycle per SM for every `tcgen05.mma` shape, against its marketed rate, with the SOL bound where shared memory sets it.
 
 The heatmap covers the 212 SMs of one Vera Rubin NVL72 GPU, ordered by die, GPC and SM id. A cell is the mean absolute difference between the latencies two SMs see on the same L2 lines, in SM clock cycles. One SM runs at a time, and before each timed load the line is cached only in the L2 of its home die. The B200 heatmap of the [Blackwell set](./ubenchx-blackwell.md) uses another method, so its values are not comparable.
 
@@ -32,3 +34,26 @@ The run's own SM map also gives the GPC grouping of the GPU, and the page carrie
 The same grouping is a row of the cross-hardware TPC Skyline table (`/ubx/tpc-skyline`), as `VR NVL72`, beside H100 SXM, H200 SXM, B200 SXM, B300 SXM and GB200 NVL72. It is the first entry of that table with `tpcsPerGpcByDie` (the per-die lists; `tpcsPerGpc` keeps every die's groups together, largest first, as the other devices' lists are) and the first with no `sourceUrl`, because the program is not published. It is also the first whose driver, CUDA version and container differ from the others', so the Methodology fold states none of those fields once and gives each as a column of its device table.
 
 - `RUBIN_TPCS_PER_GPC_BY_DIE` in `rubin/sm-l2-latency/result.ts` derives the lists from `data.json`; the table's literal entry in `tpc-skyline-data.ts` is checked against it in `rubin/sm-l2-latency/result.test.ts`, so the two cannot drift.
+
+## MMA shapes
+
+One chart, with the element format as its only control: BF16, FP8 E4M3, MXFP8, NVFP4 dense and NVFP4 sparse. x is N, the columns of D of one MMA; y is **FLOPs per cycle per SM**, which is `2 x M x N x K` over the cycles one MMA took, divided by the SMs of its cluster, so a `cta_group::2` shape is comparable with a `cta_group::1` one. Every shape the sweep ran is a line: a shape is a (`cta_group`, M, K), drawn once with A from tensor memory (solid) and once with A from shared memory (dashed), in two legend groups.
+
+Each format carries two kinds of reference line:
+
+- **ISA peak**, one per K of that format: `512 x K` FLOPs per SM and cycle.
+- **The marketed line**: the format's marketed tensor-core rate per SM and cycle, `512 x` its largest K: 8,192 BF16, 32,768 FP8 and MXFP8, 65,536 dense NVFP4, 98,304 sparse NVFP4. It is the ISA peak of that K, so it replaces that peak line.
+
+**What the chart shows.** The best shape of each format sits within 0.2% of its marketed line: BF16 8,182.7 of 8,192, FP8 32,730.1 and MXFP8 32,727.9 of 32,768, dense NVFP4 65,452.7 of 65,536, sparse NVFP4 98,109.9 of 98,304. The shapes are not the limit.
+
+**SOL bound.** A dotted line, in the colour of its shape, draws the speed-of-light bound of the model in the SemiAnalysis article [Dissecting NVIDIA Blackwell tensor cores](https://newsletter.semianalysis.com/p/dissecting-nvidia-blackwell-tensor): the MMA's FLOPs over the longer of the math time (at `512 x K` per SM and cycle) and the shared-memory time. The shared-memory time is the bytes the SM reads for one MMA over 128 B per cycle: B always (`N / cta_group` rows of K), and A only when it comes from shared memory (`M / cta_group` rows; a sparse A stores half its logical K). Scale factors and sparse metadata are read from tensor memory and cost nothing. The line is drawn only for shapes that shared memory binds at some N measured — every A-from-SMEM shape, and sparse K 192 `cta_group::1` M 128 from TMEM — since everywhere else it is the ISA peak. `mmaSolBound` in `result.ts` computes it, and `result.test.ts` checks that none of the 1,056 points exceeds it (371 are SMEM-bound). An M 64 shape takes the cycles of an M 128 one and reaches half its bound; the bound keeps the theoretical peak, as the article's does, and the legend key says so.
+
+- `rubin/mma-shapes/data.json` is written by `packages/app/scripts/ubenchx-rubin/mma_shapes.py` from two runs: the dense sweep (one row per configuration) and the sparse NVFP4 run. The script selects the dense rows exactly as the benchmark repository's own throughput figures do — the plain form of the instruction, tier A or Ap, 1,024 MMAs per commit — so the page and those figures draw the same measurements.
+- The dense formats come from a **verified** experiment. The sparse NVFP4 rows come from a **preliminary** one: one tray, one night, no second run. Choosing that format puts `preliminary` in the subtitle.
+- A sparse MMA is counted dense-equivalent, `2 x M x N x logical K`, as NVIDIA counts it: logical K 192 stores 96, costs what dense K 128 costs, and so reaches 1.5x its FLOPs per cycle. The tooltip says this whenever a sparse point is read.
+- The sparse run swept four values of N (64 to 256); the dense sweep ran 16 to 32 of them. `result.test.ts` holds both shapes of that fact.
+- `marketedFlopPerCycleSm` lives in `result.ts`, not in `data.json`: it is not something the runs measured.
+
+## MMA best per K
+
+Grouped bars, no control. One group per format (BF16, FP8, MXFP8, dense NVFP4, sparse NVFP4), one bar per K the format has, coloured by K, so the same K reads the same colour in every group. A bar is the best FLOPs per cycle per SM any shape, N and A source reached at that K. Each group carries a dashed **marketed** line: the format's tensor-core rate per SM and cycle, `512 x` its largest K (8,192 BF16, 32,768 FP8 and MXFP8, 65,536 dense NVFP4, 98,304 sparse NVFP4), as `marketedFlopPerCycleSm` in the result. The legend hides a K's bars or the marketed lines. The view is derived from the MMA shapes result (`mmaBestPerK` in `rubin/mma-shapes/result.ts`), so the two cannot disagree. Every bar is within 0.2% of `512 x K`, at N 256 with A in tensor memory: `cta_group::1` M 128 everywhere except sparse K 192, where `cta_group::2` M 256 wins. `RubinColumnChart.tsx` is the upright frame of the Huawei band chart that draws it.

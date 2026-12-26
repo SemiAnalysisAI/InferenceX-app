@@ -10,11 +10,11 @@ export const SET_TOGGLE = '[data-testid="ubenchx-set-toggle"]';
 export type BenchmarkSet = 'all' | 'trainium3' | 'blackwell' | 'rubin' | 'huawei';
 /** Every segment of the switcher, in the order it draws them. A spec counts them from here. */
 export const SET_LABELS = [
-  'Cross-hardware',
+  'Rubin',
   'Trainium3',
   'Blackwell',
-  'Rubin',
   'Ascend 950PR',
+  'Cross-hardware',
 ] as const;
 export const setSegment = (set: BenchmarkSet) => cy.get(`[data-testid="ubenchx-set-${set}"]`);
 export const topOf = (selector: string) => Cypress.$(selector)[0].getBoundingClientRect().top;
@@ -24,11 +24,11 @@ export const assertSelectedSet = (set: BenchmarkSet) =>
       ...SET_LABELS,
     ]);
     expect([...$segments].map((segment) => segment.getAttribute('aria-pressed'))).to.deep.eq([
-      String(set === 'all'),
+      String(set === 'rubin'),
       String(set === 'trainium3'),
       String(set === 'blackwell'),
-      String(set === 'rubin'),
       String(set === 'huawei'),
+      String(set === 'all'),
     ]);
   });
 

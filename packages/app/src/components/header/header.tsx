@@ -52,7 +52,9 @@ const NAV_LINKS: readonly NavLink[] = [
   },
   {
     href: '/ubx',
-    path: '/ubx/mem-bw',
+    // The bare /ubx path redirects to the Rubin set's first view; linking straight to it saves that.
+    // A literal, so the header does not pull the Rubin registry into every page's bundle.
+    path: '/ubx/rubin/mma-best-k',
     label: 'UBenchX',
     testId: 'nav-link-ubenchx',
     event: 'header_ubenchx_clicked',

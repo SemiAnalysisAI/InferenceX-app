@@ -2127,7 +2127,7 @@ The TPC Skyline page (`/ubx/blackwell/tpc-skyline`), an entry of its own in the 
 
 ### Rubin microbenchmark set
 
-`GET /api/v1/views/ubenchx?hardware=rubin&test=<slug>` returns one Rubin microbenchmark, the data of the `/ubx/rubin/<slug>` page. Tests: `sm-l2-latency`, `latency-sweep`. `test=all` is the default and returns both; `gpu` is rejected with 400. Both are one Vera Rubin NVL72 GPU, neither has a `charts` or a `metadata` block, and neither names a source repository: the program is not published.
+`GET /api/v1/views/ubenchx?hardware=rubin&test=<slug>` returns one Rubin microbenchmark, the data of the `/ubx/rubin/<slug>` page. Tests: `sm-l2-latency`, `latency-sweep`, `mma-shapes`, `mma-best-k`. `test=all` is the default and returns all four; `gpu` is rejected with 400. All are one Vera Rubin NVL72 GPU, none has a `charts` or a `metadata` block, and none names a source repository: the program is not published.
 
 #### `sm-l2-latency`
 
@@ -2147,6 +2147,25 @@ Pointer chase latency against list size, one SM at a time, the data of `/ubx/rub
 - The caches of the part, not values the run measured: `l1Bytes` 256 KiB (one SM), `l2DieBytes` 64 MiB (one die), `l2Bytes` 128 MiB (both dies). `l2AttrBytes` is the 126 MiB `cudaDevAttrL2CacheSize` reports, less than the array the part carries. The page marks all three cache sizes on the x axis.
 - The page also draws two cross-die marks, each a vertical at one list size: +402.3 cycles between the HBM plateaus and +402.1 between an L2 hit on the SM's own die and `remoteL2`. Both are differences between values already in the payload, not measurements of their own.
 - `timerOverheadCycles` is already subtracted from every value; it is returned so a reader can put it back. `smClockMhz` converts cycles to time. `gpus`, `repeats` and `accessorSms` give what was averaged.
+
+#### `mma-shapes`
+
+FLOPs per cycle per SM for every `tcgen05.mma` shape, the data of `/ubx/rubin/mma-shapes`. The dense formats are verified; the `nvfp4-sparse` rows come from a **preliminary** run (one tray, one night, no second run). Say so when quoting a sparse value.
+
+- `mmaShapes.series`: one entry per measured shape — `format` (`bf16`, `fp8`, `mxfp8`, `nvfp4`, `nvfp4-sparse`), `k`, `ctaGroup` (1 or 2), `m`, `source` (`tmem` or `smem`), and `points` of `n`, `flopPerCycleSm` and `cycPerMma`. 52 series, every shape at `depth` 1,024 MMAs per commit.
+- `flopPerCycleSm` is `2 x M x N x K` over the cycles of one MMA, **divided by the SMs of its cluster**, so a `cta_group` 2 shape is comparable with a `cta_group` 1 one. For a sparse shape `k` is the logical K (192 stores 96) and the FLOPs are dense-equivalent, as NVIDIA counts them.
+- `marketedFlopPerCycleSm` is the marketed tensor-core rate per SM and cycle, `512 x` the format's largest K: 8,192 `bf16`, 32,768 `fp8` and `mxfp8`, 65,536 `nvfp4`, 98,304 `nvfp4-sparse`. It is not a measurement.
+- Numbers to quote: the best shape of each format is within half a percent of the ISA peak `512 x K` of its own K — BF16 8,182.7 of 8,192; FP8 32,730.1 and MXFP8 32,727.9 of 32,768; dense NVFP4 65,452.7 of 65,536; sparse NVFP4 98,109.9 of 98,304, each at N 256 with A in tensor memory.
+- Every format's best shape is within 0.2% of its marketed rate.
+- The page also draws a **SOL bound** (dotted) for shapes shared memory binds: FLOPs over the longer of the math time (`512 x K` per SM and cycle) and the shared-memory time, (A bytes when `source` is `smem`, `M / ctaGroup` rows, a sparse A storing half its K; plus B bytes, `N / ctaGroup` rows) over 128 B per cycle. It is not in the API; compute it from the shape. No measured point exceeds it.
+
+#### `mma-best-k`
+
+The best rate of each format at each K, the data of `/ubx/rubin/mma-best-k`, derived from `mma-shapes`.
+
+- `marketedFlopPerCycleSm`: per format, `512 x` its largest K — 8,192 `bf16`, 32,768 `fp8` and `mxfp8`, 65,536 `nvfp4`, 98,304 `nvfp4-sparse`. The page draws it as a dashed line over each format's group of bars.
+- `mmaBestPerK`: one entry per (`format`, `k`) measured, 10 in all — `flopPerCycleSm` (the best over every shape, N and A source), `isaPeakFlopPerCycleSm` (`512 x k`), and `ctaGroup`, `m`, `n`, `source`, `cycPerMma` of the shape that reached it.
+- Numbers to quote: every entry is within 0.2% of `512 x k`, at N 256 with A in tensor memory, `cta_group` 1 M 128 except sparse K 192 (`cta_group` 2 M 256). The sparse entries carry the preliminary caveat.
 
 ### Ascend 950PR microbenchmark set
 

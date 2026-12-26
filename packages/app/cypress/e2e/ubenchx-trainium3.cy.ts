@@ -144,7 +144,7 @@ describe('Trainium3 microbenchmark set', () => {
       expect(box.height).to.be.at.least(44);
     });
     // Real key presses: Tab moves from one segment to the next, Space activates the focused one.
-    setSegment('all').focus();
+    setSegment('rubin').focus();
     cy.press(Cypress.Keyboard.Keys.TAB);
     cy.focused().should('have.attr', 'data-testid', 'ubenchx-set-trainium3');
     cy.press(Cypress.Keyboard.Keys.SPACE);

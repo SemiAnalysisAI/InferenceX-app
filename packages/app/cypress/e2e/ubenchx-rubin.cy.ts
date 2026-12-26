@@ -1,6 +1,9 @@
 import { assertSelectedSet } from '../support/ubenchx-sets';
+import { chooseOption } from '../support/ubenchx-trainium3/common';
 
 const SWEEP = 'rubin-latency-sweep';
+const MMA = 'rubin-mma-shapes';
+const BEST_K = 'rubin-mma-best-k';
 const legendLabel = (seriesKey: string) =>
   `[data-testid="chart-legend"] label[for="checkbox-${seriesKey}"]`;
 
@@ -57,6 +60,81 @@ describe('uBenchX Rubin set', () => {
       expect(plateau('other')).to.be.closeTo(1123, 0.5);
       expect(plateau('other') - plateau('own')).to.be.closeTo(402, 0.5);
       expect(body.charts).to.equal(undefined);
+    });
+  });
+
+  it('draws every MMA shape against its marketed rate', () => {
+    cy.visit('/ubx/rubin/mma-shapes');
+    assertSelectedSet('rubin');
+    cy.get(`#${MMA}`).should('be.visible');
+    // NVFP4 dense opens the page: the marketed line at 512 x K 128 takes the place of its peak.
+    cy.get(`#${MMA} [data-reference="marketed"]`).should('contain', 'Marketed: 65,536');
+    cy.get(`#${MMA} [data-reference="peak-128"]`).should('not.exist');
+    cy.get(`#${MMA} [data-reference="peak-64"]`).should('exist');
+    cy.get(`#${MMA} [data-reference="peak-96"]`).should('exist');
+    // A SOL line for each shape shared memory binds: A from SMEM, never A from TMEM here.
+    cy.get(legendLabel('128-1-128-smem-sol')).should('exist');
+    cy.get(legendLabel('128-1-128-tmem-sol')).should('not.exist');
+    // The sparse instruction says it is preliminary.
+    chooseOption('rubin-mma-shapes-format', 'NVFP4 sparse (tcgen05.mma.sp)');
+    cy.get(`#${MMA} [data-reference="marketed"]`).should('contain', 'Marketed: 98,304');
+    cy.contains('preliminary: one tray, one night, no second run').should('be.visible');
+    // Sparse K 192 on one SM reads more B than the math hides, even with A in TMEM.
+    cy.get(legendLabel('192-1-128-tmem-sol')).should('exist');
+  });
+
+  it('serves the MMA shapes through the read-only API', () => {
+    cy.request('/api/v1/views/ubenchx?hardware=rubin&test=mma-shapes').then(({ body }) => {
+      expect(body.params).to.deep.equal({ hardware: 'rubin', test: 'mma-shapes' });
+      expect(body.mmaShapes.series).to.have.length(52);
+      expect(body.marketedFlopPerCycleSm).to.deep.equal({
+        bf16: 8192,
+        fp8: 32768,
+        mxfp8: 32768,
+        nvfp4: 65536,
+        'nvfp4-sparse': 98304,
+      });
+      const sparse = body.mmaShapes.series.find(
+        (entry: { format: string; k: number; ctaGroup: number; source: string }) =>
+          entry.format === 'nvfp4-sparse' &&
+          entry.k === 192 &&
+          entry.ctaGroup === 2 &&
+          entry.source === 'tmem',
+      );
+      expect(sparse.points.at(-1).flopPerCycleSm).to.equal(98109.9);
+      expect(body.charts).to.equal(undefined);
+    });
+  });
+
+  it('draws the best rate of each format at each K as bars, under each marketed line', () => {
+    cy.visit('/ubx/rubin/mma-best-k');
+    assertSelectedSet('rubin');
+    cy.get(`#${BEST_K}`).should('be.visible');
+    cy.get(`#${BEST_K} .rubin-mma-bar`).should('have.length', 10);
+    cy.get(`#${BEST_K} .rubin-mma-marketed[data-format="nvfp4"]`).should(
+      'contain',
+      'Marketed 65,536',
+    );
+    cy.get(`#${BEST_K} .rubin-mma-marketed[data-format="fp8"]`).should(
+      'contain',
+      'Marketed 32,768',
+    );
+    cy.get(`#${BEST_K} .rubin-mma-marketed[data-format="mxfp8"]`).should(
+      'contain',
+      'Marketed 32,768',
+    );
+    // Selecting a K in the legend isolates its bars: K 64 is in FP8, MXFP8 and dense NVFP4.
+    cy.get(legendLabel('k-64')).click();
+    cy.get(`#${BEST_K} .rubin-mma-bar`).should('have.length', 3);
+    cy.request('/api/v1/views/ubenchx?hardware=rubin&test=mma-best-k').then(({ body }) => {
+      expect(body.mmaBestPerK).to.have.length(10);
+      expect(body.marketedFlopPerCycleSm).to.deep.equal({
+        bf16: 8192,
+        fp8: 32768,
+        mxfp8: 32768,
+        nvfp4: 65536,
+        'nvfp4-sparse': 98304,
+      });
     });
   });
 
