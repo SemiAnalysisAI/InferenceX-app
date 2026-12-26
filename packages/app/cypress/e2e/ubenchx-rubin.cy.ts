@@ -18,20 +18,22 @@ describe('uBenchX Rubin set', () => {
         .and('contain', 'die 1 [14, 12, 12, 8, 1, 1, 1, 1, 1, 1, 1, 1, 1]');
     });
 
-  it('draws the latency sweep: one line per placement, the two bands and the remote-L2 mark', () => {
+  it('draws the latency sweep: a line per placement, the remote-L2 mark and both cross-die gaps', () => {
     cy.visit('/ubx/rubin/latency-sweep');
     assertSelectedSet('rubin');
     cy.get(`#${SWEEP}`).should('be.visible');
-    for (const key of ['own', 'other', 'default', 'remote-l2'])
+    for (const key of ['own', 'other', 'default', 'remote-l2', 'gap-hbm', 'gap-l2'])
       cy.get(legendLabel(key)).should('exist');
-    // The default list is a 50/50 mix, so its hops are bimodal and it has no band.
-    cy.get(`#${SWEEP} [data-band="own-band"]`).should('exist');
-    cy.get(`#${SWEEP} [data-band="other-band"]`).should('exist');
-    cy.get(`#${SWEEP} [data-band="default-band"]`).should('not.exist');
-    // Both cache marks stand on the x axis, and the inferred one says so.
+    // Both cross-die marks span the same +402 cycles, one in HBM and one in L2.
+    cy.get(legendLabel('gap-hbm')).should('contain', '+402.3');
+    cy.get(legendLabel('gap-l2')).should('contain', '+402.1');
+    // The hops are drawn as lines, with no p25 to p75 band around them.
+    cy.get(`#${SWEEP} [data-band]`).should('not.exist');
+    // The three cache marks stand on the x axis.
     cy.get(`#${SWEEP}`)
-      .should('contain', 'L2, 126 MiB')
-      .and('contain', 'One die’s L2 share, 63 MiB (inferred, not measured)');
+      .should('contain', 'L1, 256 KiB')
+      .and('contain', 'One die’s L2, 64 MiB')
+      .and('contain', 'L2, 128 MiB');
   });
 
   it('serves the sweep the page draws through the read-only API', () => {
@@ -59,6 +61,6 @@ describe('uBenchX Rubin set', () => {
     cy.visit('/zh/ubx/rubin/latency-sweep');
     cy.get(`#${SWEEP}`).should('be.visible');
     cy.get(legendLabel('own')).should('contain', '链表位于该 SM 所属的局部性域');
-    cy.get(`#${SWEEP}`).should('contain', '单个 die 的 L2 份额，63 MiB（推断值，未实测）');
+    cy.get(`#${SWEEP}`).should('contain', '单个 die 的 L2，64 MiB');
   });
 });

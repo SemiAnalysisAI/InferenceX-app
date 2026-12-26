@@ -91,7 +91,12 @@ def main() -> None:
         "gpus": len({row["gpu_index"] for row in sweep}),
         "repeats": max(repeats.values()),
         "accessorSms": len({row["accessor_smid"] for row in sweep}),
-        "l2Bytes": 126 << 20,
+        # The caches of the part, not values this run measured: the L1 of one SM, the L2 of
+        # one die, and both dies' L2. cudaDevAttrL2CacheSize reports 126 of those 128 MiB.
+        "l1Bytes": 256 << 10,
+        "l2DieBytes": 64 << 20,
+        "l2Bytes": 128 << 20,
+        "l2AttrBytes": 126 << 20,
         "columns": list(COLUMNS),
         "series": series,
         "remoteL2": {

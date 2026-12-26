@@ -5,7 +5,10 @@
   "gpus": 3,
   "repeats": 5,
   "accessorSms": 2,
-  "l2Bytes": 132120576,
+  "l1Bytes": 262144,
+  "l2DieBytes": 67108864,
+  "l2Bytes": 134217728,
+  "l2AttrBytes": 132120576,
   "columns": ["bytes", "mean", "p25", "p75", "median"],
   "series": {
     "own": [

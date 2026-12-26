@@ -37,8 +37,14 @@ export interface RubinLatencySweepResult {
   gpus: number;
   repeats: number;
   accessorSms: number;
-  /** `cudaDevAttrL2CacheSize` of the GPU: both dies together. */
+  /** The L1 of one SM: a cache of the part, not a value this run measured. */
+  l1Bytes: number;
+  /** The L2 of one die. */
+  l2DieBytes: number;
+  /** The L2 of both dies together. */
   l2Bytes: number;
+  /** What `cudaDevAttrL2CacheSize` reports: 126 of the 128 MiB. */
+  l2AttrBytes: number;
   latencySweep: {
     series: readonly LatencySweepSeries[];
     /**
@@ -66,7 +72,10 @@ export const LATENCY_SWEEP_RESULT: RubinLatencySweepResult = {
   gpus: data.gpus,
   repeats: data.repeats,
   accessorSms: data.accessorSms,
+  l1Bytes: data.l1Bytes,
+  l2DieBytes: data.l2DieBytes,
   l2Bytes: data.l2Bytes,
+  l2AttrBytes: data.l2AttrBytes,
   latencySweep: {
     series: LATENCY_SWEEP_PLACEMENTS.map(toSeries),
     remoteL2: data.remoteL2,
