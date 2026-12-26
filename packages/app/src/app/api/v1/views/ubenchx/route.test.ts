@@ -13,6 +13,7 @@ import { HUAWEI_TEST_SLUGS } from '@/components/ubenchx/huawei/tests';
 import { LATENCY_SWEEP_RESULT } from '@/components/ubenchx/rubin/latency-sweep/result';
 import { MMA_BEST_K_RESULT } from '@/components/ubenchx/rubin/mma-best-k/result';
 import { MMA_SHAPES_RESULT } from '@/components/ubenchx/rubin/mma-shapes/result';
+import { RUBIN_POWER_THROTTLING_RESULT } from '@/components/ubenchx/rubin/power-throttling/result';
 import { SM_L2_LATENCY_RESULT } from '@/components/ubenchx/rubin/sm-l2-latency/result';
 import { SM_L2_RUNS } from '@/components/ubenchx/sm-l2-data';
 import { transformSmL2Run } from '@/components/ubenchx/sm-l2-transform';
@@ -1267,6 +1268,23 @@ describe('ubenchx Rubin set (hardware=rubin)', () => {
     expect(body.mmaBestPerK).toEqual(MMA_BEST_K_RESULT.mmaBestPerK);
     expect(body.mmaBestPerK).toHaveLength(10);
     expect(body.marketedFlopPerCycleSm).toEqual(MMA_BEST_K_RESULT.marketedFlopPerCycleSm);
+    expect(body.charts).toBeUndefined();
+  });
+
+  it('serves the power throttling timelines the page draws', async () => {
+    const body = await json({ hardware: 'rubin', test: 'power-throttling' });
+    expect(body.params).toEqual({ hardware: 'rubin', test: 'power-throttling' });
+    expect(body.powerThrottling).toEqual(RUBIN_POWER_THROTTLING_RESULT.powerThrottling);
+    expect(body.powerThrottling.series).toHaveLength(10);
+    // Every point is a window that ends above zero, so the page can draw time on a log axis.
+    for (const entry of body.powerThrottling.series) {
+      expect(entry.points[0].t).toBe(0.01);
+      expect(entry.points.at(-1).t).toBe(body.loadSeconds);
+    }
+    expect(body.sms).toBe(212);
+    expect(body.gpus).toBe(4);
+    expect(body.boardPowerLimitW).toBe(2300);
+    expect(body.sustainedSeconds).toBe(60);
     expect(body.charts).toBeUndefined();
   });
 

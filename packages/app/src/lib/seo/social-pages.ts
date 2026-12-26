@@ -126,6 +126,7 @@ const ubenchTopics: Record<UbenchPath, Localized> = {
   'rubin/latency-sweep': { en: 'Latency sweep', zh: '延迟扫描' },
   'rubin/mma-shapes': { en: 'MMA shapes', zh: 'MMA 形状' },
   'rubin/mma-best-k': { en: 'MMA best per K', zh: '各 K 最佳 MMA' },
+  'rubin/power-throttling': { en: 'Power throttling', zh: '功耗降频' },
   'trainium3/matmul-performance': { en: 'Matrix multiplication performance', zh: '矩阵乘法性能' },
   'trainium3/systolic-array': { en: 'Systolic array model', zh: '脉动阵列模型' },
   'trainium3/power-throttling': { en: 'Power throttling', zh: '功耗降频' },
