@@ -6935,6 +6935,25 @@
       ]
     },
     {
+      "spec": "cypress/e2e/ubenchx-rubin.cy.ts",
+      "duration": 1330,
+      "tests": [
+        {
+          "title": ["uBenchX Rubin set", "draws the SM-to-SM heatmap with its block means"],
+          "duration": 981,
+          "attempts": 1
+        },
+        {
+          "title": [
+            "uBenchX Rubin set",
+            "draws the SM-to-SM heatmap with its block means in Chinese"
+          ],
+          "duration": 349,
+          "attempts": 1
+        }
+      ]
+    },
+    {
       "spec": "cypress/e2e/ubenchx-huawei.cy.ts",
       "duration": 11249,
       "tests": [

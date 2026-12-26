@@ -29,6 +29,21 @@ function toRun(): SmL2Run {
   };
 }
 
+/**
+ * TPCs per GPC of each die, largest first, from the SM map of this very run: the program groups
+ * SMs by thread-block cluster co-residency, as `gpc_query` does, and two SMs make one TPC. The
+ * cross-hardware TPC Skyline table holds the same numbers as a literal (`tpc-skyline-data.ts`),
+ * which `result.test.ts` checks against this.
+ */
+export const RUBIN_TPCS_PER_GPC_BY_DIE: readonly (readonly number[])[] = (() => {
+  const sms = new Map<string, number>();
+  for (const [, gpc, die] of data.sms)
+    sms.set(`${die}:${gpc}`, (sms.get(`${die}:${gpc}`) ?? 0) + 1);
+  const dies: number[][] = [[], []];
+  for (const [key, count] of sms) dies[Number(key.split(':')[0])].push(count / 2);
+  return dies.map((tpcs) => tpcs.sort((a, b) => b - a));
+})();
+
 export interface RubinSmL2LatencyResult {
   test: 'sm-l2-latency';
   smClockMhz: number;

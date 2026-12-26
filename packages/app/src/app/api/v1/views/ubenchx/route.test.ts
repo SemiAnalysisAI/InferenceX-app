@@ -456,7 +456,7 @@ describe('Huawei SKU configuration evidence', () => {
   it('keeps configuration rows separate from measured NVIDIA groupings', async () => {
     const bodyResponse = await GET(request({ test: 'tpc-skyline' }));
     const body = await bodyResponse.json();
-    expect(body.gpus).toHaveLength(5);
+    expect(body.gpus).toHaveLength(Object.keys(TPC_SKYLINE_RUNS).length);
     expect(body.skuConfigurations).toHaveLength(9);
     expect(
       body.skuConfigurations.find((row: { sku: string }) => row.sku === 'PR_957c'),
