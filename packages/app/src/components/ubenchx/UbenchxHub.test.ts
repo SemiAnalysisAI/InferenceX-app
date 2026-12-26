@@ -7,6 +7,7 @@ import { GET } from '@/app/api/v1/views/ubenchx/route';
 
 import { BLACKWELL_DEFAULT_TEST, BLACKWELL_TEST_SLUGS, blackwellTestPath } from './blackwell/tests';
 import { HUAWEI_DEFAULT_TEST, HUAWEI_TEST_SLUGS, huaweiTestPath } from './huawei/tests';
+import { RUBIN_DEFAULT_TEST, rubinTestPath } from './rubin/tests';
 import { TRAINIUM3_DEFAULT_TEST, trainium3TestPath } from './trainium3/tests';
 import { UBENCHX_DEFAULT_SET, UBENCHX_SETS, UBENCHX_TESTS } from './UbenchxHub';
 
@@ -48,6 +49,13 @@ describe('uBenchX benchmark sets', () => {
     expect(paths.trainium3).toBe(trainium3TestPath(TRAINIUM3_DEFAULT_TEST));
     expect(paths.blackwell).toBe(blackwellTestPath(BLACKWELL_DEFAULT_TEST));
     expect(paths.huawei).toBe(huaweiTestPath(HUAWEI_DEFAULT_TEST));
+  });
+
+  it('links the header straight to the view /ubx opens, the first Rubin view', () => {
+    // The header spells the path out so it does not load the Rubin registry; keep the two in step.
+    const header = readFileSync(path.resolve(APP_DIR, '../components/header/header.tsx'), 'utf8');
+    expect(rubinTestPath(RUBIN_DEFAULT_TEST)).toBe('/ubx/rubin/mma-best-k');
+    expect(header).toContain(`path: '${rubinTestPath(RUBIN_DEFAULT_TEST)}'`);
   });
 
   it('has an English and a Chinese page behind every set', () => {

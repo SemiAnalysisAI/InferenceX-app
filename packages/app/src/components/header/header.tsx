@@ -12,7 +12,6 @@ import { ModeToggle } from '@/components/ui/mode-toggle';
 import { HEADER_ACTION_STYLE } from '@/components/ui/control-styles';
 import { MinecraftTogglesLazy } from '@/components/minecraft/minecraft-toggles-lazy';
 import { navigateInApp } from '@/lib/routing/client-navigation';
-import { RUBIN_DEFAULT_TEST, rubinTestPath } from '@/components/ubenchx/rubin/tests';
 import {
   AGENTX_ROUTE,
   DASHBOARD_ROUTES,
@@ -54,7 +53,8 @@ const NAV_LINKS: readonly NavLink[] = [
   {
     href: '/ubx',
     // The bare /ubx path redirects to the Rubin set's first view; linking straight to it saves that.
-    path: rubinTestPath(RUBIN_DEFAULT_TEST),
+    // A literal, so the header does not pull the Rubin registry into every page's bundle.
+    path: '/ubx/rubin/mma-best-k',
     label: 'UBenchX',
     testId: 'nav-link-ubenchx',
     event: 'header_ubenchx_clicked',
