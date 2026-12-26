@@ -76,7 +76,7 @@ describe('uBenchX benchmark sets', () => {
 
   it('names an accelerator set by its product name and leaves the cross-hardware name to the hub strings', () => {
     const labels = UBENCHX_SETS.map((set) => ('label' in set ? set.label : null));
-    expect(labels).toEqual(['Rubin', 'Trainium3', 'Blackwell', 'Ascend 950PR', null]);
+    expect(labels).toEqual(['Rubin SM107', 'Trainium3', 'Blackwell SM100', 'Ascend 950PR', null]);
   });
 
   it('puts its maker’s logo on the button of an accelerator set, and none on the cross-hardware one', () => {

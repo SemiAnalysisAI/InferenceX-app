@@ -20,12 +20,12 @@ describe('Blackwell microbenchmark set', () => {
     cy.visit('/ubx/mem-bw', dismiss);
     assertSelectedSet('all');
     // Not selected, the Blackwell button carries the plain NVIDIA mark.
-    assertSetLogo('blackwell', 'Blackwell', PLAIN_NVIDIA_LOGO);
+    assertSetLogo('blackwell', 'Blackwell SM100', PLAIN_NVIDIA_LOGO);
     setSegment('blackwell').click();
     cy.location('pathname').should('equal', '/ubx/blackwell/async-copy-vs-tma');
     assertSelectedSet('blackwell');
     // Selected, the mark is in NVIDIA green, and the Trainium3 logo beside it stays plain.
-    assertSetLogo('blackwell', 'Blackwell', SELECTED_NVIDIA_LOGO);
+    assertSetLogo('blackwell', 'Blackwell SM100', SELECTED_NVIDIA_LOGO);
     assertTrainium3Logo(false);
     cy.get('[data-testid="nav-link-ubenchx"]').should('have.attr', 'aria-current', 'page');
     cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'Async Copy vs. TMA').click();

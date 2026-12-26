@@ -10,9 +10,9 @@ export const SET_TOGGLE = '[data-testid="ubenchx-set-toggle"]';
 export type BenchmarkSet = 'all' | 'trainium3' | 'blackwell' | 'rubin' | 'huawei';
 /** Every segment of the switcher, in the order it draws them. A spec counts them from here. */
 export const SET_LABELS = [
-  'Rubin',
+  'Rubin SM107',
   'Trainium3',
-  'Blackwell',
+  'Blackwell SM100',
   'Ascend 950PR',
   'Cross-hardware',
 ] as const;
