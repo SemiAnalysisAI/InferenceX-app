@@ -691,25 +691,46 @@ describe('buildPointDetails', () => {
   });
 
   it.each([
-    [{ spec_decoding: 'draft_model' }, 'Draft Model'],
+    [{ spec_decoding: 'draft_model' }, 'Draft Model', null],
     [
       {
         spec_decoding: 'draft_model',
         spec_algorithm: 'dflash',
         spec_draft_model: 'RadixArk/Muse-Spark-Open-DFlash2',
       },
-      'DFlash (RadixArk/Muse-Spark-Open-DFlash2)',
+      'DFlash',
+      'RadixArk/Muse-Spark-Open-DFlash2',
     ],
     [
       { spec_decoding: 'mtp', spec_algorithm: 'dspark', spec_draft_model: 'native' },
-      'DSpark (native)',
+      'DSpark',
+      'native',
     ],
-    [{ spec_decoding: 'none', spec_algorithm: 'dspark', spec_draft_model: 'native' }, 'Off'],
-  ])('labels speculative decoding by what the server ran: %j', (fields, label) => {
+    [{ spec_decoding: 'none', spec_algorithm: 'dspark', spec_draft_model: 'native' }, 'Off', null],
+  ])('labels speculative decoding by what the server ran: %j', (fields, label, draft) => {
     const text = detailsText(
       tooltipConfig({ data: pt({ id: 3, benchmark_type: 'agentic_traces', ...fields }) }),
     );
     expect(text).toContain(`Speculative Decoding: ${label}`);
+    if (draft) expect(text).toContain(`Draft Model: ${draft}`);
+    else expect(text).not.toContain('Draft Model:');
+  });
+
+  it('gives the draft model its own full-width line that wraps only after a slash', () => {
+    const html = detailsHtml(
+      tooltipConfig({
+        data: pt({
+          id: 3,
+          benchmark_type: 'agentic_traces',
+          spec_decoding: 'mtp',
+          spec_algorithm: 'dspark',
+          spec_draft_model: 'Inferact/Kimi-K3.1-Pro-DSpark',
+        }),
+      }),
+    );
+    expect(html).toContain(
+      '<div class="tooltip-line pinned-line-wide"><strong>Draft Model:</strong> Inferact/<wbr>Kimi-K3.1-Pro-DSpark</div>',
+    );
   });
 
   it('routes fixed-sequence log actions to the fixed benchmark log viewer', () => {

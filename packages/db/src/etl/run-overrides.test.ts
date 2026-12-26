@@ -527,6 +527,42 @@ describe('audited run backfills', () => {
     }
   });
 
+  it('records the golden AL on each GB300 GPT-Ada point without touching its measurements', () => {
+    const backfills = BENCHMARK_POINT_BACKFILLS.filter((backfill) => backfill.githubRunId === -34);
+    const goldenAl = new Map([
+      [448, 3.671],
+      [728, 3.671],
+      [960, 3.006],
+      [1608, 3.006],
+    ]);
+    expect(backfills.map((backfill) => backfill.conc)).toEqual([
+      7, 16, 74, 136, 136, 208, 264, 448, 728, 960, 1608,
+    ]);
+    for (const backfill of backfills) {
+      const metrics = {
+        ...backfill.expectedMetrics,
+        spec_algorithm: 'dspark',
+        spec_draft_model: 'Inferact/Kimi-K3.1-Pro-DSpark',
+      };
+      const applied = applyBenchmarkPointBackfill(-34, 1, {
+        configId: 999,
+        config: backfill.config,
+        benchmarkType: backfill.benchmarkType,
+        isl: backfill.isl,
+        osl: backfill.osl,
+        conc: backfill.conc,
+        offloadMode: backfill.offloadMode,
+        recipeFingerprint: null,
+        metrics,
+      });
+      expect(applied.backfillId).toBe(backfill.id);
+      expect(applied.point.metrics).toEqual({
+        ...metrics,
+        spec_acceptance_length: goldenAl.get(backfill.conc) ?? 3.957,
+      });
+    }
+  });
+
   it('accepts negative run IDs for results published outside GitHub Actions', () => {
     expect(() =>
       validateRunBackfills([], [examplePointBackfill({ githubRunId: -33 })]),

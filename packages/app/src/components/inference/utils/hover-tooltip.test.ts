@@ -200,12 +200,13 @@ describe('generateHoverTooltipContent', () => {
     const details = detailsText(config(agenticPoint()));
     expect(details).toContain('Prompt Tokens');
     expect(details).toContain('theoretical 97.3%');
-    expect(details).toContain('DFlash (RadixArk/Kimi-K3.1-Dflash2-Preview)');
+    expect(details).toContain('Draft Model: RadixArk/Kimi-K3.1-Dflash2-Preview');
   });
 
   it('shows the speculative row in the details panel for non-agentic points that use it', () => {
     const details = detailsText(config(agenticPoint({ benchmark_type: 'single_turn' })));
-    expect(details).toContain('Speculative Decoding: DFlash (RadixArk/Kimi-K3.1-Dflash2-Preview)');
+    expect(details).toContain('Speculative Decoding: DFlash');
+    expect(details).toContain('Draft Model: RadixArk/Kimi-K3.1-Dflash2-Preview');
     const off = detailsText(
       config(agenticPoint({ benchmark_type: 'single_turn', spec_decoding: 'none' })),
     );

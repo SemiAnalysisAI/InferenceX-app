@@ -837,6 +837,69 @@ export const BENCHMARK_POINT_BACKFILLS: readonly BenchmarkPointBackfill[] = [
       },
     },
   })),
+  // The GB300 GPT-Ada import (run -34) already names the DSpark drafter but, like run -33,
+  // omits the golden AL each point ran at: 3.957 (K=7) through c264, 3.671 (K=5) at c448
+  // and c728, and 3.006 (K=3) at c960 and c1608.
+  ...(
+    [
+      [450122, 7, 'off', 1120.87831, 3.957, false, [16, 1, false, 1, 56], [16, 1, false, 1, 56]],
+      [450121, 16, 'off', 7116.88192, 3.957, false, [16, 1, false, 1, 16], [16, 1, false, 1, 16]],
+      [450120, 74, 'on', 9932.06214, 3.957, true, [8, 8, false, 1, 8], [16, 1, false, 3, 48]],
+      [450118, 136, 'on', 19895.17363, 3.957, true, [8, 8, false, 1, 8], [16, 1, false, 2, 32]],
+      [450119, 136, 'on', 14889.28437, 3.957, true, [8, 8, false, 1, 8], [16, 1, false, 3, 48]],
+      [450113, 208, 'on', 34600.31544, 3.957, true, [8, 8, false, 1, 8], [32, 32, true, 1, 32]],
+      [450114, 264, 'on', 38162.2658, 3.957, true, [8, 8, false, 2, 16], [32, 32, true, 1, 32]],
+      [450115, 448, 'on', 57516.75567, 3.671, true, [8, 8, false, 2, 16], [32, 32, true, 1, 32]],
+      [450116, 728, 'on', 78284.01048, 3.671, true, [8, 8, false, 3, 24], [32, 32, true, 1, 32]],
+      [450117, 960, 'on', 87079.06911, 3.006, true, [8, 8, false, 4, 32], [32, 32, true, 1, 32]],
+      [450112, 1608, 'on', 98763.64298, 3.006, true, [8, 8, false, 6, 48], [32, 32, true, 1, 32]],
+    ] as const
+  ).map(
+    ([
+      productionBenchmarkId,
+      conc,
+      offloadMode,
+      tputPerGpu,
+      acceptanceLength,
+      disagg,
+      [prefillTp, prefillEp, prefillDpAttn, prefillNumWorkers, numPrefillGpu],
+      [decodeTp, decodeEp, decodeDpAttn, decodeNumWorkers, numDecodeGpu],
+    ]) => ({
+      id: `run-neg34-kimik31-gb300-dynamo-gpt-ada-${productionBenchmarkId}-golden-al`,
+      reason:
+        'GPT-Ada on GB300 ran Inferact/Kimi-K3.1-Pro-DSpark at the golden AL; the import omitted the acceptance length.',
+      githubRunId: -34,
+      runAttempt: 1,
+      productionBenchmarkId,
+      config: {
+        hardware: 'gb300',
+        framework: 'dynamo-gpt-ada',
+        model: 'kimik3.1',
+        precision: 'fp4',
+        specMethod: 'mtp',
+        disagg,
+        isMultinode: true,
+        prefillTp,
+        prefillEp,
+        prefillDpAttn,
+        prefillNumWorkers,
+        decodeTp,
+        decodeEp,
+        decodeDpAttn,
+        decodeNumWorkers,
+        numPrefillGpu,
+        numDecodeGpu,
+      },
+      benchmarkType: 'agentic_traces',
+      isl: null,
+      osl: null,
+      conc,
+      offloadMode,
+      recipeFingerprint: null,
+      expectedMetrics: { tput_per_gpu: tputPerGpu },
+      set: { metricsMerge: { spec_acceptance_length: acceptanceLength } },
+    }),
+  ),
   // Run 30252251058 averaged power over all 8 GPUs of the node while each point served on 4.
   // docs/data/power-unused-gpu-recompute.json holds the windows and the stored values to undo.
   ...(
