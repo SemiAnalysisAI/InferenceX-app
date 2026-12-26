@@ -2127,7 +2127,7 @@ The TPC Skyline page (`/ubx/blackwell/tpc-skyline`), an entry of its own in the 
 
 ### Rubin microbenchmark set
 
-`GET /api/v1/views/ubenchx?hardware=rubin&test=<slug>` returns one Rubin microbenchmark, the data of the `/ubx/rubin/<slug>` page. Tests: `sm-l2-latency`, `latency-sweep`, `mma-shapes`, `mma-best-k`. `test=all` is the default and returns all four; `gpu` is rejected with 400. All are one Vera Rubin NVL72 GPU, none has a `charts` or a `metadata` block, and none names a source repository: the program is not published.
+`GET /api/v1/views/ubenchx?hardware=rubin&test=<slug>` returns one Rubin microbenchmark, the data of the `/ubx/rubin/<slug>` page. Tests: `sm-l2-latency`, `latency-sweep`, `mma-shapes`, `mma-best-k`, `power-throttling`. `test=all` is the default and returns all five; `gpu` is rejected with 400. All are one Vera Rubin NVL72 GPU except `power-throttling`, which loads the four GPUs of one tray. None has a `charts` or a `metadata` block, and none names a source repository: the program is not published.
 
 #### `sm-l2-latency`
 
@@ -2166,6 +2166,19 @@ The best rate of each format at each K, the data of `/ubx/rubin/mma-best-k`, der
 - `marketedFlopPerCycleSm`: per format, `512 x` its largest K — 8,192 `bf16`, 32,768 `fp8` and `mxfp8`, 65,536 `nvfp4`, 98,304 `nvfp4-sparse`. The page draws it as a dashed line over each format's group of bars.
 - `mmaBestPerK`: one entry per (`format`, `k`) measured, 10 in all — `flopPerCycleSm` (the best over every shape, N and A source), `isaPeakFlopPerCycleSm` (`512 x k`), and `ctaGroup`, `m`, `n`, `source`, `cycPerMma` of the shape that reached it.
 - Numbers to quote: every entry is within 0.2% of `512 x k`, at N 256 with A in tensor memory, `cta_group` 1 M 128 except sparse K 192 (`cta_group` 2 M 256). The sparse entries carry the preliminary caveat.
+
+#### `power-throttling`
+
+Tensor core TFLOP/s per GPU over 180 s of sustained `tcgen05.mma`, per element format, the data of `/ubx/rubin/power-throttling`. The result is **preliminary**: one tray, one night, no repeat on another tray, and no external power meter. Say so when quoting it.
+
+- The load is the `tcgen05.mma` loop on all 212 SMs with random operands and no memory traffic, on the four GPUs of one tray at once. A software power cap holds each GPU's board power to `boardPowerLimitW` (2,300 W, the GPU's limit, not a measurement) by lowering the SM clock.
+- `powerThrottling.series`: one entry per element format at one K, 10 in all — `format` (`tf32`, `bf16`, `fp16`, `fp8-k32`, `fp6-k32`, `fp8-k64`, `mxfp8-k64`, `nvfp4-k64`, `nvfp4-k128`, `mxfp4-k128`), `k`, `rooflineTflops`, `sustained` and `points`.
+- A point has `t`, `windowSeconds`, `tflops`, `min` and `max`. `tflops` is TFLOP/s **per GPU**, the mean of the four GPUs in one window; `min` and `max` are the lowest and the highest GPU. `t` is seconds since the load started at the **end** of the window, so the first is 0.01 and none is zero. The page draws `tflops` against `t` for the first 10 s only, on a time axis that is log base 10 in two pieces joined at 0.1 s, which sits at the middle of the plot; the points after 10 s are in the API alone.
+- `powerThrottling.windows` gives the window width up to each time: 10 ms up to 1 s, 100 ms up to 10 s, 1 s up to 180 s. A window is left out unless the loop covers at least 98% of it on all four GPUs (a window that holds a kernel relaunch of the harness reads low), so each series has 346 to 357 points, not one per window.
+- `sustained` is the run's own number, not computed from `points`: each GPU's mean over the last `sustainedSeconds` (60) of `loadSeconds` (180), then `tflops`, `min` and `max` over the four GPUs, with `smClockMhz` (the mean SM clock the loop measured) and `boardPowerW` (the mean board power the driver reports).
+- `rooflineTflops` is the dense roofline of one GPU, `sms x 512 x k x smClockMhz` at the nominal 2,424 MHz: 2,104.9 at K 8, 4,209.8 at K 16, 8,419.5 at K 32, 16,839.1 at K 64, 33,678.2 at K 128. It is not a measurement.
+- Sustained TFLOP/s per GPU to quote, with the share of the dense roofline: TF32 1,866 (88.7%), BF16 3,556 (84.5%), FP16 3,334 (79.2%), FP8 E4M3 K 32 7,009 (83.2%), FP6 E2M3 K 32 7,246 (86.1%), FP8 E4M3 K 64 9,593 (57.0%), MXFP8 K 64 9,428 (56.0%), NVFP4 K 64 14,681 (87.2%), NVFP4 K 128 20,679 (61.4%), MXFP4 K 128 22,663 (67.3%). Sustained board power is 2,285 to 2,296 W for every format.
+- This is a keep-busy loop, not a GEMM, and not an upper bound for one. No B200 run of this harness exists, so do not quote a Rubin-to-Blackwell ratio from it. The Trainium3 power throttling test (`hardware=trainium3&test=power-throttling`) uses another method and other operand data: it is not a throughput comparison either.
 
 ### Ascend 950PR microbenchmark set
 
