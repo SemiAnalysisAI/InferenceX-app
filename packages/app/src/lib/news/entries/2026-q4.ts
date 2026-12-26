@@ -9,7 +9,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     publishedAt: '2026-12-26T03:15:00Z',
     tag: 'feature',
     logo: LOGO.nvidia,
-    href: '/ubx/rubin/mma-shapes',
+    href: '/ubx/rubin/mma-best-k',
     en: {
       title: 'Rubin SM107 FLOPs per cycle per SM for each MMA shape in the ISA',
       summary:
