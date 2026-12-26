@@ -33,6 +33,17 @@ describe('next.config custom routes', () => {
     },
   );
 
+  it.each([
+    ['/ubx', '/ubx/rubin/mma-best-k'],
+    ['/zh/ubx', '/zh/ubx/rubin/mma-best-k'],
+    ['/ubx/rubin', '/ubx/rubin/mma-best-k'],
+    ['/zh/ubx/rubin', '/zh/ubx/rubin/mma-best-k'],
+  ])('temporarily redirects %s to the default uBenchX view %s', async (from, to) => {
+    const response = await respond(from);
+    expect(response.status).toBe(307);
+    expect(getRedirectUrl(response)).toBe(`https://inferencex.semianalysis.com${to}`);
+  });
+
   it.each(['/infx/inference', '/zh/infx/inference'])(
     'keeps unofficial run links on %s so the run picks its own model',
     async (path) => {
@@ -84,10 +95,6 @@ describe('next.config custom routes', () => {
     ['/cn/model/kimi-k3?utm_source=test', '/zh/model/kimi-k3?utm_source=test'],
     ['/xvideo', '/vgx'],
     ['/zh/xxvideo', '/zh/vgx'],
-    ['/ubx', '/ubx/rubin/mma-best-k'],
-    ['/zh/ubx', '/zh/ubx/rubin/mma-best-k'],
-    ['/ubx/rubin', '/ubx/rubin/mma-best-k'],
-    ['/zh/ubx/rubin', '/zh/ubx/rubin/mma-best-k'],
     ['/ubx/trainium3', '/ubx/trainium3/matmul-performance'],
     ['/zh/ubx/trainium3', '/zh/ubx/trainium3/matmul-performance'],
     ['/ubx/blackwell', '/ubx/blackwell/async-copy-vs-tma'],

@@ -54,9 +54,6 @@ const SEO_REDIRECTS = [
   ...LOCALE_PREFIXES.flatMap((prefix) => [
     { source: `${prefix}/xvideo`, destination: `${prefix}/vgx` },
     { source: `${prefix}/xxvideo`, destination: `${prefix}/vgx` },
-    // uBenchX opens on the Rubin set; the cross-hardware views stay at their own paths.
-    { source: `${prefix}/ubx`, destination: `${prefix}${rubinTestPath(RUBIN_DEFAULT_TEST)}` },
-    { source: `${prefix}/ubx/rubin`, destination: `${prefix}${rubinTestPath(RUBIN_DEFAULT_TEST)}` },
     {
       source: `${prefix}${TRAINIUM3_ROUTE_PREFIX}`,
       destination: `${prefix}${trainium3TestPath(TRAINIUM3_DEFAULT_TEST)}`,
@@ -124,6 +121,14 @@ const nextConfig: NextConfig = {
         permanent: false,
         missing: [...DEFAULT_INFERENCE_REDIRECT_MISSING],
       })),
+      // uBenchX opens on the Rubin set's first view. The default can change, so it is not cached.
+      ...LOCALE_PREFIXES.flatMap((prefix) =>
+        ['/ubx', '/ubx/rubin'].map((source) => ({
+          source: `${prefix}${source}`,
+          destination: `${prefix}${rubinTestPath(RUBIN_DEFAULT_TEST)}`,
+          permanent: false,
+        })),
+      ),
       ...INFERENCE_MODEL_ALIAS_REDIRECTS,
       ...HISTORICAL_MODEL_ALIAS_REDIRECTS,
       ...VIDEO_ALIAS_REDIRECTS,
