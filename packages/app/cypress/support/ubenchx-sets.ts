@@ -8,16 +8,20 @@ export const dismiss = {
 /** The benchmark-set switcher at the top of the hub card, and which segment is selected. */
 export const SET_TOGGLE = '[data-testid="ubenchx-set-toggle"]';
 export type BenchmarkSet = 'all' | 'trainium3' | 'blackwell' | 'rubin' | 'huawei';
+/** Every segment of the switcher, in the order it draws them. A spec counts them from here. */
+export const SET_LABELS = [
+  'Cross-hardware',
+  'Trainium3',
+  'Blackwell',
+  'Rubin',
+  'Ascend 950PR',
+] as const;
 export const setSegment = (set: BenchmarkSet) => cy.get(`[data-testid="ubenchx-set-${set}"]`);
 export const topOf = (selector: string) => Cypress.$(selector)[0].getBoundingClientRect().top;
 export const assertSelectedSet = (set: BenchmarkSet) =>
   cy.get(`${SET_TOGGLE} button`).should(($segments) => {
     expect([...$segments].map((segment) => segment.textContent?.trim())).to.deep.eq([
-      'Cross-hardware',
-      'Trainium3',
-      'Blackwell',
-      'Rubin',
-      'Ascend 950PR',
+      ...SET_LABELS,
     ]);
     expect([...$segments].map((segment) => segment.getAttribute('aria-pressed'))).to.deep.eq([
       String(set === 'all'),
