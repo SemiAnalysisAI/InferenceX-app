@@ -24,7 +24,6 @@ import {
   MMA_SHAPES_RESULT,
   mmaSmemBoundSomewhere,
   mmaSolBound,
-  neededFlopPerCycleSm,
   type MmaFormat,
   type MmaShapeSeries,
   type MmaSolBound,
@@ -62,8 +61,7 @@ const EN = {
   solSection: 'SOL bound, where shared memory sets it',
   shape: (k: number, ctaGroup: number, m: number) => `K ${k}, cta_group ${ctaGroup}, M ${m}`,
   references: {
-    marketed: (pflops: string, value: string) =>
-      `Needed per SM per cycle for the marketed ${pflops} PFLOP/s: ${value}`,
+    marketed: (value: string) => `Marketed: ${value}`,
     peak: (k: number, value: string) => `ISA peak, K ${k}: ${value}`,
   },
   tooltip: {
@@ -114,8 +112,7 @@ const ZH: typeof EN = {
   solSection: 'SOL 上限（由共享内存决定处）',
   shape: (k: number, ctaGroup: number, m: number) => `K ${k}，cta_group ${ctaGroup}，M ${m}`,
   references: {
-    marketed: (pflops: string, value: string) =>
-      `达到标称 ${pflops} PFLOP/s 所需的每周期每 SM FLOPs：${value}`,
+    marketed: (value: string) => `标称：${value}`,
     peak: (k: number, value: string) => `ISA 峰值，K ${k}：${value}`,
   },
   tooltip: {
@@ -164,7 +161,7 @@ export function MmaShapesContent() {
   const t = STRINGS[useLocale()];
   const theme = useTrainium3Theme();
   const [format, setFormat] = useState<MmaFormat>('nvfp4');
-  const { smClockMhz, sms, depth, marketedPflops } = MMA_SHAPES_RESULT;
+  const { smClockMhz, sms, depth, marketedFlopPerCycleSm } = MMA_SHAPES_RESULT;
   const perGpu = (flopPerCycleSm: number) => (flopPerCycleSm * sms * smClockMhz * 1e6) / 1e15;
 
   const shapes = useMemo(() => mmaShapesOf(format), [format]);
@@ -219,21 +216,24 @@ export function MmaShapesContent() {
   }, [shapes, t, theme]);
 
   const references = useMemo<Trn3ReferenceLine[]>(() => {
-    const needed = neededFlopPerCycleSm(format);
+    const marketed = marketedFlopPerCycleSm[format];
+    // The marketed rate is the ISA peak of the format's largest K, so it takes that peak's place.
     return [
       {
         key: 'marketed',
-        value: needed,
+        value: marketed,
         labelAnchor: 'start',
-        label: t.references.marketed(String(marketedPflops[format]), count(Math.round(needed))),
+        label: t.references.marketed(count(marketed)),
       },
-      ...mmaKsOf(format).map((k) => ({
-        key: `peak-${k}`,
-        value: isaPeakFlopPerCycleSm(k),
-        label: t.references.peak(k, count(isaPeakFlopPerCycleSm(k))),
-      })),
+      ...mmaKsOf(format)
+        .filter((k) => isaPeakFlopPerCycleSm(k) !== marketed)
+        .map((k) => ({
+          key: `peak-${k}`,
+          value: isaPeakFlopPerCycleSm(k),
+          label: t.references.peak(k, count(isaPeakFlopPerCycleSm(k))),
+        })),
     ];
-  }, [format, marketedPflops, t]);
+  }, [format, marketedFlopPerCycleSm, t]);
 
   const tooltip = (point: Trn3Point): Trn3TooltipContent => {
     const row = point.row as unknown as {

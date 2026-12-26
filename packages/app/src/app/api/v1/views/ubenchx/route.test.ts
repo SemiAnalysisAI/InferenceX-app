@@ -1256,7 +1256,7 @@ describe('ubenchx Rubin set (hardware=rubin)', () => {
     const body = await json({ hardware: 'rubin', test: 'mma-shapes' });
     expect(body.params).toEqual({ hardware: 'rubin', test: 'mma-shapes' });
     expect(body.mmaShapes).toEqual(MMA_SHAPES_RESULT.mmaShapes);
-    expect(body.marketedPflops).toEqual(MMA_SHAPES_RESULT.marketedPflops);
+    expect(body.marketedFlopPerCycleSm).toEqual(MMA_SHAPES_RESULT.marketedFlopPerCycleSm);
     expect(body.sms).toBe(212);
     expect(body.charts).toBeUndefined();
   });

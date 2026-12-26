@@ -1,8 +1,6 @@
 import {
   isaPeakFlopPerCycleSm,
   mmaBestPerK,
-  MMA_FORMATS,
-  mmaKsOf,
   MMA_SHAPES_RESULT,
   type MmaFormat,
   type MmaSource,
@@ -48,9 +46,7 @@ export const MMA_BEST_K_RESULT: RubinMmaBestKResult = {
   sms: MMA_SHAPES_RESULT.sms,
   depth: MMA_SHAPES_RESULT.depth,
   date: MMA_SHAPES_RESULT.date,
-  marketedFlopPerCycleSm: Object.fromEntries(
-    MMA_FORMATS.map((format) => [format, isaPeakFlopPerCycleSm(Math.max(...mmaKsOf(format)))]),
-  ) as Record<MmaFormat, number>,
+  marketedFlopPerCycleSm: MMA_SHAPES_RESULT.marketedFlopPerCycleSm,
   mmaBestPerK: mmaBestPerK().map(({ format, k, series, point }) => ({
     format,
     k,

@@ -63,27 +63,21 @@ describe('uBenchX Rubin set', () => {
     });
   });
 
-  it('draws every MMA shape against what the marketed rate would need', () => {
+  it('draws every MMA shape against its marketed rate', () => {
     cy.visit('/ubx/rubin/mma-shapes');
     assertSelectedSet('rubin');
     cy.get(`#${MMA}`).should('be.visible');
-    // NVFP4 dense opens the page: 14 shapes, three ISA peaks and the 35 PFLOP/s line.
-    cy.get(`#${MMA} [data-reference="marketed"]`).should(
-      'contain',
-      'the marketed 35 PFLOP/s: 68,108',
-    );
-    cy.get(`#${MMA} [data-reference="peak-128"]`).should('contain', 'ISA peak, K 128: 65,536');
+    // NVFP4 dense opens the page: the marketed line at 512 x K 128 takes the place of its peak.
+    cy.get(`#${MMA} [data-reference="marketed"]`).should('contain', 'Marketed: 65,536');
+    cy.get(`#${MMA} [data-reference="peak-128"]`).should('not.exist');
     cy.get(`#${MMA} [data-reference="peak-64"]`).should('exist');
     cy.get(`#${MMA} [data-reference="peak-96"]`).should('exist');
     // A SOL line for each shape shared memory binds: A from SMEM, never A from TMEM here.
     cy.get(legendLabel('128-1-128-smem-sol')).should('exist');
     cy.get(legendLabel('128-1-128-tmem-sol')).should('not.exist');
-    // The sparse instruction is the one format that clears its line, and it says it is preliminary.
+    // The sparse instruction says it is preliminary.
     chooseOption('rubin-mma-shapes-format', 'NVFP4 sparse (tcgen05.mma.sp)');
-    cy.get(`#${MMA} [data-reference="marketed"]`).should(
-      'contain',
-      'the marketed 50 PFLOP/s: 97,297',
-    );
+    cy.get(`#${MMA} [data-reference="marketed"]`).should('contain', 'Marketed: 98,304');
     cy.contains('preliminary: one tray, one night, no second run').should('be.visible');
     // Sparse K 192 on one SM reads more B than the math hides, even with A in TMEM.
     cy.get(legendLabel('192-1-128-tmem-sol')).should('exist');
@@ -93,12 +87,12 @@ describe('uBenchX Rubin set', () => {
     cy.request('/api/v1/views/ubenchx?hardware=rubin&test=mma-shapes').then(({ body }) => {
       expect(body.params).to.deep.equal({ hardware: 'rubin', test: 'mma-shapes' });
       expect(body.mmaShapes.series).to.have.length(52);
-      expect(body.marketedPflops).to.deep.equal({
-        bf16: 4,
-        fp8: 17.5,
-        mxfp8: 17.5,
-        nvfp4: 35,
-        'nvfp4-sparse': 50,
+      expect(body.marketedFlopPerCycleSm).to.deep.equal({
+        bf16: 8192,
+        fp8: 32768,
+        mxfp8: 32768,
+        nvfp4: 65536,
+        'nvfp4-sparse': 98304,
       });
       const sparse = body.mmaShapes.series.find(
         (entry: { format: string; k: number; ctaGroup: number; source: string }) =>

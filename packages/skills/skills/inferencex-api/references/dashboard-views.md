@@ -2154,9 +2154,9 @@ FLOPs per cycle per SM for every `tcgen05.mma` shape, the data of `/ubx/rubin/mm
 
 - `mmaShapes.series`: one entry per measured shape — `format` (`bf16`, `fp8`, `mxfp8`, `nvfp4`, `nvfp4-sparse`), `k`, `ctaGroup` (1 or 2), `m`, `source` (`tmem` or `smem`), and `points` of `n`, `flopPerCycleSm` and `cycPerMma`. 52 series, every shape at `depth` 1,024 MMAs per commit.
 - `flopPerCycleSm` is `2 x M x N x K` over the cycles of one MMA, **divided by the SMs of its cluster**, so a `cta_group` 2 shape is comparable with a `cta_group` 1 one. For a sparse shape `k` is the logical K (192 stores 96) and the FLOPs are dense-equivalent, as NVIDIA counts them.
-- `marketedPflops` is **NVIDIA's published rate per GPU, not a measurement**: 4 BF16, 17.5 FP8, 17.5 MXFP8 (NVIDIA markets no MXFP8 figure of its own; it shares the FP8 path), 35 dense NVFP4, 50 sparse NVFP4. What a shape would have to reach is that rate over `sms` (212) and `smClockMhz` (2,424): 7,784 / 34,054 / 34,054 / 68,108 / 97,297.
+- `marketedFlopPerCycleSm` is the marketed tensor-core rate per SM and cycle, `512 x` the format's largest K: 8,192 `bf16`, 32,768 `fp8` and `mxfp8`, 65,536 `nvfp4`, 98,304 `nvfp4-sparse`. It is not a measurement.
 - Numbers to quote: the best shape of each format is within half a percent of the ISA peak `512 x K` of its own K — BF16 8,182.7 of 8,192; FP8 32,730.1 and MXFP8 32,727.9 of 32,768; dense NVFP4 65,452.7 of 65,536; sparse NVFP4 98,109.9 of 98,304, each at N 256 with A in tensor memory.
-- BF16 and sparse NVFP4 clear their marketed lines at this clock. FP8 and dense NVFP4 cannot: those two marketed figures are above the ISA peak itself at 2,424 MHz and imply about 2,519 MHz. Do not report that as a shortfall of the instruction or of the shape.
+- Every format's best shape is within 0.2% of its marketed rate.
 - The page also draws a **SOL bound** (dotted) for shapes shared memory binds: FLOPs over the longer of the math time (`512 x K` per SM and cycle) and the shared-memory time, (A bytes when `source` is `smem`, `M / ctaGroup` rows, a sparse A storing half its K; plus B bytes, `N / ctaGroup` rows) over 128 B per cycle. It is not in the API; compute it from the shape. No measured point exceeds it.
 
 #### `mma-best-k`

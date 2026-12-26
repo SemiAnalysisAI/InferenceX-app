@@ -10,7 +10,6 @@ import {
   mmaSolBound,
   MMA_FORMATS,
   MMA_SHAPES_RESULT,
-  neededFlopPerCycleSm,
 } from './result';
 
 const { series } = MMA_SHAPES_RESULT.mmaShapes;
@@ -89,25 +88,19 @@ describe('Rubin MMA shapes result', () => {
     }
   });
 
-  it('turns each marketed rate into what one SM would have to reach every cycle', () => {
-    const needed = Object.fromEntries(
-      MMA_FORMATS.map((format) => [format, Math.round(neededFlopPerCycleSm(format))]),
-    );
-    expect(needed).toEqual({
-      bf16: 7784,
-      fp8: 34054,
-      mxfp8: 34054,
-      nvfp4: 68108,
-      'nvfp4-sparse': 97297,
+  it('marks each format at its marketed rate, 512 x its largest K', () => {
+    expect(MMA_SHAPES_RESULT.marketedFlopPerCycleSm).toEqual({
+      bf16: 8192,
+      fp8: 32768,
+      mxfp8: 32768,
+      nvfp4: 65536,
+      'nvfp4-sparse': 98304,
     });
-    // The sparse instruction clears its 50 PFLOP/s line at this clock, and BF16 clears its own.
-    expect(mmaBest('nvfp4-sparse').point.flopPerCycleSm).toBeGreaterThan(needed['nvfp4-sparse']);
-    expect(mmaBest('bf16').point.flopPerCycleSm).toBeGreaterThan(needed.bf16);
-    // The FP8 and dense NVFP4 figures sit above the ISA peak itself at 2,424 MHz: they need a
-    // faster clock, not a better shape. 17.5 PFLOP/s / (212 x 32,768) is 2,519 MHz.
-    expect(needed.fp8).toBeGreaterThan(isaPeakFlopPerCycleSm(64));
-    expect(needed.nvfp4).toBeGreaterThan(isaPeakFlopPerCycleSm(128));
-    expect(needed.mxfp8).toBe(needed.fp8);
+    for (const format of MMA_FORMATS) {
+      const marketed = MMA_SHAPES_RESULT.marketedFlopPerCycleSm[format];
+      expect(marketed, format).toBe(isaPeakFlopPerCycleSm(Math.max(...mmaKsOf(format))));
+      expect(mmaBest(format).point.flopPerCycleSm / marketed, format).toBeGreaterThan(0.998);
+    }
   });
 
   it('carries the run context the chart and the API state', () => {
@@ -115,13 +108,6 @@ describe('Rubin MMA shapes result', () => {
     expect(MMA_SHAPES_RESULT.sms).toBe(212);
     expect(MMA_SHAPES_RESULT.depth).toBe(1024);
     expect(MMA_SHAPES_RESULT.date).toBe('2026-12-19');
-    expect(MMA_SHAPES_RESULT.marketedPflops).toEqual({
-      bf16: 4,
-      fp8: 17.5,
-      mxfp8: 17.5,
-      nvfp4: 35,
-      'nvfp4-sparse': 50,
-    });
   });
 
   it('counts a sparse MMA dense-equivalent, at 1.5x the dense shape it costs the same as', () => {

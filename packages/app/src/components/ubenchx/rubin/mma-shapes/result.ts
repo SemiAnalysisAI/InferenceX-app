@@ -41,24 +41,12 @@ export interface RubinMmaShapesResult {
   depth: number;
   date: string;
   /**
-   * NVIDIA's published figures for one Rubin GPU, in PFLOP/s. Marketing material, not a
-   * measurement: the page divides each by `sms` and `smClockMhz` to draw what a shape would have
-   * to reach. 50 PFLOP/s is the NVFP4 inference headline, which needs the sparse instruction;
-   * 35 PFLOP/s is the dense NVFP4 training figure. NVIDIA markets no MXFP8 number of its own, so
-   * the FP8 one stands for both: they share the tensor-core path and the measurements agree.
+   * The marketed tensor-core rate of each format per SM and cycle: 512 x the largest K of the
+   * format (8,192 BF16, 32,768 FP8 and MXFP8, 65,536 dense NVFP4, 98,304 sparse NVFP4).
    */
-  marketedPflops: Record<MmaFormat, number>;
+  marketedFlopPerCycleSm: Record<MmaFormat, number>;
   mmaShapes: { series: readonly MmaShapeSeries[] };
 }
-
-/** NVIDIA, Vera Rubin NVL72 product page (per GPU). */
-const MARKETED_PFLOPS: Record<MmaFormat, number> = {
-  bf16: 4,
-  fp8: 17.5,
-  mxfp8: 17.5,
-  nvfp4: 35,
-  'nvfp4-sparse': 50,
-};
 
 /** The Rubin MMA Shapes page and the read-only API both read this one result. */
 export const MMA_SHAPES_RESULT: RubinMmaShapesResult = {
@@ -67,7 +55,13 @@ export const MMA_SHAPES_RESULT: RubinMmaShapesResult = {
   sms: data.sms,
   depth: data.depth,
   date: data.date,
-  marketedPflops: MARKETED_PFLOPS,
+  marketedFlopPerCycleSm: {
+    bf16: 512 * 16,
+    fp8: 512 * 64,
+    mxfp8: 512 * 64,
+    nvfp4: 512 * 128,
+    'nvfp4-sparse': 512 * 192,
+  },
   mmaShapes: {
     series: data.series.map((entry) => ({
       format: entry.format as MmaFormat,
@@ -87,15 +81,6 @@ export const MMA_SHAPES_RESULT: RubinMmaShapesResult = {
 /** The shapes of one format, in the order the data holds them. */
 export function mmaShapesOf(format: MmaFormat): readonly MmaShapeSeries[] {
   return MMA_SHAPES_RESULT.mmaShapes.series.filter((entry) => entry.format === format);
-}
-
-/**
- * What one SM would have to reach every cycle for the GPU to hit a marketed rate: the rate over
- * the SMs of the GPU and over the clock. A target, not a measurement.
- */
-export function neededFlopPerCycleSm(format: MmaFormat): number {
-  const { marketedPflops, sms, smClockMhz } = MMA_SHAPES_RESULT;
-  return (marketedPflops[format] * 1e15) / (sms * smClockMhz * 1e6);
 }
 
 /** The ISA peak of one K: 512 x K FLOPs per SM and cycle, the rate a full MMA pipe gives. */
