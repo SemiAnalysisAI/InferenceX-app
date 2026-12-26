@@ -4,6 +4,7 @@ import { SupportersBar } from '@/components/quotes/supporters-bar';
 import { LandingPageAnalytics } from '@/components/landing/landing-analytics';
 import { CuratedViewCard } from '@/components/landing/curated-view-card';
 import { LandingNewsFeed, LatestNews } from '@/components/landing/latest-news';
+import { RedesignLandingHero } from '@/components/redesign/landing-hero';
 import { NudgeEngine } from '@/components/nudges/nudge-engine';
 import { FAVORITE_PRESETS } from '@/components/favorites/favorite-presets';
 import { analyticsPlacement } from '@/lib/analytics/placement';
@@ -31,7 +32,8 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale } = {}) {
         scope="landing"
         modalBodies={{ 'landing-news-modal': <LandingNewsFeed locale={locale} /> }}
       />
-      <div className="container mx-auto flex flex-col gap-6 px-4 lg:px-8">
+      <RedesignLandingHero />
+      <div className="container mx-auto flex flex-col gap-6 px-4 lg:px-8" data-rd="landing-body">
         <SupportersBar locale={locale} placement="landing_section" />
 
         <div className="contents" {...analyticsPlacement('landing_hero')}>
