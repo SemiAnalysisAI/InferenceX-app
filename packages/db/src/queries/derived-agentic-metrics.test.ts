@@ -42,6 +42,25 @@ describe('computeDerivedFromBlob', () => {
     expect(out.e2el_per_osl?.p75).toBeCloseTo(0.035, 8);
   });
 
+  it.each([
+    [{ full_response_request_latency: 0, full_decode_duration: 0 }, 0.1],
+    [{ full_response_request_latency: -1, full_decode_duration: -10 }, 0.2],
+    [{ time_to_first_token: 0, full_decode_duration: 300 }, 0.3],
+    [{ time_to_first_token: undefined, full_response_request_latency: { value: 400 } }, 0.4],
+  ] as const)('uses latency metrics for a single-token turn with %j', (metrics, expected) => {
+    const line = JSON.stringify({
+      metadata: { request_start_ns: 0, request_end_ns: 10_000_000_000 },
+      metrics: {
+        input_sequence_length: 10,
+        output_sequence_length: 1,
+        request_latency: 200,
+        time_to_first_token: 100,
+        ...metrics,
+      },
+    });
+    expect(computeDerivedFromBlob(line).e2el_per_osl?.p90).toBeCloseTo(expected, 8);
+  });
+
   it('OSL cancels out of the ratio when TTFT and ITL are identical', () => {
     const jsonl = [
       rec('s1', 0, { isl: 100, osl: 100, ttft_ms: 2000, latency_ms: 3980 }),
@@ -139,6 +158,32 @@ interface WrittenStats {
 }
 
 describe('getDerivedAgenticMetrics write-back', () => {
+  it('reconstructs and stores full-response ratios when replaying older profiles', async () => {
+    const blob = gzipSync(
+      JSON.stringify({
+        metrics: {
+          input_sequence_length: 100,
+          output_sequence_length: 50,
+          request_latency: 500,
+          time_to_first_token: 100,
+          full_decode_duration: 1900,
+        },
+      }),
+    );
+    const { sql, calls } = mockSql([
+      [statsRow({})],
+      [{ benchmark_result_id: 7, trace_replay_id: 870, has_server_metrics: false }],
+      [{ parts: 0, inline_size: blob.length }],
+      [{ data: blob }],
+    ]);
+
+    const result = await getDerivedAgenticMetrics(sql, [7]);
+
+    expect(result[7]?.p75_e2e_norm_intvty).toBeCloseTo(25, 6);
+    expect(result[7]?.p90_e2e_norm_intvty).toBeCloseTo(25, 6);
+    expect((calls[4]!.values[0] as WrittenStats).e2elPerOsl?.p90).toBeCloseTo(0.04, 8);
+  });
+
   it('reads v10 ratios without reparsing or stamping legacy server fields current', async () => {
     const { sql, calls } = mockSql([[statsRow({ version: 10, e2el_per_osl_p90: 0.25 })]]);
     const result = await getDerivedAgenticMetrics(sql, [7]);
