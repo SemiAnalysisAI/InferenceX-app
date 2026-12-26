@@ -2163,6 +2163,7 @@ FLOPs per cycle per SM for every `tcgen05.mma` shape, the data of `/ubx/rubin/mm
 
 The best rate of each format at each K, the data of `/ubx/rubin/mma-best-k`, derived from `mma-shapes`.
 
+- `marketedFlopPerCycleSm`: per format, `512 x` its largest K — 8,192 `bf16`, 32,768 `fp8` and `mxfp8`, 65,536 `nvfp4`, 98,304 `nvfp4-sparse`. The page draws it as a dashed line over each format's group of bars.
 - `mmaBestPerK`: one entry per (`format`, `k`) measured, 10 in all — `flopPerCycleSm` (the best over every shape, N and A source), `isaPeakFlopPerCycleSm` (`512 x k`), and `ctaGroup`, `m`, `n`, `source`, `cycPerMma` of the shape that reached it.
 - Numbers to quote: every entry is within 0.2% of `512 x k`, at N 256 with A in tensor memory, `cta_group` 1 M 128 except sparse K 192 (`cta_group` 2 M 256). The sparse entries carry the preliminary caveat.
 

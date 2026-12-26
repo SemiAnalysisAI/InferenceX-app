@@ -85,8 +85,6 @@ const EN = {
     denseEquivalent:
       'FLOPs are dense-equivalent: 2 x M x N x logical K, as NVIDIA counts a sparse MMA. Half of A is zero and not stored.',
   },
-  legendKey:
-    'One line per shape of the instruction. A shape is a (cta_group, M, K); a cta_group 2 MMA runs on two SMs, and its FLOPs are divided by two so every line is per SM. The marketed line is NVIDIA’s published rate over 212 SMs at this 2,424 MHz clock: its FP8 and dense NVFP4 figures imply about 2,519 MHz instead, so at this clock a shape sitting on the ISA peak still falls about 4% short of the line. Dotted: the SOL bound, the longer of the math time and the time to read A and B from shared memory at 128 bytes per cycle; drawn only where shared memory sets it, since elsewhere it is the ISA peak. M 64 shapes take the cycles of an M 128 MMA and reach half of their bound.',
   csvNote: 'Rubin tcgen05.mma FLOPs per cycle per SM, every shape at 1,024 MMAs per commit',
 };
 
@@ -139,8 +137,6 @@ const ZH: typeof EN = {
     denseEquivalent:
       'FLOPs 按等效稠密口径计算：2 x M x N x 逻辑 K，与 NVIDIA 对稀疏 MMA 的口径一致。A 有一半为零且不存储。',
   },
-  legendKey:
-    '每种指令形状一条线。形状由 (cta_group, M, K) 确定；cta_group 2 的 MMA 在两个 SM 上执行，其 FLOPs 已除以 2，因此每条线都是单 SM 口径。标称线为 NVIDIA 公布的算力除以 212 个 SM 和此处的 2,424 MHz 时钟：其 FP8 与稠密 NVFP4 数字对应约 2,519 MHz，因此在此时钟下，即使形状达到 ISA 峰值，仍比该线低约 4%。点线为 SOL 上限：计算时间与按每周期 128 字节从共享内存读取 A、B 的时间中的较长者；仅在由共享内存决定时绘制，其余情况下即为 ISA 峰值。M 64 的形状耗费与 M 128 MMA 相同的周期，只能达到其上限的一半。',
   csvNote: 'Rubin tcgen05.mma 每周期每 SM 的 FLOPs，每次 commit 1,024 条 MMA 下的全部形状',
 };
 
@@ -330,7 +326,6 @@ export function MmaShapesContent() {
         curve="linear"
         references={references}
         tooltip={tooltip}
-        legendKey={t.legendKey}
         csv={() => ({
           headers: [
             'format',

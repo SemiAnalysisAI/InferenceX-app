@@ -1,6 +1,8 @@
 import {
   isaPeakFlopPerCycleSm,
   mmaBestPerK,
+  MMA_FORMATS,
+  mmaKsOf,
   MMA_SHAPES_RESULT,
   type MmaFormat,
   type MmaSource,
@@ -27,6 +29,11 @@ export interface RubinMmaBestKResult {
   sms: number;
   depth: number;
   date: string;
+  /**
+   * The marketed tensor-core rate of each format per SM and cycle: 512 x the largest K of the
+   * format (8,192 BF16, 32,768 FP8 and MXFP8, 65,536 dense NVFP4, 98,304 sparse NVFP4).
+   */
+  marketedFlopPerCycleSm: Readonly<Record<MmaFormat, number>>;
   /** One entry per (format, K) the sweeps measured, in format order, K rising. */
   mmaBestPerK: readonly MmaBestKEntry[];
 }
@@ -41,6 +48,9 @@ export const MMA_BEST_K_RESULT: RubinMmaBestKResult = {
   sms: MMA_SHAPES_RESULT.sms,
   depth: MMA_SHAPES_RESULT.depth,
   date: MMA_SHAPES_RESULT.date,
+  marketedFlopPerCycleSm: Object.fromEntries(
+    MMA_FORMATS.map((format) => [format, isaPeakFlopPerCycleSm(Math.max(...mmaKsOf(format)))]),
+  ) as Record<MmaFormat, number>,
   mmaBestPerK: mmaBestPerK().map(({ format, k, series, point }) => ({
     format,
     k,

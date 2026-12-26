@@ -112,16 +112,35 @@ describe('uBenchX Rubin set', () => {
     });
   });
 
-  it('draws the best rate of each format at each K against the ISA peak', () => {
+  it('draws the best rate of each format at each K as bars, under each marketed line', () => {
     cy.visit('/ubx/rubin/mma-best-k');
     assertSelectedSet('rubin');
     cy.get(`#${BEST_K}`).should('be.visible');
-    for (const key of ['isa-peak', 'bf16', 'fp8', 'mxfp8', 'nvfp4', 'nvfp4-sparse'])
-      cy.get(legendLabel(key)).should('exist');
+    cy.get(`#${BEST_K} .rubin-mma-bar`).should('have.length', 10);
+    cy.get(`#${BEST_K} .rubin-mma-marketed[data-format="nvfp4"]`).should(
+      'contain',
+      'Marketed 65,536',
+    );
+    cy.get(`#${BEST_K} .rubin-mma-marketed[data-format="fp8"]`).should(
+      'contain',
+      'Marketed 32,768',
+    );
+    cy.get(`#${BEST_K} .rubin-mma-marketed[data-format="mxfp8"]`).should(
+      'contain',
+      'Marketed 32,768',
+    );
+    // Selecting a K in the legend isolates its bars: K 64 is in FP8, MXFP8 and dense NVFP4.
+    cy.get(legendLabel('k-64')).click();
+    cy.get(`#${BEST_K} .rubin-mma-bar`).should('have.length', 3);
     cy.request('/api/v1/views/ubenchx?hardware=rubin&test=mma-best-k').then(({ body }) => {
       expect(body.mmaBestPerK).to.have.length(10);
-      for (const entry of body.mmaBestPerK)
-        expect(entry.flopPerCycleSm / entry.isaPeakFlopPerCycleSm).to.be.greaterThan(0.998);
+      expect(body.marketedFlopPerCycleSm).to.deep.equal({
+        bf16: 8192,
+        fp8: 32768,
+        mxfp8: 32768,
+        nvfp4: 65536,
+        'nvfp4-sparse': 98304,
+      });
     });
   });
 

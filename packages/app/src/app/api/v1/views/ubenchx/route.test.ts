@@ -1266,6 +1266,7 @@ describe('ubenchx Rubin set (hardware=rubin)', () => {
     expect(body.params).toEqual({ hardware: 'rubin', test: 'mma-best-k' });
     expect(body.mmaBestPerK).toEqual(MMA_BEST_K_RESULT.mmaBestPerK);
     expect(body.mmaBestPerK).toHaveLength(10);
+    expect(body.marketedFlopPerCycleSm).toEqual(MMA_BEST_K_RESULT.marketedFlopPerCycleSm);
     expect(body.charts).toBeUndefined();
   });
 
