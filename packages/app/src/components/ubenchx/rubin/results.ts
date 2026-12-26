@@ -1,7 +1,12 @@
+import { LATENCY_SWEEP_RESULT, type RubinLatencySweepResult } from './latency-sweep/result';
 import { SM_L2_LATENCY_RESULT, type RubinSmL2LatencyResult } from './sm-l2-latency/result';
 import type { RubinTestSlug } from './tests';
 
+/** What one Rubin test returns. Each view has a shape of its own; neither has `charts`. */
+export type RubinResult = RubinSmL2LatencyResult | RubinLatencySweepResult;
+
 /** Every Rubin result by test slug, for the read-only API. No page may import it. */
-export const RUBIN_RESULTS: Record<RubinTestSlug, RubinSmL2LatencyResult> = {
+export const RUBIN_RESULTS: Record<RubinTestSlug, RubinResult> = {
   'sm-l2-latency': SM_L2_LATENCY_RESULT,
+  'latency-sweep': LATENCY_SWEEP_RESULT,
 };

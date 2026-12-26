@@ -81,8 +81,9 @@ export interface Trn3ReferenceLine {
   /** `y` (default): a horizontal line at a y value. `x`: a vertical line at an x value. */
   axis?: 'x' | 'y';
   /**
-   * Which end of a horizontal line carries the label: `end` (default, the right) or `start`, for
-   * a chart whose series reach the line at the right.
+   * Which side carries the label. On a horizontal line: `end` (default, the right) or `start`,
+   * for a chart whose series reach the line at the right. On a vertical line: `end` (default,
+   * just left of the line) or `start`, just right of it, to keep two nearby labels apart.
    */
   labelAnchor?: 'start' | 'end';
   /**
@@ -420,13 +421,14 @@ export function Trn3LineChart({
         .attr('x2', (reference) => (vertical(reference) ? xScale(reference.value) : width))
         .attr('y1', (reference) => (vertical(reference) ? top : yScale(reference.value)))
         .attr('y2', (reference) => (vertical(reference) ? bottom : yScale(reference.value)));
-      const atStart = (reference: Trn3ReferenceLine) =>
-        !vertical(reference) && reference.labelAnchor === 'start';
+      const atStart = (reference: Trn3ReferenceLine) => reference.labelAnchor === 'start';
       rows
         .select('text')
         .attr('text-anchor', (reference) => (atStart(reference) ? 'start' : 'end'))
         .attr('x', (reference) => {
-          if (vertical(reference)) return xScale(reference.value) - 4;
+          if (vertical(reference)) {
+            return atStart(reference) ? xScale(reference.value) + 4 : xScale(reference.value) - 4;
+          }
           return atStart(reference) ? 4 : width - 4;
         })
         .attr('y', (reference) => (vertical(reference) ? top + 10 : yScale(reference.value) - 5))

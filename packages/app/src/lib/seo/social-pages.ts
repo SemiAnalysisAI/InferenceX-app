@@ -123,6 +123,7 @@ const ubenchTopics: Record<UbenchPath, Localized> = {
   'blackwell/mma': { en: 'MMA throughput and latency', zh: 'MMA 吞吐量与延迟' },
   'blackwell/mma-in-flight': { en: 'MMA instructions in flight', zh: 'MMA 并发指令数' },
   'rubin/sm-l2-latency': { en: 'SM-to-SM latency', zh: 'SM 间延迟' },
+  'rubin/latency-sweep': { en: 'Latency sweep', zh: '延迟扫描' },
   'trainium3/matmul-performance': { en: 'Matrix multiplication performance', zh: '矩阵乘法性能' },
   'trainium3/systolic-array': { en: 'Systolic array model', zh: '脉动阵列模型' },
   'trainium3/power-throttling': { en: 'Power throttling', zh: '功耗降频' },

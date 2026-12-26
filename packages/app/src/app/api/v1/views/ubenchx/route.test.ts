@@ -10,7 +10,8 @@ import { BLACKWELL_TEST_SLUGS } from '@/components/ubenchx/blackwell/tests';
 import { ASCEND_CORE_MEMORY_PROFILE } from '@/components/ubenchx/huawei/core-memory-profile/result';
 import { HUAWEI_RESULTS } from '@/components/ubenchx/huawei/results';
 import { HUAWEI_TEST_SLUGS } from '@/components/ubenchx/huawei/tests';
-import { RUBIN_RESULTS } from '@/components/ubenchx/rubin/results';
+import { LATENCY_SWEEP_RESULT } from '@/components/ubenchx/rubin/latency-sweep/result';
+import { SM_L2_LATENCY_RESULT } from '@/components/ubenchx/rubin/sm-l2-latency/result';
 import { SM_L2_RUNS } from '@/components/ubenchx/sm-l2-data';
 import { transformSmL2Run } from '@/components/ubenchx/sm-l2-transform';
 import { TRAINIUM3_RESULTS } from '@/components/ubenchx/trainium3/results';
@@ -1237,9 +1238,16 @@ describe('ubenchx Rubin set (hardware=rubin)', () => {
   it('serves the heatmap the page draws and rejects a gpu filter', async () => {
     const body = await json({ hardware: 'rubin', test: 'sm-l2-latency' });
     expect(body.params).toEqual({ hardware: 'rubin', test: 'sm-l2-latency' });
-    expect(body.smL2Distance).toEqual(RUBIN_RESULTS['sm-l2-latency'].smL2Distance);
+    expect(body.smL2Distance).toEqual(SM_L2_LATENCY_RESULT.smL2Distance);
     const rejected = await GET(request({ hardware: 'rubin', gpu: 'all' }));
     expect(rejected.status).toBe(400);
+  });
+
+  it('serves the latency sweep the page draws', async () => {
+    const body = await json({ hardware: 'rubin', test: 'latency-sweep' });
+    expect(body.params).toEqual({ hardware: 'rubin', test: 'latency-sweep' });
+    expect(body.latencySweep).toEqual(LATENCY_SWEEP_RESULT.latencySweep);
+    expect(body.charts).toBeUndefined();
   });
 
   it('documents the set in both languages', () => {
