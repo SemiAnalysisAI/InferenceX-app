@@ -1,6 +1,6 @@
 # uBenchX Rubin microbenchmark set
 
-"Rubin" is the first segment of the uBenchX benchmark-set switcher (Rubin, Trainium3, Blackwell, Ascend 950PR, then Cross-hardware), and uBenchX opens on it: `/ubx`, `/ubx/rubin` and their `/zh` siblings redirect to `/ubx/rubin/mma-best-k`, the first view of its menu, and the header's UBenchX link points there. Pages that name no set (the cross-hardware views) still use the cross-hardware set. It has four views, all of one Vera Rubin NVL72 GPU and all under `/ubx/rubin` (and the same paths under `/zh`):
+"Rubin SM107" is the first segment of the uBenchX benchmark-set switcher (Rubin SM107, Trainium3, Blackwell SM100, Ascend 950PR, then Cross-hardware), and uBenchX opens on it: `/ubx`, `/ubx/rubin` and their `/zh` siblings redirect to `/ubx/rubin/mma-best-k`, the first view of its menu, and the header's UBenchX link points there. Pages that name no set (the cross-hardware views) still use the cross-hardware set. It has four views, all of one Vera Rubin NVL72 GPU and all under `/ubx/rubin` (and the same paths under `/zh`):
 
 - **MMA Best per K** (`mma-best-k`): the best rate of each format at each K, over every shape.
 - **SM-to-SM Latency** (`sm-l2-latency`): the SM-to-SM L2 latency heatmap, with the measured TPC skyline of the same run as its subtitle.

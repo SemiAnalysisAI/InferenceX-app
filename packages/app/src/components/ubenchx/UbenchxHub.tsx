@@ -205,7 +205,7 @@ interface SetLogoFiles {
 export const UBENCHX_SETS = [
   {
     key: 'rubin',
-    label: 'Rubin',
+    label: 'Rubin SM107',
     logo: {
       light: 'nvidia.svg',
       dark: 'nvidia-dark.svg',
@@ -221,7 +221,7 @@ export const UBENCHX_SETS = [
   },
   {
     key: 'blackwell',
-    label: 'Blackwell',
+    label: 'Blackwell SM100',
     // The plain NVIDIA mark until the set is chosen, then the mark in NVIDIA green, which reads
     // on both surfaces, so one file serves both.
     logo: {
