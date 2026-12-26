@@ -2,11 +2,13 @@ import { Card } from '@/components/ui/card';
 import { AgentXCompareHero } from '@/components/compare/agentx-compare-hero';
 import { SupportersBar } from '@/components/quotes/supporters-bar';
 import { LandingPageAnalytics } from '@/components/landing/landing-analytics';
+import { VariantLanding } from '@/components/redesign/variant-landing';
 import { CuratedViewCard } from '@/components/landing/curated-view-card';
 import { LandingNewsFeed, LatestNews } from '@/components/landing/latest-news';
 import { NudgeEngine } from '@/components/nudges/nudge-engine';
 import { FAVORITE_PRESETS } from '@/components/favorites/favorite-presets';
 import { analyticsPlacement } from '@/lib/analytics/placement';
+import { readUiVariant } from '@/lib/redesign/read-variant';
 import type { Locale } from '@/lib/i18n/i18n';
 
 const STRINGS = {
@@ -22,8 +24,21 @@ const STRINGS = {
 
 const SHOW_QUICK_COMPARISONS = false;
 
-export function LandingPage({ locale = 'en' }: { locale?: Locale } = {}) {
+export async function LandingPage({ locale = 'en' }: { locale?: Locale } = {}) {
   const t = STRINGS[locale];
+  const variant = await readUiVariant();
+  if (variant) {
+    return (
+      <div className="relative">
+        <LandingPageAnalytics />
+        <NudgeEngine
+          scope="landing"
+          modalBodies={{ 'landing-news-modal': <LandingNewsFeed locale={locale} /> }}
+        />
+        <VariantLanding variant={variant} locale={locale} />
+      </div>
+    );
+  }
   return (
     <main className="relative">
       <LandingPageAnalytics />
