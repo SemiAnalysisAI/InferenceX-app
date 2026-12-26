@@ -4,6 +4,25 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
+    id: '2026-12-25-rubin-ubenchx',
+    date: '2026-12-25',
+    publishedAt: '2026-12-26T01:30:00Z',
+    tag: 'feature',
+    logo: LOGO.nvidia,
+    href: '/ubx/rubin/latency-sweep',
+    en: {
+      title:
+        'Merry Christmas: Rubin UBenchX 400 Cycle Cross-Die Latency, Locality Domains, L2 Latency, SM to SM Latency',
+      summary:
+        'Merry Christmas! Here is our first Rubin UBenchX (Beta) Experiments, Up next, new SM107a tcgen05 mma shapes, HBM write & read latency & bandwidth & NVLink latency also',
+    },
+    zh: {
+      title: '圣诞快乐：Rubin UBenchX 跨 die 400 周期延迟、局部性域、L2 延迟、SM 间延迟',
+      summary:
+        '圣诞快乐！这是我们首批 Rubin UBenchX（Beta）实验。接下来还有 SM107a 新的 tcgen05 mma 形状、HBM 读写延迟与带宽，以及 NVLink 延迟。',
+    },
+  },
+  {
     id: '2026-12-25-glm-5-4-loop-transformer-agentx',
     date: '2026-12-25',
     publishedAt: '2026-12-25T05:24:00Z',
