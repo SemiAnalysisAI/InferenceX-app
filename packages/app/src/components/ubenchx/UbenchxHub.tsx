@@ -90,6 +90,7 @@ const STRINGS = {
       'sm-l2-latency': 'SM-to-SM Latency',
       'latency-sweep': 'Latency Sweep',
       'mma-shapes': 'MMA Shapes',
+      'mma-best-k': 'MMA Best per K',
     },
     huaweiGroups: {
       memory: 'Memory',
@@ -153,6 +154,7 @@ const STRINGS = {
       'sm-l2-latency': 'SM 间延迟',
       'latency-sweep': '延迟扫描',
       'mma-shapes': 'MMA 形状',
+      'mma-best-k': '各 K 最佳 MMA',
     },
     huaweiGroups: {
       memory: '内存',

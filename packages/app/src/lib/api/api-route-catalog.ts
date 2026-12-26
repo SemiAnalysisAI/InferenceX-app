@@ -1597,7 +1597,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/ubenchx/rubin/results.ts',
-    sourceSha256: '19308e7f1ae3aea92f2f62d9df2c2ca5dfe49e39289643d1c5281d9ad9a66f03',
+    sourceSha256: '46d4e7c02ae3367d930deb6e77f2774b6b296191fb0da8442eb1bccff60170da',
     reviewArea: {
       en: 'The Rubin microbenchmark results the uBenchX API serves for hardware=rubin, one per test.',
       zh: 'uBenchX API 在 hardware=rubin 时返回的 Rubin 微基准测试结果，每个测试一项。',

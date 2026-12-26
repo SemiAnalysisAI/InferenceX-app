@@ -6,6 +6,7 @@ export const RUBIN_TESTS = [
   { slug: 'sm-l2-latency' },
   { slug: 'latency-sweep' },
   { slug: 'mma-shapes' },
+  { slug: 'mma-best-k' },
 ] as const;
 
 export type RubinTestSlug = (typeof RUBIN_TESTS)[number]['slug'];

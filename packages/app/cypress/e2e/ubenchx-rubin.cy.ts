@@ -3,6 +3,7 @@ import { chooseOption } from '../support/ubenchx-trainium3/common';
 
 const SWEEP = 'rubin-latency-sweep';
 const MMA = 'rubin-mma-shapes';
+const BEST_K = 'rubin-mma-best-k';
 const legendLabel = (seriesKey: string) =>
   `[data-testid="chart-legend"] label[for="checkbox-${seriesKey}"]`;
 
@@ -74,6 +75,9 @@ describe('uBenchX Rubin set', () => {
     cy.get(`#${MMA} [data-reference="peak-128"]`).should('contain', 'ISA peak, K 128: 65,536');
     cy.get(`#${MMA} [data-reference="peak-64"]`).should('exist');
     cy.get(`#${MMA} [data-reference="peak-96"]`).should('exist');
+    // A SOL line for each shape shared memory binds: A from SMEM, never A from TMEM here.
+    cy.get(legendLabel('128-1-128-smem-sol')).should('exist');
+    cy.get(legendLabel('128-1-128-tmem-sol')).should('not.exist');
     // The sparse instruction is the one format that clears its line, and it says it is preliminary.
     chooseOption('rubin-mma-shapes-format', 'NVFP4 sparse (tcgen05.mma.sp)');
     cy.get(`#${MMA} [data-reference="marketed"]`).should(
@@ -81,6 +85,8 @@ describe('uBenchX Rubin set', () => {
       'the marketed 50 PFLOP/s: 97,297',
     );
     cy.contains('preliminary: one tray, one night, no second run').should('be.visible');
+    // Sparse K 192 on one SM reads more B than the math hides, even with A in TMEM.
+    cy.get(legendLabel('192-1-128-tmem-sol')).should('exist');
   });
 
   it('serves the MMA shapes through the read-only API', () => {
@@ -103,6 +109,19 @@ describe('uBenchX Rubin set', () => {
       );
       expect(sparse.points.at(-1).flopPerCycleSm).to.equal(98109.9);
       expect(body.charts).to.equal(undefined);
+    });
+  });
+
+  it('draws the best rate of each format at each K against the ISA peak', () => {
+    cy.visit('/ubx/rubin/mma-best-k');
+    assertSelectedSet('rubin');
+    cy.get(`#${BEST_K}`).should('be.visible');
+    for (const key of ['isa-peak', 'bf16', 'fp8', 'mxfp8', 'nvfp4', 'nvfp4-sparse'])
+      cy.get(legendLabel(key)).should('exist');
+    cy.request('/api/v1/views/ubenchx?hardware=rubin&test=mma-best-k').then(({ body }) => {
+      expect(body.mmaBestPerK).to.have.length(10);
+      for (const entry of body.mmaBestPerK)
+        expect(entry.flopPerCycleSm / entry.isaPeakFlopPerCycleSm).to.be.greaterThan(0.998);
     });
   });
 

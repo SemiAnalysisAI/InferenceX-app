@@ -11,6 +11,7 @@ import { ASCEND_CORE_MEMORY_PROFILE } from '@/components/ubenchx/huawei/core-mem
 import { HUAWEI_RESULTS } from '@/components/ubenchx/huawei/results';
 import { HUAWEI_TEST_SLUGS } from '@/components/ubenchx/huawei/tests';
 import { LATENCY_SWEEP_RESULT } from '@/components/ubenchx/rubin/latency-sweep/result';
+import { MMA_BEST_K_RESULT } from '@/components/ubenchx/rubin/mma-best-k/result';
 import { MMA_SHAPES_RESULT } from '@/components/ubenchx/rubin/mma-shapes/result';
 import { SM_L2_LATENCY_RESULT } from '@/components/ubenchx/rubin/sm-l2-latency/result';
 import { SM_L2_RUNS } from '@/components/ubenchx/sm-l2-data';
@@ -1257,6 +1258,14 @@ describe('ubenchx Rubin set (hardware=rubin)', () => {
     expect(body.mmaShapes).toEqual(MMA_SHAPES_RESULT.mmaShapes);
     expect(body.marketedPflops).toEqual(MMA_SHAPES_RESULT.marketedPflops);
     expect(body.sms).toBe(212);
+    expect(body.charts).toBeUndefined();
+  });
+
+  it('serves the best MMA rate per format and K the page draws', async () => {
+    const body = await json({ hardware: 'rubin', test: 'mma-best-k' });
+    expect(body.params).toEqual({ hardware: 'rubin', test: 'mma-best-k' });
+    expect(body.mmaBestPerK).toEqual(MMA_BEST_K_RESULT.mmaBestPerK);
+    expect(body.mmaBestPerK).toHaveLength(10);
     expect(body.charts).toBeUndefined();
   });
 

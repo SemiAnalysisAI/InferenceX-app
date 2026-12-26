@@ -2127,7 +2127,7 @@ The TPC Skyline page (`/ubx/blackwell/tpc-skyline`), an entry of its own in the 
 
 ### Rubin microbenchmark set
 
-`GET /api/v1/views/ubenchx?hardware=rubin&test=<slug>` returns one Rubin microbenchmark, the data of the `/ubx/rubin/<slug>` page. Tests: `sm-l2-latency`, `latency-sweep`, `mma-shapes`. `test=all` is the default and returns all three; `gpu` is rejected with 400. All are one Vera Rubin NVL72 GPU, none has a `charts` or a `metadata` block, and none names a source repository: the program is not published.
+`GET /api/v1/views/ubenchx?hardware=rubin&test=<slug>` returns one Rubin microbenchmark, the data of the `/ubx/rubin/<slug>` page. Tests: `sm-l2-latency`, `latency-sweep`, `mma-shapes`, `mma-best-k`. `test=all` is the default and returns all four; `gpu` is rejected with 400. All are one Vera Rubin NVL72 GPU, none has a `charts` or a `metadata` block, and none names a source repository: the program is not published.
 
 #### `sm-l2-latency`
 
@@ -2157,6 +2157,14 @@ FLOPs per cycle per SM for every `tcgen05.mma` shape, the data of `/ubx/rubin/mm
 - `marketedPflops` is **NVIDIA's published rate per GPU, not a measurement**: 4 BF16, 17.5 FP8, 17.5 MXFP8 (NVIDIA markets no MXFP8 figure of its own; it shares the FP8 path), 35 dense NVFP4, 50 sparse NVFP4. What a shape would have to reach is that rate over `sms` (212) and `smClockMhz` (2,424): 7,784 / 34,054 / 34,054 / 68,108 / 97,297.
 - Numbers to quote: the best shape of each format is within half a percent of the ISA peak `512 x K` of its own K — BF16 8,182.7 of 8,192; FP8 32,730.1 and MXFP8 32,727.9 of 32,768; dense NVFP4 65,452.7 of 65,536; sparse NVFP4 98,109.9 of 98,304, each at N 256 with A in tensor memory.
 - BF16 and sparse NVFP4 clear their marketed lines at this clock. FP8 and dense NVFP4 cannot: those two marketed figures are above the ISA peak itself at 2,424 MHz and imply about 2,519 MHz. Do not report that as a shortfall of the instruction or of the shape.
+- The page also draws a **SOL bound** (dotted) for shapes shared memory binds: FLOPs over the longer of the math time (`512 x K` per SM and cycle) and the shared-memory time, (A bytes when `source` is `smem`, `M / ctaGroup` rows, a sparse A storing half its K; plus B bytes, `N / ctaGroup` rows) over 128 B per cycle. It is not in the API; compute it from the shape. No measured point exceeds it.
+
+#### `mma-best-k`
+
+The best rate of each format at each K, the data of `/ubx/rubin/mma-best-k`, derived from `mma-shapes`.
+
+- `mmaBestPerK`: one entry per (`format`, `k`) measured, 10 in all — `flopPerCycleSm` (the best over every shape, N and A source), `isaPeakFlopPerCycleSm` (`512 x k`), and `ctaGroup`, `m`, `n`, `source`, `cycPerMma` of the shape that reached it.
+- Numbers to quote: every entry is within 0.2% of `512 x k`, at N 256 with A in tensor memory, `cta_group` 1 M 128 except sparse K 192 (`cta_group` 2 M 256). The sparse entries carry the preliminary caveat.
 
 ### Ascend 950PR microbenchmark set
 

@@ -3,14 +3,27 @@ import { describe, expect, it } from 'bun:test';
 import {
   isaPeakFlopPerCycleSm,
   mmaBest,
+  mmaBestPerK,
   mmaKsOf,
   mmaShapesOf,
+  mmaSmemBoundSomewhere,
+  mmaSolBound,
   MMA_FORMATS,
   MMA_SHAPES_RESULT,
   neededFlopPerCycleSm,
 } from './result';
 
 const { series } = MMA_SHAPES_RESULT.mmaShapes;
+
+const shapeOf = (format: string, k: number, ctaGroup: number, m: number, source: string) =>
+  series.find(
+    (entry) =>
+      entry.format === format &&
+      entry.k === k &&
+      entry.ctaGroup === ctaGroup &&
+      entry.m === m &&
+      entry.source === source,
+  )!;
 
 describe('Rubin MMA shapes result', () => {
   it('holds every measured shape of the five formats', () => {
@@ -124,5 +137,74 @@ describe('Rubin MMA shapes result', () => {
     // exactly: 128.2532 sparse against 128.1901 dense, 0.05% apart.
     expect(sparse.point.cycPerMma / dense.cycPerMma).toBeCloseTo(1, 3);
     expect(sparse.point.flopPerCycleSm / dense.flopPerCycleSm).toBeCloseTo(1.5, 2);
+  });
+
+  it('never measures a shape above its SOL bound', () => {
+    let smemBound = 0;
+    for (const entry of series)
+      for (const point of entry.points) {
+        const bound = mmaSolBound(entry, point.n);
+        if (bound.limit === 'smem') smemBound += 1;
+        expect(
+          point.flopPerCycleSm,
+          `${entry.format} K${entry.k} cg${entry.ctaGroup} M${entry.m} ${entry.source} N${point.n}`,
+        ).toBeLessThanOrEqual(bound.flopPerCycleSm * 1.0005);
+        expect(bound.flopPerCycleSm).toBeLessThanOrEqual(isaPeakFlopPerCycleSm(entry.k));
+      }
+    expect(smemBound).toBe(371);
+  });
+
+  it('works out the SOL bound from the math and the shared-memory bytes', () => {
+    // BF16 M128 N64, A and B from SMEM: (128 + 64) rows x 16 x 2 B = 6,144 B, 48 cycles,
+    // against 2 x 128 x 64 x 16 / 8,192 = 32 cycles of math. Shared memory sets it.
+    const ss = mmaSolBound(shapeOf('bf16', 16, 1, 128, 'smem'), 64);
+    expect(ss).toEqual({
+      flopPerCycleSm: 262144 / 48,
+      limit: 'smem',
+      mathCycles: 32,
+      smemCycles: 48,
+    });
+    // The same shape with A in TMEM reads only B: 2,048 B, 16 cycles. The math sets it.
+    expect(mmaSolBound(shapeOf('bf16', 16, 1, 128, 'tmem'), 64).limit).toBe('math');
+    // A sparse A stores half its logical K: cg1 M128 K192 TMEM reads only B, 64 x 192 x 0.5 B.
+    const sparse = mmaSolBound(shapeOf('nvfp4-sparse', 192, 1, 128, 'tmem'), 64);
+    expect(sparse.smemCycles).toBe(48);
+    expect(sparse.mathCycles).toBe(32);
+  });
+
+  it('draws a SOL line for every A-from-SMEM shape, and one TMEM shape', () => {
+    const bound = series.filter(mmaSmemBoundSomewhere);
+    for (const entry of series.filter((candidate) => candidate.source === 'smem'))
+      expect(bound).toContain(entry);
+    expect(
+      bound
+        .filter((entry) => entry.source === 'tmem')
+        .map((entry) => `${entry.format} K${entry.k} cg${entry.ctaGroup} M${entry.m}`),
+    ).toEqual(['nvfp4-sparse K192 cg1 M128']);
+  });
+
+  it('finds the best rate of each format at each K, all within 0.2% of 512 x K', () => {
+    const best = mmaBestPerK().map(({ format, k, series: shape, point }) => [
+      format,
+      k,
+      point.flopPerCycleSm,
+      `cg${shape.ctaGroup} M${shape.m} N${point.n} ${shape.source}`,
+    ]);
+    expect(best).toEqual([
+      ['bf16', 16, 8182.7, 'cg1 M128 N256 tmem'],
+      ['fp8', 32, 16365.3, 'cg1 M128 N256 tmem'],
+      ['fp8', 64, 32730.1, 'cg1 M128 N256 tmem'],
+      ['mxfp8', 32, 16364.4, 'cg1 M128 N256 tmem'],
+      ['mxfp8', 64, 32727.9, 'cg1 M128 N256 tmem'],
+      ['nvfp4', 64, 32728.9, 'cg1 M128 N256 tmem'],
+      ['nvfp4', 96, 49090.3, 'cg1 M128 N256 tmem'],
+      ['nvfp4', 128, 65452.7, 'cg1 M128 N256 tmem'],
+      ['nvfp4-sparse', 128, 65425.5, 'cg1 M128 N256 tmem'],
+      ['nvfp4-sparse', 192, 98109.9, 'cg2 M256 N256 tmem'],
+    ]);
+    for (const { format, k, point } of mmaBestPerK())
+      expect(point.flopPerCycleSm / isaPeakFlopPerCycleSm(k), `${format} K${k}`).toBeGreaterThan(
+        0.998,
+      );
   });
 });

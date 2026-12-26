@@ -22,9 +22,12 @@ import {
   mmaShapesOf,
   MMA_FORMATS,
   MMA_SHAPES_RESULT,
+  mmaSmemBoundSomewhere,
+  mmaSolBound,
   neededFlopPerCycleSm,
   type MmaFormat,
   type MmaShapeSeries,
+  type MmaSolBound,
 } from './result';
 
 const TEST = 'mma-shapes';
@@ -55,6 +58,8 @@ const EN = {
     tmem: 'A from tensor memory (TMEM)',
     smem: 'A from shared memory (SMEM)',
   },
+  sourceShort: { tmem: 'A from TMEM', smem: 'A from SMEM' },
+  solSection: 'SOL bound, where shared memory sets it',
   shape: (k: number, ctaGroup: number, m: number) => `K ${k}, cta_group ${ctaGroup}, M ${m}`,
   references: {
     marketed: (pflops: string, value: string) =>
@@ -67,11 +72,21 @@ const EN = {
     ofPeak: 'Of the ISA peak',
     perGpu: 'Per GPU at this rate',
     cycles: 'Cycles per MMA',
+    ofSol: 'Of the SOL bound',
+    sol: 'SOL bound',
+    limit: 'Bound by',
+    limits: { math: 'the tensor core (ISA peak)', smem: 'shared memory, 128 B per cycle' },
+    solCycles: 'Math / SMEM cycles per MMA',
+    solCyclesValue: (math: string, smem: string) => `${math} / ${smem}`,
+    solTitle: 'SOL bound',
+    measured: 'Measured',
+    solSummary:
+      'The speed-of-light bound: the FLOPs of one MMA over the longer of its math time at the ISA peak and the time to read its operands from shared memory at 128 bytes per cycle per SM. B is always read from SMEM; A only when it is not in TMEM.',
     denseEquivalent:
       'FLOPs are dense-equivalent: 2 x M x N x logical K, as NVIDIA counts a sparse MMA. Half of A is zero and not stored.',
   },
   legendKey:
-    'One line per shape of the instruction. A shape is a (cta_group, M, K); a cta_group 2 MMA runs on two SMs, and its FLOPs are divided by two so every line is per SM. The marketed line is NVIDIA’s published rate over 212 SMs at this 2,424 MHz clock: its FP8 and dense NVFP4 figures imply about 2,519 MHz instead, so at this clock a shape sitting on the ISA peak still falls about 4% short of the line.',
+    'One line per shape of the instruction. A shape is a (cta_group, M, K); a cta_group 2 MMA runs on two SMs, and its FLOPs are divided by two so every line is per SM. The marketed line is NVIDIA’s published rate over 212 SMs at this 2,424 MHz clock: its FP8 and dense NVFP4 figures imply about 2,519 MHz instead, so at this clock a shape sitting on the ISA peak still falls about 4% short of the line. Dotted: the SOL bound, the longer of the math time and the time to read A and B from shared memory at 128 bytes per cycle; drawn only where shared memory sets it, since elsewhere it is the ISA peak. M 64 shapes take the cycles of an M 128 MMA and reach half of their bound.',
   csvNote: 'Rubin tcgen05.mma FLOPs per cycle per SM, every shape at 1,024 MMAs per commit',
 };
 
@@ -97,6 +112,8 @@ const ZH: typeof EN = {
     tmem: 'A 来自张量内存（TMEM）',
     smem: 'A 来自共享内存（SMEM）',
   },
+  sourceShort: { tmem: 'A 来自 TMEM', smem: 'A 来自 SMEM' },
+  solSection: 'SOL 上限（由共享内存决定处）',
   shape: (k: number, ctaGroup: number, m: number) => `K ${k}，cta_group ${ctaGroup}，M ${m}`,
   references: {
     marketed: (pflops: string, value: string) =>
@@ -109,17 +126,37 @@ const ZH: typeof EN = {
     ofPeak: '占 ISA 峰值',
     perGpu: '按此速率的单 GPU 算力',
     cycles: '每条 MMA 的周期数',
+    ofSol: '占 SOL 上限',
+    sol: 'SOL 上限',
+    limit: '受限于',
+    limits: { math: '张量核心（ISA 峰值）', smem: '共享内存，每周期 128 B' },
+    solCycles: '每条 MMA 的计算 / SMEM 周期数',
+    solCyclesValue: (math: string, smem: string) => `${math} / ${smem}`,
+    solTitle: 'SOL 上限',
+    measured: '实测值',
+    solSummary:
+      '光速（SOL）上限：一条 MMA 的 FLOPs 除以以下两者中较长者——按 ISA 峰值计算的计算时间，以及按每 SM 每周期 128 字节从共享内存读取其操作数的时间。B 始终从 SMEM 读取；A 仅在不位于 TMEM 时从 SMEM 读取。',
     denseEquivalent:
       'FLOPs 按等效稠密口径计算：2 x M x N x 逻辑 K，与 NVIDIA 对稀疏 MMA 的口径一致。A 有一半为零且不存储。',
   },
   legendKey:
-    '每种指令形状一条线。形状由 (cta_group, M, K) 确定；cta_group 2 的 MMA 在两个 SM 上执行，其 FLOPs 已除以 2，因此每条线都是单 SM 口径。标称线为 NVIDIA 公布的算力除以 212 个 SM 和此处的 2,424 MHz 时钟：其 FP8 与稠密 NVFP4 数字对应约 2,519 MHz，因此在此时钟下，即使形状达到 ISA 峰值，仍比该线低约 4%。',
+    '每种指令形状一条线。形状由 (cta_group, M, K) 确定；cta_group 2 的 MMA 在两个 SM 上执行，其 FLOPs 已除以 2，因此每条线都是单 SM 口径。标称线为 NVIDIA 公布的算力除以 212 个 SM 和此处的 2,424 MHz 时钟：其 FP8 与稠密 NVFP4 数字对应约 2,519 MHz，因此在此时钟下，即使形状达到 ISA 峰值，仍比该线低约 4%。点线为 SOL 上限：计算时间与按每周期 128 字节从共享内存读取 A、B 的时间中的较长者；仅在由共享内存决定时绘制，其余情况下即为 ISA 峰值。M 64 的形状耗费与 M 128 MMA 相同的周期，只能达到其上限的一半。',
   csvNote: 'Rubin tcgen05.mma 每周期每 SM 的 FLOPs，每次 commit 1,024 条 MMA 下的全部形状',
 };
 
 const STRINGS = { en: EN, zh: ZH } as const;
 
 const count = (value: number) => value.toLocaleString('en-US');
+
+/** The SOL bound as scalar row cells, which the table view and the tooltip both read. */
+function solCells(bound: MmaSolBound) {
+  return {
+    solFlopPerCycleSm: Math.round(bound.flopPerCycleSm * 10) / 10,
+    solLimit: bound.limit,
+    solMathCycles: Math.round(bound.mathCycles * 100) / 100,
+    solSmemCycles: Math.round(bound.smemCycles * 100) / 100,
+  };
+}
 const seriesKey = (entry: MmaShapeSeries) =>
   `${entry.k}-${entry.ctaGroup}-${entry.m}-${entry.source}`;
 
@@ -139,22 +176,50 @@ export function MmaShapesContent() {
   const series = useMemo<Trn3Series[]>(() => {
     // A colour follows the shape, so the same (K, cta_group, M) keeps it as the A source changes.
     const slots = [...new Set(shapes.map((entry) => `${entry.k}-${entry.ctaGroup}-${entry.m}`))];
-    return shapes.map((entry) => ({
+    const colorOf = (entry: MmaShapeSeries) =>
+      trainium3SeriesColor(
+        slots.indexOf(`${entry.k}-${entry.ctaGroup}-${entry.m}`) % TRAINIUM3_SERIES_SLOTS,
+        theme,
+      );
+    const row = (entry: MmaShapeSeries) => ({
+      k: entry.k,
+      ctaGroup: entry.ctaGroup,
+      m: entry.m,
+      source: entry.source,
+    });
+    const measured = shapes.map((entry) => ({
       key: seriesKey(entry),
       label: t.shape(entry.k, entry.ctaGroup, entry.m),
       section: t.sources[entry.source],
-      color: trainium3SeriesColor(
-        slots.indexOf(`${entry.k}-${entry.ctaGroup}-${entry.m}`) % TRAINIUM3_SERIES_SLOTS,
-        theme,
-      ),
+      color: colorOf(entry),
       ...(entry.source === 'smem' ? { dash: '5 3' } : {}),
       points: entry.points.map((point) => ({
         x: point.n,
         y: point.flopPerCycleSm,
         seriesKey: seriesKey(entry),
-        row: { ...point, k: entry.k, ctaGroup: entry.ctaGroup, m: entry.m, source: entry.source },
+        row: { ...point, ...row(entry), ...solCells(mmaSolBound(entry, point.n)) },
       })),
     }));
+    // A shape whose SOL bound never leaves its ISA peak adds nothing the peak line does not show:
+    // only the shapes shared memory binds at some N get a SOL line of their own.
+    const sol = shapes.filter(mmaSmemBoundSomewhere).map((entry) => ({
+      key: `${seriesKey(entry)}-sol`,
+      label: `${t.shape(entry.k, entry.ctaGroup, entry.m)} · ${t.sourceShort[entry.source]}`,
+      section: t.solSection,
+      color: colorOf(entry),
+      dash: '1 3',
+      marker: 'none' as const,
+      points: entry.points.map((point) => {
+        const bound = mmaSolBound(entry, point.n);
+        return {
+          x: point.n,
+          y: bound.flopPerCycleSm,
+          seriesKey: `${seriesKey(entry)}-sol`,
+          row: { ...point, ...row(entry), ...solCells(bound), isSol: true },
+        };
+      }),
+    }));
+    return [...measured, ...sol];
   }, [shapes, t, theme]);
 
   const references = useMemo<Trn3ReferenceLine[]>(() => {
@@ -175,24 +240,55 @@ export function MmaShapesContent() {
   }, [format, marketedPflops, t]);
 
   const tooltip = (point: Trn3Point): Trn3TooltipContent => {
-    const row = point.row as {
+    const row = point.row as unknown as {
       k: number;
       ctaGroup: number;
       m: number;
       source: 'tmem' | 'smem';
       cycPerMma: number;
+      flopPerCycleSm: number;
+      solFlopPerCycleSm: number;
+      solLimit: 'math' | 'smem';
+      solMathCycles: number;
+      solSmemCycles: number;
+      isSol?: boolean;
     };
     const peak = isaPeakFlopPerCycleSm(row.k);
+    const bound = [
+      { label: t.tooltip.sol, value: count(Math.round(row.solFlopPerCycleSm)) },
+      { label: t.tooltip.limit, value: t.tooltip.limits[row.solLimit] },
+      {
+        label: t.tooltip.solCycles,
+        value: t.tooltip.solCyclesValue(row.solMathCycles.toFixed(1), row.solSmemCycles.toFixed(1)),
+      },
+    ];
+    const subtitle = `${t.shape(row.k, row.ctaGroup, row.m)} · ${t.sources[row.source]}`;
+    if (row.isSol)
+      return {
+        title: `${t.tooltip.solTitle} · ${t.tooltip.n(point.x)}`,
+        subtitle,
+        metrics: [
+          ...bound,
+          { label: t.tooltip.measured, value: count(Math.round(row.flopPerCycleSm)) },
+        ],
+        summary: t.tooltip.solSummary,
+      };
+    const sparse = format === 'nvfp4-sparse' ? ` ${t.tooltip.denseEquivalent}` : '';
     return {
       title: t.tooltip.n(point.x),
-      subtitle: `${t.shape(row.k, row.ctaGroup, row.m)} · ${t.sources[row.source]}`,
+      subtitle,
       metrics: [
         { label: t.tooltip.rate, value: count(Math.round(point.y)) },
         { label: t.tooltip.ofPeak, value: `${((100 * point.y) / peak).toFixed(1)}%` },
+        {
+          label: t.tooltip.ofSol,
+          value: `${((100 * point.y) / row.solFlopPerCycleSm).toFixed(1)}%`,
+        },
+        ...bound,
         { label: t.tooltip.perGpu, value: `${perGpu(point.y).toFixed(2)} PFLOP/s` },
         { label: t.tooltip.cycles, value: row.cycPerMma.toFixed(2) },
       ],
-      ...(format === 'nvfp4-sparse' ? { summary: t.tooltip.denseEquivalent } : {}),
+      ...(sparse ? { summary: sparse.trim() } : {}),
     };
   };
 

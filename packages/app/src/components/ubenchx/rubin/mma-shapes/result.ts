@@ -116,3 +116,78 @@ export function mmaBest(format: MmaFormat): { series: MmaShapeSeries; point: Mma
       if (!best || point.flopPerCycleSm > best.point.flopPerCycleSm) best = { series, point };
   return best!;
 }
+
+/** Bytes of one element of A and B, per format. Scale factors and sparse metadata sit in TMEM. */
+const ELEMENT_BYTES: Record<MmaFormat, number> = {
+  bf16: 2,
+  fp8: 1,
+  mxfp8: 1,
+  nvfp4: 0.5,
+  'nvfp4-sparse': 0.5,
+};
+
+/** Shared memory delivers 128 bytes per cycle to the tensor core of one SM. */
+export const SMEM_BYTES_PER_CYCLE = 128;
+
+/** The speed-of-light bound of one shape at one N, and which side sets it. */
+export interface MmaSolBound {
+  flopPerCycleSm: number;
+  /** `smem` when reading A and B from shared memory takes longer than the math. */
+  limit: 'math' | 'smem';
+  mathCycles: number;
+  smemCycles: number;
+}
+
+/**
+ * The speed-of-light (SOL) bound of a shape: its FLOPs over the longer of the math time and the
+ * shared-memory time, per SM. The math time is the MMA's FLOPs at the ISA peak, 512 x K per SM
+ * and cycle. The shared-memory time is the bytes the SM reads for one MMA over 128 bytes per
+ * cycle: B always (N / cta_group rows), and A only when it comes from SMEM (M / cta_group rows).
+ * A sparse A stores half of its logical K. Scale factors and sparse metadata are read from TMEM,
+ * so they cost no shared-memory bandwidth.
+ */
+export function mmaSolBound(series: MmaShapeSeries, n: number): MmaSolBound {
+  const { format, k, ctaGroup, m, source } = series;
+  const bytes = ELEMENT_BYTES[format];
+  const storedK = format === 'nvfp4-sparse' ? k / 2 : k;
+  const flops = (2 * m * n * k) / ctaGroup;
+  const mathCycles = flops / isaPeakFlopPerCycleSm(k);
+  const aBytes = source === 'smem' ? (m / ctaGroup) * storedK * bytes : 0;
+  const bBytes = (n / ctaGroup) * k * bytes;
+  const smemCycles = (aBytes + bBytes) / SMEM_BYTES_PER_CYCLE;
+  const limit = smemCycles > mathCycles ? 'smem' : 'math';
+  return {
+    flopPerCycleSm: flops / Math.max(mathCycles, smemCycles),
+    limit,
+    mathCycles,
+    smemCycles,
+  };
+}
+
+/** True when shared memory sets the SOL bound of the shape at some N it was measured at. */
+export function mmaSmemBoundSomewhere(series: MmaShapeSeries): boolean {
+  return series.points.some((point) => mmaSolBound(series, point.n).limit === 'smem');
+}
+
+/** The best rate of one format at one K, and the shape and N that reached it. */
+export interface MmaBestAtK {
+  format: MmaFormat;
+  k: number;
+  series: MmaShapeSeries;
+  point: MmaShapePoint;
+}
+
+/** The best rate of every (format, K) the sweeps measured, in format order, K rising. */
+export function mmaBestPerK(): MmaBestAtK[] {
+  const best: MmaBestAtK[] = [];
+  for (const format of MMA_FORMATS)
+    for (const k of mmaKsOf(format)) {
+      let top: MmaBestAtK | undefined;
+      for (const series of mmaShapesOf(format).filter((entry) => entry.k === k))
+        for (const point of series.points)
+          if (!top || point.flopPerCycleSm > top.point.flopPerCycleSm)
+            top = { format, k, series, point };
+      best.push(top!);
+    }
+  return best;
+}
