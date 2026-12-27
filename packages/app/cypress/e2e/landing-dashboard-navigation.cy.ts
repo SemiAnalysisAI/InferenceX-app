@@ -201,7 +201,7 @@ describe('landing model curation', () => {
             'landing-huawei-results-link',
             'landing-trainium-glm-5-2-results-link',
             'landing-tpu-kimi-k31-pro-results-link',
-            'landing-rubin-glm-5-3-results-link',
+            'landing-rubin-mma-best-k-results-link',
             'landing-mi355x-ergo-results-link',
           ]);
         });
@@ -263,14 +263,14 @@ describe('landing model curation', () => {
         cy.get('[data-new-badge="landing-tpu-kimi-k31-pro"]')
           .should('contain.text', prefix ? '新' : 'New')
           .and('have.class', 'new-badge-glimmer');
-        cy.get('[data-testid="landing-rubin-glm-5-3-results-link"]')
-          .should('have.attr', 'href', `${prefix}/infx/inference/glm-5-3`)
+        cy.get('[data-testid="landing-rubin-mma-best-k-results-link"]')
+          .should('have.attr', 'href', `${prefix}/ubx/rubin/mma-best-k`)
           .and('contain.text', 'Vera Rubin NVL72')
           .and(
             'contain.text',
-            prefix ? 'GLM 5.3 · 7440 亿参数 · AgentX' : 'GLM 5.3 · 744B Parameters · AgentX',
+            prefix ? '每周期 MMA FLOPs · uBenchX' : 'MMA FLOPs per Cycle · uBenchX',
           );
-        cy.get('[data-testid="landing-rubin-glm-5-3-nvidia-logo"] path').should(
+        cy.get('[data-testid="landing-rubin-mma-best-k-nvidia-logo"] path').should(
           'have.attr',
           'fill',
           '#76B900',
@@ -309,7 +309,7 @@ describe('landing model curation', () => {
         cy.get('h1').should('have.text', heading);
         cy.get('[data-testid="landing-trainium-glm-5-2-results-link"]').should('not.exist');
         cy.get('[data-testid="landing-tpu-kimi-k31-pro-results-link"]').should('not.exist');
-        cy.get('[data-testid="landing-rubin-glm-5-3-results-link"]').should('not.exist');
+        cy.get('[data-testid="landing-rubin-mma-best-k-results-link"]').should('not.exist');
         cy.get('[data-testid="landing-rubin-results-link"]').should('not.exist');
         cy.get('[data-testid="landing-jalapeno-results-link"]').should('not.exist');
         cy.get('[data-testid^="compare-agentx-model-"]').should('have.length', 9);
@@ -362,22 +362,11 @@ describe('landing model curation', () => {
       cy.location('pathname').should('eq', prefix || '/');
     });
 
-    it(`opens GLM 5.3 Rubin AgentX results from ${prefix || '/'}`, () => {
-      const rows = vrPublicationRows.map((row) => ({ ...row, model: 'glm5.2' }));
-      cy.intercept('GET', '/api/v1/availability/compact', {
-        body: availabilityBody(rows.map(({ metrics: _metrics, ...row }) => row)),
-      });
-      cy.intercept('GET', '/api/v1/benchmarks*', { body: rows });
+    it(`opens the Rubin MMA uBenchX page from ${prefix || '/'}`, () => {
       cy.visit(prefix || '/');
-      cy.get('[data-testid="landing-rubin-glm-5-3-results-link"]').click();
-      cy.location('pathname').should('eq', `${prefix}/infx/inference/glm-5-3`);
-      cy.get('[data-testid="model-selector"]').should('contain.text', 'GLM5.3');
-      cy.get('[data-testid="scenario-selector"]').should('not.exist');
-      cy.get('[data-testid="chart-legend"]').should('contain.text', 'Vera Rubin NVL72');
-      cy.reload();
-      cy.location('pathname').should('eq', `${prefix}/infx/inference/glm-5-3`);
-      cy.get('[data-testid="model-selector"]').should('contain.text', 'GLM5.3');
-      cy.get('[data-testid="chart-legend"]').should('contain.text', 'Vera Rubin NVL72');
+      cy.get('[data-testid="landing-rubin-mma-best-k-results-link"]').click();
+      cy.location('pathname').should('eq', `${prefix}/ubx/rubin/mma-best-k`);
+      cy.title().should('contain', prefix ? 'Rubin 各 K 最佳 MMA' : 'Rubin MMA Best per K');
       cy.go('back');
       cy.location('pathname').should('eq', prefix || '/');
     });
