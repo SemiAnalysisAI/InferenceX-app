@@ -39,6 +39,12 @@ describe('corpusPaths', () => {
     expect(paths.filter((p) => p === '/about')).toHaveLength(1);
     expect(paths.at(-1)).toBe('/chips/b200');
   });
+
+  it('keeps Accuracy Evals and Submissions, which only the footer links to', () => {
+    expect(corpusPaths([])).toEqual(
+      expect.arrayContaining(['/infx/evaluation', '/infx/submissions']),
+    );
+  });
 });
 
 describe('buildPrebuiltIndex', () => {

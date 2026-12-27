@@ -13,9 +13,6 @@ describe('Chart Section Tabs — E2E', () => {
   });
 
   it('updates the URL path when switching tabs', () => {
-    cy.get('[data-testid="tab-trigger-evaluation"]').click();
-    cy.url().should('include', '/infx/evaluation');
-
     cy.get('[data-testid="tab-trigger-profit-estimator-per-gigawatt"]').should('not.exist');
     cy.get('[data-testid="tab-trigger-profit-estimator"]').click();
     cy.location('pathname').should('match', /^\/infx\/profit-estimator(?:\/|$)/u);
@@ -28,11 +25,22 @@ describe('Chart Section Tabs — E2E', () => {
       'true',
     );
 
-    cy.get('[data-testid="tab-trigger-submissions"]').click();
-    cy.url().should('include', '/infx/submissions');
+    cy.get('[data-testid="tab-trigger-operatorx"]').click();
+    cy.url().should('include', '/opx');
 
     cy.get('[data-testid="tab-trigger-inference"]').click();
     cy.url().should('include', '/infx/inference');
+  });
+
+  it('opens Accuracy Evals and Submissions from the footer links', () => {
+    for (const key of ['evaluation', 'submissions']) {
+      cy.get(`[data-testid="tab-trigger-${key}"]`).should('not.exist');
+      cy.get(`[data-testid="footer-link-${key}"]`).scrollIntoView().click();
+      cy.location('pathname').should('eq', `/infx/${key}`);
+      cy.get(`[data-testid="tab-trigger-${key}"]`).should('have.attr', 'data-tab-active', 'true');
+      cy.get('[data-testid="tab-trigger-inference"]').click();
+      cy.url().should('include', '/infx/inference');
+    }
   });
 
   it('opens Historical Trends from the footer link', () => {
