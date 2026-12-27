@@ -1,5 +1,5 @@
 import { hasZhSibling, type Locale, zhPath } from '@/lib/i18n/i18n';
-import { AGENTX_ROUTE, DASHBOARD_ROUTES } from '@/lib/routing/dashboard-routes';
+import { AGENTX_ROUTE, DASHBOARD_ROUTES, getDashboardRoute } from '@/lib/routing/dashboard-routes';
 
 import { extractSections, type SeedPage } from './extract';
 import type { SearchDoc } from './search-index';
@@ -8,7 +8,16 @@ export const PREBUILT_INDEX_VERSION = 1;
 export const MAX_INDEXED_PAGES = 160;
 export const MAX_HTML_BYTES = 2_500_000;
 
-const CORE_PATHS = ['/', AGENTX_ROUTE.path, '/overview', '/about', '/blog', '/ubx'];
+const CORE_PATHS = [
+  '/',
+  AGENTX_ROUTE.path,
+  getDashboardRoute('evaluation').path,
+  getDashboardRoute('submissions').path,
+  '/overview',
+  '/about',
+  '/blog',
+  '/ubx',
+];
 
 export function prebuiltIndexUrl(locale: Locale): string {
   return `/site-search/${locale}.json`;

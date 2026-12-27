@@ -420,7 +420,7 @@ describe('TabNav switching between inference and the profit estimator', () => {
     await open('/infx/inference?g_model=Kimi-K3');
 
     await clickTab('profit-estimator');
-    await clickTab('evaluation');
+    await clickTab('operatorx');
     await clickTab('profit-estimator');
     for (const index of payloads.keys()) await arrive(index);
 
@@ -596,7 +596,7 @@ describe('Leaving a page by any link', () => {
     await open('/infx/profit-estimator/kimi-k3');
     await act(() => pages.profit!.sync({ g_tco: 'internal' }));
 
-    await clickTab('evaluation');
+    await clickTab('operatorx');
     await arrive();
     await settleWrites();
     expect(eventsInRender).toEqual([]);
@@ -611,7 +611,7 @@ describe('Leaving a page by any link', () => {
     await act(() => pages.profit!.sync({ g_tco: 'internal' }));
 
     commitAfter = Promise.withResolvers<void>().promise;
-    await clickTab('evaluation');
+    await clickTab('operatorx');
     await arrive();
 
     expect(eventsInRender).toEqual([]);

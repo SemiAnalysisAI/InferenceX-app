@@ -141,7 +141,7 @@ describe('Chinese (/zh) pages', () => {
         'have.text',
         'DeepSeek V4.1 Flash 推理基准测试',
       );
-      cy.get('[data-testid="tab-trigger-evaluation"]')
+      cy.get('[data-testid="footer-link-evaluation"]')
         .should('contain.text', '准确率评估')
         .and('have.attr', 'href')
         .and('match', /^\/zh\/infx\/evaluation/u);
