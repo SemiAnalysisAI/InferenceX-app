@@ -1,11 +1,12 @@
 # uBenchX Rubin microbenchmark set
 
-"Rubin SM107" is the first segment of the uBenchX benchmark-set switcher (Rubin SM107, Trainium3, Blackwell SM100, Ascend 950PR, then Cross-hardware), and uBenchX opens on it: `/ubx`, `/ubx/rubin` and their `/zh` siblings redirect to `/ubx/rubin/mma-best-k`, the first view of its menu, and the header's UBenchX link points there. Pages that name no set (the cross-hardware views) still use the cross-hardware set. It has four views, all of one Vera Rubin NVL72 GPU and all under `/ubx/rubin` (and the same paths under `/zh`):
+"Rubin SM107" is the first segment of the uBenchX benchmark-set switcher (Rubin SM107, Trainium3, Blackwell SM100, Ascend 950PR, then Cross-hardware), and uBenchX opens on it: `/ubx`, `/ubx/rubin` and their `/zh` siblings redirect to `/ubx/rubin/mma-best-k`, the first view of its menu, and the header's UBenchX link points there. Pages that name no set (the cross-hardware views) still use the cross-hardware set. It has five views, all under `/ubx/rubin` (and the same paths under `/zh`). Four are of one Vera Rubin NVL72 GPU; Power Throttling loads the four GPUs of one tray at once:
 
 - **MMA Best per K** (`mma-best-k`): the best rate of each format at each K, over every shape.
 - **SM-to-SM Latency** (`sm-l2-latency`): the SM-to-SM L2 latency heatmap, with the measured TPC skyline of the same run as its subtitle.
 - **Latency Sweep** (`latency-sweep`): pointer chase latency against list size, one SM at a time.
 - **MMA Shapes** (`mma-shapes`): FLOPs per cycle per SM for every `tcgen05.mma` shape, against its marketed rate, with the SOL bound where shared memory sets it.
+- **Power Throttling** (`power-throttling`): tensor core TFLOP/s per GPU over the first 10 s of a sustained `tcgen05.mma` load, one line per element format, on a log time axis with 0.1 s at its middle.
 
 The heatmap covers the 212 SMs of one Vera Rubin NVL72 GPU, ordered by die, GPC and SM id. A cell is the mean absolute difference between the latencies two SMs see on the same L2 lines, in SM clock cycles. One SM runs at a time, and before each timed load the line is cached only in the L2 of its home die. The B200 heatmap of the [Blackwell set](./ubenchx-blackwell.md) uses another method, so its values are not comparable.
 
@@ -57,3 +58,40 @@ Each format carries two kinds of reference line:
 ## MMA best per K
 
 Grouped bars, no control. One group per format (BF16, FP8, MXFP8, dense NVFP4, sparse NVFP4), one bar per K the format has, coloured by K, so the same K reads the same colour in every group. A bar is the best FLOPs per cycle per SM any shape, N and A source reached at that K. Each group carries a dashed **marketed** line: the format's tensor-core rate per SM and cycle, `512 x` its largest K (8,192 BF16, 32,768 FP8 and MXFP8, 65,536 dense NVFP4, 98,304 sparse NVFP4), as `marketedFlopPerCycleSm` in the result. The legend hides a K's bars or the marketed lines. The view is derived from the MMA shapes result (`mmaBestPerK` in `rubin/mma-shapes/result.ts`), so the two cannot disagree. Every bar is within 0.2% of `512 x K`, at N 256 with A in tensor memory: `cta_group::1` M 128 everywhere except sparse K 192, where `cta_group::2` M 256 wins. `RubinColumnChart.tsx` is the upright frame of the Huawei band chart that draws it.
+
+## Power throttling
+
+One chart, no control. x is the time since the load started, in seconds on a **log axis** from 10 ms to 10 s with **0.1 s at its middle**; y is **TFLOP/s per GPU**. There is one line per element format, ten in all, each at one K per MMA: TF32 (K 8), BF16 and FP16 (K 16), FP8 E4M3 and FP6 E2M3 (K 32), FP8 E4M3, MXFP8 and NVFP4 (K 64), NVFP4 and MXFP4 (K 128). FP8 E4M3 and NVFP4 ran at two K: both K share the format's colour and the smaller K is dashed. The legend lists the lines by sustained throughput, highest first.
+
+The load is the `tcgen05.mma` loop on all 212 SMs with random operands and no memory traffic, run for 180 s on the four GPUs of one tray at once. A software power cap holds the board power of each GPU to its 2,300 W limit, and it does so by lowering the SM clock: an MMA keeps its cycle count. So a line starts at or near its dense roofline (`212 SMs x 512 x K x 2,424 MHz`, the nominal SM clock) and falls to its sustained level within a few seconds.
+
+**The time axis.** The axis is log base 10 in two pieces that meet at 0.1 s. The first 100 ms, where the cap cuts in, takes the left half of the plot; 0.1 s to 10 s takes the right half. A decade before 0.1 s is therefore twice as wide as a decade after it, and a line changes slope at 0.1 s for that reason alone. A dotted rule labelled "Time scale changes" stands at the join so the change is not hidden. The axis stops at 10 s: the load ran for 180 s, but every line is flat from there on. The sustained level, from the last 60 s, is in the tooltip of every point.
+
+- `piecewiseLogAxis` in `rubin/power-throttling/time-axis.ts` maps a time to its share of the axis (0 at 10 ms, 0.5 at 0.1 s, 1 at 10 s) and back. `time-axis.test.ts` holds those three values, the log spacing inside each piece and the round trip.
+- The page gives `Trn3LineChart` those shares on a **linear** axis and labels the ticks with the times. So no shared chart code knows about the two pieces, and zoom, pan, hover and the image export work as on any linear axis: a zoom keeps the join on 0.1 s.
+- Ticks are the decades and half decades (0.01, 0.03, 0.1, 0.3, 1, 3, 10). A narrow plot keeps the middle and the two ends first, then 1 s, then the half decades that still have room.
+- The CSV and the table hold the points that are drawn. The API holds the whole 180 s.
+
+**What the chart shows.** Sustained is each GPU's mean over the last 60 s of its load, then the mean of the four GPUs:
+
+| Format   | K   | Sustained TFLOP/s per GPU | Of the dense roofline | Sustained SM clock (MHz) |
+| -------- | --- | ------------------------- | --------------------- | ------------------------ |
+| TF32     | 8   | 1,866                     | 88.7%                 | 2,155                    |
+| BF16     | 16  | 3,556                     | 84.5%                 | 2,053                    |
+| FP16     | 16  | 3,334                     | 79.2%                 | 1,924                    |
+| FP8 E4M3 | 32  | 7,009                     | 83.2%                 | 2,024                    |
+| FP6 E2M3 | 32  | 7,246                     | 86.1%                 | 2,096                    |
+| FP8 E4M3 | 64  | 9,593                     | 57.0%                 | 1,385                    |
+| MXFP8    | 64  | 9,428                     | 56.0%                 | 1,361                    |
+| NVFP4    | 64  | 14,681                    | 87.2%                 | 2,118                    |
+| NVFP4    | 128 | 20,679                    | 61.4%                 | 1,493                    |
+| MXFP4    | 128 | 22,663                    | 67.3%                 | 1,635                    |
+
+Sustained board power is 2,285 to 2,296 W for every format: the cap binds them all, and what differs is the clock it leaves. The first 10 ms window is at 98% to 100% of the roofline for seven formats, and at 87% to 94% for FP8 E4M3 K 64, MXFP8 K 64 and NVFP4 K 128, which are already slowed inside that window; the cause of that cut is not identified. Every line also dips at about 0.6 s and recovers part of it by 1 s. The loop covers those windows fully and the SM clock it measures drops in them, so the dip is in the GPUs and not a gap in the measurement.
+
+- `rubin/power-throttling/data.json` is written by `packages/app/scripts/ubenchx-rubin/power_throttling.py` from the per-GPU time series of the run in which all four GPUs are loaded: 10 ms windows for the first second, 100 ms windows up to 10 s and 1 s windows up to 180 s. A point is the mean over the four GPUs in one window, with the lowest and the highest GPU beside it (in the tooltip, the CSV and the API, not as a band).
+- A point's time is the **end** of its window, so the first point is at 0.01 s and none is at zero, which a log axis could not draw. The page draws the points up to 10 s, 176 to 187 per format.
+- A window is left out unless the loop covers at least 98% of it on every one of the four GPUs. The harness relaunches its kernel a few times in a load, and a window that holds a relaunch reads low for that reason alone. This leaves 346 to 357 points per format.
+- `sustained` is the run's own number, not one computed from the points: each GPU's mean over the last 60 s, then the mean, the lowest and the highest of the four, with the mean SM clock the loop measured and the mean board power. `result.test.ts` checks that the plotted tail agrees with it within 0.1%.
+- `rooflineTflops` is computed in `result.ts` and `boardPowerLimitW` is the power limit of one GPU: neither is a measurement.
+- The result is **preliminary**: one tray, one night, no repeat on another tray, and board power as the driver reports it, with no external meter. The subtitle says so.

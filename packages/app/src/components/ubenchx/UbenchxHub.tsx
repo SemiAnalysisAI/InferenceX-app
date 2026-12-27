@@ -91,6 +91,7 @@ const STRINGS = {
       'latency-sweep': 'Latency Sweep',
       'mma-shapes': 'MMA Shapes',
       'mma-best-k': 'MMA Best per K',
+      'power-throttling': 'Power Throttling',
     },
     huaweiGroups: {
       memory: 'Memory',
@@ -155,6 +156,7 @@ const STRINGS = {
       'latency-sweep': '延迟扫描',
       'mma-shapes': 'MMA 形状',
       'mma-best-k': '各 K 最佳 MMA',
+      'power-throttling': '功耗降频',
     },
     huaweiGroups: {
       memory: '内存',
