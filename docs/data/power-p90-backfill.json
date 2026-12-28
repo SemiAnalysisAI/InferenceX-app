@@ -1666,8 +1666,8 @@
         "decodeEp": 8,
         "decodeDpAttn": false,
         "decodeNumWorkers": 0,
-        "numPrefillGpu": 64,
-        "numDecodeGpu": 64
+        "numPrefillGpu": 8,
+        "numDecodeGpu": 8
       },
       "run_attempt": 1,
       "source_avg_power_w": 363.704,
@@ -1718,8 +1718,8 @@
         "decodeEp": 8,
         "decodeDpAttn": false,
         "decodeNumWorkers": 0,
-        "numPrefillGpu": 64,
-        "numDecodeGpu": 64
+        "numPrefillGpu": 8,
+        "numDecodeGpu": 8
       },
       "run_attempt": 1,
       "source_avg_power_w": 421.743,
@@ -1770,8 +1770,8 @@
         "decodeEp": 8,
         "decodeDpAttn": false,
         "decodeNumWorkers": 0,
-        "numPrefillGpu": 64,
-        "numDecodeGpu": 64
+        "numPrefillGpu": 8,
+        "numDecodeGpu": 8
       },
       "run_attempt": 1,
       "source_avg_power_w": 467.813,
@@ -1822,8 +1822,8 @@
         "decodeEp": 8,
         "decodeDpAttn": false,
         "decodeNumWorkers": 0,
-        "numPrefillGpu": 64,
-        "numDecodeGpu": 64
+        "numPrefillGpu": 8,
+        "numDecodeGpu": 8
       },
       "run_attempt": 1,
       "source_avg_power_w": 498.285,
@@ -2402,8 +2402,8 @@
         "decodeEp": 2,
         "decodeDpAttn": false,
         "decodeNumWorkers": 0,
-        "numPrefillGpu": 4,
-        "numDecodeGpu": 4
+        "numPrefillGpu": 2,
+        "numDecodeGpu": 2
       },
       "benchmark_type": "single_turn",
       "isl": 8192,
@@ -2477,8 +2477,8 @@
         "decodeEp": 2,
         "decodeDpAttn": false,
         "decodeNumWorkers": 0,
-        "numPrefillGpu": 4,
-        "numDecodeGpu": 4
+        "numPrefillGpu": 2,
+        "numDecodeGpu": 2
       },
       "benchmark_type": "single_turn",
       "isl": 8192,
@@ -2552,8 +2552,8 @@
         "decodeEp": 2,
         "decodeDpAttn": false,
         "decodeNumWorkers": 0,
-        "numPrefillGpu": 4,
-        "numDecodeGpu": 4
+        "numPrefillGpu": 2,
+        "numDecodeGpu": 2
       },
       "benchmark_type": "single_turn",
       "isl": 8192,
@@ -2627,8 +2627,8 @@
         "decodeEp": 2,
         "decodeDpAttn": false,
         "decodeNumWorkers": 0,
-        "numPrefillGpu": 4,
-        "numDecodeGpu": 4
+        "numPrefillGpu": 2,
+        "numDecodeGpu": 2
       },
       "benchmark_type": "single_turn",
       "isl": 8192,
@@ -2702,8 +2702,8 @@
         "decodeEp": 2,
         "decodeDpAttn": false,
         "decodeNumWorkers": 0,
-        "numPrefillGpu": 4,
-        "numDecodeGpu": 4
+        "numPrefillGpu": 2,
+        "numDecodeGpu": 2
       },
       "benchmark_type": "single_turn",
       "isl": 8192,
@@ -2777,8 +2777,8 @@
         "decodeEp": 2,
         "decodeDpAttn": false,
         "decodeNumWorkers": 0,
-        "numPrefillGpu": 4,
-        "numDecodeGpu": 4
+        "numPrefillGpu": 2,
+        "numDecodeGpu": 2
       },
       "benchmark_type": "single_turn",
       "isl": 8192,
@@ -3698,8 +3698,8 @@
         "decodeEp": 2,
         "decodeDpAttn": false,
         "decodeNumWorkers": 0,
-        "numPrefillGpu": 4,
-        "numDecodeGpu": 4
+        "numPrefillGpu": 2,
+        "numDecodeGpu": 2
       },
       "benchmark_type": "single_turn",
       "isl": 8192,
@@ -3773,8 +3773,8 @@
         "decodeEp": 2,
         "decodeDpAttn": false,
         "decodeNumWorkers": 0,
-        "numPrefillGpu": 4,
-        "numDecodeGpu": 4
+        "numPrefillGpu": 2,
+        "numDecodeGpu": 2
       },
       "benchmark_type": "single_turn",
       "isl": 8192,
@@ -3848,8 +3848,8 @@
         "decodeEp": 2,
         "decodeDpAttn": false,
         "decodeNumWorkers": 0,
-        "numPrefillGpu": 4,
-        "numDecodeGpu": 4
+        "numPrefillGpu": 2,
+        "numDecodeGpu": 2
       },
       "benchmark_type": "single_turn",
       "isl": 8192,
