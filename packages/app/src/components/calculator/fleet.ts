@@ -171,6 +171,17 @@ export function sizeFleetForResult(
   });
 }
 
+/** Cached input sold at its own price needs a cached share for every step. */
+export function lacksCachedShare(
+  steps: readonly { result: InterpolatedResult }[],
+  cacheReadRatio: number,
+): boolean {
+  return (
+    cacheReadRatio !== 1 &&
+    steps.some(({ result }) => result.cacheIncomplete && result.inputTokenShare !== 0)
+  );
+}
+
 /**
  * The lifecycle of one fleet: bought at the opening step and kept, so its chip count,
  * hourly expense and every later step describe the same chips. The progressions it is
@@ -188,11 +199,7 @@ export function buildFleetSchedule(
   const first = progression[0];
   const last = progression.at(-1);
   if (!first || !last || !Number.isFinite(options.anchorMs)) return null;
-  if (
-    options.cacheReadRatio !== 1 &&
-    progression.some(({ result }) => result.cacheIncomplete && result.inputTokenShare !== 0)
-  )
-    return null;
+  if (lacksCachedShare(progression, options.cacheReadRatio)) return null;
   const opening = sizeFleetForResult(first.result, options);
   const latest = sizeFleetForResult(last.result, {
     ...options,

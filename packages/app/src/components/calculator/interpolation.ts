@@ -419,16 +419,17 @@ export function interpolateForGPU(
 
   const xs = sorted.map(getInputValue);
 
-  const buildMetric = (extract: (p: GPUDataPoint) => number) => {
-    const ys = sorted.map(extract);
+  const buildMetric = (extract: (p: GPUDataPoint) => number, runs = sorted) => {
+    const knots = runs === sorted ? xs : runs.map(getInputValue);
+    const ys = runs.map(extract);
     let lo = ys[0];
     let hi = ys[0];
     for (let i = 1; i < ys.length; i++) {
       if (ys[i] < lo) lo = ys[i];
       if (ys[i] > hi) hi = ys[i];
     }
-    const slopes = monotoneSlopes(xs, ys);
-    const raw = hermiteInterpolate(xs, ys, slopes, clampedTarget);
+    const slopes = monotoneSlopes(knots, ys);
+    const raw = hermiteInterpolate(knots, ys, slopes, clampedTarget);
     return Math.max(lo, Math.min(hi, raw));
   };
 
@@ -467,12 +468,11 @@ export function interpolateForGPU(
     return reciprocalMetricAt(lower + (upper - lower) * nearestShare, throughput);
   };
 
+  // Only the runs the result draws on can leave it without a cost or a cache rate.
+  const drawnOn = nearestShare > 0 ? nearestPoints : nearestPoints.slice(0, 1);
   // A mixed-hardware point whose tier is unpublished has no cost, and neither does a
   // result that draws on it: a priced neighbour's rate must not price it.
-  const unpriced = (p: GPUDataPoint) => unpricedMixed(p, costProvider);
-  const priced =
-    !(nearestShare < 1 && unpriced(nearestPoints[0])) &&
-    !(nearestShare > 0 && unpriced(nearestPoints.at(-1)!));
+  const priced = !drawnOn.some((p) => unpricedMixed(p, costProvider));
   const cost = priced ? costAt('total', totalTputAtTarget) : 0;
   const costInput = priced ? costAt('input', inputTputValue) : 0;
   const costOutput = priced ? costAt('output', outputTputValue) : 0;
@@ -482,17 +482,12 @@ export function interpolateForGPU(
   const outputTpPerMw = buildMetric((p) => p.outputTpPerMw);
   const concurrency = Math.round(buildMetric((p) => p.concurrency));
 
-  const cacheHitRate = sorted.every((p) => typeof p.cacheHitRate === 'number')
-    ? buildMetric((p) => p.cacheHitRate!)
-    : undefined;
-
-  const theoreticalCacheHitRate = sorted.every((p) => typeof p.theoreticalCacheHitRate === 'number')
-    ? buildMetric((p) => p.theoreticalCacheHitRate!)
-    : undefined;
-
-  const inputTokenShare = sorted.every((p) => typeof p.inputTokenShare === 'number')
-    ? buildMetric((p) => p.inputTokenShare!)
-    : undefined;
+  const buildRate = (key: 'cacheHitRate' | 'theoreticalCacheHitRate' | 'inputTokenShare') => {
+    const measured = (p: GPUDataPoint) => typeof p[key] === 'number';
+    return drawnOn.every(measured)
+      ? buildMetric((p) => p[key]!, sorted.every(measured) ? sorted : sorted.filter(measured))
+      : undefined;
+  };
 
   return {
     hwKey,
@@ -506,10 +501,10 @@ export function interpolateForGPU(
     tpPerMw,
     inputTpPerMw,
     outputTpPerMw,
-    cacheHitRate,
-    ...(sorted.some((p) => p.cacheIncomplete) ? { cacheIncomplete: true } : {}),
-    theoreticalCacheHitRate,
-    inputTokenShare,
+    cacheHitRate: buildRate('cacheHitRate'),
+    ...(drawnOn.some((p) => p.cacheIncomplete) ? { cacheIncomplete: true } : {}),
+    theoreticalCacheHitRate: buildRate('theoreticalCacheHitRate'),
+    inputTokenShare: buildRate('inputTokenShare'),
     concurrency,
     nearestPoints,
     nearestShare,

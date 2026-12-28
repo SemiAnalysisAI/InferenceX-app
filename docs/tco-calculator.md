@@ -136,7 +136,9 @@ Historical Trends uses the same component-wise calculation as Fleet Lifecycle:
 it splines total throughput, input-token share, and measured cache hit separately
 on the total-throughput frontier, clamps each to its measured range, and only then
 applies the selected prices. A frontier with cache telemetry on only some knots
-opts out of the cache discount instead of inventing zero-hit measurements.
+opts out of the cache discount instead of inventing zero-hit measurements. The
+calculator, Fleet Lifecycle, and the interpolated Profit Estimator spline the
+knots that have a cache rate and miss it only next to a knot without one.
 
 Neither mode is the fleet lifecycle section's realized-revenue model: it does not
 model availability or rollout, and its cached price comes from the selected price
