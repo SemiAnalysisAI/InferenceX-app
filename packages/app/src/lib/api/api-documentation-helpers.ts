@@ -8,6 +8,16 @@ export const integerSchema: ApiSchema = { type: 'integer' };
 export const booleanSchema: ApiSchema = { type: 'boolean' };
 export const nullableStringSchema: ApiSchema = { type: ['string', 'null'] };
 export const nullableNumberSchema: ApiSchema = { type: ['number', 'null'] };
+/** The database driver returns bigint columns as strings, and raw rows pass them on. */
+export const databaseIdSchema: ApiSchema = {
+  type: 'string',
+  pattern: '^-?[1-9][0-9]*$',
+  description: 'Integer ID as a string of decimal digits.',
+};
+export const databaseTimestampSchema: ApiSchema = {
+  type: 'string',
+  description: 'UTC time in PostgreSQL text form, for example 2026-08-08 03:00:00+00.',
+};
 export const errorSchema: ApiSchema = {
   type: 'object',
   properties: { error: stringSchema },
@@ -19,6 +29,15 @@ export const objectSchema = (
   properties: Readonly<Record<string, ApiSchema>>,
   required: readonly string[] = Object.keys(properties),
 ): ApiSchema => ({ type: 'object', properties, required, additionalProperties: false });
+
+export const objectSchemaWithOptional = (
+  properties: Readonly<Record<string, ApiSchema>>,
+  optional: readonly string[],
+): ApiSchema =>
+  objectSchema(
+    properties,
+    Object.keys(properties).filter((property) => !optional.includes(property)),
+  );
 
 export const arraySchema = (items: ApiSchema): ApiSchema => ({ type: 'array', items });
 

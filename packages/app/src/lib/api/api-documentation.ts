@@ -14,8 +14,11 @@ import {
   booleanSchema,
   nullableStringSchema,
   nullableNumberSchema,
+  databaseIdSchema,
+  databaseTimestampSchema,
   errorSchema,
   objectSchema,
+  objectSchemaWithOptional,
   arraySchema,
 } from './api-documentation-helpers';
 
@@ -184,14 +187,6 @@ const UNKNOWN_MODEL_EXAMPLE = {
 const metricMapSchema: ApiSchema = { type: 'object', additionalProperties: numberSchema };
 const anyObjectSchema: ApiSchema = { type: 'object', additionalProperties: true };
 
-const objectSchemaWithOptional = (
-  properties: Readonly<Record<string, ApiSchema>>,
-  optional: readonly string[],
-): ApiSchema =>
-  objectSchema(
-    properties,
-    Object.keys(properties).filter((property) => !optional.includes(property)),
-  );
 const mapSchema = (items: ApiSchema): ApiSchema => ({
   type: 'object',
   additionalProperties: items,
@@ -352,6 +347,17 @@ const agentxEvidenceProperties = {
   },
 } as const;
 
+const TEXT_METRIC_KEYS = [
+  'offload_mode',
+  'kv_offloading',
+  'kv_offload_backend',
+  'kv_offload_backend_version',
+  'kv_p2p_transfer',
+  'router_name',
+  'router_version',
+  'spec_algorithm',
+  'spec_draft_model',
+] as const;
 const benchmarkMetricsSchema: ApiSchema = {
   type: 'object',
   additionalProperties: numberSchema,
@@ -359,6 +365,7 @@ const benchmarkMetricsSchema: ApiSchema = {
     'Scalar metric map. For agentic_traces, metrics.server_counter_status must be verified for total_prompt_tokens and total_generation_tokens to appear. When server_cache_available is false, server cache hit rates are omitted. This read filter leaves stored measurements unchanged. If server_trace_identity_mismatch is 1, the attached trace does not belong to this point. If server_profile_invalid is 1, the completed request count or the mean input or output token count is missing or invalid. Either flag withholds service counters, response usage and trace gauges. The optional server_response_prompt_tokens, server_response_generation_tokens and server_response_requests report usage from successful profiling responses. They can appear together despite a token-count mismatch, but never for a mismatched trace, an invalid profile or as substitute service counters. Time metrics, including p99_itl and p99_tpot, are in seconds. p99_itl measures inter-token latency; p99_tpot measures per-request time per output token. Use the actual p99_itl field for an inter-token latency requirement, not the reciprocal of p99_intvty. Throughput metrics use tokens per second per GPU unless their name states otherwise; output_tput_per_gpu counts output tokens. On disaggregated rows tput_per_gpu divides by every chip, input_tput_per_gpu by prefill chips and output_tput_per_gpu by decode chips, for fixed-sequence and agentic runs alike. Agentic disaggregated rows also keep the original per-total-chip rates from the producer as input_tput_per_total_gpu and output_tput_per_total_gpu. A disaggregated row whose pools run on different chips also carries the string keys prefill_hw and decode_hw, the chip key of each pool; both are absent when the two pools use the same chip. Keys evolve independently; measured power / energy / GPU-telemetry keys are typed below.',
   properties: {
     ...agentxEvidenceProperties,
+    ...Object.fromEntries(TEXT_METRIC_KEYS.map((key): [string, ApiSchema] => [key, stringSchema])),
     total_prompt_tokens: numberSchema,
     total_generation_tokens: numberSchema,
     prefill_hw: {
@@ -505,7 +512,7 @@ const workerPowerSchema = objectSchemaWithOptional(
 
 const benchmarkRowSchema = objectSchemaWithOptional(
   {
-    id: integerSchema,
+    id: databaseIdSchema,
     hardware: stringSchema,
     framework: stringSchema,
     model: stringSchema,
@@ -539,22 +546,34 @@ const benchmarkRowSchema = objectSchemaWithOptional(
     image: nullableStringSchema,
     recipe_fingerprint: nullableStringSchema,
     metrics: benchmarkMetricsSchema,
-    workers: arraySchema(workerPowerSchema),
+    workers: { ...arraySchema(workerPowerSchema), type: ['array', 'null'] },
     power_invalid_reasons: {
       ...arraySchema(stringSchema),
+      type: ['array', 'null'],
       description:
-        'Producer snake_case reason codes explaining a withheld measurement, present when metrics.power_valid == 0. Absent on legacy rows and validated rows.',
+        'Producer snake_case reason codes explaining a withheld measurement, present when metrics.power_valid == 0. Null or absent on legacy rows and validated rows.',
     },
-    power_audit: powerAuditSchema,
+    power_audit: { ...powerAuditSchema, type: ['object', 'null'] },
     active_token_weight_source: {
       type: ['string', 'null'],
       description:
         'How metrics.active_token_joules_per_query_p50/p90 counted cached prompt tokens: per_request = each request’s reported cached tokens (Measured); uniform_share = the point’s engine cache share for every request (Assumed); total_tokens = no cached tokens (Assumed). Null without those metrics.',
     },
     date: { type: 'string', format: 'date' },
-    workflow_run_id: integerSchema,
-    run_started_at: { type: ['string', 'null'], format: 'date-time' },
+    workflow_run_id: databaseIdSchema,
+    run_started_at: { ...databaseTimestampSchema, type: ['string', 'null'] },
     run_url: nullableStringSchema,
+    curve_date: {
+      type: 'string',
+      format: 'date',
+      description:
+        'Date of the curve snapshot this point belongs to. Later than date when an append-only run carried the point forward.',
+    },
+    curve_workflow_run_id: {
+      ...databaseIdSchema,
+      description: 'InferenceX ingest ID of the run that published the curve snapshot.',
+    },
+    curve_run_started_at: { ...databaseTimestampSchema, type: ['string', 'null'] },
   },
   [
     'workers',
@@ -563,6 +582,9 @@ const benchmarkRowSchema = objectSchemaWithOptional(
     'active_token_weight_source',
     'workflow_run_id',
     'run_started_at',
+    'curve_date',
+    'curve_workflow_run_id',
+    'curve_run_started_at',
   ],
 );
 const benchmarkRowsSchema = arraySchema(benchmarkRowSchema);
@@ -587,7 +609,8 @@ const benchmarkApiHeadlineSchema: ApiSchema = {
 };
 /**
  * `/api/v1/benchmarks` and Pareto observation rows: the stored row plus the
- * additive dashboard fields from lib/benchmarks/benchmark-api-row.ts.
+ * additive dashboard fields from lib/benchmarks/benchmark-api-row.ts, which
+ * `view=calculator` leaves out.
  */
 const benchmarkApiRowSchema: ApiSchema = {
   ...benchmarkRowSchema,
@@ -671,29 +694,6 @@ const benchmarkApiRowSchema: ApiSchema = {
     },
     headline: benchmarkApiHeadlineSchema,
   },
-  required: [
-    ...(benchmarkRowSchema.required ?? []),
-    'scenario',
-    'github_run_id',
-    'github_run_attempt',
-    'configuration',
-    'parallelism',
-    'topology',
-    'physical_chips',
-    'pp',
-    'dp',
-    'prefill_pp',
-    'decode_pp',
-    'prefill_dcp_size',
-    'decode_dcp_size',
-    'prefill_pcp_size',
-    'decode_pcp_size',
-    'prefill_dwdp_size',
-    'kv_offloading',
-    'spec_algorithm',
-    'spec_draft_model',
-    'headline',
-  ],
 };
 const benchmarkApiRowsSchema = arraySchema(benchmarkApiRowSchema);
 const paretoBoundarySchema = arraySchema(
@@ -748,9 +748,9 @@ const paretoResponseSchema = objectSchema({
   frontier: paretoBoundarySchema,
   hinterland: paretoBoundarySchema,
 });
-const benchmarkExample = [
+const storedBenchmarkExample = [
   {
-    id: 421,
+    id: '421',
     hardware: 'h200_sxm',
     framework: 'vllm',
     model: 'dsr1',
@@ -788,6 +788,14 @@ const benchmarkExample = [
     },
     date: '2026-08-08',
     run_url: 'https://github.com/semianalysis/inference-benchmarks/actions/runs/123456789',
+    curve_date: '2026-08-08',
+    curve_workflow_run_id: '1204',
+    curve_run_started_at: '2026-08-08 03:00:00+00',
+  },
+];
+const benchmarkExample = [
+  {
+    ...storedBenchmarkExample[0],
     scenario: '1k/1k',
     github_run_id: '123456789',
     github_run_attempt: null,
@@ -827,7 +835,7 @@ const availabilitySchema = arraySchema(
 );
 const evaluationsSchema = arraySchema(
   objectSchema({
-    id: integerSchema,
+    id: databaseIdSchema,
     config_id: integerSchema,
     hardware: stringSchema,
     framework: stringSchema,
@@ -881,7 +889,7 @@ const evaluationsSchema = arraySchema(
 const workflowInfoSchema = objectSchema({
   runs: arraySchema(
     objectSchema({
-      github_run_id: integerSchema,
+      github_run_id: databaseIdSchema,
       name: stringSchema,
       conclusion: nullableStringSchema,
       run_attempt: integerSchema,
@@ -1003,7 +1011,7 @@ const datasetRecordSchema = objectSchema({
   license: nullableStringSchema,
   conversation_count: integerSchema,
   summary: anyObjectSchema,
-  ingested_at: { type: 'string', format: 'date-time' },
+  ingested_at: databaseTimestampSchema,
 });
 const conversationItemSchema = objectSchema({
   conv_id: stringSchema,
@@ -1082,7 +1090,7 @@ const collectiveXDatasetSchema = objectSchema(
             num_blocks: integerSchema,
             payload_bytes: integerSchema,
             seed: integerSchema,
-            host_memory: stringSchema,
+            host_memory: nullableStringSchema,
             api: stringSchema,
             sample_count: integerSchema,
             latency_us: anyObjectSchema,
@@ -1722,7 +1730,12 @@ export const apiOperations: readonly ApiOperation[] = [
       ),
     ],
     responses: [
-      success('Historical benchmark rows.', '历史基准行。', benchmarkRowsSchema, benchmarkExample),
+      success(
+        'Historical benchmark rows.',
+        '历史基准行。',
+        benchmarkRowsSchema,
+        storedBenchmarkExample,
+      ),
       errorResponse(
         '400',
         'Required parameters are missing or the model is unsupported. An unknown model also returns param: "model" and allowed, the display names.',
@@ -1736,7 +1749,7 @@ export const apiOperations: readonly ApiOperation[] = [
         PUBLIC_API_ERRORS.internal,
       ),
     ],
-    responseShapeName: 'BenchmarkRows',
+    responseShapeName: 'BenchmarkHistoryRows',
     curlUrl: `${API_BASE_URL}/api/v1/benchmarks/history?model=DeepSeek-R1-0528&isl=1024&osl=1024`,
   },
   {
@@ -1781,7 +1794,7 @@ export const apiOperations: readonly ApiOperation[] = [
         {
           runs: [
             {
-              github_run_id: 123456789,
+              github_run_id: '123456789',
               name: 'nightly-h200',
               conclusion: 'success',
               run_attempt: 1,
@@ -1869,7 +1882,7 @@ export const apiOperations: readonly ApiOperation[] = [
               date: '2026-08-08',
               runs: [
                 {
-                  github_run_id: 123456789,
+                  github_run_id: '123456789',
                   name: 'nightly-h200',
                   conclusion: 'success',
                   run_attempt: 1,
@@ -1928,7 +1941,7 @@ export const apiOperations: readonly ApiOperation[] = [
     responses: [
       success('Evaluation result rows.', '评估结果行。', evaluationsSchema, [
         {
-          id: 72,
+          id: '72',
           config_id: 11,
           hardware: 'h200_sxm',
           framework: 'vllm',
@@ -2451,7 +2464,7 @@ export const apiOperations: readonly ApiOperation[] = [
           license: 'Apache-2.0',
           conversation_count: 1200,
           summary: { totalIn: 8200000, totalOut: 1700000 },
-          ingested_at: '2026-08-08T03:00:00Z',
+          ingested_at: '2026-08-08 03:00:00+00',
         },
       ]),
       errorResponse(
@@ -2503,7 +2516,7 @@ export const apiOperations: readonly ApiOperation[] = [
           license: 'Apache-2.0',
           conversation_count: 1200,
           summary: {},
-          ingested_at: '2026-08-08T03:00:00Z',
+          ingested_at: '2026-08-08 03:00:00+00',
           chart_data: { tokens: { bins: [0, 1000, 2000], counts: [140, 320] } },
         },
       ),
@@ -3541,7 +3554,7 @@ export const apiOperations: readonly ApiOperation[] = [
         'Internal server error',
       ),
     ],
-    responseShapeName: 'ServerLog | ServerLogChunk | text/plain attachment',
+    responseShapeName: 'ServerLog',
     curlUrl: `${API_BASE_URL}/api/v1/server-log?id=421&file=results%2Frouter.log&offset=0&limit=65536`,
   },
   {
@@ -4421,8 +4434,8 @@ const overview = {
       id: 'identifiers',
       title: text('Identifiers', '标识符'),
       description: text(
-        'Benchmark result IDs and GitHub run IDs are positive integers. Results published outside GitHub Actions have a negative run ID. Bulk diagnostic endpoints accept comma-separated, deduplicated IDs.',
-        '基准结果 ID 和 GitHub 运行 ID 为正整数；在 GitHub Actions 之外发布的结果，其运行 ID 为负数。批量诊断端点接受以逗号分隔并去重的 ID。',
+        'Benchmark result IDs and GitHub run IDs are positive integers. Results published outside GitHub Actions have a negative run ID. Raw rows send these IDs as strings of decimal digits. Bulk diagnostic endpoints accept comma-separated, deduplicated IDs.',
+        '基准结果 ID 和 GitHub 运行 ID 为正整数；在 GitHub Actions 之外发布的结果，其运行 ID 为负数。原始数据行以十进制数字字符串返回这些 ID。批量诊断端点接受以逗号分隔并去重的 ID。',
       ),
     },
   ],
