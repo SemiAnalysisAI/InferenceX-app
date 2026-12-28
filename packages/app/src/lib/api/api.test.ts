@@ -5,15 +5,13 @@ import {
   fetchBenchmarks,
   fetchWorkflowInfo,
   fetchDashboardAvailability,
-  fetchCollectiveXRun,
   fetchCollectiveXChangelog,
-  fetchCollectiveXRunList,
+  fetchCollectiveXLatest,
   fetchFrameworkReleases,
   fetchLatestImages,
 } from './api';
-import previous from './collectivex-pre-selector.json';
+import { compactDataset } from '@semianalysisai/inferencex-db/collectivex/compact';
 import { historical } from '@semianalysisai/inferencex-db/collectivex/legacy-changelog-fixture';
-import { buildRunSummary } from '@semianalysisai/inferencex-db/collectivex/reader';
 import { makeCollectiveXDataset } from '@/components/collectivex/test-fixture';
 
 const mockFetch = vi.fn();
@@ -174,34 +172,20 @@ function mockJson(payload: unknown) {
 describe('CollectiveX API', () => {
   const dataset = makeCollectiveXDataset();
 
-  it('fetches a specific run by id', async () => {
-    mockJson(dataset);
-
-    const result = await fetchCollectiveXRun(1, dataset.run.run_id);
-
+  it('restores the latest run from its compact form', async () => {
+    mockJson(compactDataset(dataset));
+    expect(await fetchCollectiveXLatest(1)).toEqual(dataset);
     expect(mockFetch).toHaveBeenCalledWith(
-      `/api/v1/collectivex/runs/${dataset.run.run_id}?version=1&v=2`,
+      '/api/v1/collectivex/latest?version=1&v=2&format=compact',
       expect.objectContaining({}),
     );
-    expect(result.run.run_id).toBe(dataset.run.run_id);
   });
 
-  it('reloads an old reader response before exposing EP data, even on the new URL', async () => {
-    mockJson(previous);
-    mockJson(dataset);
-    expect(await fetchCollectiveXRun(1, '160')).toEqual(dataset);
-    expect(mockFetch).toHaveBeenLastCalledWith(
-      '/api/v1/collectivex/runs/160?version=1&v=2',
-      expect.objectContaining({ cache: 'reload' }),
-    );
-  });
-
-  it('rejects persistently stale datasets including pending-only coverage', async () => {
-    const pending = { ...previous, series: [] };
-    mockJson(pending);
-    mockJson(pending);
-    await expect(fetchCollectiveXRun(1, '160')).rejects.toThrow(/stale/i);
-    expect(mockFetch).toHaveBeenCalledTimes(2);
+  it('answers null when no run is stored, but reports a failed request', async () => {
+    mockError(404, 'Not Found');
+    expect(await fetchCollectiveXLatest(1)).toBeNull();
+    mockError(503, 'Service Unavailable');
+    await expect(fetchCollectiveXLatest(1)).rejects.toThrow('503');
   });
 
   it('revalidates pre-recovery changelogs, accepting explicitly unscoped changes', async () => {
@@ -224,19 +208,5 @@ describe('CollectiveX API', () => {
       '/api/v1/collectivex/changelog?version=1&v=2',
       expect.objectContaining({ cache: 'reload' }),
     );
-  });
-
-  it('fetches the run list', async () => {
-    mockJson({ version: 1, runs: [buildRunSummary(dataset)], discovery_complete: true });
-
-    const response = await fetchCollectiveXRunList(1);
-
-    expect(mockFetch).toHaveBeenCalledWith(
-      '/api/v1/collectivex/runs?version=1',
-      expect.objectContaining({}),
-    );
-    expect(response.discovery_complete).toBe(true);
-    expect(response.runs).toHaveLength(1);
-    expect(response.runs[0].run_id).toBe(dataset.run.run_id);
   });
 });

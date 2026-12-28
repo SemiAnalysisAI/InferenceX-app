@@ -3,31 +3,22 @@ import {
   swapMatrix,
   swapMeta,
 } from '@semianalysisai/inferencex-db/collectivex/swap-test-fixture';
-import {
-  buildDatasetFromNeutral,
-  buildRunSummary,
-} from '@semianalysisai/inferencex-db/collectivex/reader';
+import { compactDataset } from '@semianalysisai/inferencex-db/collectivex/compact';
+import { buildDatasetFromNeutral } from '@semianalysisai/inferencex-db/collectivex/reader';
 import { buildDataset, makeRawShard } from '@/components/collectivex/test-fixture';
 
 import {
   checkCoverage,
   dataset,
+  installNoRun,
   installRun,
-  installRuns,
+  LATEST_RUN,
   openCollectiveX,
   showView,
 } from '../support/collectivex';
 import { availabilityBody, fastForwardQueryRetry } from '../support/e2e';
 
 const SOURCE_SHA = 'c'.repeat(40);
-const runId = dataset.run.run_id;
-const incompleteDataset = buildDataset({
-  shards: [],
-  meta: {
-    run_id: '161',
-    generated_at: '2026-07-09T12:20:00Z',
-  },
-});
 const kvDataset = buildDataset({
   shards: [makeRawShard()],
   kv: [
@@ -56,7 +47,6 @@ function showSuite(label: 'EP' | 'swap_blocks') {
 }
 describe('CollectiveX neutral run view', () => {
   beforeEach(() => {
-    installRuns();
     installRun();
     openCollectiveX();
   });
@@ -112,10 +102,8 @@ describe('CollectiveX neutral run view', () => {
     const ncclEp = buildDataset({
       shards: [makeRawShard({ backend: 'nccl-ep', implName: 'nccl-ep' })],
     });
-    installRuns([ncclEp]);
     installRun(ncclEp);
     cy.reload();
-    cy.wait('@runs');
     cy.wait('@run');
     // The replacement run only has EP8. Reloading must keep the pinned EP16 constraint.
     cy.get('[data-testid="collectivex-view-select"]').should('have.text', 'Series');
@@ -211,10 +199,8 @@ describe('CollectiveX neutral run view', () => {
         makeRawShard({ sku: 'b200-nscale', backend: 'nccl-ep', implName: 'nccl-ep' }),
       ],
     });
-    installRuns([twoSkus]);
     installRun(twoSkus);
     cy.reload();
-    cy.wait('@runs');
     cy.wait('@run');
     cy.get(
       '[data-testid="collectivex-explorer-chart"] [data-testid="collectivex-range-band"]',
@@ -251,10 +237,8 @@ describe('CollectiveX neutral run view', () => {
         }),
       ],
     });
-    installRuns([twoLibraries]);
     installRun(twoLibraries);
     cy.reload();
-    cy.wait('@runs');
     cy.wait('@run');
     showView('Best by SKU');
     cy.get('[data-testid="collectivex-range-band"]').should('not.exist');
@@ -274,10 +258,8 @@ describe('CollectiveX neutral run view', () => {
     const withLowLatency = buildDataset({
       shards: [makeRawShard(), makeRawShard({ mode: 'low-latency' }), makeRawShard({ ep: 16 })],
     });
-    installRuns([withLowLatency]);
     installRun(withLowLatency);
     cy.reload();
-    cy.wait('@runs');
     cy.wait('@run');
     showView('Series');
 
@@ -332,10 +314,8 @@ describe('CollectiveX neutral run view', () => {
 
   it('selects the available phase when a partial run only measured prefill', () => {
     const prefill = buildDataset({ shards: [makeRawShard({ phase: 'prefill' })] });
-    installRuns([prefill]);
     installRun(prefill);
     cy.reload();
-    cy.wait('@runs');
     cy.wait('@run');
     cy.get('[data-testid="collectivex-phase-toggle"] button[aria-pressed="true"]').should(
       'have.text',
@@ -354,27 +334,9 @@ describe('CollectiveX neutral run view', () => {
     cy.get('[data-testid="collectivex-main-chart"] [data-legend-remove]').should('not.exist');
   });
 
-  it('shows only the newest measured run when a newer incomplete run has no series', () => {
-    installRuns([incompleteDataset, dataset]);
-    installRun();
-    installRun(incompleteDataset, 'incompleteRun');
-    cy.reload();
-    cy.wait('@runs');
-    cy.wait('@run');
-
-    cy.get('[data-testid="collectivex-display"]')
-      .should('contain.text', `${dataset.run.measured_cases}/${dataset.run.requested_cases}`)
-      .and('not.contain.text', 'Runs shown');
-    cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('have.length', 1);
-    cy.get('[data-testid="collectivex-no-runs-selected"]').should('not.exist');
-    cy.get('@incompleteRun.all').should('have.length', 0);
-  });
-
   it('offers only EP for a run whose stored kv-transfer cases are no longer shown', () => {
-    installRuns([kvDataset]);
     installRun(kvDataset);
     cy.reload();
-    cy.wait('@runs');
     cy.wait('@run');
 
     suiteButtons().then(($tabs) => {
@@ -388,10 +350,8 @@ describe('CollectiveX neutral run view', () => {
     cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('have.length', 1);
     cy.get('[data-testid="collectivex-swap-chart"]').should('not.exist');
 
-    installRuns();
     installRun();
     cy.reload();
-    cy.wait('@runs');
     cy.wait('@run');
     suiteButtons().should('have.length', 1).and('have.text', 'EP');
   });
@@ -399,7 +359,6 @@ describe('CollectiveX neutral run view', () => {
   it('keeps SKU headers pinned when scrolling both fixed-layout support matrices', () => {
     cy.viewport(375, 844);
     cy.visit('/zh/colx');
-    cy.wait('@runs');
     cy.wait('@run');
 
     cy.get('[data-testid="collectivex-support-matrices"] [role="region"]')
@@ -422,7 +381,6 @@ describe('CollectiveX neutral run view', () => {
 
   it('localizes the suite control and the complete chart click path on the Chinese route', () => {
     cy.visit('/zh/colx');
-    cy.wait('@runs');
     cy.wait('@run');
 
     cy.get('[data-testid="collectivex-suite-filter"]')
@@ -447,7 +405,6 @@ describe('CollectiveX neutral run view', () => {
 
     cy.viewport(1440, 900);
     cy.visit('/zh/colx');
-    cy.wait('@runs');
     cy.wait('@run');
     showView('序列');
 
@@ -472,7 +429,6 @@ describe('CollectiveX neutral run view', () => {
   it('keeps the Chinese explorer and suite control reachable at 375px', () => {
     cy.viewport(375, 844);
     cy.visit('/zh/colx');
-    cy.wait('@runs');
     cy.wait('@run');
 
     cy.get('[data-testid="collectivex-main-chart"] svg').should('exist');
@@ -485,7 +441,7 @@ describe('CollectiveX neutral run view', () => {
 
 describe('CollectiveX availability states', () => {
   it('moves old /collectivex links to /colx with the query intact', () => {
-    installRuns([]);
+    installNoRun();
     cy.visit('/zh/collectivex?x=1');
     cy.location().should((location) => {
       expect(location.pathname).to.eq('/zh/colx');
@@ -494,26 +450,10 @@ describe('CollectiveX availability states', () => {
     cy.get('[data-testid="collectivex-no-runs-selected"]').should('be.visible');
   });
 
-  it('reports a missing run list', () => {
-    cy.intercept('GET', '/api/v1/collectivex/runs?*', {
-      statusCode: 404,
-      body: { error: 'Not found' },
-    }).as('missing');
-    fastForwardQueryRetry('[data-testid="collectivex-error"]', () => {
-      cy.visit('/colx');
-    });
-    cy.wait('@missing');
-    cy.get('[data-testid="collectivex-error"]')
-      .should('be.visible')
-      .and('contain.text', 'The CollectiveX dataset failed to load')
-      .and('not.contain.text', 'API error: 404');
-    cy.get('[data-testid="collectivex-error-version-select"]').should('contain.text', 'V1');
-  });
-
-  it('says no results are stored when the run list is empty', () => {
-    installRuns([]);
+  it('says no results are stored when there is no run', () => {
+    installNoRun();
     cy.visit('/colx');
-    cy.wait('@runs');
+    cy.wait('@run');
     cy.get('[data-testid="collectivex-no-runs-selected"]')
       .should('be.visible')
       .and('contain.text', 'No CollectiveX results are stored yet');
@@ -523,7 +463,7 @@ describe('CollectiveX availability states', () => {
   });
 
   it('shows a safe localized error on the Chinese route', () => {
-    cy.intercept('GET', '/api/v1/collectivex/runs?*', {
+    cy.intercept('GET', LATEST_RUN, {
       statusCode: 503,
       body: { error: 'unavailable' },
     }).as('down');
@@ -535,22 +475,16 @@ describe('CollectiveX availability states', () => {
       .should('be.visible')
       .and('contain.text', 'The CollectiveX dataset failed to load')
       .and('not.contain.text', 'API error: 503');
+    cy.get('[data-testid="collectivex-error-version-select"]').should('contain.text', 'V1');
 
     let failRequests = true;
-    cy.intercept('GET', '/api/v1/collectivex/runs?*', (request) => {
+    cy.intercept('GET', LATEST_RUN, (request) => {
       request.reply(
         failRequests
           ? { statusCode: 503, body: { error: 'collectivex-internal-storage-detail' } }
-          : {
-              body: {
-                version: 1,
-                runs: [buildRunSummary(dataset)],
-                discovery_complete: true,
-              },
-            },
+          : { body: compactDataset(dataset) },
       );
     }).as('zhDown');
-    installRun();
     fastForwardQueryRetry('[data-testid="collectivex-error"]', () => {
       cy.visit('/zh/colx');
     });
@@ -566,31 +500,17 @@ describe('CollectiveX availability states', () => {
       })
       .click();
     cy.wait('@zhDown');
-    cy.wait('@run');
-    cy.get('[data-testid="collectivex-display"]').should('be.visible');
+    cy.get('[data-testid="collectivex-main-chart"]').should('be.visible');
   });
 
   it('does not query database availability for the isolated page', () => {
-    installRuns();
-    cy.intercept('GET', `/api/v1/collectivex/runs/${runId}*`, {
-      body: dataset,
-      delay: 500,
-    }).as('slowRun');
-    cy.visit('/colx');
-    cy.wait('@runs');
-    cy.get('[data-testid="collectivex-selected-runs-loading"]').should('be.visible');
-    cy.wait('@slowRun');
-    cy.get('[data-testid="collectivex-display"]').should('be.visible');
-
     let availabilityRequests = 0;
     cy.intercept('GET', '/api/v1/availability/compact', (request) => {
       availabilityRequests += 1;
       request.reply(availabilityBody([]));
     });
-    installRuns();
     installRun();
     cy.visit('/colx');
-    cy.wait('@runs');
     cy.wait('@run');
     cy.get('[data-testid="collectivex-display"]').should('be.visible');
     cy.then(() => expect(availabilityRequests).to.eq(0));
@@ -607,7 +527,6 @@ describe('CollectiveX source repository links', () => {
         source_repository: 'ExampleOrg/ExampleBench',
       },
     });
-    installRuns([sourced]);
     installRun(sourced);
     openCollectiveX();
 
@@ -640,7 +559,6 @@ function shouldShowSwapBlocksAsCode() {
 describe('CollectiveX swap_blocks', () => {
   beforeEach(() => {
     const swap = buildDatasetFromNeutral(swapMatrix, [makeSwapDoc()], swapMeta);
-    installRuns([swap]);
     installRun(swap);
   });
   it('shows a swap-only run, byte units and linear bandwidth, then switches latency and direction', () => {
@@ -755,7 +673,6 @@ describe('CollectiveX swap_blocks', () => {
   }
   it('renders the translated controls and tooltip on the Chinese route', () => {
     cy.visit('/zh/colx');
-    cy.wait('@runs');
     cy.wait('@run');
     showSuite('swap_blocks');
     shouldShowSwapBlocksAsCode();

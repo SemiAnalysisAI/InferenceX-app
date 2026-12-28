@@ -2,9 +2,9 @@ name: Ingest CollectiveX Results
 
 # CollectiveX results are uploaded from a cluster with
 # `bun run admin:db:ingest:collectivex --dir <results>`; nothing reads them from git. This
-# workflow applies pending migrations and purges the dashboard's CollectiveX cache, and with
-# delete_run first deletes that stored run. Run it with no input after an upload made without
-# APP_URL / VERCEL_INVALIDATE_SECRET to show the new run at once.
+# workflow applies pending migrations, purges the dashboard's CollectiveX cache and fills in
+# missing compact runs, and with delete_run first deletes that stored run. Run it with no input
+# after an upload made without APP_URL / VERCEL_INVALIDATE_SECRET to show the new run at once.
 on:
   workflow_dispatch:
     inputs:
@@ -94,6 +94,12 @@ jobs:
             headers+=(-H "x-vercel-protection-bypass: $VERCEL_PROTECTION_BYPASS_SECRET")
           fi
           curl -sSf -X POST "${APP_URL%/}/api/v1/invalidate?scope=collectivex&immediate=${IMMEDIATE}" "${headers[@]}"
+
+      # An older checkout uploads runs without the compact form the dashboard reads.
+      - name: Backfill compact runs
+        env:
+          DATABASE_COLLECTIVEX_WRITE_URL: ${{ secrets.DATABASE_COLLECTIVEX_WRITE_URL }}
+        run: bun run --cwd packages/db src/backfill-collectivex-compact.ts --yes
 
       - name: Notify Slack on failure
         if: failure() && github.repository == 'SemiAnalysisAI/InferenceX-app'

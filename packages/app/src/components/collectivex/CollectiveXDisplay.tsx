@@ -31,12 +31,10 @@ import {
 import { Stat } from '@/components/ui/stat';
 import {
   useCollectiveXChangelogFetching,
-  useCollectiveXRunDatasets,
-  useCollectiveXRuns,
+  useCollectiveXLatest,
   useInvalidateCollectiveXChangelog,
 } from '@/hooks/api/use-collectivex';
 import { useClientSearchParams } from '@/hooks/useClientSearch';
-import { ApiRequestError } from '@/lib/api/api-request-error';
 import { replaceClientSearch } from '@/lib/routing/client-navigation';
 import { useChartChoice } from '@/hooks/useChartChoice';
 import { useThemeColors } from '@/hooks/useThemeColors';
@@ -137,9 +135,7 @@ const STRINGS = {
     suiteControl: 'Suites',
     suiteAria: 'Choose which CollectiveX suite to show',
     selectRuns: 'No CollectiveX results are stored yet',
-    selectedRunsFailed: 'The selected run failed to load.',
     refreshError: 'Refresh failed. Showing the last loaded results.',
-    loadingRuns: 'Loading runs…',
     modelControl: 'Model',
     invalidFilters: 'Invalid filter values in this link',
     removeInvalid: 'Remove invalid filters',
@@ -210,9 +206,7 @@ const STRINGS = {
     suiteControl: '测试套件',
     suiteAria: '选择要显示的 CollectiveX 测试套件',
     selectRuns: '尚未保存任何 CollectiveX 结果',
-    selectedRunsFailed: '所选运行加载失败。',
     refreshError: '刷新失败，仍显示上次加载的结果。',
-    loadingRuns: '正在加载运行……',
     modeControl: 'Kernel 模式',
     modeAria: 'CollectiveX Kernel 模式',
     modelControl: '模型',
@@ -258,10 +252,6 @@ const STRINGS = {
   },
 } as const;
 
-function latestId(runs: readonly { measured_cases: number; run_id: string }[]) {
-  return (runs.find((run) => run.measured_cases > 0) ?? runs[0])?.run_id;
-}
-
 function selectOptions(
   values: string[],
   available: string[],
@@ -284,30 +274,14 @@ export default function CollectiveXDisplay() {
   );
   const version = parseCollectiveXVersion(versionKey) ?? COLLECTIVEX_DEFAULT_VERSION;
   const [suite, setSuite] = useCollectiveXChoice('cx_suite');
-  const runsQuery = useCollectiveXRuns(version);
+  // Null data means no run is stored. A failed refresh keeps the last loaded run.
+  const {
+    data: singleDataset,
+    error: runError,
+    isFetching: runFetching,
+    refetch: refetchRun,
+  } = useCollectiveXLatest(version);
   const invalidateChangelog = useInvalidateCollectiveXChangelog(version);
-  // The page shows the latest run: the newest with a measured case, else the newest. It is
-  // derived from the current list, so a refresh or a removed run moves it without extra state.
-  const requestedId = latestId(runsQuery.data?.runs ?? []);
-  const [runQuery] = useCollectiveXRunDatasets(version, requestedId ? [requestedId] : []);
-  // Keep all displayed metadata, controls and links tied to the same successful response.
-  // Never retain a removed last run, or a run from another contract version.
-  const missingRun = runQuery?.error instanceof ApiRequestError && runQuery.error.status === 404;
-  const refetchRuns = runsQuery.refetch;
-  useEffect(() => {
-    if (missingRun) void refetchRuns();
-  }, [missingRun, requestedId, refetchRuns]);
-  // React Query retains the old data even after a failed refetch (including 404).
-  const loaded = runQuery?.isSuccess ? runQuery.data : undefined;
-  const [previous, setPrevious] = useState<typeof loaded>();
-  const retainPrevious =
-    !missingRun &&
-    previous?.version === version &&
-    runsQuery.data?.runs.some((run) => run.run_id === previous.run.run_id);
-  useEffect(() => {
-    if (loaded || !retainPrevious) setPrevious(loaded);
-  }, [loaded, retainPrevious]);
-  const singleDataset = loaded ?? (retainPrevious ? previous : undefined);
   const datasets = useMemo(() => (singleDataset ? [singleDataset] : []), [singleDataset]);
   const selectedRunIndexById = useMemo(
     () => new Map(datasets.map((dataset, index) => [dataset.run.run_id, index])),
@@ -403,8 +377,8 @@ export default function CollectiveXDisplay() {
     [combinedSeries, coverage],
   );
   const historyFetching = useCollectiveXChangelogFetching(version);
-  const isFetching = runsQuery.isFetching || runQuery?.isFetching || historyFetching;
-  const refreshFailed = singleDataset && (runsQuery.error || runQuery?.error);
+  const isFetching = runFetching || historyFetching;
+  const refreshFailed = singleDataset && runError;
   const [swapExpanded, setSwapExpanded] = useState(true);
   const [selectedOperation, setOperation] = useCollectiveXChoice('cx_operation');
   const [percentile, setPercentile] = useCollectiveXChoice('cx_percentile');
@@ -597,31 +571,21 @@ export default function CollectiveXDisplay() {
       onClick: toggle,
     };
   });
-  const handleRefresh = useCallback(async () => {
+  const handleRefresh = useCallback(() => {
     track('collectivex_data_refreshed');
-    const next = await runsQuery.refetch();
-    if (next.error) return;
-    // A changed id already starts its own request through the query key.
-    if (requestedId && latestId(next.data?.runs ?? []) === requestedId) void runQuery?.refetch();
+    void refetchRun();
     void invalidateChangelog();
-  }, [invalidateChangelog, requestedId, runQuery, runsQuery]);
+  }, [invalidateChangelog, refetchRun]);
 
   let status: React.ReactNode;
-  if (
-    runsQuery.isLoading ||
-    (!singleDataset && requestedId && !runsQuery.error && !runQuery?.error)
-  ) {
+  if (singleDataset === undefined && !runError) {
     status = (
-      <div
-        role="status"
-        data-testid={requestedId ? 'collectivex-selected-runs-loading' : 'collectivex-loading'}
-        className="flex items-center gap-2"
-      >
+      <div role="status" data-testid="collectivex-loading" className="flex items-center gap-2">
         <Loader2 className="size-5 animate-spin" />
-        {requestedId ? t.loading : t.loadingRuns}
+        {t.loading}
       </div>
     );
-  } else if (!runsQuery.data || (runsQuery.error && !singleDataset)) {
+  } else if (!singleDataset && runError) {
     status = (
       <div
         className="flex flex-wrap items-center justify-between gap-2"
@@ -645,31 +609,18 @@ export default function CollectiveXDisplay() {
               }}
             />
           </div>
-          <Button variant="outline" onClick={handleRefresh}>
+          <Button variant="outline" onClick={handleRefresh} disabled={isFetching}>
             <RefreshCw className="size-4" />
             {t.retry}
           </Button>
         </div>
       </div>
     );
-  } else if (!requestedId) {
+  } else if (!singleDataset) {
     status = (
       <EmptyState bare role="status" data-testid="collectivex-no-runs-selected">
         {t.selectRuns}
       </EmptyState>
-    );
-  } else if (!singleDataset) {
-    status = (
-      <div
-        role="alert"
-        data-testid="collectivex-selected-runs-error"
-        className="flex flex-wrap items-center gap-3"
-      >
-        <p className="text-sm text-destructive">{t.selectedRunsFailed}</p>
-        <Button variant="outline" onClick={handleRefresh} disabled={isFetching}>
-          {t.retry}
-        </Button>
-      </div>
     );
   } else if (controls.invalidFilters.length > 0) {
     status = (
@@ -1216,7 +1167,7 @@ export default function CollectiveXDisplay() {
           )}
         </>
       )}
-      {((!missingModel && !status) || (runsQuery.data && !requestedId)) && (
+      {((!missingModel && !status) || singleDataset === null) && (
         <CollectiveXSupportMatrices series={combinedSeries} workload={workload} />
       )}
       {(unavailableWorkload === null || workloads.length === 0) && !status && (

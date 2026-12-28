@@ -547,6 +547,7 @@ describe('jsonb writes through postgres.js', () => {
       conclusion: 'success',
       matrix: { cases: [{ id: 'c1' }] },
       summary: { source_repository: null } as never,
+      compact: new Uint8Array(),
     };
     expect(await upsertCollectiveXRun(sql, run, [{ sku: 'b200' }, { sku: 'mi355x' }])).toBe(
       'inserted',

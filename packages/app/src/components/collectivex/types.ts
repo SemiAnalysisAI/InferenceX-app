@@ -30,13 +30,10 @@ export type {
 } from '@semianalysisai/inferencex-db/collectivex/types';
 export {
   COLLECTIVEX_DEFAULT_VERSION,
+  COLLECTIVEX_READER_VERSION,
   COLLECTIVEX_VERSIONS,
   parseCollectiveXVersion,
 } from '@semianalysisai/inferencex-db/collectivex/types';
-
-// Separate from the stored cases.json contract. Bump both client cache keys and
-// HTTP URLs when the same run must be reassembled by a newer reader.
-export const COLLECTIVEX_READER_VERSION = 2;
 
 export const collectiveXVersionLabel = (version: CollectiveXVersion): string => `V${version}`;
 

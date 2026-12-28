@@ -829,6 +829,16 @@ function encodedJsonResponse(
   });
 }
 
+/** Serve JSON that was stored brotli-compressed. A client that accepts brotli gets it unchanged. */
+export function storedBrotliJson(
+  request: Request,
+  body: Uint8Array,
+  options?: CachedJsonOptions,
+): Response {
+  const brotliQuality = zlibConstants.BROTLI_MAX_QUALITY;
+  return encodedJsonResponse(request, { digest: entityDigest(body), brotliQuality, body }, options);
+}
+
 export function cachedJsonResponse<Args extends unknown[]>(
   load: (...args: Args) => Promise<unknown>,
   keyPrefix: string,

@@ -88,6 +88,7 @@ describe('describeUpload', () => {
         conclusion: 'success',
         matrix: {},
         summary: { measured_cases: 3, requested_cases: 4 } as never,
+        compact: new Uint8Array(),
       },
       docs: [{}, {}, {}],
       plan: {

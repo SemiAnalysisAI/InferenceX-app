@@ -1,3 +1,4 @@
+import { componentOf } from './compact';
 import { readSwapResults } from './swap-reader';
 
 import type {
@@ -163,37 +164,15 @@ function toMode(raw: string | undefined): CollectiveXMode {
   return raw === 'low-latency' ? 'low-latency' : 'normal';
 }
 
-function ratesFrom(
-  bytes: number,
-  latency: CollectiveXTailPercentiles,
-  divisor = 1,
-): CollectiveXTailPercentiles {
-  const rate = (us: number | null) =>
-    us !== null && us > 0 ? (bytes / divisor / us) * 1e-3 : null;
-  return {
-    p50: rate(latency.p50),
-    p90: rate(latency.p90),
-    p95: rate(latency.p95),
-    p99: rate(latency.p99),
-  };
-}
-
 function mapComponent(
   raw: RawComponent | null | undefined,
   bytes: { activation_data_bytes: number; total_logical_bytes?: number } | undefined,
   ep: number,
 ): CollectiveXComponent | null {
   if (!raw?.percentiles_us || raw.availability === 'unavailable') return null;
-  const payloadBytes = bytes ? (bytes.total_logical_bytes ?? bytes.activation_data_bytes) : null;
-  return {
-    latency_us: raw.percentiles_us,
-    activation_data_rate_gbps_at_latency_percentile: bytes
-      ? ratesFrom(bytes.activation_data_bytes, raw.percentiles_us)
-      : null,
-    payload_data_rate_gbps_at_latency_percentile:
-      payloadBytes === null ? null : ratesFrom(payloadBytes, raw.percentiles_us, Math.max(1, ep)),
-    payload_bytes: payloadBytes,
-  };
+  const activationBytes = bytes?.activation_data_bytes ?? null;
+  const payloadBytes = bytes?.total_logical_bytes ?? activationBytes;
+  return componentOf(raw.percentiles_us, activationBytes, payloadBytes, ep);
 }
 
 function mapPoint(row: RawRow, ep: number): CollectiveXPoint {
