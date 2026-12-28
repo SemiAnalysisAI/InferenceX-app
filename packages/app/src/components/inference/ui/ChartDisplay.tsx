@@ -611,6 +611,7 @@ export default function ChartDisplay({
   const {
     changelogs,
     loading: changelogsLoading,
+    retry: retryChangelogs,
     totalDatesQueried,
   } = useComparisonChangelogs(
     selectedGPUs,
@@ -1223,6 +1224,7 @@ export default function ChartDisplay({
   }, [useDerivedXAxis, visibleGraphs]);
   const derivedQuery = useDerivedAgenticMetrics(derivedTargetIds, isAgenticScenario);
   const derivedMetrics = derivedQuery.data;
+  const derivedXAxisFailed = useDerivedXAxis && derivedQuery.isLoadingError;
   const isDerivedXAxisLoading =
     useDerivedXAxis &&
     derivedTargetIds.length > 0 &&
@@ -2276,6 +2278,7 @@ export default function ChartDisplay({
                   selectedScenario={selectedScenario}
                   defaultExpanded={!embedded}
                   loading={changelogsLoading}
+                  retry={retryChangelogs}
                   deferred={!changelogsEnabled}
                   onExpandedChange={(expanded) => {
                     if (expanded) setChangelogOpened(true);
@@ -2315,7 +2318,7 @@ export default function ChartDisplay({
         data-stale={isRefetching || undefined}
         aria-busy={isRefetching || undefined}
       >
-        {!loading && error ? (
+        {(!loading && error) || derivedXAxisFailed ? (
           <RetryableQueryError
             message={t.loadError}
             analyticsEvent="inference_data_retry_clicked"

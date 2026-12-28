@@ -285,7 +285,6 @@ export function useChartData(
 
   const queryLoading =
     baseLoading || (Boolean(selectedRunId) && runLoading) || (preferVr && preferredLoading);
-  const queryError = baseError ?? (selectedRunId ? runError : null);
 
   const comparisonDates = useMemo(
     () => buildComparisonDates(selectedGPUs, selectedDates, selectedDateRange, selectedRunDate),
@@ -302,15 +301,20 @@ export function useChartData(
   });
 
   const comparisonLoading = comparisonQueries.some((q) => q.isLoading);
+  const queryError =
+    baseError ??
+    (selectedRunId ? runError : null) ??
+    comparisonQueries.find((q) => q.isLoadingError)?.error;
 
   // Points carry modeled system power, so the chart waits for the lazily loaded model too.
   const modelSystemPower = useSystemPowerModeler();
   const loading = video
     ? (!videoQuery.data || !videoPowerX) && !videoQuery.error && !videoModuleError
-    : queryLoading ||
-      !allRows ||
-      !modelSystemPower ||
-      (comparisonDates.length > 0 && comparisonLoading);
+    : !queryError &&
+      (queryLoading ||
+        !allRows ||
+        !modelSystemPower ||
+        (comparisonDates.length > 0 && comparisonLoading));
   const refreshing = video
     ? !loading && videoQuery.isFetching
     : !loading && (basePlaceholder || baseFetching);

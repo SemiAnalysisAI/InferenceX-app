@@ -58,6 +58,32 @@ describe('ComparisonChangelog', () => {
     expect(container.textContent).toContain('No config changelog data');
   });
 
+  it.each([
+    ['is loading', { loading: true }],
+    ['failed', { retry: () => {} }],
+  ] as [string, Partial<Props>][])(
+    'claims nothing about the selected dates while the request %s',
+    (_state, props) => {
+      const container = render({
+        ...props,
+        selectedDateRange: { startDate: '2026-03-01', endDate: '2026-03-10' },
+      });
+      expect(container.textContent).not.toContain('2026-03-01');
+      expect(container.textContent).not.toContain('with changes');
+    },
+  );
+
+  it('repeats a failed request when the reader asks for it', () => {
+    const retry = vi.fn();
+    const container = render({ retry });
+    act(() =>
+      container
+        .querySelector<HTMLButtonElement>('[data-testid="comparison-changelog-error"] button')!
+        .click(),
+    );
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
   it('holds the bounded list height while loading so the chart below does not jump', () => {
     const container = render({ loading: true });
     const list = container.querySelector('[data-testid="comparison-changelog-list"]')!;

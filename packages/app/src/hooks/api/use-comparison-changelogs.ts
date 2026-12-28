@@ -142,7 +142,11 @@ export function useComparisonChangelogs(
     return results;
   }, [hasGPUs, datesToQuery, rangeData]);
 
-  const loading = query.isLoading;
-
-  return { changelogs, loading, totalDatesQueried: datesToQuery.length };
+  return {
+    changelogs,
+    loading: query.isLoading,
+    /** Set only after the request failed. */
+    retry: query.isLoadingError ? query.refetch : undefined,
+    totalDatesQueried: datesToQuery.length,
+  };
 }

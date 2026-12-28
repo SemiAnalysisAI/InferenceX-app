@@ -45,6 +45,9 @@ export function chartBenchmarkQueryDate(
     : selectedRunDate;
 }
 
+// A link can arrive cut off in the middle of its last date, which the API rejects.
+const COMPLETE_ENTRY = /^\d{4}-\d{2}-\d{2}(?:~r|$)/u;
+
 /** Build deduplicated comparison dates, excluding the main run date. */
 export function buildComparisonDates(
   selectedGPUs: string[],
@@ -57,7 +60,7 @@ export function buildComparisonDates(
   // from other runs. A run-qualified entry always needs its exact snapshot and
   // date~rRUN series key, even when the run picker selected that same run.
   return resolveComparisonEntries(selectedDates, selectedDateRange).filter(
-    (entry) => entry !== selectedRunDate,
+    (entry) => entry !== selectedRunDate && COMPLETE_ENTRY.test(entry),
   );
 }
 
