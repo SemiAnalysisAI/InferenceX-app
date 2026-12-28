@@ -90,6 +90,20 @@ export const GPT_ADA_PREVIEW_STRINGS = {
   },
 } as const;
 
+export const MINIMAX_M4_PREVIEW_STRINGS = {
+  en: {
+    title: 'InferenceX Official Preview',
+    description:
+      'MiniMax M4 results are an official preview and may change as validation and publication continue.',
+    chartDetail: 'Results may change as validation and publication continue.',
+  },
+  zh: {
+    title: 'InferenceX 官方预览',
+    description: 'MiniMax M4 结果为官方预览；随着验证和发布工作的推进，数据可能会调整。',
+    chartDetail: '随着验证和发布工作的推进，结果可能会调整。',
+  },
+} as const;
+
 /**
  * SN50 is a non-standard preview: its results do not follow the standard precision rules
  * for the model, so the notice warns about numerical accuracy instead of pending validation.
@@ -153,7 +167,19 @@ export const OFFICIAL_PREVIEW_SERIES = [
     baseGpuKeys: ['gb300_dynamo-gpt-ada'],
     strings: GPT_ADA_PREVIEW_STRINGS,
   },
+  // Every MiniMax M4 result is a preview, whatever the hardware or engine.
+  {
+    id: 'minimax-m4-official-preview',
+    baseGpuKeys: [],
+    models: [Model.MiniMax_M4, 'minimaxm4'],
+    strings: MINIMAX_M4_PREVIEW_STRINGS,
+  },
 ] as const;
+
+interface PreviewSeriesConfig {
+  baseGpuKeys: readonly string[];
+  models?: readonly string[];
+}
 
 interface PreviewPoint {
   hwKey: unknown;
@@ -181,11 +207,14 @@ function isPublishedPoint(point: PreviewPoint): boolean {
   );
 }
 
+function matchesPreviewSeries(point: PreviewPoint, config: PreviewSeriesConfig): boolean {
+  if (config.models?.includes(String(point.model))) return true;
+  return hardwareKeyMatchesAnyBase(String(point.hwKey), config.baseGpuKeys);
+}
+
 export function isPreviewResult(point: PreviewPoint): boolean {
   if (isPublishedPoint(point)) return false;
-  return OFFICIAL_PREVIEW_SERIES.some(({ baseGpuKeys }) =>
-    hardwareKeyMatchesAnyBase(String(point.hwKey), baseGpuKeys),
-  );
+  return OFFICIAL_PREVIEW_SERIES.some((config) => matchesPreviewSeries(point, config));
 }
 
 function includesHardwareResult(
@@ -242,11 +271,10 @@ export function includesSn50Result(hardwareKeys: Iterable<string>): boolean {
  */
 export function selectPreviewSeries<P extends PreviewPoint>(
   points: readonly P[],
-  baseGpuKeys: readonly string[],
+  config: PreviewSeriesConfig,
 ): { hwKey: string; points: P[] } | null {
   const first = points.find(
-    (point) =>
-      hardwareKeyMatchesAnyBase(String(point.hwKey), baseGpuKeys) && !isPublishedPoint(point),
+    (point) => matchesPreviewSeries(point, config) && !isPublishedPoint(point),
   );
   if (first === undefined) return null;
   const hwKey = String(first.hwKey);
