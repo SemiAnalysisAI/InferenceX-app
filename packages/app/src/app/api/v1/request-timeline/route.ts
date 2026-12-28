@@ -28,7 +28,7 @@ export const dynamic = 'force-dynamic';
 /** Version-derived blob-cache key namespace (exported for the key-derivation test). */
 export const CACHE_KEY_PREFIX = `request-timeline-v${REQUEST_TIMELINE_VERSION}-identity-v2`;
 
-const STORED_GZIP_NAMESPACE = 'request-timeline-gz';
+export const STORED_GZIP_NAMESPACE = 'request-timeline-gz';
 
 const getCachedRequestTimeline = cachedQuery(
   async (id: number): Promise<RequestTimeline | null> =>

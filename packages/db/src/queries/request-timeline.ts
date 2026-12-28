@@ -223,6 +223,16 @@ export async function getCurrentRequestTimelineSha256s(
   );
 }
 
+/** The digest of every stored timeline that the API serves. */
+export async function getServedRequestTimelineSha256s(sql: DbClient): Promise<string[]> {
+  const rows = await sql`select id from benchmark_results where trace_replay_id is not null`;
+  const sha256s = await getCurrentRequestTimelineSha256s(
+    sql,
+    rows.map((row) => Number(row.id)),
+  );
+  return [...sha256s.values()].filter((sha256) => sha256 !== null);
+}
+
 /**
  * Yield a legacy `request_timeline` JSONB as text in bounded chunks. Throws
  * when the timeline is missing or longer than the chunk limit.

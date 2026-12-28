@@ -1619,8 +1619,9 @@ with `redirect=0`. `useByIdQuery` repeats a `request-chart-data` or
 level or the redirect leads to an error. So a reader who cannot reach the Blob host
 still gets the body from the route, and so does one whose cached redirect names a
 deleted copy. A results purge keeps the
-`content/` subtree because its keys change with the data, and an immediate purge
-deletes it too. That deletion can take four minutes, and a redirect answered
+`content/` subtree because its keys change with the data. An immediate purge
+deletes the histograms, copies in an old format and copies of timelines that the
+API no longer serves. That deletion can take four minutes, and a redirect answered
 meanwhile stays in the CDN until the next purge.
 
 On the fork, deciding the redirect took 45 to 50 ms for the 2, 10 and 147 MB

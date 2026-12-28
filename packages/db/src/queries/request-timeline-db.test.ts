@@ -18,6 +18,7 @@ import { encodeRequestChartData, getRequestChartData } from './request-chart-dat
 import {
   getCurrentRequestTimelineSha256s,
   getRequestTimeline,
+  getServedRequestTimelineSha256s,
   getStoredRequestTimelineGz,
 } from './request-timeline';
 import { getResidentSequenceLengthSketches } from './resident-sequence-lengths';
@@ -318,6 +319,8 @@ describe('request timeline digests', () => {
     try {
       const stale = await getCurrentRequestTimelineSha256s(sql, [103]);
       expect(stale.get(103)).toBeNull();
+      const served = await getServedRequestTimelineSha256s(sql);
+      expect(new Set(served)).toEqual(new Set([await digestOf(12), await digestOf(14)]));
     } finally {
       await sql`update agentic_trace_replay set request_timeline_version = ${REQUEST_TIMELINE_VERSION} where id = 13`;
     }
