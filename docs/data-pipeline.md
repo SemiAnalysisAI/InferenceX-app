@@ -625,7 +625,8 @@ overflow skips. Duplicate request IDs, an incomplete successful population
 or a malformed stream give no allowance. The token checks still apply.
 Some AIPerf versions omit cancelled rows from JSONL. Only use the explicit
 profiling request count from the same export's `logs/aiperf.log` when sent,
-completed and cancelled reconcile. A failed request does not void that
+completed and cancelled reconcile. AgentX harness 1.1 renamed `errors` on that
+log's completion line to `worker_errors`. A failed request does not void that
 count when the log's request errors equal its error records and the JSONL
 holds an explicit error record for every failure. It adds no allowance. The
 excess must still fit the cancelled count alone, and a window that mixes
@@ -748,10 +749,11 @@ For each row the backfill compares what the readers serve now with what they
 would serve after the write, in three places. The benchmarks view covers
 server token totals, cache hit rates, response usage, KV usage, and whether
 the site still treats the counters and cache as available. When they become
-unavailable, token revenue and energy per active token disappear. The trace
-server-metrics view covers each throughput, cache, prompt source, KV and
-queue series, plus the KV pool size. A series that would keep fewer than half
-of its points counts as lost. The aggregates view covers KV
+unavailable, token revenue and energy per active token disappear. Response
+usage stands in for withheld server totals, so verified totals may replace it.
+The trace server-metrics view covers each throughput, cache, prompt source, KV
+and queue series, plus the KV pool size. A series that would keep fewer than
+half of its points counts as lost. The aggregates view covers KV
 utilization, prefix cache hit rate and their profiling window. A series the
 reader already withholds today cannot be lost. If anything would disappear,
 the whole row is left as it is, including its chart and statistics, and it
