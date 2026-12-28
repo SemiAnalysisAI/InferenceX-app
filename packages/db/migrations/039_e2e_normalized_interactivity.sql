@@ -1,7 +1,7 @@
 set local lock_timeout = '5s';
 
--- Runs before November 2026 did not report E2E normalized interactivity. Their stored trace holds
--- what it is the inverse of: end-to-end latency per output token.
+-- Older runs did not report E2E normalized interactivity. Their stored trace holds what it is the
+-- inverse of: end-to-end latency per output token.
 update benchmark_results b
 set metrics = b.metrics || jsonb_build_object(
   'p75_e2e_norm_intvty', 1 / per_token.p75,

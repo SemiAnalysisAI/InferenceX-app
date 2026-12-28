@@ -508,7 +508,7 @@ export async function persistPreparedTraceReplay(
       where t.id = ${traceReplayId}
         and b.trace_replay_id = t.id
         and not (b.metrics ? 'p90_e2e_norm_intvty')
-        and t.aggregate_stats #>> '{e2elPerOsl,p90}' is not null
+        and (t.aggregate_stats #>> '{e2elPerOsl,p75}')::float8 > 0
     `;
     linkedCount = unlinked.length;
     await updateAtomKvCachePoolTokens(
