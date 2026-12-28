@@ -4,7 +4,7 @@ import { SupportersBar } from '@/components/quotes/supporters-bar';
 import { LandingPageAnalytics } from '@/components/landing/landing-analytics';
 import { CuratedViewCard } from '@/components/landing/curated-view-card';
 import { LandingNewsFeed, LatestNews } from '@/components/landing/latest-news';
-import { NudgeEngine } from '@/components/nudges/nudge-engine';
+import { LandingNudges } from '@/components/nudges/landing-nudges';
 import { FAVORITE_PRESETS } from '@/components/favorites/favorite-presets';
 import { analyticsPlacement } from '@/lib/analytics/placement';
 import type { Locale } from '@/lib/i18n/i18n';
@@ -27,10 +27,9 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale } = {}) {
   return (
     <main className="relative">
       <LandingPageAnalytics />
-      <NudgeEngine
-        scope="landing"
-        modalBodies={{ 'landing-news-modal': <LandingNewsFeed locale={locale} /> }}
-      />
+      <LandingNudges>
+        <LandingNewsFeed locale={locale} />
+      </LandingNudges>
       <div className="container mx-auto flex flex-col gap-6 px-4 lg:px-8">
         <SupportersBar locale={locale} placement="landing_section" />
 

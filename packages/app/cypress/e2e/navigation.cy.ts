@@ -235,6 +235,7 @@ describe('Paused Trainium3 launch banner', { testIsolation: true }, () => {
         cy.visit(locale || '/', {
           onBeforeLoad(win) {
             win.localStorage.setItem('inferencex-landing-banner-variant', variant);
+            win.localStorage.removeItem('inferencex-m4-preview-dismissed');
             win.localStorage.removeItem('inferencex-landing-news-modal-dismissed');
           },
         });

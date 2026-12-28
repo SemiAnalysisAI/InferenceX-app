@@ -53,15 +53,12 @@ function isEligible(
 
 interface NudgeEngineProps {
   scope: NudgeScope;
-  onlyId?: string;
+  nudges?: NudgeDefinition[];
   modalBodies?: Record<string, ReactNode>;
 }
 
-export function NudgeEngine({ scope, onlyId, modalBodies }: NudgeEngineProps) {
-  const scopeNudges = useMemo(
-    () => ACTIVE_NUDGES.filter((n) => n.scope === scope && (!onlyId || n.id === onlyId)),
-    [scope, onlyId],
-  );
+export function NudgeEngine({ scope, nudges = ACTIVE_NUDGES, modalBodies }: NudgeEngineProps) {
+  const scopeNudges = useMemo(() => nudges.filter((n) => n.scope === scope), [scope, nudges]);
 
   const initialBanners = useMemo(
     () =>

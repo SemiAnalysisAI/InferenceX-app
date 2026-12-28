@@ -100,10 +100,12 @@ describe('Landing nudges — modals', { testIsolation: true }, () => {
   });
 });
 
+const M4_KEY = 'inferencex-m4-preview-dismissed';
 const LAUNCH_MODAL_KEY = 'inferencex-landing-news-modal-dismissed';
 
 function showLaunchModal(win: Cypress.AUTWindow) {
   clearAllNudgeStorage(win);
+  win.localStorage.removeItem(M4_KEY);
   win.localStorage.removeItem(LAUNCH_MODAL_KEY);
 }
 
@@ -128,6 +130,68 @@ function changeRun(search: string) {
     win.dispatchEvent(new CustomEvent('inferencex:client-search-change', { detail: search }));
   });
 }
+
+describe('MiniMax M4 launch', { testIsolation: true }, () => {
+  const rows = ['sglang', 'dynamo-vllm'].flatMap((framework, index) =>
+    Array.from({ length: 6 - index }, (_, i) => ({
+      model: 'minimaxm4',
+      hardware: 'gb300',
+      framework,
+      precision: 'fp4',
+      benchmark_type: 'agentic_traces',
+      github_run_id: null,
+      headline: { intvty: 10 * (i + 1) },
+      metrics: { tput_per_gpu: 100 * (6 - i) },
+    })),
+  );
+  const api = { pathname: '/api/v1/benchmarks', query: { model: 'MiniMax-M4' } };
+  const dialog = '[data-testid="m4-preview"]';
+
+  it('switches the chart and deep link, then honors the same 72-hour dismissal on the dashboard', () => {
+    cy.intercept(api, { body: rows });
+    cy.visit('/', { onBeforeLoad: showLaunchModal });
+    cy.get(dialog)
+      .should('be.visible')
+      .within(() => {
+        cy.get('polyline')
+          .should('have.attr', 'points')
+          .invoke('split', ' ')
+          .should('have.length', 6);
+        cy.get('a').should('have.attr', 'href').and('include', 'i_gpus=gb300_sglang');
+        cy.contains('button', 'vLLM').click().should('have.attr', 'aria-pressed', 'true');
+        cy.get('polyline')
+          .should('have.attr', 'points')
+          .invoke('split', ' ')
+          .should('have.length', 5);
+        cy.get('a').should('have.attr', 'href').and('include', 'i_gpus=gb300_dynamo-vllm');
+        cy.get('button[aria-label="Close"]').click();
+      });
+    cy.window().then((win) => {
+      const closed = Number(win.localStorage.getItem(M4_KEY));
+      expect(closed).to.be.greaterThan(1);
+      for (const hours of [71, 73]) {
+        cy.visit('/zh/infx/gpu-specs', {
+          onBeforeLoad(next) {
+            showLaunchModal(next);
+            next.localStorage.setItem(M4_KEY, String(closed - hours * 3_600_000));
+          },
+        });
+        cy.get(hours === 71 ? '[data-testid="launch-modal"]' : dialog).should('be.visible');
+        cy.get('dialog[open]').should('have.length', 1);
+      }
+      cy.get(`${dialog} a`)
+        .should('have.attr', 'href')
+        .and('include', '/zh/infx/inference/minimax-m4?');
+    });
+  });
+
+  it('keeps News when a preview point is missing', () => {
+    cy.intercept(api, { body: rows.slice(1) });
+    cy.visit('/', { onBeforeLoad: showLaunchModal });
+    cy.get('[data-testid="launch-modal"]').should('be.visible');
+    cy.get(dialog).should('not.exist');
+  });
+});
 
 describe('Shared news dialog', { testIsolation: true }, () => {
   it('keeps the closed submission block in front of the dashboard', () => {
@@ -164,6 +228,7 @@ describe('Shared news dialog', { testIsolation: true }, () => {
         // Restore the real timestamp over the support file's automatic suppression.
         cy.visit(next, {
           onBeforeLoad(nextWin) {
+            nextWin.localStorage.removeItem(M4_KEY);
             nextWin.localStorage.setItem(LAUNCH_MODAL_KEY, String(dismissedAt));
             cy.spy(nextWin.Storage.prototype, 'getItem').as('readStorage');
           },
@@ -173,6 +238,7 @@ describe('Shared news dialog', { testIsolation: true }, () => {
         cy.get(dialog).should('not.exist');
         cy.visit(next, {
           onBeforeLoad(nextWin) {
+            nextWin.localStorage.removeItem(M4_KEY);
             nextWin.localStorage.setItem(LAUNCH_MODAL_KEY, String(dismissedAt - 86_400_000));
           },
         });
