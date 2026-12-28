@@ -156,6 +156,18 @@ function drafterRun(
   );
 }
 
+/** GLM-5.4 on GB200 with SGLang keeps offload on down to 8 sessions, then turns it off. */
+function layoutChangeReadAt150(busy: Partial<BenchmarkRow>, idle: Partial<BenchmarkRow>) {
+  const rows = [
+    agenticRow(144.7, 14.1, 7107.4, 51.9, { hardware: 'gb200', ...busy }),
+    agenticRow(142.2, 20.9, 4173.6, 33.5, { hardware: 'gb200', ...idle }),
+    agenticRow(228.3, 16.5, 3955.9, 27.7, { hardware: 'gb200', ...idle }),
+  ];
+  return buildSummary(Model.GLM_5_4, rows, 150).platforms.find(
+    ({ hardware }) => hardware === 'gb200',
+  )!.read.value;
+}
+
 function headlinePairOf(summary: OverviewModelSummary, id: string) {
   const candidateHardware = id.replace('-vs-b200', '');
   const candidate = summary.platforms.find((platform) => platform.hardware === candidateHardware);
@@ -646,6 +658,35 @@ describe('overview engine scope and scenario selection', () => {
       (JULY_2026_HYPERSCALER_TCO.gb300 * 1e6) / (131_368 * 3600),
       9,
     );
+  });
+
+  it.each([
+    ['offload', { offload_mode: 'off' }, { offload_mode: 'on' }],
+    ['deployment', { is_multinode: true }, { disagg: true, is_multinode: true }],
+    ['node count', { is_multinode: false }, { is_multinode: true }],
+  ])('reads one AgentX curve when %s changes along it', (_label, first, second) => {
+    expect(layoutChangeReadAt150(first, second)).toBeGreaterThan(6500);
+    expect(layoutChangeReadAt150(first, second)).toBe(layoutChangeReadAt150(first, first));
+  });
+
+  it('names the layout of the AgentX runs behind each read', () => {
+    const rows = [
+      agenticRow(59.5, 30, 22_778, 150, { hardware: 'gb200', disagg: true, is_multinode: true }),
+      agenticRow(76.3, 25, 23_199, 160, { hardware: 'gb200', disagg: true, is_multinode: true }),
+      agenticRow(154.1, 10.5, 3749.8, 26.9, { hardware: 'gb200', is_multinode: true }),
+      agenticRow(301.2, 10.1, 2313.4, 15.8, { hardware: 'gb200' }),
+      agenticRow(381.7, 9, 1593.3, 10.4, { hardware: 'gb200' }),
+    ];
+    const layoutAt = (tier: 75 | 100 | 200) => {
+      const { read } = buildOverviewModelSummary(Model.Kimi_K3, rows, tier).platforms.find(
+        ({ hardware }) => hardware === 'gb200',
+      )!;
+      return [read.config?.disagg, read.config?.isMultinode, read.evidenceTopologies];
+    };
+
+    expect(layoutAt(75)).toEqual([true, true, ['8P+8D']]);
+    expect(layoutAt(100)).toEqual([true, true, []]);
+    expect(layoutAt(200)).toEqual([false, true, []]);
   });
 
   it('does not normalize aggregated multinode rows with duplicated P/D counts', () => {

@@ -1476,7 +1476,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/live-seo/run-rankings-data.server.ts',
-    sourceSha256: 'eca39e57fbdc51e1de2a1e5fe05af808d8a48c96ddcd178e24880feae7c66924',
+    sourceSha256: 'd66d8cf204eb52e274f6d364d234f7d4b483aad134baa50cc8de6cac5a1b2045',
     reviewArea: {
       en: 'Available model and GPU pairs, scenario selection and run measurements.',
       zh: '有实测结果的模型与 GPU 组合、场景选择及测试数据。',
@@ -2198,7 +2198,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/components/inference/hooks/chart-data-core.ts',
-    sourceSha256: '043d7c115ed72c17fc43e91b56cae5d2479eb919c02371738f908bb5b797e8d6',
+    sourceSha256: '7eb8b70398cdd11d17f8d0f39cefac806cbd7d0142b8ddd6a1a5416123113ee5',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2472,7 +2472,7 @@ export const apiContractSourceDigests = [
     // parameter or response shape change, so the docs stand.
     // MiniMax M4 joins OVERVIEW_MODEL_SCENARIOS as AgentX-only. No parameter or
     // response shape change, so the docs stand.
-    sourceSha256: '11c6738d42460f07d2aa2caa281e7d56aa3ba3d357a0c389e3d3a3eb66bee1e9',
+    sourceSha256: 'e47fe21068b7cee79ce9b48341fedd6f132abff58a1ee611bc9a82207b12300e',
     reviewArea: {
       en: 'Overview BFF tier, engine, comparison-window, reference, and model-scope parameters plus the OverviewPageData response shape.',
       zh: '概览 BFF 的档位、引擎、对比时间窗口、参考硬件和模型范围参数，以及 OverviewPageData 响应结构。',

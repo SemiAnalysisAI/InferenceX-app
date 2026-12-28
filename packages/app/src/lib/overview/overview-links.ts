@@ -91,7 +91,14 @@ export function buildOverviewDashboardHref(
     i_metric: 'y_costh',
     i_gpus: config.hwKey,
     i_spec: dashboardSpecMode(config.specMethod),
-    i_disagg: config.disagg ? 'disagg' : config.isMultinode ? 'multi-node' : 'single-node',
+    i_disagg:
+      model.scenario === 'agentx'
+        ? undefined
+        : config.disagg
+          ? 'disagg'
+          : config.isMultinode
+            ? 'multi-node'
+            : 'single-node',
     i_optimal: '1',
     i_advlabel: '1',
   };

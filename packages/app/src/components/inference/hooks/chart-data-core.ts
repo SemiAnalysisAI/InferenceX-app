@@ -79,14 +79,21 @@ export function filterByGPU<T extends { hwKey: unknown }>(
   });
 }
 
+// Older shared links name the layout and offload mode of an AgentX curve.
+const LAYOUT_PARTS = /,(?:true|false),(?:true|false),"[^"]*"/u;
+
 /** Restrict one snapshot to the exact serving envelope selected by Overview. */
 export function filterOverviewHistoryRows<T extends OverviewServingSeriesRow>(
   rows: T[],
   configKey: string | undefined,
 ): T[] {
-  return configKey === undefined
-    ? rows
-    : rows.filter((row) => overviewServingSeriesKey(row) === configKey);
+  if (configKey === undefined) return rows;
+  const curveKey = configKey.replace(LAYOUT_PARTS, '');
+  return rows.filter(
+    (row) =>
+      overviewServingSeriesKey(row) ===
+      (row.benchmark_type === 'agentic_traces' ? curveKey : configKey),
+  );
 }
 
 export type RooflineDirection = 'upper_left' | 'upper_right' | 'lower_left' | 'lower_right';
