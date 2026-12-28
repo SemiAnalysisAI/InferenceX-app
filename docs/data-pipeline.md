@@ -1322,8 +1322,8 @@ null.
 flat and role-shaped metadata, physical GPU counts, disaggregation, and aggregate
 role mirroring before config identity is created:
 
-- **v1 (pre-2025-12-19)**: Only `tp`, `ep`, and `dp_attention` are present. These are copied symmetrically: `prefillTp = decodeTp = tp`, `prefillEp = decodeEp = ep`. Both `numPrefillGpu` and `numDecodeGpu` are set to `tp * ep`.
-- **v2 (2025-12-19+)**: Separate `prefill_tp` / `decode_tp` / `prefill_ep` / `decode_ep` / `prefill_dp_attention` / `decode_dp_attention` / `prefill_num_workers` / `decode_num_workers` / `num_prefill_gpu` / `num_decode_gpu` fields are present. These map directly. The counts fall back to the per-worker count times the role worker count if absent. Legacy per-worker counts use `tp * ep`; explicitly identified SGLang AgentX topology uses `tp * pp * pcp_size`.
+- **v1 (pre-2025-12-19)**: Only `tp`, `ep`, and `dp_attention` are present. These are copied symmetrically: `prefillTp = decodeTp = tp`, `prefillEp = decodeEp = ep`. Both `numPrefillGpu` and `numDecodeGpu` are set to the per-worker count.
+- **v2 (2025-12-19+)**: Separate `prefill_tp` / `decode_tp` / `prefill_ep` / `decode_ep` / `prefill_dp_attention` / `decode_dp_attention` / `prefill_num_workers` / `decode_num_workers` / `num_prefill_gpu` / `num_decode_gpu` fields are present. These map directly. The counts fall back to the per-worker count times the role worker count if absent.
   - On a fixed-sequence multinode row, InferenceX writes the role GPU counts from the power manifest's placement only when all of these hold; otherwise the declared counts stand:
     - The manifest comes from the pinned producer and parses.
     - The job's samples cover exactly the planned GPUs.
@@ -1332,9 +1332,13 @@ role mirroring before config identity is created:
   - A point without a completed window of its own, or whose result differs from that window's result, keeps its declared counts. Its counts then differ from its job's other points only when the declared counts differ from the placement.
   - AgentX and single-node rows keep their own counts.
   - Power is withheld as `topology_row_mismatch` when a row's GPU counts differ from the placement role for role.
-- **v3 AgentX single-node**: Nested `request_metrics` with explicit `is_multinode: false` and `disagg: false` uses the producer's physical count, `tp * pp * pcp_size`, when `num_gpus` is absent. EP and DCP share TP devices. Explicit counts win; ambiguous legacy rows retain the TP × EP per-worker fallback. For example, Qwen3.8 H200 TP4/EP4 uses four GPUs, mirrored into both aggregate role columns. GPU counts participate in config identity, so correcting ingestion does not repair existing rows: historical data needs explicit reconciliation against retained artifacts rather than blind reingestion.
+- **v3 AgentX**: Metrics are nested in `request_metrics`. Topology fields are read as in v1 and v2.
 
-The shared v1/v2 role-shape check is `'prefill_tp' in row`; the v3 fallback additionally checks the nested metrics and explicit topology flags. No version field is required in the artifact.
+The role-shape check is `'prefill_tp' in row`. No version field is required in the artifact.
+
+Recorded chip counts (`num_gpus`, `num_prefill_gpu`, `num_decode_gpu`) win. Without one, a worker has `tp * pp * pcp_size` devices, or `ep * pp * pcp_size` where `tp` is 1, or `tp * dwdp_size` in a DWDP group. EP and DCP share the TP devices, so a TP4/EP4 server has four chips. `DEVICES_PER_CHIP` lists chips that engines address as several devices: two per TPU v7, eight per Trainium3.
+
+Chip counts are part of config identity, so changing this rule needs a migration that moves the stored rows. `038_config_chip_counts.sql` did that for rows stored with TP × EP chips.
 
 Backfill audit provenance may identify the production config or an exact public
 benchmark row (`productionBenchmarkId`); at least one positive ID is required.
@@ -1356,15 +1360,10 @@ original average power, including when checking an already-applied correction.
 
 Both individual eval artifacts and `agg_eval_all.json` use the same topology
 resolver as performance artifacts; their adapters only handle identity and metrics.
-For SGLang and Dynamo-SGLang AgentX artifacts with an explicit `is_multinode` marker,
-missing physical GPU counts are derived as TP × PP × PCP × workers; EP and DCP share TP devices. Explicit
-`num_gpus` or role GPU counts take precedence. Other frameworks and artifacts
-without a recognized marker retain their legacy count fallback. AgentX is identified
-by its scenario or the eval producer's zero ISL/OSL sentinels. Historical fixed-sequence
-artifacts keep their existing GPU-count convention so audited config identities
-and run corrections continue to match.
+Eval artifacts record neither a chip count nor whether a deployment is
+disaggregated, so the resolver derives both.
 
-Single-node SGLang eval metadata can mirror one aggregate worker into both
+Single-node eval metadata mirrors one aggregate worker into both
 prefill and decode fields. When both roles match the top-level topology, each
 has one worker, and no framework/explicit disaggregation signal is present,
 ingestion normalizes them to one aggregate configuration. Its mirrored config
@@ -1375,13 +1374,8 @@ their separate roles.
 Node placement (`is_multinode`) does not by itself imply disaggregation. A
 prefill-only aggregate deployment can span multiple physical nodes. Actual decode
 worker pools and explicit/framework disaggregation signals determine the split.
-Legacy role-count fallbacks now include worker multiplicity consistently in both
-paths; the old performance fallback omitted it while eval included it.
-
-This corrects mapping of retained artifacts on future ingest; it does not rewrite
-existing database rows. Because topology participates in config identity,
-already-ingested evals require an audited reconciliation rather than a blind
-re-ingest that could leave the incorrect config alongside the corrected one.
+A row with prefill workers and zero decode workers is aggregated even when its
+framework name (`dynamo-*`, `mori-*`) implies disaggregation.
 
 ### Power Audit Provenance (`power_invalid_reasons`, `power_audit`)
 

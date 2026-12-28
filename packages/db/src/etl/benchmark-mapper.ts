@@ -282,7 +282,7 @@ export function mapBenchmarkRow(
     ...otherMetadata
   } = extractRuntimeMetadata(row);
   const runtimeMetadata = { ...otherMetadata, ...knownMixedPoolChips(row) };
-  const topology = resolveConfigTopology(row, framework, frameworkDisagg);
+  const topology = resolveConfigTopology(row, frameworkDisagg);
   let metrics = captureNumericMetrics(row, tracker);
   normalizePowerContractMetrics(row, metrics);
   if (isAgentic) metrics = preferFullResponseMetrics(metrics);

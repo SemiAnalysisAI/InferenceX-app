@@ -77,7 +77,7 @@ export function mapEvalRow(
     model: modelKey,
     precision,
     specMethod,
-    ...resolveConfigTopology(meta, framework, disaggFromFw),
+    ...resolveConfigTopology(meta, disaggFromFw),
   };
 
   const nSamples = results['n-samples'] as Record<string, any> | undefined;
@@ -173,7 +173,7 @@ export function mapAggEvalRow(
       model: modelKey,
       precision,
       specMethod,
-      ...resolveConfigTopology(row, framework, disaggFromFw),
+      ...resolveConfigTopology(row, disaggFromFw),
     },
     task,
     isl: islOsl?.isl ?? null,

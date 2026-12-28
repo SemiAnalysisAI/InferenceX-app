@@ -96,6 +96,61 @@ describe('shared benchmark and eval topology', () => {
       },
     },
     {
+      name: 'one vLLM server that evaluation metadata lists as one prefill and one decode worker',
+      input: { ...aggregate, framework: 'vllm', isl: 1024, osl: 1024 },
+      expected: {
+        disagg: false,
+        prefillNumWorkers: 0,
+        decodeNumWorkers: 0,
+        numPrefillGpu: 4,
+        numDecodeGpu: 4,
+      },
+    },
+    {
+      name: 'a Dynamo deployment without decode workers',
+      input: {
+        framework: 'dynamo-vllm',
+        is_multinode: true,
+        prefill_tp: 8,
+        prefill_ep: 1,
+        prefill_pp: 2,
+        prefill_num_workers: 1,
+        decode_tp: 4,
+        decode_ep: 4,
+        decode_num_workers: 0,
+      },
+      expected: {
+        disagg: false,
+        prefillNumWorkers: 1,
+        decodeNumWorkers: 1,
+        prefillTp: 8,
+        decodeTp: 8,
+        prefillEp: 1,
+        decodeEp: 1,
+        numPrefillGpu: 16,
+        numDecodeGpu: 16,
+      },
+    },
+    {
+      name: 'two TPU devices per chip',
+      input: { hw: 'tpuv7', framework: 'vllm', is_multinode: false, tp: 8, ep: 1 },
+      expected: { disagg: false, numPrefillGpu: 4, numDecodeGpu: 4 },
+    },
+    {
+      name: 'EP groups that span two workers',
+      input: {
+        framework: 'vllm',
+        is_multinode: true,
+        prefill_tp: 16,
+        prefill_ep: 32,
+        prefill_num_workers: 2,
+        decode_tp: 16,
+        decode_ep: 32,
+        decode_num_workers: 0,
+      },
+      expected: { disagg: false, numPrefillGpu: 32, numDecodeGpu: 32 },
+    },
+    {
       name: 'two prefill workers and one decode worker',
       input: {
         framework: 'dynamo-sglang',
@@ -181,9 +236,9 @@ describe('shared benchmark and eval topology', () => {
       expected: { disagg: false, numPrefillGpu: 8, numDecodeGpu: 8 },
     },
     {
-      name: 'historical fixed-sequence count convention',
+      name: 'EP adds no devices in a fixed-sequence row',
       input: { is_multinode: false, isl: 8192, osl: 1024, tp: 2, ep: 2 },
-      expected: { disagg: false, numPrefillGpu: 4, numDecodeGpu: 4 },
+      expected: { disagg: false, numPrefillGpu: 2, numDecodeGpu: 2 },
     },
     {
       name: 'different pool chips keep explicit pool sizes apart without a disagg marker',
@@ -248,7 +303,7 @@ describe('shared benchmark and eval topology', () => {
         decode_ep: 8,
         decode_num_workers: 2,
       },
-      expected: { disagg: true, numPrefillGpu: 8, numDecodeGpu: 16 },
+      expected: { disagg: true, numPrefillGpu: 4, numDecodeGpu: 16 },
     },
   ])('$name', ({ input, expected, ...rest }) => {
     const { benchmark, collected, individual } = mapAllFormats(input);

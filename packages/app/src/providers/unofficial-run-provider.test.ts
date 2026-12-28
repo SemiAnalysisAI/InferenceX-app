@@ -462,14 +462,15 @@ describe('buildChartData', () => {
       disagg: false,
       prefill_tp: 4,
       decode_tp: 4,
+      decode_num_workers: 0,
       prefill_pp: 2,
       decode_pp: 2,
     });
     delete raw.num_prefill_gpu;
     delete raw.num_decode_gpu;
     const rows = normalizeArtifactRows([raw], '2026-08-12');
-    expect(rows[0].num_decode_gpu).toBe(4);
-    expect(rows[0].num_prefill_gpu).toBe(4);
+    expect(rows[0].num_decode_gpu).toBe(8);
+    expect(rows[0].num_prefill_gpu).toBe(8);
     const group = buildChartData(rows)['DeepSeek-R1-0528_1k/1k'];
     for (const chart of [group.e2e, group.interactivity]) {
       expect(chart.data[0].tp).toBe(8);
