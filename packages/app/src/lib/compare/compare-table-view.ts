@@ -1,5 +1,5 @@
 import { interpolateForGPU } from '@/components/calculator/interpolation';
-import type { GPUDataPoint } from '@/components/calculator/types';
+import type { GPUDataPoint, InterpolatedResult } from '@/components/calculator/types';
 import type { SsrInterpolatedRow } from '@/lib/compare/compare-ssr';
 
 export interface CompareTableData {
@@ -56,6 +56,14 @@ export function sharedInteractivityRange(
   return rangeA && rangeB ? overlapOf(rangeA, rangeB) : null;
 }
 
+/** One side at a target, or null when none of its runs was that fast. */
+export function resultAtTarget(points: GPUDataPoint[], target: number): InterpolatedResult | null {
+  // Targets are whole numbers, so a run that rounds to the target reaches it.
+  return points.some((p) => Math.round(p.interactivity) >= target)
+    ? interpolateForGPU(points, target, 'interactivity_to_throughput', 'costh')
+    : null;
+}
+
 /**
  * Default target columns, interpolated cells, and input range for the two sides of a
  * comparison. The server uses it for the default sequence and the client uses it for
@@ -65,46 +73,28 @@ export function compareTableDataFromPoints(
   pointsA: GPUDataPoint[],
   pointsB: GPUDataPoint[],
 ): CompareTableData {
-  const rangeA = interactivityRangeOf(pointsA);
-  const rangeB = interactivityRangeOf(pointsB);
-  if (!rangeA && !rangeB) return emptyCompareTableData();
+  const rangeA = interactivityRangeOf(pointsA) ?? interactivityRangeOf(pointsB);
+  const rangeB = interactivityRangeOf(pointsB) ?? rangeA;
+  if (!rangeA || !rangeB) return emptyCompareTableData();
 
-  let globalMin: number, globalMax: number;
-  if (rangeA && rangeB) {
-    const shared = overlapOf(rangeA, rangeB);
-    globalMin = shared ? shared.min : Math.min(rangeA.min, rangeB.min);
-    globalMax = shared ? shared.max : Math.max(rangeA.max, rangeB.max);
-  } else {
-    const r = rangeA ?? rangeB!;
-    globalMin = r.min;
-    globalMax = r.max;
-  }
-
-  const interactivityRange = {
-    min: Math.ceil(globalMin),
-    max: Math.floor(globalMax),
+  const shared = overlapOf(rangeA, rangeB);
+  const { min, max } = shared ?? {
+    min: Math.min(rangeA.min, rangeB.min),
+    max: Math.max(rangeA.max, rangeB.max),
   };
+  const interactivityRange = { min: Math.ceil(min), max: Math.floor(max) };
 
-  const span = globalMax - globalMin;
-  const defaultTargets =
-    span > 0
-      ? [
-          Math.round(globalMin + span * 0.25),
-          Math.round(globalMin + span * 0.5),
-          Math.round(globalMin + span * 0.75),
-        ]
-      : [Math.round(globalMin)];
+  // Sides without a shared span start at the top speed of the slower one, where both have a result.
+  const slowerTop = Math.min(rangeA.max, rangeB.max);
+  const targets = shared
+    ? [0.25, 0.5, 0.75].map((share) => min + (max - min) * share)
+    : [0, 1 / 3, 2 / 3].map((share) => slowerTop + (max - slowerTop) * share);
+  const defaultTargets = [...new Set(targets.map((target) => Math.round(target)))];
 
   const ssrRows: SsrInterpolatedRow[] = defaultTargets.map((target) => ({
     target,
-    a:
-      pointsA.length > 0
-        ? interpolateForGPU(pointsA, target, 'interactivity_to_throughput', 'costh')
-        : null,
-    b:
-      pointsB.length > 0
-        ? interpolateForGPU(pointsB, target, 'interactivity_to_throughput', 'costh')
-        : null,
+    a: resultAtTarget(pointsA, target),
+    b: resultAtTarget(pointsB, target),
   }));
 
   return { defaultTargets, ssrRows, interactivityRange };

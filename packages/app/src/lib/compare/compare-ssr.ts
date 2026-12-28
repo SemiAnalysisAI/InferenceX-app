@@ -12,7 +12,6 @@ import {
 } from '@semianalysisai/inferencex-constants';
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
 
-import { interpolateForGPU } from '@/components/calculator/interpolation';
 import type { GPUDataPoint, InterpolatedResult } from '@/components/calculator/types';
 import { getCachedBenchmarks } from '@/lib/benchmarks/benchmark-data.server';
 import { rowToAggDataEntry } from '@/lib/benchmarks/benchmark-transform';
@@ -31,6 +30,7 @@ import {
   emptyCompareTableData,
   fmtCost,
   fmtTput,
+  resultAtTarget,
 } from '@/lib/compare/compare-table-view';
 import { getHardwareConfig } from '@/lib/catalog/constants';
 import { gpuPointRates } from '@/lib/catalog/pool-specs';
@@ -234,14 +234,8 @@ export function computeCompareImageRows(
 
   return targets.map((target) => ({
     target,
-    a:
-      pointsA.length > 0
-        ? interpolateForGPU(pointsA, target, 'interactivity_to_throughput', 'costh')
-        : null,
-    b:
-      pointsB.length > 0
-        ? interpolateForGPU(pointsB, target, 'interactivity_to_throughput', 'costh')
-        : null,
+    a: resultAtTarget(pointsA, target),
+    b: resultAtTarget(pointsB, target),
   }));
 }
 

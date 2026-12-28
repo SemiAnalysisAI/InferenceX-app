@@ -2,14 +2,13 @@
 
 import { useCallback, useMemo, useState } from 'react';
 
-import { interpolateForGPU } from '@/components/calculator/interpolation';
 import type { GPUDataPoint, InterpolatedResult } from '@/components/calculator/types';
 import { track } from '@/lib/analytics/analytics';
 import { cn } from '@/lib/shared/utils';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { Input } from '@/components/ui/input';
 import { useScrollFade } from '@/hooks/useScrollFade';
-import { fmtCost, fmtTput } from '@/lib/compare/compare-table-view';
+import { fmtCost, fmtTput, resultAtTarget } from '@/lib/compare/compare-table-view';
 
 const STRINGS = {
   en: {
@@ -148,21 +147,11 @@ export function CompareInterpolatedTable({
         ...column,
         a:
           gpuDataPointsA.length > 0
-            ? interpolateForGPU(
-                gpuDataPointsA,
-                column.target,
-                'interactivity_to_throughput',
-                'costh',
-              )
+            ? resultAtTarget(gpuDataPointsA, column.target)
             : (ssrRows[index]?.a ?? null),
         b:
           gpuDataPointsB.length > 0
-            ? interpolateForGPU(
-                gpuDataPointsB,
-                column.target,
-                'interactivity_to_throughput',
-                'costh',
-              )
+            ? resultAtTarget(gpuDataPointsB, column.target)
             : (ssrRows[index]?.b ?? null),
       })),
     [columnIntents, gpuDataPointsA, gpuDataPointsB, ssrRows],
