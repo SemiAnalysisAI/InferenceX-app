@@ -12,7 +12,7 @@ const SSD_OFFLOAD_RUNS: Readonly<
   Record<string, { engine: string; store: string; concurrencies: readonly number[] }>
 > = {
   sglang: { engine: 'SGLang', store: 'Mooncake', concurrencies: [960, 1800, 2432] },
-  'dynamo-vllm': { engine: 'vLLM', store: 'MFlashKV', concurrencies: [1600] },
+  'dynamo-vllm': { engine: 'vLLM', store: 'Mooncake', concurrencies: [1600] },
 };
 
 const COPY: Record<Locale, (engine: string, store: string) => string> = {
