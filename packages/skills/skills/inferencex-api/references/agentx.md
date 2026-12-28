@@ -121,6 +121,15 @@ drafter, which the API reports as spec method `mtp`. Use
 `model=MiniMax-M3.1-Flash` for benchmark reads and the inference view API, with
 `scenario=agentic-traces` for the latter. Its rows never fall back to `MiniMax-M3`.
 
+MiniMax M4 uses display model `MiniMax-M4`, raw DB key `minimaxm4`, and
+dashboard route `/infx/inference/minimax-m4` (also under `/zh`). Its results are
+an official preview submitted by engine teams before the open weights, on AgentX
+only, with spec method `mtp` (DSpark). Parallelism, chip counts, serving images
+and reproduce commands are not published for these results; report them as
+unavailable rather than inferring them. Use `model=MiniMax-M4` for benchmark
+reads and the inference view API, with `scenario=agentic-traces` for the latter.
+Its rows never fall back to `MiniMax-M3` or `MiniMax-M3.1-Flash`.
+
 Installed raw recipes use `scripts/capture-response.mjs`, which applies the shared
 request-header helper for version attribution. Set `INFERENCEX_TELEMETRY=0` or
 `DO_NOT_TRACK=1` to omit attribution; use `INFERENCEX_TRAFFIC=validation` for demos

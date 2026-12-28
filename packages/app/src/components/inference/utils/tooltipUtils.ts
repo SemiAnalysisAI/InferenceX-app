@@ -1,6 +1,7 @@
 import { getPointHardwareConfig } from '@/lib/benchmarks/inference-labels';
 import {
   hiddenLayoutLabel,
+  hidesDeployment,
   hidesParallelism,
   hidesServingImage,
 } from '@/lib/catalog/serving-image';
@@ -101,7 +102,9 @@ export const hidesPointParallelism = (d: InferenceData): boolean =>
   hidesParallelism(d, d.physicalChips ?? d.tp);
 
 export const getPointLabel = (d: InferenceData): string =>
-  hidesPointParallelism(d) ? hiddenLayoutLabel(d.physicalChips ?? d.tp) : pointParallelismLabel(d);
+  hidesPointParallelism(d)
+    ? hiddenLayoutLabel(d, d.physicalChips ?? d.tp)
+    : pointParallelismLabel(d);
 
 const labelColon = (label: string) => (/[\u4E00-\u9FFF]/u.test(label) ? '：' : ':');
 
@@ -1459,7 +1462,7 @@ const pinnedFactsHTML = (d: InferenceData, locale: Locale, deployment: string, c
   const t = HOVER_STRINGS[locale];
   const facts = [
     deployment,
-    t.chips(d.physicalChips ?? d.tp),
+    hidesDeployment(d) ? '' : t.chips(d.physicalChips ?? d.tp),
     config,
     t.conc(d.conc.toLocaleString('en-US')),
   ];
@@ -1469,7 +1472,7 @@ const pinnedFactsHTML = (d: InferenceData, locale: Locale, deployment: string, c
 const topologyHTML = (d: InferenceData, locale: Locale): string => {
   const t = PARALLELISM_STRINGS[locale];
   if (hidesPointParallelism(d))
-    return `<div data-pinned-parallelism>${pinnedFactsHTML(d, locale, '', hiddenLayoutLabel(d.physicalChips ?? d.tp))}</div>`;
+    return `<div data-pinned-parallelism>${pinnedFactsHTML(d, locale, '', hidesDeployment(d) ? '' : hiddenLayoutLabel(d, d.physicalChips ?? d.tp))}</div>`;
   if (
     !d.disagg &&
     (d.ep === null || d.ep === undefined) &&
@@ -1750,7 +1753,7 @@ export const buildPointDetails = (config: TooltipConfig): PointDetails => {
     powerSectionHTML(d, selectedYAxisMetric, locale, config.powerLabelStyle, token),
   );
   const footer =
-    d.image && !hidesServingImage(d.framework)
+    d.image && !hidesServingImage(d.framework) && !hidesDeployment(d)
       ? `<div class="pinned-image"><span>${t.image}</span><p>${escapeHtml(d.image.trim())}</p></div>`
       : '';
   const entryDate = comparisonEntryDate(d.date);
@@ -1794,7 +1797,7 @@ export const buildPointDetails = (config: TooltipConfig): PointDetails => {
       ? `${comparisonDate}${d.actualDate && d.actualDate !== entryDate ? ` ${t.dataFrom(ownDate)}` : ''}`
       : (config.comparisonLabel ?? ownDate),
     html: powerX
-      ? `<div class="pinned-facts">${escapeHtml(mixedPoolLabel(d, HOVER_STRINGS[locale].pools) ?? POWERX_VOCAB[locale].gpus(d.physicalChips ?? d.tp))} · ${escapeHtml(t.concurrent(d.conc))}</div>
+      ? `<div class="pinned-facts">${hidesDeployment(d) ? '' : `${escapeHtml(mixedPoolLabel(d, HOVER_STRINGS[locale].pools) ?? POWERX_VOCAB[locale].gpus(d.physicalChips ?? d.tp))} · `}${escapeHtml(t.concurrent(d.conc))}</div>
         ${metrics}${note ? `<p class="pinned-note">${escapeHtml(note)}</p>` : ''}
         ${power}
         <details data-run-config class="pinned-power-details">
@@ -1882,8 +1885,12 @@ export const generateHoverTooltipContent = (config: HoverTooltipConfig): string 
   const hwEntry = (overlayData?.hardwareConfig ?? config.hardwareConfig)[d.hwKey];
   const system = hwEntry ? getDisplayLabel(getPointHardwareConfig(d, hwEntry)) : String(d.hwKey);
   const setup = [
-    mixedPoolLabel(d, t.pools) ?? t.chips(d.physicalChips ?? d.tp),
-    getPointLabel(d) || `TP${d.tp}`,
+    ...(hidesDeployment(d)
+      ? []
+      : [
+          mixedPoolLabel(d, t.pools) ?? t.chips(d.physicalChips ?? d.tp),
+          getPointLabel(d) || `TP${d.tp}`,
+        ]),
     speculativeDecodingName({ method: d.spec_decoding, algorithm: d.spec_algorithm }, d.model),
   ].filter(Boolean);
   const cache = pointCacheHit(d, locale);

@@ -433,7 +433,8 @@ describe('history projection version', () => {
       // Re-pinned after writes began merging every listed snapshot and retrying a raced write, which
       // leaves how entries are projected unchanged.
       // Re-pinned after the LLM model registry gained GLM-5.4; video entries do not read it.
-      sources: '57341c25b773d63f8bb9ebc3c65c1ddf1f8bfcc3441aeac8b7bc295f78900307',
+      // Re-pinned after the LLM model registry gained MiniMax M4; video entries do not read it.
+      sources: '877002ba8d17eccfa5a624265255a2701cfb855aca450a0fc8337e11b5c3ebe9',
     });
   });
 });

@@ -2454,7 +2454,9 @@ export const apiContractSourceDigests = [
     // parameter or response shape change, so the docs stand.
     // GLM-5.4 (InferenceX#5977) joins OVERVIEW_MODEL_SCENARIOS as AgentX-only. No
     // parameter or response shape change, so the docs stand.
-    sourceSha256: 'd2658c4e46501ebc925ffc41e97cbf91eb3ae3e626ab43299b7ef6e1a9b33e35',
+    // MiniMax M4 joins OVERVIEW_MODEL_SCENARIOS as AgentX-only. No parameter or
+    // response shape change, so the docs stand.
+    sourceSha256: '11c6738d42460f07d2aa2caa281e7d56aa3ba3d357a0c389e3d3a3eb66bee1e9',
     reviewArea: {
       en: 'Overview BFF tier, engine, comparison-window, reference, and model-scope parameters plus the OverviewPageData response shape.',
       zh: '概览 BFF 的档位、引擎、对比时间窗口、参考硬件和模型范围参数，以及 OverviewPageData 响应结构。',
@@ -2504,7 +2506,10 @@ export const apiContractSourceDigests = [
     // `glm5.4`, with its own display name, slug and release date, separate from
     // GLM-5.2/5.3. No endpoint or parameter shape changes; the AgentX skill
     // reference names the model.
-    sourceSha256: '87ad56aaab799f5d763deea37a2712762d8ce13d4b2982a2ce07b68cbc413794',
+    // Reviewed for the MiniMax M4 addition: one new DB key, `minimaxm4`, with its
+    // own display name and slug and no release date yet. No endpoint or parameter
+    // shape changes; the AgentX skill reference names the model.
+    sourceSha256: '5e8f01fe448238d30aed389ae48248d3d13a618d9ebb2f42a07dadfa6326f11a',
     reviewArea: {
       en: 'Published benchmark and TCO model names, aliases, and parameter enums.',
       zh: '已发布基准与 TCO 模型名称、别名和参数枚举。',

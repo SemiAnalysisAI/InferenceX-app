@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronDown, ChevronRight, GitCompare } from 'lucide-react';
-import { hidesParallelism, hidesServingImage } from '@/lib/catalog/serving-image';
+import { hidesDeployment, hidesParallelism, hidesServingImage } from '@/lib/catalog/serving-image';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 
 import {
@@ -478,6 +478,7 @@ function SubmissionRowContent({
   const numberLocale = locale === 'zh' ? 'zh-CN' : undefined;
   const vendor = getVendor(row.hardware);
   const hideParallelism = hidesSubmissionParallelism(row);
+  const hideDeployment = hidesDeployment(row);
   const compareUrl = previousRun ? buildInferenceCompareUrl(row, previousRun) : null;
 
   return (
@@ -587,14 +588,20 @@ function SubmissionRowContent({
                     {row.disagg ? t.yes : t.no}
                   </DetailItem>
                 )}
-                <DetailItem label={t.multinodeLabel} tip={t.multinodeTip}>
-                  {row.is_multinode ? t.yes : t.no}
-                </DetailItem>
-                <DetailItem label={t.totalGpusLabel} tip={t.totalGpusTip}>
-                  <span className="tabular-nums">
-                    {row.disagg ? row.num_prefill_gpu + row.num_decode_gpu : row.num_prefill_gpu}
-                  </span>
-                </DetailItem>
+                {!hideDeployment && (
+                  <>
+                    <DetailItem label={t.multinodeLabel} tip={t.multinodeTip}>
+                      {row.is_multinode ? t.yes : t.no}
+                    </DetailItem>
+                    <DetailItem label={t.totalGpusLabel} tip={t.totalGpusTip}>
+                      <span className="tabular-nums">
+                        {row.disagg
+                          ? row.num_prefill_gpu + row.num_decode_gpu
+                          : row.num_prefill_gpu}
+                      </span>
+                    </DetailItem>
+                  </>
+                )}
                 {hideParallelism ? null : row.disagg ? (
                   <>
                     <DetailItem label={t.prefillGpusLabel} tip={t.prefillGpusTip}>
@@ -636,7 +643,7 @@ function SubmissionRowContent({
                     {row.max_concurrency ? ` (${t.maxPrefix}${row.max_concurrency})` : ''}
                   </span>
                 </DetailItem>
-                {!hidesServingImage(row.framework) && (
+                {!hidesServingImage(row.framework) && !hideDeployment && (
                   <div className="col-span-2 md:col-span-4">
                     <DetailItem
                       label={t.imageLabel}

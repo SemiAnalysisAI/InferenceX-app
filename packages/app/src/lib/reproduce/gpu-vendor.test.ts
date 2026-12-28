@@ -26,4 +26,9 @@ describe('gpuVendor', () => {
     expect(canReproduce({ hw: 'mi355x', framework: 'gpt-ada' })).toBe(false);
     expect(canReproduce({ hwKey: 'gb300_dynamo-vllm' })).toBe(true);
   });
+
+  it('offers no reproduce for a hidden deployment', () => {
+    expect(canReproduce({ model: 'MiniMax-M4', hwKey: 'gb300_dynamo-vllm' })).toBe(false);
+    expect(canReproduce({ model: 'MiniMax-M3', hwKey: 'gb300_dynamo-vllm' })).toBe(true);
+  });
 });

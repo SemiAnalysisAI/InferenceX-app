@@ -177,6 +177,7 @@ describe('GET /api/v1/views/options', () => {
       'GLM-5.3-Flash',
       'GLM-5.4',
       'MiniMax-M3.1-Flash',
+      'MiniMax-M4',
       'Muse-Spark-Open',
       'Qwen3.8-Flash-Next',
     ]);

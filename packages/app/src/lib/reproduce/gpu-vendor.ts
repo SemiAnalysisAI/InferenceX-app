@@ -1,6 +1,6 @@
 import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
 
-import { hidesServingImage } from '@/lib/catalog/serving-image';
+import { hidesDeployment, hidesServingImage } from '@/lib/catalog/serving-image';
 
 export type GpuVendor = 'nvidia' | 'amd' | 'other';
 
@@ -21,9 +21,10 @@ export function gpuVendor(hardware: string | null | undefined, image: string | n
 
 /**
  * Reproduce guidance covers NVIDIA and AMD GPUs only; other accelerators get no reproduce option.
- * GPT-Ada results get none either.
+ * GPT-Ada results and hidden deployments get none either.
  */
 export function canReproduce(point: {
+  model?: string | null;
   hw?: string | null;
   hwKey?: string | null;
   framework?: string | null;
@@ -33,6 +34,8 @@ export function canReproduce(point: {
   // GPT-Ada results have no recorded launch, a base image that reads as plain vLLM and an
   // unverified layout, so there is nothing to reproduce from.
   if (hidesServingImage(point.framework) || hidesServingImage(hardware)) return false;
+  // A hidden deployment publishes no launch to reproduce.
+  if (hidesDeployment(point)) return false;
   // Without a hardware key there is nothing to rule out.
   return !hardware || gpuVendor(hardware, point.image ?? null) !== 'other';
 }

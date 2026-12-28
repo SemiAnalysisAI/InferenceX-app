@@ -382,6 +382,8 @@ export function overviewScenarioForModel(
 const OVERVIEW_MODEL_SCENARIOS: Partial<Record<Model, readonly OverviewScenario[]>> = {
   // Ergo entered the fleet on AgentX only (first sweep 2026-12-11, InferenceX#5545).
   [Model.Ergo]: ['agentx'],
+  // M4's preview results are AgentX only.
+  [Model.MiniMax_M4]: ['agentx'],
   // GLM-5.4 recipes are AgentX only (InferenceX#5977, #5978, #5980).
   [Model.GLM_5_4]: ['agentx'],
   [Model.GLM_5_3_Flash]: ['agentx'],

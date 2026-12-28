@@ -1,6 +1,7 @@
 'use client';
 
 import { canReproduce } from '@/lib/reproduce/gpu-vendor';
+import { hidesDeployment } from '@/lib/catalog/serving-image';
 import dynamic from 'next/dynamic';
 import { useMemo, useState } from 'react';
 
@@ -203,8 +204,8 @@ export default function InferenceTable({
         id: 'physicalChips',
         header: headers.physicalChips,
         align: 'right',
-        cell: (row) => row.physicalChips ?? row.tp,
-        sortValue: (row) => row.physicalChips ?? row.tp,
+        cell: (row) => (hidesDeployment(row) ? '—' : (row.physicalChips ?? row.tp)),
+        sortValue: (row) => (hidesDeployment(row) ? 0 : (row.physicalChips ?? row.tp)),
         importance: 'secondary',
       },
       {

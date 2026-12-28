@@ -91,7 +91,7 @@ describe('Chart Selectors', () => {
       await openSelect('model-selector');
       expect(
         options()
-          .slice(0, 9)
+          .slice(0, 10)
           .map((option) => option.textContent?.trim()),
       ).toEqual([
         'Amazon Ergo 1.1T',
@@ -101,6 +101,7 @@ describe('Chart Selectors', () => {
         'GLM 5.3 Flash',
         'GLM 5.4 754B',
         'MiniMax M3.1 Flash 428B',
+        'MiniMax M4 2.74T',
         'Muse Spark 1.3/Open 816B',
         'Qwen3.8 Flash Next 176B',
       ]);

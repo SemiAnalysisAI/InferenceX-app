@@ -7,6 +7,7 @@ const MODEL_LABELS = [
   'DeepSeek V4.1 Flash 552B',
   'Kimi K3.1 Pro 2.8T',
   'MiniMax M3.1 Flash 428B',
+  'MiniMax M4 2.74T',
   'GLM5.2/GLM5.3',
 ];
 
@@ -21,7 +22,7 @@ const PLATFORM_HEADERS = [
 ];
 
 const SINGLE_TURN = 'single_turn_8k1k';
-const MATRIX_ROWS = 9;
+const MATRIX_ROWS = 10;
 const AGENTX = 'agentx';
 const AGENTX_LABEL = 'Long-Context Multi-Turn Realistic Agentic Scenario (AgentX)';
 const AGENTX_SHORT = 'AgentX';

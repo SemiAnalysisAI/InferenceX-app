@@ -57,6 +57,13 @@ describe('DB_MODEL_TO_DISPLAY / DISPLAY_MODEL_TO_DB consistency', () => {
     expect(getModelReleaseDate('GLM-5.3-Flash')).toBeNull();
   });
 
+  it('keeps MiniMax M4 in its own bucket with no release date before open weights', () => {
+    expect(DISPLAY_MODEL_TO_DB['MiniMax-M4']).toEqual(['minimaxm4']);
+    expect(DB_MODEL_TO_DISPLAY.minimaxm4).toBe('MiniMax-M4');
+    expect(DISPLAY_MODEL_TO_DB['MiniMax-M3']).not.toContain('minimaxm4');
+    expect(getModelReleaseDate('MiniMax-M4')).toBeNull();
+  });
+
   it('keeps GLM-5.4 in its own bucket, out of GLM-5.2/5.3', () => {
     expect(DISPLAY_MODEL_TO_DB['GLM-5.4']).toEqual(['glm5.4']);
     expect(DISPLAY_MODEL_TO_DB['GLM-5.2']).toEqual(['glm5.2', 'glm5.3']);

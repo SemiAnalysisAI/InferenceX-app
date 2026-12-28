@@ -9,7 +9,7 @@ import {
   HW_REGISTRY,
 } from '@semianalysisai/inferencex-constants';
 import { noteAgenticSiblingStep } from '@/lib/routing/agentic-detail-origin';
-import { hiddenLayoutLabel, hidesParallelism } from '@/lib/catalog/serving-image';
+import { hiddenLayoutLabel, hidesDeployment, hidesParallelism } from '@/lib/catalog/serving-image';
 
 import type { BenchmarkSibling, BenchmarkSku } from '@/hooks/api/use-benchmark-siblings';
 import { useClientSearchParams } from '@/hooks/useClientSearch';
@@ -44,9 +44,11 @@ export function skuHeading(sku: BenchmarkSku): string {
 const siblingChips = (s: BenchmarkSibling): number =>
   s.disagg ? s.num_prefill_gpu + s.num_decode_gpu : s.num_decode_gpu || s.num_prefill_gpu;
 
-export function chipLabel(s: BenchmarkSibling, framework?: string): string {
+export function chipLabel(s: BenchmarkSibling, framework?: string, model?: string): string {
+  const offload = s.offload_mode === 'on' ? ' · off=ON' : '';
+  if (hidesDeployment({ model })) return `c=${s.conc}${offload}`;
   if (hidesParallelism({ ...s, framework }, siblingChips(s)))
-    return `${hiddenLayoutLabel(siblingChips(s))} · c=${s.conc}${s.offload_mode === 'on' ? ' · off=ON' : ''}`;
+    return `${hiddenLayoutLabel({ ...s, framework }, siblingChips(s))} · c=${s.conc}${offload}`;
   const usePrefill =
     !s.disagg &&
     (s.decode_tp <= 0 ||
@@ -101,7 +103,6 @@ export function chipLabel(s: BenchmarkSibling, framework?: string): string {
     decodeDpAttention: s.decode_dp_attention,
     decodeNumWorkers: s.decode_num_workers,
   });
-  const offload = s.offload_mode === 'on' ? ' · off=ON' : '';
   return `${parallel} · c=${s.conc}${offload}`;
 }
 
@@ -331,7 +332,7 @@ export function SiblingNav({ sku, siblings }: { sku: BenchmarkSku; siblings: Ben
               )}
               title={s.has_trace ? undefined : t.noTrace}
             >
-              {chipLabel(s, sku.framework)}
+              {chipLabel(s, sku.framework, sku.model)}
             </Button>
           );
         })}
