@@ -35,6 +35,8 @@ Why the shares are built the way they are:
 
 The configuration selector defaults to the group with the most tiered rows, preferring SGLang on a tie because SGLang separates the two tiers. Overlay runs on the same hardware become their own outlined series so a branch can be read against the published curve concurrency by concurrency; no series mixes recipes.
 
+A recipe is its label: layout, speculative decoding and KV offload. `recipe_fingerprint` is not part of it, because it also covers engine settings that runs tune per concurrency and would split a sweep into single bars. Where a recipe ran a concurrency more than once, the sweep takes the run with the highest throughput per chip, or the run a point link names.
+
 The tab is footer-only, so the agentic chart links into it. `cacheReuseHref` (`lib/calculator/cache-reuse-link.ts`) writes the point's own `g_model`, `g_rundate`, `i_seq`, `i_prec`, `c_cfg`, and `c_recipe` (clearing an inherited `g_runid`) because a reader who landed cold has no in-memory chart state to inherit; pinning one precision matters because with several selected the groups are keyed `hwKey__precision` and a bare hardware key would miss.
 
 ## Chart Point Construction

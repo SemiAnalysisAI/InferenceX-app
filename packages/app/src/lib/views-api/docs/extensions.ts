@@ -349,8 +349,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'configurations 中的缓存复用配置键。省略时采用仪表板默认配置。',
   ],
   recipe: [
-    'Exact key from data.recipes (dashboard c_recipe). Missing or unknown keys select the recipe with the most tiered rows, then most rows, then label; overlays supply choices only without official rows. params.recipe reports the resolved key.',
-    'data.recipes 中的方案键，对应仪表板 c_recipe。省略或未知键按缓存层级数据行数、总行数和标签依次选择默认方案；仅在没有官方数据时使用叠加运行的方案。params.recipe 返回实际选择的键。',
+    'Exact key from data.recipes (dashboard c_recipe). Results with the same layout, speculative decoding and KV offload share a recipe. Where it ran a concurrency more than once, data.bars holds the run with the highest tput_per_gpu. A c_recipe value from a result link also works and keeps that result in its sweep. Missing or unknown keys select the recipe with the most tiered rows, then most rows, then label; overlays supply choices only without official rows. params.recipe reports the resolved key.',
+    'data.recipes 中的方案键，对应仪表板 c_recipe。并行方式、投机解码与 KV offload 均相同的结果属于同一方案。同一方案在相同并发数下运行过多次时，data.bars 返回 tput_per_gpu 最高的一次。也可传入结果链接中的 c_recipe 值，此时保留该链接指向的结果。省略或未知键按缓存层级数据行数、总行数和标签依次选择默认方案；仅在没有官方数据时使用叠加运行的方案。params.recipe 返回实际选择的键。',
   ],
   customCosts: [
     'JSON object from base hardware keys to finite nonnegative USD/chip-hour values, at most 100 entries.',
