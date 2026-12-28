@@ -181,6 +181,22 @@ describe('computeCompareImageRows', () => {
     expect(rows.length).toBe(17);
   });
 
+  it('ends the curve of a chip at its top speed', () => {
+    const rows = computeCompareImageRows(
+      [
+        ...pairRows(),
+        stubRow({ hardware: 'b200', conc: 256, metrics: { tput_per_gpu: 90, median_intvty: 90 } }),
+      ],
+      'h200',
+      'b200',
+      '1k/1k',
+      'fp8',
+      { min: 10, max: 90 },
+    );
+    expect(rows.findLast((row) => row.a !== null)?.target).toBe(40);
+    expect(rows.every((row) => row.b !== null)).toBe(true);
+  });
+
   it('dedupes includeTargets that already coincide with an even-grid sample', () => {
     const rows = computeCompareImageRows(
       pairRows(),

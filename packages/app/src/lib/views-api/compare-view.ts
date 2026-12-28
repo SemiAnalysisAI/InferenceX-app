@@ -1,4 +1,3 @@
-import { interpolateForGPU } from '@/components/calculator/interpolation';
 import type { InterpolatedResult } from '@/components/calculator/types';
 import type { BenchmarkRow } from '@/lib/api/api';
 import {
@@ -10,6 +9,7 @@ import {
   type CompareStat,
   type SsrInterpolatedRow,
 } from '@/lib/compare/compare-ssr';
+import { resultAtTarget } from '@/lib/compare/compare-table-view';
 export const COMPARE_VARIANTS = ['default', 'per-dollar', 'precision', 'spec-decode'] as const;
 export type CompareVariant = (typeof COMPARE_VARIANTS)[number];
 
@@ -191,18 +191,8 @@ export function buildSpecDecodeBreakdown(
     return {
       specMethod,
       tier,
-      a: projectCompareCell(
-        pointsA.length > 0
-          ? interpolateForGPU(pointsA, tier, 'interactivity_to_throughput', 'costh')
-          : null,
-        a,
-      ),
-      b: projectCompareCell(
-        pointsB.length > 0
-          ? interpolateForGPU(pointsB, tier, 'interactivity_to_throughput', 'costh')
-          : null,
-        b,
-      ),
+      a: projectCompareCell(resultAtTarget(pointsA, tier), a),
+      b: projectCompareCell(resultAtTarget(pointsB, tier), b),
     };
   });
 }

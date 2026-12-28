@@ -318,8 +318,8 @@ const responses: readonly ApiResponse[] = [
   {
     status: '200',
     description: text(
-      'Head-to-head interpolated table for the GPU pair at the effective scenario and precision, plus per-side summaries.',
-      '在生效场景与精度下该 GPU 组合的逐档位插值对比表，以及双方摘要。',
+      'Head-to-head interpolated table for the GPU pair at the effective scenario and precision, plus per-side summaries. A side is null at a tier faster than all of its runs.',
+      '在生效场景与精度下该 GPU 组合的逐档位插值对比表，以及双方摘要。若某一方的所有实测结果都达不到该档位的速度，则该方为 null。',
     ),
     schema: responseSchema,
     example: responseExample,

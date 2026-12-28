@@ -90,6 +90,21 @@ describe('compareTableDataFromPoints', () => {
     expect(data.ssrRows.every((row) => row.a !== null && row.b !== null)).toBe(true);
   });
 
+  it('compares sides without a common speed at the top speed of the slower one', () => {
+    const slow = [makePoint(2, 90), makePoint(5.5, 70)];
+    const fast = [makePoint(9, 10_000), makePoint(186, 900)];
+    const data = compareTableDataFromPoints(slow, fast);
+    expect(data.interactivityRange).toEqual({ min: 2, max: 186 });
+    expect(data.defaultTargets).toEqual([6, 66, 126]);
+    expect(data.ssrRows.map((row) => row.a?.value ?? null)).toEqual([70, null, null]);
+    expect(data.ssrRows.every((row) => row.b !== null)).toBe(true);
+  });
+
+  it('keeps the only run of a side whose speed rounds up to the target', () => {
+    const data = compareTableDataFromPoints([makePoint(28.6, 700)], []);
+    expect(data.ssrRows.map((row) => [row.target, row.a?.value])).toEqual([[29, 700]]);
+  });
+
   it('returns no targets without points', () => {
     expect(compareTableDataFromPoints([], []).defaultTargets).toEqual([]);
   });
