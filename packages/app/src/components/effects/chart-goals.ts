@@ -8,12 +8,11 @@
  * x-axis label like "Median End-to-end Latency (s)" does not carry the direction.
  *
  * The rules mirror stock, step for step:
- * - chart: the 'interactivity' mode renders the interactivity chart; 'ttft', 'e2e' and the derived
- *   'e2e-normalized-interactivity' mode render the e2e chart (ChartDisplay.visibleGraphs);
+ * - chart: the 'interactivity' mode renders the interactivity chart; 'ttft', 'e2e' and
+ *   'e2e-normalized-interactivity' render the e2e chart (ChartDisplay.visibleGraphs);
  * - corner: the chart definition's `${y}_roofline` (metric-registry rooflineDirection), flipped
  *   when the resolved x field leaves the chart's natural x, except a TTFT x on the e2e chart
- *   (useChartData rooflineOverrides), then mirrored for the derived mode (ChartDisplay
- *   derivedModeRoofline);
+ *   (useChartData rooflineOverrides);
  * - axes: maximise x = paretoMaximizesX(corner); maximise y = the corner is an upper one
  *   (ScatterGraph's global Pareto highlight);
  * - global frontier: globalParetoFrontier over the visible frontier-eligible points;
@@ -23,7 +22,6 @@
  * Pure apart from `readStockGoals`, which reads the active chart controls from the page.
  */
 import {
-  derivedModeRoofline,
   flipRooflineDirection,
   type RooflineDirection,
   type XAxisMode,
@@ -100,9 +98,7 @@ export function stockGoals(view: StockView): StockGoals | null {
   const flipped =
     resolved.xAxisField !== resolved.naturalX &&
     !(chartDef.chartType === 'e2e' && resolved.isTtftOverride);
-  let direction = flipped ? flipRooflineDirection(configured) : configured;
-  if (view.xAxisMode === 'e2e-normalized-interactivity' && chartDef.chartType === 'e2e')
-    direction = derivedModeRoofline(direction, true) ?? direction;
+  const direction = flipped ? flipRooflineDirection(configured) : configured;
   return {
     chartType,
     yKey,

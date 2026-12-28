@@ -1,5 +1,4 @@
 import { withholdsLayout, withoutLayout } from '@/lib/benchmarks/partner-preview';
-import { GET as derived } from '@/app/api/v1/derived-agentic-metrics/route';
 import { getMeasuredMetricConfig } from '@/components/inference/measured-metric-config';
 import {
   defaultInferenceHardware,
@@ -35,7 +34,6 @@ import type {
   AggDataEntry,
   TokenRevenuePricing,
 } from '@/components/inference/types';
-import type { DerivedAgenticMetricMap } from '@/hooks/api/use-derived-agentic-metrics';
 import { fetchOpenRouterPricing } from '@/lib/calculator/openrouter-pricing.server';
 import type { TcoBasis } from '@/lib/catalog/constants';
 import type { ChipBasis } from '@/lib/benchmarks/chip-basis';
@@ -86,13 +84,7 @@ import { VIEW_QUERY_PARAMS } from '@/lib/views-api/registry';
 import { tokenBasisForMetric } from '@/components/inference/metric-registry';
 import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
 import type { MemoryBasis } from '@/lib/benchmarks/memory-basis';
-import {
-  comparisonSelections,
-  readResponse,
-  sourceRequest,
-  parseDrafterParam,
-  unofficialRows,
-} from '@/lib/views-api/source';
+import { comparisonSelections, parseDrafterParam, unofficialRows } from '@/lib/views-api/source';
 import type { NextRequest } from 'next/server';
 
 import {
@@ -210,11 +202,7 @@ function fetchModelRows(params: InferenceViewParams): Promise<BenchmarkRow[]> {
   return getCachedBenchmarks([...params.dbModelKeys], params.date, params.exact);
 }
 
-function buildView(
-  rows: readonly BenchmarkRow[],
-  params: InferenceViewParams,
-  derivedMetrics?: DerivedAgenticMetricMap,
-): InferenceViewData {
+function buildView(rows: readonly BenchmarkRow[], params: InferenceViewParams): InferenceViewData {
   const seqRows = rows.filter((row) => rowToScenario(row) === params.sequence);
   const availablePrecisions = [...new Set(seqRows.map((row) => row.precision))].toSorted();
   const resolvedPrecisions = resolveEffectivePrecisions({
@@ -254,7 +242,6 @@ function buildView(
     userCosts: params.userCosts,
     userPowers: params.userPowers,
     pricing: params.pricing,
-    derivedMetrics,
     powerRole: params.powerRole,
     utilization: params.utilization,
     ...(params.pue === undefined ? {} : { pue: params.pue }),
@@ -564,30 +551,6 @@ export function GET(request: NextRequest) {
       ...(pue === undefined ? {} : { pue }),
     };
 
-    async function project(rows: BenchmarkRow[], scope: InferenceViewParams) {
-      let metrics: DerivedAgenticMetricMap | undefined;
-      if (scenario === Scenario.AgenticTraces && xmode === 'e2e-normalized-interactivity') {
-        metrics = {};
-        const ids = [
-          ...new Set(
-            // The driver returns bigint ids as strings.
-            rows.map((row) => Number(row.id)).filter((id) => Number.isSafeInteger(id) && id > 0),
-          ),
-        ];
-        for (let i = 0; i < ids.length; i += 200)
-          Object.assign(
-            metrics,
-            await readResponse<DerivedAgenticMetricMap>(
-              await derived(
-                sourceRequest(request, '/api/v1/derived-agentic-metrics', {
-                  ids: ids.slice(i, i + 200).join(','),
-                }),
-              ),
-            ),
-          );
-      }
-      return buildView(rows, scope, metrics);
-    }
     const dates = comparisonSelections(search);
     let rows = await fetchRows(params);
     if (
@@ -619,29 +582,22 @@ export function GET(request: NextRequest) {
     );
     const overlayUrls = [...new Set(overlayRows.map((row) => row.run_url))];
     /** The official, comparison and overlay scopes under one metric and GPU role. */
-    const buildScopes = async (view: InferenceViewParams) => {
-      const data = await project(rows, view);
-      const comparisons = await Promise.all(
-        dates.map(async ({ entry }, index) => {
-          const comparison = await project(comparisonRows[index], {
-            ...view,
-            ...comparisonScopes[index],
-          });
-          return { entry, ...comparison.result };
-        }),
-      );
-      const overlays = await Promise.all(
-        overlayUrls.map(async (url) => {
-          const overlay = await project(
-            overlayRows.filter((row) => row.run_url === url),
-            view,
-          );
-          return { runUrl: url, ...overlay.result };
-        }),
-      );
-      return { view, data, comparisons, overlays };
-    };
-    let built = await buildScopes(params);
+    const buildScopes = (view: InferenceViewParams) => ({
+      view,
+      data: buildView(rows, view),
+      comparisons: dates.map(({ entry }, index) => ({
+        entry,
+        ...buildView(comparisonRows[index], { ...view, ...comparisonScopes[index] }).result,
+      })),
+      overlays: overlayUrls.map((url) => ({
+        runUrl: url,
+        ...buildView(
+          overlayRows.filter((row) => row.run_url === url),
+          view,
+        ).result,
+      })),
+    });
+    let built = buildScopes(params);
     // The page's rule (`powerRoleSplit`): when no official or unofficial-run row of the
     // selection has pool telemetry, it draws All GPUs under the requested metric.
     if (
@@ -649,7 +605,7 @@ export function GET(request: NextRequest) {
       ![built.data.result, ...built.overlays].some((scope) => scope.roleSplit)
     ) {
       const allGpus = resolvePowerRoleParams(requestedMetric, 'all');
-      built = await buildScopes({
+      built = buildScopes({
         ...params,
         metric: allGpus.metric,
         powerRole: allGpus,

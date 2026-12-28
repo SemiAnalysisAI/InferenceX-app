@@ -25,7 +25,8 @@ export type XAxisBranch =
   | 'natural'
   | 'user-input-override'
   | 'config-input-override'
-  | 'e2e-ttft-override';
+  | 'e2e-ttft-override'
+  | 'e2e-normalized-override';
 
 export interface ResolvedXAxis {
   /** The data field the x-axis plots (percentile-adjusted for agentic). */
@@ -68,6 +69,7 @@ export function resolveServiceField(
  * - Any *_ttft `effectiveXMetric` overrides the e2e chart's x (the 'ttft'
  *   x-axis mode) — the percentile prefix was already reconciled by the
  *   x-axis-mode picker.
+ * - The agentic 'e2e-normalized-interactivity' mode plots that field on the e2e chart.
  * - Agentic: the resolved field is rewritten to the selected percentile.
  *   Idempotent for overrides that already carry it (e.g. p90_ttft), and
  *   carries it onto config-default overrides (median_ttft → p90_ttft) and
@@ -100,6 +102,13 @@ export function resolveXAxisField(
     if (xAxisMode === 'ttft' && chartDef.chartType === 'e2e') {
       xAxisField = serviceField('median_ttft');
       branch = 'e2e-ttft-override';
+    } else if (
+      isAgentic &&
+      xAxisMode === 'e2e-normalized-interactivity' &&
+      chartDef.chartType === 'e2e'
+    ) {
+      xAxisField = 'p90_e2e_norm_intvty';
+      branch = 'e2e-normalized-override';
     }
   } else if (
     effectiveXMetric &&

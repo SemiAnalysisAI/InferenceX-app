@@ -97,24 +97,42 @@ function prefillEnergyRow(conc: number, interactivity: number, medianTtft?: numb
   };
 }
 
+function agenticRow(conc: number, tput: number, normalizedInteractivity?: number): BenchmarkRow {
+  return {
+    ...row(conc, 0.5),
+    benchmark_type: 'agentic_traces',
+    isl: null,
+    osl: null,
+    metrics: {
+      tput_per_gpu: tput,
+      p90_e2el: conc,
+      ...(normalizedInteractivity === undefined
+        ? {}
+        : { p90_e2e_norm_intvty: normalizedInteractivity }),
+    },
+  };
+}
+
 let container: HTMLDivElement;
 let root: Root;
 let result: ReturnType<typeof useChartData> | undefined;
 
 function Probe({
   mode,
+  agentic = false,
   energy = false,
   statistic = 'median',
   metric = energy ? 'y_measuredPrefillJPerInputToken' : 'y_inputTputPerGpu',
 }: {
   mode?: XAxisMode;
+  agentic?: boolean;
   statistic?: 'mean' | 'median';
   energy?: boolean;
   metric?: string;
 }) {
   result = useChartData(
     energy ? Model.DeepSeek_V4_Pro : Model.DeepSeek_R1,
-    energy ? Scenario.EightK_OneK : Scenario.OneK_OneK,
+    agentic ? Scenario.AgenticTraces : energy ? Scenario.EightK_OneK : Scenario.OneK_OneK,
     [energy ? 'fp4' : 'fp8'],
     metric,
     'p90_ttft',
@@ -303,6 +321,30 @@ describe('useChartData x-axis scale wiring', () => {
       x_label: 'Median End-to-end Latency (s)',
       heading: 'vs. Median End-to-end Latency',
     });
+  });
+
+  it('plots the normalized interactivity of each AgentX row on the live chart and in Replay', () => {
+    mocks.rows = [agenticRow(16, 100, 40), agenticRow(64, 200, 25), agenticRow(128, 250)];
+    act(() =>
+      root.render(<Probe mode="e2e-normalized-interactivity" agentic metric="y_tpPerGpu" />),
+    );
+    const graph = result?.graphs.find((candidate) => candidate.chartDefinition.chartType === 'e2e');
+    if (!graph) throw new Error('useChartData did not produce the e2e graph');
+    expect(graph.data.map((point) => [point.conc, point.x, point.y])).toEqual([
+      [16, 40, 100],
+      [64, 25, 200],
+    ]);
+    expect(graph.chartDefinition).toMatchObject({
+      x_scale_field: 'p90_e2e_norm_intvty',
+      x_label: 'P90 E2E Normalized Interactivity (tok/s/user)',
+      x_labelZh: 'P90 端到端归一化交互性 (tok/s/user)',
+      heading: 'vs. P90 E2E Normalized Interactivity',
+      y_tpPerGpu_roofline: 'upper_left',
+    });
+    const replay = buildReplayTimeline(mocks.rows, graph.chartDefinition, 'y_tpPerGpu', null, [
+      'fp8',
+    ]);
+    expect(replay.configs.map((config) => config.template.x)).toEqual([40, 25]);
   });
 
   it('publishes the resolved TTFT field for both live and Replay auto-scale paths', () => {

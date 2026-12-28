@@ -499,6 +499,17 @@ export async function persistPreparedTraceReplay(
       `;
       log('filled full-response ITL and interactivity from the AIPerf profile');
     }
+    await tx`
+      update benchmark_results b
+      set metrics = b.metrics || jsonb_build_object(
+        'p75_e2e_norm_intvty', 1 / (t.aggregate_stats #>> '{e2elPerOsl,p75}')::float8,
+        'p90_e2e_norm_intvty', 1 / (t.aggregate_stats #>> '{e2elPerOsl,p90}')::float8)
+      from agentic_trace_replay t
+      where t.id = ${traceReplayId}
+        and b.trace_replay_id = t.id
+        and not (b.metrics ? 'p90_e2e_norm_intvty')
+        and t.aggregate_stats #>> '{e2elPerOsl,p90}' is not null
+    `;
     linkedCount = unlinked.length;
     await updateAtomKvCachePoolTokens(
       tx,

@@ -290,6 +290,19 @@ describe('AgentX response usage on conflict', () => {
   });
 });
 
+describe('bulkIngestBenchmarkRows — normalized interactivity on conflict', () => {
+  it('keeps what the trace filled in until a replay reports its own', async () => {
+    const reported = { tput_per_gpu: 100 };
+    const filled = { ...reported, p75_e2e_norm_intvty: 50, p90_e2e_norm_intvty: 40 };
+    await ingest(row({ metrics: filled }));
+    await ingest(row({ metrics: reported }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: filled }]);
+    const fresh = { ...reported, p75_e2e_norm_intvty: 51, p90_e2e_norm_intvty: 41 };
+    await ingest(row({ metrics: fresh }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: fresh }]);
+  });
+});
+
 describe('bulkIngestBenchmarkRows — per-query weight source', () => {
   it('replaces the stored source on re-ingest and latest_benchmarks carries it', async () => {
     const metrics = {

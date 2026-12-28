@@ -1,8 +1,4 @@
-import {
-  availabilityBody,
-  interceptBenchmarkPresence,
-  interceptDerivedAgenticMetrics,
-} from '../support/e2e';
+import { availabilityBody, interceptBenchmarkPresence } from '../support/e2e';
 import { clickScatterPoint } from '../support/scatter-points';
 
 const AGENTIC_DATE = '2026-06-12';
@@ -141,7 +137,6 @@ function interceptChart(): void {
     request.reply({ body: benchmarks.filter((b) => b.model === model) });
   }).as('benchmarks');
   interceptBenchmarkPresence({ trace: tracedIds });
-  interceptDerivedAgenticMetrics();
   interceptDetailPage();
 }
 

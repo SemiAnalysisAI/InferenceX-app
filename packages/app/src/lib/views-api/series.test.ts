@@ -423,16 +423,18 @@ describe('buildInferenceSeries', () => {
   it('returns null for missing or invalid normalized axes without dropping table rows', () => {
     const row = makeRow({
       benchmark_type: 'agentic_traces',
-      metrics: metrics({ avg_power_w: 500, power_valid: 1, power_metric_schema_version: 2 }),
+      metrics: metrics({
+        avg_power_w: 500,
+        power_valid: 1,
+        power_metric_schema_version: 2,
+        p90_e2e_norm_intvty: 0,
+      }),
     });
     const result = buildInferenceSeries([row], {
       ...BASE_OPTIONS,
       sequence: Scenario.AgenticTraces,
       metricConfigKey: 'y_utilityModeledWatts',
       xmode: 'e2e-normalized-interactivity',
-      derivedMetrics: {
-        [row.id]: { id: row.id, p75_e2e_norm_intvty: null, p90_e2e_norm_intvty: 0 },
-      },
     });
     expect(result.series).toEqual([]);
     expect(result.tableRows).toMatchObject([{ id: row.id, x: null, y: null }]);
@@ -448,7 +450,6 @@ describe('buildInferenceSeries', () => {
       ...BASE_OPTIONS,
       sequence: Scenario.AgenticTraces,
       xmode: 'e2e-normalized-interactivity',
-      derivedMetrics: {},
     });
     expect(result.series.flatMap((entry) => entry.points.map((point) => point.x))).toEqual([30]);
   });

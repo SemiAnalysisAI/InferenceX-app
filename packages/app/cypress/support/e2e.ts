@@ -85,24 +85,6 @@ export function unlockAgenticGate(win: Window): void {
   } catch {}
 }
 
-export function interceptDerivedAgenticMetrics(): void {
-  cy.intercept('GET', '/api/v1/derived-agentic-metrics*', (request) => {
-    const ids = new URL(request.url).searchParams.get('ids')?.split(',').filter(Boolean) ?? [];
-    request.reply({
-      body: Object.fromEntries(
-        ids.map((id, index) => [
-          id,
-          {
-            id: Number(id),
-            p75_e2e_norm_intvty: 40 + index,
-            p90_e2e_norm_intvty: 25 + index,
-          },
-        ]),
-      ),
-    });
-  }).as('derivedAgenticMetrics');
-}
-
 function presenceRuns(ids: Iterable<number>): number[] {
   const runs: number[] = [];
   let end = 0;

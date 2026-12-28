@@ -1,4 +1,4 @@
-import { interceptDerivedAgenticMetrics, unlockAgenticGate, selectXAxisMode } from '../support/e2e';
+import { unlockAgenticGate, selectXAxisMode } from '../support/e2e';
 import {
   captureCsvDownloads,
   exportFirstChart,
@@ -15,7 +15,6 @@ import {
 describe('Inference CSV export with an unofficial-run overlay', () => {
   before(() => {
     interceptOverlayRun();
-    interceptDerivedAgenticMetrics();
     cy.visit(`/infx/inference?unofficialrun=${OVERLAY_RUN_ID}&i_seq=agentic-traces&i_pctl=p90`, {
       onBeforeLoad(win) {
         win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));

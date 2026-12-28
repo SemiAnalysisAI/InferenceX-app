@@ -53,8 +53,10 @@ const RUNS = [
   ['h200', 'fp8'],
 ] as const;
 
-const AVAILABILITY = compactAvailability(
-  RUNS.map(([hardware, precision]): AvailabilityRow => ({
+const ENGINES = ['sglang', 'vllm'];
+
+const AVAILABILITY = compactAvailability([
+  ...RUNS.map(([hardware, precision]): AvailabilityRow => ({
     model: MODEL_KEY,
     precision,
     hardware,
@@ -65,7 +67,19 @@ const AVAILABILITY = compactAvailability(
     ...SEQUENCE,
     benchmark_type: 'fixed',
   })),
-);
+  ...ENGINES.map((framework): AvailabilityRow => ({
+    model: MODEL_KEY,
+    precision: 'fp4',
+    hardware: 'b300',
+    framework,
+    spec_method: 'none',
+    disagg: false,
+    date: DATE,
+    isl: null,
+    osl: null,
+    benchmark_type: 'agentic_traces',
+  })),
+]);
 
 const ALL_ROWS = RUNS.flatMap(([hardware, precision], index) =>
   [16, 64].map(
@@ -108,6 +122,29 @@ const ALL_ROWS = RUNS.flatMap(([hardware, precision], index) =>
 );
 let rows = ALL_ROWS;
 
+// At equal throughput SGLang ends its requests sooner and vLLM spends less time per output token.
+const AGENTIC_ROWS = ENGINES.flatMap((framework, index) =>
+  [16, 64].map(
+    (conc) =>
+      ({
+        ...ALL_ROWS[0],
+        id: 1000 + index * 100 + conc,
+        hardware: 'b300',
+        framework,
+        benchmark_type: 'agentic_traces',
+        isl: null,
+        osl: null,
+        conc,
+        metrics: {
+          tput_per_gpu: 100 * conc,
+          p90_itl: conc / 1000,
+          p90_e2el: conc * (index + 1),
+          p90_e2e_norm_intvty: (400 * (index + 1)) / conc,
+        },
+      }) as BenchmarkRow,
+  ),
+);
+
 const fetchMock = vi.fn((input: string) => {
   const path = new URL(input, 'http://localhost').pathname;
   if (path === '/api/v1/availability/compact') return Promise.resolve(Response.json(AVAILABILITY));
@@ -144,14 +181,14 @@ async function settle(until: () => boolean) {
   for (let pass = 0; pass < 100 && !until(); pass++) await act(() => advanceTimersByTimeAsync(1));
 }
 
-async function mount() {
+async function mount(scenario = Scenario.EightK_OneK) {
   act(() =>
     root.render(
       <QueryClientProvider client={client}>
         <EphemeralUrlStateContext.Provider value>
           <GlobalFilterProvider
             initialModel={Model.DeepSeek_V4_Pro}
-            initialScenario={Scenario.EightK_OneK}
+            initialScenario={scenario}
             initialPrecisions={[Precision.FP4]}
           >
             <InferenceProvider activeTab="inference">
@@ -186,6 +223,19 @@ afterEach(() => {
   client.clear();
   unstubAllGlobals();
   useRealTimers();
+});
+
+describe('best per SKU', () => {
+  it.each([
+    ['e2e', 'b300_sglang'],
+    ['e2e-normalized-interactivity', 'b300_vllm'],
+  ])('picks the engine that leads on the %s axis', async (mode, best) => {
+    window.history.replaceState(null, '', `/infx/inference?i_metric=y_tpPerGpu&i_xmode=${mode}`);
+    refreshUrlParams();
+    rows = AGENTIC_ROWS;
+    await mount(Scenario.AgenticTraces);
+    expect([...activeHwTypes]).toEqual([best]);
+  });
 });
 
 describe('inference_gpu_selection_settled', () => {

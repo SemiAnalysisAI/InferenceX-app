@@ -184,7 +184,11 @@ export async function bulkIngestBenchmarkRows(
           )
         then (excluded.metrics - ${[...SCRAPE_KEYS, ...responseKeys]}::text[])
           || '{"server_trace_identity_mismatch":1}'::jsonb
-        else (
+        -- Runs before November 2026 lack these; their linked trace filled them in.
+        else jsonb_strip_nulls(jsonb_build_object(
+          'p75_e2e_norm_intvty', benchmark_results.metrics->'p75_e2e_norm_intvty',
+          'p90_e2e_norm_intvty', benchmark_results.metrics->'p90_e2e_norm_intvty'
+        )) || (
           with saved as (
             select
               jsonb_object_agg(key, value) filter (where key = any(${SCRAPE_KEYS}::text[])) as scrape,

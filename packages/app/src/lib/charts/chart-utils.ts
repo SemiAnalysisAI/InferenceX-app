@@ -488,7 +488,10 @@ export function remapInferencePoint(
   const metric = point[metricKey];
   const xCandidate = (point as Partial<AggDataEntry>)[xAxisField];
   const requiresMeasuredValue =
-    xAxisField.endsWith('_ttft') || xAxisField === 'mean_e2el' || xAxisField === 'mean_tpot_intvty';
+    xAxisField.endsWith('_ttft') ||
+    xAxisField.endsWith('_e2e_norm_intvty') ||
+    xAxisField === 'mean_e2el' ||
+    xAxisField === 'mean_tpot_intvty';
   const missingMeasuredValue =
     requiresMeasuredValue &&
     (typeof xCandidate !== 'number' || !Number.isFinite(xCandidate) || xCandidate <= 0);
