@@ -2,6 +2,7 @@ import { NewsClickTracking } from '@/components/news/news-click-tracking';
 import { NewsFeedPromptButton } from '@/components/news/news-feed-prompt-button';
 import { NewsFilters } from '@/components/news/news-filters';
 import { NewsRow } from '@/components/news/news-row';
+import { RedesignBanner } from '@/components/redesign/banner';
 import { SupportersBar } from '@/components/quotes/supporters-bar';
 import { Heading } from '@/components/ui/heading';
 import { READING_LINK_CLASS, READING_PAGE_CLASS } from '@/components/ui/reading-layout';
@@ -62,6 +63,7 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
           <NewsFeedPromptButton locale={locale} />
         </div>
       </header>
+      <RedesignBanner />
       {range ? (
         <>
           <NewsFilters

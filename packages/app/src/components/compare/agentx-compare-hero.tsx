@@ -625,7 +625,7 @@ export function AgentXCompareHero({
     <section data-testid="compare-agentx-primary">
       <Card className="overflow-hidden p-0 md:p-0">
         <div className="grid lg:grid-cols-[minmax(0,1.15fr)_minmax(19rem,0.85fr)]">
-          <div className="flex flex-col justify-center p-6 md:p-8 lg:p-10">
+          <div className="flex flex-col justify-center p-6 md:p-8 lg:p-10" data-rd="hero-intro">
             <div className="relative">
               <Heading className="max-w-2xl text-3xl font-semibold text-foreground lg:text-4xl lg:tracking-heading">
                 {t.title}
@@ -683,7 +683,10 @@ export function AgentXCompareHero({
             </div>
           </div>
 
-          <div className="border-t border-border/30 bg-muted/20 lg:border-t-0 lg:border-l">
+          <div
+            className="border-t border-border/30 bg-muted/20 lg:border-t-0 lg:border-l"
+            data-rd="hero-results"
+          >
             {surface === 'landing' && (
               <div
                 className={`divide-y divide-border/20${ledgerModels.length > 0 ? ' border-b border-border/20' : ''}`}

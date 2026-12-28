@@ -6,6 +6,7 @@ import { ABOUT_CONTENT } from '@/components/about/about-content';
 import { AgentXFaq } from '@/components/about/agentx-faq';
 import { buildFaqJsonLd, FaqList } from '@/components/about/faq';
 import { PromoVideo } from '@/components/about/promo-video';
+import { RedesignBanner } from '@/components/redesign/banner';
 import { JsonLd } from '@/components/seo/json-ld';
 import { buttonVariants } from '@/components/ui/button';
 import { Eyebrow } from '@/components/ui/eyebrow';
@@ -75,6 +76,7 @@ export default function AboutPage() {
             </p>
           </div>
         </section>
+        <RedesignBanner />
 
         <PromoVideo />
 
