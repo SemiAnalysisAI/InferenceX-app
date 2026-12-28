@@ -63,3 +63,20 @@ export function PhoneChartNotices(props: Props) {
     </div>
   );
 }
+
+/** What the rings on a phone's MFlashKV points mean, above the plot on screen and in exports. */
+export function MFlashKvKey({ label }: { label: string | undefined }) {
+  if (!useIsMobileViewport() || !label) return null;
+  return (
+    <p
+      data-testid="mflashkv-key"
+      className="mt-2 flex items-center gap-2 text-xs text-muted-foreground"
+    >
+      <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5 shrink-0">
+        <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" strokeWidth="1.25" />
+        <circle cx="10" cy="10" r="3" fill="currentColor" />
+      </svg>
+      {label}
+    </p>
+  );
+}

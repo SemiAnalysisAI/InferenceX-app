@@ -241,6 +241,7 @@ import {
 } from '@/components/inference/hooks/use-dismissed-chart-notices';
 import {
   POWERX_LEGEND_NOTICE_QUERY,
+  MFlashKvKey,
   PhoneChartNotices,
   PowerXChartNotices,
 } from '@/components/inference/powerx/PowerXChartNotices';
@@ -3940,12 +3941,8 @@ const ScatterGraph = React.memo(
       });
 
       const mflashKvLayer = createMFlashKvLayer(() => {
-        const {
-          mflashKv: callout,
-          filteredData: points,
-          locale: language,
-        } = interactionRef.current;
-        return { callout, points, locale: language };
+        const { mflashKv: callout, filteredData: points } = interactionRef.current;
+        return { callout, points };
       });
 
       const perfRulerLayer = zoomRedrawLayer('perf-ruler', drawPerfRuler);
@@ -4636,7 +4633,10 @@ const ScatterGraph = React.memo(
             <>
               {caption}
               {!powerXSurface && (
-                <PhoneChartNotices annotations={knownIssueAnnotations} {...noticeActions} />
+                <>
+                  <PhoneChartNotices annotations={knownIssueAnnotations} {...noticeActions} />
+                  <MFlashKvKey label={mflashKv?.label} />
+                </>
               )}
             </>
           }
