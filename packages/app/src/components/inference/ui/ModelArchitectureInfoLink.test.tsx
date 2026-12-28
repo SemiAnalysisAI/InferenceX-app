@@ -11,6 +11,7 @@ const UNSOURCED_MODELS: readonly Model[] = [
   Model.Kimi_K3_1_Pro,
   Model.Ergo,
   Model.GLM_5_4,
+  Model.MiniMax_M4,
 ];
 
 describe('ModelArchitectureInfoLink', () => {

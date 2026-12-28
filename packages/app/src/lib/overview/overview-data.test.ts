@@ -1613,6 +1613,7 @@ describe('assembleOverviewPageData over the overview-rows fixture', () => {
       `${Model.DeepSeek_V4_1_Flash}/agentx`,
       `${Model.Kimi_K3_1_Pro}/agentx`,
       `${Model.MiniMax_M3_1_Flash}/agentx`,
+      `${Model.MiniMax_M4}/agentx`,
       `${Model.GLM_5_2}/agentx`,
       `${Model.GLM_5_3_Flash}/agentx`,
       `${Model.Qwen3_8_Flash_Next}/agentx`,

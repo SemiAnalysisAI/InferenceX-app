@@ -7,8 +7,20 @@ export function hidesServingImage(frameworkOrKey: string | null | undefined): bo
   return Boolean(frameworkOrKey) && /(?:^|[_-])gpt-ada$/u.test(frameworkOrKey ?? '');
 }
 
+/**
+ * Models whose results are published without their deployment. MiniMax M4's results are engine-team
+ * submissions made before the open weights, and the teams keep the layout, chip count, serving
+ * image and launch commands private, so none of them is shown. Matches the DB key or display name.
+ */
+const PRIVATE_DEPLOYMENT_MODELS: ReadonlySet<string> = new Set(['minimaxm4', 'MiniMax-M4']);
+
+/** Whether a row or point belongs to a model whose deployment is not shown. */
+export const hidesDeployment = (r: { model?: string | null }): boolean =>
+  PRIVATE_DEPLOYMENT_MODELS.has(r.model ?? '');
+
 /** Engine layout fields as benchmark rows, chart points and sibling rows name them. */
 export interface EngineLayout {
+  model?: string | null;
   framework?: string | null;
   disagg?: boolean | null;
   prefill_tp?: number | null;
@@ -32,9 +44,16 @@ export function layoutChipCount(r: EngineLayout): number {
     : poolChips(r.prefill_tp, r.prefill_num_workers);
 }
 
-/** A GPT-Ada layout that does not account for every chip is hidden, so only the chip count shows. */
+/**
+ * A hidden deployment hides its layout. So does a GPT-Ada layout that does not account for every
+ * chip, where only the chip count shows.
+ */
 export const hidesParallelism = (r: EngineLayout, chips: number): boolean =>
-  hidesServingImage(r.framework) && layoutChipCount(r) !== chips;
+  hidesDeployment(r) || (hidesServingImage(r.framework) && layoutChipCount(r) !== chips);
 
-/** Label shown in place of a hidden GPT-Ada layout: `AGIP` and the chip count, e.g. `AGIP56`. */
-export const hiddenLayoutLabel = (chips: number): string => `AGIP${chips}`;
+/**
+ * Label shown in place of a hidden layout: `—` for a hidden deployment, which has no chip count
+ * to show, else `AGIP` and the chip count, e.g. `AGIP56`.
+ */
+export const hiddenLayoutLabel = (r: EngineLayout, chips: number): string =>
+  hidesDeployment(r) ? '—' : `AGIP${chips}`;

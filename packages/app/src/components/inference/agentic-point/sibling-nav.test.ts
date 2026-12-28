@@ -74,6 +74,10 @@ describe('chipLabel', () => {
     });
     expect(chipLabel(helper, 'dynamo-gpt-ada')).toBe('AGIP56 · c=7');
   });
+  it('shows only the concurrency for a hidden deployment', () => {
+    const run = sibling({ conc: 20, decode_tp: 8, decode_ep: 1, num_decode_gpu: 24 });
+    expect(chipLabel(run, 'dynamo-vllm', 'minimaxm4')).toBe('c=20');
+  });
   it('shows DWDP group width and count on prefill-only runs', () => {
     expect(
       chipLabel(

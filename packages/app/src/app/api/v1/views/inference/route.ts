@@ -1,3 +1,4 @@
+import { withholdsLayout, withoutLayout } from '@/lib/benchmarks/partner-preview';
 import { GET as derived } from '@/app/api/v1/derived-agentic-metrics/route';
 import { getMeasuredMetricConfig } from '@/components/inference/measured-metric-config';
 import {
@@ -388,6 +389,15 @@ function publicScope<T extends InferenceSeriesResult>({
   return scope;
 }
 
+function publicInferencePreview(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(publicInferencePreview);
+  if (value === null || typeof value !== 'object') return value;
+  const fields = withoutLayout(value);
+  return Object.fromEntries(
+    Object.entries(fields).map(([key, child]) => [key, publicInferencePreview(child)]),
+  );
+}
+
 export function GET(request: NextRequest) {
   return runViewsRoute('inference', async () => {
     validateViewParams(request.nextUrl.searchParams, VIEW_QUERY_PARAMS['inference']);
@@ -647,13 +657,16 @@ export function GET(request: NextRequest) {
     }
     const { data } = built;
     // Like other enums, an unknown topology is a 400 rather than an empty chart.
-    const availableTopologies = [
-      ...new Set(
-        [data.result, ...built.comparisons, ...built.overlays].flatMap(
-          (scope) => scope.availableTopologies,
-        ),
-      ),
-    ].toSorted();
+    const withheld = dbModelKeys.some(withholdsLayout);
+    const availableTopologies = withheld
+      ? []
+      : [
+          ...new Set(
+            [data.result, ...built.comparisons, ...built.overlays].flatMap(
+              (scope) => scope.availableTopologies,
+            ),
+          ),
+        ].toSorted();
     const unknownTopologies = topologies.filter((key) => !availableTopologies.includes(key));
     if (unknownTopologies.length > 0)
       throw new ViewsApiParamError(
@@ -825,7 +838,7 @@ export function GET(request: NextRequest) {
     };
 
     if (format === 'csv') {
-      return csvResponse([
+      const exportRows = [
         ...csvRows(data, utilization).map((row) => ({ source: 'official', ...row })),
         ...comparisons.flatMap((item) =>
           csvRows({ ...data, result: item }, utilization).map((row) => ({
@@ -839,10 +852,11 @@ export function GET(request: NextRequest) {
             ...row,
           })),
         ),
-      ]);
+      ];
+      return csvResponse(withheld ? exportRows.map(withoutLayout) : exportRows);
     }
 
-    return cachedJson(request, {
+    const payload = {
       view: 'inference',
       apiVersion: 'v1',
       params: resolvedParams,
@@ -872,6 +886,7 @@ export function GET(request: NextRequest) {
       ...breakdownPanel,
       ...headroomPanel,
       ...sizingPanel,
-    });
+    };
+    return cachedJson(request, withheld ? publicInferencePreview(payload) : payload);
   });
 }

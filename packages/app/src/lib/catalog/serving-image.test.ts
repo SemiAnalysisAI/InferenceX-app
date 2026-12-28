@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 
-import { hiddenLayoutLabel, hidesParallelism, hidesServingImage } from './serving-image';
+import {
+  hiddenLayoutLabel,
+  hidesDeployment,
+  hidesParallelism,
+  hidesServingImage,
+} from './serving-image';
 
 describe('hidesServingImage', () => {
   it('hides the image for GPT-Ada framework and hardware keys', () => {
@@ -37,10 +42,32 @@ describe('hidesParallelism', () => {
   it('never hides the layout of another engine', () => {
     expect(hidesParallelism({ ...agg, framework: 'dynamo-vllm' }, 56)).toBe(false);
   });
+
+  it('hides every MiniMax M4 layout, whatever the engine or chip count', () => {
+    for (const model of ['minimaxm4', 'MiniMax-M4'])
+      for (const framework of ['sglang', 'dynamo-vllm'])
+        expect(hidesParallelism({ ...agg, model, framework, decode_tp: 1 }, 1)).toBe(true);
+  });
 });
 
 describe('hiddenLayoutLabel', () => {
   it('names a hidden layout by its chip count', () => {
-    expect(hiddenLayoutLabel(56)).toBe('AGIP56');
+    expect(hiddenLayoutLabel({ framework: 'gpt-ada' }, 56)).toBe('AGIP56');
+  });
+
+  it('shows no chip count for a hidden deployment', () => {
+    expect(hiddenLayoutLabel({ model: 'MiniMax-M4', framework: 'sglang' }, 1)).toBe('—');
+  });
+});
+
+describe('hidesDeployment', () => {
+  it('hides MiniMax M4 by DB key or display name', () => {
+    expect(hidesDeployment({ model: 'minimaxm4' })).toBe(true);
+    expect(hidesDeployment({ model: 'MiniMax-M4' })).toBe(true);
+  });
+
+  it('shows every other model', () => {
+    for (const model of ['minimaxm3', 'MiniMax-M3', 'dsr1', '', null, undefined])
+      expect(hidesDeployment({ model })).toBe(false);
   });
 });

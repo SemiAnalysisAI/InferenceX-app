@@ -1,3 +1,4 @@
+import { publicPreviewRow } from '@/lib/benchmarks/partner-preview';
 import type { NextRequest } from 'next/server';
 
 import { cachedJsonResponse } from '@/lib/cache/api-cache';
@@ -13,9 +14,16 @@ export const dynamic = 'force-dynamic';
 // and compresses it per client. Origin compression made every distinct
 // Accept-Encoding string its own CDN entry and its own origin miss.
 // v3: rows carry the additive dashboard fields (parallelism, topology, headline…).
-const benchmarksResponse = cachedJsonResponse(loadBenchmarkApiRows, 'benchmarks-response-v5', {
-  compression: 'cdn',
-});
+const benchmarksResponse = cachedJsonResponse(
+  async (query: Parameters<typeof loadBenchmarkApiRows>[0]) => {
+    const rows = await loadBenchmarkApiRows(query);
+    return rows.map(publicPreviewRow);
+  },
+  'benchmarks-response-v6',
+  {
+    compression: 'cdn',
+  },
+);
 
 export async function GET(request: NextRequest) {
   const query = parseBenchmarksQuery(request.nextUrl.searchParams);

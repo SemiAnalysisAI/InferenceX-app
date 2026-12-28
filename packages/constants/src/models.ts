@@ -285,6 +285,21 @@ const MODELS = {
     openRouterModelId: 'minimax/minimax-m3.1-flash',
     specMethodLabels: { mtp: 'DSpark' },
   },
+  'MiniMax-M4': {
+    // MiniMax M4: 2.74T-total / 66B-active MoE, announced 2026-12-03 with API access
+    // only. Its own `minimaxm4` bucket, separate from M3 and M3.1 Flash. The first
+    // results are engine-team GB300 submissions published as an official preview
+    // ahead of the open weights, so there is no release date or checkpoint path yet.
+    dbKeys: ['minimaxm4'],
+    label: 'MiniMax M4 2.74T',
+    slug: 'minimax-m4',
+    seoName: 'MiniMax M4',
+    category: 'default',
+    logo: 'minimax-color.svg',
+    openRouterModelId: 'minimax/minimax-m4',
+    specMethodLabels: { mtp: 'DSpark' },
+    requiresObservations: true,
+  },
   'DeepSeek-R1-0528': {
     dbKeys: ['dsr1'],
     label: 'DeepSeek R1 0528 671B',

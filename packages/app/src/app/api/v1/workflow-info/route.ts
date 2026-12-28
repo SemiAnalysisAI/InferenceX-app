@@ -1,3 +1,4 @@
+import { publicPreviewRow } from '@/lib/benchmarks/partner-preview';
 import type { NextRequest } from 'next/server';
 
 import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
@@ -55,7 +56,11 @@ export async function GET(request: NextRequest) {
 
   try {
     const data = await getCachedWorkflowInfo(date, benchmarkType);
-    return cachedJson(request, data);
+    return cachedJson(request, {
+      ...data,
+      configs: data.configs.map(publicPreviewRow),
+      runConfigs: data.runConfigs.map(publicPreviewRow),
+    });
   } catch (error) {
     console.error('Error fetching workflow info:', error);
     return publicApiError(PUBLIC_API_ERRORS.internal, 500);

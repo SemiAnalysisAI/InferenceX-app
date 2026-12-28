@@ -61,6 +61,34 @@ beforeEach(() => {
 });
 
 describe('GET /api/v1/benchmarks', () => {
+  it('keeps M4 scores without reporting a placeholder deployment', async () => {
+    mockGetLatestBenchmarks.mockResolvedValueOnce([
+      {
+        model: 'minimaxm4',
+        framework: 'sglang',
+        hardware: 'gb300',
+        benchmark_type: 'agentic_traces',
+        decode_tp: 1,
+        num_prefill_gpu: 1,
+        disagg: false,
+        metrics: { tput_per_gpu: 900 },
+      },
+    ]);
+    const response = await GET(req('/api/v1/benchmarks?model=MiniMax-M4'));
+    const [point] = await response.json();
+    expect(point.metrics.tput_per_gpu).toBe(900);
+    for (const key of [
+      'decode_tp',
+      'num_prefill_gpu',
+      'disagg',
+      'topology',
+      'physical_chips',
+      'parallelism',
+    ]) {
+      expect(point).not.toHaveProperty(key);
+    }
+  });
+
   it('returns 400 for missing model param', async () => {
     const res = await GET(req('/api/v1/benchmarks'));
     expect(res.status).toBe(400);
