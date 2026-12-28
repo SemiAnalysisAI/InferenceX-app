@@ -1256,7 +1256,7 @@ export const stablePublicApiContracts = [
     auth: 'none',
     cachePolicy: 'public-db-day',
     errorExamples: ['model, isl, and osl are required', 'Internal server error'],
-    responseShapeName: 'BenchmarkRows',
+    responseShapeName: 'BenchmarkHistoryRows',
   },
   {
     operationId: 'get-workflow-info',

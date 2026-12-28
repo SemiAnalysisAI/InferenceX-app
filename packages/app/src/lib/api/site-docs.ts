@@ -2,7 +2,9 @@ import type { ApiOperation, ApiResponse, ApiSchema } from './api-documentation';
 import { API_BASE_URL } from './api-documentation-base';
 import {
   arraySchema,
+  booleanSchema,
   errorSchema,
+  numberSchema,
   objectSchema,
   nullableStringSchema,
   parameterErrorSchema,
@@ -51,6 +53,7 @@ const dashboard = {
   sequence: stringSchema,
   engine: stringSchema,
   metric: stringSchema,
+  xmode: stringSchema,
   spec: stringSchema,
 };
 const nullable = (schema: ApiSchema): ApiSchema => ({ oneOf: [schema, { type: 'null' }] });
@@ -72,17 +75,30 @@ const newsFields = {
         after: stringSchema,
         runs: objectSchema({ before: stringSchema, after: stringSchema }),
         focus: strings,
+        rulers: objectSchema({ at: arraySchema(numberSchema), edge: booleanSchema }, ['at']),
       },
       ['model', 'precision', 'gpus', 'before', 'after'],
     ),
   ),
   snapshot: nullable(
-    objectSchema({ ...dashboard, system: stringSchema, date: stringSchema, pinned: strings }, [
-      'model',
-      'precision',
-      'system',
-      'date',
-    ]),
+    objectSchema(
+      {
+        ...dashboard,
+        system: stringSchema,
+        date: stringSchema,
+        pinned: strings,
+        everySetup: booleanSchema,
+        neon: strings,
+        rulers: objectSchema(
+          {
+            at: arraySchema(objectSchema({ x: numberSchema, pair: strings })),
+            edge: arraySchema(strings),
+          },
+          [],
+        ),
+      },
+      ['model', 'precision', 'system', 'date'],
+    ),
   ),
 };
 const newsEntry = objectSchema({

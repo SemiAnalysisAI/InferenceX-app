@@ -17,6 +17,7 @@ import {
   integerSchema,
   booleanSchema,
   objectSchema,
+  objectSchemaWithOptional,
   arraySchema,
   listParam,
 } from '@/lib/api/api-documentation-helpers';
@@ -608,31 +609,37 @@ const estimateSchema = {
   }),
   type: ['object', 'null'] as const,
 };
-const serviceMetricSchema = objectSchema({
-  baseline: estimateSchema,
-  comparator: estimateSchema,
-  changePercent: { type: ['number', 'null'] },
-  reason: stringSchema,
-});
-const comparisonSchema = objectSchema({
-  target: numberSchema,
-  xField: stringSchema,
-  baseline: { ...sourceSchema, type: ['object', 'null'] },
-  comparator: { ...sourceSchema, type: ['object', 'null'] },
-  reason: stringSchema,
-  metrics: objectSchema({
-    meanWattsPerGpu: { ...serviceMetricSchema, description: 'Mean measured GPU board W/GPU.' },
-    outputTokensPerSecond: {
-      ...serviceMetricSchema,
-      description:
-        'Whole-deployment output tokens/s; disaggregated GPU-count normalization preserves the workload denominator.',
-    },
-    joulesPerOutputToken: {
-      ...serviceMetricSchema,
-      description: 'Validated measured GPU joules per output token.',
-    },
-  }),
-});
+const serviceMetricSchema = objectSchemaWithOptional(
+  {
+    baseline: estimateSchema,
+    comparator: estimateSchema,
+    changePercent: { type: ['number', 'null'] },
+    reason: stringSchema,
+  },
+  ['reason'],
+);
+const comparisonSchema = objectSchemaWithOptional(
+  {
+    target: numberSchema,
+    xField: stringSchema,
+    baseline: { ...sourceSchema, type: ['object', 'null'] },
+    comparator: { ...sourceSchema, type: ['object', 'null'] },
+    reason: stringSchema,
+    metrics: objectSchema({
+      meanWattsPerGpu: { ...serviceMetricSchema, description: 'Mean measured GPU board W/GPU.' },
+      outputTokensPerSecond: {
+        ...serviceMetricSchema,
+        description:
+          'Whole-deployment output tokens/s; disaggregated GPU-count normalization preserves the workload denominator.',
+      },
+      joulesPerOutputToken: {
+        ...serviceMetricSchema,
+        description: 'Validated measured GPU joules per output token.',
+      },
+    }),
+  },
+  ['reason'],
+);
 
 const nullableNumber = (description: string) => ({
   type: ['number', 'null'] as const,
@@ -758,24 +765,27 @@ const responseSchema = objectSchema(
         decodeShare: { ...numberSchema, description: 'Decode percentage of reconstructed total.' },
       }),
     ),
-    matchedConcurrency: objectSchema({
-      baseline: { ...sourceSchema, type: ['object', 'null'] },
-      comparator: { ...sourceSchema, type: ['object', 'null'] },
-      interactivityField: stringSchema,
-      reason: { type: 'string', enum: ['same-source', 'unknown-source'] },
-      rows: arraySchema(
-        objectSchema({
-          concurrency: integerSchema,
-          baseline: matchedSideSchema,
-          comparator: matchedSideSchema,
-          changePercent: {
-            ...matchedValuesSchema,
-            description:
-              '100 × (comparator / baseline − 1); null unless both values were observed.',
-          },
-        }),
-      ),
-    }),
+    matchedConcurrency: objectSchemaWithOptional(
+      {
+        baseline: { ...sourceSchema, type: ['object', 'null'] },
+        comparator: { ...sourceSchema, type: ['object', 'null'] },
+        interactivityField: stringSchema,
+        reason: { type: 'string', enum: ['same-source', 'unknown-source'] },
+        rows: arraySchema(
+          objectSchema({
+            concurrency: integerSchema,
+            baseline: matchedSideSchema,
+            comparator: matchedSideSchema,
+            changePercent: {
+              ...matchedValuesSchema,
+              description:
+                '100 × (comparator / baseline − 1); null unless both values were observed.',
+            },
+          }),
+        ),
+      },
+      ['reason'],
+    ),
     rolePoints: arraySchema(
       objectSchema({
         x: numberSchema,
@@ -798,29 +808,35 @@ const responseSchema = objectSchema(
       }),
     ),
     powerFits: arraySchema(
-      objectSchema({
-        source: sourceSchema,
-        tdpWatts: nullableNumber('Rated board TDP per GPU; P0 ÷ TDP = fit.intercept / tdpWatts.'),
-        fit: {
-          ...objectSchema({
-            intercept: { ...numberSchema, description: 'P0, W/GPU at zero output (extrapolated).' },
-            slope: { ...numberSchema, description: 'm, J per output token.' },
-            rSquared: { type: ['number', 'null'] },
-            n: integerSchema,
-            xMin: numberSchema,
-            xMax: numberSchema,
-          }),
-          type: ['object', 'null'],
+      objectSchemaWithOptional(
+        {
+          source: sourceSchema,
+          tdpWatts: nullableNumber('Rated board TDP per GPU; P0 ÷ TDP = fit.intercept / tdpWatts.'),
+          fit: {
+            ...objectSchema({
+              intercept: {
+                ...numberSchema,
+                description: 'P0, W/GPU at zero output (extrapolated).',
+              },
+              slope: { ...numberSchema, description: 'm, J per output token.' },
+              rSquared: { type: ['number', 'null'] },
+              n: integerSchema,
+              xMin: numberSchema,
+              xMax: numberSchema,
+            }),
+            type: ['object', 'null'],
+          },
+          reason: { type: 'string', enum: ['too-few-points'] },
+          observations: arraySchema(
+            objectSchema({
+              x: { ...numberSchema, description: 'Output tok/s per allocated GPU.' },
+              y: { ...numberSchema, description: 'Measured mean W/GPU.' },
+              point: identitySchema,
+            }),
+          ),
         },
-        reason: { type: 'string', enum: ['too-few-points'] },
-        observations: arraySchema(
-          objectSchema({
-            x: { ...numberSchema, description: 'Output tok/s per allocated GPU.' },
-            y: { ...numberSchema, description: 'Measured mean W/GPU.' },
-            point: identitySchema,
-          }),
-        ),
-      }),
+        ['reason'],
+      ),
     ),
     powerBreakdowns: arraySchema(
       objectSchema({
@@ -899,6 +915,7 @@ const responseSchema = objectSchema(
                 },
                 percentTdpP90: { ...numberSchema, description: 'P90 ÷ TDP × 100.' },
                 headroomPercent: { ...numberSchema, description: '100 − percentTdpP90.' },
+                tpPerGpu: nullableNumber('Interpolated total (input + output) tok/s per GPU.'),
               }),
               { type: 'null' },
             ],
