@@ -147,25 +147,24 @@ describe('MiniMax M4 launch', { testIsolation: true }, () => {
   const api = { pathname: '/api/v1/benchmarks', query: { model: 'MiniMax-M4' } };
   const dialog = '[data-testid="m4-preview"]';
 
-  for (const [path, label, engine, prefix] of [
-    ['/', 'SGLang', 'sglang', ''],
-    ['/zh/infx/gpu-specs', 'vLLM', 'vllm', '/zh'],
+  for (const [path, label, prefix] of [
+    ['/', 'View results', ''],
+    ['/zh/infx/gpu-specs', '查看结果', '/zh'],
   ]) {
-    it(`opens the ${label} AgentX chart from ${path}`, () => {
+    it(`opens the shared M4 dashboard from ${path} without selecting an engine`, () => {
       cy.intercept(api, { body: rows });
       cy.visit(path, { onBeforeLoad: showLaunchModal });
-      cy.get(dialog).contains('button', label).click();
+      cy.get(dialog).should('not.contain.text', 'SGLang').and('not.contain.text', 'vLLM');
+      cy.get(`${dialog} button[data-testid]`)
+        .should('have.length', 1)
+        .and('have.text', label)
+        .click();
       cy.location('pathname').should('eq', `${prefix}/infx/inference/minimax-m4`);
-      cy.location('search').should((search) => {
-        const params = new URLSearchParams(search);
-        expect(params.get('g_engine')).to.eq(engine);
-        expect(params.get('i_seq')).to.eq('agentic-traces');
-        expect(params.get('i_prec')).to.eq('fp4');
-      });
+      cy.location('search').should('not.include', 'g_engine=');
     });
   }
 
-  it('shows equal engine choices and shares the 72-hour dismissal with the dashboard', () => {
+  it('shares the 72-hour dismissal with the dashboard', () => {
     cy.intercept(api, { body: rows });
     cy.visit('/', { onBeforeLoad: showLaunchModal });
     cy.get(dialog)
@@ -174,12 +173,6 @@ describe('MiniMax M4 launch', { testIsolation: true }, () => {
         cy.get('[data-new-badge="launch-modal"]').should('have.text', 'New');
         cy.get('h2').should('have.text', 'MiniMax M4 Official Preview');
         cy.get('[data-modal-primary]').should('be.focused');
-        cy.get('button[data-testid]').should(($buttons) => {
-          expect($buttons).to.have.length(2);
-          const [first, second] = [...$buttons].map((button) => button.getBoundingClientRect());
-          expect(first.top).to.equal(second.top);
-          expect(first.width).to.be.closeTo(second.width, 1);
-        });
         cy.get('button[aria-label="Close"]').click();
       });
     cy.window().then((win) => {

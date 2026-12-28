@@ -1,4 +1,6 @@
-import { LogoImage, ModelLogo } from '@/components/ui/model-logo';
+import { ArrowRight } from 'lucide-react';
+
+import { ModelLogo } from '@/components/ui/model-logo';
 import type { BenchmarkApiRow } from '@/lib/benchmarks/benchmark-api-row';
 import { Model } from '@/lib/catalog/data-mappings';
 import { isZhPathname, localePath } from '@/lib/i18n/i18n';
@@ -6,14 +8,6 @@ import type { NudgeDefinition, NudgeDismissal } from '@/lib/nudges/types';
 
 function MiniMaxIcon({ className }: { className?: string }) {
   return <ModelLogo model={Model.MiniMax_M4} className={className} />;
-}
-
-function openPreview(engine: 'sglang' | 'vllm') {
-  const locale = isZhPathname(window.location.pathname) ? 'zh' : 'en';
-  window.location.href = localePath(
-    `/infx/inference/minimax-m4?g_engine=${engine}&i_seq=agentic-traces&i_prec=fp4`,
-    locale,
-  );
 }
 
 export async function loadM4Preview(
@@ -66,14 +60,13 @@ export async function loadM4Preview(
       badgeZh: '最新',
       hideDismissButton: true,
       primaryAction: {
-        label: 'SGLang',
-        icon: <LogoImage logo="sglang-mark.svg" />,
-        onClick: () => openPreview('sglang'),
-      },
-      secondaryAction: {
-        label: 'vLLM',
-        icon: <LogoImage logo="vllm.svg" />,
-        onClick: () => openPreview('vllm'),
+        label: 'View results',
+        labelZh: '查看结果',
+        icon: <ArrowRight aria-hidden="true" className="size-4" />,
+        onClick: () => {
+          const locale = isZhPathname(window.location.pathname) ? 'zh' : 'en';
+          window.location.href = localePath('/infx/inference/minimax-m4', locale);
+        },
       },
     },
   };
