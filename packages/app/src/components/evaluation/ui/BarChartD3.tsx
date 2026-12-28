@@ -595,6 +595,25 @@ export default function EvalBarChartD3({
     [isUnofficialRun, toggleHardware, unifiedToggle],
   );
 
+  const handleRemoveHardware = useCallback(
+    (hwKey: string) => {
+      if (!isUnofficialRun) {
+        removeHardware(hwKey);
+        return;
+      }
+      const next = new Set(effectiveOfficialHardware);
+      next.delete(hwKey);
+      setUnifiedOverlaySelection(next, activeOverlayHwTypes);
+    },
+    [
+      isUnofficialRun,
+      removeHardware,
+      effectiveOfficialHardware,
+      activeOverlayHwTypes,
+      setUnifiedOverlaySelection,
+    ],
+  );
+
   const configurations = useMemo(() => {
     const configMap = new Map<string, { hwKey: string; configLabel: string }>();
     unfilteredChartData.forEach((data) => {
@@ -724,6 +743,7 @@ export default function EvalBarChartD3({
                 isHighlighted: true,
                 hw: `overlay-run-${info.id}`,
                 isActive: true,
+                isRemovable: false,
                 onClick: () => {},
                 tooltip: (
                   <div className="font-normal text-xs">
@@ -1439,7 +1459,7 @@ export default function EvalBarChartD3({
           <ChartLegend
             variant="sidebar"
             legendItems={legendItems}
-            onItemRemove={removeHardware}
+            onItemRemove={handleRemoveHardware}
             isLegendExpanded={isLegendExpanded}
             onExpandedChange={(expanded) => {
               setIsLegendExpanded(expanded);
