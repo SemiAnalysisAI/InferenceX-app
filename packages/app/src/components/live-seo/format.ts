@@ -3,7 +3,7 @@ export function fmtThroughput(value: number): string {
 }
 
 export function fmtCostPerMtok(value: number): string {
-  return `$${value >= 0.1 ? value.toFixed(2) : value.toFixed(3)}`;
+  return `$${value >= 0.1 ? value.toFixed(2) : value.toPrecision(2)}`;
 }
 
 export function fmtGpuHour(value: number): string {

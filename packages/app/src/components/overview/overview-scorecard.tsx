@@ -72,6 +72,8 @@ function buildOverviewFormatters(locale: OverviewLocale): Formatters {
       currency: 'USD',
       minimumFractionDigits: 3,
       maximumFractionDigits: 3,
+      maximumSignificantDigits: 2,
+      roundingPriority: 'morePrecision',
     }),
     percent: new Intl.NumberFormat(tag, {
       style: 'percent',

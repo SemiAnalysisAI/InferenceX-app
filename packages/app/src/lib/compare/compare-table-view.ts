@@ -16,8 +16,7 @@ export function emptyCompareTableData(): CompareTableData {
 export function fmtCost(v: number): string {
   if (v >= 10) return `$${v.toFixed(1)}`;
   if (v >= 0.1) return `$${v.toFixed(2)}`;
-  if (v >= 0.001) return `$${v.toFixed(3)}`;
-  // Cache-heavy AgentX runs cost fractions of a tenth of a cent, which three decimals print as $0.000.
+  // Cache-heavy AgentX runs cost fractions of a cent, which fixed decimals round together.
   return `$${v.toPrecision(2)}`;
 }
 
