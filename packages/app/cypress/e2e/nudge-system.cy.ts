@@ -147,23 +147,39 @@ describe('MiniMax M4 launch', { testIsolation: true }, () => {
   const api = { pathname: '/api/v1/benchmarks', query: { model: 'MiniMax-M4' } };
   const dialog = '[data-testid="m4-preview"]';
 
-  it('switches the chart and deep link, then honors the same 72-hour dismissal on the dashboard', () => {
+  for (const [path, label, engine, prefix] of [
+    ['/', 'SGLang', 'sglang', ''],
+    ['/zh/infx/gpu-specs', 'vLLM', 'vllm', '/zh'],
+  ]) {
+    it(`opens the ${label} AgentX chart from ${path}`, () => {
+      cy.intercept(api, { body: rows });
+      cy.visit(path, { onBeforeLoad: showLaunchModal });
+      cy.get(dialog).contains('button', label).click();
+      cy.location('pathname').should('eq', `${prefix}/infx/inference/minimax-m4`);
+      cy.location('search').should((search) => {
+        const params = new URLSearchParams(search);
+        expect(params.get('g_engine')).to.eq(engine);
+        expect(params.get('i_seq')).to.eq('agentic-traces');
+        expect(params.get('i_prec')).to.eq('fp4');
+      });
+    });
+  }
+
+  it('shows equal engine choices and shares the 72-hour dismissal with the dashboard', () => {
     cy.intercept(api, { body: rows });
     cy.visit('/', { onBeforeLoad: showLaunchModal });
     cy.get(dialog)
       .should('be.visible')
       .within(() => {
-        cy.get('polyline')
-          .should('have.attr', 'points')
-          .invoke('split', ' ')
-          .should('have.length', 6);
-        cy.get('a').should('have.attr', 'href').and('include', 'i_gpus=gb300_sglang');
-        cy.contains('button', 'vLLM').click().should('have.attr', 'aria-pressed', 'true');
-        cy.get('polyline')
-          .should('have.attr', 'points')
-          .invoke('split', ' ')
-          .should('have.length', 5);
-        cy.get('a').should('have.attr', 'href').and('include', 'i_gpus=gb300_dynamo-vllm');
+        cy.get('[data-new-badge="launch-modal"]').should('have.text', 'New');
+        cy.get('h2').should('have.text', 'MiniMax M4 Official Preview');
+        cy.get('[data-modal-primary]').should('be.focused');
+        cy.get('button[data-testid]').should(($buttons) => {
+          expect($buttons).to.have.length(2);
+          const [first, second] = [...$buttons].map((button) => button.getBoundingClientRect());
+          expect(first.top).to.equal(second.top);
+          expect(first.width).to.be.closeTo(second.width, 1);
+        });
         cy.get('button[aria-label="Close"]').click();
       });
     cy.window().then((win) => {
@@ -179,9 +195,7 @@ describe('MiniMax M4 launch', { testIsolation: true }, () => {
         cy.get(hours === 71 ? '[data-testid="launch-modal"]' : dialog).should('be.visible');
         cy.get('dialog[open]').should('have.length', 1);
       }
-      cy.get(`${dialog} a`)
-        .should('have.attr', 'href')
-        .and('include', '/zh/infx/inference/minimax-m4?');
+      cy.get(`${dialog} h2`).should('have.text', 'MiniMax M4 官方预览');
     });
   });
 

@@ -12,11 +12,6 @@ const banners = ACTIVE_NUDGES.filter((n) => n.scope === 'landing' && n.type === 
 const storageKey = 'inferencex-m4-preview-dismissed';
 const dismissal = { type: 'timed', durationMs: 72 * 60 * 60 * 1000 } as const;
 
-interface Launch {
-  definition: NudgeDefinition;
-  body: ReactNode;
-}
-
 // Resolve a single idle dialog before arming it. Keep the SSR banners mounted while loading.
 export function LandingNudges({
   children,
@@ -25,7 +20,7 @@ export function LandingNudges({
   children: ReactNode;
   modalOnly?: boolean;
 }) {
-  const [launch, setLaunch] = useState<Launch | null>();
+  const [launch, setLaunch] = useState<NudgeDefinition | null>();
   useEffect(() => {
     // Keep the destination clear after following the CTA. News resumes on its usual daily cadence.
     if (isDismissed(storageKey, dismissal)) {
@@ -50,14 +45,10 @@ export function LandingNudges({
     };
   }, []);
 
-  const modal = launch === null ? news : launch?.definition;
+  const modal = launch === null ? news : launch;
   const nudges = modalOnly ? [] : [...banners];
   if (modal) nudges.push(modal);
   return (
-    <NudgeEngine
-      scope="landing"
-      nudges={nudges}
-      modalBodies={modal && { [modal.id]: launch?.body ?? children }}
-    />
+    <NudgeEngine scope="landing" nudges={nudges} modalBodies={news && { [news.id]: children }} />
   );
 }
