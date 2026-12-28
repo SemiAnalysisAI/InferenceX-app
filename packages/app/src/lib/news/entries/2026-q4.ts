@@ -4,6 +4,22 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
+    id: '2026-12-28-minimax-m4-gb300-official-preview',
+    date: '2026-12-28',
+    publishedAt: '2026-12-28T17:09:00Z',
+    tag: 'new-model',
+    logo: LOGO.minimax,
+    href: '/infx/inference/minimax-m4',
+    en: {
+      title: 'MiniMax M4 official preview is live on AgentX',
+      summary: 'MiniMax M4 results on GB300 are now on the dashboard for both vLLM and SGLang.',
+    },
+    zh: {
+      title: 'MiniMax M4 官方预览上线 AgentX',
+      summary: 'MiniMax M4 在 GB300 上的 vLLM 和 SGLang 结果现已上线仪表板。',
+    },
+  },
+  {
     id: '2026-12-25-rubin-mma-shapes',
     date: '2026-12-25',
     publishedAt: '2026-12-26T03:15:00Z',
