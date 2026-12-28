@@ -11,6 +11,7 @@ import {
   type MetricsMap,
   type RawMetric,
 } from './compute-chart-series';
+import { e2elPerOslSample, type ProfileRecord } from './full-response-interactivity';
 import type { ServerMetricsContext } from './server-metrics-adapters';
 import {
   STATS_VERSION,
@@ -20,6 +21,7 @@ import {
   type MetricPercentiles,
   type SequenceLengthSketches,
 } from '../queries/agentic-aggregates';
+import { readNum } from '../queries/agentic-shared';
 import { errorMessage } from '../lib/error-message';
 
 export { STATS_VERSION };
@@ -34,28 +36,6 @@ export interface AggregateStats {
   prefixCacheHitRate: MetricPercentiles | null;
   e2elPerOsl: MetricPercentiles | null;
   sequenceLengths: SequenceLengthSketches;
-}
-
-interface ProfileMetricEnvelope {
-  value?: number;
-}
-
-interface ProfileRecord {
-  metadata?: {
-    benchmark_phase?: string;
-    was_cancelled?: boolean;
-  };
-  metrics?: {
-    input_sequence_length?: ProfileMetricEnvelope | number;
-    output_sequence_length?: ProfileMetricEnvelope | number;
-    request_latency?: ProfileMetricEnvelope | number;
-    time_to_first_token?: ProfileMetricEnvelope | number;
-  };
-}
-
-function profileMetricValue(value: ProfileMetricEnvelope | number | undefined): number | undefined {
-  const number = typeof value === 'number' ? value : value?.value;
-  return typeof number === 'number' && Number.isFinite(number) ? number : undefined;
 }
 
 async function extractProfileSamples(
@@ -88,25 +68,13 @@ async function extractProfileSamples(
     if (record.metadata?.was_cancelled === true) continue;
 
     const metrics = record.metrics ?? {};
-    const inputLength = profileMetricValue(metrics.input_sequence_length);
-    const outputLength = profileMetricValue(metrics.output_sequence_length);
-    if (inputLength !== undefined) isl.push(inputLength);
-    if (outputLength !== undefined) osl.push(outputLength);
+    const inputLength = readNum(metrics.input_sequence_length);
+    const outputLength = readNum(metrics.output_sequence_length);
+    if (inputLength !== undefined && Number.isFinite(inputLength)) isl.push(inputLength);
+    if (outputLength !== undefined && Number.isFinite(outputLength)) osl.push(outputLength);
 
-    const requestLatencyMs = profileMetricValue(metrics.request_latency);
-    const ttftMs = profileMetricValue(metrics.time_to_first_token);
-    if (
-      requestLatencyMs !== undefined &&
-      ttftMs !== undefined &&
-      inputLength !== undefined &&
-      outputLength !== undefined &&
-      requestLatencyMs > 0 &&
-      ttftMs > 0 &&
-      inputLength > 0 &&
-      outputLength > 0
-    ) {
-      e2elPerOsl.push(requestLatencyMs / 1000 / outputLength);
-    }
+    const ratio = e2elPerOslSample(record);
+    if (ratio !== undefined) e2elPerOsl.push(ratio);
   }
 
   return { isl, osl, e2elPerOsl };

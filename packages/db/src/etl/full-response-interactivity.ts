@@ -19,9 +19,10 @@ interface MetricEnvelope {
   unit?: unknown;
 }
 
-interface ProfileRecord {
+export interface ProfileRecord {
   metadata?: {
     benchmark_phase?: string;
+    was_cancelled?: boolean;
     request_start_ns?: number;
     request_end_ns?: number;
   };
@@ -40,6 +41,30 @@ function secondsFromMetric(value: unknown, defaultUnit: 'ms' | 's' = 'ms'): numb
   if (['us', 'µs', 'microsecond', 'microseconds'].includes(rawUnit)) return numeric / 1e6;
   if (['s', 'sec', 'second', 'seconds'].includes(rawUnit)) return numeric;
   return numeric / 1e3;
+}
+
+/** Seconds per output token, including TTFT. Visible text can stop before the response ends. */
+export function e2elPerOslSample(record: ProfileRecord): number | undefined {
+  const metrics = record.metrics ?? {};
+  const isl = readNum(metrics.input_sequence_length);
+  const osl = readNum(metrics.output_sequence_length);
+  if (isl === undefined || !Number.isFinite(isl) || isl <= 0) return undefined;
+  if (osl === undefined || !Number.isFinite(osl) || osl <= 0) return undefined;
+
+  const explicit = secondsFromMetric(metrics.full_response_request_latency);
+  if (explicit !== undefined && explicit > 0) return explicit / osl;
+
+  const ttft = secondsFromMetric(metrics.time_to_first_token);
+  const decode = secondsFromMetric(metrics.full_decode_duration);
+  if (ttft !== undefined && ttft >= 0 && decode !== undefined && decode >= 0) {
+    const total = ttft + decode;
+    if (Number.isFinite(total) && total > 0) return total / osl;
+  }
+
+  // Preserve the legacy sample population when only visible-content latency is available.
+  if (ttft === undefined || ttft <= 0) return undefined;
+  const legacy = secondsFromMetric(metrics.request_latency);
+  return legacy !== undefined && legacy > 0 ? legacy / osl : undefined;
 }
 
 function populationStd(values: readonly number[]): number {

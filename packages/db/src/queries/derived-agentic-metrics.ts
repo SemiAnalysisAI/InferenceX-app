@@ -1,3 +1,4 @@
+import { e2elPerOslSample, type ProfileRecord } from '../etl/full-response-interactivity';
 import { errorMessage } from '../lib/error-message';
 import { readTraceProfileLines } from '../lib/trace-profile-storage';
 
@@ -6,7 +7,6 @@ import {
   percentilesOf,
   pushRecordIslOsl,
   readableStatsVersion,
-  readNum,
   sequenceLengthSketches,
   STATS_VERSION,
   writeBackTraceReplayJsonb,
@@ -43,42 +43,6 @@ interface StoredDerivedRow {
 
 const QUERY_CHUNK_SIZE = 6;
 
-interface RecordMetrics {
-  request_latency?: { value?: number; unit?: string } | number;
-  time_to_first_token?: { value?: number; unit?: string } | number;
-  input_sequence_length?: { value?: number } | number;
-  output_sequence_length?: { value?: number } | number;
-}
-
-interface RecordMetadata {
-  conversation_id?: string;
-  turn_index?: number;
-  benchmark_phase?: string;
-}
-
-interface ProfileRecord {
-  metadata?: RecordMetadata;
-  metrics?: RecordMetrics;
-}
-
-interface TurnFields {
-  request_latency_ms: number;
-  ttft_ms: number;
-  isl: number;
-  osl: number;
-}
-
-function extractTurn(rec: ProfileRecord): TurnFields | null {
-  const m = rec.metrics ?? {};
-  const rl = readNum(m.request_latency);
-  const tt = readNum(m.time_to_first_token);
-  const isl = readNum(m.input_sequence_length);
-  const osl = readNum(m.output_sequence_length);
-  if (rl === undefined || tt === undefined || isl === undefined || osl === undefined) return null;
-  if (rl <= 0 || tt <= 0 || isl <= 0 || osl <= 0) return null;
-  return { request_latency_ms: rl, ttft_ms: tt, isl, osl };
-}
-
 function invertRatio(v: unknown): number | null {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? 1 / v : null;
 }
@@ -96,9 +60,8 @@ export function computeDerivedFromBlob(jsonl: string): {
       continue;
     }
     if (rec.metadata?.benchmark_phase && rec.metadata.benchmark_phase !== 'profiling') continue;
-    const turn = extractTurn(rec);
-    if (!turn) continue;
-    ratios.push(turn.request_latency_ms / 1000 / turn.osl);
+    const ratio = e2elPerOslSample(rec);
+    if (ratio !== undefined) ratios.push(ratio);
   }
   return { e2el_per_osl: percentilesOf(ratios) };
 }
@@ -118,8 +81,8 @@ export async function computeStoredProfileDistributions(sql: DbClient, traceRepl
     if (record.metadata?.benchmark_phase && record.metadata.benchmark_phase !== 'profiling')
       continue;
     pushRecordIslOsl(record, isl, osl);
-    const turn = extractTurn(record);
-    if (turn) ratios.push(turn.request_latency_ms / 1000 / turn.osl);
+    const ratio = e2elPerOslSample(record);
+    if (ratio !== undefined) ratios.push(ratio);
   }
   return { isl, osl, e2el_per_osl: percentilesOf(ratios) };
 }
