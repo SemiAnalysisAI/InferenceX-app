@@ -52,6 +52,8 @@ export interface ModelEntry {
    * have different golden acceptance lengths). The first entry is the default. See `DrafterVariant`.
    */
   drafterVariants?: readonly DrafterVariant[];
+  /** List the model once in the selector, with a switch between its `drafterVariants` below it. */
+  engineSwitch?: boolean;
 }
 
 /**
@@ -302,6 +304,7 @@ const MODELS = {
       { id: 'sglang', label: 'SGLang', labelZh: 'SGLang', engineFamily: 'sglang' },
       { id: 'vllm', label: 'Dynamo vLLM', labelZh: 'Dynamo vLLM', engineFamily: 'vllm' },
     ],
+    engineSwitch: true,
     requiresObservations: true,
   },
   'DeepSeek-R1-0528': {
@@ -607,6 +610,11 @@ export const MODEL_TO_KEY: Record<string, DbModelKey> = {
   'amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4': 'musespark',
   'meta-models/Muse-Spark-Open-816B-A42B-NVFP4': 'musespark',
 };
+
+/** Whether the model selector lists the model once and switches its engine graphs separately. */
+export function modelHasEngineSwitch(model: string): boolean {
+  return (MODEL_REGISTRY as Record<string, ModelEntry>)[model]?.engineSwitch === true;
+}
 
 /** The model's drafter variants, or an empty list for a model served with one drafter. */
 export function modelDrafterVariants(model: string): readonly DrafterVariant[] {
