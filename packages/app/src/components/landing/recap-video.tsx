@@ -1,7 +1,7 @@
 'use client';
 
 import { Play } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 
 import { track } from '@/lib/analytics/analytics';
 import type { Locale } from '@/lib/i18n/i18n';
@@ -11,11 +11,70 @@ const STRINGS = {
   zh: { play: '播放视频', video: 'InferenceX 2026 年度回顾视频' },
 } as const;
 
+/**
+ * Sends `recap_modal_watched` with the seconds played since its last event, so a visitor's watch
+ * time is the sum of their events. Following `currentTime` leaves out pauses, stalls and seeks, and
+ * counts replays again.
+ */
+function useWatchTime(videoRef: RefObject<HTMLVideoElement | null>): () => void {
+  const lastTime = useRef<number | null>(null);
+  const unsent = useRef(0);
+
+  const sample = (video: HTMLVideoElement) => {
+    if (video.seeking) {
+      lastTime.current = null;
+      return;
+    }
+    const time = video.currentTime;
+    if (lastTime.current !== null && time > lastTime.current) {
+      unsent.current += (time - lastTime.current) / video.playbackRate;
+    }
+    lastTime.current = time;
+  };
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const send = () => {
+      sample(video);
+      const seconds = Math.round(unsent.current * 10) / 10;
+      if (seconds === 0) return;
+      unsent.current = 0;
+      // The page may be going away; phones often close a hidden tab without another event.
+      track('recap_modal_watched', { watched_seconds: seconds }, { transport: 'sendBeacon' });
+    };
+    const onSeeking = () => {
+      lastTime.current = null;
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') send();
+    };
+    video.addEventListener('seeking', onSeeking);
+    // Playing to the end pauses the video too.
+    video.addEventListener('pause', send);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', send);
+    return () => {
+      video.removeEventListener('seeking', onSeeking);
+      video.removeEventListener('pause', send);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', send);
+      send();
+    };
+  }, [videoRef]);
+
+  return () => {
+    if (videoRef.current) sample(videoRef.current);
+  };
+}
+
 /** Nothing but the poster downloads until the visitor presses play. */
 export default function RecapVideo({ locale }: { locale: Locale }) {
   const t = STRINGS[locale];
   const videoRef = useRef<HTMLVideoElement>(null);
   const [started, setStarted] = useState(false);
+
+  const onTimeUpdate = useWatchTime(videoRef);
 
   const start = () => {
     const video = videoRef.current;
@@ -39,6 +98,7 @@ export default function RecapVideo({ locale }: { locale: Locale }) {
         controls={started}
         tabIndex={started ? 0 : -1}
         aria-label={t.video}
+        onTimeUpdate={onTimeUpdate}
         onEnded={() => track('recap_modal_completed')}
         data-testid="recap-video"
         className="size-full"
