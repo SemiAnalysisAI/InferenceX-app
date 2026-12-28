@@ -131,12 +131,13 @@ to total tok/s/GPU.
 
 Agentic points use the same measured cache-tier rule as Fleet Lifecycle: GPU plus
 external when the external metric is present, otherwise GPU plus CPU, clamped to
-`[0,1]`. Missing cache telemetry bills the input stream at the uncached price, except on GB300, where `pricingCacheHitRate` falls back to the row's `theoretical_cache_hit_rate`.
+`[0,1]`. An agentic row without cache telemetry has an unknown cached share, not an empty one, so it gets no revenue. On GB300, `pricingCacheHitRate` falls back to the row's `theoretical_cache_hit_rate`.
 Historical Trends uses the same component-wise calculation as Fleet Lifecycle:
 it splines total throughput, input-token share, and measured cache hit separately
 on the total-throughput frontier, clamps each to its measured range, and only then
-applies the selected prices. A frontier with cache telemetry on only some knots
-opts out of the cache discount instead of inventing zero-hit measurements.
+applies the selected prices. A sweep whose frontier has a knot without a cache rate
+gets no revenue point. The calculator, Fleet Lifecycle, and the interpolated Profit
+Estimator spline the knots that have one and miss it only next to a knot without one.
 
 Neither mode is the fleet lifecycle section's realized-revenue model: it does not
 model availability or rollout, and its cached price comes from the selected price
@@ -392,11 +393,10 @@ Selling `hit` of the stream at `ratio` of the price is exactly the same revenue 
 selling `hit × ratio` of it at full price, which is why one factor on the rate
 does the whole job and the input price stays the fresh-token price.
 
-**A partly-measured frontier opts out.** `interpolateForGPU` splines the rate only when
-_every_ frontier point carries one; substituting 0 for the missing points would invent a
-dip in the cached fraction and overstate the billable rate. Opting out bills every input
-token at full price instead, which overstates revenue and margin when the missing point
-actually had cache hits.
+**An unknown rate has no price.** `interpolateForGPU` splines the frontier points that
+carry a rate and returns none next to a point without one. Substituting 0 would bill every
+input token at full price and overstate revenue several times over. Fleet Lifecycle skips
+an earlier step without a rate and names a chip whose newest step has none below the chart.
 
 `cacheReadRatio` is the one user input here, labelled `Cached input (% of price)`
 and defaulting to 10% (the ratio DeepSeek and Anthropic both publish). The cached

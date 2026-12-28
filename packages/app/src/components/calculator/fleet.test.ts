@@ -160,10 +160,14 @@ describe('buildFleetSchedule', () => {
     cacheReadRatio: 0.1,
   };
 
-  it('blocks discounted schedules when a rung has incomplete cache measurement', () => {
-    const steps = [{ date: progression[0].date, result: { ...result, cacheIncomplete: true } }];
-    expect(buildFleetSchedule(steps, options)).toBeNull();
-    expect(buildFleetSchedule(steps, { ...options, cacheReadRatio: 1 })).not.toBeNull();
+  it('skips an earlier rung without a cache rate and needs one for the newest', () => {
+    const [opening, latest] = progression;
+    const unknown = { date: '2026-06-15', result: { ...result, cacheHitRate: undefined } };
+    expect(buildFleetSchedule([opening, unknown, latest], options)).toEqual(
+      buildFleetSchedule(progression, options),
+    );
+    expect(buildFleetSchedule([opening, latest, unknown], options)).toBeNull();
+    expect(buildFleetSchedule([unknown], { ...options, cacheReadRatio: 1 })).not.toBeNull();
   });
 
   it('keeps whole-chip sizing and cost fixed while using each dated rung’s total token mix', () => {

@@ -54,6 +54,7 @@ const AGENTIC_ROWS = [
     tput_per_gpu: throughput,
     output_tput_per_gpu: throughput / 5,
     input_tput_per_gpu: (throughput * 4) / 5,
+    server_gpu_cache_hit_rate: 0.9,
   },
   date: '2026-12-01',
   run_url: null,

@@ -280,7 +280,7 @@ export interface ProfitEstimatorSpecs {
  * Economics of one SKU at one operating point. Returns a skip reason instead of
  * a row when the SKU cannot be priced: the target sits outside the measured
  * interactivity range, no power figure, no tier cost, or a price schedule that
- * needs an input/output mix the benchmark did not record.
+ * needs an input/output mix or a cache rate the benchmark did not record.
  */
 export function estimateSkuProfit(
   result: Pick<
@@ -291,7 +291,6 @@ export function estimateSkuProfit(
     | 'value'
     | 'inputTokenShare'
     | 'cacheHitRate'
-    | 'cacheIncomplete'
     | 'clamped'
     | 'measuredInteractivity'
   > & { date?: string },
@@ -316,7 +315,6 @@ export function estimateSkuProfit(
     result.inputTokenShare ?? null,
     result.cacheHitRate ?? null,
     pricing,
-    result.cacheIncomplete,
   );
   if (revenuePerGpuHour === null) return { ...base, reason: 'no-token-mix' };
 

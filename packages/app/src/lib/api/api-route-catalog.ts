@@ -1880,7 +1880,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/calculator/profit-estimator.ts',
-    sourceSha256: 'adb024ae07cfa7541ff7a4d8d89277aab3c3fa6291409d8c000b8496303519ce',
+    sourceSha256: 'e00c8dcca59963dbdbcda0e09aeddf8eda4e7f9565631b291947e767fac5e8df',
     reviewArea: {
       en: 'Shared profit-estimator defaults and calculation parity, including model-specific target assumptions.',
       zh: '利润估算器的共享默认值与计算一致性，包括各模型的目标假设。',
@@ -2173,7 +2173,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/components/inference/hooks/interpolated-trend-core.ts',
-    sourceSha256: '3d146b470dae4fe65331aaccdadb102e4483d89afa519d909db2fd5e04c82682',
+    sourceSha256: 'a506cc2009d88e947d711b843f46f88eb0b49f601668f27010a9dceeb7798fab',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
