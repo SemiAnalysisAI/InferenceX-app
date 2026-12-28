@@ -46,18 +46,7 @@ import {
 } from '@/components/ui/chart-selectors';
 import { ExternalLinkIcon } from '@/components/ui/external-link-icon';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
-import {
-  includesJalapenoResult,
-  includesVeraRubinPreview,
-  includesTpuv7Result,
-  includesSn50Result,
-  includesTrainium3Result,
-  JalapenoOfficialPreviewNotice,
-  VeraRubinOfficialPreviewNotice,
-  Tpuv7OfficialPreviewNotice,
-  Sn50NonStandardPreviewNotice,
-  Trainium3OfficialPreviewNotice,
-} from '@/components/ui/official-preview-notice';
+import { OfficialPreviewNotices } from '@/components/ui/official-preview-notice';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { localePath } from '@/lib/i18n/i18n';
@@ -626,28 +615,6 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
         return true;
       }),
     [results, overlayResults, barMetric, costProvider, tcoBasis],
-  );
-  const showsJalapenoPreview = useMemo(
-    () => includesJalapenoResult(results.map((result) => result.hwKey)),
-    [results],
-  );
-  const showsVeraRubinPreview = includesVeraRubinPreview(
-    results.flatMap((result) => result.nearestPoints),
-    selectedModel,
-    selectedScenario,
-    selectedPrecisions,
-  );
-  const showsTpuv7Preview = useMemo(
-    () => includesTpuv7Result(results.map((result) => result.hwKey)),
-    [results],
-  );
-  const showsTrainium3Preview = useMemo(
-    () => includesTrainium3Result(results.map((result) => result.hwKey)),
-    [results],
-  );
-  const showsSn50Preview = useMemo(
-    () => includesSn50Result(results.map((result) => result.hwKey)),
-    [results],
   );
   const barResultsKey = useMemo(
     () =>
@@ -1234,25 +1201,16 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                   const captionContent = (
                     <>
                       {chartHeading}
-                      {(showsJalapenoPreview ||
-                        showsVeraRubinPreview ||
-                        showsTpuv7Preview ||
-                        showsTrainium3Preview ||
-                        showsSn50Preview) && (
-                        <div className="mt-3 space-y-1">
-                          {showsJalapenoPreview && (
-                            <JalapenoOfficialPreviewNotice variant="inline" />
-                          )}
-                          {showsVeraRubinPreview && (
-                            <VeraRubinOfficialPreviewNotice variant="inline" />
-                          )}
-                          {showsTpuv7Preview && <Tpuv7OfficialPreviewNotice variant="inline" />}
-                          {showsTrainium3Preview && (
-                            <Trainium3OfficialPreviewNotice variant="inline" />
-                          )}
-                          {showsSn50Preview && <Sn50NonStandardPreviewNotice variant="inline" />}
-                        </div>
-                      )}
+                      <div className="mt-3 space-y-1 empty:hidden">
+                        <OfficialPreviewNotices
+                          series={results.flatMap((result) => result.nearestPoints)}
+                          model={selectedModel}
+                          scenario={selectedScenario}
+                          precisions={selectedPrecisions}
+                          locale={locale}
+                          variant="inline"
+                        />
+                      </div>
                     </>
                   );
                   const plottedBases = plottedChipBases(

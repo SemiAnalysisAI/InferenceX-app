@@ -69,6 +69,7 @@ export const OVERVIEW_STRINGS = {
       no_exact_at_tier: `no exact @${tier} result`,
     }),
     standardDecodeLabel: 'STP',
+    previewLabel: 'Preview',
     methodologyNote:
       'If a chip does not have FP4 spec decoding available, the next best available configuration is used. A run faster than the SLO counts when it also costs less than the chip’s result at the SLO.',
     costDeltaAria: (pct: string, cheaper: boolean, reference: string) =>
@@ -236,6 +237,7 @@ export const OVERVIEW_STRINGS = {
       no_exact_at_tier: `无精确 @${tier} 结果`,
     }),
     standardDecodeLabel: 'STP',
+    previewLabel: '预览',
     methodologyNote:
       '如果某款芯片没有可用的 FP4 投机解码配置，则改用次优配置。如果某次测试的速度高于 SLO，且成本低于该芯片在 SLO 处的结果，则采用该次测试。',
     costDeltaAria: (pct: string, cheaper: boolean, reference: string) =>

@@ -1,4 +1,8 @@
-import { withholdsLayout, withoutLayout } from '@/lib/benchmarks/partner-preview';
+import {
+  withholdsLayout,
+  withoutLayout,
+  withoutNestedLayout,
+} from '@/lib/benchmarks/partner-preview';
 import { getMeasuredMetricConfig } from '@/components/inference/measured-metric-config';
 import {
   defaultInferenceHardware,
@@ -376,15 +380,6 @@ function publicScope<T extends InferenceSeriesResult>({
   return scope;
 }
 
-function publicInferencePreview(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(publicInferencePreview);
-  if (value === null || typeof value !== 'object') return value;
-  const fields = withoutLayout(value);
-  return Object.fromEntries(
-    Object.entries(fields).map(([key, child]) => [key, publicInferencePreview(child)]),
-  );
-}
-
 export function GET(request: NextRequest) {
   return runViewsRoute('inference', async () => {
     validateViewParams(request.nextUrl.searchParams, VIEW_QUERY_PARAMS['inference']);
@@ -404,8 +399,7 @@ export function GET(request: NextRequest) {
       X_AXIS_MODES,
       defaultInferenceXAxisMode(displayName),
     );
-    // The trace-derived mode has no server-side data source; resolve it to the
-    // interactivity chart (the dashboard applies the same fallback on fixed-seq).
+    // Fixed-sequence results have no normalized value; like the dashboard, show interactivity.
     const xmode: SeriesXMode =
       requestedXMode === 'e2e-normalized-interactivity' && scenario !== Scenario.AgenticTraces
         ? 'interactivity'
@@ -843,6 +837,6 @@ export function GET(request: NextRequest) {
       ...headroomPanel,
       ...sizingPanel,
     };
-    return cachedJson(request, withheld ? publicInferencePreview(payload) : payload);
+    return cachedJson(request, withheld ? withoutNestedLayout(payload) : payload);
   });
 }

@@ -16,6 +16,7 @@ import {
 } from '@/components/calculator/profit-power';
 import type { TokenRevenuePricing } from '@/components/inference/types';
 import { fetchOpenRouterPricing } from '@/lib/calculator/openrouter-pricing.server';
+import { withholdsLayout, withoutNestedLayout } from '@/lib/benchmarks/partner-preview';
 import { cachedJson } from '@/lib/cache/api-cache';
 import { deploymentSpecsFor } from '@/components/calculator/fleet';
 import { getGpuSpecs } from '@/lib/catalog/constants';
@@ -92,16 +93,17 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
       );
       const costProvider = parseCostProviderParam(search.get('costProvider'));
       const costType = parseCostTypeParam(search.get('costType'));
+      const data = selectFirstTokenWinners({
+        ...options,
+        caps,
+        minInteractivity,
+        costProvider,
+        costType,
+      });
       return cachedJson(request, {
         ...envelope,
         params: { ...envelope.params, caps, minInteractivity, costProvider, costType },
-        data: selectFirstTokenWinners({
-          ...options,
-          caps,
-          minInteractivity,
-          costProvider,
-          costType,
-        }),
+        data: withholdsLayout(params.model) ? withoutNestedLayout(data) : data,
       });
     }
     if (view === 'cache-reuse') {

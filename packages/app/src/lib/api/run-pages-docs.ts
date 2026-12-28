@@ -20,9 +20,17 @@ const runData = objectSchema({
   scenario: { type: 'string', enum: ['single_turn_8k1k', 'agentx'] },
   configCount: integerSchema,
   frameworks: arraySchema(stringSchema),
+  hwKeys: {
+    ...arraySchema(stringSchema),
+    description: 'Chip and engine keys of the results, as the inference view names its series.',
+  },
   precisions: arraySchema(stringSchema),
   hasDisagg: booleanSchema,
   hasMultinode: booleanSchema,
+  measuredByFleet: {
+    ...booleanSchema,
+    description: 'Whether InferenceX CI ran every result. False if a partner ran any of them.',
+  },
   bestThroughputPerGpu: nullableNumberSchema,
   bestMedianTtft: { ...nullableNumberSchema, description: 'Lowest median TTFT in seconds.' },
   bestMedianTpot: { ...nullableNumberSchema, description: 'Lowest median TPOT in seconds.' },

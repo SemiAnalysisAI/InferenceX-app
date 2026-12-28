@@ -23,6 +23,7 @@ const layoutFields = new Set([
   'dp',
   'pp',
   'ep',
+  'dp_attention',
   'topologyKey',
   'physicalChips',
   'prefillGpus',
@@ -45,4 +46,13 @@ export function withoutLayout(row: object) {
 
 export function publicPreviewRow<T extends { model: string }>(row: T) {
   return withholdsLayout(row.model) ? withoutLayout(row) : row;
+}
+
+/** `withoutLayout` for every object nested in a payload. */
+export function withoutNestedLayout(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutNestedLayout);
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(withoutLayout(value)).map(([key, child]) => [key, withoutNestedLayout(child)]),
+  );
 }

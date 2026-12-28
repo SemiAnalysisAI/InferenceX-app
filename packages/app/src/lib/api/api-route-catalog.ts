@@ -195,7 +195,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-inference-view',
-    sourceSha256: '9428b34359ca9655692883447968d99e6db3e5a4a38e7c0925d7bd5dd010fcbf',
+    sourceSha256: 'a0538c910b2e932216572f2317a1ff230abbfd2184b152be5315bafda54e4334',
   },
   {
     source: 'src/app/api/v1/views/options/route.ts',
@@ -1476,7 +1476,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/live-seo/run-rankings-data.server.ts',
-    sourceSha256: 'ac81f59145c6d9d80ef3b31cc2c78334e5818e72b84bb6443e4be05d322169cd',
+    sourceSha256: 'a376092dcf9a0748fa0e33da4f1e91ad3015deed950c52ae7b5c9ca04a5785a4',
     reviewArea: {
       en: 'Available model and GPU pairs, scenario selection and run measurements.',
       zh: '有实测结果的模型与 GPU 组合、场景选择及测试数据。',
@@ -2234,7 +2234,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/calculator-extensions.ts',
-    sourceSha256: '0d1c7bd66157a8507fb94458b156665edebb70732bc1542846d79c0144be4d71',
+    sourceSha256: '71a46e9ea4e3b4b207201d579c1a1204c01091fb9da2d40b5f241b9b12d3baf0',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',

@@ -55,6 +55,7 @@ import { DateRangePicker } from '@/components/ui/date-range-picker';
 import { TcoPriceTable } from '@/components/ui/editable-tco-badges';
 import { ExternalLinkIcon } from '@/components/ui/external-link-icon';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
+import { OfficialPreviewNotices } from '@/components/ui/official-preview-notice';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
@@ -1412,13 +1413,26 @@ function ProfitEstimatorInner({
             {historyMissing.length > 0 && <> · {t.historyNoData(historyMissing.join(', '))}</>}
           </p>
         )}
+        <div className="space-y-1 empty:hidden">
+          <OfficialPreviewNotices
+            series={estimate.rows}
+            model={selectedModel}
+            scenario={selectedScenario}
+            precisions={selectedPrecisions}
+            locale={locale}
+            variant="inline"
+          />
+        </div>
       </div>
     );
   }, [
     pricing,
     powerBasis,
     powerControlsEnabled,
+    estimate.rows,
     selectedModel,
+    selectedScenario,
+    selectedPrecisions,
     locale,
     percentileLabel,
     chartTarget,
