@@ -191,6 +191,7 @@ export async function renderComparePngChart({
     (yAxis.max === yAxis.min
       ? CHART.height / 2
       : ((value - yAxis.min) / (yAxis.max - yAxis.min)) * CHART.height);
+  const hasLabelRoom = (from: number, to: number) => scaleX(to) - scaleX(from) >= 48 * R;
   const aSeries = splitByMatchRange(
     buildSeriesPoints(curveRows, (row) => pricedCost(row.a), scaleX, scaleY),
     matchedMin,
@@ -386,7 +387,7 @@ export async function renderComparePngChart({
               {row.target}
             </div>
           ))}
-          {showRangeEndpoints && hasLeftExtension && (
+          {hasLeftExtension && hasLabelRoom(xMin, matchedMin) && (
             <div
               style={{
                 display: 'flex',
@@ -403,7 +404,7 @@ export async function renderComparePngChart({
               {Math.round(xMin)}
             </div>
           )}
-          {showRangeEndpoints && hasRightExtension && (
+          {hasRightExtension && hasLabelRoom(matchedMax, xMax) && (
             <div
               style={{
                 display: 'flex',
