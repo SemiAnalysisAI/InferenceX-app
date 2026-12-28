@@ -200,7 +200,7 @@ export function renderKnownIssueAnnotations(
     .insert('g', '.line-label')
     .attr('class', 'known-issue-arrows');
 
-  const labels = drawnRects(g, '.line-label, .mflashkv-callout > rect, .mflashkv-callout > circle');
+  const labels = drawnRects(g, '.line-label, .mflashkv-callout > text, .mflashkv-callout > circle');
   const curves = drawnCurves(
     g,
     '.roofline-path, .overflow-continuation, .mflashkv-callout > path',
