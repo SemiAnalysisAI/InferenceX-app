@@ -39,7 +39,7 @@ interface HistoryRecord {
   entry: VideoHistoryEntry;
 }
 
-async function listAll(prefix: string) {
+export async function listAll(prefix: string) {
   const blobs: ListBlobResultBlob[] = [];
   let cursor: string | undefined;
   do {

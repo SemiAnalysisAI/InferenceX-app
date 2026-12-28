@@ -1,3 +1,4 @@
+import { clipSide, type ArtifactClips } from '@/components/video-benchmark/artifact-clips';
 import { VIDEO_HISTORY_MAX_PAGES } from '@/components/video-benchmark/history';
 import {
   videoClipSourceKey,
@@ -7,11 +8,7 @@ import { namedRunPoints } from '@/components/video-benchmark/points';
 import { dashboardPoints } from '@/components/video-benchmark/preview-points';
 import { parseResultsState, resultProjection } from '@/components/video-benchmark/results';
 import { chartedCells, stageOpenings } from '@/components/video-benchmark/results-chart';
-import {
-  publishedResultsSide,
-  resultsClipPoints,
-} from '@/components/video-benchmark/results-clips';
-import type { StoredArtifact } from '@/components/video-benchmark/stored';
+import { resultsClipPoints } from '@/components/video-benchmark/results-clips';
 import { publishedHistoryPage, videoRunsRead } from './video-runs-read';
 import { publishedVideoReadable } from './video-read-cache';
 
@@ -53,29 +50,18 @@ export async function loadVideoPageData(params: VideoPageSearchParams): Promise<
     const leads = resultsClipPoints(chartedCells(projection, state));
     // The stage opens on its own deployment, which the first render must not fetch again.
     const points = [...new Set([...leads, ...stageOpenings(projection, state, leads)])];
-    const artifacts = new Map<string, Promise<StoredArtifact | null>>();
     const sides = await Promise.allSettled(
       points.map(async (point) => {
-        const key = `${point.runId}:${point.artifactId}`;
-        let artifact = artifacts.get(key);
-        if (!artifact) {
-          artifact = videoRunsRead({
-            format: 'published',
-            run: point.runId,
-            artifact: String(point.artifactId),
-          }).then(async (response): Promise<StoredArtifact | null> => {
-            if (response.status === 204) return null;
-            if (!response.ok) throw new Error('Published media unavailable');
-            const saved: StoredArtifact = await response.json();
-            return saved;
-          });
-          artifacts.set(key, artifact);
-        }
-        const saved = await artifact;
-        return [
-          videoClipSourceKey(point),
-          saved ? publishedResultsSide(saved, point) : null,
-        ] as const;
+        const response = await videoRunsRead({
+          format: 'clips',
+          run: point.runId,
+          artifact: String(point.artifactId),
+        });
+        const key = videoClipSourceKey(point);
+        if (response.status === 204) return [key, null] as const;
+        if (!response.ok) throw new Error('Published media unavailable');
+        const clips: ArtifactClips = await response.json();
+        return [key, clipSide(clips, point)] as const;
       }),
     );
     initial.sides = Object.fromEntries(

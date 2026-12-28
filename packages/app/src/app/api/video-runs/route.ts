@@ -8,6 +8,7 @@ import {
   VIDEO_HISTORY_MAX_PAGES,
   type VideoHistoryPage,
 } from '@/components/video-benchmark/history';
+import { backfillClips, recordClips } from '@/lib/video/video-clips-store';
 import { recordVideoHistory } from '@/lib/video/video-history-store';
 import {
   liveVideoArtifact,
@@ -37,7 +38,9 @@ import {
 import { purgeVideo } from '@/lib/cache/api-cache';
 import {
   cachedPublishedArtifact,
+  cachedPublishedClips,
   cachedVideoHistory,
+  publishedScans,
   publishedVideoReadable,
 } from '@/lib/video/video-read-cache';
 
@@ -45,6 +48,14 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 const headers = { 'Cache-Control': 'private, no-store' };
 const id = (value: string) => /^[1-9]\d{0,19}$/u.test(value) && Number.isSafeInteger(Number(value));
+/** What a read of one published artifact returns, by `format`: its documents, or a part of them. */
+const PUBLISHED_READS = {
+  published: cachedPublishedArtifact,
+  clips: cachedPublishedClips,
+  scans: publishedScans,
+};
+const isPublishedFormat = (format: string | null): format is keyof typeof PUBLISHED_READS =>
+  format !== null && Object.hasOwn(PUBLISHED_READS, format);
 
 export async function GET(request: NextRequest) {
   const query = request.nextUrl.searchParams;
@@ -55,7 +66,7 @@ export async function GET(request: NextRequest) {
   const format = query.get('format');
   const history = format === 'history';
   const live = format === 'live';
-  const published = format === 'published';
+  const published = isPublishedFormat(format);
   // Without a format the read is one run's artifact catalog, which the publication workflow lists.
   const catalog = format === null;
   if (
@@ -102,9 +113,9 @@ export async function GET(request: NextRequest) {
       const url = new URL('/api/video-runs', SITE_URL);
       if (history) url.searchParams.set('format', 'history');
       if (runId) url.searchParams.set('run', runId);
-      if (artifactId) {
-        url.searchParams.set('artifact', artifactId);
-        url.searchParams.set('format', 'published');
+      if (published) {
+        url.searchParams.set('artifact', artifactId!);
+        url.searchParams.set('format', format);
       } else if (!runId) url.searchParams.set('page', page);
       if (pages !== '1') url.searchParams.set('pages', pages);
       const response = await fetch(url, {
@@ -120,13 +131,16 @@ export async function GET(request: NextRequest) {
       }
       const data = await response.json();
       if (response.ok) {
-        if (artifactId) {
+        if (published) {
           if (
-            data.storageVersion !== 1 ||
-            data.runId !== runId ||
-            data.artifact?.id !== Number(artifactId) ||
-            !Array.isArray(data.sources) ||
-            data.sources.length === 0
+            format === 'clips'
+              ? data.runId !== runId || data.artifactId !== Number(artifactId)
+              : format === 'published' &&
+                (data.storageVersion !== 1 ||
+                  data.runId !== runId ||
+                  data.artifact?.id !== Number(artifactId) ||
+                  !Array.isArray(data.sources) ||
+                  data.sources.length === 0)
           )
             throw new Error('Published artifact identity mismatch');
         } else if (
@@ -168,7 +182,7 @@ export async function GET(request: NextRequest) {
     }
     if (published) {
       if (!publishedVideoReadable()) return new Response(null, { status: 204, headers });
-      const result = await cachedPublishedArtifact(runId!, artifactId!);
+      const result = await PUBLISHED_READS[format](runId!, artifactId!);
       if (result) return NextResponse.json(result, { headers });
       return new Response(null, { status: 204, headers });
     }
@@ -227,7 +241,8 @@ export async function POST(request: Request) {
   >;
   if (history === 'backfill' && Object.keys(body).length === 1) {
     try {
-      return NextResponse.json(await recordVideoHistory(null, null), { headers });
+      const recorded = await recordVideoHistory(null, null);
+      return NextResponse.json({ ...recorded, clips: await backfillClips() }, { headers });
     } catch {
       return NextResponse.json(
         { error: 'Video history backfill failed, retry shortly' },
@@ -329,6 +344,9 @@ export async function POST(request: Request) {
       (stored) => stored?.pairs.length ?? null,
       () => 'failed' as const,
     );
+    // After the quality, which the clips carry.
+    const [unwritten] = await recordClips([{ runId, artifact: saved.artifact }]);
+    if (unwritten) throw new Error(`Clips not stored for ${unwritten}`);
     // The publication job checks that it published every artifact the selection names.
     return NextResponse.json({ ...receipt, quality, selectedArtifactIds }, { headers });
   } catch {

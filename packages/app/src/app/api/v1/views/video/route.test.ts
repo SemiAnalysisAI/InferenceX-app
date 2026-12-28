@@ -1,3 +1,4 @@
+import { artifactClips } from '@/components/video-benchmark/artifact-clips';
 import { canonical, type Json } from '@/components/video-benchmark/bundle';
 import {
   liveHistoryEntry,
@@ -305,6 +306,42 @@ describe('VideoGenX view API', () => {
     ]).toEqual(['123', 25, '']);
   });
 
+  it('returns published clips with their PSNR and the frame scan of their own slot', async () => {
+    const f = referenceQualityFixture(20);
+    const { slot_id: slot, media_path: path } = f.attachment.pairs[0].candidate;
+    f.stored.sources[0].assets = [[path, { url: '/clip.mp4', downloadUrl: '/clip.mp4' }]];
+    const entry = { ...videoHistoryEntry(f.stored, '2026-09-20T00:00:00Z'), approved: true };
+    const clips = artifactClips(
+      withQuality(f.stored, verifiedQuality(f.attachment, f.descriptor, f.stored, '9'.repeat(64))),
+    );
+    const visual = { status: 'pending' };
+    const answers: Record<string, object> = {
+      history: { schemaVersion: 1, nextPage: null, entries: [entry] },
+      clips,
+      scans: Object.fromEntries(
+        Object.keys(clips.sides).map((id) => [
+          id,
+          [
+            ['another-slot', { status: 'failed' }],
+            [slot, visual],
+          ],
+        ]),
+      ),
+    };
+    source.mockImplementation((req: NextRequest) => {
+      const answer = answers[req.nextUrl.searchParams.get('format')!];
+      return answer ? Response.json(answer) : new Response(null, { status: 204 });
+    });
+    const { clipQuality } = await viewBody('view=overview');
+    expect(clipQuality.status).toBe('ready');
+    expect(clipQuality.groups[0].clips).toEqual([
+      expect.objectContaining({ quality: expect.objectContaining({ psnrDb: 25 }), visual }),
+    ]);
+    delete answers.scans;
+    const unscanned = await viewBody('view=overview');
+    expect(unscanned.clipQuality.groups[0].clips[0]).not.toHaveProperty('visual');
+  });
+
   it('returns the same results-page selection and economics with read-only stored media metadata', async () => {
     const history = structuredClone(retainedHistory) as unknown as VideoHistoryPage;
     history.nextPage = null;
@@ -356,7 +393,7 @@ describe('VideoGenX view API', () => {
     expect(body.coverage.pagesRead).toBe(1);
     expect(
       source.mock.calls.every(([req]) =>
-        ['history', 'live', 'published'].includes(req.nextUrl.searchParams.get('format')),
+        ['history', 'live', 'clips', 'scans'].includes(req.nextUrl.searchParams.get('format')),
       ),
     ).toBe(true);
     const multiple = await GET(request('view=overview&unofficialruns=123,456'));
@@ -408,7 +445,7 @@ describe('VideoGenX view API', () => {
 
   it('reports a media read failure as unavailable', async () => {
     source.mockImplementation((req: NextRequest) =>
-      req.nextUrl.searchParams.get('format') === 'published'
+      req.nextUrl.searchParams.get('format') === 'clips'
         ? Response.json({ error: 'secret-token' }, { status: 503 })
         : historyResponse(req),
     );

@@ -57,9 +57,9 @@ jobs:
           : "${APP_URL:?APP_URL repository variable is not set}"
           bun run admin:cache:warmup "$APP_URL" --dashboard
 
-      # A deployment that changes the video History projection starts without a current
-      # snapshot. Rebuild it once here. It writes nothing when every record is current.
-      - name: Backfill video History snapshot
+      # A deployment that changes the video History or clips projection starts without current
+      # files. Rebuild them once here. It writes nothing when every record is current.
+      - name: Backfill video History and clips
         env:
           APP_URL: ${{ vars.APP_URL }}
           INVALIDATE_SECRET: ${{ secrets.VERCEL_INVALIDATE_SECRET }}

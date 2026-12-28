@@ -7,6 +7,7 @@ import { BlobNotFoundError, del, head, list, put, type HeadBlobResult } from '@v
 import type { StoredArtifact } from '@/components/video-benchmark/stored';
 import { VIDEO_HISTORY_MAX_PAGES } from '@/components/video-benchmark/history';
 import { servingArtifact } from '../../../cypress/support/video-artifacts';
+import { VIDEO_CLIPS_PROJECTION } from './video-clips-store';
 import {
   publishedVideoHistory as publishedVideoHistoryRead,
   recordVideoHistory,
@@ -380,37 +381,43 @@ describe('racing History writers', () => {
   });
 });
 
-describe('history projection version', () => {
+const root = resolve(import.meta.dirname, '../..');
+/** The SHA256 of `files` and every source they load a value from. */
+function sourcesDigest(...files: string[]) {
+  const seen = new Set<string>();
+  // A statement that starts `import type` or `export type` is erased when its file is compiled,
+  // so it loads nothing and cannot change an entry: the walk does not follow it. A statement
+  // that imports any value is followed, `import { type A, b }` included.
+  const visit = (file: string) => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    for (const match of readFileSync(file, 'utf8').matchAll(
+      /(?<typeOnly>\b(?:import|export)\s+type\s+(?:\{[^}]*\}|\*(?:\s+as\s+[\w$]+)?|[\w$]+)\s+)?from '(?<spec>(?:\.{1,2}|@)\/[^']+)'/gu,
+    )) {
+      if (match.groups!.typeOnly) continue;
+      const spec = match.groups!.spec;
+      const base = spec.startsWith('@/') ? join(root, spec.slice(2)) : resolve(dirname(file), spec);
+      const target = [`${base}.ts`, `${base}.tsx`, join(base, 'index.ts')].find(existsSync);
+      if (target) visit(target);
+    }
+  };
+  for (const file of files) visit(file);
+  const hash = createHash('sha256');
+  for (const file of [...seen].toSorted())
+    hash.update(relative(root, file)).update(readFileSync(file));
+  return hash.digest('hex');
+}
+
+describe('projection versions', () => {
   // Snapshots store projected entries. When these sources change, bump VIDEO_HISTORY_PROJECTION
   // if recorded entries could differ, then re-pin. Otherwise old snapshots serve stale entries.
   it('pins the sources that produce recorded entries', () => {
-    const root = resolve(import.meta.dirname, '../..');
-    const seen = new Set<string>();
-    // A statement that starts `import type` or `export type` is erased when its file is compiled,
-    // so it loads nothing and cannot change an entry: the walk does not follow it. A statement
-    // that imports any value is followed, `import { type A, b }` included.
-    const visit = (file: string) => {
-      if (seen.has(file)) return;
-      seen.add(file);
-      for (const match of readFileSync(file, 'utf8').matchAll(
-        /(?<typeOnly>\b(?:import|export)\s+type\s+(?:\{[^}]*\}|\*(?:\s+as\s+[\w$]+)?|[\w$]+)\s+)?from '(?<spec>(?:\.{1,2}|@)\/[^']+)'/gu,
-      )) {
-        if (match.groups!.typeOnly) continue;
-        const spec = match.groups!.spec;
-        const base = spec.startsWith('@/')
-          ? join(root, spec.slice(2))
-          : resolve(dirname(file), spec);
-        const target = [`${base}.ts`, `${base}.tsx`, join(base, 'index.ts')].find(existsSync);
-        if (target) visit(target);
-      }
-    };
-    visit(join(root, 'lib/video/video-history-store.ts'));
-    // hardware.ts names native GPUs from the shared registry.
-    visit(resolve(root, '../../constants/src/gpu-keys.ts'));
-    const hash = createHash('sha256');
-    for (const file of [...seen].toSorted())
-      hash.update(relative(root, file)).update(readFileSync(file));
-    expect({ projection: VIDEO_HISTORY_PROJECTION, sources: hash.digest('hex') }).toEqual({
+    const sources = sourcesDigest(
+      join(root, 'lib/video/video-history-store.ts'),
+      // hardware.ts names native GPUs from the shared registry.
+      resolve(root, '../../constants/src/gpu-keys.ts'),
+    );
+    expect({ projection: VIDEO_HISTORY_PROJECTION, sources }).toEqual({
       projection: 10,
       // Projection 9: reads stopped recomputing receipts and bind each receipt source to its stored
       // bundle, so approvals can differ from 8. Projection 10: a cell's energy and power need a
@@ -433,7 +440,21 @@ describe('history projection version', () => {
       // Re-pinned after writes began merging every listed snapshot and retrying a raced write, which
       // leaves how entries are projected unchanged.
       // Re-pinned after the LLM model registry gained GLM-5.4; video entries do not read it.
-      sources: '57341c25b773d63f8bb9ebc3c65c1ddf1f8bfcc3441aeac8b7bc295f78900307',
+      // Re-pinned after storage gained the clips files' helpers; how entries are projected is
+      // unchanged.
+      sources: 'a06dda5e3676239b3c53aeec61e146e2595d56d63a7b61294eaa0b0a45ff258e',
+    });
+  });
+
+  // Clips files store projected sides: bump VIDEO_CLIPS_PROJECTION if those could differ.
+  it('pins the sources that produce stored clips', () => {
+    const sources = sourcesDigest(
+      join(root, 'components/video-benchmark/artifact-clips.ts'),
+      join(root, 'lib/video/video-renditions.ts'),
+    );
+    expect({ projection: VIDEO_CLIPS_PROJECTION, sources }).toEqual({
+      projection: 1,
+      sources: 'ad7c5f60613e719abf558a5b97d50b988ba047b3c7323b3ce6f922b298243623',
     });
   });
 });

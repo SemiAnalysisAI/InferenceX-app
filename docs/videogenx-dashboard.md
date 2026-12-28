@@ -220,7 +220,7 @@ The address bar names each selection the way the rest of the site does; the API 
 
 ### Reads and pairing
 
-- `VideoResultsClips` reads each artifact once with `format=published` and caches it, so switching back costs no read.
+- `VideoResultsClips` reads each deployment once with `format=clips` ([Stored clips](./video-history.md#stored-clips)) and caches it, so switching back costs no read.
 - `204` means no published clips; for the named run it retries with `format=live`, which has no media.
 - Other failures show Retry clips, which rereads only the failed sides.
 - A side's read must resolve to exactly one manifest source (`publishedResultsSide` throws otherwise), so clips never mix sources.
@@ -382,7 +382,7 @@ The address bar names each selection the way the rest of the site does; the API 
 
 ### Optional visual checks
 
-The player and overview API show the same `visual` scan of all original frames. It counts near-black frames, low-change spans lasting at least 0.5 seconds and bursts of rapid brightness changes. Select the first occurrence to pause there.
+The player and overview API show the same `visual` scan of all original frames. It counts near-black frames, low-change spans lasting at least 0.5 seconds and bursts of rapid brightness changes. Select the first occurrence to pause there. The player reads the scan after the clips, with `format=scans`.
 
 These patterns can be intentional. The scan does not judge prompt fidelity or audio, assign a quality score or change rankings. NeuroSpark answers stay private.
 
@@ -710,7 +710,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 
 #### 读取与配对
 
-- `VideoResultsClips` 对每个产物只用 `format=published` 读取一次并缓存，因此切换回来不会再次读取。
+- `VideoResultsClips` 对每个部署只用 `format=clips` 读取一次并缓存（见 [Stored clips](./video-history.md#stored-clips)），因此切换回来不会再次读取。
 - `204` 表示没有已发布视频；对指定运行会改用 `format=live` 重试，该格式不含媒体。
 - 其他失败显示“重试加载视频”，只重新读取失败的一侧。
 - 每一侧的读取必须解析到唯一的 manifest 来源（否则 `publishedResultsSide` 抛错），因此视频不会混用来源。
@@ -867,7 +867,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - `identical` 和 `incompatible` 配对的值为 `psnrDb: null`。没有配对的视频为 `quality: null`。
 - 每个配对都是 `unjudged`，且 `releaseQualified: false`：PSNR 没有阈值，不得用它做门槛。
 - JSON 使用与 UI 相同的所选产物和匹配函数，因此两者不会不一致。修改时两边一起改。
-- 播放器和 API 显示相同的逐帧检查结果 `visual`。它统计接近全黑的帧、变化很小且持续至少半秒的片段和亮度快速交替的片段。点击首次出现的时间可暂停在对应画面。
+- 播放器和 API 显示相同的逐帧检查结果 `visual`。它统计接近全黑的帧、变化很小且持续至少半秒的片段和亮度快速交替的片段。点击首次出现的时间可暂停在对应画面。播放器在读取视频之后，用 `format=scans` 单独读取该结果。
 - 这些现象可能是有意的镜头效果。检查不判断提示词匹配度，不评音频，不打总分，也不影响排名。NeuroSpark 的回答仅供内部试验。
 - JSON 在 `clipQuality` 中返回每一组，其 `status` 按读取成功的所选侧数量取 `ready`、`partial` 或 `unavailable`。
 - CSV 没有 PSNR 列。

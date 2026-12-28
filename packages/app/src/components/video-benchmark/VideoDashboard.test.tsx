@@ -31,6 +31,7 @@ import { withProviders } from '@/test/mock-providers';
 
 import retainedHistory from '../../../cypress/fixtures/api/video-history.json';
 import { servingArtifact } from '../../../cypress/support/video-artifacts';
+import { artifactClips } from './artifact-clips';
 import type { VideoHistoryObservation, VideoHistoryPage } from './history';
 import type { VideoPoint } from './metrics';
 import { namedRunPoints, videoPoints } from './points';
@@ -245,10 +246,14 @@ const namedOnlyWorkload = (page: VideoHistoryPage) => {
   return namedWorkload;
 };
 
+const readOf = (point: VideoPoint, format: 'published' | 'clips') =>
+  `/api/video-runs?run=${point.runId}&artifact=${point.artifactId}&format=${format}`;
+
 /**
  * Adds 1-, 2- and 8-GPU points to the B200 run, drawn and playable but neither its lead nor where
  * the stage opens: 1 and 2 GPUs are slower but more efficient, 8 GPUs is the fastest, costliest
- * end. Serves the run's published clips with first frames. Returns the read's route and URL.
+ * end. Serves the run's stored documents, and its clips with first frames, whose route and URL
+ * it returns.
  */
 interface FrontierRead {
   route: FetchRoute;
@@ -275,8 +280,11 @@ const b200Frontier = (page: VideoHistoryPage, frame = FRAME): FrontierRead => {
     path,
     { ...asset, posterUrl: frame },
   ]);
-  const read = `/api/video-runs?run=${B200_RUN}&artifact=${point.artifactId}&format=published`;
-  return { route: intercept('GET', read, { body: saved }), read, saved };
+  const clips = artifactClips(saved);
+  for (const gpus of [1, 2, 8]) clips.sides[`${lead.id}-g${gpus}`] = clips.sides[lead.id];
+  intercept('GET', readOf(point, 'published'), { body: saved });
+  const read = readOf(point, 'clips');
+  return { route: intercept('GET', read, { body: clips }), read, saved };
 };
 
 /** Adds an unapproved re-export of the B200 run, so the official B200 line stays drawn. */
@@ -360,14 +368,14 @@ function receiptOf(page: VideoHistoryPage, hardware: 'B200' | 'H200') {
     path,
     path === 'manifest.json' ? point.id.split(':')[0] : sha,
   ]);
-  const url = `/api/video-runs?run=${point.runId}&artifact=${point.artifactId}&format=published`;
-  return { saved, url };
+  return { saved, point };
 }
 
 /** Mounts with the approved B200 C1 point's receipt stored, where its detail view reads it. */
 async function mountWithReceipt() {
   let receipt!: ReturnType<typeof receiptOf>;
-  const restore = () => intercept('GET', receipt.url, { body: receipt.saved });
+  const restore = () =>
+    intercept('GET', readOf(receipt.point, 'published'), { body: receipt.saved });
   await mount({
     editPage: (page) => {
       receipt = receiptOf(page, 'B200');
@@ -773,6 +781,7 @@ describe('VideoGenX Results', () => {
   it('opens the named re-export, not the official cell, when both share an observation ID', async () => {
     const namedRun = '90000000001';
     let approvedMedia!: FetchRoute;
+    let approvedDetail!: FetchRoute;
     let namedMedia!: FetchRoute;
     await mount({
       editPage: (page) => {
@@ -797,14 +806,11 @@ describe('VideoGenX Results', () => {
           body: new Uint8Array(readFileSync('cypress/fixtures/video-results/candidate.mp4')),
           headers: { 'Content-Type': 'video/mp4' },
         });
-        approvedMedia = intercept(
-          'GET',
-          `/api/video-runs?run=${point.runId}&artifact=${point.artifactId}&format=published`,
-          { body: saved },
-        );
+        approvedMedia = intercept('GET', readOf(point, 'clips'), { body: artifactClips(saved) });
+        approvedDetail = intercept('GET', readOf(point, 'published'), { body: saved });
         namedMedia = intercept(
           'GET',
-          `/api/video-runs?run=${namedRun}&artifact=99991&format=published`,
+          readOf({ ...point, runId: namedRun, artifactId: 99991 }, 'clips'),
           { status: 204 },
         );
       },
@@ -866,7 +872,8 @@ describe('VideoGenX Results', () => {
     click(get('[data-testid="results-overlay-dismiss"]'));
     await eventually(() => expect(clipVideo()).not.toBeNull());
     // One read for the stage and one for the approved cell's detail; dismissing adds none.
-    expect(approvedMedia.calls).toHaveLength(2);
+    expect(approvedMedia.calls).toHaveLength(1);
+    expect(approvedDetail.calls).toHaveLength(1);
     await eventually(() => {
       expect(hardwarePoints('b200')).toHaveLength(1);
       expect(hardwarePoints('b200')[0].dataset.overlay).toBe('false');
@@ -1552,7 +1559,7 @@ describe('VideoGenX Results', () => {
       editPage: (page) => {
         b200Frontier(page);
         // H200's own artifact: a fourth take that timed out.
-        const { saved, url } = receiptOf(page, 'H200');
+        const { saved, point } = receiptOf(page, 'H200');
         const documents = new Map(saved.sources[0].documents) as Map<string, Record<string, never>>;
         Object.assign(documents.get('gpu/c1/baseline/run.json')!.records[4], {
           status: 'failed',
@@ -1560,7 +1567,7 @@ describe('VideoGenX Results', () => {
           latency_seconds: 300,
           submit_to_media_seconds: null,
         });
-        intercept('GET', url, { body: saved });
+        intercept('GET', readOf(point, 'clips'), { body: artifactClips(saved) });
       },
     });
     // B200's clips have no sealed reference, so the stage opens against the other GPU with clips

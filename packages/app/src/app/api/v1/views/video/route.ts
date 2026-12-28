@@ -1,9 +1,11 @@
 import { GET as videoRuns } from '@/app/api/video-runs/route';
+import { clipSide, type ArtifactClips } from '@/components/video-benchmark/artifact-clips';
 import { deadlineChoices } from '@/components/video-benchmark/deadline-choices';
 import {
   publishedResultsSide,
   resultsClipEvidence,
   resultsClipPoints,
+  type ResultsClipSide,
 } from '@/components/video-benchmark/results-clips';
 import {
   VIDEO_HISTORY_MAX_PAGES,
@@ -36,6 +38,7 @@ import { deploymentSettings, gpuLayout, launchArgv } from '@/components/video-be
 import { videoReproduce } from '@/components/video-benchmark/reproduce';
 import { pointCell, type StoredArtifact } from '@/components/video-benchmark/stored';
 import { timeSplit } from '@/components/video-benchmark/time-split';
+import type { FrameScans } from '@/components/video-benchmark/visual-checks';
 import { runViewsRoute, ViewsApiParamError } from '@/lib/views-api/errors';
 import {
   assertRunIdList,
@@ -106,28 +109,41 @@ function compactOverview({ compactWorkloadKeys: keys, ...projection }: Projectio
 const VIEWS = ['overview', 'scaling', 'engines', 'repeatability', 'detail', 'powerx'] as const;
 type View = (typeof VIEWS)[number];
 
-/**
- * A point's stored artifact, or the live read of an unstored named run, as /vgx reads it; null
- * when neither holds it, as for every preview point.
- */
-async function readArtifact(
+type ArtifactPoint = Pick<VideoPoint, 'runId' | 'artifactId' | 'preview'>;
+
+/** One read of a point's artifact as /vgx makes it; null without one, as for a preview point. */
+async function readPoint<T>(
   request: NextRequest,
-  point: Pick<VideoPoint, 'runId' | 'artifactId' | 'preview'>,
-  unofficialRun: string | null,
-) {
+  point: ArtifactPoint,
+  format: 'published' | 'clips' | 'scans' | 'live',
+): Promise<T | null> {
   if (point.preview) return null;
-  const read = (format: 'published' | 'live') =>
-    videoRuns(
-      sourceRequest(request, '/api/video-runs', {
-        run: point.runId,
-        artifact: String(point.artifactId),
-        format,
-      }),
-    );
-  let response = await read('published');
-  // Like the UI, an unstored named run carries PSNR without media.
-  if (response.status === 204 && point.runId === unofficialRun) response = await read('live');
-  return response.status === 204 ? null : readResponse<StoredArtifact>(response);
+  const response = await videoRuns(
+    sourceRequest(request, '/api/video-runs', {
+      run: point.runId,
+      artifact: String(point.artifactId),
+      format,
+    }),
+  );
+  return response.status === 204 ? null : readResponse<T>(response);
+}
+
+/** Like the UI, an unstored named run is read live and carries PSNR without media. */
+const readLive = (request: NextRequest, point: ArtifactPoint, unofficialRun: string | null) =>
+  point.runId === unofficialRun ? readPoint<StoredArtifact>(request, point, 'live') : null;
+
+async function readSide(
+  request: NextRequest,
+  point: VideoPoint,
+  unofficialRun: string | null,
+): Promise<ResultsClipSide | null> {
+  const [clips, scans] = await Promise.all([
+    readPoint<ArtifactClips>(request, point, 'clips'),
+    readPoint<FrameScans>(request, point, 'scans'),
+  ]);
+  if (clips) return { ...clipSide(clips, point), visual: new Map(scans?.[point.id]) };
+  const live = await readLive(request, point, unofficialRun);
+  return live && publishedResultsSide(live, point);
 }
 
 /** The History pages after `first`, which /vgx reads after it for repeatability only. */
@@ -193,7 +209,10 @@ async function projectedView(
   if (view === 'detail') {
     // History carries none of these; the artifact read the detail page makes supplies them all.
     const opened = resultsDetailCell(projection, state);
-    const artifact = opened ? await readArtifact(request, opened.point, state.unofficialRun) : null;
+    const artifact =
+      opened &&
+      ((await readPoint<StoredArtifact>(request, opened.point, 'published')) ??
+        (await readLive(request, opened.point, state.unofficialRun)));
     const stored = opened && artifact ? pointCell(artifact, opened.point) : null;
     const settings =
       opened && stored && deploymentSettings(stored.bundle, stored.cell, opened.point);
@@ -342,16 +361,10 @@ async function viewResponse(
       },
     });
   const selected = resultsClipPoints(chartedCells(projection, state));
-  const stored = new Map<string, Promise<StoredArtifact | null>>();
   const reads = await Promise.allSettled(
-    selected.map(async (point) => {
-      const key = JSON.stringify([point.runId, point.artifactId]);
-      if (!stored.has(key)) stored.set(key, readArtifact(request, point, state.unofficialRun));
-      const artifact = await stored.get(key)!;
-      return artifact === null
-        ? null
-        : publishedResultsSide(artifact, compactPoint(projection.compactWorkloadKeys, point));
-    }),
+    selected.map((point) =>
+      readSide(request, compactPoint(projection.compactWorkloadKeys, point), state.unofficialRun),
+    ),
   );
   const sides = reads.flatMap((read) =>
     read.status === 'fulfilled' && read.value ? [read.value] : [],

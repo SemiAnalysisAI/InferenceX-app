@@ -3,6 +3,7 @@ import { fileCheckReport } from '@/components/video-benchmark/file-checks';
 
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { useState } from 'react';
+import { artifactClips } from '@/components/video-benchmark/artifact-clips';
 import { parseStage, stagePointKey, writeStage } from '@/components/video-benchmark/clip-stage';
 import type { VideoHistoryPage } from '@/components/video-benchmark/history';
 import type { VideoPoint } from '@/components/video-benchmark/metrics';
@@ -31,7 +32,7 @@ const COLORS: Record<string, string> = {
 const colorFor = (key: string) => COLORS[key] ?? 'rgb(0, 0, 0)';
 
 const mediaUrl = (point: VideoPoint) =>
-  `/api/video-runs?run=${point.runId}&artifact=${point.artifactId}&format=published`;
+  `/api/video-runs?run=${point.runId}&artifact=${point.artifactId}&format=clips`;
 const sideVideo = (side: 'a' | 'b') =>
   cy.get(`[data-testid="video-results-clip"][data-side="${side}"] video`);
 const speaker = (side: 'a' | 'b') =>
@@ -255,12 +256,14 @@ function mountResultsClips(
             cy.intercept('GET', mediaUrl(point), { statusCode: 204 });
             saved.sources[0].assets = [];
             quality.reference.url = '';
-            cy.intercept(
-              'GET',
-              mediaUrl(point).replace('format=published', 'format=live'),
-              saved,
-            ).as(`results-${key}`);
-          } else cy.intercept('GET', mediaUrl(point), saved).as(`results-${key}`);
+            cy.intercept('GET', mediaUrl(point).replace('format=clips', 'format=live'), saved).as(
+              `results-${key}`,
+            );
+          } else {
+            const clips = artifactClips(saved);
+            for (const lead of leads ?? []) clips.sides[lead.id] = clips.sides[point.id];
+            cy.intercept('GET', mediaUrl(point), clips).as(`results-${key}`);
+          }
         });
       },
     );
