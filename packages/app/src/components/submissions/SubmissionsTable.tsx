@@ -516,7 +516,9 @@ function SubmissionRowContent({
             <span className="text-muted-foreground">—</span>
           )}
         </td>
-        <td className="px-3 py-2">{getFrameworkLabel(row.framework)}</td>
+        <td className="px-3 py-2">
+          {getFrameworkLabel(row.framework, DB_MODEL_TO_DISPLAY[row.model])}
+        </td>
         <td className="px-3 py-2 tabular-nums">{formatDisplayDate(row.date, locale)}</td>
         <td className="px-3 py-2 text-right tabular-nums">
           {row.total_datapoints.toLocaleString(numberLocale)}

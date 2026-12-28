@@ -234,6 +234,7 @@ import {
   type KnownIssueAnnotation,
   createKnownIssueLayer,
 } from '@/components/inference/utils/knownIssueAnnotations';
+import { createMFlashKvLayer, mflashKvCallout } from '@/components/inference/utils/mflashKvCallout';
 import {
   chartNoticeKey,
   useDismissedChartNotices,
@@ -1418,6 +1419,16 @@ const ScatterGraph = React.memo(
       selectedScenario,
     ]);
 
+    const mflashKv = useMemo(
+      () =>
+        mflashKvCallout(
+          filteredData.filter((p) => !hideNonOptimal || optimalPointKeys.has(optimalPointKey(p))),
+          modelLabel,
+          locale,
+        ),
+      [filteredData, hideNonOptimal, optimalPointKeys, modelLabel, locale],
+    );
+
     const pointsTable = useMemo(() => {
       if (!pointsTableTarget) return null;
       if (pointsTableTarget.kind === 'official') {
@@ -2095,6 +2106,9 @@ const ScatterGraph = React.memo(
       getCssColor,
       resolveColor,
       knownIssueAnnotations,
+      mflashKv,
+      filteredData,
+      locale,
       noticeActions,
       presence,
       isPresencePending,
@@ -2111,6 +2125,9 @@ const ScatterGraph = React.memo(
       getCssColor,
       resolveColor,
       knownIssueAnnotations,
+      mflashKv,
+      filteredData,
+      locale,
       noticeActions,
       presence,
       isPresencePending,
@@ -3922,6 +3939,15 @@ const ScatterGraph = React.memo(
         };
       });
 
+      const mflashKvLayer = createMFlashKvLayer(() => {
+        const {
+          mflashKv: callout,
+          filteredData: points,
+          locale: language,
+        } = interactionRef.current;
+        return { callout, points, locale: language };
+      });
+
       const perfRulerLayer = zoomRedrawLayer('perf-ruler', drawPerfRuler);
 
       const axisCeiling = metricAxisCeiling(selectedYAxisMetric);
@@ -4082,9 +4108,10 @@ const ScatterGraph = React.memo(
         overflowContinuationLayer,
         paretoHighlightLayer,
         perfRulerLayer,
-        knownIssueLayer,
         ceilingLayer,
         betterCorner,
+        mflashKvLayer,
+        knownIssueLayer,
       );
       return result;
     }, [
@@ -4420,14 +4447,21 @@ const ScatterGraph = React.memo(
     useLayoutEffect(() => {
       const display = getDisplaySelection();
       if (!display) return;
-      const knownIssueLayer = layersRef.current.find((layer) => layer.key === 'known-issues');
-      if (knownIssueLayer?.type === 'custom' && knownIssueLayer.render) {
-        knownIssueLayer.render(
-          display.zoomGroup,
-          currentZoomRenderContext(display.svg, display.ctx),
-        );
+      // The notices go last: they keep clear of the callout.
+      for (const key of ['mflashkv-callout', 'known-issues']) {
+        const layer = layersRef.current.find((candidate) => candidate.key === key);
+        if (layer?.type === 'custom' && layer.render) {
+          layer.render(display.zoomGroup, currentZoomRenderContext(display.svg, display.ctx));
+        }
       }
-    }, [getDisplaySelection, knownIssueAnnotations, compactPowerX, getCssColor, resolveColor]);
+    }, [
+      getDisplaySelection,
+      knownIssueAnnotations,
+      mflashKv,
+      compactPowerX,
+      getCssColor,
+      resolveColor,
+    ]);
 
     useLayoutEffect(() => {
       if (overlayData) return;

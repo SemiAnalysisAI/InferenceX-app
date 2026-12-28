@@ -1476,7 +1476,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/live-seo/run-rankings-data.server.ts',
-    sourceSha256: 'a376092dcf9a0748fa0e33da4f1e91ad3015deed950c52ae7b5c9ca04a5785a4',
+    sourceSha256: 'eca39e57fbdc51e1de2a1e5fe05af808d8a48c96ddcd178e24880feae7c66924',
     reviewArea: {
       en: 'Available model and GPU pairs, scenario selection and run measurements.',
       zh: '有实测结果的模型与 GPU 组合、场景选择及测试数据。',
@@ -1500,7 +1500,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../constants/src/framework-aliases.ts',
-    sourceSha256: 'dda8792164e54e4e38057ea952ba8fb1fdbbe0fe7fc1ff49e611c576020e7b75',
+    sourceSha256: '224c6a9657f23726eddba44f35627299d64f3bf089edb1948383df4b6d4465bd',
     reviewArea: {
       en: 'Shared engine labels, family classification and dashboard/read-only view filter parity.',
       zh: '共享引擎标签、系列分类，以及仪表板与只读视图的筛选一致性。',
@@ -1800,7 +1800,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/equal-service-comparison.ts',
-    sourceSha256: '0b0e9ac3febdbb3c28c6049f1b51fbe399a5495a45961dfebc4b4c0c97ef1518',
+    sourceSha256: '7fd3cb4e05b112c3f73c431002b4507e0e228a345af7572a84dbd8886f5f940f',
     reviewArea: {
       en: 'Source-scoped equal-service interpolation, comparator-relative changes, endpoint provenance, prefill share projection and role points.',
       zh: '按完整来源限定的同等服务插值、相对基准变化、端点来源、prefill 占比视图以及各角色数据点。',
@@ -2525,7 +2525,8 @@ export const apiContractSourceDigests = [
     // Reviewed for the MiniMax M4 addition: one new DB key, `minimaxm4`, with its
     // own display name and slug and no release date yet. No endpoint or parameter
     // shape changes; the AgentX skill reference names the model.
-    sourceSha256: '7f09dab1efe2316b5108f0e43bfc371569ad2c8698fd242885fff6cc6c0b8c1d',
+    // Reviewed for `frameworkLabels`: display names only, framework keys are unchanged.
+    sourceSha256: 'a32618f0a3a448670f622627eba5b3236256e5b00c8c1dd0347a58f1cd3efae5',
     reviewArea: {
       en: 'Published benchmark and TCO model names, aliases, and parameter enums.',
       zh: '已发布基准与 TCO 模型名称、别名和参数枚举。',

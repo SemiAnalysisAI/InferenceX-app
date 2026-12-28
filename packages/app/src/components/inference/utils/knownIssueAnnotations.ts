@@ -5,7 +5,7 @@ import type { KnownConfigIssue } from '@/lib/benchmarks/known-issues';
 import type { CustomLayerConfig, RenderContext } from '@/lib/d3-chart/D3Chart/types';
 import type { ContinuousScale } from '@/lib/d3-chart/types';
 import { chartFont, measureTextWidth } from '@/lib/d3-chart/dynamic-margins';
-import { drawnRects, rectsOverlap, type Rect } from '@/lib/d3-chart/plot-obstacles';
+import { drawnCurves, drawnRects, rectsOverlap, type Rect } from '@/lib/d3-chart/plot-obstacles';
 import { CHART_TYPE } from '@/lib/d3-chart/typography';
 import {
   drawEngineLogos,
@@ -66,7 +66,7 @@ export function createKnownIssueLayer(
   const draw = (ctx: RenderContext, xScale: ContinuousScale, yScale: ContinuousScale): void => {
     const options = resolveOptions();
     // A phone's plot is too narrow for the boxes, so `PhoneChartNotices` lists them above it.
-    const offPlot = ctx.surface !== 'export' && window.matchMedia?.(MOBILE_VIEWPORT_QUERY).matches;
+    const offPlot = window.matchMedia?.(MOBILE_VIEWPORT_QUERY).matches;
     const annotations = offPlot ? [] : options.annotations;
     renderKnownIssueAnnotations(ctx.layout.g, ctx.layout.defs, {
       ...options,
@@ -149,14 +149,18 @@ function fitTextToWidth(
   return Math.min(width, maxWidth);
 }
 
-/** The first height at or below `top` where the box covers no obstacle, or `top` if there is none. */
-export function clearBoxTop(box: Rect, plotHeight: number, obstacles: readonly Rect[]): number {
+/** The first height at or below the box where it covers no obstacle, or null if there is none. */
+export function clearBoxTop(
+  box: Rect,
+  plotHeight: number,
+  obstacles: readonly Rect[],
+): number | null {
   // Clear heights start at the top or just below an obstacle.
   const tops = [box.y, ...obstacles.map((o) => o.y + o.h + OBSTACLE_GAP)]
     .filter((y) => y >= box.y && y + box.h <= plotHeight)
     .toSorted((a, b) => a - b);
   return (
-    tops.find((y) => obstacles.every((o) => !rectsOverlap({ ...box, y }, o, OBSTACLE_GAP))) ?? box.y
+    tops.find((y) => obstacles.every((o) => !rectsOverlap({ ...box, y }, o, OBSTACLE_GAP))) ?? null
   );
 }
 
@@ -196,7 +200,12 @@ export function renderKnownIssueAnnotations(
     .insert('g', '.line-label')
     .attr('class', 'known-issue-arrows');
 
-  const labels = drawnRects(g, '.line-label');
+  const labels = drawnRects(g, '.line-label, .mflashkv-callout > rect, .mflashkv-callout > circle');
+  const curves = drawnCurves(
+    g,
+    '.roofline-path, .overflow-continuation, .mflashkv-callout > path',
+    { width, height },
+  );
   let yCursor = BOX_TOP + (opts.topInset ?? 0);
   annotations.forEach((annotation, index) => {
     const { issue, preview, label, color, points } = annotation;
@@ -300,10 +309,11 @@ export function renderKnownIssueAnnotations(
       w: POINT_R * 2,
       h: POINT_R * 2,
     }));
-    const by = clearBoxTop({ x: bx, y: yCursor, w: boxW, h: boxH }, height, [
-      ...labels,
-      ...pointRects,
-    ]);
+    const box = { x: bx, y: yCursor, w: boxW, h: boxH };
+    const solid = [...labels, ...pointRects];
+    // A busy plot may have no height clear of every curve; labels and points matter more.
+    const by =
+      clearBoxTop(box, height, [...solid, ...curves]) ?? clearBoxTop(box, height, solid) ?? yCursor;
 
     anchor
       .insert('rect', 'text')
@@ -375,28 +385,29 @@ export function renderKnownIssueAnnotations(
         .attr('pointer-events', 'none');
     }
 
-    const bottomY = by + boxH;
+    // The arrow leaves the edge that faces the point: the box can sit below its own curve.
+    const startOf = (p: { px: number; py: number }) => ({
+      x: clamp(p.px, bx + 12, bx + boxW - 12),
+      y: p.py < by ? by - 2 : by + boxH + 2,
+    });
     const onScreen = points
       .map((p) => ({ px: xScale(p.x), py: yScale(p.y) }))
       .filter((p) => p.px >= 0 && p.px <= width && p.py >= 0 && p.py <= height);
     if (onScreen.length > 0) {
       const target = onScreen.reduce((best, p) => {
-        const startX = clamp(p.px, bx + 12, bx + boxW - 12);
-        const bestStartX = clamp(best.px, bx + 12, bx + boxW - 12);
-        const dist = Math.hypot(p.px - startX, p.py - bottomY);
-        const bestDist = Math.hypot(best.px - bestStartX, best.py - bottomY);
-        return dist < bestDist ? p : best;
+        const length = (q: typeof p) => Math.hypot(q.px - startOf(q).x, q.py - startOf(q).y);
+        return length(p) < length(best) ? p : best;
       });
-      const startX = clamp(target.px, bx + 12, bx + boxW - 12);
-      const dx = target.px - startX;
-      const dy = target.py - bottomY;
+      const start = startOf(target);
+      const dx = target.px - start.x;
+      const dy = target.py - start.y;
       const len = Math.hypot(dx, dy);
       if (len >= MIN_ARROW_LEN) {
         const endX = target.px - (dx / len) * ARROW_STANDOFF;
         const endY = target.py - (dy / len) * ARROW_STANDOFF;
-        const midX = (startX + endX) / 2 + (dy > 0 ? -dx * 0.12 : dx * 0.12);
-        const midY = (bottomY + endY) / 2;
-        const d = `M ${startX} ${bottomY + 2} Q ${midX} ${midY} ${endX} ${endY}`;
+        const midX = (start.x + endX) / 2 + (dy > 0 ? -dx * 0.12 : dx * 0.12);
+        const midY = (start.y + endY) / 2;
+        const d = `M ${start.x} ${start.y} Q ${midX} ${midY} ${endX} ${endY}`;
         arrowGroup
           .append('path')
           .attr('class', 'known-issue-arrow-outline')

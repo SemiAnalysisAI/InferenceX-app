@@ -255,7 +255,7 @@ const STRINGS = {
         : `Uncached $${input}/M tok · Cached $${cached}/M tok · Output $${output}/M tok`,
     updated: 'Updated:',
     m4SplitDisclaimer:
-      'MiniMax M4 previews use different speculative decoding settings. We show SGLang and Dynamo vLLM separately because the results do not isolate engine performance.',
+      'MiniMax M4 previews use different speculative decoding settings. We show SGLang and vLLM separately because the results do not isolate engine performance.',
     engineSplitDisclaimer:
       'Kimi K3.1 Pro’s Inferact DSpark results (vLLM and TokenSpeed), RadixArk DFlash results (SGLang and TokenSpeed) and CSplash results (vLLM) use different speculative drafters, so the graphs are not comparable with each other.',
     completedSequenceLengths: (count: string) =>
@@ -293,7 +293,7 @@ const STRINGS = {
         : `未缓存 $${input}/百万 token · 缓存 $${cached}/百万 token · 输出 $${output}/百万 token`,
     updated: '更新时间：',
     m4SplitDisclaimer:
-      'MiniMax M4 的两组预览结果使用不同的推测解码设置，性能差异不能单独归因于引擎，因此分图显示 SGLang 和 Dynamo vLLM。',
+      'MiniMax M4 的两组预览结果使用不同的推测解码设置，性能差异不能单独归因于引擎，因此分图显示 SGLang 和 vLLM。',
     engineSplitDisclaimer:
       'Kimi K3.1 Pro 的 Inferact DSpark 结果（vLLM 和 TokenSpeed）、RadixArk DFlash 结果（SGLang 和 TokenSpeed）与 CSplash 结果（vLLM）使用不同的投机解码 drafter，acceptance length 不同，因此各图表之间不可直接比较。',
     completedSequenceLengths: (count: string) => `当前所有数据点的已完成请求（n=${count}）`,
@@ -2093,8 +2093,8 @@ export default function ChartDisplay({
                   {hidesDeployment({ model: selectedModel }) && (
                     <p role="note" className="text-sm text-muted-foreground">
                       {locale === 'zh'
-                        ? '官方预览 · RadixArk 和 Inferact 在 GB300 上实测，SemiAnalysis 已核验结果。部署配置暂不公开，模型权重开放后计划在上游 CI 复测。'
-                        : 'Official Preview · RadixArk and Inferact ran these GB300 benchmarks. SemiAnalysis verified the results. Deployment details are withheld. We plan to rerun in upstream CI when the weights are public.'}
+                        ? '官方预览 · RadixArk 和 Inferact 在 GB300 上实测，SemiAnalysis 已核验结果。其他部署配置暂不公开，模型权重开放后计划在上游 CI 复测。'
+                        : 'Official Preview · RadixArk and Inferact ran these GB300 benchmarks. SemiAnalysis verified the results. Other deployment details are withheld. We plan to rerun in upstream CI when the weights are public.'}
                     </p>
                   )}
                   <ChartControls

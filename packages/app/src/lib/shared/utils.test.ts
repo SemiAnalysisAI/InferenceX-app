@@ -533,6 +533,12 @@ describe('getFrameworkLabel', () => {
     expect(getFrameworkLabel('trt')).toBe('TRTLLM');
   });
 
+  it('uses the name a model gives its framework, and only for that model', () => {
+    expect(getFrameworkLabel('dynamo-vllm', 'MiniMax-M4')).toBe('vLLM');
+    expect(getFrameworkLabel('dynamo-vllm', 'Kimi-K3.1-Pro')).toBe('Dynamo vLLM');
+    expect(getFrameworkLabel('dynamo-vllm')).toBe('Dynamo vLLM');
+  });
+
   it('maps "vllm" to "vLLM"', () => {
     expect(getFrameworkLabel('vllm')).toBe('vLLM');
   });

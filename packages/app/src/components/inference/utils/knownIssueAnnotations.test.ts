@@ -190,6 +190,14 @@ describe('renderKnownIssueAnnotations', () => {
     expect(defs.select('#known-issue-arrowhead-chart-0-1').empty()).toBe(false);
   });
 
+  it('starts the arrow at the top edge when the point is above the box', () => {
+    const annotations = [{ ...veraRubinPreview, points: [{ x: 210, y: 20 }] }];
+    renderKnownIssueAnnotations(g, defs, baseOptions({ annotations, topInset: 100 }));
+    const top = Number(g.select('.known-issue-annotation rect').attr('y'));
+    const start = Number(g.select('.known-issue-arrow').attr('d').split(' ')[2]);
+    expect(start).toBe(top - 2);
+  });
+
   it('omits the arrow when the series is zoomed/panned out of view', () => {
     renderKnownIssueAnnotations(
       g,
@@ -228,7 +236,8 @@ describe('renderKnownIssueAnnotations dismiss control', () => {
   it.each([
     ['screen', false, 1, 1],
     ['screen', true, 0, 0],
-    ['export', true, 1, 0],
+    ['export', false, 1, 0],
+    ['export', true, 0, 0],
   ] as const)(
     'on a %s, phone %p, draws %i boxes and %i close buttons',
     (surface, phone, boxes, count) => {
@@ -309,8 +318,8 @@ describe('clearBoxTop', () => {
     expect(clearBoxTop(box, 400, [{ ...label, x: 0 }])).toBe(8);
   });
 
-  it('stays put when no height is clear', () => {
-    expect(clearBoxTop(box, 100, [{ x: 80, y: 0, w: 60, h: 90 }])).toBe(8);
+  it('finds nothing when no height is clear', () => {
+    expect(clearBoxTop(box, 100, [{ x: 80, y: 0, w: 60, h: 90 }])).toBeNull();
   });
 });
 
