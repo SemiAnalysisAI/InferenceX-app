@@ -7,7 +7,7 @@ import { rooflineSummary } from '@/lib/operatorx/roofline-summary';
 import {
   errorMessage,
   errorStatus,
-  getComparison,
+  getComparisonScope,
   isPartialComparison,
 } from '@/lib/operatorx/service';
 import {
@@ -65,13 +65,10 @@ export async function GET(request: NextRequest) {
   )
     return NextResponse.json({ error: 'Invalid distribution parameters' }, { status: 400 });
   try {
-    const comparison = await getComparison(op as ComparisonOp);
-    const view = comparisonView(
-      comparison,
-      params.get('workload'),
-      params.get('model'),
-      params.get('parallel'),
-    );
+    const workload = params.get('workload');
+    const model = params.get('model');
+    const comparison = await getComparisonScope(op as ComparisonOp, workload, model);
+    const view = comparisonView(comparison, workload, model, params.get('parallel'));
     const requestedHardware = params.get('distributionHardware');
     const hardware =
       requestedHardware === null

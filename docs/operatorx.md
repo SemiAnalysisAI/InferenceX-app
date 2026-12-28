@@ -590,6 +590,11 @@ Request order, revision checks, missing/null results, and error handling are pre
 above Next's 2 MB limit. Keys include op, ordered revisions, format version, and
 namespace; distinct deployments need distinct namespaces or prefixes. Partial or
 replaced revisions remain uncached/no-store. Blob failures retain the source path.
+A merged comparison is 40–90 MB of JSON and takes seconds to unpack, so
+`/api/v1/operatorx/compare` reads `comparisonScope` instead: the rows of one workload
+or model at every device split, stored under the same rules the first time someone
+asks for it. Unknown names are answered but never stored. `comparisonView` still runs
+on every request, so changing the view needs no version bump.
 Scope invalidation awaits OperatorX Blob deletion and clears its CDN tag. A full
 purge, which every results ingest triggers, keeps OperatorX's CDN tag and Blob
 subtree, so only an OperatorX ingest makes its cached responses cold.
@@ -604,7 +609,10 @@ region, and bump `OPERATORX_COMPARISON_VERSION` when changing derivation.
 
 中文：配置上述 Blob 环境变量后，可共享超过 2 MB 的对比数据，按算子、revision、版本和
 namespace 分隔。不同部署需使用独立 namespace 或前缀。部分失败或被替换的 revision
-不会缓存；Blob 失败时仍可读取来源数据。定向清除等待 Blob 删除并清除 CDN 标签。每次结果数据
+不会缓存；Blob 失败时仍可读取来源数据。合并后的对比数据是 40–90 MB 的 JSON，解包需要数秒，因此
+`/api/v1/operatorx/compare` 改为读取 `comparisonScope`：单个工作负载或模型在所有设备切分下的数据行，
+在首次请求时按相同规则存储。未知名称照常返回结果，但不会存储。每次请求仍会执行 `comparisonView`，
+因此修改视图无需提升版本号。定向清除等待 Blob 删除并清除 CDN 标签。每次结果数据
 写入都会触发完整清除，但完整清除不影响 OperatorX 的 CDN 标签和 Blob 子目录，因此只有
 OperatorX 自身的写入才会使其缓存失效。Vercel 的 CDN 缓存键包含部署本身，因此生产环境每次切换到新部署后
 缓存都为空。`Warm After Deploy` 工作流由 Vercel 的 `vercel.deployment.promoted` 事件触发（涵盖自动部署、

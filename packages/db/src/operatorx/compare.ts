@@ -104,6 +104,8 @@ export interface Comparison {
   hardware: ComparisonHardware[];
   workloads: ComparisonWorkload[];
   rows: ComparisonRow[];
+  /** Every model of the whole comparison, when `rows` is only one scope of it. */
+  models?: string[];
 }
 
 export interface ComparisonInput {
@@ -265,7 +267,7 @@ interface RowIndex {
   scopes: Map<string, Scope>;
 }
 
-const rowIndexes = new WeakMap<Pick<Comparison, 'rows'>, RowIndex>();
+const rowIndexes = new WeakMap<Pick<Comparison, 'rows' | 'models'>, RowIndex>();
 
 function intern(ids: Map<string, number>, values: string[], value: string): number {
   let id = ids.get(value);
@@ -277,7 +279,7 @@ function intern(ids: Map<string, number>, values: string[], value: string): numb
   return id;
 }
 
-function rowIndex(comparison: Pick<Comparison, 'rows'>): RowIndex {
+function rowIndex(comparison: Pick<Comparison, 'rows' | 'models'>): RowIndex {
   const known = rowIndexes.get(comparison);
   if (known) return known;
   const { rows } = comparison;
@@ -329,9 +331,11 @@ function rowIndex(comparison: Pick<Comparison, 'rows'>): RowIndex {
     caseKeys: [],
     backends: Array.from<string>({ length: keyIds.size }).fill(''),
     hardware,
-    models: [...cases]
-      .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
-      .map(([m]) => m),
+    models:
+      comparison.models ??
+      [...cases]
+        .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
+        .map(([m]) => m),
     scopes: new Map(),
   };
   rowIndexes.set(comparison, index);
@@ -350,7 +354,7 @@ function caseOf(index: RowIndex, key: string, id: number): number {
 }
 
 /** Models any case comes from, most cases first. */
-export function comparisonModels(comparison: Pick<Comparison, 'rows'>): string[] {
+export function comparisonModels(comparison: Pick<Comparison, 'rows' | 'models'>): string[] {
   return [...rowIndex(comparison).models];
 }
 
@@ -414,6 +418,11 @@ export interface ParallelOption {
   cases: number;
 }
 
+const inScope = (r: ComparisonRow, workload: string | null, model: string | null) =>
+  model
+    ? r.sources.some((s) => s.model === model)
+    : workload !== null && r.workloads.includes(workload);
+
 function scopeOf(
   comparison: Comparison,
   index: RowIndex,
@@ -426,12 +435,7 @@ function scopeOf(
   const bySplit = new Map<string, number[]>();
   const cases = new Map<string, { seen: Uint8Array; count: number }>();
   comparison.rows.forEach((r, i) => {
-    if (
-      !(model
-        ? r.sources.some((s) => s.model === model)
-        : workload && r.workloads.includes(workload))
-    )
-      return;
+    if (!inScope(r, workload, model)) return;
     let split = cases.get(r.parallel);
     if (!split) {
       split = { seen: new Uint8Array(index.keyCase.length), count: 0 };
@@ -463,6 +467,26 @@ export const DEFAULT_WORKLOADS: Partial<Record<ComparisonOp, string>> = {
   moe: 'moe:DeepSeek-V4.1-Flash',
 };
 
+function shownWorkload(comparison: Comparison, id: string | null): string | null {
+  const find = (wanted: string | null | undefined) =>
+    wanted ? comparison.workloads.find((w) => w.id === wanted)?.id : undefined;
+  return find(id) ?? find(DEFAULT_WORKLOADS[comparison.op]) ?? comparison.workloads[0]?.id ?? null;
+}
+
+/** `comparison` without the rows `comparisonView` skips for this workload or model. */
+export function comparisonScope(
+  comparison: Comparison,
+  workloadId: string | null,
+  model: string | null,
+): Comparison {
+  const workload = model ? null : shownWorkload(comparison, workloadId);
+  return {
+    ...comparison,
+    rows: comparison.rows.filter((r) => inScope(r, workload, model)),
+    models: comparisonModels(comparison),
+  };
+}
+
 /**
  * The cases of one workload (default: the op's default workload, else the best-covered),
  * or, given `model`, every case that model's checkpoints contribute, at one device split
@@ -474,14 +498,7 @@ export function comparisonView(
   model: string | null = null,
   parallel: string | null = null,
 ): ComparisonView {
-  const find = (id: string | null | undefined) =>
-    id ? comparison.workloads.find((w) => w.id === id)?.id : undefined;
-  const workload = model
-    ? null
-    : (find(workloadId) ??
-      find(DEFAULT_WORKLOADS[comparison.op]) ??
-      comparison.workloads[0]?.id ??
-      null);
+  const workload = model ? null : shownWorkload(comparison, workloadId);
   const index = rowIndex(comparison);
   const scope = scopeOf(comparison, index, workload, model);
   const splits = scope.splits.map((o) => ({ ...o }));
