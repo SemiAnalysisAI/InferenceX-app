@@ -146,6 +146,7 @@ export default function InferenceTable({
   const columns = useMemo<DataTableColumn<InferenceData>[]>(
     () => [
       {
+        id: 'chip',
         header: headers.chip,
         cell: (row) => getDisplayLabel(getInferenceHardwareConfig(row.hwKey, row.model, [row])),
         sortValue: (row) =>
@@ -155,6 +156,7 @@ export default function InferenceTable({
         pinned: true,
       },
       {
+        id: 'precision',
         header: headers.precision,
         cell: (row) => (row.precision ? getPrecisionLabel(row.precision as Precision) : ''),
         sortValue: (row) => row.precision ?? '',
@@ -165,6 +167,7 @@ export default function InferenceTable({
         ? []
         : [
             {
+              id: 'series',
               header: headers.series,
               cell: (row: InferenceData) =>
                 powerSeriesLabel(row, selectedYAxisMetric, powerCompare, locale, seriesLabelStyle),
@@ -175,6 +178,7 @@ export default function InferenceTable({
             },
           ]),
       {
+        id: 'parallelism',
         header: headers.parallelism,
         cell: (row) => getPointLabel(row) || '—',
         sortValue: (row) => getPointLabel(row),
@@ -182,6 +186,7 @@ export default function InferenceTable({
         importance: 'key',
       },
       {
+        id: 'tensorParallelism',
         header: headers.tensorParallelism,
         align: 'right',
         cell: (row) => (hidesPointParallelism(row) ? '—' : (row.decode_tp ?? row.tp)),
@@ -190,6 +195,7 @@ export default function InferenceTable({
         importance: 'secondary',
       },
       {
+        id: 'physicalChips',
         header: headers.physicalChips,
         align: 'right',
         cell: (row) => row.physicalChips ?? row.tp,
@@ -197,6 +203,7 @@ export default function InferenceTable({
         importance: 'secondary',
       },
       {
+        id: 'dp',
         header: 'DP',
         align: 'right',
         cell: (row) => (hidesPointParallelism(row) ? '—' : (row.dp ?? '—')),
@@ -204,6 +211,7 @@ export default function InferenceTable({
         importance: 'secondary',
       },
       {
+        id: 'concurrency',
         header: headers.concurrency,
         align: 'right',
         cell: (row) => row.conc,
@@ -212,6 +220,7 @@ export default function InferenceTable({
         importance: 'secondary',
       },
       {
+        id: 'yMetric',
         header: headers.yMetric,
         align: 'right',
         cell: (row) => formatInferenceTableNumber(inferenceTableYValue(row, yPath)),
@@ -222,6 +231,7 @@ export default function InferenceTable({
       ...(showAllInMeasured
         ? [
             {
+              id: 'measuredGpuPower',
               header: headers.measuredGpuPower,
               align: 'right' as const,
               cell: (row: InferenceData) =>
@@ -231,6 +241,7 @@ export default function InferenceTable({
               importance: 'key' as const,
             },
             {
+              id: 'estimateStatus',
               header: headers.estimateStatus,
               cell: (row: InferenceData) =>
                 allInMeasuredStatusLabel(row, selectedYAxisMetric.slice(2), locale),
@@ -244,6 +255,7 @@ export default function InferenceTable({
       ...(showActiveToken
         ? [
             {
+              id: 'totalTokenEnergy',
               header: headers.totalTokenEnergy,
               align: 'right' as const,
               cell: (row: InferenceData) =>
@@ -253,6 +265,7 @@ export default function InferenceTable({
               importance: 'key' as const,
             },
             {
+              id: 'cachedShare',
               header: headers.cachedShare,
               cell: (row: InferenceData) => cachedShareLabel(row, locale),
               sortValue: (row: InferenceData) => row.active_token_energy?.cachedShare ?? '',
@@ -264,6 +277,7 @@ export default function InferenceTable({
       ...(showQuerySplit
         ? [
             {
+              id: 'querySplit',
               header: headers.querySplit,
               cell: (row: InferenceData) => querySplitLabel(row, locale),
               sortValue: (row: InferenceData) => querySplitLabel(row, locale),
@@ -271,6 +285,7 @@ export default function InferenceTable({
               importance: 'key' as const,
             },
             {
+              id: 'queryRequests',
               header: headers.queryRequests,
               align: 'right' as const,
               cell: (row: InferenceData) =>
@@ -283,6 +298,7 @@ export default function InferenceTable({
         : []),
       ...(showRoleGpus
         ? (['prefill', 'decode'] as const).map((pool) => ({
+            id: pool,
             header: pool === 'prefill' ? headers.prefillGpus : headers.decodeGpus,
             align: 'right' as const,
             cell: (row: InferenceData) => {
@@ -303,6 +319,7 @@ export default function InferenceTable({
           }))
         : []),
       {
+        id: 'xMetric',
         header: headers.xMetric,
         align: 'right',
         cell: (row) => formatInferenceTableNumber(row.x),
@@ -311,6 +328,7 @@ export default function InferenceTable({
         importance: 'key',
       },
       {
+        id: 'throughput',
         header: headers.throughput,
         align: 'right',
         cell: (row) => formatInferenceTableNumber(row.tput_per_gpu ?? 0, 1),
@@ -325,6 +343,7 @@ export default function InferenceTable({
             (key === 'p90_ttft' ? 'P90 TTFT (s)' : 'P90 E2E Latency (s)'),
         )
         .map((key) => ({
+          id: key,
           header: key === 'p90_ttft' ? headers.p90Ttft : headers.p90E2el,
           align: 'right' as const,
           cell: (row: InferenceData) => formatInferenceTableNumber(p90LatencySeconds(row, key), 3),

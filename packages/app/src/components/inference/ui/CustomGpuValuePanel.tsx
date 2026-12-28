@@ -194,11 +194,20 @@ const CustomGpuValuePanel = memo(
       const filtersChanged = didCustomGpuPanelFiltersChange(prevFilters, currentFilters);
 
       if (filtersChanged) {
+        applyValues(buildAppliedCustomGpuValues(stableGpus, defaultValues));
         setLastCalculatedValues(defaultValues);
         setInputErrors({});
         previousFiltersRef.current = currentFilters;
       }
-    }, [defaultValues, selectedModel, selectedPrecisions, selectedScenario, selectedYAxisMetric]);
+    }, [
+      applyValues,
+      defaultValues,
+      selectedModel,
+      selectedPrecisions,
+      selectedScenario,
+      selectedYAxisMetric,
+      stableGpus,
+    ]);
 
     const handleInputChange = useCallback(
       (gpuKey: string, value: string) => {

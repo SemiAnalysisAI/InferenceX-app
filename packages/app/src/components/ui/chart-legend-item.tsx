@@ -157,7 +157,10 @@ function LegendRow({
           type="checkbox"
           id={id}
           checked={neonSelected ?? isActive}
-          onChange={() => onClick(hw || name)}
+          onChange={() => {
+            if (isActive) onHoverEnd?.();
+            onClick(hw || name);
+          }}
           aria-label={
             neonSelected === undefined
               ? accessibleLabel
@@ -299,6 +302,7 @@ function LegendRow({
           onClick={() => {
             // The hide button disappears when the series is deselected.
             checkbox.current?.focus({ preventScroll: true });
+            onHoverEnd?.();
             onRemove!(hw || name);
           }}
         >

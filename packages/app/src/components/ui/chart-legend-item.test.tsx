@@ -93,6 +93,18 @@ describe('ChartLegendItem interactions and accessible names', () => {
     expect(onHoverEnd).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['[data-legend-remove]', 'input'])(
+    'ends the hover when %s hides the series',
+    (control) => {
+      const onHoverEnd = mock();
+      render({ isActive: true, onHover: mock(), onHoverEnd, onRemove: mock() });
+      const target = container.querySelector<HTMLElement>(control)!;
+      move(document.body, target);
+      act(() => target.click());
+      expect(onHoverEnd).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('keeps hide and points outside the label and returns focus before hide disappears', () => {
     const onClick = mock();
     const onRemove = mock();
