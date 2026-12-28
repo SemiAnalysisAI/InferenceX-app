@@ -139,16 +139,26 @@ describe('engine variants', () => {
   const sglang = resolveDrafterVariant('Kimi-K3.1-Pro', 'sglang');
   const vllm = resolveDrafterVariant('Kimi-K3.1-Pro', 'vllm');
 
-  it('splits only Kimi-K3.1-Pro, RadixArk DFlash first as the default', () => {
+  it('lists the split models and keeps RadixArk DFlash first for Kimi', () => {
     const withVariants = Object.keys(MODEL_REGISTRY).filter(
       (name) => modelDrafterVariants(name).length > 0,
     );
-    expect(withVariants).toEqual(['Kimi-K3.1-Pro']);
+    expect(withVariants).toEqual(['Kimi-K3.1-Pro', 'MiniMax-M4']);
     expect(modelDrafterVariants('Kimi-K3.1-Pro').map((v) => v.id)).toEqual([
       'sglang',
       'vllm',
       'csplash',
     ]);
+  });
+
+  it('separates the two M4 previews even though both report mtp', () => {
+    const engines = ['sglang', 'dynamo-vllm'];
+    const rows = (engine: string | null) =>
+      engines.filter((framework) =>
+        rowInDrafterVariant(resolveDrafterVariant('MiniMax-M4', engine), 'mtp', framework),
+      );
+    expect(rows(null)).toEqual(['sglang']);
+    expect(rows('vllm')).toEqual(['dynamo-vllm']);
   });
 
   it('resolves a missing or unknown request to the default and other models to null', () => {

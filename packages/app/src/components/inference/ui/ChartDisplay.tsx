@@ -266,6 +266,8 @@ const STRINGS = {
     updated: 'Updated:',
     e2eNormIntvtyDisclaimer:
       'E2E Normalized Interactivity requires persisted per-request traces, so unofficial-run overlays are unavailable for this experimental view.',
+    m4SplitDisclaimer:
+      'MiniMax M4 previews use different speculative decoding settings. We show SGLang and Dynamo vLLM separately because the results do not isolate engine performance.',
     engineSplitDisclaimer:
       'Kimi K3.1 Pro’s Inferact DSpark results (vLLM and TokenSpeed), RadixArk DFlash results (SGLang and TokenSpeed) and CSplash results (vLLM) use different speculative drafters, so the graphs are not comparable with each other.',
     completedSequenceLengths: (count: string) =>
@@ -305,6 +307,8 @@ const STRINGS = {
     updated: '更新时间：',
     e2eNormIntvtyDisclaimer:
       '端到端归一化交互性需要持久化的逐请求 trace 数据，因此该实验性视图不支持非官方运行覆盖。',
+    m4SplitDisclaimer:
+      'MiniMax M4 的两组预览结果使用不同的推测解码设置，性能差异不能单独归因于引擎，因此分图显示 SGLang 和 Dynamo vLLM。',
     engineSplitDisclaimer:
       'Kimi K3.1 Pro 的 Inferact DSpark 结果（vLLM 和 TokenSpeed）、RadixArk DFlash 结果（SGLang 和 TokenSpeed）与 CSplash 结果（vLLM）使用不同的投机解码 drafter，acceptance length 不同，因此各图表之间不可直接比较。',
     completedSequenceLengths: (count: string) => `当前所有数据点的已完成请求（n=${count}）`,
@@ -729,13 +733,15 @@ export default function ChartDisplay({
     localOfficialOverride,
   } = useUnofficialRun();
   const { tcoBasis, chipBasis, selectedDrafter, scenarioResolved } = useGlobalFilterSelection();
+  const engineSplitDisclaimer =
+    selectedModel === 'MiniMax-M4' ? t.m4SplitDisclaimer : t.engineSplitDisclaimer;
   const drafterHelp = powerXLayout && selectedDrafter && (
     <InfoHelp
       label={selectedDrafter.label}
       value="powerx-drafter"
       triggerTestId="engine-split-disclaimer"
     >
-      {t.engineSplitDisclaimer}
+      {engineSplitDisclaimer}
     </InfoHelp>
   );
   const { setChipBasis } = useGlobalFilterActions();
@@ -1785,7 +1791,7 @@ export default function ChartDisplay({
                               className="mt-1 text-xs text-muted-foreground"
                               data-testid="engine-split-disclaimer"
                             >
-                              {t.engineSplitDisclaimer}
+                              {engineSplitDisclaimer}
                             </p>
                           )}
                         </>
