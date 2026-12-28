@@ -1,7 +1,14 @@
 import { Info } from 'lucide-react';
 
-import { hardwareKeyMatchesAnyBase } from '@/lib/catalog/constants';
-import { Model, Scenario } from '@/lib/catalog/data-mappings';
+import {
+  isPublishedPoint,
+  isPublishedSeries,
+  matchesPreviewSeries,
+  PREVIEW_SERIES,
+  type PreviewPoint,
+  type PreviewSeriesConfig,
+} from '@/lib/benchmarks/preview-results';
+import { Scenario } from '@/lib/catalog/data-mappings';
 import type { Locale } from '@/lib/i18n/i18n';
 
 export const JALAPENO_PREVIEW_STRINGS = {
@@ -124,96 +131,22 @@ export const SN50_PREVIEW_STRINGS = {
   },
 } as const;
 
-export const OFFICIAL_PREVIEW_SERIES = [
-  {
-    id: 'jalapeno-official-preview',
-    baseGpuKeys: ['jalapeno'],
-    strings: JALAPENO_PREVIEW_STRINGS,
-  },
-  {
-    id: 'vera-rubin-official-preview',
-    baseGpuKeys: ['vr200'],
-    strings: VERA_RUBIN_PREVIEW_STRINGS,
-  },
-  {
-    id: 'tpuv7-official-preview',
-    baseGpuKeys: ['tpuv7'],
-    strings: TPUV7_PREVIEW_STRINGS,
-  },
-  {
-    id: 'trainium3-official-preview',
-    baseGpuKeys: ['trn3'],
-    strings: TRAINIUM3_PREVIEW_STRINGS,
-  },
-  {
-    id: 'ascend950pr-official-preview',
-    baseGpuKeys: ['ascend950pr'],
-    strings: ASCEND_950PR_PREVIEW_STRINGS,
-  },
-  {
-    id: 'sn50-official-non-standard-preview',
-    baseGpuKeys: ['sn50'],
-    strings: SN50_PREVIEW_STRINGS,
-  },
-  {
-    id: 'gpt-ada-mi355x-official-preview',
-    baseGpuKeys: ['mi355x_gpt-ada'],
-    strings: GPT_ADA_PREVIEW_STRINGS,
-  },
-  {
-    id: 'gpt-ada-gb300-official-preview',
-    baseGpuKeys: ['gb300_dynamo-gpt-ada'],
-    strings: GPT_ADA_PREVIEW_STRINGS,
-  },
-  // Every MiniMax M4 result is a preview, whatever the hardware or engine.
-  {
-    id: 'minimax-m4-official-preview',
-    baseGpuKeys: [],
-    models: [Model.MiniMax_M4, 'minimaxm4'],
-    strings: MINIMAX_M4_PREVIEW_STRINGS,
-  },
-] as const;
+const PREVIEW_STRINGS = {
+  'jalapeno-official-preview': JALAPENO_PREVIEW_STRINGS,
+  'vera-rubin-official-preview': VERA_RUBIN_PREVIEW_STRINGS,
+  'tpuv7-official-preview': TPUV7_PREVIEW_STRINGS,
+  'trainium3-official-preview': TRAINIUM3_PREVIEW_STRINGS,
+  'ascend950pr-official-preview': ASCEND_950PR_PREVIEW_STRINGS,
+  'sn50-official-non-standard-preview': SN50_PREVIEW_STRINGS,
+  'gpt-ada-mi355x-official-preview': GPT_ADA_PREVIEW_STRINGS,
+  'gpt-ada-gb300-official-preview': GPT_ADA_PREVIEW_STRINGS,
+  'minimax-m4-official-preview': MINIMAX_M4_PREVIEW_STRINGS,
+};
 
-interface PreviewSeriesConfig {
-  baseGpuKeys: readonly string[];
-  models?: readonly string[];
-}
-
-interface PreviewPoint {
-  hwKey: unknown;
-  model?: string;
-  benchmark_type?: string;
-  precision?: string;
-  run_url?: string | null;
-}
-
-// InferenceX #5732 published just this AgentX series.
-function isPublishedSeries(point: PreviewPoint): boolean {
-  return (
-    point.hwKey === 'vr200_dynamo-sglang' &&
-    point.model === Model.Qwen3_8_Flash_Next &&
-    point.benchmark_type === 'agentic_traces' &&
-    point.precision === 'fp4'
-  );
-}
-
-// Older vendor submissions can have no URL. Only a public run retires a point's notice.
-function isPublishedPoint(point: PreviewPoint): boolean {
-  return (
-    isPublishedSeries(point) &&
-    point.run_url?.startsWith('https://github.com/SemiAnalysisAI/InferenceX/actions/runs/') === true
-  );
-}
-
-function matchesPreviewSeries(point: PreviewPoint, config: PreviewSeriesConfig): boolean {
-  if (config.models?.includes(String(point.model))) return true;
-  return hardwareKeyMatchesAnyBase(String(point.hwKey), config.baseGpuKeys);
-}
-
-export function isPreviewResult(point: PreviewPoint): boolean {
-  if (isPublishedPoint(point)) return false;
-  return OFFICIAL_PREVIEW_SERIES.some((config) => matchesPreviewSeries(point, config));
-}
+export const OFFICIAL_PREVIEW_SERIES = PREVIEW_SERIES.map((series) => ({
+  ...series,
+  strings: PREVIEW_STRINGS[series.id],
+}));
 
 interface ShownSeries {
   hwKey: string;

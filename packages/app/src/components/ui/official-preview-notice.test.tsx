@@ -4,12 +4,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
 import {
-  isPreviewResult,
   OFFICIAL_PREVIEW_SERIES,
   OfficialPreviewNotices,
   selectPreviewSeries,
   shownPreviews,
 } from '@/components/ui/official-preview-notice';
+import { isPreviewResult } from '@/lib/benchmarks/preview-results';
 
 let container: HTMLDivElement;
 let root: Root;
