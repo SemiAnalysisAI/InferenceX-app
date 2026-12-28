@@ -449,11 +449,15 @@ const BLOB_PURGE_TIME_MS = 240_000;
  * response. It sweeps every generation's blobs that are older than
  * `STRAY_BLOB_MARGIN_MS`, which covers the generation the purge retired and any
  * an earlier sweep left behind, and on an immediate purge the content-addressed
- * blobs too. The new generation, which warmup and visitors fill meanwhile, is
- * never touched. Deletion stops after `BLOB_PURGE_TIME_MS` and warns with what
- * it left, which the next purge's sweep removes first.
+ * blobs too, except the keys `servedContent` returns. The new generation, which
+ * warmup and visitors fill meanwhile, is never touched. Deletion stops after
+ * `BLOB_PURGE_TIME_MS` and warns with what it left, which the next purge's sweep
+ * removes first.
  */
-export function purgeAll({ immediate = false }: { immediate?: boolean } = {}): void {
+export function purgeAll({
+  immediate = false,
+  servedContent,
+}: { immediate?: boolean; servedContent?: () => Promise<ReadonlySet<string>> } = {}): void {
   const deadline = Date.now() + BLOB_PURGE_TIME_MS;
   const strayCutoff = new Date(Date.now() - STRAY_BLOB_MARGIN_MS);
   const stale = immediate ? { expire: 0 } : 'max';
@@ -468,7 +472,9 @@ export function purgeAll({ immediate = false }: { immediate?: boolean } = {}): v
   after(async () => {
     try {
       await blobPurge('generation/', strayCutoff, deadline);
-      if (immediate) await blobPurge(CONTENT_BLOB_KEY_PREFIX, strayCutoff, deadline);
+      if (immediate) {
+        await blobPurge(CONTENT_BLOB_KEY_PREFIX, strayCutoff, deadline, await servedContent?.());
+      }
     } catch (error) {
       if (error instanceof BlobPurgeTimeLimitError) {
         console.warn('[api-cache] blob purge', error.message);

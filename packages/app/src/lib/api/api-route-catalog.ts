@@ -952,7 +952,7 @@ export const apiRouteCatalog = [
       en: 'Secret-protected cache invalidation mutation for operators; it is not a public application contract.',
       zh: '供运维人员使用的密钥保护缓存失效写操作；它不是公开应用契约。',
     },
-    sourceSha256: '07820a7d1a7e47226bf45dfff81c917eef67aa4f323d5c6648d1ad77973c58a7',
+    sourceSha256: 'bbbe348234771a709ff417dbe1545a70038d7167eb7039bdc6c69670f302e7cb',
   },
   {
     source: 'src/app/api/v1/latest-images/route.ts',
@@ -1066,7 +1066,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-request-timeline',
-    sourceSha256: 'f1e708dca1585c4d84262a816fa49fca661a5146ac0064a01e86c8c1030b2cc7',
+    sourceSha256: '34c70a35e3165b12bac3b175e89601e8e68cc40a057c5c949af9cdab34c23ff3',
   },
   {
     source: 'src/app/api/v1/request-timeline-lanes/route.ts',
@@ -2304,7 +2304,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/cache/api-cache.ts',
-    sourceSha256: '200a00b2a53435a0c0903407e3676a94123e0c9062b92e7fecb31e73b934fd51',
+    sourceSha256: '04cbc9c1f679eb28e131aba46d289d90fed4d55c71425a3fce1b2cda18b3d470',
     reviewArea: {
       en: 'Public CDN tags, cache lifetimes, Blob key dimensions, and purge behavior.',
       zh: '公开 CDN 标签、缓存时长、Blob 键维度和清除行为。',
@@ -2320,7 +2320,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/cache/blob-cache.ts',
-    sourceSha256: 'af257c09e2369a9312ab9cbb58b49f9d094fe1dc12be8626816cc4cd90ec24b0',
+    sourceSha256: '302fa8b03eb89ff217cb683692d1bd96ac5fccede07dda5d1f4c8992a2f3d132',
     reviewArea: {
       en: 'Blob cache read, write, prefix migration, and purge behavior.',
       zh: 'Blob 缓存读取、写入、前缀迁移和清除行为。',
@@ -2669,7 +2669,7 @@ export const apiContractSourceDigests = [
     // stored timeline it cannot read. It returns the same RequestTimeline
     // document; current stored gzip can also stream directly with unchanged
     // CDN headers, bypassing the parsed-object Blob cache to bound memory.
-    sourceSha256: 'f8e930069775eaeb95bbf0a0fdcf50da3ed8cef35a8333b639be6e460b1572c5',
+    sourceSha256: '402af0015e52ec3909de1d7af62a46c1b7f91cbc7239260cbffa1a521cf3bf35',
     reviewArea: {
       en: 'Request timeline metadata, request event records, units, and nullable timings.',
       zh: '请求时间线元数据、请求事件记录、单位和可空计时字段。',

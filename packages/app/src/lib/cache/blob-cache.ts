@@ -115,17 +115,18 @@ export class BlobPurgeTimeLimitError extends Error {
 
 /**
  * Delete cached blobs, optionally within a key prefix, keeping every blob
- * uploaded at or after `uploadedBefore` when it is given. No-op when
- * unconfigured. Deletes go out in small batches, and a rate-limited call waits
- * for Blob's `retryAfter` and is sent again, so a purge of thousands of blobs
- * finishes instead of failing on the limit. With a `deadline` (epoch ms) it
- * starts no call and no wait that would pass it, and rejects with a
- * `BlobPurgeTimeLimitError` instead.
+ * uploaded at or after `uploadedBefore` when it is given and every key in
+ * `keep`, which is relative to that prefix. No-op when unconfigured. Deletes go
+ * out in small batches, and a rate-limited call waits for Blob's `retryAfter`
+ * and is sent again, so a purge of thousands of blobs finishes instead of
+ * failing on the limit. With a `deadline` (epoch ms) it starts no call and no
+ * wait that would pass it, and rejects with a `BlobPurgeTimeLimitError` instead.
  */
 export async function blobPurge(
   keyPrefix = '',
   uploadedBefore?: Date,
   deadline?: number,
+  keep?: ReadonlySet<string>,
 ): Promise<number> {
   if (!blobEnabled()) return 0;
   const prefix = `${getPrefix()}${keyPrefix}`;
@@ -167,7 +168,11 @@ export async function blobPurge(
     listed = true;
     cursor = result.hasMore ? result.cursor : undefined;
     const urls = result.blobs
-      .filter((b) => !uploadedBefore || b.uploadedAt < uploadedBefore)
+      .filter(
+        (b) =>
+          (!uploadedBefore || b.uploadedAt < uploadedBefore) &&
+          !keep?.has(b.pathname.slice(prefix.length)),
+      )
       .map((b) => b.url);
     listedLeft = urls.length;
     for (let start = 0; start < urls.length; start += PURGE_BATCH_SIZE) {
