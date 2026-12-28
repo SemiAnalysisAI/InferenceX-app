@@ -253,7 +253,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-submissions-view',
-    sourceSha256: 'ecfbca98e1deef38618b7576007365afaa71d78aabae3fe4670f00a8e28f75a2',
+    sourceSha256: '322e8b5d7f6f7e72091341f084027c0db07ed44988f100846f442fd6577c4dbd',
   },
   {
     source: 'src/app/api/v1/views/video/route.ts',
@@ -1128,7 +1128,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-submissions',
-    sourceSha256: 'dfbfe9ef397b3a583c92dcef3736233fd4b77290fc3d4fb9233d49891883abe7',
+    sourceSha256: '8a2cfdcb6a13e054cbcfb37cb8f232ef4083fa2a51410cbf6d535e415cc592e2',
   },
   {
     source: 'src/app/api/v1/tco-feed/route.ts',
@@ -2685,7 +2685,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/submissions.ts',
-    sourceSha256: 'ff917be71660c79aba47e10575d7506e9a284a0ecc6b2fbdaa1787756463270d',
+    sourceSha256: '31f258d3f519b366d0cfcfab7e10c2be70b5e50c059ad445b4d9b065182eaa20',
     reviewArea: {
       en: 'Submission summary and daily hardware volume row fields.',
       zh: '提交汇总和每日硬件提交量行字段。',

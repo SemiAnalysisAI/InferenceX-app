@@ -4,8 +4,8 @@ import {
   computePreviousImages,
   computePreviousRuns,
   computeTotalStats,
-  getVendor,
   groupVolumeByWeek,
+  matchesSubmissionSearch,
   selectVolumeRows,
   SUBMISSION_VENDORS,
   submissionRowKey,
@@ -24,7 +24,6 @@ import {
 } from '@/lib/views-api/params';
 import { VIEW_QUERY_PARAMS } from '@/lib/views-api/registry';
 import { readResponse, sourceRequest } from '@/lib/views-api/source';
-import { DB_MODEL_TO_DISPLAY } from '@semianalysisai/inferencex-constants';
 import type { NextRequest } from 'next/server';
 export const dynamic = 'force-dynamic';
 export function GET(request: NextRequest) {
@@ -56,19 +55,7 @@ export function GET(request: NextRequest) {
     const previousRuns = computePreviousRuns(summary);
     const previousImages = computePreviousImages(summary);
     const rows = summary
-      .filter(
-        (row) =>
-          !search.trim() ||
-          [
-            row.hardware,
-            row.model,
-            row.framework,
-            row.precision,
-            row.spec_method,
-            getVendor(row.hardware),
-            DB_MODEL_TO_DISPLAY[row.model] ?? row.model,
-          ].some((value) => value.toLowerCase().includes(search)),
-      )
+      .filter((row) => matchesSubmissionSearch(row, search))
       .toSorted(
         (a, b) =>
           (typeof a[sort] === 'number' && typeof b[sort] === 'number'

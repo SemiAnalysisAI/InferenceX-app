@@ -50,6 +50,17 @@ describe('volumeVendors', () => {
       ]),
     ).toEqual(['nvidia', 'amd', 'openai', 'google']);
   });
+
+  it('gives Trainium3 a line and counts it in the cumulative total', () => {
+    const volume = [
+      { date: '2026-01-05', hardware: 'h200', datapoints: 10 },
+      { date: '2026-01-05', hardware: 'trn3', datapoints: 7 },
+    ];
+    expect(volumeVendors(volume)).toEqual(['nvidia', 'aws']);
+    expect(computeCumulative(volume)).toEqual([
+      { date: '2026-01-05', vendors: { nvidia: 10, aws: 7 }, total: 17 },
+    ]);
+  });
 });
 
 describe('groupVolumeByWeek', () => {
@@ -112,6 +123,7 @@ describe('computeTotalStats', () => {
       date: '2026-01-10',
       total_datapoints: 100,
       distinct_sequences: 3,
+      scenarios: ['1k/1k', '1k/8k', '8k/1k'],
       distinct_concurrencies: 10,
       max_concurrency: 30,
       image: null,
@@ -133,6 +145,7 @@ describe('computeTotalStats', () => {
       date: '2026-01-05',
       total_datapoints: 50,
       distinct_sequences: 2,
+      scenarios: ['1k/1k', '8k/1k'],
       distinct_concurrencies: 5,
       max_concurrency: 15,
       image: null,
@@ -165,6 +178,7 @@ describe('computePreviousImages', () => {
     decode_ep: 1,
     total_datapoints: 10,
     distinct_sequences: 2,
+    scenarios: ['1k/1k', '8k/1k'],
     distinct_concurrencies: 5,
     max_concurrency: 64,
   };
@@ -222,6 +236,7 @@ describe('computePreviousRuns', () => {
     decode_ep: 1,
     total_datapoints: 10,
     distinct_sequences: 2,
+    scenarios: ['1k/1k', '8k/1k'],
     distinct_concurrencies: 5,
     max_concurrency: 64,
   };
@@ -270,6 +285,7 @@ describe('buildInferenceCompareUrl', () => {
     decode_ep: 1,
     total_datapoints: 10,
     distinct_sequences: 2,
+    scenarios: ['1k/1k', '8k/1k'],
     distinct_concurrencies: 5,
     max_concurrency: 64,
   };
@@ -286,8 +302,44 @@ describe('buildInferenceCompareUrl', () => {
     expect(parsed.searchParams.get('i_dstart')).toBe('2026-05-10');
     expect(parsed.searchParams.get('i_dend')).toBe('2026-05-12');
     expect(parsed.searchParams.get('i_prec')).toBe('fp8');
-    expect(parsed.searchParams.get('i_gpus')).toContain('h200');
-    expect(parsed.searchParams.get('i_gpus')).toContain('mtp');
+    expect(parsed.searchParams.get('i_seq')).toBe('8k/1k');
+    expect(parsed.searchParams.get('i_gpus')).toBe('h200_sglang_mtp');
+  });
+
+  const compareParams = (
+    current: Partial<SubmissionSummaryRow>,
+    previous: Partial<SubmissionSummaryRow> = current,
+  ) => {
+    const url = buildInferenceCompareUrl(
+      { ...base, date: '2026-05-12', image: null, ...current },
+      { ...base, date: '2026-05-10', image: null, ...previous },
+    );
+    return url === null ? null : new URL(url, 'https://example.com').searchParams;
+  };
+
+  it('names the AgentX line, which joins the spec methods of an engine', () => {
+    const params = compareParams({ scenarios: ['agentic-traces'] });
+    expect(params?.get('i_seq')).toBe('agentic-traces');
+    expect(params?.get('i_gpus')).toBe('h200_sglang');
+  });
+
+  it('opens a workload that both runs measured', () => {
+    const params = compareParams(
+      { scenarios: ['1k/1k', 'agentic-traces'] },
+      { scenarios: ['1k/1k', '8k/1k'] },
+    );
+    expect(params?.get('i_seq')).toBe('1k/1k');
+    expect(params?.get('i_gpus')).toBe('h200_sglang_mtp');
+    expect(compareParams({ scenarios: ['agentic-traces'] }, { scenarios: ['8k/1k'] })).toBeNull();
+  });
+
+  it('opens the engine graph that shows the row', () => {
+    const kimi = { model: 'kimik3.1', scenarios: ['agentic-traces'] };
+    expect(compareParams({ ...kimi, framework: 'vllm' })?.get('g_engine')).toBe('vllm');
+    expect(
+      compareParams({ ...kimi, framework: 'vllm', spec_method: 'draft_model' })?.get('g_engine'),
+    ).toBe('csplash');
+    expect(compareParams({ scenarios: ['agentic-traces'] })?.has('g_engine')).toBe(false);
   });
 
   it('returns null when the model prefix has no display mapping', () => {
