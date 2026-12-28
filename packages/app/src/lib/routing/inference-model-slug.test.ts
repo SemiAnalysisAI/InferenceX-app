@@ -111,11 +111,23 @@ describe('getInferenceModelBySlug', () => {
     expect(getInferenceModelBySlug('glm-5')?.slug).toBe('glm-5-1');
   });
 
-  it('returns null for unknown and reserved segments', () => {
-    expect(getInferenceModelBySlug('agentic')).toBeNull();
-    expect(getInferenceModelBySlug('logs')).toBeNull();
-    expect(getInferenceModelBySlug('not-a-model')).toBeNull();
+  it.each([
+    ['glm-53', 'glm-5-3'],
+    ['glm-5.3', 'glm-5-3'],
+    ['glm-53-flash', 'glm-5-3-flash'],
+    ['kimi-k3-1-pro', 'kimi-k31-pro'],
+    ['deepseek-v4-1-flash', 'deepseek-v41-flash'],
+    ['qwen3-8-flash-next', 'qwen-3-8-flash-next'],
+  ])('resolves the spelling %s to %s', (spelling, slug) => {
+    expect(getInferenceModelBySlug(spelling)?.slug).toBe(slug);
   });
+
+  it.each(['agentic', 'logs', 'not-a-model', 'deepseek-v4-flash', 'qwen-3-8', 'glm-5-3101', '-'])(
+    'returns null for the unknown or reserved segment %s',
+    (segment) => {
+      expect(getInferenceModelBySlug(segment)).toBeNull();
+    },
+  );
 
   it('alias targets all resolve to canonical entries', () => {
     for (const [alias, target] of Object.entries(INFERENCE_MODEL_ALIASES)) {

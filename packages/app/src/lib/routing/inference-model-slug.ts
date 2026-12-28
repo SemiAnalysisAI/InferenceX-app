@@ -1,6 +1,7 @@
 import { COMPARE_MODEL_ALIASES, COMPARE_MODEL_SLUGS } from '../compare/compare-slug';
 import { getModelCategory, isModelVisible, Model } from '../catalog/data-mappings';
 import { getDashboardRoute } from './dashboard-routes';
+import { nameKey } from './name-key';
 
 const INFERENCE_PATH = getDashboardRoute('inference').path;
 
@@ -47,10 +48,18 @@ export const INFERENCE_MODEL_ALIASES: Readonly<Record<string, string>> = {
   ),
 };
 
+const SLUG_BY_NAME: ReadonlyMap<string, string> = new Map([
+  ...Object.entries(INFERENCE_MODEL_ALIASES).map(
+    ([alias, slug]) => [nameKey(alias), slug] as const,
+  ),
+  ...INFERENCE_MODEL_SLUGS.flatMap((entry) =>
+    [entry.slug, entry.model, entry.seoName].map((name) => [nameKey(name), entry.slug] as const),
+  ),
+]);
+
+/** Resolves canonical slugs, aliases and other spellings of a model's name. */
 export function getInferenceModelBySlug(rawSlug: string): InferenceModelSlug | null {
-  const lower = rawSlug.toLowerCase();
-  const canonical = INFERENCE_MODEL_ALIASES[lower] ?? lower;
-  return SLUG_TO_ENTRY.get(canonical) ?? null;
+  return SLUG_TO_ENTRY.get(SLUG_BY_NAME.get(nameKey(rawSlug)) ?? '') ?? null;
 }
 
 export function inferenceModelSlugForModel(model: Model): string | null {

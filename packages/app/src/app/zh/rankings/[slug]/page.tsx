@@ -25,7 +25,8 @@ import {
   rankingPageTitleZh,
 } from '@/lib/live-seo/rankings-zh';
 import { getRankingPageData, type RankingPageData } from '@/lib/live-seo/run-rankings-data.server';
-import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
+import { getModelArchitecture } from '@/lib/catalog/model-architectures';
+import { inferenceModelPath } from '@/lib/routing/inference-model-slug';
 import { RANKED_CHIP_LABELS, RANKING_STANDARD_TIER } from '@/lib/live-seo/ranking-tier';
 
 export const revalidate = 86400;
@@ -210,11 +211,15 @@ export default async function ZhRankingPage({ params }: Props) {
     faq,
     exploreHeading: '继续探索数据',
     exploreLinks: [
-      {
-        href: `/zh/model/${entry.model.slug}`,
-        label: `${entry.model.seoName} 详解：架构、评估与性能`,
-      },
-      { href: `/zh${getDashboardRoute('inference').path}`, label: '交互式推理仪表盘' },
+      ...(getModelArchitecture(entry.model.model)
+        ? [
+            {
+              href: `/zh/model/${entry.model.slug}`,
+              label: `${entry.model.seoName} 详解：架构、评估与性能`,
+            },
+          ]
+        : []),
+      { href: `/zh${inferenceModelPath(entry.model.slug)}`, label: '交互式推理仪表盘' },
       { href: '/zh/overview', label: '跨模型推理排行榜' },
       { href: '/zh/compare', label: 'GPU 一对一对比' },
       { href: '/zh/chips', label: 'GPU 规格与价格' },
