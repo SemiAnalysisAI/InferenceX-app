@@ -1076,6 +1076,62 @@ describe('overview platform selection', () => {
     expect(pair?.baseline.missingReason).toBe('cannot_reach_at_tier');
   });
 
+  it.each([
+    {
+      name: 'uses a better series whose slowest run is just above the target speed',
+      atTarget: { framework: 'vllm', precision: Precision.FP4 },
+      above: [
+        [50.5, 13_500],
+        [80, 11_000],
+      ],
+      value: 13_500,
+      framework: 'dynamo-sglang',
+    },
+    {
+      name: 'uses better FP4 runs above the target speed instead of FP8 at it',
+      atTarget: { framework: 'vllm', precision: Precision.FP8 },
+      above: [
+        [60, 8100],
+        [80, 6300],
+      ],
+      value: 8100,
+      framework: 'dynamo-sglang',
+    },
+    {
+      name: 'keeps the result at the target speed when faster runs serve less',
+      atTarget: { framework: 'vllm', precision: Precision.FP4 },
+      above: [
+        [90, 3000],
+        [120, 2000],
+      ],
+      value: 7500,
+      framework: 'vllm',
+    },
+  ] satisfies {
+    name: string;
+    atTarget: Partial<BenchmarkRow>;
+    above: [number, number][];
+    value: number;
+    framework: string;
+  }[])('$name', ({ atTarget, above, value, framework }) => {
+    const summary = buildOverviewModelSummary(Model.Qwen3_5, [
+      ...frontier([8600, 7500, 6000, 5200], { hardware: 'gb300', ...atTarget }),
+      ...frontierAt(above, {
+        hardware: 'gb300',
+        framework: 'dynamo-sglang',
+        precision: Precision.FP4,
+        disagg: true,
+        is_multinode: true,
+      }),
+    ]);
+
+    expect(headlinePairOf(summary, 'gb300-vs-b200')?.candidate).toMatchObject({
+      missingReason: null,
+      costPerMtok: overviewCostPerMtok('gb300', value),
+      read: { value, estimated: false, config: { framework } },
+    });
+  });
+
   it('shows each platform’s independently selected release', () => {
     const summary = buildOverviewModelSummary(Model.Kimi_K2_5, [
       ...frontier([10800, 9000, 7200, 5400], {

@@ -126,6 +126,7 @@ describe('live-seo number formatting', () => {
   it('formats costs at cents precision with a sub-cent fallback', () => {
     expect(fmtCostPerMtok(1.234)).toBe('$1.23');
     expect(fmtCostPerMtok(0.056)).toBe('$0.056');
+    expect(fmtCostPerMtok(0.00047)).toBe('$0.00047');
     expect(fmtGpuHour(2.5)).toBe('$2.50');
   });
 

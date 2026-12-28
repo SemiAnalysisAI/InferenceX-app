@@ -202,7 +202,7 @@ async function loadRunPageData(slug: string): Promise<RunPageData | null> {
   return buildRunPageData(entry, rows);
 }
 
-const getCachedRunPageData = cachedDerivedData(loadRunPageData, 'run-page-data-v2');
+const getCachedRunPageData = cachedDerivedData(loadRunPageData, 'run-page-data-v3');
 
 export const getRunPageData: (slug: string) => Promise<RunPageData | null> =
   cache(getCachedRunPageData);
@@ -241,7 +241,7 @@ async function loadRankingPageData(slug: string): Promise<RankingPageData | null
   };
 }
 
-const getCachedRankingPageData = cachedDerivedData(loadRankingPageData, 'ranking-page-data-v4');
+const getCachedRankingPageData = cachedDerivedData(loadRankingPageData, 'ranking-page-data-v5');
 
 export const getRankingPageData: (slug: string) => Promise<RankingPageData | null> =
   cache(getCachedRankingPageData);

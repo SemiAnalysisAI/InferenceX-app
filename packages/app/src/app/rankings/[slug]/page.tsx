@@ -24,7 +24,7 @@ import {
 } from '@/lib/live-seo/rankings';
 import { getRankingPageData, type RankingPageData } from '@/lib/live-seo/run-rankings-data.server';
 import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
-import { RANKING_STANDARD_TIER } from '@/lib/live-seo/ranking-tier';
+import { RANKED_CHIP_LABELS, RANKING_STANDARD_TIER } from '@/lib/live-seo/ranking-tier';
 
 export const revalidate = 86400;
 
@@ -171,7 +171,7 @@ export default async function RankingPage({ params }: Props) {
   const t: RankingsStrings = {
     backLabel: 'GPU Rankings',
     heading,
-    scenarioNote: `Measured on ${scenarioLabel(data.scenario, 'en')} at a matched interactivity target of ${data.tier} tokens/s per user. Hardware without a measurement at this operating point is not ranked.`,
+    scenarioNote: `Measured on ${scenarioLabel(data.scenario, 'en')} at a matched interactivity target of ${data.tier} tokens/s per user. The ranking compares ${RANKED_CHIP_LABELS.join(', ')}. A chip among them without a measurement at this operating point is not ranked.`,
     tableCaption: `${heading}: live benchmark ranking`,
     colRank: 'Rank',
     colGpu: 'GPU',
@@ -198,7 +198,7 @@ export default async function RankingPage({ params }: Props) {
     methodologyHeading: 'Methodology',
     methodologyBody: [
       `Every number on this page is a measurement, not a spec-sheet estimate. The InferenceX fleet serves ${entry.model.seoName} on real hardware with community serving engines, sweeping concurrency to trace each platform's throughput-versus-interactivity frontier.`,
-      `Platforms are then read at the same operating point (${data.tier} tokens/s per user) so the comparison is iso-interactivity: a GPU cannot win by quoting throughput at an unusably slow per-user speed. Rankings default to ${RANKING_STANDARD_TIER} tokens/s per user, the speed current runs cover on the most hardware, and use another speed only when it ranks more GPUs for this model. Cost converts measured throughput to $ per million total tokens using $/GPU/hr rates from the SemiAnalysis AI Cloud TCO model.`,
+      `Platforms are then read at the same operating point (${data.tier} tokens/s per user) so the comparison is iso-interactivity: a GPU cannot win by quoting throughput at an unusably slow per-user speed. A faster run counts when it also serves more tokens than the platform's result at that speed. Rankings default to ${RANKING_STANDARD_TIER} tokens/s per user, the speed current runs cover on the most hardware, and use another speed only when it ranks more GPUs for this model. Cost converts measured throughput to $ per million total tokens using $/GPU/hr rates from the SemiAnalysis AI Cloud TCO model.`,
       `The derivation is shared with the InferenceX overview leaderboard, and results re-run continuously, so this ranking updates as new engine releases and configs land.`,
     ],
     faqHeading: 'Frequently Asked Questions',

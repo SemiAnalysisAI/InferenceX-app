@@ -59,6 +59,18 @@ describe('OVERVIEW_STRINGS.zh', () => {
   });
 });
 
+describe('overviewFormatters', () => {
+  it('keeps sub-cent costs apart', () => {
+    const { cost } = overviewFormatters('en');
+    expect([0.0599, 0.124, 0.0014, 0.00047].map((value) => cost.format(value))).toEqual([
+      '$0.060',
+      '$0.124',
+      '$0.0014',
+      '$0.00047',
+    ]);
+  });
+});
+
 const HISTORY_DATA: OverviewPageData = {
   models: [],
   tier: 50,

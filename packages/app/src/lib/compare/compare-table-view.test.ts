@@ -33,9 +33,9 @@ function makePoint(interactivity: number, throughput: number): GPUDataPoint {
 }
 
 describe('fmtCost', () => {
-  it('keeps a positive cost below a tenth of a cent from printing as $0.000', () => {
+  it('keeps costs below a cent apart', () => {
     expect(fmtCost(0.00038)).toBe('$0.00038');
-    expect(fmtCost(0.0012)).toBe('$0.001');
+    expect(fmtCost(0.0014)).toBe('$0.0014');
     expect(fmtCost(0.25)).toBe('$0.25');
   });
 });

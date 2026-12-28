@@ -115,6 +115,25 @@ describe('buildRankingsViewEntries', () => {
     for (const ranked of entries[0].rows) expect(ranked.value).toBeGreaterThan(0);
   });
 
+  it('names the chip whose best series starts just above the ranked speed', () => {
+    const entries = buildRankingsViewEntries(
+      entryFor('fastest-gpu', 'qwen-3-5'),
+      [
+        ...frontier('b300', [900, 800, 760, 700], [75, 110, 125, 150]),
+        ...frontier('gb300', [620, 515, 460, 390], [75, 100, 125, 160]),
+        ...frontier('gb300', [1355, 1314, 1267, 1132], [125.5, 135, 160, 216]).map((ranked) => ({
+          ...ranked,
+          framework: 'dynamo-sglang',
+        })),
+      ],
+      'single_turn_8k1k',
+    );
+    expect(entries[0].rows.map((r) => [r.rank, r.hardware, r.value, r.framework])).toEqual([
+      [1, 'gb300', 1355, 'Dynamo SGLang'],
+      [2, 'b300', 760, 'SGLang'],
+    ]);
+  });
+
   it('follows the curated overview scenarios when no scenario is given', () => {
     const entries = buildRankingsViewEntries(
       entryFor('cheapest-gpu', 'kimi-k3'),
