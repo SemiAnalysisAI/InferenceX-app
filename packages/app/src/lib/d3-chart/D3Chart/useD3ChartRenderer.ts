@@ -111,6 +111,8 @@ function rescaleForZoom(
   zoomConfig: ZoomConfig | undefined,
   transform: d3.ZoomTransform,
 ): { xScale: BuiltScale; yScale: BuiltScale } {
+  // Rescaling rounds the domain, which can push a log axis's end ticks just outside it.
+  if (transform.k === 1 && transform.x === 0 && transform.y === 0) return { xScale, yScale };
   const axes = zoomConfig?.axes ?? 'both';
   let zoomedX = xScale;
   let zoomedY = yScale;
@@ -489,12 +491,8 @@ export function useD3ChartRenderer<T>(props: D3ChartProps<T>, deps: RendererDeps
         : buildScale({ type: 'linear', domain: [0, 1] }, [height, 0]);
       scalesRef.current = { xScale, yScale };
 
-      const initialTransform = zoomTransformRef.current;
-      const restoresZoom =
-        zoomConfig?.enabled &&
-        (initialTransform.k !== 1 || initialTransform.x !== 0 || initialTransform.y !== 0);
-      const shown = restoresZoom
-        ? rescaleForZoom(xScale, yScale, zoomConfig, initialTransform)
+      const shown = zoomConfig?.enabled
+        ? rescaleForZoom(xScale, yScale, zoomConfig, zoomTransformRef.current)
         : { xScale, yScale };
 
       if (hasScales) {
