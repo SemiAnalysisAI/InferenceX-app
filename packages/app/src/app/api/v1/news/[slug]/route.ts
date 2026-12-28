@@ -19,6 +19,7 @@ function chartApiUrl(href: string) {
     i_prec: 'precisions',
     i_xmode: 'xmode',
     i_gpus: 'gpus',
+    i_best: 'best',
     i_dates: 'dates',
     i_metric: 'metric',
     i_spec: 'spec',
