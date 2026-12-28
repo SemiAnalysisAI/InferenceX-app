@@ -2,12 +2,12 @@ import { describe, expect, it } from 'bun:test';
 
 import type { BenchmarkRow } from '@/lib/api/api';
 import { toCalculatorBenchmarkRows } from '@/lib/benchmarks/benchmark-api-view';
+import { cacheReuseRecipeKey } from '@/lib/calculator/cache-reuse-recipe-key';
 import { Model, Scenario } from '@/lib/catalog/data-mappings';
 
 import {
   buildCacheReuse,
   cacheReuseModels,
-  cacheReuseRecipeKey,
   cacheReuseRecipes,
   cacheShareOf,
   defaultCacheReuseGroup,

@@ -1,9 +1,9 @@
 import { DISPLAY_MODEL_TO_DB } from '@semianalysisai/inferencex-constants';
 
 import { pointParallelismLabel } from '@/components/inference/utils/parallelism-label';
-import type { BenchmarkRow } from '@/lib/api/api';
 import { rowToAggDataEntry } from '@/lib/benchmarks/benchmark-transform';
 import { speculativeDecodingName } from '@/lib/benchmarks/speculative-decoding';
+import { cacheReuseRecipeKey } from '@/lib/calculator/cache-reuse-recipe-key';
 import { type Model, Scenario } from '@/lib/catalog/data-mappings';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
 import { hiddenLayoutLabel, hidesParallelism } from '@/lib/catalog/serving-image';
@@ -135,38 +135,6 @@ export interface CacheReuseRecipe {
   label: string;
   rows: number;
   tiered: number;
-}
-
-/** Names one result in links from its detail page. */
-export function cacheReuseRecipeKey(
-  row: Pick<
-    BenchmarkRow,
-    | 'disagg'
-    | 'is_multinode'
-    | 'prefill_tp'
-    | 'prefill_ep'
-    | 'prefill_dp_attention'
-    | 'prefill_num_workers'
-    | 'decode_tp'
-    | 'decode_ep'
-    | 'decode_dp_attention'
-    | 'decode_num_workers'
-    | 'num_prefill_gpu'
-    | 'num_decode_gpu'
-    | 'recipe_fingerprint'
-    | 'spec_method'
-  > & { offload_mode: string | null },
-): string {
-  return [
-    row.disagg ? 'disagg' : 'agg',
-    row.is_multinode ? 'mn' : 'sn',
-    `p${row.prefill_num_workers}x${row.prefill_tp}/${row.prefill_ep}/${row.prefill_dp_attention ? 'dpa' : '-'}`,
-    `d${row.decode_num_workers}x${row.decode_tp}/${row.decode_ep}/${row.decode_dp_attention ? 'dpa' : '-'}`,
-    `g${row.num_prefill_gpu}+${row.num_decode_gpu}`,
-    `spec-${row.spec_method || 'none'}`,
-    `offload-${row.offload_mode || 'off'}`,
-    row.recipe_fingerprint ? `fp-${row.recipe_fingerprint}` : '',
-  ].join('|');
 }
 
 /** Leaves out the fingerprint, which also covers engine settings tuned per concurrency. */
