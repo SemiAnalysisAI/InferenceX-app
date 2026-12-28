@@ -205,6 +205,7 @@ describe('formatInferenceTableNumber', () => {
     expect(formatInferenceTableNumber(12.34)).toBe('12.3');
     expect(formatInferenceTableNumber(0.1234)).toBe('0.123');
     expect(formatInferenceTableNumber(0.00123)).toBe('0.0012');
+    expect(formatInferenceTableNumber(0.000_474)).toBe('0.00047');
   });
 });
 

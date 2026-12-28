@@ -71,7 +71,7 @@ const pricedCost = (result: { cost: number } | null | undefined): number | null 
 export function money(value: number): string {
   if (value >= 10) return `$${value.toFixed(1)}`;
   if (value >= 1) return `$${value.toFixed(2)}`;
-  if (value >= 0.001) return `$${value.toFixed(3)}`;
+  if (value >= 0.01) return `$${value.toFixed(3)}`;
   return `$${value.toPrecision(2)}`;
 }
 

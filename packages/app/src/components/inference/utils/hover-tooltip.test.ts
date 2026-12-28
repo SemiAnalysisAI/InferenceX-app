@@ -79,8 +79,6 @@ const hover = (c: TooltipConfig) => {
   };
 };
 
-const energy = (value: number) => formatHoverValue(value, 'y_measuredJPerOutputToken');
-
 describe('formatHoverValue', () => {
   it('abbreviates large values and trims small ones', () => {
     expect(formatHoverValue(31_264_799.83)).toBe('31.26M');
@@ -88,17 +86,16 @@ describe('formatHoverValue', () => {
     expect(formatHoverValue(45_678)).toBe('45.7K');
     expect(formatHoverValue(144.092)).toBe('144');
     expect(formatHoverValue(39.308)).toBe('39.3');
-    expect(formatHoverValue(0.8512)).toBe('0.85');
-    expect(formatHoverValue(0.0456)).toBe('0.05');
+    expect(formatHoverValue(2.004)).toBe('2');
   });
 
-  it('keeps two significant figures of energy below 1, so small J/tok never reads 0', () => {
-    expect(energy(0.005_12)).toBe('0.0051');
-    expect(energy(0.002)).toBe('0.002');
-    expect(energy(0.0456)).toBe('0.046');
-    expect(energy(-0.004_37)).toBe('-0.0044');
-    expect(energy(0)).toBe('0');
-    expect(energy(2.004)).toBe('2');
+  it('keeps two significant figures below 1, so a small price or J/tok never reads 0', () => {
+    expect(formatHoverValue(0.8512)).toBe('0.85');
+    expect(formatHoverValue(0.0456)).toBe('0.046');
+    expect(formatHoverValue(0.002)).toBe('0.002');
+    expect(formatHoverValue(0.000_474, 'y_costh')).toBe('0.00047');
+    expect(formatHoverValue(-0.004_37)).toBe('-0.0044');
+    expect(formatHoverValue(0)).toBe('0');
   });
 
   it('keeps watt metrics as whole watts', () => {

@@ -44,7 +44,7 @@ import {
 import { getChartWatermark } from '@/lib/catalog/data-mappings';
 import type { Locale } from '@/lib/i18n/i18n';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
-import { getDisplayLabel } from '@/lib/shared/utils';
+import { costPerMillionFormat, getDisplayLabel } from '@/lib/shared/utils';
 
 import type {
   BarMetric,
@@ -182,7 +182,7 @@ const fixed = (value: number, digits: number) =>
   value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
 // A cost of 0 means the selected tier has no published rate for this hardware.
-const dollars = (value: number) => (value > 0 ? `$${value.toFixed(3)}` : '—');
+const dollars = (value: number) => (value > 0 ? costPerMillionFormat.format(value) : '—');
 const formatSig3 = d3.format('.3r');
 const formatSig3Si = d3.format('.3s');
 const compact = (value: number) =>
@@ -324,7 +324,7 @@ export function getCostForType(d: InterpolatedResult, costType: CostType): numbe
  */
 export function getCostLabel(d: InterpolatedResult, costType: CostType): string {
   const cost = getCostForType(d, costType);
-  return cost > 0 ? `$${cost.toFixed(3)}${getCostTypeLabel(costType)}` : '—';
+  return cost > 0 ? `${dollars(cost)}${getCostTypeLabel(costType)}` : '—';
 }
 
 export function getCostTypeLabel(costType: CostType): string {

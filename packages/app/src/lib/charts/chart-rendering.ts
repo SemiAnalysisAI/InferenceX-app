@@ -168,21 +168,14 @@ export const formatLargeNumber = (value: number): string => {
     return `${(value / 1_000).toFixed(value % 1_000 === 0 ? 0 : 1)}k`;
   }
   if (Number.isInteger(value)) return formatNumber(value);
+  // Under 1, sub-cent prices (0.0021, 0.0024) and quarter steps (0.125) must not round together.
+  if (Math.abs(value) < 1) return Number(value.toPrecision(3)).toString();
   return Number(value.toFixed(Math.abs(value) >= 10 ? 1 : 2)).toString();
 };
 
-/**
- * `formatLargeNumber` for an axis tick, but a tick under 1 keeps three significant figures, so
- * sub-cent ticks (0.002, 0.004) and quarter steps (0.125) stay apart instead of rounding together.
- */
-const formatAxisTick = (value: number): string =>
-  value !== 0 && Math.abs(value) < 1
-    ? Number(value.toPrecision(3)).toString()
-    : formatLargeNumber(value);
-
 export const compactAxisTickFormat = (domain: readonly number[]) => {
   const max = scaleLinear().domain(domain).nice().domain()[1];
-  if (Math.abs(max) < 1_000_000_000) return formatAxisTick;
+  if (Math.abs(max) < 1_000_000_000) return formatLargeNumber;
   return (value: number) => (value === 0 ? '0' : `${Number((value / 1_000_000_000).toFixed(2))}B`);
 };
 
@@ -190,9 +183,9 @@ export const logTickFormat = (scale: d3.ScaleLogarithmic<number, number>) => {
   const [min, max] = scale.domain();
   const logRange = Math.log10(max) - Math.log10(min);
   return (d: d3.AxisDomain) => {
-    if (logRange < 2) return formatAxisTick(d as number);
+    if (logRange < 2) return formatLargeNumber(d as number);
     const log = Math.log10(d as number);
-    return Math.abs(log - Math.round(log)) < 0.01 ? formatAxisTick(d as number) : '';
+    return Math.abs(log - Math.round(log)) < 0.01 ? formatLargeNumber(d as number) : '';
   };
 };
 

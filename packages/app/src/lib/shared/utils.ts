@@ -7,6 +7,17 @@ import { FRAMEWORK_LABELS } from '@semianalysisai/inferencex-constants';
 import { DEFAULT_TCO_BASIS, getGpuSpecs, type TcoBasis } from '../catalog/constants';
 import { mixedPoolHardware, poolGpuSpecs } from '../catalog/pool-specs';
 
+/** Cost per million tokens: `$0.520`, or two significant figures where that says more (`$0.0014`). */
+export const costPerMillionFormat = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  minimumFractionDigits: 3,
+  maximumFractionDigits: 3,
+  minimumSignificantDigits: 2,
+  maximumSignificantDigits: 2,
+  roundingPriority: 'morePrecision',
+});
+
 const twMerge = extendTailwindMerge({
   extend: {
     theme: {
