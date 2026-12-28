@@ -108,7 +108,12 @@ import {
 } from '@/lib/routing/url-state';
 import { computeToggle } from '@/hooks/useTogglableSet';
 import { datesOfLines, linesForModels } from '@/lib/benchmarks/availability-index';
-import { getHardwareConfig, getModelSortIndex, isKnownGpu } from '@/lib/catalog/constants';
+import {
+  getHardwareConfig,
+  getModelSortIndex,
+  isKnownGpu,
+  tcoBasisFromParam,
+} from '@/lib/catalog/constants';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
 import {
   getOpenRouterModelId,
@@ -804,8 +809,9 @@ export function InferenceProvider({
     playful: paretoFrontierPlayful,
     setVisible: setShowParetoFrontier,
   } = useParetoHighlightToggle(getUrlParam('i_frontier'));
+  // `tcoBasis` takes the link's basis only after the first render.
   const [enteredCosts, setUserCosts] = useState(() =>
-    customCostsFromUrl(getUrlParam('i_costs'), tcoBasis),
+    customCostsFromUrl(getUrlParam('i_costs'), tcoBasisFromParam(getUrlParam('g_tco'))),
   );
   const customCostMetric =
     selectedYAxisMetric === 'y_costUser' || selectedYAxisMetric === 'y_tokensPerDollarUser';

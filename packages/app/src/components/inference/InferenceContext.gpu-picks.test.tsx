@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import * as NextNavigation from 'next/navigation';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
 
@@ -71,8 +72,6 @@ const fetchMock = vi.fn((input: string) => {
   return Promise.resolve(Response.json([]));
 });
 
-const PUBLISHED = publishedCostsForTier('custom', 'external');
-
 let actions: InferenceActionsContextType | null = null;
 let display: InferenceDisplayContextType;
 let selectedGPUs: string[] = [];
@@ -95,24 +94,36 @@ async function settle(until: () => boolean): Promise<void> {
   for (let pass = 0; pass < 50 && !until(); pass++) await act(() => sleep(0));
 }
 
+const page = (scenario: Scenario, ephemeral: boolean) => (
+  <QueryClientProvider client={client}>
+    <EphemeralUrlStateContext.Provider value={ephemeral}>
+      <GlobalFilterProvider
+        initialModel={Model.DeepSeek_V4_Pro}
+        initialScenario={scenario}
+        initialPrecisions={[Precision.FP4]}
+      >
+        <InferenceProvider activeTab="inference">
+          <Probe />
+        </InferenceProvider>
+      </GlobalFilterProvider>
+    </EphemeralUrlStateContext.Provider>
+  </QueryClientProvider>
+);
+
 async function mount(scenario: Scenario, ephemeral = true) {
-  act(() =>
-    root.render(
-      <QueryClientProvider client={client}>
-        <EphemeralUrlStateContext.Provider value={ephemeral}>
-          <GlobalFilterProvider
-            initialModel={Model.DeepSeek_V4_Pro}
-            initialScenario={scenario}
-            initialPrecisions={[Precision.FP4]}
-          >
-            <InferenceProvider activeTab="inference">
-              <Probe />
-            </InferenceProvider>
-          </GlobalFilterProvider>
-        </EphemeralUrlStateContext.Provider>
-      </QueryClientProvider>,
-    ),
-  );
+  act(() => root.render(page(scenario, ephemeral)));
+  await settle(() => availableGPUs.length === 2);
+}
+
+/** Opens the page the way a shared link does: the server's HTML first, then the browser's state. */
+async function openLink(scenario: Scenario, search: string) {
+  window.history.replaceState(null, '', `/infx/inference?${search}`);
+  refreshUrlParams();
+  act(() => root.unmount());
+  container.innerHTML = renderToString(page(scenario, false));
+  act(() => {
+    root = hydrateRoot(container, page(scenario, false));
+  });
   await settle(() => availableGPUs.length === 2);
 }
 
@@ -184,14 +195,12 @@ const sharedCosts = () => new URL(buildShareUrl()).searchParams.get('i_costs');
 
 describe('custom prices', () => {
   it('opens the prices a link names, shares edits and drops them on a published tier', async () => {
-    window.history.replaceState(
-      null,
-      '',
-      '/infx/inference?i_metric=y_costUser&i_costs=b200:,gb300:9',
+    await openLink(
+      Scenario.EightK_OneK,
+      'g_tco=internal&i_metric=y_costUser&i_costs=b200:,gb300:9',
     );
-    refreshUrlParams();
-    await mount(Scenario.EightK_OneK, false);
-    expect(userCosts).toEqual({ ...PUBLISHED, b200: undefined, gb300: 9 });
+    const published = publishedCostsForTier('custom', 'internal');
+    expect(userCosts).toEqual({ ...published, b200: undefined, gb300: 9 });
     act(() => actions!.setUserCosts({ ...userCosts, gb300: 8.5 }));
     pick(['b300_vllm']);
     pick([]);
@@ -202,9 +211,7 @@ describe('custom prices', () => {
   });
 
   it('shares prices that start from the rental tier', async () => {
-    window.history.replaceState(null, '', '/infx/inference?i_metric=y_costUser');
-    refreshUrlParams();
-    await mount(Scenario.EightK_OneK, false);
+    await openLink(Scenario.EightK_OneK, 'g_tco=external&i_metric=y_costUser');
     expect(sharedCosts()).toBeNull();
     const edited = { ...publishedCostsForTier('rental', 'external'), gb300: 4.5 };
     act(() => actions!.setUserCosts(edited));
