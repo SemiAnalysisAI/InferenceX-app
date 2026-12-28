@@ -2525,7 +2525,7 @@ export const apiContractSourceDigests = [
     // Reviewed for the MiniMax M4 addition: one new DB key, `minimaxm4`, with its
     // own display name and slug and no release date yet. No endpoint or parameter
     // shape changes; the AgentX skill reference names the model.
-    sourceSha256: '43d302fa06eb65ee67e8a8421af6ddfd1f8147ea644e4ca21656959db278f763',
+    sourceSha256: '7f09dab1efe2316b5108f0e43bfc371569ad2c8698fd242885fff6cc6c0b8c1d',
     reviewArea: {
       en: 'Published benchmark and TCO model names, aliases, and parameter enums.',
       zh: '已发布基准与 TCO 模型名称、别名和参数枚举。',

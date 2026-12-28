@@ -178,7 +178,8 @@ parameter and changes no defaults, returned values or visibility rules.
 
 ## Engine split
 
-MiniMax-M4 has separate SGLang and Dynamo vLLM graphs. Dashboard views
+MiniMax-M4 has separate SGLang and Dynamo vLLM graphs. The dashboard lists the
+model once, with an engine switch that shows one graph at a time. Dashboard views
 default to `engine=sglang`. Use `engine=vllm` for Dynamo vLLM or share the
 dashboard with `g_engine=vllm`. Only Kimi-K3.1-Pro offers `csplash`.
 

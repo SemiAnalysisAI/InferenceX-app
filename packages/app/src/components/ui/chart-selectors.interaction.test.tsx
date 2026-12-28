@@ -71,6 +71,9 @@ const openSelect = async (testId: string) => {
   await eventually(() => expect($('[data-slot="select-content"]')).not.toBeNull());
 };
 
+const pressed = () =>
+  $$('[data-testid="model-engine-switch"] [aria-pressed="true"]').map((b) => b.textContent);
+
 describe('Chart Selectors', () => {
   describe('ModelSelector', () => {
     it('keeps default models in the requested selector order (en)', async () => {
@@ -151,6 +154,38 @@ describe('Chart Selectors', () => {
       click(contains('[role="option"]', 'Inferact DSpark'));
       expect(selectDrafter).toHaveBeenCalledExactlyOnceWith(Model.Kimi_K3_1_Pro, 'vllm');
       expect(selectModel).not.toHaveBeenCalled();
+    });
+
+    it('lists MiniMax M4 once and switches between its engines one at a time', async () => {
+      const selectDrafter = vi.fn();
+      const selector = (value: Model, drafter: string) => (
+        <PathnameContext.Provider value="/infx/inference">
+          <TooltipProvider>
+            <ModelSelector
+              value={value}
+              onChange={vi.fn()}
+              drafter={drafter}
+              onDrafterChange={selectDrafter}
+              availableModels={[Model.Kimi_K3_1_Pro, Model.MiniMax_M4]}
+              data-testid="model-selector"
+            />
+          </TooltipProvider>
+        </PathnameContext.Provider>
+      );
+      const { rerender } = render(selector(Model.MiniMax_M4, 'vllm'));
+      expect(get('[data-testid="model-selector"]').textContent).not.toContain('vLLM');
+      expect(pressed()).toEqual(['Dynamo vLLM']);
+      click(get('[data-testid="model-engine-sglang"]'));
+      expect(selectDrafter).toHaveBeenLastCalledWith(Model.MiniMax_M4, 'sglang');
+
+      rerender(selector(Model.Kimi_K3_1_Pro, 'vllm'));
+      expect($('[data-testid="model-engine-switch"]')).toBeNull();
+      await openSelect('model-selector');
+      expect(options().filter((option) => option.textContent?.includes('MiniMax M4'))).toHaveLength(
+        1,
+      );
+      click(contains('[role="option"]', 'MiniMax M4 2.74T'));
+      expect(selectDrafter).toHaveBeenLastCalledWith(Model.MiniMax_M4, 'sglang');
     });
 
     for (const locale of ['en', 'zh']) {
