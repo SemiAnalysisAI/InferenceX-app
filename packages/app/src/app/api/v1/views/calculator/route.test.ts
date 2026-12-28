@@ -17,6 +17,7 @@ mock.module('@semianalysisai/inferencex-db/connection', () => ({
 mock.module('@semianalysisai/inferencex-db/queries/benchmarks', () => ({
   getLatestBenchmarks: mockGetLatestBenchmarks,
   getBenchmarksForRun: mockGetLatestBenchmarks,
+  getAllBenchmarksForHistory: vi.fn(),
 }));
 
 mock.module('@/app/api/unofficial-run/route', () => ({ GET: mockUnofficial }));

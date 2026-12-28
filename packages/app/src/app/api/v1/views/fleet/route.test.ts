@@ -17,6 +17,8 @@ mock.module('@semianalysisai/inferencex-db/connection', () => ({
 
 mock.module('@semianalysisai/inferencex-db/queries/benchmarks', () => ({
   getAllBenchmarksForHistory: mockGetAllBenchmarksForHistory,
+  getLatestBenchmarks: vi.fn(),
+  getBenchmarksForRun: vi.fn(),
 }));
 
 mock.module('@/lib/compare/compare-availability', () => ({

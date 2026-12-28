@@ -65,6 +65,7 @@ mock.module('@semianalysisai/inferencex-db/connection', () => ({
 }));
 mock.module('@semianalysisai/inferencex-db/queries/benchmarks', () => ({
   getLatestBenchmarks: () => Promise.resolve(AGENTIC_ROWS),
+  getBenchmarksForRun: () => Promise.resolve([]),
   getAllBenchmarksForHistory: (_sql: unknown, _models: string[], isl: number | null) =>
     Promise.resolve(isl === null ? AGENTIC_ROWS : []),
 }));
@@ -75,6 +76,7 @@ mock.module('@/lib/cache/api-cache', () => ({
   cachedQuery: (fn: (...args: unknown[]) => unknown) => fn,
   cachedDerivedData: (fn: (...args: unknown[]) => unknown) => fn,
   cachedJson: (_request: Request, data: unknown) => Response.json(data),
+  cachedText: (data: string) => new Response(data),
 }));
 
 const calculator = await import('@/app/api/v1/views/calculator/route');
