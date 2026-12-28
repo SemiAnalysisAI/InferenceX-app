@@ -4,7 +4,6 @@ import { TriangleAlert } from 'lucide-react';
 import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
 import { useEffect, useMemo } from 'react';
 
-import type { GPUDataPoint } from '@/components/calculator/types';
 import { useThroughputData } from '@/components/calculator/useThroughputData';
 import { CompareTableRenderer } from '@/components/compare/compare-table-renderer';
 import { LazyCompareInferenceChart } from '@/components/compare/lazy-compare-inference-chart';
@@ -17,12 +16,12 @@ import {
 import { Card } from '@/components/ui/card';
 import { track, trackOncePerPageview } from '@/lib/analytics/analytics';
 import { toModel, toPrecisions, toScenario } from '@/lib/compare/compare-enum-coerce';
-import { SPEC_METHODS_ACTIVE } from '@/lib/compare/compare-variant-slug';
 import type { AgenticScenarioIntro } from '@/lib/compare/compare-ssr';
 import {
   type CompareTableData,
   compareTableDataFromPoints,
   pinTablePrecisions,
+  splitPointsBySpecMethod,
 } from '@/lib/compare/compare-table-view';
 
 const STRINGS = {
@@ -318,23 +317,10 @@ function CompareTableSection({
     selectedRunDate,
   );
 
-  const { pointsA, pointsB } = useMemo(() => {
-    const pA: GPUDataPoint[] = [];
-    const pB: GPUDataPoint[] = [];
-    const methodSuffix = `_${method}`;
-    for (const [groupKey, points] of Object.entries(gpuDataByGroupKey)) {
-      const hwKey = groupKey.split('__')[0];
-      if (hwKey !== gpu && !hwKey.startsWith(`${gpu}_`)) continue;
-      const isSideA = hwKey.endsWith(methodSuffix);
-      const isSideB = !isSideA && ![...SPEC_METHODS_ACTIVE].some((m) => hwKey.endsWith(`_${m}`));
-      if (!isSideA && !isSideB) continue;
-      for (const point of points) {
-        if (precision !== null && point.precision !== precision) continue;
-        (isSideA ? pA : pB).push(point);
-      }
-    }
-    return { pointsA: pA, pointsB: pB };
-  }, [gpuDataByGroupKey, gpu, method, precision]);
+  const { pointsA, pointsB } = useMemo(
+    () => splitPointsBySpecMethod(Object.values(gpuDataByGroupKey).flat(), gpu, precision, method),
+    [gpuDataByGroupKey, gpu, method, precision],
+  );
 
   const pinnedRange = useMemo(
     () =>
