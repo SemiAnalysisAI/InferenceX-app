@@ -53,8 +53,10 @@ export const FRAMEWORK_LABELS: Record<string, string> = {
 };
 
 export function resolveFrameworkPartLabel(model: string | undefined, part: string): string {
+  const entry = model ? MODEL_REGISTRY[model as ModelName] : undefined;
   return (
-    (model ? MODEL_REGISTRY[model as ModelName]?.specMethodLabels?.[part] : undefined) ??
+    entry?.specMethodLabels?.[part] ??
+    entry?.frameworkLabels?.[part] ??
     FRAMEWORK_LABELS[part] ??
     part.toUpperCase()
   );

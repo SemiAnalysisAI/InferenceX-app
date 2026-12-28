@@ -41,7 +41,7 @@ export function matchesSubmissionSearch(row: SubmissionSummaryRow, search: strin
     row.spec_method,
     resolveFrameworkPartLabel(model, row.spec_method),
     row.framework,
-    getFrameworkLabel(row.framework),
+    getFrameworkLabel(row.framework, model),
   ].some((value) => value.toLowerCase().includes(query));
 }
 

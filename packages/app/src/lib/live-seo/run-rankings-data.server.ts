@@ -118,7 +118,7 @@ function buildRunPageData(entry: RunPageEntry, rows: BenchmarkRow[]): RunPageDat
   let newest: string | null = null;
 
   for (const row of hwRows) {
-    frameworks.add(resolveFrameworkPartLabel(row.model, row.framework));
+    frameworks.add(resolveFrameworkPartLabel(entry.model.model, row.framework));
     precisions.add(row.precision);
     if (row.disagg) hasDisagg = true;
     if (row.is_multinode) hasMultinode = true;

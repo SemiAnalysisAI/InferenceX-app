@@ -155,7 +155,7 @@ function sourceLabels(points: readonly InferenceData[], locale: 'en' | 'zh'): st
     (point) => `${words.point} ${point.id ?? '?'}`,
   ];
   const labels = points.map((point) => {
-    const hardware = getHardwareConfig(point.hwKey);
+    const hardware = getHardwareConfig(point.hwKey, point.model);
     return [
       hardware.name === 'unknown' ? point.hwKey : getDisplayLabel(hardware),
       sourceDate(point),

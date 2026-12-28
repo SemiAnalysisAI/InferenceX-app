@@ -174,7 +174,7 @@ describe('Chart Selectors', () => {
       );
       const { rerender } = render(selector(Model.MiniMax_M4, 'vllm'));
       expect(get('[data-testid="model-selector"]').textContent).not.toContain('vLLM');
-      expect(pressed()).toEqual(['Dynamo vLLM']);
+      expect(pressed()).toEqual(['vLLM']);
       click(get('[data-testid="model-engine-sglang"]'));
       expect(selectDrafter).toHaveBeenLastCalledWith(Model.MiniMax_M4, 'sglang');
 
