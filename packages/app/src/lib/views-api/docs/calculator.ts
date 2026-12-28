@@ -1,6 +1,7 @@
 import type { ApiOperation, ApiResponse, ApiSchema } from '@/lib/api/api-documentation';
 import {
   API_BASE_URL,
+  DEFAULT_PRECISIONS_NOTE,
   DEFAULT_SCENARIO_NOTE,
   MODEL_PARAM_FORMS,
   MODEL_RELEASE_LINE_NOTE,
@@ -252,8 +253,8 @@ export const operations: ApiOperation[] = [
         'precisions',
         false,
         'CSV list',
-        'Comma-separated precisions. Omit to auto-select the densest official precision and include precisions present in unofficial-run overlays.',
-        '以逗号分隔的精度列表。省略时选择官方数据中曲线最多的精度，并纳入 unofficial-run 叠加数据中的精度。',
+        `Comma-separated precisions. ${DEFAULT_PRECISIONS_NOTE.en} The default also includes precisions present in unofficial-run overlays.`,
+        `以逗号分隔的精度列表。${DEFAULT_PRECISIONS_NOTE.zh}默认选择还会纳入 unofficial-run 叠加数据中的精度。`,
         { type: 'string' },
         'fp4,fp8',
       ),

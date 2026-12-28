@@ -52,7 +52,7 @@ import {
   getCachedBenchmarkHistory,
 } from '@/lib/benchmarks/benchmark-query-cache.server';
 import { getGpuSpecs, getHardwareConfig } from '@/lib/catalog/constants';
-import { Percentile, Scenario } from '@/lib/catalog/data-mappings';
+import { Percentile, Scenario, type Model } from '@/lib/catalog/data-mappings';
 import { loadFixture } from '@/lib/testing/test-fixtures';
 import { getDisplayLabel } from '@/lib/shared/utils';
 import { csvResponse } from '@/lib/views-api/csv';
@@ -162,7 +162,12 @@ export function GET(request: NextRequest): Promise<Response> {
       rowInDrafterVariant(variant, row.spec_method, row.framework),
     );
 
-    const precisions = resolveRowPrecisions(rows, scenario, requestedPrecisions);
+    const precisions = resolveRowPrecisions(
+      rows,
+      model.displayName as Model,
+      scenario,
+      requestedPrecisions,
+    );
 
     // Stage one/two of `useHistoricalBest`: per-(hwKey, date) frontiers, then each
     // hwKey's best-so-far staircase at the target. The rank accessor is

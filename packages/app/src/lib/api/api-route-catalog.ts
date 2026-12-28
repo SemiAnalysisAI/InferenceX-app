@@ -107,7 +107,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-calculator-view',
-    sourceSha256: 'f4de8fce83563013b57c109dfd5713799aa91199d53931cc124f3301054dc6b2',
+    sourceSha256: 'fc28d7a1d58fe8ed79255767c625564a497742b8ee60b7044ae1380c80d6cc81',
   },
   {
     source: 'src/app/api/v1/views/collectivex/route.ts',
@@ -155,7 +155,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-fleet-view',
-    sourceSha256: '1cc23af631c43167c8c2c86cb57fca8cdd0f9eaa97e876ca487d5a250f1da2b1',
+    sourceSha256: '9558e5b6df549490d2fcdf01f39770309d12b96783704851be951c8874137cc8',
   },
   {
     source: 'src/app/api/v1/views/gpu-metrics/route.ts',
@@ -2200,7 +2200,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/components/calculator/throughput-data.ts',
-    sourceSha256: 'd4dbb1d0fa89b36478f0d7388473208063ecd75f9cb0aa7fc2954bbe8d7d16fd',
+    sourceSha256: '483977f951466a4f2e2307711f12303ef0581cbf06fbddb65f74cd1f8cc2032a',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2227,7 +2227,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/source.ts',
-    sourceSha256: 'c0adc950f87505f822001a929d6b82b6929f6dd7f0e342b6308325279a16ae1f',
+    sourceSha256: '9f0e0d133c1360d244bd41af7660437ac33c469f3ac35407b0fa9fd9da499e1b',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',

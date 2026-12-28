@@ -54,7 +54,7 @@ import {
   getCachedCalculatorBenchmarks,
 } from '@/lib/benchmarks/benchmark-query-cache.server';
 import { getGpuSpecs, getHardwareConfig, type TcoBasis } from '@/lib/catalog/constants';
-import { Percentile, type Scenario } from '@/lib/catalog/data-mappings';
+import { Percentile, type Model, type Scenario } from '@/lib/catalog/data-mappings';
 import { loadFixture } from '@/lib/testing/test-fixtures';
 import { getDisplayLabel } from '@/lib/shared/utils';
 import { csvResponse } from '@/lib/views-api/csv';
@@ -235,7 +235,13 @@ export function GET(request: NextRequest): Promise<Response> {
 
     const allOverlayRows = await unofficialRows(request);
     const overlayRows = allOverlayRows.filter(onDrafterGraph);
-    const precisions = resolveRowPrecisions(rows, scenario, requestedPrecisions, overlayRows);
+    const precisions = resolveRowPrecisions(
+      rows,
+      model.displayName as Model,
+      scenario,
+      requestedPrecisions,
+      overlayRows,
+    );
     const multiPrecision = precisions.length > 1;
 
     // Same group identity as the dashboard's official path in

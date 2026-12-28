@@ -16,7 +16,12 @@ import { cacheUnavailable, countersUnavailable } from '@/lib/benchmarks/server-e
 import { getHardwareKey } from '@/lib/charts/chart-utils';
 import { DEFAULT_TCO_BASIS, getHardwareConfig, type TcoBasis } from '@/lib/catalog/constants';
 import { gpuPointRates } from '@/lib/catalog/pool-specs';
-import { Percentile, Scenario } from '@/lib/catalog/data-mappings';
+import {
+  getModelDefaultPrecisions,
+  Percentile,
+  Scenario,
+  type Model,
+} from '@/lib/catalog/data-mappings';
 import { supportsTokenMetric } from '@/lib/benchmarks/token-metric-support';
 
 import {
@@ -319,6 +324,7 @@ export function buildGpuGroups<M extends GroupMeta>(
  */
 export function resolveRowPrecisions(
   rows: BenchmarkRow[],
+  model: Model,
   scenario: Scenario,
   requested: readonly string[],
   overlayRows: BenchmarkRow[] = [],
@@ -336,5 +342,6 @@ export function resolveRowPrecisions(
     curveCounts: countCurvesByPrecision(forScenario),
     unofficialPrecisions,
     explicit: requested.length > 0,
+    modelDefaultPrecisions: getModelDefaultPrecisions(model, scenario),
   });
 }
