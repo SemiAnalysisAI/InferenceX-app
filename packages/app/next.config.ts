@@ -27,6 +27,7 @@ const PUBLIC_ASSET_SOURCES = [
   '/brand/:path+',
   '/logos/:path+',
   '/decorative/:path+',
+  '/videos/:path+',
   '/whitepaper/:paper/:file+',
   String.raw`/:file(favicon\.ico|favicon-32\.webp|favicon-192\.webp|apple-touch-icon\.webp|og-image\.png|promo-poster\.webp)`,
 ];

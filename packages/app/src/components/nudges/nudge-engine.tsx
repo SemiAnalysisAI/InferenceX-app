@@ -53,14 +53,15 @@ function isEligible(
 
 interface NudgeEngineProps {
   scope: NudgeScope;
-  onlyId?: string;
+  /** Module-level constant: a new array each render would re-arm every trigger. */
+  onlyIds?: readonly string[];
   modalBodies?: Record<string, ReactNode>;
 }
 
-export function NudgeEngine({ scope, onlyId, modalBodies }: NudgeEngineProps) {
+export function NudgeEngine({ scope, onlyIds, modalBodies }: NudgeEngineProps) {
   const scopeNudges = useMemo(
-    () => ACTIVE_NUDGES.filter((n) => n.scope === scope && (!onlyId || n.id === onlyId)),
-    [scope, onlyId],
+    () => ACTIVE_NUDGES.filter((n) => n.scope === scope && (!onlyIds || onlyIds.includes(n.id))),
+    [scope, onlyIds],
   );
 
   const initialBanners = useMemo(
@@ -638,7 +639,7 @@ function ModalRenderer({
     const focusable = () =>
       [
         ...dialogEl.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          'a[href], button:not([disabled]), input:not([disabled]), video[controls], [tabindex]:not([tabindex="-1"])',
         ),
       ].filter((el) => el.offsetParent !== null);
     dialogEl.querySelector<HTMLElement>('[data-modal-primary]')?.focus();
@@ -654,6 +655,8 @@ function ModalRenderer({
       const first = items[0];
       const last = items.at(-1)!;
       const active = document.activeElement;
+      // The browser moves focus between a player's own controls; the dialog stays modal.
+      if (active instanceof HTMLVideoElement) return;
       const outside = active === dialogEl || !dialogEl.contains(active);
       if (event.shiftKey && (active === first || outside)) {
         event.preventDefault();
@@ -823,7 +826,7 @@ function ModalRenderer({
         aria-modal="true"
         className={
           body
-            ? 'fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-2xl flex-col overflow-hidden rounded-xl border border-border/30 bg-card text-foreground shadow-lg open:flex backdrop:bg-black/50'
+            ? `${content.maxWidthClass ?? 'max-w-2xl'} fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-border/30 bg-card text-foreground shadow-lg open:flex backdrop:bg-black/50`
             : 'fixed inset-0 m-auto w-[calc(100vw-2rem)] max-w-md rounded-xl border border-border/30 bg-card p-6 text-foreground shadow-lg backdrop:bg-black/50 sm:p-8'
         }
         onCancel={(event) => {
