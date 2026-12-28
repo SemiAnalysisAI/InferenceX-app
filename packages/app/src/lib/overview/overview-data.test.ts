@@ -39,6 +39,7 @@ import {
   type OverviewModelSummary,
   type OverviewPageData,
 } from './overview-data';
+import { buildOverviewDashboardHref, buildOverviewHistoryDashboardHref } from './overview-links';
 
 let nextId = 1;
 
@@ -134,6 +135,25 @@ function agenticRow(
     },
     ...overrides,
   });
+}
+
+function drafterRun(
+  hardware: string,
+  framework: string,
+  specMethod: string,
+  date: string,
+  throughput: number,
+): BenchmarkRow[] {
+  return [1.2, 1, 0.8].map((share, index) =>
+    agenticRow(40 + index * 10, 30 - index * 5, throughput * share, 1000 * share, {
+      model: 'kimik3.1',
+      hardware,
+      framework,
+      spec_method: specMethod,
+      date,
+      conc: 3 - index,
+    }),
+  );
 }
 
 function headlinePairOf(summary: OverviewModelSummary, id: string) {
@@ -1010,6 +1030,83 @@ describe('assembleOverviewHistoricalPageData', () => {
     expect(current?.historicalComparison?.status).toBe('comparable');
     expect(current?.historicalComparison?.baselineConfig?.framework).toBe('vllm');
     expect(current?.historicalComparison?.baselineConfig?.key).toBe(baseline?.read.config?.key);
+  });
+});
+
+describe('overview of a model with several drafters', () => {
+  const model = Model.Kimi_K3_1_Pro;
+
+  it('keeps the result of one drafter when the engine later runs another', () => {
+    const rows = [
+      ...drafterRun('mi355x', 'tokenspeed', 'mtp', '2026-12-05', 20_000),
+      ...drafterRun('mi355x', 'tokenspeed', 'draft_model', '2026-12-17', 15_000),
+    ];
+    const page = assembleOverviewPageData({ [model]: rows }, 50, 'all');
+
+    expect(platformFor(page, model, 'agentx', 'mi355x')?.read).toMatchObject({
+      value: 20_000,
+      config: { specMethod: 'mtp', latestDate: '2026-12-05' },
+    });
+  });
+
+  it('leaves out results served outside the standard recipe', () => {
+    const rows = [
+      ...drafterRun('b200', 'dynamo-vllm', 'mtp', '2026-12-04', 9000),
+      ...drafterRun('b200', 'dynamo-vllm', 'draft_model', '2026-12-21', 12_000),
+      ...drafterRun('b300', 'vllm', 'draft_model', '2026-12-20', 12_000),
+    ];
+    const page = assembleOverviewPageData({ [model]: rows }, 50);
+
+    expect(platformFor(page, model, 'agentx', 'b200')?.read.value).toBe(9000);
+    expect(platformFor(page, model, 'agentx', 'b300')?.missingReason).toBe('no_scenario_data');
+  });
+
+  it('compares a result only with earlier results of the same drafter', () => {
+    const page = assembleOverviewHistoricalPageData(
+      {
+        [model]: [
+          ...drafterRun('gb200', 'vllm', 'mtp', '2026-12-04', 20_000),
+          ...drafterRun('mi355x', 'vllm', 'mtp', '2026-12-04', 20_000),
+        ],
+      },
+      {
+        [model]: [
+          ...drafterRun('gb200', 'dynamo-sglang', 'draft_model', '2026-11-13', 16_000),
+          ...drafterRun('gb200', 'vllm', 'mtp', '2026-11-08', 5000),
+          ...drafterRun('mi355x', 'sglang', 'draft_model', '2026-11-11', 16_000),
+        ],
+      },
+      overviewHistoricalWindow('2026-12-26'),
+      50,
+    );
+    const gb200 = platformFor(page, model, 'agentx', 'gb200')?.historicalComparison;
+
+    expect(gb200).toMatchObject({ status: 'comparable', baselineDate: '2026-11-08' });
+    expect(gb200?.costDeltaPct).toBeCloseTo(-0.75, 9);
+    expect(platformFor(page, model, 'agentx', 'mi355x')?.historicalComparison?.status).toBe(
+      'no_baseline',
+    );
+  });
+
+  it.each([
+    ['dynamo-vllm', 'mtp', 'vllm'],
+    ['dynamo-sglang', 'draft_model', 'sglang'],
+  ])('links a %s result to the graph it is drawn on', (framework, specMethod, engine) => {
+    const page = assembleOverviewHistoricalPageData(
+      { [model]: drafterRun('b300', framework, specMethod, '2026-12-04', 20_000) },
+      { [model]: drafterRun('b300', framework, specMethod, '2026-11-17', 15_000) },
+      overviewHistoricalWindow('2026-12-26'),
+      50,
+    );
+    const summary = page.models.find((candidate) => candidate.model === model)!;
+    const platform = platformFor(page, model, 'agentx', 'b300')!;
+    const current = platform.read.config!;
+    const baseline = platform.historicalComparison!.baselineConfig!;
+
+    expect(buildOverviewDashboardHref('en', summary, current)).toContain(`&g_engine=${engine}&`);
+    expect(buildOverviewHistoryDashboardHref('en', summary, current, baseline)).toContain(
+      `&g_engine=${engine}&`,
+    );
   });
 });
 

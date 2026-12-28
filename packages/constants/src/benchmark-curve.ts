@@ -30,9 +30,16 @@ export const AGENTX_DRAFTER_GRAPHS = Object.fromEntries(
   }),
 );
 
+/** The registered drafter graph an AgentX row's spec method selects, or '' when it selects none. */
+export function agentxDrafterGraph(
+  row: Pick<BenchmarkCurveInput, 'model' | 'framework' | 'spec_method'>,
+): string {
+  const graphs = AGENTX_DRAFTER_GRAPHS[row.model ?? ''];
+  return graphs?.[engineFamilyOf(row.framework) ?? '']?.[row.spec_method] ?? '';
+}
+
 export function benchmarkCurveScope(row: BenchmarkCurveInput): string {
   const agentic = row.benchmark_type === 'agentic_traces';
-  const graphs = AGENTX_DRAFTER_GRAPHS[row.model ?? ''];
   return JSON.stringify([
     row.model ?? '',
     row.hardware,
@@ -41,9 +48,7 @@ export function benchmarkCurveScope(row: BenchmarkCurveInput): string {
     row.benchmark_type ?? 'single_turn',
     row.isl ?? null,
     row.osl ?? null,
-    agentic
-      ? (graphs?.[engineFamilyOf(row.framework) ?? '']?.[row.spec_method] ?? '')
-      : row.spec_method,
+    agentic ? agentxDrafterGraph(row) : row.spec_method,
     agentic ? false : row.disagg,
     agentic ? '' : (row.offload_mode ?? 'off'),
   ]);
