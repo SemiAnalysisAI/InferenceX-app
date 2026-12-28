@@ -34,8 +34,9 @@ it('lists the full notice above a phone chart and dismisses it', () => {
   const text = get(NOTICE).textContent;
   expect(text).toContain('GB300 NVL72 (SGLang)');
   expect(text).toContain('Results may change as validation and publication continue.');
-  // The exported image draws the notice in the plot instead.
-  expect(get(NOTICE).closest('.no-export')).not.toBeNull();
+  // The exported image keeps the notice, without its button.
+  expect(get(NOTICE).closest('.no-export')).toBeNull();
+  expect(get('[data-testid="chart-notice-dismiss"]').closest('.no-export')).not.toBeNull();
   click(get('[data-testid="chart-notice-dismiss"]'));
   expect(onDismiss).toHaveBeenCalledWith(annotation);
 });

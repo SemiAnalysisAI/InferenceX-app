@@ -2093,8 +2093,8 @@ export default function ChartDisplay({
                   {hidesDeployment({ model: selectedModel }) && (
                     <p role="note" className="text-sm text-muted-foreground">
                       {locale === 'zh'
-                        ? '官方预览 · RadixArk 和 Inferact 在 GB300 上实测，SemiAnalysis 已核验结果。部署配置暂不公开，模型权重开放后计划在上游 CI 复测。'
-                        : 'Official Preview · RadixArk and Inferact ran these GB300 benchmarks. SemiAnalysis verified the results. Deployment details are withheld. We plan to rerun in upstream CI when the weights are public.'}
+                        ? '官方预览 · RadixArk 和 Inferact 在 GB300 上实测，SemiAnalysis 已核验结果。其他部署配置暂不公开，模型权重开放后计划在上游 CI 复测。'
+                        : 'Official Preview · RadixArk and Inferact ran these GB300 benchmarks. SemiAnalysis verified the results. Other deployment details are withheld. We plan to rerun in upstream CI when the weights are public.'}
                     </p>
                   )}
                   <ChartControls
