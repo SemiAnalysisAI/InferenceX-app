@@ -341,13 +341,25 @@ const STRINGS = {
   },
 } as const;
 
-export function formatCalculatorRatioZh(
-  higherLabel: string,
-  lowerLabel: string,
-  metricName: string,
-  ratio: number,
+export function formatCalculatorComparison(
+  a: { label: string; value: number },
+  b: { label: string; value: number },
+  barMetric: BarMetric,
+  locale: keyof typeof STRINGS,
 ): string {
-  return `${higherLabel} 的${metricName}是 ${lowerLabel} 的 ${ratio.toFixed(1)} 倍`;
+  const t = STRINGS[locale];
+  const metricName =
+    barMetric === 'power'
+      ? t.compMetricPower
+      : barMetric === 'cost'
+        ? t.compMetricCost
+        : t.compMetricThroughput;
+  const [low, high] = a.value < b.value ? [a, b] : [b, a];
+  const [better, worse] = barMetric === 'cost' ? [low, high] : [high, low];
+  const ratio = (high.value / low.value).toFixed(1);
+  return locale === 'zh'
+    ? `${better.label} 的${metricName}是 ${worse.label} 的 ${ratio} 倍`
+    : `${better.label} has ${ratio}x the ${metricName} of ${worse.label}`;
 }
 
 export function getChartTitleZh(
@@ -779,63 +791,27 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     const selectedResults = barResults.filter((r) => selectedBars.has(r.resultKey));
     if (selectedResults.length < 2) return null;
 
-    const getLabel = (r: InterpolatedResult) => getResultLabel(r, hardwareConfig);
+    const values = selectedResults.map((r) => ({
+      label: getResultLabel(r, hardwareConfig),
+      value:
+        barMetric === 'power'
+          ? getTpPerMwForType(r, costType)
+          : barMetric === 'cost'
+            ? costType === 'input'
+              ? r.costInput
+              : costType === 'output'
+                ? r.costOutput
+                : r.cost
+            : getThroughputForType(r, costType),
+    }));
 
-    const metricName =
-      barMetric === 'power'
-        ? t.compMetricPower
-        : barMetric === 'cost'
-          ? t.compMetricCost
-          : t.compMetricThroughput;
-
-    const comparisons: string[] = [];
-    for (let i = 0; i < selectedResults.length; i++) {
-      for (let j = i + 1; j < selectedResults.length; j++) {
-        const a = selectedResults[i];
-        const b = selectedResults[j];
-        const aVal =
-          barMetric === 'power'
-            ? getTpPerMwForType(a, costType)
-            : barMetric === 'cost'
-              ? costType === 'input'
-                ? a.costInput
-                : costType === 'output'
-                  ? a.costOutput
-                  : a.cost
-              : getThroughputForType(a, costType);
-        const bVal =
-          barMetric === 'power'
-            ? getTpPerMwForType(b, costType)
-            : barMetric === 'cost'
-              ? costType === 'input'
-                ? b.costInput
-                : costType === 'output'
-                  ? b.costOutput
-                  : b.cost
-              : getThroughputForType(b, costType);
-
-        const higher = aVal >= bVal ? a : b;
-        const lower = aVal >= bVal ? b : a;
-        const higherVal = Math.max(aVal, bVal);
-        const lowerVal = Math.min(aVal, bVal);
-
-        if (lowerVal > 0) {
-          const ratio = higherVal / lowerVal;
-          if (locale === 'zh') {
-            comparisons.push(
-              formatCalculatorRatioZh(getLabel(higher), getLabel(lower), metricName, ratio),
-            );
-          } else {
-            comparisons.push(
-              `${getLabel(higher)} is ${ratio.toFixed(1)}x more ${metricName} than ${getLabel(lower)}`,
-            );
-          }
-        }
-      }
-    }
-
-    return comparisons;
-  }, [selectedBars, barResults, hardwareConfig, barMetric, costType, mode, locale, t]);
+    return values.flatMap((a, i) =>
+      values
+        .slice(i + 1)
+        .filter((b) => Math.min(a.value, b.value) > 0)
+        .map((b) => formatCalculatorComparison(a, b, barMetric, locale)),
+    );
+  }, [selectedBars, barResults, hardwareConfig, barMetric, costType, locale]);
 
   const overlayLegendItems = useMemo(() => {
     if (overlayResults.length === 0) return [];

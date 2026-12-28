@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 
 import {
   getChartTitleZh,
-  formatCalculatorRatioZh,
+  formatCalculatorComparison,
   resolveCalculatorBarSelection,
   resolveCalculatorTarget,
   resolveCalculatorTargetInputValue,
@@ -72,20 +72,32 @@ describe('calculator effective state selectors', () => {
   });
 });
 
-describe('calculator Chinese ratio comparisons', () => {
-  it.each([
-    [150, 100, '1.5'],
-    [100, 100, '1.0'],
-    [200, 100, '2.0'],
-  ])('expresses %s / %s as a multiple of the baseline', (higher, lower, multiple) => {
-    expect(formatCalculatorRatioZh('B200', 'H100', '吞吐量', higher / lower)).toBe(
-      `B200 的吞吐量是 H100 的 ${multiple} 倍`,
-    );
+describe('calculator comparison sentence', () => {
+  const b200 = { label: 'B200', value: 150 };
+  const h100 = { label: 'H100', value: 100 };
+
+  it.each(['throughput', 'power'] as const)('names the chip with more %s first', (metric) => {
+    const name = metric === 'power' ? 'tok/s/MW' : 'throughput';
+    for (const [a, b] of [
+      [b200, h100],
+      [h100, b200],
+    ])
+      expect(formatCalculatorComparison(a, b, metric, 'en')).toBe(
+        `B200 has 1.5x the ${name} of H100`,
+      );
   });
 
-  it('also formats cost multiples without implying a percentage increase', () => {
-    expect(formatCalculatorRatioZh('H100', 'B200', '成本', 3 / 2)).toBe(
-      'H100 的成本是 B200 的 1.5 倍',
-    );
+  it('names the cheaper chip as the more cost-efficient one', () => {
+    for (const [a, b] of [
+      [b200, h100],
+      [h100, b200],
+    ]) {
+      expect(formatCalculatorComparison(a, b, 'cost', 'en')).toBe(
+        'H100 has 1.5x the cost efficiency of B200',
+      );
+      expect(formatCalculatorComparison(a, b, 'cost', 'zh')).toBe(
+        'H100 的成本效率是 B200 的 1.5 倍',
+      );
+    }
   });
 });
