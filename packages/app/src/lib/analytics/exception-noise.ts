@@ -12,7 +12,18 @@ const NOISE_PATTERNS = [
   /^Can't find variable: EmptyRanges$/,
   // Android WebView JavaScript bridge injected by the host app, after its Java side was released.
   /^Error invoking postMessage: Java object is gone$/,
+  // The same bridge in iOS in-app browsers, and scripts that iOS browsers and extensions inject.
+  /\bwindow\.webkit\.messageHandlers\b/,
+  /^Can't find variable: _G$/,
+  /^Invalid call to runtime\.sendMessage\(\)/,
+  // A script cut off by a crawler's proxy, which ends every response at 64 KiB. Data cut off the
+  // same way still arrives as `data_query_failed`.
+  /^Unexpected end of input$/,
 ];
+
+// Safari hides extension script URLs behind the first; browser automation evaluates its own code
+// under the second.
+const INJECTED_SCRIPT_SCHEMES = ['webkit-masked-url://', 'pptr:'];
 
 interface ExceptionEntry {
   type?: unknown;
@@ -42,8 +53,8 @@ function isNoise(exception: ExceptionEntry, origin: string | null): boolean {
     return true;
   const filenames = frameFilenames(exception);
   if (!filenames) return false;
-  // Safari hides extension script URLs behind this scheme.
-  if (filenames.every((filename) => filename.startsWith('webkit-masked-url://'))) return true;
+  if (filenames.every((name) => INJECTED_SCRIPT_SCHEMES.some((scheme) => name.startsWith(scheme))))
+    return true;
   return (
     origin !== null &&
     type === 'RangeError' &&
