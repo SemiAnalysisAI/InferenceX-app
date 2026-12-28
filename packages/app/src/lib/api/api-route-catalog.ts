@@ -2442,7 +2442,7 @@ export const apiContractSourceDigests = [
     source: 'src/lib/api/api.ts',
     // CollectiveX dataset and changelog reads use the documented v=2 cache
     // revision. A stale changelog triggers a reload that bypasses the early fetch.
-    sourceSha256: '26c3ae3e0ec634d8097a203a48ea061a8cdce011fd031cd30c7e5f1113159ec6',
+    sourceSha256: '01710b3a987437cf9f86cfde78e2e84c4fd7a594ef396d7539c558ef6eca339b',
     reviewArea: {
       en: 'Public API client parameter serialization and TypeScript response contracts.',
       zh: '公开 API 客户端的参数序列化和 TypeScript 响应契约。',

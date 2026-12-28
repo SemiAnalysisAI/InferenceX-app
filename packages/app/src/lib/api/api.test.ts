@@ -172,9 +172,9 @@ function mockJson(payload: unknown) {
 describe('CollectiveX API', () => {
   const dataset = makeCollectiveXDataset();
 
-  it('restores the latest run from its compact form', async () => {
+  it('fetches the latest run in its compact form', async () => {
     mockJson(compactDataset(dataset));
-    expect(await fetchCollectiveXLatest(1)).toEqual(dataset);
+    expect(await fetchCollectiveXLatest(1)).toEqual(compactDataset(dataset));
     expect(mockFetch).toHaveBeenCalledWith(
       '/api/v1/collectivex/latest?version=1&v=2&format=compact',
       expect.objectContaining({}),

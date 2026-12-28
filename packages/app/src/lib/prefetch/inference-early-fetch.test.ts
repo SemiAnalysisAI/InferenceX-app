@@ -252,14 +252,14 @@ describe('early fetch keys', () => {
   );
 
   it('hands the CollectiveX run to the page without a second request', async () => {
-    const dataset = makeCollectiveXDataset();
+    const run = compactDataset(makeCollectiveXDataset());
     const window: { __infxEarlyFetch?: EarlyFetchRegistry } = {};
-    const fetch = vi.fn(() => Promise.resolve(Response.json(compactDataset(dataset))));
+    const fetch = vi.fn(() => Promise.resolve(Response.json(run)));
     stubGlobal('fetch', fetch);
     const { script, preloads } = collectiveXEarlyFetch();
     runInNewContext(script, { window, fetch, performance });
     stubGlobal('__infxEarlyFetch', window.__infxEarlyFetch);
-    expect(await fetchCollectiveXLatest(COLLECTIVEX_DEFAULT_VERSION)).toEqual(dataset);
+    expect(await fetchCollectiveXLatest(COLLECTIVEX_DEFAULT_VERSION)).toEqual(run);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledWith(preloads[0]);
   });

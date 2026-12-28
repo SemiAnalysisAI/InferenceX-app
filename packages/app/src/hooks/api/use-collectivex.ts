@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 
 import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { expandDataset } from '@semianalysisai/inferencex-db/collectivex/compact';
 import { fetchCollectiveXChangelog, fetchCollectiveXLatest } from '@/lib/api/api';
 import {
   COLLECTIVEX_READER_VERSION,
@@ -11,7 +12,10 @@ import {
 export function useCollectiveXLatest(version: CollectiveXVersion) {
   return useQuery({
     queryKey: ['collectivex-latest', COLLECTIVEX_READER_VERSION, version],
-    queryFn: ({ signal }) => fetchCollectiveXLatest(version, signal),
+    queryFn: async ({ signal }) => {
+      const compact = await fetchCollectiveXLatest(version, signal);
+      return compact && expandDataset(compact);
+    },
   });
 }
 

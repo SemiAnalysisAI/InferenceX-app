@@ -5,7 +5,6 @@
 
 import {
   COLLECTIVEX_READER_VERSION,
-  type CollectiveXDataset,
   type CollectiveXVersion,
 } from '@/components/collectivex/types';
 import type { CompactEvalRows } from '@/components/evaluation/compact-rows';
@@ -14,10 +13,7 @@ import type { CompactAvailability } from '@/lib/benchmarks/compact-availability'
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
 import type { EvalRow } from '@semianalysisai/inferencex-db/queries/evaluations';
 import type { ChangelogLinkRow } from '@semianalysisai/inferencex-db/collectivex/changelog';
-import {
-  type CompactCollectiveXDataset,
-  expandDataset,
-} from '@semianalysisai/inferencex-db/collectivex/compact';
+import type { CompactCollectiveXDataset } from '@semianalysisai/inferencex-db/collectivex/compact';
 
 import type { SubmissionsResponse } from '../submissions/submissions-types';
 
@@ -353,15 +349,13 @@ export function collectiveXLatestUrl(version: CollectiveXVersion): string {
   return `/api/v1/collectivex/latest?version=${version}&v=${COLLECTIVEX_READER_VERSION}&format=compact`;
 }
 
-/** The latest stored run, or null when the version has none. */
+/** The latest stored run in its compact form, or null when the version has none. */
 export async function fetchCollectiveXLatest(
   version: CollectiveXVersion,
   signal?: AbortSignal,
-): Promise<CollectiveXDataset | null> {
+): Promise<CompactCollectiveXDataset | null> {
   try {
-    return expandDataset(
-      await fetchJson<CompactCollectiveXDataset>(collectiveXLatestUrl(version), signal),
-    );
+    return await fetchJson<CompactCollectiveXDataset>(collectiveXLatestUrl(version), signal);
   } catch (error) {
     if (error instanceof ApiRequestError && error.status === 404) return null;
     throw error;
