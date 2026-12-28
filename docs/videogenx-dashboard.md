@@ -441,6 +441,7 @@ Touch follows `useIsCoarsePointer`. Phone layout follows `MOBILE_VIEWPORT_QUERY`
 - Both locale routes stream an `inert` shell, then the server-seeded dashboard. The shell is inert because the remount would drop edits.
 - A seed replaces the browser's own History read, so the server seeds only a complete read.
 - Without storage, or with `X-VideoGenX-Incomplete: 1`, the server seeds nothing and the browser reads History.
+- A workload key holds every prompt of its plan. The seed sends each key once and names it by position everywhere else (`packInitialData`).
 - Server reads use the shared tagged cache ([Publication and discovery](./video-history.md#publication-and-discovery)), so only the first read after a publication waits on storage.
 - Hydration reuses successful and 204 reads. A failed read keeps the client retry.
 - Later media sources appear without clearing clips that still match.
@@ -924,6 +925,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - 两种语言路由先流式输出一个 `inert` 页面骨架，再输出服务端预填的仪表板。骨架设为 inert，因为重新挂载会丢弃在其中做的修改。
 - 预填数据会取代浏览器自己的 History 读取，因此服务端只预填完整的读取结果。
 - 没有视频存储，或带有 `X-VideoGenX-Incomplete: 1` 时，服务端不预填，由浏览器读取 History。
+- 工作负载键包含其计划的全部 prompt。预填数据中每个键只发送一次，其余位置按序号引用（`packInitialData`）。
 - 服务端读取使用共享的标签缓存（见 [Publication and discovery](./video-history.md#publication-and-discovery)），因此只有发布后的首次读取需要等待存储。
 - hydration 复用成功和 204 的读取结果。失败的读取保留客户端重试。
 - 后续到达的媒体来源不会先清空仍然匹配的视频。

@@ -1,7 +1,7 @@
 import { headers } from 'next/headers';
 import { Suspense } from 'react';
 import VideoDashboard from './VideoDashboard';
-import { phoneUserAgent } from './initial-data';
+import { packInitialData, phoneUserAgent } from './initial-data';
 import {
   loadVideoPageData,
   videoPageState,
@@ -13,7 +13,7 @@ async function VideoResults({ params, phone }: { params: VideoPageSearchParams; 
   return (
     <VideoDashboard
       key={JSON.stringify(initialData.state)}
-      initialData={initialData}
+      seed={packInitialData(initialData)}
       phoneGuess={phone}
     />
   );
@@ -32,7 +32,7 @@ export default async function VideoResultsPage({ params }: { params: VideoPageSe
     <Suspense
       fallback={
         <VideoDashboard
-          initialData={{ state: videoPageState(params), history: null, sides: {} }}
+          seed={{ state: videoPageState(params), workloadKeys: [], history: null, sides: {} }}
           phoneGuess={phone}
           pending
         />

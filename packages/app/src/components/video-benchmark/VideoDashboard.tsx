@@ -51,7 +51,7 @@ import { engineLabel, engineSort } from './engines';
 import { modelLabel, modelLogo } from './models';
 import { useVideoPoints } from './use-video-points';
 import { COST_TIERS, type VideoPoint } from './metrics';
-import type { VideoInitialData } from './initial-data';
+import { unpackInitialData, type VideoPageSeed } from './initial-data';
 import {
   DEFAULT_RESULTS_STATE,
   MAX_CHIP_CONFIGS,
@@ -370,20 +370,21 @@ const onDetailEntry = () =>
   (window.history.state as Record<string, unknown> | null)?.[DETAIL_ENTRY] === true;
 
 export default function VideoDashboard({
-  initialData,
+  seed,
   pending = false,
   phoneGuess = false,
 }: {
-  initialData?: VideoInitialData;
+  seed?: VideoPageSeed;
   /** The server's guess that a phone asked for the page, until the viewport is known. */
   phoneGuess?: boolean;
-  /** The server is still streaming `initialData`; show the loading state and do not read in the browser. */
+  /** The server is still streaming the results; show the loading state and do not read in the browser. */
   pending?: boolean;
 }) {
   const locale = useLocale(),
     s = STRINGS[locale];
   const touch = useIsCoarsePointer();
   const phone = useMediaQuery(MOBILE_VIEWPORT_QUERY, phoneGuess);
+  const initialData = useMemo(() => seed && unpackInitialData(seed), [seed]);
   const [state, setState] = useState<ResultsState>(initialData?.state ?? DEFAULT_RESULTS_STATE);
   const latest = useRef(state);
   const { points, published, namedPoints, namedSource, loading, error, replay, retry } =
