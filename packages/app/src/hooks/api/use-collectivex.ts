@@ -1,31 +1,21 @@
 import { useCallback } from 'react';
 
-import { useIsFetching, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { expandDataset } from '@semianalysisai/inferencex-db/collectivex/compact';
+import { fetchCollectiveXChangelog, fetchCollectiveXLatest } from '@/lib/api/api';
 import {
-  fetchCollectiveXChangelog,
-  fetchCollectiveXRun,
-  fetchCollectiveXRunList,
-} from '@/lib/api/api';
-import {
-  COLLECTIVEX_DEFAULT_VERSION,
   COLLECTIVEX_READER_VERSION,
   type CollectiveXVersion,
 } from '@/components/collectivex/types';
 
-export function useCollectiveXRuns(version: CollectiveXVersion = COLLECTIVEX_DEFAULT_VERSION) {
+export function useCollectiveXLatest(version: CollectiveXVersion) {
   return useQuery({
-    queryKey: ['collectivex-runs', version],
-    queryFn: ({ signal }) => fetchCollectiveXRunList(version, signal),
-  });
-}
-
-export function useCollectiveXRunDatasets(version: CollectiveXVersion, runIds: readonly string[]) {
-  return useQueries({
-    queries: runIds.map((runId) => ({
-      queryKey: ['collectivex-run', COLLECTIVEX_READER_VERSION, version, runId],
-      queryFn: ({ signal }: { signal: AbortSignal }) => fetchCollectiveXRun(version, runId, signal),
-    })),
+    queryKey: ['collectivex-latest', COLLECTIVEX_READER_VERSION, version],
+    queryFn: async ({ signal }) => {
+      const compact = await fetchCollectiveXLatest(version, signal);
+      return compact && expandDataset(compact);
+    },
   });
 }
 

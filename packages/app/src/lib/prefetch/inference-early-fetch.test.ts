@@ -2,7 +2,10 @@ import { runInNewContext } from 'node:vm';
 
 import { afterEach, describe, expect, it, vi } from 'bun:test';
 
-import { fetchBenchmarks, fetchDashboardAvailability } from '@/lib/api/api';
+import { compactDataset } from '@semianalysisai/inferencex-db/collectivex/compact';
+import { makeCollectiveXDataset } from '@/components/collectivex/test-fixture';
+import { COLLECTIVEX_DEFAULT_VERSION } from '@/components/collectivex/types';
+import { fetchBenchmarks, fetchCollectiveXLatest, fetchDashboardAvailability } from '@/lib/api/api';
 import { benchmarkQueryOptions } from '@/hooks/api/use-benchmarks';
 import { type EarlyFetchRegistry } from '@/lib/api/early-response';
 import { Model } from '@/lib/catalog/data-mappings';
@@ -11,6 +14,7 @@ import { FEATURE_GATE_KEY } from '@/lib/runtime/feature-gate-key';
 import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
 
 import {
+  collectiveXEarlyFetch,
   historicalEarlyFetch,
   inferenceEarlyFetch,
   powerXEarlyFetch,
@@ -246,6 +250,19 @@ describe('early fetch keys', () => {
       expect(window.__infxEarlyFetch).toEqual({});
     },
   );
+
+  it('hands the CollectiveX run to the page without a second request', async () => {
+    const run = compactDataset(makeCollectiveXDataset());
+    const window: { __infxEarlyFetch?: EarlyFetchRegistry } = {};
+    const fetch = vi.fn(() => Promise.resolve(Response.json(run)));
+    stubGlobal('fetch', fetch);
+    const { script, preloads } = collectiveXEarlyFetch();
+    runInNewContext(script, { window, fetch, performance });
+    stubGlobal('__infxEarlyFetch', window.__infxEarlyFetch);
+    expect(await fetchCollectiveXLatest(COLLECTIVEX_DEFAULT_VERSION)).toEqual(run);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith(preloads[0]);
+  });
 
   it('equal the URLs the chart queries fetch, for every public model', async () => {
     for (const { model } of PUBLIC_INFERENCE_MODEL_SLUGS) {

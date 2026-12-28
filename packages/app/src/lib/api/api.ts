@@ -4,10 +4,7 @@
  */
 
 import {
-  COLLECTIVEX_DEFAULT_VERSION,
   COLLECTIVEX_READER_VERSION,
-  type CollectiveXDataset,
-  type CollectiveXRunSummary,
   type CollectiveXVersion,
 } from '@/components/collectivex/types';
 import type { CompactEvalRows } from '@/components/evaluation/compact-rows';
@@ -16,6 +13,7 @@ import type { CompactAvailability } from '@/lib/benchmarks/compact-availability'
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
 import type { EvalRow } from '@semianalysisai/inferencex-db/queries/evaluations';
 import type { ChangelogLinkRow } from '@semianalysisai/inferencex-db/collectivex/changelog';
+import type { CompactCollectiveXDataset } from '@semianalysisai/inferencex-db/collectivex/compact';
 
 import type { SubmissionsResponse } from '../submissions/submissions-types';
 
@@ -328,59 +326,40 @@ export function fetchSubmissions(signal?: AbortSignal) {
   return fetchJson<SubmissionsResponse>('/api/v1/submissions', signal);
 }
 
-// Older readers omitted EP identity keys altogether. A current reader returns
+interface CollectiveXChangelogResponse {
+  version: CollectiveXVersion;
+  entries: ChangelogLinkRow[];
+}
+
+// Older readers omitted the workload key altogether. A current reader returns
 // null for genuinely unrecorded values. Never cache an old body as a new query.
-async function fetchCollectiveX<T>(
-  path: string,
-  version: CollectiveXVersion,
-  signal: AbortSignal | undefined,
-  hasIdentity: (data: T) => boolean,
-): Promise<T> {
-  const url = `/api/v1/collectivex/${path}?version=${version}&v=${COLLECTIVEX_READER_VERSION}`;
-  const data = await fetchJson<T>(url, signal);
-  if (hasIdentity(data)) return data;
-  const fresh = await fetchJson<T>(url, signal, 'reload');
-  if (!hasIdentity(fresh)) throw new Error('Stale CollectiveX reader response');
+const hasWorkloads = ({ entries }: CollectiveXChangelogResponse) =>
+  entries.every(({ changes }) => changes.every((change) => 'workload' in change));
+
+export async function fetchCollectiveXChangelog(version: CollectiveXVersion, signal?: AbortSignal) {
+  const url = `/api/v1/collectivex/changelog?version=${version}&v=${COLLECTIVEX_READER_VERSION}`;
+  const data = await fetchJson<CollectiveXChangelogResponse>(url, signal);
+  if (hasWorkloads(data)) return data;
+  const fresh = await fetchJson<CollectiveXChangelogResponse>(url, signal, 'reload');
+  if (!hasWorkloads(fresh)) throw new Error('Stale CollectiveX reader response');
   return fresh;
 }
 
-export function fetchCollectiveXChangelog(version: CollectiveXVersion, signal?: AbortSignal) {
-  return fetchCollectiveX<{ version: CollectiveXVersion; entries: ChangelogLinkRow[] }>(
-    'changelog',
-    version,
-    signal,
-    ({ entries }) =>
-      entries.every(({ changes }) => changes.every((change) => 'workload' in change)),
-  );
+export function collectiveXLatestUrl(version: CollectiveXVersion): string {
+  return `/api/v1/collectivex/latest?version=${version}&v=${COLLECTIVEX_READER_VERSION}&format=compact`;
 }
 
-/** Stored CollectiveX run summaries, one per results upload; `discovery_complete` is always true. */
-export function fetchCollectiveXRunList(
-  version: CollectiveXVersion = COLLECTIVEX_DEFAULT_VERSION,
-  signal?: AbortSignal,
-) {
-  return fetchJson<{
-    version: CollectiveXVersion;
-    runs: CollectiveXRunSummary[];
-    discovery_complete: boolean;
-  }>(`/api/v1/collectivex/runs?version=${version}`, signal);
-}
-
-/** Resolve a CollectiveX run's neutral view dataset by run_id. */
-export function fetchCollectiveXRun(
+/** The latest stored run in its compact form, or null when the version has none. */
+export async function fetchCollectiveXLatest(
   version: CollectiveXVersion,
-  runId: string,
   signal?: AbortSignal,
-) {
-  return fetchCollectiveX<CollectiveXDataset>(
-    `runs/${runId}`,
-    version,
-    signal,
-    ({ series, coverage }) =>
-      [...series, ...coverage].every((row) =>
-        ['workload', 'routing', 'hidden', 'topk', 'experts'].every((key) => key in row),
-      ),
-  );
+): Promise<CompactCollectiveXDataset | null> {
+  try {
+    return await fetchJson<CompactCollectiveXDataset>(collectiveXLatestUrl(version), signal);
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 404) return null;
+    throw error;
+  }
 }
 
 export interface FeedbackListRow {

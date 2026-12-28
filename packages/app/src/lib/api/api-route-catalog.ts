@@ -795,7 +795,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-collectivex-latest',
-    sourceSha256: 'd1e5ea3e3c7a9c84dabbb7e70dc734ca1583e806f6588404a4c910fa560acf4a',
+    sourceSha256: '3e8d8cf71ee753f631787a9aa9ee028937e1de64dd2076cbafdefe365dbbb53d',
   },
   {
     source: 'src/app/api/v1/collectivex/runs/route.ts',
@@ -811,7 +811,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-collectivex-run',
-    sourceSha256: '2b9f66049330712f391fe0fd2d683bc65abb990385009ffbbf8d7cf5cc4ca17c',
+    sourceSha256: '6534cd114c9a41cc8c56383c70f318b159445ceef2d09c2624ba6ef7d40907c3',
   },
   {
     source: 'src/app/api/v1/datasets/route.ts',
@@ -1548,7 +1548,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/types.ts',
-    sourceSha256: 'ee63a89257a6efb95a497fdefcca1dc801718f7131b226b6f6c74cd8b41c6c89',
+    sourceSha256: '688f4a4225f8ff02f825a323c7ecab4373a83147cf01a7a4b696873b0d42be2d',
     reviewArea: {
       en: 'CollectiveX projected series identities and pool labels.',
       zh: 'CollectiveX 视图中的序列标识与 GPU 池标签。',
@@ -2320,7 +2320,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/cache/api-cache.ts',
-    sourceSha256: '04cbc9c1f679eb28e131aba46d289d90fed4d55c71425a3fce1b2cda18b3d470',
+    sourceSha256: 'fb55677b19168aecff8e951d2dac568cc4bc3165dc5bc05592d5f54855094232',
     reviewArea: {
       en: 'Public CDN tags, cache lifetimes, Blob key dimensions, and purge behavior.',
       zh: '公开 CDN 标签、缓存时长、Blob 键维度和清除行为。',
@@ -2441,8 +2441,8 @@ export const apiContractSourceDigests = [
   {
     source: 'src/lib/api/api.ts',
     // CollectiveX dataset and changelog reads use the documented v=2 cache
-    // revision. A stale response triggers a reload that bypasses the early fetch.
-    sourceSha256: '91b0322eb3af154fb7e44de0a6bcaa55aba13dd80375b616db2bcf0a55e343dc',
+    // revision. A stale changelog triggers a reload that bypasses the early fetch.
+    sourceSha256: '01710b3a987437cf9f86cfde78e2e84c4fd7a594ef396d7539c558ef6eca339b',
     reviewArea: {
       en: 'Public API client parameter serialization and TypeScript response contracts.',
       zh: '公开 API 客户端的参数序列化和 TypeScript 响应契约。',
@@ -2564,8 +2564,16 @@ export const apiContractSourceDigests = [
     },
   },
   {
+    source: '../db/src/collectivex/compact.ts',
+    sourceSha256: '17ceb355efe0b3def370b9a76fd75a97f003fe8e772649194f91673202f2ae34',
+    reviewArea: {
+      en: 'CollectiveX derived rates and the stored form that dataset responses are restored from.',
+      zh: 'CollectiveX 推导速率的计算，以及数据集响应所还原自的存储格式。',
+    },
+  },
+  {
     source: '../db/src/collectivex/reader.ts',
-    sourceSha256: 'd5f894a2588b4a4aa9f440f558d2ead10c6f12449eed9c00fab641854a7706aa',
+    sourceSha256: '547f1ce10451408a1647a6ff74e4de852ff524f4695702fba6c2aaf523c7f78f',
     reviewArea: {
       en: 'CollectiveX workload identity and coverage by GPU pool and case ID.',
       zh: 'CollectiveX 按 GPU 池和用例 ID 核对的工作负载信息及覆盖情况。',
@@ -2573,7 +2581,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/collectivex/types.ts',
-    sourceSha256: '7941af19eec4c055ae4f7d89cdf3f171ae5e79f3cd63dab0f8bb3cf3f9724f5c',
+    sourceSha256: '3ef3828c9379803dfc7371d3c50d407380c7332dbd66cc6207715aea225272a6',
     reviewArea: {
       en: 'CollectiveX version negotiation and versioned dataset/run response types.',
       zh: 'CollectiveX 版本协商以及带版本的数据集与运行响应类型。',
@@ -2637,7 +2645,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/collectivex.ts',
-    sourceSha256: 'c96ee81a660671fa5e67a44153c6c1db8e536b7ae72d382c878ae8fc06c6b00a',
+    sourceSha256: '012c0accc309c1ec01e962452177cabf7e08ef6b1cfbe09e66d493d1ca7c1656',
     reviewArea: {
       en: 'CollectiveX dataset projection, run summaries, coverage, series, and latest-run ordering.',
       zh: 'CollectiveX 数据集投影、运行汇总、覆盖范围、序列和最新运行排序。',

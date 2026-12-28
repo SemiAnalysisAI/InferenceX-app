@@ -66,6 +66,7 @@ import {
   cachedGzipJson,
   negotiateEncoding,
   notModifiedJson,
+  storedBrotliJson,
 } from './api-cache';
 import { revalidateTag, unstable_cache } from 'next/cache';
 import {
@@ -1058,6 +1059,29 @@ describe('cachedJsonResponse', () => {
     );
     expect(mockBlobGetBytes).not.toHaveBeenCalled();
     expect(mockBlobSetBytes).not.toHaveBeenCalled();
+  });
+});
+
+describe('storedBrotliJson', () => {
+  const data = { rows: [1, 2, 3] };
+  const stored = brotliCompressSync(JSON.stringify(data));
+
+  it('sends the stored bytes unchanged to brotli clients and answers their ETag', async () => {
+    const res = storedBrotliJson(apiRequest({ 'Accept-Encoding': 'br' }), stored, { tag: 'cx' });
+    expect(res.headers.get('Content-Encoding')).toBe('br');
+    expect(res.headers.get('Vercel-Cache-Tag')).toBe('cx');
+    expect(Buffer.from(await res.arrayBuffer()).equals(stored)).toBe(true);
+    const held = { 'Accept-Encoding': 'br', 'If-None-Match': res.headers.get('ETag')! };
+    expect(storedBrotliJson(apiRequest(held), stored).status).toBe(304);
+  });
+
+  it.each([
+    ['gzip', 'gzip'],
+    ['identity', null],
+  ])('re-encodes for clients that accept only %s', async (acceptEncoding, encoding) => {
+    const res = storedBrotliJson(apiRequest({ 'Accept-Encoding': acceptEncoding }), stored);
+    expect(res.headers.get('Content-Encoding')).toBe(encoding);
+    expect(JSON.parse(await bodyText(res))).toEqual(data);
   });
 });
 

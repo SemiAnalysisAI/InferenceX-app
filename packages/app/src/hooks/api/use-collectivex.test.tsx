@@ -1,23 +1,20 @@
 // @test-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { expect, it, vi } from 'bun:test';
+import { afterEach, expect, it, vi } from 'bun:test';
 
+import { compactDataset } from '@semianalysisai/inferencex-db/collectivex/compact';
 import { historical } from '@semianalysisai/inferencex-db/collectivex/legacy-changelog-fixture';
 import CollectiveXDisplay from '@/components/collectivex/CollectiveXDisplay';
 import { buildDataset, makeRawShard } from '@/components/collectivex/test-fixture';
 import { collectiveXChangelogForWorkload } from '@/components/collectivex/data';
-import { dashboardEpControls, pinEpControls } from '@/components/collectivex/selection';
-import previous from '@/lib/api/collectivex-pre-selector.json';
+import type { CollectiveXDataset } from '@/components/collectivex/types';
 import { $, get, click, contains, eventually, fakeLayout, render } from '@/test/dom';
 import { stubGlobal } from '@/test/helpers';
 
-import { useCollectiveXChangelog, useCollectiveXRunDatasets } from './use-collectivex';
+import { useCollectiveXChangelog } from './use-collectivex';
 
-// Captured buildDatasetFromNeutral output from origin/main (30bbf0a4f)
-// for this same fully identified shard, matrix and makeRunMeta().
-const current = buildDataset({
-  shards: [makeRawShard({ ladder: '1', workload: 'kimi-k3.1-pro' })],
-});
+const LATEST = '/api/v1/collectivex/latest?version=1&v=2&format=compact';
+const CHANGELOG = '/api/v1/collectivex/changelog?version=1&v=2';
 const oldHistory = { version: 1, entries: [historical] };
 const history = {
   version: 1,
@@ -26,269 +23,161 @@ const history = {
   ],
 };
 
-it('refreshes the version-wide changelog even when the latest run stays the same', async () => {
-  const client = new QueryClient({
-    defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+const client = new QueryClient({
+  defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+});
+let mounted: ReturnType<typeof render> | undefined;
+afterEach(() => {
+  mounted?.unmount();
+  mounted = undefined;
+  client.clear();
+});
+
+const run = (dataset: CollectiveXDataset) => () => Response.json(compactDataset(dataset));
+const status = (code: number) => () => new Response(null, { status: code });
+
+/** Serves `latest` and the changelog; a test swaps `latest` to change what a refresh gets. */
+function serve(latest: () => Response | Promise<Response>) {
+  const server = { latest, changelog: (): Response | Promise<Response> => Response.json(history) };
+  const requests = vi.fn((url: string) => {
+    if (url === LATEST) return Promise.resolve(server.latest());
+    if (url === CHANGELOG) return Promise.resolve(server.changelog());
+    throw new Error(`Unexpected request: ${url}`);
   });
-  const dataset = buildDataset();
-  const changelog = '/api/v1/collectivex/changelog?version=1&v=2';
-  const responses = new Map<string, unknown>([
-    ['/api/v1/collectivex/runs?version=1', { runs: [dataset.run] }],
-    ['/api/v1/collectivex/runs/160?version=1&v=2', dataset],
-    [changelog, history],
-  ]);
-  stubGlobal('fetch', (url: string) => Promise.resolve(Response.json(responses.get(url))));
+  stubGlobal('fetch', requests);
+  return Object.assign(server, { requests });
+}
+
+function open() {
+  window.history.replaceState(null, '', '/colx');
   fakeLayout(1280);
-  const mounted = render(
+  mounted = render(
     <QueryClientProvider client={client}>
       <CollectiveXDisplay />
     </QueryClientProvider>,
   );
-  const card = '[data-testid="collectivex-changelog"]';
+}
+
+const source = () => get('[data-testid=collectivex-source-link]').getAttribute('href');
+const count = () => contains('dl dt', 'Measured cases').nextElementSibling!.textContent;
+const refresh = () => click(contains('button', 'Refresh'));
+const card = '[data-testid=collectivex-changelog]';
+
+it('shows the latest run after one request for it', async () => {
+  const dataset = buildDataset();
+  const { requests } = serve(run(dataset));
+  open();
+  await eventually(() => expect(source()).toContain(dataset.run.source_sha));
   await eventually(() => contains(card, historical.description));
-  responses.set(changelog, {
-    version: 1,
-    entries: [{ ...history.entries[0], description: 'Updated' }],
-  });
-  click(contains('button', 'Refresh'));
-  await eventually(() => contains(card, 'Updated'));
-  mounted.unmount();
-  client.clear();
+  expect(requests.mock.calls.map(([url]) => url)).toEqual([LATEST, CHANGELOG]);
 });
 
-it('ignores pre-selector queries and HTTP responses on migration and reopens the resolved share', async () => {
-  expect(previous.series[0].series_id).toBe(current.series[0].series_id);
-  expect(previous.series[0]).not.toHaveProperty('workload');
-  expect(previous.coverage[0]).not.toHaveProperty('workload');
-  const client = new QueryClient({
-    defaultOptions: { queries: { staleTime: Infinity, retry: false } },
-  });
-  client.setQueryData(['collectivex-run', 1, '160'], previous);
+it('refreshes the version-wide changelog even when the latest run stays the same', async () => {
+  const server = serve(run(buildDataset()));
+  open();
+  await eventually(() => contains(card, historical.description));
+  server.changelog = () =>
+    Response.json({ version: 1, entries: [{ ...history.entries[0], description: 'Updated' }] });
+  refresh();
+  await eventually(() => contains(card, 'Updated'));
+});
+
+it('never exposes a changelog of the pre-selector reader', async () => {
   client.setQueryData(['collectivex-changelog', 1], oldHistory);
-  const responses = new Map<string, unknown>([
-    ['/api/v1/collectivex/runs/160?version=1', previous],
-    ['/api/v1/collectivex/changelog?version=1', oldHistory],
-    ['/api/v1/collectivex/runs/160?version=1&v=2', current],
-    ['/api/v1/collectivex/changelog?version=1&v=2', history],
-  ]);
-  const fetch = vi.fn((url: string) => Promise.resolve(Response.json(responses.get(url))));
-  stubGlobal('fetch', fetch);
-  const shares = new Set<string>();
+  const server = serve(run(buildDataset()));
+  let answers = 0;
+  server.changelog = () => Response.json(++answers === 1 ? oldHistory : history);
   const leaks = new Set<string>();
   function Probe() {
-    const run = useCollectiveXRunDatasets(1, ['160'])[0].data;
     const changelog = useCollectiveXChangelog(1).data;
-    if (run) {
-      const url = new URLSearchParams();
-      shares.add(pinEpControls([run], url, dashboardEpControls([run], url)).toString());
-    }
     if (changelog) {
       for (const entry of collectiveXChangelogForWorkload(changelog.entries, 'kimi-k3.1-pro'))
         leaks.add(entry.run_id);
     }
     return null;
   }
-  const mounted = render(
+  mounted = render(
     <QueryClientProvider client={client}>
       <Probe />
     </QueryClientProvider>,
   );
-  expect(leaks.size).toBe(0);
-  await eventually(() => expect([...shares]).toEqual(['cx_workload=kimi-k3.1-pro']));
   await eventually(() =>
     expect(client.getQueryData(['collectivex-changelog', 2, 1])).toEqual(history),
   );
   expect(leaks.size).toBe(0);
-  expect(client.getQueryData(['collectivex-run', 2, 1, '160'])).toEqual(current);
-  expect(fetch).toHaveBeenCalledTimes(2);
-  const reopened = dashboardEpControls([current], new URLSearchParams([...shares][0]));
-  expect(reopened.selected.map((s) => s.series_id)).toEqual([
-    `160:${previous.series[0].series_id}`,
-  ]);
-  mounted.unmount();
-  client.clear();
 });
 
-const source = () => get('[data-testid=collectivex-source-link]').getAttribute('href');
-const count = () => contains('dl dt', 'Measured cases').nextElementSibling!.textContent;
-const refresh = () => click(contains('button', 'Refresh'));
-
-it('keeps the last complete run during a replacement, skips the old request and recovers from background errors', async () => {
-  window.history.replaceState(null, '', '/colx');
-  const client = new QueryClient({
-    defaultOptions: { queries: { staleTime: Infinity, retry: false } },
-  });
+it('keeps the last complete run while its replacement loads or fails', async () => {
   const original = buildDataset();
   const replacement = buildDataset({
     meta: { run_id: '161', source_sha: 'b'.repeat(40) },
     shards: [makeRawShard(), makeRawShard({ backend: 'nccl-ep' })],
   });
-  const list = '/api/v1/collectivex/runs?version=1';
-  const first = '/api/v1/collectivex/runs/160?version=1&v=2';
-  const next = '/api/v1/collectivex/runs/161?version=1&v=2';
-  const pending = Promise.withResolvers<Response>();
-  const responses = new Map<string, unknown>([
-    [list, { runs: [original.run] }],
-    [first, original],
-    ['/api/v1/collectivex/changelog?version=1&v=2', history],
-  ]);
-  const requests = vi.fn((url: string) => {
-    if (url === next && !responses.has(next)) return pending.promise;
-    const data = responses.get(url);
-    return Promise.resolve(data ? Response.json(data) : new Response(null, { status: 503 }));
-  });
-  stubGlobal('fetch', requests);
-  fakeLayout(1280);
-  const mounted = render(
-    <QueryClientProvider client={client}>
-      <CollectiveXDisplay />
-    </QueryClientProvider>,
-  );
+  const server = serve(run(original));
+  open();
   await eventually(() => expect(source()).toContain(original.run.source_sha));
   const svg = get('svg[data-testid=d3-chart-svg]');
   const control = get('[data-testid=collectivex-model-select]');
   const before = count();
-  responses.set(list, { runs: [replacement.run, original.run] });
+  const pending = Promise.withResolvers<Response>();
+  server.latest = () => pending.promise;
   refresh();
-  await eventually(() => expect(requests.mock.calls.some(([url]) => url === next)).toBe(true));
-  expect(requests.mock.calls.filter(([url]) => url === first)).toHaveLength(1);
+  await eventually(() => expect(contains('button', 'Refresh').hasAttribute('disabled')).toBe(true));
   expect(source()).toContain(original.run.source_sha);
   expect(count()).toBe(before);
-  expect($('[data-testid=collectivex-selected-runs-loading]')).toBeNull();
+  expect($('[data-testid=collectivex-loading]')).toBeNull();
   expect(get('[data-testid=collectivex-model-select]')).toBe(control);
-  pending.resolve(new Response(null, { status: 503 }));
+  pending.resolve(status(503)());
   await eventually(() => contains('[role=status]', 'Refresh failed'));
   expect(source()).toContain(original.run.source_sha);
-  responses.set(next, replacement);
+  server.latest = run(replacement);
   refresh();
   await eventually(() => expect(source()).toContain(replacement.run.source_sha));
   expect(get('svg[data-testid=d3-chart-svg]')).toBe(svg);
   expect(count()).not.toBe(before);
-  responses.delete(list);
-  refresh();
-  await eventually(() => contains('[role=status]', 'Refresh failed'));
-  expect(source()).toContain(replacement.run.source_sha);
-  expect(get('svg[data-testid=d3-chart-svg]')).toBe(svg);
-  mounted.unmount();
-  client.clear();
+  expect($('[role=status]')?.textContent).not.toContain('Refresh failed');
 });
 
-it('removes retracted results on 404 and rediscovers the latest available run once', async () => {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
-  });
+it('never restores a retracted last run after a failed retry', async () => {
   const dataset = buildDataset();
-  let removed = false;
-  let lists = 0;
-  stubGlobal('fetch', (url: string) => {
-    if (url.includes('/runs?')) {
-      lists++;
-      return Promise.resolve(Response.json({ runs: lists > 2 ? [] : [dataset.run] }));
-    }
-    if (url.includes('/changelog')) return Promise.resolve(Response.json(history));
-    return Promise.resolve(removed ? new Response(null, { status: 404 }) : Response.json(dataset));
-  });
-  fakeLayout(1280);
-  const mounted = render(
-    <QueryClientProvider client={client}>
-      <CollectiveXDisplay />
-    </QueryClientProvider>,
-  );
+  const server = serve(run(dataset));
+  open();
   await eventually(() => expect(source()).toContain(dataset.run.source_sha));
-  removed = true;
+  server.latest = status(404);
   refresh();
-  await eventually(() => expect($('[data-testid=collectivex-source-link]')).toBeNull());
   await eventually(() => get('[data-testid=collectivex-no-runs-selected]'));
-  expect(lists).toBe(3);
-  mounted.unmount();
-  client.clear();
+  expect($('[data-testid=collectivex-source-link]')).toBeNull();
+  server.latest = status(503);
+  refresh();
+  const retry = await eventually(() =>
+    contains('[data-testid=collectivex-error] button:enabled', 'Retry'),
+  );
+  expect($('[data-testid=collectivex-source-link]')).toBeNull();
+  expect($('[data-testid=collectivex-main-chart]')).toBeNull();
+  server.latest = run(dataset);
+  click(retry);
+  await eventually(() => expect(source()).toContain(dataset.run.source_sha));
 });
-
-it.each(['stale list', 'updated list'])(
-  'never restores retracted results after a failed retry (%s)',
-  async (scenario) => {
-    const client = new QueryClient({
-      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
-    });
-    const initial = buildDataset({ meta: { run_id: '161' } });
-    const older = buildDataset();
-    let refreshed = false;
-    const retry = Promise.withResolvers<Response>();
-    let failures = 0;
-    stubGlobal('fetch', (url: string) => {
-      if (url.includes('/runs?'))
-        return Promise.resolve(
-          Response.json({
-            runs: refreshed && scenario === 'updated list' ? [older.run] : [initial.run],
-          }),
-        );
-      if (url.includes('/changelog')) return Promise.resolve(Response.json(history));
-      if (!refreshed) return Promise.resolve(Response.json(initial));
-      failures++;
-      if (failures === 2) return retry.promise;
-      return Promise.resolve(new Response(null, { status: url.includes('/161?') ? 404 : 503 }));
-    });
-    fakeLayout(1280);
-    const mounted = render(
-      <QueryClientProvider client={client}>
-        <CollectiveXDisplay />
-      </QueryClientProvider>,
-    );
-    await eventually(() => expect(source()).toContain(initial.run.source_sha));
-    refreshed = true;
-    refresh();
-    // A 404 triggers an additional list refresh. Wait for Retry to be usable
-    // and observe its pending state before checking the second failure.
-    const retryButton = '[data-testid=collectivex-selected-runs-error] button';
-    const button = await eventually(() => contains(`${retryButton}:enabled`, 'Retry'));
-    expect($('[data-testid=collectivex-source-link]')).toBeNull();
-    click(button);
-    await eventually(() => expect(failures).toBe(2));
-    // With no cached response for the replacement run, the error panel
-    // switches back to loading. A cached 404 keeps the panel and disables Retry.
-    await eventually(() => expect($(`${retryButton}:enabled`)).toBeNull());
-    expect($('[data-testid=collectivex-source-link]')).toBeNull();
-    retry.resolve(new Response(null, { status: 503 }));
-    await eventually(() => get(`${retryButton}:enabled`));
-    expect($('[data-testid=collectivex-source-link]')).toBeNull();
-    expect($('[data-testid=collectivex-main-chart]')).toBeNull();
-    mounted.unmount();
-    client.clear();
-  },
-);
 
 it('keeps Refresh busy until history resolves and warns when cached history is stale', async () => {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
-  });
-  const dataset = buildDataset();
+  const server = serve(run(buildDataset()));
+  open();
+  await eventually(() => contains(card, historical.description));
   const pending = Promise.withResolvers<Response>();
   let histories = 0;
-  stubGlobal('fetch', (url: string) => {
-    if (url.includes('/runs?')) return Promise.resolve(Response.json({ runs: [dataset.run] }));
-    if (url.includes('/changelog'))
-      return ++histories === 1 ? Promise.resolve(Response.json(history)) : pending.promise;
-    return Promise.resolve(Response.json(dataset));
-  });
-  fakeLayout(1280);
-  const mounted = render(
-    <QueryClientProvider client={client}>
-      <CollectiveXDisplay />
-    </QueryClientProvider>,
-  );
-  const card = '[data-testid=collectivex-changelog]';
-  await eventually(() => contains(card, historical.description));
+  server.changelog = () => {
+    histories++;
+    return pending.promise;
+  };
   refresh();
-  await eventually(() => expect(histories).toBe(2));
+  await eventually(() => expect(histories).toBe(1));
   await eventually(() => expect(client.isFetching()).toBe(1));
   await new Promise<void>((resolve) => {
     requestAnimationFrame(() => resolve());
   });
   expect(contains('button', 'Refresh').hasAttribute('disabled')).toBe(true);
-  pending.resolve(new Response(null, { status: 503 }));
+  pending.resolve(status(503)());
   await eventually(() => contains(card, 'last loaded changes'));
   expect(contains(card, historical.description)).toBeDefined();
   expect(contains('button', 'Refresh').hasAttribute('disabled')).toBe(false);
-  mounted.unmount();
-  client.clear();
 });

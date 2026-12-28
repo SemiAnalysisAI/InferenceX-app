@@ -1,9 +1,16 @@
+import { brotliCompressSync, brotliDecompressSync, constants } from 'node:zlib';
+
 import type { DbClient } from '../connection.js';
 import type { Sql } from '../etl/db-utils';
 import type { TransactionSql } from 'postgres';
 import type { ChangelogLinkRow } from '../collectivex/changelog';
+import { compactDataset, expandDataset } from '../collectivex/compact';
 import { buildDatasetFromNeutral } from '../collectivex/reader';
-import type { CollectiveXDataset, CollectiveXRunSummary } from '../collectivex/types';
+import {
+  COLLECTIVEX_READER_VERSION,
+  type CollectiveXDataset,
+  type CollectiveXRunSummary,
+} from '../collectivex/types';
 
 /** One cx_runs row with its raw documents, ready for reader assembly. */
 export interface CollectiveXRunRow {
@@ -31,6 +38,8 @@ export interface CollectiveXRunInsert {
   conclusion: string | null;
   matrix: unknown;
   summary: CollectiveXRunSummary;
+  /** `encodeCompactDataset` of the run's dataset. */
+  compact: Uint8Array;
 }
 
 function toRunRow(row: Record<string, unknown>): CollectiveXRunRow {
@@ -99,6 +108,56 @@ export async function getCollectiveXRun(
       AND COALESCE((r.summary->>'measured_cases')::int, 0) > 0
   `;
   return rows.length === 0 ? null : toRunRow(rows[0]);
+}
+
+/** The run's compact dataset as `cx_runs.compact_br` stores it and the dashboard downloads it. */
+export function encodeCompactDataset(dataset: CollectiveXDataset): Uint8Array {
+  const json = Buffer.from(JSON.stringify(compactDataset(dataset)));
+  return brotliCompressSync(json, {
+    params: {
+      [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_TEXT,
+      [constants.BROTLI_PARAM_SIZE_HINT]: json.byteLength,
+    },
+  });
+}
+
+/**
+ * The stored compact dataset (brotli-compressed JSON) of one visible run, or of the latest one
+ * without a run id. Null when there is no such run or another reader revision wrote it.
+ */
+export async function getCompactCollectiveXRun(
+  sql: DbClient,
+  version: number,
+  runId: string | null = null,
+): Promise<Uint8Array | null> {
+  const rows = await sql`
+    SELECT CASE WHEN compact_version = ${COLLECTIVEX_READER_VERSION} THEN compact_br END AS compact
+    FROM cx_runs
+    WHERE version = ${version} AND (${runId}::bigint IS NULL OR run_id = ${runId}::bigint)
+      AND COALESCE((summary->>'requested_cases')::int, 0) > 0
+      AND COALESCE((summary->>'measured_cases')::int, 0) > 0
+    ORDER BY run_id DESC
+    LIMIT 1
+  `;
+  return (rows[0]?.compact as Uint8Array | null | undefined) ?? null;
+}
+
+/**
+ * The dataset of one visible run, or of the latest one without a run id. Read from the stored
+ * compact form, and assembled from the run's documents when this reader has not stored it.
+ */
+export async function getCollectiveXDataset(
+  sql: DbClient,
+  version: number,
+  runId: string | null = null,
+): Promise<CollectiveXDataset | null> {
+  const compact = await getCompactCollectiveXRun(sql, version, runId);
+  if (compact) return expandDataset(JSON.parse(brotliDecompressSync(compact).toString()));
+  const row =
+    runId === null
+      ? await getLatestCollectiveXRun(sql, version)
+      : await getCollectiveXRun(sql, version, runId);
+  return row && collectiveXDatasetFromRow(row);
 }
 
 /**
@@ -193,11 +252,13 @@ export async function upsertCollectiveXRun(
     const stored = await tx`
       WITH upserted AS (
         INSERT INTO cx_runs
-          (run_id, run_attempt, version, generated_at, source_sha, source_branch, conclusion, matrix, summary)
+          (run_id, run_attempt, version, generated_at, source_sha, source_branch, conclusion, matrix,
+           summary, compact_br, compact_version)
         VALUES
           (${run.run_id}, ${run.run_attempt}, ${run.version}, ${run.generated_at},
            ${run.source_sha}, ${run.source_branch}, ${run.conclusion},
-           ${run.matrix as never}::jsonb, ${run.summary as never}::jsonb)
+           ${run.matrix as never}::jsonb, ${run.summary as never}::jsonb,
+           ${run.compact}, ${COLLECTIVEX_READER_VERSION})
         ON CONFLICT (run_id) DO UPDATE SET
           run_attempt = EXCLUDED.run_attempt,
           version = EXCLUDED.version,
@@ -206,6 +267,8 @@ export async function upsertCollectiveXRun(
           conclusion = EXCLUDED.conclusion,
           matrix = EXCLUDED.matrix,
           summary = EXCLUDED.summary,
+          compact_br = EXCLUDED.compact_br,
+          compact_version = EXCLUDED.compact_version,
           ingested_at = now()
         WHERE cx_runs.source_sha = EXCLUDED.source_sha
         RETURNING run_id, (xmax = 0) AS inserted

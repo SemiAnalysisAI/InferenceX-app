@@ -15,6 +15,13 @@ export const COLLECTIVEX_VERSIONS = [1] as const;
 export type CollectiveXVersion = (typeof COLLECTIVEX_VERSIONS)[number];
 export const COLLECTIVEX_DEFAULT_VERSION: CollectiveXVersion = COLLECTIVEX_VERSIONS.at(-1)!;
 
+/**
+ * The reader's revision, separate from the `cases.json` contract version. Raise it when the same
+ * documents turn into another dataset or compact form: clients then request new URLs, and stored
+ * compact runs of the old revision are ignored until the backfill replaces them.
+ */
+export const COLLECTIVEX_READER_VERSION = 2;
+
 export function parseCollectiveXVersion(raw: string): CollectiveXVersion | null {
   const version = Number(raw);
   return (COLLECTIVEX_VERSIONS as readonly number[]).includes(version)

@@ -11,7 +11,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import type { CollectiveXRunInsert, CollectiveXRunRow } from '../queries/collectivex';
+import {
+  type CollectiveXRunInsert,
+  type CollectiveXRunRow,
+  encodeCompactDataset,
+} from '../queries/collectivex';
 import {
   buildDatasetFromNeutral,
   buildRunSummary,
@@ -20,7 +24,7 @@ import {
   indexRequestedCases,
   type CollectiveXNeutralRunMeta,
 } from './reader';
-import type { CollectiveXEpWorkload } from './types';
+import type { CollectiveXDataset, CollectiveXEpWorkload } from './types';
 
 export const CASES_FILE = 'cases.json';
 const SWAP_SCHEMA = 'collectivex-swap-blocks-v1';
@@ -455,9 +459,9 @@ export function buildUploadedRun(
     source_sha: sourceSha,
   };
   const docs = merged.map((entry) => entry.doc);
-  let summary: ReturnType<typeof buildRunSummary>;
+  let dataset: CollectiveXDataset;
   try {
-    summary = buildRunSummary(buildDatasetFromNeutral(upload.matrix, docs, meta));
+    dataset = buildDatasetFromNeutral(upload.matrix, docs, meta);
   } catch (error) {
     throw new ResultsError(
       `the merged run does not assemble: ${error instanceof Error ? error.message : String(error)}`,
@@ -470,7 +474,8 @@ export function buildUploadedRun(
       version: upload.version,
       source_branch: null,
       matrix: upload.matrix,
-      summary,
+      summary: buildRunSummary(dataset),
+      compact: encodeCompactDataset(dataset),
     },
     docs,
     plan: {

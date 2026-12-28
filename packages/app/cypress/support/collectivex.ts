@@ -1,17 +1,17 @@
-import { buildRunSummary } from '@semianalysisai/inferencex-db/collectivex/reader';
+import { compactDataset } from '@semianalysisai/inferencex-db/collectivex/compact';
 import { makeCollectiveXDataset } from '@/components/collectivex/test-fixture';
 import type { CollectiveXDataset } from '@/components/collectivex/types';
 
 export const dataset = makeCollectiveXDataset();
 
-export function installRuns(bodies: CollectiveXDataset[] = [dataset]) {
-  cy.intercept('GET', '/api/v1/collectivex/runs?*', {
-    body: { version: 1, runs: bodies.map(buildRunSummary), discovery_complete: true },
-  }).as('runs');
+export const LATEST_RUN = '/api/v1/collectivex/latest?*';
+
+export function installRun(body: CollectiveXDataset = dataset) {
+  cy.intercept('GET', LATEST_RUN, { body: compactDataset(body) }).as('run');
 }
 
-export function installRun(body: CollectiveXDataset = dataset, alias = 'run') {
-  cy.intercept('GET', `/api/v1/collectivex/runs/${body.run.run_id}*`, { body }).as(alias);
+export function installNoRun() {
+  cy.intercept('GET', LATEST_RUN, { statusCode: 404, body: { error: 'Not found' } }).as('run');
 }
 
 export function showView(label: string) {
@@ -39,7 +39,6 @@ export function checkCoverage(measured: string, terminal: string, series: number
 
 export function openCollectiveX() {
   cy.visit('/colx');
-  cy.wait('@runs');
   cy.wait('@run');
   cy.get('[data-testid="collectivex-display"]').should('be.visible');
 }

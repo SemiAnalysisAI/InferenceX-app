@@ -1,7 +1,8 @@
 import { DISPLAY_MODEL_TO_DB } from '@semianalysisai/inferencex-constants';
 
 import { POWER_TIMELINE_METRIC_KEY } from '@/components/inference/utils/powerTimeline';
-import { benchmarksUrl, DASHBOARD_AVAILABILITY_URL } from '@/lib/api/api';
+import { COLLECTIVEX_DEFAULT_VERSION } from '@/components/collectivex/types';
+import { benchmarksUrl, collectiveXLatestUrl, DASHBOARD_AVAILABILITY_URL } from '@/lib/api/api';
 import { EARLY_FETCH_GLOBAL } from '@/lib/api/early-response';
 import type { Model } from '@/lib/catalog/data-mappings';
 import { PUBLIC_INFERENCE_MODEL_SLUGS } from '@/lib/routing/inference-model-slug';
@@ -47,6 +48,11 @@ export function inferenceEarlyFetch(routeModel: Model | null): InferenceEarlyFet
 /** Historical needs the availability index, never the Inference chart's latest rows. */
 export function historicalEarlyFetch(): InferenceEarlyFetch {
   return documentRequests([DASHBOARD_AVAILABILITY_URL]);
+}
+
+/** CollectiveX shows only the latest run, whatever the query string says. */
+export function collectiveXEarlyFetch(): InferenceEarlyFetch {
+  return documentRequests([collectiveXLatestUrl(COLLECTIVEX_DEFAULT_VERSION)]);
 }
 
 /** PowerX must check the browser's unlock flag before either request starts. */
