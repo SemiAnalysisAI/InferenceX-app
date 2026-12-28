@@ -10,7 +10,6 @@ import {
 } from '@semianalysisai/inferencex-constants';
 
 import { track } from '@/lib/analytics/analytics';
-import { MODEL_PREFIX_MAPPING, getModelLabel } from '@/lib/catalog/data-mappings';
 import type { SubmissionSummaryRow } from '@/lib/submissions/submissions-types';
 import { getFrameworkLabel } from '@/lib/shared/utils';
 import { formatDisplayDate } from '@/lib/shared/display-date';
@@ -39,7 +38,9 @@ import {
   buildInferenceCompareUrl,
   computePreviousImages,
   computePreviousRuns,
+  getModelDisplayName,
   getVendor,
+  matchesSubmissionSearch,
   submissionRowKey,
 } from './submissions-utils';
 
@@ -224,12 +225,6 @@ function hidesSubmissionParallelism(row: SubmissionSummaryRow): boolean {
   );
 }
 
-function getModelDisplayName(dbModel: string): string {
-  const displayModel = MODEL_PREFIX_MAPPING[dbModel];
-  if (displayModel) return getModelLabel(displayModel);
-  return dbModel;
-}
-
 function SortHeader({
   label,
   field,
@@ -292,20 +287,10 @@ export default function SubmissionsTable({ data }: SubmissionsTableProps) {
     [sortKey],
   );
 
-  const filtered = useMemo(() => {
-    if (!search.trim()) return data;
-    const q = search.toLowerCase();
-    return data.filter(
-      (row) =>
-        row.hardware.includes(q) ||
-        row.model.includes(q) ||
-        row.framework.includes(q) ||
-        row.precision.includes(q) ||
-        row.spec_method.includes(q) ||
-        getVendor(row.hardware).toLowerCase().includes(q) ||
-        getModelDisplayName(row.model).toLowerCase().includes(q),
-    );
-  }, [data, search]);
+  const filtered = useMemo(
+    () => (search.trim() ? data.filter((row) => matchesSubmissionSearch(row, search)) : data),
+    [data, search],
+  );
 
   const sorted = useMemo(() => {
     const mult = sortDir === 'asc' ? 1 : -1;

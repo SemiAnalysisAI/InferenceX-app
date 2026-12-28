@@ -20,6 +20,7 @@ const baseRow: Omit<SubmissionSummaryRow, 'spec_method' | 'hardware' | 'date'> =
   decode_ep: 1,
   total_datapoints: 10,
   distinct_sequences: 2,
+  scenarios: ['1k/1k', '8k/1k'],
   distinct_concurrencies: 5,
   max_concurrency: 64,
   image: null,
@@ -63,6 +64,22 @@ describe('SubmissionsTable — Spec Method column', () => {
       expect(bodyRows()).toHaveLength(1);
       expect(bodyRows()[0].textContent).toContain('B300');
     });
+  });
+});
+
+describe('SubmissionsTable search by shown names', () => {
+  it('finds a row by its framework or spec method as the table writes them', () => {
+    const row = { ...baseRow, framework: 'dynamo-trt', spec_method: 'draft_model' };
+    render(
+      <SubmissionsTable data={[...rows, { ...row, hardware: 'gb300', date: '2026-05-14' }]} />,
+    );
+    const cells = [...bodyRows()[0].querySelectorAll('td')].map((cell) => cell.textContent);
+    expect(cells).toEqual(expect.arrayContaining(['Dynamo TRTLLM', 'Draft Model']));
+    for (const search of ['Dynamo TRTLLM', 'Draft Model', ' gb300 ']) {
+      type(get('input[placeholder="Search configs"]'), `{selectall}${search}`);
+      expect(bodyRows()).toHaveLength(1);
+      expect(bodyRows()[0].textContent).toContain('GB300');
+    }
   });
 });
 

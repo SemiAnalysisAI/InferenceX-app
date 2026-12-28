@@ -382,6 +382,7 @@ describe('Chinese (/zh) pages', () => {
         date: '2026-08-22',
         total_datapoints: 8,
         distinct_sequences: 1,
+        scenarios: ['8k/1k'],
         distinct_concurrencies: 8,
         max_concurrency: 512,
         image: null,

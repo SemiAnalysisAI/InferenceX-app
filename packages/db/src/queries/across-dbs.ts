@@ -1,4 +1,4 @@
-import { benchmarkCurveScope } from '@semianalysisai/inferencex-constants';
+import { benchmarkCurveScope, rowToScenario } from '@semianalysisai/inferencex-constants';
 
 import type { DbClient } from '../connection.js';
 import { distinctBy, mergeDistinctRows } from '../lib/distinct-by';
@@ -166,6 +166,11 @@ const SUMMARY_GROUP = [
   'date',
 ] as const satisfies readonly (keyof SubmissionSummaryRow)[];
 
+function sequenceScenario(sequence: string): string | null {
+  const [benchmark_type = '', isl, osl] = sequence.split('/');
+  return rowToScenario({ benchmark_type, isl: Number(isl), osl: Number(osl) });
+}
+
 export function mergeSubmissionSummaries(
   parts: readonly SubmissionSummaryRunRow[][],
 ): SubmissionSummaryRow[] {
@@ -179,7 +184,7 @@ export function mergeSubmissionSummaries(
     const held = merged.get(key);
     if (!held) {
       merged.set(key, {
-        row: { ...row, distinct_sequences: 0, distinct_concurrencies: 0 },
+        row: { ...row, distinct_sequences: 0, scenarios: [], distinct_concurrencies: 0 },
         sequences: new Set(sequences),
         concurrencies: new Set(concurrencies),
       });
@@ -195,6 +200,7 @@ export function mergeSubmissionSummaries(
     .map(({ row, sequences, concurrencies }) => ({
       ...row,
       distinct_sequences: sequences.size,
+      scenarios: [...sequences].map(sequenceScenario).filter((scenario) => scenario !== null),
       distinct_concurrencies: concurrencies.size,
     }))
     .sort((a, b) => b.date.localeCompare(a.date) || b.total_datapoints - a.total_datapoints);

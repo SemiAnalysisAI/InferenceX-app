@@ -18,7 +18,7 @@ export const dynamic = 'force-dynamic';
 
 const getCachedSummary = cachedQuery(
   async () => mergeSubmissionSummaries(await readEachDb(getSubmissionSummary)),
-  'submissions-summary',
+  'submissions-summary-v2',
 );
 
 const getCachedVolume = cachedQuery(
