@@ -294,14 +294,14 @@ const responseExample = {
       configCount: 12,
       bestThroughputPerGpu: 1840.3,
       bestMedianTtft: 0.42,
-      bestMedianTpot: 8.1,
+      bestMedianTpot: 0.0081,
     },
     b: {
       hardware: 'mi355x',
       configCount: 9,
       bestThroughputPerGpu: 1512.8,
       bestMedianTtft: 0.51,
-      bestMedianTpot: 9.4,
+      bestMedianTpot: 0.0094,
     },
     headToHead: {
       faster: 'B200',
