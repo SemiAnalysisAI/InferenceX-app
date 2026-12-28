@@ -1468,7 +1468,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/live-seo/run-pages.ts',
-    sourceSha256: '4c58be755034ef9c9420e292cf03225a04746b75a63bed537bdfb8ccc676d1e2',
+    sourceSha256: '523d4f1c3c14c3e26c092080f13c3c65299d2f8f98a7c5bd0356a248a791858d',
     reviewArea: {
       en: 'Model and chip pairing, canonical run page slugs.',
       zh: '模型与芯片的组合以及运行结果页的规范 slug。',

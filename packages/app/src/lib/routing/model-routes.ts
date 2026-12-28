@@ -1,10 +1,7 @@
-import {
-  COMPARE_MODEL_ALIASES,
-  COMPARE_MODEL_SLUGS,
-  type CompareModelSlug,
-} from '@/lib/compare/compare-slug';
+import { COMPARE_MODEL_SLUGS, type CompareModelSlug } from '@/lib/compare/compare-slug';
 import { isModelVisible, Model, MODEL_OPTIONS } from '@/lib/catalog/data-mappings';
 import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
+import { getInferenceModelBySlug } from '@/lib/routing/inference-model-slug';
 
 export const MODEL_ROUTE_TABS = [
   'calculator',
@@ -93,11 +90,9 @@ export interface ResolvedModelRoute {
 }
 
 export function resolveModelRouteSlug(slug: string): ResolvedModelRoute | null {
-  const lower = slug.toLowerCase();
-  const canonical = COMPARE_MODEL_ALIASES[lower] ?? lower;
-  const route = ROUTE_BY_SLUG.get(canonical);
+  const route = ROUTE_BY_SLUG.get(getInferenceModelBySlug(slug)?.slug ?? '');
   if (!route) return null;
-  return { route, isAlias: canonical !== slug };
+  return { route, isAlias: route.slug !== slug };
 }
 
 export function modelRouteSlug(model: Model): string | null {
