@@ -200,10 +200,13 @@ export function renderKnownIssueAnnotations(
     .insert('g', '.line-label')
     .attr('class', 'known-issue-arrows');
 
-  const labels = drawnRects(g, '.line-label, .mflashkv-callout > text, .mflashkv-callout > circle');
+  const labels = drawnRects(
+    g,
+    '.line-label, .ssd-offload-callout > text, .ssd-offload-callout > circle',
+  );
   const curves = drawnCurves(
     g,
-    '.roofline-path, .overflow-continuation, .mflashkv-callout > path',
+    '.roofline-path, .overflow-continuation, .ssd-offload-callout > path',
     { width, height },
   );
   let yCursor = BOX_TOP + (opts.topInset ?? 0);

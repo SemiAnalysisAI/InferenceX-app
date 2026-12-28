@@ -7,35 +7,35 @@ import { drawnCurves, drawnRects, rectsOverlap, type Rect } from '@/lib/d3-chart
 import { CHART_TYPE } from '@/lib/d3-chart/typography';
 import type { Locale } from '@/lib/i18n/i18n';
 
-/** MiniMax M4 AgentX concurrencies served with KV on SSD through MFlashKV, per engine team. */
-const MFLASHKV_RUNS: Readonly<
-  Record<string, { engine: string; concurrencies: readonly number[] }>
+/** MiniMax M4 AgentX concurrencies served with KV on SSD, and the store each engine used. */
+const SSD_OFFLOAD_RUNS: Readonly<
+  Record<string, { engine: string; store: string; concurrencies: readonly number[] }>
 > = {
-  sglang: { engine: 'SGLang', concurrencies: [960, 1800, 2432] },
-  'dynamo-vllm': { engine: 'vLLM', concurrencies: [1600] },
+  sglang: { engine: 'SGLang', store: 'Mooncake', concurrencies: [960, 1800, 2432] },
+  'dynamo-vllm': { engine: 'vLLM', store: 'MFlashKV', concurrencies: [1600] },
 };
 
-const COPY: Record<Locale, (engine: string) => string> = {
-  en: (engine) => `${engine} at high concurrency with MFlashKV SSD offload`,
-  zh: (engine) => `${engine} 高并发下使用 MFlashKV SSD 卸载`,
+const COPY: Record<Locale, (engine: string, store: string) => string> = {
+  en: (engine, store) => `${engine} at high concurrency with ${store} SSD offload`,
+  zh: (engine, store) => `${engine} 高并发下使用 ${store} SSD 卸载`,
 };
 
-export interface MFlashKvCallout {
+export interface SsdOffloadCallout {
   label: string;
   points: { x: number; y: number }[];
 }
 
-/** The callout for the MFlashKV points on a chart, or null when it plots none. */
-export function mflashKvCallout(
+/** The callout for the SSD offload points on a chart, or null when it plots none. */
+export function ssdOffloadCallout(
   points: readonly Pick<
     InferenceData,
     'model' | 'framework' | 'conc' | 'x' | 'y' | 'benchmark_type'
   >[],
   model: string,
   locale: Locale,
-): MFlashKvCallout | null {
+): SsdOffloadCallout | null {
   if (model !== 'MiniMax-M4') return null;
-  for (const [framework, { engine, concurrencies }] of Object.entries(MFLASHKV_RUNS)) {
+  for (const [framework, { engine, store, concurrencies }] of Object.entries(SSD_OFFLOAD_RUNS)) {
     const matched = points.filter(
       (point) =>
         point.framework === framework &&
@@ -44,7 +44,7 @@ export function mflashKvCallout(
     );
     if (matched.length === 0) continue;
     return {
-      label: COPY[locale](engine),
+      label: COPY[locale](engine, store),
       points: matched.map(({ x, y }) => ({ x, y })),
     };
   }
@@ -140,16 +140,16 @@ function wrapInTwo(text: string, font: string): string[] {
   return breaks.toSorted((a, b) => width(a) - width(b))[0] ?? [text];
 }
 
-export function createMFlashKvLayer(
+export function createSsdOffloadLayer(
   resolve: () => {
-    callout: MFlashKvCallout | null;
+    callout: SsdOffloadCallout | null;
     /** Every plotted point, for the callout to stay clear of. */
     points: readonly { x: number; y: number }[];
   },
 ): CustomLayerConfig {
   const draw = (ctx: RenderContext, xScale: ContinuousScale, yScale: ContinuousScale) => {
     const g = ctx.layout.g;
-    g.selectAll('.mflashkv-callout').remove();
+    g.selectAll('.ssd-offload-callout').remove();
     const { callout, points } = resolve();
     if (!callout) return;
     const project = (list: readonly { x: number; y: number }[]) =>
@@ -161,8 +161,8 @@ export function createMFlashKvLayer(
 
     const layer = g
       .append('g')
-      .attr('class', 'mflashkv-callout')
-      .attr('data-testid', 'mflashkv-callout')
+      .attr('class', 'ssd-offload-callout')
+      .attr('data-testid', 'ssd-offload-callout')
       .attr('role', 'note')
       .attr('aria-label', callout.label)
       .attr('pointer-events', 'none');
@@ -176,7 +176,7 @@ export function createMFlashKvLayer(
         .attr('stroke', 'var(--muted-foreground)')
         .attr('stroke-width', LINE_W);
     }
-    // A phone's plot is too narrow for the text, so `MFlashKvKey` explains the rings above it.
+    // A phone's plot is too narrow for the text, so `SsdOffloadKey` explains the rings above it.
     if (window.matchMedia?.(MOBILE_VIEWPORT_QUERY).matches) return;
 
     const font = chartFont(FONT_SIZE, 500);
@@ -225,7 +225,7 @@ export function createMFlashKvLayer(
   };
   return {
     type: 'custom',
-    key: 'mflashkv-callout',
+    key: 'ssd-offload-callout',
     render: (_group, ctx) =>
       draw(ctx, ctx.xScale as ContinuousScale, ctx.yScale as ContinuousScale),
     onZoom: (_group, ctx) =>

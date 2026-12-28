@@ -234,14 +234,17 @@ import {
   type KnownIssueAnnotation,
   createKnownIssueLayer,
 } from '@/components/inference/utils/knownIssueAnnotations';
-import { createMFlashKvLayer, mflashKvCallout } from '@/components/inference/utils/mflashKvCallout';
+import {
+  createSsdOffloadLayer,
+  ssdOffloadCallout,
+} from '@/components/inference/utils/ssdOffloadCallout';
 import {
   chartNoticeKey,
   useDismissedChartNotices,
 } from '@/components/inference/hooks/use-dismissed-chart-notices';
 import {
   POWERX_LEGEND_NOTICE_QUERY,
-  MFlashKvKey,
+  SsdOffloadKey,
   PhoneChartNotices,
   PowerXChartNotices,
 } from '@/components/inference/powerx/PowerXChartNotices';
@@ -1420,9 +1423,9 @@ const ScatterGraph = React.memo(
       selectedScenario,
     ]);
 
-    const mflashKv = useMemo(
+    const ssdOffload = useMemo(
       () =>
-        mflashKvCallout(
+        ssdOffloadCallout(
           filteredData.filter((p) => !hideNonOptimal || optimalPointKeys.has(optimalPointKey(p))),
           modelLabel,
           locale,
@@ -2107,7 +2110,7 @@ const ScatterGraph = React.memo(
       getCssColor,
       resolveColor,
       knownIssueAnnotations,
-      mflashKv,
+      ssdOffload,
       filteredData,
       locale,
       noticeActions,
@@ -2126,7 +2129,7 @@ const ScatterGraph = React.memo(
       getCssColor,
       resolveColor,
       knownIssueAnnotations,
-      mflashKv,
+      ssdOffload,
       filteredData,
       locale,
       noticeActions,
@@ -3940,8 +3943,8 @@ const ScatterGraph = React.memo(
         };
       });
 
-      const mflashKvLayer = createMFlashKvLayer(() => {
-        const { mflashKv: callout, filteredData: points } = interactionRef.current;
+      const ssdOffloadLayer = createSsdOffloadLayer(() => {
+        const { ssdOffload: callout, filteredData: points } = interactionRef.current;
         return { callout, points };
       });
 
@@ -4107,7 +4110,7 @@ const ScatterGraph = React.memo(
         perfRulerLayer,
         ceilingLayer,
         betterCorner,
-        mflashKvLayer,
+        ssdOffloadLayer,
         knownIssueLayer,
       );
       return result;
@@ -4445,7 +4448,7 @@ const ScatterGraph = React.memo(
       const display = getDisplaySelection();
       if (!display) return;
       // The notices go last: they keep clear of the callout.
-      for (const key of ['mflashkv-callout', 'known-issues']) {
+      for (const key of ['ssd-offload-callout', 'known-issues']) {
         const layer = layersRef.current.find((candidate) => candidate.key === key);
         if (layer?.type === 'custom' && layer.render) {
           layer.render(display.zoomGroup, currentZoomRenderContext(display.svg, display.ctx));
@@ -4454,7 +4457,7 @@ const ScatterGraph = React.memo(
     }, [
       getDisplaySelection,
       knownIssueAnnotations,
-      mflashKv,
+      ssdOffload,
       compactPowerX,
       getCssColor,
       resolveColor,
@@ -4635,7 +4638,7 @@ const ScatterGraph = React.memo(
               {!powerXSurface && (
                 <>
                   <PhoneChartNotices annotations={knownIssueAnnotations} {...noticeActions} />
-                  <MFlashKvKey label={mflashKv?.label} />
+                  <SsdOffloadKey label={ssdOffload?.label} />
                 </>
               )}
             </>
