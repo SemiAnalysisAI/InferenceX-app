@@ -154,6 +154,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
       sequence: '8k/1k',
       precision: 'fp4',
       system: 'mi355x_vllm-disagg',
+      pinned: ['gb200_dynamo-trt', 'b300_vllm', 'b200_vllm'],
       date: '2026-05-27',
     },
     en: {
@@ -245,6 +246,15 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
       sequence: '8k/1k',
       precision: 'fp8',
       system: 'mi355x_mooncake-atom',
+      pinned: [
+        'gb300_dynamo-vllm',
+        'b300_vllm_mtp',
+        'b200_vllm_mtp',
+        'h200_vllm_mtp',
+        'h100_vllm_mtp',
+        'mi325x_vllm_mtp',
+        'mi300x_vllm_mtp',
+      ],
       date: '2026-06-25',
     },
     en: {
