@@ -290,6 +290,15 @@ const FrontierChart = React.memo(
       [history, styles],
     );
 
+    const curveIdentity = useMemo(
+      () =>
+        history.series
+          .flatMap(({ key, changes }) =>
+            changes.map(({ date, vertices }) => [key, date, ...vertices.map((v) => [v.x, v.y])]),
+          )
+          .join('|'),
+      [history],
+    );
     const styleIdentity = useMemo(
       () =>
         [...styles]
@@ -846,7 +855,7 @@ const FrontierChart = React.memo(
       {
         type: 'custom' as const,
         key: 'frontier-chart',
-        displayIdentity: `${dateIndex}|${styleIdentity}|${variant}|${locale}`,
+        displayIdentity: `${dateIndex}|${styleIdentity}|${variant}|${locale}|${curveIdentity}`,
         render: draw,
         onDisplayUpdate: draw,
         onZoom: (

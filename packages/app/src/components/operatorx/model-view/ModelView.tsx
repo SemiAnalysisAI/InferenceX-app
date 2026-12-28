@@ -229,6 +229,8 @@ interface SlotData {
   atSize: number[];
 }
 
+const openKey = ({ block, slot }: SlotData) => `${block.id}|${slot.id}`;
+
 /** Default size: this many tokens, or the nearest size with data. */
 const DEFAULT_TOKENS = 128;
 
@@ -959,9 +961,10 @@ const SlotDetail = memo(
     const [inspected, setInspected] = useState<number | null>(null);
     const [pickedFamily, setFamily] = useState<string | null>(null);
     // A case or shape opened for one op never carries over to the next op shown
-    const [inspectedFor, setInspectedFor] = useState(data);
-    if (inspectedFor !== data) {
-      setInspectedFor(data);
+    const slotKey = data && openKey(data);
+    const [inspectedFor, setInspectedFor] = useState(slotKey);
+    if (inspectedFor !== slotKey) {
+      setInspectedFor(slotKey);
       setInspected(null);
       setFamily(null);
     }
@@ -1096,7 +1099,7 @@ export function ModelView({
   const pickedParam = search.get(HARDWARE_PARAM);
   const picked = useMemo(() => parsePickedHardware(pickedParam), [pickedParam]);
   const pickedPrecision = sharePrecision(search.get('modelPrecision'));
-  const [open, setOpen] = useState<SlotData | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const pickedBin = shareBin(search.get('modelBin'));
   const sweep = shareBoolean(search.get('modelSweep'), false);
 
@@ -1281,7 +1284,7 @@ export function ModelView({
   const openSlot = useCallback(
     (data: SlotData) => {
       track('operatorx_model_op_opened', { model: requested, op: data.slot.op });
-      setOpen(data);
+      setOpen(openKey(data));
     },
     [requested],
   );
@@ -1394,7 +1397,11 @@ export function ModelView({
             </div>
           </div>
         </Card>
-        <SlotDetail data={open} modelName={requested} onClose={closeSlot} />
+        <SlotDetail
+          data={[...slots.values()].flat().find((data) => openKey(data) === open) ?? null}
+          modelName={requested}
+          onClose={closeSlot}
+        />
       </div>
     </TooltipProvider>
   );
