@@ -94,6 +94,8 @@ interface Group {
   count: number;
   q: number;
   ctx: number;
+  /** Tokens whose keys and values are written: more than `q` where only the last ones attend. */
+  kv: number;
 }
 
 /** A batch's request groups, a ranged ctx at its mean. */
@@ -106,14 +108,14 @@ function groups(a: Args): Group[] {
     const range = obj(o.ctx);
     const ctx = range ? ((num(range.min) ?? 0) + (num(range.max) ?? 0)) / 2 : num(o.ctx);
     const [count, q] = [num(o.count), num(o.q)];
-    return count && q && ctx !== null ? [{ count, q, ctx }] : [];
+    return count && q && ctx !== null ? [{ count, q, ctx, kv: num(o.kv) ?? q }] : [];
   });
 }
 
 /** New tokens of a batch: the module's input rows. */
 export function attentionTokens(a: Args): number | null {
   const gs = groups(a);
-  return gs.length > 0 ? gs.reduce((t, g) => t + g.count * g.q, 0) : null;
+  return gs.length > 0 ? sumGroups(gs, (g) => g.kv) : null;
 }
 
 /**
@@ -130,8 +132,8 @@ function keys(ctx: number, q: number, cap = Infinity): number {
 const sumGroups = (gs: Group[], f: (g: Group) => number) =>
   gs.reduce((t, g) => t + g.count * f(g), 0);
 
-/** A projection: checkpoint module name, input and output width. */
-type Proj = [name: string, inDim: number, outDim: number];
+/** A projection: checkpoint module name, input and output width, and its rows when not `q`. */
+type Proj = [name: string, inDim: number, outDim: number, rows?: number];
 
 /** An attention module's projections, core work and cache/state traffic, per data-parallel group. */
 interface AttentionWork {
@@ -251,9 +253,11 @@ function attentionWork(type: string, a: Args): AttentionWork | null {
         n('compress_ratio'),
         n('window'),
       ];
+      const written = sumGroups(gs, (g) => g.kv);
+      const cached = (g: Group) => g.ctx + g.q - g.kv;
       const proj: Proj[] = [
         ['wq_a', h, ql],
-        ['wkv', h, hd],
+        ['wkv', h, hd, written],
         ['wq_b', ql, heads * hd],
         // grouped: each of o_groups groups maps its heads to o_lora_rank
         ['wo_a', heads * hd, ol],
@@ -261,7 +265,7 @@ function attentionWork(type: string, a: Args): AttentionWork | null {
       ];
       if (ratio > 0 && a.source !== false) {
         const width = hd * (ratio === 4 ? 2 : 1);
-        proj.push(['compressor.wkv', h, width], ['compressor.wgate', h, width]);
+        proj.push(['compressor.wkv', h, width, written], ['compressor.wgate', h, width, written]);
       }
       const indexer = str(a.indexer);
       const [topk, ih, id] = [n('topk'), n('index_heads'), n('index_dim')];
@@ -274,7 +278,7 @@ function attentionWork(type: string, a: Args): AttentionWork | null {
       if (indexer === 'own') {
         if (ratio === 4)
           proj.push(['indexer.compressor.wkv', h, 2 * id], ['indexer.compressor.wgate', h, 2 * id]);
-        else proj.push(['indexer.wk', h, id]);
+        else proj.push(['indexer.wk', h, id, written]);
       }
       const all = (g: Group) => keys(g.ctx, g.q);
       const compressed = (g: Group) =>
@@ -284,14 +288,14 @@ function attentionWork(type: string, a: Args): AttentionWork | null {
       // An indexer narrows each request to its top-k compressed entries, so only those are
       // read in full; scoring reads every compressed entry's index key.
       const compressedRead = (g: Group) =>
-        indexer ? Math.min(g.ctx / ratio, topk) : g.ctx / ratio;
+        indexer ? Math.min(cached(g) / ratio, topk) : cached(g) / ratio;
       return {
         proj,
         core: 4 * heads * hd * attended + 2 * ih * id * scored,
         cache:
-          cacheOf(hd * kvBytes, (g) => Math.min(g.ctx, window)) +
+          hd * kvBytes * (sumGroups(gs, (g) => Math.min(cached(g), window)) + written) +
           (ratio > 0 ? hd * kvBytes * sumGroups(gs, compressedRead) : 0) +
-          (scored > 0 ? (id * indexKeyBytes * sumGroups(gs, (g) => g.ctx)) / ratio : 0),
+          (scored > 0 ? (id * indexKeyBytes * sumGroups(gs, cached)) / ratio : 0),
         merge: heads * hd,
       };
     }
@@ -341,7 +345,9 @@ function projOperands(a: Args, name: string): { a: Args | null; b: Args | null }
 
 function attentionLabels(type: string, a: Args): OpLabels {
   const gs = groups(a);
-  const batch = gs.map((g) => `${g.count}×q${g.q} ctx${Math.round(g.ctx)}`).join(' + ');
+  const batch = gs
+    .map((g) => `${g.count}×q${g.q} ctx${Math.round(g.ctx)}${g.kv > g.q ? ` kv${g.kv}` : ''}`)
+    .join(' + ');
   const ratio = num(a.compress_ratio);
   const variant = type === 'dsv4_attn' && ratio ? ` ÷${ratio}` : '';
   const proj = obj(a.proj);
@@ -575,14 +581,15 @@ function moeWork(a: Args): OpWork | null {
 function attentionOpWork(type: string, a: Args): OpWork | null {
   const work = attentionWork(type, a);
   if (!work) return null;
-  const [tokens, h] = [attentionTokens(a) ?? 0, num(a.hidden) ?? 0];
+  const [input, h] = [attentionTokens(a) ?? 0, num(a.hidden) ?? 0];
+  const tokens = sumGroups(groups(a), (g) => g.q);
   const { tp, dcp } = parallelAxes(a);
   const recurrent = type === 'gdn' || type === 'kda';
-  const parts: WorkPart[] = work.proj.map(([name, i, o]) => {
+  const parts: WorkPart[] = work.proj.map(([name, i, o, rows = tokens]) => {
     const pair = projOperands(a, name);
     return {
       name,
-      flops: 2 * tokens * i * o,
+      flops: 2 * rows * i * o,
       bytes: operandBytes(pair.b, o, i),
       precision: mathPrecision([pair.a ?? BF16, pair.b ?? BF16]),
     };
@@ -590,7 +597,7 @@ function attentionOpWork(type: string, a: Args): OpWork | null {
   parts.push({
     name: recurrent ? 'recurrence' : 'attention core',
     flops: work.core,
-    bytes: work.cache + 2 * tokens * h * 2,
+    bytes: work.cache + (input + tokens) * h * 2,
     // a linear recurrence updates a bf16/fp32 state, whatever its cache
     precision: recurrent ? 'bf16' : corePrecision(a.kv_cache_dtype),
   });
