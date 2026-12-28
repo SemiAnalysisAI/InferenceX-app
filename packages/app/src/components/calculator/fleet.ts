@@ -171,22 +171,25 @@ export function sizeFleetForResult(
   });
 }
 
-/** Cached input sold at its own price needs a cached share for every step. */
+/** Cached input sold at its own price needs a cached share. */
+const canPrice = (result: InterpolatedResult, cacheReadRatio: number) =>
+  cacheReadRatio === 1 || result.cacheHitRate !== undefined || result.inputTokenShare === 0;
+
+/** Whether a chip's newest step cannot be priced, which leaves its current revenue unknown. */
 export function lacksCachedShare(
   steps: readonly { result: InterpolatedResult }[],
   cacheReadRatio: number,
 ): boolean {
-  return (
-    cacheReadRatio !== 1 &&
-    steps.some(({ result }) => result.cacheIncomplete && result.inputTokenShare !== 0)
-  );
+  const latest = steps.at(-1);
+  return latest !== undefined && !canPrice(latest.result, cacheReadRatio);
 }
 
 /**
  * The lifecycle of one fleet: bought at the opening step and kept, so its chip count,
  * hourly expense and every later step describe the same chips. The progressions it is
  * given already hold only steps the opening deployment can run (`sameDeployment`); any
- * other step is skipped, so one deployment's chip count never meets another's rates.
+ * other step is skipped, so one deployment's chip count never meets another's rates. An
+ * earlier step that cannot be priced is skipped too.
  */
 export function buildFleetSchedule(
   allSteps: readonly { date: string; result: InterpolatedResult }[],
@@ -195,11 +198,12 @@ export function buildFleetSchedule(
     cacheReadRatio: number;
   },
 ) {
-  const progression = allSteps.filter(({ result }) => sameDeployment(result, allSteps[0].result));
+  if (lacksCachedShare(allSteps, options.cacheReadRatio)) return null;
+  const priced = allSteps.filter(({ result }) => canPrice(result, options.cacheReadRatio));
+  const progression = priced.filter(({ result }) => sameDeployment(result, priced[0].result));
   const first = progression[0];
   const last = progression.at(-1);
   if (!first || !last || !Number.isFinite(options.anchorMs)) return null;
-  if (lacksCachedShare(progression, options.cacheReadRatio)) return null;
   const opening = sizeFleetForResult(first.result, options);
   const latest = sizeFleetForResult(last.result, {
     ...options,

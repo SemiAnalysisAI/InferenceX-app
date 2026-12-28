@@ -94,6 +94,7 @@ type TrendPointBase = Pick<
   InferenceData,
   | 'x'
   | 'y'
+  | 'benchmark_type'
   | 'hw'
   | 'hwKey'
   | 'precision'
@@ -242,6 +243,7 @@ function createTrendRowPreparer(): (row: ChipBasisRow) => TrendRow | null {
       point: {
         x: interactivity,
         y: tputPerGpu,
+        benchmark_type: row.benchmark_type,
         hw: row.hardware,
         hwKey,
         precision: row.precision,
@@ -502,8 +504,7 @@ function buildInterpolationCurve(
   // Fleet Lifecycle interpolates the physical throughput, measured cache hit
   // fraction, and compatible input-token share independently, then prices that
   // operating point. Do the same for Historical Trends instead of splining
-  // already-multiplied dollar values. A partly measured cache frontier opts out
-  // of the discount as a whole rather than inventing a zero-hit knot.
+  // already-multiplied dollar values.
   if (metricKey === 'tokenRevenuePerGpuHour' && tokenRevenuePricing) {
     const interpolateBounded = (ys: number[]) => {
       const slopes = monotoneSlopes(xs, ys);
@@ -529,7 +530,7 @@ function buildInterpolationCurve(
       tokenRevenueFromRatesPerGpuHour(
         throughputAt(target),
         inputShareAt ? inputShareAt(target) : null,
-        cacheHitRateAt ? cacheHitRateAt(target) : null,
+        cacheHitRateAt ? cacheHitRateAt(target) : 0,
         tokenRevenuePricing,
       ),
     );

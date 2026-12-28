@@ -382,19 +382,37 @@ describe('groupTrendRowsByDate row preparation', () => {
   });
 });
 
-const revenuePoint = (interactivity: number, throughput: number, cacheHitRate?: number) =>
+const revenuePoint = (
+  interactivity: number,
+  throughput: number,
+  cacheHitRate?: number,
+  benchmark_type = 'single_turn',
+) =>
   rowToLightweightPoint(
     makeBenchmarkRow({
+      benchmark_type,
       metrics: {
         tput_per_gpu: throughput,
         input_tput_per_gpu: throughput * 0.8,
         output_tput_per_gpu: throughput * 0.2,
         median_intvty: interactivity,
+        p90_itl: 1 / interactivity,
         ...(cacheHitRate === undefined ? {} : { server_gpu_cache_hit_rate: cacheHitRate }),
       },
     }),
     ['tokenRevenuePerGpuHour', 'tpPerGpu'],
   )!;
+
+const agenticRevenueAt30 = (cacheHitRate?: number) =>
+  interpolateMetricAtInteractivity(
+    [
+      revenuePoint(20, 800, 0.8, 'agentic_traces'),
+      revenuePoint(40, 600, cacheHitRate, 'agentic_traces'),
+    ],
+    30,
+    'tokenRevenuePerGpuHour',
+    NORMALIZED_TOKEN_REVENUE_PRICING,
+  );
 
 describe('cache-aware token revenue interpolation', () => {
   it('interpolates throughput, token share, and cache hit before pricing dollars', () => {
@@ -420,17 +438,9 @@ describe('cache-aware token revenue interpolation', () => {
     expect(cachedRevenue).toBeCloseTo(0.935015625, 10);
   });
 
-  it('opts a partly measured cache frontier out of the discount', () => {
-    const points = [revenuePoint(20, 800, 0.8), revenuePoint(40, 600)];
-    const throughput = interpolateMetricAtInteractivity(points, 30, 'tpPerGpu');
-    const revenue = interpolateMetricAtInteractivity(
-      points,
-      30,
-      'tokenRevenuePerGpuHour',
-      NORMALIZED_TOKEN_REVENUE_PRICING,
-    );
-
-    expect(revenue).toBeCloseTo(throughput! * 0.0036, 10);
+  it('leaves out an AgentX sweep when one run has no cache rate', () => {
+    expect(agenticRevenueAt30(0.9)).toBeCloseTo(0.935015625, 10);
+    expect(agenticRevenueAt30()).toBeNull();
   });
 
   it('prices one-price revenue without a token mix', () => {

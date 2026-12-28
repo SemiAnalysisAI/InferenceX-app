@@ -46,6 +46,7 @@ describe('token revenue', () => {
   it('never prices stale tiers or falls back to disputed token counts', () => {
     for (const status of ['missing', 'mismatch', 'unverified'] as const) {
       const p = point({
+        benchmark_type: 'agentic_traces',
         hw: 'gb300',
         server_counter_status: status,
         server_cache_available: true,
@@ -68,6 +69,7 @@ describe('token revenue', () => {
 
   it('drops stale revenue only when pricing depends on incomplete counters', () => {
     const p = point({
+      benchmark_type: 'agentic_traces',
       hw: 'gb300',
       server_cache_incomplete: 1,
       theoretical_cache_hit_rate: 0.95,
@@ -294,6 +296,11 @@ describe('GB300 cache hit-rate fallback', () => {
     output_tput_per_gpu: 1_000,
     theoretical_cache_hit_rate: 0.97,
   });
+  const gb200Revenue = (benchmark_type: string) =>
+    tokenRevenuePerGpuHour(
+      point({ ...unmeasuredGb300, hw: 'gb200', hwKey: 'gb200_dynamo-vllm', benchmark_type }),
+      NORMALIZED_TOKEN_REVENUE_PRICING,
+    );
 
   it('prices GB300 cached input from the theoretical ceiling when no server rate exists', () => {
     const revenue = tokenRevenuePerGpuHour(unmeasuredGb300, NORMALIZED_TOKEN_REVENUE_PRICING)!;
@@ -303,12 +310,9 @@ describe('GB300 cache hit-rate fallback', () => {
     expect(revenue).toBeLessThan(80);
   });
 
-  it('still bills other hardware at the uncached price when no server rate exists', () => {
-    const gb200 = point({ ...unmeasuredGb300, hw: 'gb200', hwKey: 'gb200_dynamo-vllm' });
-    expect(tokenRevenuePerGpuHour(gb200, NORMALIZED_TOKEN_REVENUE_PRICING)).toBeCloseTo(
-      (130_000 * 3_600) / 1_000_000,
-      6,
-    );
+  it('prices other hardware without a server rate only where no prompt is reused', () => {
+    expect(gb200Revenue('agentic_traces')).toBeNull();
+    expect(gb200Revenue('single_turn')).toBeCloseTo((130_000 * 3_600) / 1_000_000, 6);
   });
 
   it('lets a measured GB300 rate win over the theoretical ceiling', () => {
