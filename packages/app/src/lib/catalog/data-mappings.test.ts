@@ -48,6 +48,7 @@ describe('model selector ordering', () => {
       Model.GLM_5_3_Flash,
       Model.GLM_5_4,
       Model.MiniMax_M3_1_Flash,
+      Model.MiniMax_M4,
       Model.Muse_Spark_Open,
       Model.Qwen3_8_Flash_Next,
     ]);

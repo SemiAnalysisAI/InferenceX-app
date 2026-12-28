@@ -467,3 +467,40 @@ describe('tooltip parallelism — GPT-Ada preview results', () => {
     expect(html).toContain('DCP');
   });
 });
+
+describe('tooltip parallelism — hidden deployments', () => {
+  const m4 = pt({
+    model: 'MiniMax-M4',
+    framework: 'dynamo-vllm',
+    tp: 8,
+    physicalChips: 24,
+    conc: 20,
+    disagg: true,
+    is_multinode: true,
+    prefill_tp: 4,
+    decode_tp: 8,
+    num_prefill_gpu: 8,
+    num_decode_gpu: 16,
+    prefill_num_workers: 2,
+    decode_num_workers: 2,
+    image: 'registry/engine:tag',
+  });
+
+  it('shows no layout, chip count or image for MiniMax M4', () => {
+    for (const html of [
+      detailsText(tooltipConfig({ data: m4 })),
+      comparisonDetailsText(tooltipConfig({ data: m4 })),
+    ]) {
+      expect(html).toContain('conc 20');
+      for (const hidden of [
+        '24 chips',
+        'TP8',
+        'TP4',
+        'Multi-node',
+        'disaggregated',
+        'registry/engine',
+      ])
+        expect(html).not.toContain(hidden);
+    }
+  });
+});

@@ -59,7 +59,7 @@ describe('rankings registry', () => {
   it('has one page per (kind, model) pair', () => {
     const entries = getAllRankingPageEntries();
     expect(entries.length).toBe(RANKING_KINDS.length * INFERENCE_MODEL_SLUGS.length);
-    expect(entries.length).toBe(42);
+    expect(entries.length).toBe(44);
   });
 
   it('has unique, well-formed slugs', () => {

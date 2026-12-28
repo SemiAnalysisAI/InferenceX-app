@@ -150,7 +150,7 @@ export function recipeLabelOf(point: GPUDataPoint): string {
   );
   return [
     hidesParallelism(row, chips)
-      ? hiddenLayoutLabel(chips)
+      ? hiddenLayoutLabel(row, chips)
       : `${workers}${pointParallelismLabel(entry)}`,
     ...(spec ? [spec] : []),
     isKvOffloadEnabled(entry) ? 'KV offload' : 'no offload',

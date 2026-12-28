@@ -14,6 +14,7 @@ describe('architecture parity with published checkpoint configs', () => {
       Model.Kimi_K3_1_Pro,
       Model.Ergo,
       Model.GLM_5_4,
+      Model.MiniMax_M4,
     ];
     const sourcedModels = MODEL_OPTIONS.filter((model) => !unsourced.includes(model));
     expect(fixtures.models.map(({ model }) => model).sort()).toEqual(sourcedModels.sort());

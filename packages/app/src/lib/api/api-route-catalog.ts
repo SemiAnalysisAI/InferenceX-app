@@ -195,7 +195,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-inference-view',
-    sourceSha256: 'bc099c013f33ba04103ac7c7a354c08602c769f306d8289cdcc5d0ef9481b1af',
+    sourceSha256: 'd76fe24618f0183b8f4cc9d5e22ddcbaf8b2a7ba76d775f79ab26915bfc873a7',
   },
   {
     source: 'src/app/api/v1/views/options/route.ts',
@@ -722,7 +722,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-availability',
-    sourceSha256: 'ef88f73552e484f5d99e22541e809b9b40c5e79fbf70ea070ec2249333273c0f',
+    sourceSha256: '15872b372afe984136f515895cf610c7400489bbeb5cd6839278b31e39947e25',
   },
   {
     source: 'src/app/api/v1/availability/compact/route.ts',
@@ -733,7 +733,7 @@ export const apiRouteCatalog = [
       en: 'Dashboard filter BFF: the published availability rows, sent once per distinct line with its dates as runs over a date dictionary.',
       zh: '看板筛选专用 BFF：已发布的可用性行，每条不同的配置线只发送一次，其日期以日期字典上的区间表示。',
     },
-    sourceSha256: '7fdb38e3400b62e42ee86ff74f6779796df8cd3f3b2ffd8b7177d850f81bb4c9',
+    sourceSha256: '42e6a552cd60b31f466482638f12c5c326f208468b679f5052af6a26f1a4b73c',
   },
   {
     source: 'src/app/api/v1/benchmark-presence/route.ts',
@@ -752,7 +752,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-benchmark-siblings',
-    sourceSha256: '9fd18531f88c8feadc1d8f2f2a909d6014164a5255d146f29b9b710ecd636eb2',
+    sourceSha256: '845ecfe33640f17e2c4588da18035ba1f4b1517d19d08b7650e4bd968092c3c0',
   },
   {
     source: 'src/app/api/v1/benchmarks/route.ts',
@@ -760,7 +760,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'list-benchmarks',
-    sourceSha256: '5f66a6bd80a582debe3d4a35179068dadb1934ef9c8cfeaffb19e2802364719b',
+    sourceSha256: '19919ec7c6b65c24842bde091c02eb929a389ec7983666704d34714eed0eb6ed',
   },
   {
     source: 'src/app/api/v1/benchmarks/history/route.ts',
@@ -768,7 +768,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'list-benchmark-history',
-    sourceSha256: '5d657e97724ee51deca2fe3665747fdc233ecff1f88f109071cb7488a7291286',
+    sourceSha256: 'dbece0bc43e2283000f7ee6b2a2a077c3d46770015e7af855a0048f25a05475a',
   },
   {
     source: 'src/app/api/v1/benchmarks/history/trends/route.ts',
@@ -1047,7 +1047,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-reproduce',
-    sourceSha256: '2a03d5808e361e4ab7489025d4dcfe5ed73757cb0829b0248a792a23fa68316b',
+    sourceSha256: 'cbcd6499056855641afc118483b04ff2cdb6fc59cd5d1a7778af4ce04c1ce8fc',
   },
   {
     source: 'src/app/api/v1/request-chart-data/route.ts',
@@ -1128,7 +1128,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-submissions',
-    sourceSha256: '8a2cfdcb6a13e054cbcfb37cb8f232ef4083fa2a51410cbf6d535e415cc592e2',
+    sourceSha256: '36a41f83f9d073d39f95a23d406d518f991b23138edbae5af589c13c9c4b2257',
   },
   {
     source: 'src/app/api/v1/tco-feed/route.ts',
@@ -1190,7 +1190,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-workflow-info',
-    sourceSha256: 'd533533a73ab02fe86f6e33bc1b3b11d4dc555f561e01e7c2652d3dac6de50ae',
+    sourceSha256: 'fd4ae840b4f9abdea38980aa46ec78ac54d310785c2c5316f792d6f570f52229',
   },
   {
     source: 'src/app/api/v1/workflow-info/changelogs/route.ts',
@@ -2470,7 +2470,9 @@ export const apiContractSourceDigests = [
     // parameter or response shape change, so the docs stand.
     // GLM-5.4 (InferenceX#5977) joins OVERVIEW_MODEL_SCENARIOS as AgentX-only. No
     // parameter or response shape change, so the docs stand.
-    sourceSha256: 'd2658c4e46501ebc925ffc41e97cbf91eb3ae3e626ab43299b7ef6e1a9b33e35',
+    // MiniMax M4 joins OVERVIEW_MODEL_SCENARIOS as AgentX-only. No parameter or
+    // response shape change, so the docs stand.
+    sourceSha256: '11c6738d42460f07d2aa2caa281e7d56aa3ba3d357a0c389e3d3a3eb66bee1e9',
     reviewArea: {
       en: 'Overview BFF tier, engine, comparison-window, reference, and model-scope parameters plus the OverviewPageData response shape.',
       zh: '概览 BFF 的档位、引擎、对比时间窗口、参考硬件和模型范围参数，以及 OverviewPageData 响应结构。',
@@ -2520,7 +2522,10 @@ export const apiContractSourceDigests = [
     // `glm5.4`, with its own display name, slug and release date, separate from
     // GLM-5.2/5.3. No endpoint or parameter shape changes; the AgentX skill
     // reference names the model.
-    sourceSha256: '87ad56aaab799f5d763deea37a2712762d8ce13d4b2982a2ce07b68cbc413794',
+    // Reviewed for the MiniMax M4 addition: one new DB key, `minimaxm4`, with its
+    // own display name and slug and no release date yet. No endpoint or parameter
+    // shape changes; the AgentX skill reference names the model.
+    sourceSha256: '5e8f01fe448238d30aed389ae48248d3d13a618d9ebb2f42a07dadfa6326f11a',
     reviewArea: {
       en: 'Published benchmark and TCO model names, aliases, and parameter enums.',
       zh: '已发布基准与 TCO 模型名称、别名和参数枚举。',

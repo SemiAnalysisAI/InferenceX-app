@@ -365,7 +365,7 @@ function hidesResultParallelism(d: InterpolatedResult): boolean {
 function parallelismLabel(d: InterpolatedResult, dpaValue: string): string {
   if (hidesResultParallelism(d)) {
     const row = d.nearestPoints[0]?.sourceRow;
-    return row ? hiddenLayoutLabel(benchmarkRowPhysicalChips(row)) : '—';
+    return row ? hiddenLayoutLabel(row, benchmarkRowPhysicalChips(row)) : '—';
   }
   const nearest = d.nearestPoints[0];
   const tp = nearest?.tp ?? 0;

@@ -22,9 +22,9 @@ import {
 } from './model-architectures';
 
 describe('model release date coverage', () => {
-  it('leaves the unverified GLM-5.3-Flash release date unknown', () => {
+  it('leaves the unverified GLM-5.3-Flash and unpublished MiniMax M4 release dates unknown', () => {
     const missing = MODEL_OPTIONS.filter((model) => !getModelReleaseDate(model));
-    expect(missing).toEqual([Model.GLM_5_3_Flash]);
+    expect(missing).toEqual([Model.GLM_5_3_Flash, Model.MiniMax_M4]);
     expect(getModelArchitecture(Model.GLM_5_3_Flash)).toBeUndefined();
   });
 

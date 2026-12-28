@@ -382,8 +382,8 @@ describe('racing History writers', () => {
 });
 
 const root = resolve(import.meta.dirname, '../..');
-/** The SHA256 of `files` and every source they load a value from. */
-function sourcesDigest(...files: string[]) {
+/** `files` and every source they load a value from. */
+function sourcesOf(...files: string[]) {
   const seen = new Set<string>();
   // A statement that starts `import type` or `export type` is erased when its file is compiled,
   // so it loads nothing and cannot change an entry: the walk does not follow it. A statement
@@ -402,21 +402,27 @@ function sourcesDigest(...files: string[]) {
     }
   };
   for (const file of files) visit(file);
+  return seen;
+}
+function digestOf(files: Iterable<string>) {
   const hash = createHash('sha256');
-  for (const file of [...seen].toSorted())
+  for (const file of [...files].toSorted())
     hash.update(relative(root, file)).update(readFileSync(file));
   return hash.digest('hex');
 }
 
 describe('projection versions', () => {
-  // Snapshots store projected entries. When these sources change, bump VIDEO_HISTORY_PROJECTION
-  // if recorded entries could differ, then re-pin. Otherwise old snapshots serve stale entries.
+  const entrySources = sourcesOf(
+    join(root, 'lib/video/video-history-store.ts'),
+    // hardware.ts names native GPUs from the shared registry.
+    resolve(root, '../../constants/src/gpu-keys.ts'),
+  );
+
+  // Snapshots store projected entries, and clips files are projected by many of the same sources.
+  // When these change, bump VIDEO_HISTORY_PROJECTION if recorded entries could differ and
+  // VIDEO_CLIPS_PROJECTION if stored clips could, then re-pin. Otherwise old files serve stale data.
   it('pins the sources that produce recorded entries', () => {
-    const sources = sourcesDigest(
-      join(root, 'lib/video/video-history-store.ts'),
-      // hardware.ts names native GPUs from the shared registry.
-      resolve(root, '../../constants/src/gpu-keys.ts'),
-    );
+    const sources = digestOf(entrySources);
     expect({ projection: VIDEO_HISTORY_PROJECTION, sources }).toEqual({
       projection: 10,
       // Projection 9: reads stopped recomputing receipts and bind each receipt source to its stored
@@ -440,21 +446,19 @@ describe('projection versions', () => {
       // Re-pinned after writes began merging every listed snapshot and retrying a raced write, which
       // leaves how entries are projected unchanged.
       // Re-pinned after the LLM model registry gained GLM-5.4; video entries do not read it.
+      // Re-pinned after the LLM model registry gained MiniMax M4; video entries do not read it.
       // Re-pinned after storage gained the clips files' helpers; how entries are projected is
       // unchanged.
-      sources: 'a06dda5e3676239b3c53aeec61e146e2595d56d63a7b61294eaa0b0a45ff258e',
+      sources: 'cd12664d6fc122eb297794d15262f329f2cdcece81c9417b9d04f32bf24035a6',
     });
   });
 
-  // Clips files store projected sides: bump VIDEO_CLIPS_PROJECTION if those could differ.
-  it('pins the sources that produce stored clips', () => {
-    const sources = sourcesDigest(
-      join(root, 'components/video-benchmark/artifact-clips.ts'),
-      join(root, 'lib/video/video-renditions.ts'),
-    );
+  it('pins the other sources that produce stored clips', () => {
+    const clipSources = sourcesOf(join(root, 'components/video-benchmark/artifact-clips.ts'));
+    const sources = digestOf([...clipSources].filter((file) => !entrySources.has(file)));
     expect({ projection: VIDEO_CLIPS_PROJECTION, sources }).toEqual({
       projection: 1,
-      sources: 'ad7c5f60613e719abf558a5b97d50b988ba047b3c7323b3ce6f922b298243623',
+      sources: '9619ab1f3372fab3563a7df8428ac0fdd1a24edda0aaa588ac1b947c994eb292',
     });
   });
 });

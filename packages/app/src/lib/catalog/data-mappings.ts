@@ -36,6 +36,7 @@ export enum Model {
   MiniMax_M2_5 = 'MiniMax-M2.5',
   MiniMax_M3 = 'MiniMax-M3',
   MiniMax_M3_1_Flash = 'MiniMax-M3.1-Flash',
+  MiniMax_M4 = 'MiniMax-M4',
   GLM_5 = 'GLM-5',
   GLM_5_2 = 'GLM-5.2',
   GLM_5_3_Flash = 'GLM-5.3-Flash',
@@ -104,6 +105,7 @@ const MODEL_SELECTOR_ORDER: readonly Model[] = [
   Model.GLM_5_3_Flash,
   Model.GLM_5_4,
   Model.MiniMax_M3_1_Flash,
+  Model.MiniMax_M4,
   Model.Muse_Spark_Open,
   Model.Qwen3_8_Flash_Next,
 ];
