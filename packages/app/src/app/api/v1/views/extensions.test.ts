@@ -561,6 +561,25 @@ describe('new dashboard projections', () => {
     },
   );
   it.each([
+    ['first-token', first],
+    ['cache-reuse', cache],
+    ['profit-estimator', profit],
+    ['profit-estimator-per-gigawatt', gw],
+  ] as const)('answers %s with FP4 and FP8 where the dashboard shows both', async (view, get) => {
+    const chips = ['h100', 'h200', 'b200', 'b300', 'mi355x'];
+    const model = 'glm5.3flash';
+    mocks.benchmarks.mockImplementation(() =>
+      Response.json([
+        ...chips.map((hardware) => agenticRow({ model, hardware, precision: 'fp8' })),
+        ...chips.slice(1).map((hardware) => agenticRow({ model, hardware, precision: 'fp4' })),
+      ]),
+    );
+    const pricing = view.startsWith('profit') ? '&priceSource=custom' : '';
+    const response = await get(req(view, `model=GLM-5.3-Flash${pricing}`));
+    const { params } = await response.json();
+    expect(params.precisions).toEqual(['fp4', 'fp8']);
+  });
+  it.each([
     [4, undefined],
     [5, undefined],
     [4, 'fp8'],

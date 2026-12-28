@@ -393,6 +393,25 @@ describe('GET /api/v1/views/calculator', () => {
     expect(filteredOut.count).toBe(0);
   });
 
+  it('answers with FP4 and FP8 where the dashboard shows both by default', async () => {
+    const chips = ['h100', 'h200', 'b200', 'b300', 'mi355x'];
+    const agentic = {
+      model: 'glm5.3flash',
+      benchmark_type: 'agentic_traces',
+      isl: null,
+      osl: null,
+    };
+    mockGetLatestBenchmarks.mockResolvedValue([
+      ...chips.map((hardware) => makeRow({ ...agentic, hardware, precision: 'fp8' })),
+      ...chips.slice(1).map((hardware) => makeRow({ ...agentic, hardware, precision: 'fp4' })),
+    ]);
+    const response = await GET(
+      request('/api/v1/views/calculator?model=GLM-5.3-Flash&scenario=agentic-traces'),
+    );
+    const { params } = await response.json();
+    expect(params.precisions).toEqual(['fp4', 'fp8']);
+  });
+
   it.each([4, 5])(
     'keeps official FP4 and all %s overlay FP8 curves when precision is omitted',
     async (overlayCurveCount) => {

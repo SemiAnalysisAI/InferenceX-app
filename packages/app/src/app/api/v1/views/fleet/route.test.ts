@@ -170,6 +170,25 @@ const fleetFor = async (costProvider: string) => {
 };
 
 describe('GET /api/v1/views/fleet', () => {
+  it('answers with FP4 and FP8 where the dashboard shows both by default', async () => {
+    const chips = ['h100', 'h200', 'b200', 'b300', 'mi355x'];
+    const agentic = {
+      model: 'glm5.3flash',
+      benchmark_type: 'agentic_traces',
+      isl: null,
+      osl: null,
+    };
+    mockGetAllBenchmarksForHistory.mockResolvedValue([
+      ...chips.map((hardware) => makeRow({ ...agentic, hardware, precision: 'fp8' })),
+      ...chips.slice(1).map((hardware) => makeRow({ ...agentic, hardware, precision: 'fp4' })),
+    ]);
+    const response = await GET(
+      request('/api/v1/views/fleet?model=GLM-5.3-Flash&scenario=agentic-traces&mw=100'),
+    );
+    const { params } = await response.json();
+    expect(params.precisions).toEqual(['fp4', 'fp8']);
+  });
+
   it('requires mw', async () => {
     const response = await GET(request('/api/v1/views/fleet?model=DeepSeek-V4-Pro'));
     expect(response.status).toBe(400);

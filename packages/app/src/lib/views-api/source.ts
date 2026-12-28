@@ -17,7 +17,7 @@ import {
 import { resolveComparisonEntries } from '@/components/inference/utils/comparisonEntry';
 import type { BenchmarkRow, EvalRow } from '@/lib/api/api';
 import { isUnofficialRunUnavailableCode } from '@/lib/api/unofficial-run-unavailable';
-import { Percentile, Scenario } from '@/lib/catalog/data-mappings';
+import { Percentile, Scenario, type Model } from '@/lib/catalog/data-mappings';
 import { overlayRunIndex } from '@/lib/charts/overlay-run-style';
 import { NextRequest } from 'next/server';
 import { ViewsApiParamError, ViewsUpstreamError } from './errors';
@@ -169,7 +169,13 @@ export async function calculatorGroups(
   const overlayRows = (sourceOptions.overlayRows ?? (await unofficialRows(request))).filter((row) =>
     rowInDrafterVariant(drafter, row.spec_method, row.framework),
   );
-  const precisions = resolveRowPrecisions(rows, params.sequence, params.precisions, overlayRows);
+  const precisions = resolveRowPrecisions(
+    rows,
+    params.model as Model,
+    params.sequence,
+    params.precisions,
+    overlayRows,
+  );
   const options = { ...params, precisions };
   const official = buildGpuGroups<GroupMeta>(rows, {
     ...options,

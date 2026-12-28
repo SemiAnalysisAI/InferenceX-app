@@ -4,7 +4,11 @@ import type {
   ApiResponse,
   ApiSchema,
 } from '@/lib/api/api-documentation';
-import { API_BASE_URL, MODEL_PARAM_FORMS } from '@/lib/api/api-documentation-base';
+import {
+  API_BASE_URL,
+  DEFAULT_PRECISIONS_NOTE,
+  MODEL_PARAM_FORMS,
+} from '@/lib/api/api-documentation-base';
 import { COLLECTIVEX_READER_VERSION } from '@/components/collectivex/types';
 import { TRAINIUM3_CHIP_KEY, TRAINIUM3_CORE_KEY } from '@/components/ubenchx/trainium3-keys';
 
@@ -265,8 +269,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     '安全整数格式的工作流运行 ID；在 GitHub Actions 之外发布的结果为负数。不填时选择默认运行；GPU 指标必须填写。',
   ],
   precisions: [
-    'Comma-separated precision keys; omitted selection uses available curve density. Calculator extensions auto-select the densest official precision and include precisions present in unofficial-run overlays.',
-    '以逗号分隔的精度键；省略时按可用测试曲线数量选择。计算器扩展视图选择官方数据中曲线最多的精度，并纳入 unofficial-run 叠加数据中的精度。',
+    `Comma-separated precision keys. ${DEFAULT_PRECISIONS_NOTE.en} The default also includes precisions present in unofficial-run overlays.`,
+    `以逗号分隔的精度键。${DEFAULT_PRECISIONS_NOTE.zh}默认选择还会纳入 unofficial-run 叠加数据中的精度。`,
   ],
   gpus: [
     'Comma-separated hardware/config keys; for gpu-metrics use numeric GPU indices. Omit for all.',

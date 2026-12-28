@@ -2,6 +2,7 @@ import type { ApiOperation, ApiResponse, ApiSchema } from '@/lib/api/api-documen
 import { LIFECYCLE_DEFAULTS } from '@/components/calculator/lifecycle';
 import {
   API_BASE_URL,
+  DEFAULT_PRECISIONS_NOTE,
   DEFAULT_SCENARIO_NOTE,
   MODEL_PARAM_FORMS,
 } from '@/lib/api/api-documentation-base';
@@ -251,8 +252,8 @@ export const operations: ApiOperation[] = [
         'precisions',
         false,
         'CSV list',
-        'Comma-separated precisions. Omit to auto-select the densest precision in the data.',
-        '以逗号分隔的精度列表。省略时自动选择数据中曲线最密的精度。',
+        `Comma-separated precisions. ${DEFAULT_PRECISIONS_NOTE.en}`,
+        `以逗号分隔的精度列表。${DEFAULT_PRECISIONS_NOTE.zh}`,
         { type: 'string' },
         'fp4',
       ),

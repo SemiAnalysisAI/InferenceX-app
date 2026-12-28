@@ -3,6 +3,7 @@ import { TOKEN_SCENARIO_KEYS } from '@semianalysisai/inferencex-constants';
 import type { ApiOperation, ApiParameter, ApiResponse } from '@/lib/api/api-documentation';
 import {
   API_BASE_URL,
+  DEFAULT_PRECISIONS_NOTE,
   DEFAULT_SCENARIO_NOTE,
   MODEL_PARAM_FORMS,
   MODEL_RELEASE_LINE_NOTE,
@@ -120,8 +121,8 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'string',
     description: text(
-      'Comma-separated precisions. For AgentX on Qwen3.8-Flash-Next, Qwen3.5, GLM-5.2 and GLM-5.3-Flash, the default includes FP4 and FP8 where available. Otherwise the dashboard selects the precision with the most curves, or all precisions if any has fewer than four curves. Explicit selections such as precisions=fp8 override the default. With multiple precisions, each hardware gets one line per precision (key hwKey__precision).',
-      '逗号分隔的精度列表。对于 Qwen3.8-Flash-Next、Qwen3.5、GLM-5.2 和 GLM-5.3-Flash 的 AgentX 数据，默认选中有数据的 FP4 和 FP8。其他情况下默认选择曲线最多的精度；若任一精度的曲线少于 4 条，则选中所有精度。显式指定精度（如 precisions=fp8）可覆盖默认值。选择多个精度时，每个硬件会按精度分线（键为 hwKey__precision）。',
+      `Comma-separated precisions. ${DEFAULT_PRECISIONS_NOTE.en} With multiple precisions, each hardware gets one line per precision (key hwKey__precision).`,
+      `逗号分隔的精度列表。${DEFAULT_PRECISIONS_NOTE.zh}选择多个精度时，每个硬件会按精度分线（键为 hwKey__precision）。`,
     ),
     schema: { type: 'string', description: 'Comma-separated list of fp4|fp4fp8|fp8|bf16|int4' },
     example: 'fp8,bf16',
