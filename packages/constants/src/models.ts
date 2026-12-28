@@ -298,6 +298,10 @@ const MODELS = {
     logo: 'minimax-color.svg',
     openRouterModelId: 'minimax/minimax-m4',
     specMethodLabels: { mtp: 'DSpark' },
+    drafterVariants: [
+      { id: 'sglang', label: 'SGLang', labelZh: 'SGLang', engineFamily: 'sglang' },
+      { id: 'vllm', label: 'Dynamo vLLM', labelZh: 'Dynamo vLLM', engineFamily: 'vllm' },
+    ],
     requiresObservations: true,
   },
   'DeepSeek-R1-0528': {

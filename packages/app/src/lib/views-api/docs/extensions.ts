@@ -281,8 +281,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'AgentX 延迟分位点为 p75 或 p90。CollectiveX 支持 p50、p90、p95 和 p99。',
   ],
   engine: [
-    'For Kimi-K3.1-Pro, whose vLLM results (Inferact DSpark drafter) and SGLang results (RadixArk DFlash drafter) never share a graph: sglang (default), vllm or csplash. Keeps that engine’s rows plus rows from other engines, unofficial-run overlays included, matching the dashboard graph for that engine (inference, calculators, Fleet Lifecycle and Historical Trends), and echoes the resolved params.engine (null for other models, which reject any value). TokenSpeed serves both drafters, so its rows follow their spec_method: draft_model rows go with sglang, mtp rows with vllm, and any other TokenSpeed row with every value. csplash keeps the vLLM rows whose spec_method is draft_model, the Celeris CSplash draft, which vllm leaves out.',
-    '适用于 Kimi-K3.1-Pro，其 vLLM 结果（Inferact DSpark drafter）与 SGLang 结果（RadixArk DFlash drafter）不会出现在同一图表中：sglang（默认）、vllm 或 csplash。保留该引擎的数据行以及其他引擎的数据行（包括非官方运行叠加数据），与仪表板中该引擎的图表一致（推理、计算器、Fleet Lifecycle 和 Historical Trends），并在 params.engine 中返回解析后的取值（其他模型为 null，传入任何取值都会被拒绝）。TokenSpeed 同时支持这两种 drafter，因此其数据行按 spec_method 划分：draft_model 归入 sglang，mtp 归入 vllm，其他 TokenSpeed 数据行所有取值都保留。csplash 保留 spec_method 为 draft_model 的 vLLM 数据行（Celeris CSplash draft），vllm 不包含这些数据行。',
+    'MiniMax-M4 supports sglang and vllm (Dynamo vLLM). Kimi-K3.1-Pro also supports csplash for vLLM draft_model rows. Kimi TokenSpeed mtp rows follow vllm and draft_model rows follow sglang. Unassigned rows appear on every graph. Views default to sglang, filter overlays too and echo params.engine. Other models reject engine.',
+    'MiniMax-M4 支持 sglang 和 vllm（Dynamo vLLM）。Kimi-K3.1-Pro 另有 csplash，单独显示 vLLM 的 draft_model 数据。Kimi 的 TokenSpeed 数据按方法分图，mtp 归入 vllm，draft_model 归入 sglang。未分组的数据出现在所有图中。视图默认选用 sglang，叠加数据一同筛选，实际选择见 params.engine。其他模型不接受 engine。',
   ],
   tcoBasis: [
     'external (default) or internal. Applies the same configured owning/rental cost basis as the UI.',

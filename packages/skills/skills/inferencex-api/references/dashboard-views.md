@@ -178,6 +178,10 @@ parameter and changes no defaults, returned values or visibility rules.
 
 ## Engine split
 
+MiniMax-M4 has separate SGLang and Dynamo vLLM graphs. Dashboard views
+default to `engine=sglang`. Use `engine=vllm` for Dynamo vLLM or share the
+dashboard with `g_engine=vllm`. Only Kimi-K3.1-Pro offers `csplash`.
+
 Kimi-K3.1-Pro's vLLM results (Inferact's DSpark drafter) and SGLang results
 (RadixArk's DFlash drafter) have different golden acceptance lengths, so the
 dashboard lists the model once per engine and never plots them on one graph.
