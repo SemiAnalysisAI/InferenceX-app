@@ -12,6 +12,7 @@ import { noteAgenticSiblingStep } from '@/lib/routing/agentic-detail-origin';
 import { hiddenLayoutLabel, hidesParallelism } from '@/lib/catalog/serving-image';
 
 import type { BenchmarkSibling, BenchmarkSku } from '@/hooks/api/use-benchmark-siblings';
+import { useClientSearchParams } from '@/hooks/useClientSearch';
 import {
   meaningfulParallelismSize,
   parallelismLabel,
@@ -212,8 +213,10 @@ export function SiblingNav({ sku, siblings }: { sku: BenchmarkSku; siblings: Ben
   // Every sibling shares this SKU's model; naming it keeps Back pointed at the right chart even
   // before the next point's data loads.
   const chartModel = DB_MODEL_TO_DISPLAY[sku.model] ?? sku.model;
+  const view = useClientSearchParams().get('view');
   const hrefFor = (id: number, mode: SortMode = sortMode) => {
     const params = new URLSearchParams({ g_model: chartModel });
+    if (view) params.set('view', view);
     if (mode !== 'default') params.set('sort', mode);
     return `${agenticBase}/${id}?${params}`;
   };

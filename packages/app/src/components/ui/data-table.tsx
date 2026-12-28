@@ -20,13 +20,15 @@ import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
 
 export interface DataTableColumn<T> {
+  /** Keeps the sort on this column when others come and go. Defaults to the column's position. */
+  id?: string;
   /** Plain label, also used for analytics. */
   header: string;
   /** Rendered in place of `header` when set, e.g. a label with a pill. */
   headerContent?: React.ReactNode;
   align?: 'left' | 'right' | 'center';
   cell: (row: T, index: number) => React.ReactNode;
-  /** A null value sorts after every other row in both directions. */
+  /** A null or empty value sorts after every other row in both directions. */
   sortValue?: (row: T) => number | string | null;
   colSpan?: (row: T) => number;
   className?: string;
@@ -47,9 +49,11 @@ type RowAttributes = Record<`data-${string}`, string | number | undefined>;
 type SortDir = 'asc' | 'desc' | null;
 
 interface SortState {
-  columnIndex: number;
+  column: string | number | null;
   dir: SortDir;
 }
+
+const isBlank = (value: number | string | null | undefined): boolean => (value ?? '') === '';
 
 interface DataTableProps<T> {
   data: T[];
@@ -155,7 +159,7 @@ export function DataTable<T>({
   const isUnofficialDomain = useUnofficialDomain();
   const [page, setPage] = useState(0);
   const [pageSizeState, setPageSize] = useState<number>(10);
-  const [sort, setSort] = useState<SortState>({ columnIndex: -1, dir: null });
+  const [sort, setSort] = useState<SortState>({ column: null, dir: null });
   const [search, setSearch] = useState('');
   const hasPresets =
     columnPresets &&
@@ -178,9 +182,10 @@ export function DataTable<T>({
   const handleSort = (colIndex: number) => {
     const col = columns[colIndex];
     if (!col.sortValue) return;
+    const column = col.id ?? colIndex;
     setSort((prev) => {
       let nextDir: SortDir;
-      if (prev.columnIndex !== colIndex) {
+      if (prev.column !== column) {
         nextDir = 'desc';
       } else if (prev.dir === 'desc') {
         nextDir = 'asc';
@@ -193,7 +198,7 @@ export function DataTable<T>({
         sort_key: col.header,
         sort_dir: nextDir ?? 'none',
       });
-      return { columnIndex: colIndex, dir: nextDir };
+      return { column, dir: nextDir };
     });
     setPage(0);
   };
@@ -213,17 +218,15 @@ export function DataTable<T>({
   });
 
   const sorted = useMemo(() => {
-    if (sort.dir === null || sort.columnIndex < 0) return filtered;
-    const col = columns[sort.columnIndex];
+    if (sort.dir === null) return filtered;
+    const col = columns.find((column, index) => (column.id ?? index) === sort.column);
     if (!col?.sortValue) return filtered;
     const extract = col.sortValue;
     const multiplier = sort.dir === 'asc' ? 1 : -1;
     return [...filtered].toSorted((a, b) => {
       const av = extract(a);
       const bv = extract(b);
-      if ((av === null || av === undefined) && (bv === null || bv === undefined)) return 0;
-      if (av === null || av === undefined) return 1;
-      if (bv === null || bv === undefined) return -1;
+      if (isBlank(av) || isBlank(bv)) return Number(isBlank(av)) - Number(isBlank(bv));
       if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * multiplier;
       return String(av).localeCompare(String(bv)) * multiplier;
     });
@@ -358,7 +361,7 @@ export function DataTable<T>({
               {visibleColumns.map((col) => {
                 const i = columns.indexOf(col);
                 const sortable = Boolean(col.sortValue);
-                const activeDir = sort.columnIndex === i && sort.dir ? sort.dir : null;
+                const activeDir = sort.column === (col.id ?? i) ? sort.dir : null;
                 return (
                   <th
                     key={i}
@@ -376,11 +379,7 @@ export function DataTable<T>({
                         : undefined
                     }
                     aria-sort={
-                      sort.columnIndex === i && sort.dir
-                        ? sort.dir === 'asc'
-                          ? 'ascending'
-                          : 'descending'
-                        : 'none'
+                      activeDir === null ? 'none' : activeDir === 'asc' ? 'ascending' : 'descending'
                     }
                   >
                     {sortable && col.align === 'right' && (
