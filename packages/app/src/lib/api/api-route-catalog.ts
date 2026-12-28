@@ -2182,7 +2182,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/components/inference/hooks/chart-data-core.ts',
-    sourceSha256: '6e64e03ecea5ab51e020ce29277698a01d9a8068072faf2d6c3a629ae1fccd6b',
+    sourceSha256: '4a79c1b3fe07c44ba7a179557fe9cbaee55d143cfb06eb904e58469c3f815c7e',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
