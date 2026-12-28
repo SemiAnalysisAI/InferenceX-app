@@ -20,19 +20,13 @@ import {
   metricForCostTier,
   type CostTier,
 } from '@/components/inference/metric-registry';
-import { publishedCostsForTier } from '@/components/inference/published-costs';
+import { parseCustomCost, publishedCostsForTier } from '@/components/inference/published-costs';
 import { TcoPriceTable } from '@/components/ui/editable-tco-badges';
 import { track } from '@/lib/analytics/analytics';
 
 function metricKeyOf(selectedYAxisMetric: string) {
   const key = selectedYAxisMetric.replace(/^y_/u, '');
   return isMetricKey(key) ? key : undefined;
-}
-
-export function parseInferenceCustomCost(raw: string): number | undefined {
-  if (raw.trim() === '') return undefined;
-  const value = Number(raw);
-  return Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
 export function InferenceTcoBadges({
@@ -92,7 +86,7 @@ export function InferenceTcoBadges({
 
   const handleChange = useCallback(
     (base: string, raw: string) => {
-      const parsed = parseInferenceCustomCost(raw);
+      const parsed = parseCustomCost(raw);
       if (isCustom) {
         const next = { ...(userCosts ?? values), [base]: parsed };
         ownedCostsRef.current = next;

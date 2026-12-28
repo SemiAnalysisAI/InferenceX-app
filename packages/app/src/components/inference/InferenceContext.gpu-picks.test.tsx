@@ -15,9 +15,11 @@ import {
   useInferenceDisplay,
   useInferenceFilters,
 } from '@/components/inference/InferenceContext';
+import { customCostsFromUrl, publishedCostsForTier } from '@/components/inference/published-costs';
 import type {
   InferenceActionsContextType,
   InferenceDisplayContextType,
+  InferenceFiltersContextType,
 } from '@/components/inference/types';
 import { EphemeralUrlStateContext } from '@/hooks/useUrlState';
 import type { AvailabilityRow } from '@/lib/api/api';
@@ -69,15 +71,18 @@ const fetchMock = vi.fn((input: string) => {
   return Promise.resolve(Response.json([]));
 });
 
+const PUBLISHED = publishedCostsForTier('custom', 'external');
+
 let actions: InferenceActionsContextType | null = null;
 let display: InferenceDisplayContextType;
 let selectedGPUs: string[] = [];
+let userCosts: InferenceFiltersContextType['userCosts'] = null;
 let availableGPUs: string[] = [];
 
 function Probe() {
   actions = useInferenceActions();
   display = useInferenceDisplay();
-  selectedGPUs = useInferenceFilters().selectedGPUs;
+  ({ selectedGPUs, userCosts } = useInferenceFilters());
   availableGPUs = useInferenceData().availableGPUs.map((gpu) => gpu.value);
   return null;
 }
@@ -172,6 +177,39 @@ describe('Neon picks', () => {
     expect(query.has('i_neon')).toBe(false);
     expect(query.has('i_neon_keys')).toBe(false);
     expect(query.get('i_focus')).toBe('h200_vllm');
+  });
+});
+
+const sharedCosts = () => new URL(buildShareUrl()).searchParams.get('i_costs');
+
+describe('custom prices', () => {
+  it('opens the prices a link names, shares edits and drops them on a published tier', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/infx/inference?i_metric=y_costUser&i_costs=b200:,gb300:9',
+    );
+    refreshUrlParams();
+    await mount(Scenario.EightK_OneK, false);
+    expect(userCosts).toEqual({ ...PUBLISHED, b200: undefined, gb300: 9 });
+    act(() => actions!.setUserCosts({ ...userCosts, gb300: 8.5 }));
+    pick(['b300_vllm']);
+    pick([]);
+    expect(userCosts!.gb300).toBe(8.5);
+    expect(sharedCosts()).toBe('b200:,gb300:8.5');
+    act(() => actions!.setSelectedYAxisMetric('y_tokensPerDollarH'));
+    expect(sharedCosts()).toBeNull();
+  });
+
+  it('shares a chart priced from the rental tier with every rental price', async () => {
+    window.history.replaceState(null, '', '/infx/inference?i_metric=y_costUser');
+    refreshUrlParams();
+    await mount(Scenario.EightK_OneK, false);
+    expect(sharedCosts()).toBeNull();
+    const rental = publishedCostsForTier('rental', 'external');
+    act(() => actions!.setUserCosts(rental));
+    expect(customCostsFromUrl(sharedCosts()!, 'external')).toEqual(rental);
+    act(() => actions!.setSelectedYAxisMetric('y_tokensPerDollarH'));
   });
 });
 
