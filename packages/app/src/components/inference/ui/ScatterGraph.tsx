@@ -240,6 +240,7 @@ import {
 } from '@/components/inference/hooks/use-dismissed-chart-notices';
 import {
   POWERX_LEGEND_NOTICE_QUERY,
+  PhoneChartNotices,
   PowerXChartNotices,
 } from '@/components/inference/powerx/PowerXChartNotices';
 import { matchesQuickFilters } from '@/components/inference/utils/quickFilters';
@@ -4597,7 +4598,14 @@ const ScatterGraph = React.memo(
           watermark={getChartWatermark(isUnofficialRun)}
           testId="scatter-graph"
           grabCursor={true}
-          caption={caption}
+          caption={
+            <>
+              {caption}
+              {!powerXSurface && (
+                <PhoneChartNotices annotations={knownIssueAnnotations} {...noticeActions} />
+              )}
+            </>
+          }
           footer={footer}
           xScale={xScaleConfig}
           yScale={yScaleConfig}

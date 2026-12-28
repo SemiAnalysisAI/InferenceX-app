@@ -64,8 +64,12 @@ export function createKnownIssueLayer(
 ): CustomLayerConfig {
   const draw = (ctx: RenderContext, xScale: ContinuousScale, yScale: ContinuousScale): void => {
     const options = resolveOptions();
+    // A phone's plot is too narrow for the boxes, so `PhoneChartNotices` lists them above it.
+    const offPlot = ctx.surface !== 'export' && window.matchMedia?.(MOBILE_VIEWPORT_QUERY).matches;
+    const annotations = offPlot ? [] : options.annotations;
     renderKnownIssueAnnotations(ctx.layout.g, ctx.layout.defs, {
       ...options,
+      annotations,
       onDismiss: ctx.surface === 'export' ? undefined : options.onDismiss,
       width: ctx.width,
       height: ctx.height,
@@ -73,7 +77,7 @@ export function createKnownIssueLayer(
       yScale,
       arrowParent: ctx.layout.zoomGroup,
       rightInset:
-        options.annotations.length === 0
+        annotations.length === 0
           ? 0
           : measureLegendRightInset(
               options.chartId,
@@ -120,7 +124,7 @@ const ARROW_STANDOFF = 9;
 const MIN_ARROW_LEN = 24;
 const DISMISS_SPACE = 16;
 const DISMISS_HALF = 3.5;
-const MOBILE_DISMISS_SIZE = 40;
+const DISMISS_SIZE = 14;
 
 function fitTextToWidth(
   target:
@@ -172,9 +176,7 @@ export function renderKnownIssueAnnotations(
   defs.selectAll(`[id^="known-issue-arrowhead-${chartId}"]`).remove();
   if (annotations.length === 0) return;
 
-  const mobileDismiss = opts.onDismiss && window.matchMedia?.(MOBILE_VIEWPORT_QUERY).matches;
-  const hitSize = mobileDismiss ? MOBILE_DISMISS_SIZE : 14;
-  const dismissSpace = mobileDismiss ? MOBILE_DISMISS_SIZE : opts.onDismiss ? DISMISS_SPACE : 0;
+  const dismissSpace = opts.onDismiss ? DISMISS_SPACE : 0;
   const layer = g.append('g').attr('class', 'known-issue-annotations');
   const arrowGroup = (opts.arrowParent ?? layer)
     .insert('g', '.line-label')
@@ -267,15 +269,6 @@ export function renderKnownIssueAnnotations(
       w1 += logoDelta(text1.text());
     }
     let w2 = measureTextWidth(detail + (issue?.issueRef ?? ''), line2Font);
-    if (w2 > maxTextW && issue && mobileDismiss) {
-      // Keep the issue number visible without putting the link under the dismiss target.
-      anchor.append('title').text(`${label}: ${detail}${issue.issueRef}`);
-      const ref = issue.issueRef.slice(issue.issueRef.lastIndexOf('#'));
-      const refWidth = measureTextWidth(` ${ref}`, line2Font);
-      const summary = text2.select<SVGTSpanElement>('tspan').text(issue.summary);
-      text2.select('tspan:last-child').text(` ${ref}`);
-      w2 = fitTextToWidth(summary, issue.summary, maxTextW - refWidth, line2Font) + refWidth;
-    }
     if (w2 > maxTextW && issue === undefined) {
       const detailTspan = text2.select<SVGTSpanElement>('tspan');
       const summary = preview!.summary;
@@ -315,9 +308,8 @@ export function renderKnownIssueAnnotations(
 
     if (opts.onDismiss) {
       const onDismiss = opts.onDismiss;
-      // Center the phone target inside the 41px notice, not over the surrounding plot.
-      const cx = bx + boxW - (mobileDismiss ? boxH / 2 : PAD_X + DISMISS_HALF);
-      const cy = by + (mobileDismiss ? boxH / 2 : PAD_Y + LINE1_H / 2);
+      const cx = bx + boxW - PAD_X - DISMISS_HALF;
+      const cy = by + PAD_Y + LINE1_H / 2;
       const button = layer
         .append('g')
         .attr('class', 'known-issue-dismiss')
@@ -341,11 +333,11 @@ export function renderKnownIssueAnnotations(
       button.append('title').text(opts.dismissLabel ?? 'Dismiss notice');
       button
         .append('rect')
-        .attr('x', cx - hitSize / 2)
-        .attr('y', cy - hitSize / 2)
-        .attr('width', hitSize)
-        .attr('height', hitSize)
-        .attr('rx', mobileDismiss ? 6 : 3)
+        .attr('x', cx - DISMISS_SIZE / 2)
+        .attr('y', cy - DISMISS_SIZE / 2)
+        .attr('width', DISMISS_SIZE)
+        .attr('height', DISMISS_SIZE)
+        .attr('rx', 3)
         .attr('fill', 'transparent');
       button
         .append('path')

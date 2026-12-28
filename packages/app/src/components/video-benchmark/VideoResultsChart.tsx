@@ -35,6 +35,7 @@ import {
   chartNoticeKey,
   useDismissedChartNotices,
 } from '@/components/inference/hooks/use-dismissed-chart-notices';
+import { PhoneChartNotices } from '@/components/inference/powerx/PowerXChartNotices';
 import {
   createKnownIssueLayer,
   type KnownIssueAnnotation,
@@ -902,6 +903,18 @@ export default function VideoResultsChart({
   );
   // As AgentX: an official preview series gets the in-chart preview box with an arrow to it.
   const { dismissed: dismissedNotices, dismiss: dismissNotice } = useDismissedChartNotices();
+  const noticeActions = useMemo(
+    () => ({
+      // Video previews carry no issue link.
+      onLinkClick: () => {},
+      onDismiss: (annotation: KnownIssueAnnotation) => {
+        track('video_chart_notice_dismissed', { notice: chartNoticeKey(annotation) });
+        dismissNotice(annotation);
+      },
+      dismissLabel: locale === 'zh' ? '关闭提示' : 'Dismiss notice',
+    }),
+    [dismissNotice, locale],
+  );
   const previewAnnotations = useMemo<KnownIssueAnnotation[]>(() => {
     const previews = plotted
       .filter((point) => point.cell.point.preview && !point.overlay)
@@ -1073,11 +1086,7 @@ export default function VideoResultsChart({
             maximizeX: x.better === 'higher',
             maximizeY: y.better === 'higher',
           }),
-          onDismiss: (annotation) => {
-            track('video_chart_notice_dismissed', { notice: chartNoticeKey(annotation) });
-            dismissNotice(annotation);
-          },
-          dismissLabel: locale === 'zh' ? '关闭提示' : 'Dismiss notice',
+          ...noticeActions,
         };
       }),
       betterCornerLayer(
@@ -1099,7 +1108,7 @@ export default function VideoResultsChart({
       precisions,
       labelsRepeatX,
       previewAnnotations,
-      dismissNotice,
+      noticeActions,
     ],
   );
   const playing = clipLink?.playing ?? null,
@@ -1625,7 +1634,12 @@ export default function VideoResultsChart({
             </EmptyState>
           ) : undefined
         }
-        caption={heading}
+        caption={
+          <>
+            {heading}
+            <PhoneChartNotices annotations={previewAnnotations} {...noticeActions} />
+          </>
+        }
         footer={
           single || footer || unplotted.length > 0 ? (
             <>
