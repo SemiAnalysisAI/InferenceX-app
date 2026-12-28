@@ -237,7 +237,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-rankings-view',
-    sourceSha256: 'e00e307ad3e94fd717b9f41f1873545d90f35373508b0b8f747e51fabaf0e7b9',
+    sourceSha256: 'bad920ccdec04b2a4107abc07af4142635a8664dc91a167e0e4e6348f995af9c',
   },
   {
     source: 'src/app/api/v1/views/reliability/route.ts',
