@@ -609,11 +609,7 @@ function CacheReuseInner() {
         </p>
       </div>
       <OfficialPreviewNotices
-        series={[
-          ...Object.values(gpuDataByGroupKey).flat(),
-          // A fork URL says nothing about the official series' publication status.
-          ...(isUnofficialRun ? Object.values(overlayGroupMeta) : []),
-        ]}
+        series={selectedConfig ? [selectedConfig.meta, ...officialPoints] : []}
         model={selectedModel}
         scenario={selectedScenario}
         precisions={selectedPrecisions}

@@ -111,7 +111,6 @@ export function createKnownIssueLayer(
 }
 
 const BOX_TOP = 8;
-const BOX_GAP = 8;
 const BOX_RIGHT_GAP = 10;
 const PAD_X = 10;
 const PAD_Y = 7;
@@ -136,7 +135,7 @@ function fitTextToWidth(
   full: string,
   maxWidth: number,
   font: string,
-): number {
+): void {
   let chars = full.length;
   let width = measureTextWidth(full, font);
   while (chars > 1 && width > maxWidth) {
@@ -146,7 +145,13 @@ function fitTextToWidth(
     target.text(text);
     width = measureTextWidth(text, font);
   }
-  return Math.min(width, maxWidth);
+}
+
+/** A notice's text below its label, widest first: on one line, on two, or without the detail. */
+function detailLayouts({ issue, preview }: KnownIssueAnnotation): string[][] {
+  if (issue) return [[`${issue.summary}: filed since ${issue.filed} · ${issue.issueRef}`]];
+  const { summary, detail } = preview!;
+  return [[`${summary}: ${detail}`], [summary, detail], [summary]];
 }
 
 /** The first height at or below the box where it covers no obstacle, or null if there is none. */
@@ -155,13 +160,38 @@ export function clearBoxTop(
   plotHeight: number,
   obstacles: readonly Rect[],
 ): number | null {
+  const column = { ...box, y: 0, h: plotHeight };
+  const inColumn = obstacles.filter((o) => rectsOverlap(column, o, OBSTACLE_GAP));
   // Clear heights start at the top or just below an obstacle.
-  const tops = [box.y, ...obstacles.map((o) => o.y + o.h + OBSTACLE_GAP)]
+  const tops = [box.y, ...inColumn.map((o) => o.y + o.h + OBSTACLE_GAP)]
     .filter((y) => y >= box.y && y + box.h <= plotHeight)
     .toSorted((a, b) => a - b);
   return (
-    tops.find((y) => obstacles.every((o) => !rectsOverlap({ ...box, y }, o, OBSTACLE_GAP))) ?? null
+    tops.find((y) => inColumn.every((o) => !rectsOverlap({ ...box, y }, o, OBSTACLE_GAP))) ?? null
   );
+}
+
+/**
+ * Right-aligned boxes for all notices, in the first layout that fits them all clear of the first
+ * possible set of obstacles.
+ */
+export function placeNotices<T extends { w: number; h: number }>(
+  layouts: readonly (readonly T[])[],
+  column: { right: number; top: number; height: number },
+  obstacleSets: readonly (readonly Rect[])[],
+): (T & Rect)[] {
+  for (const obstacles of obstacleSets) {
+    for (const notices of layouts) {
+      const placed: (T & Rect)[] = [];
+      for (const notice of notices) {
+        const box = { ...notice, x: Math.max(2, column.right - notice.w), y: column.top };
+        const y = clearBoxTop(box, column.height, [...obstacles, ...placed]);
+        if (y !== null) placed.push({ ...box, y });
+      }
+      if (placed.length === notices.length) return placed;
+    }
+  }
+  return [];
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -209,8 +239,49 @@ export function renderKnownIssueAnnotations(
     '.roofline-path, .overflow-continuation, .ssd-offload-callout > path',
     { width, height },
   );
-  let yCursor = BOX_TOP + (opts.topInset ?? 0);
-  annotations.forEach((annotation, index) => {
+  const solid = [
+    ...labels,
+    ...annotations.flatMap(({ points }) =>
+      points.map((p) => ({
+        x: xScale(p.x) - POINT_R,
+        y: yScale(p.y) - POINT_R,
+        w: POINT_R * 2,
+        h: POINT_R * 2,
+      })),
+    ),
+  ];
+
+  const boxRight = width - BOX_RIGHT_GAP - (opts.rightInset ?? 0);
+  const maxTextW = Math.max(0, boxRight - 2 - PAD_X * 2 - dismissSpace);
+  const line1Font = chartFont(LINE1_SIZE, 600);
+  const line2Font = chartFont(LINE2_SIZE);
+  // Engine logos are drawn over stretched slots, so their width is added to the plain text's.
+  const logoDelta = (text: string) =>
+    engineLogoWidthDelta(text, LINE1_SIZE, (part) => measureTextWidth(part, line1Font));
+  const detailWidth = (lines: string[]) =>
+    Math.max(...lines.map((line) => measureTextWidth(line, line2Font)));
+  const layoutFrom = (widest: number) =>
+    annotations.map((annotation) => {
+      const options = detailLayouts(annotation);
+      const lines =
+        options.slice(widest).find((option) => detailWidth(option) <= maxTextW) ?? options.at(-1)!;
+      const labelWidth =
+        measureTextWidth(annotation.label, line1Font) + logoDelta(annotation.label) + SWATCH_SPACE;
+      const textW = Math.min(maxTextW, Math.max(labelWidth, detailWidth(lines)));
+      return {
+        annotation,
+        lines,
+        w: textW + PAD_X * 2 + dismissSpace,
+        h: PAD_Y * 2 + LINE1_H + LINE2_H * lines.length,
+      };
+    });
+  const notices = placeNotices(
+    [layoutFrom(0), layoutFrom(1)],
+    { right: boxRight, top: BOX_TOP + (opts.topInset ?? 0), height },
+    // A busy plot may have no room clear of every curve; labels and points matter more.
+    [[...solid, ...curves], solid, []],
+  );
+  notices.forEach(({ annotation, lines, x: bx, y: by, w: boxW, h: boxH }, index) => {
     const { issue, preview, label, color, points } = annotation;
     const markerId = `known-issue-arrowhead-${chartId}-${index}`;
     const outlineMarkerId = `${markerId}-outline`;
@@ -261,62 +332,31 @@ export function renderKnownIssueAnnotations(
         .on('click', () => opts.onLinkClick?.(annotation));
     }
 
-    const detail =
-      issue === undefined
-        ? `${preview!.summary}: ${preview!.detail}`
-        : `${issue.summary}: filed since ${issue.filed} · `;
     const text1 = anchor
       .append('text')
       .attr('font-size', LINE1_SIZE)
       .attr('font-weight', 600)
       .attr('fill', opts.foreground)
       .text(label);
+    fitTextToWidth(text1, label, maxTextW - SWATCH_SPACE - logoDelta(label), line1Font);
     const text2 = anchor.append('text').attr('font-size', LINE2_SIZE);
-    text2.append('tspan').attr('fill', opts.mutedForeground).text(detail);
+    const ref = issue?.issueRef ?? '';
+    lines.forEach((line, i) => {
+      const tspan = text2
+        .append('tspan')
+        .attr('x', bx + PAD_X)
+        .attr('dy', i * LINE2_H)
+        .attr('fill', opts.mutedForeground)
+        .text(line.slice(0, line.length - ref.length));
+      if (issue === undefined) fitTextToWidth(tspan, line, maxTextW, line2Font);
+    });
     if (issue !== undefined) {
       text2
         .append('tspan')
         .attr('fill', opts.foreground)
         .attr('text-decoration', 'underline')
-        .text(issue.issueRef);
+        .text(ref);
     }
-
-    const boxRight = width - BOX_RIGHT_GAP - (opts.rightInset ?? 0);
-    const maxTextW = Math.max(0, boxRight - 2 - PAD_X * 2 - dismissSpace);
-    const line1Font = chartFont(LINE1_SIZE, 600);
-    const line2Font = chartFont(LINE2_SIZE);
-    // Engine logos are drawn over stretched slots, so their width is added to the plain text's.
-    const logoDelta = (text: string) =>
-      engineLogoWidthDelta(text, LINE1_SIZE, (part) => measureTextWidth(part, line1Font));
-    const labelLogoDelta = logoDelta(label);
-    let w1 = measureTextWidth(label, line1Font) + labelLogoDelta + SWATCH_SPACE;
-    if (w1 > maxTextW) {
-      const room = maxTextW - SWATCH_SPACE - labelLogoDelta;
-      w1 = fitTextToWidth(text1, label, room, line1Font) + SWATCH_SPACE;
-      w1 += logoDelta(text1.text());
-    }
-    let w2 = measureTextWidth(detail + (issue?.issueRef ?? ''), line2Font);
-    if (w2 > maxTextW && issue === undefined) {
-      const detailTspan = text2.select<SVGTSpanElement>('tspan');
-      const summary = preview!.summary;
-      detailTspan.text(summary);
-      w2 = measureTextWidth(summary, line2Font);
-      if (w2 > maxTextW) w2 = fitTextToWidth(detailTspan, summary, maxTextW, line2Font);
-    }
-    const boxW = Math.max(w1, w2) + PAD_X * 2 + dismissSpace;
-    const boxH = PAD_Y * 2 + LINE1_H + LINE2_H;
-    const bx = Math.max(2, boxRight - boxW);
-    const pointRects = points.map((p) => ({
-      x: xScale(p.x) - POINT_R,
-      y: yScale(p.y) - POINT_R,
-      w: POINT_R * 2,
-      h: POINT_R * 2,
-    }));
-    const box = { x: bx, y: yCursor, w: boxW, h: boxH };
-    const solid = [...labels, ...pointRects];
-    // A busy plot may have no height clear of every curve; labels and points matter more.
-    const by =
-      clearBoxTop(box, height, [...solid, ...curves]) ?? clearBoxTop(box, height, solid) ?? yCursor;
 
     anchor
       .insert('rect', 'text')
@@ -337,7 +377,7 @@ export function renderKnownIssueAnnotations(
       .attr('r', SWATCH_R)
       .attr('fill', color);
     text1.attr('x', bx + PAD_X + SWATCH_SPACE).attr('y', by + PAD_Y + LINE1_H - 4);
-    text2.attr('x', bx + PAD_X).attr('y', by + PAD_Y + LINE1_H + LINE2_H - 4);
+    text2.attr('y', by + PAD_Y + LINE1_H + LINE2_H - 4);
     const text1Node = text1.node();
     if (text1Node && reserveEngineLogos(text1Node) > 0) {
       drawEngineLogos(anchor.node()!, text1Node, opts.foreground);
@@ -432,7 +472,5 @@ export function renderKnownIssueAnnotations(
           .attr('pointer-events', 'none');
       }
     }
-
-    yCursor = by + boxH + BOX_GAP;
   });
 }

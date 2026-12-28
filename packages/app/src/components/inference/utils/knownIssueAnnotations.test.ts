@@ -12,6 +12,7 @@ import {
   renderKnownIssueAnnotations,
   clearBoxTop,
   createKnownIssueLayer,
+  placeNotices,
 } from './knownIssueAnnotations';
 import type { RenderContext } from '@/lib/d3-chart/D3Chart/types';
 
@@ -320,6 +321,61 @@ describe('clearBoxTop', () => {
 
   it('finds nothing when no height is clear', () => {
     expect(clearBoxTop(box, 100, [{ x: 80, y: 0, w: 60, h: 90 }])).toBeNull();
+  });
+});
+
+describe('placeNotices', () => {
+  const column = { right: 874, top: 8, height: 516 };
+  const wide = { w: 436, h: 41 };
+  const narrow = { w: 309, h: 54 };
+  const curve = { x: 440, y: 0, w: 4, h: 516 };
+  const label = { x: 452, y: 133, w: 268, h: 27 };
+
+  it('narrows every box when the wide ones cannot all clear the curves', () => {
+    const placed = placeNotices(
+      [
+        [wide, wide, wide],
+        [narrow, narrow, narrow],
+      ],
+      column,
+      [[label, curve], [label]],
+    );
+    expect(placed.map(({ x, y, w }) => [x, y, w])).toEqual([
+      [565, 8, 309],
+      [565, 68, 309],
+      [565, 166, 309],
+    ]);
+  });
+
+  it('covers a curve rather than a label when no layout clears both', () => {
+    const everywhere = { x: 600, y: 0, w: 4, h: 516 };
+    const [placed] = placeNotices([[wide], [narrow]], column, [[label, everywhere], [label]]);
+    expect(placed).toEqual({ ...wide, x: 438, y: 8 });
+    const [below] = placeNotices([[wide], [narrow]], { ...column, top: 100 }, [
+      [label, everywhere],
+      [label],
+    ]);
+    expect(below.y).toBe(166);
+  });
+});
+
+describe('renderKnownIssueAnnotations beside a busy curve', () => {
+  it('puts the preview statement on its own line in a narrower box', () => {
+    // Points down the whole plot leave room for 350 px on their right, not for the 525 px line.
+    const points = Array.from({ length: 26 }, (_, i) => ({ x: 400, y: i * 20 }));
+    renderKnownIssueAnnotations(
+      g,
+      defs,
+      baseOptions({ annotations: [{ ...veraRubinPreview, points }] }),
+    );
+    const lines = g.selectAll('.known-issue-annotation text:nth-of-type(2) tspan').nodes();
+    expect(lines.map((line) => (line as SVGTSpanElement).textContent)).toEqual([
+      'InferenceX Official Preview',
+      'Results may change as validation and publication continue.',
+    ]);
+    const rect = g.select('.known-issue-annotation rect');
+    expect(Number(rect.attr('x'))).toBeGreaterThan(405);
+    expect(Number(rect.attr('height'))).toBe(54);
   });
 });
 
