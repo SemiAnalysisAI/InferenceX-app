@@ -54,11 +54,11 @@ export function PowerXChartNotices({ annotations, onLinkClick, onDismiss, dismis
   });
 }
 
-/** A phone chart's notices, listed above the plot. The exported image draws them in the plot. */
+/** A phone chart's notices, listed above the plot on screen and in the exported image. */
 export function PhoneChartNotices(props: Props) {
   if (!useIsMobileViewport() || props.annotations.length === 0) return null;
   return (
-    <div className="no-export mt-3">
+    <div className="mt-3">
       <PowerXChartNotices {...props} />
     </div>
   );
