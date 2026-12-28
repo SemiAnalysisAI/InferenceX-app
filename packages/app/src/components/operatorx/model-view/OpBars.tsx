@@ -1,3 +1,5 @@
+import { group, sum } from 'd3';
+
 import type { ComparisonModel } from '../compare/model';
 
 /** Bins per doubling of the size axis. */
@@ -16,12 +18,61 @@ export function binTokens(bin: number): number {
   return Math.round(2 ** (bin / BINS_PER_OCTAVE));
 }
 
-/** The indices whose size falls in `bin`. */
-export function inBin(model: ComparisonModel, indices: number[], bin: number): number[] {
-  return indices.filter((i) => {
-    const x = model.view.cases[i].x;
-    return x !== null && x > 0 && sizeBin(x) === bin;
-  });
+/** The cases a row compares its GPUs on at one size, and the GPUs with results on them. */
+export interface SizeCases {
+  /** Shard size of a GEMM row's cases (`N=4096 K=512`); empty for the other ops. */
+  shard: string;
+  hardware: string[];
+  indices: number[];
+}
+
+/**
+ * The cases at one size that every GPU with results there measured or, without one, the shapes
+ * they all measured in some number format. A GPU that shares no shape with the others is left
+ * out, the one with the fewest shapes first.
+ */
+function sharedCases(model: ComparisonModel, atSize: number[]): Omit<SizeCases, 'shard'> {
+  const shape = (i: number) => model.view.cases[i].shape;
+  const gpus = model.hardware
+    .map((hardware) => {
+      const measured = atSize.filter((i) => model.value(hardware, i) !== null);
+      return { hardware, measured: new Set(measured), shapes: new Set(measured.map(shape)) };
+    })
+    .filter(({ measured }) => measured.size > 0)
+    .toSorted((a, b) => b.shapes.size - a.shapes.size);
+  let indices = atSize.filter((i) => gpus.every(({ measured }) => measured.has(i)));
+  while (indices.length === 0) {
+    indices = atSize.filter((i) => gpus.every(({ shapes }) => shapes.has(shape(i))));
+    if (indices.length === 0) gpus.pop();
+  }
+  return { hardware: gpus.map(({ hardware }) => hardware), indices };
+}
+
+/**
+ * A row's cases by size bin. GPUs ran different test lists, so each bin keeps only cases its GPUs
+ * share: medians over different shapes do not compare. A GEMM layer runs at several shard sizes;
+ * its row stays on the one with results for the most GPUs and sizes, the largest on a tie, and
+ * takes the next one at sizes without it.
+ */
+export function casesBySize(model: ComparisonModel, indices: number[]): Map<number, SizeCases> {
+  const { op, cases } = model.view;
+  const shards = group(
+    indices.filter((i) => (cases[i].x ?? 0) > 0),
+    (i) => (op === 'gemm' ? `N=${cases[i].dims.n} K=${cases[i].dims.k}` : ''),
+  );
+  const ranked = [...shards]
+    .map(([shard, all]) => {
+      const bins = [...group(all, (i) => sizeBin(cases[i].x!))].map(
+        ([bin, atSize]) => [bin, { shard, ...sharedCases(model, atSize) }] as const,
+      );
+      const { n, k } = cases[all[0]].dims;
+      return { bins, results: sum(bins, ([, at]) => at.hardware.length), weights: n * k };
+    })
+    .sort((a, b) => b.results - a.results || b.weights - a.weights);
+  const bySize = new Map<number, SizeCases>();
+  for (const { bins } of ranked)
+    for (const [bin, at] of bins) if (!bySize.get(bin)?.hardware.length) bySize.set(bin, at);
+  return bySize;
 }
 
 const median = (values: number[]) => {
@@ -37,17 +88,14 @@ export interface GpuValue {
   measured: number;
 }
 
-/** Each selected GPU's median metric over some cases. */
-export function gpuValues(model: ComparisonModel, indices: number[]): GpuValue[] {
-  return model.hardware.flatMap((hw) => {
-    const values = indices.flatMap((i) => {
-      const v = model.value(hw, i);
-      return v === null ? [] : [v];
+/** Each GPU's median metric over the cases compared at one size. */
+export function gpuValues(model: ComparisonModel, { hardware, indices }: SizeCases): GpuValue[] {
+  return model.hardware
+    .filter((hw) => hardware.includes(hw))
+    .map((hw) => {
+      const values = indices.flatMap((i) => model.value(hw, i) ?? []);
+      return { hardware: hw, value: median(values), measured: values.length };
     });
-    return values.length > 0
-      ? [{ hardware: hw, value: median(values), measured: values.length }]
-      : [];
-  });
 }
 
 const LANE_PX = 7;
@@ -108,27 +156,19 @@ export function OpBars({
 
 export interface GpuSweep {
   hardware: string;
-  /** Median over the cases in each size bin the GPU measured, by bin. */
+  /** Median over the cases compared in each size bin the GPU has results in, by bin. */
   points: { bin: number; value: number }[];
 }
 
-/** Each selected GPU's median metric in every size bin it has a positive value in. */
-export function gpuSweep(model: ComparisonModel, indices: number[]): GpuSweep[] {
-  return model.hardware.flatMap((hw) => {
-    const byBin = new Map<number, number[]>();
-    for (const i of indices) {
-      const x = model.view.cases[i].x;
-      const v = model.value(hw, i);
-      if (x === null || x <= 0 || v === null || v <= 0) continue;
-      const bin = sizeBin(x);
-      const values = byBin.get(bin);
-      if (values) values.push(v);
-      else byBin.set(bin, [v]);
-    }
-    const points = [...byBin]
-      .map(([bin, values]) => ({ bin, value: median(values) }))
-      .sort((a, b) => a.bin - b.bin);
-    return points.length > 0 ? [{ hardware: hw, points }] : [];
+/** Each GPU's median metric in every size bin of a row it has results in. */
+export function gpuSweep(model: ComparisonModel, bySize: Map<number, SizeCases>): GpuSweep[] {
+  const values = [...bySize]
+    .sort(([a], [b]) => a - b)
+    .flatMap(([bin, atSize]) => gpuValues(model, atSize).map((v) => ({ ...v, bin })));
+  const byGpu = group(values, (v) => v.hardware);
+  return model.hardware.flatMap((hardware) => {
+    const points = byGpu.get(hardware);
+    return points ? [{ hardware, points }] : [];
   });
 }
 
