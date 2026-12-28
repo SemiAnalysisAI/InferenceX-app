@@ -529,7 +529,7 @@ const GPUGraph = React.memo(
         };
       });
       for (const previewConfig of OFFICIAL_PREVIEW_SERIES) {
-        const previewSeries = selectPreviewSeries(officialPoints, previewConfig.baseGpuKeys);
+        const previewSeries = selectPreviewSeries(officialPoints, previewConfig);
         if (previewSeries === null) continue;
 
         const { hwKey, points: previewPoints } = previewSeries;

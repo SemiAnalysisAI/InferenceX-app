@@ -97,6 +97,18 @@ describe('NUDGE_REGISTRY integrity', () => {
     expect(tutorial?.trigger).toMatchObject({ type: 'dom-event', event: 'scroll' });
   });
 
+  it('skips the reproducibility toast on a model page that publishes no run links', () => {
+    const reproducibility = NUDGE_REGISTRY.find((nudge) => nudge.id === 'reproducibility')!;
+    const shows = (pathname: string) => {
+      stubGlobal('window', { location: { pathname }, matchMedia: () => ({ matches: false }) });
+      return (reproducibility.conditions ?? []).every(({ check }) => check());
+    };
+    expect(shows('/infx/inference/minimax-m4')).toBe(false);
+    expect(shows('/zh/infx/inference/minimax-m4')).toBe(false);
+    expect(shows('/infx/inference/glm-5-3')).toBe(true);
+    expect(shows('/infx/inference')).toBe(true);
+  });
+
   it('keeps internal action destinations in the active Chinese route tree', () => {
     const location = { pathname: '/zh/infx/inference', href: '' };
     stubGlobal('window', { location });

@@ -27,6 +27,8 @@ import { AmazonIcon } from '@/components/ui/amazon-icon';
 import { STARRED_EVENT, STARRED_KEY } from '@/lib/github/star-storage';
 import type { NudgeDefinition } from './types';
 import { AGENTX_ROUTE, dashboardRouteForPathname } from '@/lib/routing/dashboard-routes';
+import { inferenceModelForPathname } from '@/lib/routing/inference-model-slug';
+import { hidesDeployment } from '@/lib/catalog/serving-image';
 
 const GITHUB_REPO_URL = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}`;
 
@@ -49,6 +51,12 @@ export function isPhoneWidthPowerX(): boolean {
 
 const notPhoneWidthPowerX = () => !isPhoneWidthPowerX();
 
+/** A model page whose results publish no run links, so the reproducibility toast does not apply. */
+export function isPrivateDeploymentModelPage(): boolean {
+  if (typeof window === 'undefined') return false;
+  return hidesDeployment({ model: inferenceModelForPathname(window.location.pathname) });
+}
+
 function localizedNudgeHref(enPath: string): string {
   if (typeof window === 'undefined') return enPath;
   return localePath(enPath, isZhPathname(window.location.pathname) ? 'zh' : 'en');
@@ -69,7 +77,7 @@ export const NUDGE_REGISTRY: NudgeDefinition[] = [
     trigger: { type: 'timer', delayMs: 1500 },
     dismissal: { type: 'permanent' },
     storageKey: 'inferencex-reproducibility-nudge-dismissed',
-    conditions: [{ check: notPhoneWidthPowerX }],
+    conditions: [{ check: notPhoneWidthPowerX }, { check: () => !isPrivateDeploymentModelPage() }],
     priority: 10,
     scope: 'dashboard',
     content: {

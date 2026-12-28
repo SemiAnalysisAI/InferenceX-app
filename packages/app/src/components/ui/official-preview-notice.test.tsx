@@ -83,6 +83,17 @@ describe('official preview notices', () => {
     expect(zhNotice?.textContent).toContain('TPU7x 结果为官方预览');
   });
 
+  it('marks every MiniMax M4 result as a preview, whatever the hardware or engine', () => {
+    const config = OFFICIAL_PREVIEW_SERIES.find(({ id }) => id === 'minimax-m4-official-preview')!;
+    const sglang = { hwKey: 'gb300_sglang', model: 'MiniMax-M4' };
+    const vllm = { hwKey: 'gb300_dynamo-vllm', model: 'MiniMax-M4' };
+    expect(isPreviewResult(sglang)).toBe(true);
+    expect(isPreviewResult({ hwKey: 'b200_vllm', model: 'minimaxm4' })).toBe(true);
+    expect(isPreviewResult({ hwKey: 'gb300_sglang', model: 'DeepSeek-R1-0528' })).toBe(false);
+    expect(selectPreviewSeries([sglang, vllm], config)?.points).toEqual([sglang]);
+    expect(config.strings.en.title).toBe('InferenceX Official Preview');
+  });
+
   it('marks SN50 data, alone or as the decode chip of a mixed row, as a non-standard preview', () => {
     expect(includesSn50Result(['b200_vllm', 'sn50_vllm'])).toBe(true);
     expect(includesSn50Result(['sn50'])).toBe(true);
@@ -91,7 +102,9 @@ describe('official preview notices', () => {
     const mixed = { hwKey: 'sn50_vllm', prefill_hw: 'b200', decode_hw: 'sn50' };
     expect(isPreviewResult(mixed)).toBe(true);
     expect(isPreviewResult({ hwKey: 'b200_vllm' })).toBe(false);
-    expect(selectPreviewSeries([{ hwKey: 'b200_vllm' }, mixed], ['sn50'])?.points).toEqual([mixed]);
+    expect(
+      selectPreviewSeries([{ hwKey: 'b200_vllm' }, mixed], { baseGpuKeys: ['sn50'] })?.points,
+    ).toEqual([mixed]);
     const series = OFFICIAL_PREVIEW_SERIES.find(({ baseGpuKeys }) =>
       (baseGpuKeys as readonly string[]).includes('sn50'),
     )!;
@@ -195,7 +208,7 @@ describe('selectPreviewSeries', () => {
   };
   it('keeps other Rubin previews even when the published series comes first', () => {
     expect(isPreviewResult(published)).toBe(false);
-    expect(selectPreviewSeries([published], ['vr200'])).toBeNull();
+    expect(selectPreviewSeries([published], { baseGpuKeys: ['vr200'] })).toBeNull();
     for (const change of [
       { hwKey: 'vr200_tokenspeed' },
       { precision: 'fp8' },
@@ -207,7 +220,9 @@ describe('selectPreviewSeries', () => {
     ]) {
       const preview = { ...published, ...change };
       expect(isPreviewResult(preview)).toBe(true);
-      expect(selectPreviewSeries([published, preview], ['vr200'])?.points).toEqual([preview]);
+      expect(selectPreviewSeries([published, preview], { baseGpuKeys: ['vr200'] })?.points).toEqual(
+        [preview],
+      );
     }
   });
 
@@ -238,19 +253,19 @@ describe('selectPreviewSeries', () => {
   ];
 
   it('keeps only the labelled series so the arrow cannot point at another framework', () => {
-    const series = selectPreviewSeries(points, ['vr200']);
+    const series = selectPreviewSeries(points, { baseGpuKeys: ['vr200'] });
     expect(series?.hwKey).toBe('vr200_dynamo-sglang');
     expect(series?.points.map((point) => point.x)).toEqual([2, 4]);
   });
 
   it('follows the plotted series when the first framework is hidden', () => {
     const visible = points.filter((point) => point.hwKey !== 'vr200_dynamo-sglang');
-    const series = selectPreviewSeries(visible, ['vr200']);
+    const series = selectPreviewSeries(visible, { baseGpuKeys: ['vr200'] });
     expect(series?.hwKey).toBe('vr200_tokenspeed');
     expect(series?.points.map((point) => point.x)).toEqual([3]);
   });
 
   it('returns null when no preview hardware is plotted', () => {
-    expect(selectPreviewSeries(points, ['tpuv7'])).toBeNull();
+    expect(selectPreviewSeries(points, { baseGpuKeys: ['tpuv7'] })).toBeNull();
   });
 });

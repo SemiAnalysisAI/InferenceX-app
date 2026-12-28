@@ -1280,7 +1280,7 @@ const ScatterGraph = React.memo(
           .map((p) => ({ x: p.x, y: p.y })),
       }));
       for (const previewConfig of OFFICIAL_PREVIEW_SERIES) {
-        const previewSeries = selectPreviewSeries(filteredData, previewConfig.baseGpuKeys);
+        const previewSeries = selectPreviewSeries(filteredData, previewConfig);
         if (previewSeries === null) continue;
 
         const { hwKey, points: previewPoints } = previewSeries;

@@ -907,7 +907,7 @@ export default function VideoResultsChart({
       .filter((point) => point.cell.point.preview && !point.overlay)
       .map((point) => ({ hwKey: point.hardwareKey, x: point.x, y: point.y }));
     return OFFICIAL_PREVIEW_SERIES.flatMap((config) => {
-      const selected = selectPreviewSeries(previews, config.baseGpuKeys);
+      const selected = selectPreviewSeries(previews, config);
       if (selected === null) return [];
       const copy = config.strings[locale];
       const annotation: KnownIssueAnnotation = {
