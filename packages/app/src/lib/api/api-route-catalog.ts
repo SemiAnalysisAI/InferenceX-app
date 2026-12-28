@@ -1476,7 +1476,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/live-seo/run-rankings-data.server.ts',
-    sourceSha256: '446cadf287119202783199b2e296e6976839d85172cff27e58c7935f010a0448',
+    sourceSha256: '26369c32f1a687f51199ee59fe7c3f81b8c63337fcfa3d3d6632be6a68ed5971',
     reviewArea: {
       en: 'Available model and GPU pairs, scenario selection and run measurements.',
       zh: '有实测结果的模型与 GPU 组合、场景选择及测试数据。',
@@ -2454,7 +2454,7 @@ export const apiContractSourceDigests = [
     // parameter or response shape change, so the docs stand.
     // GLM-5.4 (InferenceX#5977) joins OVERVIEW_MODEL_SCENARIOS as AgentX-only. No
     // parameter or response shape change, so the docs stand.
-    sourceSha256: 'd48f378dbc0d52b521dd2b6e9be5bf8806ea867084d315a4bd0dd7afff1847ff',
+    sourceSha256: 'b7870b8d498411d0e027af20c7d69a530acd91553fc5fcb345adeb9c17be2d1a',
     reviewArea: {
       en: 'Overview BFF tier, engine, comparison-window, reference, and model-scope parameters plus the OverviewPageData response shape.',
       zh: '概览 BFF 的档位、引擎、对比时间窗口、参考硬件和模型范围参数，以及 OverviewPageData 响应结构。',
@@ -2504,7 +2504,7 @@ export const apiContractSourceDigests = [
     // `glm5.4`, with its own display name, slug and release date, separate from
     // GLM-5.2/5.3. No endpoint or parameter shape changes; the AgentX skill
     // reference names the model.
-    sourceSha256: 'ff043a81bcf79cae29cc5133a0180e119563c638fd817377ed69a42427b520b8',
+    sourceSha256: '87ad56aaab799f5d763deea37a2712762d8ce13d4b2982a2ce07b68cbc413794',
     reviewArea: {
       en: 'Published benchmark and TCO model names, aliases, and parameter enums.',
       zh: '已发布基准与 TCO 模型名称、别名和参数枚举。',

@@ -83,6 +83,7 @@ export function buildOverviewDashboardHref(
 ): string {
   const params: UrlStateParams = {
     g_model: model.model,
+    g_engine: config.drafter,
     g_rundate: config.latestDate,
     g_runid: soleSourceRun(config)?.id,
     i_seq: overviewScenario(model),
@@ -116,6 +117,7 @@ export function buildOverviewHistoryDashboardHref(
   const baselineRun = soleSourceRun(baseline);
   const params: UrlStateParams = {
     g_model: model.model,
+    g_engine: current.drafter ?? baseline.drafter,
     g_rundate: current.latestDate,
     g_runid: currentRun?.id,
     i_seq: overviewScenario(model),

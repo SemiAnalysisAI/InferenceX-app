@@ -1,4 +1,10 @@
-import { type CategoryTag, resolveFrameworkPartLabel } from '@semianalysisai/inferencex-constants';
+import {
+  agentxDrafterGraph,
+  type CategoryTag,
+  drafterVariantClaims,
+  modelDrafterVariants,
+  resolveFrameworkPartLabel,
+} from '@semianalysisai/inferencex-constants';
 
 import type { BenchmarkRow } from '../api/api';
 import { rowToAggDataEntry } from '../benchmarks/benchmark-transform';
@@ -172,6 +178,8 @@ export interface OverviewConfigResult {
   isMultinode: boolean;
   precision: string;
   sourceRunUrls: string[];
+  /** The drafter graph the series is drawn on, for a model whose drafters are not comparable. */
+  drafter?: string;
   tierValues: OverviewTierValue[];
   latestDate: string;
   /**
@@ -445,11 +453,17 @@ function overviewEngineRows(
 }
 
 function overviewScenarioRows(
+  model: Model,
   scenario: OverviewScenario,
   rows: readonly BenchmarkRow[],
 ): BenchmarkRow[] {
   if (scenario === 'agentx') {
-    return rows.filter((row) => row.benchmark_type === 'agentic_traces');
+    const nonStandardized = modelDrafterVariants(model).filter((v) => v.nonStandardized);
+    return rows.filter(
+      (row) =>
+        row.benchmark_type === 'agentic_traces' &&
+        !nonStandardized.some((v) => drafterVariantClaims(v, row.spec_method, row.framework)),
+    );
   }
   return rows.filter(
     (row) =>
@@ -470,7 +484,8 @@ export type OverviewServingSeriesRow = Pick<
 
 /** Stable identity for one Overview serving envelope across topology points. */
 export function overviewServingSeriesKey(row: OverviewServingSeriesRow): string {
-  const specMethod = row.benchmark_type === 'agentic_traces' ? '' : row.spec_method;
+  const specMethod =
+    row.benchmark_type === 'agentic_traces' ? agentxDrafterGraph(row) : row.spec_method;
   // Pools on two different chips are a different deployment from the same hardware on
   // one, and from another chip pairing. Only such rows carry the two keys.
   const { prefill_hw: prefillHw, decode_hw: decodeHw } = row.metrics ?? {};
@@ -889,8 +904,12 @@ function buildConfigResult(
     const { costh, costr } = poolGpuSpecs(pools, getGpuSpecs(row.hardware)).total;
     mixedRates[topology] = { costh, costr };
   }
+  const drafter = modelDrafterVariants(model).find((v) =>
+    drafterVariantClaims(v, specMethod, framework),
+  )?.id;
   return {
     ...(Object.keys(mixedRates).length > 0 ? { costPerGpuHourByTopology: mixedRates } : {}),
+    ...(drafter === undefined ? {} : { drafter }),
     key,
     dbModel: first.model,
     hardware,
@@ -933,19 +952,28 @@ function buildOverviewCubeRow(
   engineScope: OverviewEngineScope,
   scenario: OverviewScenario,
   tiers: readonly number[] = OVERVIEW_TIERS,
+  /** Limits each read to series drawn on the same drafter graph as this row's read. */
+  comparedWith?: OverviewCubeRow,
 ): OverviewCubeRow {
-  const scenarioRows = overviewScenarioRows(scenario, overviewEngineRows(rows, engineScope));
+  const scenarioRows = overviewScenarioRows(model, scenario, overviewEngineRows(rows, engineScope));
   return {
     model,
     modelLabel: getModelLabel(model),
     category: getModelCategory(model),
     scenario,
-    platforms: OVERVIEW_HARDWARE.map((hardware) => {
+    platforms: OVERVIEW_HARDWARE.map((hardware, platformIndex) => {
       const hardwareRows = scenarioRows.filter((row) => row.hardware === hardware);
       const configs = buildConfigs(model, scenario, hardwareRows, tiers);
+      const compared = comparedWith?.platforms[platformIndex];
       const selected: OverviewConfigView[] = [];
-      const reads = tiers.map((tier): OverviewCubeRead => {
-        const read = selectPlatformRead(configs, tier);
+      const reads = tiers.map((tier, tierIndex): OverviewCubeRead => {
+        const drafter = compared?.configs[compared.reads[tierIndex].config ?? -1]?.drafter;
+        const read = selectPlatformRead(
+          drafter === undefined
+            ? configs
+            : configs.filter((config) => (config.drafter ?? drafter) === drafter),
+          tier,
+        );
         let index = selected.findIndex((view) => view.key === read.config?.key);
         if (read.config !== null && index === -1) index = selected.push(read.config) - 1;
         return {
@@ -1007,7 +1035,7 @@ export function overviewHardwareTierReader(
   tier: OverviewTier,
 ) => { read: OverviewTierRead; costPerMtok: number | null } {
   const scopedRows = overviewEngineRows(rows, engineScope);
-  const scenarioRows = overviewScenarioRows(scenario, scopedRows);
+  const scenarioRows = overviewScenarioRows(model, scenario, scopedRows);
   const configs = buildConfigs(model, scenario, scenarioRows);
   return (hardware, tier) => {
     const read = selectPlatformRead(
@@ -1054,12 +1082,20 @@ function buildOverviewCubeRows(
   rowsByModel: Record<string, BenchmarkRow[]>,
   engineScope: OverviewEngineScope,
   modelScope: OverviewModelScope,
+  comparedWith: readonly OverviewCubeRow[] = [],
 ): OverviewCubeRow[] {
   return sortOverviewSummaries(
     overviewModelsForScope(modelScope).flatMap((model) => {
       const rows = rowsByModel[model] ?? [];
       return overviewScenariosForModel(model, rows).map((scenario) =>
-        buildOverviewCubeRow(model, rows, engineScope, scenario),
+        buildOverviewCubeRow(
+          model,
+          rows,
+          engineScope,
+          scenario,
+          OVERVIEW_TIERS,
+          comparedWith.find((row) => row.model === model && row.scenario === scenario),
+        ),
       );
     }),
   );
@@ -1085,13 +1121,14 @@ export function buildOverviewHistoricalCube(
   engineScope: OverviewEngineScope = 'community',
   modelScope: OverviewModelScope = OVERVIEW_DEFAULT_MODEL_SCOPE,
 ): OverviewCube {
+  const rows = buildOverviewCubeRows(currentRowsByModel, engineScope, modelScope);
   return {
     engineScope,
     modelScope,
-    rows: buildOverviewCubeRows(currentRowsByModel, engineScope, modelScope),
+    rows,
     history: {
       window,
-      baseline: buildOverviewCubeRows(baselineRowsByModel, engineScope, modelScope),
+      baseline: buildOverviewCubeRows(baselineRowsByModel, engineScope, modelScope, rows),
     },
   };
 }
