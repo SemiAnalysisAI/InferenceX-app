@@ -120,7 +120,7 @@ const formatTooltipDate = (value: string, locale: Locale): string => {
 
 export const fmt = (v: number): string => {
   if (!Number.isFinite(v)) return String(v);
-  const rounded = parseFloat(v.toFixed(3));
+  const rounded = parseFloat(Math.abs(v) < 1 ? v.toPrecision(3) : v.toFixed(3));
   if (Math.abs(rounded) >= 10000) return new Intl.NumberFormat('en-US').format(rounded);
   return String(rounded);
 };
@@ -1838,10 +1838,8 @@ export const formatHoverValue = (value: number, metric?: string): string => {
   if (abs >= 1e4) return `${(value / 1e3).toFixed(1)}K`;
   if (abs >= 100) return value.toFixed(0);
   if (abs >= 10) return value.toFixed(1);
-  // Energy below 1 keeps two significant figures: two decimals read 0.005 J/tok as 0.
-  if (abs < 1 && metric && getMeasuredMetricConfig(metric)?.family === 'energy')
-    return String(parseFloat(value.toPrecision(2)));
-  return String(parseFloat(value.toFixed(2)));
+  // Below 1 two significant figures: two decimals read $0.0047 and 0.005 J/tok as 0.
+  return String(parseFloat(abs < 1 ? value.toPrecision(2) : value.toFixed(2)));
 };
 
 const cacheBarHTML = (cache: PointCacheHit, color: string, height: number): string => `

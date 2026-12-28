@@ -31,6 +31,12 @@ describe('calculator table cost column', () => {
     expect(formatCalculatorTableCost(priced, 'output')).toBe('$2.200');
   });
 
+  it('keeps costs below a cent apart', () => {
+    const cheap = { cost: 0.000_474, costInput: 0.0014 } as InterpolatedResult;
+    expect(formatCalculatorTableCost(cheap, 'total')).toBe('$0.00047');
+    expect(formatCalculatorTableCost(cheap, 'input')).toBe('$0.0014');
+  });
+
   it('shows a dash for unpriced hardware instead of $0.000', () => {
     for (const costType of ['total', 'input', 'output'] as const) {
       expect(formatCalculatorTableCost(unpriced, costType)).toBe('—');

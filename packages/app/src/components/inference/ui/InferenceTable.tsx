@@ -59,11 +59,16 @@ function roleGpuSortValue(count: RoleGpuCount): number {
   return count === 'aggregated' ? -1 : count;
 }
 
+const twoSignificantFigures = new Intl.NumberFormat('en-US', {
+  minimumSignificantDigits: 2,
+  maximumSignificantDigits: 2,
+});
+
 export function formatInferenceTableNumber(value: number | null, decimals?: number): string {
   if (value === null || !Number.isFinite(value)) return '—';
-  const fixedDecimals =
-    decimals ??
-    (Math.abs(value) >= 100 ? 0 : Math.abs(value) >= 1 ? 1 : Math.abs(value) >= 0.01 ? 3 : 4);
+  const abs = Math.abs(value);
+  if (decimals === undefined && abs > 0 && abs < 0.01) return twoSignificantFigures.format(value);
+  const fixedDecimals = decimals ?? (abs >= 100 ? 0 : abs >= 1 ? 1 : 3);
   return new Intl.NumberFormat('en-US', {
     minimumFractionDigits: fixedDecimals,
     maximumFractionDigits: fixedDecimals,

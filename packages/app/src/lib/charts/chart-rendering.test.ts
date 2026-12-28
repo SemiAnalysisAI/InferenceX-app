@@ -317,6 +317,14 @@ describe('logTickFormat — edge cases', () => {
 });
 
 describe('formatLargeNumber — additional edge cases', () => {
+  it('keeps sub-cent prices apart', () => {
+    expect([0.0021, 0.0024, 0.000_474].map(formatLargeNumber)).toEqual([
+      '0.0021',
+      '0.0024',
+      '0.000474',
+    ]);
+  });
+
   it('formats 999 (just below 1000 boundary) as plain number', () => {
     expect(formatLargeNumber(999)).toBe('999');
   });

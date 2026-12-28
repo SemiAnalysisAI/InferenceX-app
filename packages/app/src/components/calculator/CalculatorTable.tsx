@@ -12,6 +12,7 @@ import { type DataTableColumn, DataTable } from '@/components/ui/data-table';
 import type { HardwareConfig } from '@/components/inference/types';
 import type { Locale } from '@/lib/i18n/i18n';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { costPerMillionFormat } from '@/lib/shared/cost-format';
 import { getDisplayLabel } from '@/lib/shared/utils';
 
 interface CalculatorTableProps {
@@ -29,7 +30,7 @@ function getLabel(r: InterpolatedResult, hardwareConfig: HardwareConfig): string
 /** `$0.520`, or a dash when the selected tier publishes no rate for the hardware (cost 0). */
 export function formatCalculatorTableCost(r: InterpolatedResult, costType: CostType): string {
   const cost = getCostForType(r, costType);
-  return cost > 0 ? `$${cost.toFixed(3)}` : '—';
+  return cost > 0 ? costPerMillionFormat.format(cost) : '—';
 }
 
 /** Sort key for the cost column: unpriced rows are null, which the table always puts last. */

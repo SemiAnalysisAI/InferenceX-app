@@ -20,6 +20,7 @@ import { getChartWatermark } from '@/lib/catalog/data-mappings';
 import type { Locale } from '@/lib/i18n/i18n';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { costPerMillionFormat } from '@/lib/shared/cost-format';
 import { getDisplayLabel } from '@/lib/shared/utils';
 
 import {
@@ -95,7 +96,7 @@ const TOKEN_TYPE_WORD = {
 } as const;
 
 export function formatCost(cost: number): string {
-  return `$${cost.toFixed(cost < 1 ? 3 : 2)}`;
+  return cost < 1 ? costPerMillionFormat.format(cost) : `$${cost.toFixed(2)}`;
 }
 
 function skuLabel(hwKey: string, hardwareConfig: HardwareConfig): string {

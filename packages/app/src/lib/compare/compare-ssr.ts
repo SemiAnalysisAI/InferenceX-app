@@ -849,7 +849,7 @@ export function buildJsonLd(
           { name: `${aLabel} Throughput (tok/s/chip)`, value: row.a.value.toFixed(1) },
           // No published rate reads as cost 0: left out, never 0.000.
           ...(row.a.cost > 0
-            ? [{ name: `${aLabel} Cost ($/M tok)`, value: row.a.cost.toFixed(3) }]
+            ? [{ name: `${aLabel} Cost ($/M tok)`, value: row.a.cost.toPrecision(3) }]
             : []),
           { name: `${aLabel} tok/s/MW`, value: row.a.tpPerMw.toFixed(0) },
           { name: `${aLabel} Concurrency`, value: String(Math.round(row.a.concurrency)) },
@@ -860,7 +860,7 @@ export function buildJsonLd(
           { name: `${bLabel} Throughput (tok/s/chip)`, value: row.b.value.toFixed(1) },
           // No published rate reads as cost 0: left out, never 0.000.
           ...(row.b.cost > 0
-            ? [{ name: `${bLabel} Cost ($/M tok)`, value: row.b.cost.toFixed(3) }]
+            ? [{ name: `${bLabel} Cost ($/M tok)`, value: row.b.cost.toPrecision(3) }]
             : []),
           { name: `${bLabel} tok/s/MW`, value: row.b.tpPerMw.toFixed(0) },
           { name: `${bLabel} Concurrency`, value: String(Math.round(row.b.concurrency)) },

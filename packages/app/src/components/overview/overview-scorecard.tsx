@@ -15,6 +15,7 @@ import {
 import { SEGMENTED_CONTAINER_STYLE, SEGMENT_RADIUS_STYLE } from '@/components/ui/control-styles';
 import { Label } from '@/components/ui/label';
 import { ModelLogo } from '@/components/ui/model-logo';
+import { costPerMillionFormat } from '@/lib/shared/cost-format';
 import {
   OVERVIEW_DEFAULT_HISTORY_WINDOW,
   OVERVIEW_DEFAULT_REFERENCE_HARDWARE,
@@ -67,15 +68,7 @@ function buildOverviewFormatters(locale: OverviewLocale): Formatters {
     timeZone: 'UTC',
   });
   return {
-    cost: new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD',
-      minimumFractionDigits: 3,
-      maximumFractionDigits: 3,
-      minimumSignificantDigits: 2,
-      maximumSignificantDigits: 2,
-      roundingPriority: 'morePrecision',
-    }),
+    cost: costPerMillionFormat,
     percent: new Intl.NumberFormat(tag, {
       style: 'percent',
       maximumFractionDigits: 0,
