@@ -449,7 +449,8 @@ describe('projection versions', () => {
       // Re-pinned after the LLM model registry gained MiniMax M4; video entries do not read it.
       // Re-pinned after storage gained the clips files' helpers; how entries are projected is
       // unchanged.
-      sources: 'cd12664d6fc122eb297794d15262f329f2cdcece81c9417b9d04f32bf24035a6',
+      // VR200 is new to video deployments. Existing snapshots and clips use other hardware.
+      sources: 'f73e39e2aa7e74b2554d564f57cc0f37f0396e064c118124c39129aca9a72b31',
     });
   });
 

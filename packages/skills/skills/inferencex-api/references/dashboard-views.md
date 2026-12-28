@@ -1337,14 +1337,15 @@ they add no API selectors and change no metrics or official/unofficial membershi
 和缺失媒体不保留，发布或 History 补建成功后清空当前进程缓存。页面预读、独立加载视频及真实首帧预读
 只影响展示，不新增 API 选择项，也不改变指标或正式／指定运行的归属。
 
-`roster` retains GB200, B200, MI355X and H200 as default slots. H100 is added when
-qualified approved evidence or the exact named diagnostic run is available; the
-same canonical workload and sample floor apply. `r_hidden=h100` hides its results
-and clips. Dismissing an unapproved H100 run removes its slot unless approved H100
-evidence remains. An older H100 workload does not qualify a newer workload. B300,
-A100, RTX 5090 and RTX 4090 have no default slot; each appears only with qualified
-evidence or the named run. RTX 5090 and RTX 4090 have no published ownership or
-rental rate, so their cost metrics are null and they plot only on non-cost metrics.
+`roster` always lists MI355X. Other hardware appears with qualified results from
+approved runs, the exact named run or official previews. A native `vr200-nv`
+cluster maps to Vera Rubin NVL72 (`vr200`). Use `r_hidden=vr200` to hide its
+results and clips. Dismissing an unapproved Rubin run removes its slot unless
+another qualifying source remains. The same workload and sample requirements
+apply to every hardware key.
+
+RTX 5090 and RTX 4090 have no published ownership or rental rate, so their cost
+metrics are null and they plot only on non-cost metrics.
 
 A cell with `point.preview: true` is an InferenceX Official Preview: a result a
 vendor ran itself with the InferenceX video client. It joins `cells` only while the

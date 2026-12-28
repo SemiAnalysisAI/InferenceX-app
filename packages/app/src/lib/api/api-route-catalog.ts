@@ -2112,7 +2112,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/points.ts',
-    sourceSha256: 'f269664fc868e49b4887ebcdf6698eb1bdde75dc466781ec181f1d5bec5dd3d0',
+    sourceSha256: 'ffb1bebd654f57470f8302a30713d99669c23b6f62d39b4748a427cb95eafd38',
     reviewArea: {
       en: 'VideoGenX public dashboard selectors, source identity and shared numerical projection.',
       zh: 'VideoGenX 公开仪表板的选择项、来源身份与共享数值投影。',

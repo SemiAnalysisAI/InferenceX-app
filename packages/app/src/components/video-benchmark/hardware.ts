@@ -9,7 +9,7 @@ export type CostTier = 'h' | 'r' | 'u' | 'e';
 
 /** Registry keys and labels that can appear as a whole token in a GPU name, longest first. */
 const TOKENS = Object.entries(HW_REGISTRY)
-  .filter(([key]) => /^(?:a|h|b|gb|mi|rtx|ascend)\d/u.test(key))
+  .filter(([key]) => /^(?:a|h|b|gb|vr|mi|rtx|ascend)\d/u.test(key))
   .flatMap(([key, { label }]) =>
     [...new Set([key, label.toLowerCase()])].map((token) => ({ key, token })),
   )
@@ -27,11 +27,9 @@ export function hardwareKey(name: string): string | null {
 export const hardwareLabel = (key: string): string => HW_REGISTRY[key]?.label ?? key;
 
 /**
- * Hardware a native srt-slurm bundle names. Its producer records no GPU model
- * and no device inventory, so the site record is honoured when present, then
- * the cluster the sealed per-cell aggregate identifies (`h200-dgxc` → H200),
- * then the SKU the CI runner's name carries. Nothing recognisable reads as
- * empty, never as a guess.
+ * A native GPU inventory can omit the SKU. Prefer the site model, then the sealed
+ * aggregate's cluster (`vr200-nv` → Vera Rubin NVL72), then the CI runner name.
+ * Leave unknown hardware blank.
  */
 export function nativeHardware(ci: Json, cluster = ''): string {
   const site = text(at(ci, 'site', 'gpu_model'));

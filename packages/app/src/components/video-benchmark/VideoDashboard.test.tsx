@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
-import { afterEach, describe, expect, it, vi } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'bun:test';
 
 import { ThemeProvider } from '@/components/ui/theme-provider';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
@@ -39,6 +39,19 @@ import { parseResultsState, resultProjection } from './results';
 import { costTierName, resultsPointKey } from './results-chart';
 import type { ResultsEvidence } from './results-evidence';
 import VideoDashboard from './VideoDashboard';
+
+// jsdom has no 2D canvas for measuring line labels. Cypress checks the rendered widths.
+const originalCanvas = globalThis.OffscreenCanvas;
+beforeAll(() => {
+  globalThis.OffscreenCanvas = class {
+    getContext() {
+      return { font: '', measureText: (text: string) => ({ width: text.length * 7 }) };
+    }
+  } as unknown as typeof OffscreenCanvas;
+});
+afterAll(() => {
+  globalThis.OffscreenCanvas = originalCanvas;
+});
 
 // Every video request must be a read; media is never published from here.
 let videoRequests: InterceptedRequest[] = [];

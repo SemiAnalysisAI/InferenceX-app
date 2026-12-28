@@ -268,7 +268,7 @@ describe('VideoGenX view API', () => {
       nextPage: null,
       entries: [{ ...videoHistoryEntry(official, '2026-09-20T00:00:00Z'), approved: true }],
     };
-    const named = referenceQualityFixture(20);
+    const named = referenceQualityFixture(20, '123', 7, 'a'.repeat(64), 'Vera Rubin NVL72');
     const live: VideoHistoryPage = {
       schemaVersion: 1,
       nextPage: null,
@@ -295,6 +295,9 @@ describe('VideoGenX view API', () => {
     );
     expect(overlay.length).toBeGreaterThan(0);
     expect(overlay).toEqual(overlay.map(() => ['123', false]));
+    expect(body.overlayCells[0].point.hardwareKey).toBe('vr200');
+    const hidden = await viewBody('unofficialrun=123&r_hidden=vr200');
+    expect(hidden.overlayCells).toEqual([]);
     expect(body.cells.map((cell: { point: { runId: string } }) => cell.point.runId)).toEqual([
       '124',
     ]);
