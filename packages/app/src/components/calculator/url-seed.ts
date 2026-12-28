@@ -1,6 +1,10 @@
 import { profitModelDefaults } from '@/components/calculator/profit-estimator';
 import type { ProfitPowerBasis } from '@/components/calculator/profit-power';
 import {
+  comparisonEntriesFromUrl,
+  isCompleteDate,
+} from '@/components/inference/utils/comparisonEntry';
+import {
   Model,
   MODEL_OPTIONS,
   Percentile,
@@ -97,8 +101,10 @@ export function resolveProfitUrlSeed(params: URLSearchParams): ProfitUrlSeed {
   const seed: ProfitUrlSeed = {
     historyGpus: params.get('i_gpus')?.split(',').filter(Boolean) ?? [],
     historyDateRange:
-      startDate && endDate ? { startDate, endDate } : { startDate: '', endDate: '' },
-    historyDates: params.get('i_dates')?.split(',').filter(Boolean) ?? [],
+      isCompleteDate(startDate) && isCompleteDate(endDate)
+        ? { startDate, endDate }
+        : { startDate: '', endDate: '' },
+    historyDates: comparisonEntriesFromUrl(params.get('i_dates') ?? ''),
   };
   if (params.get('c_tpmode') === 'interpolated') seed.measuredOnly = false;
   if (powerBasis === 'modeled' || powerBasis === 'compare') seed.powerBasis = powerBasis;

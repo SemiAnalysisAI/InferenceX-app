@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 
 import { track } from '@/lib/analytics/analytics';
 import { ExternalLinkIcon } from '@/components/ui/external-link-icon';
+import { RetryableQueryError } from '@/components/ui/retryable-query-error';
 
 import { DB_MODEL_TO_DISPLAY } from '@semianalysisai/inferencex-constants';
 
@@ -30,6 +31,7 @@ const COMPARISON_CHANGELOG_STRINGS = {
     loading: 'Config Changelog (loading…)',
     deferred: 'Config Changelog',
     loadingBody: 'Loading changelog…',
+    loadError: 'Failed to load the config changelog',
     emptyLabel: (count: number) =>
       `Config Changelog (${count} date${count === 1 ? '' : 's'} queried, no matching changelog data)`,
     addAll: 'Add all to chart',
@@ -51,6 +53,7 @@ const COMPARISON_CHANGELOG_STRINGS = {
     loading: '配置变更日志（加载中……）',
     deferred: '配置变更日志',
     loadingBody: '正在加载变更日志……',
+    loadError: '配置变更日志加载失败',
     emptyLabel: (count: number) => `配置变更日志（已查询 ${count} 个日期，无匹配数据）`,
     addAll: '全部添加到图表',
     empty:
@@ -122,6 +125,8 @@ interface ComparisonChangelogProps {
   loading?: boolean;
   /** Changelog data has not been requested yet; the label shows no count. */
   deferred?: boolean;
+  /** Set only after the request failed; the panel then offers it instead of a list. */
+  retry?: () => void;
   /** Called with the new state whenever the reader toggles the panel. */
   onExpandedChange?: (expanded: boolean) => void;
   totalDatesQueried: number;
@@ -143,6 +148,7 @@ export default function ComparisonChangelog({
   selectedScenario,
   loading,
   deferred = false,
+  retry,
   onExpandedChange,
   totalDatesQueried,
   selectedDates,
@@ -171,6 +177,8 @@ export default function ComparisonChangelog({
   }, [selectedDateRange, firstAvailableDate]);
 
   const filteredChangelogs = useMemo(() => {
+    // Without the data, the pinned dates below would claim that nothing changed.
+    if (loading || deferred || retry) return [];
     const precSet = new Set(selectedPrecisions);
 
     const mapped = changelogs.map((item) => ({
@@ -203,6 +211,9 @@ export default function ComparisonChangelog({
     selectedPrecisions,
     pinnedDates,
     changelogBenchmarkType,
+    loading,
+    deferred,
+    retry,
   ]);
 
   const datesOnChart = useMemo(() => {
@@ -283,13 +294,14 @@ export default function ComparisonChangelog({
       .join(', ');
   };
 
-  const label = deferred
-    ? t.deferred
-    : filteredChangelogs.length > 0
-      ? t.label(filteredChangelogs.length)
-      : loading
-        ? t.loading
-        : t.emptyLabel(totalDatesQueried);
+  const label =
+    deferred || retry
+      ? t.deferred
+      : filteredChangelogs.length > 0
+        ? t.label(filteredChangelogs.length)
+        : loading
+          ? t.loading
+          : t.emptyLabel(totalDatesQueried);
 
   return (
     <div className="border-t border-border/30 pt-2">
@@ -338,7 +350,14 @@ export default function ComparisonChangelog({
             className={`flex max-h-72 flex-col gap-3 overflow-y-auto pt-2 pl-6 max-sm:wrap-anywhere ${loading ? 'h-72' : ''}`}
             data-testid="comparison-changelog-list"
           >
-            {filteredChangelogs.length === 0 ? (
+            {retry ? (
+              <RetryableQueryError
+                message={t.loadError}
+                analyticsEvent={`${analyticsSection}_changelog_retry_clicked`}
+                onRetry={retry}
+                testId="comparison-changelog-error"
+              />
+            ) : filteredChangelogs.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 {loading || deferred ? t.loadingBody : t.empty}
               </p>

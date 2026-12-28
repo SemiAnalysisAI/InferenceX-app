@@ -138,7 +138,12 @@ import {
   X_AXIS_MODES,
   type XAxisMode,
 } from './hooks/useChartData';
-import { buildActiveComparisonIds, resolveComparisonEntries } from './utils/comparisonEntry';
+import {
+  buildActiveComparisonIds,
+  comparisonEntriesFromUrl,
+  isCompleteDate,
+  resolveComparisonEntries,
+} from './utils/comparisonEntry';
 import {
   blockedComparisonToggles,
   comparisonDefaultGroup,
@@ -468,17 +473,18 @@ export function InferenceProvider({
   );
   const exclusionPolicy: ExclusionConflictPolicy = comparisonExclusionPolicy(effectiveScenario);
 
-  const [selectedDates, setSelectedDates] = useState<string[]>(() => {
-    const urlDates = getUrlParam('i_dates');
-    return urlDates ? urlDates.split(',').filter(Boolean) : [];
-  });
+  const [selectedDates, setSelectedDates] = useState<string[]>(() =>
+    comparisonEntriesFromUrl(getUrlParam('i_dates') ?? ''),
+  );
   const [selectedDateRange, setSelectedDateRange] = useState<{
     startDate: string;
     endDate: string;
   }>(() => {
     const startDate = getUrlParam('i_dstart') || '';
     const endDate = getUrlParam('i_dend') || '';
-    return startDate && endDate ? { startDate, endDate } : { startDate: '', endDate: '' };
+    return isCompleteDate(startDate) && isCompleteDate(endDate)
+      ? { startDate, endDate }
+      : { startDate: '', endDate: '' };
   });
   const [isCheckingAvailableDates] = useState(false);
   const [showDateRangeDialog, setShowDateRangeDialog] = useState(false);

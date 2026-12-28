@@ -1947,6 +1947,7 @@ function ProfitEstimatorInner({
                   // Reserve the loading height until availability says which dates to query, so
                   // the list doesn't grow under the chart after hydration.
                   loading={historyChangelogs.loading || !availabilitySettled}
+                  retry={historyChangelogs.retry}
                   totalDatesQueried={historyChangelogs.totalDatesQueried}
                   selectedDates={selectedDates}
                   selectedDateRange={selectedDateRange}

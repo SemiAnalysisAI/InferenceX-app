@@ -16,6 +16,15 @@ export function parseComparisonEntry(raw: string): ParsedComparisonEntry {
   return { raw, date: m.groups.date, runId: m.groups.runId };
 }
 
+/** A shared link can arrive cut off in the middle of a date, which the API rejects. */
+export function isCompleteDate(date: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/u.test(date);
+}
+
+export function comparisonEntriesFromUrl(param: string): string[] {
+  return param.split(',').filter((entry) => isCompleteDate(comparisonEntryDate(entry)));
+}
+
 export function isRunComparisonEntry(raw: string): boolean {
   return RUN_ENTRY_RE.test(raw);
 }
