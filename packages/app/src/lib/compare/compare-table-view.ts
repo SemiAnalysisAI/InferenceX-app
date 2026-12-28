@@ -56,6 +56,25 @@ export function sharedInteractivityRange(
   return rangeA && rangeB ? overlapOf(rangeA, rangeB) : null;
 }
 
+/** Runs with a speculative decoding method and runs without one. AgentX series keys leave the method out. */
+export function splitPointsBySpecMethod(
+  points: GPUDataPoint[],
+  gpu: string,
+  precision: string | null,
+  method: string,
+): { pointsA: GPUDataPoint[]; pointsB: GPUDataPoint[] } {
+  const pointsA: GPUDataPoint[] = [];
+  const pointsB: GPUDataPoint[] = [];
+  for (const point of points) {
+    const row = point.sourceRow;
+    if (row?.hardware !== gpu) continue;
+    if (precision !== null && row.precision !== precision) continue;
+    if (row.spec_method === method) pointsA.push(point);
+    else if (row.spec_method === 'none') pointsB.push(point);
+  }
+  return { pointsA, pointsB };
+}
+
 /** One side at a target, or null when none of its runs was that fast. */
 export function resultAtTarget(points: GPUDataPoint[], target: number): InterpolatedResult | null {
   // Targets are whole numbers, so a run that rounds to the target reaches it.

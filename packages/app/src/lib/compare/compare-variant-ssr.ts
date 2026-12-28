@@ -3,8 +3,7 @@ import {
   AUTHOR_URL,
   HW_REGISTRY,
   SITE_URL,
-  islOslToScenario,
-  scenarioToIslOsl,
+  rowToScenario,
 } from '@semianalysisai/inferencex-constants';
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
 
@@ -13,7 +12,7 @@ import type { CompareModelSlug } from '@/lib/compare/compare-slug';
 import {
   BAND_PHRASE,
   bandFor,
-  buildGpuDataPoints,
+  buildGpuDataPointsForScenario,
   fmtMore,
   fmtPctLower,
   type PairSummary,
@@ -40,12 +39,11 @@ export interface VariantCompareSide {
 function buildSidePoints(
   rows: BenchmarkRow[],
   hw: string,
-  isl: number,
-  osl: number,
+  sequence: string,
   side: VariantCompareSide,
 ): GPUDataPoint[] {
   if (side.precision === null || side.precision === undefined) return [];
-  return buildGpuDataPoints(rows, hw, isl, osl, side.precision, side.specMethod);
+  return buildGpuDataPointsForScenario(rows, hw, sequence, side.precision, side.specMethod);
 }
 
 export function pickVariantPairDefaults(
@@ -62,8 +60,7 @@ export function pickVariantPairDefaults(
     const seenA = new Map<string, Set<string>>();
     const seenB = new Map<string, Set<string>>();
     for (const row of hwRows) {
-      if (row.isl === null || row.osl === null) continue;
-      const seq = islOslToScenario(row.isl, row.osl);
+      const seq = rowToScenario(row);
       if (!seq) continue;
       const variantId = `${row.framework}|${row.spec_method}|${row.conc}`;
       if (row.precision === sideA.precision) {
@@ -95,9 +92,8 @@ export function pickVariantPairDefaults(
   const seenMethod = new Map<string, Set<string>>();
   const seenNone = new Map<string, Set<string>>();
   for (const row of hwRows) {
-    if (row.isl === null || row.osl === null) continue;
     if (fixedPrecision !== undefined && row.precision !== fixedPrecision) continue;
-    const seq = islOslToScenario(row.isl, row.osl);
+    const seq = rowToScenario(row);
     if (!seq) continue;
     const variantId = `${row.framework}|${row.conc}`;
     if (row.spec_method === sideA.specMethod) {
@@ -134,12 +130,9 @@ export function computeVariantCompareTableData(
 ): CompareTableData {
   if (!sequence) return emptyCompareTableData();
 
-  const islOsl = scenarioToIslOsl(sequence);
-  if (!islOsl) return emptyCompareTableData();
-
   return compareTableDataFromPoints(
-    buildSidePoints(rows, hw, islOsl.isl, islOsl.osl, sideA),
-    buildSidePoints(rows, hw, islOsl.isl, islOsl.osl, sideB),
+    buildSidePoints(rows, hw, sequence, sideA),
+    buildSidePoints(rows, hw, sequence, sideB),
   );
 }
 
@@ -154,11 +147,8 @@ export function computeVariantCompareImageRows(
 ): SsrInterpolatedRow[] {
   if (!sequence || interactivityRange.max <= interactivityRange.min) return [];
 
-  const islOsl = scenarioToIslOsl(sequence);
-  if (!islOsl) return [];
-
-  const pointsA = buildSidePoints(rows, hw, islOsl.isl, islOsl.osl, sideA);
-  const pointsB = buildSidePoints(rows, hw, islOsl.isl, islOsl.osl, sideB);
+  const pointsA = buildSidePoints(rows, hw, sequence, sideA);
+  const pointsB = buildSidePoints(rows, hw, sequence, sideB);
   if (pointsA.length === 0 && pointsB.length === 0) return [];
 
   const sampleCount = 17;

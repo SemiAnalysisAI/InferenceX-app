@@ -146,6 +146,25 @@ function variantRows(): BenchmarkRow[] {
   ];
 }
 
+function agenticRows(overrides: Partial<BenchmarkRow>, throughputs: number[]): BenchmarkRow[] {
+  return throughputs.map((tput_per_gpu, i) =>
+    stubRow({
+      benchmark_type: 'agentic_traces',
+      isl: null,
+      osl: null,
+      conc: 16 * (i + 1),
+      metrics: { tput_per_gpu, p90_itl: 0.1 / (i + 1) },
+      ...overrides,
+    }),
+  );
+}
+
+const AGENTIC_ONLY = [
+  ...agenticRows({ precision: 'fp8', spec_method: 'mtp' }, [900, 800, 700]),
+  ...agenticRows({ precision: 'fp8', spec_method: 'none' }, [300, 200, 100]),
+  ...agenticRows({ precision: 'bf16', spec_method: 'none' }, [60, 50, 40]),
+];
+
 const MODEL_SLUG = {
   slug: 'deepseek-r1',
   displayName: 'DeepSeek-R1-0528',
@@ -177,6 +196,27 @@ describe('pickVariantPairDefaults', () => {
     );
     expect(result.sequence).toBe('1k/1k');
     expect(result.precision).toBe('fp8');
+  });
+
+  it('picks AgentX for sides measured on no fixed sequence', () => {
+    expect(
+      pickVariantPairDefaults(
+        'precision',
+        AGENTIC_ONLY,
+        'h200',
+        { precision: 'fp8' },
+        { precision: 'bf16' },
+      ).sequence,
+    ).toBe('agentic-traces');
+    expect(
+      pickVariantPairDefaults(
+        'spec-decode',
+        AGENTIC_ONLY,
+        'h200',
+        { specMethod: 'mtp', precision: 'fp8' },
+        { specMethod: 'none', precision: 'fp8' },
+      ).sequence,
+    ).toBe('agentic-traces');
   });
 
   it('returns nulls when no data matches the hardware', () => {
@@ -218,6 +258,21 @@ describe('computeVariantCompareTableData', () => {
     expect(result.ssrRows.length).toBeGreaterThan(0);
   });
 
+  it('keeps AgentX runs with and without speculative decoding apart', () => {
+    const { ssrRows } = computeVariantCompareTableData(
+      AGENTIC_ONLY,
+      'h200',
+      'agentic-traces',
+      { specMethod: 'mtp', precision: 'fp8' },
+      { specMethod: 'none', precision: 'fp8' },
+    );
+    expect(ssrRows).toHaveLength(3);
+    for (const { a, b } of ssrRows) {
+      expect(a?.value).toBeGreaterThanOrEqual(700);
+      expect(b?.value).toBeLessThanOrEqual(300);
+    }
+  });
+
   it('returns empty when sequence is null', () => {
     const result = computeVariantCompareTableData(
       variantRows(),
@@ -244,6 +299,19 @@ describe('computeVariantCompareImageRows', () => {
     expect(rows.length).toBe(17);
     expect(rows.at(0)?.target).toBe(10);
     expect(rows.at(-1)?.target).toBe(40);
+  });
+
+  it('draws AgentX runs of both precisions', () => {
+    const rows = computeVariantCompareImageRows(
+      AGENTIC_ONLY,
+      'h200',
+      'agentic-traces',
+      { precision: 'fp8', specMethod: 'none' },
+      { precision: 'bf16' },
+      { min: 10, max: 30 },
+    );
+    expect(rows).toHaveLength(17);
+    expect(rows.every(({ a, b }) => a !== null && b !== null)).toBe(true);
   });
 
   it('returns empty when range is degenerate', () => {

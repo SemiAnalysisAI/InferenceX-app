@@ -141,12 +141,14 @@ function buildAgenticGpuDataPoints(
   rows: BenchmarkRow[],
   hw: string,
   precision: string,
+  specMethod?: string,
 ): GPUDataPoint[] {
   const points: GPUDataPoint[] = [];
   for (const row of rows) {
     if (row.hardware !== hw) continue;
     if (rowToScenario(row) !== 'agentic-traces') continue;
     if (row.precision !== precision) continue;
+    if (specMethod !== undefined && row.spec_method !== specMethod) continue;
 
     const entry = rowToAggDataEntry(row);
     const hwKey = getHardwareKey(entry);
@@ -183,12 +185,13 @@ export function buildGpuDataPointsForScenario(
   hw: string,
   sequence: string,
   precision: string,
+  specMethod?: string,
 ): GPUDataPoint[] {
   if (sequence === 'agentic-traces') {
-    return buildAgenticGpuDataPoints(rows, hw, precision);
+    return buildAgenticGpuDataPoints(rows, hw, precision, specMethod);
   }
   const islOsl = scenarioToIslOsl(sequence);
-  return islOsl ? buildGpuDataPoints(rows, hw, islOsl.isl, islOsl.osl, precision) : [];
+  return islOsl ? buildGpuDataPoints(rows, hw, islOsl.isl, islOsl.osl, precision, specMethod) : [];
 }
 
 export function computeCompareTableData(

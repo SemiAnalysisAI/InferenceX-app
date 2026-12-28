@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'bun:test';
 
+import { buildGpuGroups } from '@/components/calculator/throughput-data';
 import type { GPUDataPoint } from '@/components/calculator/types';
+import type { BenchmarkRow } from '@/lib/api/api';
+import { Scenario } from '@/lib/catalog/data-mappings';
 import {
   type CompareTableData,
   type CompareTableViewInput,
@@ -8,6 +11,7 @@ import {
   fmtCost,
   pinTablePrecisions,
   resolveCompareTableView,
+  splitPointsBySpecMethod,
 } from '@/lib/compare/compare-table-view';
 
 function makePoint(interactivity: number, throughput: number): GPUDataPoint {
@@ -37,6 +41,48 @@ describe('fmtCost', () => {
     expect(fmtCost(0.00038)).toBe('$0.00038');
     expect(fmtCost(0.0014)).toBe('$0.0014');
     expect(fmtCost(0.25)).toBe('$0.25');
+  });
+});
+
+function agenticRun(overrides: Partial<BenchmarkRow>): BenchmarkRow {
+  return {
+    hardware: 'b200',
+    framework: 'dynamo-vllm',
+    model: 'kimik3',
+    precision: 'fp4',
+    spec_method: 'none',
+    disagg: false,
+    benchmark_type: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc: 16,
+    metrics: { tput_per_gpu: 100, p90_itl: 0.1 },
+    ...overrides,
+  } as BenchmarkRow;
+}
+
+describe('splitPointsBySpecMethod', () => {
+  it('separates AgentX runs that share one series', () => {
+    const withMethod = agenticRun({ spec_method: 'mtp' });
+    const without = agenticRun({});
+    const { grouped } = buildGpuGroups(
+      [withMethod, without, agenticRun({ precision: 'fp8' }), agenticRun({ hardware: 'b300' })],
+      {
+        sequence: Scenario.AgenticTraces,
+        precisions: ['fp4', 'fp8'],
+        classify: (hwKey) => ({ key: hwKey, meta: { hwKey } }),
+      },
+    );
+    expect(grouped['b200_dynamo-vllm']).toHaveLength(3);
+
+    const { pointsA, pointsB } = splitPointsBySpecMethod(
+      Object.values(grouped).flat(),
+      'b200',
+      'fp4',
+      'mtp',
+    );
+    expect(pointsA.map((point) => point.sourceRow)).toEqual([withMethod]);
+    expect(pointsB.map((point) => point.sourceRow)).toEqual([without]);
   });
 });
 
