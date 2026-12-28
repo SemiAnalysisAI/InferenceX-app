@@ -95,18 +95,16 @@ export function calculateCostsForGpus(
       const millionTokensPerHour = (tputPerGpu * 3600) / 1_000_000;
       const costPerMillion = userCostPerHour / millionTokensPerHour;
       const tokensPerDollar = userCostPerHour > 0 ? (tputPerGpu * 3600) / userCostPerHour : 0;
-      const costRounded = parseFloat(costPerMillion.toFixed(3));
-      const tokensRounded = parseFloat(tokensPerDollar.toFixed(3));
 
       return {
         ...item,
-        y: costRounded,
+        y: costPerMillion,
         costUser: {
-          y: costRounded,
+          y: costPerMillion,
           roof: false,
         },
         tokensPerDollarUser: {
-          y: tokensRounded,
+          y: tokensPerDollar,
           roof: false,
         },
       };
