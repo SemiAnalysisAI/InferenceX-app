@@ -56,7 +56,7 @@ const STRINGS = {
     mwOutput: 'Output tok/s/MW',
     mwTotal: 'tok/s/MW',
     footer:
-      'Values are interpolated from real InferenceMAX benchmark data points. Only chips with data in the measured range are shown.',
+      'Values are interpolated from real InferenceX benchmark data points. Only chips with data in the measured range are shown.',
   },
   zh: {
     chip: '芯片',
@@ -70,7 +70,7 @@ const STRINGS = {
     mwInput: '输入吞吐量 (tok/s/MW)',
     mwOutput: '输出吞吐量 (tok/s/MW)',
     mwTotal: '总吞吐量 (tok/s/MW)',
-    footer: '数值基于真实 InferenceMAX 基准测试数据插值计算。仅显示在测量范围内有数据的芯片。',
+    footer: '数值基于真实 InferenceX 基准测试数据插值计算。仅显示在测量范围内有数据的芯片。',
   },
 } as const;
 
