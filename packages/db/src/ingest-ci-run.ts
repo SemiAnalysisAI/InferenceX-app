@@ -58,6 +58,7 @@ import {
   processAgentxProfile,
 } from './etl/agentx-ingest';
 import { readAgentxKvCapacity } from './etl/agentx-server-metrics/db';
+import { recordLoggedOffloadPools } from './etl/kv-offload-pools/ingest';
 import {
   benchmarkPointKey,
   describeRetryCopySelection,
@@ -878,6 +879,9 @@ async function main(): Promise<void> {
                             }
                           }
                         },
+                      );
+                      await withTransientDbRetry(`KV offload pools for ${configKey}`, () =>
+                        recordLoggedOffloadPools(sql, insertedIds, logFiles),
                       );
                     }
                     console.log(

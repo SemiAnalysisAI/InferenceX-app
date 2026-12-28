@@ -68,8 +68,21 @@ beforeAll(async () => {
       tp: 8,
       ep: 1,
       tput_per_gpu: 500,
+      kv_offloading: 'dram',
+      kv_offload_backend: 'vllm-simple',
+      kv_offload_dram_gb: 400,
     },
   ]);
+  const serverLogs = path.join(dir, `server_logs_${TRACE_SUFFIX}`);
+  fs.mkdirSync(serverLogs, { recursive: true });
+  fs.writeFileSync(
+    path.join(serverLogs, 'node-a_agg_w0.out'),
+    [
+      '(Worker_TP0 pid=10) INFO 12-20 20:40:35 [worker.py:213] SimpleCPUOffloadWorker [CPU]: 118 tensors, 92234 CPU blocks (250.00 GB)',
+      '(Worker_TP1 pid=11) INFO 12-20 20:40:35 [worker.py:213] SimpleCPUOffloadWorker [CPU]: 118 tensors, 92234 CPU blocks (250.00 GB)',
+      '(EngineCore pid=9) INFO 12-20 20:42:50 [simple_cpu_offload_connector.py:149] SimpleCPUOffloadConnector: role=SCHEDULER, per_rank=250.00 GB, world_size=2, mode=lazy, backend=cpu, disk=none',
+    ].join('\n'),
+  );
   const traceDir = path.join(dir, `agentic_${TRACE_SUFFIX}`, 'trace_replay');
   fs.mkdirSync(traceDir, { recursive: true });
   fs.writeFileSync(
@@ -199,6 +212,14 @@ describe('ingest-ci-run writes a tiny bundle to the database', () => {
       total_prompt_tokens: 3000,
       total_generation_tokens: 200,
       total_requests_completed: 2,
+    });
+  });
+  it('records the KV offload pool the engine reserved over the one the recipe declared', async () => {
+    const [row] = await rows(
+      "select metrics from benchmark_results where benchmark_type = 'agentic_traces'",
+    );
+    expect(row!.metrics).toMatchObject({
+      kv_offload_dram_gb: Math.round((2 * 250 * 2 ** 30) / 1e9),
     });
   });
   it('succeeds, and its receipt lists only the unreadable server metrics as a warning', () => {
