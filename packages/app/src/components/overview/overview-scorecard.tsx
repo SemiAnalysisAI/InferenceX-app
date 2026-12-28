@@ -15,7 +15,7 @@ import {
 import { SEGMENTED_CONTAINER_STYLE, SEGMENT_RADIUS_STYLE } from '@/components/ui/control-styles';
 import { Label } from '@/components/ui/label';
 import { ModelLogo } from '@/components/ui/model-logo';
-import { costPerMillionFormat } from '@/lib/shared/utils';
+import { costPerMillionFormat } from '@/lib/shared/cost-format';
 import {
   OVERVIEW_DEFAULT_HISTORY_WINDOW,
   OVERVIEW_DEFAULT_REFERENCE_HARDWARE,

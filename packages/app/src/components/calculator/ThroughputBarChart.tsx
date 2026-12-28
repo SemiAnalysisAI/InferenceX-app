@@ -44,7 +44,8 @@ import {
 import { getChartWatermark } from '@/lib/catalog/data-mappings';
 import type { Locale } from '@/lib/i18n/i18n';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
-import { costPerMillionFormat, getDisplayLabel } from '@/lib/shared/utils';
+import { costPerMillionFormat } from '@/lib/shared/cost-format';
+import { getDisplayLabel } from '@/lib/shared/utils';
 
 import type {
   BarMetric,
