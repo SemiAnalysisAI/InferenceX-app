@@ -20,16 +20,23 @@ export function parseCustomCost(raw: string): number | undefined {
   return Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
-/** The prices that differ from the published ones, as `chip:price`. An emptied price has no number. */
+/**
+ * The prices that differ from the closest published tier, as `chip:price`, after `rental` if that
+ * tier is the closest. An emptied price has no number.
+ */
 export function customCostsToUrl(
   costs: Record<string, number | undefined>,
   tcoBasis: TcoBasis,
 ): string {
-  const published = publishedCostsForTier('custom', tcoBasis);
-  return Object.keys(HW_REGISTRY)
-    .filter((base) => costs[base] !== published[base])
-    .map((base) => `${base}:${costs[base] ?? ''}`)
-    .join(',');
+  const editsOf = (tier: CostTier) => {
+    const published = publishedCostsForTier(tier, tcoBasis);
+    return Object.keys(HW_REGISTRY)
+      .filter((base) => costs[base] !== published[base])
+      .map((base) => `${base}:${costs[base] ?? ''}`);
+  };
+  const owned = editsOf('custom');
+  const rented = ['rental', ...editsOf('rental')];
+  return (rented.length < owned.length ? rented : owned).join(',');
 }
 
 export function customCostsFromUrl(
@@ -37,8 +44,12 @@ export function customCostsFromUrl(
   tcoBasis: TcoBasis,
 ): Record<string, number | undefined> | null {
   if (!value) return null;
-  const costs: Record<string, number | undefined> = publishedCostsForTier('custom', tcoBasis);
-  for (const pair of value.split(',')) {
+  const pairs = value.split(',');
+  const costs: Record<string, number | undefined> = publishedCostsForTier(
+    pairs[0] === 'rental' ? 'rental' : 'custom',
+    tcoBasis,
+  );
+  for (const pair of pairs) {
     const [base, price = ''] = pair.split(':');
     if (Object.hasOwn(HW_REGISTRY, base)) costs[base] = parseCustomCost(price);
   }

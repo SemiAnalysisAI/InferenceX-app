@@ -201,14 +201,16 @@ describe('custom prices', () => {
     expect(sharedCosts()).toBeNull();
   });
 
-  it('shares a chart priced from the rental tier with every rental price', async () => {
+  it('shares prices that start from the rental tier', async () => {
     window.history.replaceState(null, '', '/infx/inference?i_metric=y_costUser');
     refreshUrlParams();
     await mount(Scenario.EightK_OneK, false);
     expect(sharedCosts()).toBeNull();
-    const rental = publishedCostsForTier('rental', 'external');
-    act(() => actions!.setUserCosts(rental));
-    expect(customCostsFromUrl(sharedCosts()!, 'external')).toEqual(rental);
+    const edited = { ...publishedCostsForTier('rental', 'external'), gb300: 4.5 };
+    act(() => actions!.setUserCosts(edited));
+    expect(sharedCosts()).toBe('rental,gb300:4.5');
+    // An emptied price keeps its input, so a chip without a rental price must not become one.
+    expect(customCostsFromUrl(sharedCosts()!, 'external')).toStrictEqual(edited);
     act(() => actions!.setSelectedYAxisMetric('y_tokensPerDollarH'));
   });
 });
