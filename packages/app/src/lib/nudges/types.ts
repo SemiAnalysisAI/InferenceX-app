@@ -75,6 +75,8 @@ export interface NudgeContent {
   secondaryAction?: NudgeAction;
   additionalActions?: NudgeAction[];
   centered?: boolean;
+  /** Tailwind max-width of a centered dialog with a custom body; `max-w-2xl` by default. */
+  maxWidthClass?: string;
   badge?: string;
   badgeZh?: string;
 

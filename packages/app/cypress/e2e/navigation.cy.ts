@@ -1,3 +1,4 @@
+import { setRecapWindow } from '../support/recap-clock';
 import { expectHwKeyPoints, type ScatterPoint } from '../support/scatter-points';
 import { interceptPreviewSnapshots } from '../support/preview-snapshot-fixtures';
 
@@ -229,6 +230,8 @@ describe('First-load navigation', () => {
 });
 
 describe('Paused Trainium3 launch banner', { testIsolation: true }, () => {
+  beforeEach(() => setRecapWindow('over'));
+
   for (const locale of ['', '/zh']) {
     for (const variant of ['ubenchx', 'operatorx']) {
       it(`leaves the banner off ${locale || '/'} for the saved ${variant} arm`, () => {

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'bun:test';
 import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
+import { RECAP_MODAL_END } from './recap-modal';
 import { NUDGE_SLOTS } from './inline-slot';
-import { isDismissed, markDismissed, markShown } from './persistence';
+import { isDismissed, isWithinSchedule, markDismissed, markShown } from './persistence';
 
 import {
   ACTIVE_NUDGES,
@@ -13,6 +14,11 @@ afterEach(() => {
   unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+const openLandingNudges = () =>
+  ACTIVE_NUDGES.filter((n) => n.scope === 'landing' && isWithinSchedule(n.schedule)).map(
+    (n) => n.id,
+  );
 
 describe('NUDGE_REGISTRY integrity', () => {
   it('has no duplicate IDs', () => {
@@ -80,6 +86,7 @@ describe('NUDGE_REGISTRY integrity', () => {
       'filter-hint',
       'gradient-label',
       'landing-news-modal',
+      'recap-2026-modal',
       'reproducibility',
       'star-nudge',
       'trainium3-glm-5-2-banner',
@@ -129,6 +136,7 @@ describe('NUDGE_REGISTRY integrity', () => {
 
   it('pauses both Trainium3 arms without suppressing the landing news feed', () => {
     expect(ACTIVE_NUDGES.filter((n) => n.scope === 'landing').map((n) => n.id)).toEqual([
+      'recap-2026-modal',
       'landing-news-modal',
     ]);
   });
@@ -176,6 +184,17 @@ describe('NUDGE_REGISTRY integrity', () => {
       dismissed: 'landing_news_modal_dismissed',
       action: 'landing_news_modal_clicked',
     });
+  });
+
+  it('shows the recap instead of the news until the end instant, then only the news', () => {
+    let now = Date.parse(RECAP_MODAL_END) - 1;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    expect(openLandingNudges()).toEqual(['recap-2026-modal']);
+    now += 1;
+    expect(openLandingNudges()).toEqual(['landing-news-modal']);
+    const recap = NUDGE_REGISTRY.find((nudge) => nudge.id === 'recap-2026-modal')!;
+    expect(recap.dismissal).toEqual({ type: 'permanent' });
+    expect(recap.storageKey).not.toBe(LAUNCH_MODAL_STORAGE_KEY);
   });
 
   it('ignores the old launch dismissal and waits exactly 24 hours after each new dismissal', () => {

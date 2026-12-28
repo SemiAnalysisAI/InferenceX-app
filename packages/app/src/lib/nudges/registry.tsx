@@ -2,6 +2,7 @@ import {
   ArrowRight,
   BookOpen,
   Download,
+  Film,
   MessageSquareText,
   Newspaper,
   Palette,
@@ -20,6 +21,7 @@ import {
   LANDING_BANNER_STORAGE_KEY,
   TRAINIUM3_GLM_5_2_AGENTX_URL,
 } from '@/lib/nudges/landing-banner';
+import { RECAP_MODAL_END, RECAP_MODAL_ID, RECAP_MODAL_STORAGE_KEY } from '@/lib/nudges/recap-modal';
 import { GRADIENT_NUDGE_EVENT, NUDGE_SLOTS } from '@/lib/nudges/inline-slot';
 
 import { GitHubIcon } from '@/components/ui/github-icon';
@@ -259,11 +261,37 @@ export const NUDGE_REGISTRY: NudgeDefinition[] = [
   },
 
   {
+    id: RECAP_MODAL_ID,
+    type: 'modal',
+    trigger: { type: 'idle' },
+    dismissal: { type: 'permanent' },
+    storageKey: RECAP_MODAL_STORAGE_KEY,
+    schedule: { hideAfter: RECAP_MODAL_END },
+    priority: 55,
+    scope: 'landing',
+    content: {
+      icon: Film,
+      title: 'InferenceX 2026 Recap',
+      titleZh: 'InferenceX 2026 年度回顾',
+      description: 'A 94-second video with sound. Press play to start it.',
+      descriptionZh: '时长 94 秒的有声视频，点击播放即可观看。',
+      testId: 'recap-modal',
+      centered: true,
+      // As wide as 16:9 allows without pushing the player past the viewport's height.
+      maxWidthClass: 'max-w-[min(64rem,calc((100dvh-6rem)*16/9))]',
+    },
+    analytics: {
+      shown: 'recap_modal_shown',
+      dismissed: 'recap_modal_dismissed',
+    },
+  },
+  {
     id: 'landing-news-modal',
     type: 'modal',
     trigger: { type: 'idle' },
     dismissal: { type: 'timed', durationMs: 24 * 60 * 60 * 1000 },
     storageKey: LAUNCH_MODAL_STORAGE_KEY,
+    schedule: { showAfter: RECAP_MODAL_END },
     priority: 50,
     scope: 'landing',
     content: {
