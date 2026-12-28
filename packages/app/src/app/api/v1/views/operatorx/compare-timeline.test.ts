@@ -5,7 +5,7 @@ import { mocked } from '@/test/helpers';
 import type { Comparison, ComparisonRow } from '@semianalysisai/inferencex-db/operatorx/compare';
 import type { OperatorXTimeline } from '@semianalysisai/inferencex-db/operatorx/timeline';
 
-import { getComparison, getTimelines, listRuns } from '@/lib/operatorx/service';
+import { getComparison, getComparisonScope, getTimelines, listRuns } from '@/lib/operatorx/service';
 
 import { GET as pageCompare } from '../../operatorx/compare/route';
 import { GET as pageTimelines } from '../../operatorx/timelines/route';
@@ -13,6 +13,7 @@ import { GET } from './route';
 
 mock.module('@/lib/operatorx/service', () => ({
   getComparison: vi.fn(),
+  getComparisonScope: vi.fn(),
   getTimelines: vi.fn(),
   listRuns: vi.fn(),
   isPartialComparison: vi.fn(() => false),
@@ -104,6 +105,7 @@ const view = (query: string) =>
 
 beforeEach(() => {
   mocked(getComparison).mockResolvedValue(comparison());
+  mocked(getComparisonScope).mockResolvedValue(comparison());
   mocked(getTimelines).mockReset();
   mocked(listRuns).mockReset();
 });

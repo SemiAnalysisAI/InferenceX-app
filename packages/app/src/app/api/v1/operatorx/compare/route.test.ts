@@ -10,12 +10,12 @@ import {
 
 import { distributionView } from '@/lib/operatorx/distribution-view';
 import { rooflineSummary } from '@/lib/operatorx/roofline-summary';
-import { getComparison } from '@/lib/operatorx/service';
+import { getComparisonScope } from '@/lib/operatorx/service';
 
 import { GET } from './route';
 
 mock.module('@/lib/operatorx/service', () => ({
-  getComparison: vi.fn(),
+  getComparisonScope: vi.fn(),
   isPartialComparison: vi.fn(() => false),
 }));
 mock.module('@/lib/cache/api-cache', () => ({
@@ -57,11 +57,11 @@ function comparison(): Comparison {
   };
 }
 
-beforeEach(() => mocked(getComparison).mockReset());
+beforeEach(() => mocked(getComparisonScope).mockReset());
 
 it('returns the chart’s normalized distribution with resolved controls and source identities', async () => {
   const source = comparison();
-  mocked(getComparison).mockResolvedValue(source);
+  mocked(getComparisonScope).mockResolvedValue(source);
   const response = await GET(
     new NextRequest(
       'http://localhost/api/v1/operatorx/compare?op=gemm&distributionMetric=tflops&distributionNormalized=true&distributionMatchedOnly=true&distributionHardware=ascend950pr,h200',
@@ -86,14 +86,14 @@ it('returns the chart’s normalized distribution with resolved controls and sou
 });
 
 it('rejects invalid distribution selectors without changing the default comparison contract', async () => {
-  mocked(getComparison).mockResolvedValue(comparison());
+  mocked(getComparisonScope).mockResolvedValue(comparison());
   const invalid = await GET(
     new NextRequest(
       'http://localhost/api/v1/operatorx/compare?op=gemm&distributionNormalized=maybe',
     ),
   );
   expect(invalid.status).toBe(400);
-  expect(mocked(getComparison)).not.toHaveBeenCalled();
+  expect(mocked(getComparisonScope)).not.toHaveBeenCalled();
 
   const unknownHardware = await GET(
     new NextRequest(
@@ -112,7 +112,7 @@ it.each([false, true])(
   'returns matching summary controls and values with sharedOnly=%s',
   async (sharedOnly) => {
     const source = comparison();
-    mocked(getComparison).mockResolvedValue(source);
+    mocked(getComparisonScope).mockResolvedValue(source);
     const response = await GET(
       new NextRequest(
         `http://localhost/api/v1/operatorx/compare?op=gemm&rooflinePrecision=bf16&rooflineHardware=ascend950pr,h200&rooflineNormalized=false&rooflineSharedOnly=${sharedOnly}`,
@@ -136,7 +136,7 @@ it.each([false, true])(
 );
 
 it('defaults the roofline summary to the shared cohort', async () => {
-  mocked(getComparison).mockResolvedValue(comparison());
+  mocked(getComparisonScope).mockResolvedValue(comparison());
   const response = await GET(
     new NextRequest('http://localhost/api/v1/operatorx/compare?op=gemm&rooflinePrecision=bf16'),
   );
@@ -151,7 +151,7 @@ it.each([
   'rooflineHardware=unknown',
   'rooflineHardware=',
 ])('rejects an invalid roofline selector: %s', async (query) => {
-  mocked(getComparison).mockResolvedValue(comparison());
+  mocked(getComparisonScope).mockResolvedValue(comparison());
   const response = await GET(
     new NextRequest(`http://localhost/api/v1/operatorx/compare?op=gemm&${query}`),
   );
@@ -159,7 +159,12 @@ it.each([
 });
 
 it('returns an empty summary when the selected workload has no measured hardware', async () => {
-  mocked(getComparison).mockResolvedValue({ op: 'gemm', hardware: [], workloads: [], rows: [] });
+  mocked(getComparisonScope).mockResolvedValue({
+    op: 'gemm',
+    hardware: [],
+    workloads: [],
+    rows: [],
+  });
   const response = await GET(
     new NextRequest('http://localhost/api/v1/operatorx/compare?op=gemm&rooflineNormalized=true'),
   );

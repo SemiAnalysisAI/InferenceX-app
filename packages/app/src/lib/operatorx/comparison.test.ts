@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 
 import {
+  comparisonScope,
   comparisonView,
   type Comparison,
   type ComparisonRow,
@@ -132,6 +133,7 @@ describe('cross-backend hardware comparison', () => {
 const key = (m: number, parallel?: object) =>
   JSON.stringify({ a: { dtype: 'bf16' }, b: { dtype: 'bf16' }, m, n: 64, k: 128, parallel });
 const source = (model: string, role: string) => [{ model, roles: [role] }];
+const listed = (id: string, hardware: string[]) => ({ id, label: id, cases: 2, hardware });
 
 describe('repeated views of one comparison', () => {
   it('match views of a fresh copy whatever was asked before', () => {
@@ -177,6 +179,63 @@ describe('repeated views of one comparison', () => {
     expect(b.measurements.h200.backend).toEqual(['aiter', 'vllm']);
     expect(b.measurements.b200.latencyUs).toEqual([3, null]);
     expect(comparisonView(shared, null, 'A', 'tp8').kernels).toEqual(['k8']);
+  });
+});
+
+describe('one scope of a comparison', () => {
+  const whole: Comparison = {
+    op: 'gemm',
+    hardware: ['h200', 'b200', 'mi300x'].map((id) => ({ id, runner: id, runs: [] })),
+    workloads: [listed('gemm:a', ['b200', 'h200']), listed('gemm:b', ['b200'])],
+    rows: [
+      row('h200', 'vllm', 5, {
+        caseKey: `${key(1)}|vllm`,
+        workloads: ['gemm:a'],
+        sources: source('A', 'q_proj'),
+      }),
+      row('b200', 'vllm', 3, {
+        caseKey: `${key(2)}|vllm`,
+        workloads: ['gemm:b'],
+        sources: source('B', 'o_proj'),
+      }),
+      row('b200', 'aiter', 4, {
+        caseKey: `${key(2)}|aiter`,
+        workloads: ['gemm:b'],
+        sources: source('B', 'k_proj'),
+      }),
+      row('b200', 'vllm', 2, {
+        caseKey: `${key(4, { tp: 8 })}|vllm`,
+        parallel: 'tp8',
+        workloads: ['gemm:a', 'gemm:b'],
+        sources: [...source('A', 'q_proj'), ...source('B', 'v_proj')],
+      }),
+      row('mi300x', 'aiter', 9, {
+        caseKey: `${key(8)}|aiter`,
+        status: 'missing',
+        workloads: ['gemm:a'],
+        sources: source('C', 'q_proj'),
+      }),
+    ],
+  };
+
+  it.each([
+    [null, null, 3],
+    ['gemm:a', null, 3],
+    ['gemm:b', null, 3],
+    ['gemm:nope', null, 3],
+    [null, 'A', 2],
+    [null, 'B', 3],
+    [null, 'C', 1],
+    [null, 'nope', 0],
+  ])('gives the view of the whole comparison for workload %s, model %s', (id, model, rows) => {
+    const stored = JSON.stringify(comparisonScope(whole, id, model));
+    const scope: Comparison = JSON.parse(stored);
+
+    expect(scope.rows).toHaveLength(rows);
+    for (const parallel of [null, '', 'tp8', 'tp999'])
+      expect(comparisonView(scope, id, model, parallel)).toEqual(
+        comparisonView(whole, id, model, parallel),
+      );
   });
 });
 

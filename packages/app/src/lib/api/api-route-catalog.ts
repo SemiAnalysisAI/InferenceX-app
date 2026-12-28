@@ -620,7 +620,7 @@ export const apiRouteCatalog = [
       en: 'OperatorX page backend; comparisons include hardware references, defaults, optional distribution quantiles and per-hardware or shared-cohort roofline median/best summaries with resolved controls.',
       zh: 'OperatorX 页面后端；对比结果包含硬件参考值和默认设置，并可按需返回分布分位数及基于各硬件自身用例或共同用例的 roofline 中位数与最佳值汇总，同时附带实际生效的参数。',
     },
-    sourceSha256: '733e41ed3e2ba2cc0ef394439b09f850e06c310c6b611c7a2507dfb221cb6dad',
+    sourceSha256: 'bab422fe743d69f60b130ab0ca97643fdc8c45bba24898e2a64c96749e68a358',
   },
   {
     source: 'src/app/api/v1/operatorx/timelines/route.ts',
@@ -1671,7 +1671,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/operatorx/compare.ts',
-    sourceSha256: 'ac495d055a72e392c4ac15e6bd2b7d3291c08ded0fac2162ff6d4a112ba674dc',
+    sourceSha256: 'fbbca3b1de44e1fa045f0b34fe6c92396ad781aeeb2a4222cd8bc8eb34584c1e',
     reviewArea: {
       en: 'OperatorX page-owned comparison: workload filtering and optional hardware normalization references; excluded from published OpenAPI.',
       zh: 'OperatorX 页面专属对比：workload 筛选及可选的硬件归一化参考值；不纳入公开 OpenAPI。',
@@ -1695,10 +1695,10 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/operatorx/service.ts',
-    sourceSha256: '2686efd93e78648e29ec9c5f16fb2db63934ee00b5acaa951282028e93d135d0',
+    sourceSha256: '27f1e3d9c51aa7ba90e61189abe0694b1ef966bb6a45640ccf63b03c3e959dd9',
     reviewArea: {
-      en: 'OperatorX bulk compact reads, revision-keyed shared Blob comparisons, raw fallback, partial/revision cache exclusion and bounded timeline reads.',
-      zh: 'OperatorX 批量精简读取、按 revision 共享 Blob 对比缓存、原始数据回退、部分失败或 revision 变更时不缓存，以及时间线限流并行读取规则。',
+      en: 'OperatorX bulk compact reads, revision-keyed shared Blob comparisons and their single-workload or single-model scopes, raw fallback, partial/revision/unknown-name cache exclusion and bounded timeline reads.',
+      zh: 'OperatorX 批量精简读取、按 revision 共享的 Blob 对比缓存及其单个工作负载或模型的数据、原始数据回退、部分失败、revision 变更或名称未知时不缓存，以及时间线限流并行读取规则。',
     },
   },
   {
