@@ -2,7 +2,7 @@ import { type ClassValue, clsx } from 'clsx';
 import { extendTailwindMerge } from 'tailwind-merge';
 
 import type { AggDataEntry, InferenceData, RunInfo } from '@/components/inference/types';
-import { FRAMEWORK_LABELS } from '@semianalysisai/inferencex-constants';
+import { FRAMEWORK_LABELS, resolveFrameworkPartLabel } from '@semianalysisai/inferencex-constants';
 
 import { DEFAULT_TCO_BASIS, getGpuSpecs, type TcoBasis } from '../catalog/constants';
 import { mixedPoolHardware, poolGpuSpecs } from '../catalog/pool-specs';
@@ -156,14 +156,13 @@ export function calculatePowerForGpus(
 
   return result;
 }
-export function getFrameworkLabel(framework: string) {
-  return (
-    FRAMEWORK_LABELS[framework] ??
-    framework
-      .split('-')
-      .map((word) => word.toUpperCase())
-      .join(' ')
-  );
+/** The framework's display name. `model` is the display model, for its `frameworkLabels`. */
+export function getFrameworkLabel(framework: string, model?: string) {
+  if (framework in FRAMEWORK_LABELS) return resolveFrameworkPartLabel(model, framework);
+  return framework
+    .split('-')
+    .map((word) => word.toUpperCase())
+    .join(' ');
 }
 
 export function getHardwareLabel(entry: AggDataEntry) {

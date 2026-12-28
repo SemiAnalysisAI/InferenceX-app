@@ -43,6 +43,8 @@ export interface ModelEntry {
   openRouterModelId?: string;
   /** Model-specific names for speculative decoding methods (`mtp`). */
   specMethodLabels?: Readonly<Record<string, string>>;
+  /** Display names for this model's framework keys, where they differ from `FW_REGISTRY`. */
+  frameworkLabels?: Readonly<Record<string, string>>;
   /** Pending registrations remain inference-selectable, but are not measured fallback choices. */
   requiresObservations?: boolean;
   /** UI visibility only; raw benchmark/API identities remain available. */
@@ -300,9 +302,10 @@ const MODELS = {
     logo: 'minimax-color.svg',
     openRouterModelId: 'minimax/minimax-m4',
     specMethodLabels: { mtp: 'DSpark' },
+    frameworkLabels: { 'dynamo-vllm': 'vLLM' },
     drafterVariants: [
       { id: 'sglang', label: 'SGLang', labelZh: 'SGLang', engineFamily: 'sglang' },
-      { id: 'vllm', label: 'Dynamo vLLM', labelZh: 'Dynamo vLLM', engineFamily: 'vllm' },
+      { id: 'vllm', label: 'vLLM', labelZh: 'vLLM', engineFamily: 'vllm' },
     ],
     engineSwitch: true,
     requiresObservations: true,

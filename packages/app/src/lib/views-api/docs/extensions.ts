@@ -281,8 +281,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'AgentX 延迟分位点为 p75 或 p90。CollectiveX 支持 p50、p90、p95 和 p99。',
   ],
   engine: [
-    'MiniMax-M4 supports sglang and vllm (Dynamo vLLM). Kimi-K3.1-Pro also supports csplash for vLLM draft_model rows. Kimi TokenSpeed mtp rows follow vllm and draft_model rows follow sglang. Unassigned rows appear on every graph. Views default to sglang, filter overlays too and echo params.engine. Other models reject engine.',
-    'MiniMax-M4 支持 sglang 和 vllm（Dynamo vLLM）。Kimi-K3.1-Pro 另有 csplash，单独显示 vLLM 的 draft_model 数据。Kimi 的 TokenSpeed 数据按方法分图，mtp 归入 vllm，draft_model 归入 sglang。未分组的数据出现在所有图中。视图默认选用 sglang，叠加数据一同筛选，实际选择见 params.engine。其他模型不接受 engine。',
+    'MiniMax-M4 supports sglang and vllm. Kimi-K3.1-Pro also supports csplash for vLLM draft_model rows. Kimi TokenSpeed mtp rows follow vllm and draft_model rows follow sglang. Unassigned rows appear on every graph. Views default to sglang, filter overlays too and echo params.engine. Other models reject engine.',
+    'MiniMax-M4 支持 sglang 和 vllm。Kimi-K3.1-Pro 另有 csplash，单独显示 vLLM 的 draft_model 数据。Kimi 的 TokenSpeed 数据按方法分图，mtp 归入 vllm，draft_model 归入 sglang。未分组的数据出现在所有图中。视图默认选用 sglang，叠加数据一同筛选，实际选择见 params.engine。其他模型不接受 engine。',
   ],
   tcoBasis: [
     'external (default) or internal. Applies the same configured owning/rental cost basis as the UI.',

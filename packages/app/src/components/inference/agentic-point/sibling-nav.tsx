@@ -36,7 +36,7 @@ export function skuHeading(sku: BenchmarkSku): string {
     HW_REGISTRY[sku.hardware]?.label ?? sku.hardware.toUpperCase(),
     DB_MODEL_RELEASE_NAMES[sku.model] ?? sku.model,
     sku.precision.toUpperCase(),
-    getFrameworkLabel(sku.framework),
+    getFrameworkLabel(sku.framework, DB_MODEL_TO_DISPLAY[sku.model]),
   ].join(' · ');
 }
 
