@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useId, useMemo, useRef, useState } from 'react';
 
 import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
 
@@ -89,10 +89,6 @@ export function InferenceTcoBadges({
     setSeenCosts(userCosts);
     if (userCosts !== ownedCostsRef.current) setDrafts({});
   }
-
-  useEffect(() => {
-    if (isCustom && userCosts === null) setUserCosts(publishedCostsForTier('custom', tcoBasis));
-  }, [isCustom, userCosts, tcoBasis, setUserCosts]);
 
   const handleChange = useCallback(
     (base: string, raw: string) => {

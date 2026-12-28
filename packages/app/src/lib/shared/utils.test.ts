@@ -138,18 +138,28 @@ describe('calculateCostsForGpus', () => {
   it('computes purchasing power: tpPerGpu=1000, userCost=$5/hr → 720,000 tok/$', () => {
     const data = [pt({ hwKey: 'h100' as any, tpPerGpu: { y: 1000, roof: false } })];
     const result = calculateCostsForGpus(data, { h100: 5 });
-    expect(result[0].costUser?.y).toBe(1.389);
+    expect(result[0].costUser?.y).toBeCloseTo(1.389, 3);
     expect(result[0].tokensPerDollarUser?.y).toBe(720_000);
-    expect(result[0].y).toBe(1.389);
+    expect(result[0].y).toBeCloseTo(1.389, 3);
     expect(result[0].costUser?.roof).toBe(false);
+  });
+
+  it('keeps costs below a cent apart, so the cheaper chip stays the cheaper one', () => {
+    const data = [
+      pt({ hwKey: 'gb300' as any, tpPerGpu: { y: 1_354_956, roof: false } }),
+      pt({ hwKey: 'gb200' as any, tpPerGpu: { y: 1_006_967, roof: false } }),
+    ];
+    const [gb300, gb200] = calculateCostsForGpus(data, { gb300: 2.31, gb200: 1.86 });
+    expect(gb300.costUser?.y).toBeCloseTo(0.000_474, 6);
+    expect(gb200.costUser?.y).toBeCloseTo(0.000_513, 6);
   });
 
   it('computes purchasing power: tpPerGpu=1000, userCost=$3/hr → 1,200,000 tok/$', () => {
     const data = [pt({ hwKey: 'h100' as any, tpPerGpu: { y: 1000, roof: false } })];
     const result = calculateCostsForGpus(data, { h100: 3 });
-    expect(result[0].costUser?.y).toBe(0.833);
+    expect(result[0].costUser?.y).toBeCloseTo(0.833, 3);
     expect(result[0].tokensPerDollarUser?.y).toBe(1_200_000);
-    expect(result[0].y).toBe(0.833);
+    expect(result[0].y).toBeCloseTo(0.833, 3);
   });
 
   it('returns item unchanged when no user cost is provided for that GPU', () => {
@@ -162,7 +172,7 @@ describe('calculateCostsForGpus', () => {
   it('inherits cost from base GPU key for prefixed hardware (e.g. h100_trt → h100)', () => {
     const data = [pt({ hwKey: 'h100_trt' as any, tpPerGpu: { y: 1000, roof: false } })];
     const result = calculateCostsForGpus(data, { h100: 5 });
-    expect(result[0].costUser?.y).toBe(1.389);
+    expect(result[0].costUser?.y).toBeCloseTo(1.389, 3);
     expect(result[0].tokensPerDollarUser?.y).toBe(720_000);
   });
 
@@ -172,8 +182,8 @@ describe('calculateCostsForGpus', () => {
       pt({ hwKey: 'a100' as any, tpPerGpu: { y: 2000, roof: false } }),
     ];
     const result = calculateCostsForGpus(data, { h100: 5, a100: 5 });
-    expect(result[0].costUser?.y).toBe(1.389);
-    expect(result[1].costUser?.y).toBe(0.694);
+    expect(result[0].costUser?.y).toBeCloseTo(1.389, 3);
+    expect(result[1].costUser?.y).toBeCloseTo(0.694, 3);
     expect(result[0].tokensPerDollarUser?.y).toBe(720_000);
     expect(result[1].tokensPerDollarUser?.y).toBe(1_440_000);
   });

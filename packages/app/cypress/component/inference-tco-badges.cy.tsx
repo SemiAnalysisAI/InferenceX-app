@@ -172,21 +172,6 @@ describe('InferenceTcoBadges', () => {
     });
   });
 
-  it('seeds every chip from the hyperscaler prices on a deep link to the custom metric', () => {
-    mountWithProviders(<InferenceTcoBadges bases={BASES} values={VALUES} />, {
-      inference: { selectedYAxisMetric: 'y_costUser', userCosts: null },
-      globalFilters: {},
-    });
-    cy.get('@setUserCosts').should('have.been.calledOnce');
-    cy.get('@setUserCosts').then((stub) => {
-      const seeded = (stub as unknown as { firstCall: { args: unknown[] } }).firstCall
-        .args[0] as Record<string, number>;
-      expect(Object.keys(seeded).sort()).to.deep.equal([...PRICED_BASES].sort());
-      for (const base of PRICED_BASES) expect(seeded[base]).to.equal(getGpuSpecs(base).costh);
-    });
-    cy.get('@setSelectedYAxisMetric').should('not.have.been.called');
-  });
-
   it('edits custom costs in place and drops a blanked chip instead of pricing it at zero', () => {
     mountWithProviders(<InferenceTcoBadges bases={BASES} values={VALUES} />, {
       inference: { selectedYAxisMetric: 'y_costUser', userCosts: { gb300: 9, mi355x: 1.5 } },

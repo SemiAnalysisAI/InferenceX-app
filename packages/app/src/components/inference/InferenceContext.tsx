@@ -97,6 +97,7 @@ import {
   usePerfRulerStoreValue,
 } from '@/components/inference/perf-ruler-store';
 import { useParetoHighlightToggle } from './hooks/useParetoHighlightToggle';
+import { publishedCostsForTier } from './published-costs';
 import { useOpenRouterPricing } from '@/hooks/api/use-openrouter-pricing';
 import {
   DEFAULT_Y_AXIS_METRIC,
@@ -803,7 +804,14 @@ export function InferenceProvider({
     playful: paretoFrontierPlayful,
     setVisible: setShowParetoFrontier,
   } = useParetoHighlightToggle(getUrlParam('i_frontier'));
-  const [userCosts, setUserCosts] = useState<Record<string, number | undefined> | null>(null);
+  const [enteredCosts, setUserCosts] = useState<Record<string, number | undefined> | null>(null);
+  const customCostMetric =
+    selectedYAxisMetric === 'y_costUser' || selectedYAxisMetric === 'y_tokensPerDollarUser';
+  // A link to a custom cost metric carries no prices, so it starts from the published ones.
+  const userCosts = useMemo(
+    () => enteredCosts ?? (customCostMetric ? publishedCostsForTier('custom', tcoBasis) : null),
+    [enteredCosts, customCostMetric, tcoBasis],
+  );
   const [userPowers, setUserPowers] = useState<Record<string, number | undefined> | null>(null);
 
   const [pendingHwFilter, setPendingHwFilter] = useState<string[] | null>(null);
@@ -1784,9 +1792,7 @@ export function InferenceProvider({
   }, [allDateIds, setActiveDates]);
 
   useEffect(() => {
-    if (selectedYAxisMetric !== 'y_costUser' && selectedYAxisMetric !== 'y_tokensPerDollarUser') {
-      setUserCosts((prev) => (prev === null ? prev : null));
-    }
+    if (!customCostMetric) setUserCosts((prev) => (prev === null ? prev : null));
     if (selectedYAxisMetric !== 'y_powerUser')
       setUserPowers((prev) => (prev === null ? prev : null));
   }, [selectedModel, effectiveScenario, effectivePrecisions, selectedYAxisMetric]);
