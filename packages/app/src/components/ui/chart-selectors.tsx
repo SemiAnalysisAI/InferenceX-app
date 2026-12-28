@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import { track } from '@/lib/analytics/analytics';
 import { ModelLogo } from '@/components/ui/model-logo';
+import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 import { MultiSelect } from '@/components/ui/multi-select';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { NewBadge } from '@/components/ui/new-badge';
@@ -34,7 +35,11 @@ import {
   isRegisteredModel,
   scenarioKind,
 } from '@/lib/catalog/data-mappings';
-import { modelDrafterVariants, resolveDrafterVariant } from '@semianalysisai/inferencex-constants';
+import {
+  modelDrafterVariants,
+  modelHasEngineSwitch,
+  resolveDrafterVariant,
+} from '@semianalysisai/inferencex-constants';
 
 import { useLocale } from '@/lib/i18n/use-locale';
 import { AGENTX_ROUTE } from '@/lib/routing/dashboard-routes';
@@ -42,6 +47,7 @@ import { AGENTX_ROUTE } from '@/lib/routing/dashboard-routes';
 const STRINGS = {
   en: {
     model: 'Model',
+    engine: 'Engine',
     modelTooltip: 'The language model being benchmarked.',
     newModel: 'New',
     islOsl: 'ISL / OSL',
@@ -79,6 +85,7 @@ const STRINGS = {
   },
   zh: {
     model: '模型',
+    engine: '引擎',
     modelTooltip: '正在进行基准测试的语言模型。',
     newModel: '新',
     islOsl: 'ISL / OSL',
@@ -175,7 +182,8 @@ interface ModelSelectorProps {
   onOptionIntent?: (value: Model, drafter: string | null) => void;
   /**
    * The selected drafter. When set together with `onDrafterChange`, a model served with several
-   * drafters is listed once per drafter, because their results never share a graph.
+   * drafters is listed once per drafter, because their results never share a graph. A model with an
+   * engine switch is listed once, and the switch below the selector shows one engine at a time.
    */
   drafter?: string | null;
   onDrafterChange?: (model: Model, drafter: string | null) => void;
@@ -201,6 +209,16 @@ export function ModelSelector({
   const locale = useLocale();
   const t = STRINGS[locale];
   const splitDrafters = onDrafterChange !== undefined;
+  const listedVariants = (model: string) =>
+    splitDrafters && !modelHasEngineSwitch(model) ? modelDrafterVariants(model) : [];
+  const switchVariants =
+    splitDrafters && modelHasEngineSwitch(value) ? modelDrafterVariants(value) : [];
+  // Picking a model with an engine switch opens its default engine.
+  const parsePick = (optionValue: string) => {
+    const { model, drafter: picked } = parseDrafterOptionValue(optionValue);
+    const engine = splitDrafters ? (picked ?? resolveDrafterVariant(model, null)?.id) : picked;
+    return { model: model as Model, drafter: engine ?? null };
+  };
   const toOption = (optionValue: string, badge?: ReactNode) => {
     const { model, drafter: drafterId } = parseDrafterOptionValue(optionValue);
     const name = getModelLabel(model as Model);
@@ -233,9 +251,7 @@ export function ModelSelector({
   const video = availableModels.filter(isVideoModelId);
   const unregistered = availableModels.filter((m) => !isRegisteredModel(m) && !isVideoModelId(m));
   const optionsFor = (model: string) => {
-    const variants = (splitDrafters ? modelDrafterVariants(model) : []).filter(
-      (v) => !v.nonStandardized,
-    );
+    const variants = listedVariants(model).filter((v) => !v.nonStandardized);
     return variants.length === 0 ? [optionFor(model)] : variants.map((v) => optionFor(model, v.id));
   };
   const optionFor = (model: string, drafterId?: string) =>
@@ -249,13 +265,11 @@ export function ModelSelector({
         </>
       ) : undefined,
     );
-  const nonStandardized = splitDrafters
-    ? availableModels.filter(isRegisteredModel).flatMap((model) =>
-        modelDrafterVariants(model)
-          .filter((v) => v.nonStandardized)
-          .map((v) => optionFor(model, v.id)),
-      )
-    : [];
+  const nonStandardized = availableModels.filter(isRegisteredModel).flatMap((model) =>
+    listedVariants(model)
+      .filter((v) => v.nonStandardized)
+      .map((v) => optionFor(model, v.id)),
+  );
   const sections = [
     {
       id: 'default',
@@ -356,28 +370,28 @@ export function ModelSelector({
             sections={sections}
             missingSelectedOption={toOption}
             value={[
-              splitDrafters
+              listedVariants(value).length > 0
                 ? drafterOptionValue(value, resolveDrafterVariant(value, drafter)?.id)
                 : value,
             ]}
             onChange={(values) => {
               const next = values[0];
               if (!next) return;
-              const parsed = parseDrafterOptionValue(next);
+              const parsed = parsePick(next);
               track('selector_model_changed', {
                 model: parsed.model,
                 ...(parsed.drafter ? { drafter: parsed.drafter } : {}),
               });
-              if (splitDrafters) onDrafterChange(parsed.model as Model, parsed.drafter);
-              else onChange(parsed.model as Model);
+              if (splitDrafters) onDrafterChange(parsed.model, parsed.drafter);
+              else onChange(parsed.model);
             }}
             open={open}
             onOpenChange={onOpenChange}
             onOptionIntent={
               onOptionIntent &&
               ((values) => {
-                const parsed = parseDrafterOptionValue(values[0] ?? '');
-                onOptionIntent(parsed.model as Model, parsed.drafter);
+                const parsed = parsePick(values[0] ?? '');
+                onOptionIntent(parsed.model, parsed.drafter);
               })
             }
             triggerId={id}
@@ -400,6 +414,22 @@ export function ModelSelector({
         </div>
         {trailing}
       </div>
+      {switchVariants.length > 0 && (
+        <SegmentedToggle
+          value={resolveDrafterVariant(value, drafter)?.id ?? ''}
+          options={switchVariants.map((v) => ({
+            value: v.id,
+            label: locale === 'zh' ? v.labelZh : v.label,
+            testId: `model-engine-${v.id}`,
+          }))}
+          onValueChange={(engine) => onDrafterChange?.(value as Model, engine)}
+          ariaLabel={t.engine}
+          role="group"
+          testId="model-engine-switch"
+          className="w-full"
+          buttonClassName="flex-1"
+        />
+      )}
     </div>
   );
 }
