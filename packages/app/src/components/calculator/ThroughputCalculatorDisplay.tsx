@@ -25,7 +25,6 @@ import {
   useGlobalFilterAvailability,
   useGlobalFilterRun,
   useGlobalFilterSelection,
-  useGlobalFilterWorkflow,
 } from '@/providers/GlobalFilterContext';
 import { Card } from '@/components/ui/card';
 import { getDisplayLabel } from '@/lib/shared/utils';
@@ -439,10 +438,9 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     () => ({ ...chipBasisControl, readOnly: true }),
     [chipBasisControl],
   );
-  const { selectedRunDate, selectedRunId } = useGlobalFilterRun();
+  const { selectedRunDate } = useGlobalFilterRun();
   const { availablePrecisions, availableScenarios, availableModels, availabilitySettled } =
     useGlobalFilterAvailability();
-  const { availableRuns } = useGlobalFilterWorkflow();
   const mode = 'interactivity_to_throughput' as const;
   const [costProvider, setCostProvider] = useState<CostProvider>('costh');
   const [costType, setCostType] = useState<CostType>('total');
@@ -734,8 +732,6 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     setHideSkuAboveConfigLimit(checked);
     track('calculator_hide_over_limit_toggled', { enabled: checked });
   }, []);
-
-  const runUrl = availableRuns[selectedRunId]?.runUrl;
 
   const handleBarSelect = useCallback(
     (resultKey: string) => {
@@ -1311,7 +1307,6 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                       barMetric={barMetric}
                       costType={costType}
                       totalChipBasis={totalChipBasis}
-                      runUrl={runUrl}
                       selectedBars={selectedBars}
                       onBarSelect={handleBarSelect}
                       colorResolver={resolveColor}

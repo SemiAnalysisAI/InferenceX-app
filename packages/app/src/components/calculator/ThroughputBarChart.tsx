@@ -107,7 +107,6 @@ interface ThroughputBarChartProps {
   costType: CostType;
   /** Input/Output values divided by every deployment chip; the axis label says so. */
   totalChipBasis?: boolean;
-  runUrl?: string;
   selectedBars: Set<string>;
   onBarSelect: (resultKey: string) => void;
   legendElement?: React.ReactNode;
@@ -384,7 +383,6 @@ export function getThroughputPointDetails(
   mode: CalculatorMode,
   barMetric: BarMetric,
   costType: CostType,
-  runUrl?: string,
   locale: Locale = 'en',
 ): ThroughputPointDetails {
   const t = OVERLAY_STRINGS[locale];
@@ -404,7 +402,7 @@ export function getThroughputPointDetails(
     label: 'tok/s/MW',
   };
   const parallelism = parallelismLabel(d, t.dpaTrue);
-  const effectiveRunUrl = d.isOverlay ? d.runUrl : runUrl;
+  const runUrl = d.isOverlay ? d.runUrl : d.nearestPoints[0]?.sourceRow?.run_url;
   return {
     title: config ? getDisplayLabel(config) : d.hwKey,
     subtitle: precision.toUpperCase(),
@@ -447,12 +445,12 @@ export function getThroughputPointDetails(
         ? []
         : [{ label: t.disaggregated, value: d.nearestPoints[0]?.disagg ? t.yes : t.no }]),
     ],
-    links: effectiveRunUrl
+    links: runUrl
       ? [
           {
             action: 'run',
             label: d.isOverlay ? t.viewRun : t.viewRaw,
-            href: effectiveRunUrl,
+            href: runUrl,
             external: true,
           },
         ]
@@ -551,7 +549,6 @@ export default function ThroughputBarChart({
   barMetric,
   costType,
   totalChipBasis = false,
-  runUrl,
   selectedBars,
   onBarSelect,
   legendElement,
@@ -780,7 +777,6 @@ export default function ThroughputBarChart({
     mode,
     barMetric,
     costType,
-    runUrl,
     locale,
     resolveBarColor,
   });
@@ -789,7 +785,6 @@ export default function ThroughputBarChart({
     mode,
     barMetric,
     costType,
-    runUrl,
     locale,
     resolveBarColor,
   };
@@ -803,7 +798,6 @@ export default function ThroughputBarChart({
         state.mode,
         state.barMetric,
         state.costType,
-        state.runUrl,
         state.locale,
       );
     };
