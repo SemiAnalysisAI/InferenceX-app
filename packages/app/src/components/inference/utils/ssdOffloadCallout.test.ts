@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 
 import { rectsOverlap } from '@/lib/d3-chart/plot-obstacles';
 
-import { mflashKvCallout, placeCallout } from './mflashKvCallout';
+import { ssdOffloadCallout, placeCallout } from './ssdOffloadCallout';
 
 const point = (framework: string, conc: number) => ({
   model: 'minimaxm4',
@@ -13,22 +13,25 @@ const point = (framework: string, conc: number) => ({
   benchmark_type: 'agentic_traces',
 });
 
-describe('mflashKvCallout', () => {
-  it('marks only the MFlashKV points of the engine on the chart', () => {
+describe('ssdOffloadCallout', () => {
+  it('marks only the SSD offload points and names the store the engine used', () => {
     const sglang = [1, 16, 384, 960, 1800, 2432].map((conc) => point('sglang', conc));
     const vllm = [1, 20, 936, 960, 1600].map((conc) => point('dynamo-vllm', conc));
-    const callout = mflashKvCallout(sglang, 'MiniMax-M4', 'en');
-    expect(callout?.label).toBe('SGLang at high concurrency with MFlashKV SSD offload');
+    const callout = ssdOffloadCallout(sglang, 'MiniMax-M4', 'en');
+    expect(callout?.label).toBe('SGLang at high concurrency with Mooncake SSD offload');
     expect(callout?.points.map((p) => p.x)).toEqual([960, 1800, 2432]);
-    expect(mflashKvCallout(vllm, 'MiniMax-M4', 'en')?.points.map((p) => p.x)).toEqual([1600]);
-    expect(mflashKvCallout(vllm, 'MiniMax-M4', 'zh')?.label).toBe(
+    expect(ssdOffloadCallout(vllm, 'MiniMax-M4', 'en')?.points.map((p) => p.x)).toEqual([1600]);
+    expect(ssdOffloadCallout(sglang, 'MiniMax-M4', 'zh')?.label).toBe(
+      'SGLang 高并发下使用 Mooncake SSD 卸载',
+    );
+    expect(ssdOffloadCallout(vllm, 'MiniMax-M4', 'zh')?.label).toBe(
       'vLLM 高并发下使用 MFlashKV SSD 卸载',
     );
   });
 
   it('draws nothing without such a point or on another model', () => {
-    expect(mflashKvCallout([point('sglang', 384)], 'MiniMax-M4', 'en')).toBeNull();
-    expect(mflashKvCallout([point('sglang', 960)], 'Kimi-K3.1-Pro', 'en')).toBeNull();
+    expect(ssdOffloadCallout([point('sglang', 384)], 'MiniMax-M4', 'en')).toBeNull();
+    expect(ssdOffloadCallout([point('sglang', 960)], 'Kimi-K3.1-Pro', 'en')).toBeNull();
   });
 });
 

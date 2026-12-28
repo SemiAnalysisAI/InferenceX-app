@@ -64,12 +64,12 @@ export function PhoneChartNotices(props: Props) {
   );
 }
 
-/** What the rings on a phone's MFlashKV points mean, above the plot on screen and in exports. */
-export function MFlashKvKey({ label }: { label: string | undefined }) {
+/** What the rings on a phone's SSD offload points mean, above the plot on screen and in exports. */
+export function SsdOffloadKey({ label }: { label: string | undefined }) {
   if (!useIsMobileViewport() || !label) return null;
   return (
     <p
-      data-testid="mflashkv-key"
+      data-testid="ssd-offload-key"
       className="mt-2 flex items-center gap-2 text-xs text-muted-foreground"
     >
       <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5 shrink-0">
