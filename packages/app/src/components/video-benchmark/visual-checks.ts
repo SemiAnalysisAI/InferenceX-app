@@ -12,9 +12,5 @@ export interface FrameScan {
 
 export type VisualAssessment = FrameScan | { status: 'pending' | 'failed' };
 
-export interface VisualClip {
-  cell: string;
-  slot: string;
-  mediaSha: string;
-  assessment: VisualAssessment;
-}
+/** An artifact's scans by point id, each under its clip's slot. */
+export type FrameScans = Record<string, [slotId: string, VisualAssessment][]>;

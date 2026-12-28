@@ -3,10 +3,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
+import { prerender } from 'react-dom/static';
 import { afterEach, expect, it, vi, mock } from 'bun:test';
 import { stubGlobal, unstubAllGlobals, withoutMapGroupBy } from '@/test/helpers';
 import { click, eventually, get, render as mount } from '@/test/dom';
 import VideoResultsClips from './VideoResultsClips';
+import { artifactClips } from './artifact-clips';
 import { videoHistoryEntry, type VideoHistoryPage } from './history';
 import { namedRunPoints } from './points';
 import { referenceQualityFixture } from './reference-quality.fixture';
@@ -74,9 +76,10 @@ it.each([true, false])(
         </QueryClientProvider>
       );
     }
-    const html = renderToString(<InitialResults />);
+    // Waits for the lazy frame scan, as the page's streamed document does.
+    const { prelude } = await prerender(<InitialResults />);
     container = document.createElement('div');
-    container.innerHTML = html;
+    container.innerHTML = await new Response(prelude).text();
     document.body.append(container);
     for (const video of container.querySelectorAll('video')) {
       Object.defineProperty(video, 'readyState', { value: 4 });
@@ -99,7 +102,8 @@ it.each([true, false])(
       await Promise.resolve();
     });
     expect(hydrationError).not.toHaveBeenCalled();
-    expect(fetch).not.toHaveBeenCalled();
+    // Only the frame scans, which the first document never waits for, are read after it.
+    expect(fetch.mock.calls.filter(([url]) => !url.includes('format=scans'))).toEqual([]);
     expect(
       container.querySelector<HTMLButtonElement>('[data-testid="video-results-play"]')?.disabled,
     ).toBe(!available);
@@ -143,21 +147,17 @@ it('seeks the cited frame without PSNR and removes withdrawn checks on refocus w
     stored.runId,
   ).find((p) => p.cell === 'c1')!;
   const side = publishedResultsSide(stored, point);
-  side.visual = new Map([
-    [
-      candidate.slot_id,
-      {
-        status: 'complete',
-        frameCount: 124,
-        revision: 'vgx-frames-v1',
-        checkedAt: '2026-12-17',
-        darkFrames: { count: 1, first: 0.25 },
-        stillSpans: { count: 1, first: 1.25 },
-        brightnessAlternation: null,
-      },
-    ],
-  ]);
-  const fetch = vi.fn(() => Promise.resolve(Response.json(stored)));
+  const scan = {
+    status: 'complete',
+    frameCount: 124,
+    revision: 'vgx-frames-v1',
+    checkedAt: '2026-12-17',
+    darkFrames: { count: 1, first: 0.25 },
+    stillSpans: { count: 1, first: 1.25 },
+    brightnessAlternation: null,
+  };
+  const fetch = vi.fn((_url: string) => Promise.resolve(Response.json({ [point.id]: [] })));
+  fetch.mockResolvedValueOnce(Response.json({ [point.id]: [[candidate.slot_id, scan]] }));
   stubGlobal('fetch', fetch);
   vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
   const client = new QueryClient();
@@ -185,7 +185,7 @@ it('seeks the cited frame without PSNR and removes withdrawn checks on refocus w
   expect(video.currentTime).toBeCloseTo(0.25 + 0.5 / 24);
   click(evidence);
   expect(video.currentTime).toBeCloseTo(1.25 + 0.5 / 24);
-  expect(fetch).not.toHaveBeenCalled();
+  expect(fetch).toHaveBeenCalledTimes(1);
   const now = Date.now;
   vi.spyOn(Date, 'now').mockImplementation(() => now() + 61_000);
   act(() => {
@@ -193,7 +193,8 @@ it('seeks the cited frame without PSNR and removes withdrawn checks on refocus w
     window.dispatchEvent(new Event('visibilitychange'));
   });
   await eventually(() => expect(panel.isConnected).toBe(false));
-  expect(fetch).toHaveBeenCalledTimes(1);
+  const read = `/api/video-runs?run=${point.runId}&artifact=${point.artifactId}&format=scans`;
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([read, read]);
   expect(video.isConnected).toBe(true);
   expect(video.currentTime).toBeCloseTo(1.25 + 0.5 / 24);
 });
@@ -294,9 +295,12 @@ it('shows a newly read clip while another selected source is still pending', asy
   const pending = Promise.withResolvers<Response>();
   stubGlobal(
     'fetch',
-    vi.fn((url: string) =>
-      url.includes('run=123') ? Promise.resolve(Response.json(fast.stored)) : pending.promise,
-    ),
+    vi.fn((url: string) => {
+      if (url.includes('format=scans')) return Promise.resolve(new Response(null, { status: 204 }));
+      return url.includes('run=123')
+        ? Promise.resolve(Response.json(artifactClips(fast.stored)))
+        : pending.promise;
+    }),
   );
   container = document.createElement('div');
   document.body.append(container);
@@ -321,7 +325,7 @@ it('shows a newly read clip while another selected source is still pending', asy
   expect(container.querySelector('video')?.getAttribute('src')).toBe('/123.mp4');
   expect(container.textContent).toContain('Loading retained clips');
   await act(async () => {
-    pending.resolve(Response.json(slow.stored));
+    pending.resolve(Response.json(artifactClips(slow.stored)));
     await pending.promise;
   });
   expect(container.querySelectorAll('video')).toHaveLength(1);
@@ -402,11 +406,12 @@ it('waits for a newly wanted side before a reveal scrolls, even after an earlier
   const pending = Promise.withResolvers<Response>();
   stubGlobal(
     'fetch',
-    vi.fn((url: string) =>
-      url.includes('run=123')
+    vi.fn((url: string) => {
+      if (url.includes('format=scans')) return Promise.resolve(new Response(null, { status: 204 }));
+      return url.includes('run=123')
         ? Promise.resolve(new Response(null, { status: 500 }))
-        : pending.promise,
-    ),
+        : pending.promise;
+    }),
   );
   const queryClient = new QueryClient();
   const render = (shown: typeof points, reveal: number) => (
@@ -437,7 +442,7 @@ it('waits for a newly wanted side before a reveal scrolls, even after an earlier
     });
     expect(scroll, 'no scroll while the new side is still being read').not.toHaveBeenCalled();
     await act(async () => {
-      pending.resolve(Response.json(later.stored));
+      pending.resolve(Response.json(artifactClips(later.stored)));
       await pending.promise;
     });
     expect(scroll).toHaveBeenCalledTimes(1);

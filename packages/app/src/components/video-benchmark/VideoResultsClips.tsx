@@ -47,9 +47,8 @@ import { cost as dollars, reading as measured } from './format';
 import { hardwareLabel, type CostTier } from './hardware';
 import type { VideoPoint } from './metrics';
 import { isLossy, lossyLabel, optimizationsOf } from './optimizations';
-import { readPointArtifact } from './point-artifact';
+import { readPointSide } from './point-artifact';
 import {
-  publishedResultsSide,
   resultsClipGroups,
   resultsClipReference,
   type ResultsClip,
@@ -304,16 +303,6 @@ function pickerLabels(points: readonly VideoPoint[], locale: 'en' | 'zh', unoffi
   return label;
 }
 
-/** A point's published clips; null when its run stored none. Throws when the read fails. */
-async function readSide(
-  point: VideoPoint,
-  unofficialRun: string | undefined,
-  signal: AbortSignal,
-): Promise<ResultsClipSide | null> {
-  const saved = await readPointArtifact(point, unofficialRun, signal);
-  return saved && publishedResultsSide(saved, point);
-}
-
 export default function VideoResultsClips({
   points,
   openings,
@@ -565,7 +554,7 @@ export default function VideoResultsClips({
     setFailedKeys((previous) => (previous.size > 0 ? new Set() : previous));
     void Promise.allSettled(
       missing.map(async ({ point, key }) => {
-        const side = await readSide(point, unofficialRun, controller.signal);
+        const side = await readPointSide(point, unofficialRun, controller.signal);
         if (controller.signal.aborted) return null;
         cache.current.set(key, side);
         setRevision((n) => n + 1);
@@ -593,7 +582,7 @@ export default function VideoResultsClips({
     const key = sideKey(peeked);
     if (cache.current.has(key) || wanted.some((p) => sideKey(p) === key)) return undefined;
     const controller = new AbortController();
-    readSide(peeked, unofficialRun, controller.signal)
+    readPointSide(peeked, unofficialRun, controller.signal)
       .then((side) => {
         if (controller.signal.aborted) return;
         cache.current.set(key, side);

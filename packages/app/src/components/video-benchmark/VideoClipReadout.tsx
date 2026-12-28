@@ -838,7 +838,7 @@ export default function VideoClipReadout({
               label={short}
               locale={locale}
             />
-            {clip.side.visual && onEvidence && (
+            {clip.url && onEvidence && (
               <Suspense fallback={null}>
                 <VideoFrameScan
                   point={point}

@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { afterEach, describe, expect, it, vi, mock } from 'bun:test';
+import { artifactClips } from '@/components/video-benchmark/artifact-clips';
 import { videoHistoryEntry } from '@/components/video-benchmark/history';
 import { verifiedQuality } from '@/components/video-benchmark/reference-quality';
 import { referenceQualityFixture } from '@/components/video-benchmark/reference-quality.fixture';
@@ -81,10 +82,12 @@ function respond(query: URLSearchParams, failing?: number) {
         : { schemaVersion: 1, nextPage: null, entries: [entry(B200)] },
     );
   const id = Number(query.get('artifact'));
-  if (id === failing) return new Response(null, { status: 503 });
+  if (query.get('format') !== 'clips' || id === failing) return new Response(null, { status: 503 });
   return Response.json(
-    [B200, H100, UNAPPROVED, ...OUTSIDE.map(([saved]) => saved)].find(
-      (saved) => saved.artifact.id === id,
+    artifactClips(
+      [B200, H100, UNAPPROVED, ...OUTSIDE.map(([saved]) => saved)].find(
+        (saved) => saved.artifact.id === id,
+      )!,
     ),
   );
 }

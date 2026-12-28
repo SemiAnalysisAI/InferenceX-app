@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 import { mocked, stubEnv, unstubAllEnvs } from '@/test/helpers';
 import { GET } from '@/app/api/video-runs/route';
+import { artifactClips } from '@/components/video-benchmark/artifact-clips';
 import { VIDEO_HISTORY_MAX_PAGES, videoHistoryEntry } from '@/components/video-benchmark/history';
 import { referenceQualityFixture } from '@/components/video-benchmark/reference-quality.fixture';
 import { loadVideoPageData } from './video-page-data';
@@ -34,9 +35,8 @@ describe('VideoGenX first document', () => {
           { headers: { 'X-VideoGenX-Replay': '1' } },
         );
       }
-      expect(query.get('run')).toBe('456');
-      expect(query.get('artifact')).toBe('8');
-      return await Promise.resolve(Response.json(named.stored));
+      expect(query.toString()).toBe('format=clips&run=456&artifact=8');
+      return await Promise.resolve(Response.json(artifactClips(named.stored)));
     });
     const initial = await loadVideoPageData({ unofficialrun: '456' });
     expect(initial.state.unofficialRun).toBe('456');

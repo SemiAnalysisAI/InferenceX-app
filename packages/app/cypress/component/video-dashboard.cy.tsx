@@ -1,5 +1,6 @@
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import VideoDashboard from '@/components/video-benchmark/VideoDashboard';
+import { artifactClips } from '@/components/video-benchmark/artifact-clips';
 import type {
   VideoHistoryObservation,
   VideoHistoryPage,
@@ -163,8 +164,10 @@ const b200Frontier = (page: VideoHistoryPage, delay = 0, frame = FRAME) => {
     path,
     { ...asset, posterUrl: frame },
   ]);
-  const read = `/api/video-runs?run=${B200_RUN}&artifact=${point.artifactId}&format=published`;
-  cy.intercept('GET', read, (request) => request.reply({ body: saved, delay })).as('b200');
+  const clips = artifactClips(saved);
+  for (const gpus of [1, 2, 8]) clips.sides[`${lead.id}-g${gpus}`] = clips.sides[lead.id];
+  const read = `/api/video-runs?run=${B200_RUN}&artifact=${point.artifactId}&format=clips`;
+  cy.intercept('GET', read, (request) => request.reply({ body: clips, delay })).as('b200');
   return read;
 };
 
@@ -592,12 +595,13 @@ describe('VideoGenX Results', () => {
         };
         quality.reference.url = 'https://media.test/reference.mp4';
         saved.quality = [quality];
+        const clips = artifactClips(saved);
+        clips.sides[`${lead.id}-fbc`] = clips.sides[lead.id];
         // As in production, a read lands after the click's next frame.
-        cy.intercept(
-          'GET',
-          `/api/video-runs?run=${run}&artifact=${lead.artifactId}&format=published`,
-          { body: saved, delay: 400 },
-        );
+        cy.intercept('GET', `/api/video-runs?run=${run}&artifact=${lead.artifactId}&format=clips`, {
+          body: clips,
+          delay: 400,
+        });
       },
     });
     pickAgainst(/^H200/u);

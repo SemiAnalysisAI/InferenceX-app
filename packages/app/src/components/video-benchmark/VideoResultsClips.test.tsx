@@ -5,11 +5,11 @@ import { afterEach, beforeEach, expect, it, mock } from 'bun:test';
 import { render } from '@/test/dom';
 import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
 import VideoResultsClips from './VideoResultsClips';
+import { artifactClips, clipSide } from './artifact-clips';
 import { videoHistoryEntry, type VideoHistoryPage } from './history';
 import { videoClipSourceKey } from './initial-data';
 import { namedRunPoints } from './points';
 import { referenceQualityFixture } from './reference-quality.fixture';
-import { publishedResultsSide } from './results-clips';
 
 mock.module('@/lib/i18n/use-locale', () => ({ useLocale: () => 'en' }));
 beforeEach(() => stubGlobal('IS_REACT_ACT_ENVIRONMENT', true));
@@ -57,8 +57,7 @@ it('reads a side again when the run whose live document it showed is no longer n
   // The run has no published copy, so only a named run's read reaches its live document.
   stubGlobal('fetch', (url: string) => {
     requests.push(url);
-    if (url.includes('format=published'))
-      return Promise.resolve(new Response(null, { status: 204 }));
+    if (url.includes('format=clips')) return Promise.resolve(new Response(null, { status: 204 }));
     return Promise.resolve(Response.json(fixture.stored));
   });
   const view = render(clips(point.runId));
@@ -70,7 +69,7 @@ it('reads a side again when the run whose live document it showed is no longer n
   view.rerender(clips(undefined));
   await settle();
   expect(requests).toHaveLength(1);
-  expect(requests[0]).toContain('format=published');
+  expect(requests[0]).toContain('format=clips');
   expect(stageVideo()).toBeNull();
   // Naming the run again shows the live read it already has.
   requests.length = 0;
@@ -84,13 +83,12 @@ it('reads the live document when a run is named after its published read found n
   const { fixture, point, requests, clips, stageVideo } = listedRun();
   stubGlobal('fetch', (url: string) => {
     requests.push(url);
-    if (url.includes('format=published'))
-      return Promise.resolve(new Response(null, { status: 204 }));
+    if (url.includes('format=clips')) return Promise.resolve(new Response(null, { status: 204 }));
     return Promise.resolve(Response.json(fixture.stored));
   });
   const view = render(clips(undefined));
   await settle();
-  expect(requests.every((url) => url.includes('format=published'))).toBe(true);
+  expect(requests.every((url) => url.includes('format=clips'))).toBe(true);
   expect(stageVideo()).toBeNull();
   view.rerender(clips(point.runId));
   await settle();
@@ -102,10 +100,10 @@ it('keeps a published side seeded for a named run without reading it again', asy
   const { fixture, point, requests, clips, stageVideo } = listedRun();
   stubGlobal('fetch', (url: string) => {
     requests.push(url);
-    return Promise.resolve(Response.json(fixture.stored));
+    return Promise.resolve(Response.json(artifactClips(fixture.stored)));
   });
-  const seeded = { [videoClipSourceKey(point)]: publishedResultsSide(fixture.stored, point) };
-  render(clips(point.runId, seeded));
+  const side = clipSide(artifactClips(fixture.stored), point);
+  render(clips(point.runId, { [videoClipSourceKey(point)]: side }));
   await settle();
   expect(requests).toEqual([]);
   expect(stageVideo()).not.toBeNull();

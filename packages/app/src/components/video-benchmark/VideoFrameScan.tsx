@@ -5,8 +5,8 @@ import { ChevronRight } from 'lucide-react';
 import { track } from '@/lib/analytics/analytics';
 import { videoClipSourceKey } from './initial-data';
 import type { VideoPoint } from './metrics';
-import { readPointArtifact } from './point-artifact';
-import { publishedResultsSide, type ResultsClip } from './results-clips';
+import { readPointScans } from './point-artifact';
+import type { ResultsClip } from './results-clips';
 
 const patterns = ['darkFrames', 'stillSpans', 'brightnessAlternation'] as const;
 
@@ -58,15 +58,10 @@ export default function VideoFrameScan({
   // Share one read across slots and leave the media and PSNR caches alone.
   const checks = useQuery({
     queryKey: ['vgx-visual', videoClipSourceKey(point)],
-    // A timed-out read also returns an empty list. Recheck it once on mount.
-    initialData: clip.side.visual?.size ? clip.side.visual : undefined,
     staleTime: 60_000,
     refetchOnWindowFocus: true,
     retry: false,
-    queryFn: async ({ signal }) => {
-      const saved = await readPointArtifact(point, null, signal);
-      return saved ? (publishedResultsSide(saved, point).visual ?? null) : null;
-    },
+    queryFn: ({ signal }) => readPointScans(point, signal),
   });
   const check = checks.data?.get(clip.record.slotId);
   if (!check || checks.isError) return null;
