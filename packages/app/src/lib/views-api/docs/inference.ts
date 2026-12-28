@@ -6,6 +6,7 @@ import {
 import type { ApiOperation, ApiParameter, ApiResponse } from '@/lib/api/api-documentation';
 import {
   API_BASE_URL,
+  DEFAULT_SCENARIO_NOTE,
   MODEL_PARAM_FORMS,
   MODEL_RELEASE_LINE_NOTE,
 } from '@/lib/api/api-documentation-base';
@@ -46,14 +47,10 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'enum',
     description: text(
-      'Workload scenario. Aliases like 8k-1k and agentic are accepted.',
-      '工作负载场景。也接受 8k-1k、agentic 等别名。',
+      `Workload scenario. Aliases like 8k-1k and agentic are accepted. ${DEFAULT_SCENARIO_NOTE.en}`,
+      `工作负载场景。也接受 8k-1k、agentic 等别名。${DEFAULT_SCENARIO_NOTE.zh}`,
     ),
-    schema: {
-      type: 'string',
-      enum: TOKEN_SCENARIO_KEYS,
-      default: '8k/1k',
-    },
+    schema: { type: 'string', enum: TOKEN_SCENARIO_KEYS },
     example: 'agentic-traces',
   },
   {

@@ -19,8 +19,13 @@ mock.module('@semianalysisai/inferencex-db/queries/benchmarks', () => ({
   getAllBenchmarksForHistory: mockGetAllBenchmarksForHistory,
 }));
 
+mock.module('@/lib/compare/compare-availability', () => ({
+  getCachedAvailability: () => Promise.resolve([]),
+}));
+
 mock.module('@/lib/cache/api-cache', () => ({
   cachedQuery: (fn: (...args: unknown[]) => unknown) => fn,
+  cachedDerivedData: (fn: (...args: unknown[]) => unknown) => fn,
   cachedJson: mockCachedJson,
   cachedText: mockCachedText,
 }));
@@ -34,7 +39,7 @@ import { resolveDrafterVariant, rowInDrafterVariant } from '@semianalysisai/infe
 
 import type { BenchmarkRow } from '@/lib/api/api';
 
-import { GET } from './route';
+const { GET } = await import('./route');
 
 function request(path: string): NextRequest {
   return new NextRequest(new URL(path, 'http://localhost'));

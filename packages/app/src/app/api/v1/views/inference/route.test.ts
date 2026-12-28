@@ -47,6 +47,10 @@ mock.module('@semianalysisai/inferencex-db/queries/benchmarks', () => ({
   getBenchmarksForRun: mockGetBenchmarksForRun,
 }));
 
+mock.module('@/lib/compare/compare-availability', () => ({
+  getCachedAvailability: () => Promise.resolve([]),
+}));
+
 mock.module('@/lib/cache/api-cache', () => ({
   cachedQuery: (fn: (...args: unknown[]) => unknown) => fn,
   cachedDerivedData: (fn: (...args: unknown[]) => unknown) => fn,
@@ -55,8 +59,9 @@ mock.module('@/lib/cache/api-cache', () => ({
     new Response(data, { headers: { 'Content-Type': contentType } }),
 }));
 
-import { GET } from './route';
 import { EQUAL_POOL_COUNTS } from '@/lib/testing/mixed-pools';
+
+const { GET } = await import('./route');
 
 function request(path: string): NextRequest {
   return new NextRequest(new URL(path, 'http://localhost'));

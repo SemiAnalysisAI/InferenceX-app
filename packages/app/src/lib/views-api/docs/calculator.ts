@@ -1,6 +1,7 @@
 import type { ApiOperation, ApiResponse, ApiSchema } from '@/lib/api/api-documentation';
 import {
   API_BASE_URL,
+  DEFAULT_SCENARIO_NOTE,
   MODEL_PARAM_FORMS,
   MODEL_RELEASE_LINE_NOTE,
 } from '@/lib/api/api-documentation-base';
@@ -233,9 +234,9 @@ export const operations: ApiOperation[] = [
         'scenario',
         false,
         'enum',
-        'Workload scenario. Accepts 1k/1k, 1k/8k, 8k/1k (or hyphenated forms) and agentic-traces (alias agentic).',
-        '工作负载场景。支持 1k/1k、1k/8k、8k/1k（或连字符形式）以及 agentic-traces（别名 agentic）。',
-        { type: 'string', default: '8k/1k' },
+        `Workload scenario. Accepts 1k/1k, 1k/8k, 8k/1k (or hyphenated forms) and agentic-traces (alias agentic). ${DEFAULT_SCENARIO_NOTE.en}`,
+        `工作负载场景。支持 1k/1k、1k/8k、8k/1k（或连字符形式）以及 agentic-traces（别名 agentic）。${DEFAULT_SCENARIO_NOTE.zh}`,
+        { type: 'string' },
         '1k/1k',
       ),
       parameter(
