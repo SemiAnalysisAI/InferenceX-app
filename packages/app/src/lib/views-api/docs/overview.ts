@@ -26,8 +26,8 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'integer',
     description: text(
-      'Interactivity tier in output tokens per second per user. Cells are read at this tier.',
-      '交互性档位，单位为每用户每秒输出 token。所有单元格按该档位读取。',
+      'Interactivity tier in output tokens per second per user. Cells are read at this tier, or from a faster run that costs less.',
+      '交互性档位，单位为每用户每秒输出 token。单元格按该档位读取；如有速度更高且成本更低的测试，则采用该测试。',
     ),
     schema: { type: 'integer', enum: [30, 50, 75, 100, 150, 200], default: 100 },
     example: 100,

@@ -237,7 +237,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-rankings-view',
-    sourceSha256: '786910c07b522b995f81a9d09a5952f531fd986cb13868ccfc8bf7c067347283',
+    sourceSha256: '738ada1b3dc60d1244bdf4d1f10d58a812391ba44fc23f8e832cb8b6ca01f1a7',
   },
   {
     source: 'src/app/api/v1/views/reliability/route.ts',
@@ -1476,7 +1476,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/live-seo/run-rankings-data.server.ts',
-    sourceSha256: 'f0efb2eae6c2aec8d701fe7196a942dd43ee07ca1ca902a20626581380c011db',
+    sourceSha256: '446cadf287119202783199b2e296e6976839d85172cff27e58c7935f010a0448',
     reviewArea: {
       en: 'Available model and GPU pairs, scenario selection and run measurements.',
       zh: '有实测结果的模型与 GPU 组合、场景选择及测试数据。',
@@ -2454,7 +2454,7 @@ export const apiContractSourceDigests = [
     // parameter or response shape change, so the docs stand.
     // GLM-5.4 (InferenceX#5977) joins OVERVIEW_MODEL_SCENARIOS as AgentX-only. No
     // parameter or response shape change, so the docs stand.
-    sourceSha256: 'd18c53f21231cfcaca724cf6c92eb0041e198826c07d7c1707eca6246c7328e5',
+    sourceSha256: 'd48f378dbc0d52b521dd2b6e9be5bf8806ea867084d315a4bd0dd7afff1847ff',
     reviewArea: {
       en: 'Overview BFF tier, engine, comparison-window, reference, and model-scope parameters plus the OverviewPageData response shape.',
       zh: '概览 BFF 的档位、引擎、对比时间窗口、参考硬件和模型范围参数，以及 OverviewPageData 响应结构。',

@@ -2,6 +2,8 @@ import type { BenchmarkRow } from '@/lib/api/api';
 import type { Model } from '@/lib/catalog/data-mappings';
 import {
   buildOverviewModelSummaries,
+  OVERVIEW_HARDWARE,
+  overviewHardwareLabel,
   type OverviewModelSummary,
   type OverviewScenario,
 } from '@/lib/overview/overview-data';
@@ -10,6 +12,9 @@ import { buildRankingRows, type RankingKind, type RankingRow } from '@/lib/live-
 export const RANKING_TIERS = [50, 75, 100, 125, 150, 175, 200] as const;
 export type RankingTier = (typeof RANKING_TIERS)[number];
 export const RANKING_STANDARD_TIER: RankingTier = 125;
+export const RANKED_CHIP_LABELS = OVERVIEW_HARDWARE.map((hardware) =>
+  overviewHardwareLabel(hardware),
+);
 
 const MIN_RANKED_CHIPS = 2;
 

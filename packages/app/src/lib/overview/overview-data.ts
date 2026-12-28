@@ -572,7 +572,6 @@ function readFreshness(read: ConfigTierRead): string {
 
 function compareTierReads(a: ConfigTierRead, b: ConfigTierRead): number {
   return (
-    Number(isInRangeTierRead(b)) - Number(isInRangeTierRead(a)) ||
     (b.value ?? -1) - (a.value ?? -1) ||
     readFreshness(b).localeCompare(readFreshness(a)) ||
     b.config.latestDate.localeCompare(a.config.latestDate) ||
@@ -624,16 +623,17 @@ function selectPlatformRead(
     return { ...readConfigAtTier(config, tier), config: view };
   });
 
+  const serving: ConfigTierRead[] = [];
   for (const priority of OVERVIEW_SLICE_PRIORITY) {
-    const exact = reads
-      .filter(
-        (read) =>
-          read.config.precision === priority.precision &&
-          isSpeculativeDecode(read.config.specMethod) === priority.speculative &&
-          isInRangeTierRead(read),
-      )
-      .toSorted(compareTierReads)[0];
-    if (exact) return exact;
+    const slice = reads.filter(
+      (read) =>
+        read.value !== null &&
+        read.config.precision === priority.precision &&
+        isSpeculativeDecode(read.config.specMethod) === priority.speculative,
+    );
+    serving.push(...slice);
+    // A series measured only above the tier never qualifies a chip, but it does beat a slower one.
+    if (slice.some(isInRangeTierRead)) return serving.toSorted(compareTierReads)[0];
   }
 
   const bestMissingRead = reads.toSorted(
@@ -675,7 +675,7 @@ function missingReasonForPlatform(
   read: OverviewTierRead,
   tier: number,
 ): OverviewMissingReason | null {
-  if (isInRangeTierRead(read)) return null;
+  if (read.value !== null) return null;
   if (hardwareRows.length === 0) return 'no_scenario_data';
   if (!hardwareRows.some((row) => OVERVIEW_PRECISIONS.includes(row.precision))) {
     return 'int4_bf16_only';
