@@ -474,7 +474,7 @@ describe('VideoGenX results contract', () => {
       i_dstart: '2026-09-01',
       i_dend: '2026-10-18',
       // The hardware shown, as the inference legend keeps it.
-      i_active: 'gb200,b300,b200,h200,h100,a100,rtx5090,rtx4090,ascend950pr',
+      i_active: 'vr200,gb200,b300,b200,h200,h100,a100,rtx5090,rtx4090,ascend950pr',
       v_deadline: '60',
       v_tier: 'r',
       i_vx: 'gpus',
@@ -496,6 +496,7 @@ describe('VideoGenX results contract', () => {
       'kjPerClip',
     );
     expect(parseResultsState('i_active=b200,h200').hidden).toEqual([
+      'vr200',
       'gb200',
       'b300',
       'mi355x',

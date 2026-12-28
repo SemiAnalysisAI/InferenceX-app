@@ -137,7 +137,7 @@ describe('native srt-slurm H3 bundle', () => {
     expect(source.observations[0].workloadKey).toEqual(expect.any(String));
   });
 
-  it('names the hardware only from the site record or the CI runner', async () => {
+  it('prefers the site GPU model, then the sealed cluster, then the CI runner', async () => {
     expect(
       nativeHardware({ site: { gpu_model: 'NVIDIA H200' }, ci: { runner_name: 'b200-x' } }),
     ).toBe('NVIDIA H200');
@@ -145,6 +145,7 @@ describe('native srt-slurm H3 bundle', () => {
     // The sealed aggregate's cluster outranks the runner's name.
     expect(nativeHardware({ ci: { runner_name: 'runner-07' } }, 'b200-nscale')).toBe('B200');
     expect(nativeHardware({ ci: { runner_name: 'h200-dgxc-gha-01' } }, 'b200-nscale')).toBe('B200');
+    expect(nativeHardware(null, 'vr200-nv')).toBe('Vera Rubin NVL72');
     expect(nativeHardware({ ci: { runner_name: 'gb200-nvl72-02' } })).toBe('GB200 NVL72');
     expect(nativeHardware({ ci: { runner_name: 'a100-cw_00' } }, 'a100-cw')).toBe('A100');
     expect(nativeHardware({ ci: { runner_name: 'rtx5090-exo8_00' } }, 'rtx5090-exo8')).toBe(

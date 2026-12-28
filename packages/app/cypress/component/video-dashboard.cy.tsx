@@ -801,6 +801,12 @@ describe('VideoGenX Results', () => {
       },
       editPage: (page) => {
         addNamedRun(page);
+        const named = page.entries[0].sources[0];
+        named.hardware = 'Vera Rubin NVL72';
+        for (const observation of named.observations) {
+          observation.hardware = named.hardware;
+          observation.results = { ...evidence(observation), engine: 'vllm-omni' };
+        }
         // Stored runs may have clips, so a click on H200 plays it.
         for (const entry of page.entries) entry.publishedAt = '2026-11-01T00:00:00.000Z';
       },
@@ -809,7 +815,13 @@ describe('VideoGenX Results', () => {
     seriesPills()
       .filter((_, pill) => getComputedStyle(pill).opacity === '1')
       .should('have.length', 4);
-    cy.contains('[data-series-pill]', 'unofficial').should('exist');
+    cy.contains('[data-series-pill]', 'unofficial').should(($pill) => {
+      const clip = $pill[0].closest('svg')!.querySelector('#clip-video-results-chart rect')!;
+      const badge = $pill[0].querySelector('rect')!;
+      expect(badge.getBoundingClientRect().width, 'unofficial label fits the plot').to.be.at.most(
+        Number(clip.getAttribute('width')),
+      );
+    });
     hardwarePoints('h200').find('.visible-shape').click({ force: true });
     playing().should('have.attr', 'data-hardware', 'h200');
     seriesPills().should('have.length', 3);

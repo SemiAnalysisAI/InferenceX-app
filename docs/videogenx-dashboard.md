@@ -17,6 +17,7 @@
 - `qualifies` needs a complete run at concurrency 1, exactly 20 scheduled clips, at least 10 valid clips, a recorded workload key and `RESULTS_HARDWARE`.
 - The identity holds model revision, generation settings, prompts, seeds and measurement semantics, so cells differing in any never compare.
 - MI355X is listed before its first matched run; other hardware appears only with qualified data.
+- A native `vr200-nv` run maps to Vera Rubin NVL72 (`vr200`). Use `/vgx?i_active=vr200` to show only Rubin on the dashboard. The API accepts `r_hidden=vr200` to hide it.
 - Missing metadata is never filled from a runtime SHA or hardware name.
 - `latest` (`results.ts`) groups cells by workload, then `latestVideoCells` keeps the newest per hardware, deployment and concurrency.
   - Deployment = runtime (engine, declared optimizations, precision) plus GPU count, TP and Ulysses.

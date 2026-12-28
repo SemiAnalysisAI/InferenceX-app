@@ -141,6 +141,7 @@ export function latestVideoCells(points: VideoPoint[]): VideoPoint[] {
 }
 
 export const RESULTS_HARDWARE = [
+  'vr200',
   'gb200',
   'b300',
   'b200',

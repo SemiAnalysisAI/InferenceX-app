@@ -1178,9 +1178,9 @@ const NEW_VIEWS = {
       roster: {
         ...strings,
         description:
-          'Default GB200, B200, MI355X and H200 slots, plus H100, B300, A100, RTX 5090 or RTX 4090 when qualified approved or exact named diagnostic evidence is available.',
+          'Legend keys for qualified results from approved runs, the selected unofficial run and official previews. MI355X is always listed. Vera Rubin NVL72 uses vr200.',
         'x-description-zh':
-          '默认包含 GB200、B200、MI355X 和 H200；存在符合门槛的已批准 H100、B300、A100、RTX 5090 或 RTX 4090 结果或明确指定的诊断运行时增加相应硬件。',
+          '图例列出已批准的运行、选中的非正式运行和官方预览中达到展示门槛的硬件键。MI355X 始终列出。Vera Rubin NVL72 对应 vr200。',
       },
       coverage: {
         type: 'object',

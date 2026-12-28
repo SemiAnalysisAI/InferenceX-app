@@ -22,9 +22,12 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  fitPillSegments,
+  measurePillText,
   placeLineLabels,
   placePointLabels,
   renderLineLabels,
+  renderPillSegments,
 } from '@/components/inference/ui/line-label-layer';
 import ChartLegend, { type CommonLegendItemProps } from '@/components/ui/chart-legend';
 import { ChartPointDetails, type ChartPointDetailsLink } from '@/components/ui/chart-point-details';
@@ -548,12 +551,19 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
       },
       configureText: (text, label) => {
         const name = hardwareLabel(pills.get(label.key)!.hardwareKey);
-        text
-          .selectAll('tspan')
-          .data([name, label.label.slice(name.length)])
-          .join('tspan')
-          .attr('font-weight', (_, index) => (index === 0 ? 700 : 400))
-          .text(String);
+        // Wrap long labels before the plot clips the unofficial marker.
+        const width = size.width - Number(text.attr('x') ?? 0) - 10;
+        const segments = [
+          { className: 'll-gpu', text: name, weight: '700', fill: 'white' },
+          {
+            className: 'll-detail',
+            text: label.label.slice(name.length),
+            weight: '400',
+            fill: 'white',
+          },
+        ];
+        const fitted = fitPillSegments(segments, width, measurePillText);
+        renderPillSegments(text, fitted, width, measurePillText);
       },
     },
   );
