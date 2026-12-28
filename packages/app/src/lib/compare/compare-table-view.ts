@@ -12,7 +12,7 @@ export function emptyCompareTableData(): CompareTableData {
   return { defaultTargets: [], ssrRows: [], interactivityRange: { min: 0, max: 100 } };
 }
 
-/** Cost per million tokens at three significant figures, shared by the prose and the table. */
+/** Cost per million tokens at two or three significant figures, shared by the prose and the table. */
 export function fmtCost(v: number): string {
   if (v >= 10) return `$${v.toFixed(1)}`;
   if (v >= 0.1) return `$${v.toFixed(2)}`;
