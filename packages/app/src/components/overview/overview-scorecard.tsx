@@ -72,6 +72,7 @@ function buildOverviewFormatters(locale: OverviewLocale): Formatters {
       currency: 'USD',
       minimumFractionDigits: 3,
       maximumFractionDigits: 3,
+      minimumSignificantDigits: 2,
       maximumSignificantDigits: 2,
       roundingPriority: 'morePrecision',
     }),
