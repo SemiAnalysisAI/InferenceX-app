@@ -1,3 +1,4 @@
+import { publicPreviewRow } from '@/lib/benchmarks/partner-preview';
 import { NextResponse } from 'next/server';
 
 import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
@@ -30,7 +31,7 @@ export async function GET(request: Request) {
   if (FIXTURES_MODE) return cachedJson(request, loadFixture('submissions'));
   try {
     const [summary, volume] = await Promise.all([getCachedSummary(), getCachedVolume()]);
-    return cachedJson(request, { summary, volume });
+    return cachedJson(request, { summary: summary.map(publicPreviewRow), volume });
   } catch (error) {
     console.error('Error fetching submissions:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

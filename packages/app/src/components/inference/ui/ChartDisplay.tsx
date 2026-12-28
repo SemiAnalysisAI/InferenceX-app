@@ -1,4 +1,5 @@
 'use client';
+import { hidesDeployment } from '@/lib/catalog/serving-image';
 import { isVideoModelId } from '@/components/video-benchmark/models';
 import { CHIP_BASIS_METRICS, chipBasisCsvNote } from '@/lib/benchmarks/chip-basis';
 import { applyByUseMemoryCost } from '@/lib/benchmarks/memory-basis';
@@ -1375,6 +1376,13 @@ export default function ChartDisplay({
             },
             powerRole,
           );
+          if (hidesDeployment({ model: graph.model })) {
+            const hidden =
+              /^(?:TP|EP|DP|PP|DP Attention|Is Multinode|Disaggregated|Physical Chips|Image|Offload Mode|KV Offloading|Recipe Fingerprint|Parallelism|Topology|(?:Num )?(?:Prefill|Decode) .+)$/u;
+            headers.forEach((header, i) => {
+              if (hidden.test(header)) for (const row of rows) row[i] = '';
+            });
+          }
           const issueNotes = matchKnownConfigIssues(graph.model, [
             ...visibleData,
             ...visibleOverlayRowsForExport,
@@ -2216,6 +2224,13 @@ export default function ChartDisplay({
                       description={t.inferencePerformanceDesc}
                       actions={<ShareButton />}
                     />
+                  )}
+                  {hidesDeployment({ model: selectedModel }) && (
+                    <p role="note" className="text-sm text-muted-foreground">
+                      {locale === 'zh'
+                        ? '官方预览 · RadixArk 和 Inferact 在 GB300 上实测，SemiAnalysis 已核验结果。部署配置暂不公开，模型权重开放后计划在上游 CI 复测。'
+                        : 'Official Preview · RadixArk and Inferact ran these GB300 benchmarks. SemiAnalysis verified the results. Deployment details are withheld. We plan to rerun in upstream CI when the weights are public.'}
+                    </p>
                   )}
                   <ChartControls
                     scenarioInFooter={!powerXSurface}
