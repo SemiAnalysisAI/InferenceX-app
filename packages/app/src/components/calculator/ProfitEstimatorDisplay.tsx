@@ -1413,7 +1413,7 @@ function ProfitEstimatorInner({
             {historyMissing.length > 0 && <> · {t.historyNoData(historyMissing.join(', '))}</>}
           </p>
         )}
-        <div className="space-y-1 empty:hidden">
+        <div className="mt-3 space-y-1 empty:hidden">
           <OfficialPreviewNotices
             series={estimate.rows}
             model={selectedModel}
