@@ -227,6 +227,34 @@ token count). Router gate weights are counted at their stored `router.gate.dtype
 会与同形状的单设备 top-k 用例画在同一条曲线上（同一 token 数下最多 10 个用例）。router gate
 权重按 `router.gate.dtype` 的实际存储宽度计算字节数。
 
+## Partly computed attention batches
+
+Since vLLM 0.32, the last DeepSeek-V4.1 attention layers (compression ratio 1) compute only the last
+`window` (128) tokens of each request. The layer that writes the KV cache the later ones reuse still
+writes keys and values for every token. OperatorX stores the scheduled batch in `args` and the rows the
+module received in `backend_meta.module_calls`. `computedArgs()` in
+`packages/db/src/operatorx/normalize.ts` turns the scheduled batch into the computed one, so a case
+stands for the work behind its latency: `1×q16384 ctx0` becomes `1×q128 ctx16256`, with ` kv16384`
+for the layer that writes every token's keys and values.
+
+vLLM 0.32 and newer do not skip tokens in every setup, so a run that did not record the rows leaves
+open what it computed. Its timings and crashes count as missing for the scheduled batch, and an older
+run that computed the whole batch can fill the case. A batch vLLM rejected stays `unsupported`. Before
+comparison format 7, partial timings were credited with the whole batch, which put 232 of the 19,696
+measured attention cases above the roofline (up to 40×).
+
+中文：自 vLLM 0.32 起，DeepSeek-V4.1 最后几个 attention 层（压缩比为 1）只计算每个请求最后
+`window`（128）个 token。负责写入 KV 缓存、供后续层复用的那一层，仍会为全部 token 写入 key 和
+value。OperatorX 在 `args` 中保存调度的 batch，在 `backend_meta.module_calls` 中保存模块实际收到的
+行数。`packages/db/src/operatorx/normalize.ts` 中的 `computedArgs()` 把调度的 batch 换算为实际计算的
+batch，因此每个用例都对应其延迟背后的真实工作量：`1×q16384 ctx0` 变为 `1×q128 ctx16256`，为全部
+token 写入 key 和 value 的层另加 ` kv16384`。
+
+vLLM 0.32 及更新版本并非在所有配置下都会跳过 token，因此未记录行数的运行无法说明实际计算了多少。
+对于调度的 batch，这类运行的耗时和崩溃均记为 missing，可由更早的、计算了完整 batch 的运行补上。
+vLLM 拒绝执行的 batch 仍为 `unsupported`。对比格式 7 之前，只计算了一部分的结果按完整 batch 计算
+工作量，19,696 个已实测的 attention 用例中有 232 个因此高于 roofline（最高达 40 倍）。
+
 ## Default MoE workload
 
 When `workload` is absent or names no available workload (for example `workload=moe`), the MoE

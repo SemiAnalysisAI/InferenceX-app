@@ -67,6 +67,12 @@ const v4 = (indexer: string, ctx: number) => ({
   batch: { groups: [{ count: 16, q: 1, ctx }] },
 });
 
+const v41KvSource = (group: Record<string, number>) => ({
+  ...v4('own', 0),
+  source: true,
+  batch: { groups: [{ count: 1, ...group }] },
+});
+
 describe('OperatorX useful FLOPs and bytes', () => {
   it('keeps the single-device MoE counts unchanged', () => {
     // Values the comparison projection stored for T=8 before sharding was accounted for.
@@ -140,6 +146,20 @@ describe('OperatorX useful FLOPs and bytes', () => {
     ).toBe(16 * 65536 * 128);
     expect(usefulFlops('dsv4_attn', v4('shared', 131072))!).toBeGreaterThan(
       usefulFlops('dsv4_attn', v4('reuse', 131072))!,
+    );
+  });
+
+  it('counts the keys and values a DeepSeek-V4.1 layer writes for tokens that do not attend', () => {
+    const whole = v41KvSource({ q: 16_384, ctx: 0 });
+    const lastWindow = v41KvSource({ q: 128, ctx: 16_256, kv: 16_384 });
+    const writesOnlyItsOwn = v41KvSource({ q: 128, ctx: 16_256 });
+    const skipped = 16_384 - 128;
+
+    expect(
+      usefulFlops('dsv4_attn', lastWindow)! - usefulFlops('dsv4_attn', writesOnlyItsOwn)!,
+    ).toBe(2 * skipped * 5120 * (3 * 512 + 128));
+    expect(usefulBytes('dsv4_attn', whole)! - usefulBytes('dsv4_attn', lastWindow)!).toBe(
+      skipped * 5120 * 2,
     );
   });
 
