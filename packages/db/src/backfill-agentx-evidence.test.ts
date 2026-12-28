@@ -8,6 +8,7 @@ import { backfillEvidence, evidenceOptions, planEvidence } from './backfill-agen
 import { CHART_SERIES_SUMMARY_VERSION, encodeChartSeriesSummary } from './etl/chart-series-summary';
 import { CHART_SERIES_VERSION, type ChartSeries } from './etl/compute-chart-series';
 import type { Sql } from './etl/db-utils';
+import { visibilityLoss } from './lib/agentx-visibility';
 import type { AggregateStatsRow } from './queries/agentic-aggregates';
 import { percentilesOf, STATS_VERSION } from './queries/agentic-shared';
 import { withTraceEvidence, type RawMetaRow } from './queries/trace-server-metrics';
@@ -600,6 +601,30 @@ describe('AgentX visibility guard across readers', () => {
       trace_loss: 'prefillTps|decodeTps',
       stats_loss: 'prefixCacheHitRate',
     });
+  });
+
+  it('lets only verified server totals replace completed response usage', () => {
+    const { config } = point();
+    const restored = {
+      ...metrics,
+      total_prompt_tokens: 100,
+      total_generation_tokens: 10,
+      server_metrics_ingest_version: 1,
+      server_counter_pair_verified: 1,
+    };
+    const withheld = {
+      ...restored,
+      server_mixed_window: 1,
+      server_response_prompt_tokens: 100,
+      server_response_generation_tokens: 10,
+      server_response_requests: 1,
+    };
+    expect(visibilityLoss(withheld, restored, config)).toEqual([]);
+    expect(visibilityLoss(withheld, { ...restored, server_mixed_window: 1 }, config)).toEqual([
+      'server_response_prompt_tokens',
+      'server_response_generation_tokens',
+      'server_response_requests',
+    ]);
   });
 
   it('blocks a rebuild that drops a served series or stat even when evidence improves', async () => {

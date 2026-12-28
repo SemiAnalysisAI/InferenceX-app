@@ -32,7 +32,7 @@ export const rateFields = [
   'server_cpu_cache_hit_rate',
   'server_external_cache_hit_rate',
 ] as const;
-const protectedFields = [...totalFields, ...rateFields, ...responseKeys, 'gpu_kv_cache_usage_pct'];
+const protectedFields = [...totalFields, ...rateFields, 'gpu_kv_cache_usage_pct'];
 type Metrics = Record<string, number>;
 const stages = ['production', 'reader', 'proposed', 'guarded'];
 const fields = [...totalFields, ...rateFields];
@@ -120,7 +120,7 @@ export function publicFields(
 export function lostFields(
   before: Record<string, number>,
   after: Record<string, number>,
-  keys: readonly string[] = protectedFields,
+  keys: readonly string[],
 ) {
   return keys.filter((key) => Number.isFinite(before[key]) && !Number.isFinite(after[key]));
 }
@@ -186,7 +186,9 @@ export function visibilityLoss(
 ) {
   const before = publicFields(prior, config);
   const after = publicFields(proposed, config);
-  const lost = lostFields(before, after);
+  // Response usage only stands in for server totals the reader withholds.
+  const kept = countersUnavailable(after) ? [...protectedFields, ...responseKeys] : protectedFields;
+  const lost = lostFields(before, after, kept);
   if (!cacheUnavailable(before) && cacheUnavailable(after)) lost.push('cache_available');
   if (!countersUnavailable(before) && countersUnavailable(after)) lost.push('counters_available');
   return lost;
