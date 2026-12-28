@@ -21,11 +21,14 @@ describe('ssdOffloadCallout', () => {
     expect(callout?.label).toBe('SGLang at high concurrency with Mooncake SSD offload');
     expect(callout?.points.map((p) => p.x)).toEqual([960, 1800, 2432]);
     expect(ssdOffloadCallout(vllm, 'MiniMax-M4', 'en')?.points.map((p) => p.x)).toEqual([1600]);
+    expect(ssdOffloadCallout(vllm, 'MiniMax-M4', 'en')?.label).toBe(
+      'vLLM at high concurrency with Mooncake SSD offload',
+    );
     expect(ssdOffloadCallout(sglang, 'MiniMax-M4', 'zh')?.label).toBe(
       'SGLang 高并发下使用 Mooncake SSD 卸载',
     );
     expect(ssdOffloadCallout(vllm, 'MiniMax-M4', 'zh')?.label).toBe(
-      'vLLM 高并发下使用 MFlashKV SSD 卸载',
+      'vLLM 高并发下使用 Mooncake SSD 卸载',
     );
   });
 
