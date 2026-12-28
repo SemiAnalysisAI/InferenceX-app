@@ -1,4 +1,4 @@
-import type { InferenceData } from '@/components/inference/types';
+import type { AggDataEntry, InferenceData } from '@/components/inference/types';
 
 export const meaningfulParallelismSize = (
   ...values: (number | null | undefined)[]
@@ -115,7 +115,7 @@ const asBool = (v: boolean | string | undefined): boolean | undefined =>
   typeof v === 'string' ? v === 'true' : v;
 
 /** The chart's parallelism label for one point, e.g. TP8 EP8 DPA or 1P TP4 / 2D TP8. */
-export const pointParallelismLabel = (d: InferenceData): string => {
+export const pointParallelismLabel = (d: InferenceData | AggDataEntry): string => {
   const aggregateDcp = meaningfulParallelismSize(d.prefill_dcp_size, d.decode_dcp_size);
   const aggregatePcp = meaningfulParallelismSize(d.prefill_pcp_size, d.decode_pcp_size);
   const label = parallelismLabel({

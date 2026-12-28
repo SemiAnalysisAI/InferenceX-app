@@ -1005,8 +1005,7 @@ describe('new dashboard projections', () => {
 
 describe('cache-reuse recipe selection', () => {
   const query = 'model=DeepSeek-V4-Pro&scenario=agentic-traces&precisions=fp4';
-  const original = 'agg|sn|p1x8/1/-|d1x8/1/-|g8+8|spec-none|offload-off|';
-  const selected = 'agg|sn|p1x8/1/-|d1x16/1/-|g8+16|spec-none|offload-on|';
+  const linked = 'agg|sn|p1x8/1/-|d1x16/1/-|g8+16|spec-none|offload-on|';
   const rows = [
     agenticRow({ id: 1, conc: 8 }),
     agenticRow({ id: 2, conc: 16 }),
@@ -1026,13 +1025,13 @@ describe('cache-reuse recipe selection', () => {
   it('returns the selected recipe without mixing another recipe at the same concurrency', async () => {
     mocks.benchmarks.mockImplementation(() => Response.json(rows));
     const response = await cache(
-      req('cache-reuse', `${query}&recipe=${encodeURIComponent(selected)}`),
+      req('cache-reuse', `${query}&recipe=${encodeURIComponent('TP16 · KV offload')}`),
     );
     expect(response.status).toBe(200);
     const body = await response.json();
-    expect(body.params.recipe).toBe(selected);
+    expect(body.params.recipe).toBe('TP16 · KV offload');
     expect(body.data.recipes).toHaveLength(2);
-    expect(body.data.recipe).toBe(selected);
+    expect(body.data.recipe).toBe('TP16 · KV offload');
     expect(body.data.bars).toHaveLength(1);
     expect(body.data.bars[0]).toMatchObject({ concurrency: 16, share: { hbm: 0.6, host: 0.2 } });
     expect(body.data.bars[0].point.sourceRow.id).toBe(3);
@@ -1040,11 +1039,11 @@ describe('cache-reuse recipe selection', () => {
   it('offers recipe selection for overlay-only configurations', async () => {
     mocks.unofficial.mockImplementation(() => Response.json({ benchmarks: rows, evaluations: [] }));
     const response = await cache(
-      req('cache-reuse', `${query}&unofficialrun=123&recipe=${encodeURIComponent(selected)}`),
+      req('cache-reuse', `${query}&unofficialrun=123&recipe=${encodeURIComponent(linked)}`),
     );
     expect(response.status).toBe(200);
     const body = await response.json();
-    expect(body.params.recipe).toBe(selected);
+    expect(body.params.recipe).toBe('TP16 · KV offload');
     expect(body.data.recipes).toHaveLength(2);
     expect(body.data.series).toHaveLength(1);
     expect(body.data.bars).toHaveLength(1);
@@ -1057,7 +1056,7 @@ describe('cache-reuse recipe selection', () => {
       const response = await cache(req('cache-reuse', query + suffix));
       expect(response.status).toBe(200);
       const body = await response.json();
-      expect(body.params.recipe).toBe(original);
+      expect(body.params.recipe).toBe('TP8 · no offload');
       expect(
         body.data.bars.map((bar: { point: { sourceRow: BenchmarkRow } }) => bar.point.sourceRow.id),
       ).toEqual([1, 2]);

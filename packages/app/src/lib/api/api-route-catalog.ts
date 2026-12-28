@@ -760,7 +760,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'list-benchmarks',
-    sourceSha256: 'da297ce49ad5609766280af1715ec8bb51c1bf22964730ddcec10b16119fd6d4',
+    sourceSha256: '5f66a6bd80a582debe3d4a35179068dadb1934ef9c8cfeaffb19e2802364719b',
   },
   {
     source: 'src/app/api/v1/benchmarks/history/route.ts',

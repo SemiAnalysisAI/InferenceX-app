@@ -114,8 +114,9 @@ const STRINGS = {
     configPlaceholder: 'Configuration',
     recipeLabel: 'Recipe',
     recipeTooltip:
-      'Parallelism, speculative decoding, and KV offload of the plotted rows. A configuration can run several recipes at the same concurrency; each is plotted on its own so one sweep never mixes them.',
-    recipeOption: (label: string, rows: number) => `${label} (${rows} rows)`,
+      'Parallelism, speculative decoding, and KV offload of the plotted rows. A configuration can run several recipes at the same concurrency; each is plotted on its own so one sweep never mixes them. When a recipe ran more than once at the same concurrency, the chart shows the run with the highest throughput.',
+    recipeOption: (label: string, rows: number) =>
+      `${label} (${rows} ${rows === 1 ? 'row' : 'rows'})`,
     ceiling: 'Theoretical ceiling',
     errorLoading: 'Error loading data. Please try a different selection.',
     noData:
@@ -151,7 +152,7 @@ const STRINGS = {
     configPlaceholder: '配置',
     recipeLabel: '方案',
     recipeTooltip:
-      '所绘数据行的并行方式、投机解码与 KV offload 设置。同一配置在相同并发数下可能有多个方案，每次只绘制一个，避免在同一条扫描中混用。',
+      '所绘数据行的并行方式、投机解码与 KV offload 设置。同一配置在相同并发数下可能有多个方案，每次只绘制一个，避免在同一条扫描中混用。同一方案在相同并发数下运行过多次时，图中显示吞吐量最高的一次。',
     recipeOption: (label: string, rows: number) => `${label}（${rows} 行）`,
     ceiling: '理论上限',
     errorLoading: '加载数据出错，请尝试其他选择。',
