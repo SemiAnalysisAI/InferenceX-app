@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 
 import { chartNoticeKey } from '@/components/inference/hooks/use-dismissed-chart-notices';
 import type { KnownIssueLayerOptions } from '@/components/inference/utils/knownIssueAnnotations';
+import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 
 export const POWERX_LEGEND_NOTICE_QUERY = '(max-width: 1279px)';
 
@@ -51,4 +52,14 @@ export function PowerXChartNotices({ annotations, onLinkClick, onDismiss, dismis
       </div>
     );
   });
+}
+
+/** A phone chart's notices, listed above the plot. The exported image draws them in the plot. */
+export function PhoneChartNotices(props: Props) {
+  if (!useIsMobileViewport() || props.annotations.length === 0) return null;
+  return (
+    <div className="no-export mt-3">
+      <PowerXChartNotices {...props} />
+    </div>
+  );
 }

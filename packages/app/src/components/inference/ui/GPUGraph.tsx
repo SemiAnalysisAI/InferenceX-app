@@ -91,6 +91,7 @@ import { useComparisonSeries } from '@/components/inference/hooks/useComparisonS
 import { usePowerTraceAction } from '@/components/inference/hooks/usePowerTraceAction';
 import { pointLabelText } from '@/components/inference/ui/point-label';
 import { scatterPointConfigId } from '@/components/inference/utils/point-identity';
+import { PhoneChartNotices } from '@/components/inference/powerx/PowerXChartNotices';
 import {
   type KnownIssueAnnotation,
   createKnownIssueLayer,
@@ -561,6 +562,22 @@ const GPUGraph = React.memo(
       locale,
     ]);
 
+    const noticeActions = useMemo(
+      () => ({
+        onLinkClick: (annotation: KnownIssueAnnotation) =>
+          annotation.issue &&
+          track('inference_known_issue_clicked', {
+            gpu: annotation.issue.hwKey,
+            issue: annotation.issue.issueRef,
+          }),
+        onDismiss: (annotation: KnownIssueAnnotation) => {
+          track('inference_chart_notice_dismissed', { notice: chartNoticeKey(annotation) });
+          dismissNotice(annotation);
+        },
+        dismissLabel: locale === 'zh' ? '关闭提示' : 'Dismiss notice',
+      }),
+      [dismissNotice, locale],
+    );
     const knownIssueLayer = useMemo(
       () =>
         createKnownIssueLayer(
@@ -571,17 +588,7 @@ const GPUGraph = React.memo(
             foreground: getCssColor('--foreground'),
             mutedForeground: getCssColor('--muted-foreground'),
             topInset: betterCornerTopInset(betterDirection),
-            onLinkClick: (annotation) =>
-              annotation.issue &&
-              track('inference_known_issue_clicked', {
-                gpu: annotation.issue.hwKey,
-                issue: annotation.issue.issueRef,
-              }),
-            onDismiss: (annotation) => {
-              track('inference_chart_notice_dismissed', { notice: chartNoticeKey(annotation) });
-              dismissNotice(annotation);
-            },
-            dismissLabel: locale === 'zh' ? '关闭提示' : 'Dismiss notice',
+            ...noticeActions,
           }),
           `${paletteIdentity}:${[...dismissedNotices].join(',')}:${betterCornerTopInset(betterDirection)}`,
         ),
@@ -591,9 +598,8 @@ const GPUGraph = React.memo(
         knownIssueAnnotations,
         getCssColor,
         paletteIdentity,
-        dismissNotice,
+        noticeActions,
         dismissedNotices,
-        locale,
       ],
     );
 
@@ -1538,7 +1544,12 @@ const GPUGraph = React.memo(
         watermark={getChartWatermark()}
         testId="gpu-graph"
         grabCursor={true}
-        caption={caption}
+        caption={
+          <>
+            {caption}
+            <PhoneChartNotices annotations={knownIssueAnnotations} {...noticeActions} />
+          </>
+        }
         footer={footer}
         xScale={{ type: 'linear', domain: xExtent, nice: true }}
         yScale={{ type: logScale ? 'log' : 'linear', domain: yDomain, nice: true }}
