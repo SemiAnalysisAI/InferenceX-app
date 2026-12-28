@@ -5,6 +5,7 @@ import type { KnownConfigIssue } from '@/lib/benchmarks/known-issues';
 import type { CustomLayerConfig, RenderContext } from '@/lib/d3-chart/D3Chart/types';
 import type { ContinuousScale } from '@/lib/d3-chart/types';
 import { chartFont, measureTextWidth } from '@/lib/d3-chart/dynamic-margins';
+import { drawnRects, rectsOverlap, type Rect } from '@/lib/d3-chart/plot-obstacles';
 import { CHART_TYPE } from '@/lib/d3-chart/typography';
 import {
   drawEngineLogos,
@@ -122,6 +123,8 @@ const SWATCH_R = 4;
 const SWATCH_SPACE = 14;
 const ARROW_STANDOFF = 9;
 const MIN_ARROW_LEN = 24;
+const OBSTACLE_GAP = 6;
+const POINT_R = 5;
 const DISMISS_SPACE = 16;
 const DISMISS_HALF = 3.5;
 const DISMISS_SIZE = 14;
@@ -144,6 +147,17 @@ function fitTextToWidth(
     width = measureTextWidth(text, font);
   }
   return Math.min(width, maxWidth);
+}
+
+/** The first height at or below `top` where the box covers no obstacle, or `top` if there is none. */
+export function clearBoxTop(box: Rect, plotHeight: number, obstacles: readonly Rect[]): number {
+  // Clear heights start at the top or just below an obstacle.
+  const tops = [box.y, ...obstacles.map((o) => o.y + o.h + OBSTACLE_GAP)]
+    .filter((y) => y >= box.y && y + box.h <= plotHeight)
+    .toSorted((a, b) => a - b);
+  return (
+    tops.find((y) => obstacles.every((o) => !rectsOverlap({ ...box, y }, o, OBSTACLE_GAP))) ?? box.y
+  );
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -182,6 +196,7 @@ export function renderKnownIssueAnnotations(
     .insert('g', '.line-label')
     .attr('class', 'known-issue-arrows');
 
+  const labels = drawnRects(g, '.line-label');
   let yCursor = BOX_TOP + (opts.topInset ?? 0);
   annotations.forEach((annotation, index) => {
     const { issue, preview, label, color, points } = annotation;
@@ -279,7 +294,16 @@ export function renderKnownIssueAnnotations(
     const boxW = Math.max(w1, w2) + PAD_X * 2 + dismissSpace;
     const boxH = PAD_Y * 2 + LINE1_H + LINE2_H;
     const bx = Math.max(2, boxRight - boxW);
-    const by = yCursor;
+    const pointRects = points.map((p) => ({
+      x: xScale(p.x) - POINT_R,
+      y: yScale(p.y) - POINT_R,
+      w: POINT_R * 2,
+      h: POINT_R * 2,
+    }));
+    const by = clearBoxTop({ x: bx, y: yCursor, w: boxW, h: boxH }, height, [
+      ...labels,
+      ...pointRects,
+    ]);
 
     anchor
       .insert('rect', 'text')
@@ -395,6 +419,6 @@ export function renderKnownIssueAnnotations(
       }
     }
 
-    yCursor += boxH + BOX_GAP;
+    yCursor = by + boxH + BOX_GAP;
   });
 }

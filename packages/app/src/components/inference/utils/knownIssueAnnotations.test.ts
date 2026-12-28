@@ -10,6 +10,7 @@ import {
   type AnnotationRenderOptions,
   type KnownIssueAnnotation,
   renderKnownIssueAnnotations,
+  clearBoxTop,
   createKnownIssueLayer,
 } from './knownIssueAnnotations';
 import type { RenderContext } from '@/lib/d3-chart/D3Chart/types';
@@ -293,6 +294,23 @@ describe('renderKnownIssueAnnotations dismiss control', () => {
     expect(Number(hit.attr('height'))).toBe(14);
     expect(Number(hit.attr('x')) + Number(hit.attr('width'))).toBeLessThanOrEqual(right);
     expect(right).toBe(800 - 10);
+  });
+});
+
+describe('clearBoxTop', () => {
+  const box = { x: 100, y: 8, w: 100, h: 41 };
+
+  it('steps below the label and point it would cover', () => {
+    const label = { x: 80, y: 20, w: 60, h: 30 };
+    const point = { x: 150, y: 70, w: 10, h: 10 };
+    expect(clearBoxTop(box, 400, [])).toBe(8);
+    expect(clearBoxTop(box, 400, [label])).toBe(56);
+    expect(clearBoxTop(box, 400, [label, point])).toBe(86);
+    expect(clearBoxTop(box, 400, [{ ...label, x: 0 }])).toBe(8);
+  });
+
+  it('stays put when no height is clear', () => {
+    expect(clearBoxTop(box, 100, [{ x: 80, y: 0, w: 60, h: 90 }])).toBe(8);
   });
 });
 
