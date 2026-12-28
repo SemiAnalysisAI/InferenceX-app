@@ -126,14 +126,14 @@ at the current `TIMELINE_VERSION` load raw documents. A GEMM case previously loa
    already cover new tables.
 3. Preview existing runs: `bun run admin:db:backfill:operatorx-comparisons -- --all`.
 4. Populate compact data: `bun run admin:db:backfill:operatorx-comparisons -- --all --yes`.
-5. Deploy the reader and purge `/api/v1/invalidate?scope=operatorx`; warm
-   `/api/v1/operatorx/compare?op=gemm` and `?op=moe` by consuming their full responses.
+5. Deploy the reader and purge `/api/v1/invalidate?scope=operatorx`; then run the
+   `Warm After Deploy` workflow, which requests the comparison of every workload and model.
 
 The backfill requires `DATABASE_OPERATORX_WRITE_URL`; it loads one run at a time,
 preserves run revisions and source indices, and locks the captured revision before
 writing. A concurrent re-ingest causes stale work to be skipped. It is idempotent
-and exits nonzero if a run fails. Ingest workflows now warm both default comparisons
-after invalidating their cache, in a separate best-effort job: a failed warm-up does not
+and exits nonzero if a run fails. Ingest workflows request the comparison of every workload
+and model after invalidating their cache, in a separate best-effort job: a failed warm-up does not
 fail an ingest that stored its run. Warm-ups share one concurrency group, so when many
 sweeps land at once they run one at a time and superseded waiting warm-ups are cancelled. No administrator credentials or mutation endpoint
 are added to the public API.
@@ -152,7 +152,7 @@ normalization costs and must not be reported as an end-to-end production speedup
 读取路径；权限、网络等错误不会被静默忽略，部分读取失败的响应也不会缓存。
 迁移后需确保只读角色能读取新表，再使用上述 backfill 命令补齐历史运行；backfill 保留
 原始 revision 和 result index，并在写入前锁定对应 revision，避免与重新写入的运行混用。
-写入流程在清除缓存后预热默认 GEMM 和 MoE 对比。基准测试会先校验响应完全一致；
+写入流程在清除缓存后，会把每个工作负载和模型的对比各请求一次。基准测试会先校验响应完全一致；
 仅使用已归一化输入的本地结果不代表完整生产请求的性能。
 
 ## Median and best throughput bars
@@ -492,7 +492,7 @@ bun run admin:db:ingest:operatorx -- --bundle /path/to/external-ascend950pr-2026
   --replace-run external-ascend950pr-20261002-linear
 ```
 
-Invalidate `scope=operatorx` and warm both comparisons after the write, as in the
+Invalidate `scope=operatorx` and warm the comparisons after the write, as in the
 ingest workflow. Replacement is one database transaction: if the new documents or
 projections fail, the previous run remains. The runner and old target are both
 checked as Ascend 950PR runs. The public GPU graph, launch-shield, cache, and
@@ -593,7 +593,8 @@ replaced revisions remain uncached/no-store. Blob failures retain the source pat
 A merged comparison is 40–90 MB of JSON and takes seconds to unpack, so
 `/api/v1/operatorx/compare` reads `comparisonScope` instead: the rows of one workload
 or model at every device split, stored under the same rules the first time someone
-asks for it. Unknown names are answered but never stored. `comparisonView` still runs
+asks for it. The ingest and deploy workflows ask for each of them once, so visitors rarely
+wait for that. Unknown names are answered but never stored. `comparisonView` still runs
 on every request, so changing the view needs no version bump.
 Scope invalidation awaits OperatorX Blob deletion and clears its CDN tag. A full
 purge, which every results ingest triggers, keeps OperatorX's CDN tag and Blob
@@ -601,8 +602,8 @@ subtree, so only an OperatorX ingest makes its cached responses cold.
 Vercel's CDN cache key includes the deployment, so each production promotion
 starts cold. The `Warm After Deploy` workflow runs on Vercel's
 `vercel.deployment.promoted` dispatch (automatic deploys, manual promotions, and
-rollbacks) and fetches both OperatorX pages, `/runs`, and the GEMM and MoE
-comparisons in full. The CDN cache is per region, so this fills the runner's
+rollbacks) and fetches both OperatorX pages, `/runs`, and the comparison of every
+workload and model in full. The CDN cache is per region, so this fills the runner's
 region and leaves a warm function for the others. Warm process caches remain until
 revision or code/version changes. The run-list query remains; measure benefits in the deployment
 region, and bump `OPERATORX_COMPARISON_VERSION` when changing derivation.
@@ -611,12 +612,12 @@ region, and bump `OPERATORX_COMPARISON_VERSION` when changing derivation.
 namespace 分隔。不同部署需使用独立 namespace 或前缀。部分失败或被替换的 revision
 不会缓存；Blob 失败时仍可读取来源数据。合并后的对比数据是 40–90 MB 的 JSON，解包需要数秒，因此
 `/api/v1/operatorx/compare` 改为读取 `comparisonScope`：单个工作负载或模型在所有设备切分下的数据行，
-在首次请求时按相同规则存储。未知名称照常返回结果，但不会存储。每次请求仍会执行 `comparisonView`，
+在首次请求时按相同规则存储。写入和部署工作流会各请求一次，因此访问者通常无需等待。未知名称照常返回结果，但不会存储。每次请求仍会执行 `comparisonView`，
 因此修改视图无需提升版本号。定向清除等待 Blob 删除并清除 CDN 标签。每次结果数据
 写入都会触发完整清除，但完整清除不影响 OperatorX 的 CDN 标签和 Blob 子目录，因此只有
 OperatorX 自身的写入才会使其缓存失效。Vercel 的 CDN 缓存键包含部署本身，因此生产环境每次切换到新部署后
 缓存都为空。`Warm After Deploy` 工作流由 Vercel 的 `vercel.deployment.promoted` 事件触发（涵盖自动部署、
-手动 promote 和回滚），完整拉取两个 OperatorX 页面、`/runs` 以及 GEMM 和 MoE 对比数据。CDN 缓存按区域
+手动 promote 和回滚），完整拉取两个 OperatorX 页面、`/runs` 以及每个工作负载和模型的对比数据。CDN 缓存按区域
 划分，因此该流程只填充 runner 所在区域的缓存，其他区域则可复用已预热的函数实例。内存缓存由 revision 或代码版本变化更新。仍需查询运行列表，并在部署区域测量收益。
 
 ### Progressive rendering and intent prefetch
