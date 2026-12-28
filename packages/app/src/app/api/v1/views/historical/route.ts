@@ -18,7 +18,6 @@ import {
   parseMetricParam,
   parseNumberParam,
   parsePrecisionsParam,
-  parseScenarioParam,
   parseTcoBasisParam,
   parseChipBasisParam,
   parseVendorsParam,
@@ -69,6 +68,7 @@ import {
 import { frameworkFamily } from '@/lib/catalog/framework-family';
 import { loadFixture } from '@/lib/testing/test-fixtures';
 import { csvResponse } from '@/lib/views-api/csv';
+import { resolveScenarioParam } from '@/lib/views-api/default-scenario.server';
 import { runViewsRoute, ViewsApiParamError } from '@/lib/views-api/errors';
 import { hardwareLegendLabel } from '@/lib/views-api/legend';
 import { getHardwareConfig } from '@/lib/catalog/constants';
@@ -109,7 +109,7 @@ export const dynamic = 'force-dynamic';
  * metric is interpolated at a target interactivity per hardware config, then
  * assembled into date-sorted lines (shared `interpolated-trend-core`).
  *
- * Query params: model (required), sequence (default 8k/1k), metric (default
+ * Query params: model (required), sequence (default from `resolveScenarioParam`), metric (default
  * tokensPerDollarN), target (tok/s/user interactivity, default 35), precisions
  * (default: model and scenario defaults, then curve counts), gpus, vendors, frameworks,
  * deployment, start, end (YYYY-MM-DD snapshot-date bounds), format (json|csv).
@@ -128,7 +128,7 @@ export function GET(request: NextRequest) {
 
     const { displayName, dbModelKeys } = resolveModelParam(search.get('model'));
     const engine = parseDrafterParam(displayName, search.get('engine'));
-    const scenario = parseScenarioParam(search, Scenario.EightK_OneK);
+    const scenario = await resolveScenarioParam(search, dbModelKeys);
     const metricConfigKey = parseMetricParam(search.get('metric'));
     // Each point's cached share is Measured or Assumed; a trend value blends points, so it could
     // not say which. The per-point metric stays on the inference view.

@@ -54,6 +54,7 @@ import {
 } from '@/lib/power/gw-sizing';
 import { buildHeadroomRows, HEADROOM_INTERACTIVITIES } from '@/lib/power/headroom';
 import { SYSTEM_POWER_MODEL_REVISION } from '@/lib/power/system-power-categories';
+import { resolveScenarioParam } from '@/lib/views-api/default-scenario.server';
 import { ViewsApiParamError, runViewsRoute } from '@/lib/views-api/errors';
 import {
   parseNumberMap,
@@ -72,7 +73,6 @@ import {
   parseMetricParam,
   parsePrecisionsParam,
   parseRunIdParam,
-  parseScenarioParam,
   parseTcoBasisParam,
   parseChipBasisParam,
   parseMemoryBasisParam,
@@ -134,7 +134,7 @@ export const dynamic = 'force-dynamic';
  * transform → filter → remap → Pareto pipeline `useChartData` runs client-side,
  * executed server-side via `buildInferenceSeries` (lib/views-api/series.ts).
  *
- * Query params: model (required), sequence (default 8k/1k), precisions
+ * Query params: model (required), sequence (default from `resolveScenarioParam`), precisions
  * (default: model and scenario defaults, then curve counts), metric (default
  * tokensPerDollarN), xmode (default interactivity; the trace-derived
  * e2e-normalized-interactivity mode falls back to interactivity, as the
@@ -395,7 +395,7 @@ export function GET(request: NextRequest) {
 
     const { displayName, dbModelKeys } = resolveModelParam(search.get('model'));
     const drafter = parseDrafterParam(displayName, search.get('engine'));
-    const scenario = parseScenarioParam(search, Scenario.EightK_OneK);
+    const scenario = await resolveScenarioParam(search, dbModelKeys);
     const precisions = parsePrecisionsParam(search.get('precisions'));
     // The GPU role pins the metric the page pins and rewrites old role-specific metric keys.
     const requestedMetric = parseMetricParam(search.get('metric'));

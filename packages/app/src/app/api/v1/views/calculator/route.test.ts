@@ -17,12 +17,18 @@ mock.module('@semianalysisai/inferencex-db/connection', () => ({
 mock.module('@semianalysisai/inferencex-db/queries/benchmarks', () => ({
   getLatestBenchmarks: mockGetLatestBenchmarks,
   getBenchmarksForRun: mockGetLatestBenchmarks,
+  getAllBenchmarksForHistory: vi.fn(),
 }));
 
 mock.module('@/app/api/unofficial-run/route', () => ({ GET: mockUnofficial }));
 
+mock.module('@/lib/compare/compare-availability', () => ({
+  getCachedAvailability: () => Promise.resolve([]),
+}));
+
 mock.module('@/lib/cache/api-cache', () => ({
   cachedQuery: (fn: (...args: unknown[]) => unknown) => fn,
+  cachedDerivedData: (fn: (...args: unknown[]) => unknown) => fn,
   cachedJson: mockCachedJson,
   cachedText: mockCachedText,
 }));
@@ -33,7 +39,7 @@ import type { BenchmarkRow } from '@/lib/api/api';
 import { toCalculatorBenchmarkRows } from '@/lib/benchmarks/benchmark-api-view';
 import { Percentile, Scenario } from '@/lib/catalog/data-mappings';
 
-import { GET } from './route';
+const { GET } = await import('./route');
 
 function request(path: string): NextRequest {
   return new NextRequest(new URL(path, 'http://localhost'));

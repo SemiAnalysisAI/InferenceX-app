@@ -10,7 +10,6 @@ import {
   parseFreeListParam,
   parseNumberParam,
   parsePrecisionsParam,
-  parseScenarioParam,
   parseTcoBasisParam,
   resolveModelParam,
 } from '@/lib/views-api/params';
@@ -57,6 +56,7 @@ import { Percentile, Scenario } from '@/lib/catalog/data-mappings';
 import { loadFixture } from '@/lib/testing/test-fixtures';
 import { getDisplayLabel } from '@/lib/shared/utils';
 import { csvResponse } from '@/lib/views-api/csv';
+import { resolveScenarioParam } from '@/lib/views-api/default-scenario.server';
 import { runViewsRoute, ViewsApiParamError } from '@/lib/views-api/errors';
 
 export const dynamic = 'force-dynamic';
@@ -92,7 +92,7 @@ export function GET(request: NextRequest): Promise<Response> {
 
     const model = resolveModelParam(search.get('model'));
     const engine = parseDrafterParam(model.displayName, search.get('engine'));
-    const scenario = parseScenarioParam(search, Scenario.EightK_OneK);
+    const scenario = await resolveScenarioParam(search, model.dbModelKeys);
     const requestedPrecisions = parsePrecisionsParam(search.get('precisions'));
     const mwRaw = search.get('mw');
     if (mwRaw === null || mwRaw === '') {

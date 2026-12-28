@@ -15,7 +15,6 @@ import {
   parseNumberParam,
   parsePrecisionsParam,
   parseRunIdParam,
-  parseScenarioParam,
   parseTcoBasisParam,
   parseChipBasisParam,
   resolveModelParam,
@@ -55,10 +54,11 @@ import {
   getCachedCalculatorBenchmarks,
 } from '@/lib/benchmarks/benchmark-query-cache.server';
 import { getGpuSpecs, getHardwareConfig, type TcoBasis } from '@/lib/catalog/constants';
-import { Percentile, Scenario } from '@/lib/catalog/data-mappings';
+import { Percentile, type Scenario } from '@/lib/catalog/data-mappings';
 import { loadFixture } from '@/lib/testing/test-fixtures';
 import { getDisplayLabel } from '@/lib/shared/utils';
 import { csvResponse } from '@/lib/views-api/csv';
+import { resolveScenarioParam } from '@/lib/views-api/default-scenario.server';
 import { runViewsRoute, ViewsApiParamError } from '@/lib/views-api/errors';
 
 export const dynamic = 'force-dynamic';
@@ -182,7 +182,7 @@ export function GET(request: NextRequest): Promise<Response> {
     const drafterVariant = resolveDrafterVariant(model.displayName, drafter);
     const onDrafterGraph = (row: BenchmarkRow) =>
       rowInDrafterVariant(drafterVariant, row.spec_method, row.framework);
-    const scenario = parseScenarioParam(search, Scenario.EightK_OneK);
+    const scenario = await resolveScenarioParam(search, model.dbModelKeys);
     const requestedPrecisions = parsePrecisionsParam(search.get('precisions'));
     const target = parseNumberParam(search.get('target'), 'target', CALCULATOR_DEFAULT_TARGET, {
       min: 0,

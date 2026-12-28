@@ -18,16 +18,22 @@ mock.module('@semianalysisai/inferencex-db/connection', () => ({
 
 mock.module('@semianalysisai/inferencex-db/queries/benchmarks', () => ({
   getAllBenchmarksForHistory: mockGetAllBenchmarksForHistory,
+  getLatestBenchmarks: vi.fn(),
+  getBenchmarksForRun: vi.fn(),
+}));
+
+mock.module('@/lib/compare/compare-availability', () => ({
+  getCachedAvailability: () => Promise.resolve([]),
 }));
 
 mock.module('@/lib/cache/api-cache', () => ({
   cachedQuery: (fn: (...args: unknown[]) => unknown) => fn,
+  cachedDerivedData: (fn: (...args: unknown[]) => unknown) => fn,
   cachedJson: (_request: Request, data: unknown) => Response.json(data),
   cachedText: (data: string, contentType: string) =>
     new Response(data, { headers: { 'Content-Type': contentType } }),
 }));
 
-import { GET } from './route';
 import { buildImprovementWaterfall } from '@/components/inference/utils/improvement-waterfall';
 import {
   groupTrendRowsByDate,
@@ -50,6 +56,8 @@ import {
   territoryShares,
   vendorsAtOtherPrecisions,
 } from '@/components/trends/frontier-history-core';
+
+const { GET } = await import('./route');
 
 function request(path: string): NextRequest {
   return new NextRequest(new URL(path, 'http://localhost'));

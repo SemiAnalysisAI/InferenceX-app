@@ -107,7 +107,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-calculator-view',
-    sourceSha256: 'caa92534113a5dcbfad9ebb97c08c578cd8adcfb69e7b6f62c8cd167980ce132',
+    sourceSha256: 'f4de8fce83563013b57c109dfd5713799aa91199d53931cc124f3301054dc6b2',
   },
   {
     source: 'src/app/api/v1/views/collectivex/route.ts',
@@ -155,7 +155,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-fleet-view',
-    sourceSha256: 'ec169649e6b5d96b4f535c221ca3b194d791b0276b497cb610bfc7e7452434dd',
+    sourceSha256: '1cc23af631c43167c8c2c86cb57fca8cdd0f9eaa97e876ca487d5a250f1da2b1',
   },
   {
     source: 'src/app/api/v1/views/gpu-metrics/route.ts',
@@ -187,7 +187,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-historical-view',
-    sourceSha256: 'aef08f8428359298e5b7f66e52212ee03e9d6d5552d98d9610ef92369886898f',
+    sourceSha256: '14ad0fceeb8737bc6e2b955b1d9ad86c1d5b2f0019e92b2e9b59cd395f22eb01',
   },
   {
     source: 'src/app/api/v1/views/inference/route.ts',
@@ -195,7 +195,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-inference-view',
-    sourceSha256: '4947c2c6edb8e6d0b99414d4710a659338b86339f7a92c7e15505226a9ae5b70',
+    sourceSha256: 'bc099c013f33ba04103ac7c7a354c08602c769f306d8289cdcc5d0ef9481b1af',
   },
   {
     source: 'src/app/api/v1/views/options/route.ts',
