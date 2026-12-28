@@ -385,11 +385,16 @@ describe('VideoGenX Results', () => {
     const history = intercept('GET', '/api/video-runs?format=history&page=*', {
       body: { schemaVersion: 1, entries: [], nextPage: null },
     });
-    const initialData = { state: parseResultsState('?r_tier=r'), history: null, sides: {} };
+    const seed = {
+      state: parseResultsState('?r_tier=r'),
+      workloadKeys: [],
+      history: null,
+      sides: {},
+    };
     render(
       withProviders(
         <PathnameContext.Provider value="/vgx">
-          <VideoDashboard initialData={initialData} pending />
+          <VideoDashboard seed={seed} pending />
         </PathnameContext.Provider>,
       ),
     );
@@ -406,7 +411,7 @@ describe('VideoGenX Results', () => {
     render(
       withProviders(
         <PathnameContext.Provider value="/vgx">
-          <VideoDashboard initialData={initialData} />
+          <VideoDashboard seed={seed} />
         </PathnameContext.Provider>,
       ),
     );
