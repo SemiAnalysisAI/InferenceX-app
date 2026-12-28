@@ -29,7 +29,8 @@ import {
   getRunPageData,
   type RunPageData,
 } from '@/lib/live-seo/run-rankings-data.server';
-import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
+import { getModelArchitecture } from '@/lib/catalog/model-architectures';
+import { inferenceModelPath } from '@/lib/routing/inference-model-slug';
 
 export const revalidate = 86400;
 
@@ -214,12 +215,16 @@ export default async function RunPage({ params }: Props) {
         href: `/rankings/cheapest-gpu-for-${entry.model.slug}`,
         label: `Cheapest GPU for ${entry.model.seoName}: full ranking`,
       },
-      {
-        href: `/model/${entry.model.slug}`,
-        label: `${entry.model.seoName} deep dive: architecture, evals, and performance`,
-      },
+      ...(getModelArchitecture(entry.model.model)
+        ? [
+            {
+              href: `/model/${entry.model.slug}`,
+              label: `${entry.model.seoName} deep dive: architecture, evals, and performance`,
+            },
+          ]
+        : []),
       { href: `/chips/${entry.chip.slug}`, label: `${entry.chip.title} specs and pricing` },
-      { href: getDashboardRoute('inference').path, label: 'Interactive inference dashboard' },
+      { href: inferenceModelPath(entry.model.slug), label: 'Interactive inference dashboard' },
     ],
   };
 

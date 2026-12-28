@@ -27,7 +27,8 @@ import {
   getRunPageData,
   type RunPageData,
 } from '@/lib/live-seo/run-rankings-data.server';
-import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
+import { getModelArchitecture } from '@/lib/catalog/model-architectures';
+import { inferenceModelPath } from '@/lib/routing/inference-model-slug';
 
 export const revalidate = 86400;
 
@@ -221,12 +222,16 @@ export default async function ZhRunPage({ params }: Props) {
         href: `/zh/rankings/cheapest-gpu-for-${entry.model.slug}`,
         label: `运行 ${entry.model.seoName} 最省钱 GPU 完整排行`,
       },
-      {
-        href: `/zh/model/${entry.model.slug}`,
-        label: `${entry.model.seoName} 详解：架构、评估与性能`,
-      },
+      ...(getModelArchitecture(entry.model.model)
+        ? [
+            {
+              href: `/zh/model/${entry.model.slug}`,
+              label: `${entry.model.seoName} 详解：架构、评估与性能`,
+            },
+          ]
+        : []),
       { href: `/zh/chips/${entry.chip.slug}`, label: `${chipTitle} 规格与价格` },
-      { href: `/zh${getDashboardRoute('inference').path}`, label: '交互式推理仪表盘' },
+      { href: `/zh${inferenceModelPath(entry.model.slug)}`, label: '交互式推理仪表盘' },
     ],
   };
 

@@ -3,8 +3,9 @@ import { HW_REGISTRY, publishedTdp } from '@semianalysisai/inferencex-constants'
 import { type Locale, localePath } from '@/lib/i18n/i18n';
 import { getAllNews } from '@/lib/news/news';
 import { newsSystems } from '@/lib/news/news-facets';
+import { nameKey } from '@/lib/routing/name-key';
 
-import { getChipPage, getAllChipPages, getAllChipRouteSlugs } from './chip-pages';
+import { getAllChipPages, getAllChipRouteSlugs } from './chip-pages';
 
 /** Keep registry keys shareable without adding partial specs to guides, runs or the sitemap. */
 export function chipRouteParams() {
@@ -24,10 +25,22 @@ const microbenchmarks = new Map([
   ],
 ]);
 
+const chipGuide = (key: string) => getAllChipPages().find((entry) => entry.hwKey === key);
+
+const CHIP_KEY_BY_NAME: ReadonlyMap<string, string> = new Map(
+  Object.entries(HW_REGISTRY).flatMap(([key, hw]) => {
+    const guide = chipGuide(key);
+    const names = [key, hw.label, `${hw.vendor} ${hw.label}`];
+    if (guide) names.push(guide.slug, guide.title, guide.specName);
+    return names.map((name) => [nameKey(name), key] as const);
+  }),
+);
+
+/** Resolves a chip's slug, registry key and other spellings of its name. */
 export function chipProfile(slug: string) {
-  const guide = getChipPage(slug) ?? getAllChipPages().find((entry) => entry.hwKey === slug);
-  const key = guide?.hwKey ?? slug;
-  if (!Object.hasOwn(HW_REGISTRY, key)) return null;
+  const key = CHIP_KEY_BY_NAME.get(nameKey(slug));
+  if (!key) return null;
+  const guide = chipGuide(key);
   const hw = HW_REGISTRY[key];
   const name = hw.label.startsWith(hw.vendor) ? hw.label : `${hw.vendor} ${hw.label}`;
   return {

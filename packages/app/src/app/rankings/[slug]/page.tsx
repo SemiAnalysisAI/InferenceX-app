@@ -23,7 +23,8 @@ import {
   type RankingPageEntry,
 } from '@/lib/live-seo/rankings';
 import { getRankingPageData, type RankingPageData } from '@/lib/live-seo/run-rankings-data.server';
-import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
+import { getModelArchitecture } from '@/lib/catalog/model-architectures';
+import { inferenceModelPath } from '@/lib/routing/inference-model-slug';
 import { RANKED_CHIP_LABELS, RANKING_STANDARD_TIER } from '@/lib/live-seo/ranking-tier';
 
 export const revalidate = 86400;
@@ -205,11 +206,15 @@ export default async function RankingPage({ params }: Props) {
     faq,
     exploreHeading: 'Explore the Data',
     exploreLinks: [
-      {
-        href: `/model/${entry.model.slug}`,
-        label: `${entry.model.seoName} deep dive: architecture, evals, and performance`,
-      },
-      { href: getDashboardRoute('inference').path, label: 'Interactive inference dashboard' },
+      ...(getModelArchitecture(entry.model.model)
+        ? [
+            {
+              href: `/model/${entry.model.slug}`,
+              label: `${entry.model.seoName} deep dive: architecture, evals, and performance`,
+            },
+          ]
+        : []),
+      { href: inferenceModelPath(entry.model.slug), label: 'Interactive inference dashboard' },
       { href: '/overview', label: 'Cross-model inference leaderboard' },
       { href: '/compare', label: 'Head-to-head GPU comparisons' },
       { href: '/chips', label: 'GPU specs and pricing' },
