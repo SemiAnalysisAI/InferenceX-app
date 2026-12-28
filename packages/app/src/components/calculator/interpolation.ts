@@ -347,6 +347,23 @@ export function maxInteractivityAtCost(
   return loX;
 }
 
+/**
+ * Lowest measured `getX`. The front drops a slower run that also delivers less, yet that run
+ * shows that a target below the front was measured.
+ */
+export function lowestMeasured<T>(
+  points: readonly T[],
+  getX: (p: T) => number,
+  getY: (p: T) => number,
+): number {
+  let lowest = Infinity;
+  for (const point of points) {
+    const x = getX(point);
+    if (x > 0 && x < lowest && getY(point) > 0) lowest = x;
+  }
+  return lowest;
+}
+
 export function interpolateForGPU(
   points: GPUDataPoint[],
   targetValue: number,
@@ -371,7 +388,7 @@ export function interpolateForGPU(
   const maxInput = getInputValue(sorted.at(-1)!);
 
   const clampedTarget = Math.max(minInput, Math.min(maxInput, targetValue));
-  const clampedBelow = targetValue < minInput;
+  const clampedBelow = targetValue < lowestMeasured(points, getInputValue, getOutputValue);
   const clampedAbove = targetValue > maxInput;
   const clamped = clampedBelow || clampedAbove;
 

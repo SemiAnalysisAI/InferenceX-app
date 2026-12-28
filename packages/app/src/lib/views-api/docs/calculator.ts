@@ -53,7 +53,11 @@ const hardwareResultSchema: ApiSchema = {
     concurrency: { type: 'number' },
     cacheHitRate: { type: ['number', 'null'] },
     inputTokenShare: { type: ['number', 'null'] },
-    clamped: { type: 'boolean' },
+    clamped: {
+      type: 'boolean',
+      description:
+        'The target is outside the range of measured runs, and the values are those of the nearest run on the frontier.',
+    },
     clampedAbove: { type: 'boolean' },
     clampedBelow: { type: 'boolean' },
     nearest: {

@@ -27,7 +27,7 @@ import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
 import { resolveDrafterVariant, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
 
-import { sizeFleetForResult } from '@/components/calculator/fleet';
+import { operatingPoint, sizeFleetForResult } from '@/components/calculator/fleet';
 import {
   costCapPoints,
   interpolateForGPU,
@@ -82,31 +82,6 @@ async function calculatorRows(
     : keepLatestReleaseRunPerLine(await getCachedCalculatorBenchmarks(dbModelKeys, scenario, date));
 }
 
-/**
- * The interactivity and total throughput actually served at this operating
- * point. On the target axis a clamped read sits at the frontier's nearest edge
- * point rather than at the requested target — `interpolateForGPU` resolves the
- * off-axis metrics against that clamped position (its `clampedTarget`), so the
- * fleet must be sized against the edge value, not the requested one.
- */
-function operatingPoint(
-  result: InterpolatedResult,
-  target: number,
-  mode: CalculatorMode,
-): { interactivity: number; totalThroughput: number } {
-  const edge = result.nearestPoints[0];
-  if (mode === 'interactivity_to_throughput') {
-    return {
-      interactivity: result.clamped && edge ? edge.interactivity : target,
-      totalThroughput: result.value,
-    };
-  }
-  return {
-    interactivity: result.value,
-    totalThroughput: result.clamped && edge ? edge.throughput : target,
-  };
-}
-
 interface HardwareResult {
   source: string;
   hwKey: string;
@@ -157,19 +132,21 @@ const toNearest = (point: GPUDataPoint | undefined): NearestPoint | null =>
     : null;
 
 /**
- * `nearestPoints` is ordered by the *input* axis: one edge point when clamped,
+ * `nearestPoints` is ordered by the *input* axis: one point at the frontier's edge,
  * otherwise the bracketing pair. Split it into below/above on that axis.
  */
-function nearestOf(result: InterpolatedResult): HardwareResult['nearest'] {
+function nearestOf(
+  result: InterpolatedResult,
+  target: number,
+  mode: CalculatorMode,
+): HardwareResult['nearest'] {
   const [first, second] = result.nearestPoints;
-  if (result.nearestPoints.length === 1) {
-    return result.clampedAbove
-      ? { below: toNearest(first), above: null }
-      : result.clampedBelow
-        ? { below: null, above: toNearest(first) }
-        : { below: toNearest(first), above: toNearest(first) };
-  }
-  return { below: toNearest(first), above: toNearest(second) };
+  if (second) return { below: toNearest(first), above: toNearest(second) };
+  const at = mode === 'interactivity_to_throughput' ? first.interactivity : first.throughput;
+  return {
+    below: at <= target ? toNearest(first) : null,
+    above: at >= target ? toNearest(first) : null,
+  };
 }
 
 export function GET(request: NextRequest): Promise<Response> {
@@ -320,7 +297,7 @@ export function GET(request: NextRequest): Promise<Response> {
         clamped: Boolean(result.clamped),
         clampedAbove: Boolean(result.clampedAbove),
         clampedBelow: Boolean(result.clampedBelow),
-        nearest: nearestOf(result),
+        nearest: nearestOf(result, target, mode),
         ...(mw === undefined ? {} : { fleet }),
       });
     }

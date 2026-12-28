@@ -33,6 +33,7 @@ import {
   type TcoTierPoint,
   type TcoTierRead,
 } from '../calculator/tco-feed';
+import { lowestMeasured } from '@/components/calculator/interpolation';
 
 export const OVERVIEW_WORKLOAD = { isl: 8192, osl: 1024 } as const;
 export const OVERVIEW_TIERS = [30, 50, 75, 100, 150, 200] as const;
@@ -802,6 +803,23 @@ function topologyEvidence(row: BenchmarkRow): string | undefined {
     : undefined;
 }
 
+/** Tier reads where a tier between a curve's slowest run and its frontier counts as in range. */
+function readMeasuredTiers(
+  points: readonly TcoTierPoint[],
+  tiers: readonly number[],
+): TcoTierRead[] {
+  const slowest = lowestMeasured(
+    points,
+    (point) => point.interactivity,
+    (point) => point.throughput,
+  );
+  return computeTierReads(points, tiers).map((read) =>
+    read.boundary === 'clamped_low' && read.tier >= slowest
+      ? { ...read, boundary: 'interpolated' }
+      : read,
+  );
+}
+
 interface OverviewAgenticTierPoint extends TcoTierPoint {
   e2eLatency: number;
 }
@@ -839,7 +857,7 @@ function buildAgenticTierReads(
       },
     ];
   });
-  return computeTierReads(points, tiers);
+  return readMeasuredTiers(points, tiers);
 }
 
 /** Single-turn 8K/1K: frontier points at the chart's stored interactivity,
@@ -864,7 +882,7 @@ function buildSingleTurnTierReads(
       },
     ];
   });
-  return computeTierReads(points, tiers);
+  return readMeasuredTiers(points, tiers);
 }
 
 function buildConfigResult(

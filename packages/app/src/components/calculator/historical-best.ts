@@ -3,7 +3,7 @@ import { DEFAULT_TCO_BASIS, type TcoBasis } from '@/lib/catalog/constants';
 import { Percentile, type Scenario } from '@/lib/catalog/data-mappings';
 
 import { sameDeployment } from './fleet';
-import { interpolateForGPU, paretoFrontUpperLeft } from './interpolation';
+import { interpolateForGPU } from './interpolation';
 import { buildGpuGroups, type GroupMeta } from './throughput-data';
 import type {
   CalculatorMode,
@@ -163,10 +163,9 @@ export function selectBestFromGroups(
       let nearestBelow: number | null = null;
       let nearestAbove: number | null = null;
       for (const { points } of dated) {
-        const front = paretoFrontUpperLeft([...points], getInputValue, getOutputValue);
-        for (const p of front) {
+        for (const p of points) {
           const v = getInputValue(p);
-          if (!Number.isFinite(v)) continue;
+          if (!Number.isFinite(v) || !(getOutputValue(p) > 0)) continue;
           if (v <= targetValue && (nearestBelow === null || v > nearestBelow)) nearestBelow = v;
           if (v >= targetValue && (nearestAbove === null || v < nearestAbove)) nearestAbove = v;
         }

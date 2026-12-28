@@ -1150,6 +1150,25 @@ describe('overview platform selection', () => {
     expect(pair?.baseline.missingReason).toBe('cannot_reach_at_tier');
   });
 
+  it('reads the best run when only runs past saturation were slower than the tier', () => {
+    const summary = buildOverviewModelSummary(Model.Qwen3_5, [
+      ...frontierAt(
+        [
+          [20, 3600],
+          [70, 7200],
+          [90, 5400],
+        ],
+        { hardware: 'mi355x', precision: Precision.FP4 },
+      ),
+      ...frontier([9900, 8100, 6300, 4500], { hardware: 'b200', precision: Precision.FP4 }),
+    ]);
+
+    expect(headlinePairOf(summary, 'mi355x-vs-b200')?.candidate).toMatchObject({
+      read: { value: 7200, estimated: false },
+      missingReason: null,
+    });
+  });
+
   it('keeps an exact side and marks an unreachable side missing', () => {
     const summary = buildOverviewModelSummary(Model.Qwen3_5, [
       ...frontier([10800, 9000, 7200, 5400], {

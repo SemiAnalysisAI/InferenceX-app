@@ -348,7 +348,7 @@ describe('profit power basis preview', () => {
     });
     const knots = [
       { ...trayPoint, interactivity: 40 },
-      { ...missingCpu, interactivity: 50 },
+      { ...missingCpu, interactivity: 50, throughput: 3000 },
     ];
     expect(modeledPowerAtTarget({ ...result, nearestPoints: knots }, 45)).toEqual({
       reason: 'incompatible-power-basis',
@@ -593,6 +593,13 @@ describe('profit power basis preview', () => {
     expect(a.revenue).toBe(0);
     expect(b.revenue).toBe(0);
     expect(b.profit).toBeLessThan(a.profit);
+  });
+
+  it('reads the power of the single run behind a result when it is faster than the target', () => {
+    expect(modeledPowerAtTarget(result, point.interactivity - 10)).toEqual(
+      modeledPowerAtTarget(result, point.interactivity),
+    );
+    expect(modeledPowerAtTarget(result, point.interactivity)).toHaveProperty('kwPerGpu');
   });
 
   it('keeps the extrapolation label when only one interpolation knot is partial', () => {

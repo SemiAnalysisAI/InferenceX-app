@@ -133,6 +133,24 @@ describe('selectHistoricalBest', () => {
     expect(entry.latestRankValue).toBeCloseTo(entry.rankValue, 6);
   });
 
+  it('takes the best run of a sweep that is saturated at the target', () => {
+    const rows = [
+      sweep('2026-06-01', 20, 400),
+      sweep('2026-06-01', 60, 300),
+      sweep('2026-07-01', 20, 700),
+      sweep('2026-07-01', 60, 900),
+      sweep('2026-07-01', 90, 500),
+    ];
+
+    const [entry] = selectHistoricalBest(options(rows)).best;
+    expect(entry).toMatchObject({ date: '2026-07-01', datesMeasured: 2, result: { value: 900 } });
+    const [progression] = bestSoFarProgression(
+      groupHistoryByHwKeyAndDate(options(rows)),
+      options(rows),
+    );
+    expect(progression!.steps.map((step) => step.date)).toEqual(['2026-06-01', '2026-07-01']);
+  });
+
   it('never lets a clamped read win', () => {
     const rows = [
       sweep('2026-06-01', 10, 6000),
@@ -158,6 +176,13 @@ describe('selectHistoricalBest', () => {
     expect(unmeasured[0]!.nearestBelow).toBeNull();
     expect(unmeasured[0]!.nearestAbove).toBe(60);
     expect(unmeasured[0]!.datesConsidered).toBe(1);
+  });
+
+  it('names the nearest run even when a faster one delivered more', () => {
+    const rows = [sweep('2026-06-01', 40, 500), sweep('2026-06-01', 60, 900)];
+
+    const { unmeasured } = selectHistoricalBest(options(rows, { targetValue: 20 }));
+    expect(unmeasured[0]!.nearestAbove).toBe(40);
   });
 
   it('never reports a neighbourhood that brackets the target it just excluded', () => {

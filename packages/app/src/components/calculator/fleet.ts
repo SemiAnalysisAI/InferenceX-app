@@ -2,7 +2,13 @@ import type { GpuSpecs } from '@/lib/catalog/constants';
 
 import { MS_PER_MONTH, outputTokPerChip, splitTokenStreams } from './lifecycle';
 import { getThroughputForType } from './power-ranking';
-import type { CostProvider, CostType, GPUDataPoint, InterpolatedResult } from './types';
+import type {
+  CalculatorMode,
+  CostProvider,
+  CostType,
+  GPUDataPoint,
+  InterpolatedResult,
+} from './types';
 
 export const HOURS_PER_MONTH = 730;
 
@@ -134,6 +140,21 @@ export function fleetTokPerChip(
   return costType === 'output' ? output : Math.max(0, total - output);
 }
 
+/**
+ * The speed and total throughput a result is served at. A result backed by one run is that
+ * run, which can be faster than the target.
+ */
+export function operatingPoint(
+  result: InterpolatedResult,
+  target: number,
+  mode: CalculatorMode,
+): { interactivity: number; totalThroughput: number } {
+  const run = result.nearestPoints.length === 1 ? result.nearestPoints[0] : undefined;
+  return mode === 'interactivity_to_throughput'
+    ? { interactivity: run?.interactivity ?? target, totalThroughput: result.value }
+    : { interactivity: result.value, totalThroughput: run?.throughput ?? target };
+}
+
 export function sizeFleetForResult(
   result: InterpolatedResult,
   options: FleetSizingOptions,
@@ -173,7 +194,10 @@ export function buildFleetSchedule(
   )
     return null;
   const opening = sizeFleetForResult(first.result, options);
-  const latest = sizeFleetForResult(last.result, options);
+  const latest = sizeFleetForResult(last.result, {
+    ...options,
+    ...operatingPoint(last.result, options.interactivity, 'interactivity_to_throughput'),
+  });
   if (!opening || !latest) return null;
 
   return {

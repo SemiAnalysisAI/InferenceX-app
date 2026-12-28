@@ -1,5 +1,6 @@
 import {
   hermiteInterpolate,
+  lowestMeasured,
   monotoneSlopes,
   paretoFrontUpperLeft,
   reciprocalMetricAt,
@@ -469,20 +470,25 @@ function buildInterpolationCurve(
 
   const ascending = frontier.every((p, i) => i === 0 || frontier[i - 1].x < p.x);
   const sorted = ascending ? frontier : [...frontier].toSorted((a, b) => a.x - b.x);
-  const minX = sorted[0].x;
+  const frontierMinX = sorted[0].x;
+  const minX = lowestMeasured(
+    points,
+    (p) => p.x,
+    (p) => extractMetric(p, frontierThroughputKey)!,
+  );
   const maxX = sorted.at(-1)!.x;
-  // No extrapolation — target must be within frontier range
+  // No extrapolation — target must be within the measured range
   const curve = (valueAt: (target: number) => number | null): InterpolationCurve => ({
     frontier,
     minX,
     maxX,
-    at: (target) => (target < minX || target > maxX ? null : valueAt(target)),
+    at: (target) =>
+      target < minX || target > maxX ? null : valueAt(Math.max(frontierMinX, target)),
   });
 
-  // Single point — only return if target matches exactly
   if (sorted.length === 1) {
     const value = extractMetric(sorted[0], metricKey);
-    return curve((target) => (Math.abs(target - minX) < 1e-6 ? value : null));
+    return curve(() => value);
   }
 
   // Extract metric values from frontier points. If ANY point is missing the

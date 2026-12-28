@@ -507,6 +507,17 @@ describe('interpolateMetricAtInteractivity', () => {
     expect(interpolateMetricAtInteractivity(points, 30, 'tpPerGpu')).toBeNull();
   });
 
+  it('reads the best run when only runs past saturation were slower than the target', () => {
+    const points = [
+      makePoint({ x: 20, tpPerGpu: { y: 500, roof: false } }),
+      makePoint({ x: 60, tpPerGpu: { y: 900, roof: false } }),
+      makePoint({ x: 90, tpPerGpu: { y: 400, roof: false } }),
+    ];
+    expect(interpolateMetricAtInteractivity(points, 35, 'tpPerGpu')).toBe(900);
+    expect(interpolateMetricAtInteractivity(points.slice(0, 2), 35, 'tpPerGpu')).toBe(900);
+    expect(interpolateMetricAtInteractivity(points, 10, 'tpPerGpu')).toBeNull();
+  });
+
   it('returns null when target is above data range', () => {
     const points = [
       makePoint({ x: 50, tpPerGpu: { y: 800, roof: false } }),

@@ -132,6 +132,14 @@ const engineHardwareFor = async (query: string) => {
   };
 };
 
+const fleetEntryAt = async (target: number) => {
+  const response = await GET(
+    request(`/api/v1/views/calculator?model=DeepSeek-V4-Pro&sequence=1k/1k&mw=10&target=${target}`),
+  );
+  const body = await response.json();
+  return body.hardware[0];
+};
+
 interface PricedBar {
   hwKey: string;
   value: number;
@@ -498,6 +506,28 @@ describe('GET /api/v1/views/calculator', () => {
     expect(owned.sn50Cap.maxInteractivity).toBe(50);
   });
 
+  it('reads a target between a saturated run and the frontier from the best run', async () => {
+    mockGetLatestBenchmarks.mockResolvedValue([
+      makeRow({
+        conc: 64,
+        metrics: {
+          median_intvty: 10,
+          tput_per_gpu: 600,
+          output_tput_per_gpu: 200,
+          input_tput_per_gpu: 400,
+        },
+      }),
+      ...FIXTURE_ROWS,
+    ]);
+    const entry = await fleetEntryAt(20);
+    expect(entry).toMatchObject({
+      value: 1500,
+      clamped: false,
+      nearest: { below: null, above: { interactivity: 30, throughput: 1500 } },
+    });
+    const atRun = await fleetEntryAt(30);
+    expect(entry.fleet).toEqual(atRun.fleet);
+  });
   it('supports throughput-to-interactivity mode', async () => {
     const response = await GET(
       request(

@@ -1611,6 +1611,17 @@ describe('interpolateForGPU clamped flag', () => {
     expect(result?.clamped).toBe(true);
   });
 
+  it('is falsy when only runs past saturation were slower than the target', () => {
+    const saturated = [makePoint({ interactivity: 10, throughput: 400 }), ...points.slice(1)];
+    expect(interpolateForGPU(saturated, 30, 'interactivity_to_throughput', 'costh')).toMatchObject({
+      value: 600,
+      clamped: false,
+    });
+    expect(
+      interpolateForGPU(saturated, 5, 'interactivity_to_throughput', 'costh')?.clampedBelow,
+    ).toBe(true);
+  });
+
   it('is set on the single-point path when the target misses that point', () => {
     const single = [makePoint({ interactivity: 40, throughput: 700 })];
     expect(
