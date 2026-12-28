@@ -1269,11 +1269,18 @@ const ScatterGraph = React.memo(
       },
       dismissLabel: locale === 'zh' ? '关闭提示' : 'Dismiss notice',
     };
+    const shownData = useMemo(
+      () =>
+        hideNonOptimal
+          ? filteredData.filter((p) => optimalPointKeys.has(optimalPointKey(p)))
+          : filteredData,
+      [filteredData, hideNonOptimal, optimalPointKeys],
+    );
     const knownIssueAnnotations = useMemo((): KnownIssueAnnotation[] => {
       const visibleOverlayPoints = processedOverlayData.filter((p) =>
         activeOverlayHwTypes.has(p.hwKey as string),
       );
-      const visiblePoints = [...filteredData, ...visibleOverlayPoints];
+      const visiblePoints = [...shownData, ...visibleOverlayPoints];
       const annotations: KnownIssueAnnotation[] = matchKnownConfigIssues(
         modelLabel,
         visiblePoints,
@@ -1286,7 +1293,7 @@ const ScatterGraph = React.memo(
           .map((p) => ({ x: p.x, y: p.y })),
       }));
       for (const previewConfig of OFFICIAL_PREVIEW_SERIES) {
-        const previewSeries = selectPreviewSeries(filteredData, previewConfig);
+        const previewSeries = selectPreviewSeries(shownData, previewConfig);
         if (previewSeries === null) continue;
 
         const { hwKey, points: previewPoints } = previewSeries;
@@ -1306,7 +1313,7 @@ const ScatterGraph = React.memo(
     }, [
       dismissedNotices,
       modelLabel,
-      filteredData,
+      shownData,
       processedOverlayData,
       activeOverlayHwTypes,
       resolveColor,
@@ -1424,13 +1431,8 @@ const ScatterGraph = React.memo(
     ]);
 
     const ssdOffload = useMemo(
-      () =>
-        ssdOffloadCallout(
-          filteredData.filter((p) => !hideNonOptimal || optimalPointKeys.has(optimalPointKey(p))),
-          modelLabel,
-          locale,
-        ),
-      [filteredData, hideNonOptimal, optimalPointKeys, modelLabel, locale],
+      () => ssdOffloadCallout(shownData, modelLabel, locale),
+      [shownData, modelLabel, locale],
     );
 
     const pointsTable = useMemo(() => {

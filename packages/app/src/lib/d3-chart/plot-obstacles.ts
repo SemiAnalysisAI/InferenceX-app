@@ -25,7 +25,8 @@ export function drawnRects(
   const inverse = node?.getScreenCTM?.()?.inverse();
   if (!node || !inverse) return [];
   return [...node.querySelectorAll(selector)].filter(isDrawn).flatMap((element) => {
-    const r = element.getBoundingClientRect();
+    // A curve label's box, without the thin leader line that can cross half the plot.
+    const r = (element.querySelector('.ll-bg') ?? element).getBoundingClientRect();
     if (r.width === 0) return [];
     return [
       {
