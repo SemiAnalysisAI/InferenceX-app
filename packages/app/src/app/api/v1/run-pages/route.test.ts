@@ -72,6 +72,13 @@ function row(id: number, speed: number, throughput: number): BenchmarkRow {
   };
 }
 
+async function readData(rows: BenchmarkRow[]) {
+  benchmarks.mockResolvedValue(rows);
+  const response = await read(`?slug=${slug}`);
+  const body = await response.json();
+  return body.entries[0].data;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   benchmarks.mockResolvedValue([]);
@@ -119,6 +126,31 @@ describe('GET /api/v1/run-pages', () => {
     expect(data.tierLadder[1].costPerMtok).toBeCloseTo(costh / 3.6);
     expect(data.costTiers[0].costPerMtok).toBeCloseTo(costh / 3.6);
     expect(data.costTiers[1].costPerMtok).toBeCloseTo(costr / 3.6);
+  });
+
+  it('names an engine only at measured speeds', async () => {
+    const { tierLadder } = await readData([row(1, 50, 1000), row(2, 100, 500)]);
+    expect(tierLadder).toMatchObject([
+      { tier: 30, framework: null, precision: null },
+      { tier: 50, framework: 'SGLang', precision: 'fp8' },
+      { tier: 75, framework: 'SGLang', precision: 'fp8' },
+      { tier: 100, framework: 'SGLang', precision: 'fp8' },
+      { tier: 150, framework: null, precision: null },
+      { tier: 200, framework: null, precision: null },
+    ]);
+  });
+
+  it.each([
+    ['https://github.com/SemiAnalysisAI/InferenceX/actions/runs/51381665852', true],
+    ['https://github.com/NVIDIA/nv-perf-sa-review/actions/runs/47898613009', false],
+    [null, false],
+  ])('tells whether InferenceX CI ran every result when one comes from %s', async (url, fleet) => {
+    const ours = 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/51381665851';
+    const data = await readData([
+      { ...row(1, 50, 1000), run_url: ours },
+      { ...row(2, 100, 500), run_url: url },
+    ]);
+    expect(data.measuredByFleet).toBe(fleet);
   });
 
   it('keeps missing measurements null on a public page without results', async () => {

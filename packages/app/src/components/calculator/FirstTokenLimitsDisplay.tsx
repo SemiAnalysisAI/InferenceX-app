@@ -18,18 +18,7 @@ import {
   useGlobalFilterRun,
   useGlobalFilterSelection,
 } from '@/providers/GlobalFilterContext';
-import {
-  includesJalapenoResult,
-  includesTpuv7Result,
-  includesSn50Result,
-  includesTrainium3Result,
-  includesVeraRubinPreview,
-  JalapenoOfficialPreviewNotice,
-  Tpuv7OfficialPreviewNotice,
-  Sn50NonStandardPreviewNotice,
-  Trainium3OfficialPreviewNotice,
-  VeraRubinOfficialPreviewNotice,
-} from '@/components/ui/official-preview-notice';
+import { OfficialPreviewNotices } from '@/components/ui/official-preview-notice';
 import { Card } from '@/components/ui/card';
 import { ChartButtons } from '@/components/ui/chart-buttons';
 import {
@@ -682,21 +671,6 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
     chipBasis,
   ]);
 
-  const showsJalapenoPreview = includesJalapenoResult(legendHwKeys);
-  const showsVeraRubinPreview = includesVeraRubinPreview(
-    [
-      ...Object.values(gpuDataByGroupKey).flat(),
-      // A fork URL says nothing about the official series' publication status.
-      ...(isUnofficialRun ? Object.values(overlayGroupMeta) : []),
-    ],
-    selectedModel,
-    selectedScenario,
-    selectedPrecisions,
-  );
-  const showsTpuv7Preview = includesTpuv7Result(legendHwKeys);
-  const showsTrainium3Preview = includesTrainium3Result(legendHwKeys);
-  const showsSn50Preview = includesSn50Result(legendHwKeys);
-
   const caption = (
     <>
       <div className="md:pr-12">
@@ -710,11 +684,17 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
           {t.captionRows(result.qualifyingRows, result.measuredRows)}
         </p>
       </div>
-      {showsJalapenoPreview && <JalapenoOfficialPreviewNotice />}
-      {showsVeraRubinPreview && <VeraRubinOfficialPreviewNotice />}
-      {showsTpuv7Preview && <Tpuv7OfficialPreviewNotice />}
-      {showsTrainium3Preview && <Trainium3OfficialPreviewNotice />}
-      {showsSn50Preview && <Sn50NonStandardPreviewNotice />}
+      <OfficialPreviewNotices
+        series={[
+          ...Object.values(gpuDataByGroupKey).flat(),
+          // A fork URL says nothing about the official series' publication status.
+          ...(isUnofficialRun ? Object.values(overlayGroupMeta) : []),
+        ]}
+        model={selectedModel}
+        scenario={selectedScenario}
+        precisions={selectedPrecisions}
+        locale={locale}
+      />
     </>
   );
 

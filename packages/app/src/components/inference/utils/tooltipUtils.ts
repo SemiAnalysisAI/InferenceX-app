@@ -12,7 +12,7 @@ import { agenticDetailHref } from '@/lib/agentx/agentic-detail-link';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { chipLabel, mixedPoolHardware, mixedPoolLabel } from '@/lib/catalog/pool-specs';
 import { canReproduce } from '@/lib/reproduce/gpu-vendor';
-import { isPreviewResult } from '@/components/ui/official-preview-notice';
+import { isPreviewResult } from '@/lib/benchmarks/preview-results';
 import type { Locale } from '@/lib/i18n/i18n';
 import {
   ALL_IN_MEASURED_AGENTIC_NOTE,

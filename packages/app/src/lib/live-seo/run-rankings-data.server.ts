@@ -5,8 +5,10 @@ import { resolveFrameworkPartLabel } from '@semianalysisai/inferencex-constants'
 import type { BenchmarkRow } from '@/lib/api/api';
 import { cachedDerivedData } from '@/lib/cache/api-cache';
 import { getCachedBenchmarks } from '@/lib/benchmarks/benchmark-data.server';
+import { rowToAggDataEntry } from '@/lib/benchmarks/benchmark-transform';
 import { getChipHw } from '@/lib/catalog/chip-pages';
 import { isModelVisible } from '@/lib/catalog/data-mappings';
+import { getHardwareKey } from '@/lib/charts/chart-utils';
 import { buildDbKeyToSlugMap, getCachedAvailability } from '@/lib/compare/compare-availability';
 import {
   OVERVIEW_TIERS,
@@ -85,9 +87,13 @@ export interface RunPageData {
   scenario: OverviewScenario;
   configCount: number;
   frameworks: string[];
+  /** The chip and engine keys of the results, as the charts use them. */
+  hwKeys: string[];
   precisions: string[];
   hasDisagg: boolean;
   hasMultinode: boolean;
+  /** Whether InferenceX CI ran every result, rather than a partner. */
+  measuredByFleet: boolean;
   bestThroughputPerGpu: number | null;
   bestMedianTtft: number | null;
   bestMedianTpot: number | null;
@@ -108,6 +114,7 @@ function buildRunPageData(entry: RunPageEntry, rows: BenchmarkRow[]): RunPageDat
   const scenario = overviewHeadlineScenarioForModel(entry.model.model, rows);
 
   const frameworks = new Set<string>();
+  const hwKeys = new Set<string>();
   const precisions = new Set<string>();
   let hasDisagg = false;
   let hasMultinode = false;
@@ -119,6 +126,7 @@ function buildRunPageData(entry: RunPageEntry, rows: BenchmarkRow[]): RunPageDat
 
   for (const row of hwRows) {
     frameworks.add(resolveFrameworkPartLabel(entry.model.model, row.framework));
+    hwKeys.add(getHardwareKey(rowToAggDataEntry(row)));
     precisions.add(row.precision);
     if (row.disagg) hasDisagg = true;
     if (row.is_multinode) hasMultinode = true;
@@ -142,13 +150,14 @@ function buildRunPageData(entry: RunPageEntry, rows: BenchmarkRow[]): RunPageDat
   const readAt = overviewHardwareTierReader(entry.model.model, rows, scenario);
   const tierLadder: RunTierRead[] = OVERVIEW_TIERS.map((tier) => {
     const { read, costPerMtok } = readAt(hwKey, tier);
+    const config = read.value === null ? null : read.config;
     return {
       tier,
       throughputPerGpu: read.value,
       costPerMtok,
-      precision: read.config?.precision ?? null,
-      framework: read.config?.frameworkLabel ?? null,
-      disagg: read.config?.disagg ?? null,
+      precision: config?.precision ?? null,
+      framework: config?.frameworkLabel ?? null,
+      disagg: config?.disagg ?? null,
     };
   });
 
@@ -181,9 +190,13 @@ function buildRunPageData(entry: RunPageEntry, rows: BenchmarkRow[]): RunPageDat
     scenario,
     configCount: hwRows.length,
     frameworks: [...frameworks].sort(),
+    hwKeys: [...hwKeys].sort(),
     precisions: [...precisions].sort(),
     hasDisagg,
     hasMultinode,
+    measuredByFleet: hwRows.every((row) =>
+      row.run_url?.startsWith('https://github.com/SemiAnalysisAI/'),
+    ),
     bestThroughputPerGpu,
     bestMedianTtft,
     bestMedianTpot,
@@ -202,7 +215,7 @@ async function loadRunPageData(slug: string): Promise<RunPageData | null> {
   return buildRunPageData(entry, rows);
 }
 
-const getCachedRunPageData = cachedDerivedData(loadRunPageData, 'run-page-data-v5');
+const getCachedRunPageData = cachedDerivedData(loadRunPageData, 'run-page-data-v6');
 
 export const getRunPageData: (slug: string) => Promise<RunPageData | null> =
   cache(getCachedRunPageData);

@@ -1,10 +1,15 @@
-'use client';
-
 import { Info } from 'lucide-react';
 
-import { hardwareKeyMatchesAnyBase } from '@/lib/catalog/constants';
-import { Model, Scenario } from '@/lib/catalog/data-mappings';
-import { useLocale } from '@/lib/i18n/use-locale';
+import {
+  isPublishedPoint,
+  isPublishedSeries,
+  matchesPreviewSeries,
+  PREVIEW_SERIES,
+  type PreviewPoint,
+  type PreviewSeriesConfig,
+} from '@/lib/benchmarks/preview-results';
+import { Scenario } from '@/lib/catalog/data-mappings';
+import type { Locale } from '@/lib/i18n/i18n';
 
 export const JALAPENO_PREVIEW_STRINGS = {
   en: {
@@ -126,121 +131,39 @@ export const SN50_PREVIEW_STRINGS = {
   },
 } as const;
 
-export const OFFICIAL_PREVIEW_SERIES = [
-  {
-    id: 'jalapeno-official-preview',
-    baseGpuKeys: ['jalapeno'],
-    strings: JALAPENO_PREVIEW_STRINGS,
-  },
-  {
-    id: 'vera-rubin-official-preview',
-    baseGpuKeys: ['vr200'],
-    strings: VERA_RUBIN_PREVIEW_STRINGS,
-  },
-  {
-    id: 'tpuv7-official-preview',
-    baseGpuKeys: ['tpuv7'],
-    strings: TPUV7_PREVIEW_STRINGS,
-  },
-  {
-    id: 'trainium3-official-preview',
-    baseGpuKeys: ['trn3'],
-    strings: TRAINIUM3_PREVIEW_STRINGS,
-  },
-  {
-    id: 'ascend950pr-official-preview',
-    baseGpuKeys: ['ascend950pr'],
-    strings: ASCEND_950PR_PREVIEW_STRINGS,
-  },
-  {
-    id: 'sn50-official-non-standard-preview',
-    baseGpuKeys: ['sn50'],
-    strings: SN50_PREVIEW_STRINGS,
-  },
-  {
-    id: 'gpt-ada-mi355x-official-preview',
-    baseGpuKeys: ['mi355x_gpt-ada'],
-    strings: GPT_ADA_PREVIEW_STRINGS,
-  },
-  {
-    id: 'gpt-ada-gb300-official-preview',
-    baseGpuKeys: ['gb300_dynamo-gpt-ada'],
-    strings: GPT_ADA_PREVIEW_STRINGS,
-  },
-  // Every MiniMax M4 result is a preview, whatever the hardware or engine.
-  {
-    id: 'minimax-m4-official-preview',
-    baseGpuKeys: [],
-    models: [Model.MiniMax_M4, 'minimaxm4'],
-    strings: MINIMAX_M4_PREVIEW_STRINGS,
-  },
-] as const;
+const PREVIEW_STRINGS = {
+  'jalapeno-official-preview': JALAPENO_PREVIEW_STRINGS,
+  'vera-rubin-official-preview': VERA_RUBIN_PREVIEW_STRINGS,
+  'tpuv7-official-preview': TPUV7_PREVIEW_STRINGS,
+  'trainium3-official-preview': TRAINIUM3_PREVIEW_STRINGS,
+  'ascend950pr-official-preview': ASCEND_950PR_PREVIEW_STRINGS,
+  'sn50-official-non-standard-preview': SN50_PREVIEW_STRINGS,
+  'gpt-ada-mi355x-official-preview': GPT_ADA_PREVIEW_STRINGS,
+  'gpt-ada-gb300-official-preview': GPT_ADA_PREVIEW_STRINGS,
+  'minimax-m4-official-preview': MINIMAX_M4_PREVIEW_STRINGS,
+};
 
-interface PreviewSeriesConfig {
-  baseGpuKeys: readonly string[];
-  models?: readonly string[];
-}
+export const OFFICIAL_PREVIEW_SERIES = PREVIEW_SERIES.map((series) => ({
+  ...series,
+  strings: PREVIEW_STRINGS[series.id],
+}));
 
-interface PreviewPoint {
-  hwKey: unknown;
-  model?: string;
-  benchmark_type?: string;
+interface ShownSeries {
+  hwKey: string;
   precision?: string;
-  run_url?: string | null;
+  sourceRow?: { run_url?: string | null };
 }
 
-// InferenceX #5732 published just this AgentX series.
-function isPublishedSeries(point: PreviewPoint): boolean {
-  return (
-    point.hwKey === 'vr200_dynamo-sglang' &&
-    point.model === Model.Qwen3_8_Flash_Next &&
-    point.benchmark_type === 'agentic_traces' &&
-    point.precision === 'fp4'
-  );
-}
-
-// Older vendor submissions can have no URL. Only a public run retires a point's notice.
-function isPublishedPoint(point: PreviewPoint): boolean {
-  return (
-    isPublishedSeries(point) &&
-    point.run_url?.startsWith('https://github.com/SemiAnalysisAI/InferenceX/actions/runs/') === true
-  );
-}
-
-function matchesPreviewSeries(point: PreviewPoint, config: PreviewSeriesConfig): boolean {
-  if (config.models?.includes(String(point.model))) return true;
-  return hardwareKeyMatchesAnyBase(String(point.hwKey), config.baseGpuKeys);
-}
-
-export function isPreviewResult(point: PreviewPoint): boolean {
-  if (isPublishedPoint(point)) return false;
-  return OFFICIAL_PREVIEW_SERIES.some((config) => matchesPreviewSeries(point, config));
-}
-
-function includesHardwareResult(
-  hardwareKeys: Iterable<string>,
-  baseGpuKeys: readonly string[],
-): boolean {
-  for (const hardwareKey of hardwareKeys) {
-    if (hardwareKeyMatchesAnyBase(hardwareKey, baseGpuKeys)) return true;
-  }
-  return false;
-}
-
-export function includesJalapenoResult(hardwareKeys: Iterable<string>): boolean {
-  return includesHardwareResult(hardwareKeys, OFFICIAL_PREVIEW_SERIES[0].baseGpuKeys);
-}
-
-export function includesVeraRubinPreview(
-  series: readonly { hwKey: string; precision?: string; sourceRow?: { run_url?: string | null } }[],
+/** The previews among the series a page shows, in the order the site lists them. */
+export function shownPreviews(
+  series: readonly ShownSeries[],
   model: string,
   scenario: string,
   precisions: readonly string[],
-): boolean {
+) {
   // Summary lines can omit precision when the filter selects only one.
   const single = precisions.length === 1 ? precisions[0] : undefined;
-  return series.some(({ hwKey, precision, sourceRow }) => {
-    if (!hardwareKeyMatchesAnyBase(hwKey, OFFICIAL_PREVIEW_SERIES[1].baseGpuKeys)) return false;
+  const previews = series.flatMap(({ hwKey, precision, sourceRow }) => {
     const point = {
       hwKey,
       model,
@@ -248,20 +171,16 @@ export function includesVeraRubinPreview(
       benchmark_type: scenario === Scenario.AgenticTraces ? 'agentic_traces' : scenario,
       run_url: sourceRow?.run_url,
     };
-    return sourceRow ? !isPublishedPoint(point) : !isPublishedSeries(point);
+    const published = sourceRow ? isPublishedPoint(point) : isPublishedSeries(point);
+    return published ? [] : [point];
   });
-}
-
-export function includesTpuv7Result(hardwareKeys: Iterable<string>): boolean {
-  return includesHardwareResult(hardwareKeys, OFFICIAL_PREVIEW_SERIES[2].baseGpuKeys);
-}
-
-export function includesTrainium3Result(hardwareKeys: Iterable<string>): boolean {
-  return includesHardwareResult(hardwareKeys, OFFICIAL_PREVIEW_SERIES[3].baseGpuKeys);
-}
-
-export function includesSn50Result(hardwareKeys: Iterable<string>): boolean {
-  return includesHardwareResult(hardwareKeys, OFFICIAL_PREVIEW_SERIES[5].baseGpuKeys);
+  const shown = OFFICIAL_PREVIEW_SERIES.filter((config) =>
+    previews.some((point) => matchesPreviewSeries(point, config)),
+  );
+  // GPT-Ada is listed once per chip, with one text.
+  return shown.filter(
+    ({ strings }, index) => shown.findIndex((other) => other.strings === strings) === index,
+  );
 }
 
 /**
@@ -285,12 +204,7 @@ export function selectPreviewSeries<P extends PreviewPoint>(
 }
 
 interface OfficialPreviewNoticeProps {
-  strings:
-    | typeof JALAPENO_PREVIEW_STRINGS
-    | typeof VERA_RUBIN_PREVIEW_STRINGS
-    | typeof TPUV7_PREVIEW_STRINGS
-    | typeof TRAINIUM3_PREVIEW_STRINGS
-    | typeof SN50_PREVIEW_STRINGS;
+  text: (typeof OFFICIAL_PREVIEW_SERIES)[number]['strings'][Locale];
   testId: string;
   variant?: OfficialPreviewNoticeVariant;
 }
@@ -298,12 +212,10 @@ interface OfficialPreviewNoticeProps {
 type OfficialPreviewNoticeVariant = 'callout' | 'inline';
 
 function OfficialPreviewNotice({
-  strings,
+  text: t,
   testId,
   variant = 'callout',
 }: OfficialPreviewNoticeProps) {
-  const t = strings[useLocale()];
-
   if (variant === 'inline') {
     return (
       <p
@@ -336,62 +248,30 @@ function OfficialPreviewNotice({
   );
 }
 
-export function JalapenoOfficialPreviewNotice({
-  variant,
-}: { variant?: OfficialPreviewNoticeVariant } = {}) {
-  return (
-    <OfficialPreviewNotice
-      strings={JALAPENO_PREVIEW_STRINGS}
-      testId="jalapeno-official-preview-notice"
-      variant={variant}
-    />
-  );
+interface OfficialPreviewNoticesProps {
+  series: readonly ShownSeries[];
+  model: string;
+  scenario: string;
+  precisions: readonly string[];
+  locale: Locale;
+  variant?: OfficialPreviewNoticeVariant;
 }
 
-export function VeraRubinOfficialPreviewNotice({
+/** One notice for each preview among the series a page shows. */
+export function OfficialPreviewNotices({
+  series,
+  model,
+  scenario,
+  precisions,
+  locale,
   variant,
-}: { variant?: OfficialPreviewNoticeVariant } = {}) {
-  return (
+}: OfficialPreviewNoticesProps) {
+  return shownPreviews(series, model, scenario, precisions).map(({ id, strings }) => (
     <OfficialPreviewNotice
-      strings={VERA_RUBIN_PREVIEW_STRINGS}
-      testId="vera-rubin-official-preview-notice"
+      key={id}
+      text={strings[locale]}
+      testId={`${id}-notice`}
       variant={variant}
     />
-  );
-}
-
-export function Tpuv7OfficialPreviewNotice({
-  variant,
-}: { variant?: OfficialPreviewNoticeVariant } = {}) {
-  return (
-    <OfficialPreviewNotice
-      strings={TPUV7_PREVIEW_STRINGS}
-      testId="tpuv7-official-preview-notice"
-      variant={variant}
-    />
-  );
-}
-
-export function Trainium3OfficialPreviewNotice({
-  variant,
-}: { variant?: OfficialPreviewNoticeVariant } = {}) {
-  return (
-    <OfficialPreviewNotice
-      strings={TRAINIUM3_PREVIEW_STRINGS}
-      testId="trainium3-official-preview-notice"
-      variant={variant}
-    />
-  );
-}
-
-export function Sn50NonStandardPreviewNotice({
-  variant,
-}: { variant?: OfficialPreviewNoticeVariant } = {}) {
-  return (
-    <OfficialPreviewNotice
-      strings={SN50_PREVIEW_STRINGS}
-      testId="sn50-official-non-standard-preview-notice"
-      variant={variant}
-    />
-  );
+  ));
 }

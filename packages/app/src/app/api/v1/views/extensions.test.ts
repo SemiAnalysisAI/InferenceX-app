@@ -951,6 +951,32 @@ describe('new dashboard projections', () => {
     const body = await response.json();
     expect(body.params.caps).toEqual([0.5, 2, 5]);
   });
+  it('leaves the placeholder deployment of a private preview out of first-token winners', async () => {
+    const placeholder = agenticRow({
+      model: 'minimaxm4',
+      hardware: 'gb300',
+      spec_method: 'mtp',
+      prefill_tp: 1,
+      decode_tp: 1,
+      num_prefill_gpu: 1,
+      num_decode_gpu: 1,
+      offload_mode: 'undisclosed',
+    });
+    mocks.benchmarks.mockImplementation(() => Response.json([placeholder]));
+    const response = await first(req('first-token', 'model=MiniMax-M4&minInteractivity=30'));
+    expect(response.status).toBe(200);
+    const { data } = await response.json();
+    expect(data.cells[0].winner).toMatchObject({ hwKey: 'gb300_sglang', ttft: 0.5 });
+    expect(data.cells[0].winner.point.sourceRow.metrics.tput_per_gpu).toBe(6000);
+    expect(JSON.stringify(data)).not.toMatch(
+      /"(?:num_\w+|prefill_\w+|decode_\w+|offload_mode|disagg|is_multinode|dp_attention|image|tp|ep)":/u,
+    );
+
+    mocks.benchmarks.mockImplementation(() => Response.json([agenticRow()]));
+    const known = await first(req('first-token', 'model=DeepSeek-V4-Pro&minInteractivity=30'));
+    const { data: knownData } = await known.json();
+    expect(knownData.cells[0].winner.point.sourceRow.num_decode_gpu).toBe(8);
+  });
   it('echoes the first-token chip basis and keeps it off views without the control', async () => {
     for (const chipBasis of ['pool', 'total']) {
       const response = await first(

@@ -13,18 +13,7 @@ import {
 } from '@semianalysisai/inferencex-constants';
 
 import type { HardwareConfig } from '@/components/inference/types';
-import {
-  includesJalapenoResult,
-  includesVeraRubinPreview,
-  includesTpuv7Result,
-  includesSn50Result,
-  includesTrainium3Result,
-  JalapenoOfficialPreviewNotice,
-  VeraRubinOfficialPreviewNotice,
-  Tpuv7OfficialPreviewNotice,
-  Sn50NonStandardPreviewNotice,
-  Trainium3OfficialPreviewNotice,
-} from '@/components/ui/official-preview-notice';
+import { OfficialPreviewNotices } from '@/components/ui/official-preview-notice';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ControlPanel } from '@/components/ui/control-panel';
@@ -559,26 +548,6 @@ export default function FleetLifecycle({
     () => mergeProgressionsByChip(visibleHistoricalProgressions),
     [visibleHistoricalProgressions],
   );
-  const showsJalapenoPreview = includesJalapenoResult(
-    visibleHistoricalProgressions.map((progression) => progression.hwKey),
-  );
-  const showsVeraRubinPreview = includesVeraRubinPreview(
-    visibleHistoricalProgressions.flatMap((progression) =>
-      progression.steps.flatMap(({ result }) => result.nearestPoints),
-    ),
-    selectedModel,
-    selectedScenario,
-    selectedPrecisions,
-  );
-  const showsTpuv7Preview = includesTpuv7Result(
-    visibleHistoricalProgressions.map((progression) => progression.hwKey),
-  );
-  const showsTrainium3Preview = includesTrainium3Result(
-    visibleHistoricalProgressions.map((progression) => progression.hwKey),
-  );
-  const showsSn50Preview = includesSn50Result(
-    visibleHistoricalProgressions.map((progression) => progression.hwKey),
-  );
 
   const anchorDate = useMemo(() => {
     if (releaseDate) return releaseDate;
@@ -926,11 +895,15 @@ export default function FleetLifecycle({
         {t.captionTarget(targetValue)}
         {mw ? ` · ${mw} MW` : ''}
       </p>
-      {showsJalapenoPreview && <JalapenoOfficialPreviewNotice />}
-      {showsVeraRubinPreview && <VeraRubinOfficialPreviewNotice />}
-      {showsTpuv7Preview && <Tpuv7OfficialPreviewNotice />}
-      {showsTrainium3Preview && <Trainium3OfficialPreviewNotice />}
-      {showsSn50Preview && <Sn50NonStandardPreviewNotice />}
+      <OfficialPreviewNotices
+        series={visibleHistoricalProgressions.flatMap((progression) =>
+          progression.steps.flatMap(({ result }) => result.nearestPoints),
+        )}
+        model={selectedModel}
+        scenario={selectedScenario}
+        precisions={selectedPrecisions}
+        locale={locale}
+      />
     </>
   );
 
