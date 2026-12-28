@@ -256,7 +256,7 @@ describe('Inference Chart', () => {
     cy.get('[data-testid="option-help-content-y_tokenRevenuePerGpuHour"]')
       .should('contain.text', 'OpenRouter')
       .and('contain.text', 'Agentic cache hit combines GPU and external cache')
-      .and('contain.text', 'A partially measured cache frontier receives no cache discount.')
+      .and('contain.text', 'Agentic results with an unknown cache hit rate are left out.')
       .and('contain.text', '$/GPU/hr =')
       .and(($body) => {
         expect($body.text()).not.to.include('—');
