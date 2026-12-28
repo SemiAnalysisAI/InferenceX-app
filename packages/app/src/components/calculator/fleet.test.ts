@@ -141,6 +141,7 @@ describe('buildFleetSchedule', () => {
     outputTputValue: 300,
     inputTokenShare: 0.8,
     cacheHitRate: 0.5,
+    nearestPoints: [] as GPUDataPoint[],
   } as InterpolatedResult;
   const progression = [
     { date: '2026-06-01', result },
@@ -180,6 +181,12 @@ describe('buildFleetSchedule', () => {
     expect(schedule.steps[0]!.outputTokPerSec).toBeCloseTo(500000, 6);
     expect(schedule.steps[1]!.billableInputTokPerSec).toBeCloseTo(700000, 6);
     expect(schedule.steps[1]!.outputTokPerSec).toBe(2500000);
+  });
+
+  it('counts users at the speed of the run that serves them, not at a slower target', () => {
+    const nearestPoints = [{ interactivity: 100, throughput: 1000 } as GPUDataPoint];
+    const steps = [{ ...progression[1], result: { ...progression[1].result, nearestPoints } }];
+    expect(buildFleetSchedule(steps, options)!.concurrentUsersNow).toBe(25000);
   });
 
   it('leaves unsizeable or unanchored progressions unplottable', () => {

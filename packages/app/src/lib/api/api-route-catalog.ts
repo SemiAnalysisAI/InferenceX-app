@@ -107,7 +107,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-calculator-view',
-    sourceSha256: 'fc28d7a1d58fe8ed79255767c625564a497742b8ee60b7044ae1380c80d6cc81',
+    sourceSha256: '6279aaab0cf2e45348ebfd403ef512d2ed1c0eeb750396abe18f1ed7105e00ec',
   },
   {
     source: 'src/app/api/v1/views/collectivex/route.ts',
@@ -237,7 +237,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-rankings-view',
-    sourceSha256: '738ada1b3dc60d1244bdf4d1f10d58a812391ba44fc23f8e832cb8b6ca01f1a7',
+    sourceSha256: 'e00e307ad3e94fd717b9f41f1873545d90f35373508b0b8f747e51fabaf0e7b9',
   },
   {
     source: 'src/app/api/v1/views/reliability/route.ts',
@@ -1476,7 +1476,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/live-seo/run-rankings-data.server.ts',
-    sourceSha256: '26369c32f1a687f51199ee59fe7c3f81b8c63337fcfa3d3d6632be6a68ed5971',
+    sourceSha256: 'ac81f59145c6d9d80ef3b31cc2c78334e5818e72b84bb6443e4be05d322169cd',
     reviewArea: {
       en: 'Available model and GPU pairs, scenario selection and run measurements.',
       zh: '有实测结果的模型与 GPU 组合、场景选择及测试数据。',
@@ -1776,7 +1776,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/calculator/profit-power.ts',
-    sourceSha256: '26e4da1a96a0e460ed617040e5cae5fab269eb6277c50476f8e7467371cde3c2',
+    sourceSha256: 'b9514c7ef9c14d5fc3e581d9c2ecb18ab99e1a86d5d72a19d0582e3ae1c173fd',
     reviewArea: {
       en: 'Power-valid curve selection at fixed targets, compatible power bases, paired throughput and provisioned fallback shared by Profit UI and API.',
       zh: '利润界面与 API 共用的有效功耗曲线选择、固定目标值、功耗口径兼容性、配对吞吐量与预配估算回退。',
@@ -2173,7 +2173,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/components/inference/hooks/interpolated-trend-core.ts',
-    sourceSha256: '4193a91372535ff6463ac6f393af667a6dd636e46531b9cd98c158498263f605',
+    sourceSha256: '3d146b470dae4fe65331aaccdadb102e4483d89afa519d909db2fd5e04c82682',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2454,7 +2454,7 @@ export const apiContractSourceDigests = [
     // parameter or response shape change, so the docs stand.
     // GLM-5.4 (InferenceX#5977) joins OVERVIEW_MODEL_SCENARIOS as AgentX-only. No
     // parameter or response shape change, so the docs stand.
-    sourceSha256: 'b7870b8d498411d0e027af20c7d69a530acd91553fc5fcb345adeb9c17be2d1a',
+    sourceSha256: 'd2658c4e46501ebc925ffc41e97cbf91eb3ae3e626ab43299b7ef6e1a9b33e35',
     reviewArea: {
       en: 'Overview BFF tier, engine, comparison-window, reference, and model-scope parameters plus the OverviewPageData response shape.',
       zh: '概览 BFF 的档位、引擎、对比时间窗口、参考硬件和模型范围参数，以及 OverviewPageData 响应结构。',

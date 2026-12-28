@@ -165,9 +165,9 @@ export function modeledPowerAtTarget(
   pue?: number,
 ): PlanningPower {
   if (result.clamped) return { reason: 'outside-measured-range' };
-  if (result.measuredInteractivity !== undefined) {
+  if (result.nearestPoints.length === 1) {
     const [run] = result.nearestPoints;
-    return run && run.interactivity >= target
+    return run.interactivity >= target
       ? planningPower(run, 'telemetry', pue)
       : { reason: 'outside-measured-range' };
   }
