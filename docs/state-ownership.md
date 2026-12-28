@@ -369,6 +369,14 @@ headroom, GB300 NVL72 or the top row) are the Sizing to measured power panel's R
 headroom and picked line, owned by `PowerXGwSizing` component state: read once on mount and
 written through `writeUrlParams` on each change.
 
+`i_costs` (inference scope, default `''`) is the custom chip prices, `chip:price` pairs joined by
+commas (`b200:,gb300:3.25`), owned by `InferenceProvider` as `userCosts` (filters context) with
+`setUserCosts` (actions). A pair without a number leaves that chip unpriced. Only prices that
+differ from the published owning cost on the link's TCO basis are named, or from the rental price
+if the value starts with `rental` (`rental,gb300:4.5`), so every other chip follows later price
+updates. It is read once on mount, written on each edit, and leaves the link when another metric
+than the two custom cost metrics is selected.
+
 `i_putil` (inference scope, default `'100'`) is the Utilization input under Advanced on the
 PowerX Energy tab, owned by `InferenceProvider` as `utilization` (display context) with
 `setUtilization` (actions):

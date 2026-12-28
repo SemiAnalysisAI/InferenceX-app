@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import * as NextNavigation from 'next/navigation';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
 
@@ -15,9 +16,11 @@ import {
   useInferenceDisplay,
   useInferenceFilters,
 } from '@/components/inference/InferenceContext';
+import { customCostsFromUrl, publishedCostsForTier } from '@/components/inference/published-costs';
 import type {
   InferenceActionsContextType,
   InferenceDisplayContextType,
+  InferenceFiltersContextType,
 } from '@/components/inference/types';
 import { EphemeralUrlStateContext } from '@/hooks/useUrlState';
 import type { AvailabilityRow } from '@/lib/api/api';
@@ -72,12 +75,13 @@ const fetchMock = vi.fn((input: string) => {
 let actions: InferenceActionsContextType | null = null;
 let display: InferenceDisplayContextType;
 let selectedGPUs: string[] = [];
+let userCosts: InferenceFiltersContextType['userCosts'] = null;
 let availableGPUs: string[] = [];
 
 function Probe() {
   actions = useInferenceActions();
   display = useInferenceDisplay();
-  selectedGPUs = useInferenceFilters().selectedGPUs;
+  ({ selectedGPUs, userCosts } = useInferenceFilters());
   availableGPUs = useInferenceData().availableGPUs.map((gpu) => gpu.value);
   return null;
 }
@@ -90,24 +94,36 @@ async function settle(until: () => boolean): Promise<void> {
   for (let pass = 0; pass < 50 && !until(); pass++) await act(() => sleep(0));
 }
 
+const page = (scenario: Scenario, ephemeral: boolean) => (
+  <QueryClientProvider client={client}>
+    <EphemeralUrlStateContext.Provider value={ephemeral}>
+      <GlobalFilterProvider
+        initialModel={Model.DeepSeek_V4_Pro}
+        initialScenario={scenario}
+        initialPrecisions={[Precision.FP4]}
+      >
+        <InferenceProvider activeTab="inference">
+          <Probe />
+        </InferenceProvider>
+      </GlobalFilterProvider>
+    </EphemeralUrlStateContext.Provider>
+  </QueryClientProvider>
+);
+
 async function mount(scenario: Scenario, ephemeral = true) {
-  act(() =>
-    root.render(
-      <QueryClientProvider client={client}>
-        <EphemeralUrlStateContext.Provider value={ephemeral}>
-          <GlobalFilterProvider
-            initialModel={Model.DeepSeek_V4_Pro}
-            initialScenario={scenario}
-            initialPrecisions={[Precision.FP4]}
-          >
-            <InferenceProvider activeTab="inference">
-              <Probe />
-            </InferenceProvider>
-          </GlobalFilterProvider>
-        </EphemeralUrlStateContext.Provider>
-      </QueryClientProvider>,
-    ),
-  );
+  act(() => root.render(page(scenario, ephemeral)));
+  await settle(() => availableGPUs.length === 2);
+}
+
+/** Opens the page the way a shared link does: the server's HTML first, then the browser's state. */
+async function openLink(scenario: Scenario, search: string) {
+  window.history.replaceState(null, '', `/infx/inference?${search}`);
+  refreshUrlParams();
+  act(() => root.unmount());
+  container.innerHTML = renderToString(page(scenario, false));
+  act(() => {
+    root = hydrateRoot(container, page(scenario, false));
+  });
   await settle(() => availableGPUs.length === 2);
 }
 
@@ -172,6 +188,37 @@ describe('Neon picks', () => {
     expect(query.has('i_neon')).toBe(false);
     expect(query.has('i_neon_keys')).toBe(false);
     expect(query.get('i_focus')).toBe('h200_vllm');
+  });
+});
+
+const sharedCosts = () => new URL(buildShareUrl()).searchParams.get('i_costs');
+
+describe('custom prices', () => {
+  it('opens the prices a link names, shares edits and drops them on a published tier', async () => {
+    await openLink(
+      Scenario.EightK_OneK,
+      'g_tco=internal&i_metric=y_costUser&i_costs=b200:,gb300:9',
+    );
+    const published = publishedCostsForTier('custom', 'internal');
+    expect(userCosts).toEqual({ ...published, b200: undefined, gb300: 9 });
+    act(() => actions!.setUserCosts({ ...userCosts, gb300: 8.5 }));
+    pick(['b300_vllm']);
+    pick([]);
+    expect(userCosts!.gb300).toBe(8.5);
+    expect(sharedCosts()).toBe('b200:,gb300:8.5');
+    act(() => actions!.setSelectedYAxisMetric('y_tokensPerDollarH'));
+    expect(sharedCosts()).toBeNull();
+  });
+
+  it('shares prices that start from the rental tier', async () => {
+    await openLink(Scenario.EightK_OneK, 'g_tco=external&i_metric=y_costUser');
+    expect(sharedCosts()).toBeNull();
+    const edited = { ...publishedCostsForTier('rental', 'external'), gb300: 4.5 };
+    act(() => actions!.setUserCosts(edited));
+    expect(sharedCosts()).toBe('rental,gb300:4.5');
+    // An emptied price keeps its input, so a chip without a rental price must not become one.
+    expect(customCostsFromUrl(sharedCosts()!, 'external')).toStrictEqual(edited);
+    act(() => actions!.setSelectedYAxisMetric('y_tokensPerDollarH'));
   });
 });
 

@@ -97,7 +97,7 @@ import {
   usePerfRulerStoreValue,
 } from '@/components/inference/perf-ruler-store';
 import { useParetoHighlightToggle } from './hooks/useParetoHighlightToggle';
-import { publishedCostsForTier } from './published-costs';
+import { customCostsFromUrl, customCostsToUrl, publishedCostsForTier } from './published-costs';
 import { useOpenRouterPricing } from '@/hooks/api/use-openrouter-pricing';
 import {
   DEFAULT_Y_AXIS_METRIC,
@@ -108,7 +108,12 @@ import {
 } from '@/lib/routing/url-state';
 import { computeToggle } from '@/hooks/useTogglableSet';
 import { datesOfLines, linesForModels } from '@/lib/benchmarks/availability-index';
-import { getHardwareConfig, getModelSortIndex, isKnownGpu } from '@/lib/catalog/constants';
+import {
+  getHardwareConfig,
+  getModelSortIndex,
+  isKnownGpu,
+  tcoBasisFromParam,
+} from '@/lib/catalog/constants';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
 import {
   getOpenRouterModelId,
@@ -804,10 +809,12 @@ export function InferenceProvider({
     playful: paretoFrontierPlayful,
     setVisible: setShowParetoFrontier,
   } = useParetoHighlightToggle(getUrlParam('i_frontier'));
-  const [enteredCosts, setUserCosts] = useState<Record<string, number | undefined> | null>(null);
+  // `tcoBasis` takes the link's basis only after the first render.
+  const [enteredCosts, setUserCosts] = useState(() =>
+    customCostsFromUrl(getUrlParam('i_costs'), tcoBasisFromParam(getUrlParam('g_tco'))),
+  );
   const customCostMetric =
     selectedYAxisMetric === 'y_costUser' || selectedYAxisMetric === 'y_tokensPerDollarUser';
-  // A link to a custom cost metric carries no prices, so it starts from the published ones.
   const userCosts = useMemo(
     () => enteredCosts ?? (customCostMetric ? publishedCostsForTier('custom', tcoBasis) : null),
     [enteredCosts, customCostMetric, tcoBasis],
@@ -1772,7 +1779,6 @@ export function InferenceProvider({
     if (selectedGPUs.length === 0) {
       setSelectedDateRange({ startDate: '', endDate: '' });
       setSelectedDates([]);
-      setUserCosts(null);
     }
   }, [gpuUrlHydrated, selectedGPUs]);
 
@@ -1909,6 +1915,7 @@ export function InferenceProvider({
         (powerXSurface ? POWERX_DEFAULT_METRIC : (initialYAxisMetric ?? DEFAULT_Y_AXIS_METRIC))
           ? ''
           : storedYAxisMetric,
+      i_costs: customCostMetric && enteredCosts ? customCostsToUrl(enteredCosts, tcoBasis) : '',
       i_revenue: usesTokenSalePricing(selectedYAxisMetric) ? tokenRevenuePriceSource : 'normalized',
       i_mstat: fixedSequenceStatistic,
       i_tokens: tokenBasis,
@@ -1964,6 +1971,8 @@ export function InferenceProvider({
       selectedYAxisMetric,
       initialYAxisMetric,
       powerXSurface,
+      enteredCosts,
+      tcoBasis,
       tokenRevenuePriceSource,
       selectedXAxisMetric,
       selectedE2eXAxisMetric,
