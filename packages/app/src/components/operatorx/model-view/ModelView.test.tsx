@@ -35,7 +35,7 @@ const shape = {
   args: { m: 64, n: 64, k: 128, a: { dtype: 'bf16' }, b: { dtype: 'bf16' } },
   sources: ['deepseek-ai/DeepSeek-V4-Pro/attn.wq_a'],
 };
-const dataset = (id: string, cluster: string) =>
+const dataset = (id: string, cluster: string, results = [{ shape, us: 10 }]) =>
   normalizeBundle({
     run: {
       run_id: id,
@@ -52,7 +52,7 @@ const dataset = (id: string, cluster: string) =>
           runner: `cluster:${cluster}`,
           mode: 'timing',
           backends: ['vllm'],
-          cases: [{ testlist: 'gemm', shape }],
+          cases: results.map((r) => ({ testlist: 'gemm', shape: r.shape })),
         },
       ],
     },
@@ -63,14 +63,12 @@ const dataset = (id: string, cluster: string) =>
         docs: [
           {
             run: { cluster },
-            rows: [
-              {
-                testlist: 'gemm',
-                op: { ...shape, backend: 'vllm' },
-                status: 'ok',
-                metrics: { latency_us: 10 },
-              },
-            ],
+            rows: results.map((r) => ({
+              testlist: 'gemm',
+              op: { ...r.shape, backend: 'vllm' },
+              status: 'ok',
+              metrics: { latency_us: r.us },
+            })),
           },
         ],
       },
@@ -107,4 +105,42 @@ it('applies legend clicks in the op dialog to its own charts', () => {
   act(() => dialog.toggle(second));
   expect(dialog.hardware).toEqual([first, second]);
   expect(searchParam('hardware')).toBe(`${first},${second}`);
+});
+
+const kvB = (n: number) => ({
+  type: 'gemm',
+  args: { m: 128, n, k: 512, a: { dtype: 'e4m3' }, b: { dtype: 'e4m3' } },
+  sources: ['deepseek-ai/DeepSeek-R1-0528/kv_b_proj'],
+});
+
+it('compares the GPUs of a row on the shard size they share', () => {
+  const runs = {
+    'b200-nscale': [
+      { shape: kvB(4096), us: 12.32 },
+      { shape: kvB(32768), us: 16.38 },
+    ],
+    'h100-dgxc': [{ shape: kvB(4096), us: 11.46 }],
+  };
+  const comparison = buildComparison(
+    'gemm',
+    Object.entries(runs).map(([runner, results], i) => ({
+      runner,
+      dataset: dataset(String(201 + i), runner, results),
+    })) as never,
+  );
+  window.history.replaceState(null, '', '/opx?model=DeepSeek-R1-0528');
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ModelView
+        gemm={query(comparisonView(comparison, null, 'DeepSeek-R1-0528'))}
+        moe={query()}
+        attention={query()}
+      />
+    </QueryClientProvider>,
+  );
+  const labels = $$('span').map((span) => span.textContent);
+  expect(labels.filter((label) => label?.endsWith('TFLOPS')).toSorted()).toEqual([
+    '43.6 TFLOPS',
+    '46.8 TFLOPS',
+  ]);
 });

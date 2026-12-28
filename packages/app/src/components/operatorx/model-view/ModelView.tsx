@@ -1,5 +1,6 @@
 'use client';
 
+import { sum } from 'd3';
 import { ArrowDown, ChevronDown, ChevronUp } from 'lucide-react';
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { useTheme } from 'next-themes';
@@ -83,12 +84,13 @@ import {
   barsHeight,
   binPct,
   binTokens,
+  casesBySize,
   gpuSweep,
   gpuValues,
-  inBin,
   OpBars,
   OpSweep,
   sizeBin,
+  type SizeCases,
   SWEEP_PX,
   tokenBin,
 } from './OpBars';
@@ -216,7 +218,7 @@ function ControlGroup({
   );
 }
 
-/** A slot resolved against the data: its cases, and those at the selected size. */
+/** A slot resolved against the data: its cases, and those its GPUs are compared on. */
 interface SlotData {
   slot: OpSlot;
   /** Rows of its block it spans, and the row of its bars. */
@@ -226,7 +228,9 @@ interface SlotData {
   block: LayerBlock;
   model: ComparisonModel | null;
   indices: number[];
-  atSize: number[];
+  bySize: Map<number, SizeCases>;
+  /** Those at the selected size. */
+  atSize: SizeCases | undefined;
 }
 
 const openKey = ({ block, slot }: SlotData) => `${block.id}|${slot.id}`;
@@ -350,10 +354,19 @@ function SizeControls({
 function SlotTooltip({ data, tokens, sweep }: { data: SlotData; tokens: number; sweep: boolean }) {
   const locale = useLocale();
   const strings = STRINGS[locale];
-  const { model, atSize, slot, block } = data;
+  const { model, bySize, atSize, slot, block } = data;
   if (!model) return null;
   const title = diagramText(slot.label, locale);
   const subtitle = diagramText(block.label, locale);
+  const metric = model.metric.label[locale];
+  const compared = sweep ? [...bySize.values()] : [atSize].flatMap((size) => size ?? []);
+  const shapes = strings.shapes(sum(compared, (size) => size.indices.length));
+  const summary = [
+    [...new Set(compared.map((size) => size.shard))].join(', '),
+    sweep ? strings.perSize(shapes, metric) : strings.atSize(shapes, formatTokens(tokens), metric),
+  ]
+    .filter(Boolean)
+    .join(' · ');
   if (sweep) {
     const { format, unit } = model.metric;
     // `8.13–2222 TFLOPS`: the unit once, after the range
@@ -362,7 +375,7 @@ function SlotTooltip({ data, tokens, sweep }: { data: SlotData; tokens: number; 
       <ChartHoverCardBody
         title={title}
         subtitle={subtitle}
-        metrics={gpuSweep(model, data.indices).map(({ hardware, points }) => {
+        metrics={gpuSweep(model, bySize).map(({ hardware, points }) => {
           const values = points.map((p) => p.value);
           return {
             value: `${bare(Math.min(...values))}–${bare(Math.max(...values))} ${unit}`,
@@ -370,7 +383,7 @@ function SlotTooltip({ data, tokens, sweep }: { data: SlotData; tokens: number; 
             color: model.colors[hardware],
           };
         })}
-        summary={strings.perSize(strings.shapes(data.indices.length), model.metric.label[locale])}
+        summary={summary}
       />
     );
   }
@@ -378,16 +391,12 @@ function SlotTooltip({ data, tokens, sweep }: { data: SlotData; tokens: number; 
     <ChartHoverCardBody
       title={title}
       subtitle={subtitle}
-      metrics={gpuValues(model, atSize).map((r) => ({
+      metrics={(atSize ? gpuValues(model, atSize) : []).map((r) => ({
         value: model.metric.format(r.value),
         label: `${hardwareLabel(r.hardware)} · ${strings.measured(r.measured)}`,
         color: model.colors[r.hardware],
       }))}
-      summary={strings.atSize(
-        strings.shapes(atSize.length),
-        formatTokens(tokens),
-        model.metric.label[locale],
-      )}
+      summary={summary}
     />
   );
 }
@@ -617,7 +626,7 @@ const SlotRow = memo(
             <div className="w-full">
               <OpSweep
                 model={data.model}
-                series={gpuSweep(data.model, data.indices)}
+                series={gpuSweep(data.model, data.bySize)}
                 range={range}
                 empty={strings.noResultsOnGpus}
               />
@@ -626,8 +635,8 @@ const SlotRow = memo(
             <div className="w-full">
               <OpBars
                 model={data.model}
-                values={gpuValues(data.model, data.atSize)}
-                empty={data.atSize.length > 0 ? strings.noResultsAtSize : strings.noShapesAtSize}
+                values={data.atSize ? gpuValues(data.model, data.atSize) : []}
+                empty={data.atSize ? strings.noResultsAtSize : strings.noShapesAtSize}
               />
             </div>
           ) : (
@@ -1227,6 +1236,7 @@ export function ModelView({
         block,
         slots: block.spans.map(({ slot, first, last, bar }, s) => {
           const model = models[slot.op];
+          const indices = model ? slotIndices[b][s] : [];
           return {
             slot,
             first,
@@ -1234,7 +1244,8 @@ export function ModelView({
             bar,
             block,
             model,
-            indices: model ? slotIndices[b][s] : [],
+            indices,
+            bySize: model ? casesBySize(model, indices) : new Map<number, SizeCases>(),
           };
         }),
       })),
@@ -1263,7 +1274,7 @@ export function ModelView({
           r.block.id,
           r.slots.map((s): SlotData => ({
             ...s,
-            atSize: s.model && bin !== null ? inBin(s.model, s.indices, bin) : [],
+            atSize: bin === null ? undefined : s.bySize.get(bin),
           })),
         ]),
       ),

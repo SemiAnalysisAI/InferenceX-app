@@ -370,7 +370,13 @@ dispatch/combine，以及注意力的 dcp 合并。注意力自身的张量并�
 
 Beside each measured op, Model View shows one row per selected GPU at the token count
 the slider picks (half-octave size bins; each value is the GPU's median over the op's
-cases in that bin). The slider has one more step past the largest size, **All**: there
+cases in that bin). GPUs ran different test lists, so a bin only uses cases that all of
+the op's GPUs with results there measured or, without one, the shapes they all measured
+in some number format; a GPU that shares no shape with the others gets no value. A GEMM
+op stays on one shard size, which its tooltip names: the one with results for the most
+GPUs and sizes, the largest on a tie. A size without results for it shows the next one.
+
+The slider has one more step past the largest size, **All**: there
 a shared token axis appears under it and each row's bars become line charts: one line
 per GPU over every size bin, log tokens across and log metric up, scaled to the row,
 with the row's largest and smallest values beside it. A GPU measured at one size shows
@@ -383,7 +389,12 @@ configs, one per tensor-parallel degree (DeepSeek-R1 `o_proj` has `k` 16384, 409
 and 1024), so the detail picks one, largest first, and lists the others to switch to.
 
 中文：Model View 在每个已测量算子旁，按滑块选择的 token 数为每个所选 GPU 显示一行
-（按半个倍频程分组；数值为该 GPU 在该组内各用例的中位数）。滑块在最大规模之后还有一档
+（按半个倍频程分组；数值为该 GPU 在该组内各用例的中位数）。各 GPU 运行的测试列表不同，因此每组只使用
+该算子在组内有结果的 GPU 都测过的用例；没有共同用例时，使用它们以某种数值格式都测过的形状，与其他 GPU
+没有共同形状的 GPU 不显示数值。GEMM 算子固定使用一种切分尺寸，并在提示框中标明：取在最多 GPU 和规模上
+有结果的那种，相同时取最大的；某个规模没有该尺寸的结果时，改用下一种。
+
+滑块在最大规模之后还有一档
 **全部**（英文页面为 All）：拖到这一档时，滑块下方出现共享的 token 坐标轴，各行的柱形换成折线图：每个 GPU
 一条线，覆盖全部规模分组，横轴为对数 token 数，纵轴为对数指标并按行缩放，旁边标出该行的
 最大值和最小值。只在一个规模上测量的 GPU 显示为一个点。此时提示框给出每个 GPU 在各规模上
