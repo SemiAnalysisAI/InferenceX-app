@@ -19,7 +19,6 @@ import type {
   InferenceData,
   OverlayData,
   PowerCompare,
-  RenderableGraph,
   UtilizationBaseline,
   YAxisMetricKey,
 } from './types';
@@ -118,34 +117,6 @@ export function chartAtUtilization(
   const baseline = toChart(rows).data;
   const hidden = baseline.filter((point) => !present.has(datedPointId(point)));
   return hidden.length > 0 ? { ...chart, utilizationBaseline: { data: baseline, hidden } } : chart;
-}
-
-export function placeChartOnX<T extends RenderableGraph>(
-  graph: T,
-  place: (point: InferenceData) => InferenceData | null,
-): T {
-  const placeAll = (points: InferenceData[]) =>
-    points.map(place).filter((point): point is InferenceData => point !== null);
-  const clippedData = (graph.clippedData ?? []).flatMap((entry) => {
-    const point = place(entry.point);
-    return point ? [{ ...entry, point }] : [];
-  });
-  const tableData = graph.tableData?.map((point) => place(point) ?? { ...point, x: NaN });
-  const baseline = graph.utilizationBaseline;
-  if (!baseline) return { ...graph, data: placeAll(graph.data), clippedData, tableData };
-  const placed = new Map(baseline.data.map((point) => [point, place(point)]));
-  const kept = (points: InferenceData[]) =>
-    points.flatMap((point) => {
-      const moved = placed.get(point);
-      return moved ? [moved] : [];
-    });
-  return {
-    ...graph,
-    data: placeAll(graph.data),
-    clippedData,
-    tableData,
-    utilizationBaseline: { data: kept(baseline.data), hidden: kept(baseline.hidden) },
-  };
 }
 
 export function processOverlayChartData(
@@ -267,34 +238,7 @@ export function processOverlayChartDataWithClipping(
         options?.powerCompare ?? 'none',
       )
     : undefined;
-  if (
-    !isAgentic ||
-    chartType !== 'e2e' ||
-    options?.selectedXAxisMode !== 'e2e-normalized-interactivity'
-  ) {
-    return { ...partition, ...(tableData ? { tableData } : {}) };
-  }
-
-  // Overlay rows are not persisted, so they carry the run's own normalized value.
-  const normalizedField =
-    selectedPercentile === 'p75' ? 'p75_e2e_norm_intvty' : 'p90_e2e_norm_intvty';
-  const normalizedX = (point: InferenceData): number | undefined => {
-    const x = point[normalizedField];
-    return typeof x === 'number' && Number.isFinite(x) ? x : undefined;
-  };
-  return {
-    data: partition.data.flatMap((point) => {
-      const x = normalizedX(point);
-      return x === undefined ? [] : [{ ...point, x }];
-    }),
-    clippedData: partition.clippedData.flatMap((entry) => {
-      const x = normalizedX(entry.point);
-      return x === undefined ? [] : [{ ...entry, point: { ...entry.point, x } }];
-    }),
-    ...(tableData
-      ? { tableData: tableData.map((point) => ({ ...point, x: normalizedX(point) ?? NaN })) }
-      : {}),
-  };
+  return { ...partition, ...(tableData ? { tableData } : {}) };
 }
 
 export function overlayChartData(

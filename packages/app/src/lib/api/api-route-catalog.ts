@@ -195,7 +195,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-inference-view',
-    sourceSha256: 'd76fe24618f0183b8f4cc9d5e22ddcbaf8b2a7ba76d775f79ab26915bfc873a7',
+    sourceSha256: '9428b34359ca9655692883447968d99e6db3e5a4a38e7c0925d7bd5dd010fcbf',
   },
   {
     source: 'src/app/api/v1/views/options/route.ts',
@@ -760,7 +760,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'list-benchmarks',
-    sourceSha256: '19919ec7c6b65c24842bde091c02eb929a389ec7983666704d34714eed0eb6ed',
+    sourceSha256: '55b411c6af9b37be4fe8d09103b401e3858a3c706577880dac857fea7daac052',
   },
   {
     source: 'src/app/api/v1/benchmarks/history/route.ts',
@@ -1792,7 +1792,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/resolveXAxisField.ts',
-    sourceSha256: '6ab8cf1353312d0f6ba3dae0aa2f5e0665b40a0b916322c23c57d976c5167839',
+    sourceSha256: 'bf8535be2ff3077f7822c76447edeced2d6c7496aaaa6762b4c13d9fc5f608c1',
     reviewArea: {
       en: 'Shared service-axis resolution: fixed-sequence mean/median, reciprocal mean TPOT, and AgentX percentile isolation.',
       zh: '共用服务轴解析：固定长度工作负载 mean/median、mean TPOT 的倒数，以及 AgentX 独立的分位数选择。',
@@ -1800,7 +1800,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/equal-service-comparison.ts',
-    sourceSha256: '616e2fc8b2e7bc2887390d77122a47981dc72ad78c767d8e4d954d01c40622eb',
+    sourceSha256: '0b0e9ac3febdbb3c28c6049f1b51fbe399a5495a45961dfebc4b4c0c97ef1518',
     reviewArea: {
       en: 'Source-scoped equal-service interpolation, comparator-relative changes, endpoint provenance, prefill share projection and role points.',
       zh: '按完整来源限定的同等服务插值、相对基准变化、端点来源、prefill 占比视图以及各角色数据点。',
@@ -1824,7 +1824,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/power-breakdown.ts',
-    sourceSha256: 'a0a4677ea12c20ed08f7c813b32901a106a2e8cee47945ce4899b6a2d2e9ebbd',
+    sourceSha256: '79d726b4ee18cdd65f5695489e5807b25c37669d4c24b58da531b4f2150b53b5',
     reviewArea: {
       en: 'Per-point system power breakdown: measured GPU and CPU-socket parts, then the modeled CPU, memory, NIC, NVSwitch, storage, PCIe/misc, fan, PSU-loss, scale-out network and PUE overhead parts, summing to All in Measured W/GPU; the IT (no PUE) boundary is the same stack without the facility part.',
       zh: '逐点系统功耗构成：实测 GPU 与 CPU 插槽部分，以及建模的 CPU、内存、网卡、NVSwitch、存储、PCIe 及其他、风扇、电源损耗、横向扩展网络与 PUE 开销部分，合计等于 All in Measured W/GPU；IT（不含 PUE）边界即去掉数据中心开销后的同一堆叠。',
@@ -2198,7 +2198,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/components/inference/hooks/chart-data-core.ts',
-    sourceSha256: '4a79c1b3fe07c44ba7a179557fe9cbaee55d143cfb06eb904e58469c3f815c7e',
+    sourceSha256: '043d7c115ed72c17fc43e91b56cae5d2479eb919c02371738f908bb5b797e8d6',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2261,7 +2261,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/series.ts',
-    sourceSha256: '589ee0622620967313c75b622ab9a32c4ee4f6855875d459118b8a33be8302c7',
+    sourceSha256: '7232546b543f0ffeb3a30ce7a9922d3d7cf2a8f607d50b8836e5168843bfd54f',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',

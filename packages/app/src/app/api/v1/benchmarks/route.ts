@@ -19,7 +19,7 @@ const benchmarksResponse = cachedJsonResponse(
     const rows = await loadBenchmarkApiRows(query);
     return rows.map(publicPreviewRow);
   },
-  'benchmarks-response-v6',
+  'benchmarks-response-v7',
   {
     compression: 'cdn',
   },

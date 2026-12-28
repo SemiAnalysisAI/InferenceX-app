@@ -1,6 +1,5 @@
 import {
   availabilityBody,
-  interceptDerivedAgenticMetrics,
   unlockAgenticGate,
   openXAxisMenu,
   selectXAxisMode,
@@ -111,7 +110,6 @@ describe('Parallelism labels in standard controls', () => {
     it(`toggles agentic parallelism labels with Advanced closed at ${width}px`, () => {
       cy.viewport(width, 900);
       interceptAgenticData();
-      interceptDerivedAgenticMetrics();
       cy.visit('/infx/inference?g_model=deepseek-v4-pro&i_seq=agentic-traces', {
         onBeforeLoad(win) {
           unlockAgenticGate(win);
@@ -163,7 +161,6 @@ describe('Parallelism labels in standard controls', () => {
   for (const parallelism of [false, true]) {
     it(`loads independent shared-link settings: GPUs=true, parallelism=${parallelism}`, () => {
       interceptAgenticData();
-      interceptDerivedAgenticMetrics();
       cy.visit(
         `/infx/inference?g_model=deepseek-v4-pro&i_seq=agentic-traces&i_label=1&i_advlabel=${Number(parallelism)}`,
         {
@@ -186,7 +183,6 @@ describe('Parallelism labels in standard controls', () => {
 describe('X-Axis Mode Toggle (inference chart)', () => {
   before(() => {
     interceptAgenticData();
-    interceptDerivedAgenticMetrics();
     cy.visit('/infx/inference?g_model=deepseek-v4-pro&i_seq=agentic-traces', {
       onBeforeLoad(win) {
         win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
@@ -195,10 +191,6 @@ describe('X-Axis Mode Toggle (inference chart)', () => {
     });
     cy.get('[data-testid="x-axis-mode-selector"]').should('be.visible');
     cy.get('[data-testid="chart-figure"]').should('have.length.at.least', 1);
-  });
-
-  beforeEach(() => {
-    interceptDerivedAgenticMetrics();
   });
 
   it('defaults to Interactivity and offers every full name in one axis dropdown', () => {
@@ -273,7 +265,6 @@ describe('X-Axis Mode Toggle (inference chart)', () => {
       .should('contain', 'i_offloadlabel=1')
       .then((url) => {
         interceptAgenticData();
-        interceptDerivedAgenticMetrics();
         cy.visit(String(url));
       });
     expandLegendAdvanced();
@@ -326,7 +317,6 @@ describe('X-Axis Mode Toggle (inference chart)', () => {
 describe('X-axis mode URL param', () => {
   it('keeps a URL-restored mode through the agentic sequence resolving', () => {
     interceptAgenticData();
-    interceptDerivedAgenticMetrics();
     cy.visit('/infx/inference?g_model=deepseek-v4-pro&i_seq=agentic-traces&i_xmode=ttft', {
       onBeforeLoad(win) {
         win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
@@ -345,7 +335,6 @@ describe('Default scenario', () => {
   for (const width of [1280, 375]) {
     it(`keeps the labeled scenario field discoverable at ${width}px and recovers from empty data`, () => {
       interceptAgenticData();
-      interceptDerivedAgenticMetrics();
       // The bare route opens Kimi K3.1 Pro, whose default graph is SGLang; the fixture rows run
       // vLLM, so open the vLLM graph.
       cy.visit('/infx/inference?g_engine=vllm', {
@@ -360,7 +349,6 @@ describe('Default scenario', () => {
 
       cy.viewport(width, 800);
       interceptAgenticData();
-      interceptDerivedAgenticMetrics();
       cy.visit('/infx/inference?g_engine=vllm');
       cy.get('fieldset [data-testid="scenario-selector"]').should('not.exist');
       cy.get('#chart-0').should(($chart) => {
@@ -657,7 +645,6 @@ describe('Measured prefill metrics preserve the selected x-axis', () => {
 describe('X-Axis Mode Toggle — overlay path (finding #8 regression guard)', () => {
   before(() => {
     interceptAgenticDataWithOverlay();
-    interceptDerivedAgenticMetrics();
     cy.visit(`/infx/inference?unofficialrun=${OVERLAY_RUN_ID}&i_seq=agentic-traces`, {
       onBeforeLoad(win) {
         win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
@@ -667,10 +654,6 @@ describe('X-Axis Mode Toggle — overlay path (finding #8 regression guard)', ()
     cy.wait('@unofficialRun');
     cy.get('[data-testid="x-axis-mode-selector"]').should('be.visible');
     cy.get('[data-testid="chart-figure"]').should('have.length.at.least', 1);
-  });
-
-  beforeEach(() => {
-    interceptDerivedAgenticMetrics();
   });
 
   it('shows overlay (unofficial-run) watermark SVG when an overlay is loaded', () => {
@@ -695,10 +678,16 @@ describe('X-Axis Mode Toggle — overlay path (finding #8 regression guard)', ()
     cy.get('#chart-0 .unofficial-overlay-pt .offload-halo').should('have.length.at.least', 1);
   });
 
-  it('e2e-normalized-interactivity mode shows suppression banner for unofficial-run overlays', () => {
+  it('places unofficial-run points at their own E2E Normalized Interactivity', () => {
     selectXAxisMode('e2e-normalized-interactivity');
-    cy.contains(
-      'E2E Normalized Interactivity requires persisted per-request traces, so unofficial-run overlays are unavailable for this experimental view.',
-    ).should('be.visible');
+    cy.get('#chart-0 .x-axis-label').should(
+      'have.text',
+      'P90 E2E Normalized Interactivity (tok/s/user)',
+    );
+    cy.get('#chart-0').should(($chart) => {
+      expect(
+        renderedCoordinates($chart, '.unofficial-overlay-pt').map((point) => point.value),
+      ).to.deep.equal([12.5]);
+    });
   });
 });

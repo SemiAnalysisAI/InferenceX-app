@@ -55,7 +55,6 @@ import {
   resolveXAxisField,
   type FixedSequenceStatistic,
 } from '@/components/inference/utils/resolveXAxisField';
-import type { DerivedAgenticMetricMap } from '@/hooks/api/use-derived-agentic-metrics';
 import type { BenchmarkRow } from '@/lib/api/api';
 import {
   transformChartRowsForPrecisions,
@@ -95,8 +94,7 @@ import {
  * pure functions the dashboard chart pipeline runs client-side.
  */
 
-/** X-axis modes the API serves. `e2e-normalized-interactivity` is trace-derived
- * client-side and has no server-side data source, so it is not accepted here. */
+/** X-axis modes the API serves. */
 export type SeriesXMode = 'interactivity' | 'ttft' | 'e2e' | 'e2e-normalized-interactivity';
 
 export interface InferenceSeriesOptions {
@@ -132,7 +130,6 @@ export interface InferenceSeriesOptions {
   readonly userCosts?: Record<string, number>;
   readonly userPowers?: Record<string, number>;
   readonly pricing?: TokenRevenuePricing;
-  readonly derivedMetrics?: DerivedAgenticMetricMap;
   /**
    * PowerX GPU role, from `resolvePowerRoleParams` (its metric must equal
    * `metricConfigKey`). Omitted or `all`: every GPU, as before.
@@ -359,6 +356,8 @@ function resolveXAxisLabel(
     const pctl = (effectiveXMetric ?? 'p90_ttft').replace(/_ttft$/u, '');
     const pctlWord = pctl === 'median' ? 'Median' : pctl.toUpperCase();
     label = `${pctlWord} Time To First Token (s)`;
+  } else if (branch === 'e2e-normalized-override') {
+    label = 'E2E Normalized Interactivity (tok/s/user)';
   }
   label = applyAgenticPercentileToXLabel(
     label,
@@ -411,7 +410,7 @@ function buildSeries(
 
   // 3. Pick the chart definition for the x mode (index order matches
   //    `chartDefinitions`: [interactivity, e2e]).
-  const chartIndex = xmode === 'interactivity' || xmode === 'e2e-normalized-interactivity' ? 0 : 1;
+  const chartIndex = xmode === 'interactivity' ? 0 : 1;
   const chartDef = chartDefinitions[chartIndex] as ChartDefinition;
   const effectiveXMetric = xmode === 'e2e' ? null : xmetric;
   const resolved = resolveXAxisField(chartDef, metricConfigKey, effectiveXMetric, {
@@ -484,22 +483,13 @@ function buildSeries(
   //     draws only the role's pools; aggregated rows are listed, not drawn.
   const powerRole = options.powerRole?.role === 'all' ? undefined : options.powerRole;
   const roleView = powerRole ? powerRolePoints(remapped, powerRole) : null;
-  const plotLimits = (points: InferenceData[]) => {
-    let kept = options.allPoints
-      ? points
+  const plotLimits = (points: InferenceData[]) =>
+    options.allPoints
+      ? points.filter((point) => Number.isFinite(point.x))
       : partitionChartDataByLimits(points, chartDef, metricConfigKey, {
           isTtftX: resolved.xAxisField.endsWith('_ttft'),
           isAgentic,
         }).data;
-    if (xmode === 'e2e-normalized-interactivity')
-      kept = kept.flatMap((point) => {
-        const derived = point.id === undefined ? point : options.derivedMetrics?.[point.id];
-        const x =
-          percentile === 'p75' ? derived?.p75_e2e_norm_intvty : derived?.p90_e2e_norm_intvty;
-        return typeof x === 'number' && Number.isFinite(x) && x > 0 ? [{ ...point, x }] : [];
-      });
-    return kept;
-  };
   const observed = plotLimits(remapped);
   const mapped = roleView ? plotLimits(roleView.points) : observed;
   const observedMeasured = scoped === measured ? observed : plotLimits(remap(measured));
@@ -656,13 +646,6 @@ function buildSeries(
     ? allInRows
         .filter((point) => !tableHwKeys || tableHwKeys.has(point.hwKey))
         .map((point): InferenceTableRow => {
-          const derived = point.id === undefined ? point : options.derivedMetrics?.[point.id];
-          const x =
-            xmode === 'e2e-normalized-interactivity'
-              ? percentile === 'p75'
-                ? derived?.p75_e2e_norm_intvty
-                : derived?.p90_e2e_norm_intvty
-              : point.x;
           const unavailableReason = allInMeasuredUnavailableReason(point, metricKey);
           return {
             id: point.id ?? null,
@@ -675,12 +658,7 @@ function buildSeries(
             vendor: GPU_VENDOR_KEYS[point.hwKey.split('_')[0]],
             deployment: pointDeploymentMode(point),
             kvOffload: isKvOffloadEnabled(point),
-            x:
-              typeof x === 'number' &&
-              Number.isFinite(x) &&
-              (xmode !== 'e2e-normalized-interactivity' || x > 0)
-                ? x
-                : null,
+            x: Number.isFinite(point.x) ? point.x : null,
             y: Number.isFinite(point.y) ? point.y : null,
             concurrency: point.conc ?? 0,
             topologyKey: pointTopologyKey(point),
@@ -729,21 +707,15 @@ function buildSeries(
     xAxis: {
       mode: xmode,
       statistic: isAgentic ? percentile : (options.fixedSequenceStatistic ?? 'median'),
-      field:
-        xmode === 'e2e-normalized-interactivity'
-          ? `${percentile}_e2e_norm_intvty`
-          : String(resolved.xAxisField),
-      label:
-        xmode === 'e2e-normalized-interactivity'
-          ? `${percentile.toUpperCase()} E2E Normalized Interactivity (tok/s/user)`
-          : resolveXAxisLabel(
-              chartDef,
-              resolved.branch,
-              effectiveXMetric,
-              isAgentic,
-              percentile,
-              String(resolved.xAxisField),
-            ),
+      field: String(resolved.xAxisField),
+      label: resolveXAxisLabel(
+        chartDef,
+        resolved.branch,
+        effectiveXMetric,
+        isAgentic,
+        percentile,
+        String(resolved.xAxisField),
+      ),
     },
     observedPoints: observedMeasured,
     roleSplit: scoped.some(hasPowerRoleData),

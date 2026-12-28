@@ -1240,6 +1240,12 @@ minus TTFT, then divides by `output_sequence_length - 1`. The same helper powers
 the one-time `db:backfill-full-response-interactivity` data migration, keeping
 historical rows and newly ingested rows on one definition.
 
+E2E normalized interactivity (`p75_e2e_norm_intvty`, `p90_e2e_norm_intvty`) also
+comes from the aggregate artifact. For a run that did not report it, trace-replay
+ingest stores the inverse of the trace's `e2elPerOsl` percentiles, as migration
+039 did for existing rows. A later re-import keeps the filled values unless the
+artifact brings its own.
+
 ### Disaggregated Throughput Basis
 
 Disaggregated rows store `input_tput_per_gpu` per prefill chip, `output_tput_per_gpu` per decode chip, and `tput_per_gpu` per deployment chip. The fixed-sequence producer writes that basis directly. The AgentX producer divides all three by every chip, so `etl/disagg-throughput.ts` moves multinode agentic disaggregated rows to the per-pool basis at ingest and copies the producer's rates to `input_tput_per_total_gpu` / `output_tput_per_total_gpu`.

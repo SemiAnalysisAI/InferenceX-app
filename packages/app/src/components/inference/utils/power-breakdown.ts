@@ -258,8 +258,8 @@ interface PowerBreakdownInteractivity {
 /**
  * The breakdown is always drawn against interactivity. On an interactivity
  * chart that is the chart's own x (including the trace-derived AgentX P90/P75
- * axes, which live only on `point.x`), so a bar sits under its scatter point;
- * on a latency chart it falls back to median interactivity.
+ * axes), so a bar sits under its scatter point; on a latency chart it falls
+ * back to median interactivity.
  */
 export function powerBreakdownInteractivity(
   xField?: keyof AggDataEntry | string,

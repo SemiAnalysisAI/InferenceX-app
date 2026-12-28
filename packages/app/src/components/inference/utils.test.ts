@@ -7,7 +7,6 @@ import {
   overlayChartData,
   processOverlayChartData,
   processOverlayChartDataWithClipping,
-  placeChartOnX,
 } from '@/components/inference/utils';
 
 describe('All in Measured table coverage', () => {
@@ -660,22 +659,5 @@ describe('unofficial overlays below 100% utilization', () => {
     expect(overlay?.utilizationBaseline?.hidden.map((point) => point.run_url)).toEqual([
       rows[1].run_url,
     ]);
-  });
-
-  it('counts a hidden point only when the drawn x axis can place it', () => {
-    const [drawn, hidden, unplaced] = [4, 8, 16].map((conc) => pt({ conc }));
-    const placed = placeChartOnX(
-      {
-        model: 'm',
-        sequence: 's',
-        chartDefinition: chartDef(),
-        data: [drawn],
-        utilizationBaseline: { data: [drawn, hidden, unplaced], hidden: [hidden, unplaced] },
-      },
-      (point) => (point.conc === 16 ? null : { ...point, x: point.conc * 10 }),
-    );
-    const baseline = placed.utilizationBaseline;
-    expect(baseline?.hidden.map((point) => [point.conc, point.x])).toEqual([[8, 80]]);
-    expect(baseline?.hidden[0]).toBe(baseline?.data[1]);
   });
 });

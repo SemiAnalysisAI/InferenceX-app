@@ -14,7 +14,6 @@ import {
   fastForwardQueryRetry,
   unlockAgenticGate,
   interceptBenchmarkPresence,
-  interceptDerivedAgenticMetrics,
   selectXAxisMode,
 } from '../support/e2e';
 import {
@@ -577,7 +576,6 @@ describe('AgentX replaces a complete curve while preserving an unofficial compar
         evaluations: [],
       },
     }).as('replacementOverlay');
-    interceptDerivedAgenticMetrics();
     cy.viewport(1440, 900);
     cy.visit(
       `/infx/inference?g_model=GLM-5.2&unofficialrun=${runId}&i_seq=agentic-traces&i_pctl=p90&i_metric=y_tpPerGpu`,

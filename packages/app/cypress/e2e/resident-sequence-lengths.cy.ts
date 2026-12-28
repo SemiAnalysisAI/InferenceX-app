@@ -1,6 +1,6 @@
 import { buildTokenLengthSketch } from '@semianalysisai/inferencex-constants';
 
-import { interceptDerivedAgenticMetrics, unlockAgenticGate } from '../support/e2e';
+import { unlockAgenticGate } from '../support/e2e';
 import { interceptOverlayRun, OVERLAY_RUN_ID } from '../support/overlay-fixtures';
 
 function visitAgenticChart(extraQuery = '') {
@@ -15,7 +15,6 @@ function visitAgenticChart(extraQuery = '') {
 describe('resident sequence-length footer summary', () => {
   it('summarizes every resident official point without following legend selection', () => {
     interceptOverlayRun();
-    interceptDerivedAgenticMetrics();
     cy.intercept('GET', '/api/v1/resident-sequence-lengths*', (request) => {
       const ids = new URL(request.url).searchParams.get('ids')?.split(',').filter(Boolean) ?? [];
       expect(ids.length).to.be.greaterThan(1);
@@ -46,7 +45,6 @@ describe('resident sequence-length footer summary', () => {
   it('does not label official-only stats as covering an unofficial overlay', () => {
     let requestCount = 0;
     interceptOverlayRun();
-    interceptDerivedAgenticMetrics();
     cy.intercept('GET', '/api/v1/resident-sequence-lengths*', (request) => {
       requestCount += 1;
       request.reply({ body: {} });

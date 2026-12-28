@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 
 import type { InferenceData } from '../types';
-import { canonicalNormalizedFrontierIds, canonicalParetoIntersection } from './canonicalFrontier';
+import { canonicalParetoIntersection } from './canonicalFrontier';
 
 const point = (id: number, y: number, over: Partial<InferenceData> = {}): InferenceData =>
   ({
@@ -19,36 +19,6 @@ const point = (id: number, y: number, over: Partial<InferenceData> = {}): Infere
     costr: { y, roof: false },
     ...over,
   }) as InferenceData;
-
-describe('canonicalNormalizedFrontierIds', () => {
-  it('computes the true normalized-interactivity frontier', () => {
-    const points = [point(1, 100), point(2, 150), point(3, 120)];
-    const metrics = {
-      1: { id: 1, p75_e2e_norm_intvty: 10, p90_e2e_norm_intvty: 10 },
-      2: { id: 2, p75_e2e_norm_intvty: 20, p90_e2e_norm_intvty: 20 },
-      3: { id: 3, p75_e2e_norm_intvty: 30, p90_e2e_norm_intvty: 30 },
-    };
-
-    expect(
-      [...canonicalNormalizedFrontierIds(points, metrics, 'p90', 'upper_left')!].toSorted(),
-    ).toEqual([2, 3]);
-  });
-
-  it('keeps frontiers independent across dates', () => {
-    const points = [point(1, 500, { date: '2026-08-01' }), point(2, 100, { date: '2026-08-02' })];
-    const metrics = {
-      1: { id: 1, p75_e2e_norm_intvty: 50, p90_e2e_norm_intvty: 50 },
-      2: { id: 2, p75_e2e_norm_intvty: 10, p90_e2e_norm_intvty: 10 },
-    };
-    expect(
-      [...canonicalNormalizedFrontierIds(points, metrics, 'p90', 'upper_left')!].toSorted(),
-    ).toEqual([1, 2]);
-  });
-
-  it('returns null when the y metric has no Pareto direction', () => {
-    expect(canonicalNormalizedFrontierIds([point(1, 1)], {}, 'p90', undefined)).toBeNull();
-  });
-});
 
 describe('canonicalParetoIntersection', () => {
   it.each([

@@ -98,7 +98,6 @@ export {
   applyScopeFilters,
   buildComparisonDates,
   dedupeRowsToLatestPerConfig,
-  derivedModeRoofline,
   filterByGPU,
   filterOverviewHistoryRows,
   flipRooflineDirection,
@@ -503,14 +502,19 @@ export function useChartData(
         } else if (resolved.branch === 'e2e-ttft-override') {
           xAxisLabel = ttftLabel;
           xAxisLabelZh = ttftLabelZh;
+        } else if (resolved.branch === 'e2e-normalized-override') {
+          xAxisLabel = 'E2E Normalized Interactivity (tok/s/user)';
+          xAxisLabelZh = '端到端归一化交互性 (tok/s/user)';
         }
 
         const headingKey = `${selectedYAxisMetric}_heading` as keyof ChartDefinition;
         let chartHeading = isTtftOverride
           ? `vs. ${ttftPctlWord} Time To First Token`
-          : selectedXAxisMode === undefined
-            ? (chartDef[headingKey] as string) || chartDef.heading
-            : chartDef.heading;
+          : resolved.branch === 'e2e-normalized-override'
+            ? 'vs. E2E Normalized Interactivity'
+            : selectedXAxisMode === undefined
+              ? (chartDef[headingKey] as string) || chartDef.heading
+              : chartDef.heading;
         if (isAgentic) {
           const pctlWord = selectedPercentile.toUpperCase();
           xAxisLabel = applyAgenticPercentileToXLabel(xAxisLabel, pctlWord);

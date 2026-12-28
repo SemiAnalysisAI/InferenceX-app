@@ -231,6 +231,13 @@ describe('ingest-ci-run writes a tiny bundle to the database', () => {
     });
   });
 
+  it('fills the normalized interactivity an older run did not report from its trace', async () => {
+    const [row] = await rows(
+      "select metrics from benchmark_results where benchmark_type = 'agentic_traces'",
+    );
+    expect(row!.metrics).toMatchObject({ p75_e2e_norm_intvty: 50, p90_e2e_norm_intvty: 50 });
+  });
+
   it('links the trace with profile stats and leaves the server-derived stats empty', async () => {
     expect(
       await rows(

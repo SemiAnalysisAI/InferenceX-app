@@ -13,7 +13,6 @@ import {
   dedupeRowsToLatestPerConfig,
   filterOverviewHistoryRows,
   filterByGPU,
-  derivedModeRoofline,
   flipRooflineDirection,
   supportsPointTokenMetric,
   withUncachedQualifier,
@@ -494,7 +493,7 @@ describe('flipRooflineDirection', () => {
   });
 });
 
-describe('derived higher-is-better x-axis rooflines', () => {
+describe('higher-is-better x axes on the e2e chart', () => {
   it('mirroring the e2e corner reproduces the interactivity corner for every y-metric', () => {
     const defs = chartDefinitions as Record<string, unknown>[];
     const e2e = defs.find((d) => d.chartType === 'e2e')!;
@@ -506,7 +505,7 @@ describe('derived higher-is-better x-axis rooflines', () => {
     for (const key of rooflineKeys) {
       const e2eCorner = e2e[key] as Parameters<typeof flipRooflineDirection>[0];
       expect(
-        derivedModeRoofline(e2eCorner, true),
+        flipRooflineDirection(e2eCorner),
         `${key}: mirrored e2e corner must match the interactivity chart`,
       ).toBe(interactivity[key]);
     }
@@ -515,17 +514,12 @@ describe('derived higher-is-better x-axis rooflines', () => {
   it('keeps purchasing power on an upper corner and cost/joules on lower corners', () => {
     const defs = chartDefinitions as Record<string, unknown>[];
     const e2e = defs.find((d) => d.chartType === 'e2e')!;
-    expect(derivedModeRoofline(e2e.y_tpPerGpu_roofline as 'upper_right', true)).toBe('upper_left');
-    expect(derivedModeRoofline(e2e.y_tokensPerDollarH_roofline as 'upper_right', true)).toBe(
+    expect(flipRooflineDirection(e2e.y_tpPerGpu_roofline as 'upper_right')).toBe('upper_left');
+    expect(flipRooflineDirection(e2e.y_tokensPerDollarH_roofline as 'upper_right')).toBe(
       'upper_left',
     );
-    expect(derivedModeRoofline(e2e.y_costh_roofline as 'lower_left', true)).toBe('lower_right');
-    expect(derivedModeRoofline(e2e.y_jTotal_roofline as 'lower_left', true)).toBe('lower_right');
-  });
-
-  it('leaves the corner alone for a lower-is-better derived metric', () => {
-    expect(derivedModeRoofline('upper_right', false)).toBe('upper_right');
-    expect(derivedModeRoofline(undefined, true)).toBeUndefined();
+    expect(flipRooflineDirection(e2e.y_costh_roofline as 'lower_left')).toBe('lower_right');
+    expect(flipRooflineDirection(e2e.y_jTotal_roofline as 'lower_left')).toBe('lower_right');
   });
 
   it('defines every purchasing-power metric as a separate upper-is-better option', () => {

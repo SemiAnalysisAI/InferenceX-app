@@ -1,4 +1,4 @@
-import { interceptDerivedAgenticMetrics, unlockAgenticGate, selectXAxisMode } from '../support/e2e';
+import { unlockAgenticGate, selectXAxisMode } from '../support/e2e';
 import {
   countVisible,
   interceptOverlayRun,
@@ -12,7 +12,6 @@ const CHART_DISPLAY = '[data-testid="inference-chart-display"]';
 describe('Official legend X works while an unofficial overlay is loaded', () => {
   before(() => {
     interceptOverlayRun({ overlayHardware: 'h100' });
-    interceptDerivedAgenticMetrics();
     cy.visit(`/infx/inference?unofficialrun=${OVERLAY_RUN_ID}&i_seq=agentic-traces&i_pctl=p90`, {
       onBeforeLoad(win) {
         win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
@@ -26,10 +25,6 @@ describe('Official legend X works while an unofficial overlay is loaded', () => 
       'have.length',
       REAL_CONFIGS.length,
     );
-  });
-
-  beforeEach(() => {
-    interceptDerivedAgenticMetrics();
   });
 
   it('clicking the official SKU X hides its points but keeps the overlay', () => {

@@ -67,6 +67,8 @@ export function agenticMetrics(concurrency: number): Record<string, number> {
     p90_intvty: 1 / (itl * 1.5),
     p99_intvty: 1 / (itl * 2.2),
     std_intvty: (1 / itl) * 0.1,
+    p75_e2e_norm_intvty: 40 / scale,
+    p90_e2e_norm_intvty: 25 / scale,
     tput_per_gpu: 950 / Math.sqrt(scale),
     output_tput_per_gpu: 210,
     input_tput_per_gpu: 740,

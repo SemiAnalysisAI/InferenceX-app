@@ -87,11 +87,6 @@ function answer(url: URL): Response {
     case '/api/v1/benchmarks': {
       return Response.json(rowsOf(url.searchParams.get('date') || LATEST_DATE));
     }
-    case '/api/v1/derived-agentic-metrics': {
-      return Response.json(
-        Object.fromEntries([1, 2, 3].map((id) => [id, { id, p90_e2e_norm_intvty: 10 + id }])),
-      );
-    }
     case '/api/v1/workflow-info': {
       return Response.json({ runs: [], changelogs: [], configs: [], runConfigs: [] });
     }
@@ -167,14 +162,6 @@ describe('ChartDisplay after a failed request', () => {
   it('offers to retry the rows instead of loading forever', async () => {
     failing = /\/benchmarks\?/;
     mount();
-    await expectRetryToRepair();
-  });
-
-  it('offers to retry the metrics of a derived X axis instead of claiming there is no data', async () => {
-    failing = /\/derived-agentic-metrics/;
-    mount();
-    await settled(() => expect(chart()).not.toBeNull());
-    act(() => actions.setSelectedXAxisMode('e2e-normalized-interactivity'));
     await expectRetryToRepair();
   });
 
