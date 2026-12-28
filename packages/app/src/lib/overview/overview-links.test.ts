@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 
 import { Model, Precision } from '../catalog/data-mappings';
 import type {
-  OverviewConfigResult,
+  OverviewConfigView,
   OverviewEngineScope,
   OverviewModelSummary,
   OverviewTier,
@@ -25,7 +25,7 @@ const PINNED_QUERY =
   '&i_prec=fp4&i_metric=y_costh&i_gpus=b200_sglang_mtp&i_spec=mtp&i_disagg=single-node' +
   '&i_optimal=1&i_advlabel=1';
 
-function config(overrides: Partial<OverviewConfigResult> = {}): OverviewConfigResult {
+function config(overrides: Partial<OverviewConfigView> = {}): OverviewConfigView {
   return {
     key: 'qwen3.5|b200|sglang|mtp|agg|fp4',
     dbModel: 'qwen3.5',
@@ -39,16 +39,6 @@ function config(overrides: Partial<OverviewConfigResult> = {}): OverviewConfigRe
     isMultinode: false,
     precision: Precision.FP4,
     sourceRunUrls: [RUN_URL],
-    tierValues: [
-      {
-        tier: 50,
-        value: 1000,
-        boundary: 'interpolated',
-        estimated: false,
-        evidenceDate: null,
-        evidenceTopologies: [],
-      },
-    ],
     latestDate: '2026-07-18',
     ...overrides,
   };
@@ -96,6 +86,17 @@ describe('buildOverviewDashboardHref', () => {
 
     expect(href).toContain('i_disagg=multi-node');
     expect(href).not.toContain('i_disagg=disagg');
+  });
+
+  it('opens the whole AgentX curve, whose runs can use different layouts', () => {
+    const href = buildOverviewDashboardHref(
+      'en',
+      summary({ model: Model.Kimi_K3, scenario: 'agentx' }),
+      config({ disagg: true, isMultinode: true, hwKey: 'gb200_dynamo-vllm' }),
+    );
+
+    expect(href).toContain('i_gpus=gb200_dynamo-vllm');
+    expect(href).not.toContain('i_disagg');
   });
 
   it('writes g_model even when it equals the dashboard default model', () => {

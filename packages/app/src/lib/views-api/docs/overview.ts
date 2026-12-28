@@ -307,8 +307,8 @@ export const operations: ApiOperation[] = [
     path: '/api/v1/views/overview',
     summary: text('Get the overview cost matrix view', '获取总览成本矩阵视图'),
     description: text(
-      'Returns the /overview dashboard matrix as data: for every curated model-scenario row, the best community (or all-engine) serving config per hardware at the requested interactivity tier, with $/M tokens, tok/s per GPU, deltas versus a reference GPU or a historical window, and the winning config. Unlike the page, invalid parameters return 400 rather than being silently normalized.',
-      '以数据形式返回 /overview 页面的矩阵：对每个精选「模型-场景」行，给出各硬件在请求交互性档位下最优的社区（或全部引擎）推理配置，包含每百万 token 成本、每 GPU 吞吐、相对参照 GPU 或历史窗口的差值，以及胜出配置。与页面不同，无效参数会返回 400，而不是被静默归一化。',
+      'Returns the /overview dashboard matrix as data: for every curated model-scenario row, the best community (or all-engine) serving config per hardware at the requested interactivity tier, with $/M tokens, tok/s per GPU, deltas versus a reference GPU or a historical window, and the winning config. An AgentX value can be estimated between two runs with different layouts; disagg and multinode are true when either run uses that layout. Unlike the page, invalid parameters return 400 rather than being silently normalized.',
+      '以数据形式返回 /overview 页面的矩阵：对每个精选「模型-场景」行，给出各硬件在请求交互性档位下最优的社区（或全部引擎）推理配置，包含每百万 token 成本、每 GPU 吞吐、相对参照 GPU 或历史窗口的差值，以及胜出配置。AgentX 数值可能由部署形态不同的两次运行估算得出，只要其中一次采用相应形态，disagg 或 multinode 即为 true。与页面不同，无效参数会返回 400，而不是被静默归一化。',
     ),
     audience: 'public',
     stability: 'beta',

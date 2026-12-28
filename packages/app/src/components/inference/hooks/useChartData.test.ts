@@ -423,6 +423,28 @@ describe('filterOverviewHistoryRows', () => {
     ).toEqual([2]);
   });
 
+  it.each([
+    ['a current link', ['glm5.4', 'gb200', 'sglang', '', 'fp8']],
+    ['an older link with a layout', ['glm5.4', 'gb200', 'sglang', '', 'fp8', false, true, 'on']],
+  ])('keeps the whole AgentX curve for %s', (_label, key) => {
+    const rows = [
+      drow({ id: 1, framework: 'sglang', offload_mode: 'on' }),
+      drow({ id: 2, framework: 'sglang', offload_mode: 'off', disagg: true }),
+      drow({ id: 3, framework: 'vllm', offload_mode: 'on' }),
+    ].map((row) => ({
+      ...row,
+      model: 'glm5.4',
+      hardware: 'gb200',
+      precision: 'fp8',
+      benchmark_type: 'agentic_traces',
+      is_multinode: true,
+    }));
+
+    expect(filterOverviewHistoryRows(rows, JSON.stringify(key)).map((row) => row.id)).toEqual([
+      1, 2,
+    ]);
+  });
+
   it('is a no-op outside an Overview history pair', () => {
     const rows = [drow({ id: 1 }), drow({ id: 2 })].map((row) => ({
       ...row,

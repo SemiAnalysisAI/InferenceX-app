@@ -99,7 +99,7 @@ async function buildOverviewCubeForScope(
   );
 }
 
-const getCachedOverviewCube = cachedDerivedData(buildOverviewCubeForScope, 'overview-cube-v4', {
+const getCachedOverviewCube = cachedDerivedData(buildOverviewCubeForScope, 'overview-cube-v5', {
   shareDecodedResult: true,
 });
 

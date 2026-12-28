@@ -159,8 +159,10 @@ If one sweep contains both AGG and disagg points, both remain visible.
 Fixed-sequence workloads retain their existing separate spec-method, disagg, and
 offload scopes. Models, hardware, frameworks and precisions always stay separate.
 
-The client uses the same replacement scope when selecting official runs. An
-unofficial overlay remains a separate comparison; it does not replace official data.
+The client uses the same replacement scope when selecting official runs. The overview,
+rankings and model on GPU pages read each AgentX value along that whole curve
+(`overviewServingSeriesKey`), so its AGG and disagg runs never compete as separate series.
+An unofficial overlay remains a separate comparison; it does not replace official data.
 
 Eligible rows are the successful benchmark rows from the latest stored run
 attempt. Overall workflow status is not a completeness signal: accepted benchmarks
