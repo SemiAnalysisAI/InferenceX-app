@@ -26,7 +26,7 @@ jobs:
   apply:
     name: Apply run overrides
     if: github.repository == 'SemiAnalysisAI/InferenceX-app'
-    timeout-minutes: 15
+    timeout-minutes: 45
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -99,3 +99,16 @@ jobs:
         run: |
           : "${APP_URL:?APP_URL repository variable is not set}"
           bun run admin:cache:warmup "$APP_URL"
+
+      # The purge deletes the stored copies of very large runs for up to 4 minutes.
+      # Wait for it, because the script skips copies that still exist.
+      - name: Prepare large AgentX results
+        continue-on-error: true
+        timeout-minutes: 30
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          DATABASE_WRITE_URL: ${{ secrets.DATABASE_WRITE_URL }}
+          VERCEL_PROTECTION_BYPASS_SECRET: ${{ secrets.VERCEL_PROTECTION_BYPASS_SECRET }}
+        run: |
+          sleep 240
+          bun run admin:cache:warmup "$APP_URL" --large-results
