@@ -3,7 +3,6 @@ import { describe, expect, it } from 'bun:test';
 import {
   buildActiveComparisonIds,
   buildRunNumbering,
-  comparisonEntriesFromUrl,
   comparisonEntryDate,
   comparisonEntryLabel,
   comparisonEntrySortValue,
@@ -24,14 +23,6 @@ describe('comparisonEntry', () => {
       date: '2026-06-14',
       runId: '27489075807',
     });
-  });
-
-  it('drops the incomplete last date of a link that was cut off', () => {
-    expect(comparisonEntriesFromUrl(`2026-06-01,${runEntry},2026-06-2`)).toEqual([
-      '2026-06-01',
-      runEntry,
-    ]);
-    expect(comparisonEntriesFromUrl('')).toEqual([]);
   });
 
   it('round-trips a run published outside GitHub Actions, whose ID is negative', () => {

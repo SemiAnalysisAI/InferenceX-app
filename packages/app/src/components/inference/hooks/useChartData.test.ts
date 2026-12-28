@@ -334,6 +334,16 @@ describe('buildComparisonDates', () => {
     expect(result).toEqual(['2026-02-01']);
   });
 
+  it('leaves out the incomplete last date of a link that was cut off', () => {
+    const result = buildComparisonDates(
+      ['h100'],
+      ['2026-02-01', '2026-02-15~r300', '2026-02-2'],
+      { startDate: '', endDate: '' },
+      '2026-03-01',
+    );
+    expect(result).toEqual(['2026-02-01', '2026-02-15~r300']);
+  });
+
   it('keeps every exact-run series, including the currently selected main run', () => {
     const result = buildComparisonDates(
       ['h100'],
