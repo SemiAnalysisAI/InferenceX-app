@@ -47,12 +47,17 @@ interface MultiSelectOption {
   label: string;
   /** Structured display text. Search still uses the full label. */
   displayLabel?: React.ReactNode;
+  /** Text that search finds without showing it, e.g. the vendor of a chip. */
+  keywords?: string;
   disabled?: boolean;
   title?: string;
   testId?: string;
   icon?: React.ReactNode;
   badge?: React.ReactNode;
 }
+
+const matchesOption = ({ label, keywords = '' }: MultiSelectOption, search: string) =>
+  matchesSearch([label, keywords], search);
 
 export interface MultiSelectSection {
   id: string;
@@ -243,7 +248,7 @@ function MultiSelect({
   const filteredSections = React.useMemo(() => {
     if (!sections?.length) return null;
     const filterOpts = (opts: MultiSelectOption[]) =>
-      search ? opts.filter((opt) => matchesSearch(opt.label, search)) : opts;
+      search ? opts.filter((opt) => matchesOption(opt, search)) : opts;
 
     return sections.map((section) => ({
       ...section,
@@ -257,7 +262,7 @@ function MultiSelect({
     }
     const opts = flatOptions;
     if (!search) return opts;
-    return opts.filter((opt) => matchesSearch(opt.label, search));
+    return opts.filter((opt) => matchesOption(opt, search));
   }, [filteredSections, flatOptions, search]);
 
   /** The value choosing `optionValue` produces, or null when it changes nothing. */

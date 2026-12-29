@@ -493,7 +493,7 @@ export interface InferenceDataContextType {
   refreshing: boolean;
   error: string | null;
   availableQuickFilters: AvailableQuickFilters;
-  availableGPUs: { value: string; label: string }[];
+  availableGPUs: { value: string; label: string; keywords?: string }[];
   availableDates: string[];
   dateRangeAvailableDates: string[];
   isCheckingAvailableDates: boolean;

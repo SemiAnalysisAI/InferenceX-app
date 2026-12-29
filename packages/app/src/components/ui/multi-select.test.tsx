@@ -2,6 +2,7 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, mock, vi } from 'bun:test';
+import { type } from '@/test/dom';
 import { settle } from '@/test/helpers';
 
 import { MultiSelect } from '@/components/ui/multi-select';
@@ -57,6 +58,23 @@ it('uses commas on Chinese pages unless the caller selects a separator', () => {
   } finally {
     mock.module('next/navigation', () => ({ usePathname: () => '/infx/inference' }));
   }
+});
+
+it('finds an option by its keywords', () => {
+  act(() =>
+    root.render(
+      <MultiSelect
+        open
+        options={[
+          { value: 'b200_vllm', label: 'B200 (vLLM)', keywords: "NVIDIA 'Blackwell' B200 vLLM" },
+          { value: 'mi355x_vllm', label: 'MI355X (vLLM)', keywords: "AMD 'CDNA 4' MI355X vLLM" },
+        ]}
+      />,
+    ),
+  );
+  type(container.querySelector('input')!, 'amd vllm');
+  const options = [...container.querySelectorAll('[role="option"]')];
+  expect(options.map((option) => option.textContent)).toEqual(['MI355X (vLLM)']);
 });
 
 function Chart({ precisions, pending }: { precisions: string[]; pending: Promise<void> }) {

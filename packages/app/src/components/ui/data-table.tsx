@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { matchesSearch } from '@/lib/shared/search-match';
 import { cn } from '@/lib/shared/utils';
 
 export interface DataTableColumn<T> {
@@ -30,6 +31,8 @@ export interface DataTableColumn<T> {
   cell: (row: T, index: number) => React.ReactNode;
   /** A null or empty value sorts after every other row in both directions. */
   sortValue?: (row: T) => number | string | null;
+  /** Text that search finds without showing it, e.g. the vendor of a chip. */
+  keywords?: (row: T) => string;
   colSpan?: (row: T) => number;
   className?: string;
   importance?: 'key' | 'secondary';
@@ -205,12 +208,11 @@ export function DataTable<T>({
 
   const filtered = useMemo(() => {
     if (!searchable || !search.trim()) return data;
-    const q = search.trim().toLowerCase();
     return data.filter((row) =>
-      columns.some((col) => {
-        if (!col.sortValue) return false;
-        return String(col.sortValue(row)).toLowerCase().includes(q);
-      }),
+      matchesSearch(
+        columns.flatMap((col) => [col.sortValue?.(row) ?? '', col.keywords?.(row) ?? '']),
+        search,
+      ),
     );
   }, [data, search, columns, searchable]);
   useSearchTracking(`${analyticsPrefix}_searched`, searchable ? search : '', {

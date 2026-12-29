@@ -11,6 +11,7 @@ import { getModelLabel, MODEL_PREFIX_MAPPING, Scenario } from '@/lib/catalog/dat
 import { buildAvailabilityHwKey } from '@/lib/charts/chart-utils';
 import { getVendor as getVendorKey, type Vendor, VENDOR_LABELS } from '@/lib/charts/dynamic-colors';
 import { getFrameworkLabel } from '@/lib/shared/utils';
+import { matchesSearch } from '@/lib/shared/search-match';
 import type {
   SubmissionSummaryRow,
   SubmissionVolumeRow,
@@ -29,20 +30,22 @@ export function getModelDisplayName(dbModel: string): string {
 
 /** Matches the stored keys and the names that the table shows for them. */
 export function matchesSubmissionSearch(row: SubmissionSummaryRow, search: string): boolean {
-  const query = search.trim().toLowerCase();
   const model = DB_MODEL_TO_DISPLAY[row.model];
-  return [
-    row.hardware,
-    getVendor(row.hardware),
-    row.model,
-    model ?? '',
-    getModelDisplayName(row.model),
-    row.precision,
-    row.spec_method,
-    resolveFrameworkPartLabel(model, row.spec_method),
-    row.framework,
-    getFrameworkLabel(row.framework, model),
-  ].some((value) => value.toLowerCase().includes(query));
+  return matchesSearch(
+    [
+      row.hardware,
+      getVendor(row.hardware),
+      row.model,
+      model ?? '',
+      getModelDisplayName(row.model),
+      row.precision,
+      row.spec_method,
+      resolveFrameworkPartLabel(model, row.spec_method),
+      row.framework,
+      getFrameworkLabel(row.framework, model),
+    ],
+    search,
+  );
 }
 
 export const submissionRowKey = (row: SubmissionSummaryRow): string =>

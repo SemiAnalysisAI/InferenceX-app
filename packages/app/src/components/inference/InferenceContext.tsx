@@ -1016,10 +1016,10 @@ export function InferenceProvider({
     }
     return [...hwKeys]
       .toSorted((a, b) => getModelSortIndex(a) - getModelSortIndex(b) || a.localeCompare(b))
-      .map((hw) => ({
-        value: hw,
-        label: getDisplayLabel(getHardwareConfig(hw, selectedModel)),
-      }));
+      .map((hw) => {
+        const config = getHardwareConfig(hw, selectedModel);
+        return { value: hw, label: getDisplayLabel(config), keywords: config.gpu };
+      });
   }, [
     availability,
     dbModelKeys,

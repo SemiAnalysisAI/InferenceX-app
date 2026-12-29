@@ -170,6 +170,7 @@ export default function InferenceTable({
         cell: (row) => getDisplayLabel(getInferenceHardwareConfig(row.hwKey, row.model, [row])),
         sortValue: (row) =>
           getDisplayLabel(getInferenceHardwareConfig(row.hwKey, row.model, [row])),
+        keywords: (row) => getInferenceHardwareConfig(row.hwKey, row.model, [row]).gpu,
         className: 'font-medium whitespace-nowrap',
         importance: 'key',
         pinned: true,

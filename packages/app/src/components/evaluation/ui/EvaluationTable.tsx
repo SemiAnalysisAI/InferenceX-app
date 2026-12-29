@@ -12,6 +12,7 @@ import { ConfigPill } from '@/components/ui/config-pill';
 import { TABLE_ACTION_STYLE } from '@/components/ui/control-styles';
 import { type DataTableColumn, DataTable } from '@/components/ui/data-table';
 import { track } from '@/lib/analytics/analytics';
+import { getHardwareConfig } from '@/lib/catalog/constants';
 import { notifyClientSearchChange } from '@/lib/routing/client-navigation';
 import { overlayRunColor, overlayRunIndex } from '@/lib/charts/overlay-run-style';
 import { useLocale } from '@/lib/i18n/use-locale';
@@ -172,6 +173,7 @@ export default function EvaluationTable({ data }: EvaluationTableProps) {
           );
         },
         sortValue: (row) => `${row.hwLabel} ${row.engineLabel}`,
+        keywords: (row) => getHardwareConfig(row.hwKey).gpu,
         className: 'w-px whitespace-nowrap',
         importance: 'key',
         pinned: true,
