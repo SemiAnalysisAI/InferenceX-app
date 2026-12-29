@@ -121,6 +121,28 @@ and units. Cost keys here use the standard ownership tier. The dashboard keeps
 the selected cost tier when switching metrics. The full `metrics` list, its
 groups and `defaults.metric` still apply to the inference API.
 
+The same read returns `models[].history` for the Historical model menu: distinct
+benchmark days, calendar span, first and last date, and hardware vendors. It is
+null when the database cannot be read; the other options still return.
+
+The economics tabs expose the evidence behind their charts. `views/calculator`
+links each result to its nearest measured points and returns the target slider's
+`interactivityRange`. `views/fleet` returns each chip's `steps`, and names what it
+left out in `unmeasured`, `unplottable` and `unpriced`. When `price` and `oprice`
+are both above 0, the fleet break-even uses their ratio; otherwise it uses 4.
+`views/historical` lists each measured point's runs in `points[].sources`.
+
+Use `format=csv` for table exports, including on `views/first-token`,
+`views/cache-reuse` and both profit estimators. On `views/calculator`,
+`table=costCap` exports the cost-cap rows and requires `format=csv` and `costcap`.
+MiniMax M4 layout fields are null in JSON and empty in CSV.
+
+计算器、Fleet 和历史视图均返回图表所依据的实测来源。计算器给出最近实测点和目标取值范围；
+Fleet 返回每种芯片的演进步骤，并列出未纳入的芯片和配置；历史视图在 `points[].sources` 中
+列出来源 run。首 token、缓存复用和两个利润视图支持 `format=csv`。计算器的
+`table=costCap` 须与 `format=csv` 和 `costcap` 同时使用。MiniMax M4 的部署字段在 JSON 中为
+null，在 CSV 中留空。
+
 For PowerX energy and power metrics, omit `gpus` on `/api/v1/views/inference`
 to include all compatible accelerators. Match the chart's `best` and `optimal`
 settings to reproduce the plotted series.

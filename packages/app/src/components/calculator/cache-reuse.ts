@@ -6,7 +6,7 @@ import { speculativeDecodingName } from '@/lib/benchmarks/speculative-decoding';
 import { cacheReuseRecipeKey } from '@/lib/calculator/cache-reuse-recipe-key';
 import { type Model, Scenario } from '@/lib/catalog/data-mappings';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
-import { hiddenLayoutLabel, hidesParallelism } from '@/lib/catalog/serving-image';
+import { hiddenLayoutLabel, hidesDeployment, hidesParallelism } from '@/lib/catalog/serving-image';
 import { combinedCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
 import { cacheUnavailable } from '@/lib/benchmarks/server-evidence';
 import type { AvailableModelScenario } from '@/providers/unofficial-run-provider';
@@ -36,6 +36,18 @@ export interface CacheShare {
 const finite = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
+
+/**
+ * The share of each tier the engine reported on its own. The bar stacks a missing tier as 0; this
+ * is null instead, and `host` is also null when `hbm` already counts both tiers.
+ */
+export const measuredCacheTiers = ({
+  share,
+  point,
+}: Pick<CacheReuseBar, 'share' | 'point'>): { hbm: number | null; host: number | null } => ({
+  hbm: finite(point.sourceRow?.metrics.server_gpu_cache_hit_rate) ? share.hbm : null,
+  host: share.hostSource === null ? null : share.host,
+});
 
 /** Only AgentX runs record cache tiers. A model carried over from another page stays listed. */
 export function cacheReuseModels(
@@ -141,6 +153,8 @@ export interface CacheReuseRecipe {
 export function recipeLabelOf(point: GPUDataPoint): string {
   const row = point.sourceRow;
   if (!row) return `TP${point.tp}`;
+  // One label for a withheld deployment: naming its offload would state part of the layout.
+  if (hidesDeployment(row)) return hiddenLayoutLabel(row, 0);
   const entry = rowToAggDataEntry(row);
   const chips = row.disagg ? row.num_prefill_gpu + row.num_decode_gpu : row.num_prefill_gpu;
   const workers = !row.disagg && row.decode_num_workers > 1 ? `${row.decode_num_workers}×` : '';

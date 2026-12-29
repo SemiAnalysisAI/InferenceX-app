@@ -1174,9 +1174,36 @@ describe('format=csv on the calculator extension views', () => {
     });
     const combined = cacheReuseCsvRows({
       ...data,
-      bars: [{ ...data.bars[0], share: { ...data.bars[0].share, combined: true, host: 0 } }],
+      bars: [
+        {
+          ...data.bars[0],
+          share: { ...data.bars[0].share, combined: true, hostSource: null, host: 0 },
+        },
+      ],
     });
     expect(combined[0].host).toBeNull();
+  });
+
+  it.each([
+    ['only the chip tier', { server_gpu_cache_hit_rate: 0.6 }, 0.6, null],
+    ['only the CPU tier', { server_cpu_cache_hit_rate: 0.2 }, null, 0.2],
+    [
+      'a measured zero on both',
+      { server_gpu_cache_hit_rate: 0, server_cpu_cache_hit_rate: 0 },
+      0,
+      0,
+    ],
+  ])('keeps an unmeasured cache tier missing with %s', async (_case, tiers, hbm, host) => {
+    const { server_gpu_cache_hit_rate: _gpu, ...metrics } = agenticRow().metrics;
+    mocks.benchmarks.mockImplementation(() =>
+      Response.json([agenticRow({ metrics: { ...metrics, ...tiers } as BenchmarkRow['metrics'] })]),
+    );
+    const query = 'model=DeepSeek-V4-Pro&precisions=fp4';
+    const json = await cache(req('cache-reuse', query));
+    const { data } = await json.json();
+    expect(data.bars[0].share).toMatchObject({ hbm, host });
+    const { rows } = await table(await cache(req('cache-reuse', `${query}&format=csv`)));
+    expect([rows[0].hbm, rows[0].host]).toEqual([String(hbm ?? ''), String(host ?? '')]);
   });
 
   it.each([
@@ -1222,7 +1249,20 @@ describe('format=csv on the calculator extension views', () => {
       num_decode_gpu: 4,
       offload_mode: 'on',
     });
-    mocks.benchmarks.mockImplementation(() => Response.json([preview]));
+    // Ingest hoists string runtime metadata into metrics beside the numbers.
+    const layoutMetrics = {
+      kv_offloading: 'on',
+      kv_offload_backend: 'mooncake',
+      kv_offload_nvme_gb: 512,
+      dcp_size: 4,
+      pcp_size: 8,
+      prefill_dcp_size: 4,
+    } as unknown as Record<string, number>;
+    const previews = [
+      { ...preview, metrics: { ...preview.metrics, ...layoutMetrics } },
+      { ...preview, id: 2, conc: 32, disagg: false, offload_mode: 'off' },
+    ];
+    mocks.benchmarks.mockImplementation(() => Response.json(previews));
     const query = 'model=MiniMax-M4&precisions=fp4';
     const { rows: caps } = await table(
       await first(req('first-token', `${query}&minInteractivity=30&caps=2&format=csv`)),
@@ -1230,13 +1270,16 @@ describe('format=csv on the calculator extension views', () => {
     expect(caps[0]).toMatchObject({ hwKey: 'gb300_sglang', tp: '' });
 
     const json = await cache(req('cache-reuse', query));
-    const { data } = await json.json();
-    expect(data.bars).toHaveLength(1);
+    const { data, params } = await json.json();
+    expect(data.bars).toHaveLength(2);
+    expect(params.recipe).toBe('—');
+    expect(data.recipes).toEqual([{ key: '—', label: '—', rows: 2, tiered: 2 }]);
+    expect(JSON.stringify(data)).not.toMatch(/offload|dcp_size|pcp_size|mooncake/iu);
     expect(JSON.stringify(data)).not.toMatch(
       /"(?:num_\w+|prefill_\w+|decode_\w+|offload_mode|disagg|is_multinode|dp_attention|image|tp|ep)":/u,
     );
     const { rows: bars } = await table(await cache(req('cache-reuse', `${query}&format=csv`)));
-    for (const recipe of [data.recipe, bars[0].recipe]) expect(recipe).toBe('— · no offload');
+    for (const recipe of [data.recipe, ...bars.map((bar) => bar.recipe)]) expect(recipe).toBe('—');
 
     const { rows: profits } = await table(
       await profit(req('profit-estimator', `${query}&target=45&priceSource=custom&format=csv`)),

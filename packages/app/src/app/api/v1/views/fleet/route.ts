@@ -333,7 +333,7 @@ export function GET(request: NextRequest): Promise<Response> {
           hwKey: fleet.chip.key,
           label: baseConfig ? getDisplayLabel(baseConfig) : fleet.chip.baseGpu,
           hwKeysUsed: fleet.chip.hwKeysUsed,
-          disagg: fleet.chip.disagg,
+          disagg: layoutWithheld ? null : fleet.chip.disagg,
           configNow: now.config,
           tpPerMw: now.tpPerMw,
           steps,
