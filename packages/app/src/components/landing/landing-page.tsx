@@ -6,10 +6,12 @@ import { CuratedViewCard } from '@/components/landing/curated-view-card';
 import { LazyRecapVideo } from '@/components/landing/lazy-recap-video';
 import { LandingNewsFeed, LatestNews } from '@/components/landing/latest-news';
 import { NudgeEngine } from '@/components/nudges/nudge-engine';
+import { RedesignLanding } from '@/components/redesign/redesign-landing';
 import { FAVORITE_PRESETS } from '@/components/favorites/favorite-presets';
 import { analyticsPlacement } from '@/lib/analytics/placement';
 import { RECAP_MODAL_ID } from '@/lib/nudges/recap-modal';
 import type { Locale } from '@/lib/i18n/i18n';
+import { getServerUiVariant } from '@/lib/redesign/server-variant';
 
 const STRINGS = {
   en: {
@@ -24,7 +26,11 @@ const STRINGS = {
 
 const SHOW_QUICK_COMPARISONS = false;
 
-export function LandingPage({ locale = 'en' }: { locale?: Locale } = {}) {
+export async function LandingPage({ locale = 'en' }: { locale?: Locale } = {}) {
+  const variant = await getServerUiVariant();
+  if (variant) {
+    return <RedesignLanding variant={variant} locale={locale} />;
+  }
   const t = STRINGS[locale];
   return (
     <main className="relative">

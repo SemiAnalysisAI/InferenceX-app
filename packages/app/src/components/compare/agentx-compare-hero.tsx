@@ -487,7 +487,7 @@ const LANDING_HIDDEN_LEDGER_MODELS: ReadonlySet<string> = new Set([
   'deepseek-v41-flash',
 ]);
 
-const LANDING_HARDWARE_RESULTS = [
+export const LANDING_HARDWARE_RESULTS = [
   {
     id: 'jalapeno',
     vendor: 'OpenAI',

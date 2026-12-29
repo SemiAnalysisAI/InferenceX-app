@@ -42,7 +42,7 @@ export const metadata: Metadata = {
 
 export default function AboutPage() {
   return (
-    <main className="relative">
+    <main className="relative" data-testid="about-page">
       <JsonLd data={faqJsonLd} />
       <div className={cn(ARTICLE_PAGE_CLASS, READING_TOP_CLASS, 'flex flex-col gap-12')}>
         <section>

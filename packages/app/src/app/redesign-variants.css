@@ -1,0 +1,517 @@
+/* ==========================================================================
+   Site-Wide UI Redesign Variants (?uiv=1 .. ?uiv=8)
+   Scoped strictly to html[data-uiv="<n>"] so v0 (production) is untouched.
+   ========================================================================== */
+
+/* Hide seasonal snowflakes on all redesign variants */
+html[data-uiv] .autumn-leaves {
+  display: none;
+}
+
+/* Display typography helpers */
+.uiv-serif-display {
+  font-family: var(--font-display-serif), Georgia, 'Times New Roman', serif;
+}
+
+.uiv-grotesk {
+  font-family: var(--font-display-grotesk), var(--font-dm-sans), system-ui, sans-serif;
+}
+
+.uiv-jakarta {
+  font-family: var(--font-display-jakarta), var(--font-dm-sans), system-ui, sans-serif;
+}
+
+/* --------------------------------------------------------------------------
+   v1 — Obsidian Flagship (Cinematic Hardware Hero, Slate/Sky/Amber)
+   -------------------------------------------------------------------------- */
+html[data-uiv='1'] {
+  --radius: 0.75rem;
+  --background: #f1f5f9;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #0ea5e9;
+  --primary-foreground: #082f49;
+  --secondary: #0284c7;
+  --secondary-foreground: #f8fafc;
+  --brand: #0284c7;
+  --brand-fill: #0369a1;
+  --muted: #cbd5e1;
+  --muted-foreground: #475569;
+  --accent: #e2e8f0;
+  --accent-foreground: #0f172a;
+  --border: #94a3b8;
+  --border-alt: #cbd5e1;
+  --chart-grid: color-mix(in oklab, var(--border-alt) 65%, var(--card));
+}
+
+html[data-uiv='1'].dark {
+  --background: #090d12;
+  --foreground: #f1f5f9;
+  --card: #0f1620;
+  --card-foreground: #f1f5f9;
+  --popover: #111926;
+  --popover-foreground: #f1f5f9;
+  --primary: #38bdf8;
+  --primary-foreground: #082f49;
+  --secondary: #0ea5e9;
+  --secondary-foreground: #082f49;
+  --brand: #38bdf8;
+  --brand-fill: #38bdf8;
+  --muted: #1e293b;
+  --muted-foreground: #94a3b8;
+  --accent: #162030;
+  --accent-foreground: #f8fafc;
+  --border: #334155;
+  --border-alt: #1e293b;
+  --chart-grid: color-mix(in oklab, var(--foreground) 14%, var(--card));
+}
+
+html[data-uiv='1'] [data-testid='dashboard-shell'] .rounded-xl,
+html[data-uiv='1'] [data-testid='news-index-page'] ol,
+html[data-uiv='1'] [data-testid='news-detail'] article {
+  border-color: color-mix(in oklab, var(--brand) 22%, var(--border-alt));
+}
+
+/* --------------------------------------------------------------------------
+   v2 — Swiss Editorial Monograph (Warm Archival Paper, Serif, Hairline Rules)
+   -------------------------------------------------------------------------- */
+html[data-uiv='2'] {
+  --radius: 0.125rem;
+  --background: #f6f2ea;
+  --foreground: #181512;
+  --card: #fcfaf5;
+  --card-foreground: #181512;
+  --popover: #fcfaf5;
+  --popover-foreground: #181512;
+  --primary: #991b1b;
+  --primary-foreground: #fafaf9;
+  --secondary: #1e3a8a;
+  --secondary-foreground: #fafaf9;
+  --brand: #991b1b;
+  --brand-fill: #991b1b;
+  --muted: #d6cfc2;
+  --muted-foreground: #524b42;
+  --accent: #ede7db;
+  --accent-foreground: #181512;
+  --border: #78716c;
+  --border-alt: #d6cfc2;
+  --chart-grid: color-mix(in oklab, var(--border-alt) 70%, var(--card));
+}
+
+html[data-uiv='2'].dark {
+  --background: #141210;
+  --foreground: #f3ede2;
+  --card: #1c1916;
+  --card-foreground: #f3ede2;
+  --popover: #1c1916;
+  --popover-foreground: #f3ede2;
+  --primary: #f59e0b;
+  --primary-foreground: #141210;
+  --secondary: #d97706;
+  --secondary-foreground: #141210;
+  --brand: #f59e0b;
+  --brand-fill: #f59e0b;
+  --muted: #2e2923;
+  --muted-foreground: #b8afa1;
+  --accent: #26221d;
+  --accent-foreground: #f3ede2;
+  --border: #575048;
+  --border-alt: #2e2923;
+  --chart-grid: color-mix(in oklab, var(--foreground) 14%, var(--card));
+}
+
+html[data-uiv='2'] h1,
+html[data-uiv='2'] [data-testid='about-page'] h2,
+html[data-uiv='2'] [data-testid='news-detail'] h1,
+html[data-uiv='2'] [data-testid='news-index-page'] h1 {
+  font-family: var(--font-display-serif), Georgia, 'Times New Roman', serif;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+}
+
+html[data-uiv='2'] [data-testid='news-index-page'] ol,
+html[data-uiv='2'] [data-testid='news-about'] {
+  border-radius: 0.125rem;
+}
+
+/* --------------------------------------------------------------------------
+   v3 — Silicon Terminal (High-Density Telemetry Cockpit, Graphite + Emerald)
+   -------------------------------------------------------------------------- */
+html[data-uiv='3'] {
+  --radius: 0.375rem;
+  --background: #eceff2;
+  --foreground: #0f1419;
+  --card: #f8fafb;
+  --card-foreground: #0f1419;
+  --popover: #f8fafb;
+  --popover-foreground: #0f1419;
+  --primary: #059669;
+  --primary-foreground: #ffffff;
+  --secondary: #0284c7;
+  --secondary-foreground: #ffffff;
+  --brand: #059669;
+  --brand-fill: #047857;
+  --muted: #cbd5e1;
+  --muted-foreground: #3f4a56;
+  --accent: #e2e8ee;
+  --accent-foreground: #0f1419;
+  --border: #64748b;
+  --border-alt: #cbd5e1;
+  --chart-grid: color-mix(in oklab, var(--border-alt) 75%, var(--card));
+  --font-mono: var(--font-code-mono), ui-monospace, 'SFMono-Regular', Menlo, monospace;
+}
+
+html[data-uiv='3'].dark {
+  --background: #0a0d11;
+  --foreground: #e5ebf1;
+  --card: #10151c;
+  --card-foreground: #e5ebf1;
+  --popover: #111720;
+  --popover-foreground: #e5ebf1;
+  --primary: #34d399;
+  --primary-foreground: #052e16;
+  --secondary: #38bdf8;
+  --secondary-foreground: #082f49;
+  --brand: #34d399;
+  --brand-fill: #34d399;
+  --muted: #1d2633;
+  --muted-foreground: #94a3b8;
+  --accent: #161e29;
+  --accent-foreground: #f8fafc;
+  --border: #334155;
+  --border-alt: #1f2937;
+  --chart-grid: color-mix(in oklab, var(--foreground) 15%, var(--card));
+}
+
+html[data-uiv='3'] [data-testid='dashboard-shell'] nav a,
+html[data-uiv='3'] [data-testid='mobile-chart-select'] a {
+  font-family: var(--font-code-mono), ui-monospace, monospace;
+  font-size: 0.78rem;
+  letter-spacing: 0.01em;
+}
+
+/* --------------------------------------------------------------------------
+   v4 — Bento Showcase (Floating Pill Nav, Snow/Frost + Royal Blue)
+   -------------------------------------------------------------------------- */
+html[data-uiv='4'] {
+  --radius: 1rem;
+  --background: #f4f6fb;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+  --secondary: #0891b2;
+  --secondary-foreground: #ffffff;
+  --brand: #2563eb;
+  --brand-fill: #1d4ed8;
+  --muted: #dbe4f0;
+  --muted-foreground: #475569;
+  --accent: #eaf0fa;
+  --accent-foreground: #0f172a;
+  --border: #94a3b8;
+  --border-alt: #d8e1ee;
+  --chart-grid: color-mix(in oklab, var(--border-alt) 60%, var(--card));
+}
+
+html[data-uiv='4'].dark {
+  --background: #0a0d14;
+  --foreground: #f1f5f9;
+  --card: #121723;
+  --card-foreground: #f1f5f9;
+  --popover: #151b29;
+  --popover-foreground: #f1f5f9;
+  --primary: #60a5fa;
+  --primary-foreground: #0a0d14;
+  --secondary: #22d3ee;
+  --secondary-foreground: #0a0d14;
+  --brand: #60a5fa;
+  --brand-fill: #60a5fa;
+  --muted: #1e2638;
+  --muted-foreground: #94a3b8;
+  --accent: #1a2233;
+  --accent-foreground: #f8fafc;
+  --border: #334155;
+  --border-alt: #1f2a40;
+  --chart-grid: color-mix(in oklab, var(--foreground) 14%, var(--card));
+}
+
+html[data-uiv='4'] h1,
+html[data-uiv='4'] h2 {
+  font-family: var(--font-display-jakarta), var(--font-dm-sans), system-ui, sans-serif;
+}
+
+/* --------------------------------------------------------------------------
+   v5 — Command Workspace (Persistent Left-Rail Studio, Slate + Cyan)
+   -------------------------------------------------------------------------- */
+html[data-uiv='5'] {
+  --radius: 0.625rem;
+  --background: #f5f7fa;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #0284c7;
+  --primary-foreground: #ffffff;
+  --secondary: #0f172a;
+  --secondary-foreground: #ffffff;
+  --brand: #0284c7;
+  --brand-fill: #0369a1;
+  --muted: #d1dae6;
+  --muted-foreground: #475569;
+  --accent: #e8eff7;
+  --accent-foreground: #0f172a;
+  --border: #94a3b8;
+  --border-alt: #d6dfe9;
+  --chart-grid: color-mix(in oklab, var(--border-alt) 65%, var(--card));
+}
+
+html[data-uiv='5'].dark {
+  --background: #0b1120;
+  --foreground: #e2e8f0;
+  --card: #111a2e;
+  --card-foreground: #e2e8f0;
+  --popover: #131d33;
+  --popover-foreground: #f1f5f9;
+  --primary: #38bdf8;
+  --primary-foreground: #0b1120;
+  --secondary: #0ea5e9;
+  --secondary-foreground: #0b1120;
+  --brand: #38bdf8;
+  --brand-fill: #38bdf8;
+  --muted: #1e293b;
+  --muted-foreground: #94a3b8;
+  --accent: #18233a;
+  --accent-foreground: #f8fafc;
+  --border: #334155;
+  --border-alt: #1e293b;
+  --chart-grid: color-mix(in oklab, var(--foreground) 14%, var(--card));
+}
+
+/* --------------------------------------------------------------------------
+   v6 — Silicon Blueprint (Neo-Industrial Datasheet Grid, Amber + Cobalt)
+   -------------------------------------------------------------------------- */
+html[data-uiv='6'] {
+  --radius: 0.125rem;
+  --background: #f4f5f7;
+  --foreground: #111318;
+  --card: #ffffff;
+  --card-foreground: #111318;
+  --popover: #ffffff;
+  --popover-foreground: #111318;
+  --primary: #d97706;
+  --primary-foreground: #ffffff;
+  --secondary: #1d4ed8;
+  --secondary-foreground: #ffffff;
+  --brand: #1d4ed8;
+  --brand-fill: #1d4ed8;
+  --muted: #d1d5db;
+  --muted-foreground: #4b5563;
+  --accent: #e5e7eb;
+  --accent-foreground: #111318;
+  --border: #4b5563;
+  --border-alt: #cbd5e1;
+  --chart-grid: color-mix(in oklab, var(--border-alt) 70%, var(--card));
+  --font-mono: var(--font-code-mono), ui-monospace, 'SFMono-Regular', Menlo, monospace;
+}
+
+html[data-uiv='6'].dark {
+  --background: #0c0f14;
+  --foreground: #f3f4f6;
+  --card: #131720;
+  --card-foreground: #f3f4f6;
+  --popover: #161b26;
+  --popover-foreground: #f3f4f6;
+  --primary: #f59e0b;
+  --primary-foreground: #0c0f14;
+  --secondary: #60a5fa;
+  --secondary-foreground: #0c0f14;
+  --brand: #f59e0b;
+  --brand-fill: #f59e0b;
+  --muted: #1f2633;
+  --muted-foreground: #9ca3af;
+  --accent: #1a202c;
+  --accent-foreground: #f9fafb;
+  --border: #4b5563;
+  --border-alt: #262e3d;
+  --chart-grid: color-mix(in oklab, var(--foreground) 15%, var(--card));
+}
+
+html[data-uiv='6'] body {
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in oklab, var(--border) 10%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in oklab, var(--border) 10%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 32px 32px;
+}
+
+html[data-uiv='6'] h1,
+html[data-uiv='6'] h2 {
+  font-family: var(--font-display-grotesk), var(--font-dm-sans), system-ui, sans-serif;
+}
+
+html[data-uiv='6'] [data-testid='news-index-page'] ol,
+html[data-uiv='6'] [data-testid='news-about'] {
+  border-radius: 0.125rem;
+}
+
+/* --------------------------------------------------------------------------
+   v7 — Emerald Research (Institutional Deep Pine, Alabaster, Teal & Gold)
+   -------------------------------------------------------------------------- */
+html[data-uiv='7'] {
+  --radius: 0.875rem;
+  --background: #f4f6f3;
+  --foreground: #12211c;
+  --card: #fbfcf9;
+  --card-foreground: #12211c;
+  --popover: #fbfcf9;
+  --popover-foreground: #12211c;
+  --primary: #0f766e;
+  --primary-foreground: #ffffff;
+  --secondary: #b45309;
+  --secondary-foreground: #ffffff;
+  --brand: #0f766e;
+  --brand-fill: #0f766e;
+  --muted: #d1ddd7;
+  --muted-foreground: #3f554d;
+  --accent: #e5eee9;
+  --accent-foreground: #12211c;
+  --border: #7d968b;
+  --border-alt: #cedad4;
+  --chart-grid: color-mix(in oklab, var(--border-alt) 65%, var(--card));
+}
+
+html[data-uiv='7'].dark {
+  --background: #09120f;
+  --foreground: #e8f1ed;
+  --card: #0f1d18;
+  --card-foreground: #e8f1ed;
+  --popover: #11221c;
+  --popover-foreground: #e8f1ed;
+  --primary: #2dd4bf;
+  --primary-foreground: #09120f;
+  --secondary: #fbbf24;
+  --secondary-foreground: #09120f;
+  --brand: #2dd4bf;
+  --brand-fill: #2dd4bf;
+  --muted: #1b3129;
+  --muted-foreground: #96b0a6;
+  --accent: #162922;
+  --accent-foreground: #f0f9f5;
+  --border: #2c4a3f;
+  --border-alt: #1b3129;
+  --chart-grid: color-mix(in oklab, var(--foreground) 14%, var(--card));
+}
+
+html[data-uiv='7'] [data-testid='about-page'] h1,
+html[data-uiv='7'] [data-testid='news-index-page'] h1,
+html[data-uiv='7'] [data-testid='news-detail'] h1 {
+  font-family: var(--font-display-serif), Georgia, serif;
+  font-weight: 400;
+}
+
+/* --------------------------------------------------------------------------
+   v8 — Prism Executive (Edge-to-Edge Dark-to-Light Flagship, Indigo + Amber)
+   -------------------------------------------------------------------------- */
+html[data-uiv='8'] {
+  --radius: 0.875rem;
+  --background: #fafafa;
+  --foreground: #09090b;
+  --card: #ffffff;
+  --card-foreground: #09090b;
+  --popover: #ffffff;
+  --popover-foreground: #09090b;
+  --primary: #4f46e5;
+  --primary-foreground: #ffffff;
+  --secondary: #f59e0b;
+  --secondary-foreground: #09090b;
+  --brand: #4f46e5;
+  --brand-fill: #4338ca;
+  --muted: #e4e4e7;
+  --muted-foreground: #52525b;
+  --accent: #f4f4f5;
+  --accent-foreground: #09090b;
+  --border: #a1a1aa;
+  --border-alt: #e4e4e7;
+  --chart-grid: color-mix(in oklab, var(--border-alt) 65%, var(--card));
+}
+
+html[data-uiv='8'].dark {
+  --background: #09090b;
+  --foreground: #fafafa;
+  --card: #121216;
+  --card-foreground: #fafafa;
+  --popover: #18181b;
+  --popover-foreground: #fafafa;
+  --primary: #818cf8;
+  --primary-foreground: #09090b;
+  --secondary: #fbbf24;
+  --secondary-foreground: #09090b;
+  --brand: #818cf8;
+  --brand-fill: #818cf8;
+  --muted: #27272a;
+  --muted-foreground: #a1a1aa;
+  --accent: #1c1c22;
+  --accent-foreground: #fafafa;
+  --border: #3f3f46;
+  --border-alt: #27272a;
+  --chart-grid: color-mix(in oklab, var(--foreground) 14%, var(--card));
+}
+
+html[data-uiv='8'] h1,
+html[data-uiv='8'] h2 {
+  font-family: var(--font-display-grotesk), var(--font-dm-sans), system-ui, sans-serif;
+}
+
+/* --------------------------------------------------------------------------
+   Shared Cross-Page Redesign Polish (Dashboard, News, About)
+   -------------------------------------------------------------------------- */
+html[data-uiv='8'] [data-testid='dashboard-shell'],
+html[data-uiv='8'] [data-testid='news-index-page'],
+html[data-uiv='8'] [data-testid='news-detail'],
+html[data-uiv='8'] [data-testid='about-page'] {
+  padding-top: 1.5rem;
+}
+
+html[data-uiv='2'] [data-testid='news-about'] {
+  background-color: #181512;
+  border: 1px solid #3c352d;
+}
+
+html[data-uiv='7'] [data-testid='news-about'] {
+  background-color: #0b211c;
+  border: 1px solid rgb(45 212 191 / 25%);
+}
+
+html[data-uiv='8'] [data-testid='news-about'] {
+  background-color: #09090b;
+  border: 1px solid rgb(129 140 248 / 30%);
+}
+
+/* High-contrast GitHub star pill on dark variant headers (e.g. v1 Obsidian) */
+.uiv-dark-stars a {
+  background-color: rgb(255 255 255 / 9%) !important;
+  border-color: rgb(255 255 255 / 22%) !important;
+  color: rgb(255 255 255 / 92%) !important;
+}
+
+.uiv-dark-stars a:hover {
+  background-color: rgb(255 255 255 / 16%) !important;
+}
+
+.uiv-dark-stars span {
+  color: rgb(255 255 255 / 92%) !important;
+}
