@@ -32,6 +32,13 @@ mock.module('@/lib/cache/api-cache', () => ({
   cachedText: mockCachedText,
 }));
 
+import { breakEvenPriceMultiple } from '@/components/calculator/fleet-config';
+import { getComparableTpPerMwForType } from '@/components/calculator/power-ranking';
+import {
+  bestSoFarProgression,
+  groupHistoryByHwKeyAndDate,
+  selectBestFromGroups,
+} from '@/components/calculator/historical-best';
 import {
   availabilityFromInterrupts,
   LIFECYCLE_DEFAULTS,
@@ -39,6 +46,7 @@ import {
 } from '@/components/calculator/lifecycle';
 import { resolveDrafterVariant, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 
+import { Percentile, Scenario } from '@/lib/catalog/data-mappings';
 import type { BenchmarkRow } from '@/lib/api/api';
 
 const { GET } = await import('./route');
@@ -169,6 +177,13 @@ const fleetFor = async (costProvider: string) => {
   return response.json();
 };
 
+const pricedFleet = async (query: string) => {
+  const response = await GET(
+    request(`/api/v1/views/fleet?model=DeepSeek-V4-Pro&sequence=1k/1k&mw=100${query}`),
+  );
+  return response.json();
+};
+
 describe('GET /api/v1/views/fleet', () => {
   it('answers with FP4 and FP8 where the dashboard shows both by default', async () => {
     const chips = ['h100', 'h200', 'b200', 'b300', 'mi355x'];
@@ -280,6 +295,129 @@ describe('GET /api/v1/views/fleet', () => {
       'b300',
       'sn50',
     ]);
+  });
+
+  it('names the chips it cannot size, following the gpus filter', async () => {
+    mockGetAllBenchmarksForHistory.mockResolvedValue([
+      ...HISTORY_ROWS,
+      ...HISTORY_ROWS.map((row) => ({ ...row, hardware: 'sn50' })),
+    ]);
+    const rented = await fleetFor('costr');
+    expect(rented.unplottable).toEqual([{ hwKey: 'sn50', label: 'SN50' }]);
+    expect(rented.unpriced).toEqual([]);
+    const response = await GET(
+      request(
+        '/api/v1/views/fleet?model=DeepSeek-V4-Pro&sequence=1k/1k&mw=100&costProvider=costr&gpus=b300',
+      ),
+    );
+    const filtered = await response.json();
+    expect(filtered.unplottable).toEqual([]);
+  });
+
+  it('lists agentic chips without a recorded input share as unpriced', async () => {
+    mockGetAllBenchmarksForHistory.mockResolvedValue(
+      HISTORY_ROWS.map((row) =>
+        makeRow({
+          ...row,
+          benchmark_type: 'agentic_traces',
+          isl: null,
+          osl: null,
+          metrics: {
+            ...row.metrics,
+            p90_intvty: row.metrics.median_intvty,
+            p90_itl: 1 / row.metrics.median_intvty,
+          },
+        }),
+      ),
+    );
+    const response = await GET(
+      request('/api/v1/views/fleet?model=DeepSeek-V4-Pro&sequence=agentic&mw=100'),
+    );
+    const body = await response.json();
+    expect(body.series).toEqual([]);
+    expect(body.unpriced).toEqual([{ hwKey: 'b300', label: 'B300' }]);
+  });
+
+  it('returns the staircase and the gaps the dashboard computes', async () => {
+    const rows = [
+      ...HISTORY_ROWS,
+      ...HISTORY_ROWS.slice(0, 1).map((row) => ({ ...row, hardware: 'h200', framework: 'vllm' })),
+    ];
+    mockGetAllBenchmarksForHistory.mockResolvedValue(rows);
+    const options = {
+      targetValue: 35,
+      mode: 'interactivity_to_throughput' as const,
+      costProvider: 'costh' as const,
+      rank: (result: Parameters<typeof getComparableTpPerMwForType>[0]) =>
+        getComparableTpPerMwForType(result, 'total'),
+    };
+    const groups = groupHistoryByHwKeyAndDate({
+      rows,
+      sequence: Scenario.OneK_OneK,
+      precisions: ['fp4'],
+      percentile: Percentile.P90,
+      tokenType: 'total',
+    });
+    const [progression] = bestSoFarProgression(groups, options);
+    const response = await GET(
+      request('/api/v1/views/fleet?model=DeepSeek-V4-Pro&sequence=1k/1k&mw=100'),
+    );
+    const body = await response.json();
+    const [series] = body.series;
+    expect(progression.steps).toHaveLength(2);
+    expect(
+      series.steps.map((step: Record<string, unknown>) => ({
+        date: step.date,
+        tpPerMw: step.tpPerMw,
+        factor: step.factorOverFirst,
+        runUrls: step.runUrls,
+      })),
+    ).toEqual(
+      progression.steps.map((step) => ({
+        date: step.date,
+        tpPerMw: step.rankValue,
+        factor: step.factorOverFirst,
+        runUrls: step.runUrls,
+      })),
+    );
+    expect(series.steps[1]).toMatchObject({
+      hwKey: 'b300_sglang',
+      config: 'SGLang',
+      precision: 'fp4',
+      disagg: false,
+    });
+    expect(series.configNow).toBe('SGLang');
+    expect(series.tpPerMw).toBe(progression.steps[1].rankValue);
+
+    const { unmeasured } = selectBestFromGroups(groups, options);
+    expect(unmeasured).toHaveLength(1);
+    expect(body.unmeasured).toEqual([{ ...unmeasured[0], label: 'H200 (vLLM)' }]);
+    expect(body.unmeasured[0].nearestBelow).toBeNull();
+  });
+
+  it('prices the break-even at the ratio of the two prices when both are set', async () => {
+    const fixed = await pricedFleet('&price=0.5');
+    const same = await pricedFleet('&price=0.5&oprice=2');
+    const both = await pricedFleet('&price=0.5&oprice=3');
+    expect(fixed.assumptions.outputPriceMultiple).toBe(4);
+    expect(same.series).toEqual(fixed.series);
+    expect(both.assumptions.outputPriceMultiple).toBe(breakEvenPriceMultiple(0.5, 3));
+    // Input is twice output here, so the break-even scales with (2 + 4) / (2 + 6).
+    expect(
+      both.series[0].breakEvenPricePerMTok / fixed.series[0].breakEvenPricePerMTok,
+    ).toBeCloseTo(6 / 8, 3);
+  });
+
+  it('withholds the layout of a private preview on every step', async () => {
+    mockGetAllBenchmarksForHistory.mockResolvedValue(
+      HISTORY_ROWS.map((row) => ({ ...row, model: 'minimaxm4', disagg: true })),
+    );
+    const response = await GET(
+      request('/api/v1/views/fleet?model=MiniMax-M4&sequence=1k/1k&mw=100'),
+    );
+    const body = await response.json();
+    expect(body.series[0].steps.length).toBeGreaterThan(0);
+    for (const step of body.series[0].steps) expect(step.disagg).toBeNull();
   });
 
   it('defaults ramp, cache, MTBI, and recovery to the dashboard lifecycle panel', async () => {

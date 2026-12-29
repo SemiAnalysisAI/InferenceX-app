@@ -98,6 +98,20 @@ export function wholeInteractivityRange(min: number, max: number): { min: number
   return { min: Math.min(Math.ceil(min), top), max: top };
 }
 
+/** Interactivity span the target slider covers, or null when nothing is measured. */
+export function measuredInteractivityRange(
+  points: readonly { interactivity: number }[],
+): { min: number; max: number } | null {
+  if (points.length === 0) return null;
+  let min = Infinity;
+  let max = -Infinity;
+  for (const { interactivity } of points) {
+    if (interactivity < min) min = interactivity;
+    if (interactivity > max) max = interactivity;
+  }
+  return wholeInteractivityRange(min, max);
+}
+
 export function hermiteInterpolate(
   xs: number[],
   ys: number[],

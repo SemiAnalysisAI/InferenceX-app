@@ -1,3 +1,8 @@
+import {
+  CACHE_REUSE_CSV_COLUMNS,
+  FIRST_TOKEN_CSV_COLUMNS,
+  PROFIT_CSV_COLUMNS,
+} from '@/lib/views-api/calculator-extension-csv';
 import type {
   ApiOperation,
   ApiParameter,
@@ -841,6 +846,31 @@ const collectiveXExamples: Record<string, string> = {
   yAxis: 'latency',
 };
 
+const EXTENSION_CSV: Partial<
+  Record<string, { columns: readonly string[]; en: string; zh: string }>
+> = {
+  'first-token': {
+    columns: FIRST_TOKEN_CSV_COLUMNS,
+    en: 'one row per cap and series, with the winner cells empty where no configuration qualifies',
+    zh: '每个首 token 上限与序列的组合一行；没有配置达标时，达标配置相关列为空',
+  },
+  'cache-reuse': {
+    columns: CACHE_REUSE_CSV_COLUMNS,
+    en: 'one row per measured concurrency and series; host is empty where the engine reports both cache tiers as one rate, and points without tier data are left out',
+    zh: '每个实测并发数与序列的组合一行；引擎将两级缓存合并为一个命中率时，host 为空；没有分级缓存数据的点不导出',
+  },
+  'profit-estimator': {
+    columns: PROFIT_CSV_COLUMNS,
+    en: 'one row per priced configuration in USD per chip-hour; source is official, overlay or comparison, and comparison holds the requested date entry. Skipped configurations are listed only in JSON',
+    zh: '每个可估算的配置一行，金额单位为每芯片小时美元；source 为 official、overlay 或 comparison，comparison 列为所请求的日期条目。被跳过的配置仅在 JSON 中列出',
+  },
+  'profit-estimator-per-gigawatt': {
+    columns: PROFIT_CSV_COLUMNS,
+    en: 'one row per priced configuration in USD per gigawatt-year; source is official, overlay or comparison, and comparison holds the requested date entry. Skipped configurations are listed only in JSON',
+    zh: '每个可估算的配置一行，金额单位为每吉瓦年美元；source 为 official、overlay 或 comparison，comparison 列为所请求的日期条目。被跳过的配置仅在 JSON 中列出',
+  },
+};
+
 export function viewParameter(view: ReadonlyView, name: string): ApiParameter {
   if (view === 'collectivex') {
     const notes: Record<string, readonly [string, string]> = {
@@ -867,8 +897,10 @@ export function viewParameter(view: ReadonlyView, name: string): ApiParameter {
       example: collectiveXExamples[name],
     };
   }
-  const note: readonly [string, string] =
-    view === 'video' && name === 'format'
+  const csv = name === 'format' ? EXTENSION_CSV[view] : undefined;
+  const note: readonly [string, string] = csv
+    ? [`json (default) or csv. CSV returns ${csv.en}.`, `json（默认）或 csv。CSV ${csv.zh}。`]
+    : view === 'video' && name === 'format'
       ? [
           'JSON by default. CSV is available only for view=overview; format=csv with another view returns 400. CSV flattens the selected official, preview and named cells with source identities, both GPU cost bases and units. duration_s is the requested plan duration; video_seconds_per_s is validated decoded output seconds per wall second. Empty CSV cells represent missing values.',
           '默认返回 JSON。CSV 仅适用于 view=overview，其他视图传入 format=csv 返回 400。CSV 按当前选择导出正式、预览及指定运行的数据点，包含来源标识、两种 GPU 成本口径和单位。duration_s 为计划请求时长，video_seconds_per_s 为每测量秒生成的有效解码视频秒数。CSV 空单元格表示数据缺失。',
@@ -912,7 +944,7 @@ export function viewParameter(view: ReadonlyView, name: string): ApiParameter {
           ? 'integer'
           : 'string',
     schema:
-      view === 'video' && name === 'format'
+      csv || (view === 'video' && name === 'format')
         ? { type: 'string', enum: ['json', 'csv'], default: 'json' }
         : view === 'video' && name === 'view'
           ? {
@@ -1375,6 +1407,7 @@ const RESULTS_OVERVIEW_NOTES = {
 export const operations: ApiOperation[] = Object.entries(NEW_VIEWS).map(
   ([key, [en, zh, fields]]) => {
     const view = key as keyof typeof NEW_VIEWS;
+    const csv = EXTENSION_CSV[view];
     return {
       id: `get-${view}-view`,
       group: 'views',
@@ -1475,7 +1508,17 @@ export const operations: ApiOperation[] = Object.entries(NEW_VIEWS).map(
                   },
                 ],
               }
-            : {}),
+            : csv
+              ? {
+                  alternateRepresentations: [
+                    {
+                      mediaType: 'text/csv',
+                      schema: { type: 'string' },
+                      example: `${csv.columns.join(',')}\r\n`,
+                    },
+                  ],
+                }
+              : {}),
         },
         ...(view === 'video'
           ? [

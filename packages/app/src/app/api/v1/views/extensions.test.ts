@@ -1,4 +1,10 @@
 import { buildCorrelationData, buildGroupedData } from '@/components/gpu-power/chart-data';
+import {
+  CACHE_REUSE_CSV_COLUMNS,
+  cacheReuseCsvRows,
+  FIRST_TOKEN_CSV_COLUMNS,
+  PROFIT_CSV_COLUMNS,
+} from '@/lib/views-api/calculator-extension-csv';
 import { profitModelDefaults } from '@/components/calculator/profit-estimator';
 import type { BenchmarkRow } from '@/lib/api/api';
 import type { BenchmarkRequestParams } from '@/lib/benchmarks/benchmark-request-params';
@@ -34,6 +40,8 @@ mock.module('@/app/api/v1/submissions/route', () => ({ GET: mocks.submissions })
 mock.module('@/lib/cache/api-cache', () => ({
   cachedQuery: (fn: unknown) => fn,
   cachedJson: (_request: Request, data: unknown) => Response.json(data),
+  cachedText: (data: string, contentType: string) =>
+    new Response(data, { headers: { 'Content-Type': contentType } }),
 }));
 const req = (view: string, query = '') =>
   new NextRequest(`https://example.test/api/v1/views/${view}?${query}`);
@@ -1088,4 +1096,152 @@ describe('cache-reuse recipe selection', () => {
       ).toEqual([1, 2]);
     },
   );
+});
+
+// None of the cells asserted here contain a comma or a quote.
+const table = async (response: Response) => {
+  expect(response.status).toBe(200);
+  expect(response.headers.get('Content-Type')).toContain('text/csv');
+  const text = await response.text();
+  const [header, ...lines] = text.trim().split(/\r?\n/u);
+  const columns = header.split(',');
+  return {
+    columns,
+    rows: lines.map((line) =>
+      Object.fromEntries(line.split(',').map((cell, index) => [columns[index], cell])),
+    ),
+  };
+};
+
+describe('format=csv on the calculator extension views', () => {
+  const views = [
+    ['first-token', first, FIRST_TOKEN_CSV_COLUMNS],
+    ['cache-reuse', cache, CACHE_REUSE_CSV_COLUMNS],
+    ['profit-estimator', profit, PROFIT_CSV_COLUMNS],
+    ['profit-estimator-per-gigawatt', gw, PROFIT_CSV_COLUMNS],
+  ] as const;
+
+  it.each(views)('%s keeps its header without rows and rejects other formats', async (...args) => {
+    const [view, handler, columns] = args;
+    const empty = await table(await handler(req(view, 'model=DeepSeek-V4-Pro&format=csv')));
+    expect(empty.columns).toEqual([...columns]);
+    const rejected = await handler(req(view, 'model=DeepSeek-V4-Pro&format=xml'));
+    const body = await rejected.json();
+    expect(rejected.status).toBe(400);
+    expect(body.param).toBe('format');
+    const json = await handler(req(view, 'model=DeepSeek-V4-Pro'));
+    const jsonBody = await json.json();
+    expect(jsonBody.params.format).toBe('json');
+  });
+
+  it('exports one first-token row per cap and series, empty without a winner', async () => {
+    mocks.benchmarks.mockImplementation(() => Response.json([agenticRow()]));
+    const query = 'model=DeepSeek-V4-Pro&minInteractivity=30&caps=0.1,2';
+    const json = await first(req('first-token', query));
+    const { data } = await json.json();
+    const { rows } = await table(await first(req('first-token', `${query}&format=csv`)));
+    expect(rows).toHaveLength(data.cells.length);
+    const missed = rows.find((row) => row.capSeconds === '0.1')!;
+    expect([missed.hwKey, missed.tp, missed.cost]).toEqual(['', '', '']);
+    const won = rows.find((row) => row.capSeconds === '2')!;
+    const { winner } = data.cells.find((cell: { cap: number }) => cell.cap === 2);
+    expect(won).toMatchObject({ hwKey: winner.hwKey, tp: '8', ttft: '0.5', concurrency: '16' });
+    expect(Number(won.cost)).toBe(winner.cost);
+  });
+
+  it('exports the cache tiers, leaving host empty where tiers are combined', async () => {
+    const split = agenticRow({
+      metrics: {
+        ...agenticRow().metrics,
+        server_gpu_cache_hit_rate: 0.6,
+        server_cpu_cache_hit_rate: 0.2,
+      },
+    });
+    mocks.benchmarks.mockImplementation(() => Response.json([split]));
+    const query = 'model=DeepSeek-V4-Pro&precisions=fp4';
+    const json = await cache(req('cache-reuse', query));
+    const { data } = await json.json();
+    const { rows } = await table(await cache(req('cache-reuse', `${query}&format=csv`)));
+    expect(rows).toHaveLength(data.bars.length);
+    expect(rows[0]).toMatchObject({
+      hwKey: 'b200_sglang',
+      precision: 'fp4',
+      concurrency: '16',
+      hbm: '0.6',
+      host: '0.2',
+      combined: 'false',
+      recipe: data.recipe,
+    });
+    const combined = cacheReuseCsvRows({
+      ...data,
+      bars: [{ ...data.bars[0], share: { ...data.bars[0].share, combined: true, host: 0 } }],
+    });
+    expect(combined[0].host).toBeNull();
+  });
+
+  it.each([
+    ['profit-estimator', profit],
+    ['profit-estimator-per-gigawatt', gw],
+  ] as const)('exports the priced %s rows with their source', async (view, handler) => {
+    mocks.benchmarks.mockImplementation(() => Response.json([agenticRow()]));
+    mocks.unofficial.mockImplementation(() =>
+      Response.json({
+        benchmarks: [agenticRow({ id: 456, hardware: 'b300' })],
+        evaluations: [],
+      }),
+    );
+    const query =
+      'model=DeepSeek-V4-Pro&date=2026-09-11&dates=2026-09-10&unofficialrun=456&target=45&priceSource=custom';
+    const json = await handler(req(view, query));
+    const body = await json.json();
+    const { rows } = await table(await handler(req(view, `${query}&format=csv`)));
+    const expected = [
+      ...body.data.rows,
+      ...body.overlays.rows,
+      ...body.comparisons.flatMap((entry: { data: { rows: unknown[] } }) => entry.data.rows),
+    ];
+    expect(rows.map((row) => row.source)).toEqual(['official', 'overlay', 'comparison']);
+    expect(rows.map((row) => row.comparison)).toEqual(['', '', '2026-09-10']);
+    expect(rows.map((row) => Number(row.profit))).toEqual(expected.map((row) => row.profit));
+    expect(rows.map((row) => Number(row.profitMargin))).toEqual(
+      expected.map((row) => row.profit / row.revenue),
+    );
+    expect(rows.map((row) => row.powerTopology)).toEqual(
+      expected.map((row) => row.powerSource?.topology ?? ''),
+    );
+  });
+
+  it('withholds the layout of a private preview from every export and from cache-reuse JSON', async () => {
+    const preview = agenticRow({
+      model: 'minimaxm4',
+      hardware: 'gb300',
+      disagg: true,
+      prefill_tp: 4,
+      decode_tp: 4,
+      num_prefill_gpu: 4,
+      num_decode_gpu: 4,
+      offload_mode: 'on',
+    });
+    mocks.benchmarks.mockImplementation(() => Response.json([preview]));
+    const query = 'model=MiniMax-M4&precisions=fp4';
+    const { rows: caps } = await table(
+      await first(req('first-token', `${query}&minInteractivity=30&caps=2&format=csv`)),
+    );
+    expect(caps[0]).toMatchObject({ hwKey: 'gb300_sglang', tp: '' });
+
+    const json = await cache(req('cache-reuse', query));
+    const { data } = await json.json();
+    expect(data.bars).toHaveLength(1);
+    expect(JSON.stringify(data)).not.toMatch(
+      /"(?:num_\w+|prefill_\w+|decode_\w+|offload_mode|disagg|is_multinode|dp_attention|image|tp|ep)":/u,
+    );
+    const { rows: bars } = await table(await cache(req('cache-reuse', `${query}&format=csv`)));
+    for (const recipe of [data.recipe, bars[0].recipe]) expect(recipe).toBe('— · no offload');
+
+    const { rows: profits } = await table(
+      await profit(req('profit-estimator', `${query}&target=45&priceSource=custom&format=csv`)),
+    );
+    expect(profits).toHaveLength(1);
+    for (const row of profits) expect(row.powerTopology).toBe('');
+  });
 });

@@ -26,11 +26,19 @@ import {
 import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
 
-import { buildFleetSchedule } from '@/components/calculator/fleet';
+import { sizeChipFleets } from '@/components/calculator/fleet';
+import {
+  breakEvenPriceMultiple,
+  configSuffix,
+  hardwareLabel,
+} from '@/components/calculator/fleet-config';
 import {
   bestSoFarProgression,
   groupHistoryByHwKeyAndDate,
   mergeProgressionsByChip,
+  selectBestFromGroups,
+  type ProgressionStep,
+  type SelectBestOptions,
 } from '@/components/calculator/historical-best';
 import {
   availabilityFromInterrupts,
@@ -46,6 +54,7 @@ import {
 
 import type { InterpolatedResult } from '@/components/calculator/types';
 import { cachedJson } from '@/lib/cache/api-cache';
+import { withholdsLayout } from '@/lib/benchmarks/partner-preview';
 import { toCalculatorBenchmarkRows } from '@/lib/benchmarks/benchmark-api-view';
 import {
   getCachedAgenticBenchmarkHistory,
@@ -64,8 +73,8 @@ export const dynamic = 'force-dynamic';
 /**
  * Fixed internals, matching the dashboard context the Fleet Lifecycle page runs
  * under (`FleetLifecycle.tsx` + `LIFECYCLE_DEFAULTS`): the fleet is sized at the
- * default 35 tok/s/user target on H100-rental pricing over total tokens, and the
- * two seeded prices keep the published 4x output:input ratio.
+ * default 35 tok/s/user target on H100-rental pricing over total tokens, and a
+ * price that is not given keeps the published 4x output:input ratio.
  */
 const OUTPUT_PRICE_MULTIPLE = LIFECYCLE_DEFAULTS.outputPriceMultiple;
 
@@ -182,12 +191,25 @@ export function GET(request: NextRequest): Promise<Response> {
       tokenType: costType,
       tcoBasis,
     });
-    const progressions = bestSoFarProgression(groups, {
+    const bestOptions: SelectBestOptions = {
       targetValue: target,
       mode: 'interactivity_to_throughput',
       costProvider,
       rank: (result: InterpolatedResult) => getComparableTpPerMwForType(result, costType),
-    }).filter((progression) => matchesHardware(progression.hwKey, gpus));
+    };
+    const progressions = bestSoFarProgression(groups, bestOptions).filter((progression) =>
+      matchesHardware(progression.hwKey, gpus),
+    );
+    const hardwareConfig = Object.fromEntries(
+      [...groups.byHwKey.keys()].flatMap((hwKey) => {
+        const config = getHardwareConfig(hwKey, model.displayName);
+        return config ? [[hwKey, config]] : [];
+      }),
+    );
+    const labelled = (hwKey: string) => ({ hwKey, label: hardwareLabel(hwKey, hardwareConfig) });
+    const unmeasured = selectBestFromGroups(groups, bestOptions)
+      .unmeasured.filter((entry) => matchesHardware(entry.hwKey, gpus))
+      .map(({ hwKey, ...range }) => ({ ...labelled(hwKey), ...range }));
     const chips = mergeProgressionsByChip(progressions);
 
     // Month 0 = the model's release date, so every chip's line starts where the
@@ -207,20 +229,38 @@ export function GET(request: NextRequest): Promise<Response> {
     const isAgentic = scenario === Scenario.AgenticTraces;
     const cacheReadRatio = isAgentic ? Math.min(1, cache / 100) : 1;
 
-    const fleets = chips.flatMap((chip) => {
-      const fleet = buildFleetSchedule(chip.steps, {
-        mw,
-        specs: getGpuSpecs(chip.baseGpu, tcoBasis),
-        costProvider,
-        costType,
-        interactivity: target,
-        anchorMs,
-        cacheReadRatio,
-      });
-      return fleet ? [{ chip, ...fleet }] : [];
+    const { fleets, unplottable, unpriced } = sizeChipFleets(chips, {
+      mw,
+      specsFor: (baseGpu) => getGpuSpecs(baseGpu, tcoBasis),
+      costProvider,
+      costType,
+      interactivity: target,
+      anchorMs,
+      cacheReadRatio,
     });
 
+    const layoutWithheld = withholdsLayout(model.displayName);
+    const describeStep = (step: ProgressionStep, baseGpu: string) => {
+      const hwKey = step.result.hwKey ?? baseGpu;
+      const point = step.result.nearestPoints[0];
+      const software = configSuffix(hwKey, baseGpu, hardwareConfig);
+      return {
+        date: step.date,
+        month: (Date.parse(`${step.date}T00:00:00Z`) - anchorMs) / MS_PER_MONTH,
+        hwKey,
+        config: software === '—' ? null : software,
+        precision: point?.precision ?? null,
+        disagg: layoutWithheld ? null : (point?.disagg ?? null),
+        concurrency: step.result.concurrency > 0 ? step.result.concurrency : null,
+        tpPerMw: step.rankValue,
+        factorOverFirst: step.factorOverFirst,
+        runUrls: step.runUrls,
+      };
+    };
+
     const availability = availabilityFromInterrupts(mtbi, recovery);
+
+    const breakEvenMultiple = breakEvenPriceMultiple(price ?? null, oprice ?? null);
 
     // Competitive floor: the cheapest fleet's break-even at its latest config,
     // interrupts included — the price the default seeds sit on.
@@ -232,7 +272,7 @@ export function GET(request: NextRequest): Promise<Response> {
         effectiveTokPerSec(
           latest.billableInputTokPerSec,
           latest.outputTokPerSec,
-          OUTPUT_PRICE_MULTIPLE,
+          breakEvenMultiple,
         ),
         availability,
       );
@@ -285,6 +325,8 @@ export function GET(request: NextRequest): Promise<Response> {
         assumptions,
       });
       if (!lifecycle) return [];
+      const steps = fleet.chip.steps.map((step) => describeStep(step, fleet.chip.baseGpu));
+      const now = steps.at(-1)!;
       const baseConfig = getHardwareConfig(fleet.chip.baseGpu, model.displayName);
       return [
         {
@@ -292,6 +334,9 @@ export function GET(request: NextRequest): Promise<Response> {
           label: baseConfig ? getDisplayLabel(baseConfig) : fleet.chip.baseGpu,
           hwKeysUsed: fleet.chip.hwKeysUsed,
           disagg: fleet.chip.disagg,
+          configNow: now.config,
+          tpPerMw: now.tpPerMw,
+          steps,
           gpus: fleet.gpus,
           provisionedMw: fleet.provisionedMw,
           costPerHour: fleet.costPerHour,
@@ -387,7 +432,7 @@ export function GET(request: NextRequest): Promise<Response> {
         recoveryHours: recovery,
         inputPricePerMTok: inputPrice,
         outputPricePerMTok: outputPrice,
-        outputPriceMultiple: OUTPUT_PRICE_MULTIPLE,
+        outputPriceMultiple: breakEvenMultiple,
         rampMonths: ramp,
         cachedInputPct: cache,
         cacheReadRatio,
@@ -398,6 +443,9 @@ export function GET(request: NextRequest): Promise<Response> {
       },
       series,
       count: series.length,
+      unmeasured,
+      unplottable: unplottable.map(labelled),
+      unpriced: unpriced.map(labelled),
     });
   });
 }
