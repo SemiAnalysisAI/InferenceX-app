@@ -953,7 +953,8 @@ export function renderLineLabels(
           .append('text')
           .attr('class', 'll-text')
           .attr('text-anchor', 'start')
-          .attr('dominant-baseline', 'central')
+          // Firefox draws a tspan inside a tspan off the line when dominant-baseline is set.
+          .attr('dy', '0.35em')
           .attr('fill', 'white')
           .attr('font-size', px(CHART_TYPE.lineLabel))
           .attr('font-weight', '600');
