@@ -399,7 +399,10 @@ async function viewResponse(
   const { nextPage } = history;
   const pagesRead =
     nextPage === null
-      ? Math.max(1, Math.ceil(history.entries.length / VIDEO_HISTORY_PAGE_SIZE))
+      ? Math.max(
+          1,
+          Math.ceil((history.sourceEntryCount ?? history.entries.length) / VIDEO_HISTORY_PAGE_SIZE),
+        )
       : nextPage - 1;
   const state = parseResultsState(request.nextUrl.search);
   let named = namedRunPoints([history], state.unofficialRun);

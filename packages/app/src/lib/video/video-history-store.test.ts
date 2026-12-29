@@ -450,7 +450,8 @@ describe('projection versions', () => {
       // Re-pinned after storage gained the clips files' helpers; how entries are projected is
       // unchanged.
       // VR200 is new to video deployments. Existing snapshots and clips use other hardware.
-      sources: 'f73e39e2aa7e74b2554d564f57cc0f37f0396e064c118124c39129aca9a72b31',
+      // Withdrawals apply only when reading results from the recorded entries.
+      sources: '0837504b2ccdaa04cb7f2c9b03aed56dfd550540ff54fd87d29b6ca033152f3c',
     });
   });
 
@@ -461,7 +462,8 @@ describe('projection versions', () => {
       projection: 1,
       // Re-pinned after the view API's clip fields were added to results-clips.ts. Stored clips do
       // not contain them, so they are unchanged.
-      sources: '392e5f298bf37d2387e3745c74876ad719ee0d02ba17d6fb2d6ca6358ae97014',
+      // The writer still stores all clip sides, including those hidden from public views.
+      sources: 'dfe251056c23ab3e840ca41880d554b1459fbe6b6c8c5d6236f7629a0893b271',
     });
   });
 });

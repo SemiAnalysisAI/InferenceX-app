@@ -6,6 +6,7 @@ import {
   type VideoHistoryEntry,
   type VideoHistoryPage,
 } from '@/components/video-benchmark/history';
+import { isWithdrawnVideoArtifact } from '@/components/video-benchmark/points';
 import type { StoredArtifact } from '@/components/video-benchmark/stored';
 import { readZipEntries } from './zip-range';
 
@@ -194,8 +195,11 @@ export async function liveVideoRunPage(
   github: GithubRead,
   signal: AbortSignal,
 ): Promise<VideoHistoryPage> {
+  const visible = latestResults(runId, artifacts).filter(
+    (artifact) => !isWithdrawnVideoArtifact(runId, artifact.id),
+  );
   const entries = await Promise.all(
-    latestResults(runId, artifacts).map(async (artifact): Promise<VideoHistoryEntry> => {
+    visible.map(async (artifact): Promise<VideoHistoryEntry> => {
       try {
         return liveHistoryEntry(await cachedArtifact(runId, artifact, github, signal));
       } catch {

@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server';
 import { afterEach, describe, expect, it, vi, mock } from 'bun:test';
 import { mocked, stubEnv, stubGlobal, unstubAllEnvs } from '@/test/helpers';
 import { fakeNextCache, resetFakeNextCache } from '@/lib/testing/fake-next-cache';
-import type { VideoHistoryPage } from '@/components/video-benchmark/history';
+import { videoHistoryEntry, type VideoHistoryPage } from '@/components/video-benchmark/history';
 import { servingArtifact } from '../../../../cypress/support/video-artifacts';
 
 mock.module('next/cache', () => fakeNextCache);
@@ -121,6 +121,46 @@ describe('H3 CI artifact access', () => {
     await GET(request('?format=history&page=1&pages=5'));
     expect(publishedVideoHistory).toHaveBeenLastCalledWith(1, 5);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('omits withdrawn results on a cache hit without changing the stored page', async () => {
+    const entries = [18097469912, 18096438348, 18096286167].map((id) => ({
+      ...videoHistoryEntry(servingArtifact(52395222846, id), null),
+      approved: true,
+    }));
+    const page: VideoHistoryPage = { schemaVersion: 1, entries, nextPage: null };
+    mocked(publishedVideoHistory).mockResolvedValueOnce({ page, complete: true });
+    await GET(request('?format=history&pages=5'));
+    const hit = await GET(request('?format=history&pages=5'));
+    expect(await hit.json()).toEqual({
+      ...page,
+      entries: [entries[2]],
+      sourceEntryCount: 3,
+    });
+    expect(publishedVideoHistory).toHaveBeenCalledTimes(1);
+    expect(page.entries).toHaveLength(3);
+  });
+
+  it('blocks withdrawn artifacts without promoting an older live attempt', async () => {
+    const runId = '52395222846';
+    const id = 18097469912;
+    mocked(videoStorageEnabled).mockReturnValue(true);
+    const saved = servingArtifact(Number(runId), id);
+    mocked(storedArtifacts).mockResolvedValue([saved.artifact]);
+    mocked(readStoredArtifact).mockResolvedValue(saved);
+    for (const format of ['published', 'clips', 'scans', 'live']) {
+      const result = await GET(request(`?run=${runId}&artifact=${id}&format=${format}`));
+      expect(result.status).toBe(204);
+    }
+    const artifacts = [id - 1, id].map((artifactId, index) => ({
+      id: artifactId,
+      name: `h3-results-${runId}-${index + 1}-${'a'.repeat(64)}`,
+      workflow_run: { id: Number(runId) },
+    }));
+    fetchMock.mockResolvedValueOnce(response({ artifacts }));
+    const live = await GET(request(`?format=live&run=${runId}`));
+    const { entries } = await live.json();
+    expect(entries).toEqual([]);
   });
 
   it('does not retain a failed History read', async () => {

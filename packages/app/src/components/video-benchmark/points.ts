@@ -29,7 +29,19 @@ export const byHardware = (a: VideoPoint, b: VideoPoint) =>
   hardwareSort(a.hardwareKey ?? '') - hardwareSort(b.hardwareKey ?? '') ||
   (a.concurrency ?? 0) - (b.concurrency ?? 0);
 
+// Wan2.2 on one and two VR200s with vLLM-Omni produced diagonal noise in all 20 clips.
+export const isWithdrawnVideoArtifact = (runId: string, artifactId: number) =>
+  runId === '52395222846' && (artifactId === 18097469912 || artifactId === 18096438348);
+
+export const visibleVideoEntry = (entry: VideoHistoryEntry) =>
+  !isWithdrawnVideoArtifact(entry.runId, entry.artifact?.id);
+
 function historyPoints(entries: VideoHistoryEntry[]): VideoPoint[] {
+  return artifactPoints(entries.filter(visibleVideoEntry));
+}
+
+/** Storage keeps every observation, including withdrawn results, when rebuilding clips. */
+export function artifactPoints(entries: VideoHistoryEntry[]): VideoPoint[] {
   const seen = new Set<string>();
   const points: VideoPoint[] = [];
   for (const entry of entries)

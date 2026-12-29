@@ -2,7 +2,7 @@ import type { CaseRecord } from './compare';
 import type { FileCheckReport } from './file-checks';
 import { videoHistoryEntry } from './history';
 import type { VideoPoint } from './metrics';
-import { namedRunPoints } from './points';
+import { artifactPoints } from './points';
 import type { ClipQuality } from './reference-quality';
 import { publishedResultsSide, type ClipUnscored, type ResultsClipSide } from './results-clips';
 import type { StoredArtifact, StoredMedia } from './stored';
@@ -26,12 +26,10 @@ export interface ArtifactClips {
 }
 
 export function artifactClips(saved: StoredArtifact): ArtifactClips {
-  const entries = [videoHistoryEntry(saved, null)];
   // A baseline and candidate bundle has observations but no serving cell, and so no clips.
-  const points = namedRunPoints(
-    [{ schemaVersion: 1, entries, nextPage: null }],
-    saved.runId,
-  ).filter((point) => point.cell !== null);
+  const points = artifactPoints([videoHistoryEntry(saved, null)]).filter(
+    (point) => point.cell !== null,
+  );
   const sides = points.map((point): [string, StoredClipSide] => {
     const side = publishedResultsSide(saved, point);
     return [

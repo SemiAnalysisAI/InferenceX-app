@@ -72,7 +72,8 @@ function retained<T, Args extends unknown[]>(
  * it whenever the cached value's shape changes.
  */
 const cachedHistory = retained(
-  'video:history:v4',
+  // v4 could let a withdrawn result displace an older deployment from the first page.
+  'video:history:v5',
   async (database: boolean, page: number, pages: number) => {
     const value = await (database ? databaseVideoHistory : publishedVideoHistory)(page, pages);
     // A page past the end is empty for any number; keeping it would let requests grow the cache.
