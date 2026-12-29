@@ -1430,8 +1430,9 @@ Trace server metrics support TokenSpeed device KV utilization (a 0–1 fraction)
 running/waiting request counts, prompt and generation token throughput, and
 prefix-cache hits. Hit rates and prompt-token sources divide device (HBM) and
 host (CPU offload) hits by the prompt tokens of admitted requests and skip the
-decode endpoints of a disaggregated deployment. `hostKvCacheUsage` stays empty,
-as does any series whose counters the run did not export.
+decode endpoints of a disaggregated deployment. `hostKvCacheUsage` is the
+occupied fraction (0–1) of the Host cache blocks, evictable cached prefixes
+included. Any series whose metrics the run did not export stays empty.
 
 For every new or changed non-sensitive public-facing data view, implement or
 update its read-only API in the same PR. Reuse the UI's pure transforms, test

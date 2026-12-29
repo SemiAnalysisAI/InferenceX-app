@@ -1958,6 +1958,59 @@ describe('TokenSpeed prompt and prefix-cache counters', () => {
     expect(cacheHitRatesFromPromptTokenTotals(promptTokenTotals)).toEqual({ gpu: 0.8, cpu });
   });
 
+  const hostBlocks = (state: string, blocks: number[], rank = '0', endpoint = engineUrl) => ({
+    endpoint_url: endpoint,
+    labels: { state, dp_rank: rank },
+    timeslices: blocks.map((avg, i) => ({ start_ns: i * 1e9, end_ns: (i + 1) * 1e9, avg })),
+  });
+  const hostUsage = async (series: ReturnType<typeof hostBlocks>[]) => {
+    const metrics = { ...tokenSpeedMetrics(), 'tokenspeed:host_cache_blocks': { series } };
+    const blob = gzipSync(Buffer.from(JSON.stringify({ metrics })));
+    const data = await computeChartData(blob, { framework: 'tokenspeed' });
+    return data!.series.hostKvCacheUsage;
+  };
+
+  it('charts Host KV usage as the occupied share of the Host blocks', async () => {
+    expect(
+      await hostUsage([hostBlocks('total', [1000, 1000]), hostBlocks('free', [750, 0])]),
+    ).toEqual([
+      { t: 0, value: 0.25 },
+      { t: 1, value: 1 },
+    ]);
+  });
+
+  it.each([
+    ['ranks', '1', engineUrl],
+    ['endpoints', '0', 'http://engine-b:6800/metrics'],
+  ])('weights Host KV usage by pool size across %s', async (_name, rank, endpoint) => {
+    expect(
+      await hostUsage([
+        hostBlocks('total', [1000, 1000]),
+        hostBlocks('free', [1000, 400]),
+        hostBlocks('total', [3000, 3000], rank, endpoint),
+        hostBlocks('free', [1000, 0], rank, endpoint),
+      ]),
+    ).toEqual([
+      { t: 0, value: 0.5 },
+      { t: 1, value: 0.9 },
+    ]);
+  });
+
+  it('skips Host KV windows where a rank reports only one state', async () => {
+    expect(
+      await hostUsage([
+        hostBlocks('total', [1000, 1000]),
+        hostBlocks('free', [500, 500]),
+        hostBlocks('total', [1000, 1000], '1'),
+        hostBlocks('free', [500], '1'),
+      ]),
+    ).toEqual([{ t: 0, value: 0.5 }]);
+  });
+
+  it('leaves Host KV usage empty for a pool of 0 blocks', async () => {
+    expect(await hostUsage([hostBlocks('total', [0, 0]), hostBlocks('free', [0, 0])])).toEqual([]);
+  });
+
   it('leaves the CPU hit rate empty when no Host cache is configured', async () => {
     const metrics = { ...tokenSpeedMetrics(), ...hostCacheMetrics(0, [0, 0]) };
     const blob = gzipSync(Buffer.from(JSON.stringify({ metrics })));

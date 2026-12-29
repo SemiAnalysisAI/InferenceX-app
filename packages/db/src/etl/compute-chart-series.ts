@@ -10,7 +10,7 @@ import {
 } from './server-metrics-adapters';
 
 // Charts stored under a version missing from READABLE_CHART_VERSIONS rebuild from raw metrics, up to minutes each.
-export const CHART_SERIES_VERSION = 27;
+export const CHART_SERIES_VERSION = 28;
 
 export interface TimeSeriesPoint {
   t: number;
@@ -1365,6 +1365,21 @@ function buildChartData(
     const total = hostTotalByT.get(t);
     if (pairedHost.has(t) && total !== undefined && total > 0 && used >= 0 && used <= total) {
       hostKvCacheUsage.push({ t, value: used / total });
+    }
+  }
+  if (hostKvCacheUsage.length === 0) {
+    // TokenSpeed exports free blocks, not used ones. A pool of 0 blocks means no Host cache.
+    const hostBlocks = (state: string) =>
+      metrics[TOKENSPEED_HOST_CACHE_BLOCKS]?.series?.filter((s) => s.labels?.['state'] === state);
+    const freeBlocks = hostBlocks('free');
+    const totalBlocks = hostBlocks('total');
+    const pairedBlocks = pairedWindows(freeBlocks, totalBlocks, tOf, tickS, 'avg', true);
+    const totalBlocksByT = byT(summedSeries(totalBlocks, tOf, 'avg', tickS));
+    for (const { t, value: free } of summedSeries(freeBlocks, tOf, 'avg', tickS)) {
+      const total = totalBlocksByT.get(t);
+      if (pairedBlocks.has(t) && total !== undefined && total > 0 && free >= 0 && free <= total) {
+        hostKvCacheUsage.push({ t, value: (total - free) / total });
+      }
     }
   }
   if (hostKvCacheUsage.length === 0) {

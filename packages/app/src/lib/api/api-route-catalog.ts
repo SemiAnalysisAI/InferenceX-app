@@ -2658,10 +2658,11 @@ export const apiContractSourceDigests = [
   {
     source: '../db/src/etl/compute-chart-series.ts',
     // Version 26 splits the vLLM external KV transfer band by tier; 27 drops idle tiers.
+    // Version 28 adds TokenSpeed Host KV usage.
     // Version 24 is readable with both summary formats. The response projection
     // distinguishes pooled work from role-scoped service and frontend counts.
     // The pooled flag stays on the internal computation result for backfill only.
-    sourceSha256: '50503fe0b16348a07f192175147980e4983c0964e58561a2cc99d3457c74f22b',
+    sourceSha256: 'ee2f86123870c68f1cf8d81136f350111aaf5a0c476462cad11e17552559371d',
     reviewArea: {
       en: 'Server metric chart version, supported engine metrics, source identity, and missing-data semantics.',
       zh: '服务器指标图表版本、支持的引擎指标、来源标识以及缺失数据语义。',
@@ -2791,7 +2792,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/trace-server-metrics.ts',
-    sourceSha256: '5a98f749307b493e4cda85bc8145274e502895d91931ffa31939e5de63a2f527',
+    sourceSha256: 'fd9e8def06ed2c34716dd9042f673c50615d38d22ed885397a7fd9f020ae98e4',
     reviewArea: {
       en: 'Trace server metric metadata, time-series groups, source labels, and units.',
       zh: '跟踪服务器指标元数据、时间序列分组、来源标签和单位。',

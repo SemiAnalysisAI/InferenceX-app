@@ -593,7 +593,8 @@ Chart series version 26 applies the same split to the per-run time charts. The
 vLLM "External KV transfer" band becomes "CPU offload hit" (`host`), "Storage
 hit" (`disk`) and "External KV transfer" (the rest) only when the tiers sum to
 the reported external transfer within 1% and no hit is `external_unspecified`.
-Version 27 leaves tiers with no hits out of the chart.
+Version 27 leaves tiers with no hits out of the chart. Version 28 adds
+TokenSpeed Host KV usage; version 27 charts stay readable without a rebuild.
 
 Chart series version 25 and aggregate stats version 11 use the new scope rules.
 Version 24 can contain older pooled measurements. The response
@@ -833,8 +834,11 @@ rates agree. While `prefix_host_hit_tokens` is absent, a configured Host cache
 sum of the `prefix_host_hit_ratio` histogram, so a Host cache that served no
 hits ingests a CPU rate of 0 and a run without one keeps it empty. TokenSpeed
 exports that histogram with the Host cache off as well. `prefix_host_gain_tokens`
-is a recovery-probe gain and `host_cache_blocks` and `host_cache_entries` are
-not a used/total token pair, so neither is charted.
+is a recovery-probe gain and `host_cache_entries` counts entries, not capacity,
+so neither is charted. Host KV usage is `(total - free) / total` of
+`host_cache_blocks`, summed over the ranks that report both states. A partly
+used block counts as occupied, and so do cached prefixes that can be evicted, so
+a busy pool stays near 100%. A pool of 0 blocks leaves the series empty.
 
 ### ATOM Server Metrics
 
