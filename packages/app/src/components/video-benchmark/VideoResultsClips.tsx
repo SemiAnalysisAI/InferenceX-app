@@ -25,7 +25,6 @@ import {
   defaultPairing,
   mayHaveClips,
   officialCounterpart,
-  pairedGroup,
   pairingValue,
   parseStage,
   phonePairing,
@@ -49,6 +48,7 @@ import type { VideoPoint } from './metrics';
 import { isLossy, lossyLabel, optimizationsOf } from './optimizations';
 import { readPointSide } from './point-artifact';
 import {
+  pairedGroup,
   resultsClipGroups,
   resultsClipReference,
   type ResultsClip,

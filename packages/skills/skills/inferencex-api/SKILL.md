@@ -167,12 +167,15 @@ when a duration is requested, compute and label elapsed or inclusive days.
   [AgentX](references/agentx.md), then use `inferencex agentx export`. Summary
   telemetry is not model quality. Require one positive safe result ID before the
   bounded raw-API trace recipe, and stop when availability omits that ID.
+- **One AgentX point's detail-page charts:** pick an `id` from
+  `/api/v1/views/agentx-catalog`, then read `/api/v1/views/agentx-point?id=<id>` as in
+  [AgentX point charts](references/agentx.md#read-the-charts-of-one-point).
 - **A result's producer, configuration, image, or bounded log:** read
   [provenance](references/provenance.md), then use `inferencex result inspect`.
   Keep the original producer separate from the snapshot carrying the row.
 - **How a result was launched (command, environment, versions):** read the
   reproduce section of [provenance](references/provenance.md), then request
-  `/api/v1/reproduce?id=<selected-id>`. It returns only what stored logs recorded.
+  `/api/v1/reproduce?id=<selected-id>`. It returns what stored logs recorded and the drawer's `command` and `environment`.
 - **Cost comparison:** read [TCO](references/tco.md). For a median interactivity
   target with explicit USD/GPU-hour prices, use `inferencex tco compare`; with
   missing prices, use the offline `tco-summary.mjs` recipe. For a P99 ITL constraint,

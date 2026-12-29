@@ -157,7 +157,11 @@ describe('GET /api/v1/views/overview', () => {
       estimated: true,
       deltaVsRefPct: null,
       missingReason: null,
+      apiRatio: null,
+      evidenceDate: { from: '2026-08-01', to: '2026-08-20' },
+      evidenceTopologies: ['TP8'],
       config: {
+        key: 'cfg-a',
         framework: 'sglang',
         frameworkLabel: 'SGLang',
         precision: 'fp4',
@@ -173,6 +177,7 @@ describe('GET /api/v1/views/overview', () => {
       baselineCostPerMtok: 0.61,
       costDeltaPct: -8.3,
       baselineDate: '2026-07-20',
+      baselineConfigKey: null,
     });
     expect(row.cells[1].config).toBeNull();
   });

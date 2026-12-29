@@ -1,5 +1,6 @@
 import {
   collectiveXKnownSupport,
+  collectiveXKnownVersions,
   COLLECTIVEX_KNOWN_FOOTNOTES,
   COLLECTIVEX_KNOWN_WORKLOADS,
   COLLECTIVEX_UNQUALIFIED_SUPPORT,
@@ -157,6 +158,7 @@ export function GET(request: NextRequest) {
       view: 'collectivex',
       knownSupport: support ?? COLLECTIVEX_UNQUALIFIED_SUPPORT,
       knownSupportFootnotes: COLLECTIVEX_KNOWN_FOOTNOTES,
+      knownVersions: Object.fromEntries(collectiveXKnownVersions(combined)),
       params: {
         version,
         runs: runIds,

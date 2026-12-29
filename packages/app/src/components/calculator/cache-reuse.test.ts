@@ -335,6 +335,17 @@ describe('defaultCacheReuseGroup', () => {
 });
 
 describe('recipe identity', () => {
+  it.each(['on', 'off', undefined])(
+    'makes no offload claim for a withheld deployment (offload_mode %p)',
+    (offload_mode) => {
+      const row = { offload_mode, prefill_ep: 1, decode_ep: 1 } as Partial<BenchmarkRow>;
+      expect(recipeLabelOf(makePoint({}, { ...row, model: 'minimaxm4' }))).toBe('—');
+      expect(recipeLabelOf(makePoint({}, { ...row, model: 'glm5.2' }))).toBe(
+        offload_mode === 'on' ? 'TP8 · KV offload' : 'TP8 · no offload',
+      );
+    },
+  );
+
   it('keeps DWDP variants separate and preserves the legacy default key', () => {
     const topology = { is_multinode: true, prefill_tp: 1, prefill_num_workers: 2 };
     const legacy = recipeLabelOf(makePoint({}, topology));

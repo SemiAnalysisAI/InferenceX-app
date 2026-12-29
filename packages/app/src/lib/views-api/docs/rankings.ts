@@ -83,6 +83,8 @@ const rowSchema = objectSchema({
   chip: nullableString,
   value: nullableNumber,
   unit: { type: 'string', enum: ['tokens_per_second_per_gpu', 'usd_per_million_tokens'] },
+  throughputPerGpu: nullableNumber,
+  costPerMtok: nullableNumber,
   framework: nullableString,
   precision: nullableString,
   disagg: nullableBoolean,
@@ -108,6 +110,11 @@ const responseSchema: ApiSchema = objectSchema({
       scenario: { type: 'string', enum: ['single_turn_8k1k', 'agentx'] },
       tier: integerSchema,
       rows: arraySchema(rowSchema),
+      unranked: {
+        ...arraySchema(stringSchema),
+        description:
+          'Labels of measured hardware with no value at this tier. When the entry has no rows, this also lists hardware that does have one.',
+      },
     }),
   ),
 });
@@ -139,11 +146,14 @@ const responseExample = {
           chip: 'b200',
           value: 0.42,
           unit: 'usd_per_million_tokens',
+          throughputPerGpu: 1315.2,
+          costPerMtok: 0.42,
           framework: 'SGLang',
           precision: 'fp8',
           disagg: true,
         },
       ],
+      unranked: ['MI355X'],
     },
   ],
 };
@@ -163,7 +173,7 @@ const responses: readonly ApiResponse[] = [
         mediaType: 'text/csv',
         schema: stringSchema,
         example:
-          'kind,model,model_slug,scenario,tier,rank,hardware,hardware_label,chip,value,unit,framework,precision,disagg\r\ncheapest-gpu,DeepSeek-V4-Pro,deepseek-v4,agentx,50,1,b200,B200,b200,0.42,usd_per_million_tokens,SGLang,fp8,true',
+          'kind,model,model_slug,scenario,tier,rank,hardware,hardware_label,chip,value,unit,framework,precision,disagg,throughput_per_gpu,cost_per_mtok\r\ncheapest-gpu,DeepSeek-V4-Pro,deepseek-v4,agentx,50,1,b200,B200,b200,0.42,usd_per_million_tokens,SGLang,fp8,true,1315.2,0.42',
       },
     ],
   },
@@ -198,8 +208,8 @@ export const operations: ApiOperation[] = [
     path: '/api/v1/views/rankings',
     summary: text('Get GPU ranking views', '获取 GPU 排名视图'),
     description: text(
-      "Returns the /rankings pages as data. Per model and scenario, hardware is ordered by its best community serving config at the entry's interactivity tier. fastest-gpu orders by tok/s per GPU and cheapest-gpu by $/M total tokens. Rows carry the winning framework, precision, and disaggregation flag, and chip links each hardware to its /chips registry slug.",
-      '以数据形式返回 /rankings 页面。按模型与场景，在该条目的交互性档位下依最优社区推理配置对硬件排序。fastest-gpu 按每 GPU tok/s 排序，cheapest-gpu 按每百万 token 成本排序。每行包含胜出的框架、精度和 disagg 标志，芯片字段将各硬件对应到 /chips 注册表中的 slug。',
+      "Returns the /rankings pages as data. Per model and scenario, hardware is ordered by its best community serving config at the entry's interactivity tier. fastest-gpu orders by tok/s per GPU and cheapest-gpu by $/M total tokens. Rows carry the winning framework, precision, and disaggregation flag (null when the model's deployment is withheld), and chip links each hardware to its /chips registry slug. Every row reports both throughputPerGpu and costPerMtok; value repeats the one the kind sorts by. unranked names the measured hardware the page lists as not ranked at the entry's tier, and is JSON only.",
+      '以数据形式返回 /rankings 页面。按模型与场景，在该条目的交互性档位下依最优社区推理配置对硬件排序。fastest-gpu 按每 GPU tok/s 排序，cheapest-gpu 按每百万 token 成本排序。每行包含胜出的框架、精度和 disagg 标志（部署信息不公开的模型为 null），芯片字段将各硬件对应到 /chips 注册表中的 slug。每行同时给出 throughputPerGpu 和 costPerMtok，value 重复当前 kind 排序所用的那一项。unranked 列出有测试数据但未在该档位参与排名的硬件，与页面一致，仅在 JSON 中提供。',
     ),
     audience: 'public',
     stability: 'beta',

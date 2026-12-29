@@ -126,7 +126,9 @@ dashboard route `/infx/inference/minimax-m4` (also under `/zh`). Its results are
 an official preview submitted by engine teams before the open weights, on AgentX
 only, with spec method `mtp` (DSpark). Parallelism, chip counts, serving images
 and reproduce commands are not published for these results; report them as
-unavailable rather than inferring them. Use `model=MiniMax-M4` for benchmark
+unavailable rather than inferring them. For these points `trace-server-metrics`
+keeps identity, time bounds and response usage only. Server logs, GPU telemetry
+and `reproduce` return 404, and a log search has no matches. Use `model=MiniMax-M4` for benchmark
 reads and the inference view API, with `scenario=agentic-traces` for the latter.
 Its rows never fall back to `MiniMax-M3` or `MiniMax-M3.1-Flash`.
 
@@ -307,6 +309,33 @@ describe which optional groups have values, are null, or have missing entries.
 An unsupported raw ID remains in the export but is not sent to numeric enrichment
 endpoints. Do not use this summary workflow to bulk-read timelines, histograms, or
 server metrics.
+
+## Read the charts of one point
+
+To answer a question about one point's detail page, read the page's own numbers
+instead of recomputing them from raw traces:
+
+1. `GET /api/v1/views/agentx-catalog` lists every configuration that has traces,
+   grouped by model. Take `groups[].cards[].id`. It accepts no parameters.
+2. `GET /api/v1/views/agentx-point?id=<id>` returns the summary, request charts and
+   server charts of that point.
+
+| Parameter    | Use                                                                                                                                                        |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `phase`      | `profiling` (default) or `warmup`. A point without warmup requests returns 400 for `warmup`; read `phases` first.                                          |
+| `source`     | `all` (default) or a `metricSources[].key` such as `role:prefill`. Worker counters can count one prompt twice, so do not add sources together.             |
+| `timeline`   | `1` adds idle time and request counts. It reads every request, so ask only when needed.                                                                    |
+| `at`         | Seconds from the start of the phase. Adds the requests running, waiting and completed at that moment. A time after the last request returns 400.           |
+| `maxSamples` | 100 to 5000 samples per line, default 1000, plus up to two end points. Per-engine lines stop at 1000. Runs above 20,000 requests are stored at about 1000. |
+
+`t` is seconds from the start of the phase. Rates and shares are 0 to 1, TTFT and
+E2E are seconds, and interactivity is tok/s/user. A null chart was not recorded or
+is withheld: report the reason in its `unavailable` field or in `serverUnavailable`,
+never zero. MiniMax M4 points keep their request charts; `summary.deployment`,
+`summary.cacheHitRates`, `scope` and `server` are null and only `source=all` works.
+The response is JSON only.
+
+Use the recipe below when the user needs the raw records or saved evidence.
 
 ## Diagnose one explicitly selected point
 

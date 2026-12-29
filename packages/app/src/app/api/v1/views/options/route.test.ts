@@ -1,12 +1,24 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 
+const mockAvailability = vi.fn();
+const mockCachedJson = vi.fn(
+  (_request: Request, data: unknown, _options?: { cacheControl?: string }) => Response.json(data),
+);
 mock.module('@/lib/cache/api-cache', () => ({
-  cachedJson: (_request: Request, data: unknown) => Response.json(data),
+  cachedQuery: (fn: unknown) => fn,
+  cachedJson: mockCachedJson,
+}));
+mock.module('@/lib/compare/compare-availability', () => ({
+  getCachedAvailability: mockAvailability,
 }));
 
 import { LIFECYCLE_DEFAULTS } from '@/components/calculator/lifecycle';
 import { VENDOR_ORDER } from '@/components/inference/utils/quickFilters';
+import type { AvailabilityRow } from '@/lib/api/api';
+import { indexAvailability } from '@/lib/benchmarks/availability-index';
+import { compactAvailability } from '@/lib/benchmarks/compact-availability';
+import { summarizeModelHistory } from '@/lib/benchmarks/model-history-summary';
 import { GET } from './route';
 
 function request(path: string): NextRequest {
@@ -15,6 +27,20 @@ function request(path: string): NextRequest {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockAvailability.mockResolvedValue([]);
+});
+
+const availabilityRow = (model: string, hardware: string, date: string): AvailabilityRow => ({
+  model,
+  hardware,
+  date,
+  isl: 1024,
+  osl: 1024,
+  precision: 'fp4',
+  framework: 'sglang',
+  spec_method: 'none',
+  disagg: false,
+  benchmark_type: 'single_turn',
 });
 
 describe('GET /api/v1/views/options', () => {
@@ -38,6 +64,42 @@ describe('GET /api/v1/views/options', () => {
       tdpW: null,
       costPerHour: { h: 1.05, r: 1.05 },
     });
+  });
+
+  it('summarizes the benchmark history of each model as the Historical menu does', async () => {
+    const rows = [
+      availabilityRow('dsv4', 'b300', '2026-06-01'),
+      availabilityRow('dsv4', 'mi355x', '2026-06-10'),
+      availabilityRow('dsv4', 'b300', '2026-06-10'),
+    ];
+    mockAvailability.mockResolvedValue(rows);
+    const res = await GET(request('/api/v1/views/options'));
+    const body = await res.json();
+    const names = body.models.map((model: { name: string }) => model.name);
+    const expected = summarizeModelHistory(indexAvailability(compactAvailability(rows)), names);
+    for (const model of body.models) expect(model.history).toEqual(expected.get(model.name));
+    expect(
+      body.models.find((model: { name: string }) => model.name === 'DeepSeek-V4-Pro').history,
+    ).toEqual({
+      snapshotDays: 2,
+      spanDays: 10,
+      firstDate: '2026-06-01',
+      lastDate: '2026-06-10',
+      vendors: ['NVIDIA', 'AMD'],
+    });
+    expect(mockCachedJson.mock.calls[0][2]).toBeUndefined();
+  });
+
+  it('keeps serving the options, uncached and with null history, when the read fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockAvailability.mockRejectedValue(new Error('database down'));
+    const res = await GET(request('/api/v1/views/options'));
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body.models.length).toBeGreaterThan(0);
+    for (const model of body.models) expect(model.history).toBeNull();
+    expect(mockCachedJson.mock.calls[0][2]).toEqual({ cacheControl: 'no-store' });
+    warn.mockRestore();
   });
 
   it('returns every option domain with the envelope', async () => {

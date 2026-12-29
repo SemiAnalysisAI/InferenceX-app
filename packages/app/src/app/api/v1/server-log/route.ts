@@ -15,6 +15,7 @@ import {
   SERVER_LOG_CACHE_CONTROL,
   serverLogCacheTag,
 } from '@/lib/cache/api-cache';
+import { withholdsPointLayout } from '@/lib/benchmarks/partner-preview.server';
 import { PUBLIC_API_ERRORS, publicApiError } from '@/lib/api/public-api-errors';
 
 export const dynamic = 'force-dynamic';
@@ -162,6 +163,10 @@ export async function GET(request: NextRequest) {
         { error: 'download must be 1 and cannot be combined with offset or limit' },
         { status: 400 },
       );
+    }
+
+    if (await withholdsPointLayout(id)) {
+      return publicApiError(PUBLIC_API_ERRORS.notFound, 404);
     }
 
     if (download === '1') {

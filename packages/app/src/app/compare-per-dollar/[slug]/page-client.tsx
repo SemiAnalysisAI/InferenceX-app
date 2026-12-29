@@ -5,7 +5,6 @@ import { useEffect, useMemo } from 'react';
 
 import { TCO_SOURCE_TITLE, TCO_SOURCE_URL } from '@semianalysisai/inferencex-constants';
 
-import type { GPUDataPoint } from '@/components/calculator/types';
 import { useThroughputData } from '@/components/calculator/useThroughputData';
 import { CompareTableRenderer } from '@/components/compare/compare-table-renderer';
 import { LazyCompareInferenceChart } from '@/components/compare/lazy-compare-inference-chart';
@@ -29,7 +28,7 @@ import {
   heroImageSrcSet,
 } from '@/lib/compare/hero-image';
 import type { AgenticScenarioIntro } from '@/lib/compare/compare-ssr';
-import type { CompareTableData } from '@/lib/compare/compare-table-view';
+import { splitPointsByGpu, type CompareTableData } from '@/lib/compare/compare-table-view';
 
 const PER_DOLLAR_TABLE_METRICS = ['Cost ($/M tok)', 'Concurrency'];
 
@@ -411,16 +410,10 @@ function CompareTableSection({
     scenarioResolved,
   );
 
-  const { pointsA, pointsB } = useMemo(() => {
-    const pA: GPUDataPoint[] = [];
-    const pB: GPUDataPoint[] = [];
-    for (const [groupKey, points] of Object.entries(gpuDataByGroupKey)) {
-      const hwKey = groupKey.split('__')[0];
-      if (hwKey === a || hwKey.startsWith(`${a}_`)) pA.push(...points);
-      else if (hwKey === b || hwKey.startsWith(`${b}_`)) pB.push(...points);
-    }
-    return { pointsA: pA, pointsB: pB };
-  }, [gpuDataByGroupKey, a, b]);
+  const { pointsA, pointsB } = useMemo(
+    () => splitPointsByGpu(Object.values(gpuDataByGroupKey).flat(), a, b),
+    [gpuDataByGroupKey, a, b],
+  );
 
   return (
     <CompareTableRenderer

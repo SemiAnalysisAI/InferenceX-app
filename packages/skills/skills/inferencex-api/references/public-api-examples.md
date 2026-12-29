@@ -130,6 +130,8 @@ chip used for its first results even when no vendor facet applies.
 For model/GPU results read `/api/v1/run-pages`, then repeat with a returned
 `slug`. Preserve the scenario, measurement dates and tier units. Median TTFT
 and TPOT are seconds. Missing measurements stay null; do not substitute zero.
+`hasDisagg`, `hasMultinode` and each tier's `disagg` are null for a model whose
+deployment is withheld. Report that as not published, not as false.
 
 ## Basic benchmark lookup
 

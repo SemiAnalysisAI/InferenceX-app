@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 
 import type { BenchmarkRow } from '@/lib/api/api';
 import { getAllRankingPageEntries } from '@/lib/live-seo/rankings';
+import { selectRankingTier, unrankedHardwareLabels } from '@/lib/live-seo/ranking-tier';
 
 import { buildRankingsViewEntries, newestRowDate, rankingsViewCsvRows } from './rankings-view';
 
@@ -141,6 +142,48 @@ describe('buildRankingsViewEntries', () => {
       null,
     );
     expect(entries.map((entry) => entry.scenario)).toEqual(['agentx']);
+  });
+});
+
+describe('ranking row metrics and unranked hardware', () => {
+  it('reports both metrics whichever one the kind ranks by', () => {
+    const [fastest] = buildRankingsViewEntries(
+      entryFor('fastest-gpu', 'qwen-3-5'),
+      ROWS,
+      'single_turn_8k1k',
+    );
+    const [cheapest] = buildRankingsViewEntries(
+      entryFor('cheapest-gpu', 'qwen-3-5'),
+      ROWS,
+      'single_turn_8k1k',
+    );
+    for (const ranked of fastest.rows) {
+      const other = cheapest.rows.find((candidate) => candidate.hardware === ranked.hardware);
+      expect(ranked.throughputPerGpu).toBe(ranked.value);
+      expect(ranked.costPerMtok).toBe(other!.value);
+      expect(other!.throughputPerGpu).toBe(ranked.value);
+    }
+  });
+
+  it('lists the hardware the page calls unranked at the tier', () => {
+    const rows = [...ROWS, ...frontier('b300', [1600, 1200, 900, 600], [10, 15, 20, 25])];
+    const entry = entryFor('fastest-gpu', 'qwen-3-5');
+    const [view] = buildRankingsViewEntries(entry, rows, 'single_turn_8k1k');
+    expect(view.unranked).toEqual(['B300']);
+    expect(view.unranked).toEqual(
+      unrankedHardwareLabels(selectRankingTier(entry.model.model, rows, 'single_turn_8k1k')),
+    );
+    expect(view.rows.map((ranked) => ranked.hardware)).not.toContain('b300');
+  });
+
+  it('names lone measured hardware when no tier can rank anything', () => {
+    const [view] = buildRankingsViewEntries(
+      entryFor('fastest-gpu', 'qwen-3-5'),
+      frontier('b200', [1400, 1000, 700, 500]),
+      'single_turn_8k1k',
+    );
+    expect(view.rows).toEqual([]);
+    expect(view.unranked).toEqual(['B200']);
   });
 });
 

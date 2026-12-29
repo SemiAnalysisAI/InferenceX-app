@@ -11,6 +11,8 @@ import {
   fmtCost,
   pinTablePrecisions,
   resolveCompareTableView,
+  splitPointsByGpu,
+  splitPointsByPrecision,
   splitPointsBySpecMethod,
 } from '@/lib/compare/compare-table-view';
 
@@ -36,7 +38,44 @@ function makePoint(interactivity: number, throughput: number): GPUDataPoint {
   };
 }
 
+const seriesPoint = (hwKey: string, precision: string) => ({
+  ...makePoint(20, 100),
+  hwKey,
+  precision,
+});
+
+describe('splitting points into sides', () => {
+  it('pools engines per chip without matching chips that share a prefix', () => {
+    const points = [
+      seriesPoint('gb200_vllm', 'fp4'),
+      seriesPoint('gb200_sglang', 'fp8'),
+      seriesPoint('gb200', 'fp4'),
+      seriesPoint('gb2000_vllm', 'fp4'),
+      seriesPoint('h100_vllm', 'fp4'),
+    ];
+    const { pointsA, pointsB } = splitPointsByGpu(points, 'gb200', 'h100');
+    expect(pointsA).toEqual(points.slice(0, 3));
+    expect(pointsB).toEqual([points[4]]);
+  });
+
+  it('separates two precisions on one chip', () => {
+    const points = [
+      seriesPoint('b200_vllm', 'fp4'),
+      seriesPoint('b200_sglang', 'fp8'),
+      seriesPoint('b200_vllm', 'bf16'),
+      seriesPoint('h100_vllm', 'fp4'),
+    ];
+    const { pointsA, pointsB } = splitPointsByPrecision(points, 'b200', 'fp4', 'fp8');
+    expect(pointsA).toEqual([points[0]]);
+    expect(pointsB).toEqual([points[1]]);
+  });
+});
+
 describe('fmtCost', () => {
+  it('does not print a price for a chip without a published rate', () => {
+    expect(fmtCost(0)).toBe('N/A');
+  });
+
   it('keeps costs below a cent apart', () => {
     expect(fmtCost(0.00038)).toBe('$0.00038');
     expect(fmtCost(0.0014)).toBe('$0.0014');

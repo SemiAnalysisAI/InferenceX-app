@@ -26,6 +26,7 @@ mock.module('@/lib/cache/api-cache', () => ({
 
 import {
   aggregateEvaluationChartRows,
+  buildEvalChangelogEntries,
   buildEvaluationChartRows,
 } from '@/components/evaluation/chart-data';
 import type { EvalRow } from '@/lib/api/api';
@@ -70,6 +71,23 @@ function evalRow(overrides: Partial<EvalRow> = {}): EvalRow {
     ...overrides,
   };
 }
+
+const m4 = (overrides: Partial<EvalRow>) =>
+  evalRow({
+    model: 'minimaxm4',
+    disagg: true,
+    is_multinode: true,
+    prefill_tp: 77,
+    decode_tp: 78,
+    prefill_ep: 79,
+    decode_ep: 81,
+    prefill_num_workers: 82,
+    decode_num_workers: 83,
+    num_prefill_gpu: 84,
+    num_decode_gpu: 85,
+    metrics: { em_strict: 0.5, em_strict_se: 0.25, dp: 86 },
+    ...overrides,
+  });
 
 const ROWS: EvalRow[] = [
   evalRow({ id: 1, config_id: 1, metrics: { em_strict: 0.8, em_strict_se: 0.01 } }),
@@ -187,6 +205,96 @@ describe('GET /api/v1/views/evaluation', () => {
     expect(body.rows[0].score).toBe(expected[0].score);
     expect(body.rows[0].stderr).toBe(expected[0].scoreError);
     expect(body.rows[0].label).toBe(expected[0].configLabel);
+    expect(body.rows[0]).toMatchObject({
+      min: expected[0].minScore,
+      max: expected[0].maxScore,
+      errorMin: expected[0].errorMin,
+      errorMax: expected[0].errorMax,
+      conc: 128,
+      engine: expected[0].engineLabel,
+      specMethod: 'none',
+      chips: 8,
+      evalResultId: 2,
+      runUrl: expected[0].runUrl,
+      samplesPath: '/api/v1/evaluations/2/samples',
+      layout: {
+        disagg: false,
+        multinode: false,
+        dp: null,
+        prefill: null,
+        decode: { tp: 8, ep: 1, dpAttention: false, workers: null, chips: 8 },
+      },
+    });
+  });
+
+  it('lists the available dates and the changelog of the resolved date', async () => {
+    const res = await GET(
+      request(`/api/v1/views/evaluation?model=${MODEL}&benchmark=gsm8k&date=2026-03-01`),
+    );
+    const body = await res.json();
+    expect(body.availableDates.toSorted()).toEqual(['2026-03-01', '2026-03-05']);
+    expect(body.changelog).toEqual(buildEvalChangelogEntries(ROWS, '2026-03-01', MODEL, ['fp8']));
+    expect(body.changelog[0].benchmark).toBe('gsm8k');
+  });
+
+  it('keeps missing errors null and reads string ids and a split deployment', async () => {
+    mockGetAllEvalResults.mockResolvedValue([
+      evalRow({
+        id: '7' as unknown as number,
+        disagg: true,
+        is_multinode: true,
+        num_prefill_gpu: 8,
+        num_decode_gpu: 16,
+        prefill_num_workers: 1,
+        decode_num_workers: 2,
+        run_url: null,
+        metrics: { em_strict: 0.9 },
+      }),
+    ]);
+    const res = await GET(request(`/api/v1/views/evaluation?model=${MODEL}`));
+    const body = await res.json();
+    const [row] = body.rows;
+    expect(row).toMatchObject({
+      min: 0.9,
+      max: 0.9,
+      errorMin: null,
+      errorMax: null,
+      evalResultId: 7,
+      runUrl: null,
+      chips: 24,
+      layout: { disagg: true, multinode: true, prefill: { workers: 1, chips: 8 } },
+    });
+    expect(row.layout.decode).toMatchObject({ workers: 2, chips: 16 });
+  });
+
+  it('gives unofficial rows no samples path', async () => {
+    mockUnofficial.mockImplementation(() =>
+      Response.json({ evaluations: [evalRow({ id: 99, run_url: 'https://github.com/x/y/1' })] }),
+    );
+    const res = await GET(
+      request(`/api/v1/views/evaluation?model=${MODEL}&benchmark=gsm8k&unofficialrun=456`),
+    );
+    const body = await res.json();
+    const row = body.rows.at(-1);
+    expect(row).toMatchObject({ evalResultId: null, samplesPath: null });
+  });
+
+  it.each(['json', 'csv'])('withholds the MiniMax M4 layout everywhere in %s', async (format) => {
+    mockGetAllEvalResults.mockResolvedValue([m4({ id: 1 })]);
+    mockUnofficial.mockImplementation(() => Response.json({ evaluations: [m4({ id: 2 })] }));
+    const res = await GET(
+      request(`/api/v1/views/evaluation?model=MiniMax-M4&unofficialrun=456&format=${format}`),
+    );
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain('0.5');
+    expect(body).not.toMatch(/7[789]|8[1-6]|169/u);
+    if (format === 'json') {
+      const { rows, changelog } = JSON.parse(body);
+      expect(rows).toHaveLength(2);
+      for (const row of rows) expect(row).toMatchObject({ chips: null, layout: null, conc: 128 });
+      expect(changelog).toHaveLength(1);
+    }
   });
 
   it('resolves a requested date to the nearest available date', async () => {
@@ -241,7 +349,9 @@ describe('GET /api/v1/views/evaluation', () => {
     expect(res.headers.get('Content-Type')).toContain('text/csv');
     const resText = await res.text();
     const lines = resText.trim().split('\r\n');
-    expect(lines[0]).toBe('source,hwKey,label,score,stderr,n,precision,framework,date');
+    expect(lines[0]).toBe(
+      'source,hwKey,label,score,stderr,n,precision,framework,date,min,max,errorMin,errorMax,conc,engine,specMethod,chips,evalResultId,runUrl,samplesPath,disagg,multinode,dp,prefillTp,prefillEp,prefillDpAttention,prefillWorkers,prefillChips,decodeTp,decodeEp,decodeDpAttention,decodeWorkers,decodeChips',
+    );
     expect(lines).toHaveLength(2);
     expect(lines[1]).toContain('h200_sglang');
     expect(lines[1]).not.toContain('\n');

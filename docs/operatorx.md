@@ -412,19 +412,24 @@ from that GPU's newest stored result. Each row has the case key, op type,
 device split, testlist, the models and layers the case comes from, shape and
 precision labels, dimensions, per-GPU useful FLOPs and bytes, status, latency,
 TFLOPS, TB/s, roofline time and share (see Roofline), kernel, and the stored run ID
-and result index.
+and result index. `roofline_compute_us`, `roofline_memory_us` and `roofline_link_us` split
+the roofline time by what limits it. `flop_per_byte` is plain FLOPs over bytes;
+`effective_flop_per_byte` is the roofline chart's x position (the page's CSV calls it
+`flop_per_byte`). `ridge_fraction`, `peak_fraction` and `peak_bandwidth_fraction` place
+the case against that GPU's ridge and peaks, and `slice` names its Metric vs size shape.
 
 - `op`: `gemm` (default), `moe` or `attention`.
 - `workload` (from `options.workloads`) or `model` (from `options.models`).
 - `parallel`: `1` for one device (tp=dp=ep=dcp=1), or a split such as `tp8`.
 - `hardware`, `status` (`ok` by default, or `all`), `page` (100 rows), `format=csv`.
+- `precision`, `bin`, and `slice` (an exact key from `options.slices`).
 
 Unknown or repeated parameters and values outside the listed options return 400.
 Responses are cached until new results are ingested. A response built without an
 unreadable run is not cached. The other `/api/v1/operatorx/*` routes serve the
 page and may change with it.
 
-Two more views on the same path are beta while the /opx UI is redesigned:
+Three more views on the same path are beta while the /opx UI is redesigned:
 
 - `view=compare` takes the same `op`, `workload` or `model`, `parallel` and
   `hardware`, plus `metric`, `matchedOnly`, `normalized` (quantile boxes) and
@@ -434,32 +439,47 @@ Two more views on the same path are beta while the /opx UI is redesigned:
   `reference` note), the `cases` that `caseIndices` and `bestCaseIndex` point into,
   `distribution` from `distributionView` and `rooflineSummary` from
   `rooflineSummary`, the functions the page and the compare route call. GPUs default
-  to those with at least one ok result, as on the page.
+  to those with at least one ok result, as on the page. `baseline` adds `advantage`, the
+  bars from `advantageBars`; `groupBy=precision|size` splits them.
+- `view=model` returns the model page's blocks, nodes, edges and ops, with each GPU's
+  median at one size, or at every size with `sweep=true`. It takes `model`, `parallel`,
+  `hardware`, `metric`, `precision`, `bin` and `unfold` (keys from `options.folds`, or
+  `all`), not `op`. `lib/operatorx/model-breakdown.ts` assembles it from the functions
+  `ModelView` calls.
 - `view=timeline&run=<run_id>&index=<result_index>[&revision=]` returns the kernel
-  timeline the case detail draws, read through the same `getTimelines`. `revision`
+  timeline the case detail draws, read through the same `getTimelines`, plus `kernelTimes`,
+  the time and share its kernel table shows. `revision`
   defaults to the run's current revision. An unknown run or a result that is gone,
   replaced or of another `op` is a 404; a result without a stored trace returns
   `timeline: null`.
 
-Both are JSON only and reject parameters of the other views.
+All three are JSON only and reject parameters of the other views.
 
 中文：`GET /api/v1/views/operatorx` 是公开的只读 OperatorX 数据接口，列于 API 参考与
 OpenAPI 文档中。每个用例与 GPU 返回一行，取该 GPU 最新存储的结果，包含用例键、算子类型、
 设备切分、testlist、所属模型与层、形状与精度标签、维度、每 GPU 有效 FLOPs 与字节数、
-状态、延迟、TFLOPS、TB/s、roofline 时间与占比、kernel，以及运行 ID 与结果索引。参数：
+状态、延迟、TFLOPS、TB/s、roofline 时间与占比、kernel，以及运行 ID 与结果索引。`roofline_compute_us`、`roofline_memory_us` 与
+`roofline_link_us` 将 roofline 时间按限制因素拆分；`flop_per_byte` 为 FLOPs 除以字节数，
+`effective_flop_per_byte` 为 roofline 图的横坐标（页面导出的 CSV 将其命名为 `flop_per_byte`）；
+`ridge_fraction`、`peak_fraction` 与 `peak_bandwidth_fraction` 表示用例相对该 GPU 拐点及峰值的位置；
+`slice` 标识“指标随尺寸变化”图中的形状。参数：
 `op`、`workload` 或 `model`、`parallel`（`1` 表示单卡）、`hardware`、`status`、`page`、
-`format=csv`。未知或重复的参数及不在可选项中的取值返回 400。在新结果入库前保持缓存；
+`format=csv`、`precision`、`bin`，以及 `slice`（须与 `options.slices` 中的键完全一致）。未知或重复的参数及不在可选项中的取值返回 400。在新结果入库前保持缓存；
 缺少无法读取的运行时不缓存。其余 `/api/v1/operatorx/*` 接口服务于页面，可能随页面变化。
 
-同一路径下另有两个 Beta 视图，/opx 界面重新设计期间可能变化。`view=compare` 接受相同的
+同一路径下另有三个 Beta 视图，/opx 界面重新设计期间可能变化。`view=compare` 接受相同的
 `op`、`workload` 或 `model`、`parallel` 和 `hardware`，以及箱线统计参数 `metric`、
 `matchedOnly`、`normalized` 和中位数/最佳柱参数 `summaryPrecision`、`summaryNormalized`、
 `summarySharedOnly`（即页面分享链接的参数名）。它返回各 GPU 峰值参考（按精度的
 `peakTflops`、`memoryBandwidthTBs`、`scaleUpTBs` 以及 950PR 的 `reference` 说明）、
 `caseIndices` 与 `bestCaseIndex` 所指向的 `cases`、由 `distributionView` 计算的
 `distribution` 和由 `rooflineSummary` 计算的 `rooflineSummary`，与页面及对比接口调用同一函数。
-GPU 默认取至少有一个 ok 结果的 GPU，与页面一致。`view=timeline&run=<run_id>&index=<result_index>`
-（可选 `revision`）通过同一个 `getTimelines` 返回用例详情绘制的内核时间线；`revision` 默认取该运行的
+GPU 默认取至少有一个 ok 结果的 GPU，与页面一致。传入 `baseline` 时附上由 `advantageBars` 计算的
+`advantage`，可用 `groupBy=precision|size` 分组。`view=model` 返回模型页的层模块、节点、连线和算子，
+以及各 GPU 在某一尺寸下的中位数；`sweep=true` 时附上所有尺寸。它接受 `model`、`parallel`、`hardware`、
+`metric`、`precision`、`bin` 和 `unfold`（`options.folds` 中的键或 `all`），不接受 `op`；结果由
+`lib/operatorx/model-breakdown.ts` 调用 `ModelView` 所用的同一组函数生成。`view=timeline&run=<run_id>&index=<result_index>`
+（可选 `revision`）通过同一个 `getTimelines` 返回用例详情绘制的内核时间线，并附上 `kernelTimes`，即内核表格显示的耗时与占比；`revision` 默认取该运行的
 当前修订。运行未知，或结果已不存在、被替换或属于其他 `op` 时返回 404；结果未存储追踪时
 `timeline` 为 null。两者仅支持 JSON，并拒绝其他视图的参数。
 
@@ -641,10 +661,11 @@ never collide with the compare API's `roofline*` summary selectors.
 | GPU picks                         | `hardware=a,b`                                               | `/api/v1/views/operatorx?hardware=`                                                                                     |
 | Model precision                   | `modelPrecision=fp4\|fp8\|bf16`                              | `/api/v1/views/operatorx?precision=` (filters `compute_precision`)                                                      |
 | Model token size                  | `modelBin=<integer>`                                         | `/api/v1/views/operatorx?bin=`, the same `sizeBin` half-octave function (`round(log2(x) * 2)`)                          |
-| Model all sizes                   | `modelSweep=true\|false`                                     | Omit `bin`                                                                                                              |
+| Model all sizes                   | `modelSweep=true\|false`                                     | `view=model&sweep=true`; for rows, omit `bin`                                                                           |
 | Summary precision / norm / cohort | `summaryPrecision`, `summaryNormalized`, `summarySharedOnly` | View API `view=compare` with the same keys; compare API `rooflinePrecision`, `rooflineNormalized`, `rooflineSharedOnly` |
 | Scatter precision / norm          | `scatterPrecision`, `scatterNormalized`                      | View API `precision=` returns the plotted cases; normalization divides by the hardware peaks in the comparison response |
-| Scatter log scale, baseline       | `scatterLog`, `baseline`                                     | Presentation only; returned rows do not change                                                                          |
+| Baseline                          | `baseline`                                                   | `/api/v1/views/operatorx?view=compare&baseline=`                                                                        |
+| Scatter log scale                 | `scatterLog`                                                 | Presentation only; returned rows do not change                                                                          |
 
 Unknown or malformed URL values fall back to the existing defaults in the UI; the APIs
 reject them with 400. Legend expansion, open dialogs and diagram folds are
@@ -655,9 +676,11 @@ presentation-only and are not persisted.
 图表控件使用各自独立的 URL 参数，汇总柱状图与散点图互不覆盖；散点图参数统一以
 `scatter` 为前缀，避免与对比 API 的 `roofline*` 汇总参数重名。模型视图的
 `modelPrecision` 和 `modelBin` 分别对应只读 API `/api/v1/views/operatorx` 的 `precision`
-和 `bin`（与 UI 共用 `sizeBin`，即 `round(log2(x) * 2)`）；`modelSweep=true` 对应不传 `bin`。
+和 `bin`（与 UI 共用 `sizeBin`，即 `round(log2(x) * 2)`）；`modelSweep=true` 对应
+`view=model&sweep=true`，查询数据行时则不传 `bin`。
 汇总图的 `summaryPrecision`、`summaryNormalized`、`summarySharedOnly` 对应对比 API 的
 `rooflinePrecision`、`rooflineNormalized`、`rooflineSharedOnly`，GPU 选择对应
-`rooflineHardware`；只读 API `view=compare` 直接使用同名参数。`scatterLog` 和 `baseline` 仅影响展示，不改变返回的数据行。
+`rooflineHardware`；只读 API `view=compare` 直接使用同名参数。`baseline` 对应 `view=compare&baseline=`；
+`scatterLog` 仅影响展示，不改变返回的数据行。
 UI 遇到无效值时沿用默认设置，API 则返回 400。图例展开、详情弹窗和模型结构折叠仅影响展示，
 不写入分享链接。

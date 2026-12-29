@@ -228,6 +228,32 @@ export function buildFleetSchedule(
   };
 }
 
+/**
+ * Size every chip's fleet, separating chips whose newest step lacks the cached share needed to
+ * price it (`unpriced`) from chips that cannot be sized at all (`unplottable`).
+ */
+export function sizeChipFleets<
+  T extends { baseGpu: string; steps: readonly { date: string; result: InterpolatedResult }[] },
+>(
+  chips: readonly T[],
+  options: Omit<Parameters<typeof buildFleetSchedule>[1], 'specs'> & {
+    specsFor: (baseGpu: string) => FleetSizingOptions['specs'];
+  },
+) {
+  const { specsFor, ...rest } = options;
+  const fleets: ({ chip: T } & NonNullable<ReturnType<typeof buildFleetSchedule>>)[] = [];
+  const unplottable: string[] = [];
+  const unpriced: string[] = [];
+  if (!Number.isFinite(rest.anchorMs)) return { fleets, unplottable, unpriced };
+  for (const chip of chips) {
+    const fleet = buildFleetSchedule(chip.steps, { ...rest, specs: specsFor(chip.baseGpu) });
+    if (fleet) fleets.push({ chip, ...fleet });
+    else if (lacksCachedShare(chip.steps, rest.cacheReadRatio)) unpriced.push(chip.baseGpu);
+    else unplottable.push(chip.baseGpu);
+  }
+  return { fleets, unplottable, unpriced };
+}
+
 export function formatCompact(value: number, digits = 1): string {
   if (!Number.isFinite(value)) return '—';
   const abs = Math.abs(value);

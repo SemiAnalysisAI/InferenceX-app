@@ -27,7 +27,12 @@ import {
   type MatchedConcurrencyTable,
 } from '@/components/inference/utils/matched-concurrency';
 import {
+  breakdownItWattsPerGpu,
   buildPowerBreakdowns,
+  buildPowerBreakdownsWithOverlays,
+  COMPARISON_MAX_RATIO,
+  compareBreakdownsAt,
+  parseComparedPoints,
   powerBreakdownInteractivity,
 } from '@/components/inference/utils/power-breakdown';
 import { buildPowerFits } from '@/components/inference/utils/power-fit';
@@ -69,6 +74,8 @@ import {
   parseEnumParam,
   parseFormatParam,
   parseFrameworkFamiliesParam,
+  parseOpaqueKeyParam,
+  parsePositiveListParam,
   parsePueParam,
   parseFreeListParam,
   parseListParam,
@@ -101,7 +108,11 @@ import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
 
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
 
-import { X_AXIS_MODES, type XAxisMode } from '@/components/inference/hooks/chart-data-core';
+import {
+  filterOverviewHistoryRows,
+  X_AXIS_MODES,
+  type XAxisMode,
+} from '@/components/inference/hooks/chart-data-core';
 import { POWER_TIER_ORDER } from '@/components/inference/utils/quickFilters';
 import { cachedJson } from '@/lib/cache/api-cache';
 import {
@@ -114,7 +125,10 @@ import {
   resolveEffectivePrecisions,
 } from '@/lib/benchmarks/default-precisions';
 import { loadFixture } from '@/lib/testing/test-fixtures';
+import { MAX_PERF_RULERS } from '@/lib/d3-chart/layers/perf-ruler';
 import { csvResponse } from '@/lib/views-api/csv';
+import { buildCurveReadings, readingScale } from '@/lib/views-api/curve-readings';
+import { knownIssueNotices, previewNotices } from '@/lib/views-api/result-notices';
 
 import {
   buildInferenceSeries,
@@ -183,6 +197,8 @@ interface InferenceViewParams {
   readonly powerRole: PowerRoleSelection;
   readonly utilization: number;
   readonly pue?: number;
+  readonly curveDate?: string;
+  readonly unofficial?: boolean;
 }
 
 interface InferenceViewData {
@@ -249,6 +265,8 @@ function buildView(rows: readonly BenchmarkRow[], params: InferenceViewParams): 
     powerRole: params.powerRole,
     utilization: params.utilization,
     ...(params.pue === undefined ? {} : { pue: params.pue }),
+    ...(params.curveDate === undefined ? {} : { curveDate: params.curveDate }),
+    ...(params.unofficial ? { unofficial: true } : {}),
   });
 
   return { resolvedPrecisions, result };
@@ -269,7 +287,7 @@ function csvRows(
 
 function rowsForCsv(result: Pick<InferenceSeriesResult, 'series' | 'tableRows'>) {
   if (result.tableRows)
-    return result.tableRows.map(({ metrics, ...row }) => ({
+    return result.tableRows.map(({ metrics, preview: _preview, ...row }) => ({
       ...row,
       ...Object.fromEntries(
         Object.entries(metrics).map(([key, value]) => [`metric_${key}`, value]),
@@ -370,11 +388,30 @@ function publicMatchedConcurrency(table: MatchedConcurrencyTable) {
   };
 }
 
+/**
+ * A serving-series key from `/api/v1/views/overview`. Fixed-sequence and mixed-chip keys name the
+ * deployment, so matching one would confirm the layout of a model that withholds it.
+ */
+function parseConfigKeyParam(
+  search: URLSearchParams,
+  param: 'currentConfig' | 'baselineConfig',
+  withheld: boolean,
+): string | undefined {
+  const key = parseOpaqueKeyParam(search.get(param), param);
+  if (key !== undefined && withheld)
+    throw new ViewsApiParamError(
+      param,
+      `${param} is unavailable for a model whose deployment details are withheld`,
+    );
+  return key;
+}
+
 /** A comparison or overlay scope as the payload returns it, without the route's internal fields. */
 function publicScope<T extends InferenceSeriesResult>({
   observedPoints: _observedPoints,
   roleSplit: _roleSplit,
   availableTopologies: _availableTopologies,
+  curves: _curves,
   ...scope
 }: T) {
   return scope;
@@ -386,6 +423,7 @@ export function GET(request: NextRequest) {
     const search = request.nextUrl.searchParams;
 
     const { displayName, dbModelKeys } = resolveModelParam(search.get('model'));
+    const withheld = dbModelKeys.some(withholdsLayout);
     const drafter = parseDrafterParam(displayName, search.get('engine'));
     const scenario = await resolveScenarioParam(search, dbModelKeys);
     const precisions = parsePrecisionsParam(search.get('precisions'));
@@ -454,6 +492,30 @@ export function GET(request: NextRequest) {
       : null;
     if (serviceTarget !== null && serviceTarget <= 0)
       throw new ViewsApiParamError('serviceTarget', 'serviceTarget must be positive');
+    const readAt = parsePositiveListParam(search.get('readAt'), 'readAt', MAX_PERF_RULERS);
+    const readBaseline = parseOpaqueKeyParam(search.get('readBaseline'), 'readBaseline');
+    if (readBaseline !== undefined && readAt.length === 0)
+      throw new ViewsApiParamError('readBaseline', 'readBaseline requires readAt');
+    const [breakdownAt] = parsePositiveListParam(search.get('breakdownAt'), 'breakdownAt', 1);
+    const rawBreakdownPoints = search.get('breakdownPoints');
+    const breakdownPoints = parseComparedPoints(rawBreakdownPoints);
+    if (rawBreakdownPoints) {
+      if (breakdownAt === undefined)
+        throw new ViewsApiParamError('breakdownPoints', 'breakdownPoints requires breakdownAt');
+      if (Object.keys(breakdownPoints).length !== rawBreakdownPoints.split(',').length)
+        throw new ViewsApiParamError(
+          'breakdownPoints',
+          'breakdownPoints must be a comma-separated list of unique key:concurrency pairs',
+        );
+    }
+    const currentConfig = parseConfigKeyParam(search, 'currentConfig', withheld);
+    const baselineConfig = parseConfigKeyParam(search, 'baselineConfig', withheld);
+    // These two panels key their sources by topology, recipe and image.
+    if (withheld && (serviceCompare || powerFit))
+      throw new ViewsApiParamError(
+        serviceCompare ? 'serviceCompare' : 'powerFit',
+        'Source panels are unavailable for a model whose deployment details are withheld',
+      );
     if (
       format === 'csv' &&
       (serviceCompare || roleShare || powerFit || powerBreakdown || headroom || sizing)
@@ -462,6 +524,8 @@ export function GET(request: NextRequest) {
         'format',
         'Equal-service, role-share, power-fit, power-breakdown, headroom and sizing panels require format=json',
       );
+    if (format === 'csv' && (readAt.length > 0 || breakdownAt !== undefined))
+      throw new ViewsApiParamError('format', 'readAt and breakdownAt require format=json');
     const tcoBasis = parseTcoBasisParam(search.get('tcoBasis'));
     const chipBasis = parseChipBasisParam(search.get('chipBasis'));
     const tokenBasis = parseTokenBasisParam(search.get('tokenBasis'));
@@ -546,6 +610,11 @@ export function GET(request: NextRequest) {
     };
 
     const dates = comparisonSelections(search);
+    if (baselineConfig !== undefined && dates.length === 0)
+      throw new ViewsApiParamError(
+        'baselineConfig',
+        'baselineConfig requires dates or start and end',
+      );
     let rows = await fetchRows(params);
     if (
       !date &&
@@ -561,33 +630,43 @@ export function GET(request: NextRequest) {
         rows,
         await getCachedBenchmarks([...dbModelKeys], VR_DEFAULT_RUN.date, true),
       );
+    rows = filterOverviewHistoryRows(rows, currentConfig);
     const comparisonScopes = dates.map(({ date: comparisonDate, runId: comparisonRunId }) => ({
       date: comparisonDate,
       runId: comparisonRunId,
       exact: true,
     }));
     const comparisonRows = await Promise.all(
-      comparisonScopes.map((scope) => fetchRows({ ...params, ...scope })),
+      comparisonScopes.map(async (scope) =>
+        filterOverviewHistoryRows(await fetchRows({ ...params, ...scope }), baselineConfig),
+      ),
     );
     const drafterVariant = resolveDrafterVariant(displayName, drafter);
     const allOverlayRows = await unofficialRows(request);
-    const overlayRows = allOverlayRows.filter((row) =>
-      rowInDrafterVariant(drafterVariant, row.spec_method, row.framework),
+    const overlayRows = filterOverviewHistoryRows(
+      allOverlayRows.filter((row) =>
+        rowInDrafterVariant(drafterVariant, row.spec_method, row.framework),
+      ),
+      currentConfig,
     );
     const overlayUrls = [...new Set(overlayRows.map((row) => row.run_url))];
     /** The official, comparison and overlay scopes under one metric and GPU role. */
     const buildScopes = (view: InferenceViewParams) => ({
       view,
-      data: buildView(rows, view),
+      data: buildView(rows, { ...view, ...(date ? { curveDate: date } : {}) }),
       comparisons: dates.map(({ entry }, index) => ({
         entry,
-        ...buildView(comparisonRows[index], { ...view, ...comparisonScopes[index] }).result,
+        ...buildView(comparisonRows[index], {
+          ...view,
+          ...comparisonScopes[index],
+          ...(comparisonScopes[index].date ? { curveDate: comparisonScopes[index].date } : {}),
+        }).result,
       })),
       overlays: overlayUrls.map((url) => ({
         runUrl: url,
         ...buildView(
           overlayRows.filter((row) => row.run_url === url),
-          view,
+          { ...view, unofficial: true },
         ).result,
       })),
     });
@@ -607,7 +686,6 @@ export function GET(request: NextRequest) {
     }
     const { data } = built;
     // Like other enums, an unknown topology is a 400 rather than an empty chart.
-    const withheld = dbModelKeys.some(withholdsLayout);
     const availableTopologies = withheld
       ? []
       : [
@@ -625,9 +703,28 @@ export function GET(request: NextRequest) {
         availableTopologies,
       );
     // Service/role panels pool every scope's observed points; the payload omits them.
-    const observedPoints = [data.result, ...built.comparisons, ...built.overlays].flatMap(
+    const publishedPoints = [data.result, ...built.comparisons].flatMap(
       (scope) => scope.observedPoints,
     );
+    const overlayPoints = built.overlays.flatMap((scope) => scope.observedPoints);
+    const observedPoints = [...publishedPoints, ...overlayPoints];
+    const publishedScopes = [
+      { source: 'official', ...data.result },
+      ...built.comparisons.map((scope) => ({ source: scope.entry, ...scope })),
+    ];
+    const allScopes = [
+      ...publishedScopes,
+      ...built.overlays.map((scope) => ({ source: scope.runUrl ?? 'unofficial', ...scope })),
+    ];
+    const curveReadings =
+      readAt.length === 0
+        ? null
+        : buildCurveReadings(
+            allScopes,
+            readAt,
+            readBaseline ?? null,
+            readingScale(allScopes, data.result.metric.configKey, data.result.xAxis.field),
+          );
     const comparisons = built.comparisons.map(publicScope);
     const overlays = built.overlays.map(publicScope);
 
@@ -710,6 +807,55 @@ export function GET(request: NextRequest) {
         }
       : {};
 
+    // Compare at: each chip's benchmark point nearest the target, as the Breakdown bars pick it.
+    const breakdownComparison =
+      breakdownAt === undefined
+        ? null
+        : compareBreakdownsAt(
+            buildPowerBreakdownsWithOverlays(
+              observedPoints,
+              {
+                points: overlayPoints,
+                runIndexByUrl: Object.fromEntries(overlayUrls.map((url, index) => [url, index])),
+                runInfos: [],
+              },
+              'en',
+              breakdownInteractivity,
+            ),
+            breakdownAt,
+            COMPARISON_MAX_RATIO,
+            breakdownPoints,
+          );
+    const breakdownComparisonPanel = breakdownComparison
+      ? {
+          breakdownComparison: {
+            at: breakdownAt,
+            maxRatio: COMPARISON_MAX_RATIO,
+            interactivityField: breakdownInteractivity.field,
+            modelRevision: SYSTEM_POWER_MODEL_REVISION,
+            rows: breakdownComparison.rows.map(
+              ({ series, pinned, entry: { point, configKey: _configKey, ...entry } }) => ({
+                key: series.key,
+                hwKey: series.hwKey,
+                precision: series.precision,
+                label: series.label,
+                runUrl:
+                  series.overlayRunIndex === undefined ? null : overlayUrls[series.overlayRunIndex],
+                pinned,
+                ...entry,
+                itWattsPerGpu: breakdownItWattsPerGpu(entry),
+                point: observedPointIdentity(point),
+              }),
+            ),
+            outOfRange: breakdownComparison.outOfRange.map(({ key, points }) => ({
+              key,
+              interactivityMin: points[0].interactivity,
+              interactivityMax: points.at(-1)!.interactivity,
+            })),
+          },
+        }
+      : {};
+
     // PowerX headroom table: avg and P90 W per chip, % TDP and headroom at four
     // interactivities, read along each chip's frontier with the chart's interpolation.
     const headroomPanel = headroom
@@ -785,6 +931,10 @@ export function GET(request: NextRequest) {
       sizingHeadroom: sizing ? sizingHeadroom : null,
       // Echoed only when given, so responses without it are unchanged.
       ...(pue === undefined ? {} : { pue }),
+      ...(readAt.length === 0 ? {} : { readAt, readBaseline: curveReadings?.baseline ?? null }),
+      ...(breakdownAt === undefined ? {} : { breakdownAt, breakdownPoints }),
+      ...(currentConfig === undefined ? {} : { currentConfig }),
+      ...(baselineConfig === undefined ? {} : { baselineConfig }),
     };
 
     if (format === 'csv') {
@@ -830,10 +980,14 @@ export function GET(request: NextRequest) {
       comparisons,
       overlays,
       pricing,
+      knownIssues: knownIssueNotices(displayName, allScopes),
+      previews: previewNotices(displayName, publishedScopes),
+      ...(curveReadings ? { readings: curveReadings.readings } : {}),
       ...servicePanels,
       ...rolePanel,
       ...fitPanel,
       ...breakdownPanel,
+      ...breakdownComparisonPanel,
       ...headroomPanel,
       ...sizingPanel,
     };

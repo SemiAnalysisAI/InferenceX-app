@@ -460,8 +460,10 @@ describe('projection versions', () => {
     const sources = digestOf([...clipSources].filter((file) => !entrySources.has(file)));
     expect({ projection: VIDEO_CLIPS_PROJECTION, sources }).toEqual({
       projection: 1,
+      // Re-pinned after the view API's clip fields were added to results-clips.ts. Stored clips do
+      // not contain them, so they are unchanged.
       // The writer still stores all clip sides, including those hidden from public views.
-      sources: '6229fc763a5b265ec9d91dcb7eb29c2ca6cac5b84191442bec5b106d0c219db1',
+      sources: 'dfe251056c23ab3e840ca41880d554b1459fbe6b6c8c5d6236f7629a0893b271',
     });
   });
 });

@@ -7,7 +7,9 @@ mock.module('@/lib/cache/api-cache', () => ({
     new Response(data, { headers: { 'Content-Type': contentType } }),
 }));
 
+import { normalizeGpuData } from '@/components/gpu-specs/gpu-specs-radar-chart';
 import { GPU_CHART_METRICS, GPU_SPECS, parseNumericFromString } from '@/lib/catalog/gpu-specs';
+import { RADAR_METRICS } from '@/lib/catalog/gpu-specs-radar';
 
 import { GET } from './route';
 
@@ -27,7 +29,7 @@ describe('GET /api/v1/views/gpu-specs', () => {
 
     expect(body.view).toBe('gpu-specs');
     expect(body.apiVersion).toBe('v1');
-    expect(body.params).toEqual({ metric: null, format: 'json' });
+    expect(body.params).toEqual({ metric: null, format: 'json', chips: [] });
     expect(body.chips).toHaveLength(GPU_SPECS.length);
     expect(body.ranking).toBeUndefined();
 
@@ -138,6 +140,52 @@ describe('GET /api/v1/views/gpu-specs', () => {
     expect(lines[0]).toContain('metricRank');
     const h100 = lines.find((line) => line.startsWith('h100-sxm,'))!;
     expect(h100).toContain(String(parseNumericFromString('80 GB')));
+  });
+
+  it('returns the radar the page draws, null where a chip has no value', async () => {
+    const res = await GET(request('/api/v1/views/gpu-specs'));
+    const { radar } = await res.json();
+    expect(radar.normalization).toBe('all-chips');
+    expect(radar.metrics.map((metric: { key: string }) => metric.key)).toEqual(
+      RADAR_METRICS.map((metric) => metric.key),
+    );
+    const drawn = normalizeGpuData(GPU_SPECS, RADAR_METRICS);
+    expect(radar.series.map(({ label, values }: any) => ({ label, values }))).toEqual(
+      drawn.map(({ gpu, values }) => ({ label: gpu.name, values })),
+    );
+    const fp4 = RADAR_METRICS.findIndex((metric) => metric.key === 'fp4');
+    expect(radar.series.find((row: any) => row.chip === 'h100-sxm').values[fp4]).toBeNull();
+  });
+
+  it('filters chips, ranking and radar without rescaling or re-ranking', async () => {
+    const unfiltered = await GET(request('/api/v1/views/gpu-specs?metric=memory'));
+    const all = await unfiltered.json();
+    const res = await GET(request('/api/v1/views/gpu-specs?metric=memory&chips=H200-SXM,h100-sxm'));
+    const body = await res.json();
+    const wanted = ['h100-sxm', 'h200-sxm'];
+    expect(body.params.chips.toSorted()).toEqual(wanted);
+    expect(body.chips.map((chip: any) => chip.key)).toEqual(wanted);
+    expect(body.ranking).toEqual(all.ranking.filter((row: any) => wanted.includes(row.chip)));
+    expect(body.ranking[0].rank).toBeGreaterThan(1);
+    expect(body.radar).toEqual({
+      ...all.radar,
+      series: all.radar.series.filter((row: any) => wanted.includes(row.chip)),
+    });
+    const csv = await GET(request('/api/v1/views/gpu-specs?chips=h100-sxm&format=csv'));
+    const csvText = await csv.text();
+    const lines = csvText.trim().split('\r\n');
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toStartWith('h100-sxm,');
+  });
+
+  it('rejects an unknown chip with the allowed list and a repeated chips key', async () => {
+    const res = await GET(request('/api/v1/views/gpu-specs?chips=h100-sxm,nope'));
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.param).toBe('chips');
+    expect(body.allowed).toHaveLength(GPU_SPECS.length);
+    const repeated = await GET(request('/api/v1/views/gpu-specs?chips=h100-sxm&chips=h200-sxm'));
+    expect(repeated.status).toBe(400);
   });
 
   it('rejects an unknown format', async () => {

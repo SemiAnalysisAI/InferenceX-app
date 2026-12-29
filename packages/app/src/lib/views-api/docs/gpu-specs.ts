@@ -11,11 +11,13 @@ import {
   objectSchema,
   arraySchema,
 } from '@/lib/api/api-documentation-helpers';
-import { GPU_CHART_METRICS } from '@/lib/catalog/gpu-specs';
+import { GPU_CHART_METRICS, GPU_SPECS } from '@/lib/catalog/gpu-specs';
+import { chipKey } from '@/lib/catalog/gpu-specs-radar';
 
 const VIEWS_GROUP: ApiOperation['group'] = 'views';
 
 const METRIC_KEYS = GPU_CHART_METRICS.map((metric) => metric.key);
+const CHIP_KEYS = GPU_SPECS.map(chipKey);
 
 const parameters: readonly ApiParameter[] = [
   {
@@ -29,6 +31,18 @@ const parameters: readonly ApiParameter[] = [
     ),
     schema: { type: 'string', enum: METRIC_KEYS },
     example: 'memoryBandwidth',
+  },
+  {
+    name: 'chips',
+    location: 'query',
+    required: false,
+    type: 'CSV list',
+    description: text(
+      `Comma-separated chip keys for chips, ranking, radar.series and the CSV rows: ${CHIP_KEYS.join(', ')}. Omitted or empty returns every chip. rank and the radar scale always come from all chips, so a filtered ranking can start above 1.`,
+      `以逗号分隔的芯片键，筛选 chips、ranking、radar.series 和 CSV 行：${CHIP_KEYS.join(', ')}。省略或留空时返回全部芯片。rank 和雷达图归一化始终基于全部芯片，因此筛选后的排名不一定从 1 开始。`,
+    ),
+    schema: stringSchema,
+    example: 'h100-sxm,mi355x',
   },
   {
     name: 'format',
@@ -91,11 +105,36 @@ const responseSchema = objectSchema(
     params: objectSchema({
       metric: { type: ['string', 'null'] },
       format: { type: 'string', enum: ['json', 'csv'] },
+      chips: { ...arraySchema(stringSchema), description: 'Empty means every chip.' },
     }),
     chips: arraySchema(chipSchema),
     metrics: arraySchema(
       objectSchema({ key: stringSchema, label: stringSchema, unit: stringSchema }),
     ),
+    radar: {
+      ...objectSchema({
+        normalization: { type: 'string', enum: ['all-chips'] },
+        metrics: arraySchema(
+          objectSchema({
+            key: stringSchema,
+            label: stringSchema,
+            unit: stringSchema,
+            max: numberSchema,
+          }),
+        ),
+        series: arraySchema(
+          objectSchema({
+            chip: stringSchema,
+            label: stringSchema,
+            values: arraySchema(nullableNumberSchema),
+          }),
+        ),
+      }),
+      description:
+        'The radar chart. values follow metrics in order, each the chip value divided by max, the largest value among all chips whether selected or not. Null means the chip has no value for that metric.',
+      'x-description-zh':
+        '雷达图数据。values 与 metrics 顺序一致，每项为该芯片的数值除以 max；max 取全部芯片（无论是否选中）中的最大值。null 表示该芯片没有此指标。',
+    },
     ranking: arraySchema(
       objectSchema({
         chip: stringSchema,
@@ -105,13 +144,13 @@ const responseSchema = objectSchema(
       }),
     ),
   },
-  ['view', 'apiVersion', 'params', 'chips', 'metrics'],
+  ['view', 'apiVersion', 'params', 'chips', 'metrics', 'radar'],
 );
 
 const responseExample = {
   view: 'gpu-specs',
   apiVersion: 'v1',
-  params: { metric: 'memoryBandwidth', format: 'json' },
+  params: { metric: 'memoryBandwidth', format: 'json', chips: [] },
   chips: [
     {
       key: 'b200-sxm',
@@ -149,6 +188,11 @@ const responseExample = {
     { key: 'memory', label: 'Memory', unit: 'GB' },
     { key: 'memoryBandwidth', label: 'Mem BW', unit: 'TB/s' },
   ],
+  radar: {
+    normalization: 'all-chips',
+    metrics: [{ key: 'memory', label: 'Memory', unit: 'GB', max: 288 }],
+    series: [{ chip: 'b200-sxm', label: 'B200 SXM', values: [0.625] }],
+  },
   ranking: [{ chip: 'b200-sxm', label: 'B200 SXM', value: 8, rank: 1 }],
 };
 
@@ -174,8 +218,8 @@ const responses: readonly ApiResponse[] = [
   {
     status: '400',
     description: text(
-      'The metric or format value is invalid. The body lists the allowed values.',
-      'metric 或 format 参数无效。响应体会列出允许的取值。',
+      'The metric, chips or format value is invalid. The body lists the allowed values.',
+      'metric、chips 或 format 参数无效。响应体会列出允许的取值。',
     ),
     schema: errorSchema,
     example: { error: 'Unknown metric: tdp', param: 'metric', allowed: METRIC_KEYS },
@@ -198,8 +242,8 @@ export const operations: ApiOperation[] = [
     path: '/api/v1/views/gpu-specs',
     summary: text('Get the GPU specs view', '获取 GPU 规格视图'),
     description: text(
-      'Returns the static chip specification table behind the /infx/gpu-specs page — usable memory, bandwidth, dense tensor-core TFLOP/s, and scale-up/scale-out interconnect details — plus the chartable metric metadata. No database read; compute TFLOPS are dense (no sparsity) and memory capacities are driver-usable values. NVL72 NICs and per-GPU network bandwidth are included (GB200: ConnectX-7 400G NDR; GB300: ConnectX-8 800G XDR), while inter-rack switch/topology remain null. MI355X uses fourth-generation Infinity Fabric.',
-      '返回 /infx/gpu-specs 页面背后的静态芯片规格表——可用显存、带宽、稠密 Tensor Core TFLOP/s，以及 scale-up/scale-out 互连细节——并附带可作图指标的元数据。不读取数据库；算力为稠密（不含稀疏）值，显存容量为驱动可用值。NVL72 包含网卡及单 GPU 网络带宽（GB200：ConnectX-7 400G NDR；GB300：ConnectX-8 800G XDR），机柜间交换机和拓扑仍为 null。MI355X 使用第四代 Infinity Fabric。',
+      'Returns the static chip specification table behind the /infx/gpu-specs page — usable memory, bandwidth, dense tensor-core TFLOP/s, and scale-up/scale-out interconnect details — plus the chartable metric metadata and the normalized radar chart. No database read; compute TFLOPS are dense (no sparsity) and memory capacities are driver-usable values. NVL72 NICs and per-GPU network bandwidth are included (GB200: ConnectX-7 400G NDR; GB300: ConnectX-8 800G XDR), while inter-rack switch/topology remain null. MI355X uses fourth-generation Infinity Fabric.',
+      '返回 /infx/gpu-specs 页面背后的静态芯片规格表——可用显存、带宽、稠密 Tensor Core TFLOP/s，以及 scale-up/scale-out 互连细节——并附带可作图指标的元数据和归一化后的雷达图数据。不读取数据库；算力为稠密（不含稀疏）值，显存容量为驱动可用值。NVL72 包含网卡及单 GPU 网络带宽（GB200：ConnectX-7 400G NDR；GB300：ConnectX-8 800G XDR），机柜间交换机和拓扑仍为 null。MI355X 使用第四代 Infinity Fabric。',
     ),
     audience: 'public',
     stability: 'beta',

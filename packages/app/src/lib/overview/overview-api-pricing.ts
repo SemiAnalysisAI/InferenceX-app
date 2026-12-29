@@ -67,7 +67,7 @@ export interface OverviewApiPriceTier {
 }
 
 /** Token mix split by request-input tier, measured by replaying the corpus. */
-export interface OverviewTieredTokenMix {
+interface OverviewTieredTokenMix {
   maxInputTokens: number;
   mix: OverviewTokenMix;
 }
@@ -210,11 +210,19 @@ const OVERVIEW_TIERED_MIXES: Partial<
   ],
 };
 
-/** Measured per-tier split of a corpus, or null when none is recorded. */
-export function overviewTieredTokenMix(
+/** Each price tier's share of the workload's input and output tokens. A
+ *  fixed-length workload bills wholly in the first tier. */
+export function overviewTierTokenShares(
   mixKey: OverviewTokenMixKey,
-): readonly OverviewTieredTokenMix[] | null {
-  return OVERVIEW_TIERED_MIXES[mixKey] ?? null;
+): readonly { inputShare: number; outputShare: number }[] {
+  const measured = OVERVIEW_TIERED_MIXES[mixKey];
+  if (!measured) return [{ inputShare: 1, outputShare: 1 }];
+  const total = OVERVIEW_TOKEN_MIXES[mixKey];
+  const totalInput = total.cachedTokens + total.uncachedInputTokens;
+  return measured.map(({ mix }) => ({
+    inputShare: (mix.cachedTokens + mix.uncachedInputTokens) / totalInput,
+    outputShare: mix.outputTokens / total.outputTokens,
+  }));
 }
 
 /** Models with a 256K context cap that replay the filtered AgentX corpus. */

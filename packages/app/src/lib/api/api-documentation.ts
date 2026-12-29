@@ -41,6 +41,7 @@ import { operations as fleetViews } from '../views-api/docs/fleet';
 import { operations as gpuSpecsViews } from '../views-api/docs/gpu-specs';
 import { operations as historicalViews } from '../views-api/docs/historical';
 import { operations as inferenceViews } from '../views-api/docs/inference';
+import { operations as agentxViews } from '../views-api/docs/agentx';
 import { operations as modelArchitectureViews } from '../views-api/docs/model-architectures';
 import { operations as operatorXViews } from '../views-api/docs/operatorx';
 import { operations as optionsViews } from '../views-api/docs/options';
@@ -70,6 +71,7 @@ export interface ApiSchema {
   readonly type?: JsonSchemaType | readonly JsonSchemaType[];
   readonly format?: string;
   readonly description?: string;
+  readonly 'x-description-zh'?: string;
   readonly enum?: readonly (boolean | number | string)[];
   readonly default?: boolean | number | string;
   readonly minimum?: number;
@@ -1294,6 +1296,7 @@ export const apiOperations: readonly ApiOperation[] = [
     ...operatorXViews,
   ]),
   ...extensionViews,
+  ...agentxViews,
   ...modelArchitectureViews,
   ...siteOperations,
   ...runPageOperations,
@@ -3448,8 +3451,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/server-log',
     summary: text('Read a benchmark server log', '读取基准服务器日志'),
     description: text(
-      'Returns one stored file for a benchmark result ID: a .log/.out file or a launch file such as recipe.lock.yaml. Use file with a name from server-log-files. Add offset or limit for a bounded chunk; add download=1 to stream the complete selected file as a text attachment. Without offset, limit, or download, files over 16 MiB return 413; download=1 returns 413 for files over 512 MiB, which must be read in offset/limit ranges. Stored logs never change, so successful responses are CDN-cached for a year.',
-      '返回某个基准测试结果 ID 对应的一份已存储文件：.log/.out 文件，或 recipe.lock.yaml 等启动文件。file 应使用 server-log-files 返回的文件名。可添加 offset 或 limit，按指定范围分块读取；添加 download=1 可将完整的所选文件作为文本附件流式下载。不带 offset、limit 或 download 时，超过 16 MiB 的文件返回 413；使用 download=1 时，超过 512 MiB 的文件返回 413，需改用 offset/limit 分段读取。已存储的日志不会变化，因此成功响应会在 CDN 缓存一年。',
+      'MiniMax M4 preview points return 404 because deployment details are withheld. Returns one stored file for a benchmark result ID: a .log/.out file or a launch file such as recipe.lock.yaml. Use file with a name from server-log-files. Add offset or limit for a bounded chunk; add download=1 to stream the complete selected file as a text attachment. Without offset, limit, or download, files over 16 MiB return 413; download=1 returns 413 for files over 512 MiB, which must be read in offset/limit ranges. Stored logs never change, so successful responses are CDN-cached for a year.',
+      'MiniMax M4 预览结果不公开部署配置，因此返回 404。返回某个基准测试结果 ID 对应的一份已存储文件：.log/.out 文件，或 recipe.lock.yaml 等启动文件。file 应使用 server-log-files 返回的文件名。可添加 offset 或 limit，按指定范围分块读取；添加 download=1 可将完整的所选文件作为文本附件流式下载。不带 offset、limit 或 download 时，超过 16 MiB 的文件返回 413；使用 download=1 时，超过 512 MiB 的文件返回 413，需改用 offset/limit 分段读取。已存储的日志不会变化，因此成功响应会在 CDN 缓存一年。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -3564,8 +3567,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/server-log-search',
     summary: text('Search complete benchmark logs', '搜索完整基准测试日志'),
     description: text(
-      'Runs a literal, case-insensitive search across every stored .log/.out file for one benchmark result. Launch files such as recipe.lock.yaml are not searched. The bounded response contains contextual snippets without transferring complete log files. One request scans at most 64 million characters across all files; incomplete is true when that budget stopped the scan before the end. A search that exceeds its time budget returns 504.',
-      '在某个基准测试结果对应的所有已存储 .log/.out 文件中，按字面值执行不区分大小写的搜索，不搜索 recipe.lock.yaml 等启动文件。响应仅返回数量受限的上下文片段，无需传输完整日志文件。单次请求在所有文件中最多扫描 6,400 万个字符；若扫描因该上限而未到达末尾，incomplete 为 true。搜索超时则返回 504。',
+      'MiniMax M4 preview points always return no matches because deployment details are withheld. Runs a literal, case-insensitive search across every stored .log/.out file for one benchmark result. Launch files such as recipe.lock.yaml are not searched. The bounded response contains contextual snippets without transferring complete log files. One request scans at most 64 million characters across all files; incomplete is true when that budget stopped the scan before the end. A search that exceeds its time budget returns 504.',
+      'MiniMax M4 预览结果不公开部署配置，搜索结果始终为空。在某个基准测试结果对应的所有已存储 .log/.out 文件中，按字面值执行不区分大小写的搜索，不搜索 recipe.lock.yaml 等启动文件。响应仅返回数量受限的上下文片段，无需传输完整日志文件。单次请求在所有文件中最多扫描 6,400 万个字符；若扫描因该上限而未到达末尾，incomplete 为 true。搜索超时则返回 504。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -3660,8 +3663,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/server-log-files',
     summary: text('List stored benchmark log files', '列出已存储的基准测试日志文件'),
     description: text(
-      'Lists every file retained from the matching server-log artifact: each .log and .out file, plus the launch files srtctl and the engines write (recipe.lock.yaml, srtctl config.yaml, fingerprint_<role>_w<N>.json, trtllm_config_*.yaml, SGLang *_config.json and benchmark_command.txt). Paths are returned relative to the artifact root, with the primary log file first. Bundles ingested before launch files were kept list only logs until they are backfilled.',
-      '列出匹配服务器日志产物中保留的所有文件：每个 .log 和 .out 文件，以及 srtctl 和推理引擎写出的启动文件（recipe.lock.yaml、srtctl 的 config.yaml、fingerprint_<role>_w<N>.json、trtllm_config_*.yaml、SGLang 的 *_config.json 和 benchmark_command.txt）。路径相对于产物根目录返回，主日志文件排在首位。早于此改动导入的文件集合在完成回填前只包含日志文件。',
+      'MiniMax M4 preview points return 404 because deployment details are withheld. Lists every file retained from the matching server-log artifact: each .log and .out file, plus the launch files srtctl and the engines write (recipe.lock.yaml, srtctl config.yaml, fingerprint_<role>_w<N>.json, trtllm_config_*.yaml, SGLang *_config.json and benchmark_command.txt). Paths are returned relative to the artifact root, with the primary log file first. Bundles ingested before launch files were kept list only logs until they are backfilled.',
+      'MiniMax M4 预览结果不公开部署配置，因此返回 404。列出匹配服务器日志产物中保留的所有文件：每个 .log 和 .out 文件，以及 srtctl 和推理引擎写出的启动文件（recipe.lock.yaml、srtctl 的 config.yaml、fingerprint_<role>_w<N>.json、trtllm_config_*.yaml、SGLang 的 *_config.json 和 benchmark_command.txt）。路径相对于产物根目录返回，主日志文件排在首位。早于此改动导入的文件集合在完成回填前只包含日志文件。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -3713,8 +3716,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/reproduce',
     summary: text('Read how a benchmark result was produced', '读取基准测试结果的复现信息'),
     description: text(
-      'MiniMax M4 preview points return 404 because deployment details are withheld. Returns the stored configuration of one benchmark result, its producing workflow run, and the launch facts its stored logs record. config is identical to the stored config the dashboard Reproduce drawer shows. logs.launch lists the services, workers, frontends and benchmark command with each exact environment and command line that srtctl wrote to its sweep log (first 2 MiB); it is null for runs launched without srtctl. logs.engine has the arguments vLLM or SGLang printed at startup and the NCCL, CUDA (NCCL build) and TensorRT-LLM versions found in the first 1 MiB of one engine log. logs.config_files holds the srtctl recipe (config.yaml, recipe.lock.yaml) and engine config files saved with the logs, deduplicated by content; logs.fingerprints summarizes each worker fingerprint (GPU, driver, CUDA toolkit, NCCL, Python, OS, framework build); logs.benchmark_command is the benchmark client command. Bundles stored before these files were kept have empty lists. logs is null when no log bundle is stored. Nothing is inferred from the configuration.',
-      'MiniMax M4 预览结果不公开部署配置，因此返回 404。返回某个基准测试结果的已存储配置、产生该结果的工作流运行，以及其已存储日志中记录的启动信息。config 与仪表盘复现抽屉中显示的已存储配置完全一致。logs.launch 列出 srtctl 写入 sweep 日志（前 2 MiB）的各个服务、worker、前端和基准测试命令，以及每一项的完整环境变量和命令行；未使用 srtctl 启动的运行该字段为 null。logs.engine 包含 vLLM 或 SGLang 启动时输出的参数，以及在某个引擎日志前 1 MiB 中找到的 NCCL、CUDA（NCCL 构建版本）和 TensorRT-LLM 版本。logs.config_files 包含随日志保存的 srtctl 配置方案（config.yaml、recipe.lock.yaml）和引擎配置文件，内容相同的文件只保留一份；logs.fingerprints 汇总每个 worker 的环境指纹（GPU、驱动、CUDA 工具包、NCCL、Python、操作系统和框架构建版本）；logs.benchmark_command 为基准测试客户端命令。在开始保存这些文件之前存储的文件集合，对应列表为空。没有已存储日志时 logs 为 null。所有信息均不从配置推断。',
+      'MiniMax M4 preview points return 404 because deployment details are withheld. Returns the stored configuration of one benchmark result, its producing workflow run, and the launch facts its stored logs record. config is identical to the stored config the dashboard Reproduce drawer shows. logs.launch lists the services, workers, frontends and benchmark command with each exact environment and command line that srtctl wrote to its sweep log (first 2 MiB); it is null for runs launched without srtctl. logs.engine has the arguments vLLM or SGLang printed at startup and the NCCL, CUDA (NCCL build) and TensorRT-LLM versions found in the first 1 MiB of one engine log. logs.config_files holds the srtctl recipe (config.yaml, recipe.lock.yaml) and engine config files saved with the logs, deduplicated by content; logs.fingerprints summarizes each worker fingerprint (GPU, driver, CUDA toolkit, NCCL, Python, OS, framework build); logs.benchmark_command is the benchmark client command. Bundles stored before these files were kept have empty lists. logs is null when no log bundle is stored. Nothing is inferred from the configuration. command and environment are what the Reproduce drawer derives from these facts: the recorded launch script or engine arguments (or why there is none), and each recorded version or setting, null where the artifacts do not record it. Both are null for results the dashboard offers no Reproduce drawer for, such as accelerators other than NVIDIA and AMD GPUs.',
+      'MiniMax M4 预览结果不公开部署配置，因此返回 404。返回某个基准测试结果的已存储配置、产生该结果的工作流运行，以及其已存储日志中记录的启动信息。config 与仪表盘复现抽屉中显示的已存储配置完全一致。logs.launch 列出 srtctl 写入 sweep 日志（前 2 MiB）的各个服务、worker、前端和基准测试命令，以及每一项的完整环境变量和命令行；未使用 srtctl 启动的运行该字段为 null。logs.engine 包含 vLLM 或 SGLang 启动时输出的参数，以及在某个引擎日志前 1 MiB 中找到的 NCCL、CUDA（NCCL 构建版本）和 TensorRT-LLM 版本。logs.config_files 包含随日志保存的 srtctl 配置方案（config.yaml、recipe.lock.yaml）和引擎配置文件，内容相同的文件只保留一份；logs.fingerprints 汇总每个 worker 的环境指纹（GPU、驱动、CUDA 工具包、NCCL、Python、操作系统和框架构建版本）；logs.benchmark_command 为基准测试客户端命令。在开始保存这些文件之前存储的文件集合，对应列表为空。没有已存储日志时 logs 为 null。所有信息均不从配置推断。command 和 environment 是复现抽屉根据上述信息生成的内容：记录的启动脚本或引擎参数（没有时给出原因），以及各项已记录的版本和设置，未记录的项为 null。仪表盘不提供复现抽屉的结果（例如 NVIDIA 和 AMD GPU 以外的加速器），这两个字段均为 null。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -3729,37 +3732,84 @@ export const apiOperations: readonly ApiOperation[] = [
         safePositiveIdSchema,
         447975,
       ),
+      parameter(
+        'prompt',
+        'query',
+        false,
+        'boolean',
+        'Add prompt, the deployment instructions for a coding agent that the drawer copies.',
+        '返回 prompt，即复现抽屉中可复制给编程智能体的部署说明。',
+        { type: 'boolean', default: false },
+        true,
+      ),
     ],
     responses: [
       success(
         'Stored config, producing run, and recorded launch facts.',
         '已存储的配置、产生结果的运行，以及记录的启动信息。',
-        objectSchema({
-          id: integerSchema,
-          config: anyObjectSchema,
-          run: objectSchema({
-            github_run_id: integerSchema,
-            run_attempt: integerSchema,
-            head_sha: nullableStringSchema,
-            run_url: nullableStringSchema,
-            created_at: nullableStringSchema,
-          }),
-          logs: {
-            oneOf: [
-              objectSchema({
-                files: arraySchema(stringSchema),
-                launch_file: nullableStringSchema,
-                engine_file: nullableStringSchema,
-                launch: { oneOf: [anyObjectSchema, { type: 'null' }] },
-                engine: { oneOf: [anyObjectSchema, { type: 'null' }] },
-                config_files: arraySchema(objectSchema({ file: stringSchema, text: stringSchema })),
-                fingerprints: arraySchema(anyObjectSchema),
-                benchmark_command: nullableStringSchema,
-              }),
-              { type: 'null' },
-            ],
+        objectSchemaWithOptional(
+          {
+            id: integerSchema,
+            config: anyObjectSchema,
+            run: objectSchema({
+              github_run_id: integerSchema,
+              run_attempt: integerSchema,
+              head_sha: nullableStringSchema,
+              run_url: nullableStringSchema,
+              created_at: nullableStringSchema,
+            }),
+            logs: {
+              oneOf: [
+                objectSchema({
+                  files: arraySchema(stringSchema),
+                  launch_file: nullableStringSchema,
+                  engine_file: nullableStringSchema,
+                  launch: { oneOf: [anyObjectSchema, { type: 'null' }] },
+                  engine: { oneOf: [anyObjectSchema, { type: 'null' }] },
+                  config_files: arraySchema(
+                    objectSchema({ file: stringSchema, text: stringSchema }),
+                  ),
+                  fingerprints: arraySchema(anyObjectSchema),
+                  benchmark_command: nullableStringSchema,
+                }),
+                { type: 'null' },
+              ],
+            },
+            command: {
+              oneOf: [
+                objectSchema({
+                  kind: { type: 'string', enum: ['recorded'] },
+                  file: stringSchema,
+                  script: stringSchema,
+                }),
+                objectSchema({
+                  kind: { type: 'string', enum: ['engine-args'] },
+                  file: stringSchema,
+                  engine: { type: 'string', enum: ['vLLM', 'SGLang'] },
+                  text: stringSchema,
+                }),
+                objectSchema({
+                  kind: { type: 'string', enum: ['unavailable'] },
+                  reason: { type: 'string', enum: ['no-logs', 'not-recorded'] },
+                }),
+                { type: 'null' },
+              ],
+            },
+            environment: {
+              oneOf: [
+                arraySchema(
+                  objectSchemaWithOptional(
+                    { key: stringSchema, value: nullableStringSchema, href: stringSchema },
+                    ['href'],
+                  ),
+                ),
+                { type: 'null' },
+              ],
+            },
+            prompt: nullableStringSchema,
           },
-        }),
+          ['prompt'],
+        ),
         {
           id: 447975,
           config: {
@@ -3857,12 +3907,21 @@ export const apiOperations: readonly ApiOperation[] = [
             benchmark_command:
               'agentx profile --url http://10.30.1.109:8000 --model deepseek-ai/DeepSeek-V4.1-Flash --concurrency 64',
           },
+          command: {
+            kind: 'recorded',
+            file: 'srt-single-node-logs/logs/sweep_32572.log',
+            script: 'vllm serve deepseek-ai/DeepSeek-V4.1-Flash --data-parallel-size 4',
+          },
+          environment: [
+            { key: 'gpu_sku', value: 'gb200' },
+            { key: 'driver_version', value: '580.126.20' },
+          ],
         },
       ),
       errorResponse(
         '400',
-        'id is missing or invalid.',
-        'id 缺失或无效。',
+        'id is missing or invalid, or prompt is not a boolean.',
+        'id 缺失或无效，或 prompt 不是布尔值。',
         PUBLIC_API_ERRORS.idRequired,
       ),
       errorResponse(
@@ -3982,8 +4041,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/gpu-metrics-point/stats',
     summary: text('Read power load-swing statistics', '读取功耗负载波动统计'),
     description: text(
-      'Load-swing statistics of one benchmark point’s power trace, from stored per-GPU one-second means: peak, min, pre-window P5, window mean, P5/P95, largest 1 s and 5 s change, ramp rates, volatility and skipped telemetry gaps. One entry per power series. scale=nvl72 gives kW per rack as an upper bound; format=csv returns the per-second trace. series=1 (JSON only) adds a trace object to each entry: the per-GPU one-second buckets the Power Timeline draws (t, gpus, devices with worker role, power rows in W per GPU, meanWatts) plus the serving window in unix ms. Responses are no-store.',
-      '某基准测试点的功耗负载波动统计，基于每 GPU 一秒均值：峰值、最小值、窗口前 P5、窗口均值、P5/P95、最大 1 秒与 5 秒变化、升降速率、波动率及遥测间断数。每个功耗序列一条。scale=nvl72 为每机架 kW 上限；format=csv 返回逐秒曲线。series=1（仅 JSON）为每条记录增加 trace 对象：功耗时间线绘制所用的每 GPU 一秒数据桶（t、gpus、带工作角色的 devices、以每 GPU 瓦数计的 power 行、meanWatts），以及以 unix 毫秒表示的服务窗口。响应为 no-store。',
+      'Load-swing statistics of one benchmark point’s power trace, from stored per-GPU one-second means: peak, min, pre-window P5, window mean, P5/P95, largest 1 s and 5 s change, ramp rates, volatility and skipped telemetry gaps. One entry per power series. scale=nvl72 gives kW per rack as an upper bound; format=csv returns the per-second trace. series=1 (JSON only) adds a trace object to each entry: the per-GPU one-second buckets the Power Timeline draws (t, gpus, devices with worker role, power rows in W per GPU, meanWatts) plus the serving window in unix ms. To open the raw telemetry, pass series[].artifact and the benchmark point’s runId (from /api/v1/views/inference) to /api/v1/views/gpu-metrics. If that artifact holds several files, the view names them <artifact>/<file> and an unmatched name returns 400 with the available names. MiniMax M4 preview points return 404 because their deployment details are withheld. Responses are no-store.',
+      '某基准测试点的功耗负载波动统计，基于每 GPU 一秒均值：峰值、最小值、窗口前 P5、窗口均值、P5/P95、最大 1 秒与 5 秒变化、升降速率、波动率及遥测间断数。每个功耗序列一条。scale=nvl72 为每机架 kW 上限；format=csv 返回逐秒曲线。series=1（仅 JSON）为每条记录增加 trace 对象：功耗时间线绘制所用的每 GPU 一秒数据桶（t、gpus、带工作角色的 devices、以每 GPU 瓦数计的 power 行、meanWatts），以及以 unix 毫秒表示的服务窗口。如需查看原始遥测，将 series[].artifact 与该数据点的 runId（来自 /api/v1/views/inference）传给 /api/v1/views/gpu-metrics。若一个产物包含多个文件，该视图中的名称为 <artifact>/<file>；名称不匹配时返回 400，并列出可用名称。MiniMax M4 预览结果不公开部署配置，因此返回 404。响应为 no-store。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -4233,8 +4292,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/trace-server-metrics',
     summary: text('Read trace server metrics', '读取跟踪服务器指标'),
     description: text(
-      'If meta.server_trace_identity_mismatch or meta.server_profile_invalid is 1, the response contains point metadata but no trace data: all series and sources are empty and zero time bounds indicate an unavailable window. A linked replay with valid completed response usage but no server metrics file also returns metadata with zero bounds and empty series, retaining the three response usage fields. If meta.server_partial_capture is 1, stored aggregate throughput intervals failed coverage checks and gauges reflect only reporting endpoints. A gauge-only capture does not set this flag. When meta.server_counter_status is not verified, the default throughput and cache series are empty. Physical worker and role throughput, queue depth and KV occupancy remain independent. When meta.server_cache_available is false, cache rates are null and cache series are empty for all sources. A verified profiling total does not guarantee valid intervals. When invalid default prefix hit rates are omitted, meta.server_prefix_samples_omitted and meta.server_prefix_samples_total cover the full trace. If none remain, meta.server_prefix_samples_reason is no_valid_samples. The optional server_response_prompt_tokens, server_response_generation_tokens and server_response_requests report usage from successful profiling responses. They can appear together despite a token-count mismatch, but never for a mismatched trace, an invalid profile or as substitute service counters. ATOM divides cache hits by admitted prompt tokens. Do not add prefill bootstrap tokens when decode already covers client output. Scope identifies the token series: aggregate for a non-disaggregated deployment, service for prefill input and decode output, frontend for checked request-level counters and pooled for potentially overlapping endpoints. In pooled scope the default prefillTps, decodeTps, prefixCacheHitRate, prefixCacheHitsTps and promptTokensBySource are empty even if separate profiling totals are verified. Select an explicit source to inspect physical work. Role totals and physical work are alternatives to worker series, not additional measurements. Returns point metadata, including prefill/decode TP, EP, DP attention, worker counts, physical GPU counts and recipe_fingerprint for cache-reuse links, and chart-ready aggregate time series for cache usage, queue depth, prefill and decode throughput, and prompt-token sources. metricSources contains source descriptors; source-specific arrays are loaded by the point-detail UI only when selected. For TokenSpeed, the cache-hit rate and prompt-token sources divide device (HBM) and host (CPU offload) prefix hits by the prompt tokens of admitted requests, excluding the decode endpoints of a disaggregated deployment; prefillTps counts the prompt tokens of ended requests and decodeTps the generated tokens. hostKvCacheUsage stays empty, as does any series whose counters the run did not export. Disaggregated TRT-LLM aggregate prompt and cache-hit series exclude identified decode endpoints; per-source drilldowns retain their own measurements. Source endpoint URLs, source ids and engine labels are sanitized like server logs: public addresses read ***REDACTED***, and ids that would then collide gain a #2, #3 suffix.',
-      'meta.server_trace_identity_mismatch 或 meta.server_profile_invalid 为 1 时只返回数据点元数据，各项序列和来源均为空，时间边界为 0 表示采集窗口不可用。已关联的回放若有有效的已完成响应计量但缺少服务端指标文件，也只返回元数据、零时间边界和空序列，保留三项响应计量。meta.server_partial_capture 为 1 表示已有的汇总吞吐量序列未通过覆盖范围检查，KV 占用率和队列仅反映上报数据的端点。仅采集占用率或队列时不设置此标记。meta.server_counter_status 不为 verified 时，默认吞吐量和缓存序列为空。各 worker 和角色的物理吞吐量、队列深度和 KV 占用率独立显示。meta.server_cache_available 为 false 时，缓存命中率为 null，所有来源的缓存命中和构成序列均为空。profiling 汇总值已核实不代表各时间区间均有效。默认前缀缓存命中率存在无效样本时，meta.server_prefix_samples_omitted 和 meta.server_prefix_samples_total 分别表示完整 trace 中排除的样本数和原始样本总数。全部无效时，meta.server_prefix_samples_reason 为 no_valid_samples。可选字段 server_response_prompt_tokens、server_response_generation_tokens 和 server_response_requests 同时返回，分别统计 profiling 阶段成功响应中的输入 token、输出 token 和请求数。token 计数不一致时仍可返回这三项，但 trace 不匹配或 profiling 数据无效时不返回，也不能用它们代替服务计数器。ATOM 的缓存命中率以准入阶段的输入 token 总数为分母；解码端计数覆盖客户端输出时，不再重复加上预填充端生成的首个 token。scope 表示 token 计数范围：aggregate 为非分离部署，service 统计预填充端输入和解码端输出，frontend 采用与客户端核对过的前端计数，pooled 表示各端点可能重复计数。scope 为 pooled 时，即使单独核实了 profiling 汇总值，默认的 prefillTps、decodeTps、prefixCacheHitRate、prefixCacheHitsTps 和 promptTokensBySource 仍为空。需要主动选择数据源才能查看物理工作量。不要把角色汇总值与各工作进程的数值相加。返回数据点元数据（含 prefill/decode TP、EP、DP attention、worker 数、物理 GPU 数及 recipe_fingerprint，用于缓存复用链接），以及可直接用于图表的聚合时间序列，涵盖缓存使用率、队列深度、prefill/decode 吞吐量和 prompt token 来源。metricSources 包含各来源的描述信息；仅当用户在数据点详情界面选择某个来源时，才会加载该来源对应的数组。TokenSpeed 的缓存命中率和 prompt token 来源以已准入请求的 prompt token 数为分母，分别统计设备（HBM）和主机（CPU offload）的 prefix 命中，且不计入分离式部署的 decode 端点；prefillTps 统计已结束请求的 prompt token，decodeTps 统计生成的 token。hostKvCacheUsage 保持为空，运行未导出对应计数器的序列同样为空。分离式 TRT-LLM 的聚合 prompt 和缓存命中率序列不计入已识别的 decode 端点；按来源查看时，仍保留各端点自身的测量值。来源端点 URL、来源 ID 和引擎标签按服务器日志的规则脱敏：公网地址显示为 ***REDACTED***，脱敏后重复的 ID 会加上 #2、#3 后缀。',
+      'For MiniMax M4 preview points, meta keeps only the identity of the point and its completed response usage. Topology, worker, offload and router fields and cache rates are absent, scope and kvCachePoolTokens are null, and every series and metricSources is empty. If meta.server_trace_identity_mismatch or meta.server_profile_invalid is 1, the response contains point metadata but no trace data: all series and sources are empty and zero time bounds indicate an unavailable window. A linked replay with valid completed response usage but no server metrics file also returns metadata with zero bounds and empty series, retaining the three response usage fields. If meta.server_partial_capture is 1, stored aggregate throughput intervals failed coverage checks and gauges reflect only reporting endpoints. A gauge-only capture does not set this flag. When meta.server_counter_status is not verified, the default throughput and cache series are empty. Physical worker and role throughput, queue depth and KV occupancy remain independent. When meta.server_cache_available is false, cache rates are null and cache series are empty for all sources. A verified profiling total does not guarantee valid intervals. When invalid default prefix hit rates are omitted, meta.server_prefix_samples_omitted and meta.server_prefix_samples_total cover the full trace. If none remain, meta.server_prefix_samples_reason is no_valid_samples. The optional server_response_prompt_tokens, server_response_generation_tokens and server_response_requests report usage from successful profiling responses. They can appear together despite a token-count mismatch, but never for a mismatched trace, an invalid profile or as substitute service counters. ATOM divides cache hits by admitted prompt tokens. Do not add prefill bootstrap tokens when decode already covers client output. Scope identifies the token series: aggregate for a non-disaggregated deployment, service for prefill input and decode output, frontend for checked request-level counters and pooled for potentially overlapping endpoints. In pooled scope the default prefillTps, decodeTps, prefixCacheHitRate, prefixCacheHitsTps and promptTokensBySource are empty even if separate profiling totals are verified. Select an explicit source to inspect physical work. Role totals and physical work are alternatives to worker series, not additional measurements. Returns point metadata, including prefill/decode TP, EP, DP attention, worker counts, physical GPU counts and recipe_fingerprint for cache-reuse links, and chart-ready aggregate time series for cache usage, queue depth, prefill and decode throughput, and prompt-token sources. metricSources contains source descriptors; source-specific arrays are loaded by the point-detail UI only when selected. For TokenSpeed, the cache-hit rate and prompt-token sources divide device (HBM) and host (CPU offload) prefix hits by the prompt tokens of admitted requests, excluding the decode endpoints of a disaggregated deployment; prefillTps counts the prompt tokens of ended requests and decodeTps the generated tokens. hostKvCacheUsage stays empty, as does any series whose counters the run did not export. Disaggregated TRT-LLM aggregate prompt and cache-hit series exclude identified decode endpoints; per-source drilldowns retain their own measurements. Source endpoint URLs, source ids and engine labels are sanitized like server logs: public addresses read ***REDACTED***, and ids that would then collide gain a #2, #3 suffix.',
+      'MiniMax M4 预览结果的 meta 只保留数据点标识和已完成响应的用量，不含拓扑、worker、offload、路由字段和 cache 命中率。scope 和 kvCachePoolTokens 为 null，各项序列和 metricSources 均为空。meta.server_trace_identity_mismatch 或 meta.server_profile_invalid 为 1 时只返回数据点元数据，各项序列和来源均为空，时间边界为 0 表示采集窗口不可用。已关联的回放若有有效的已完成响应计量但缺少服务端指标文件，也只返回元数据、零时间边界和空序列，保留三项响应计量。meta.server_partial_capture 为 1 表示已有的汇总吞吐量序列未通过覆盖范围检查，KV 占用率和队列仅反映上报数据的端点。仅采集占用率或队列时不设置此标记。meta.server_counter_status 不为 verified 时，默认吞吐量和缓存序列为空。各 worker 和角色的物理吞吐量、队列深度和 KV 占用率独立显示。meta.server_cache_available 为 false 时，缓存命中率为 null，所有来源的缓存命中和构成序列均为空。profiling 汇总值已核实不代表各时间区间均有效。默认前缀缓存命中率存在无效样本时，meta.server_prefix_samples_omitted 和 meta.server_prefix_samples_total 分别表示完整 trace 中排除的样本数和原始样本总数。全部无效时，meta.server_prefix_samples_reason 为 no_valid_samples。可选字段 server_response_prompt_tokens、server_response_generation_tokens 和 server_response_requests 同时返回，分别统计 profiling 阶段成功响应中的输入 token、输出 token 和请求数。token 计数不一致时仍可返回这三项，但 trace 不匹配或 profiling 数据无效时不返回，也不能用它们代替服务计数器。ATOM 的缓存命中率以准入阶段的输入 token 总数为分母；解码端计数覆盖客户端输出时，不再重复加上预填充端生成的首个 token。scope 表示 token 计数范围：aggregate 为非分离部署，service 统计预填充端输入和解码端输出，frontend 采用与客户端核对过的前端计数，pooled 表示各端点可能重复计数。scope 为 pooled 时，即使单独核实了 profiling 汇总值，默认的 prefillTps、decodeTps、prefixCacheHitRate、prefixCacheHitsTps 和 promptTokensBySource 仍为空。需要主动选择数据源才能查看物理工作量。不要把角色汇总值与各工作进程的数值相加。返回数据点元数据（含 prefill/decode TP、EP、DP attention、worker 数、物理 GPU 数及 recipe_fingerprint，用于缓存复用链接），以及可直接用于图表的聚合时间序列，涵盖缓存使用率、队列深度、prefill/decode 吞吐量和 prompt token 来源。metricSources 包含各来源的描述信息；仅当用户在数据点详情界面选择某个来源时，才会加载该来源对应的数组。TokenSpeed 的缓存命中率和 prompt token 来源以已准入请求的 prompt token 数为分母，分别统计设备（HBM）和主机（CPU offload）的 prefix 命中，且不计入分离式部署的 decode 端点；prefillTps 统计已结束请求的 prompt token，decodeTps 统计生成的 token。hostKvCacheUsage 保持为空，运行未导出对应计数器的序列同样为空。分离式 TRT-LLM 的聚合 prompt 和缓存命中率序列不计入已识别的 decode 端点；按来源查看时，仍保留各端点自身的测量值。来源端点 URL、来源 ID 和引擎标签按服务器日志的规则脱敏：公网地址显示为 ***REDACTED***，脱敏后重复的 ID 会加上 #2、#3 后缀。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -4324,10 +4383,12 @@ export const apiOperations: readonly ApiOperation[] = [
               'For split TRT-LLM deployments, only the independently measured decode pool is shown. A combined prefill and decode capacity cannot support this reference line.',
           },
           scope: {
-            type: 'string',
-            enum: ['aggregate', 'service', 'frontend', 'pooled'],
+            oneOf: [
+              { type: 'string', enum: ['aggregate', 'service', 'frontend', 'pooled'] },
+              { type: 'null' },
+            ],
             description:
-              'Scope of token series. Pooled scope withholds default throughput and cache-hit intervals. Queue and occupancy still describe the deployment.',
+              'Null for a preview whose deployment is withheld. Scope of token series. Pooled scope withholds default throughput and cache-hit intervals. Queue and occupancy still describe the deployment.',
           },
           metricSources: arraySchema(anyObjectSchema),
         }),

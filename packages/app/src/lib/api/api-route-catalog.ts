@@ -86,6 +86,22 @@ export const apiRouteCatalog = [
     sourceSha256: 'a7be0329b67bc74b6a502de44724a8f1f0059d107c3d4378f62f7fa3e3765990',
   },
   {
+    source: 'src/app/api/v1/views/agentx-catalog/route.ts',
+    path: '/api/v1/views/agentx-catalog',
+    method: 'GET',
+    classification: 'published-read',
+    operationId: 'get-agentx-catalog-view',
+    sourceSha256: 'c2a7d722c3e74b65bca536efdf76553f251ddce1246977b08135a0bba97c6a6c',
+  },
+  {
+    source: 'src/app/api/v1/views/agentx-point/route.ts',
+    path: '/api/v1/views/agentx-point',
+    method: 'GET',
+    classification: 'published-read',
+    operationId: 'get-agentx-point-view',
+    sourceSha256: '2a6ecdf6f4a010022b497f3ab825bee98a993c30376fd8e11f1e98e10fb4478c',
+  },
+  {
     source: 'src/app/api/v1/views/model-architectures/route.ts',
     path: '/api/v1/views/model-architectures',
     method: 'GET',
@@ -107,7 +123,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-calculator-view',
-    sourceSha256: '6279aaab0cf2e45348ebfd403ef512d2ed1c0eeb750396abe18f1ed7105e00ec',
+    sourceSha256: '7257827dfa8f32b7b34d6ebdd324949f26ff2297dcff8b3f3994b49deef82281',
   },
   {
     source: 'src/app/api/v1/views/collectivex/route.ts',
@@ -115,7 +131,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-collectivex-view',
-    sourceSha256: '8c17d6095a886a599fb2bdd5af9662cfd6d66b73c4e06d00a4167e7c9c102d20',
+    sourceSha256: '0bf86b5fcb343751ba4bed29b95d0a2ac29ebc821b97d9be6c449340dc5a480a',
   },
   {
     source: 'src/app/api/v1/views/compare/route.ts',
@@ -123,7 +139,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-compare-view',
-    sourceSha256: '93c9df2c3503607166beeb69bae000f67284335750abaef3864b4f8508c3a255',
+    sourceSha256: 'b4ba67f66328ad149de4d117026c5727d12af2bc10380ecd4825afd559fd2a1b',
   },
   {
     source: 'src/app/api/v1/views/current-inferencex-image/route.ts',
@@ -139,7 +155,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-evaluation-view',
-    sourceSha256: '39cceb490d2259e3df48e289bfbfa2b1db29251451c54588ae959a8850c01517',
+    sourceSha256: '812649044530ee656b5d523fb2a44679ce0c27f1e85825185e06573974129d7d',
   },
   {
     source: 'src/app/api/v1/views/first-token/route.ts',
@@ -155,7 +171,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-fleet-view',
-    sourceSha256: '9558e5b6df549490d2fcdf01f39770309d12b96783704851be951c8874137cc8',
+    sourceSha256: '01fdbcd806242039bb88fa06966a3b1696490c31d0557817036a9f1b7e51e35c',
   },
   {
     source: 'src/app/api/v1/views/gpu-metrics/route.ts',
@@ -171,7 +187,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-gpu-specs-view',
-    sourceSha256: 'afebf0b12a371d9e13a3ac3b22886f8311366b6e69795384889b5c829ad11c3c',
+    sourceSha256: 'b9ed4320ff243934d504223d994dbee6062ab2f31a0d786000a7d1c5f467284e',
   },
   {
     source: 'src/app/api/v1/views/powerx-rating/route.ts',
@@ -187,7 +203,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-historical-view',
-    sourceSha256: '14ad0fceeb8737bc6e2b955b1d9ad86c1d5b2f0019e92b2e9b59cd395f22eb01',
+    sourceSha256: 'c3b00f10d6509cf772734afba442895ebe752c46aa17afde005731cf626621fc',
   },
   {
     source: 'src/app/api/v1/views/inference/route.ts',
@@ -195,7 +211,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-inference-view',
-    sourceSha256: 'a0538c910b2e932216572f2317a1ff230abbfd2184b152be5315bafda54e4334',
+    sourceSha256: 'fb20aefa62d6bcd7d6fc9c77cedb5b06bb5d8beb46e5e146e51bd7f4f706df1a',
   },
   {
     source: 'src/app/api/v1/views/options/route.ts',
@@ -205,7 +221,7 @@ export const apiRouteCatalog = [
     operationId: 'get-view-options',
     // Kimi K3.1 Pro leads MODEL_OPTIONS and the inference landing route;
     // explicit-model API requirements and defaults.model remain unchanged.
-    sourceSha256: 'b74c343f957fe3e57787b4e91b57058a6dcf8e1a1326e7bb7a720f1f51e4a848',
+    sourceSha256: 'de45abd9f144c452cbb1957d83638d3aa73be9eea01f08307915fdc45d945be9',
   },
   {
     source: 'src/app/api/v1/views/overview/route.ts',
@@ -237,7 +253,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-rankings-view',
-    sourceSha256: 'bad920ccdec04b2a4107abc07af4142635a8664dc91a167e0e4e6348f995af9c',
+    sourceSha256: 'a7f450d44b7f49e88a4f9032d022c1a1d5e7b6ff33ca3d9bf7f1e3f5783c5502',
   },
   {
     source: 'src/app/api/v1/views/reliability/route.ts',
@@ -261,7 +277,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-video-view',
-    sourceSha256: '72312bfced75e3a05682a8d6030ec5fd32a52096a628bc196dc2f57056dd671a',
+    sourceSha256: '90cd6b5a181d2cd6e9370bbe91445b8ba28a00f089de0b1c6c620c2e509e8441',
   },
   {
     source: 'src/app/api/v1/views/operatorx/route.ts',
@@ -269,7 +285,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-operatorx-view',
-    sourceSha256: '23d8027324c4b52b7391d0cdc69e51142ac2aef2250e9569cacf0cf03dbaf1c8',
+    sourceSha256: 'bb48ccac9aa0ae393d0bc02221104756acd0d6876b9a1e90eb277a133c493a5e',
   },
   // Agentic Workload Explorer page backend (frozen ProxyTrace snapshot).
   {
@@ -576,7 +592,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-ubenchx-view',
-    sourceSha256: '9f770d51663f6b0395f07c3d9a58f5eea53a92ce66fededc86ea91a13fcd808a',
+    sourceSha256: '4944a8bf2f6bcc0edf4fa60e7a94857199cca9c8375774b769333bec13e62f5e',
   },
   {
     source: 'src/app/api/v1/operatorx/runs/route.ts',
@@ -1031,7 +1047,7 @@ export const apiRouteCatalog = [
       en: 'Point-detail BFF accepting a positive safe-integer id and returning linked PowerX telemetry series, per-GPU statistics computed from their stored samples and retained validation/audit metadata. Every read checks a live DB revision before using the Blob payload cache. Payloads are private, no-cache with an ETag derived from that revision, so a matching If-None-Match gets a 304 without loading the payload. Missing data returns a no-store 404, and database failures remain no-store errors. Re-ingest, shared-link and statistics algorithm version changes do not require manual cache purges. The CI publication verifier reads it after each telemetry ingest. Coupled to the PowerX tab implementation.',
       zh: '数据点详情 BFF；id 必须为正安全整数，返回关联的 PowerX 遥测序列、由已存样本计算的每 GPU 统计，以及保留的验证与审计元数据。每次读取先核对数据库版本再使用 Blob 缓存。数据响应为 private, no-cache，ETag 由该版本派生，匹配的 If-None-Match 不加载数据直接返回 304。数据缺失返回 no-store 的 404，数据库故障仍作为 no-store 错误返回。重新入库、共享链接及统计算法版本变化无需手动清理缓存。CI 发布校验会在每次遥测入库后读取此接口。与 PowerX 标签页实现紧密耦合。',
     },
-    sourceSha256: 'b7e0de35db77b317ac8efb032e7ffe5615c587689011469f11fb1ded209266e5',
+    sourceSha256: '79441909aeb05ac68e846d11e04390985dbd37a3342f16dd8850c38ed46712da',
   },
   {
     source: 'src/app/api/v1/gpu-metrics-point/stats/route.ts',
@@ -1039,7 +1055,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-gpu-metrics-point-stats',
-    sourceSha256: '5807c40f3f876a1075df036baa4b39a9bbae24dd738360df7ed07c2461ca6ec7',
+    sourceSha256: '3450cb85497d328d08ab05265a1da507967ed2d8bb7d708c34f7c91f1d2ec147',
   },
   {
     source: 'src/app/api/v1/reproduce/route.ts',
@@ -1047,7 +1063,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-reproduce',
-    sourceSha256: 'cbcd6499056855641afc118483b04ff2cdb6fc59cd5d1a7778af4ce04c1ce8fc',
+    sourceSha256: '6d1ac7d09538f9998086503e454ab2f2963964365d2d0f72516bd53f95049b89',
   },
   {
     source: 'src/app/api/v1/request-chart-data/route.ts',
@@ -1104,7 +1120,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-server-log-files',
-    sourceSha256: '8e7ff48404adac898c77813131b04881cc853eb6526b0c474c2ce43dca39c1ec',
+    sourceSha256: 'e2ca5903b9e90ebb5217a54d9f0a57f2f9993bd554caeb2744ea1422829bff3e',
   },
   {
     source: 'src/app/api/v1/server-log-search/route.ts',
@@ -1112,7 +1128,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'search-server-logs',
-    sourceSha256: 'e62c0dd3c357d1ef732764a7664eb3a477907c5b5af8a04483fa7c1aa2a567b0',
+    sourceSha256: 'a1089f6f72f4501b4e18410c36fb8bb40aa862c2ff26bc57445a14af04bd3d24',
   },
   {
     source: 'src/app/api/v1/server-log/route.ts',
@@ -1120,7 +1136,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-server-log',
-    sourceSha256: '7ad66d056dad2b57d9280b78e69e591a2b5b69d2151378a55046384adac4b528',
+    sourceSha256: 'a734afc250d10f3766a36e38c241fc43f1eea784487f56f63e1ddd2ae255ba6f',
   },
   {
     source: 'src/app/api/v1/submissions/route.ts',
@@ -1163,7 +1179,7 @@ export const apiRouteCatalog = [
       en: 'Agentic point-detail BFF that lazily returns the full time-series arrays for one UI-selected metric source.',
       zh: '智能体数据点详情页专用 BFF；按界面选择按需返回单个指标来源的完整时间序列。',
     },
-    sourceSha256: '3ff4257c8634ef0a45e24c974df90f98163b844f31119762b30d3f07730afb53',
+    sourceSha256: 'e85f9d37b8ea06244693ce79c21ce38c9097657cd09191873de16069e2c69b80',
   },
   {
     source: 'src/app/api/v1/trace-server-metrics/route.ts',
@@ -1171,7 +1187,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-trace-server-metrics',
-    sourceSha256: '44682766ca3357fe7505c125fc4601efc0b8df9c4f3de4defc6725348862591e',
+    sourceSha256: '01f9c8d51da32560c85e8458a2d28d84fd39257ac0f85eabdb581875751e98fb',
   },
   {
     source: 'src/app/api/v1/workflow-changelogs/route.ts',
@@ -1396,7 +1412,7 @@ export interface ApiContractSourceDigest {
 export const apiContractSourceDigests = [
   {
     source: 'src/lib/api/public-pages.ts',
-    sourceSha256: '0d4b1df0552cf49d4d05cdb410c411f972a8d7dd731a5e285fe2e705202d8640',
+    sourceSha256: '092d66bbaaa2a339382c96c2672596a0ad61298cbd85a1d6531477969d298514',
     reviewArea: {
       en: 'Page patterns and their published GET paths.',
       zh: '页面路径模板及其对应的公开 GET 接口。',
@@ -1412,7 +1428,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/api/public-content.ts',
-    sourceSha256: '829cc8b1fa5e7e1627714e61432c33bdeefc4d5fb4123a5f92d07386721838b8',
+    sourceSha256: '88214c7eeef71089813ae7a79e5a255f64b87fb3dfaf3490e58d4728e26dcd3c',
     reviewArea: {
       en: 'Public content fields, selectors and visibility.',
       zh: '公开内容的字段、筛选参数和可见范围。',
@@ -1476,7 +1492,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/live-seo/run-rankings-data.server.ts',
-    sourceSha256: 'd66d8cf204eb52e274f6d364d234f7d4b483aad134baa50cc8de6cac5a1b2045',
+    sourceSha256: '45389be2233eb70698ee2d6bda019257f937188f3376e8c77d36556e5e83bf8e',
     reviewArea: {
       en: 'Available model and GPU pairs, scenario selection and run measurements.',
       zh: '有实测结果的模型与 GPU 组合、场景选择及测试数据。',
@@ -1597,7 +1613,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/ubenchx/rubin/results.ts',
-    sourceSha256: '06f19c263550ed16d41b449113d24335105ee4a891aaf89a626b40dc95ff8a5a',
+    sourceSha256: 'cdc8580eb54a3f0895a14c95b7d8d86b5ee81f360a26f5d974f079582c85ce14',
     reviewArea: {
       en: 'The Rubin microbenchmark results the uBenchX API serves for hardware=rubin, one per test.',
       zh: 'uBenchX API 在 hardware=rubin 时返回的 Rubin 微基准测试结果，每个测试一项。',
@@ -1691,6 +1707,46 @@ export const apiContractSourceDigests = [
     reviewArea: {
       en: 'OperatorX distribution metric, normalization, matching, hardware filters, and quantiles shared by UI and page-owned API.',
       zh: 'OperatorX 分布图的指标、归一化、匹配用例、硬件筛选和分位数，由 UI 与页面专属 API 共用。',
+    },
+  },
+  {
+    source: 'src/lib/operatorx/model-breakdown.ts',
+    sourceSha256: 'd6f6474ef801092d26ec83717735aea78e5fe357078c3c406450c3326dbc7b70',
+    reviewArea: {
+      en: 'OperatorX view=model assembly: split, precision and size defaults, per-GPU medians, size sweeps and fold keys, built from the functions the model page calls.',
+      zh: 'OperatorX view=model 的组装逻辑：切分、精度与尺寸默认值，各 GPU 中位数、全尺寸扫描及折叠键，均调用模型页所用的函数。',
+    },
+  },
+  {
+    source: 'src/components/operatorx/model-view/resolve.ts',
+    sourceSha256: '3f73ddb0af4f79925505a96fcf31ef0f6efa551e9342181bfb7da8ca7cfde4df',
+    reviewArea: {
+      en: 'OperatorX model page splits, precisions, size bins, slot cases and shape families shared by UI and view=model.',
+      zh: 'OperatorX 模型页的切分、精度、尺寸分桶、算子用例及形状分组，由 UI 与 view=model 共用。',
+    },
+  },
+  {
+    source: 'src/components/operatorx/compare/advantage.ts',
+    sourceSha256: '4c1ad02c0067289e192dc2d9b1e0cd96adf636360b7f47311cd75add08ab0ffe',
+    reviewArea: {
+      en: 'OperatorX geometric-mean advantage over a baseline and its precision or size groups, shared by the chart and view=compare.',
+      zh: 'OperatorX 相对基线的几何平均优势及按精度或尺寸的分组，由图表与 view=compare 共用。',
+    },
+  },
+  {
+    source: 'src/components/operatorx/compare/roofline-bound.ts',
+    sourceSha256: '552d9fd5864375c2abb8e7dac5d2a5a98f95374e73d345077fdd1acd9cfd09bf',
+    reviewArea: {
+      en: 'OperatorX roofline time by compute, memory and link, ridge share and effective FLOP/byte shared by the roofline chart and view rows.',
+      zh: 'OperatorX 按算力、内存和互联拆分的 roofline 时间、拐点占比及有效 FLOP/byte，由 roofline 图与视图数据行共用。',
+    },
+  },
+  {
+    source: 'src/lib/operatorx/kernel-times.ts',
+    sourceSha256: '40895a9a0e8daff83e9540a16c7dfe78777090fb9b83417b3621743c8dd768e1',
+    reviewArea: {
+      en: 'OperatorX per-kernel time and share, read from the replay for complete split traces, shared by the case detail and view=timeline.',
+      zh: 'OperatorX 各内核的耗时与占比，完整的切分追踪取自回放，由用例详情与 view=timeline 共用。',
     },
   },
   {
@@ -2040,10 +2096,10 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results-clips.ts',
-    sourceSha256: 'bb4164edd6dbc05825e3f117e46930ef6bdfd53ab5cd7e010abd13dad838a16c',
+    sourceSha256: '42e02fe0e7ea8bc709a9bf9cdb60b401d20c9a4cf776da927cad928f1c8b976e',
     reviewArea: {
-      en: 'Exact candidate/reference pairing, unscored reasons and per-clip quality projection shared by Results and the overview API, including PSNR without media for an unstored named run.',
-      zh: 'Results 与 overview API 共用的精确候选/参考配对、未评分原因及逐条质量投影，包括未存储的指定运行在无媒体时的 PSNR。',
+      en: 'Exact candidate/reference pairing, unscored reasons and per-clip quality projection shared by Results and the overview and compare APIs, including PSNR without media for an unstored named run. Also each clip’s public URL and file checks (approved runs only), every measured request, and the clip pairs of two deployments.',
+      zh: 'Results 与 overview、compare API 共用的精确候选/参考配对、未评分原因及逐条质量投影，包括未存储的指定运行在无媒体时的 PSNR；以及每条视频的公开 URL 与文件检查（仅限已批准的运行）、全部测量请求和两个部署的视频配对。',
     },
   },
   {
@@ -2189,7 +2245,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/components/inference/hooks/interpolated-trend-core.ts',
-    sourceSha256: 'a506cc2009d88e947d711b843f46f88eb0b49f601668f27010a9dceeb7798fab',
+    sourceSha256: '6fef9170e7303a959ecd4da15bbfb4cfa81bc900f3e4a6df8f5bb204bb930394',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2234,7 +2290,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/calculator-extensions.ts',
-    sourceSha256: '71a46e9ea4e3b4b207201d579c1a1204c01091fb9da2d40b5f241b9b12d3baf0',
+    sourceSha256: '151a4c285a564ac28e7293c4ff9db7122f5cdd5be86ae097177145671c9af043',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2261,7 +2317,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/series.ts',
-    sourceSha256: '7232546b543f0ffeb3a30ce7a9922d3d7cf2a8f607d50b8836e5168843bfd54f',
+    sourceSha256: '736c43d52b9dcb0c28eeb9f410345fe0d554c317b9f537aab9aa2f2b10f6b9cd',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2286,7 +2342,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: '3f3cb56e0411389dc6b8f3a50c47f0b9bf57c667d8e70def28b531c30c4accfb',
+    sourceSha256: 'bbfe4ed66197baf24c35f4e857ed8ec826751af08bc0520d55be4821bfd9a150',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2295,7 +2351,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/params.ts',
-    sourceSha256: '26955c89786e22c0bfabd9a700d46ce1539285074cb15235df16d06c36cffd4d',
+    sourceSha256: 'b9a200bd280e573e1b688d331b4f0ae4bc1dacac62da4bd6f8fc96d6a21e7bf4',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2472,7 +2528,7 @@ export const apiContractSourceDigests = [
     // parameter or response shape change, so the docs stand.
     // MiniMax M4 joins OVERVIEW_MODEL_SCENARIOS as AgentX-only. No parameter or
     // response shape change, so the docs stand.
-    sourceSha256: 'e47fe21068b7cee79ce9b48341fedd6f132abff58a1ee611bc9a82207b12300e',
+    sourceSha256: '7b85c8a0c27703ac776126d21904027d8373e839fc5d55c06b6b205cd90d470b',
     reviewArea: {
       en: 'Overview BFF tier, engine, comparison-window, reference, and model-scope parameters plus the OverviewPageData response shape.',
       zh: '概览 BFF 的档位、引擎、对比时间窗口、参考硬件和模型范围参数，以及 OverviewPageData 响应结构。',

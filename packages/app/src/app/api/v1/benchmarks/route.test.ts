@@ -71,12 +71,12 @@ describe('GET /api/v1/benchmarks', () => {
         decode_tp: 1,
         num_prefill_gpu: 1,
         disagg: false,
-        metrics: { tput_per_gpu: 900 },
+        metrics: { tput_per_gpu: 900, dcp_size: 4, pcp_size: 8, kv_offloading: 'on' },
       },
     ]);
     const response = await GET(req('/api/v1/benchmarks?model=MiniMax-M4'));
     const [point] = await response.json();
-    expect(point.metrics.tput_per_gpu).toBe(900);
+    expect(point.metrics).toEqual({ tput_per_gpu: 900 });
     for (const key of [
       'decode_tp',
       'num_prefill_gpu',
