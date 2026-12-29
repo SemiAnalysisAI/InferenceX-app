@@ -95,7 +95,7 @@ beforeEach(() => {
   afterTasks.pending = [];
   generation.value = 'g1';
   mockUnstableCache.mockImplementation(((fn: unknown, keys: string[]) =>
-    keys[0] === 'blob-generation'
+    keys[0] === 'data-generation'
       ? () => Promise.resolve({ value: generation.value })
       : fn) as unknown as typeof unstable_cache);
 });
