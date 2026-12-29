@@ -334,6 +334,21 @@ describe('ChartLegend (sidebar variant)', () => {
     cy.get('@points').should('have.been.calledTwice');
   });
 
+  it('wraps a name that is too long for a phone, so the engine stays readable', () => {
+    cy.viewport(260, 700);
+    const items = [
+      { ...MOCK_ITEMS[0], label: 'Vera Rubin NVL72 (Dynamo vLLM)', onShowPoints: cy.stub() },
+      { ...MOCK_ITEMS[1], label: 'H200 (vLLM)', onShowPoints: cy.stub() },
+    ];
+    cy.mount(<ChartLegendWrapper inChart items={items} />);
+    cy.get('.sidebar-legend label > span:last-child').should(($names) => {
+      const [long, short] = $names.toArray();
+      expect(long.scrollWidth, 'whole name visible').to.be.at.most(long.clientWidth);
+      expect(long.getBoundingClientRect().height, 'two lines').to.equal(40);
+      expect(short.getBoundingClientRect().height, 'one line').to.equal(20);
+    });
+  });
+
   it('fits the longest single-line name with a compact, aligned points-button column', () => {
     const showPoints = cy.stub().as('showPoints');
     const items = [
