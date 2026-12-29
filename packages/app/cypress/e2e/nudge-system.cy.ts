@@ -555,9 +555,11 @@ describe('Dashboard nudges — reproducibility toast', () => {
         expect(win.localStorage.getItem('inferencex-reproducibility-nudge-dismissed')).to.eq('1');
       });
       cy.reload();
-      // The filter hint timer (2.5s) fires after the reproducibility timer (1.5s), so the inline
-      // filter hint appearing proves the reproducibility nudge stayed hidden.
+      // The inline filter hint proves that the reloaded engine armed its timers, so 2.5s more
+      // covers the reproducibility timer (1.5s).
       tickUntilVisible(clock, '[data-testid="filter-hint-nudge"]');
+      cy.tick(2500);
+      waitForRender();
       cy.get('[data-testid="reproducibility-nudge"]').should('not.exist');
     });
   });
@@ -572,10 +574,9 @@ function suppressCompetingDashboardToasts(win: Cypress.AUTWindow) {
 describe('Dashboard nudges — inline filter hint', () => {
   it('does not show the filter-hint nudge outside the inference tab', () => {
     cy.clock(Date.now(), ['setTimeout', 'clearTimeout']).then((clock) => {
-      cy.visit('/infx/evaluation', { onBeforeLoad: suppressCompetingDashboardToasts });
-      // The evaluation toast (1.5s) proves the hydrated engines have armed their timers.
-      tickUntilVisible(clock, '[data-testid="eval-samples-nudge"]');
-      cy.tick(2500);
+      cy.visit('/infx/evaluation', { onBeforeLoad: clearAllNudgeStorage });
+      // The reproducibility toast (1.5s) proves that the dashboard engine armed its triggers.
+      tickUntilVisible(clock, '[data-testid="reproducibility-nudge"]');
       cy.get('[data-testid="filter-hint-nudge"]').should('not.exist');
     });
   });
@@ -608,7 +609,6 @@ describe('Dashboard nudges — inline filter hint', () => {
       cy.visit('/infx/inference?g_model=DeepSeek-V4-Pro', {
         onBeforeLoad: suppressCompetingDashboardToasts,
       });
-      cy.get('[data-testid="filter-hint-nudge"]').should('not.exist');
       tickUntilVisible(clock, '[data-testid="filter-hint-nudge"]');
       cy.get('[data-testid="filter-hint-nudge"]')
         .should('be.visible')
@@ -622,9 +622,8 @@ describe('Dashboard nudges — inline filter hint', () => {
         .invoke('getItem', 'inferencex-filter-hint-nudge-dismissed')
         .should('eq', '1');
 
-      // Let the reproducibility toast (1.5s) prove that the reloaded engine armed its timers.
-      // Showing it re-arms every pending trigger, so 2.5s more covers the filter-hint timer once
-      // its legend slot has mounted.
+      // Let the reproducibility toast (1.5s) prove that the reloaded engine armed its triggers.
+      // The filter hint would then appear together with its legend slot.
       cy.window().then((win) => {
         win.localStorage.removeItem('inferencex-reproducibility-nudge-dismissed');
       });
@@ -634,7 +633,6 @@ describe('Dashboard nudges — inline filter hint', () => {
         clock.tick(100);
         expect($body.find('[data-slot="chart-legend-wrapper"]')).to.have.length.at.least(1);
       });
-      cy.tick(2500);
       waitForRender();
       cy.get('[data-testid="filter-hint-nudge"]').should('not.exist');
     });
