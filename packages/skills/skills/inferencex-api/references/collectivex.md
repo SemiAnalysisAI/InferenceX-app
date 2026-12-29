@@ -533,6 +533,10 @@ DeepSeek V4 Pro supports EP16 on both pools, including FP8.
 NCCL EP v0.2 fixes the old GIN and Low-latency fence issues.
 B300 Normal EP16 is verified too. NCCL EP qualification covers BF16 only in Normal
 mode and both BF16 and FP8 for Low-latency Decode and Prefill.
+`knownVersions` lists the library versions recorded in the loaded EP series, keyed
+`mode/sku/library` with the `knownSupport` keys (`normal/b200/deepep-v2`). Versions are
+complete; the website shortens commit hashes and drops build flags. A missing key means no
+version was recorded, not that the library is unsupported. `runs=` returns an empty object.
 
 此接口的 `knownSupport` 与网站共用支持矩阵，`knownSupportFootnotes` 提供中英文注释。
 这些是所选模型在集群上的验证结论，由人工维护。`params.workload` 为 null 时，返回 DeepSeek V4 Pro 的参考矩阵。未记录模型或暂无验证结果时，`knownSupport` 保留两个完整矩阵，所有单元格均标为 `na`，并附有 `unqualified-model` 注释。DeepEP V2.6（`deepep-v26`）仅用于 Kimi K3.1 Pro，
@@ -543,3 +547,6 @@ DeepEP V2.6 和 DeepEP V2 的 NCCL 版本及分发阶段的句柄复制设置均
 DeepSeek V4 Pro 在这两个 GPU 池上均支持低延迟 EP16，包括 FP8。
 NCCL EP v0.2 已修复旧版 GIN 和低延迟栅栏问题，B300 常规模式 EP16 也已验证通过。
 NCCL EP 在常规模式下仅验证了 BF16，在低延迟模式的解码和预填充阶段验证了 BF16 和 FP8。
+`knownVersions` 列出已加载 EP 序列中记录的库版本，键为 `mode/sku/library`，各部分与 `knownSupport`
+的键一致（例如 `normal/b200/deepep-v2`）。返回完整版本号；网站显示时会缩短 commit 哈希并省略构建选项。
+缺少某个键表示没有版本记录，不代表不支持该库。传入 `runs=` 时返回空对象。
