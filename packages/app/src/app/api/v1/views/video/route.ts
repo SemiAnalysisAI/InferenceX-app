@@ -1,10 +1,13 @@
 import { GET as videoRuns } from '@/app/api/video-runs/route';
 import { clipSide, type ArtifactClips } from '@/components/video-benchmark/artifact-clips';
+import { comparePoints, medianSpeedup, over } from '@/components/video-benchmark/comparison';
 import { deadlineChoices } from '@/components/video-benchmark/deadline-choices';
 import {
   publishedResultsSide,
   resultsClipEvidence,
+  resultsClipPairs,
   resultsClipPoints,
+  resultsClipRequests,
   type ResultsClipSide,
 } from '@/components/video-benchmark/results-clips';
 import {
@@ -15,6 +18,7 @@ import {
 import { enginesView } from '@/components/video-benchmark/engine-rows';
 import { cardMemoryGb, enginePeakMemoryMb } from '@/components/video-benchmark/peak-memory';
 import type { VideoPoint } from '@/components/video-benchmark/metrics';
+import { losslessTwin } from '@/components/video-benchmark/deployment';
 import { namedRunPoints } from '@/components/video-benchmark/points';
 import { dashboardPoints } from '@/components/video-benchmark/preview-points';
 import {
@@ -26,8 +30,11 @@ import {
 } from '@/components/video-benchmark/results';
 import {
   chartedCells,
+  plottedXMetric,
   resultsDetailCell,
+  resultsPlotSeries,
   resultsPointKey,
+  resultsUnplotted,
 } from '@/components/video-benchmark/results-chart';
 import { RESULT_CSV_COLUMNS, resultCsvRows } from '@/components/video-benchmark/results-csv';
 import { videoPowerChips } from '@/components/video-benchmark/power-telemetry';
@@ -39,6 +46,7 @@ import { videoReproduce } from '@/components/video-benchmark/reproduce';
 import { pointCell, type StoredArtifact } from '@/components/video-benchmark/stored';
 import { timeSplit } from '@/components/video-benchmark/time-split';
 import type { FrameScans } from '@/components/video-benchmark/visual-checks';
+import { withholdsLayout } from '@/lib/benchmarks/partner-preview';
 import { runViewsRoute, ViewsApiParamError } from '@/lib/views-api/errors';
 import {
   assertRunIdList,
@@ -106,7 +114,15 @@ function compactOverview({ compactWorkloadKeys: keys, ...projection }: Projectio
   };
 }
 
-const VIEWS = ['overview', 'scaling', 'engines', 'repeatability', 'detail', 'powerx'] as const;
+const VIEWS = [
+  'overview',
+  'scaling',
+  'engines',
+  'repeatability',
+  'detail',
+  'compare',
+  'powerx',
+] as const;
 type View = (typeof VIEWS)[number];
 
 type ArtifactPoint = Pick<VideoPoint, 'runId' | 'artifactId' | 'preview'>;
@@ -141,9 +157,123 @@ async function readSide(
     readPoint<ArtifactClips>(request, point, 'clips'),
     readPoint<FrameScans>(request, point, 'scans'),
   ]);
-  if (clips) return { ...clipSide(clips, point), visual: new Map(scans?.[point.id]) };
+  if (clips)
+    return {
+      ...clipSide(clips, point),
+      approved: point.approved === true,
+      visual: new Map(scans?.[point.id]),
+    };
   const live = await readLive(request, point, unofficialRun);
   return live && publishedResultsSide(live, point);
+}
+
+/** Each point's clips; a failed or absent read lowers the status instead of failing the view. */
+async function readSides(
+  request: NextRequest,
+  points: readonly VideoPoint[],
+  keys: Projection['compactWorkloadKeys'],
+  unofficialRun: string | null,
+) {
+  const reads = await Promise.allSettled(
+    points.map((point) => readSide(request, compactPoint(keys, point), unofficialRun)),
+  );
+  const sides = reads.map((read) => (read.status === 'fulfilled' ? read.value : null));
+  const found = sides.filter((side) => side !== null);
+  return {
+    sides,
+    found,
+    status: found.length === points.length ? 'ready' : found.length > 0 ? 'partial' : 'unavailable',
+  };
+}
+
+/** Axis values and comparisons can give away a GPU count, so a withheld model gets neither. */
+const withheld = ({ metadata }: ResultCell) =>
+  withholdsLayout(metadata.model?.split('/').at(-1) ?? '');
+
+/** The lines /vgx draws, which names each point by the key its cell has in the response. */
+function chartData(projection: Projection, state: ResultsState) {
+  const cells = [...projection.cells, ...projection.overlayCells].filter((cell) => !withheld(cell));
+  const history =
+    projection.state.configs.length > 0
+      ? projection.history.filter((cell) => !withheld(cell))
+      : null;
+  return {
+    x: plottedXMetric(state.xMetric, history !== null),
+    y: state.yMetric,
+    series: resultsPlotSeries(cells, history, state)
+      .filter((item) => !state.hidden.includes(item.hardwareKey))
+      .map(({ points, frontier, twin, ...series }) => ({
+        ...series,
+        twin: twin === true,
+        points: points.map(({ key, x, y, optimal }) => ({ key, x, y, optimal })),
+        frontier: frontier.map(({ key }) => key),
+      })),
+    unplotted: resultsUnplotted(history ?? cells, state),
+  };
+}
+
+const costPerClip = (item: ResultCell, basis: 'participating' | 'allocated') =>
+  item.cost[basis]?.perVideo;
+
+/** One deployment against another, its lossless twin or the Diffusers reference, as on the stage. */
+async function compareView(
+  request: NextRequest,
+  projection: Projection,
+  state: ResultsState,
+  against: string,
+) {
+  const keys = projection.compactWorkloadKeys;
+  const cells = [...projection.cells, ...projection.overlayCells, ...projection.history];
+  const open = (point: string | null) => {
+    const found = resultsDetailCell(projection, { ...state, point });
+    return found && !withheld(found) ? found : null;
+  };
+  const candidate = open(state.point);
+  const twin =
+    against === 'twin' && candidate
+      ? losslessTwin(
+          candidate.point,
+          cells.map((cell) => cell.point),
+        )
+      : null;
+  const baseline = open(against === 'twin' ? twin && resultsPointKey({ point: twin }) : against);
+  const cell = (item: ResultCell | null) =>
+    item && { ...item, point: compactPoint(keys, item.point) };
+  const { sides, found, status } = await readSides(
+    request,
+    [candidate, baseline].flatMap((item) => (item ? [item.point] : [])),
+    keys,
+    state.unofficialRun,
+  );
+  const candidateSide = candidate ? sides[0] : null;
+  const baselineSide = baseline ? sides[candidate ? 1 : 0] : null;
+  return {
+    candidate: cell(candidate),
+    baseline: cell(baseline),
+    comparison:
+      candidate && baseline
+        ? {
+            medianSpeedup: medianSpeedup(baseline.point, candidate.point),
+            ...comparePoints(baseline.point, candidate.point),
+            relativeCost: {
+              participating: over(
+                costPerClip(candidate, 'participating'),
+                costPerClip(baseline, 'participating'),
+              ),
+              allocated: over(
+                costPerClip(candidate, 'allocated'),
+                costPerClip(baseline, 'allocated'),
+              ),
+            },
+            relativeEnergy: over(candidate.point.energyKj, baseline.point.energyKj),
+          }
+        : null,
+    clips: {
+      status: candidate ? status : 'unavailable',
+      pairs: candidateSide ? resultsClipPairs(candidateSide, baselineSide) : [],
+      requests: resultsClipRequests(found),
+    },
+  };
 }
 
 /** The History pages after `first`, which /vgx reads after it for repeatability only. */
@@ -172,7 +302,7 @@ async function laterPages(request: NextRequest, first: VideoHistoryPage) {
  */
 async function projectedView(
   request: NextRequest,
-  view: Exclude<View, 'overview'>,
+  view: Exclude<View, 'overview' | 'compare' | 'powerx'>,
   history: VideoHistoryPage,
   state: ResultsState,
   points: VideoPoint[],
@@ -256,6 +386,7 @@ async function viewResponse(
   view: View,
   format: 'json' | 'csv',
   pue: number | undefined,
+  against: string | null,
 ) {
   const historyRead = await videoRuns(
     sourceRequest(request, '/api/video-runs', {
@@ -338,12 +469,16 @@ async function viewResponse(
   }
   if (view !== 'overview') {
     const all = resultProjection(points, { ...state, hidden: [] }, named);
-    const data = await projectedView(request, view, history, state, points, named, all);
+    const data =
+      view === 'compare'
+        ? await compareView(request, all, state, against!)
+        : await projectedView(request, view, history, state, points, named, all);
     const params = {
       ...all.state,
       hidden: state.hidden,
       precisions: all.precisions,
       view,
+      ...(view === 'compare' ? { against } : {}),
     };
     return NextResponse.json(
       { view: 'video', apiVersion: 'v1', ...data, params, coverage },
@@ -361,19 +496,22 @@ async function viewResponse(
       },
     });
   const selected = resultsClipPoints(chartedCells(projection, state));
-  const reads = await Promise.allSettled(
-    selected.map((point) =>
-      readSide(request, compactPoint(projection.compactWorkloadKeys, point), state.unofficialRun),
-    ),
-  );
-  const sides = reads.flatMap((read) =>
-    read.status === 'fulfilled' && read.value ? [read.value] : [],
+  const { found, status } = await readSides(
+    request,
+    selected,
+    projection.compactWorkloadKeys,
+    state.unofficialRun,
   );
   const clipQuality = {
-    status:
-      sides.length === selected.length ? 'ready' : sides.length > 0 ? 'partial' : 'unavailable',
-    groups: resultsClipEvidence(sides),
+    status,
+    groups: resultsClipEvidence(found),
+    requests: resultsClipRequests(found),
   };
+  // /vgx ranks its lines with hidden hardware still in the projection.
+  const drawn =
+    state.hidden.length > 0
+      ? resultProjection(points, { ...state, hidden: [] }, named)
+      : projection;
   const choices = deadlineChoices(projection.cells, state.deadlineSeconds, state.costTier);
   return NextResponse.json(
     {
@@ -387,6 +525,7 @@ async function viewResponse(
         allocated: choices.allocated.map(resultsPointKey),
       },
       clipQuality,
+      chart: chartData(drawn, state),
       params: {
         ...overview.state,
         precisions: overview.precisions,
@@ -419,12 +558,25 @@ export function GET(request: NextRequest) {
       throw new ViewsApiParamError('pue', 'pue applies to view=powerx only', ['powerx']);
     if (view === 'detail' && !s.get('r_point'))
       throw new ViewsApiParamError('r_point', 'view=detail needs r_point=runId:pointId');
+    const against = s.get('r_against');
+    if (view === 'compare') {
+      if (!s.get('r_point'))
+        throw new ViewsApiParamError('r_point', 'view=compare needs r_point=runId:pointId');
+      if (!against)
+        throw new ViewsApiParamError(
+          'r_against',
+          'view=compare needs r_against: runId:pointId, twin or reference',
+        );
+      if (against === s.get('r_point'))
+        throw new ViewsApiParamError('r_against', 'r_against must differ from r_point');
+    } else if (against !== null)
+      throw new ViewsApiParamError('r_against', 'r_against applies to view=compare only');
     if (s.has('unofficialrun') && s.has('unofficialruns'))
       throw new ViewsApiParamError('unofficialruns', 'Use one overlay parameter alias, not both');
     for (const key of ['unofficialrun', 'unofficialruns']) {
       const overlay = s.get(key);
       if (overlay) assertRunIdList([overlay], key);
     }
-    return viewResponse(request, view, format, pue);
+    return viewResponse(request, view, format, pue, against);
   });
 }

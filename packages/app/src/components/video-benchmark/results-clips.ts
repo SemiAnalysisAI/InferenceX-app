@@ -46,6 +46,8 @@ export interface ResultsClipSide extends CompareSide {
   unscored: Map<string, ClipUnscored>;
   /** Only the view API reads the frame scans with the clips. */
   visual?: ReadonlyMap<string, VisualAssessment>;
+  /** The point's publication is approved; only then does the view API return its clip URLs. */
+  approved?: boolean;
   /** The CFG-parallel factor the cell's artifact records; null when unrecorded. */
   cfg?: number | null;
 }
@@ -207,6 +209,35 @@ export function resultsClipReference(group: ResultsClipGroup | null, hidden: Rea
   return references.size === 1 ? [...references.values()][0] : null;
 }
 
+/**
+ * The URL the stage plays, for an approved publication only. Null for anything but a plain public
+ * link: a local replay path, credentials or a query string never leave through the API.
+ */
+function publicClipUrl({ side, url: original, previewUrl }: ResultsClip): string | null {
+  const played = previewUrl || original;
+  if (side.approved !== true || !URL.canParse(played)) return null;
+  const url = new URL(played);
+  return url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash
+    ? played
+    : null;
+}
+
+const clipEvidence = (hardware: string, clip: ResultsClip) => ({
+  hardware,
+  pointId: clip.side.pointId,
+  slotId: clip.record.slotId,
+  caseId: clip.record.caseId,
+  mediaPath: clip.record.mediaPath,
+  seconds: clip.record.seconds,
+  outcome: clip.record.outcome ?? null,
+  // As on the page, an unapproved run shows no file checks.
+  fileChecks: (clip.side.approved && clip.side.fileChecks?.get(clip.record.slotId)) || null,
+  url: publicClipUrl(clip),
+  quality: clip.quality,
+  unscored: clip.unscored ?? null,
+  ...(clip.visual && { visual: clip.visual }),
+});
+
 /** Same per-clip projection as the UI, including absent pairs; no per-cell PSNR aggregation. */
 export function resultsClipEvidence(sides: ResultsClipSide[]) {
   return resultsClipGroups(sides).map((group) => ({
@@ -214,15 +245,47 @@ export function resultsClipEvidence(sides: ResultsClipSide[]) {
     prompt: group.prompt,
     seed: group.seed,
     take: group.take,
-    clips: [...group.clips].map(([hardware, clip]) => ({
-      hardware,
-      pointId: clip.side.pointId,
-      slotId: clip.record.slotId,
-      caseId: clip.record.caseId,
-      mediaPath: clip.record.mediaPath,
-      quality: clip.quality,
-      unscored: clip.unscored ?? null,
-      ...(clip.visual && { visual: clip.visual }),
+    clips: [...group.clips].map(([hardware, clip]) => clipEvidence(hardware, clip)),
+  }));
+}
+
+/** Every measured request of each side, including those that made no valid clip and join no group. */
+export const resultsClipRequests = (sides: readonly ResultsClipSide[]) =>
+  sides.map((side) => ({
+    hardware: side.hardwareKey,
+    pointId: side.pointId,
+    requests: side.records.map((record) => ({
+      slotId: record.slotId,
+      caseId: record.caseId,
+      seed: record.seed,
+      status: record.status,
+      outcome: record.outcome ?? null,
+      valid: record.valid,
+      seconds: record.seconds,
+      attemptSeconds: record.attemptSeconds ?? null,
     })),
+  }));
+
+/** The other side's group for the subject's prompt: the same generation, prompt, seed and take. */
+export const pairedGroup = (groups: readonly ResultsClipGroup[], group: ResultsClipGroup | null) =>
+  group ? groups.find((g) => g.key === group.key) : undefined;
+
+/**
+ * The candidate's clips with the baseline clip of the same prompt, as the stage pairs them. Each
+ * side is grouped alone, since two deployments of one GPU share a hardware key.
+ */
+export function resultsClipPairs(candidate: ResultsClipSide, baseline: ResultsClipSide | null) {
+  const others = baseline ? resultsClipGroups([baseline]) : [];
+  const own = (group: ResultsClipGroup | undefined, side: ResultsClipSide | null) => {
+    const clip = side && group?.clips.get(side.hardwareKey);
+    return clip ? clipEvidence(side.hardwareKey, clip) : null;
+  };
+  return resultsClipGroups([candidate]).map((group) => ({
+    key: group.key,
+    prompt: group.prompt,
+    seed: group.seed,
+    take: group.take,
+    candidate: own(group, candidate),
+    baseline: own(pairedGroup(others, group), baseline),
   }));
 }

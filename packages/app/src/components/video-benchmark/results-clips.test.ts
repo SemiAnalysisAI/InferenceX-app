@@ -6,6 +6,8 @@ import { namedRunPoints } from './points';
 import {
   publishedResultsSide,
   resultsClipEvidence,
+  resultsClipPairs,
+  resultsClipRequests,
   resultsClipGroups,
   resultsClipReference,
   type ResultsClipSide,
@@ -150,6 +152,29 @@ describe('results clip matching', () => {
     ];
     expect(resultsClipGroups([side('h200', records)])).toEqual([]);
   });
+  it('pairs two deployments of one GPU and keeps failed requests out of the pairs only', () => {
+    const failed = record({
+      slotId: 'measurement-r002-c001',
+      status: 'failed',
+      valid: false,
+      seconds: null,
+      outcome: 'timed_out',
+      attemptSeconds: 300,
+      mediaPath: null,
+    });
+    const candidate = side('h200', [record({ seconds: 50 }), failed]);
+    const baseline = side('h200', [record({ seconds: 100 })]);
+    const [pair, ...rest] = resultsClipPairs(candidate, baseline);
+    expect(rest).toEqual([]);
+    expect([pair.candidate?.seconds, pair.baseline?.seconds]).toEqual([50, 100]);
+    expect(resultsClipPairs(candidate, null)[0].baseline).toBeNull();
+    expect(resultsClipRequests([candidate])[0].requests[1]).toMatchObject({
+      status: 'failed',
+      outcome: 'timed_out',
+      seconds: null,
+      attemptSeconds: 300,
+    });
+  });
   it('binds safe file checks to the playable slot from its published cell', () => {
     // A failed check makes the producer mark media invalid, and invalid clips never reach the
     // player, so a playable clip's checks are passed, not applicable or unrecorded.
@@ -200,6 +225,11 @@ describe('results clip matching', () => {
     expect(JSON.stringify(report)).not.toContain('/private/log');
     expect(JSON.stringify(report)).not.toContain('crf');
     expect(resultSide.records[0]).not.toHaveProperty('fileChecks');
-    expect(JSON.stringify(resultsClipEvidence([resultSide]))).not.toContain('fileChecks');
+    // Only an approved publication's checks and link leave through the API.
+    const [clip] = resultsClipEvidence([resultSide])[0].clips;
+    expect([clip.fileChecks, clip.url]).toEqual([null, null]);
+    const [approved] = resultsClipEvidence([{ ...resultSide, approved: true }])[0].clips;
+    expect(approved.fileChecks).toEqual(report);
+    expect(approved.url).toBeNull();
   });
 });
