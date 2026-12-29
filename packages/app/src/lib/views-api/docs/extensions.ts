@@ -677,7 +677,7 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
   ],
   a: [
     'First end of a pair on the Trainium3 topology, only with hardware=trainium3&test=topology. An integer: 0 to 511 for unit=core (NeuronCore, 8 x (16 x node + chip) + core), 0 to 63 for unit=chip (16 x node + chip). Requires b, which must differ.',
-    'Trainium3 拓扑上一对端点的第一端，仅适用于 hardware=trainium3&test=topology。整数：unit=core 时为 0 至 511（NeuronCore 编号，8 ×（16 × 节点 + 芯片）+ core），unit=chip 时为 0 至 63（16 × 节点 + 芯片）。须同时传入 b，且两者不能相同。',
+    'Trainium3 拓扑上一对端点的第一端，仅适用于 `hardware=trainium3&test=topology`。整数：默认按 NeuronCore 编号，为 0 至 511（8 ×（16 × 节点 + 芯片）+ core）；按芯片编号时为 0 至 63（16 × 节点 + 芯片）。须同时传入 b，且两者不能相同。',
   ],
   b: [
     'Second end of the pair, with the same range as a. Requires a.',
@@ -685,7 +685,7 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
   ],
   unit: [
     'What a and b number: core (default, NeuronCores) or chip. Only with a and b.',
-    'a 和 b 的编号对象：core（默认，NeuronCore）或 chip（芯片）。仅与 a、b 一起使用。',
+    'a 和 b 的编号对象：默认 `core` 为 NeuronCore，另一取值为芯片。仅与 a、b 一起使用。',
   ],
   test: [
     'uBenchX test selector: mem-bw, sm-l2-distance, tpc-skyline, core-memory-profiles, or all (default). With hardware=trainium3, hardware=blackwell, hardware=rubin or hardware=huawei it names a microbenchmark of that set instead. Determines which benchmark data is returned.',

@@ -1492,7 +1492,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/live-seo/run-rankings-data.server.ts',
-    sourceSha256: 'd66d8cf204eb52e274f6d364d234f7d4b483aad134baa50cc8de6cac5a1b2045',
+    sourceSha256: '45389be2233eb70698ee2d6bda019257f937188f3376e8c77d36556e5e83bf8e',
     reviewArea: {
       en: 'Available model and GPU pairs, scenario selection and run measurements.',
       zh: '有实测结果的模型与 GPU 组合、场景选择及测试数据。',
