@@ -8,6 +8,8 @@ import { VercelAnalytics } from '@/components/analytics/vercel-analytics';
 import { Footer } from '@/components/footer/footer';
 import { Header } from '@/components/header/header';
 import { RouteTransition } from '@/components/motion/route-transition';
+import { UivPicker } from '@/components/redesign/uiv-picker';
+import { UivSlot } from '@/components/redesign/uiv-slot';
 import { ModelFeatureBoundary } from '@/components/model-feature-boundary';
 import { JsonLd } from '@/components/seo/json-ld';
 import { AutumnLeaves } from '@/components/effects/autumn-leaves';
@@ -33,6 +35,8 @@ import {
   LANDING_BANNER_ENABLED,
 } from '@/lib/nudges/landing-banner';
 import { unofficialDomainPrepaintScript as buildUnofficialDomainPrepaintScript } from '@/lib/runtime/unofficial-domain';
+import { UIV_FONT_VARIABLES } from '@/lib/redesign/uiv-fonts';
+import { uivPrepaintScript as buildUivPrepaintScript } from '@/lib/redesign/uiv';
 import { themePrepaintScript as buildThemePrepaintScript } from '@/lib/themes/theme-prepaint';
 
 const dm_sans = DM_Sans({
@@ -172,6 +176,7 @@ const jsonLd = {
 const landingBannerPrepaintScript = buildLandingBannerPrepaintScript();
 const landingBannerPrepaintStyle = buildLandingBannerPrepaintStyle();
 const unofficialDomainPrepaintScript = buildUnofficialDomainPrepaintScript();
+const uivPrepaintScript = buildUivPrepaintScript();
 const themePrepaintScript = buildThemePrepaintScript(
   (process.env.VERCEL_GIT_COMMIT_SHA ?? '').slice(0, 12),
 );
@@ -183,7 +188,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${dm_sans.variable} antialiased relative min-h-screen flex flex-col`}>
+      <body
+        className={`${dm_sans.variable} ${UIV_FONT_VARIABLES} antialiased relative min-h-screen flex flex-col`}
+      >
         {LANDING_BANNER_ENABLED && (
           <>
             <style
@@ -207,6 +214,11 @@ export default function RootLayout({
           suppressHydrationWarning
           dangerouslySetInnerHTML={{ __html: themePrepaintScript }}
         />
+        <script
+          id="uiv-prepaint"
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{ __html: uivPrepaintScript }}
+        />
         <AutumnLeaves shape="snowflake" />
         <PostHogProvider>
           <JsonLd data={jsonLd} />
@@ -219,7 +231,9 @@ export default function RootLayout({
               disableTransitionOnChange
             >
               <PostHogPageView />
-              <Header />
+              <UivSlot slot="header">
+                <Header />
+              </UivSlot>
               <UnofficialDomainNotice />
               <EasterEggThemeLazy />
               <div className="grow flex flex-col">
@@ -227,7 +241,10 @@ export default function RootLayout({
                   <RouteTransition>{children}</RouteTransition>
                 </ModelFeatureBoundary>
               </div>
-              <Footer />
+              <UivSlot slot="footer">
+                <Footer />
+              </UivSlot>
+              <UivPicker />
             </ThemeProvider>
           </QueryProvider>
           {process.env.VERCEL && <VercelAnalytics />}

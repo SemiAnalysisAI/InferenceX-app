@@ -6,6 +6,7 @@ import { ABOUT_CONTENT } from '@/components/about/about-content';
 import { AgentXFaq } from '@/components/about/agentx-faq';
 import { buildFaqJsonLd, FaqList } from '@/components/about/faq';
 import { PromoVideo } from '@/components/about/promo-video';
+import { UivSlot } from '@/components/redesign/uiv-slot';
 import { JsonLd } from '@/components/seo/json-ld';
 import { buttonVariants } from '@/components/ui/button';
 import { Eyebrow } from '@/components/ui/eyebrow';
@@ -43,6 +44,7 @@ export const metadata: Metadata = {
 export default function AboutPageZh() {
   return (
     <main className="relative">
+      <UivSlot slot="band" page="about" locale="zh" />
       <JsonLd data={faqJsonLd} />
       <div className={cn(ARTICLE_PAGE_CLASS, READING_TOP_CLASS, 'flex flex-col gap-12')}>
         <section>
