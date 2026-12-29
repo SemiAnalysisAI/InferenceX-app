@@ -6,6 +6,7 @@ import {
   OVERVIEW_TOKEN_MIXES,
   overviewApiPrice,
   overviewApiRatio,
+  overviewTierTokenShares,
   overviewTokenMixKey,
   tokenMixShares,
   totalTokens,
@@ -23,6 +24,16 @@ describe('overview API pricing', () => {
       const s = tokenMixShares(mix);
       expect(s.cachedTokens + s.uncachedInputTokens + s.outputTokens).toBeCloseTo(1, 12);
     }
+  });
+
+  it('splits input and output tokens across the price tiers', () => {
+    const shares = overviewTierTokenShares('agentx_256k');
+    expect(shares).toHaveLength(2);
+    expect(shares.reduce((sum, tier) => sum + tier.inputShare, 0)).toBeCloseTo(1, 12);
+    expect(shares.reduce((sum, tier) => sum + tier.outputShare, 0)).toBeCloseTo(1, 12);
+    expect(overviewTierTokenShares('single_turn_8k1k')).toEqual([
+      { inputShare: 1, outputShare: 1 },
+    ]);
   });
 
   it('applies the AgentX cache / input / output mix to a flat price', () => {

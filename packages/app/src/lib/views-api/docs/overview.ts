@@ -9,6 +9,7 @@ import {
   text,
   stringSchema,
   integerSchema,
+  numberSchema,
   booleanSchema,
   errorSchema,
   objectSchema,
@@ -121,6 +122,11 @@ const parameters: readonly ApiParameter[] = [
 const configSchema: ApiSchema = {
   type: ['object', 'null'],
   properties: {
+    key: {
+      ...nullableString,
+      description:
+        'Opaque identifier of the configuration. Compare it only for equality. Null when the model deployment is withheld.',
+    },
     framework: stringSchema,
     frameworkLabel: stringSchema,
     precision: stringSchema,
@@ -133,6 +139,54 @@ const configSchema: ApiSchema = {
   additionalProperties: false,
 };
 
+const evidenceDateSchema: ApiSchema = {
+  type: ['object', 'null'],
+  properties: { from: stringSchema, to: stringSchema },
+  required: ['from', 'to'],
+  additionalProperties: false,
+};
+
+const apiPriceSchema = objectSchema({
+  status: { type: 'string', enum: ['priced', 'unavailable'] },
+  reason: {
+    ...nullableString,
+    description: 'no_official_api or tier_mix_unknown when unavailable, otherwise null.',
+  },
+  costPerMtok: nullableNumber,
+  provider: nullableString,
+  providerShort: nullableString,
+  apiModelId: nullableString,
+  sourceUrl: nullableString,
+  asOf: nullableString,
+  note: {
+    type: ['object', 'null'],
+    properties: { en: stringSchema, zh: stringSchema },
+    required: ['en', 'zh'],
+    additionalProperties: false,
+  },
+  tokenMix: nullableString,
+  tokenMixShares: {
+    type: ['object', 'null'],
+    properties: {
+      cachedTokens: numberSchema,
+      uncachedInputTokens: numberSchema,
+      outputTokens: numberSchema,
+    },
+    required: ['cachedTokens', 'uncachedInputTokens', 'outputTokens'],
+    additionalProperties: false,
+  },
+  priceTiers: arraySchema(
+    objectSchema({
+      maxInputTokens: { type: ['integer', 'null'] },
+      cacheHitPerMtok: nullableNumber,
+      inputPerMtok: numberSchema,
+      outputPerMtok: numberSchema,
+      inputShare: numberSchema,
+      outputShare: numberSchema,
+    }),
+  ),
+});
+
 const cellSchema = objectSchema(
   {
     hardware: stringSchema,
@@ -143,6 +197,9 @@ const cellSchema = objectSchema(
     deltaVsRefPct: nullableNumber,
     missingReason: nullableString,
     config: configSchema,
+    apiRatio: nullableNumber,
+    evidenceDate: evidenceDateSchema,
+    evidenceTopologies: { type: ['array', 'null'], items: stringSchema },
     history: {
       type: 'object',
       properties: {
@@ -150,6 +207,7 @@ const cellSchema = objectSchema(
         baselineCostPerMtok: nullableNumber,
         costDeltaPct: nullableNumber,
         baselineDate: nullableString,
+        baselineConfigKey: nullableString,
       },
       additionalProperties: false,
     },
@@ -163,6 +221,9 @@ const cellSchema = objectSchema(
     'deltaVsRefPct',
     'missingReason',
     'config',
+    'apiRatio',
+    'evidenceDate',
+    'evidenceTopologies',
   ],
 );
 
@@ -201,6 +262,7 @@ const responseSchema: ApiSchema = objectSchema({
       modelLabel: stringSchema,
       category: stringSchema,
       scenario: { type: 'string', enum: ['single_turn_8k1k', 'agentx'] },
+      apiPrice: apiPriceSchema,
       cells: arraySchema(cellSchema),
     }),
   ),
@@ -232,6 +294,20 @@ const responseExample = {
       modelLabel: 'DeepSeek V4 Pro 0813 1.6T',
       category: 'frontier',
       scenario: 'agentx',
+      apiPrice: {
+        status: 'unavailable',
+        reason: 'no_official_api',
+        costPerMtok: null,
+        provider: null,
+        providerShort: null,
+        apiModelId: null,
+        sourceUrl: null,
+        asOf: null,
+        note: null,
+        tokenMix: null,
+        tokenMixShares: null,
+        priceTiers: [],
+      },
       cells: [
         {
           hardware: 'b200',
@@ -242,6 +318,7 @@ const responseExample = {
           deltaVsRefPct: null,
           missingReason: null,
           config: {
+            key: '["dsv4","b200","sglang","mtp","fp8",true,false,"off"]',
             framework: 'sglang',
             frameworkLabel: 'SGLang',
             precision: 'fp8',
@@ -251,6 +328,9 @@ const responseExample = {
             multinode: false,
             latestDate: '2026-08-20',
           },
+          apiRatio: null,
+          evidenceDate: { from: '2026-08-18', to: '2026-08-20' },
+          evidenceTopologies: ['1P+2D'],
         },
       ],
     },
@@ -272,7 +352,7 @@ const responses: readonly ApiResponse[] = [
         mediaType: 'text/csv',
         schema: stringSchema,
         example:
-          'model,scenario,tier,hardware,cost_per_mtok,throughput_per_gpu,estimated,delta_vs_ref_pct,missing_reason,framework,precision,spec_method,disagg,multinode,history_status,baseline_cost_per_mtok,history_delta_pct,baseline_date\r\nDeepSeek-V4-Pro,agentx,50,b200,0.42,1315.2,false,,,SGLang,fp8,mtp,true,false,,,,',
+          'model,scenario,tier,hardware,cost_per_mtok,throughput_per_gpu,estimated,delta_vs_ref_pct,missing_reason,framework,precision,spec_method,disagg,multinode,history_status,baseline_cost_per_mtok,history_delta_pct,baseline_date,api_cost_per_mtok,api_ratio,evidence_from,evidence_to\r\nDeepSeek-V4-Pro,agentx,50,b200,0.42,1315.2,false,,,SGLang,fp8,mtp,true,false,,,,,,,2026-08-18,2026-08-20',
       },
     ],
   },
@@ -307,8 +387,8 @@ export const operations: ApiOperation[] = [
     path: '/api/v1/views/overview',
     summary: text('Get the overview cost matrix view', '获取总览成本矩阵视图'),
     description: text(
-      'Returns the /overview dashboard matrix as data: for every curated model-scenario row, the best community (or all-engine) serving config per hardware at the requested interactivity tier, with $/M tokens, tok/s per GPU, deltas versus a reference GPU or a historical window, and the winning config. An AgentX value can be estimated between two runs with different layouts; disagg and multinode are true when either run uses that layout. Unlike the page, invalid parameters return 400 rather than being silently normalized.',
-      '以数据形式返回 /overview 页面的矩阵：对每个精选「模型-场景」行，给出各硬件在请求交互性档位下最优的社区（或全部引擎）推理配置，包含每百万 token 成本、每 GPU 吞吐、相对参照 GPU 或历史窗口的差值，以及胜出配置。AgentX 数值可能由部署形态不同的两次运行估算得出，只要其中一次采用相应形态，disagg 或 multinode 即为 true。与页面不同，无效参数会返回 400，而不是被静默归一化。',
+      'Returns the /overview dashboard matrix as data: for every curated model-scenario row, the best community (or all-engine) serving config per hardware at the requested interactivity tier, with $/M tokens, tok/s per GPU, deltas versus a reference GPU or a historical window, and the winning config. An AgentX value can be estimated between two runs with different layouts; disagg and multinode are true when either run uses that layout. apiPrice is the model’s official first-party API price for the row’s workload, with its source, date and token mix; when none is recorded, status is unavailable and the price is null. apiRatio is that price divided by the cell cost, so above 1 the hardware is cheaper. evidenceDate gives the dates of the runs behind a value, and evidenceTopologies their prefill and decode chip counts as xP+yD. config.key and history.baselineConfigKey are opaque identifiers that the dashboard passes to the inference page as i_overview_current and i_overview_baseline. Topologies and keys are null for models whose deployment is withheld. Unlike the page, invalid parameters return 400 rather than being silently normalized.',
+      '以数据形式返回 /overview 页面的矩阵：对每个精选「模型-场景」行，给出各硬件在请求交互性档位下最优的社区（或全部引擎）推理配置，包含每百万 token 成本、每 GPU 吞吐、相对参照 GPU 或历史窗口的差值，以及胜出配置。AgentX 数值可能由部署形态不同的两次运行估算得出，只要其中一次采用相应形态，disagg 或 multinode 即为 true。apiPrice 为该模型官方第一方 API 在该行工作负载下的价格，并附来源、日期和 token 构成；没有记录时 status 为 unavailable，价格为 null。apiRatio 为该价格除以单元格成本，大于 1 表示硬件自部署更便宜。evidenceDate 给出数值所依据测试的日期范围，evidenceTopologies 以 xP+yD 形式给出 prefill 与 decode 芯片数。config.key 和 history.baselineConfigKey 是不透明标识符，页面会以 i_overview_current 和 i_overview_baseline 将其传给推理页面。部署信息不公开的模型，其拓扑与标识符为 null。与页面不同，无效参数会返回 400，而不是被静默归一化。',
     ),
     audience: 'public',
     stability: 'beta',

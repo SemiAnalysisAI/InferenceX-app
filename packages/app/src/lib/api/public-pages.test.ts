@@ -94,6 +94,16 @@ describe('public page coverage', () => {
       pattern: '/news/[slug]',
       reads: ['/api/v1/news/{slug}', '/api/v1/views/inference'],
     });
+    for (const family of [
+      'compare',
+      'compare-per-dollar',
+      'compare-precision',
+      'compare-spec-decode',
+    ])
+      expect(body.pages).toContainEqual({
+        pattern: `/${family}/[slug]`,
+        reads: ['/api/v1/views/compare', '/api/v1/views/options'],
+      });
     const bad = await GET(new Request('https://example.org/api/v1/site?locale=fr'));
     expect(bad.status).toBe(400);
   });

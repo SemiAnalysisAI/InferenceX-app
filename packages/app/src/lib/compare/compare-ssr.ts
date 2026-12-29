@@ -633,16 +633,15 @@ function pickCompareStatRow(rows: SsrInterpolatedRow[]): SsrInterpolatedRow | nu
   return rows.find(statRowUsable) ?? null;
 }
 
-export function computeCompareStat(
-  a: string,
-  b: string,
+/** The head-to-head of any two labelled sides, such as two precisions on one GPU. */
+export function computeSideStat(
+  aLabel: string,
+  bLabel: string,
   ssrRows: SsrInterpolatedRow[],
-): CompareStat | null {
+): Omit<CompareStat, 'gpuLabel'> | null {
   const row = pickCompareStatRow(ssrRows);
   if (!row || !row.a || !row.b) return null;
 
-  const aLabel = HW_REGISTRY[a]?.label ?? a.toUpperCase();
-  const bLabel = HW_REGISTRY[b]?.label ?? b.toUpperCase();
   const rA = row.a;
   const rB = row.b;
 
@@ -657,7 +656,6 @@ export function computeCompareStat(
   return {
     aLabel,
     bLabel,
-    gpuLabel: compareDisplayLabel(a, b),
     faster: aFaster ? aLabel : bLabel,
     slower: aFaster ? bLabel : aLabel,
     tputPct: tputPct >= 1 ? tputPct : 0,
@@ -665,6 +663,19 @@ export function computeCompareStat(
     pricier: aCheaper ? bLabel : aLabel,
     costPct: costPct >= 1 ? costPct : 0,
   };
+}
+
+export function computeCompareStat(
+  a: string,
+  b: string,
+  ssrRows: SsrInterpolatedRow[],
+): CompareStat | null {
+  const stat = computeSideStat(
+    HW_REGISTRY[a]?.label ?? a.toUpperCase(),
+    HW_REGISTRY[b]?.label ?? b.toUpperCase(),
+    ssrRows,
+  );
+  return stat && { ...stat, gpuLabel: compareDisplayLabel(a, b) };
 }
 
 function firstUnder(candidates: string[], max: number): string | undefined {
