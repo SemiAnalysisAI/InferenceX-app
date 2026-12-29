@@ -23,21 +23,24 @@ const PHONE_QUERY = '(max-width: 639px)';
 const reservations = new Map<symbol, number>();
 let paddingBeforeReservations: string | null = null;
 
-function syncBodyPadding() {
-  const { body } = document;
+function syncReservedSpace() {
+  const { body, documentElement } = document;
   if (reservations.size === 0) {
     if (paddingBeforeReservations !== null) body.style.paddingBottom = paddingBeforeReservations;
     paddingBeforeReservations = null;
+    documentElement.style.scrollPaddingBottom = '';
     return;
   }
   if (paddingBeforeReservations === null) paddingBeforeReservations = body.style.paddingBottom;
   const height = Math.max(...reservations.values());
   body.style.paddingBottom = height > 0 ? `${height}px` : paddingBeforeReservations;
+  documentElement.style.scrollPaddingBottom = height > 0 ? `${height}px` : '';
 }
 
 /**
- * On phones the toast is docked to the bottom edge, so reserve its height as body padding
- * while it is visible: the end of the page can always scroll clear of it.
+ * On phones the toast is docked to the bottom edge, so reserve its height as body and scroll
+ * padding while it is visible: the end of the page can always scroll clear of it, and anything
+ * scrolled into view stops above it.
  */
 function useReserveBottomSpace(ref: React.RefObject<HTMLElement | null>, active: boolean) {
   useEffect(() => {
@@ -48,7 +51,7 @@ function useReserveBottomSpace(ref: React.RefObject<HTMLElement | null>, active:
     const key = Symbol('bottom-toast');
     const apply = () => {
       reservations.set(key, media.matches ? el.getBoundingClientRect().height : 0);
-      syncBodyPadding();
+      syncReservedSpace();
     };
     apply();
     const observer = new ResizeObserver(apply);
@@ -58,7 +61,7 @@ function useReserveBottomSpace(ref: React.RefObject<HTMLElement | null>, active:
       observer.disconnect();
       media.removeEventListener('change', apply);
       reservations.delete(key);
-      syncBodyPadding();
+      syncReservedSpace();
     };
   }, [ref, active]);
 }
