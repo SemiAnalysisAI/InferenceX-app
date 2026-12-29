@@ -390,7 +390,9 @@ function MultiSelect({
           'hover:bg-accent',
           isSelected && 'bg-primary/10 font-medium',
           isDisabledOption &&
-            'opacity-50 cursor-not-allowed hover:bg-transparent hover:shadow-none',
+            (isSelected
+              ? 'cursor-default hover:bg-primary/10'
+              : 'opacity-50 cursor-not-allowed hover:bg-transparent hover:shadow-none'),
         )}
       >
         <span className="absolute right-2 flex size-3.5 items-center justify-center">
