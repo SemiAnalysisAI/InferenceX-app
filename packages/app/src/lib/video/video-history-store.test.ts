@@ -459,7 +459,9 @@ describe('projection versions', () => {
     const sources = digestOf([...clipSources].filter((file) => !entrySources.has(file)));
     expect({ projection: VIDEO_CLIPS_PROJECTION, sources }).toEqual({
       projection: 1,
-      sources: '9619ab1f3372fab3563a7df8428ac0fdd1a24edda0aaa588ac1b947c994eb292',
+      // Re-pinned after the view API's clip fields were added to results-clips.ts. Stored clips do
+      // not contain them, so they are unchanged.
+      sources: '392e5f298bf37d2387e3745c74876ad719ee0d02ba17d6fb2d6ca6358ae97014',
     });
   });
 });

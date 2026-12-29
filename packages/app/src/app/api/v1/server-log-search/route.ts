@@ -6,6 +6,7 @@ import {
   ServerLogSearchTimeoutError,
 } from '@semianalysisai/inferencex-db/queries/server-logs';
 
+import { withholdsPointLayout } from '@/lib/benchmarks/partner-preview.server';
 import { cachedJson } from '@/lib/cache/api-cache';
 
 export const dynamic = 'force-dynamic';
@@ -42,6 +43,10 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    // The same answer as for a point without stored logs.
+    if (await withholdsPointLayout(id)) {
+      return cachedJson(request, { id, query, matches: [], truncated: false });
+    }
     return cachedJson(request, {
       id,
       query,

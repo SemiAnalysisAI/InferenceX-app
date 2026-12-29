@@ -54,6 +54,27 @@ const responseSchema = objectSchema(
             ...arraySchema(stringSchema),
             description: 'The DB model keys this model groups, oldest point release first.',
           },
+          history: {
+            type: ['object', 'null'],
+            description:
+              'Benchmark history of the model across its dbKeys, as the Historical model menu lists it. null when the history could not be read; that response is not cached.',
+            properties: {
+              snapshotDays: { type: 'integer', description: 'Distinct benchmark dates.' },
+              spanDays: {
+                type: 'integer',
+                description:
+                  'Calendar days from firstDate to lastDate, inclusive. 0 without benchmarks.',
+              },
+              firstDate: { type: ['string', 'null'], format: 'date' },
+              lastDate: { type: ['string', 'null'], format: 'date' },
+              vendors: {
+                ...arraySchema(stringSchema),
+                description: 'Hardware vendors with benchmarks for the model.',
+              },
+            },
+            required: ['snapshotDays', 'spanDays', 'firstDate', 'lastDate', 'vendors'],
+            additionalProperties: false,
+          },
           interchangeableReleases: {
             ...booleanSchema,
             description:
@@ -197,7 +218,16 @@ const responseExample = {
   apiVersion: 'v1',
   params: { format: 'json' },
   ...payload,
-  models: payload.models.slice(0, 3),
+  models: payload.models.slice(0, 3).map((model) => ({
+    ...model,
+    history: {
+      snapshotDays: 84,
+      spanDays: 143,
+      firstDate: '2026-04-24',
+      lastDate: '2026-09-13',
+      vendors: ['NVIDIA', 'AMD'],
+    },
+  })),
   scenarios: payload.scenarios.slice(-2),
   sequences: payload.sequences.slice(-2),
   hardware: payload.hardware.slice(0, 2),
@@ -253,8 +283,8 @@ export const operations: ApiOperation[] = [
     path: '/api/v1/views/options',
     summary: text('Discover every views-API option domain', '获取 views API 的全部选项域'),
     description: text(
-      'Static discovery endpoint for the views API: models (with DB keys, category and release date), scenarios, precisions, hardware (with vendor, architecture, TDP and per-provider hourly cost), frameworks, speculative-decoding methods, percentiles, x-axis and scale modes, chart metrics (bilingual labels, unit, polarity), quick-filter domains, reliability ranges, and overview/calculator/fleet option sets — plus the defaults the dashboard itself uses. Values come from the same registries the dashboard renders its controls from, so this response is the authoritative input catalog for the other /api/v1/views endpoints. Inference charts for models with category deprecated append (Deprecated) to the source attribution, including PNG exports and unofficial-run overlays, without deprecated background watermarks. This is presentation only and does not change view data. No database access.',
-      'views API 的静态发现端点：模型（含数据库键、分类与发布日期）、场景、精度、硬件（含厂商、架构、TDP 及各供应商每小时成本）、推理框架、投机解码方法、百分位、x 轴与坐标缩放模式、图表指标（中英文标签、单位、极性）、快捷筛选域、可靠性时间范围，以及 overview/calculator/fleet 的选项集，并附仪表盘实际使用的默认值。所有取值直接来自仪表盘控件渲染所用的注册表，因此该响应是其余 /api/v1/views 端点的权威输入目录。分类为 deprecated 的模型会在推理图表的来源署名后添加 (已弃用)，英文页面显示 (Deprecated)；PNG 导出和非官方 run overlay 中也保留该后缀，不再显示“已弃用”背景水印。此变更仅影响展示，不改变视图数据。不访问数据库。',
+      'Discovery endpoint for the views API: models (with DB keys, category, release date and benchmark history), scenarios, precisions, hardware (with vendor, architecture, TDP and per-provider hourly cost), frameworks, speculative-decoding methods, percentiles, x-axis and scale modes, chart metrics (bilingual labels, unit, polarity), quick-filter domains, reliability ranges, and overview/calculator/fleet option sets — plus the defaults the dashboard itself uses. Values come from the same registries the dashboard renders its controls from, so this response is the authoritative input catalog for the other /api/v1/views endpoints. Inference charts for models with category deprecated append (Deprecated) to the source attribution, including PNG exports and unofficial-run overlays, without deprecated background watermarks. This is presentation only and does not change view data. Everything except models[].history is static; history is counted from the benchmark dates in the database and is null when they cannot be read.',
+      'views API 的发现端点：模型（含数据库键、分类、发布日期与基准测试历史）、场景、精度、硬件（含厂商、架构、TDP 及各供应商每小时成本）、推理框架、投机解码方法、百分位、x 轴与坐标缩放模式、图表指标（中英文标签、单位、极性）、快捷筛选域、可靠性时间范围，以及 overview/calculator/fleet 的选项集，并附仪表盘实际使用的默认值。所有取值直接来自仪表盘控件渲染所用的注册表，因此该响应是其余 /api/v1/views 端点的权威输入目录。分类为 deprecated 的模型会在推理图表的来源署名后添加 (已弃用)，英文页面显示 (Deprecated)；PNG 导出和非官方 run overlay 中也保留该后缀，不再显示“已弃用”背景水印。此变更仅影响展示，不改变视图数据。除 models[].history 外，其余内容均为静态；history 按数据库中的基准测试日期统计，无法读取时为 null。',
     ),
     audience: 'public',
     stability: 'beta',

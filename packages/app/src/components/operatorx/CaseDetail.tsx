@@ -11,7 +11,6 @@ import {
   KERNEL_CATEGORIES,
   type KernelCategory,
   type OperatorXTimeline,
-  type TimelineKernel,
   type TimelineRanks,
 } from '@semianalysisai/inferencex-db/operatorx/timeline';
 import {
@@ -24,6 +23,7 @@ import {
 import { RetryableQueryError } from '@/components/ui/retryable-query-error';
 import { useOperatorXTimelines } from '@/hooks/api/use-operatorx';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { kernelTimes } from '@/lib/operatorx/kernel-times';
 
 import { hardwareLabel } from './compare/hardware';
 import { caseRefs } from './compare/model';
@@ -229,18 +229,6 @@ function RankSummary({ ranks }: { ranks: TimelineRanks }) {
   );
 }
 
-/**
- * Each kernel's time per call. A split case reads it off rank 0's replay drawn above,
- * since the profile's per-call average spans every replay, and a collective's slow ones
- * (waiting on another rank) would make the table disagree with the timeline and latency.
- */
-function kernelTimes(timeline: OperatorXTimeline | null): (k: TimelineKernel) => number {
-  if (!timeline?.ranks || timeline.truncated) return (k) => k.usPerCall;
-  const byName = new Map<number, number>();
-  for (const e of timeline.events) byName.set(e[0], (byName.get(e[0]) ?? 0) + e[3]);
-  return (k) => byName.get(k.name) ?? 0;
-}
-
 function GpuTimeline({
   hardware,
   color,
@@ -260,8 +248,7 @@ function GpuTimeline({
   const [hovered, setHovered] = useState<number | null>(null);
   const colorOf = (name: number) => (timeline ? palette[timeline.categories[name]] : OTHER);
   const event = timeline && hovered !== null ? timeline.events[hovered] : null;
-  const timeOf = kernelTimes(timeline);
-  const total = timeline?.kernels.reduce((sum, k) => sum + timeOf(k), 0) ?? 0;
+  const times = timeline ? kernelTimes(timeline) : [];
   return (
     <section className="space-y-2 border-t border-border/60 pt-3" data-testid="operatorx-timeline">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
@@ -349,8 +336,9 @@ function GpuTimeline({
               </tr>
             </thead>
             <tbody className="tabular-nums">
-              {timeline.kernels.map((k) => {
+              {timeline.kernels.map((k, ki) => {
                 const name = timeline.names[k.name];
+                const { usPerCall, share } = times[ki];
                 return (
                   <tr key={k.name} className="border-b border-border/30 last:border-0">
                     <td className="py-1 pr-3">
@@ -362,9 +350,9 @@ function GpuTimeline({
                         <span className="truncate font-mono">{shortName(name)}</span>
                       </span>
                     </td>
-                    <td className="py-1 text-right">{formatUs(timeOf(k))}</td>
+                    <td className="py-1 text-right">{formatUs(usPerCall)}</td>
                     <td className="py-1 text-right">
-                      {total > 0 ? `${Math.round((timeOf(k) / total) * 100)}%` : '—'}
+                      {share === null ? '—' : `${Math.round(share * 100)}%`}
                     </td>
                     <td className="py-1 text-right">{k.countPerCall}</td>
                     <td className="hidden py-1 text-right md:table-cell">

@@ -12,8 +12,12 @@ export function emptyCompareTableData(): CompareTableData {
   return { defaultTargets: [], ssrRows: [], interactivityRange: { min: 0, max: 100 } };
 }
 
-/** Cost per million tokens at two or three significant figures, shared by the prose and the table. */
+/**
+ * Cost per million tokens at two or three significant figures, shared by the prose and the table.
+ * A chip without a published rate has its cost stored as 0, which is not a price.
+ */
 export function fmtCost(v: number): string {
+  if (!(v > 0)) return 'N/A';
   if (v >= 10) return `$${v.toFixed(1)}`;
   if (v >= 0.1) return `$${v.toFixed(2)}`;
   // Cache-heavy AgentX runs cost fractions of a cent, which fixed decimals round together.
@@ -54,6 +58,34 @@ export function sharedInteractivityRange(
   const rangeA = interactivityRangeOf(pointsA);
   const rangeB = interactivityRangeOf(pointsB);
   return rangeA && rangeB ? overlapOf(rangeA, rangeB) : null;
+}
+
+const isChipSeries = (hwKey: string, gpu: string) => hwKey === gpu || hwKey.startsWith(`${gpu}_`);
+
+/** The two chips of a comparison, each pooling every engine that ran on it. */
+export function splitPointsByGpu(
+  points: GPUDataPoint[],
+  a: string,
+  b: string,
+): { pointsA: GPUDataPoint[]; pointsB: GPUDataPoint[] } {
+  return {
+    pointsA: points.filter((point) => isChipSeries(point.hwKey, a)),
+    pointsB: points.filter((point) => isChipSeries(point.hwKey, b)),
+  };
+}
+
+/** One chip's runs at each of two precisions. */
+export function splitPointsByPrecision(
+  points: GPUDataPoint[],
+  gpu: string,
+  precA: string,
+  precB: string,
+): { pointsA: GPUDataPoint[]; pointsB: GPUDataPoint[] } {
+  const own = points.filter((point) => isChipSeries(point.hwKey, gpu));
+  return {
+    pointsA: own.filter((point) => point.precision === precA),
+    pointsB: own.filter((point) => point.precision === precB),
+  };
 }
 
 /** Runs with a speculative decoding method and runs without one. AgentX series keys leave the method out. */

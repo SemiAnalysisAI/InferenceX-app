@@ -385,6 +385,78 @@ const parameters: readonly ApiParameter[] = [
     example: '1.5',
   },
   {
+    name: 'readAt',
+    location: 'query',
+    required: false,
+    type: 'string',
+    description: text(
+      'Up to 8 comma-separated positive x values, in xAxis units, at which to read every drawn curve (the chart ruler). readings[] uses the monotone spline the chart draws and is null outside a curve’s measured range. JSON only.',
+      '最多 8 个以逗号分隔的正数 x 值，单位与 xAxis 相同，用于读取每条已绘制曲线（对应图表标尺）。readings[] 采用图表绘制所用的单调样条，超出曲线实测范围时为 null。仅支持 JSON。',
+    ),
+    schema: { type: 'string' },
+    example: '30,60',
+  },
+  {
+    name: 'readBaseline',
+    location: 'query',
+    required: false,
+    type: 'string',
+    description: text(
+      'Curve the readings are divided by: a readings[].curve key, or hwKey or hwKey|precision when that names one official curve. Requires readAt; an unknown or ambiguous value returns 400 with the allowed keys.',
+      '各读数的比较基准曲线：传入 readings[].curve 键；若 hwKey 或 hwKey|精度 只对应一条官方曲线，也可直接使用。须同时指定 readAt；未知或有歧义的值返回 400，并列出允许的键。',
+    ),
+    schema: { type: 'string' },
+    example: 'h200_trt',
+  },
+  {
+    name: 'breakdownAt',
+    location: 'query',
+    required: false,
+    type: 'number',
+    description: text(
+      'Compare at: a positive interactivity (tok/s/user) at which to compare each chip’s power parts. breakdownComparison returns each line’s nearest measured point within 1.5x; nothing is interpolated, and lines without one are listed in outOfRange. JSON only.',
+      '对应 Compare at 控件：在给定的正数交互速度（tok/s/user）下比较各芯片的功耗构成。breakdownComparison 返回每条曲线在 1.5 倍范围内最接近的实测点，不做插值；没有符合条件数据点的曲线列入 outOfRange。仅支持 JSON。',
+    ),
+    schema: { type: 'number', minimum: 0 },
+    example: '50',
+  },
+  {
+    name: 'breakdownPoints',
+    location: 'query',
+    required: false,
+    type: 'string',
+    description: text(
+      'Pinned points for breakdownAt, as comma-separated key:concurrency pairs with key from breakdownComparison.rows[].key. A pin without a point at that concurrency falls back to the nearest one (pinned is false). Requires breakdownAt.',
+      'breakdownAt 的固定数据点，格式为以逗号分隔的 key:并发数，key 取自 breakdownComparison.rows[].key。若该并发数没有数据点，则改用最接近的点（pinned 为 false）。须同时指定 breakdownAt。',
+    ),
+    schema: { type: 'string' },
+    example: 'h200_trt|fp8:64',
+  },
+  {
+    name: 'currentConfig',
+    location: 'query',
+    required: false,
+    type: 'string',
+    description: text(
+      'Keep one serving configuration in the current series and overlays: an exact series key from /api/v1/views/overview, passed URL-encoded. A key with no rows returns empty series. Returns 400 for models whose deployment details are withheld.',
+      '当前曲线与叠加运行只保留一个服务配置：传入 /api/v1/views/overview 返回的完整系列键，并进行 URL 编码。没有匹配数据行时返回空系列。部署细节不公开的模型返回 400。',
+    ),
+    schema: { type: 'string', maxLength: 4096 },
+    example: '["dsr1","h200","trt","none","fp8",false,false,"off"]',
+  },
+  {
+    name: 'baselineConfig',
+    location: 'query',
+    required: false,
+    type: 'string',
+    description: text(
+      'The same filter for the comparison dates or runs, so a configuration can be compared with a different earlier one. Requires dates, or start and end.',
+      '对比较日期或运行应用同样的筛选，从而可将某个配置与更早的另一配置比较。须指定 dates，或同时指定 start 和 end。',
+    ),
+    schema: { type: 'string', maxLength: 4096 },
+    example: '["dsr1","h200","trt","none","fp8",false,false,"off"]',
+  },
+  {
     name: 'utilization',
     location: 'query',
     required: false,
@@ -464,6 +536,11 @@ const pointSchema = objectSchema(
       description:
         'P90 end-to-end latency in seconds (AgentX rows without p90_e2el use P90 time to last token); null when not recorded.',
     },
+    preview: {
+      ...booleanSchema,
+      description:
+        'Official preview result that may change before publication; false on unofficial runs.',
+    },
     metrics: {
       type: 'object',
       additionalProperties: numberSchema,
@@ -477,7 +554,18 @@ const pointSchema = objectSchema(
         'Median and P90 per-query metrics only: how the request split counted cached prompt tokens. per_request uses each request’s own cached tokens (Measured); uniform_share applies the point’s cached share to every request and total_tokens ignores the cache (both Assumed). metrics.queryRequestCount holds the successful requests behind the median or P90.',
     },
   },
-  ['x', 'y', 'concurrency', 'topologyKey', 'tp', 'date', 'frontier', 'bestPerSku', 'metrics'],
+  [
+    'x',
+    'y',
+    'concurrency',
+    'topologyKey',
+    'tp',
+    'date',
+    'frontier',
+    'bestPerSku',
+    'preview',
+    'metrics',
+  ],
 );
 
 const seriesSchema = objectSchema(
@@ -495,6 +583,7 @@ const seriesSchema = objectSchema(
     deployment: stringSchema,
     kvOffload: booleanSchema,
     bestPerSku: booleanSchema,
+    preview: { ...booleanSchema, description: 'True when any returned point is a preview.' },
     powerRole: {
       type: 'string',
       enum: ['prefill', 'decode'],
@@ -512,6 +601,7 @@ const seriesSchema = objectSchema(
     'deployment',
     'kvOffload',
     'bestPerSku',
+    'preview',
     'points',
   ],
 );
@@ -577,6 +667,7 @@ const tableRowSchema = objectSchema(
     'date',
     'frontier',
     'bestPerSku',
+    'preview',
     'metrics',
     'measuredGpuWatts',
     'status',
@@ -883,6 +974,123 @@ const responseSchema = objectSchema(
         ),
       }),
     ),
+    knownIssues: {
+      ...arraySchema(
+        objectSchemaWithOptional(
+          {
+            hwKey: stringSchema,
+            precisions: arraySchema(stringSchema),
+            affectedRuns: arraySchema(stringSchema),
+            summary: stringSchema,
+            filed: stringSchema,
+            url: stringSchema,
+            issueRef: stringSchema,
+            points: arraySchema(
+              objectSchemaWithOptional(
+                {
+                  source: {
+                    ...stringSchema,
+                    description: 'official, a comparison entry, or an unofficial run URL.',
+                  },
+                  id: integerSchema,
+                  hwKey: stringSchema,
+                  precision: stringSchema,
+                  powerRole: { type: 'string', enum: ['prefill', 'decode'] },
+                  concurrency: integerSchema,
+                  date: stringSchema,
+                  runId: { type: ['integer', 'null'] },
+                  x: numberSchema,
+                  y: numberSchema,
+                },
+                ['id', 'powerRole'],
+              ),
+            ),
+          },
+          ['precisions', 'affectedRuns'],
+        ),
+      ),
+      description:
+        'Known issues the chart annotates, each with the returned points it affects. Empty when none apply.',
+    },
+    previews: {
+      ...arraySchema(
+        objectSchema({
+          id: stringSchema,
+          hwKeys: arraySchema(stringSchema),
+          title: stringSchema,
+          titleZh: stringSchema,
+          description: stringSchema,
+          descriptionZh: stringSchema,
+        }),
+      ),
+      description: 'Official preview notices for the returned official and comparison series.',
+    },
+    readings: {
+      ...arraySchema(
+        objectSchema({
+          at: numberSchema,
+          curve: { ...stringSchema, description: 'Curve key accepted by readBaseline.' },
+          source: stringSchema,
+          hwKey: stringSchema,
+          precision: stringSchema,
+          powerRole: { type: ['string', 'null'] },
+          label: stringSchema,
+          date: stringSchema,
+          xMin: { ...numberSchema, description: 'Start of the measured range.' },
+          xMax: { ...numberSchema, description: 'End of the measured range.' },
+          value: nullableNumber('Curve value at `at`; null outside xMin to xMax.'),
+          ratioToBaseline: nullableNumber(
+            'value ÷ the baseline value at the same x; null when either is missing.',
+          ),
+          xMaxRatioToBaseline: nullableNumber(
+            'xMax ÷ the baseline xMax: the horizontal ruler. Null without readBaseline.',
+          ),
+        }),
+      ),
+      description:
+        'With readAt only: one entry per x and drawn curve of two or more points. Curves run through the frontier (or the power envelope) even when optimal=false returns more points.',
+    },
+    breakdownComparison: objectSchema({
+      at: numberSchema,
+      maxRatio: {
+        ...numberSchema,
+        description: 'A line is compared only when at is within this factor of a measured point.',
+      },
+      interactivityField: stringSchema,
+      modelRevision: stringSchema,
+      rows: arraySchema(
+        objectSchemaWithOptional(
+          {
+            key: { ...stringSchema, description: 'hwKey|precision, plus |run<N> on an overlay.' },
+            hwKey: stringSchema,
+            precision: stringSchema,
+            label: stringSchema,
+            runUrl: { type: ['string', 'null'], description: 'Unofficial run URL, or null.' },
+            pinned: booleanSchema,
+            concurrency: integerSchema,
+            interactivity: { ...numberSchema, description: 'Interactivity of the measured point.' },
+            configLabel: stringSchema,
+            wattsPerGpu: objectSchema(
+              Object.fromEntries(SYSTEM_POWER_CATEGORIES.map((key) => [key, numberSchema])),
+            ),
+            totalWattsPerGpu: numberSchema,
+            itWattsPerGpu: { ...numberSchema, description: 'Total without the facility part.' },
+            pue: numberSchema,
+            cpuBasis: { type: 'string', enum: ['measured', 'modeled'] },
+            chassisBasis: { type: 'string', enum: ['full', 'extrapolated'] },
+            point: identitySchema,
+          },
+          ['configLabel'],
+        ),
+      ),
+      outOfRange: arraySchema(
+        objectSchema({
+          key: stringSchema,
+          interactivityMin: numberSchema,
+          interactivityMax: numberSchema,
+        }),
+      ),
+    }),
     headroom: objectSchema({
       interactivities: arraySchema(numberSchema),
       interactivityField: {
@@ -1050,6 +1258,7 @@ const responseExample = {
       deployment: 'single-node',
       kvOffload: false,
       bestPerSku: true,
+      preview: false,
       points: [
         {
           x: 12.5,
@@ -1061,6 +1270,7 @@ const responseExample = {
           runId: 12345678,
           frontier: true,
           bestPerSku: true,
+          preview: false,
           parallelism: 'TP8',
           dp: null,
           physicalChips: 8,
@@ -1076,6 +1286,8 @@ const responseExample = {
     },
   ],
   count: 1,
+  knownIssues: [],
+  previews: [],
   availableTopologies: ['Single|GPU=8|DP=?|TP=8|EP=1|PP=?|DCP=?|PCP=?|DPA=0|offload=off'],
 };
 
@@ -1135,8 +1347,8 @@ export const operations: ApiOperation[] = [
     path: '/api/v1/views/inference',
     summary: text('Get the main inference chart view', '获取主推理图表视图'),
     description: text(
-      'Returns the chart-ready series the /infx/inference scatter chart renders: per hardware config, x/y points at each measured concurrency for the selected metric, sequence, precisions and x-axis mode, with boundary and best-per-SKU flags computed by the same code the dashboard runs. Filters mirror the dashboard quick filters (gpus, vendors, framework families, deployment, spec). Use optimal=true for boundary points or best=true for the best series per GPU SKU. Measured-power boundaries follow the higher-power outer envelope: frontier.direction describes that boundary, while metric.direction remains the optimization direction used by best-per-SKU selection. All in Measured watts and energy support single_turn and AgentX rows with validated telemetry and supported topology; AgentX uses the power model’s agentic workload state without independent workload calibration. All in Measured adds tableRows with every GPU-valid observation in the selected scope and best-series selection (SKUs with no rankable estimate keep their rows), before optimal or axis clipping; unavailable estimates have y=null and a reason. series and count remain numeric chart points. tokenBasis and memoryBasis apply the dashboard token basis (i_tokens) and host memory basis (i_mem). Each point also carries the inference table columns: parallelism, dp, physicalChips, prefillGpus, decodeGpus, p90TtftS and p90E2elS, which format=csv exports as well. A point whose prefill and decode pools run on different chips also names them in prefillHw and decodeHw (null on every other point).',
-      '返回 /infx/inference 散点图所用的序列：按硬件配置分组，在所选指标、序列、精度与 x 轴模式下给出各并发档位的 x/y 数据点，并复用仪表板代码计算边界与 best-per-SKU 标记。筛选参数与仪表板快捷筛选一致（gpus、vendors、框架系列、部署模式、投机解码）。设置 optimal=true 可只保留边界点，best=true 可只保留每个 GPU SKU 的最优曲线。实测功耗使用较高功耗侧的外包络：frontier.direction 描述这一边界，metric.direction 则保留 best-per-SKU 选择所用的优化方向。整体实测功耗及能耗支持遥测已验证、拓扑受支持的 single_turn 和 AgentX 数据；AgentX 采用功耗模型的智能体工作负载状态，尚未针对该工作负载单独校准。整体实测指标另返回 tableRows，保留当前筛选范围和最优曲线选择内所有 GPU 遥测有效的观测点（没有可排名估算的 SKU 保留其全部观测点），不按 optimal 或坐标轴显示范围裁剪；估算不可用时 y 为 null，并给出原因。series 和 count 仍仅包含可绘制的数值点。tokenBasis 与 memoryBasis 对应仪表板的 token 口径（i_tokens）和主机内存口径（i_mem）。每个数据点还带有推理表格的列：parallelism、dp、physicalChips、prefillGpus、decodeGpus、p90TtftS 和 p90E2elS，format=csv 也导出这些列。预填充池与解码池使用不同芯片的数据点还会在 prefillHw 和 decodeHw 中给出两种芯片（其他数据点为 null）。',
+      'Returns the chart-ready series the /infx/inference scatter chart renders: per hardware config, x/y points at each measured concurrency for the selected metric, sequence, precisions and x-axis mode, with boundary and best-per-SKU flags computed by the same code the dashboard runs. Filters mirror the dashboard quick filters (gpus, vendors, framework families, deployment, spec). Use optimal=true for boundary points or best=true for the best series per GPU SKU. Measured-power boundaries follow the higher-power outer envelope: frontier.direction describes that boundary, while metric.direction remains the optimization direction used by best-per-SKU selection. All in Measured watts and energy support single_turn and AgentX rows with validated telemetry and supported topology; AgentX uses the power model’s agentic workload state without independent workload calibration. All in Measured adds tableRows with every GPU-valid observation in the selected scope and best-series selection (SKUs with no rankable estimate keep their rows), before optimal or axis clipping; unavailable estimates have y=null and a reason. series and count remain numeric chart points. tokenBasis and memoryBasis apply the dashboard token basis (i_tokens) and host memory basis (i_mem). Each point also carries the inference table columns: parallelism, dp, physicalChips, prefillGpus, decodeGpus, p90TtftS and p90E2elS, which format=csv exports as well. A point whose prefill and decode pools run on different chips also names them in prefillHw and decodeHw (null on every other point). knownIssues lists the accuracy issues the chart annotates with the affected points; preview and previews mark official preview results. In CSV, neither is added. Telemetry join: pass a point’s id to /api/v1/gpu-metrics-point/stats?id=<id>, take series[].artifact, then open /api/v1/views/gpu-metrics?runId=<runId>&artifact=<artifact> with the same point’s runId.',
+      '返回 /infx/inference 散点图所用的序列：按硬件配置分组，在所选指标、序列、精度与 x 轴模式下给出各并发档位的 x/y 数据点，并复用仪表板代码计算边界与 best-per-SKU 标记。筛选参数与仪表板快捷筛选一致（gpus、vendors、框架系列、部署模式、投机解码）。设置 optimal=true 可只保留边界点，best=true 可只保留每个 GPU SKU 的最优曲线。实测功耗使用较高功耗侧的外包络：frontier.direction 描述这一边界，metric.direction 则保留 best-per-SKU 选择所用的优化方向。整体实测功耗及能耗支持遥测已验证、拓扑受支持的 single_turn 和 AgentX 数据；AgentX 采用功耗模型的智能体工作负载状态，尚未针对该工作负载单独校准。整体实测指标另返回 tableRows，保留当前筛选范围和最优曲线选择内所有 GPU 遥测有效的观测点（没有可排名估算的 SKU 保留其全部观测点），不按 optimal 或坐标轴显示范围裁剪；估算不可用时 y 为 null，并给出原因。series 和 count 仍仅包含可绘制的数值点。tokenBasis 与 memoryBasis 对应仪表板的 token 口径（i_tokens）和主机内存口径（i_mem）。每个数据点还带有推理表格的列：parallelism、dp、physicalChips、prefillGpus、decodeGpus、p90TtftS 和 p90E2elS，format=csv 也导出这些列。预填充池与解码池使用不同芯片的数据点还会在 prefillHw 和 decodeHw 中给出两种芯片（其他数据点为 null）。 knownIssues 列出图表标注的已知问题及受影响的数据点；preview 与 previews 标记官方预览结果。CSV 不含这两类信息。 关联遥测数据：先用数据点的 id 请求 /api/v1/gpu-metrics-point/stats?id=<id>，取得 series[].artifact，再用同一数据点的 runId 请求 /api/v1/views/gpu-metrics?runId=<runId>&artifact=<artifact>。',
     ),
     audience: 'public',
     stability: 'beta',

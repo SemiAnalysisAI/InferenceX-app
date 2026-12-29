@@ -426,7 +426,9 @@ export function GET(request: NextRequest) {
           points: points.map((point) => ({
             date: point.date,
             value: point.value,
-            ...(point.synthetic ? { synthetic: true } : {}),
+            ...(point.synthetic
+              ? { synthetic: true, sources: [] }
+              : { sources: point.sources ?? [] }),
           })),
         };
       })
@@ -539,10 +541,11 @@ export function GET(request: NextRequest) {
             vendor: entry.vendor ?? '',
             date: point.date,
             value: point.value,
-            synthetic: point.synthetic ?? false,
+            synthetic: 'synthetic' in point,
             targetInteractivity: target,
             interactivityStatistic: interactivity.statistic,
             interactivityField: interactivity.field,
+            runUrls: JSON.stringify((point.sources ?? []).map((source) => source.runUrl)),
           })),
         ),
       );

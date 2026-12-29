@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach, mock } from 'bun:test';
+import { afterEach, describe, expect, it, vi, beforeEach, mock } from 'bun:test';
 
 const { mockGetBoundedServerLog, mockGetServerLogChunk, mockGetDb } = {
   mockGetBoundedServerLog: vi.fn(),
@@ -16,6 +16,10 @@ mock.module('@semianalysisai/inferencex-db/queries/server-logs', () => ({
   getServerLogChunk: mockGetServerLogChunk,
 }));
 
+let model = 'dsr1';
+mock.module('@semianalysisai/inferencex-db/queries/benchmark-model', () => ({
+  getBenchmarkModel: () => Promise.resolve(model),
+}));
 mock.module('@/lib/cache/api-cache', () => ({
   cachedQuery: (fn: (...args: any[]) => any) => fn,
   cachedJson: (
@@ -327,4 +331,31 @@ describe('GET /api/v1/server-log', () => {
       undefined,
     );
   });
+});
+
+describe('server log of a preview model', () => {
+  afterEach(() => {
+    model = 'dsr1';
+  });
+
+  it.each(['', '&file=server.log', '&offset=0&limit=10', '&download=1'])(
+    'withholds the stored log for %s',
+    async (query) => {
+      mockGetBoundedServerLog.mockResolvedValue(bounded('--tensor-parallel-size 8'));
+      mockGetServerLogChunk.mockResolvedValue({
+        fileName: 'server.log',
+        serverLog: '--tensor-parallel-size 8',
+        offset: 0,
+        nextOffset: null,
+      });
+      model = 'minimaxm4';
+      const hidden = await GET(req(`/api/v1/server-log?id=42${query}`));
+      expect(hidden.status).toBe(404);
+      expect(await hidden.text()).not.toContain('tensor-parallel');
+      model = 'dsr1';
+      const shown = await GET(req(`/api/v1/server-log?id=42${query}`));
+      expect(shown.status).toBe(200);
+      expect(await shown.text()).toContain('--tensor-parallel-size 8');
+    },
+  );
 });

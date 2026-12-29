@@ -33,7 +33,11 @@ mock.module('@/lib/cache/api-cache', () => ({
   cachedText: mockCachedText,
 }));
 
-import { interpolateForGPU } from '@/components/calculator/interpolation';
+import { getThroughputPointDetails } from '@/components/calculator/ThroughputBarChart';
+import {
+  interpolateForGPU,
+  measuredInteractivityRange,
+} from '@/components/calculator/interpolation';
 import { buildGpuGroups } from '@/components/calculator/throughput-data';
 import type { BenchmarkRow } from '@/lib/api/api';
 import { toCalculatorBenchmarkRows } from '@/lib/benchmarks/benchmark-api-view';
@@ -559,6 +563,112 @@ describe('GET /api/v1/views/calculator', () => {
     const [header, firstRow] = text.split('\n');
     expect(header).toContain('hwKey');
     expect(firstRow).toContain('b300_sglang');
+  });
+
+  const RUN_URL = 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/456';
+  const sourcedRows = FIXTURE_ROWS.map((row) => ({ ...row, run_url: RUN_URL }));
+
+  it('describes the measured points behind each result as the tooltip does', async () => {
+    mockGetLatestBenchmarks.mockResolvedValue(
+      sourcedRows.map((row) => ({
+        ...row,
+        metrics: { ...row.metrics, theoretical_cache_hit_rate: 0.8 },
+      })),
+    );
+    const response = await GET(
+      request('/api/v1/views/calculator?model=DeepSeek-V4-Pro&sequence=1k/1k&target=40'),
+    );
+    const body = await response.json();
+    const { grouped } = buildGpuGroups(toCalculatorBenchmarkRows(sourcedRows, '1k/1k'), {
+      sequence: Scenario.OneK_OneK,
+      precisions: ['fp4'],
+      percentile: Percentile.P90,
+      tokenType: 'total',
+      classify: (hwKey) => ({ key: hwKey, meta: { hwKey } }),
+    });
+    const points = grouped.b300_sglang;
+    const interpolated = interpolateForGPU(points, 40, 'interactivity_to_throughput', 'costh')!;
+    interpolated.hwKey = 'b300_sglang';
+    const source = {
+      date: '2026-07-19',
+      runId: 456,
+      runUrl: RUN_URL,
+      parallelism: getThroughputPointDetails(
+        interpolated,
+        {},
+        'interactivity_to_throughput',
+        'throughput',
+        'total',
+      ).summary.split(' · ')[0],
+      disagg: false,
+    };
+    const [entry] = body.hardware;
+    expect(entry).toMatchObject(source);
+    expect(entry.nearest.below).toMatchObject({ ...source, precision: 'fp4', concurrency: 16 });
+    expect(entry.nearest.above).toMatchObject({ ...source, precision: 'fp4', concurrency: 8 });
+    expect(entry.theoreticalCacheHitRate).toBeCloseTo(0.8, 12);
+    expect(body.interactivityRange).toEqual(measuredInteractivityRange(points));
+  });
+
+  it('keeps the interactivity range over every configuration when gpus narrows the rows', async () => {
+    mockGetLatestBenchmarks.mockResolvedValue([
+      ...FIXTURE_ROWS,
+      makeRow({ hardware: 'h200', metrics: { ...FIXTURE_ROWS[0].metrics, median_intvty: 90 } }),
+    ]);
+    const response = await GET(
+      request('/api/v1/views/calculator?model=DeepSeek-V4-Pro&sequence=1k/1k&target=40&gpus=b300'),
+    );
+    const body = await response.json();
+    expect(body.interactivityRange).toEqual({ min: 30, max: 90 });
+    expect(body.hardware.map((entry: { hwKey: string }) => entry.hwKey)).toEqual(['b300_sglang']);
+
+    mockGetLatestBenchmarks.mockResolvedValue([]);
+    const empty = await GET(
+      request('/api/v1/views/calculator?model=DeepSeek-V4-Pro&sequence=1k/1k&target=40'),
+    );
+    const emptyBody = await empty.json();
+    expect(emptyBody.interactivityRange).toBeNull();
+  });
+
+  it('withholds the layout of a private preview but keeps its run', async () => {
+    mockGetLatestBenchmarks.mockResolvedValue(
+      sourcedRows.map((row) => ({ ...row, model: 'minimaxm4', disagg: true })),
+    );
+    const path = '/api/v1/views/calculator?model=MiniMax-M4&sequence=1k/1k&target=40&costcap=100';
+    const response = await GET(request(path));
+    const body = await response.json();
+    const [entry] = body.hardware;
+    expect(entry).toMatchObject({ runId: 456, parallelism: null, disagg: null });
+    expect(entry.nearest.below).toMatchObject({ runId: 456, parallelism: null, disagg: null });
+    expect(entry.nearest.above).toMatchObject({ runId: 456, parallelism: null, disagg: null });
+    const csv = await GET(request(`${path}&format=csv`));
+    const csvText = await csv.text();
+    expect(csvText.trim().split(/\r?\n/u)[1].endsWith(`456,${RUN_URL},,`)).toBe(true);
+  });
+
+  it('exports the cost-cap rows with table=costCap', async () => {
+    mockGetLatestBenchmarks.mockResolvedValue(sourcedRows);
+    const path = '/api/v1/views/calculator?model=DeepSeek-V4-Pro&sequence=1k/1k&target=40';
+    const json = await GET(request(`${path}&costcap=100`));
+    const { costCap } = await json.json();
+    expect(costCap[0]).toMatchObject({ source: 'official', precision: 'fp4' });
+    const csv = await GET(request(`${path}&costcap=100&format=csv&table=costCap`));
+    const csvText = await csv.text();
+    const [header, ...lines] = csvText.trim().split(/\r?\n/u);
+    expect(header.split(',')).toEqual(Object.keys(costCap[0]));
+    expect(lines).toHaveLength(costCap.length);
+
+    const hardware = await GET(request(`${path}&format=csv`));
+    const hardwareCsv = await hardware.text();
+    expect(hardwareCsv.split(/\r?\n/u)[0].endsWith('date,runId,runUrl,parallelism,disagg')).toBe(
+      true,
+    );
+    for (const query of ['&costcap=100&table=costCap', '&format=csv&table=costCap', '&table=x']) {
+      const rejected = await GET(request(path + query));
+      const rejectedBody = await rejected.json();
+      expect(rejected.status).toBe(400);
+      expect(rejectedBody.param).toBe('table');
+    }
   });
 
   it('rejects a malformed runId and passes a numeric one to the query', async () => {

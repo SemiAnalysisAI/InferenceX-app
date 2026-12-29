@@ -23,6 +23,10 @@ mock.module('@semianalysisai/inferencex-db/queries/gpu-metrics-revision', () => 
 mock.module('@semianalysisai/inferencex-db/queries/gpu-metrics', () => ({
   getGpuMetricsForPoint: vi.fn(),
 }));
+let model = 'dsr1';
+mock.module('@semianalysisai/inferencex-db/queries/benchmark-model', () => ({
+  getBenchmarkModel: () => Promise.resolve(model),
+}));
 // The factory cannot import the module it replaces, so the real exports are captured first.
 const actual = { ...(await import('@/lib/cache/api-cache')) };
 mock.module('@/lib/cache/api-cache', () => ({
@@ -185,5 +189,24 @@ describe('GET /api/v1/gpu-metrics-point', () => {
     expect(response.status).toBe(500);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     expect(readCached).not.toHaveBeenCalled();
+  });
+});
+
+describe('telemetry of a preview model', () => {
+  afterEach(() => {
+    model = 'dsr1';
+  });
+
+  it('withholds it even from a browser that already has the ETag', async () => {
+    readRevision.mockResolvedValue('rev-1');
+    readCached.mockResolvedValue(payload);
+    const visible = await GET(request());
+    const etag = visible.headers.get('ETag')!;
+    expect(etag).toBeTruthy();
+    model = 'minimaxm4';
+    const response = await GET(request('7', { 'If-None-Match': etag }));
+    expect(response.status).toBe(404);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(await response.json()).toEqual({ error: 'Not found' });
   });
 });

@@ -54,10 +54,7 @@ import {
 } from '@/components/inference/ui/line-label-visibility';
 import ChartLegend from '@/components/ui/chart-legend';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
-import {
-  OFFICIAL_PREVIEW_SERIES,
-  selectPreviewSeries,
-} from '@/components/ui/official-preview-notice';
+import { OFFICIAL_PREVIEW_SERIES, selectPreviewSeries } from '@/lib/benchmarks/official-preview';
 import { getHardwareConfig, getModelSortIndex } from '@/lib/catalog/constants';
 import {
   getChartWatermark,
@@ -154,11 +151,9 @@ import {
 import { betterCornerLayer, betterCornerTopInset } from '@/lib/d3-chart/layers/better-corner';
 import {
   chartFrontier,
-  groupPointsByDate,
+  displayedCurvesByDate,
   seriesRooflines,
-  upperPowerEnvelope,
   isPowerCurveMetric,
-  isPowerGaugeSeries,
 } from '@/components/inference/utils/powerCurves';
 import type {
   ChartDefinition,
@@ -775,23 +770,9 @@ const ScatterGraph = React.memo(
     const hideNonOptimal = preferOptimalOnly && Boolean(paretoDirection);
     const showPowerEnvelope = isPowerCurveMetric(selectedYAxisMetric);
     const groupDisplayedPoints = useCallback(
-      (points: InferenceData[]) => {
-        const groups = groupPointsByDate(points);
-        if (showPowerEnvelope && paretoDirection) {
-          for (const [date, samples] of groups) {
-            groups.set(
-              date,
-              upperPowerEnvelope(
-                samples,
-                paretoDirection,
-                isPowerGaugeSeries(selectedYAxisMetric, samples[0]),
-              ),
-            );
-          }
-        }
-        return groups;
-      },
-      [showPowerEnvelope, paretoDirection, selectedYAxisMetric],
+      (points: InferenceData[]) =>
+        displayedCurvesByDate(points, selectedYAxisMetric, paretoDirection),
+      [paretoDirection, selectedYAxisMetric],
     );
     const locale = useLocale();
     // PowerX names the boundaries the way its Count control does.

@@ -19,7 +19,6 @@ import type {
   ComparisonView,
   ComputePrecision,
 } from '@semianalysisai/inferencex-db/operatorx/compare';
-import { compareSplits, parallelLabel } from '@semianalysisai/inferencex-db/operatorx/parallel';
 import { BLOCK_COLORS } from '@/components/inference/ui/model-architecture-diagram-renderer';
 import { Card } from '@/components/ui/card';
 import { ChartHoverCardBody } from '@/components/ui/chart-hover-card';
@@ -60,7 +59,6 @@ import {
 } from '../compare/hardware';
 import { METRICS, metricById } from '../compare/metrics';
 import { buildModel, caseRefs, type ComparisonModel } from '../compare/model';
-import { slices } from '../compare/slices';
 import { shareBin, shareBoolean, sharePrecision } from '@/lib/operatorx/share-state';
 import { HARDWARE_PARAM, parsePickedHardware, setPickedHardware } from '../compare/url-selection';
 import { metricVsSize } from '../viz/metric-vs-size';
@@ -72,8 +70,6 @@ import {
   type LayerBlock,
   measuredRoles,
   modelLayers,
-  type OpSlot,
-  slotCases,
   subView,
 } from './layers';
 import { track } from '@/lib/analytics/analytics';
@@ -84,21 +80,30 @@ import {
   barsHeight,
   binPct,
   binTokens,
-  casesBySize,
   gpuSweep,
   gpuValues,
   OpBars,
   OpSweep,
-  sizeBin,
   type SizeCases,
   SWEEP_PX,
   tokenBin,
 } from './OpBars';
 import { DEFAULT_OPERATORX_MODEL } from '@/lib/routing/operatorx-category';
 
+import {
+  blockCases,
+  DEFAULT_TOKENS,
+  defaultBin,
+  modelPrecisions,
+  modelSplits,
+  resolveBlocks,
+  type ResolvedSlot,
+  shapeFamilies,
+  SIZE_DIM,
+  sizeBins,
+} from './resolve';
 import { ModelViewLoading } from './shell';
 
-const PRECISIONS: ComputePrecision[] = ['fp4', 'fp8', 'bf16'];
 const ROW_GRID = 'grid-cols-[minmax(16rem,28rem)_minmax(0,1fr)]';
 
 const STRINGS = {
@@ -218,25 +223,12 @@ function ControlGroup({
   );
 }
 
-/** A slot resolved against the data: its cases, and those its GPUs are compared on. */
-interface SlotData {
-  slot: OpSlot;
-  /** Rows of its block it spans, and the row of its bars. */
-  first: number;
-  last: number;
-  bar: number;
-  block: LayerBlock;
-  model: ComparisonModel | null;
-  indices: number[];
-  bySize: Map<number, SizeCases>;
-  /** Those at the selected size. */
+interface SlotData extends ResolvedSlot<ComparisonModel> {
+  /** The cases its GPUs are compared on at the selected size. */
   atSize: SizeCases | undefined;
 }
 
 const openKey = ({ block, slot }: SlotData) => `${block.id}|${slot.id}`;
-
-/** Default size: this many tokens, or the nearest size with data. */
-const DEFAULT_TOKENS = 128;
 
 const formatTokens = (t: number) =>
   t >= 10_000 ? `${Number((t / 1000).toPrecision(3))}k` : t.toLocaleString();
@@ -925,35 +917,6 @@ const ModelControls = memo(
   ),
 );
 
-/** The dim each op sweeps with the token count. */
-const SIZE_DIM: Partial<Record<string, string>> = { gemm: 'm', moe: 'tokens', attention: 'tokens' };
-
-/**
- * A slot's cases as the shapes Metric vs size sweeps (`sliceKey`): one shape over the token
- * count each. A layer runs at several shard sizes across serving configs (one per
- * tensor-parallel degree), so a slot can hold more than one. Largest shard first: the lowest
- * tensor-parallel degree.
- */
-function shapeFamilies(
-  view: ComparisonView,
-  indices: number[],
-  op: ComparisonOp,
-): [string, number[]][] {
-  const size = SIZE_DIM[op] ?? 'tokens';
-  const volume = (i: number) =>
-    Object.entries(view.cases[i].dims)
-      .filter(([k]) => k !== size)
-      .reduce((t, [, v]) => t * v, 1);
-  return [
-    ...slices(
-      op,
-      indices.map((i) => view.cases[i]),
-    ),
-  ]
-    .map(([key, at]): [string, number[]] => [key, at.map((j) => indices[j])])
-    .sort(([ka, a], [kb, b]) => volume(b[0]) - volume(a[0]) || ka.localeCompare(kb));
-}
-
 /** One shape of one slot: size sweep and roofline, each point opening its kernel timeline. */
 const SlotDetail = memo(
   ({
@@ -1112,15 +1075,12 @@ export function ModelView({
   const pickedBin = shareBin(search.get('modelBin'));
   const sweep = shareBoolean(search.get('modelSweep'), false);
 
+  const views = useMemo(
+    () => [gemm.data, moe.data, attention.data].filter((v): v is ComparisonView => Boolean(v)),
+    [gemm.data, moe.data, attention.data],
+  );
   // Device splits any of the model's ops has cases at; one device by default.
-  const splits = useMemo(() => {
-    const keys = new Set<string>();
-    for (const v of [gemm.data, moe.data, attention.data])
-      for (const o of v?.parallelOptions ?? []) keys.add(o.key);
-    return [...keys]
-      .map((key) => ({ key, label: parallelLabel(key) }))
-      .sort((a, b) => compareSplits(a.key, b.key));
-  }, [gemm.data, moe.data, attention.data]);
+  const splits = useMemo(() => modelSplits(views), [views]);
   // A split the model has; any other (e.g. the Data API's `1` for one device) opens on the
   // first, as the compare API answers it.
   const split = splits.find((s) => s.key === requestedSplit)?.key ?? splits[0]?.key ?? '';
@@ -1129,10 +1089,6 @@ export function ModelView({
   const gemmView = atSplit(gemm.data);
   const moeView = atSplit(moe.data);
   const attentionView = atSplit(attention.data);
-  const views = useMemo(
-    () => [gemm.data, moe.data, attention.data].filter((v): v is ComparisonView => Boolean(v)),
-    [gemm.data, moe.data, attention.data],
-  );
   // GPUs with results at the selected device split
   const atSplitViews = useMemo(() => views.filter((v) => v.parallel === split), [views, split]);
   const modelOptions = useMemo(() => [...new Set(views.flatMap((v) => v.modelOptions))], [views]);
@@ -1159,22 +1115,9 @@ export function ModelView({
     () => (picked ? available.filter((h) => picked.includes(h)) : available),
     [picked, available],
   );
-  const precisionCounts = useMemo(() => {
-    const m = new Map<ComputePrecision, number>();
-    for (const v of atSplitViews)
-      for (const c of v.cases) m.set(c.computePrecision, (m.get(c.computePrecision) ?? 0) + 1);
-    return m;
-  }, [atSplitViews]);
-  const precisions = useMemo(
-    () => PRECISIONS.filter((p) => precisionCounts.has(p)),
-    [precisionCounts],
-  );
+  const { precisions, preferred } = useMemo(() => modelPrecisions(atSplitViews), [atSplitViews]);
   const precision =
-    pickedPrecision && precisions.includes(pickedPrecision)
-      ? pickedPrecision
-      : (precisions.toSorted(
-          (a, b) => (precisionCounts.get(b) ?? 0) - (precisionCounts.get(a) ?? 0),
-        )[0] ?? null);
+    pickedPrecision && precisions.includes(pickedPrecision) ? pickedPrecision : preferred;
 
   const arch = architecture(requested);
   // Fused ops the reader unfolded.
@@ -1224,49 +1167,22 @@ export function ModelView({
         : null;
     return { gemm: build(gemmView), moe: build(moeView), attention: build(attentionView) };
   }, [gemmView, moeView, attentionView, metric, hardware, available, colors, toggle, remove]);
-  const slotIndices = useMemo(() => {
-    const opViews = { gemm: gemmView, moe: moeView, attention: attentionView };
-    return blocks.map((block) =>
-      block.spans.map(({ slot }) => slotCases(opViews[slot.op], slot, requested, precision)),
-    );
-  }, [blocks, gemmView, moeView, attentionView, requested, precision]);
-  const resolved = useMemo(
+  const slotIndices = useMemo(
     () =>
-      blocks.map((block, b) => ({
-        block,
-        slots: block.spans.map(({ slot, first, last, bar }, s) => {
-          const model = models[slot.op];
-          const indices = model ? slotIndices[b][s] : [];
-          return {
-            slot,
-            first,
-            last,
-            bar,
-            block,
-            model,
-            indices,
-            bySize: model ? casesBySize(model, indices) : new Map<number, SizeCases>(),
-          };
-        }),
-      })),
+      blockCases(
+        blocks,
+        { gemm: gemmView, moe: moeView, attention: attentionView },
+        requested,
+        precision,
+      ),
+    [blocks, gemmView, moeView, attentionView, requested, precision],
+  );
+  const resolved = useMemo(
+    () => resolveBlocks(blocks, models, slotIndices),
     [blocks, models, slotIndices],
   );
-  const bins = useMemo(() => {
-    const out = new Set<number>();
-    for (const { slots } of resolved)
-      for (const s of slots)
-        for (const i of s.indices) {
-          const x = s.model!.view.cases[i].x;
-          if (x && x > 0) out.add(sizeBin(x));
-        }
-    return [...out].sort((a, b) => a - b);
-  }, [resolved]);
-  const bin =
-    pickedBin !== null && bins.includes(pickedBin)
-      ? pickedBin
-      : (bins.toSorted(
-          (a, b) => Math.abs(a - sizeBin(DEFAULT_TOKENS)) - Math.abs(b - sizeBin(DEFAULT_TOKENS)),
-        )[0] ?? null);
+  const bins = useMemo(() => sizeBins(resolved), [resolved]);
+  const bin = pickedBin !== null && bins.includes(pickedBin) ? pickedBin : defaultBin(bins);
   const slots = useMemo(
     () =>
       new Map(

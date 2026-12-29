@@ -5,7 +5,7 @@ import {
   overviewApiRatio,
   type OverviewApiPriceBand,
   type OverviewApiPriceRead,
-  overviewTieredTokenMix,
+  overviewTierTokenShares,
   tokenMixShares,
 } from '@/lib/overview/overview-api-pricing';
 import type { OverviewScenario } from '@/lib/overview/overview-data';
@@ -97,21 +97,15 @@ export function overviewApiTooltip(
         `${tierRanges[i]} ${unitPrice.format(tier.band.input)} / ${unitPrice.format(tier.band.output)}`,
     )
     .join('; ');
-  const total = OVERVIEW_TOKEN_MIXES[mixKey];
-  const totalInput = total.cachedTokens + total.uncachedInputTokens;
-  const measured = overviewTieredTokenMix(mixKey);
-  const split =
-    measured === null
-      ? strings.apiTierSplit(tierRanges[0], share.format(1), share.format(1))
-      : measured
-          .map((bucket, i) =>
-            strings.apiTierSplit(
-              tierRanges[i],
-              share.format((bucket.mix.cachedTokens + bucket.mix.uncachedInputTokens) / totalInput),
-              share.format(bucket.mix.outputTokens / total.outputTokens),
-            ),
-          )
-          .join('; ');
+  const split = overviewTierTokenShares(mixKey)
+    .map((part, i) =>
+      strings.apiTierSplit(
+        tierRanges[i],
+        share.format(part.inputShare),
+        share.format(part.outputShare),
+      ),
+    )
+    .join('; ');
   return strings.apiTieredTooltip({ ...common, tiers: tierText, split });
 }
 

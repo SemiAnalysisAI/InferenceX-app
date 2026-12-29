@@ -18,12 +18,6 @@ import { getHardwareConfig } from '@/lib/catalog/constants';
 import { twoRowYAxisLabels } from '@/lib/d3-chart/axis-labels';
 import { readableTextContrast } from '@/lib/d3-chart/contrast-colors';
 import { D3Chart } from '@/lib/d3-chart/D3Chart';
-import {
-  hiddenLayoutLabel,
-  hidesParallelism,
-  hidesServingImage,
-} from '@/lib/catalog/serving-image';
-import { benchmarkRowPhysicalChips } from '@/lib/benchmarks/benchmark-transform';
 import type {
   CustomLayerConfig,
   D3ChartHandle,
@@ -47,6 +41,7 @@ import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { costPerMillionFormat } from '@/lib/shared/cost-format';
 import { getDisplayLabel } from '@/lib/shared/utils';
 
+import { hidesPointParallelism, pointParallelismLabel } from './point-layout';
 import type {
   BarMetric,
   CalculatorMode,
@@ -355,28 +350,6 @@ export interface ThroughputPointDetails {
   links: ChartPointDetailsLink<'run'>[];
 }
 
-/** Reads the layout rule from the nearest benchmark row; without one, every GPT-Ada result hides it. */
-function hidesResultParallelism(d: InterpolatedResult): boolean {
-  const row = d.nearestPoints[0]?.sourceRow;
-  return row ? hidesParallelism(row, benchmarkRowPhysicalChips(row)) : hidesServingImage(d.hwKey);
-}
-
-function parallelismLabel(d: InterpolatedResult, dpaValue: string): string {
-  if (hidesResultParallelism(d)) {
-    const row = d.nearestPoints[0]?.sourceRow;
-    return row ? hiddenLayoutLabel(row, benchmarkRowPhysicalChips(row)) : '—';
-  }
-  const nearest = d.nearestPoints[0];
-  const tp = nearest?.tp ?? 0;
-  const ep = nearest?.ep;
-  const dpa = nearest?.dp_attention ? ` · DPA ${dpaValue}` : '';
-  if (ep !== null && ep !== undefined && ep > 1 && tp === ep) {
-    return `${nearest?.dp_attention ? 'DEP' : 'TEP'}${tp}`;
-  }
-  if (ep !== null && ep !== undefined && ep > 1) return `TP ${tp} · EP ${ep}${dpa}`;
-  return `TP ${tp}${dpa}`;
-}
-
 export function getThroughputPointDetails(
   d: InterpolatedResult,
   hardwareConfig: HardwareConfig,
@@ -401,7 +374,7 @@ export function getThroughputPointDetails(
     value: fixed(getTpPerMwForType(d, costType), 0),
     label: 'tok/s/MW',
   };
-  const parallelism = parallelismLabel(d, t.dpaTrue);
+  const parallelism = pointParallelismLabel(d.nearestPoints[0], d.hwKey, t.dpaTrue);
   const runUrl = d.isOverlay ? d.runUrl : d.nearestPoints[0]?.sourceRow?.run_url;
   return {
     title: config ? getDisplayLabel(config) : d.hwKey,
@@ -441,7 +414,7 @@ export function getThroughputPointDetails(
       { label: t.concurrency, value: `~${d.concurrency}` },
       ...(precision ? [{ label: t.precision, value: precision.toUpperCase() }] : []),
       { label: t.parallelism, value: parallelism },
-      ...(hidesResultParallelism(d)
+      ...(hidesPointParallelism(d.nearestPoints[0], d.hwKey)
         ? []
         : [{ label: t.disaggregated, value: d.nearestPoints[0]?.disagg ? t.yes : t.no }]),
     ],

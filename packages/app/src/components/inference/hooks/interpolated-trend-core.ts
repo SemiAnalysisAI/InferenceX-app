@@ -37,6 +37,7 @@ import {
   benchmarkCurveDate,
   dedupeAgenticHistoryRuns,
 } from '@/lib/benchmarks/benchmark-run-selection';
+import { runIdFromUrl } from '@/lib/benchmarks/run-url';
 import { benchmarkRowPhysicalChips, rowToAggDataEntry } from '@/lib/benchmarks/benchmark-transform';
 import { modelSystemPower } from '@/lib/power/modeled-system-power';
 import { pricingCacheHitRate } from '@/lib/calculator/cache-pricing';
@@ -135,9 +136,6 @@ function withLegacyOutputThroughput(row: BenchmarkRow, entry: AggDataEntry): Agg
     : entry;
 }
 
-const RUN_URL_PATTERN =
-  /^https:\/\/github\.com\/[^/]+\/[^/]+\/actions\/runs\/(?<id>\d+)(?:\/attempts\/\d+)?\/?$/;
-
 function createTrendRowPreparer(): (row: ChipBasisRow) => TrendRow | null {
   const canonical = new Map<string, string>();
   const intern = (value: string) => {
@@ -188,8 +186,7 @@ function createTrendRowPreparer(): (row: ChipBasisRow) => TrendRow | null {
 
     if (row.run_url !== runUrl) {
       runUrl = row.run_url;
-      const id = runUrl?.match(RUN_URL_PATTERN)?.groups?.id;
-      runId = id === undefined ? undefined : Number(id);
+      runId = runIdFromUrl(runUrl);
     }
     const benchmarkType = isAgentic ? 'agentic_traces' : 'single_turn';
     let trendSource: TrendSource | undefined;

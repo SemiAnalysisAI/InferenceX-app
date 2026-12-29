@@ -12,12 +12,24 @@ import { HUAWEI_RESULTS } from '@/components/ubenchx/huawei/results';
 import { HUAWEI_TEST_SLUGS } from '@/components/ubenchx/huawei/tests';
 import { LATENCY_SWEEP_RESULT } from '@/components/ubenchx/rubin/latency-sweep/result';
 import { MMA_BEST_K_RESULT } from '@/components/ubenchx/rubin/mma-best-k/result';
-import { MMA_SHAPES_RESULT } from '@/components/ubenchx/rubin/mma-shapes/result';
+import {
+  isaPeakFlopPerCycleSm,
+  MMA_SHAPES_RESULT,
+  mmaSolBound,
+} from '@/components/ubenchx/rubin/mma-shapes/result';
 import { RUBIN_POWER_THROTTLING_RESULT } from '@/components/ubenchx/rubin/power-throttling/result';
 import { SM_L2_LATENCY_RESULT } from '@/components/ubenchx/rubin/sm-l2-latency/result';
 import { SM_L2_RUNS } from '@/components/ubenchx/sm-l2-data';
 import { transformSmL2Run } from '@/components/ubenchx/sm-l2-transform';
 import { TRAINIUM3_RESULTS } from '@/components/ubenchx/trainium3/results';
+import {
+  crossIndexRow,
+  GPSIMD_ROW,
+  measureChips,
+  measureLink,
+  measurePair,
+  topologyLinks,
+} from '@/components/ubenchx/trainium3/topology/measure';
 import { TRAINIUM3_TEST_SLUGS } from '@/components/ubenchx/trainium3/tests';
 import { TPC_SKYLINE_RUNS } from '@/components/ubenchx/tpc-skyline-data';
 import { transformTpcSkylineRun } from '@/components/ubenchx/tpc-skyline-transform';
@@ -1237,6 +1249,79 @@ describe('core memory-access profiles under their hardware sets', () => {
   });
 });
 
+const readPair = (params: Record<string, string>) =>
+  json({ hardware: 'trainium3', test: 'topology', ...params });
+
+describe('ubenchx Trainium3 topology pair (a, b, unit)', () => {
+  it.each([
+    [0, 1],
+    [1, 0],
+    [0, 7],
+    [0, 8],
+    [3, 9],
+    [0, 128],
+    [0, 511],
+  ])('returns the measurement the page shows for NeuronCores %i and %i', async (a, b) => {
+    const body = await readPair({ a: String(a), b: String(b) });
+    expect(body.params).toEqual({ hardware: 'trainium3', test: 'topology', unit: 'core', a, b });
+    const { selection } = body;
+    expect(selection.ends.map((end: { id: number }) => end.id)).toEqual([a, b]);
+    expect(selection.measurement).toEqual(structuredClone(measurePair(a, b)));
+    expect(selection.crossIndex).toEqual(structuredClone(crossIndexRow(a, b)));
+    expect(selection.gpsimd).toEqual(
+      selection.measurement.class.class === 'seng' ? structuredClone(GPSIMD_ROW) : null,
+    );
+  });
+
+  it('returns every direct link between two chips with its own measurement', async () => {
+    const crossing = topologyLinks().filter(({ chips }) => chips[0] !== chips[1]);
+    const [a, b] = crossing[0].chips;
+    const { selection: forward } = await readPair({ unit: 'chip', a: String(a), b: String(b) });
+    expect(forward.measurement).toEqual(structuredClone(measureChips(a, b)));
+    expect(forward.links.map(({ id, measurement }: any) => ({ id, measurement }))).toEqual(
+      structuredClone(
+        crossing
+          .filter(({ chips }) => chips.includes(a) && chips.includes(b))
+          .map((link) => ({ id: link.id, measurement: measureLink(link) })),
+      ),
+    );
+    const { selection: backward } = await readPair({ unit: 'chip', a: String(b), b: String(a) });
+    expect(backward.links).toEqual(forward.links);
+    expect(forward.ends[0]).not.toHaveProperty('core');
+  });
+
+  it('leaves the topology response unchanged without a pair', async () => {
+    const { selection, params, ...withPair } = await readPair({ a: '0', b: '1' });
+    const { params: defaults, ...without } = await readPair({});
+    expect(selection).toBeDefined();
+    expect(params).toMatchObject(defaults);
+    expect(without).toEqual(withPair);
+    expect(defaults).toEqual({ hardware: 'trainium3', test: 'topology' });
+  });
+
+  it.each([
+    ['b', { a: '0' }],
+    ['a', { b: '0' }],
+    ['a', { unit: 'chip' }],
+    ['a', { a: ' ', b: '1' }],
+    ['b', { a: '3', b: '3' }],
+    ['b', { a: '0', b: '512' }],
+    ['b', { unit: 'chip', a: '0', b: '64' }],
+    ['a', { a: '-1', b: '1' }],
+    ['a', { a: '1.5', b: '1' }],
+    ['unit', { unit: 'node', a: '0', b: '1' }],
+    ['a', { test: 'heatmap', a: '0', b: '1' }],
+    ['a', { test: 'all', a: '0', b: '1' }],
+    ['a', { hardware: 'all', test: 'mem-bw', a: '0', b: '1' }],
+    ['unit', { hardware: 'rubin', test: 'all', unit: 'core' }],
+  ] as [string, Record<string, string>][])('rejects %s in %j', async (param, params) => {
+    const response = await GET(request({ hardware: 'trainium3', test: 'topology', ...params }));
+    expect(response.status).toBe(400);
+    const body = await response.json();
+    expect(body.param).toBe(param);
+  });
+});
+
 describe('ubenchx Rubin set (hardware=rubin)', () => {
   it('serves the heatmap the page draws and rejects a gpu filter', async () => {
     const body = await json({ hardware: 'rubin', test: 'sm-l2-latency' });
@@ -1256,7 +1341,13 @@ describe('ubenchx Rubin set (hardware=rubin)', () => {
   it('serves the MMA shapes the page draws, with the marketed rates beside them', async () => {
     const body = await json({ hardware: 'rubin', test: 'mma-shapes' });
     expect(body.params).toEqual({ hardware: 'rubin', test: 'mma-shapes' });
-    expect(body.mmaShapes).toEqual(MMA_SHAPES_RESULT.mmaShapes);
+    expect(body.mmaShapes.series).toEqual(
+      MMA_SHAPES_RESULT.mmaShapes.series.map((series) => ({
+        ...series,
+        isaPeakFlopPerCycleSm: isaPeakFlopPerCycleSm(series.k),
+        points: series.points.map((point) => ({ ...point, sol: mmaSolBound(series, point.n) })),
+      })),
+    );
     expect(body.marketedFlopPerCycleSm).toEqual(MMA_SHAPES_RESULT.marketedFlopPerCycleSm);
     expect(body.sms).toBe(212);
     expect(body.charts).toBeUndefined();

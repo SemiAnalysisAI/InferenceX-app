@@ -12,14 +12,15 @@ import { EmptyChart } from '../charts/empty';
 import { hardwareLegend, OpxChart } from '../charts/kit';
 import { originBarsLayer } from '../charts/layers';
 import { formatRatio, ratioScale } from '../charts/scales';
+import {
+  type AdvantageBar,
+  advantageBars,
+  type AdvantageGrouping,
+  advantageSeries,
+} from '../compare/advantage';
 import { hardwareLabel } from '../compare/hardware';
-import { type ComparisonModel, geomeanAdvantage } from '../compare/model';
-import { SIZE_BUCKETS, sizeBucket } from '../compare/slices';
+import type { ComparisonModel } from '../compare/model';
 import type { VizDefinition } from './types';
-
-type Grouping = 'none' | 'precision' | 'size';
-
-const PRECISIONS = ['fp4', 'fp8', 'bf16', 'other'];
 
 const STRINGS = {
   en: {
@@ -46,41 +47,16 @@ const STRINGS = {
   },
 };
 
-interface Bar {
-  group: string;
-  hw: string;
-  value: number;
-  cases: number;
-}
-
-function groupCases(model: ComparisonModel, grouping: Grouping): [string, number[]][] {
-  const all = model.view.cases.map((_, i) => i);
-  if (grouping === 'none') return [['All', all]];
-  const key = (i: number) =>
-    grouping === 'precision'
-      ? model.view.cases[i].computePrecision
-      : sizeBucket(model.view.cases[i].x);
-  const order = grouping === 'precision' ? PRECISIONS : SIZE_BUCKETS.map((b) => b.label);
-  return order
-    .map((g): [string, number[]] => [g, all.filter((i) => key(i) === g)])
-    .filter(([, idx]) => idx.length > 0);
-}
-
 function SpeedupVsBaseline({ model }: { model: ComparisonModel }) {
   const strings = STRINGS[useLocale()];
   const { baseline, view } = model;
-  const [grouping, setGrouping] = useState<Grouping>('none');
+  const [grouping, setGrouping] = useState<AdvantageGrouping>('none');
   const [legendExpanded, setLegendExpanded] = useState(true);
   const legendId = useId();
   if (!baseline) return <EmptyChart>{strings.pick}</EmptyChart>;
   const grouped = grouping !== 'none';
-  const series = grouped ? model.hardware.filter((hw) => hw !== baseline) : model.hardware;
-  const bars: Bar[] = groupCases(model, grouping).flatMap(([group, idx]) =>
-    series.flatMap((hw) => {
-      const g = geomeanAdvantage(model, hw, baseline, idx);
-      return g ? [{ group, hw, value: g.value, cases: g.cases }] : [];
-    }),
-  );
+  const series = advantageSeries(model.hardware, baseline, grouping);
+  const bars = advantageBars(model, baseline, grouping);
   const groups = [...new Set(bars.map((b) => b.group))];
   const sizeLabel = view.op === 'gemm' ? 'M' : strings.tokens;
   const xScale = ratioScale(bars.map((b) => b.value));
@@ -102,7 +78,7 @@ function SpeedupVsBaseline({ model }: { model: ComparisonModel }) {
       {bars.length === 0 ? (
         <EmptyChart>{strings.none}</EmptyChart>
       ) : (
-        <OpxChart<Bar>
+        <OpxChart<AdvantageBar>
           chartId="operatorx-speedup-vs-baseline"
           data={bars}
           setLegendExpanded={grouped ? setLegendExpanded : undefined}

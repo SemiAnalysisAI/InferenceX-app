@@ -31,7 +31,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { track } from '@/lib/analytics/analytics';
 import { selectionAnalyticsContext } from '@/lib/analytics/selection-context';
 import { exportToCsv } from '@/lib/export/csv-export';
-import { getGpuSpecs, getHardwareConfig, type TcoBasis } from '@/lib/catalog/constants';
+import { getGpuSpecs, type TcoBasis } from '@/lib/catalog/constants';
 import {
   getModelLabel,
   getScenarioLabel,
@@ -41,9 +41,9 @@ import {
 } from '@/lib/catalog/data-mappings';
 import { readUrlParams, writeUrlParams } from '@/lib/routing/url-state';
 import { useLocale } from '@/lib/i18n/use-locale';
-import { getDisplayLabel } from '@/lib/shared/utils';
 
-import { buildFleetSchedule, formatCompact, lacksCachedShare } from './fleet';
+import { formatCompact, sizeChipFleets } from './fleet';
+import { breakEvenPriceMultiple, configLabel, configSuffix, hardwareLabel } from './fleet-config';
 import FleetLifecycleChart, {
   type LifecycleChartSeries,
   type LifecycleMetric,
@@ -62,7 +62,7 @@ import {
   type LifecycleSeries,
 } from './lifecycle';
 import { getCostProviderLabel } from './ThroughputBarChart';
-import type { CalculatorMode, CostProvider, CostType, InterpolatedResult } from './types';
+import type { CalculatorMode, CostProvider, CostType } from './types';
 import { useHistoricalBest } from './useHistoricalBest';
 
 interface FleetLifecycleProps {
@@ -410,20 +410,6 @@ function initialPriceInputs(params: ReturnType<typeof readUrlParams>): {
   return { input, output, edited: Boolean(input || output) };
 }
 
-function getLabel(hwKey: string, hardwareConfig: HardwareConfig): string {
-  const config = hardwareConfig[hwKey] || getHardwareConfig(hwKey);
-  return config ? getDisplayLabel(config) : hwKey;
-}
-
-function configSuffix(hwKey: string, baseGpu: string, hardwareConfig: HardwareConfig): string {
-  if (hwKey === baseGpu) return '—';
-  const label = getLabel(hwKey, hardwareConfig);
-  const parenthetical = /\((?<inner>[^)]*)\)/u.exec(label);
-  if (parenthetical?.groups?.inner) return parenthetical.groups.inner;
-  const suffix = hwKey.slice(baseGpu.length).replace(/^_/u, '').replaceAll('_', ', ');
-  return suffix || '—';
-}
-
 function formatMoney(value: number): string {
   const abs = Math.abs(value);
   const sign = value < 0 ? '-' : '';
@@ -432,15 +418,6 @@ function formatMoney(value: number): string {
   if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(2)}M`;
   if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(1)}k`;
   return `${sign}$${abs.toFixed(0)}`;
-}
-
-function configLabel(result: InterpolatedResult): string {
-  const point = result.nearestPoints[0];
-  if (!point) return '';
-  const parts = [point.precision?.toUpperCase()].filter(Boolean) as string[];
-  if (point.disagg) parts.push('disagg');
-  if (result.concurrency > 0) parts.push(`conc ${result.concurrency}`);
-  return parts.join(' · ');
 }
 
 function runLink(date: string, runUrls: string[]) {
@@ -535,8 +512,7 @@ export default function FleetLifecycle({
   const [seedMultiple, setSeedMultiple] = useState(() => {
     const input = parseNonNegative(initialPrices.input);
     const output = parseNonNegative(initialPrices.output);
-    if (input !== null && input > 0 && output !== null && output > 0) return output / input;
-    return DEFAULTS.outputPriceMultiple;
+    return breakEvenPriceMultiple(input, output);
   });
 
   const releaseDate = getModelReleaseDate(selectedModel);
@@ -589,26 +565,15 @@ export default function FleetLifecycle({
 
   const { fleets, unplottable, unpriced } = useMemo(() => {
     if (!mw || !Number.isFinite(anchorMs)) return { fleets: [], unplottable: [], unpriced: [] };
-    const absent: string[] = [];
-    const withoutShare: string[] = [];
-    const sized = visibleProgressions.flatMap((progression) => {
-      const fleet = buildFleetSchedule(progression.steps, {
-        mw,
-        specs: getGpuSpecs(progression.baseGpu, tcoBasis),
-        costProvider,
-        costType,
-        interactivity: targetValue,
-        anchorMs,
-        cacheReadRatio,
-      });
-      if (!fleet) {
-        const list = lacksCachedShare(progression.steps, cacheReadRatio) ? withoutShare : absent;
-        list.push(progression.baseGpu);
-        return [];
-      }
-      return [{ progression, ...fleet }];
+    return sizeChipFleets(visibleProgressions, {
+      mw,
+      specsFor: (baseGpu) => getGpuSpecs(baseGpu, tcoBasis),
+      costProvider,
+      costType,
+      interactivity: targetValue,
+      anchorMs,
+      cacheReadRatio,
     });
-    return { fleets: sized, unplottable: absent, unpriced: withoutShare };
   }, [
     mw,
     anchorMs,
@@ -665,7 +630,7 @@ export default function FleetLifecycle({
   const rows = useMemo<LifecycleRow[]>(
     () =>
       fleets.flatMap(
-        ({ progression, steps, costPerHour, provisionedMw, gpus, concurrentUsersNow }) => {
+        ({ chip: progression, steps, costPerHour, provisionedMw, gpus, concurrentUsersNow }) => {
           const series = computeLifecycle({
             steps,
             costPerHour,
@@ -679,7 +644,7 @@ export default function FleetLifecycle({
           return [
             {
               progression,
-              label: getLabel(progression.baseGpu, hardwareConfig),
+              label: hardwareLabel(progression.baseGpu, hardwareConfig),
               configNow: configSuffix(latestHwKey, progression.baseGpu, hardwareConfig),
               colorKey: latestHwKey,
               tpPerMw: latest.rankValue,
@@ -1325,7 +1290,7 @@ export default function FleetLifecycle({
             <ul className="mt-1 list-disc pl-5">
               {visibleUnmeasured.map((u) => (
                 <li key={u.hwKey}>
-                  {getLabel(u.hwKey, hardwareConfig)}:{' '}
+                  {hardwareLabel(u.hwKey, hardwareConfig)}:{' '}
                   {t.unmeasuredRange(u.nearestBelow, u.nearestAbove, u.datesConsidered)}
                 </li>
               ))}
@@ -1339,14 +1304,14 @@ export default function FleetLifecycle({
             data-testid="calculator-lifecycle-unplottable"
           >
             <span className="font-medium text-foreground">{t.note}</span>{' '}
-            {t.unplottable(unplottable.map((gpu) => getLabel(gpu, hardwareConfig)).join(', '))}
+            {t.unplottable(unplottable.map((gpu) => hardwareLabel(gpu, hardwareConfig)).join(', '))}
           </p>
         )}
 
         {unpriced.length > 0 && (
           <p className="text-muted-foreground text-xs" data-testid="calculator-lifecycle-unpriced">
             <span className="font-medium text-foreground">{t.note}</span>{' '}
-            {t.unpriced(unpriced.map((gpu) => getLabel(gpu, hardwareConfig)).join(', '))}
+            {t.unpriced(unpriced.map((gpu) => hardwareLabel(gpu, hardwareConfig)).join(', '))}
           </p>
         )}
 

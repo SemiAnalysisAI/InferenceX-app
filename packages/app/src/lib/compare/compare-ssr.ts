@@ -412,7 +412,7 @@ const PER_DOLLAR_ZERO_TEMPLATES: ((args: {
   (i) =>
     `At ${i.target} tok/s/user on ${i.modelLabel}, ${i.aLabel} and ${i.bLabel} register ${fmtCost(i.aCost)} and ${fmtCost(i.bCost)} per million tokens — one side has missing pricing or throughput, so a like-for-like ratio isn't meaningful here.`,
   (i) =>
-    `${i.aLabel} (${fmtCost(i.aCost)}) and ${i.bLabel} (${fmtCost(i.bCost)}) per million tokens at ${i.target} tok/s/user on ${i.modelLabel}: at least one input is zero, so the gap can't be expressed as a ratio.`,
+    `${i.aLabel} (${fmtCost(i.aCost)}) and ${i.bLabel} (${fmtCost(i.bCost)}) per million tokens at ${i.target} tok/s/user on ${i.modelLabel}: at least one side has no cost figure, so the gap can't be expressed as a ratio.`,
 ];
 
 const PER_DOLLAR_SINGLE_TEMPLATES: ((args: {
@@ -545,6 +545,7 @@ export function compareTableNarrative(
         continue;
       }
       const present = (a ?? b)!;
+      if (!(present.cost > 0)) continue;
       paragraphs.push(
         pickRotated(
           PER_DOLLAR_SINGLE_TEMPLATES,
@@ -633,16 +634,15 @@ function pickCompareStatRow(rows: SsrInterpolatedRow[]): SsrInterpolatedRow | nu
   return rows.find(statRowUsable) ?? null;
 }
 
-export function computeCompareStat(
-  a: string,
-  b: string,
+/** The head-to-head of any two labelled sides, such as two precisions on one GPU. */
+export function computeSideStat(
+  aLabel: string,
+  bLabel: string,
   ssrRows: SsrInterpolatedRow[],
-): CompareStat | null {
+): Omit<CompareStat, 'gpuLabel'> | null {
   const row = pickCompareStatRow(ssrRows);
   if (!row || !row.a || !row.b) return null;
 
-  const aLabel = HW_REGISTRY[a]?.label ?? a.toUpperCase();
-  const bLabel = HW_REGISTRY[b]?.label ?? b.toUpperCase();
   const rA = row.a;
   const rB = row.b;
 
@@ -657,7 +657,6 @@ export function computeCompareStat(
   return {
     aLabel,
     bLabel,
-    gpuLabel: compareDisplayLabel(a, b),
     faster: aFaster ? aLabel : bLabel,
     slower: aFaster ? bLabel : aLabel,
     tputPct: tputPct >= 1 ? tputPct : 0,
@@ -665,6 +664,19 @@ export function computeCompareStat(
     pricier: aCheaper ? bLabel : aLabel,
     costPct: costPct >= 1 ? costPct : 0,
   };
+}
+
+export function computeCompareStat(
+  a: string,
+  b: string,
+  ssrRows: SsrInterpolatedRow[],
+): CompareStat | null {
+  const stat = computeSideStat(
+    HW_REGISTRY[a]?.label ?? a.toUpperCase(),
+    HW_REGISTRY[b]?.label ?? b.toUpperCase(),
+    ssrRows,
+  );
+  return stat && { ...stat, gpuLabel: compareDisplayLabel(a, b) };
 }
 
 function firstUnder(candidates: string[], max: number): string | undefined {

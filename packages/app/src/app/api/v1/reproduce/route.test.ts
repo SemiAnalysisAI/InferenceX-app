@@ -24,6 +24,10 @@ mock.module('@/lib/cache/api-cache', () => ({
 
 import { NextRequest } from 'next/server';
 import { transformBenchmarkRows } from '@/lib/benchmarks/benchmark-transform';
+import { buildAgentDeployInstructions } from '@/lib/reproduce/agent-deploy-instructions';
+import { buildLaunchCommand } from '@/lib/reproduce/launch-command';
+import { buildReproduceEnvironment } from '@/lib/reproduce/reproduce-environment';
+import { pointFromReproducePayload } from '@/lib/reproduce/reproduce-link';
 import { buildReproduceConfig } from '@/lib/reproduce/reproduce-config';
 
 // Imported after mock.module so the route builds its reader from the mocked cachedQuery.
@@ -150,6 +154,66 @@ describe('GET /api/v1/reproduce', () => {
       physical_chips: 8,
       topology: { tp: 4, ep: 1, pp: 2, dp_attention: false },
     });
+  });
+
+  it('adds the command and environment of the drawer, and the prompt on request', async () => {
+    mockGetReproduceSource.mockResolvedValue(source);
+    const response = await GET(req('/api/v1/reproduce?id=447998'));
+    const plain = await response.json();
+    expect(plain).not.toHaveProperty('prompt');
+    const { command, environment, ...payload } = plain;
+    const point = pointFromReproducePayload(payload);
+    expect(command).toEqual(buildLaunchCommand(payload.logs, point.image ?? null));
+    expect(environment).toEqual(buildReproduceEnvironment(point, payload));
+    expect(environment).toContainEqual(
+      expect.objectContaining({ key: 'tensorrt_llm_version', value: '1.4.0rc2' }),
+    );
+    // Not recorded by this run.
+    expect(environment).toContainEqual({ key: 'driver_version', value: null });
+
+    const prompted = await GET(req('/api/v1/reproduce?id=447998&prompt=1'));
+    expect(await prompted.json()).toEqual({
+      ...plain,
+      prompt: buildAgentDeployInstructions({
+        point,
+        payload,
+        command,
+        origin: 'https://inferencex.semianalysis.com',
+      }),
+    });
+    mockGetReproduceSource.mockReset();
+  });
+
+  it('gives no command where the dashboard has no Reproduce drawer', async () => {
+    mockGetReproduceSource.mockResolvedValueOnce({
+      ...source,
+      row: { ...disaggRow, hardware: 'tpuv7' },
+    });
+    const response = await GET(req('/api/v1/reproduce?id=447998&prompt=1'));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      id: 447998,
+      command: null,
+      environment: null,
+      prompt: null,
+    });
+  });
+
+  it('returns 404 for a preview model whose deployment is withheld', async () => {
+    mockGetReproduceSource.mockResolvedValueOnce({
+      ...source,
+      row: { ...disaggRow, model: 'minimaxm4' },
+    });
+    const response = await GET(req('/api/v1/reproduce?id=447998&prompt=1'));
+    expect(response.status).toBe(404);
+    expect(await response.text()).not.toContain('tensorrt');
+  });
+
+  it('rejects an invalid prompt value without querying', async () => {
+    const response = await GET(req('/api/v1/reproduce?id=447998&prompt=maybe'));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ param: 'prompt' });
+    expect(mockGetReproduceSource).not.toHaveBeenCalled();
   });
 
   it('returns 404 for an unknown result', async () => {

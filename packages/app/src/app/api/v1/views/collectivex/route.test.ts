@@ -24,6 +24,7 @@ import {
   COLLECTIVEX_KNOWN_LIBRARIES,
   COLLECTIVEX_KNOWN_SKUS,
   collectiveXKnownSupport,
+  collectiveXKnownVersions,
 } from '@/components/collectivex/known-support';
 import { measuredStates, selectionRuns } from '@/components/collectivex/selection-fixtures';
 import {
@@ -87,6 +88,13 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
         workload: 'kimi-k3.1-pro',
       });
       expect(ep.series[0].backend).toBe('deepep-v2');
+      const { knownVersions } = await readView('?sku=none');
+      expect(Object.keys(knownVersions).length).toBeGreaterThan(0);
+      expect(knownVersions).toEqual(
+        Object.fromEntries(
+          collectiveXKnownVersions(dashboardEpControls([dataset], new URLSearchParams()).combined),
+        ),
+      );
       expect(ep.points[0].seriesId).toBe(`160:${dataset.series[1].series_id}`);
       expect(ep.points[0].seriesLabel).toBe(
         'B200 · DeepEP V2 · EP8 · Normal · Decode · BF16 · Kimi K3.1 Pro',
@@ -194,6 +202,7 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
       expect(view.knownSupportFootnotes).toEqual(COLLECTIVEX_KNOWN_FOOTNOTES);
       expect(view.knownSupport.normal.b200['deepep-v26'].ep16.status).toBe(status);
       expect(view.knownSupport['low-latency'].b200['deepep-v26'].ep8.status).toBe('na');
+      expect(view.knownVersions).toEqual({});
       expect(view.coverage).toEqual([]);
       expect(view.ep).toEqual({ series: [], points: [], ranges: [], fits: [] });
       expect(view.swap).toEqual({ points: [], ranges: [], rooflines: [] });
