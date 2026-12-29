@@ -274,7 +274,7 @@ function LegendRow({
             oneLine
               ? 'min-w-0 flex-1 whitespace-nowrap'
               : isLongText && !isLegendExpanded
-                ? 'truncate min-w-0'
+                ? 'truncate min-w-0 max-md:text-balance'
                 : isLegendExpanded
                   ? 'whitespace-nowrap'
                   : 'whitespace-normal',
