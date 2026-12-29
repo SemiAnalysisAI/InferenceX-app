@@ -1710,6 +1710,46 @@ export const apiContractSourceDigests = [
     },
   },
   {
+    source: 'src/lib/operatorx/model-breakdown.ts',
+    sourceSha256: 'd6f6474ef801092d26ec83717735aea78e5fe357078c3c406450c3326dbc7b70',
+    reviewArea: {
+      en: 'OperatorX view=model assembly: split, precision and size defaults, per-GPU medians, size sweeps and fold keys, built from the functions the model page calls.',
+      zh: 'OperatorX view=model 的组装逻辑：切分、精度与尺寸默认值，各 GPU 中位数、全尺寸扫描及折叠键，均调用模型页所用的函数。',
+    },
+  },
+  {
+    source: 'src/components/operatorx/model-view/resolve.ts',
+    sourceSha256: '3f73ddb0af4f79925505a96fcf31ef0f6efa551e9342181bfb7da8ca7cfde4df',
+    reviewArea: {
+      en: 'OperatorX model page splits, precisions, size bins, slot cases and shape families shared by UI and view=model.',
+      zh: 'OperatorX 模型页的切分、精度、尺寸分桶、算子用例及形状分组，由 UI 与 view=model 共用。',
+    },
+  },
+  {
+    source: 'src/components/operatorx/compare/advantage.ts',
+    sourceSha256: '4c1ad02c0067289e192dc2d9b1e0cd96adf636360b7f47311cd75add08ab0ffe',
+    reviewArea: {
+      en: 'OperatorX geometric-mean advantage over a baseline and its precision or size groups, shared by the chart and view=compare.',
+      zh: 'OperatorX 相对基线的几何平均优势及按精度或尺寸的分组，由图表与 view=compare 共用。',
+    },
+  },
+  {
+    source: 'src/components/operatorx/compare/roofline-bound.ts',
+    sourceSha256: '552d9fd5864375c2abb8e7dac5d2a5a98f95374e73d345077fdd1acd9cfd09bf',
+    reviewArea: {
+      en: 'OperatorX roofline time by compute, memory and link, ridge share and effective FLOP/byte shared by the roofline chart and view rows.',
+      zh: 'OperatorX 按算力、内存和互联拆分的 roofline 时间、拐点占比及有效 FLOP/byte，由 roofline 图与视图数据行共用。',
+    },
+  },
+  {
+    source: 'src/lib/operatorx/kernel-times.ts',
+    sourceSha256: '40895a9a0e8daff83e9540a16c7dfe78777090fb9b83417b3621743c8dd768e1',
+    reviewArea: {
+      en: 'OperatorX per-kernel time and share, read from the replay for complete split traces, shared by the case detail and view=timeline.',
+      zh: 'OperatorX 各内核的耗时与占比，完整的切分追踪取自回放，由用例详情与 view=timeline 共用。',
+    },
+  },
+  {
     source: 'src/lib/operatorx/service.ts',
     sourceSha256: '27f1e3d9c51aa7ba90e61189abe0694b1ef966bb6a45640ccf63b03c3e959dd9',
     reviewArea: {
