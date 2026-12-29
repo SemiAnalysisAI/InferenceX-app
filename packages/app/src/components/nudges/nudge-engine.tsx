@@ -14,6 +14,7 @@ import {
   markShown,
 } from '@/lib/nudges/persistence';
 import { dismissesOnAction } from '@/lib/nudges/policy';
+import { ModalPlaybackContext } from '@/lib/nudges/modal-playback';
 import { ACTIVE_NUDGES } from '@/lib/nudges/registry';
 import type { NudgeAction, NudgeDefinition, NudgeScope, NudgeTrigger } from '@/lib/nudges/types';
 import {
@@ -532,9 +533,18 @@ const RENDERER_STRINGS = {
     explore: 'Explore',
     maybeLater: 'Maybe Later',
     close: 'Close',
+    watchToClose: (seconds: number) => `Watch ${seconds}s to close`,
+    watchShort: (seconds: number) => `Watch ${seconds}s`,
     dismissBanner: 'Dismiss launch banner',
   },
-  zh: { explore: '探索', maybeLater: '稍后再看', close: '关闭', dismissBanner: '关闭发布横幅' },
+  zh: {
+    explore: '探索',
+    maybeLater: '稍后再看',
+    close: '关闭',
+    watchToClose: (seconds: number) => `再看 ${seconds} 秒可关闭`,
+    watchShort: (seconds: number) => `再看 ${seconds} 秒`,
+    dismissBanner: '关闭发布横幅',
+  },
 } as const;
 
 function ToastRenderer({
@@ -608,7 +618,17 @@ function ModalRenderer({
   const openerRef = useRef<HTMLElement | SVGElement | null>(null);
   const toastRef = useRef<HTMLDivElement>(null);
 
+  const watchSeconds = content.watchSecondsToClose ?? 0;
+  const [secondsLeft, setSecondsLeft] = useState(watchSeconds);
+  const held = secondsLeft > 0;
+  const onPlayback = useCallback(
+    (played: number) =>
+      setSecondsLeft((left) => Math.min(left, Math.max(0, Math.ceil(watchSeconds - played)))),
+    [watchSeconds],
+  );
+
   const dismiss = () => {
+    if (held) return;
     const dialog = dialogRef.current;
     if (dialog) {
       const opener = openerRef.current;
@@ -673,6 +693,17 @@ function ModalRenderer({
     };
   }, [centered]);
 
+  // For browsers without `closedby`: they let a page refuse only one close request in a row, so a
+  // second Escape would close the dialog. Stop the key before it becomes a request.
+  useEffect(() => {
+    if (!held) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') event.preventDefault();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [held]);
+
   // Let other bottom-right toasts (the engine conflict notice) stack above this one.
   useEffect(() => {
     const el = toastRef.current;
@@ -685,18 +716,27 @@ function ModalRenderer({
       <button
         type="button"
         onClick={dismiss}
-        className={`absolute flex size-9 items-center justify-center rounded-md opacity-70 transition-opacity hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${centered ? 'right-2 top-2' : 'right-3 top-5'}`}
-        aria-label={rs.close}
+        disabled={held}
+        className={`absolute flex h-9 min-w-9 items-center justify-center rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${held ? 'cursor-not-allowed px-2 text-sm text-muted-foreground tabular-nums' : 'opacity-70 transition-opacity hover:opacity-100'} ${centered ? 'right-2 top-2' : 'right-3 top-5'}`}
+        aria-label={held ? rs.watchToClose(secondsLeft) : rs.close}
       >
-        <X className={centered ? 'size-5' : 'size-4'} />
+        {held ? (
+          <>
+            <span className="sm:hidden">{rs.watchShort(secondsLeft)}</span>
+            <span className="max-sm:hidden">{rs.watchToClose(secondsLeft)}</span>
+          </>
+        ) : (
+          <X className={centered ? 'size-5' : 'size-4'} />
+        )}
       </button>
       {body ? (
         <>
           <h2
             id={titleId}
-            className="flex shrink-0 items-center gap-2 py-4 pr-14 pl-4 text-lg font-semibold sm:pl-6"
+            className={`flex shrink-0 items-center gap-2 py-4 pr-14 pl-4 text-lg font-semibold sm:pl-6 ${watchSeconds > 0 ? 'max-sm:text-base' : ''}`}
           >
-            <Icon className="size-5 text-brand" />
+            {/* On a phone the countdown needs the icon's room. */}
+            <Icon className={`size-5 text-brand ${watchSeconds > 0 ? 'max-sm:hidden' : ''}`} />
             {localized(locale, content.title, content.titleZh)}
           </h2>
           <p id={descriptionId} className="sr-only">
@@ -708,7 +748,7 @@ function ModalRenderer({
               if (event.target instanceof Element && event.target.closest('a[href]')) onAction();
             }}
           >
-            {body}
+            <ModalPlaybackContext value={onPlayback}>{body}</ModalPlaybackContext>
           </div>
         </>
       ) : content.renderContent ? (
@@ -824,9 +864,11 @@ function ModalRenderer({
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
+        // Leaves a phone's Back gesture to the page while the dialog cannot be closed.
+        closedby={held ? 'none' : undefined}
         className={
           body
-            ? `${content.maxWidthClass ?? 'max-w-2xl'} fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-border/30 bg-card text-foreground shadow-lg open:flex backdrop:bg-black/50`
+            ? `${content.maxWidthClass ?? 'max-w-2xl'} fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-border/30 bg-card text-foreground shadow-lg outline-none open:flex backdrop:bg-black/50`
             : 'fixed inset-0 m-auto w-[calc(100vw-2rem)] max-w-md rounded-xl border border-border/30 bg-card p-6 text-foreground shadow-lg backdrop:bg-black/50 sm:p-8'
         }
         onCancel={(event) => {
