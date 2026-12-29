@@ -1,6 +1,6 @@
 import { group, sum } from 'd3';
 
-import type { ComparisonModel } from '../compare/model';
+import type { ComparisonModel, ComparisonValues } from '../compare/model';
 
 /** Bins per doubling of the size axis. */
 const BINS_PER_OCTAVE = 2;
@@ -31,7 +31,7 @@ export interface SizeCases {
  * they all measured in some number format. A GPU that shares no shape with the others is left
  * out, the one with the fewest shapes first.
  */
-function sharedCases(model: ComparisonModel, atSize: number[]): Omit<SizeCases, 'shard'> {
+function sharedCases(model: ComparisonValues, atSize: number[]): Omit<SizeCases, 'shard'> {
   const shape = (i: number) => model.view.cases[i].shape;
   const gpus = model.hardware
     .map((hardware) => {
@@ -54,7 +54,7 @@ function sharedCases(model: ComparisonModel, atSize: number[]): Omit<SizeCases, 
  * its row stays on the one with results for the most GPUs and sizes, the largest on a tie, and
  * takes the next one at sizes without it.
  */
-export function casesBySize(model: ComparisonModel, indices: number[]): Map<number, SizeCases> {
+export function casesBySize(model: ComparisonValues, indices: number[]): Map<number, SizeCases> {
   const { op, cases } = model.view;
   const shards = group(
     indices.filter((i) => (cases[i].x ?? 0) > 0),
@@ -89,7 +89,7 @@ export interface GpuValue {
 }
 
 /** Each GPU's median metric over the cases compared at one size. */
-export function gpuValues(model: ComparisonModel, { hardware, indices }: SizeCases): GpuValue[] {
+export function gpuValues(model: ComparisonValues, { hardware, indices }: SizeCases): GpuValue[] {
   return model.hardware
     .filter((hw) => hardware.includes(hw))
     .map((hw) => {
@@ -157,11 +157,11 @@ export function OpBars({
 export interface GpuSweep {
   hardware: string;
   /** Median over the cases compared in each size bin the GPU has results in, by bin. */
-  points: { bin: number; value: number }[];
+  points: { bin: number; value: number; measured: number }[];
 }
 
 /** Each GPU's median metric in every size bin of a row it has results in. */
-export function gpuSweep(model: ComparisonModel, bySize: Map<number, SizeCases>): GpuSweep[] {
+export function gpuSweep(model: ComparisonValues, bySize: Map<number, SizeCases>): GpuSweep[] {
   const values = [...bySize]
     .sort(([a], [b]) => a - b)
     .flatMap(([bin, atSize]) => gpuValues(model, atSize).map((v) => ({ ...v, bin })));
