@@ -28,7 +28,21 @@ beforeEach(() => {
 const RECAP_KEY = 'inferencex-recap-2026-modal-dismissed';
 const NEWS_KEY = 'inferencex-landing-news-modal-dismissed';
 
+/** What Escape asks of a dialog; in the Cypress runner the key itself goes to the top window. */
+const requestClose = () =>
+  cy
+    .get<HTMLDialogElement>('[data-testid="recap-modal"]')
+    .then(($dialog) => $dialog[0].requestClose());
 const showRecap = (win: Cypress.AUTWindow) => win.localStorage.removeItem(RECAP_KEY);
+
+/** Reports playback from `from` to `to` seconds without downloading the video. */
+const watch = (from: number, to: number) =>
+  cy.get('[data-testid="recap-video"]').then(($video) => {
+    for (const time of [from, to]) {
+      Object.defineProperty($video[0], 'currentTime', { configurable: true, value: time });
+      $video[0].dispatchEvent(new Event('timeupdate'));
+    }
+  });
 
 describe('2026 recap dialog', { testIsolation: true }, () => {
   const dialog = '[data-testid="recap-modal"]';
@@ -68,6 +82,15 @@ describe('2026 recap dialog', { testIsolation: true }, () => {
       cy.get('@play').should('have.been.calledOnce');
       cy.get('[data-testid="recap-video"]').should('have.attr', 'controls');
       cy.get('[data-testid="recap-video"]').should('be.focused');
+      cy.get(`${dialog} button`).first().should('be.disabled').and('contain', '30');
+      cy.get(dialog).should(($dialog) => {
+        const heading = $dialog.find('h2')[0];
+        const range = heading.ownerDocument.createRange();
+        range.selectNodeContents(heading);
+        const button = $dialog.find('button')[0].getBoundingClientRect();
+        expect(range.getBoundingClientRect().right).to.be.at.most(button.left - 8);
+      });
+      watch(0, 30);
       cy.get(`${dialog} button[aria-label="${close}"]`).click();
       cy.get(dialog).should('not.exist');
       cy.window().then((win) => {
@@ -109,8 +132,28 @@ describe('2026 recap dialog', { testIsolation: true }, () => {
     });
   }
 
+  it('stays open through close requests and clicks outside until 30 seconds have played', () => {
+    cy.visit('/', { onBeforeLoad: showRecap });
+    cy.get(dialog).should('be.visible');
+    const tryToClose = () => {
+      requestClose();
+      cy.get(dialog).click(-5, -5, { force: true });
+    };
+    tryToClose();
+    watch(0, 29);
+    tryToClose();
+    cy.get(dialog).should('be.visible').and('have.attr', 'open');
+    cy.get(`${dialog} button[aria-label="Watch 1s to close"]`).should('be.disabled');
+    cy.window().then((win) => expect(win.localStorage.getItem(RECAP_KEY)).to.equal(null));
+    watch(29, 30);
+    cy.get(`${dialog} button[aria-label="Close"]`).should('be.enabled');
+    requestClose();
+    cy.get(dialog).should('not.exist');
+  });
+
   it('does not reopen during a visit that outlasts the six hours', () => {
     cy.visit('/', { onBeforeLoad: showRecap });
+    watch(0, 30);
     cy.get(`${dialog} button[aria-label="Close"]`).click();
     cy.get(dialog).should('not.exist');
     cy.window().then((win) => {

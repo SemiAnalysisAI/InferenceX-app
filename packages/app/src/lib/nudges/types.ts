@@ -77,6 +77,8 @@ export interface NudgeContent {
   centered?: boolean;
   /** Tailwind max-width of a centered dialog with a custom body; `max-w-2xl` by default. */
   maxWidthClass?: string;
+  /** A centered dialog cannot be closed until its body reports this much playback. */
+  watchSecondsToClose?: number;
   badge?: string;
   badgeZh?: string;
 
