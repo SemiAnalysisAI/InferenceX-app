@@ -51,7 +51,7 @@ Cypress.on('window:before:load', (win) => {
     if (suppressLaunchModal) {
       win.localStorage.setItem('inferencex-landing-news-modal-dismissed', String(win.Date.now()));
     }
-    win.localStorage.setItem('inferencex-recap-2026-modal-dismissed', '1');
+    win.localStorage.setItem('inferencex-recap-2026-modal-dismissed', String(win.Date.now()));
     if (suppressTelemetryTutorial) {
       win.localStorage.setItem('inferencex-agentx-telemetry-tutorial-dismissed', '1');
     }
