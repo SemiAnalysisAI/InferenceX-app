@@ -68,6 +68,23 @@ describe('App error boundary localization', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it('reloads the page when a visitor retries after a missing chunk', () => {
+    sessionStorage.setItem('chunk_reload', '1');
+    registerAnalyticsClient({ capture: vi.fn() });
+    const reset = vi.fn();
+    render(
+      <PathnameContext.Provider value="/infx/inference">
+        <AppError error={chunkError()} reset={reset} />
+      </PathnameContext.Provider>,
+    );
+    expect(reload).not.toHaveBeenCalled();
+
+    click(contains('button', 'Try again'));
+
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(reset).not.toHaveBeenCalled();
+  });
+
   it('still shows the error page without reloading when site data is blocked', () => {
     registerAnalyticsClient({ capture: vi.fn() });
     const storage = Object.getOwnPropertyDescriptor(window, 'sessionStorage')!;
