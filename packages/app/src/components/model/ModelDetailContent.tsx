@@ -10,7 +10,8 @@ import { compileBlogMdx } from '@/lib/blog/blog-mdx';
 import { comparisonScenarioForModel } from '@/lib/compare/compare-agentx';
 import type { Locale } from '@/lib/i18n/i18n';
 import type { ModelPage } from '@/lib/catalog/model-pages';
-import { MODELS_WITHOUT_RESULTS, SITE_NAME, SITE_URL } from '@semianalysisai/inferencex-constants';
+import { modelHasResults } from '@/lib/catalog/model-page-metadata';
+import { SITE_NAME, SITE_URL } from '@semianalysisai/inferencex-constants';
 
 import EmbeddedModelDashboard from './EmbeddedModelDashboard';
 import ModelArchitectureInline from './ModelArchitectureInline';
@@ -43,7 +44,7 @@ export default async function ModelDetailContent({
   });
   const t = MODEL_PAGE_COPY[locale];
   const inferenceHref = modelInferenceHref(slug, locale);
-  const hasResults = !MODELS_WITHOUT_RESULTS.has(entry.displayName);
+  const hasResults = await modelHasResults(slug, entry.displayName);
   const localePrefix = locale === 'zh' ? '/zh' : '';
   const pageUrl = `${SITE_URL}${localePrefix}/model/${slug}`;
 

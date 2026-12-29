@@ -35,6 +35,16 @@ async function measuredHardware(slug: string): Promise<readonly string[]> {
   }
 }
 
+/**
+ * Whether a model page has results to show. The data decides for a listed model too, so its first
+ * results appear even while the model is still in `MODELS_WITHOUT_RESULTS`.
+ */
+export async function modelHasResults(slug: string, displayName: string): Promise<boolean> {
+  if (!MODELS_WITHOUT_RESULTS.has(displayName)) return true;
+  const hardware = await measuredHardware(slug);
+  return hardware.length > 0;
+}
+
 export function modelIndexMetadata(locale: Locale): Metadata {
   const t = MODEL_PAGE_COPY[locale];
   const isZh = locale === 'zh';
@@ -78,7 +88,7 @@ export async function modelDetailMetadata(slug: string, locale: Locale): Promise
 
   const t = MODEL_PAGE_COPY[locale];
   const isZh = locale === 'zh';
-  const hasResults = !MODELS_WITHOUT_RESULTS.has(page.entry.displayName);
+  const hasResults = await modelHasResults(slug, page.entry.displayName);
   const title = hasResults
     ? t.detailTitle(page.meta.title)
     : t.detailTitleNoResults(page.meta.title);
