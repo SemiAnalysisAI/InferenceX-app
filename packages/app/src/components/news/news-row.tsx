@@ -117,7 +117,7 @@ export function NewsRow({
   locale: Locale;
   headingAs: 'h2' | 'h3';
   analyticsEvent?: string;
-  /** One line per entry, without the summary. */
+  /** Title and date without the summary. */
   compact?: boolean;
 }) {
   const logos = newsLogos(entry);
@@ -131,7 +131,7 @@ export function NewsRow({
         <Heading
           as={headingAs}
           level="label"
-          className="min-w-0 flex-1 truncate group-hover:text-brand"
+          className="min-w-0 flex-1 group-hover:text-brand max-sm:line-clamp-2 sm:truncate"
         >
           <EntryTitle entry={entry} locale={locale} analyticsEvent={analyticsEvent} />
         </Heading>
