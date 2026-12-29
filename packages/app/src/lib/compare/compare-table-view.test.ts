@@ -72,6 +72,10 @@ describe('splitting points into sides', () => {
 });
 
 describe('fmtCost', () => {
+  it('does not print a price for a chip without a published rate', () => {
+    expect(fmtCost(0)).toBe('N/A');
+  });
+
   it('keeps costs below a cent apart', () => {
     expect(fmtCost(0.00038)).toBe('$0.00038');
     expect(fmtCost(0.0014)).toBe('$0.0014');

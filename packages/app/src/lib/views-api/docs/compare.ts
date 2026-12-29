@@ -187,9 +187,9 @@ const cellSchema: ApiSchema = {
     throughputPerGpu: numberSchema,
     inputThroughputPerGpu: numberSchema,
     outputThroughputPerGpu: numberSchema,
-    costPerMtok: numberSchema,
-    costPerMtokInput: numberSchema,
-    costPerMtokOutput: numberSchema,
+    costPerMtok: nullableNumber,
+    costPerMtokInput: nullableNumber,
+    costPerMtokOutput: nullableNumber,
     throughputPerMw: numberSchema,
     concurrency: numberSchema,
     precision: nullableString,
@@ -421,8 +421,8 @@ const responses: readonly ApiResponse[] = [
   {
     status: '200',
     description: text(
-      'Head-to-head interpolated table for the two sides at the effective scenario and precision, plus per-side summaries. comparison describes the sides, and winner names one by its id: a GPU key, a precision, or a speculative decoding method (none when off). precisions lists the precisions applied, and precision is null when there is more than one. A side is null at a tier faster than all of its runs. A request with no selector returns available, every comparison with data and its slug.',
-      '在生效场景与精度下双方的逐档位插值对比表，以及双方摘要。comparison 描述对比双方，winner 以其 id 标明胜者：GPU 键、精度或投机解码方法（关闭时为 none）。precisions 列出实际采用的精度，多于一种时 precision 为 null。若某一方的所有实测结果都达不到该档位的速度，则该方为 null。不带选择参数的请求返回 available，即所有有数据的对比及其 slug。',
+      'Head-to-head interpolated table for the two sides at the effective scenario and precision, plus per-side summaries. comparison describes the sides, and winner names one by its id: a GPU key, a precision, or a speculative decoding method (none when off). precisions lists the precisions applied, and precision is null when there is more than one. A side is null at a tier faster than all of its runs. Costs are null for a chip with no published rate, which leaves the per-dollar winner null. A request with no selector returns available, every comparison with data and its slug.',
+      '在生效场景与精度下双方的逐档位插值对比表，以及双方摘要。comparison 描述对比双方，winner 以其 id 标明胜者：GPU 键、精度或投机解码方法（关闭时为 none）。precisions 列出实际采用的精度，多于一种时 precision 为 null。若某一方的所有实测结果都达不到该档位的速度，则该方为 null。没有公开价格的芯片，其成本为 null，此时 per-dollar 的 winner 也为 null。不带选择参数的请求返回 available，即所有有数据的对比及其 slug。',
     ),
     schema: responseSchema,
     example: responseExample,

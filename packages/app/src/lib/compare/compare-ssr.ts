@@ -412,7 +412,7 @@ const PER_DOLLAR_ZERO_TEMPLATES: ((args: {
   (i) =>
     `At ${i.target} tok/s/user on ${i.modelLabel}, ${i.aLabel} and ${i.bLabel} register ${fmtCost(i.aCost)} and ${fmtCost(i.bCost)} per million tokens — one side has missing pricing or throughput, so a like-for-like ratio isn't meaningful here.`,
   (i) =>
-    `${i.aLabel} (${fmtCost(i.aCost)}) and ${i.bLabel} (${fmtCost(i.bCost)}) per million tokens at ${i.target} tok/s/user on ${i.modelLabel}: at least one input is zero, so the gap can't be expressed as a ratio.`,
+    `${i.aLabel} (${fmtCost(i.aCost)}) and ${i.bLabel} (${fmtCost(i.bCost)}) per million tokens at ${i.target} tok/s/user on ${i.modelLabel}: at least one side has no cost figure, so the gap can't be expressed as a ratio.`,
 ];
 
 const PER_DOLLAR_SINGLE_TEMPLATES: ((args: {
@@ -545,6 +545,7 @@ export function compareTableNarrative(
         continue;
       }
       const present = (a ?? b)!;
+      if (!(present.cost > 0)) continue;
       paragraphs.push(
         pickRotated(
           PER_DOLLAR_SINGLE_TEMPLATES,
