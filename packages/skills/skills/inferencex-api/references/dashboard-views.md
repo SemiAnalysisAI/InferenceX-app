@@ -830,6 +830,8 @@ CSV holds the rows only, with the layout as flat columns after `samplesPath`.
 `availableDates` 列出所选模型和精度的运行日期。`changelog` 列出 `params.date` 当天测得的配置，
 包含全部基准，不受 `gpus` 影响。CSV 仅包含数据行，布局展开为 `samplesPath` 之后的各列。
 
+### Telemetry behind an inference point
+
 To find the telemetry behind an official `inference` point, take its `id` and `runId`.
 Request `/api/v1/gpu-metrics-point/stats?id=<id>` and read `series[].artifact`, then request
 `/api/v1/views/gpu-metrics?runId=<runId>&artifact=<artifact>` with that name URL-encoded.
