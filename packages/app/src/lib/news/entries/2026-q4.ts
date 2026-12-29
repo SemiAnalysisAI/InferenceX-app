@@ -4,6 +4,32 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
+    id: '2026-12-29-glm-54-mi355x-tokenspeed',
+    date: '2026-12-29',
+    publishedAt: '2026-12-29T23:42:00Z',
+    tag: 'results',
+    logo: LOGO.amd,
+    snapshot: {
+      model: 'GLM-5.4',
+      precision: 'fp8',
+      system: 'mi355x_tokenspeed',
+      metric: 'y_tpPerGpu',
+      date: '2026-12-29',
+    },
+    en: {
+      title:
+        'TokenSpeed sets new MI355X highs on GLM-5.4: 17.1K total tok/s per GPU and 226 tok/s/user',
+      summary:
+        'On AgentX, TokenSpeed reaches 17.1K total tok/s per GPU at 48 concurrent requests, and 226 tok/s/user at P90 with one. Both run in FP8 with MTP on eight GPUs.',
+    },
+    zh: {
+      title:
+        'TokenSpeed 刷新 GLM-5.4 在 MI355X 上的最高纪录：单卡总吞吐量 1.71 万 tok/s，单用户速度 226 tok/s',
+      summary:
+        '在 AgentX 测试中，48 个并发请求时，TokenSpeed 的单卡总吞吐量达到 1.71 万 tok/s；1 个并发请求时，P90 单用户速度达到 226 tok/s。两项结果均采用 FP8 和 MTP，使用 8 张 GPU。',
+    },
+  },
+  {
     id: '2026-12-28-minimax-m4-gb300-official-preview-sglang',
     date: '2026-12-28',
     publishedAt: '2026-12-28T17:09:00Z',
