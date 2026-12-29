@@ -100,7 +100,10 @@ const seriesSchema: ApiSchema = {
       items: { type: 'string' },
       description: 'Every config that contributed a rung, in takeover order.',
     },
-    disagg: { type: 'boolean' },
+    disagg: {
+      type: ['boolean', 'null'],
+      description: 'null where the layout is not published.',
+    },
     configNow: {
       type: ['string', 'null'],
       description: 'Software of the newest step, the config the chip runs today.',

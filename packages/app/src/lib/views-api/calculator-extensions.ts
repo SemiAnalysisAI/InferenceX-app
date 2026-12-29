@@ -1,4 +1,8 @@
-import { buildCacheReuse, defaultCacheReuseGroup } from '@/components/calculator/cache-reuse';
+import {
+  buildCacheReuse,
+  defaultCacheReuseGroup,
+  measuredCacheTiers,
+} from '@/components/calculator/cache-reuse';
 import {
   DEFAULT_FIRST_TOKEN_CAPS,
   parseFirstTokenCaps,
@@ -162,11 +166,18 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
           cacheReuseCsvRows(data, config ? configurations[config] : undefined),
           CACHE_REUSE_CSV_COLUMNS,
         );
+      const measured = data && {
+        ...data,
+        bars: data.bars.map((bar) => ({
+          ...bar,
+          share: { ...bar.share, ...measuredCacheTiers(bar) },
+        })),
+      };
       return cachedJson(request, {
         ...envelope,
         params: { ...envelope.params, config, recipe: data?.recipe ?? null },
         configurations,
-        data: withheld ? withoutNestedLayout(data) : data,
+        data: withheld ? withoutNestedLayout(measured) : measured,
       });
     }
     const defaults = profitModelDefaults(params.model as Model);

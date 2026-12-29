@@ -408,7 +408,7 @@ describe('GET /api/v1/views/fleet', () => {
     ).toBeCloseTo(6 / 8, 3);
   });
 
-  it('withholds the layout of a private preview on every step', async () => {
+  it('withholds the layout of a private preview on the series and every step', async () => {
     mockGetAllBenchmarksForHistory.mockResolvedValue(
       HISTORY_ROWS.map((row) => ({ ...row, model: 'minimaxm4', disagg: true })),
     );
@@ -417,7 +417,14 @@ describe('GET /api/v1/views/fleet', () => {
     );
     const body = await response.json();
     expect(body.series[0].steps.length).toBeGreaterThan(0);
+    expect(body.series[0].disagg).toBeNull();
     for (const step of body.series[0].steps) expect(step.disagg).toBeNull();
+
+    mockGetAllBenchmarksForHistory.mockResolvedValue(
+      HISTORY_ROWS.map((row) => ({ ...row, disagg: true })),
+    );
+    const published = await pricedFleet('');
+    expect(published.series[0].disagg).toBe(true);
   });
 
   it('defaults ramp, cache, MTBI, and recovery to the dashboard lifecycle panel', async () => {

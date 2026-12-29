@@ -731,8 +731,8 @@ const EXTENSION_CSV: Partial<
   },
   'cache-reuse': {
     columns: CACHE_REUSE_CSV_COLUMNS,
-    en: 'one row per measured concurrency and series; host is empty where the engine reports both cache tiers as one rate, and points without tier data are left out',
-    zh: '每个实测并发数与序列的组合一行；引擎将两级缓存合并为一个命中率时，host 为空；没有分级缓存数据的点不导出',
+    en: 'one row per measured concurrency and series; hbm and host are empty, not 0, where the engine did not report that tier or reports both as one rate (host), and points without tier data are left out',
+    zh: '每个实测并发数与序列的组合一行；引擎未单独上报某一级时，hbm 或 host 为空而不是 0；两级合并为一个命中率时 host 为空；没有分级缓存数据的点不导出',
   },
   'profit-estimator': {
     columns: PROFIT_CSV_COLUMNS,

@@ -13,7 +13,6 @@ const layoutFields = new Set([
   'physical_chips',
   'mixed_pool_hardware',
   'offload_mode',
-  'kv_offloading',
   'image',
   'workers',
   'recipe_fingerprint',
@@ -22,6 +21,8 @@ const layoutFields = new Set([
   'tp',
   'dp',
   'pp',
+  'dcp_size',
+  'pcp_size',
   'ep',
   'dp_attention',
   'topologyKey',
@@ -35,12 +36,20 @@ const layoutFields = new Set([
   'availableTopologies',
 ]);
 
-export function withoutLayout(row: object) {
+const isLayoutField = (key: string) =>
+  layoutFields.has(key) || /^(?:prefill_|decode_|kv_offload|kv_p2p)/u.test(key);
+
+/** Drops the layout fields of a row, including the ones ingest stores in its `metrics`. */
+export function withoutLayout(row: object): Record<string, unknown> {
   return Object.fromEntries(
-    Object.entries(row).filter(
-      ([key]) =>
-        !layoutFields.has(key) && !key.startsWith('prefill_') && !key.startsWith('decode_'),
-    ),
+    Object.entries(row)
+      .filter(([key]) => !isLayoutField(key))
+      .map(([key, value]) => [
+        key,
+        key === 'metrics' && value !== null && typeof value === 'object' && !Array.isArray(value)
+          ? withoutLayout(value)
+          : value,
+      ]),
   );
 }
 

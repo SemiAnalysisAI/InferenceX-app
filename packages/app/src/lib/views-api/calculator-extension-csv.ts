@@ -1,4 +1,8 @@
-import { type CacheReuseResult, recipeLabelOf } from '@/components/calculator/cache-reuse';
+import {
+  type CacheReuseResult,
+  measuredCacheTiers,
+  recipeLabelOf,
+} from '@/components/calculator/cache-reuse';
 import type { FirstTokenResult } from '@/components/calculator/first-token-limits';
 import type { ProfitEstimatorOutput } from '@/components/calculator/profit-estimator';
 import { hidesPointParallelism } from '@/components/calculator/point-layout';
@@ -101,7 +105,7 @@ export function firstTokenCsvRows(result: FirstTokenResult): CsvRow[] {
   }));
 }
 
-/** One row per measured bar. `host` is empty where the engine reports both tiers as one rate. */
+/** One row per measured bar. A tier the engine did not report on its own is empty, never 0. */
 export function cacheReuseCsvRows(result: CacheReuseResult | null, config?: GroupMeta): CsvRow[] {
   return (result?.bars ?? []).map(({ seriesKey, concurrency, share, point }) => ({
     series: seriesKey,
@@ -109,8 +113,7 @@ export function cacheReuseCsvRows(result: CacheReuseResult | null, config?: Grou
     label: config && labelOf(config.hwKey),
     precision: point.precision ?? config?.precision,
     concurrency,
-    hbm: share.hbm,
-    host: share.combined ? null : share.host,
+    ...measuredCacheTiers({ share, point }),
     hostSource: share.hostSource,
     combined: share.combined,
     unreused: share.unreused,
