@@ -3,14 +3,22 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, mock } from 'bun:test';
 import type { ReactElement } from 'react';
 
+import {
+  MODEL_REGISTRY,
+  MODELS_WITHOUT_RESULTS,
+  type ModelName,
+} from '@semianalysisai/inferencex-constants';
+
 import ModelPage from '@/app/model/[slug]/page';
 import RankingPage from '@/app/rankings/[slug]/page';
 import RunPage from '@/app/run/[slug]/page';
 import ZhModelPage from '@/app/zh/model/[slug]/page';
 import ZhRankingPage from '@/app/zh/rankings/[slug]/page';
 import ZhRunPage from '@/app/zh/run/[slug]/page';
+import ModelDetailContent from '@/components/model/ModelDetailContent';
 import { chipProfile } from '@/lib/catalog/chip-profiles';
 import { getModelPageSlugs } from '@/lib/catalog/model-pages';
+import { getLocalizedModelPage } from '@/lib/catalog/model-pages-zh';
 import { getRankingPageEntry } from '@/lib/live-seo/rankings';
 import { INFERENCE_MODEL_SLUGS } from '@/lib/routing/inference-model-slug';
 import { render } from '@/test/dom';
@@ -45,6 +53,11 @@ mock.module('@/lib/live-seo/run-rankings-data.server', () => ({
     }),
 }));
 
+// Shiki decodes its WASM with atob, which jsdom rejects.
+mock.module('@/lib/blog/blog-mdx', () => ({
+  compileBlogMdx: () => Promise.resolve({ content: null, hasMath: false }),
+}));
+
 const client = new QueryClient();
 const params = (slug: string) => ({ params: Promise.resolve({ slug }) });
 
@@ -75,6 +88,33 @@ describe('links from run and ranking pages to the model', () => {
       }
     });
   }
+});
+
+describe('articles of models without results', () => {
+  it('say so and link to no result page of the model', async () => {
+    for (const name of MODELS_WITHOUT_RESULTS) {
+      const { slug } = MODEL_REGISTRY[name as ModelName];
+      for (const [locale, sentence] of [
+        ['en', 'InferenceX has not published benchmark results for this model.'],
+        ['zh', 'InferenceX 尚未发布该模型的基准测试结果。'],
+      ] as const) {
+        const page = getLocalizedModelPage(slug, locale)!;
+        const { container, unmount } = render(
+          <QueryClientProvider client={client}>
+            {await ModelDetailContent({ slug, page, locale })}
+          </QueryClientProvider>,
+        );
+        expect(container.querySelector('header')?.textContent).toContain(sentence);
+        expect(container.querySelector('[data-testid="model-page-dashboard"]')).toBeNull();
+        expect(
+          [...container.querySelectorAll('a')]
+            .map((link) => link.getAttribute('href'))
+            .filter((href) => href?.includes(`/inference/${slug}`) || href?.includes('g_model=')),
+        ).toEqual([]);
+        unmount();
+      }
+    }
+  });
 });
 
 describe('addresses visitors guess', () => {

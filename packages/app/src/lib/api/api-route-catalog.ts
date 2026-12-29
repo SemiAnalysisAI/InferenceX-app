@@ -2582,7 +2582,9 @@ export const apiContractSourceDigests = [
     // own display name and slug and no release date yet. No endpoint or parameter
     // shape changes; the AgentX skill reference names the model.
     // Reviewed for `frameworkLabels`: display names only, framework keys are unchanged.
-    sourceSha256: 'a32618f0a3a448670f622627eba5b3236256e5b00c8c1dd0347a58f1cd3efae5',
+    // Reviewed for `MODELS_WITHOUT_RESULTS`: an explicit views/rankings request for one of these
+    // models returns no entries, as it has no ranking page. Names, aliases and enums are unchanged.
+    sourceSha256: '0f7e3581d5d2a1b4f9bfc357a89c9c60cf47542878c9ce8598b5ebd7d1cd2aaa',
     reviewArea: {
       en: 'Published benchmark and TCO model names, aliases, and parameter enums.',
       zh: '已发布基准与 TCO 模型名称、别名和参数枚举。',

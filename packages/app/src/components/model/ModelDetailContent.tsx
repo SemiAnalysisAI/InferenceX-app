@@ -10,7 +10,7 @@ import { compileBlogMdx } from '@/lib/blog/blog-mdx';
 import { comparisonScenarioForModel } from '@/lib/compare/compare-agentx';
 import type { Locale } from '@/lib/i18n/i18n';
 import type { ModelPage } from '@/lib/catalog/model-pages';
-import { SITE_NAME, SITE_URL } from '@semianalysisai/inferencex-constants';
+import { MODELS_WITHOUT_RESULTS, SITE_NAME, SITE_URL } from '@semianalysisai/inferencex-constants';
 
 import EmbeddedModelDashboard from './EmbeddedModelDashboard';
 import ModelArchitectureInline from './ModelArchitectureInline';
@@ -43,13 +43,14 @@ export default async function ModelDetailContent({
   });
   const t = MODEL_PAGE_COPY[locale];
   const inferenceHref = modelInferenceHref(slug, locale);
+  const hasResults = !MODELS_WITHOUT_RESULTS.has(entry.displayName);
   const localePrefix = locale === 'zh' ? '/zh' : '';
   const pageUrl = `${SITE_URL}${localePrefix}/model/${slug}`;
 
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'WebPage',
-    name: t.detailTitle(meta.title),
+    name: hasResults ? t.detailTitle(meta.title) : t.detailTitleNoResults(meta.title),
     description: meta.description,
     url: pageUrl,
     inLanguage: locale === 'zh' ? 'zh-CN' : 'en',
@@ -116,6 +117,11 @@ export default async function ModelDetailContent({
                 </IntentPrefetchLink>
               </Button>
             )}
+            {!hasResults && (
+              <p className="mt-3 text-sm text-muted-foreground" data-testid="model-no-results">
+                {t.noResults}
+              </p>
+            )}
             <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
               <span>{meta.developer}</span>
               <span>&middot;</span>
@@ -153,26 +159,28 @@ export default async function ModelDetailContent({
             </article>
           </div>
         </Card>
-        <Card data-testid="model-page-dashboard">
-          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-            <div>
-              <h2 className="mb-1 text-lg font-semibold">
-                {t.dashboardHeading(meta.title, scenario.label)}
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                {t.dashboardDescription(entry.label, scenario.label)}
-              </p>
+        {hasResults && (
+          <Card data-testid="model-page-dashboard">
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+              <div>
+                <h2 className="mb-1 text-lg font-semibold">
+                  {t.dashboardHeading(meta.title, scenario.label)}
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  {t.dashboardDescription(entry.label, scenario.label)}
+                </p>
+              </div>
+              <IntentPrefetchLink
+                href={modelDashboardHref(dashboardQuery.toString(), locale)}
+                className="inline-flex items-center gap-1 whitespace-nowrap text-sm font-medium text-foreground underline-offset-4 hover:underline"
+              >
+                {t.openDashboard}
+                <ArrowRight aria-hidden="true" className="size-4" />
+              </IntentPrefetchLink>
             </div>
-            <IntentPrefetchLink
-              href={modelDashboardHref(dashboardQuery.toString(), locale)}
-              className="inline-flex items-center gap-1 whitespace-nowrap text-sm font-medium text-foreground underline-offset-4 hover:underline"
-            >
-              {t.openDashboard}
-              <ArrowRight aria-hidden="true" className="size-4" />
-            </IntentPrefetchLink>
-          </div>
-          <EmbeddedModelDashboard displayName={entry.displayName} sequence={scenario.sequence} />
-        </Card>
+            <EmbeddedModelDashboard displayName={entry.displayName} sequence={scenario.sequence} />
+          </Card>
+        )}
       </div>
     </main>
   );

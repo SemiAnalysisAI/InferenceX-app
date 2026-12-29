@@ -29,7 +29,7 @@ describe('run pages registry', () => {
   it('has one candidate per (model, chip) pair', () => {
     const entries = getAllRunPageEntries();
     expect(entries.length).toBe(INFERENCE_MODEL_SLUGS.length * getAllChipPages().length);
-    expect(entries.length).toBe(198);
+    expect(entries.length).toBe(180);
   });
 
   it('has unique, well-formed slugs', () => {
@@ -71,7 +71,7 @@ describe('canonicalRunPageSlug', () => {
   it.each([
     'deepseek-v3.1-on-h200',
     'deepseek-v4-flash-on-h200',
-    'qwen-3-8-27b-on-rtx-pro-6000',
+    'qwen-3-5-on-rtx-pro-6000',
     'deepseek-v41-flash-on-h200.md',
     'sitemap.xml',
   ])('finds no page for %s', (slug) => {

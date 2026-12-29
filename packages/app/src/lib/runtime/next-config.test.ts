@@ -1,6 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import {
+  MODEL_REGISTRY,
+  MODELS_WITHOUT_RESULTS,
+  type ModelName,
+} from '@semianalysisai/inferencex-constants';
 import { convertRedirects } from '@vercel/routing-utils/dist/superstatic';
 import { describe, expect, it } from 'bun:test';
 import { hasLocalMatch } from 'next/dist/shared/lib/match-local-pattern';
@@ -48,6 +53,28 @@ describe('next.config custom routes', () => {
       }
     },
   );
+
+  it('temporarily sends the result pages of a model without results to its article', async () => {
+    for (const name of MODELS_WITHOUT_RESULTS) {
+      const { slug } = MODEL_REGISTRY[name as ModelName];
+      for (const locale of ['', '/zh']) {
+        for (const path of [
+          `/infx/inference/${slug}`,
+          `/infx/calculator/${slug}`,
+          `/infx/historical/${slug}`,
+          `/rankings/fastest-gpu-for-${slug}`,
+          `/rankings/cheapest-gpu-for-${slug}`,
+          `/run/${slug}-on-b200`,
+        ]) {
+          const response = await respond(`${locale}${path}?utm_source=test`);
+          expect(response.status, `${locale}${path}`).toBe(307);
+          expect(getRedirectUrl(response)).toBe(
+            `https://inferencex.semianalysis.com${locale}/model/${slug}?utm_source=test`,
+          );
+        }
+      }
+    }
+  });
 
   it.each([
     '/infx/inference?i_metric=y_measuredAvgPower',

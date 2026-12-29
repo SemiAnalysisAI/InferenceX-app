@@ -1,3 +1,5 @@
+import { MODELS_WITHOUT_RESULTS } from '@semianalysisai/inferencex-constants';
+
 import { COMPARE_MODEL_ALIASES, COMPARE_MODEL_SLUGS } from '../compare/compare-slug';
 import { getModelCategory, isModelVisible, Model } from '../catalog/data-mappings';
 import { getDashboardRoute } from './dashboard-routes';
@@ -15,7 +17,7 @@ export interface InferenceModelSlug {
 const MODEL_VALUES = new Set<string>(Object.values(Model));
 
 export const INFERENCE_MODEL_SLUGS: readonly InferenceModelSlug[] = COMPARE_MODEL_SLUGS.filter(
-  (entry) => MODEL_VALUES.has(entry.displayName),
+  (entry) => MODEL_VALUES.has(entry.displayName) && !MODELS_WITHOUT_RESULTS.has(entry.displayName),
 )
   .map((entry) => ({
     slug: entry.slug,

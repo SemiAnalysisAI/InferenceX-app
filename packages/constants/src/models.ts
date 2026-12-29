@@ -510,6 +510,16 @@ export type DbModelKey = (typeof MODELS)[ModelName]['dbKeys'][number];
 
 export const MODEL_REGISTRY: Record<ModelName, ModelEntry> = MODELS;
 
+/**
+ * Registered models with no published benchmark results. They keep their architecture article, but
+ * lists of benchmarked models and the pages built from results leave them out. Remove a model once
+ * its results are published.
+ */
+export const MODELS_WITHOUT_RESULTS: ReadonlySet<string> = new Set<ModelName>([
+  'Qwen3.8-27B',
+  'Qwen3.8-27B-Eager',
+]);
+
 /** DB model key → display name. Several keys can share one name; see `ModelEntry.dbKeys`. */
 export const DB_MODEL_TO_DISPLAY: Record<string, string> = Object.fromEntries(
   Object.entries(MODEL_REGISTRY).flatMap(([name, entry]) =>

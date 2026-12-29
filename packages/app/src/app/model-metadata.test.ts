@@ -1,6 +1,14 @@
 import { describe, expect, it, mock } from 'bun:test';
 
-import { HW_REGISTRY, SITE_URL } from '@semianalysisai/inferencex-constants';
+import {
+  HW_REGISTRY,
+  MODEL_REGISTRY,
+  MODELS_WITHOUT_RESULTS,
+  type ModelName,
+  SITE_URL,
+} from '@semianalysisai/inferencex-constants';
+
+import { getLocalizedModelPage } from '@/lib/catalog/model-pages-zh';
 
 mock.module('@/lib/compare/compare-availability', () => ({
   getHardwareByModelSlug: () =>
@@ -91,5 +99,20 @@ describe('model detail metadata without measured chips', () => {
     const en = await modelDetailMetadata('kimi-k3', 'en');
     expect(en.description).toMatch(/^Kimi K3: 2\.8T \/ 104B active, 1M context\. /u);
     expect(en.description).not.toContain('Measured');
+  });
+
+  it('promises only the architecture for a model without results', async () => {
+    for (const name of MODELS_WITHOUT_RESULTS) {
+      const { slug } = MODEL_REGISTRY[name as ModelName];
+      for (const [locale, suffix] of [
+        ['en', ' — Model Architecture'],
+        ['zh', '：模型架构'],
+      ] as const) {
+        const { meta } = getLocalizedModelPage(slug, locale)!;
+        const { title, description } = await modelDetailMetadata(slug, locale);
+        expect(title).toEqual({ absolute: `${meta.title}${suffix} | InferenceX` });
+        expect(description).toBe(meta.description);
+      }
+    }
   });
 });
