@@ -72,9 +72,9 @@ function row(id: number, speed: number, throughput: number): BenchmarkRow {
   };
 }
 
-async function readData(rows: BenchmarkRow[]) {
+async function readData(rows: BenchmarkRow[], runSlug = slug) {
   benchmarks.mockResolvedValue(rows);
-  const response = await read(`?slug=${slug}`);
+  const response = await read(`?slug=${runSlug}`);
   const body = await response.json();
   return body.entries[0].data;
 }
@@ -212,5 +212,47 @@ describe('GET /api/v1/run-pages', () => {
     } finally {
       log.mockRestore();
     }
+  });
+
+  // Partner snapshots store placeholder flags, so a false is as misleading as a true.
+  it.each([true, false])('withholds the deployment flags stored as %s', async (stored) => {
+    const curve = (model: string, hardware: string) =>
+      [row(1, 140, 4000), row(2, 40, 7000)].map((point) => ({
+        ...point,
+        model,
+        hardware,
+        framework: 'dynamo-sglang',
+        disagg: stored,
+        is_multinode: stored,
+        benchmark_type: 'agentic_traces',
+        isl: null,
+        osl: null,
+        metrics: {
+          ...point.metrics,
+          p90_itl: 1 / point.metrics.median_intvty,
+          p90_ttlt: 20 + point.id,
+        },
+      }));
+    const hidden = await readData(curve('minimaxm4', 'gb300'), 'minimax-m4-on-gb300-nvl72');
+    expect(hidden).toMatchObject({ hasData: true, hasDisagg: null, hasMultinode: null });
+    const measured = hidden.tierLadder.filter(
+      (tier: { throughputPerGpu: number | null }) => tier.throughputPerGpu !== null,
+    );
+    expect(measured.length).toBeGreaterThan(0);
+    for (const tier of hidden.tierLadder) expect(tier.disagg).toBeNull();
+
+    const shown = await readData(curve('glm5.4', 'gb300'), 'glm-5-4-on-gb300-nvl72');
+    expect(shown).toMatchObject({ hasDisagg: stored, hasMultinode: stored });
+    const at = (data: typeof shown) =>
+      data.tierLadder.map(
+        (tier: { throughputPerGpu: number | null; costPerMtok: number | null }) => [
+          tier.throughputPerGpu,
+          tier.costPerMtok,
+        ],
+      );
+    expect(at(hidden)).toEqual(at(shown));
+    expect(
+      shown.tierLadder.some((tier: { disagg: boolean | null }) => tier.disagg === stored),
+    ).toBe(true);
   });
 });
