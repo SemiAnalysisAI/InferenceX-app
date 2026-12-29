@@ -343,3 +343,37 @@ describe('metric source toolbar slot', () => {
     expect(showMetricSourceToolbar({ sourceCount: 1, hasWarmup: false })).toBe(true);
   });
 });
+
+describe('preview model whose deployment is not published', () => {
+  const metrics = {
+    scope: null,
+    meta: { model: 'minimaxm4', server_counter_status: 'verified' },
+    startNs: 1,
+    endNs: 2,
+    timeslicesCount: 1,
+    prefillTps: [],
+    decodeTps: [],
+    metricSources: [],
+  } as unknown as TraceServerMetrics;
+
+  it.each([
+    ['en', 'not published'],
+    ['zh', '尚未发布'],
+  ] as const)(
+    'explains the missing server charts instead of blaming the capture (%s)',
+    (locale, note) => {
+      expect(metricScope(metrics, locale)).toMatchObject({
+        responseOnly: true,
+        layoutWithheld: true,
+        sources: [],
+      });
+      expect(chartAvailability(metrics, locale).throughput).toContain(note);
+      expect(counterAvailability(metrics.meta, locale).cache).toContain(note);
+    },
+  );
+
+  it('leaves other models alone', () => {
+    const other = { ...metrics, meta: { ...metrics.meta, model: 'minimaxm3' } };
+    expect(metricScope(other, 'en')).toMatchObject({ responseOnly: false, layoutWithheld: false });
+  });
+});

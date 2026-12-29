@@ -23,6 +23,7 @@ import {
 } from '@/components/inference/powerx/powerx-role';
 import { poolSubsetSeries } from '@/components/inference/utils/powerTimeline';
 import { PUBLIC_API_ERRORS, publicApiError } from '@/lib/api/public-api-errors';
+import { withholdsPointLayout } from '@/lib/benchmarks/partner-preview.server';
 import { cachedJson, cachedQuery } from '@/lib/cache/api-cache';
 import {
   loadSwingStatsFromSeries,
@@ -300,6 +301,8 @@ async function handle(request: NextRequest): Promise<Response> {
   const notFound = () =>
     publicApiError(role === 'all' ? PUBLIC_API_ERRORS.notFound : LOAD_SWING_NO_ROLE_POOLS, 404);
   try {
+    // The devices and their roles are the layout.
+    if (await withholdsPointLayout(id)) return publicApiError(PUBLIC_API_ERRORS.notFound, 404);
     const revision = await getGpuMetricsPointRevision(await getPayloadDb(id), id);
     const payload = revision === null ? null : await getCachedGpuMetricsForPoint(id, revision);
     if (!payload) return publicApiError(PUBLIC_API_ERRORS.notFound, 404);

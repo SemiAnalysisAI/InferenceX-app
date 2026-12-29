@@ -14,6 +14,7 @@ import {
   pointCacheRates,
   type PromptSources,
 } from './point-cache-rates';
+import { withholdsLayout } from '@/lib/benchmarks/partner-preview';
 import { versionedComponentLabel } from '@/components/inference/utils/runtime-metadata-labels';
 
 export { combinedChartCache } from './point-cache-rates';
@@ -212,6 +213,7 @@ export function PointSummary({
   );
   const transferEngine = versionedComponentLabel(meta.kv_p2p_transfer, null);
   const router = versionedComponentLabel(meta.router_name, meta.router_version);
+  const layoutWithheld = withholdsLayout(meta.model);
   const missingHelp = meta.disagg ? 'pooled' : 'missing';
 
   return (
@@ -224,7 +226,7 @@ export function PointSummary({
           {meta.spec_method && meta.spec_method !== 'none' ? ` · spec=${meta.spec_method}` : ''}
         </p>
         <div className="flex flex-wrap items-baseline justify-end gap-x-4 gap-y-1">
-          {meta.benchmark_type === 'agentic_traces' && (
+          {meta.benchmark_type === 'agentic_traces' && !layoutWithheld && (
             <CacheReuseLink
               point={meta}
               className="text-xs text-muted-foreground hover:text-foreground underline"
@@ -258,7 +260,7 @@ export function PointSummary({
         </div>
       )}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        <MetaLine label={t.offloadType} value={offloadDisplay(meta, t)} />
+        {!layoutWithheld && <MetaLine label={t.offloadType} value={offloadDisplay(meta, t)} />}
         {offloadBackend && <MetaLine label={t.offloadBackend} value={offloadBackend} />}
         {transferEngine && <MetaLine label={t.transferEngine} value={transferEngine} />}
         {router && <MetaLine label={t.router} value={router} />}
@@ -328,7 +330,7 @@ export function PointSummary({
       {incomplete ? (
         <p className="mt-2 flex items-center text-xs text-muted-foreground">
           {unavailable ?? t.incomplete}
-          {!traceBlockReason(meta) && (
+          {!traceBlockReason(meta) && !layoutWithheld && (
             <InfoHelp
               label={t.cacheHelp}
               value={`point-${missingHelp}`}

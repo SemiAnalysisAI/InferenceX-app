@@ -7,6 +7,7 @@ import {
 } from '@semianalysisai/inferencex-db/queries/gpu-metrics';
 
 import { PUBLIC_API_ERRORS, publicApiError } from '@/lib/api/public-api-errors';
+import { withholdsPointLayout } from '@/lib/benchmarks/partner-preview.server';
 import { cachedJson, cachedQuery, notModifiedJson } from '@/lib/cache/api-cache';
 
 export const dynamic = 'force-dynamic';
@@ -28,6 +29,8 @@ async function handleGet(request: NextRequest): Promise<Response> {
     return publicApiError(PUBLIC_API_ERRORS.idRequired, 400);
   }
   try {
+    // The devices and their roles are the layout.
+    if (await withholdsPointLayout(id)) return publicApiError(PUBLIC_API_ERRORS.notFound, 404);
     const revision = await getGpuMetricsPointRevision(await getPayloadDb(id), id);
     if (revision === null) return publicApiError(PUBLIC_API_ERRORS.notFound, 404);
     const cacheOptions = {

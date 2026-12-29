@@ -7,6 +7,7 @@ import {
   type MetricSourceSeries,
 } from '@semianalysisai/inferencex-db/queries/trace-server-metrics';
 
+import { withholdsPointLayout } from '@/lib/benchmarks/partner-preview.server';
 import { cachedJson, cachedQuery } from '@/lib/cache/api-cache';
 
 export const dynamic = 'force-dynamic';
@@ -33,7 +34,7 @@ export async function GET(request: NextRequest): Promise<Response> {
     return NextResponse.json({ error: 'source is required' }, { status: 400 });
   }
   try {
-    const data = await getCachedMetricSource(id, source);
+    const data = (await withholdsPointLayout(id)) ? null : await getCachedMetricSource(id, source);
     if (!data) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     return cachedJson(request, data);
   } catch (error) {

@@ -25,6 +25,10 @@ mock.module('@semianalysisai/inferencex-db/power-series/stored-power-series', ()
   ...powerSeries,
   storedPowerSeries: stored,
 }));
+let model = 'dsr1';
+mock.module('@semianalysisai/inferencex-db/queries/benchmark-model', () => ({
+  getBenchmarkModel: () => Promise.resolve(model),
+}));
 mock.module('@/lib/cache/api-cache', () => ({
   cachedQuery: () => readCached,
   cachedJson: (_request: Request, data: unknown) =>
@@ -348,4 +352,24 @@ describe('GET /api/v1/gpu-metrics-point/stats', () => {
       expect(csv.status).toBe(404);
     });
   });
+});
+
+describe('load swings of a preview model', () => {
+  afterEach(() => {
+    model = 'dsr1';
+  });
+
+  it.each(['', '&series=1', '&role=split', '&format=csv'])(
+    'withholds the devices and roles for %s',
+    async (query) => {
+      readRevision.mockResolvedValue('rev-1');
+      readCached.mockResolvedValue(payload);
+      stored.mockReturnValue([series]);
+      model = 'minimaxm4';
+      const response = await GET(request(`id=7${query}`));
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ error: 'Not found' });
+      expect(readCached).not.toHaveBeenCalled();
+    },
+  );
 });

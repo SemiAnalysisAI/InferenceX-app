@@ -566,6 +566,10 @@ change framework selection or returned benchmark data.
 
 ## View selection
 
+For the AgentX drill-down pages, `agentx-catalog` lists the points and `agentx-point`
+returns the charts of one. Read
+[AgentX point charts](agentx.md#read-the-charts-of-one-point) for their parameters.
+
 For AgentX inference and historical comparisons, read
 [AgentX P90 interactivity](agentic-interactivity.md). Request
 `scenario=agentic-traces&percentile=p90&xmode=interactivity` for the inference view.

@@ -81,3 +81,16 @@ it('keeps a rejected trace distinct from missing cache counters', () => {
   expect($('[data-testid="point-summary"] button')).toBeNull();
   expect(document.body.textContent).toContain('does not match');
 });
+
+it.each([
+  ['en', 'not published', 'Offload Type'],
+  ['zh', '尚未发布', 'offload 类型'],
+])('claims no offload setup or cache rate for a preview model (%s)', (locale, note, offload) => {
+  header({ model: 'minimaxm4', benchmark_type: 'agentic_traces', conc: 128 }, locale);
+  const text = get('[data-testid="point-summary"]').textContent;
+  expect(text).toContain(note);
+  expect(text).toContain('128');
+  expect(text).not.toContain(offload);
+  expect(text).not.toContain('50.00%');
+  expect($('[data-testid="cache-reuse-link"]')).toBeNull();
+});
