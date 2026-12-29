@@ -155,6 +155,25 @@ const detail: ApiSchema = {
         ['name', 'org', 'title', 'text'],
       ),
     ),
+    supporterGroups: {
+      ...arraySchema(
+        objectSchema({
+          id: stringSchema,
+          label: stringSchema,
+          supporters: arraySchema(
+            objectSchema({
+              name: stringSchema,
+              logo: stringSchema,
+              quoteOrg: nullableStringSchema,
+            }),
+          ),
+        }),
+      ),
+      description:
+        '/quotes only: the grouped logo wall, in page order. quoteOrg is the org of the matching entries in quotes, null when the supporter has none.',
+      'x-description-zh':
+        '仅 /quotes 返回：按页面顺序分组的支持者标识墙。quoteOrg 对应 quotes 中的 org，没有引言时为 null。',
+    },
   },
 };
 const contentEntry = objectSchema({

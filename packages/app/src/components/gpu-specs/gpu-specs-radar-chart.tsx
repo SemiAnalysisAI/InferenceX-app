@@ -8,7 +8,8 @@ import { track } from '@/lib/analytics/analytics';
 import type * as d3 from 'd3';
 import { emphasizeSeries } from '@/lib/d3-chart/series-emphasis';
 
-import { GPU_SPECS, GPU_CHART_METRICS, type GpuSpec } from '@/lib/catalog/gpu-specs';
+import { GPU_SPECS, type GpuSpec } from '@/lib/catalog/gpu-specs';
+import { normalizeGpuValues, RADAR_METRICS } from '@/lib/catalog/gpu-specs-radar';
 import { D3Chart, type D3ChartHandle } from '@/lib/d3-chart/D3Chart';
 import type { LayerConfig } from '@/lib/d3-chart/D3Chart/types';
 import type { RadarDot } from '@/lib/d3-chart/layers/radar';
@@ -18,9 +19,6 @@ import ChartLegend from '@/components/ui/chart-legend';
 import { EmptyState } from '@/components/ui/empty-state';
 
 const GPU_NAMES = GPU_SPECS.map((gpu) => gpu.name);
-const RADAR_METRICS = GPU_CHART_METRICS.filter(
-  (m) => m.key !== 'scaleUpWorldSize' && m.key !== 'scaleOutBandwidth',
-);
 
 function getGpuColor(spec: GpuSpec, _index: number): string {
   const nvidiaColors = ['#76b900', '#5a9e00', '#8fd400', '#4a8400', '#a0e800', '#3d6e00'];
@@ -43,21 +41,9 @@ interface NormalizedGpu {
 }
 
 export function normalizeGpuData(specs: GpuSpec[], metrics: typeof RADAR_METRICS): NormalizedGpu[] {
-  const maxValues = metrics.map((metric) => {
-    const values = specs
-      .map((spec) => metric.getValue(spec))
-      .filter((v): v is number => v !== null);
-    return Math.max(...values, 1);
-  });
-
-  return specs.map((spec, idx) => ({
-    gpu: spec,
-    values: metrics.map((metric, i) => {
-      const raw = metric.getValue(spec);
-      if (raw === null) return null;
-      return raw / maxValues[i];
-    }),
-    color: getGpuColor(spec, idx),
+  return normalizeGpuValues(specs, metrics).map((entry, idx) => ({
+    ...entry,
+    color: getGpuColor(entry.gpu, idx),
   }));
 }
 

@@ -132,7 +132,7 @@ export const VIEW_QUERY_PARAMS = {
     'runId',
     'sort',
   ],
-  'gpu-specs': ['format', 'metric'],
+  'gpu-specs': ['chips', 'format', 'metric'],
   historical: [
     'engine',
     'chipBasis',
@@ -291,7 +291,7 @@ export const VIEW_QUERY_PARAMS = {
   reliability: ['asOf', 'format', 'gpus', 'range'],
   submissions: ['direction', 'limit', 'lines', 'mode', 'offset', 'onChangeOnly', 'search', 'sort'],
   video: [...RESULTS_QUERY_PARAMS, 'r_against', 'format', 'view', 'pue'],
-  ubenchx: ['gpu', 'hardware', 'test'],
+  ubenchx: ['a', 'b', 'gpu', 'hardware', 'test', 'unit'],
 } as const;
 export type ReadonlyView = keyof typeof VIEW_QUERY_PARAMS;
 

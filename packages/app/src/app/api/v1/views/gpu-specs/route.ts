@@ -1,4 +1,8 @@
-import { validateParams as validateViewParams, parseFormatParam } from '@/lib/views-api/params';
+import {
+  validateParams as validateViewParams,
+  parseFormatParam,
+  parseListParam,
+} from '@/lib/views-api/params';
 import { VIEW_QUERY_PARAMS } from '@/lib/views-api/registry';
 import type { NextRequest } from 'next/server';
 
@@ -11,6 +15,12 @@ import {
   parseNumericFromString,
   type GpuSpec,
 } from '@/lib/catalog/gpu-specs';
+import {
+  chipKey,
+  normalizeGpuValues,
+  RADAR_METRICS,
+  radarMaximums,
+} from '@/lib/catalog/gpu-specs-radar';
 import { csvResponse } from '@/lib/views-api/csv';
 import { runViewsRoute, ViewsApiParamError } from '@/lib/views-api/errors';
 
@@ -27,15 +37,13 @@ export const dynamic = 'force-dynamic';
  * - metric — optional `GPU_CHART_METRICS` key (`memory`, `memoryBandwidth`,
  *            `fp4`, ...). When set, adds a `ranking` array of chips ordered
  *            by that metric (descending; chips without a value omitted).
+ * - chips  — optional comma list of chip keys; default every chip. Ranks and
+ *            the radar scale still come from all chips, as on the page.
  * - format — `json` (default) or `csv` (one flat row per chip).
  */
 
 const METRIC_KEYS = GPU_CHART_METRICS.map((metric) => metric.key);
-
-/** URL-safe chip key derived from the display name, e.g. `H100 SXM` → `h100-sxm`. */
-function chipKey(spec: GpuSpec): string {
-  return spec.name.toLowerCase().replaceAll(/\s+/gu, '-');
-}
+const CHIP_KEYS = GPU_SPECS.map(chipKey);
 
 /** Raw spec fields plus the numeric projections used by the page's charts. */
 function buildChip(spec: GpuSpec) {
@@ -55,6 +63,23 @@ function buildChip(spec: GpuSpec) {
   };
 }
 
+/** The page's radar: every axis is a share of the best value among all chips, hidden or not. */
+function buildRadar(isSelected: (key: string) => boolean) {
+  const maximums = radarMaximums(GPU_SPECS);
+  return {
+    normalization: 'all-chips',
+    metrics: RADAR_METRICS.map(({ key, label, unit }, i) => ({
+      key,
+      label,
+      unit,
+      max: maximums[i],
+    })),
+    series: normalizeGpuValues(GPU_SPECS)
+      .map(({ gpu, values }) => ({ chip: chipKey(gpu), label: gpu.name, values }))
+      .filter((entry) => isSelected(entry.chip)),
+  };
+}
+
 export function GET(request: NextRequest) {
   return runViewsRoute('gpu-specs', () => {
     validateViewParams(request.nextUrl.searchParams, VIEW_QUERY_PARAMS['gpu-specs']);
@@ -69,7 +94,9 @@ export function GET(request: NextRequest) {
       throw new ViewsApiParamError('metric', `Unknown metric: ${metricParam}`, METRIC_KEYS);
     }
 
-    const chips = GPU_SPECS.map(buildChip);
+    const selected = parseListParam(search.get('chips'), 'chips', CHIP_KEYS);
+    const isSelected = (key: string) => selected.length === 0 || selected.includes(key);
+    const chips = GPU_SPECS.map(buildChip).filter((chip) => isSelected(chip.key));
     const metrics = GPU_CHART_METRICS.map(({ key, label, unit }) => ({ key, label, unit }));
 
     const ranking = metric
@@ -84,6 +111,7 @@ export function GET(request: NextRequest) {
           )
           .toSorted((a, b) => b.value - a.value)
           .map((entry, index) => ({ ...entry, rank: index + 1 }))
+          .filter((entry) => isSelected(entry.chip))
       : undefined;
 
     if (format === 'csv') {
@@ -108,9 +136,10 @@ export function GET(request: NextRequest) {
       cachedJson(request, {
         view: 'gpu-specs',
         apiVersion: 'v1',
-        params: { metric: metric?.key ?? null, format },
+        params: { metric: metric?.key ?? null, format, chips: selected },
         chips,
         metrics,
+        radar: buildRadar(isSelected),
         ...(ranking ? { ranking } : {}),
       }),
     );

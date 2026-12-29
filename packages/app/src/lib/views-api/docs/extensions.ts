@@ -670,6 +670,18 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'Accelerator key, e.g. "H100 SXM", "Huawei 950PR", "Trainium3 (1 NeuronCore)", "B200 SXM" or "Ascend 950PR_9579". core-memory-profiles and tpc-skyline default to "all"; other tests default to the first available device. "all" returns all devices; unavailable tests retain an empty gpus array for an explicitly selected device. Not accepted with hardware=trainium3.',
     '加速器键，如 "H100 SXM"、"Huawei 950PR"、"Trainium3 (1 NeuronCore)"、"B200 SXM" 或 "Ascend 950PR_9579"。core-memory-profiles 和 tpc-skyline 默认 "all"，其他测试默认首个可用设备。"all" 返回全部设备；显式选择设备时，没有数据的测试保留空 gpus 数组。hardware=trainium3 时不接受此参数。',
   ],
+  a: [
+    'First end of a pair on the Trainium3 topology, only with hardware=trainium3&test=topology. An integer: 0 to 511 for unit=core (NeuronCore, 8 x (16 x node + chip) + core), 0 to 63 for unit=chip (16 x node + chip). Requires b, which must differ.',
+    'Trainium3 拓扑上一对端点的第一端，仅适用于 hardware=trainium3&test=topology。整数：unit=core 时为 0 至 511（NeuronCore 编号，8 ×（16 × 节点 + 芯片）+ core），unit=chip 时为 0 至 63（16 × 节点 + 芯片）。须同时传入 b，且两者不能相同。',
+  ],
+  b: [
+    'Second end of the pair, with the same range as a. Requires a.',
+    '这一对端点的第二端，取值范围与 a 相同。须同时传入 a。',
+  ],
+  unit: [
+    'What a and b number: core (default, NeuronCores) or chip. Only with a and b.',
+    'a 和 b 的编号对象：core（默认，NeuronCore）或 chip（芯片）。仅与 a、b 一起使用。',
+  ],
   test: [
     'uBenchX test selector: mem-bw, sm-l2-distance, tpc-skyline, core-memory-profiles, or all (default). With hardware=trainium3, hardware=blackwell, hardware=rubin or hardware=huawei it names a microbenchmark of that set instead. Determines which benchmark data is returned.',
     'uBenchX 测试选择：mem-bw、sm-l2-distance、tpc-skyline、core-memory-profiles 或 all（默认）；hardware 为 trainium3、blackwell、rubin 或 huawei 时改为选择该测试集中的微基准测试。决定返回哪种基准测试数据。',
@@ -893,7 +905,12 @@ export function viewParameter(view: ReadonlyView, name: string): ApiParameter {
       (name === 'model' &&
         !['current-inferencex-image', 'overview', 'rankings', 'compare'].includes(view)) ||
       (view === 'gpu-metrics' && name === 'runId'),
-    type: name === 'pue' ? 'number' : 'string',
+    type:
+      name === 'pue'
+        ? 'number'
+        : view === 'ubenchx' && (name === 'a' || name === 'b')
+          ? 'integer'
+          : 'string',
     schema:
       view === 'video' && name === 'format'
         ? { type: 'string', enum: ['json', 'csv'], default: 'json' }
@@ -915,7 +932,11 @@ export function viewParameter(view: ReadonlyView, name: string): ApiParameter {
             ? { type: 'string', enum: ['interpolated', 'measured'], default: 'measured' }
             : name === 'pue'
               ? { type: 'number', minimum: 1 }
-              : { type: 'string' },
+              : view === 'ubenchx' && name === 'unit'
+                ? { type: 'string', enum: ['core', 'chip'], default: 'core' }
+                : view === 'ubenchx' && (name === 'a' || name === 'b')
+                  ? { type: 'integer', minimum: 0, maximum: 511 }
+                  : { type: 'string' },
     description: text(...note),
     example:
       name === 'workload'
@@ -1172,6 +1193,14 @@ const NEW_VIEWS = {
           '按模式、SKU、后端和 EP 并行度列出所选模型的 Kernel 支持情况。params.workload 为 null 时，返回 DeepSeek V4 Pro 的参考矩阵。未记录模型或暂无验证结果时，两个矩阵的所有单元格均标为 na，并附有 unqualified-model 注释。在 MI300X 和 MI325X 上，UCCL-EP（uccl-ep）低延迟模式对 Kimi K3.1 Pro 的 EP8 和 EP16 均标为 na，对 DeepSeek V4 Pro 的 EP16 标为 works。用 note 字段的值在 knownSupportFootnotes 中查阅说明。',
       },
       knownSupportFootnotes: object,
+      knownVersions: {
+        type: 'object',
+        additionalProperties: strings,
+        description:
+          'Library versions recorded for the loaded EP series, keyed mode/sku/library as in knownSupport and sorted. Unshortened; the page shortens commit hashes and drops build flags. A cell without a recorded version has no key.',
+        'x-description-zh':
+          '已加载 EP 序列中记录的库版本，键为 mode/sku/library，与 knownSupport 对应，按顺序排列。返回完整版本号；页面显示时会缩短 commit 哈希并省略构建选项。没有版本记录的单元格不出现在结果中。',
+      },
     },
   ],
   submissions: [
@@ -1333,6 +1362,7 @@ const NEW_VIEWS = {
       tpcSkyline: object,
       skuConfigurations: objects,
       coreMemoryProfiles: object,
+      selection: object,
     },
   ],
 } as const;

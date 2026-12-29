@@ -70,6 +70,7 @@ export interface ApiSchema {
   readonly type?: JsonSchemaType | readonly JsonSchemaType[];
   readonly format?: string;
   readonly description?: string;
+  readonly 'x-description-zh'?: string;
   readonly enum?: readonly (boolean | number | string)[];
   readonly default?: boolean | number | string;
   readonly minimum?: number;
