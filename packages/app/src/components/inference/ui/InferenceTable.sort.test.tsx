@@ -3,7 +3,7 @@ import { expect, it } from 'bun:test';
 
 import { chartDefinitions } from '@/components/inference/metric-registry';
 import type { ChartDefinition, InferenceData } from '@/components/inference/types';
-import { $$, click, render } from '@/test/dom';
+import { $$, click, render, setViewport } from '@/test/dom';
 
 import InferenceTable from './InferenceTable';
 
@@ -30,6 +30,7 @@ const table = (xLabel: string) => (
   />
 );
 const headers = () => $$('thead tr:last-child th');
+const names = () => headers().map((cell) => cell.textContent);
 const header = (name: string) => headers().find((cell) => cell.textContent === name)!;
 const column = (name: string) =>
   $$('tbody tr').map((row) => row.children[headers().indexOf(header(name))]?.textContent);
@@ -37,6 +38,23 @@ const sorted = () =>
   headers()
     .filter((cell) => cell.getAttribute('aria-sort') !== 'none')
     .map((cell) => `${cell.textContent} ${cell.getAttribute('aria-sort')}`);
+
+it('starts with the plotted values on a phone and keeps the sort when it is turned', () => {
+  const plotted = ['Token Throughput per Chip (tok/s/chip)', 'Interactivity (tok/s/user)'];
+  render(table('Interactivity (tok/s/user)'));
+  expect(names().slice(0, 3)).toEqual(['Chip', 'Precision', 'Parallelism']);
+  click(header('Interactivity (tok/s/user)'));
+
+  setViewport(390, 844);
+  expect(names().slice(0, 5)).toEqual(['Chip', ...plotted, 'Precision', 'Parallelism']);
+  expect(sorted()).toEqual(['Interactivity (tok/s/user) descending']);
+  expect($$('tbody tr').map((row) => row.children[2].textContent)).toEqual([
+    '30.0',
+    '20.0',
+    '10.0',
+    '5.0',
+  ]);
+});
 
 it('sorts rows without a value last in both directions', () => {
   render(table('Interactivity (tok/s/user)'));
