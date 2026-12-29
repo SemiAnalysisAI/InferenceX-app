@@ -352,6 +352,8 @@ describe('PowerTimeline', () => {
         activeDates,
         toggleActiveDate: (id: string) =>
           setActiveDates((prev) => computeToggle(prev, id, ALL_SERIES)),
+        removeActiveDate: (id: string) =>
+          setActiveDates((prev) => new Set([...prev].filter((date) => date !== id))),
       });
       return (
         <InferenceContextsProvider data={value} filters={value} display={value} actions={value}>
@@ -405,6 +407,13 @@ describe('PowerTimeline', () => {
         .and('have.attr', 'data-trace-key', `${RUN_ID}:${resultName('b200', 16)}`);
       cy.get('text.power-trace-label').should('have.length', 1).and('have.text', 'c16');
     });
+
+    cy.get('[data-testid="chart-legend"] label').contains(DATES[0]).click();
+    cy.get(`button[aria-label="Hide ${DATES[1]}"]`).click({ force: true });
+    svg()
+      .find('path.power-trace[data-segment="window"]')
+      .should('have.length', 1)
+      .and('have.attr', 'data-trace-key', `${EARLIER_RUN_ID}:${resultName('b200', 16)}`);
   });
 
   it('follows dates-only range comparison (i_dstart/i_dend, no ~r runs)', () => {
@@ -626,6 +635,39 @@ describe('PowerTimeline', () => {
         },
       );
     });
+
+    for (const overlay of [false, true]) {
+      it(`hides only the hardware whose Hide button is clicked${overlay ? ' next to an unofficial run' : ''}`, () => {
+        cy.intercept('POST', `/api/gpu-metrics?runId=${RUN_ID}*`, {
+          body: { ...response, series: [series('b200', 16, 700), series('h100', 16, 500)] },
+        });
+        cy.intercept('POST', `/api/gpu-metrics?runId=${OVERLAY_RUN_ID}*`, {
+          body: overlayResponse([series('h200', 16, 500)]),
+        });
+        mountTimeline(
+          [measuredPoint('b200', 16, 700), measuredPoint('h100', 16, 500)],
+          overlay
+            ? {
+                overlay: overlayData([
+                  measuredPoint('h200', 16, 500, { run_url: OVERLAY_RUN_URL }),
+                ]),
+                unofficial: overlayRun('h200'),
+              }
+            : {},
+        );
+        cy.get('label[for="checkbox-b200"]')
+          .siblings('[data-legend-remove]')
+          .click({ force: true });
+        if (overlay) {
+          cy.get('@setUnifiedOverlaySelection').should((stub) => {
+            const [official] = (stub as unknown as sinon.SinonStub).lastCall.args as [Set<string>];
+            expect([...official]).to.deep.equal(['h100']);
+          });
+        } else {
+          cy.get('@removeHwType').should('have.been.calledOnceWith', 'b200');
+        }
+      });
+    }
 
     it('enables the shared Reset filter legend action while hardware is filtered out', () => {
       cy.intercept('POST', `/api/gpu-metrics?runId=${RUN_ID}*`, {
