@@ -701,18 +701,11 @@ export function applyAgentxScrape(
       useFrontend ? 0 : splitPopulation,
       useFrontend ? 0 : workerAborts || 0,
     );
-    const extraRequests = population / completed - 1;
+    // Workers measure the rates, so their extra requests count even beside a frontend pair.
+    const extra = Math.max(population, splitPopulation, workerAborts || 0) - completed;
     const extraPrompt = metrics.total_prompt_tokens! / candidate.clientPromptTokens - 1;
-    if (
-      extraRequests > 0 &&
-      extraRequests <= MINOR_EXCESS &&
-      Math.abs(extraPrompt) <= MINOR_EXCESS
-    ) {
-      if (!metrics.server_cache_incomplete)
-        metrics.server_cache_worker_excess_requests = Math.max(
-          metrics.server_cache_worker_excess_requests ?? 0,
-          population - completed,
-        );
+    if (extra > 0 && extra <= completed * MINOR_EXCESS && Math.abs(extraPrompt) <= MINOR_EXCESS) {
+      if (!metrics.server_cache_incomplete) metrics.server_cache_worker_excess_requests = extra;
       return;
     }
     if (population > completed && Number.isSafeInteger(population)) {

@@ -206,24 +206,37 @@ f,histogram,dynamo_frontend_output_sequence_tokens,${count},1002`);
   }
 });
 
+function ingestDynamo(
+  framework: string,
+  completed: number,
+  prompt: number,
+  generation: number,
+  csv: string,
+) {
+  const point = makePoint();
+  Object.assign(point.config, { framework, disagg: true });
+  Object.assign(point.metrics, {
+    total_requests_completed: completed,
+    mean_input_tokens: prompt / completed,
+    mean_output_tokens_actual: generation / completed,
+    server_gpu_cache_hit_rate: 0.4448,
+    server_external_cache_hit_rate: 0.541,
+  });
+  applyAgentxScrape(point, {}, Buffer.from(csv));
+  return point.metrics;
+}
+
 it.each([
   ['publishes the rates beside one extra request', 3842, 638531365, true],
   ['withholds them once the extra requests pass 1%', 3804, 638531365, false],
   ['withholds them once the extra prompt passes 1%', 3842, 632000000, false],
 ])('%s', (_, completed, clientPrompt, published) => {
-  const point = makePoint();
-  Object.assign(point.config, { framework: 'dynamo-vllm', disagg: true });
-  Object.assign(point.metrics, {
-    total_requests_completed: completed,
-    mean_input_tokens: clientPrompt / completed,
-    mean_output_tokens_actual: 3867504 / completed,
-    server_gpu_cache_hit_rate: 0.4448,
-    server_external_cache_hit_rate: 0.541,
-  });
-  applyAgentxScrape(
-    point,
-    {},
-    Buffer.from(`Endpoint,Type,Metric,total,dynamo_component,source
+  const metrics = ingestDynamo(
+    'dynamo-vllm',
+    completed,
+    clientPrompt,
+    3867504,
+    `Endpoint,Type,Metric,total,dynamo_component,source
 f,counter,dynamo_frontend_output_tokens,3867505,,
 p,counter,vllm:prompt_tokens,638911622,prefill,
 p,counter,vllm:generation_tokens,3843,prefill,
@@ -237,13 +250,36 @@ d,counter,vllm:prompt_tokens_by_source,628221062,backend,external_kv_transfer
 d,counter,vllm:prompt_tokens_by_source,3843,backend,local_compute
 Endpoint,Type,Metric,count,sum
 f,histogram,dynamo_frontend_input_sequence_tokens,3843,638915465
-f,histogram,dynamo_frontend_output_sequence_tokens,3843,3867505`),
+f,histogram,dynamo_frontend_output_sequence_tokens,3843,3867505`,
   );
-  const { metrics } = point;
   expect(metrics.server_mixed_window).toBe(published ? undefined : 1);
   expect(metrics.server_cache_worker_excess_requests).toBe(published ? 1 : undefined);
   expect(metrics.server_gpu_cache_hit_rate).toBe(published ? 557691008 / 638911622 : undefined);
   expect(metrics.server_external_cache_hit_rate).toBe(published ? 63077888 / 638911622 : undefined);
+});
+
+it('withholds the rates when the prefill workers also served the warmup', () => {
+  const metrics = ingestDynamo(
+    'dynamo-sglang',
+    3250,
+    355622603,
+    3061231,
+    `Endpoint,Type,Metric,total,engine_type,cache_source
+f,counter,dynamo_frontend_output_tokens,3061232,,
+p,counter,sglang:prompt_tokens,372485255,prefill,
+p,counter,sglang:generation_tokens,3426,prefill,
+p,counter,sglang:cached_tokens,339311680,prefill,device
+p,counter,sglang:cached_tokens,2073216,prefill,host
+d,counter,sglang:prompt_tokens,355761531,decode,
+d,counter,sglang:generation_tokens,3061232,decode,
+Endpoint,Type,Metric,count,sum,engine_type
+f,histogram,dynamo_frontend_input_sequence_tokens,3251,355761531,
+f,histogram,dynamo_frontend_output_sequence_tokens,3251,3061232,
+p,histogram,sglang:prompt_tokens_histogram,3426,372485255,prefill
+d,histogram,sglang:generation_tokens_histogram,3251,3061232,decode`,
+  );
+  expect(metrics).toMatchObject({ server_mixed_window: 1, server_cache_incomplete: 1 });
+  expect(metrics.server_gpu_cache_hit_rate).toBeUndefined();
 });
 
 it('requires the trace to account for the extra Dynamo frontend requests', async () => {
