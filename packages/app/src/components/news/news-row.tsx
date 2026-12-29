@@ -128,11 +128,7 @@ export function NewsRow({
         className={cn(ROW_CLASS, 'flex items-center gap-3 px-4 py-2 sm:px-6')}
       >
         <NewsLogo {...logos} className="size-7 [&>img]:size-5" />
-        <Heading
-          as={headingAs}
-          level="label"
-          className="min-w-0 flex-1 group-hover:text-brand max-sm:line-clamp-2 sm:truncate"
-        >
+        <Heading as={headingAs} level="label" className="min-w-0 flex-1 group-hover:text-brand">
           <EntryTitle entry={entry} locale={locale} analyticsEvent={analyticsEvent} />
         </Heading>
         <time
