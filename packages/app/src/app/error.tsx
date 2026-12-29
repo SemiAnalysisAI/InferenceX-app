@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { track } from '@/lib/analytics/analytics';
 import { isZhPathname } from '@/lib/i18n/i18n';
-import { reloadOnChunkError } from '@/lib/runtime/chunk-load-recovery';
+import { isChunkError, reloadOnChunkError } from '@/lib/runtime/chunk-load-recovery';
 
 const STRINGS = {
   en: {
@@ -61,7 +61,9 @@ export default function Error({
         variant="outline"
         onClick={() => {
           track('error_page_retry', { locale });
-          reset();
+          // The module loader keeps a failed chunk, so rendering again fails at once.
+          if (isChunkError(error)) window.location.reload();
+          else reset();
         }}
       >
         {t.retry}

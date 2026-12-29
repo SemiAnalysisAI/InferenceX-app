@@ -7,7 +7,7 @@ const CHUNK_ERROR_RE =
 
 let installed = false;
 
-function isChunkError(err: unknown): boolean {
+export function isChunkError(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
   if (err.name === 'ChunkLoadError') return true;
   return CHUNK_ERROR_RE.test(err.message);
