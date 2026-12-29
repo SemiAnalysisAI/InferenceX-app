@@ -2098,8 +2098,8 @@ export const apiContractSourceDigests = [
     source: 'src/components/video-benchmark/results-clips.ts',
     sourceSha256: 'bb4164edd6dbc05825e3f117e46930ef6bdfd53ab5cd7e010abd13dad838a16c',
     reviewArea: {
-      en: 'Exact candidate/reference pairing, unscored reasons and per-clip quality projection shared by Results and the overview API, including PSNR without media for an unstored named run.',
-      zh: 'Results 与 overview API 共用的精确候选/参考配对、未评分原因及逐条质量投影，包括未存储的指定运行在无媒体时的 PSNR。',
+      en: 'Exact candidate/reference pairing, unscored reasons and per-clip quality projection shared by Results and the overview and compare APIs, including PSNR without media for an unstored named run. Also each clip’s public URL and file checks (approved runs only), every measured request, and the clip pairs of two deployments.',
+      zh: 'Results 与 overview、compare API 共用的精确候选/参考配对、未评分原因及逐条质量投影，包括未存储的指定运行在无媒体时的 PSNR；以及每条视频的公开 URL 与文件检查（仅限已批准的运行）、全部测量请求和两个部署的视频配对。',
     },
   },
   {
