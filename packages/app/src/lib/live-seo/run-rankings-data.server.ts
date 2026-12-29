@@ -6,6 +6,7 @@ import type { BenchmarkRow } from '@/lib/api/api';
 import { cachedDerivedData } from '@/lib/cache/api-cache';
 import { getCachedBenchmarks } from '@/lib/benchmarks/benchmark-data.server';
 import { rowToAggDataEntry } from '@/lib/benchmarks/benchmark-transform';
+import { withholdsLayout } from '@/lib/benchmarks/partner-preview';
 import { getChipHw } from '@/lib/catalog/chip-pages';
 import { isModelVisible } from '@/lib/catalog/data-mappings';
 import { getHardwareKey } from '@/lib/charts/chart-utils';
@@ -90,8 +91,9 @@ export interface RunPageData {
   /** The chip and engine keys of the results, as the charts use them. */
   hwKeys: string[];
   precisions: string[];
-  hasDisagg: boolean;
-  hasMultinode: boolean;
+  /** Null, like `hasMultinode` and the ladder's `disagg`, when the deployment is withheld. */
+  hasDisagg: boolean | null;
+  hasMultinode: boolean | null;
   /** Whether InferenceX CI ran every result, rather than a partner. */
   measuredByFleet: boolean;
   bestThroughputPerGpu: number | null;
@@ -110,6 +112,8 @@ function costPerMtokAt(costPerGpuHour: number, throughputPerGpu: number): number
 
 function buildRunPageData(entry: RunPageEntry, rows: BenchmarkRow[]): RunPageData {
   const hwKey = entry.chip.hwKey;
+  // Withheld rows can store placeholder flags, so neither true nor false may be published.
+  const withheld = withholdsLayout(entry.model.model);
   const hwRows = rows.filter((row) => row.hardware === hwKey);
   const scenario = overviewHeadlineScenarioForModel(entry.model.model, rows);
 
@@ -157,7 +161,7 @@ function buildRunPageData(entry: RunPageEntry, rows: BenchmarkRow[]): RunPageDat
       costPerMtok,
       precision: config?.precision ?? null,
       framework: config?.frameworkLabel ?? null,
-      disagg: config?.disagg ?? null,
+      disagg: withheld ? null : (config?.disagg ?? null),
     };
   });
 
@@ -192,8 +196,8 @@ function buildRunPageData(entry: RunPageEntry, rows: BenchmarkRow[]): RunPageDat
     frameworks: [...frameworks].sort(),
     hwKeys: [...hwKeys].sort(),
     precisions: [...precisions].sort(),
-    hasDisagg,
-    hasMultinode,
+    hasDisagg: withheld ? null : hasDisagg,
+    hasMultinode: withheld ? null : hasMultinode,
     measuredByFleet: hwRows.every((row) =>
       row.run_url?.startsWith('https://github.com/SemiAnalysisAI/'),
     ),
@@ -215,7 +219,7 @@ async function loadRunPageData(slug: string): Promise<RunPageData | null> {
   return buildRunPageData(entry, rows);
 }
 
-const getCachedRunPageData = cachedDerivedData(loadRunPageData, 'run-page-data-v7');
+const getCachedRunPageData = cachedDerivedData(loadRunPageData, 'run-page-data-v8');
 
 export const getRunPageData: (slug: string) => Promise<RunPageData | null> =
   cache(getCachedRunPageData);
