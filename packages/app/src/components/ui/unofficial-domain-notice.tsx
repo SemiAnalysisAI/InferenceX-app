@@ -36,11 +36,17 @@ export function UnofficialDomainNotice() {
         role="note"
         className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-destructive/60 bg-destructive/15 px-4 py-3"
       >
-        <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-red-600 px-2 py-1 text-xs font-semibold uppercase tracking-wide text-white">
+        {/* Text readers ignore the CSS that hides this on the official site, so it stays out of the text. */}
+        <span
+          data-text={t.title}
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-red-600 px-2 py-1 text-xs font-semibold uppercase tracking-wide text-white after:content-[attr(data-text)]"
+        >
           <TriangleAlert aria-hidden className="size-3.5 shrink-0" />
-          {t.title}
         </span>
-        <p className="w-full min-w-0 text-sm text-foreground sm:w-auto sm:flex-1">{t.text}</p>
+        <p
+          data-text={t.text}
+          className="w-full min-w-0 text-sm text-foreground after:content-[attr(data-text)] sm:w-auto sm:flex-1"
+        />
         <a
           href={SITE_URL}
           target="_blank"
