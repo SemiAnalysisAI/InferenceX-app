@@ -1,3 +1,5 @@
+import { MODELS_WITHOUT_RESULTS } from '@semianalysisai/inferencex-constants';
+
 import { COMPARE_MODEL_SLUGS, type CompareModelSlug } from '@/lib/compare/compare-slug';
 import { isModelVisible, Model, MODEL_OPTIONS } from '@/lib/catalog/data-mappings';
 import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
@@ -73,7 +75,7 @@ function compareEntryForModel(model: Model): CompareModelSlug | undefined {
 
 export const MODEL_ROUTES: ModelRoute[] = MODEL_OPTIONS.flatMap((model) => {
   const entry = compareEntryForModel(model);
-  if (!entry) return [];
+  if (!entry || MODELS_WITHOUT_RESULTS.has(model)) return [];
   return [{ slug: entry.slug, model, seoName: entry.seoName, label: entry.label }];
 });
 

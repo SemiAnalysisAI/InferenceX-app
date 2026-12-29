@@ -6,6 +6,7 @@ import {
   GPU_VENDORS,
   HW_REGISTRY,
   MODEL_REGISTRY,
+  MODELS_WITHOUT_RESULTS,
   PRECISION_REGISTRY,
 } from '@semianalysisai/inferencex-constants';
 
@@ -39,9 +40,9 @@ export const GENERATED_FAQ_DATA = {
       ? gpus[0]
       : `${vendor}: ${gpus.join(', ')}`,
   ),
-  modelNames: MODEL_OPTIONS.filter((model) => isModelVisible(model)).flatMap((model) =>
-    MODEL_REGISTRY[model].dbKeys.map((dbKey) => DB_MODEL_RELEASE_NAMES[dbKey]),
-  ),
+  modelNames: MODEL_OPTIONS.filter(
+    (model) => isModelVisible(model) && !MODELS_WITHOUT_RESULTS.has(model),
+  ).flatMap((model) => MODEL_REGISTRY[model].dbKeys.map((dbKey) => DB_MODEL_RELEASE_NAMES[dbKey])),
   frameworkNames: [...new Set(Object.values(FRAMEWORK_LABELS))].map((name) =>
     name.replace(/[¹²³⁴⁵⁶⁷⁸⁹⁰]+$/u, ''),
   ),

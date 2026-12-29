@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 
-import { SITE_URL } from '@semianalysisai/inferencex-constants';
+import {
+  MODEL_REGISTRY,
+  MODELS_WITHOUT_RESULTS,
+  type ModelName,
+  SITE_URL,
+} from '@semianalysisai/inferencex-constants';
 import { DASHBOARD_ROUTES } from '@/lib/routing/dashboard-routes';
 import { getAllChipRouteSlugs } from '@/lib/catalog/chip-pages';
 import { PUBLIC_INFERENCE_MODEL_SLUGS as INFERENCE_MODEL_SLUGS } from '@/lib/routing/inference-model-slug';
@@ -232,6 +237,26 @@ describe('sitemap locale parity', () => {
     for (const slug of getModelPageSlugs()) {
       expect(urls.has(`${SITE_URL}/model/${slug}`)).toBe(true);
       expect(urls.has(`${SITE_URL}/zh/model/${slug}`)).toBe(true);
+    }
+  });
+
+  it('lists the article of a model without results but none of its result pages', async () => {
+    const entries = await sitemap();
+    const urls = new Set(entries.map((entry) => entry.url));
+    for (const name of MODELS_WITHOUT_RESULTS) {
+      const { slug } = MODEL_REGISTRY[name as ModelName];
+      for (const locale of ['', '/zh']) {
+        expect(urls.has(`${SITE_URL}${locale}/model/${slug}`)).toBe(true);
+        for (const path of [
+          `/infx/inference/${slug}`,
+          `/infx/calculator/${slug}`,
+          `/infx/historical/${slug}`,
+          `/rankings/fastest-gpu-for-${slug}`,
+          `/rankings/cheapest-gpu-for-${slug}`,
+        ]) {
+          expect(urls.has(`${SITE_URL}${locale}${path}`), `${locale}${path}`).toBe(false);
+        }
+      }
     }
   });
 

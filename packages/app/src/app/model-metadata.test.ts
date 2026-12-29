@@ -1,15 +1,22 @@
 import { describe, expect, it, mock } from 'bun:test';
 
-import { HW_REGISTRY, SITE_URL } from '@semianalysisai/inferencex-constants';
+import {
+  HW_REGISTRY,
+  MODEL_REGISTRY,
+  MODELS_WITHOUT_RESULTS,
+  type ModelName,
+  SITE_URL,
+} from '@semianalysisai/inferencex-constants';
+
+import { getLocalizedModelPage } from '@/lib/catalog/model-pages-zh';
+
+const hardwareBySlug = new Map<string, Set<string>>([
+  ['deepseek-r1', new Set(['h100', 'mi355x', 'b200'])],
+  ['kimi-k3', new Set()],
+]);
 
 mock.module('@/lib/compare/compare-availability', () => ({
-  getHardwareByModelSlug: () =>
-    Promise.resolve(
-      new Map([
-        ['deepseek-r1', new Set(['h100', 'mi355x', 'b200'])],
-        ['kimi-k3', new Set()],
-      ]),
-    ),
+  getHardwareByModelSlug: () => Promise.resolve(hardwareBySlug),
 }));
 
 mock.module('@/lib/cache/api-cache', () => ({
@@ -91,5 +98,31 @@ describe('model detail metadata without measured chips', () => {
     const en = await modelDetailMetadata('kimi-k3', 'en');
     expect(en.description).toMatch(/^Kimi K3: 2\.8T \/ 104B active, 1M context\. /u);
     expect(en.description).not.toContain('Measured');
+  });
+
+  it('promises only the architecture for a model without results', async () => {
+    for (const name of MODELS_WITHOUT_RESULTS) {
+      const { slug } = MODEL_REGISTRY[name as ModelName];
+      for (const [locale, suffix] of [
+        ['en', ' — Model Architecture'],
+        ['zh', '：模型架构'],
+      ] as const) {
+        const { meta } = getLocalizedModelPage(slug, locale)!;
+        const { title, description } = await modelDetailMetadata(slug, locale);
+        expect(title).toEqual({ absolute: `${meta.title}${suffix} | InferenceX` });
+        expect(description).toBe(meta.description);
+      }
+    }
+  });
+
+  it('names the chips of a listed model as soon as it has results', async () => {
+    for (const name of MODELS_WITHOUT_RESULTS) {
+      const { slug } = MODEL_REGISTRY[name as ModelName];
+      hardwareBySlug.set(slug, new Set(['b200']));
+      const { title, description } = await modelDetailMetadata(slug, 'en');
+      hardwareBySlug.delete(slug);
+      expect(title).toEqual({ absolute: expect.stringContaining('Inference Performance') });
+      expect(description).toContain(`Measured tok/s and $/M tok on ${HW_REGISTRY.b200.label}`);
+    }
   });
 });

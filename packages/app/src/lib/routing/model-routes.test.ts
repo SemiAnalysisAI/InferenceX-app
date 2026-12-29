@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 
+import { MODELS_WITHOUT_RESULTS } from '@semianalysisai/inferencex-constants';
+
 import { isModelVisible, Model, MODEL_OPTIONS } from '../catalog/data-mappings';
 import {
   DEFAULT_ROUTE_MODEL,
@@ -18,8 +20,10 @@ import {
 import { PARAM_DEFAULTS } from './url-state';
 
 describe('MODEL_ROUTES registry', () => {
-  it('covers every visible model with a unique canonical slug', () => {
-    expect(MODEL_ROUTES.map((route) => route.model)).toEqual([...MODEL_OPTIONS]);
+  it('covers every visible model with results under a unique canonical slug', () => {
+    expect(MODEL_ROUTES.map((route) => route.model)).toEqual(
+      MODEL_OPTIONS.filter((model) => !MODELS_WITHOUT_RESULTS.has(model)),
+    );
     const slugs = MODEL_ROUTES.map((route) => route.slug);
     expect(new Set(slugs).size).toBe(slugs.length);
   });

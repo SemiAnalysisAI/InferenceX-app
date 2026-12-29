@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 
+import { MODELS_WITHOUT_RESULTS } from '@semianalysisai/inferencex-constants';
+
 import { COMPARE_MODEL_SLUGS } from '../compare/compare-slug';
 import { getModelCategory, Model, MODEL_OPTIONS } from '../catalog/data-mappings';
 import {
@@ -30,10 +32,12 @@ describe('isInferenceDashboardPath', () => {
 });
 
 describe('INFERENCE_MODEL_SLUGS registry', () => {
-  it('covers every non-hidden dashboard model exactly once', () => {
+  it('covers every non-hidden dashboard model with results exactly once', () => {
     const models = INFERENCE_MODEL_SLUGS.map((entry) => entry.model);
     expect(new Set(models).size).toBe(models.length);
-    expect(new Set(models)).toEqual(new Set(MODEL_OPTIONS));
+    expect(new Set(models)).toEqual(
+      new Set(MODEL_OPTIONS.filter((model) => !MODELS_WITHOUT_RESULTS.has(model))),
+    );
   });
 
   it('excludes hidden models', () => {

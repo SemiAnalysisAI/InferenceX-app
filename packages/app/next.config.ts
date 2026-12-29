@@ -16,6 +16,7 @@ import {
   DEFAULT_INFERENCE_REDIRECT_MISSING,
   INFERENCE_MODEL_ALIAS_REDIRECTS,
 } from './src/lib/routing/inference-model-redirects';
+import { MODELS_WITHOUT_RESULTS_REDIRECTS } from './src/lib/routing/models-without-results-redirects';
 import { VIDEO_ALIAS_REDIRECTS } from './src/lib/video/video-alias-redirects';
 
 // Public files keep stable names across deploys, so they revalidate daily instead of being immutable.
@@ -127,6 +128,7 @@ const nextConfig: NextConfig = {
       })),
       ...INFERENCE_MODEL_ALIAS_REDIRECTS,
       ...HISTORICAL_MODEL_ALIAS_REDIRECTS,
+      ...MODELS_WITHOUT_RESULTS_REDIRECTS,
       ...VIDEO_ALIAS_REDIRECTS,
       {
         source: '/datasets/:path*',
