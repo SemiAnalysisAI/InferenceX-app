@@ -93,6 +93,7 @@ describe('MultiSelect', () => {
     cy.mount(<MultiSelectWrapper initial={['h100-sxm']} maxSelections={1} minSelections={1} />);
     cy.get('[role="combobox"]').click();
     cy.get('[data-slot="multi-select-done"]').should('not.exist');
+    cy.contains('[role="option"]', 'H100').should('have.css', 'opacity', '1');
     cy.contains('[role="option"]', 'H200').click();
     cy.get('[role="combobox"]')
       .should('have.attr', 'aria-expanded', 'false')
