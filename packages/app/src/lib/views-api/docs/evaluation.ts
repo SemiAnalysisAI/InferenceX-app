@@ -9,6 +9,8 @@ import {
   stringSchema,
   numberSchema,
   integerSchema,
+  nullableStringSchema,
+  nullableNumberSchema,
   errorSchema,
   objectSchema,
   arraySchema,
@@ -76,6 +78,16 @@ const parameters: readonly ApiParameter[] = [
   },
 ];
 
+const nullableInteger = { type: ['integer', 'null'] } as const;
+const poolProperties = {
+  tp: integerSchema,
+  ep: integerSchema,
+  dpAttention: { type: 'boolean' },
+  workers: nullableInteger,
+  chips: nullableInteger,
+} as const;
+const poolRequired = Object.keys(poolProperties);
+
 const responseSchema = objectSchema({
   view: { type: 'string', enum: ['evaluation'] },
   apiVersion: { type: 'string', enum: ['v1'] },
@@ -89,6 +101,19 @@ const responseSchema = objectSchema({
     format: { type: 'string', enum: ['json', 'csv'] },
   }),
   benchmarks: arraySchema(stringSchema),
+  availableDates: {
+    ...arraySchema({ type: 'string', format: 'date' }),
+    description:
+      'Run dates with evaluation rows for the model and precisions, as the date picker offers.',
+    'x-description-zh': '所选模型和精度下有评测数据的运行日期，与页面日期选择器一致。',
+  },
+  changelog: {
+    ...arraySchema(objectSchema({ benchmark: stringSchema, configs: arraySchema(stringSchema) })),
+    description:
+      'Configurations measured on exactly params.date, grouped by benchmark. Covers every benchmark and ignores the gpus filter.',
+    'x-description-zh':
+      '仅在 params.date 当天测得的配置，按基准分组。包含全部基准，不受 gpus 筛选影响。',
+  },
   rows: arraySchema(
     objectSchema({
       source: stringSchema,
@@ -103,6 +128,57 @@ const responseSchema = objectSchema({
       precision: stringSchema,
       framework: stringSchema,
       date: { type: 'string', format: 'date' },
+      min: { ...nullableNumberSchema, description: 'Lowest score among the averaged runs.' },
+      max: { ...nullableNumberSchema, description: 'Highest score among the averaged runs.' },
+      errorMin: {
+        ...nullableNumberSchema,
+        description:
+          'Lower end of the error bar, clamped to 0. Null when no averaged run reports a standard error.',
+      },
+      errorMax: {
+        ...nullableNumberSchema,
+        description:
+          'Upper end of the error bar, clamped to 1. Null when no averaged run reports a standard error.',
+      },
+      conc: { ...nullableInteger, description: 'Concurrency of the evaluation run.' },
+      engine: { ...stringSchema, description: 'Serving engine and speculative decoding label.' },
+      specMethod: stringSchema,
+      chips: {
+        ...nullableInteger,
+        description: 'Physical chips of the deployment. Null when unknown or withheld.',
+      },
+      layout: {
+        type: ['object', 'null'],
+        description:
+          'Deployment layout. Null when the model withholds it. prefill is null for aggregated serving; pool chips are null when the row does not record the split.',
+        'x-description-zh':
+          '部署布局。模型不公开布局时为 null。非 PD 分离部署的 prefill 为 null；数据未记录两侧芯片分配时，各侧 chips 为 null。',
+        properties: {
+          disagg: { type: 'boolean' },
+          multinode: { type: 'boolean' },
+          dp: nullableInteger,
+          prefill: {
+            type: ['object', 'null'],
+            properties: poolProperties,
+            required: poolRequired,
+          },
+          decode: { type: 'object', properties: poolProperties, required: poolRequired },
+        },
+        required: ['disagg', 'multinode', 'dp', 'prefill', 'decode'],
+      },
+      evalResultId: {
+        ...nullableInteger,
+        description: 'The averaged run whose samples the page opens. Null for unofficial runs.',
+      },
+      runUrl: {
+        ...nullableStringSchema,
+        description: 'Workflow run of the first averaged run, as the page links it.',
+      },
+      samplesPath: {
+        ...nullableStringSchema,
+        description:
+          'API path of the evaluation samples behind evalResultId. Null for unofficial runs.',
+      },
     }),
   ),
 });
@@ -120,6 +196,8 @@ const responseExample = {
     unofficialrun: null,
   },
   benchmarks: ['aime25', 'gsm8k'],
+  availableDates: ['2026-08-12', '2026-08-20'],
+  changelog: [{ benchmark: 'gsm8k', configs: ['H200 (SGLang)\nC128 T8 E1'] }],
   rows: [
     {
       source: 'official',
@@ -131,6 +209,24 @@ const responseExample = {
       precision: 'fp8',
       framework: 'sglang',
       date: '2026-08-20',
+      min: 0.84,
+      max: 0.86,
+      errorMin: 0.84,
+      errorMax: 0.86,
+      conc: 128,
+      engine: 'SGLang',
+      specMethod: 'none',
+      chips: 8,
+      layout: {
+        disagg: false,
+        multinode: false,
+        dp: null,
+        prefill: null,
+        decode: { tp: 8, ep: 1, dpAttention: false, workers: null, chips: 8 },
+      },
+      evalResultId: 1234,
+      runUrl: 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/123',
+      samplesPath: '/api/v1/evaluations/1234/samples',
     },
   ],
 };
@@ -150,7 +246,7 @@ const responses: readonly ApiResponse[] = [
         mediaType: 'text/csv',
         schema: stringSchema,
         example:
-          'hwKey,label,score,stderr,n,precision,framework,date\r\nh200_sglang,H200 (SGLang) C128 T8 E1,0.85,0.01,2,fp8,sglang,2026-08-20',
+          'source,hwKey,label,score,stderr,n,precision,framework,date,min,max,errorMin,errorMax,conc,engine,specMethod,chips,evalResultId,runUrl,samplesPath,disagg,multinode,dp,prefillTp,prefillEp,prefillDpAttention,prefillWorkers,prefillChips,decodeTp,decodeEp,decodeDpAttention,decodeWorkers,decodeChips\r\nofficial,h200_sglang,H200 (SGLang) C128 T8 E1,0.85,0.01,2,fp8,sglang,2026-08-20,0.84,0.86,0.84,0.86,128,SGLang,none,8,1234,https://github.com/SemiAnalysisAI/InferenceX/actions/runs/123,/api/v1/evaluations/1234/samples,false,false,,,,,,,8,1,false,,8',
       },
     ],
   },
@@ -185,8 +281,8 @@ export const operations: ApiOperation[] = [
     path: '/api/v1/views/evaluation',
     summary: text('Get the evaluation chart view', '获取评测图表视图'),
     description: text(
-      'Returns the aggregated evaluation bars the /infx/evaluation dashboard renders for a model, benchmark, and run date: latest rows per config, with same-config retries averaged into one row (score is the mean; stderr covers the min/max error range; n counts the averaged runs). benchmarks lists every benchmark available for the model.',
-      '返回 /infx/evaluation 页面为指定模型、基准和运行日期渲染的聚合评测柱状数据：每个配置取最新数据，同配置的重试合并为一行（score 为平均值，stderr 覆盖最小/最大误差范围，n 为参与平均的运行次数）。benchmarks 列出该模型的全部可用基准。',
+      'Returns the aggregated evaluation bars the /infx/evaluation dashboard renders for a model, benchmark, and run date: latest rows per config, with same-config retries averaged into one row (score is the mean; stderr covers the min/max error range; n counts the averaged runs). benchmarks lists every benchmark available for the model. Each row also carries the score range (min, max), the error bar ends (errorMin, errorMax), concurrency, engine, chips, layout, the workflow run and the path to its evaluation samples. availableDates lists the run dates, and changelog the configurations measured on the resolved date. MiniMax M4 deployment details are withheld: chips and layout are null and labels omit the layout. CSV holds the rows only, with the layout as flat columns.',
+      '返回 /infx/evaluation 页面为指定模型、基准和运行日期渲染的聚合评测柱状数据：每个配置取最新数据，同配置的重试合并为一行（score 为平均值，stderr 覆盖最小/最大误差范围，n 为参与平均的运行次数）。benchmarks 列出该模型的全部可用基准。每行还包含得分范围（min、max）、误差线两端（errorMin、errorMax）、并发数、引擎、芯片数、部署布局、工作流运行链接以及对应评测样本的 API 路径。availableDates 列出运行日期，changelog 列出解析后日期当天测得的配置。MiniMax M4 的部署细节不公开：chips 和 layout 为 null，标签中也不含布局信息。CSV 仅包含 rows，布局展开为单独的列。',
     ),
     audience: 'public',
     stability: 'beta',

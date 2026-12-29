@@ -5,6 +5,7 @@ import { getAllWhitepapers } from '@/lib/content/whitepapers';
 import { getChipPage, getChipHw } from '@/lib/catalog/chip-pages';
 import { getAllGlossaryEntries } from '@/lib/content/glossary';
 import { SITE_URL } from '@semianalysisai/inferencex-constants';
+import { SUPPORTER_GROUPS } from '@/components/quotes/supporter-groups';
 import { GET } from './route';
 
 const read = (params: Record<string, string>) =>
@@ -66,6 +67,20 @@ describe('published content', () => {
     expect(chip.detail).toMatchObject({ costh, power, tdp });
     const [quotes] = await entries({ path: '/quotes', locale: 'zh' });
     expect(quotes.detail.quotes[0].text).toMatch(/[\u3400-\u9FFF]/u);
+    const orgs = new Set(quotes.detail.quotes.map((quote: { org: string }) => quote.org));
+    expect(quotes.detail.supporterGroups).toEqual(
+      SUPPORTER_GROUPS.map((group) => ({
+        id: group.id,
+        label: group.label.zh,
+        supporters: group.logos.map(({ label, logo, quoteOrg }) => ({
+          name: label,
+          logo,
+          quoteOrg: quoteOrg ?? null,
+        })),
+      })),
+    );
+    for (const { supporters } of quotes.detail.supporterGroups)
+      for (const { quoteOrg } of supporters) if (quoteOrg) expect(orgs).toContain(quoteOrg);
     const [model] = await entries({ path: '/model/deepseek-r1' });
     expect(model.detail.mdx).toContain('DeepSeek');
   });
