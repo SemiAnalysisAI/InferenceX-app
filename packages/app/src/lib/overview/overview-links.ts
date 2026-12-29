@@ -92,7 +92,7 @@ export function buildOverviewDashboardHref(
     i_gpus: config.hwKey,
     i_spec: dashboardSpecMode(config.specMethod),
     i_disagg:
-      model.scenario === 'agentx'
+      model.scenario === 'agentx' || config.disagg === null
         ? undefined
         : config.disagg
           ? 'disagg'

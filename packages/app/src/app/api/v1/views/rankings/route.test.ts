@@ -89,6 +89,27 @@ beforeEach(() => {
   );
 });
 
+const disaggregatedRows = (model: string) =>
+  ['b200', 'gb200'].flatMap((hardware) =>
+    [
+      [140, 20, 4000],
+      [90, 30, 7000],
+    ].map(([interactivity, latency, throughput], index) =>
+      row({
+        model,
+        hardware,
+        precision: 'fp4',
+        benchmark_type: 'agentic_traces',
+        isl: null,
+        osl: null,
+        conc: index + 1,
+        disagg: true,
+        is_multinode: true,
+        metrics: { p90_itl: 1 / interactivity, p90_ttlt: latency, tput_per_gpu: throughput },
+      }),
+    ),
+  );
+
 describe('GET /api/v1/views/rankings', () => {
   it('defaults to cheapest-gpu over every curated scenario for an explicit model', async () => {
     const response = await GET(request('/api/v1/views/rankings?model=qwen-3-5'));
@@ -140,6 +161,29 @@ describe('GET /api/v1/views/rankings', () => {
     );
     const values = body.entries[0].rows.map((r: { value: number }) => r.value);
     expect(values).toEqual([...values].sort((a, b) => a - b));
+  });
+
+  it('returns a null disagg for a model whose deployment is withheld', async () => {
+    mockGetCachedBenchmarks.mockImplementation(([model]: string[]) =>
+      Promise.resolve(disaggregatedRows(model)),
+    );
+    for (const [model, disagg] of [
+      ['MiniMax-M4', null],
+      [Model.GLM_5_2, true],
+    ] as const) {
+      const path = `/api/v1/views/rankings?model=${model}&scenario=agentx`;
+      const response = await GET(request(path));
+      const body = await response.json();
+      const ranked = body.entries[0].rows;
+      expect(ranked).toHaveLength(2);
+      for (const entry of ranked) expect(entry.disagg).toBe(disagg);
+      const csvResponse = await GET(request(`${path}&format=csv`));
+      const csv = await csvResponse.text();
+      const [header, ...lines] = csv.trim().split(/\r?\n/u);
+      expect(lines).toHaveLength(2);
+      const column = header.split(',').indexOf('disagg');
+      for (const line of lines) expect(line.split(',')[column]).toBe(String(disagg ?? ''));
+    }
   });
 
   it('ranks by throughput for kind=fastest-gpu', async () => {

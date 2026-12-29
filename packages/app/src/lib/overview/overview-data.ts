@@ -8,6 +8,7 @@ import {
 
 import type { BenchmarkRow } from '../api/api';
 import { rowToAggDataEntry } from '../benchmarks/benchmark-transform';
+import { withholdsLayout } from '../benchmarks/partner-preview';
 import { buildAvailabilityHwKey } from '../charts/chart-utils';
 import { getGpuSpecs, getHardwareConfig } from '../catalog/constants';
 import { benchmarkRowPoolHardware, mixedPoolHardware, poolGpuSpecs } from '../catalog/pool-specs';
@@ -197,8 +198,11 @@ export interface OverviewConfigResult {
 /** What actually reaches the client. `tierValues` is the interpolation input —
  *  the server reads it to produce a tier's value and nothing renders it, so it
  *  is stripped before serialization rather than shipped and ignored. */
-export type OverviewConfigView = Omit<OverviewConfigResult, 'tierValues'> &
-  Pick<OverviewTierValue, 'disagg' | 'isMultinode'>;
+export type OverviewConfigView = Omit<OverviewConfigResult, 'tierValues'> & {
+  /** Null, like `isMultinode`, when the model's deployment is withheld. */
+  disagg: boolean | null;
+  isMultinode: boolean | null;
+};
 
 export interface OverviewTierRead {
   tier: number;
@@ -739,6 +743,32 @@ export function overviewCostPerMtok(
   return (costPerGpuHour * 1_000_000) / (totalTputPerGpu * 3600);
 }
 
+/**
+ * Removes the deployment from a withheld model's read. The key keeps the parts that identify
+ * an AgentX curve, so the chart opened from the overview still finds its rows.
+ */
+function withoutReadLayout(read: OverviewTierRead): OverviewTierRead {
+  if (read.config === null) return { ...read, evidenceTopologies: [] };
+  const { costPerGpuHourByTopology: _rates, ...config } = read.config;
+  return {
+    ...read,
+    evidenceTopologies: [],
+    config: {
+      ...config,
+      key: JSON.stringify(JSON.parse(config.key).slice(0, 5)),
+      hwKey: buildAvailabilityHwKey(
+        config.hardware,
+        config.framework,
+        config.specMethod,
+        false,
+        'agentic_traces',
+      ),
+      disagg: null,
+      isMultinode: null,
+    },
+  };
+}
+
 function sliceOverviewRow(
   row: OverviewCubeRow,
   tier: number,
@@ -746,22 +776,24 @@ function sliceOverviewRow(
   tiers: readonly number[] = OVERVIEW_TIERS,
 ): OverviewModelSummary {
   const tierIndex = tiers.indexOf(tier);
+  const withheld = withholdsLayout(row.model);
   const platforms = row.platforms.map((platform) => {
     const cubeRead = platform.reads[tierIndex];
     const config = cubeRead.config === null ? null : platform.configs[cubeRead.config];
+    const read: OverviewTierRead = {
+      tier,
+      value: cubeRead.value,
+      boundary: cubeRead.boundary,
+      estimated: cubeRead.estimated,
+      evidenceDate: cubeRead.evidenceDate,
+      evidenceTopologies: cubeRead.evidenceTopologies,
+      config,
+    };
     return {
       hardware: platform.hardware,
       hardwareLabel: overviewHardwareLabel(platform.hardware, row.model),
       precision: config?.precision ?? null,
-      read: {
-        tier,
-        value: cubeRead.value,
-        boundary: cubeRead.boundary,
-        estimated: cubeRead.estimated,
-        evidenceDate: cubeRead.evidenceDate,
-        evidenceTopologies: cubeRead.evidenceTopologies,
-        config,
-      },
+      read: withheld ? withoutReadLayout(read) : read,
       missingReason: cubeRead.missingReason,
       costPerMtok: overviewCostPerMtok(
         platform.hardware,

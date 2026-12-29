@@ -1569,11 +1569,13 @@ not parse them.
 Every ranked row returns both `throughputPerGpu` and `costPerMtok`; `value` and
 `unit` repeat the one the ranking is ordered by. A chip with no published rate has
 a null cost and is left out of `cheapest-gpu`. `unranked` lists the labels of chips
-that have data but none at the entry's `tier`, as the page notes below the table.
+that have data but none at the entry's `tier`, as the page notes below the table. `disagg` is
+null for a model whose deployment is withheld.
 
 中文：每行同时返回 `throughputPerGpu` 和 `costPerMtok`，`value` 与 `unit`
 重复当前榜单排序所用的那一项。没有公开价格的芯片成本为 null，不参与 `cheapest-gpu` 排名。
 `unranked` 列出有数据、但在该条目 `tier` 上没有数据的芯片名称，与页面表格下方的说明一致。
+部署信息不公开的模型，其 `disagg` 为 null。
 
 ### Compare selection
 
