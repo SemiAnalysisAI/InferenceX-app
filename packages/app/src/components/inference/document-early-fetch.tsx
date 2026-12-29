@@ -21,7 +21,7 @@ export function DocumentEarlyFetch({ preloads, script }: InferenceEarlyFetch) {
   return (
     <>
       {preloads.map((href) => (
-        <link key={href} rel="preload" as="fetch" crossOrigin="anonymous" href={href} />
+        <link key={href} rel="preload" as="fetch" href={href} />
       ))}
       <script
         id="inference-early-fetch"

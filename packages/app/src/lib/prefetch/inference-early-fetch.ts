@@ -79,7 +79,8 @@ function documentRequests(
     '(function(c){try{',
     powerX ? 'if(localStorage.getItem(c.powerX.gateKey)!=="1")return;' : '',
     `var r=window.${EARLY_FETCH_GLOBAL}=window.${EARLY_FETCH_GLOBAL}||{};`,
-    'function f(u){var p=fetch(u);p.catch(function(){});r[u]={startedAt:performance.now(),response:p}}',
+    // Safari reuses a preload only for a no-cors request, and Chrome only with equal credentials.
+    'function f(u){var p=fetch(u,{mode:"no-cors",credentials:"include"});p.catch(function(){});r[u]={startedAt:performance.now(),response:p}}',
     'c.preloads.forEach(f);',
   ];
   if (model !== undefined) {

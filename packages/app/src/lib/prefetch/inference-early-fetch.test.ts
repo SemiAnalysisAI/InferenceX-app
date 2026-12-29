@@ -22,6 +22,7 @@ import {
 import { initialPowerTimelineRequests } from './powerx-start';
 
 const AVAILABILITY = '/api/v1/availability/compact';
+const PRELOAD_MODE = { mode: 'no-cors', credentials: 'include' };
 const latest = (model: string) => `/api/v1/benchmarks?${new URLSearchParams({ model })}`;
 
 afterEach(() => {
@@ -246,7 +247,7 @@ describe('early fetch keys', () => {
       stubGlobal('__infxEarlyFetch', window.__infxEarlyFetch);
       expect(await fetchDashboardAvailability()).toEqual({ available: true } as never);
       expect(fetch).toHaveBeenCalledTimes(1);
-      expect(fetch).toHaveBeenCalledWith(AVAILABILITY);
+      expect(fetch).toHaveBeenCalledWith(AVAILABILITY, PRELOAD_MODE);
       expect(window.__infxEarlyFetch).toEqual({});
     },
   );
@@ -261,7 +262,7 @@ describe('early fetch keys', () => {
     stubGlobal('__infxEarlyFetch', window.__infxEarlyFetch);
     expect(await fetchCollectiveXLatest(COLLECTIVEX_DEFAULT_VERSION)).toEqual(run);
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(fetch).toHaveBeenCalledWith(preloads[0]);
+    expect(fetch).toHaveBeenCalledWith(preloads[0], PRELOAD_MODE);
   });
 
   it('equal the URLs the chart queries fetch, for every public model', async () => {
