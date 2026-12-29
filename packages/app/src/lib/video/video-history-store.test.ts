@@ -451,7 +451,7 @@ describe('projection versions', () => {
       // unchanged.
       // VR200 is new to video deployments. Existing snapshots and clips use other hardware.
       // Withdrawals apply only when reading results from the recorded entries.
-      sources: 'f30179af98954566efff26658c9740fa715f77b31267ee11d29ae91bc53f1e01',
+      sources: '0837504b2ccdaa04cb7f2c9b03aed56dfd550540ff54fd87d29b6ca033152f3c',
     });
   });
 

@@ -128,11 +128,15 @@ describe('H3 CI artifact access', () => {
       ...videoHistoryEntry(servingArtifact(52395222846, id), null),
       approved: true,
     }));
-    const page: VideoHistoryPage = { schemaVersion: 1, entries, nextPage: 6 };
+    const page: VideoHistoryPage = { schemaVersion: 1, entries, nextPage: null };
     mocked(publishedVideoHistory).mockResolvedValueOnce({ page, complete: true });
     await GET(request('?format=history&pages=5'));
     const hit = await GET(request('?format=history&pages=5'));
-    expect(await hit.json()).toEqual({ ...page, entries: [entries[2]] });
+    expect(await hit.json()).toEqual({
+      ...page,
+      entries: [entries[2]],
+      sourceEntryCount: 3,
+    });
     expect(publishedVideoHistory).toHaveBeenCalledTimes(1);
     expect(page.entries).toHaveLength(3);
   });

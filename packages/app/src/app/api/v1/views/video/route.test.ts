@@ -452,6 +452,15 @@ describe('VideoGenX view API', () => {
     expect(body.coverage).toEqual({ pagesRead, maxPages: 5, nextPage: null, truncated: false });
   });
 
+  it('counts both pages when withdrawing two results leaves ten visible entries', async () => {
+    const history = page([], null);
+    const entries = Array.from({ length: 10 }, () => history.entries[0]);
+    source.mockImplementation(() => Response.json({ ...history, entries, sourceEntryCount: 12 }));
+    const response = await GET(request());
+    const body = await response.json();
+    expect(body.coverage.pagesRead).toBe(2);
+  });
+
   it('reports a media read failure as unavailable', async () => {
     source.mockImplementation((req: NextRequest) =>
       req.nextUrl.searchParams.get('format') === 'clips'

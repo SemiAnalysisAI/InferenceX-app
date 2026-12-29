@@ -59,10 +59,12 @@ const isPublishedFormat = (format: string | null): format is keyof typeof PUBLIS
   format !== null && Object.hasOwn(PUBLISHED_READS, format);
 
 // Apply withdrawals after the cache read so previously stored pages stay intact.
-const visibleHistory = (page: VideoHistoryPage) => ({
-  ...page,
-  entries: page.entries.filter(visibleVideoEntry),
-});
+function visibleHistory(page: VideoHistoryPage): VideoHistoryPage {
+  const entries = page.entries.filter(visibleVideoEntry);
+  if (entries.length === page.entries.length) return page;
+  if (page.nextPage !== null) return { ...page, entries };
+  return { ...page, entries, sourceEntryCount: page.entries.length };
+}
 
 export async function GET(request: NextRequest) {
   const query = request.nextUrl.searchParams;
