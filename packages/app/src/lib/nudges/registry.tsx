@@ -226,7 +226,7 @@ export const NUDGE_REGISTRY: NudgeDefinition[] = [
       title: 'Too Much on the Chart?',
       titleZh: '图表太拥挤？',
       description:
-        'Click a name in the legend to show only that line, then click more names to add them. Quick Filters narrow the legend by vendor, framework, deployment and more.',
+        'Click a name in the legend to show only that line, then click more names to add them. Quick Filters narrow the legend by vendor, framework and more.',
       descriptionZh:
         '点击图例中的名称，即可只显示对应曲线；再点击其他名称可继续添加。“快捷筛选”可按厂商、框架、部署模式等缩小图例范围。',
       testId: 'filter-hint-nudge',
