@@ -78,3 +78,28 @@ export function computeBound(
   const bound = rooflineBound(c, hw);
   return bound ? bound.compute >= bound.memory + bound.link : c.flops / c.bytes >= peak / bw;
 }
+
+/** Where a case sits along the intensity axis of a GPU's roofline. */
+export interface CaseIntensity {
+  /** Useful FLOPs over bytes. */
+  flopPerByte: number;
+  /**
+   * Each stage hits its own roof, so a case sits where the GPU's roofline reaches the case's
+   * bound, F / t_roof: plain FLOP/byte for one stage or without a peak to compare with.
+   */
+  effective: number;
+  /** `ridgeShare` at the case's own precision. */
+  ridge: number | null;
+}
+
+/** Null when the case has no counts. */
+export function caseIntensity(c: ComparisonCase, hw: string): CaseIntensity | null {
+  if (!c.flops || !c.bytes) return null;
+  const flopPerByte = c.flops / c.bytes;
+  const ridge = ridgeShare(c, hw, c.computePrecision);
+  const effective =
+    ridge === null
+      ? flopPerByte
+      : (ridge * peakTflops(hw, c.computePrecision)!) / peakBandwidthTBs(hw)!;
+  return { flopPerByte, effective, ridge };
+}

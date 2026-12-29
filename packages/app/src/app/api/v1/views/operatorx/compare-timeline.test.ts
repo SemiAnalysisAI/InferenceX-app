@@ -2,10 +2,18 @@ import { NextRequest, NextResponse } from 'next/server';
 import { beforeEach, expect, it, vi, mock } from 'bun:test';
 import { mocked } from '@/test/helpers';
 
-import type { Comparison, ComparisonRow } from '@semianalysisai/inferencex-db/operatorx/compare';
+import {
+  type Comparison,
+  type ComparisonRow,
+  comparisonView,
+} from '@semianalysisai/inferencex-db/operatorx/compare';
 import type { OperatorXTimeline } from '@semianalysisai/inferencex-db/operatorx/timeline';
 
 import { getComparison, getComparisonScope, getTimelines, listRuns } from '@/lib/operatorx/service';
+
+import { advantageBars } from '@/components/operatorx/compare/advantage';
+import { metricById } from '@/components/operatorx/compare/metrics';
+import { comparisonValues, geomeanAdvantage } from '@/components/operatorx/compare/model';
 
 import { GET as pageCompare } from '../../operatorx/compare/route';
 import { GET as pageTimelines } from '../../operatorx/timelines/route';
@@ -197,7 +205,9 @@ it('view=timeline returns the same timeline the page timelines route serves', as
       new NextRequest('http://localhost/api/v1/operatorx/timelines?op=gemm&r=h200-run:4096:rev'),
     ),
   );
-  expect(body.timeline).toEqual(page['h200-run:4096:rev']);
+  const { kernelTimes: times, ...stored } = body.timeline;
+  expect(stored).toEqual(page['h200-run:4096:rev']);
+  expect(times).toEqual([{ name: 0, usPerCall: 9, share: 1 }]);
   expect(body).toMatchObject({
     view: 'operatorx',
     apiVersion: 'v1',
@@ -251,4 +261,46 @@ it('view=timeline answers 404 for an unknown run or a replaced result and 400 fo
 it('view=timeline answers 503 when the source cannot be read', async () => {
   mocked(getTimelines).mockRejectedValue(new Error('db down'));
   expect(await view('view=timeline&run=9&index=0&revision=1')).toHaveProperty('status', 503);
+});
+
+it('view=compare returns the baseline advantage bars the page charts', async () => {
+  const none = await json(view('view=compare&op=gemm'));
+  expect(none.advantage).toBeNull();
+  expect(none.params).toMatchObject({ baseline: null, groupBy: null });
+
+  const model = comparisonValues(
+    comparisonView(comparison(), null),
+    metricById('latency'),
+    none.params.hardware,
+  );
+  for (const groupBy of ['none', 'precision', 'size'] as const) {
+    const body = await json(
+      view(`view=compare&op=gemm&metric=latency&baseline=H200&groupBy=${groupBy}`),
+    );
+    expect(body.params).toMatchObject({ baseline: 'h200', groupBy });
+    expect(body.url).toContain('baseline=h200');
+    expect(body.advantage.bars).toEqual(
+      advantageBars(model, 'h200', groupBy).map(({ hw, ...bar }) => ({ hardware: hw, ...bar })),
+    );
+    expect(body.advantage.bars.length).toBeGreaterThan(0);
+    // Half the latency is twice as good; grouping leaves out the baseline's own bars.
+    const b200 = body.advantage.bars.filter((b: { hardware: string }) => b.hardware === 'b200');
+    for (const bar of b200) expect(bar.value).toBeCloseTo(2, 9);
+    expect(body.advantage.hardware.includes('h200')).toBe(groupBy === 'none');
+  }
+  const { advantage } = await json(view('view=compare&op=gemm&metric=latency&baseline=h200'));
+  expect(advantage.bars.find((b: { hardware: string }) => b.hardware === 'b200')).toEqual({
+    group: 'All',
+    hardware: 'b200',
+    ...geomeanAdvantage(model, 'b200', 'h200'),
+  });
+});
+
+it('view=compare rejects a baseline that is not charted and a groupBy without one', async () => {
+  // mi355x only errored, and h200 is not among the picked GPUs.
+  expect(await view('view=compare&baseline=mi355x')).toHaveProperty('status', 400);
+  expect(await view('view=compare&hardware=b200&baseline=h200')).toHaveProperty('status', 400);
+  expect(await view('view=compare&groupBy=size')).toHaveProperty('status', 400);
+  expect(await view('view=compare&baseline=h200&groupBy=vendor')).toHaveProperty('status', 400);
+  expect(await view('baseline=h200')).toHaveProperty('status', 400);
 });

@@ -1,5 +1,11 @@
-import { rooflineBound } from '@/components/operatorx/compare/roofline-bound';
-import { sizeBin } from '@/components/operatorx/model-view/OpBars';
+import {
+  ADVANTAGE_GROUPINGS,
+  advantageBars,
+  advantageSeries,
+} from '@/components/operatorx/compare/advantage';
+import { comparisonValues } from '@/components/operatorx/compare/model';
+import { caseIntensity, rooflineBound } from '@/components/operatorx/compare/roofline-bound';
+import { binTokens, sizeBin } from '@/components/operatorx/model-view/OpBars';
 import {
   hardwareLabel,
   measuredHardware,
@@ -7,19 +13,23 @@ import {
   peakTflops,
   scaleUpTBs,
 } from '@/components/operatorx/compare/hardware';
-import { METRICS, type MetricId } from '@/components/operatorx/compare/metrics';
+import { metricById, METRICS, type MetricId } from '@/components/operatorx/compare/metrics';
 import type { NextRequest } from 'next/server';
 
 import { cachedJson, operatorXCacheTag } from '@/lib/cache/api-cache';
+import { withholdsLayout } from '@/lib/benchmarks/partner-preview';
 import { distributionView } from '@/lib/operatorx/distribution-view';
+import { kernelTimes } from '@/lib/operatorx/kernel-times';
+import { modelBreakdown, modelDiagram, modelScope } from '@/lib/operatorx/model-breakdown';
 import { rooflineSummary } from '@/lib/operatorx/roofline-summary';
 import {
   getComparison,
+  getComparisonScope,
   getTimelines,
   isPartialComparison,
   listRuns,
 } from '@/lib/operatorx/service';
-import { operatorXCategoryPath } from '@/lib/routing/operatorx-category';
+import { DEFAULT_OPERATORX_MODEL, operatorXCategoryPath } from '@/lib/routing/operatorx-category';
 import { csvResponse } from '@/lib/views-api/csv';
 import { runViewsRoute, ViewsApiParamError, ViewsUpstreamError } from '@/lib/views-api/errors';
 import {
@@ -33,11 +43,13 @@ import {
 import { VIEW_QUERY_PARAMS } from '@/lib/views-api/registry';
 import {
   type Comparison,
+  type ComparisonCase,
   comparisonModels,
   type ComparisonOp,
   comparisonView,
   type ComparisonView,
 } from '@semianalysisai/inferencex-db/operatorx/compare';
+import { rankedSlices, sliceKey } from '@semianalysisai/inferencex-db/operatorx/visualization';
 import { KERNEL_CATEGORIES } from '@semianalysisai/inferencex-db/operatorx/timeline';
 
 export const dynamic = 'force-dynamic';
@@ -48,14 +60,16 @@ const OPS = ['gemm', 'moe', 'attention'] as const satisfies readonly ComparisonO
 const STATUSES = ['ok', 'unsupported', 'error', 'missing', 'all'] as const;
 const PRECISIONS = ['bf16', 'fp8', 'fp4'] as const;
 
-/** Model-view case filters: compute precision and the half-octave token bin it shows. */
+/** Case filters: the model view's compute precision and half-octave token bin, and a slice. */
 interface CaseFilter {
+  /** `sliceKey`: the shape Metric vs size sweeps over the token count. */
+  slice: string | null;
   precision: (typeof PRECISIONS)[number] | null;
   bin: number | null;
 }
-const NO_FILTER: CaseFilter = { precision: null, bin: null };
+const NO_FILTER: CaseFilter = { precision: null, bin: null, slice: null };
 const PAGE_SIZE = 100;
-const VIEWS = ['rows', 'compare', 'timeline'] as const;
+const VIEWS = ['rows', 'compare', 'model', 'timeline'] as const;
 type ViewKind = (typeof VIEWS)[number];
 /** Parameters each view reads; any other allowlisted parameter is rejected for that view. */
 const VIEW_PARAMS: Record<ViewKind, readonly string[]> = {
@@ -69,6 +83,7 @@ const VIEW_PARAMS: Record<ViewKind, readonly string[]> = {
     'status',
     'precision',
     'bin',
+    'slice',
     'page',
     'format',
   ],
@@ -80,11 +95,25 @@ const VIEW_PARAMS: Record<ViewKind, readonly string[]> = {
     'parallel',
     'hardware',
     'metric',
+    'baseline',
+    'groupBy',
     'matchedOnly',
     'normalized',
     'summaryPrecision',
     'summaryNormalized',
     'summarySharedOnly',
+    'format',
+  ],
+  model: [
+    'view',
+    'model',
+    'parallel',
+    'hardware',
+    'metric',
+    'precision',
+    'bin',
+    'sweep',
+    'unfold',
     'format',
   ],
   timeline: ['view', 'op', 'run', 'index', 'revision', 'format'],
@@ -94,6 +123,29 @@ const METRIC_IDS = METRICS.map((m) => m.id);
 const REF_PART = /^[\w.-]{1,128}$/;
 /** The `parallel` value for one device, which has the empty split key. */
 const ONE_DEVICE = '1';
+
+/** Whether only models published without their layout contribute the case. */
+const withheldCase = (view: ComparisonView, c: ComparisonCase) =>
+  c.sources.length > 0 && c.sources.every((s) => withholdsLayout(view.models[s.model]));
+
+/** The shapes Metric vs size offers, most cases first, and the one it opens on. */
+function viewSlices(view: ComparisonView) {
+  const slices = rankedSlices(
+    view.op,
+    view.cases.filter((c) => !withheldCase(view, c)),
+  ).map(([key, indices]) => ({ key, cases: indices.length }));
+  const picked = view.defaults.metricVsSizeSlice;
+  return {
+    slices,
+    // Without withheld cases the default may be gone; the page needs two sizes for a line.
+    slice: slices.some((s) => s.key === picked)
+      ? picked
+      : (slices.find((s) => s.cases > 1)?.key ?? null),
+  };
+}
+
+const COMPUTE_UTIL = metricById('computeUtil');
+const BANDWIDTH_UTIL = metricById('bandwidthUtil');
 
 /** One case on one GPU: the case as described once, plus that GPU's newest result. */
 function flatten(
@@ -110,6 +162,9 @@ function flatten(
     const c = view.cases[i];
     if (filter.precision !== null && c.computePrecision !== filter.precision) continue;
     if (filter.bin !== null && !(c.x !== null && c.x > 0 && sizeBin(c.x) === filter.bin)) continue;
+    const withheld = withheldCase(view, c);
+    const slice = withheld ? null : sliceKey(view.op, c);
+    if (filter.slice !== null && slice !== filter.slice) continue;
     for (const hw of hardware) {
       const col = view.measurements[hw];
       const result = col?.status[i];
@@ -121,6 +176,11 @@ function flatten(
         v !== null && latencyUs !== null && latencyUs > 0 ? v / (latencyUs * 1e6) : null;
       const kernel = col.kernel[i];
       const bound = rooflineBound(c, hw);
+      // The link part would tell a withheld model's split.
+      const parts = withheld ? null : bound;
+      const intensity = withheld ? null : caseIntensity(c, hw);
+      const share = (metric: typeof COMPUTE_UTIL) =>
+        !withheld && latencyUs ? metric.value(c, latencyUs, hw) : null;
       rows.push({
         case_key: c.key,
         op_type: c.opType,
@@ -146,6 +206,15 @@ function flatten(
         run_id: col.runId[i],
         result_index: col.resultIndex[i],
         revision: col.revision[i],
+        roofline_compute_us: parts?.compute ?? null,
+        roofline_memory_us: parts?.memory ?? null,
+        roofline_link_us: parts?.link ?? null,
+        flop_per_byte: intensity?.flopPerByte ?? null,
+        effective_flop_per_byte: intensity?.effective ?? null,
+        ridge_fraction: intensity?.ridge ?? null,
+        peak_fraction: share(COMPUTE_UTIL),
+        peak_bandwidth_fraction: share(BANDWIDTH_UTIL),
+        slice,
       });
     }
   }
@@ -258,6 +327,12 @@ function compareResponse(
   // The page charts GPUs with at least one successful result, narrowed by its GPU picks.
   const measured = measuredHardware([view]);
   const hardware = picked.length > 0 ? measured.filter((h) => picked.includes(h)) : measured;
+  const baseline = s.get('baseline')?.trim().toLowerCase() || null;
+  if (baseline && !hardware.includes(baseline))
+    throw new ViewsApiParamError('baseline', `Unknown baseline: ${baseline}`, hardware);
+  const groupBy = parseEnumParam(s.get('groupBy'), 'groupBy', ADVANTAGE_GROUPINGS, 'none');
+  if (s.has('groupBy') && !baseline)
+    throw new ViewsApiParamError('groupBy', 'groupBy needs baseline', hardware);
   const distribution = distributionView(view, { metric, hardware, matchedOnly, normalized });
   const roofline = rooflineSummary(view, {
     precision: summaryPrecision,
@@ -271,6 +346,8 @@ function compareResponse(
   if (view.parallel) q.set('parallel', view.parallel);
   if (picked.length > 0) q.set('hardware', picked.join(','));
   if (s.has('metric')) q.set('metric', metric);
+  // Only the op tabs have a baseline.
+  if (baseline && !view.model) q.set('baseline', baseline);
   if (s.has('summaryPrecision') && summaryPrecision) q.set('summaryPrecision', summaryPrecision);
   if (s.has('summaryNormalized')) q.set('summaryNormalized', String(summaryNormalized));
   if (s.has('summarySharedOnly')) q.set('summarySharedOnly', String(summarySharedOnly));
@@ -290,6 +367,8 @@ function compareResponse(
         parallel: view.parallel || ONE_DEVICE,
         hardware,
         metric,
+        baseline,
+        groupBy: baseline ? groupBy : null,
         matchedOnly,
         normalized,
         summaryPrecision,
@@ -312,8 +391,142 @@ function compareResponse(
       })),
       distribution,
       rooflineSummary: roofline,
+      advantage: baseline
+        ? {
+            baseline,
+            metric,
+            groupBy,
+            hardware: advantageSeries(hardware, baseline, groupBy),
+            bars: advantageBars(
+              comparisonValues(view, metricById(metric), hardware),
+              baseline,
+              groupBy,
+            ).map(({ hw, ...bar }) => ({ hardware: hw, ...bar })),
+          }
+        : null,
     },
     cache,
+  );
+}
+
+const loadScopes = (model: string) =>
+  Promise.all(OPS.map((op) => getComparisonScope(op, null, model)));
+
+/** The three op views the model view reads, and the name `requested` resolves to. */
+async function loadModel(requested: string | null) {
+  try {
+    const first = requested ?? DEFAULT_OPERATORX_MODEL;
+    let scopes = await loadScopes(first);
+    const models = [...new Set(scopes.flatMap(comparisonModels))].filter(
+      (m) => !withholdsLayout(m),
+    );
+    const model = requested
+      ? models.find((m) => m.toLowerCase() === requested.toLowerCase())
+      : models.includes(first)
+        ? first
+        : (models[0] ?? first);
+    // Scopes are keyed by the exact name.
+    if (model && model !== first) scopes = await loadScopes(model);
+    return { scopes, models, model };
+  } catch (error) {
+    console.error('OperatorX model view', error);
+    throw new ViewsUpstreamError(503);
+  }
+}
+
+/** `view=model`: the per-layer op bars and size lines of the /opx model view. */
+async function modelResponse(request: NextRequest, s: URLSearchParams) {
+  const metric = parseEnumParam(s.get('metric'), 'metric', METRIC_IDS, 'tflops') as MetricId;
+  const sweep = parseBoolParam(s.get('sweep'), 'sweep', false);
+  const requested = s.get('model');
+  const { scopes, models, model } = await loadModel(requested);
+  if (!model) throw new ViewsApiParamError('model', `Unknown model: ${requested}`, models);
+
+  const parallelParam = s.get('parallel');
+  const split = parallelParam ? (parallelParam === ONE_DEVICE ? '' : parallelParam) : null;
+  const [gemm, moe, attention] = scopes.map((c) => comparisonView(c, null, model, split));
+  const scope = modelScope({ gemm, moe, attention }, split);
+  const parallel = scope.splits.map((o) => ({ key: o.key || ONE_DEVICE, label: o.label }));
+  if (parallelParam && !parallel.some((o) => o.key === parallelParam))
+    throw new ViewsApiParamError(
+      'parallel',
+      `Unknown parallel: ${parallelParam}`,
+      parallel.map((o) => o.key),
+    );
+
+  const picked = parseFreeListParam(s.get('hardware'));
+  const unknown = picked.find((h) => !scope.available.includes(h));
+  if (unknown)
+    throw new ViewsApiParamError('hardware', `Unknown hardware: ${unknown}`, scope.available);
+  const hardware =
+    picked.length > 0 ? scope.available.filter((h) => picked.includes(h)) : scope.available;
+  const precision = s.get('precision')
+    ? parseEnumParam(s.get('precision'), 'precision', scope.precisions, 'bf16')
+    : scope.preferred;
+
+  const { layersAt, folds } = modelDiagram(scope, model);
+  // Fold keys are case-sensitive.
+  const wanted = (s.get('unfold') ?? '')
+    .split(',')
+    .map((key) => key.trim())
+    .filter(Boolean);
+  const open = wanted.length === 1 && wanted[0] === 'all' ? folds : [...new Set(wanted)];
+  const badFold = open.find((key) => !folds.includes(key));
+  if (badFold)
+    throw new ViewsApiParamError('unfold', `Unknown unfold: ${badFold}`, ['all', ...folds]);
+
+  const breakdown = modelBreakdown(scope, layersAt, {
+    model,
+    metric: metricById(metric),
+    hardware,
+    precision,
+    open: new Set(open),
+  });
+  const bin = s.get('bin')
+    ? parseNumberParam(s.get('bin'), 'bin', 0, { min: 0, max: 1023, integer: true })
+    : breakdown.defaultBin;
+  if (s.get('bin') && !breakdown.bins.includes(bin!))
+    throw new ViewsApiParamError('bin', `No case at bin: ${bin}`, breakdown.bins.map(String));
+
+  const q = new URLSearchParams({ model });
+  if (scope.split) q.set('parallel', scope.split);
+  if (picked.length > 0) q.set('hardware', picked.join(','));
+  if (s.get('metric')) q.set('metric', metric);
+  if (s.get('precision') && precision) q.set('modelPrecision', precision);
+  if (s.get('bin')) q.set('modelBin', String(bin));
+  if (sweep) q.set('modelSweep', 'true');
+  const { unit } = metricById(metric);
+  return cachedJson(
+    request,
+    {
+      view: 'operatorx',
+      apiVersion: 'v1',
+      params: {
+        view: 'model',
+        model,
+        parallel: scope.split || ONE_DEVICE,
+        hardware,
+        metric,
+        precision,
+        bin,
+        sweep,
+        unfold: open,
+        format: 'json',
+      },
+      options: {
+        models,
+        parallel,
+        hardware: scope.available,
+        precisions: scope.precisions,
+        bins: breakdown.bins.map((b) => ({ bin: b, tokens: binTokens(b) })),
+        folds,
+      },
+      url: `${operatorXCategoryPath('model')}?${q}`,
+      unit: unit === '%' ? 'fraction' : unit,
+      tokens: bin === null ? null : binTokens(bin),
+      blocks: breakdown.blocks(bin, sweep),
+    },
+    scopes.some(isPartialComparison) ? { cacheControl: 'no-store' } : { tag: operatorXCacheTag() },
   );
 }
 
@@ -352,6 +565,7 @@ async function timelineResponse(request: NextRequest, s: URLSearchParams, op: Co
       `No ${op} result ${index} at revision ${revision} of run ${run}`,
       'result_not_found',
     );
+  const timeline = result.timelines[ref];
   return cachedJson(
     request,
     {
@@ -360,7 +574,7 @@ async function timelineResponse(request: NextRequest, s: URLSearchParams, op: Co
       params: { view: 'timeline', op, run, index, revision, format: 'json' },
       ref,
       categories: KERNEL_CATEGORIES,
-      timeline: result.timelines[ref] ?? null,
+      timeline: timeline ? { ...timeline, kernelTimes: kernelTimes(timeline) } : null,
     },
     { tag: operatorXCacheTag() },
   );
@@ -388,6 +602,7 @@ export function GET(request: NextRequest) {
     const format = parseFormatParam(s.get('format'));
     if (kind !== 'rows' && format !== 'json')
       throw new ViewsApiParamError('format', `view=${kind} is JSON only`, ['json']);
+    if (kind === 'model') return modelResponse(request, s);
     const op = parseEnumParam(s.get('op'), 'op', OPS, 'gemm');
     if (kind === 'timeline') return timelineResponse(request, s, op);
     const status = parseEnumParam(s.get('status'), 'status', STATUSES, 'ok');
@@ -432,7 +647,16 @@ export function GET(request: NextRequest) {
     if (kind === 'compare')
       return compareResponse(request, s, { op, comparison, view, models, picked });
     const hardware = picked.length > 0 ? picked : available;
+    const { slices, slice: defaultSlice } = viewSlices(view);
+    const slice = s.get('slice') || null;
+    if (slice !== null && !slices.some((o) => o.key === slice))
+      throw new ViewsApiParamError(
+        'slice',
+        `Unknown slice: ${slice}`,
+        slices.map((o) => o.key),
+      );
     const filter: CaseFilter = {
+      slice,
       precision: s.has('precision')
         ? parseEnumParam(s.get('precision'), 'precision', PRECISIONS, 'bf16')
         : null,
@@ -469,10 +693,12 @@ export function GET(request: NextRequest) {
           status,
           precision: filter.precision,
           bin: filter.bin,
+          slice: filter.slice,
           page,
           format,
         },
-        options: viewOptions(comparison, view, models),
+        options: { ...viewOptions(comparison, view, models), slices },
+        defaults: { slice: defaultSlice, rooflinePrecision: view.defaults.rooflinePrecision },
         url: pageUrl(op, view, picked, filter),
         total,
         pageSize: PAGE_SIZE,

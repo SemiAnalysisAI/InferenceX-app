@@ -19,6 +19,33 @@ export interface ComparisonModel {
   preview: (caseIndex: number) => void;
 }
 
+/** What the comparison maths reads; the rest of a `ComparisonModel` drives the page. */
+export type ComparisonValues = Pick<
+  ComparisonModel,
+  'view' | 'metric' | 'hardware' | 'latency' | 'value'
+>;
+
+export function comparisonValues(
+  view: ComparisonView,
+  metric: Metric,
+  hardware: string[],
+): ComparisonValues {
+  const latency = (hw: string, i: number) => {
+    const col = view.measurements[hw];
+    return col && col.status[i] === 'ok' ? col.latencyUs[i] : null;
+  };
+  return {
+    view,
+    metric,
+    hardware,
+    latency,
+    value: (hw, i) => {
+      const us = latency(hw, i);
+      return us ? metric.value(view.cases[i], us, hw) : null;
+    },
+  };
+}
+
 export function buildModel(
   view: ComparisonView,
   metric: Metric,
@@ -33,21 +60,11 @@ export function buildModel(
   baseline: string | null,
   drill: { inspect: (caseIndex: number) => void; preview: (caseIndex: number) => void },
 ): ComparisonModel {
-  const latency = (hw: string, i: number) => {
-    const col = view.measurements[hw];
-    return col && col.status[i] === 'ok' ? col.latencyUs[i] : null;
-  };
   return {
-    view,
-    metric,
+    ...comparisonValues(view, metric, selection.hardware),
     ...selection,
     colors,
     baseline,
-    latency,
-    value: (hw, i) => {
-      const us = latency(hw, i);
-      return us ? metric.value(view.cases[i], us, hw) : null;
-    },
     better: (a, b) => (metric.better === 'higher' ? a > b : a < b),
     ...drill,
   };
@@ -79,7 +96,7 @@ export function geomean(values: number[]): number | null {
 }
 
 export function advantage(
-  model: ComparisonModel,
+  model: ComparisonValues,
   hardware: string,
   reference: string,
   i: number,
@@ -90,13 +107,13 @@ export function advantage(
   return model.metric.better === 'higher' ? v / r : r / v;
 }
 
-export function commonCases(model: ComparisonModel, indices?: number[]): number[] {
+export function commonCases(model: ComparisonValues, indices?: number[]): number[] {
   const all = indices ?? model.view.cases.map((_, i) => i);
   return all.filter((i) => model.hardware.every((hw) => model.value(hw, i) !== null));
 }
 
 export function geomeanAdvantage(
-  model: ComparisonModel,
+  model: ComparisonValues,
   hardware: string,
   reference: string,
   indices?: number[],

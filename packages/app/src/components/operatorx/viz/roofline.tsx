@@ -21,7 +21,7 @@ import { EmptyChart } from '../charts/empty';
 import { OpxChart, hardwareLegend } from '../charts/kit';
 import { formatCompact } from '../charts/scales';
 import { hardwareLabel, peakBandwidthTBs, peakTflops } from '../compare/hardware';
-import { type RooflineBound, rooflineBound, ridgeShare } from '../compare/roofline-bound';
+import { caseIntensity, type RooflineBound, rooflineBound } from '../compare/roofline-bound';
 import type { ComparisonModel } from '../compare/model';
 import { originText } from '../compare/slices';
 import { setSearchParam } from '../compare/url-selection';
@@ -125,8 +125,6 @@ export function Roofline({
   const [legendExpanded, setLegendExpanded] = useState(true);
   const legendId = useId();
   const precision = picked && precisions.includes(picked) ? picked : defaults.rooflinePrecision;
-  // Each stage hits its own roof, so a case sits at its effective intensity: where the
-  // device's roofline reaches the case's bound, F / t_roof (plain FLOP/byte for one stage).
   const points = useMemo<Point[]>(
     () =>
       model.hardware.flatMap((hw) => {
@@ -135,14 +133,14 @@ export function Roofline({
         if (normalized && (!peak || !bw)) return [];
         return view.cases.flatMap((c, i) => {
           const us = model.latency(hw, i);
-          if (c.computePrecision !== precision || !us || !c.flops || !c.bytes) return [];
+          const intensity = caseIntensity(c, hw);
+          if (c.computePrecision !== precision || !us || !c.flops || !intensity) return [];
           const bound = rooflineBound(c, hw);
           const tflops = c.flops / (us * 1e6);
-          const ridged = ridgeShare(c, hw, precision);
-          const ai = ridged === null ? c.flops / c.bytes : (ridged * peak!) / bw!;
+          const { effective: ai, ridge } = intensity;
           return [
             normalized
-              ? { hw, i, ai, tflops, us, bound, x: ridged!, y: tflops / peak! }
+              ? { hw, i, ai, tflops, us, bound, x: ridge!, y: tflops / peak! }
               : { hw, i, ai, tflops, us, bound, x: ai, y: tflops },
           ];
         });
