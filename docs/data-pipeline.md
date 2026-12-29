@@ -1551,9 +1551,15 @@ dispatched merge ingests it also sends `ingest-results-completed` to `BENCHMARK_
 `ingest-results-callback` workflow comments the counts on the merged PR.
 
 A staging ingest has no merged PR, so the workflow returns the report as its `ingest-report`
-output and `stage-results.yml` forwards it in `stage-results-completed`. A report of 32 KB or more
-is left out, because the dispatch refuses a 64 KB payload. The Slack failure message lists the
-unmapped names, because the separate unmapped notice is skipped once a step has failed.
+output and `stage-results.yml` forwards it in `stage-results-completed`. At 32 KiB the output
+keeps counts, detail and up to 20 unmapped names per category. An identifier that Core
+cannot display appears as `name-omitted-see-staging-log` so it still blocks the merge.
+The Slack failure message lists the unmapped names.
+
+For a Core `/use` dispatch with a `request-id`, the App report job names the PR, sweep run,
+attempt, request and acknowledgment only after staging succeeds for that exact selection.
+Core can check this job even when a video sweep has no benchmark rows or the report exceeds
+the callback size limit.
 
 A dispatched ingest whose artifacts come from the dispatching run first polls that run every 10 s
 until GitHub reports it completed, for at most 300 s, and then proceeds either way.
