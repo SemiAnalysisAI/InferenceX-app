@@ -143,9 +143,8 @@ describe('buildSpecDecodeBreakdown', () => {
       ROWS,
       'b200',
       'h200',
-      1024,
-      1024,
-      'fp8',
+      '1k/1k',
+      ['fp8'],
       TABLE_DATA.defaultTargets,
     );
     expect(breakdown).toHaveLength(1);
@@ -158,7 +157,13 @@ describe('buildSpecDecodeBreakdown', () => {
 describe('compareViewCsvRows', () => {
   it('flattens one row per tier with a_/b_ prefixes', () => {
     const table = buildCompareTable(TABLE_DATA.ssrRows, 'default', 'b200', 'h200');
-    const csvRows = compareViewCsvRows(table, 'DeepSeek-R1-0528', 'b200', 'h200', '1k/1k');
+    const csvRows = compareViewCsvRows(
+      table,
+      'DeepSeek-R1-0528',
+      { id: 'b200', hardware: 'b200' },
+      { id: 'h200', hardware: 'h200' },
+      '1k/1k',
+    );
     expect(csvRows).toHaveLength(table.length);
     expect(csvRows[0]).toMatchObject({
       model: 'DeepSeek-R1-0528',
@@ -166,6 +171,10 @@ describe('compareViewCsvRows', () => {
       a_hardware: 'b200',
       b_hardware: 'h200',
       winner: 'b200',
+      a_side: 'b200',
+      b_side: 'h200',
     });
+    // Existing consumers read columns by position, so new ones stay last.
+    expect(Object.keys(csvRows[0]).slice(-3)).toEqual(['b_clamped', 'a_side', 'b_side']);
   });
 });

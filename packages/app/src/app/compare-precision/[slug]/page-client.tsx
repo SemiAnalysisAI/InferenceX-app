@@ -3,7 +3,6 @@
 import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
 import { useEffect, useMemo } from 'react';
 
-import type { GPUDataPoint } from '@/components/calculator/types';
 import { useThroughputData } from '@/components/calculator/useThroughputData';
 import { CompareTableRenderer } from '@/components/compare/compare-table-renderer';
 import { LazyCompareInferenceChart } from '@/components/compare/lazy-compare-inference-chart';
@@ -17,7 +16,7 @@ import { Card } from '@/components/ui/card';
 import { track, trackOncePerPageview } from '@/lib/analytics/analytics';
 import { toModel, toScenario } from '@/lib/compare/compare-enum-coerce';
 import type { AgenticScenarioIntro } from '@/lib/compare/compare-ssr';
-import type { CompareTableData } from '@/lib/compare/compare-table-view';
+import { splitPointsByPrecision, type CompareTableData } from '@/lib/compare/compare-table-view';
 
 const STRINGS = {
   en: {
@@ -283,19 +282,10 @@ function CompareTableSection({
     selectedRunDate,
   );
 
-  const { pointsA, pointsB } = useMemo(() => {
-    const pA: GPUDataPoint[] = [];
-    const pB: GPUDataPoint[] = [];
-    for (const [groupKey, points] of Object.entries(gpuDataByGroupKey)) {
-      const hwKey = groupKey.split('__')[0];
-      if (hwKey !== gpu && !hwKey.startsWith(`${gpu}_`)) continue;
-      for (const point of points) {
-        if (point.precision === precA) pA.push(point);
-        else if (point.precision === precB) pB.push(point);
-      }
-    }
-    return { pointsA: pA, pointsB: pB };
-  }, [gpuDataByGroupKey, gpu, precA, precB]);
+  const { pointsA, pointsB } = useMemo(
+    () => splitPointsByPrecision(Object.values(gpuDataByGroupKey).flat(), gpu, precA, precB),
+    [gpuDataByGroupKey, gpu, precA, precB],
+  );
 
   return (
     <CompareTableRenderer

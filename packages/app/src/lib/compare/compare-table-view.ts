@@ -56,6 +56,34 @@ export function sharedInteractivityRange(
   return rangeA && rangeB ? overlapOf(rangeA, rangeB) : null;
 }
 
+const isChipSeries = (hwKey: string, gpu: string) => hwKey === gpu || hwKey.startsWith(`${gpu}_`);
+
+/** The two chips of a comparison, each pooling every engine that ran on it. */
+export function splitPointsByGpu(
+  points: GPUDataPoint[],
+  a: string,
+  b: string,
+): { pointsA: GPUDataPoint[]; pointsB: GPUDataPoint[] } {
+  return {
+    pointsA: points.filter((point) => isChipSeries(point.hwKey, a)),
+    pointsB: points.filter((point) => isChipSeries(point.hwKey, b)),
+  };
+}
+
+/** One chip's runs at each of two precisions. */
+export function splitPointsByPrecision(
+  points: GPUDataPoint[],
+  gpu: string,
+  precA: string,
+  precB: string,
+): { pointsA: GPUDataPoint[]; pointsB: GPUDataPoint[] } {
+  const own = points.filter((point) => isChipSeries(point.hwKey, gpu));
+  return {
+    pointsA: own.filter((point) => point.precision === precA),
+    pointsB: own.filter((point) => point.precision === precB),
+  };
+}
+
 /** Runs with a speculative decoding method and runs without one. AgentX series keys leave the method out. */
 export function splitPointsBySpecMethod(
   points: GPUDataPoint[],

@@ -131,6 +131,8 @@ describe('GET /api/v1/views/rankings', () => {
         chip: rankingRow.chip?.slug ?? null,
         value: rankingRow.costPerMtok,
         unit: 'usd_per_million_tokens',
+        throughputPerGpu: rankingRow.throughputPerGpu,
+        costPerMtok: rankingRow.costPerMtok,
         framework: rankingRow.framework,
         precision: rankingRow.precision,
         disagg: rankingRow.disagg,
@@ -210,7 +212,7 @@ describe('GET /api/v1/views/rankings', () => {
     const responseText = await response.text();
     const lines = responseText.trim().split('\r\n');
     expect(lines[0]).toBe(
-      'kind,model,model_slug,scenario,tier,rank,hardware,hardware_label,chip,value,unit,framework,precision,disagg',
+      'kind,model,model_slug,scenario,tier,rank,hardware,hardware_label,chip,value,unit,framework,precision,disagg,throughput_per_gpu,cost_per_mtok',
     );
     expect(lines).toHaveLength(3);
   });
