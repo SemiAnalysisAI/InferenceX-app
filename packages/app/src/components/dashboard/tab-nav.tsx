@@ -166,7 +166,8 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
   const { navRef, indicator, animate } = useTabIndicator(current, featureGateUnlocked);
   const router = useRouter();
   const [crossTabPending, startCrossTab] = useTransition();
-  const crossTabDestination = useRef<DashboardRouteKey | null>(null);
+  const [crossTabDestination, setCrossTabDestination] = useState<DashboardRouteKey | null>(null);
+  const pendingTab = crossTabPending ? crossTabDestination : null;
   const lastTabClick = useRef(0);
   useEffect(() => {
     if (!crossTabPending) dropPreparedNavigation();
@@ -179,12 +180,12 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
   ): boolean => {
     if (event.defaultPrevented || !isPlainClick(event)) return true;
     // Another handoff to the tab still loading would rebuild it from what the first one consumed.
-    if (crossTabPending && crossTabDestination.current === destination) {
+    if (pendingTab === destination) {
       event.preventDefault();
       return false;
     }
     const click = ++lastTabClick.current;
-    crossTabDestination.current = null;
+    setCrossTabDestination(null);
     if (
       current === destination ||
       !SELECTION_TABS.has(current) ||
@@ -197,7 +198,7 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
     // The source page has already loaded its dependencies, so this resolves at once.
     void import('@/lib/routing/cross-tab-href').then(({ prepareCrossTabNavigation }) => {
       if (click !== lastTabClick.current) return;
-      crossTabDestination.current = destination;
+      setCrossTabDestination(destination);
       startCrossTab(() => router.push(prepareCrossTabNavigation(current, destination, path)));
     });
     return true;
@@ -238,6 +239,7 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
         <MobileTabStrip
           ariaLabel={locale === 'zh' ? '选择图表' : 'Select Chart'}
           current={current}
+          pendingTab={pendingTab}
           routes={stripTabs}
           showHidden={featureGateUnlocked}
           locale={locale}
@@ -262,6 +264,7 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
               <IntentPrefetchLink
                 key={route.key}
                 href={tabHref(localePath(route.path, locale))}
+                pending={pendingTab === route.key}
                 data-testid={`tab-trigger-${route.key}`}
                 data-ph-capture-attribute-tab={route.key}
                 data-tab-active={current === route.key || undefined}
@@ -379,6 +382,7 @@ function HiddenTabsPopover({
 function MobileTabStrip({
   ariaLabel,
   current,
+  pendingTab,
   routes,
   showHidden,
   locale,
@@ -389,6 +393,7 @@ function MobileTabStrip({
 }: {
   ariaLabel: string;
   current: DashboardRouteKey;
+  pendingTab: DashboardRouteKey | null;
   routes: readonly DashboardRoute[];
   showHidden: boolean;
   locale: 'en' | 'zh';
@@ -429,6 +434,7 @@ function MobileTabStrip({
       <IntentPrefetchLink
         key={route.key}
         href={tabHref(route.path)}
+        pending={pendingTab === route.key}
         aria-current={active ? 'page' : undefined}
         data-testid={`mobile-tab-${route.key}`}
         data-ph-capture-attribute-tab={route.key}

@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
 import { track } from '@/lib/analytics/analytics';
 import { placementFor } from '@/lib/analytics/placement';
-import { navigateInApp } from '@/lib/routing/client-navigation';
 
 interface CompareIndexTrackedLinkProps extends React.ComponentProps<typeof IntentPrefetchLink> {
   analyticsEvent:
@@ -36,6 +35,7 @@ export function CompareIndexTrackedLink({
   return (
     <IntentPrefetchLink
       {...props}
+      router={appNavigation ? router : undefined}
       onClick={(event) => {
         onClick?.(event);
         if (event.defaultPrevented) return;
@@ -44,9 +44,6 @@ export function CompareIndexTrackedLink({
           ...(analyticsSurface ? { surface: analyticsSurface } : {}),
           placement: placementFor(event.currentTarget),
         });
-        if (appNavigation && typeof props.href === 'string') {
-          navigateInApp(event, router, props.href);
-        }
       }}
     />
   );

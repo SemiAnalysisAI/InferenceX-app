@@ -1,11 +1,13 @@
 // @test-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import React, { act } from 'react';
+import React, { act, Suspense, use, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
 
+let linkStatus = { pending: false };
 mock.module('next/link', () => ({
+  useLinkStatus: () => linkStatus,
   default: ({
     prefetch,
     href,
@@ -66,6 +68,34 @@ const hover = () =>
     link().dispatchEvent(new Event('mouseover', { bubbles: true }));
   });
 
+const settle = (run: () => void) =>
+  act(() => {
+    run();
+    return Promise.resolve();
+  });
+
+let showNextPage = () => {};
+const Page = ({ content }: { content: Promise<string> }) => <main>{use(content)}</main>;
+function App() {
+  const [content, setContent] = useState(() => Promise.resolve('Home page'));
+  const push = () =>
+    setContent(
+      new Promise((resolve) => {
+        showNextPage = () => resolve('Overview page');
+      }),
+    );
+  return (
+    <>
+      <IntentPrefetchLink href="/overview" router={{ push }}>
+        Overview
+      </IntentPrefetchLink>
+      <Suspense>
+        <Page content={content} />
+      </Suspense>
+    </>
+  );
+}
+
 describe('IntentPrefetchLink', () => {
   it('does not prefetch while the link is merely on screen', () => {
     act(() => renderWithClient(<IntentPrefetchLink href="/overview">Overview</IntentPrefetchLink>));
@@ -110,6 +140,29 @@ describe('IntentPrefetchLink', () => {
     const [first, second] = container.querySelectorAll('a');
     expect(objectRef.current).toBe(first);
     expect(callbackRef).toHaveBeenCalledWith(second);
+  });
+
+  it('marks a link opened through the router as busy until its page is on screen', async () => {
+    await settle(() => renderWithClient(<App />));
+    expect(link().dataset.pending).toBeUndefined();
+
+    await settle(() => link().click());
+    expect(container.querySelector('main')!.textContent).toBe('Home page');
+    expect(link().dataset.pending).toBe('true');
+    expect(link().getAttribute('aria-busy')).toBe('true');
+
+    await settle(() => showNextPage());
+    expect(container.querySelector('main')!.textContent).toBe('Overview page');
+    expect(link().dataset.pending).toBeUndefined();
+    expect(link().hasAttribute('aria-busy')).toBe(false);
+  });
+
+  it('marks a link as busy while Next.js reports its page as pending', () => {
+    for (const pending of [false, true, false]) {
+      linkStatus = { pending };
+      act(() => renderWithClient(<IntentPrefetchLink href="/about">About</IntentPrefetchLink>));
+      expect(link().dataset.pending).toBe(pending ? 'true' : undefined);
+    }
   });
 
   it('keeps an explicitly disabled prefetch off after intent', () => {
