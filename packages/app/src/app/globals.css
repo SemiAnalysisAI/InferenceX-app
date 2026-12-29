@@ -925,6 +925,10 @@ html[data-inferencex-skin='vllm'] [data-slot='card'] {
   tspan {
     dominant-baseline: inherit;
   }
+  /* Safari counts the legend twice in the height of a fieldset that its grid does not stretch. */
+  :is(.items-start, .items-end) fieldset {
+    height: fit-content;
+  }
   a,
   button,
   [role='button'],
