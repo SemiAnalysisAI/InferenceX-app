@@ -53,8 +53,9 @@ export interface OverviewViewCellConfig {
   precision: string;
   specMethod: string;
   specLabel: string;
-  disagg: boolean;
-  multinode: boolean;
+  /** Null, like `multinode`, when the model's deployment is withheld. */
+  disagg: boolean | null;
+  multinode: boolean | null;
   latestDate: string;
 }
 
@@ -162,8 +163,8 @@ function projectConfig(
     precision: config.precision,
     specMethod: config.specMethod,
     specLabel: config.specLabel,
-    disagg: config.disagg,
-    multinode: config.isMultinode,
+    disagg: withheld ? null : config.disagg,
+    multinode: withheld ? null : config.isMultinode,
     latestDate: config.latestDate,
   };
 }

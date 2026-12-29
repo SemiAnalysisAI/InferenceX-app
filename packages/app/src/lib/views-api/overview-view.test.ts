@@ -171,9 +171,17 @@ describe('overview API price and evidence', () => {
     const payload = projectOverviewView(dataFor(Model.MiniMax_M4, 'agentx'));
     const [cell] = payload.rows[0].cells;
     expect(cell.evidenceTopologies).toBeNull();
-    expect(cell.config?.key).toBeNull();
+    expect(cell.config).toMatchObject({ key: null, disagg: null, multinode: null });
+    expect(cell.config?.framework).toBeTruthy();
     expect(cell.history?.baselineConfigKey).toBeNull();
     expect(cell.evidenceDate).toEqual({ from: '2026-08-01', to: '2026-08-20' });
     expect(JSON.stringify(payload)).not.toMatch(/1P\+2D|cfg-/u);
+    expect(overviewViewCsvRows(payload, 50)[0]).toMatchObject({ disagg: null, multinode: null });
+  });
+
+  it('keeps disagg and multinode for a public deployment', () => {
+    const [cell] = projectOverviewView(dataFor(Model.DeepSeek_V4_Pro, 'agentx')).rows[0].cells;
+    expect(typeof cell.config?.disagg).toBe('boolean');
+    expect(typeof cell.config?.multinode).toBe('boolean');
   });
 });

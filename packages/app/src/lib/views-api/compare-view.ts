@@ -161,14 +161,18 @@ export interface CompareViewCell {
   throughputPerGpu: number;
   inputThroughputPerGpu: number;
   outputThroughputPerGpu: number;
-  costPerMtok: number;
-  costPerMtokInput: number;
-  costPerMtokOutput: number;
+  /** Null, like the input and output costs, when the chip has no published rate. */
+  costPerMtok: number | null;
+  costPerMtokInput: number | null;
+  costPerMtokOutput: number | null;
   throughputPerMw: number;
   concurrency: number;
   precision: string | null;
   clamped: boolean;
 }
+
+// The calculator stores the cost of a chip without a published rate as 0.
+const publishedCost = (cost: number): number | null => (cost > 0 ? cost : null);
 
 export function projectCompareCell(
   result: InterpolatedResult | null,
@@ -181,9 +185,9 @@ export function projectCompareCell(
     throughputPerGpu: result.value,
     inputThroughputPerGpu: result.inputTputValue,
     outputThroughputPerGpu: result.outputTputValue,
-    costPerMtok: result.cost,
-    costPerMtokInput: result.costInput,
-    costPerMtokOutput: result.costOutput,
+    costPerMtok: publishedCost(result.cost),
+    costPerMtokInput: publishedCost(result.costInput),
+    costPerMtokOutput: publishedCost(result.costOutput),
     throughputPerMw: result.tpPerMw,
     concurrency: result.concurrency,
     precision: result.precision ?? null,
@@ -222,12 +226,15 @@ export function buildCompareTable(
         basis === 'costPerMtok'
           ? [a.costPerMtok, b.costPerMtok]
           : [a.throughputPerGpu, b.throughputPerGpu];
-      if (bValue !== 0) deltaPct = round1(((aValue - bValue) / bValue) * 100);
-      if (aValue !== bValue) {
-        const aWins = basis === 'costPerMtok' ? aValue < bValue : aValue > bValue;
-        winner = aWins ? aKey : bKey;
+      // Like the page table, a cost comparison needs a published rate on both sides.
+      if (aValue !== null && bValue !== null) {
+        if (bValue !== 0) deltaPct = round1(((aValue - bValue) / bValue) * 100);
+        if (aValue !== bValue) {
+          const aWins = basis === 'costPerMtok' ? aValue < bValue : aValue > bValue;
+          winner = aWins ? aKey : bKey;
+        }
       }
-    } else if (a || b) {
+    } else if ((a ?? b)?.[basis] !== null && (a || b)) {
       winner = a ? aKey : bKey;
     }
     return { tier: row.target, a, b, basis, deltaPct, winner };

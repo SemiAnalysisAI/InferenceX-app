@@ -1372,6 +1372,84 @@ window in `historicalWindow`.
 引擎、模型和行范围控件保持不变。分享链接省略默认档位和对比模式；
 API 在 `params` 中返回实际采用的参数，并在 `historicalWindow` 中返回基线窗口。
 
+### Overview prices, evidence and withheld fields
+
+Each row carries `apiPrice`, the official API price blended with that scenario's
+token mix. `status` is `priced` or `unavailable`; `reason` says why a price is
+missing. `tokenMixShares` and `priceTiers` hold the inputs of the blend, and
+`provider`, `sourceUrl` and `asOf` its origin. Each cell's `apiRatio` is the API
+price divided by the hardware cost: above 1, the hardware is cheaper. It is null
+when either side is missing.
+
+`evidenceDate` and `evidenceTopologies` describe the runs behind a cell. For a
+model whose deployment is withheld, `evidenceTopologies`, `config.key`,
+`history.baselineConfigKey`, `config.disagg` and `config.multinode` are null.
+Null there means withheld, not false. Config keys are opaque: compare them, do
+not parse them.
+
+中文：每行的 `apiPrice` 是官方 API 价格按该场景 token 构成加权后的结果。
+`status` 为 `priced` 或 `unavailable`，缺少价格时由 `reason` 说明原因。
+`tokenMixShares` 与 `priceTiers` 给出加权所用的数据，`provider`、`sourceUrl` 和
+`asOf` 说明价格来源。单元格的 `apiRatio` 等于 API 价格除以硬件成本，
+大于 1 表示自行部署硬件更便宜；任一方缺失时为 null。
+
+`evidenceDate` 和 `evidenceTopologies` 描述单元格所依据的运行。部署信息不公开的模型，
+其 `evidenceTopologies`、`config.key`、`history.baselineConfigKey`、`config.disagg`
+和 `config.multinode` 均为 null，表示不公开，而不是 false。
+配置标识符只能用于比对，不要解析其内容。
+
+### Rankings values
+
+Every ranked row returns both `throughputPerGpu` and `costPerMtok`; `value` and
+`unit` repeat the one the ranking is ordered by. A chip with no published rate has
+a null cost and is left out of `cheapest-gpu`. `unranked` lists the labels of chips
+that have data but none at the entry's `tier`, as the page notes below the table.
+
+中文：每行同时返回 `throughputPerGpu` 和 `costPerMtok`，`value` 与 `unit`
+重复当前榜单排序所用的那一项。没有公开价格的芯片成本为 null，不参与 `cheapest-gpu` 排名。
+`unranked` 列出有数据、但在该条目 `tier` 上没有数据的芯片名称，与页面表格下方的说明一致。
+
+### Compare selection
+
+`GET /api/v1/views/compare` serves `/compare`, `/compare-per-dollar`,
+`/compare-precision` and `/compare-spec-decode`. With no selector it returns
+`available`, every comparison with data and its slug. Otherwise pass the page's
+`slug`, or name the sides:
+
+- Two GPUs: `model=<slug>&gpus=<a>,<b>`. Add `precisions=<list>` to restrict the
+  runs. `precision` is null in the response when more than one applies.
+- Two precisions on one GPU: `model=<slug>&gpu=<gpu>&precisions=<a>,<b>`.
+- Speculative decoding on and off: `model=<slug>&gpu=<gpu>&precision=<p>&specMethod=<method>`.
+
+`date` reads the comparison as of a past day. `variant=per-dollar` compares cost
+instead of throughput and matches `/compare-per-dollar`. `comparison` describes the
+two sides, and `winner` names one by its id: a GPU key, a precision, or a
+speculative decoding method (`none` when off).
+
+A chip with no published rate returns null `costPerMtok`, `costPerMtokInput` and
+`costPerMtokOutput`. With `variant=per-dollar`, a tier where both chips have runs
+but either lacks a rate has null `winner` and `deltaPct`. An unpriced chip that is
+alone at a tier does not win it. Do not read a null cost as free.
+
+中文：`GET /api/v1/views/compare` 对应 `/compare`、`/compare-per-dollar`、
+`/compare-precision` 和 `/compare-spec-decode` 四类页面。不带选择参数时返回
+`available`，即所有有数据的对比及其 slug。查询单个对比时，可传入页面的 `slug`，
+也可以直接指定双方：
+
+- 两款 GPU：`model=<slug>&gpus=<a>,<b>`，可加 `precisions=<list>` 限定精度；
+  实际采用多种精度时，响应中的 `precision` 为 null。
+- 同一 GPU 的两种精度：`model=<slug>&gpu=<gpu>&precisions=<a>,<b>`。
+- 投机解码开启与关闭：`model=<slug>&gpu=<gpu>&precision=<p>&specMethod=<method>`。
+
+`date` 返回截至过去某一天的对比。`variant=per-dollar` 改为比较成本，
+对应 `/compare-per-dollar`。`comparison` 描述对比双方，`winner` 以 id 标明胜者：
+GPU 键、精度或投机解码方法（关闭时为 `none`）。
+
+没有公开价格的芯片，其 `costPerMtok`、`costPerMtokInput` 和 `costPerMtokOutput`
+均为 null。使用 `variant=per-dollar` 时，若双方在某一档位都有结果，但任一方没有价格，
+则 `winner` 和 `deltaPct` 为 null；没有价格的芯片即使独占某一档位，也不算胜出。
+成本为 null 不代表免费。
+
 ### VideoGenX results overview
 
 `GET /api/v1/views/video?view=overview` returns the same nine-group projection as
