@@ -34,6 +34,7 @@ function mount(element: React.ReactElement) {
 const trackCount = (event: string) => track.mock.calls.filter(([name]) => name === event).length;
 const repro = () => document.querySelector('[data-testid="reproducibility-nudge"]');
 const star = () => document.querySelector('[data-testid="star-nudge"]');
+const filterHint = () => document.querySelector('[data-testid="filter-hint-nudge"]');
 
 beforeEach(() => {
   useFakeTimers();
@@ -90,6 +91,36 @@ describe('NudgeEngine toast dismissal', () => {
     expect(localStorage.getItem(REPRO_KEY)).toBe('1');
     expect(trackCount('reproducibility_nudge_dismissed')).toBe(1);
     expect(trackCount('toast_dismissed')).toBe(1);
+  });
+});
+
+describe('NudgeEngine inline hints', () => {
+  const legend = <InlineNudgeSlot slot={NUDGE_SLOTS.inferenceLegend} />;
+
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  it('shows the filter hint together with the legend after a tab change', () => {
+    window.history.replaceState(null, '', '/infx/evaluation');
+    mount(<NudgeEngine scope="dashboard" />);
+    act(() => advanceTimersByTime(5000));
+    expect(filterHint()).toBeNull();
+
+    window.history.replaceState(null, '', '/infx/inference');
+    mount(legend);
+    expect(filterHint()).not.toBeNull();
+  });
+
+  it('shows the filter hint at once when the legend was there before the engine', () => {
+    window.history.replaceState(null, '', '/infx/inference');
+    mount(legend);
+    mount(<NudgeEngine scope="dashboard" />);
+    expect(filterHint()).not.toBeNull();
+  });
+
+  it('shows the answers hint together with the evaluation table', () => {
+    mount(<NudgeEngine scope="evaluation" />);
+    mount(<InlineNudgeSlot slot={NUDGE_SLOTS.evaluationTable} />);
+    expect(document.querySelector('[data-testid="eval-samples-nudge"]')).not.toBeNull();
   });
 });
 

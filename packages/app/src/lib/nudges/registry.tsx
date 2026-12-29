@@ -22,7 +22,11 @@ import {
   TRAINIUM3_GLM_5_2_AGENTX_URL,
 } from '@/lib/nudges/landing-banner';
 import { RECAP_MODAL_END, RECAP_MODAL_ID, RECAP_MODAL_STORAGE_KEY } from '@/lib/nudges/recap-modal';
-import { GRADIENT_NUDGE_EVENT, NUDGE_SLOTS } from '@/lib/nudges/inline-slot';
+import {
+  GRADIENT_NUDGE_EVENT,
+  NUDGE_SLOT_MOUNTED_EVENT,
+  NUDGE_SLOTS,
+} from '@/lib/nudges/inline-slot';
 
 import { GitHubIcon } from '@/components/ui/github-icon';
 import { AmazonIcon } from '@/components/ui/amazon-icon';
@@ -205,13 +209,11 @@ export const NUDGE_REGISTRY: NudgeDefinition[] = [
   {
     id: 'filter-hint',
     type: 'inline',
-    trigger: [
-      { type: 'timer', delayMs: 2500 },
-      { type: 'event', event: 'inferencex:tab-change', delayMs: 800 },
-    ],
+    // Shown later, it would push the legend down under the reader's pointer.
+    trigger: [{ type: 'immediate' }, { type: 'event', event: NUDGE_SLOT_MOUNTED_EVENT }],
     dismissal: { type: 'permanent' },
     storageKey: 'inferencex-filter-hint-nudge-dismissed',
-    conditions: [{ check: isOnInferenceTab, listenEvent: 'inferencex:tab-change' }],
+    conditions: [{ check: isOnInferenceTab }],
     priority: 12,
     scope: 'dashboard',
     content: {
@@ -234,7 +236,7 @@ export const NUDGE_REGISTRY: NudgeDefinition[] = [
   {
     id: 'eval-samples',
     type: 'inline',
-    trigger: { type: 'timer', delayMs: 1500 },
+    trigger: { type: 'immediate' },
     dismissal: {
       type: 'timed',
       durationMs: 7 * 24 * 60 * 60 * 1000,
