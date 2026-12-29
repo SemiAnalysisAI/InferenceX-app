@@ -425,7 +425,7 @@ const benchmarkMetricsSchema: ApiSchema = {
       type: 'integer',
       minimum: 1,
       description:
-        'Requests the worker cache counters covered beyond the completed requests, on rows whose token totals come from a verified frontend pair. The cache hit rates include those extra requests.',
+        'Requests the server counters covered beyond the completed requests. The cache hit rates include those extra requests.',
     },
     server_request_histogram_verified: {
       type: 'integer',

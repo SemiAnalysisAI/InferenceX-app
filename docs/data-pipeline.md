@@ -607,7 +607,10 @@ For a rejected CSV pair, compare the two request-level histogram counts
 to successful completions and require both token sums to match the rounded
 client totals exactly. Check for a longer histogram window even when prefill
 bootstrap debits hide an excess. When both measurements span a longer window,
-ingest withholds verification and cache rates. When either
+ingest withholds verification and cache rates. An excess of at most 1% in both
+requests and prompt tokens shifts a cache rate by under one point, so ingest
+publishes the pair and the rates, also for aborts and split stages. It records
+the count as `server_cache_worker_excess_requests`. When either
 CSV counter runs high, also check the original phase-tagged responses.
 Exclude warmup only if all server usage records are valid, warmup plus
 profiling reproduces both whole-window token sums exactly and profiling
