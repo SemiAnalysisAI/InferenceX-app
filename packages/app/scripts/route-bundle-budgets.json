@@ -265,7 +265,7 @@
     "/zh/ubx/trainium3/heatmap": 1037312,
     "/zh/ubx/trainium3/intra-lnc-communication": 1248256,
     "/zh/ubx/trainium3/matmul-performance": 1247232,
-    "/zh/ubx/trainium3/power-throttling": 1217536,
+    "/zh/ubx/trainium3/power-throttling": 1229824,
     "/zh/ubx/trainium3/psum-sbuf-bandwidth": 1218560,
     "/zh/ubx/trainium3/systolic-array": 942080,
     "/zh/ubx/trainium3/topology": 1067008,

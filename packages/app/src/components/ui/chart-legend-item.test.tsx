@@ -76,6 +76,8 @@ function move(from: Element, to: Element) {
   to.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: from }));
 }
 
+const nameTooltip = () => container.querySelector<HTMLElement>('label > span:last-child')!.title;
+
 describe('ChartLegendItem interactions and accessible names', () => {
   it('keeps the series highlighted across the label and Hide', () => {
     const onHover = mock();
@@ -137,6 +139,18 @@ describe('ChartLegendItem interactions and accessible names', () => {
     expect(container.querySelector('button[data-legend-remove]')!.getAttribute('aria-label')).toBe(
       'Hide H100',
     );
+  });
+
+  it('says that clicking a name hides the other series, only while others are visible', () => {
+    render({ isActive: true, onRemove: () => undefined });
+    expect(nameTooltip()).toBe('Show only H100');
+    render({ isActive: true });
+    expect(nameTooltip()).toBe('');
+    render({ isActive: false, onRemove: () => undefined });
+    expect(nameTooltip()).toBe('');
+    locale = 'zh';
+    render({ isActive: true, onRemove: () => undefined });
+    expect(nameTooltip()).toBe('只显示 H100');
   });
 
   it('reads the given name on the checkbox and on its controls, and keeps the visible label', () => {
