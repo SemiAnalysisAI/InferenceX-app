@@ -52,7 +52,7 @@ function Link({
     />
   );
 }
-mock.module('next/link', () => ({ default: Link }));
+mock.module('next/link', () => ({ default: Link, useLinkStatus: () => ({ pending: false }) }));
 mock.module('next/dynamic', () => ({ default: () => () => null }));
 const analytics = { ...(await import('@/lib/analytics/analytics')) };
 const track = vi.fn();
@@ -251,6 +251,9 @@ function tab(key: string): HTMLAnchorElement {
   return document.querySelector(`[data-testid="tab-trigger-${key}"]`)!;
 }
 
+const markedTabs = () =>
+  Array.from(document.querySelectorAll('a[data-pending="true"]'), (link) => link.textContent);
+
 /** Clicks a tab and lets its click handler finish. */
 async function clickTab(key: string) {
   await act(async () => {
@@ -425,6 +428,28 @@ describe('TabNav switching between inference and the profit estimator', () => {
     for (const index of payloads.keys()) await arrive(index);
 
     expect(location.pathname).toStartWith('/infx/profit-estimator');
+  });
+
+  it('marks the tab whose page is loading until that page is on screen', async () => {
+    await open('/infx/inference?g_model=Kimi-K3');
+    expect(markedTabs()).toEqual([]);
+
+    await clickTab('profit-estimator');
+    expect(location.pathname).toBe('/infx/inference');
+    expect(markedTabs()).toEqual(['Profit Estimator', 'Profit Estimator']);
+
+    await arrive();
+    expect(location.pathname).toBe('/infx/profit-estimator');
+    expect(markedTabs()).toEqual([]);
+  });
+
+  it('stops marking a loading tab once the reader clicks another one', async () => {
+    await open('/infx/inference?g_model=Kimi-K3');
+
+    await clickTab('profit-estimator');
+    await clickTab('operatorx');
+
+    expect(tab('profit-estimator').dataset.pending).toBeUndefined();
   });
 
   it('does not open a later link to inference with a handoff the reader abandoned', async () => {

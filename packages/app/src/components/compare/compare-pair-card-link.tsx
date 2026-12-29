@@ -69,7 +69,7 @@ export function ComparePairCardLink({
       data-scenario={scenarioLabel}
       data-pending={pending || undefined}
       aria-busy={pending || undefined}
-      className={`${styles.pair} motion-nav-pending group flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 transition-[background-color,opacity] hover:bg-muted/60 focus-visible:outline-none`}
+      className={`${styles.pair} group flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 transition-[background-color,opacity] hover:bg-muted/60 focus-visible:outline-none`}
       onClick={(e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
         e.preventDefault();

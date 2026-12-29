@@ -5,6 +5,26 @@ import { interceptPreviewSnapshots } from '../support/preview-snapshot-fixtures'
 const tpuDatum = (points: ScatterPoint[]) =>
   points.find((point) => String(point.datum.hwKey).startsWith('tpuv7'))!.datum;
 
+describe('Header links to a slow page', () => {
+  for (const [link, path] of [
+    ['nav-link-agentx', '/infx/agentx'],
+    ['nav-link-dashboard', '/infx/inference/deepseek-v41-flash'],
+  ]) {
+    it(`shows that ${link} is loading until ${path} is on screen`, () => {
+      cy.visit('/about');
+      cy.intercept({ pathname: path, headers: { rsc: '1' } }, (request) => {
+        request.continue((response) => {
+          response.setDelay(1500);
+        });
+      });
+      cy.get(`[data-testid="${link}"]`).click();
+      cy.get(`[data-testid="${link}"]`).should('have.attr', 'data-pending', 'true');
+      cy.location('pathname').should('eq', path);
+      cy.get(`[data-testid="${link}"]`).should('not.have.attr', 'data-pending');
+    });
+  }
+});
+
 describe('Chart Section Tabs — E2E', () => {
   before(() => {
     cy.window().then((win) => {
