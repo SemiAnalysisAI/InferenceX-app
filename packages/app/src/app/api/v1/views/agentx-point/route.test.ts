@@ -42,6 +42,7 @@ mock.module('@/lib/cache/api-cache', () => ({
   cachedQuery: (fn: unknown) => fn,
 }));
 const { GET } = await import('./route');
+const { publicServerMetrics } = await import('@/lib/benchmarks/partner-preview-metrics');
 
 const COUNT = 400;
 const START_NS = 1_790_000_000_000_000_000;
@@ -363,6 +364,14 @@ describe('GET /api/v1/views/agentx-point', () => {
     expect(body.requests.latency.ttft.count).toBeGreaterThan(0);
     for (const secret of ['lmcache', 'nixl', 'dynamo-router', 'role:prefill', '10.1.2.3', 'worker'])
       expect(raw).not.toContain(secret);
+
+    // The metrics route already strips the payload, so the view must not need the rest of it.
+    const stored = { ...metrics({ model: 'minimaxm4' }), scope: 'service' } as Parameters<
+      typeof publicServerMetrics
+    >[0];
+    mocks.metrics.mockImplementation(() => Response.json(publicServerMetrics(stored)));
+    const fromStripped = await get('id=7');
+    expect(await fromStripped.text()).toBe(raw);
 
     const selected = await get('id=7&source=role:prefill');
     expect(selected.status).toBe(400);

@@ -17,6 +17,24 @@ coverage and cache measurements can still be incomplete. Queue and KV
 occupancy describe the deployment. Diagnostic role totals and physical work
 are alternative views, not extra work to add to the workers.
 
+For the numbers the point page draws, take an `id` from
+`GET /api/v1/views/agentx-catalog` and read `GET /api/v1/views/agentx-point?id=…`.
+Its times are seconds from the start of the selected `phase`. A null chart was not
+recorded or is withheld, and `unavailable` or `serverUnavailable` gives the reason.
+
+如需数据点页面图表的数值，先从 `/api/v1/views/agentx-catalog` 获取 `id`，再读取
+`/api/v1/views/agentx-point?id=…`。时间以所选 `phase` 的开始时刻为零点，单位为秒。
+图表为 null 表示未采集或不公开，原因见 `unavailable` 或 `serverUnavailable`。
+
+MiniMax M4 preview points do not publish their deployment. `trace-server-metrics`
+keeps identity, time bounds and response usage, with empty series. Server logs, GPU
+telemetry and `reproduce` return 404, and log searches have no matches. Request
+timelines and latency stay public.
+
+MiniMax M4 预览结果不公开部署配置。`trace-server-metrics` 只保留数据点标识、时间范围和
+响应用量，各项序列为空。服务器日志、GPU 遥测和 `reproduce` 返回 404，日志搜索没有结果。
+请求时间线和延迟数据仍然公开。
+
 Check `server_counter_status` in the benchmark metrics and point `meta`.
 During rollout, older records without evidence markers keep their original
 measurements. An absent status means the row has not been assessed. Do not
@@ -78,7 +96,7 @@ with an `accelerator`, the filters use the selected systems on that chip.
 | Model on GPU                                                                                                        | `/api/v1/run-pages` lists public pairs with results. Add `slug` for the scenario, speed tiers and costs. Median TTFT and TPOT are in seconds; do not assume the same row produced every extreme. No result is distinct from a zero measurement.                                                                                                                                                                                                                                             |
 | Dashboard tabs, embedded model, comparisons, rankings, overview, OperatorX, CollectiveX, VideoGenX, PowerX, UBenchX | Use the published views and options listed by `/api/v1/site`. [The view registry](../packages/app/src/lib/views-api/registry.ts) records selectors and exceptions. `/compare`, `/compare-per-dollar`, `/compare-precision` and `/compare-spec-decode` all read `/api/v1/views/compare`; with no selector it lists every comparison and its slug. The OperatorX model page is `view=model` on the OperatorX view. A page can require more than one read.                                     |
 | VideoGenX chart, clips and comparison                                                                               | `/api/v1/views/video`. The overview returns the drawn lines in `chart`. Each clip in `clipQuality` has its seconds, outcome, file checks and a direct `url`, null for an unapproved run or a clip without a stored file. `view=compare` needs `r_point` and `r_against` (a deployment key, `twin` or `reference`).                                                                                                                                                                          |
-| AgentX datasets, conversations, benchmark point diagnostics and logs                                                | Use published dataset, benchmark, timeline, trace and server log reads with their documented IDs. These return underlying observations, not every client-rendered drilldown.                                                                                                                                                                                                                                                                                                                |
+| AgentX datasets, conversations, benchmark point diagnostics and logs                                                | Use published dataset, benchmark, timeline, trace and server log reads with their documented IDs. The agentx-catalog and agentx-point views return the drill-down index and the charts of one point.                                                                                                                                                                                                                                                                                        |
 | API reference and machine feeds                                                                                     | `/api/openapi.json` covers both reference pages. RSS and LLM text feeds reformat articles, updates and links.                                                                                                                                                                                                                                                                                                                                                                               |
 
 Use the exact list `id`, including the original date, as the news detail slug.

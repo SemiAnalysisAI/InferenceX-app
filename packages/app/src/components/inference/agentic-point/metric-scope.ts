@@ -1,4 +1,5 @@
 import type { MetricSource, TraceServerMetrics } from '@/hooks/api/use-trace-server-metrics';
+import { withholdsLayout } from '@/lib/benchmarks/partner-preview';
 import { counterStatus, countersUnavailable } from '@/lib/benchmarks/server-evidence';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
 import type { Locale } from '@/lib/i18n/i18n';
@@ -93,6 +94,7 @@ export function metricScope(metrics: TraceServerMetrics | null | undefined, loca
   const t = TOOLBAR_STRINGS[locale];
   const meta = metrics?.meta;
   const scope = metrics?.scope ?? (meta?.disagg ? 'pooled' : 'aggregate');
+  const layoutWithheld = Boolean(meta && withholdsLayout(meta.model));
   const withheld = Boolean(meta && countersUnavailable(meta));
   const counts = { prefill: 0, decode: 0, router: 0, combined: 0, unknown: 0 };
   // A legacy summary has no availability information. Do not offer unverified URL aliases.
@@ -128,10 +130,12 @@ export function metricScope(metrics: TraceServerMetrics | null | undefined, loca
   return {
     scope,
     responseOnly:
-      metrics?.timeslicesCount === 0 &&
-      metrics.startNs === 0 &&
-      metrics.endNs === 0 &&
-      meta?.server_response_requests !== undefined,
+      layoutWithheld ||
+      (metrics?.timeslicesCount === 0 &&
+        metrics.startNs === 0 &&
+        metrics.endNs === 0 &&
+        meta?.server_response_requests !== undefined),
+    layoutWithheld,
     pooledGauges: scope !== 'aggregate' || withheld || meta?.server_partial_capture === 1,
     partial: meta?.server_partial_capture === 1,
     label,

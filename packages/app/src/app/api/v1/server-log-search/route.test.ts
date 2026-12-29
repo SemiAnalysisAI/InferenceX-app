@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 
 const { mockSearchServerLogs, mockGetDb } = {
   mockSearchServerLogs: vi.fn(),
@@ -20,6 +20,10 @@ mock.module('@semianalysisai/inferencex-db/queries/server-logs', () => ({
   },
 }));
 
+let model = 'dsr1';
+mock.module('@semianalysisai/inferencex-db/queries/benchmark-model', () => ({
+  getBenchmarkModel: () => Promise.resolve(model),
+}));
 mock.module('@/lib/cache/api-cache', () => ({
   cachedJson: (_request: Request, data: unknown) => Response.json(data),
 }));
@@ -102,5 +106,24 @@ describe('GET /api/v1/server-log-search', () => {
       expect.objectContaining({ message: 'Connection reset' }),
     );
     logged.mockRestore();
+  });
+});
+
+describe('log search of a preview model', () => {
+  afterEach(() => {
+    model = 'dsr1';
+  });
+
+  it('answers as if no log were stored', async () => {
+    model = 'minimaxm4';
+    const response = await GET(req('/api/v1/server-log-search?id=42&q=tensor'));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      id: 42,
+      query: 'tensor',
+      matches: [],
+      truncated: false,
+    });
+    expect(mockSearchServerLogs).not.toHaveBeenCalled();
   });
 });

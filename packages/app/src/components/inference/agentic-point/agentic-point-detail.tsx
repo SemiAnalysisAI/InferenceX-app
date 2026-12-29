@@ -310,7 +310,7 @@ function PointDetail({ id }: Props) {
   const metricSourceId = selectedMetricSource?.source.id ?? 'all';
   const scopeLabel = selectedMetricSource?.label ?? scope.label;
   const availability = chartAvailability(
-    scope.responseOnly ? null : metrics,
+    scope.responseOnly && !scope.layoutWithheld ? null : metrics,
     locale,
     Boolean(selectedMetricSource),
   );

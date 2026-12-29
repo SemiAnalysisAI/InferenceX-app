@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 
 const { mockGetServerLogFileNames, mockGetDb } = {
   mockGetServerLogFileNames: vi.fn(),
@@ -14,6 +14,10 @@ mock.module('@semianalysisai/inferencex-db/queries/server-logs', () => ({
   getServerLogFileNames: mockGetServerLogFileNames,
 }));
 
+let model = 'dsr1';
+mock.module('@semianalysisai/inferencex-db/queries/benchmark-model', () => ({
+  getBenchmarkModel: () => Promise.resolve(model),
+}));
 mock.module('@/lib/cache/api-cache', () => ({
   cachedQuery: (fn: (...args: any[]) => any) => fn,
   cachedJson: (_request: Request, data: unknown) => Response.json(data),
@@ -47,5 +51,19 @@ describe('GET /api/v1/server-log-files', () => {
     mockGetServerLogFileNames.mockResolvedValueOnce(null);
     const response = await GET(req('/api/v1/server-log-files?id=9'));
     expect(response.status).toBe(404);
+  });
+});
+
+describe('log files of a preview model', () => {
+  afterEach(() => {
+    model = 'dsr1';
+  });
+
+  it('withholds the names, which carry the worker roles', async () => {
+    mockGetServerLogFileNames.mockResolvedValue(['fingerprint_prefill_w0.json']);
+    model = 'minimaxm4';
+    const response = await GET(req('/api/v1/server-log-files?id=9'));
+    expect(response.status).toBe(404);
+    expect(await response.text()).not.toContain('prefill');
   });
 });
