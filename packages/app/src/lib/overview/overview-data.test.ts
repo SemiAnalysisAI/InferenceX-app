@@ -4,7 +4,10 @@ import overviewRowsFixture from '../../../cypress/fixtures/api/overview-rows.jso
 
 import { dedupeRowsToLatestPerConfig } from '@/components/inference/hooks/useChartData';
 
+import { filterOverviewHistoryRows } from '@/components/inference/hooks/chart-data-core';
+
 import type { BenchmarkRow } from '../api/api';
+import { publicPreviewRow } from '../benchmarks/partner-preview';
 import {
   DEFAULT_MODELS,
   DEPRECATED_MODELS,
@@ -932,6 +935,108 @@ describe('overview historical window', () => {
       }),
     ).toBe('2026-07-04');
     expect(overviewTierEvidenceDate({ ...read, evidenceDate: null })).toBe('2026-08-01');
+  });
+});
+
+const disaggregatedCurve = (model: string, date: string, scale = 1) =>
+  [
+    [140, 20, 4000],
+    [90, 30, 7000],
+  ].map(([interactivity, latency, throughput], index) =>
+    agenticRow(interactivity, latency, throughput * scale, 60, {
+      model,
+      date,
+      conc: index + 1,
+      spec_method: 'none',
+      disagg: true,
+      is_multinode: true,
+      num_prefill_gpu: 16,
+      num_decode_gpu: 8,
+      offload_mode: 'on',
+    }),
+  );
+
+const mixedPoolCurve = (model: string) =>
+  disaggregatedCurve(model, '2026-12-28').map((point) => ({
+    ...point,
+    metrics: { ...point.metrics, prefill_hw: 'b200', decode_hw: 'gb200' },
+  })) as unknown as BenchmarkRow[];
+
+const mixedPoolPlatform = (model: Model, dbKey: string) =>
+  buildSummary(model, mixedPoolCurve(dbKey), 100).platforms.find(
+    ({ hardware }) => hardware === 'b200',
+  )!;
+
+describe('a model whose deployment is withheld', () => {
+  const window = {
+    key: '30d',
+    snapshotDate: '2026-12-28',
+    targetDate: '2026-11-28',
+    earliestDate: '2026-10-29',
+  } as const;
+  const read = (model: Model, dbKey: string) => {
+    const current = disaggregatedCurve(dbKey, '2026-12-28');
+    const page = assembleOverviewHistoricalPageData(
+      { [model]: current },
+      { [model]: disaggregatedCurve(dbKey, '2026-11-20', 0.8) },
+      window,
+      100,
+    );
+    const summary = page.models.find((m) => m.model === model && m.scenario === 'agentx')!;
+    const platform = summary.platforms.find(({ hardware }) => hardware === 'b200')!;
+    return { current, summary, platform };
+  };
+  const hidden = read(Model.MiniMax_M4, 'minimaxm4');
+  const shown = read(Model.GLM_5_2, 'glm5.2');
+
+  it('drops the layout from the read, its config and its baseline', () => {
+    expect(hidden.platform.read.estimated).toBe(true);
+    expect(hidden.platform.read.evidenceTopologies).toEqual([]);
+    for (const config of [
+      hidden.platform.read.config,
+      hidden.platform.historicalComparison?.baselineConfig,
+    ]) {
+      expect(config).toMatchObject({ disagg: null, isMultinode: null });
+      expect(JSON.parse(config!.key)).toEqual(['minimaxm4', 'b200', 'sglang', '', 'fp4']);
+    }
+    expect(JSON.stringify(hidden.summary)).not.toMatch(/\d+P\+\d+D|costPerGpuHourByTopology/u);
+  });
+
+  it('keeps the prices and dates, and a public model keeps its layout', () => {
+    expect(hidden.platform.costPerMtok).toBeGreaterThan(0);
+    expect(hidden.platform.costPerMtok).toBe(shown.platform.costPerMtok);
+    expect(hidden.platform.historicalComparison?.costDeltaPct).toBe(
+      shown.platform.historicalComparison!.costDeltaPct,
+    );
+    expect(hidden.platform.read.evidenceDate).toEqual(shown.platform.read.evidenceDate);
+    expect(shown.platform.read.evidenceTopologies).toEqual(['16P+8D']);
+    expect(shown.platform.read.config).toMatchObject({ disagg: true, isMultinode: true });
+  });
+
+  it('prices mixed pools before dropping the rates that name them', () => {
+    const mixedHidden = mixedPoolPlatform(Model.MiniMax_M4, 'minimaxm4');
+    const mixedShown = mixedPoolPlatform(Model.GLM_5_2, 'glm5.2');
+    expect(mixedShown.read.config).toHaveProperty('costPerGpuHourByTopology');
+    expect(mixedShown.costPerMtok).not.toBe(shown.platform.costPerMtok);
+    expect(mixedHidden.costPerMtok).toBe(mixedShown.costPerMtok);
+    expect(JSON.stringify(mixedHidden)).not.toMatch(/\d+P\+\d+D|gb200/u);
+  });
+
+  it('still opens the chart on the same curve', () => {
+    const { read: tierRead, historicalComparison } = hidden.platform;
+    const href = buildOverviewHistoryDashboardHref(
+      'en',
+      hidden.summary,
+      tierRead.config!,
+      historicalComparison!.baselineConfig!,
+    );
+    const params = new URL(href, 'http://localhost').searchParams;
+    expect(params.has('i_disagg')).toBe(false);
+    // The chart reads rows whose layout columns the benchmarks API has removed.
+    const chartRows = hidden.current.map(publicPreviewRow) as BenchmarkRow[];
+    for (const key of ['i_overview_current', 'i_overview_baseline']) {
+      expect(filterOverviewHistoryRows(chartRows, params.get(key)!)).toHaveLength(2);
+    }
   });
 });
 

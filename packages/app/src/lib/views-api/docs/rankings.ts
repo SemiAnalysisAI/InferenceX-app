@@ -208,8 +208,8 @@ export const operations: ApiOperation[] = [
     path: '/api/v1/views/rankings',
     summary: text('Get GPU ranking views', '获取 GPU 排名视图'),
     description: text(
-      "Returns the /rankings pages as data. Per model and scenario, hardware is ordered by its best community serving config at the entry's interactivity tier. fastest-gpu orders by tok/s per GPU and cheapest-gpu by $/M total tokens. Rows carry the winning framework, precision, and disaggregation flag, and chip links each hardware to its /chips registry slug. Every row reports both throughputPerGpu and costPerMtok; value repeats the one the kind sorts by. unranked names the measured hardware the page lists as not ranked at the entry's tier, and is JSON only.",
-      '以数据形式返回 /rankings 页面。按模型与场景，在该条目的交互性档位下依最优社区推理配置对硬件排序。fastest-gpu 按每 GPU tok/s 排序，cheapest-gpu 按每百万 token 成本排序。每行包含胜出的框架、精度和 disagg 标志，芯片字段将各硬件对应到 /chips 注册表中的 slug。每行同时给出 throughputPerGpu 和 costPerMtok，value 重复当前 kind 排序所用的那一项。unranked 列出有测试数据但未在该档位参与排名的硬件，与页面一致，仅在 JSON 中提供。',
+      "Returns the /rankings pages as data. Per model and scenario, hardware is ordered by its best community serving config at the entry's interactivity tier. fastest-gpu orders by tok/s per GPU and cheapest-gpu by $/M total tokens. Rows carry the winning framework, precision, and disaggregation flag (null when the model's deployment is withheld), and chip links each hardware to its /chips registry slug. Every row reports both throughputPerGpu and costPerMtok; value repeats the one the kind sorts by. unranked names the measured hardware the page lists as not ranked at the entry's tier, and is JSON only.",
+      '以数据形式返回 /rankings 页面。按模型与场景，在该条目的交互性档位下依最优社区推理配置对硬件排序。fastest-gpu 按每 GPU tok/s 排序，cheapest-gpu 按每百万 token 成本排序。每行包含胜出的框架、精度和 disagg 标志（部署信息不公开的模型为 null），芯片字段将各硬件对应到 /chips 注册表中的 slug。每行同时给出 throughputPerGpu 和 costPerMtok，value 重复当前 kind 排序所用的那一项。unranked 列出有测试数据但未在该档位参与排名的硬件，与页面一致，仅在 JSON 中提供。',
     ),
     audience: 'public',
     stability: 'beta',
