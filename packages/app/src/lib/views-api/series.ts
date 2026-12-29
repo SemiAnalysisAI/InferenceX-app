@@ -47,7 +47,13 @@ import {
   allInMeasuredTableData,
   allInMeasuredUnavailableReason,
 } from '@/components/inference/utils/inference-table-data';
-import { isPowerCurveMetric, upperPowerEnvelope } from '@/components/inference/utils/powerCurves';
+import {
+  chartFrontier,
+  displayedCurvesByDate,
+  isPowerCurveMetric,
+  upperPowerEnvelope,
+} from '@/components/inference/utils/powerCurves';
+import { scatterSeriesKey } from '@/components/inference/utils/point-identity';
 import { pointDeploymentMode, type QuickFilters } from '@/components/inference/utils/quickFilters';
 import { pointTopologyKey } from '@/components/inference/utils/topology-filter';
 import { applyUtilization, UTILIZATION_DEFAULT } from '@/components/inference/utils/utilization';
@@ -77,6 +83,7 @@ import {
 } from '@/lib/catalog/constants';
 
 import { Scenario } from '@/lib/catalog/data-mappings';
+import { isPreviewResult } from '@/lib/benchmarks/preview-results';
 import { isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
 import { mixedPoolHardware } from '@/lib/catalog/pool-specs';
 import { calculateCostsForGpus, calculatePowerForGpus } from '@/lib/shared/utils';
@@ -141,6 +148,20 @@ export interface InferenceSeriesOptions {
    */
   readonly pue?: number;
   readonly utilization?: number;
+  /** The one date the chart plots every row of this scope at; omitted keeps each curve's own. */
+  readonly curveDate?: string;
+  /** Unofficial-run rows are never an official preview. */
+  readonly unofficial?: boolean;
+}
+
+/** One drawn curve: the points its line runs through, by x. Not in the payload. */
+export interface InferenceCurve {
+  readonly hwKey: string;
+  readonly precision: string;
+  readonly powerRole: 'prefill' | 'decode' | null;
+  readonly label: string;
+  readonly date: string;
+  readonly points: readonly { readonly x: number; readonly y: number }[];
 }
 
 export interface InferenceSeriesPoint {
@@ -155,6 +176,8 @@ export interface InferenceSeriesPoint {
   readonly runId?: number;
   readonly frontier: boolean;
   readonly bestPerSku: boolean;
+  /** Official preview result: the numbers may change before publication. */
+  readonly preview: boolean;
   /** Dashboard table parallelism label, e.g. `TP8`, `TEP4` or `4xTP1+1xDEP8`. */
   readonly parallelism: string;
   /** Attention data-parallel size; null when not recorded. */
@@ -188,6 +211,8 @@ export interface InferenceSeriesEntry {
   readonly deployment: string;
   readonly kvOffload: boolean;
   readonly bestPerSku: boolean;
+  /** Whether any returned point is an official preview result. */
+  readonly preview: boolean;
   /** GPU pool the series draws under a role other than All GPUs. */
   readonly powerRole?: 'prefill' | 'decode';
   readonly points: readonly InferenceSeriesPoint[];
@@ -244,6 +269,8 @@ export interface InferenceSeriesResult {
   readonly xAxis: { mode: SeriesXMode; field: string; label: string; statistic: string };
   /** Scoped observed points before frontier/best-only pruning, at measured energy; not a public raw-row payload. */
   readonly observedPoints: readonly InferenceData[];
+  /** The curves the chart draws for the returned series; not in the payload. */
+  readonly curves: readonly InferenceCurve[];
   /** Whether a scoped row has prefill/decode pool telemetry (the page's `powerRoleSplit`); not in the payload. */
   readonly roleSplit: boolean;
   readonly count: number;
@@ -578,8 +605,10 @@ function buildSeries(
     }),
   );
 
+  const isPreview = (point: InferenceData) => !options.unofficial && isPreviewResult(point);
   const series: InferenceSeriesEntry[] = [];
   const drawn: InferenceData[] = [];
+  const curves: InferenceCurve[] = [];
   for (const { hwKey, pool, points: allPoints } of groups) {
     const seriesIsBest = bestHwKeys.has(hwKey);
     if (best && bestHwKeys.size > 0 && !seriesIsBest) continue;
@@ -590,13 +619,22 @@ function buildSeries(
 
     const sample = kept[0];
     const deployments = new Set(kept.map((point) => pointDeploymentMode(point)));
+    const label = hardwareLegendLabel(hwKey, sample.model, allPoints);
+    curves.push(
+      ...drawnCurves(allPoints, metricConfigKey, direction, options.curveDate).map((curve) => ({
+        ...curve,
+        hwKey,
+        powerRole: pool,
+        label,
+      })),
+    );
 
     series.push({
       hwKey,
       gpu: hwKey.split('_')[0],
       framework: sample.framework ?? '',
       specMethod: sample.spec_decoding ?? 'none',
-      label: hardwareLegendLabel(hwKey, sample.model, allPoints),
+      label,
       vendor: GPU_VENDOR_KEYS[hwKey.split('_')[0]],
       deployment: deployments.size === 1 ? [...deployments][0] : 'mixed',
       kvOffload: kept.some((point) =>
@@ -606,6 +644,7 @@ function buildSeries(
         }),
       ),
       bestPerSku: seriesIsBest,
+      preview: kept.some(isPreview),
       ...(pool ? { powerRole: pool } : {}),
       points: kept
         .toSorted((a, b) => a.x - b.x)
@@ -623,6 +662,7 @@ function buildSeries(
             ...(runId === undefined ? {} : { runId }),
             frontier: frontierPoints.has(point),
             bestPerSku: seriesIsBest,
+            preview: isPreview(point),
             ...pointTableFields(point),
             metrics: pointMetrics(point, metricKey),
             ...queryWeightSource(point, metricKey),
@@ -669,6 +709,7 @@ function buildSeries(
               : { runId: runIdFromUrl(point.run_url) }),
             frontier: unavailableReason === null && frontierMetrics.has(point[metricKey]),
             bestPerSku: bestHwKeys.has(point.hwKey),
+            preview: isPreview(point),
             ...pointTableFields(point),
             metrics: pointMetrics(point, metricKey),
             ...queryWeightSource(point, metricKey),
@@ -718,6 +759,7 @@ function buildSeries(
       ),
     },
     observedPoints: observedMeasured,
+    curves,
     roleSplit: scoped.some(hasPowerRoleData),
     count,
     availableTopologies,
@@ -726,6 +768,30 @@ function buildSeries(
       : { hiddenByUtilization: hiddenInViewAt100(rows, options, measured, utilized.points) }),
   };
   return { result, drawn };
+}
+
+/** The curves the chart draws for one series: each precision's frontier or power envelope. */
+function drawnCurves(
+  points: readonly InferenceData[],
+  metric: MetricConfigKey,
+  direction: ParetoDirection | null,
+  curveDate: string | undefined,
+): Pick<InferenceCurve, 'precision' | 'date' | 'points'>[] {
+  if (!direction) return [];
+  // The chart plots a stitched curve at its own date, not at each point's run date.
+  const dated = points.map((point) => ({
+    ...point,
+    date: curveDate ?? point.curve_date ?? point.date,
+  }));
+  return [...Map.groupBy(dated, scatterSeriesKey).values()].flatMap((bucket) =>
+    [...displayedCurvesByDate(bucket, metric, direction)].map(([date, samples]) => ({
+      precision: samples[0]?.precision ?? bucket[0].precision,
+      date,
+      points: (isPowerCurveMetric(metric) ? samples : chartFrontier(samples, direction))
+        .toSorted((a, b) => a.x - b.x)
+        .map(({ x, y }) => ({ x, y })),
+    })),
+  );
 }
 
 function seriesPointKey(point: InferenceData): string {
