@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'bun:test';
 import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
-import { RECAP_MODAL_END } from './recap-modal';
+import { RECAP_MODAL_END, RECAP_MODAL_REPEAT_MS } from './recap-modal';
 import { NUDGE_SLOTS } from './inline-slot';
 import { isDismissed, isWithinSchedule, markDismissed, markShown } from './persistence';
 
@@ -193,8 +193,32 @@ describe('NUDGE_REGISTRY integrity', () => {
     now += 1;
     expect(openLandingNudges()).toEqual(['landing-news-modal']);
     const recap = NUDGE_REGISTRY.find((nudge) => nudge.id === 'recap-2026-modal')!;
-    expect(recap.dismissal).toEqual({ type: 'permanent' });
     expect(recap.storageKey).not.toBe(LAUNCH_MODAL_STORAGE_KEY);
+  });
+
+  it('shows the recap again six hours after it was closed, and to everyone who closed it before', () => {
+    const storage = new Map<string, string>();
+    stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    });
+    let now = Date.parse(RECAP_MODAL_END) - 24 * 60 * 60 * 1000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const recap = NUDGE_REGISTRY.find((nudge) => nudge.id === 'recap-2026-modal')!;
+    const dismissed = () => isDismissed(recap.storageKey, recap.dismissal);
+    expect(RECAP_MODAL_REPEAT_MS).toBe(21_600_000);
+
+    // The flag saved when closing the recap was permanent.
+    storage.set(recap.storageKey, '1');
+    expect(dismissed()).toBe(false);
+
+    markDismissed(recap.storageKey, recap.dismissal);
+    expect(dismissed()).toBe(true);
+    now += RECAP_MODAL_REPEAT_MS - 1;
+    expect(dismissed()).toBe(true);
+    now += 1;
+    expect(dismissed()).toBe(false);
+    expect(storage.has(LAUNCH_MODAL_STORAGE_KEY)).toBe(false);
   });
 
   it('ignores the old launch dismissal and waits exactly 24 hours after each new dismissal', () => {

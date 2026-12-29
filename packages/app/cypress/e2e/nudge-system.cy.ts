@@ -1,3 +1,4 @@
+import { RECAP_MODAL_REPEAT_MS } from '@/lib/nudges/recap-modal';
 import { setRecapWindow } from '../support/recap-clock';
 
 function clearAllNudgeStorage(win: Cypress.AUTWindow) {
@@ -70,7 +71,7 @@ describe('2026 recap dialog', { testIsolation: true }, () => {
       cy.get(`${dialog} button[aria-label="${close}"]`).click();
       cy.get(dialog).should('not.exist');
       cy.window().then((win) => {
-        expect(win.localStorage.getItem(RECAP_KEY)).to.equal('1');
+        expect(Number(win.localStorage.getItem(RECAP_KEY))).to.be.closeTo(win.Date.now(), 60_000);
         expect(win.localStorage.getItem(NEWS_KEY)).to.equal(null);
       });
     });
@@ -81,6 +82,43 @@ describe('2026 recap dialog', { testIsolation: true }, () => {
     waitForNewsIdle();
     cy.get(dialog).should('not.exist');
     cy.get('[data-testid="launch-modal"]').should('not.exist');
+  });
+
+  for (const [name, saved, shown] of [
+    [
+      'closed just under six hours ago',
+      (now: number) => now - RECAP_MODAL_REPEAT_MS + 60_000,
+      false,
+    ],
+    ['closed six hours ago', (now: number) => now - RECAP_MODAL_REPEAT_MS, true],
+    ['closed when dismissal was permanent', () => 1, true],
+  ] as const) {
+    it(`${shown ? 'shows' : 'does not show'} the recap to a visitor who ${name}`, () => {
+      cy.visit('/', {
+        onBeforeLoad(win) {
+          win.localStorage.setItem(RECAP_KEY, String(saved(win.Date.now())));
+          win.localStorage.removeItem(NEWS_KEY);
+        },
+      });
+      if (shown) cy.get(dialog).should('be.visible');
+      else {
+        waitForNewsIdle();
+        cy.get(dialog).should('not.exist');
+      }
+      cy.get('[data-testid="launch-modal"]').should('not.exist');
+    });
+  }
+
+  it('does not reopen during a visit that outlasts the six hours', () => {
+    cy.visit('/', { onBeforeLoad: showRecap });
+    cy.get(`${dialog} button[aria-label="Close"]`).click();
+    cy.get(dialog).should('not.exist');
+    cy.window().then((win) => {
+      const later = win.Date.now() + RECAP_MODAL_REPEAT_MS;
+      win.Date.now = () => later;
+    });
+    waitForNewsIdle();
+    cy.get(dialog).should('not.exist');
   });
 
   it('gives way to the news dialog once the window ends', () => {
