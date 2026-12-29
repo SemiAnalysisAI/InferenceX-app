@@ -61,6 +61,7 @@ type RebuildResult =
   | {
       json: string;
       summary: Buffer;
+      engines: ChartData['series']['kvCacheUsageByEngine'];
       patch: Record<string, unknown>;
       clear: string[];
       sketches: Buffer;
@@ -229,6 +230,7 @@ export async function prepareChartStatsRebuild(
   return {
     json,
     summary,
+    engines: series.kvCacheUsageByEngine,
     sketches,
     sketchVersion,
     patch: { ...stats },

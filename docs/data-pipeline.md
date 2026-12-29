@@ -756,9 +756,12 @@ server token totals, cache hit rates, response usage, KV usage, and whether
 the site still treats the counters and cache as available. When they become
 unavailable, token revenue and energy per active token disappear. Response
 usage stands in for withheld server totals, so verified totals may replace it.
+Old producers averaged the CPU share of a disaggregated point over prefill and
+decode, so a measured external rate, which includes CPU hits, may replace it.
 The trace server-metrics view covers each throughput, cache, prompt source, KV
 and queue series, plus the KV pool size. A series that would keep fewer than
-half of its points counts as lost. The aggregates view covers KV
+half of its points counts as lost. KV lines are compared per engine, before the
+view averages the engines of a worker into one line. The aggregates view covers KV
 utilization, prefix cache hit rate and their profiling window. A series the
 reader already withholds today cannot be lost. If anything would disappear,
 the whole row is left as it is, including its chart and statistics, and it

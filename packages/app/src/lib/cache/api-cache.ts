@@ -318,7 +318,7 @@ function currentGeneration(): Promise<string> {
   const request = workAsyncStorage.getStore();
   const held = request && requestGenerations.get(request)?.[variant];
   if (held) return held;
-  generationEntry ??= serverCached(mintGeneration, 'blob-generation', mintGeneration.toString());
+  generationEntry ??= serverCached(mintGeneration, 'data-generation', mintGeneration.toString());
   const lookUp = () => generationEntry!().then(unpackCachedEntry);
   const lookup =
     variant === 'page'
