@@ -106,6 +106,28 @@ For PowerX energy and power metrics, omit `gpus` on `/api/v1/views/inference`
 to include all compatible accelerators. Match the chart's `best` and `optimal`
 settings to reproduce the plotted series.
 
+The inference view also returns or accepts what the chart's notices and controls show:
+
+- `knownIssues` and `previews` carry the notices above the chart, and `preview` marks each
+  affected point and series.
+- `readAt` reads every drawn curve at chosen x values, and `readBaseline` adds ratios to one
+  curve. These values are interpolated.
+- `breakdownAt` compares each chip's power parts at one interactivity, using the nearest
+  measured point. `breakdownPoints` pins a chip to a concurrency.
+- `currentConfig` and `baselineConfig` keep one configuration each, using a `key` from
+  `/api/v1/views/overview`.
+
+`readAt` and `breakdownAt` require JSON. CSV omits the notices.
+
+推理视图还提供图表提示与控件对应的数据：
+
+- `knownIssues` 与 `previews` 返回图表上方的提示，`preview` 标记受影响的数据点与序列。
+- `readAt` 读取各条曲线在指定 x 值处的数值，`readBaseline` 增加相对某条曲线的比值。这些数值为插值结果。
+- `breakdownAt` 在同一交互性下比较各芯片的功耗构成，取最接近的实测数据点；`breakdownPoints` 将芯片固定在指定并发数。
+- `currentConfig` 与 `baselineConfig` 各保留一个配置，传入 `/api/v1/views/overview` 返回的 `key`。
+
+`readAt` 与 `breakdownAt` 仅支持 JSON。CSV 不含上述提示。
+
 News returns the displayed `logo` and optional corner `badge` as absolute URLs.
 For `new-model` entries, `logo` is the announcement's own logo and `badge` is always null.
 The nullable `accelerator` key identifies a new model's first chip when recorded.

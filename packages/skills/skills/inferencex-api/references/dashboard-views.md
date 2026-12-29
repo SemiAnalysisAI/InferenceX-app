@@ -154,12 +154,30 @@ PNG 宽高比（自动 / 16:9 / 1:1）是下载菜单中仅用于图片导出的
 
 Official-preview and known-issue boxes on inference charts have a close
 button. Dismissal is stored per notice in the reader's browser and applies to
-every chart. This is presentation-only: points, series, selectors, defaults and
+every chart. Dismissal is presentation-only: points, series, selectors, defaults and
 read-only API responses are unchanged, and no API parameter represents it.
 
+The `inference` view returns the content of both boxes in JSON, whether or not a reader
+dismissed them. `knownIssues[]` lists each issue that applies to a returned point: `hwKey`,
+optional `precisions` and `affectedRuns`, `summary`, `filed`, `url`, `issueRef`, and `points[]`
+with the affected `source` (`official`, a comparison entry or an unofficial run URL), `id`,
+`concurrency`, `runId`, `x` and `y`. `previews[]` gives each Official Preview notice: `id`,
+`hwKeys`, `title`, `description` and their `titleZh` / `descriptionZh`. Both arrays are empty
+when nothing applies. `preview: true` on a series, point or `tableRows` row marks a preview
+result that may change before publication. It is always `false` on unofficial runs. CSV has
+none of these fields, so read JSON before quoting a value that may carry a notice.
+
 推理图表上的 Official Preview 与已知问题提示框提供关闭按钮。关闭状态按提示保存在读者浏览器中，
-并对所有图表生效。此功能只影响展示：数据点、序列、选择器、默认值和只读 API 响应均不变，也没有对应的
+并对所有图表生效。关闭操作只影响展示：数据点、序列、选择器、默认值和只读 API 响应均不变，也没有对应的
 API 参数。
+
+无论读者是否关闭提示框，`inference` 视图的 JSON 响应都会返回这两类提示的内容。`knownIssues[]` 列出
+影响所返回数据点的已知问题，包括 `hwKey`、可选的 `precisions` 与 `affectedRuns`、`summary`、`filed`、
+`url`、`issueRef`，以及受影响的 `points[]`（含 `source`：`official`、对比条目或非官方运行 URL，另有
+`id`、`concurrency`、`runId`、`x` 和 `y`）。`previews[]` 给出各条 Official Preview 提示的 `id`、`hwKeys`、
+`title`、`description` 及中文版 `titleZh` / `descriptionZh`。没有适用内容时，两个数组均为空。序列、数据点或
+`tableRows` 行上的 `preview: true` 表示该结果为预览，正式发布前可能变动；非官方运行始终为 `false`。
+CSV 不含这些字段，引用可能带有提示的数值前请先查看 JSON。
 
 ## TCO basis
 
@@ -767,6 +785,17 @@ when only a file is incomplete. GitHub coverage is `null`
 (unassessed). Available stored telemetry remains readable when partial; do not
 interpret it as a complete run or combine it with live GitHub samples.
 
+To find the telemetry behind an official `inference` point, take its `id` and `runId`.
+Request `/api/v1/gpu-metrics-point/stats?id=<id>` and read `series[].artifact`, then request
+`/api/v1/views/gpu-metrics?runId=<runId>&artifact=<artifact>` with that name URL-encoded.
+When an artifact holds several files, the view expects `<artifact>/<file>`; an unknown
+name returns 400 listing the available ones.
+
+要查找某个官方 `inference` 数据点对应的遥测，先取该点的 `id` 和 `runId`。请求
+`/api/v1/gpu-metrics-point/stats?id=<id>` 并读取 `series[].artifact`，再将该名称进行 URL 编码，请求
+`/api/v1/views/gpu-metrics?runId=<runId>&artifact=<artifact>`。如果一个产物包含多个文件，视图要求使用
+`<artifact>/<file>`；名称未知时返回 400，并列出可用名称。
+
 ### Evaluation sample drill-down
 
 The Evaluation page's sample viewer reads stored samples. The published equivalent is
@@ -923,10 +952,44 @@ day. Date-only comparisons select that day's exact logical snapshot; the primary
 source observations inclusively.
 Public unofficial overlays must not be relabeled as official results.
 
-`i_rulers` belongs to browser share links for the primary inference chart;
-date-comparison rulers are not shared. It is not a views API parameter. Tooltip
-scrolling and viewport limits only affect access to existing actions; neither
-changes API data or calculations.
+`i_rulers` and `i_hrulers` belong to browser share links for the primary inference
+chart; date-comparison rulers are not shared. The `inference` view reads the same curves
+with `readAt` and `readBaseline`, described below. Tooltip scrolling and viewport limits
+only affect access to existing actions; neither changes API data or calculations.
+
+`readAt` takes up to eight comma-separated positive x values in `xAxis` units and adds
+`readings[]`, one entry per x and drawn curve of at least two points: `at`, `curve`, `source`,
+`hwKey`, `precision`, `powerRole`, `label`, `date`, `xMin`, `xMax` and `value`. `value` is
+interpolated on the line the chart draws through the frontier (or the power envelope), even
+when `optimal=false` returns more points, and assumes the chart's default axis scales. It is
+`null` outside `xMin` to `xMax`. Describe it as interpolated, not measured.
+`readBaseline` requires `readAt`. Pass a `readings[].curve` key, or `hwKey` or
+`hwKey|precision` when that names one official curve; anything else returns 400 with the
+accepted keys. `ratioToBaseline` divides `value` by the baseline's value at the same x (the
+vertical ruler), and `xMaxRatioToBaseline` divides `xMax` by the baseline's (the horizontal ruler).
+
+`currentConfig` keeps one serving configuration in the current series and overlays;
+`baselineConfig` does the same for the comparison dates or runs and requires `dates`, or
+`start` and `end`. Pass a configuration's exact `key` from `/api/v1/views/overview`,
+URL-encoded. A key with no matching rows returns empty series. Models whose deployment
+details are withheld return 400 for both, as they do for `serviceCompare` and `powerFit`.
+
+`i_rulers` 与 `i_hrulers` 属于主推理图表的浏览器分享链接，日期对比图的标尺不会被分享。`inference` 视图可用
+`readAt` 和 `readBaseline` 读取同样的曲线。
+
+`readAt` 接受最多 8 个以逗号分隔的正数 x 值，单位与 `xAxis` 相同。响应会增加 `readings[]`，每个 x 与每条
+至少含两个点的曲线对应一项，字段包括 `at`、`curve`、`source`、`hwKey`、`precision`、`powerRole`、`label`、
+`date`、`xMin`、`xMax` 和 `value`。`value` 在图表沿前沿（或功耗包络线）绘制的曲线上插值得出，按图表默认的坐标轴
+刻度计算；即使 `optimal=false` 返回了更多数据点，也仍使用这条曲线。超出 `xMin` 至 `xMax` 时为 `null`。
+引用时应注明是插值，而非实测值。`readBaseline` 须与 `readAt` 同时使用，可传入 `readings[].curve` 键；
+若 `hwKey` 或 `hwKey|precision` 只对应一条官方曲线，也可直接使用，其他值返回 400 并列出可用的键。
+`ratioToBaseline` 为同一 x 处 `value` 与基准值之比（垂直标尺），`xMaxRatioToBaseline` 为 `xMax` 与基准曲线
+`xMax` 之比（水平标尺）。
+
+`currentConfig` 让当前序列与叠加运行只保留一个服务配置；`baselineConfig` 对用于比较的日期或运行应用同样的筛选，
+须指定 `dates`，或同时指定 `start` 和 `end`。两者均传入 `/api/v1/views/overview` 中该配置完整的 `key`，并进行
+URL 编码。没有匹配数据行时返回空序列。部署细节未公开的模型对这两个参数返回 400，对 `serviceCompare` 和
+`powerFit` 也是如此。
 
 For measured-power gauges, `optimal=true` keeps the chart's higher-power outer
 envelope. `frontier.direction` describes that boundary; `metric.direction` retains
@@ -1136,7 +1199,7 @@ provisioned values do not change. Without `pue` the response is unchanged; with 
 `params.pue` echoes the value. The dashboard has no PUE control.
 
 The PowerX dashboard tab (`/pwx`, `/zh/pwx`) is a presentation of the
-`inference` view; `role` (above) is its only selector of its own. Its Energy per Token, Power Draw, Breakdown and
+`inference` view; `role` (above), `breakdownAt` and `breakdownPoints` (below) are its own selectors. Its Energy per Token, Power Draw, Breakdown and
 Over Time tabs select existing `metric` values; the chip comparison and
 per-chip drill-down read `powerBreakdowns` (`powerBreakdown=true`). The drill-down's chart
 and the comparison bars fold the twelve parts into six hatched layers (`gpu`; `measuredCpu`;
@@ -1166,14 +1229,14 @@ chip comparison stacks IT plus the facility (PUE) part by default; an Include fa
 stacked area, `i_pbview`, stacked area by default) is open inline under its bar and follows the Compare At slider (`i_at`, tok/s/user, default 80
 clamped into the range the visible chips cover; each chip's row reads its `powerBreakdowns` point
 nearest that value on a log scale, and a chip with no point within 1.5× is named as not benchmarked
-near it; presentation only, no API selector), and the view
+near it; API `breakdownAt`), and the view
 itself is `i_pcompare=breakdown` (no boundary line chart; the boundaries are compared on Power
 Draw under Boundary: All). Chip rows keep a fixed order (registry hardware order, unofficial-run
 lines after) whatever the slider reads. Clicking a column of the open drill-down pins that chip's
 compared point to that column (`i_pbpoint`, `seriesKey:concurrency` pairs joined by commas,
 only for pinned chips); the slider does not move and the other chips keep their slider-derived
-point, moving the slider drops every pin, and a `×` marker on the row unpins one chip. This is
-presentation over the `powerBreakdowns` rows the API already returns, not a selector. Over Time adds a Load Swings table per
+point, moving the slider drops every pin, and a `×` marker on the row unpins one chip (API
+`breakdownPoints`). Over Time adds a Load Swings table per
 trace (peak, min, pre-window P5, mean, P5/P95, max 1 s and 5 s change, ramp up/down, volatility;
 pre-window P5, `stats.preWindowP5`, is not an idle measurement),
 a ×72 per NVL72 Rack switch, and per-point CSV / JSON downloads served by
@@ -1182,7 +1245,8 @@ a ×72 per NVL72 Rack switch, and per-point CSV / JSON downloads served by
 buckets; under a GPU Role each lane is one pool's GPU rows (`devices[].role`). Add `series=1`
 (JSON only) to get each entry's `trace`: the per-GPU one-second buckets the Power Timeline
 draws (`t` seconds from `startUnixMs`, `gpus`, `devices[].role`, `power` rows in W per GPU
-whatever `scale` is, `meanWatts`) and `servingWindow` in unix ms from the power audit. Apart from `role`, none of this adds `inference` view selectors.
+whatever `scale` is, `meanWatts`) and `servingWindow` in unix ms from the power audit. Apart from
+`role`, `breakdownAt` and `breakdownPoints`, none of this adds `inference` view selectors.
 A share link with `i_pcompare=all` (not offered by the UI) adds both provisioned bounds to those three. Inference Performance offers no power metrics: an `/infx/inference` link with a
 measured `metric`, or with a power-tier filter and no `metric`, opens `/pwx` with the same
 filters (the latter on the Power Draw scatter, `i_metric=y_measuredAvgPower`, as it used to chart power). Historical Trends keeps its measured power and energy metrics.
@@ -1204,9 +1268,22 @@ P90) and keeps the Boundary control; the Provisioned Bound toggle does not apply
 - Historical Trends does not offer the median or P90, and the `historical` view returns 400 for
   them.
 
-PowerX 仪表板标签页（`/pwx`、`/zh/pwx`）是 `inference` 视图的另一种呈现，除 `role`（见上文）外不新增选择项；
+`breakdownAt=<tok/s/user>` returns the chip comparison as `breakdownComparison`. Each `rows[]`
+entry is a measured point, never an interpolation: the one nearest `at` on a log scale, within
+`maxRatio` (1.5). It has `key`, `concurrency`, `interactivity`, `wattsPerGpu` by part,
+`totalWattsPerGpu`, `itWattsPerGpu` (without the facility part), `pue`, `cpuBasis`,
+`chassisBasis` and the source `point`. Compare the rows' `interactivity` values before
+quoting a difference, since they can differ from `at` and from each other. Chips with no point
+in range are listed in `outOfRange[]` with their measured interactivity range. The API has no
+default target: the slider's 80 tok/s/user applies only on the page.
+`breakdownPoints=<key>:<concurrency>,...` pins rows to a load and requires `breakdownAt`. Take
+`key` from `rows[].key` (`hwKey|precision`, plus `|run<N>` on an overlay). A row uses the
+nearest point and reports `pinned: false` when its pin has no point at that concurrency.
+
+PowerX 仪表板标签页（`/pwx`、`/zh/pwx`）是 `inference` 视图的另一种呈现，除 `role`（见上文）、`breakdownAt` 和 `breakdownPoints`（见下文）外不新增选择项；
 芯片对比与单芯片下钻读取 `powerBreakdowns`；下钻图与对比横条把十二个部件合并为六层带斜线填充的分层（`gpu`；`measuredCpu`；服务器部件 `cpu` + `memory` + `nic` + `nvswitch` + `storage` + `other`；`fans` + `psuLoss`；`network`；`facility`），图旁的部件列表逐项列出对比点的各部件，API 仍返回十二个部件。没有受支持系统功耗模型的芯片会标注为未显示。
-“功耗边界”控件列出三个边界：GPU（`gpu-measured`）、IT（`it-modeled`，不含 PUE）与数据中心（`utility-modeled`），外加“全部”；“全部”（`i_pcompare=boundaries`）在“功耗”或“每 Token 能耗”散点图上按芯片绘制这三条（仅 GPU 实线、IT 虚线、数据中心点划线），图例、提示框、表格与 CSV 也沿用这一叫法；曲线标签沿用推理图表的标签样式，每个芯片一个；页面不再有第二层控件。页面上每个功耗数值都带有 GPU / IT / 数据中心标签，含义见标签自身的提示框。四个视图为图表上方的标签页；“功耗边界”“能耗计量”与“显示为”，以及“统计量”和“预配上限”（关闭 | 整体预配，`i_pcompare=provisioned`：每芯片仅绘制 GPU 实测功耗实线与整体预配功耗虚线两条线）都是图表配置中的普通控件，仅在适用的视图上显示。一个 GPU 角色控件（全部 GPU · 预填充 · 解码 · 预填充 vs 解码，`i_role=all|prefill|decode|split`，API 参数 `role`，见上文）作用于所有视图，位于图表配置的“高级”区域。“功耗”视图按 TDP 占比显示时，会在各芯片 P90 功耗与 100% 之间填充余量，并附带“功耗 vs 额定值”图（每条曲线全部实测点的平均功耗占 TDP 的最低、中位与最高值，以及最高 P90，即 `headroom.rows[].rating`；“所有当前模型”范围改读 `GET /api/v1/views/powerx-rating`：将所有当前（非弃用）模型或 `models` 指定模型的全部实测点按 GPU 类型汇总，先 NVIDIA 后 AMD，字段同为 `rating`，并给出各模型点数与 `excludedGpus`（额定值未定的 VR200）；`date` 读取快照，每个 `unofficialrun` 会按同样方式汇总为一条 `overlays`，以该运行的颜色绘于对应 GPU 类型下方）、余量表（`headroom=true`）与 CSV 下载，以及其下的“按实测功耗规划”面板（`sizing=true`，参数 `sizingAt` 默认 150 tok/s/user、`sizingHeadroom` 默认 10%：按每 GPU 实测 P90 功耗加余量规划时每 GW GPU 功耗可容纳的 GPU 数 `gpusPerGw = 1e9 ÷ (p90Watts × (1 + 余量))`，对比按额定值的 `gpusPerGwAtRating = 1e9 ÷ tdpWatts`，给出 `gainPercent` 与盈亏平衡余量 `breakEvenHeadroomPercent`；每行另含同一预算下的 token 吞吐量：`tpPerGpu`（sizingAt 处每 GPU 总 tok/s，插值方式相同）、`tpPerMwAtRating = tpPerGpu × 1e6 ÷ tdpWatts` 与 `tpPerMw = tpPerGpu × 1e6 ÷ (p90Watts × (1 + 余量))`，均按每兆瓦 GPU 功耗计，无吞吐量数据时为 null；面板的“显示”开关可在“每 GW GPU 数”与“每 MW token 数”之间切换（横条按 `tpPerMw` 排序，刻度线标出 `tpPerMwAtRating`）；未覆盖 sizingAt 的曲线省略；分享链接参数 `i_szat`、`i_szhr`、`i_szgpu`、`i_szmetric=tput`，非官方运行以其颜色绘制；仅为示意，不构成在无功率封顶时超额配置的建议）。“功耗构成”中芯片对比默认堆叠 IT 部分与数据中心开销（PUE）部分；关闭“计入数据中心开销”开关（仅为展示，不新增 API 选择项）后只显示 IT 部分；所对比芯片的“随负载变化”下钻图（堆叠柱状图或堆叠面积图，`i_pbview`）默认即在其横条下方内联展开，并随“对比点”滑块切换芯片（`i_at`，单位 tok/s/user，默认 80，并限制在可见芯片共同覆盖的范围内；每个芯片的行取其 `powerBreakdowns` 中按对数距离最接近该值的数据点，1.5 倍以内没有数据点的芯片会标注为未在该交互性附近测试；仅为展示，不新增 API 选择项），该视图本身为 `i_pcompare=breakdown`（不再有功耗边界曲线图；边界对比位于“功耗”视图的“功耗边界：全部”）。芯片行的顺序固定（按硬件注册表顺序，非官方运行的曲线排在其后），不随滑块变化。点击已展开下钻图中的某一列，会把该芯片的对比点固定在该列（`i_pbpoint`，以逗号分隔的 `seriesKey:concurrency`，仅包含已固定的芯片）；滑块不会移动，其他芯片仍按滑块取点，移动滑块会清除所有固定点，行上的 `×` 标记可单独取消该芯片的固定。这只是对 API 已返回的 `powerBreakdowns` 数据的展示方式，并非新的选择项。“随时间变化”新增每条曲线的负载波动表（峰值、最小值、窗口前 P5、均值、P5/P95、最大 1 秒与 5 秒变化、上升/下降速率、波动率；窗口前 P5 即 `stats.preWindowP5`，并非空闲功耗测量）、“×72（每 NVL72 机架）”开关，以及由 `/api/v1/gpu-metrics-point/stats`（`format=csv|json`、`scale=gpu|nvl72`、`role=all|prefill|decode|split`）提供的逐点 CSV / JSON 下载，该接口用同一函数基于同一已存数据桶计算统计；选择 GPU 角色时每条通道只取该池的 GPU 行（`devices[].role`）。加上 `series=1`（仅 JSON）可获得每条记录的 `trace`：功耗时间线绘制的每 GPU 一秒数据桶（`t` 为距 `startUnixMs` 的秒数、`gpus`、`devices[].role`、无论 `scale` 为何均为每 GPU 瓦数的 `power` 行、`meanWatts`），以及来自功耗审计、以 unix 毫秒表示的 `servingWindow`。除 `role` 外，这些都不新增 `inference` 视图的选择项。分享链接带 `i_pcompare=all`（界面不提供）时，会在这三个边界之上加入两个额定边界。
+“功耗边界”控件列出三个边界：GPU（`gpu-measured`）、IT（`it-modeled`，不含 PUE）与数据中心（`utility-modeled`），外加“全部”；“全部”（`i_pcompare=boundaries`）在“功耗”或“每 Token 能耗”散点图上按芯片绘制这三条（仅 GPU 实线、IT 虚线、数据中心点划线），图例、提示框、表格与 CSV 也沿用这一叫法；曲线标签沿用推理图表的标签样式，每个芯片一个；页面不再有第二层控件。页面上每个功耗数值都带有 GPU / IT / 数据中心标签，含义见标签自身的提示框。四个视图为图表上方的标签页；“功耗边界”“能耗计量”与“显示为”，以及“统计量”和“预配上限”（关闭 | 整体预配，`i_pcompare=provisioned`：每芯片仅绘制 GPU 实测功耗实线与整体预配功耗虚线两条线）都是图表配置中的普通控件，仅在适用的视图上显示。一个 GPU 角色控件（全部 GPU · 预填充 · 解码 · 预填充 vs 解码，`i_role=all|prefill|decode|split`，API 参数 `role`，见上文）作用于所有视图，位于图表配置的“高级”区域。“功耗”视图按 TDP 占比显示时，会在各芯片 P90 功耗与 100% 之间填充余量，并附带“功耗 vs 额定值”图（每条曲线全部实测点的平均功耗占 TDP 的最低、中位与最高值，以及最高 P90，即 `headroom.rows[].rating`；“所有当前模型”范围改读 `GET /api/v1/views/powerx-rating`：将所有当前（非弃用）模型或 `models` 指定模型的全部实测点按 GPU 类型汇总，先 NVIDIA 后 AMD，字段同为 `rating`，并给出各模型点数与 `excludedGpus`（额定值未定的 VR200）；`date` 读取快照，每个 `unofficialrun` 会按同样方式汇总为一条 `overlays`，以该运行的颜色绘于对应 GPU 类型下方）、余量表（`headroom=true`）与 CSV 下载，以及其下的“按实测功耗规划”面板（`sizing=true`，参数 `sizingAt` 默认 150 tok/s/user、`sizingHeadroom` 默认 10%：按每 GPU 实测 P90 功耗加余量规划时每 GW GPU 功耗可容纳的 GPU 数 `gpusPerGw = 1e9 ÷ (p90Watts × (1 + 余量))`，对比按额定值的 `gpusPerGwAtRating = 1e9 ÷ tdpWatts`，给出 `gainPercent` 与盈亏平衡余量 `breakEvenHeadroomPercent`；每行另含同一预算下的 token 吞吐量：`tpPerGpu`（sizingAt 处每 GPU 总 tok/s，插值方式相同）、`tpPerMwAtRating = tpPerGpu × 1e6 ÷ tdpWatts` 与 `tpPerMw = tpPerGpu × 1e6 ÷ (p90Watts × (1 + 余量))`，均按每兆瓦 GPU 功耗计，无吞吐量数据时为 null；面板的“显示”开关可在“每 GW GPU 数”与“每 MW token 数”之间切换（横条按 `tpPerMw` 排序，刻度线标出 `tpPerMwAtRating`）；未覆盖 sizingAt 的曲线省略；分享链接参数 `i_szat`、`i_szhr`、`i_szgpu`、`i_szmetric=tput`，非官方运行以其颜色绘制；仅为示意，不构成在无功率封顶时超额配置的建议）。“功耗构成”中芯片对比默认堆叠 IT 部分与数据中心开销（PUE）部分；关闭“计入数据中心开销”开关（仅为展示，不新增 API 选择项）后只显示 IT 部分；所对比芯片的“随负载变化”下钻图（堆叠柱状图或堆叠面积图，`i_pbview`）默认即在其横条下方内联展开，并随“对比点”滑块切换芯片（`i_at`，单位 tok/s/user，默认 80，并限制在可见芯片共同覆盖的范围内；每个芯片的行取其 `powerBreakdowns` 中按对数距离最接近该值的数据点，1.5 倍以内没有数据点的芯片会标注为未在该交互性附近测试；对应 API 参数 `breakdownAt`），该视图本身为 `i_pcompare=breakdown`（不再有功耗边界曲线图；边界对比位于“功耗”视图的“功耗边界：全部”）。芯片行的顺序固定（按硬件注册表顺序，非官方运行的曲线排在其后），不随滑块变化。点击已展开下钻图中的某一列，会把该芯片的对比点固定在该列（`i_pbpoint`，以逗号分隔的 `seriesKey:concurrency`，仅包含已固定的芯片）；滑块不会移动，其他芯片仍按滑块取点，移动滑块会清除所有固定点，行上的 `×` 标记可单独取消该芯片的固定（对应 API 参数 `breakdownPoints`）。“随时间变化”新增每条曲线的负载波动表（峰值、最小值、窗口前 P5、均值、P5/P95、最大 1 秒与 5 秒变化、上升/下降速率、波动率；窗口前 P5 即 `stats.preWindowP5`，并非空闲功耗测量）、“×72（每 NVL72 机架）”开关，以及由 `/api/v1/gpu-metrics-point/stats`（`format=csv|json`、`scale=gpu|nvl72`、`role=all|prefill|decode|split`）提供的逐点 CSV / JSON 下载，该接口用同一函数基于同一已存数据桶计算统计；选择 GPU 角色时每条通道只取该池的 GPU 行（`devices[].role`）。加上 `series=1`（仅 JSON）可获得每条记录的 `trace`：功耗时间线绘制的每 GPU 一秒数据桶（`t` 为距 `startUnixMs` 的秒数、`gpus`、`devices[].role`、无论 `scale` 为何均为每 GPU 瓦数的 `power` 行、`meanWatts`），以及来自功耗审计、以 unix 毫秒表示的 `servingWindow`。除 `role`、`breakdownAt` 和 `breakdownPoints` 外，这些都不新增 `inference` 视图的选择项。分享链接带 `i_pcompare=all`（界面不提供）时，会在这三个边界之上加入两个额定边界。
+`breakdownAt=<tok/s/user>` 以 `breakdownComparison` 返回芯片对比。`rows[]` 中每一项都是实测数据点，不做插值：取按对数距离最接近 `at` 且在 `maxRatio`（1.5 倍）以内的点，给出 `key`、`concurrency`、`interactivity`、按部件列出的 `wattsPerGpu`、`totalWattsPerGpu`、`itWattsPerGpu`（不含数据中心开销部分）、`pue`、`cpuBasis`、`chassisBasis` 以及来源 `point`。各行的 `interactivity` 可能与 `at` 不同，彼此也可能不同，引用差异前请先核对。范围内没有数据点的芯片列入 `outOfRange[]`，并给出其实测交互性范围。API 不设默认目标值，滑块默认的 80 tok/s/user 仅用于页面。`breakdownPoints=<key>:<并发数>,...` 将某一行固定在指定负载，须与 `breakdownAt` 同时使用；`key` 取自 `rows[].key`（即 `hwKey|precision`，叠加运行另加 `|run<N>`）。若该并发数没有数据点，该行改用最接近的点，并返回 `pinned: false`。
 PUE 是功耗模型的假设值，并非任何站点的实测值：风冷机箱 1.3，液冷 NVL72 机架 1.1。可选查询参数 `pue`（须为有限值且不小于 1，否则返回 400，`param: "pue"`）会替换所有建模数据中心功耗值所用的 PUE：`inference` 中的 utility-modeled 指标、`powerBreakdowns` 的 `facility` 部分与建模空闲功耗；`profit-estimator-per-gigawatt` 中 `powerBasis=modeled` 或 `compare` 时的预算（`provisioned` 时返回 400，`powerSource.pue` 报告该值）；以及 `video` 的 `view=powerx`（其他视图返回 400）。数据中心功耗值随之线性缩放；GPU 实测、`it-modeled` 与预配功耗值不变。不带 `pue` 时响应不变；带上时 `params.pue` 回显该值。仪表板不提供 PUE 控件。
 Inference Performance 不再提供功耗指标：带实测 `metric`，或带功耗等级筛选但未指定 `metric` 的 `/infx/inference` 链接会以相同筛选条件打开 `/pwx`（后者落在“功耗”散点图上，即 `i_metric=y_measuredAvgPower`，与其原先绘制功耗的行为一致）。Historical Trends 仍保留实测功耗与能耗指标。
 “能耗计量：未缓存 Token”即 `metric=measuredJPerActiveToken`，仅 AgentX 与 GPU 边界（见 powerx.md）。
@@ -1218,7 +1295,7 @@ Inference Performance 不再提供功耗指标：带实测 `metric`，或带功�
 - 在其他 API 参数相同时，均值会返回（已按 `optimal` 与 `best` 筛选）但没有拆分结果的数据点，不出现在中位数与 P90 中，并计入 `queryEnergyOmitted`。
 - Historical Trends 不提供中位数与 P90，`historical` 视图对它们返回 400。
 
-These analytical results (`serviceCompare`, `roleShare`, `powerFit`, `powerBreakdown`, `headroom`, `sizing`) require JSON; enabling any with CSV returns 400. CSV exports plotted points except for All in Measured and its IT boundary, which export `tableRows`.
+These analytical results (`serviceCompare`, `roleShare`, `powerFit`, `powerBreakdown`, `breakdownAt`, `headroom`, `sizing`) and `readAt` require JSON; enabling any with CSV returns 400. CSV exports plotted points except for All in Measured and its IT boundary, which export `tableRows`.
 
 同等服务对比与同并发诊断仅通过 API 提供，查询参数为 `serviceCompare`、`serviceBaseline`、
 `serviceComparator` 和 `serviceTarget`；仪表板没有对应的服务对比控件、来源选择、目标值输入、
@@ -1306,13 +1383,15 @@ Explicit `compare=hardware` selects the hardware-reference comparison;
 explicit tiers such as `tier=50` remain supported. Engine, model, and row
 scope controls are unchanged. Share links omit the default tier and comparison.
 The API returns the resolved selections in `params` and the actual baseline
-window in `historicalWindow`.
+window in `historicalWindow`. Each configuration's `key` is accepted by `currentConfig`
+and `baselineConfig` on the `inference` view, to open its full curve.
 
 中文：`/overview`、`/zh/overview` 和 `GET /api/v1/views/overview`
 默认使用 `tier=100`（100 tok/s/user）和 `compare=30d`（对比一个月前）。
 显式传入 `compare=hardware` 可切换为硬件参照对比；`tier=50` 等其他档位仍然可用。
 引擎、模型和行范围控件保持不变。分享链接省略默认档位和对比模式；
 API 在 `params` 中返回实际采用的参数，并在 `historicalWindow` 中返回基线窗口。
+各配置的 `key` 可传给 `inference` 视图的 `currentConfig` 与 `baselineConfig`，用于读取其完整曲线。
 
 ### VideoGenX results overview
 

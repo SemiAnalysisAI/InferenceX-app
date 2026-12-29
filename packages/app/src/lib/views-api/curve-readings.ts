@@ -33,7 +33,8 @@ export type ReadingScale = 'linear' | 'log';
 
 /**
  * A drawn curve's y at `x`, or null outside its measured points. The chart draws the monotone
- * spline in pixels, so on a log x axis the spline runs over log x.
+ * spline in pixels, so on a log x axis the spline runs over log x. Like `d3.curveMonotoneX`,
+ * two points are joined by a straight segment instead of the spline's one-sided end slopes.
  */
 export function readCurveAt(
   points: InferenceCurve['points'],
@@ -44,7 +45,9 @@ export function readCurveAt(
   const project = scale === 'log' ? Math.log : (value: number) => value;
   const xs = points.map((point) => project(point.x));
   const ys = points.map((point) => point.y);
-  const value = hermiteInterpolate(xs, ys, monotoneSlopes(xs, ys), project(x));
+  const slopes =
+    points.length === 2 ? xs.map(() => (ys[1] - ys[0]) / (xs[1] - xs[0])) : monotoneSlopes(xs, ys);
+  const value = hermiteInterpolate(xs, ys, slopes, project(x));
   return Number.isFinite(value) ? value : null;
 }
 

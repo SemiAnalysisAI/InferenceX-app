@@ -44,6 +44,12 @@ function drawnPath(
   const numbers = path.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/gu)!.map(Number);
   const samples: { x: number; y: number }[] = [];
   let [x0, y0] = numbers;
+  // d3 draws two points as `M x,y L x,y`, not as a Bézier segment.
+  if (path.includes('L')) {
+    const [x1, y1] = numbers.slice(2);
+    samples.push({ x: x0, y: y0 }, { x: x1, y: y1 });
+    numbers.length = 2;
+  }
   for (let index = 2; index < numbers.length; index += 6) {
     const [x1, y1, x2, y2, x3, y3] = numbers.slice(index, index + 6);
     for (let step = 0; step <= 4000; step++) {
@@ -95,6 +101,38 @@ describe('curve readings', () => {
       }
     });
   }
+
+  // Two points are the segment d3 draws; the end segments of three use d3's one-sided slopes.
+  const SHORT_CURVES: [string, InferenceCurve['points']][] = [
+    ['two falling points', A.slice(0, 2)],
+    ['two rising points', [A[2], { x: 140, y: 5000 }]],
+    ['three falling points', B],
+    ['three points with a peak', [B[0], { x: 45, y: 4100 }, B[2]]],
+    ['three points with a flat start', [B[0], { x: 45, y: 2600 }, B[2]]],
+  ];
+  for (const scale of ['linear', 'log'] as const) {
+    it.each(SHORT_CURVES)(`matches the drawn path of %s on a ${scale} x axis`, (_name, points) => {
+      const x = (scale === 'log' ? scaleLog() : scaleLinear()).domain([10, 150]).range([0, 900]);
+      const y = scaleLinear().domain([0, 6000]).range([500, 0]);
+      const path = drawnPath(points, x, y);
+      for (const [index, start] of points.slice(0, -1).entries()) {
+        for (const f of [0.1, 0.5, 0.9]) {
+          const target = start.x + (points[index + 1].x - start.x) * f;
+          const hit = intersectPathAtX(path, x(target), { tolerance: 1e-9, maxIterations: 200 })!;
+          expect(readCurveAt(points, target, scale)! / y.invert(hit.y)).toBeCloseTo(1, 4);
+        }
+      }
+    });
+  }
+
+  it('reads two points on the straight segment between them', () => {
+    const points = [
+      { x: 10, y: 100 },
+      { x: 30, y: 20 },
+    ];
+    expect(readCurveAt(points, 20)).toBeCloseTo(60, 12);
+    expect(readCurveAt(points, Math.sqrt(300), 'log')).toBeCloseTo(60, 12);
+  });
 
   it('returns measured points exactly and nothing outside them', () => {
     expect(readCurveAt(A, 31)).toBe(3900);
