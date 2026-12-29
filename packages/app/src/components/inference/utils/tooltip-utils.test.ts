@@ -769,8 +769,8 @@ describe('buildPointDetails', () => {
           benchmark_type: 'agentic_traces',
           num_requests_successful: 9,
           num_requests_total: 10,
-          total_prompt_tokens: 12_345,
-          total_generation_tokens: 678,
+          client_prompt_tokens: 12_345,
+          client_generation_tokens: 678,
         }),
       }),
     );
@@ -1133,8 +1133,8 @@ describe('buildPointDetails', () => {
       p90_intvty: 178.571,
       p99_intvty: 150.4,
       p90_e2e_norm_intvty: 87.82,
-      total_prompt_tokens: 1000,
-      total_generation_tokens: 100,
+      client_prompt_tokens: 1000,
+      client_generation_tokens: 100,
     });
     expect(latencyCells(tooltipConfig({ data }))).toEqual([
       ['', 'Med', 'P90'],

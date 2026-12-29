@@ -179,6 +179,8 @@ export interface AggDataEntry {
   num_requests_successful?: number;
   total_prompt_tokens?: number;
   total_generation_tokens?: number;
+  client_prompt_tokens?: number;
+  client_generation_tokens?: number;
 }
 
 type AggDataConflictKeys =

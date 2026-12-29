@@ -331,8 +331,8 @@ describe('GPU comparison with unofficial runs', () => {
           ...overlay(64, 300),
           benchmark_type: 'agentic_traces',
           server_gpu_cache_hit_rate: 0.8,
-          total_prompt_tokens: 75000,
-          total_generation_tokens: 25000,
+          client_prompt_tokens: 75000,
+          client_generation_tokens: 25000,
         },
       ],
     );

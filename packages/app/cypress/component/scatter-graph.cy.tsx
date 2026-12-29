@@ -326,8 +326,8 @@ describe('ScatterGraph', () => {
         server_gpu_cache_hit_rate: 0.707,
         server_cpu_cache_hit_rate: 0.242,
         theoretical_cache_hit_rate: 0.973,
-        total_prompt_tokens: 566443844,
-        total_generation_tokens: 4180360,
+        client_prompt_tokens: 566443844,
+        client_generation_tokens: 4180360,
       }),
     ];
     mountWithProviders(
@@ -1108,8 +1108,8 @@ describe('ScatterGraph', () => {
       server_gpu_cache_hit_rate: 0.067,
       server_cpu_cache_hit_rate: 0.903,
       theoretical_cache_hit_rate: 0.969,
-      total_prompt_tokens: 566443844,
-      total_generation_tokens: 4180360,
+      client_prompt_tokens: 566443844,
+      client_generation_tokens: 4180360,
     };
     const data = [
       createMockInferenceData({ hwKey: 'b200_trt', x: 64, y: 320, ...rich }),

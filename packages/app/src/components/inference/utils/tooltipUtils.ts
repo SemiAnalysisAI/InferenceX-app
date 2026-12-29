@@ -25,7 +25,7 @@ import {
 } from '@/lib/power/power-basis';
 import { UTILIZATION_QUALIFIER } from '@/components/inference/utils/utilization';
 import { combinedCacheHit, engineCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
-import { cacheUnavailable, countersUnavailable } from '@/lib/benchmarks/server-evidence';
+import { cacheUnavailable } from '@/lib/benchmarks/server-evidence';
 import { QUERY_WEIGHT_SOURCE_LABELS, type QueryEnergy } from '@/lib/power/query-energy';
 import { chartStateHref } from '@/lib/routing/url-state';
 import { axisLabelUnit } from '@/lib/d3-chart/tooltip-shell';
@@ -1187,8 +1187,8 @@ const speculativeRows = (d: InferenceData, locale: Locale): PointDetailRow[] => 
 };
 
 const tokenBreakdownHTML = (d: InferenceData, locale: Locale): string => {
-  const prompt = d.total_prompt_tokens;
-  const generated = d.total_generation_tokens;
+  const prompt = d.client_prompt_tokens;
+  const generated = d.client_generation_tokens;
   if (
     prompt === undefined ||
     generated === undefined ||
@@ -1226,17 +1226,7 @@ const runtimeHTML = (d: InferenceData, locale: Locale): string => {
     rows.push(row(t.requests, `${successful ?? '?'} / ${total ?? '?'}${successPct}`));
   }
 
-  if (countersUnavailable(d))
-    return rowsHTML([...rows, row(t.tokens, CACHE_STRINGS[locale].unavailable)]);
-  const tokens = tokenBreakdownHTML(d, locale);
-  if (!tokens && d.total_prompt_tokens !== undefined) {
-    rows.push(row(t.promptTokens, formatNumber(d.total_prompt_tokens)));
-  }
-  if (!tokens && d.total_generation_tokens !== undefined) {
-    rows.push(row(t.generatedTokens, formatNumber(d.total_generation_tokens)));
-  }
-
-  return rowsHTML(rows) + tokens;
+  return rowsHTML(rows) + tokenBreakdownHTML(d, locale);
 };
 
 const ACTION_STRINGS = {

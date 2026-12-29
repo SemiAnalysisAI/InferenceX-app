@@ -1057,6 +1057,20 @@ describe('rowToAggDataEntry — J per active token', () => {
     }
   });
 
+  it('takes token counts from the client when the server counted everything twice', () => {
+    const entry = rowToAggDataEntry(
+      activeRow({
+        input_tput_tps: 166870.80499,
+        output_tput_tps: 1050.03308,
+        duration_seconds: 3620.86496,
+        total_prompt_tokens: 1208791938,
+        total_generation_tokens: 7620092,
+      }),
+    );
+    expect(entry.client_prompt_tokens).toBe(604216651);
+    expect(entry.client_generation_tokens).toBe(3802028);
+  });
+
   it('uses verified prefill cache measurements, including zero and host within external', () => {
     for (const hit of [0, 0.3]) {
       const row = activeRow(

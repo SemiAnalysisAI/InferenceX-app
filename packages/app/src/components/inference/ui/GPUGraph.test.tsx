@@ -91,8 +91,8 @@ describe('GPUGraph', () => {
         server_gpu_cache_hit_rate: 0.7,
         server_cpu_cache_hit_rate: 0.2,
         theoretical_cache_hit_rate: 0.95,
-        total_prompt_tokens: 75000,
-        total_generation_tokens: 25000,
+        client_prompt_tokens: 75000,
+        client_generation_tokens: 25000,
       }),
     );
     mountGpuGraph(
