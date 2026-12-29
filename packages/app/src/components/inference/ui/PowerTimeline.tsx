@@ -31,7 +31,7 @@ import { useUrlState } from '@/hooks/useUrlState';
 import { usePowerXSurface } from '@/components/inference/ui/powerx-surface';
 import { NVL72_GPUS_PER_RACK } from '@/lib/power/load-swing-stats';
 import { track, trackOncePerPageview } from '@/lib/analytics/analytics';
-import { computeToggle } from '@/lib/shared/toggle-set';
+import { computeLegendSelection } from '@/lib/shared/toggle-set';
 import { getModelSortIndex } from '@/lib/catalog/constants';
 import {
   chipLabel,
@@ -1008,8 +1008,15 @@ export default function PowerTimeline({
   const { hardwareConfig, hwTypesWithData } = useInferenceData();
   const { activeHwTypes, activeDates, scopePickPending } = useInferenceFilters();
   const { isLegendExpanded, highContrast } = useInferenceDisplay();
-  const { setBestPerSku, toggleHwType, selectAllHwTypes, setIsLegendExpanded, toggleActiveDate } =
-    useInferenceActions();
+  const {
+    setBestPerSku,
+    toggleHwType,
+    removeHwType,
+    selectAllHwTypes,
+    setIsLegendExpanded,
+    toggleActiveDate,
+    removeActiveDate,
+  } = useInferenceActions();
   const { allGraphs: comparisonSeries, runNumbering } = useComparisonSeries(providedRunNumbering);
   const { unofficialRunInfos, runIndexByUrl, activeOverlayHwTypes, setUnifiedOverlaySelection } =
     useUnofficialRun();
@@ -1120,22 +1127,24 @@ export default function PowerTimeline({
       resolveColor,
     ],
   );
-  const handleToggleHwType = useCallback(
-    (key: string) => {
+  const selectHwType = useCallback(
+    (key: string, hide = false) => {
       if (!overlayData) {
-        toggleHwType(key);
+        if (hide) removeHwType(key);
+        else toggleHwType(key);
         return;
       }
       setBestPerSku(false, { applySelection: false });
       const official = new Set([...officialHwTypes].filter((hw) => hwTypesWithData.has(hw)));
       setUnifiedOverlaySelection(
-        computeToggle(official, key, hwTypesWithData),
+        computeLegendSelection(official, key, hwTypesWithData, hide),
         activeOverlayHwTypes,
       );
     },
     [
       overlayData,
       toggleHwType,
+      removeHwType,
       setBestPerSku,
       officialHwTypes,
       hwTypesWithData,
@@ -1813,7 +1822,7 @@ export default function PowerTimeline({
           hw: key,
           isActive: officialHwTypes.has(key),
           onClick: () => {
-            handleToggleHwType(key);
+            selectHwType(key);
             track('latency_hw_type_toggled', { gpu: key });
           },
           tooltip: null,
@@ -1830,7 +1839,7 @@ export default function PowerTimeline({
     hardwareConfig,
     resolveColor,
     officialHwTypes,
-    handleToggleHwType,
+    selectHwType,
     t,
     comparison,
     comparisonSeries,
@@ -1961,7 +1970,7 @@ export default function PowerTimeline({
       grouped={comparison}
       disableActiveSort={comparison}
       legendItems={phoneTraceItems.length > 0 ? [...legendItems, ...phoneTraceItems] : legendItems}
-      onItemRemove={(hw) => legendItems.find((item) => item.hw === hw)?.onClick()}
+      onItemRemove={(id) => (comparison ? removeActiveDate(id) : selectHwType(id, true))}
       isLegendExpanded={isLegendExpanded}
       onExpandedChange={(expanded) => {
         setIsLegendExpanded(expanded);

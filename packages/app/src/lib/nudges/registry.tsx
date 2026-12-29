@@ -226,9 +226,9 @@ export const NUDGE_REGISTRY: NudgeDefinition[] = [
       title: 'Too Much on the Chart?',
       titleZh: '图表太拥挤？',
       description:
-        'Filter the legend below by vendor (NVIDIA or AMD), disaggregated or aggregated serving (disagg/agg), precision (FP8/FP4) and more to compare only what you care about.',
+        'Click a name in the legend to show only that line, then click more names to add them. Quick Filters narrow the legend by vendor, framework and more.',
       descriptionZh:
-        '使用下方图例按厂商 (NVIDIA 或 AMD)、分离式或聚合式服务 (disagg/agg)、精度 (FP8/FP4) 等筛选，只对比您关心的内容。',
+        '点击图例中的名称，即可只显示对应曲线；再点击其他名称可继续添加。“快捷筛选”可按厂商、框架、部署模式等缩小图例范围。',
       testId: 'filter-hint-nudge',
       slot: NUDGE_SLOTS.inferenceLegend,
     },
