@@ -93,15 +93,16 @@ jobs:
         if: ${{ always() }}
         run: cat "$RUNNER_TEMP/github-relay.log"
 
+  # The required check. It starts only when a test job failed or was cancelled, and then fails. When
+  # they all pass it is skipped, which GitHub counts as a passing required check.
   result:
     name: Unit tests
     needs: [unit]
-    if: ${{ always() }}
+    if: ${{ always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     timeout-minutes: 10
     # GitHub's one-core runner starts this job a few seconds sooner than any other runner here.
     runs-on: ubuntu-slim
     permissions: {}
     steps:
-      - name: Fail when a unit test job failed or was cancelled
-        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+      - name: Fail because a unit test job failed or was cancelled
         run: exit 1

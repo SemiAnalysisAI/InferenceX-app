@@ -3,6 +3,10 @@
 // Runs after `next build`; pages that were not prerendered keep their llms.txt summary. When most
 // pages have no prerendered HTML, no file is written, so search keeps fetching pages in the browser
 // rather than serving an index of summaries.
+// Parsing the pages keeps one core busy for seconds per locale, so a child process, started with the
+// argument `zh`, writes the Chinese index while this one writes the English.
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import {
   existsSync,
   mkdirSync,
@@ -13,6 +17,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
 import { SITE_URL } from '@semianalysisai/inferencex-constants';
@@ -77,12 +82,9 @@ const window = new JSDOM('').window;
 Object.assign(globalThis, { Node: window.Node, NodeFilter: window.NodeFilter });
 const parse = (html: string) => new JSDOM(html).window.document;
 
-const llms = await llmsTxt();
-const seeds = parseLlmsTxt(await llms.text(), [SITE_URL]);
-rmSync(path.join(outDir, 'site-search'), { recursive: true, force: true });
-mkdirSync(path.join(outDir, 'site-search'), { recursive: true });
-
-for (const locale of ['en', 'zh'] satisfies Locale[]) {
+async function writeIndex(locale: Locale): Promise<void> {
+  const llms = await llmsTxt();
+  const seeds = parseLlmsTxt(await llms.text(), [SITE_URL]);
   const index = await buildPrebuiltIndex({ locale, seeds, render, parse });
   const body = JSON.stringify(index);
   const pages = new Set(
@@ -93,10 +95,22 @@ for (const locale of ['en', 'zh'] satisfies Locale[]) {
     console.warn(
       `site search ${locale}: only ${pages.size} of ${index.paths.length} pages had prerendered HTML in ${appDir} (${found}); not writing an index, search will fetch pages in the browser`,
     );
-    continue;
+    return;
   }
   writeFileSync(path.join(outDir, prebuiltIndexUrl(locale)), body);
   console.log(
     `site search ${locale}: ${pages.size} of ${index.paths.length} pages from HTML, ${index.docs.length} sections, ${kb(body.length)} (${kb(gzipSync(body).length)} gzip)`,
   );
+}
+
+if (process.argv[2] === 'zh') {
+  await writeIndex('zh');
+} else {
+  rmSync(path.join(outDir, 'site-search'), { recursive: true, force: true });
+  mkdirSync(path.join(outDir, 'site-search'), { recursive: true });
+  const zh = spawn(process.execPath, [import.meta.filename, 'zh'], { stdio: 'inherit' });
+  const zhExit = once(zh, 'exit');
+  await writeIndex('en');
+  const [code] = await zhExit;
+  if (code !== 0) throw new Error(`site search zh: the index process exited with ${code}`);
 }
