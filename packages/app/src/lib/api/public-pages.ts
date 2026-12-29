@@ -63,9 +63,11 @@ export const publicPages = [
     `${getDashboardRoute('inference').path}/agentic`,
     api('benchmarks'),
     api('agentic-aggregates'),
+    view('agentx-catalog'),
   ),
   page(
     `${getDashboardRoute('inference').path}/agentic/[id]`,
+    view('agentx-point'),
     api('request-timeline'),
     api('derived-agentic-metrics'),
     api('trace-histograms'),

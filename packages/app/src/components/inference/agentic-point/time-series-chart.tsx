@@ -20,7 +20,14 @@ import {
   type ChartLegendEntry,
 } from './chart-shared';
 import { layoutChartLegend } from './chart-legend';
-import { interpAt, maxTimeSeriesValue, niceAxis, type ChartSeries } from './time-series-math';
+import {
+  cumulativeSourceShares,
+  interpAt,
+  maxTimeSeriesValue,
+  niceAxis,
+  validSample,
+  type ChartSeries,
+} from './time-series-math';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 export * from './time-series-math';
@@ -43,10 +50,6 @@ interface TimeSeriesChartProps {
 }
 
 const NO_REF_LINES: readonly ReferenceLine[] = [];
-
-function validSample({ t, value }: TimeSeriesPoint) {
-  return Number.isFinite(t) && Number.isFinite(value);
-}
 
 /** The distinct times within the chart, in order. Every series is already in time order. */
 function mergeTimes(series: readonly ChartSeries[], xMax: number): Float64Array {
@@ -476,37 +479,9 @@ export function StackedAreaChart({
   const xMax = Math.max(durationS, 1);
 
   const computed = useMemo(() => {
-    const entries = Object.entries(sourceSeries)
-      .map(([name, data]) => [name, data.filter((p) => validSample(p) && p.value >= 0)] as const)
-      .filter(([, v]) => v.length > 0);
-    if (entries.length === 0) return null;
-
-    const tValues = [...new Set(entries.flatMap(([, arr]) => arr.map((p) => p.t)))].toSorted(
-      (a, b) => a - b,
-    );
-
-    // ETL projects rates onto equal-duration ticks, so the common tick width
-    // cancels in the share. A gap does not extend the preceding rate.
-    const shares: Record<string, (number | null)[]> = {};
-    const totals = tValues.map(() => 0);
-    for (const [name, arr] of entries) {
-      const valByT = new Map<number, number>();
-      for (const { t, value } of arr) {
-        valByT.set(t, (valByT.get(t) ?? 0) + value);
-      }
-      let acc: number | null = null;
-      shares[name] = tValues.map((t, i) => {
-        const value = valByT.get(t);
-        if (value !== undefined) acc = (acc ?? 0) + value;
-        totals[i]! += acc ?? 0;
-        return acc;
-      });
-    }
-    for (const values of Object.values(shares)) {
-      for (const [i, count] of values.entries()) {
-        values[i] = count !== null && totals[i]! > 0 ? count / totals[i]! : null;
-      }
-    }
+    const cumulative = cumulativeSourceShares(sourceSeries);
+    if (!cumulative) return null;
+    const { tValues, shares } = cumulative;
     const times = Float64Array.from(tValues.filter((t) => t >= 0 && t <= xMax));
     return { tValues, shares, ...samplePositions(times, xMax) };
   }, [sourceSeries, xMax]);

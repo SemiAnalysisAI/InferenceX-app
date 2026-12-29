@@ -5,6 +5,8 @@ import { RESULTS_QUERY_PARAMS } from '@/components/video-benchmark/results';
  * Update the matching view docs and skills reference with every selector change.
  */
 export const VIEW_QUERY_PARAMS = {
+  'agentx-catalog': [],
+  'agentx-point': ['id', 'phase', 'source', 'at', 'timeline', 'maxSamples'],
   'cache-reuse': [
     'engine',
     'config',
