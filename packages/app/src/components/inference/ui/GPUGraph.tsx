@@ -23,10 +23,7 @@ import { InlineNudgeSlot } from '@/components/nudges/inline-nudge-slot';
 import { EngineComparisonConflictNotice } from '@/components/inference/ui/engine-comparison-conflict-notice';
 import { NUDGE_SLOTS } from '@/lib/nudges/inline-slot';
 import { Button } from '@/components/ui/button';
-import {
-  OFFICIAL_PREVIEW_SERIES,
-  selectPreviewSeries,
-} from '@/components/ui/official-preview-notice';
+import { OFFICIAL_PREVIEW_SERIES, selectPreviewSeries } from '@/lib/benchmarks/official-preview';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 import { getHardwareConfig } from '@/lib/catalog/constants';
 import { getInferenceHardwareConfig, getOverlayLineLabel } from '@/lib/benchmarks/inference-labels';

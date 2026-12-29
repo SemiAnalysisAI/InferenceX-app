@@ -43,10 +43,7 @@ import {
   createKnownIssueLayer,
   type KnownIssueAnnotation,
 } from '@/components/inference/utils/knownIssueAnnotations';
-import {
-  OFFICIAL_PREVIEW_SERIES,
-  selectPreviewSeries,
-} from '@/components/ui/official-preview-notice';
+import { OFFICIAL_PREVIEW_SERIES, selectPreviewSeries } from '@/lib/benchmarks/official-preview';
 import { D3Chart, type D3ChartHandle } from '@/lib/d3-chart/D3Chart';
 import type {
   LayerConfig,

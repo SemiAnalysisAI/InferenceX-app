@@ -90,3 +90,23 @@ export function upperPowerEnvelope(
   });
   return maximizeX ? envelope.toReversed() : envelope;
 }
+
+/**
+ * The points each drawn curve of one series runs through, per run date: the outer envelope for
+ * power metrics, otherwise the points as given (already the frontier).
+ */
+export function displayedCurvesByDate(
+  points: readonly InferenceData[],
+  metric: string,
+  direction: ParetoDirection | undefined,
+): Map<string, InferenceData[]> {
+  const groups = groupPointsByDate(points);
+  if (isPowerCurveMetric(metric) && direction) {
+    for (const [date, samples] of groups)
+      groups.set(
+        date,
+        upperPowerEnvelope(samples, direction, isPowerGaugeSeries(metric, samples[0])),
+      );
+  }
+  return groups;
+}

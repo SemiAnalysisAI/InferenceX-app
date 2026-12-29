@@ -187,6 +187,30 @@ export function parseNumberParam(
   return parsed;
 }
 
+/** Comma list of positive numbers, sorted and deduplicated, at most `max` of them. */
+export function parsePositiveListParam(value: string | null, param: string, max: number): number[] {
+  if (!value) return [];
+  const numbers = value.split(',').map((item) => (item.trim() ? Number(item) : Number.NaN));
+  if (!numbers.every((number) => Number.isFinite(number) && number > 0))
+    throw new ViewsApiParamError(param, `Invalid ${param}: ${value} (positive numbers required)`);
+  const unique = [...new Set(numbers)].toSorted((a, b) => a - b);
+  if (unique.length > max)
+    throw new ViewsApiParamError(param, `${param} accepts at most ${max} values`);
+  return unique;
+}
+
+/** An opaque identity, compared as given; undefined when omitted. Empty or oversized is a 400. */
+export function parseOpaqueKeyParam(
+  value: string | null,
+  param: string,
+  max = 4096,
+): string | undefined {
+  if (value === null) return undefined;
+  if (!value || value.length > max)
+    throw new ViewsApiParamError(param, `${param} must have 1 to ${max} characters`);
+  return value;
+}
+
 /**
  * Optional facility PUE override for modeled facility power: a finite number >= 1, or
  * undefined when omitted (the model's cooling default, air 1.3 or liquid 1.1, applies).

@@ -205,6 +205,12 @@ export const VIEW_QUERY_PARAMS = {
     'sizingAt',
     'sizingHeadroom',
     'pue',
+    'readAt',
+    'readBaseline',
+    'breakdownAt',
+    'breakdownPoints',
+    'currentConfig',
+    'baselineConfig',
   ],
   'model-architectures': ['model'],
   operatorx: [

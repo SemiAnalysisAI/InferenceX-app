@@ -17,6 +17,10 @@ const layoutFields = new Set([
   'image',
   'workers',
   'recipe_fingerprint',
+  'recipeFingerprint',
+  // Composite keys and labels that embed the topology, recipe and image.
+  'sourceKey',
+  'configLabel',
   'parallelism',
   'topology',
   'tp',
