@@ -34,8 +34,8 @@ const point = (overrides: Partial<InferenceData> = {}): InferenceData =>
     server_gpu_cache_hit_rate: 0.707,
     server_cpu_cache_hit_rate: 0.242,
     theoretical_cache_hit_rate: 0.973,
-    total_prompt_tokens: 566_443_844,
-    total_generation_tokens: 4_180_360,
+    client_prompt_tokens: 566_443_844,
+    client_generation_tokens: 4_180_360,
     ...overrides,
   }) as InferenceData;
 
@@ -64,14 +64,17 @@ describe.each([
   ['historical', historical],
   ['unofficial', overlay],
 ] as const)('%s pinned details', (_name, render) => {
-  it('labels rejected counters unavailable without showing stale totals or cache', () => {
-    const data = point({ server_counter_status: 'mismatch', server_cache_available: true });
+  it('labels a rejected cache rate unavailable and keeps the token counts of the client', () => {
+    const data = point({
+      server_counter_status: 'mismatch',
+      server_cache_available: true,
+      total_prompt_tokens: 1_132_887_688,
+    });
     const html = render(config({ data }));
-    expect(html).not.toContain('data-pinned-tokens');
     expect(html).not.toContain('data-pinned-cache');
-    expect(text(html)).not.toContain('566,443,844');
     expect(text(html)).toContain('KV cache hit: Unavailable');
-    expect(text(html)).toContain('Tokens: Unavailable');
+    expect(text(html)).toContain('566,443,844');
+    expect(text(html)).not.toContain('1,132,887,688');
     expect(text(render(config({ data, locale: 'zh' })))).toContain('不可用');
   });
 
@@ -209,7 +212,7 @@ describe.each([
 
   it('draws the token split proportionally while keeping exact counts', () => {
     const html = render(
-      config({ data: point({ total_prompt_tokens: 75, total_generation_tokens: 25 }) }),
+      config({ data: point({ client_prompt_tokens: 75, client_generation_tokens: 25 }) }),
     );
     expect(html).toContain('data-token-prompt style="width: 75%;"');
     expect(html).toContain('data-token-generated style="width: 25%;"');
@@ -220,12 +223,12 @@ describe.each([
 
   it('does not invent token proportions for partial, invalid, or zero data', () => {
     for (const count of [undefined, Number.NaN, Number.POSITIVE_INFINITY, -1]) {
-      expect(render(config({ data: point({ total_generation_tokens: count }) }))).not.toContain(
+      expect(render(config({ data: point({ client_generation_tokens: count }) }))).not.toContain(
         'data-pinned-tokens',
       );
     }
     const zero = render(
-      config({ data: point({ total_prompt_tokens: 0, total_generation_tokens: 0 }) }),
+      config({ data: point({ client_prompt_tokens: 0, client_generation_tokens: 0 }) }),
     );
     expect(zero).toContain('data-token-prompt style="width: 0%;"');
     expect(zero).toContain('data-token-generated style="width: 0%;"');
