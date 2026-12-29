@@ -29,6 +29,8 @@ import { currentChartSearch } from '@/lib/routing/url-state';
 import { resolveAgenticDetailOrigin } from '@/lib/routing/agentic-detail-origin';
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
 
+import { usesPromptDenominator } from './metric-scope';
+import { hasCombinedCache, metricSourceSeries } from './server-chart-data';
 import { MetricScopeNote, metricScope, MetricSourceToolbar } from './metric-source-toolbar';
 import { InfoHelp } from '@/components/ui/option-info';
 import { METRIC_HELP } from './metric-help';
@@ -40,7 +42,7 @@ import {
   type ServerSeriesLike,
   type StagePhase,
 } from './phase-slice';
-import { combinedChartCache, PointSummary } from './point-summary';
+import { PointSummary } from './point-summary';
 import type { RequestCharts } from './request-charts';
 import { RequestMetricOverTime, SequenceMetricCard } from './request-metric-cards';
 import {
@@ -321,19 +323,7 @@ function PointDetail({ id }: Props) {
     if (traceBlocked || scope.responseOnly) return undefined;
     if (metricSourceId === 'all') return metrics ?? undefined;
     const src = metricSourceQuery.data;
-    if (src) {
-      return {
-        kvCacheUsage: src.kvCacheUsage,
-        prefixCacheHitRate: src.prefixCacheHitRate,
-        queueDepth: src.queueDepth,
-        promptTokensBySource: src.promptTokensBySource,
-        prefillTps: src.promptTps,
-        decodeTps: src.generationTps,
-        prefixCacheHitsTps: src.prefixCacheHitsTps,
-        hostKvCacheUsage: src.hostKvCacheUsage,
-        kvCacheUsageByEngine: src.kvCacheUsageByEngine,
-      };
-    }
+    if (src) return metricSourceSeries(src);
     return undefined;
   }, [metrics, metricSourceId, metricSourceQuery.data, traceBlocked, scope.responseOnly]);
   const serverLoading =
@@ -582,18 +572,13 @@ function PointDetail({ id }: Props) {
               prefixMeta={selectedMetricSource || availability.cache ? undefined : metrics?.meta}
               pooledGauges={!selectedMetricSource && scope.pooledGauges}
               responseOnly={scope.responseOnly || (metricsQuery.isError && !metrics)}
-              promptDenominator={
-                selectedMetricSource
-                  ? ['role:prefill', 'role:decode'].includes(metricSourceId)
-                  : scope.scope === 'service' &&
-                    scope.family !== 'atom' &&
-                    scope.family !== 'tokenspeed'
-              }
+              promptDenominator={usesPromptDenominator(
+                scope,
+                selectedMetricSource ? metricSourceId : null,
+              )}
               combinedCache={Boolean(
                 metrics &&
-                (combinedChartCache(metrics.meta, baseServerSeries?.promptTokensBySource) ||
-                  (scope.family === 'trt' &&
-                    baseServerSeries?.promptTokensBySource['cache hit']?.length)),
+                hasCombinedCache(metrics, scope.family, baseServerSeries?.promptTokensBySource),
               )}
               atom={scope.family === 'atom'}
               throughputSeries={throughputSeries}

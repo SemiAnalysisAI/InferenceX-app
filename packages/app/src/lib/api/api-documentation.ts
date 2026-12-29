@@ -41,6 +41,7 @@ import { operations as fleetViews } from '../views-api/docs/fleet';
 import { operations as gpuSpecsViews } from '../views-api/docs/gpu-specs';
 import { operations as historicalViews } from '../views-api/docs/historical';
 import { operations as inferenceViews } from '../views-api/docs/inference';
+import { operations as agentxViews } from '../views-api/docs/agentx';
 import { operations as modelArchitectureViews } from '../views-api/docs/model-architectures';
 import { operations as operatorXViews } from '../views-api/docs/operatorx';
 import { operations as optionsViews } from '../views-api/docs/options';
@@ -1295,6 +1296,7 @@ export const apiOperations: readonly ApiOperation[] = [
     ...operatorXViews,
   ]),
   ...extensionViews,
+  ...agentxViews,
   ...modelArchitectureViews,
   ...siteOperations,
   ...runPageOperations,
@@ -3714,8 +3716,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/reproduce',
     summary: text('Read how a benchmark result was produced', '读取基准测试结果的复现信息'),
     description: text(
-      'MiniMax M4 preview points return 404 because deployment details are withheld. Returns the stored configuration of one benchmark result, its producing workflow run, and the launch facts its stored logs record. config is identical to the stored config the dashboard Reproduce drawer shows. logs.launch lists the services, workers, frontends and benchmark command with each exact environment and command line that srtctl wrote to its sweep log (first 2 MiB); it is null for runs launched without srtctl. logs.engine has the arguments vLLM or SGLang printed at startup and the NCCL, CUDA (NCCL build) and TensorRT-LLM versions found in the first 1 MiB of one engine log. logs.config_files holds the srtctl recipe (config.yaml, recipe.lock.yaml) and engine config files saved with the logs, deduplicated by content; logs.fingerprints summarizes each worker fingerprint (GPU, driver, CUDA toolkit, NCCL, Python, OS, framework build); logs.benchmark_command is the benchmark client command. Bundles stored before these files were kept have empty lists. logs is null when no log bundle is stored. Nothing is inferred from the configuration.',
-      'MiniMax M4 预览结果不公开部署配置，因此返回 404。返回某个基准测试结果的已存储配置、产生该结果的工作流运行，以及其已存储日志中记录的启动信息。config 与仪表盘复现抽屉中显示的已存储配置完全一致。logs.launch 列出 srtctl 写入 sweep 日志（前 2 MiB）的各个服务、worker、前端和基准测试命令，以及每一项的完整环境变量和命令行；未使用 srtctl 启动的运行该字段为 null。logs.engine 包含 vLLM 或 SGLang 启动时输出的参数，以及在某个引擎日志前 1 MiB 中找到的 NCCL、CUDA（NCCL 构建版本）和 TensorRT-LLM 版本。logs.config_files 包含随日志保存的 srtctl 配置方案（config.yaml、recipe.lock.yaml）和引擎配置文件，内容相同的文件只保留一份；logs.fingerprints 汇总每个 worker 的环境指纹（GPU、驱动、CUDA 工具包、NCCL、Python、操作系统和框架构建版本）；logs.benchmark_command 为基准测试客户端命令。在开始保存这些文件之前存储的文件集合，对应列表为空。没有已存储日志时 logs 为 null。所有信息均不从配置推断。',
+      'MiniMax M4 preview points return 404 because deployment details are withheld. Returns the stored configuration of one benchmark result, its producing workflow run, and the launch facts its stored logs record. config is identical to the stored config the dashboard Reproduce drawer shows. logs.launch lists the services, workers, frontends and benchmark command with each exact environment and command line that srtctl wrote to its sweep log (first 2 MiB); it is null for runs launched without srtctl. logs.engine has the arguments vLLM or SGLang printed at startup and the NCCL, CUDA (NCCL build) and TensorRT-LLM versions found in the first 1 MiB of one engine log. logs.config_files holds the srtctl recipe (config.yaml, recipe.lock.yaml) and engine config files saved with the logs, deduplicated by content; logs.fingerprints summarizes each worker fingerprint (GPU, driver, CUDA toolkit, NCCL, Python, OS, framework build); logs.benchmark_command is the benchmark client command. Bundles stored before these files were kept have empty lists. logs is null when no log bundle is stored. Nothing is inferred from the configuration. command and environment are what the Reproduce drawer derives from these facts: the recorded launch script or engine arguments (or why there is none), and each recorded version or setting, null where the artifacts do not record it. Both are null for results the dashboard offers no Reproduce drawer for, such as accelerators other than NVIDIA and AMD GPUs.',
+      'MiniMax M4 预览结果不公开部署配置，因此返回 404。返回某个基准测试结果的已存储配置、产生该结果的工作流运行，以及其已存储日志中记录的启动信息。config 与仪表盘复现抽屉中显示的已存储配置完全一致。logs.launch 列出 srtctl 写入 sweep 日志（前 2 MiB）的各个服务、worker、前端和基准测试命令，以及每一项的完整环境变量和命令行；未使用 srtctl 启动的运行该字段为 null。logs.engine 包含 vLLM 或 SGLang 启动时输出的参数，以及在某个引擎日志前 1 MiB 中找到的 NCCL、CUDA（NCCL 构建版本）和 TensorRT-LLM 版本。logs.config_files 包含随日志保存的 srtctl 配置方案（config.yaml、recipe.lock.yaml）和引擎配置文件，内容相同的文件只保留一份；logs.fingerprints 汇总每个 worker 的环境指纹（GPU、驱动、CUDA 工具包、NCCL、Python、操作系统和框架构建版本）；logs.benchmark_command 为基准测试客户端命令。在开始保存这些文件之前存储的文件集合，对应列表为空。没有已存储日志时 logs 为 null。所有信息均不从配置推断。command 和 environment 是复现抽屉根据上述信息生成的内容：记录的启动脚本或引擎参数（没有时给出原因），以及各项已记录的版本和设置，未记录的项为 null。仪表盘不提供复现抽屉的结果（例如 NVIDIA 和 AMD GPU 以外的加速器），这两个字段均为 null。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -3730,37 +3732,84 @@ export const apiOperations: readonly ApiOperation[] = [
         safePositiveIdSchema,
         447975,
       ),
+      parameter(
+        'prompt',
+        'query',
+        false,
+        'boolean',
+        'Add prompt, the deployment instructions for a coding agent that the drawer copies.',
+        '返回 prompt，即复现抽屉中可复制给编程智能体的部署说明。',
+        { type: 'boolean', default: false },
+        true,
+      ),
     ],
     responses: [
       success(
         'Stored config, producing run, and recorded launch facts.',
         '已存储的配置、产生结果的运行，以及记录的启动信息。',
-        objectSchema({
-          id: integerSchema,
-          config: anyObjectSchema,
-          run: objectSchema({
-            github_run_id: integerSchema,
-            run_attempt: integerSchema,
-            head_sha: nullableStringSchema,
-            run_url: nullableStringSchema,
-            created_at: nullableStringSchema,
-          }),
-          logs: {
-            oneOf: [
-              objectSchema({
-                files: arraySchema(stringSchema),
-                launch_file: nullableStringSchema,
-                engine_file: nullableStringSchema,
-                launch: { oneOf: [anyObjectSchema, { type: 'null' }] },
-                engine: { oneOf: [anyObjectSchema, { type: 'null' }] },
-                config_files: arraySchema(objectSchema({ file: stringSchema, text: stringSchema })),
-                fingerprints: arraySchema(anyObjectSchema),
-                benchmark_command: nullableStringSchema,
-              }),
-              { type: 'null' },
-            ],
+        objectSchemaWithOptional(
+          {
+            id: integerSchema,
+            config: anyObjectSchema,
+            run: objectSchema({
+              github_run_id: integerSchema,
+              run_attempt: integerSchema,
+              head_sha: nullableStringSchema,
+              run_url: nullableStringSchema,
+              created_at: nullableStringSchema,
+            }),
+            logs: {
+              oneOf: [
+                objectSchema({
+                  files: arraySchema(stringSchema),
+                  launch_file: nullableStringSchema,
+                  engine_file: nullableStringSchema,
+                  launch: { oneOf: [anyObjectSchema, { type: 'null' }] },
+                  engine: { oneOf: [anyObjectSchema, { type: 'null' }] },
+                  config_files: arraySchema(
+                    objectSchema({ file: stringSchema, text: stringSchema }),
+                  ),
+                  fingerprints: arraySchema(anyObjectSchema),
+                  benchmark_command: nullableStringSchema,
+                }),
+                { type: 'null' },
+              ],
+            },
+            command: {
+              oneOf: [
+                objectSchema({
+                  kind: { type: 'string', enum: ['recorded'] },
+                  file: stringSchema,
+                  script: stringSchema,
+                }),
+                objectSchema({
+                  kind: { type: 'string', enum: ['engine-args'] },
+                  file: stringSchema,
+                  engine: { type: 'string', enum: ['vLLM', 'SGLang'] },
+                  text: stringSchema,
+                }),
+                objectSchema({
+                  kind: { type: 'string', enum: ['unavailable'] },
+                  reason: { type: 'string', enum: ['no-logs', 'not-recorded'] },
+                }),
+                { type: 'null' },
+              ],
+            },
+            environment: {
+              oneOf: [
+                arraySchema(
+                  objectSchemaWithOptional(
+                    { key: stringSchema, value: nullableStringSchema, href: stringSchema },
+                    ['href'],
+                  ),
+                ),
+                { type: 'null' },
+              ],
+            },
+            prompt: nullableStringSchema,
           },
-        }),
+          ['prompt'],
+        ),
         {
           id: 447975,
           config: {
@@ -3858,12 +3907,21 @@ export const apiOperations: readonly ApiOperation[] = [
             benchmark_command:
               'agentx profile --url http://10.30.1.109:8000 --model deepseek-ai/DeepSeek-V4.1-Flash --concurrency 64',
           },
+          command: {
+            kind: 'recorded',
+            file: 'srt-single-node-logs/logs/sweep_32572.log',
+            script: 'vllm serve deepseek-ai/DeepSeek-V4.1-Flash --data-parallel-size 4',
+          },
+          environment: [
+            { key: 'gpu_sku', value: 'gb200' },
+            { key: 'driver_version', value: '580.126.20' },
+          ],
         },
       ),
       errorResponse(
         '400',
-        'id is missing or invalid.',
-        'id 缺失或无效。',
+        'id is missing or invalid, or prompt is not a boolean.',
+        'id 缺失或无效，或 prompt 不是布尔值。',
         PUBLIC_API_ERRORS.idRequired,
       ),
       errorResponse(

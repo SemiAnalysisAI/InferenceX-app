@@ -86,6 +86,22 @@ export const apiRouteCatalog = [
     sourceSha256: 'a7be0329b67bc74b6a502de44724a8f1f0059d107c3d4378f62f7fa3e3765990',
   },
   {
+    source: 'src/app/api/v1/views/agentx-catalog/route.ts',
+    path: '/api/v1/views/agentx-catalog',
+    method: 'GET',
+    classification: 'published-read',
+    operationId: 'get-agentx-catalog-view',
+    sourceSha256: 'c2a7d722c3e74b65bca536efdf76553f251ddce1246977b08135a0bba97c6a6c',
+  },
+  {
+    source: 'src/app/api/v1/views/agentx-point/route.ts',
+    path: '/api/v1/views/agentx-point',
+    method: 'GET',
+    classification: 'published-read',
+    operationId: 'get-agentx-point-view',
+    sourceSha256: '2a6ecdf6f4a010022b497f3ab825bee98a993c30376fd8e11f1e98e10fb4478c',
+  },
+  {
     source: 'src/app/api/v1/views/model-architectures/route.ts',
     path: '/api/v1/views/model-architectures',
     method: 'GET',

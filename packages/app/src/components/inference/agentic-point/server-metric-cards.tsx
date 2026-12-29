@@ -2,11 +2,7 @@
 
 import { useMemo } from 'react';
 
-import type {
-  PointMeta,
-  QueueDepthPoint,
-  TimeSeriesPoint,
-} from '@/hooks/api/use-trace-server-metrics';
+import type { PointMeta, QueueDepthPoint } from '@/hooks/api/use-trace-server-metrics';
 import { SegmentedToggle, type SegmentedToggleOption } from '@/components/ui/segmented-toggle';
 import { MultiSelect } from '@/components/ui/multi-select';
 import { track } from '@/lib/analytics/analytics';
@@ -19,15 +15,15 @@ import { METRIC_HELP } from './metric-help';
 import type { PhaseSlicedSeries, ServerSeriesLike } from './phase-slice';
 import type { RequestCharts } from './request-charts';
 import { StackedAreaChart, TimeSeriesChart } from './time-series-chart';
+import { intervalHitRates, kvCacheLines, queueDepthLine } from './server-chart-data';
 import {
+  buildThroughputChartSeries,
   cumulativeDifferenceMonotonic,
   cumulativeUniqueInputTokens,
-  buildThroughputChartSeries,
-  rollingAverage,
-  rollingRatioFromComponents,
-  rollingRatioOfSums,
   type ThroughputSeriesKey,
 } from './time-series-math';
+
+export { engineSeriesName, intervalHitRates } from './server-chart-data';
 
 // null is pending; undefined is a finished request without server telemetry.
 type SlicedServerSeries = PhaseSlicedSeries<ServerSeriesLike> | null | undefined;
@@ -156,18 +152,6 @@ const DP_RANK_PALETTE = [
   '#eab308',
 ];
 
-export function engineSeriesName(engineLabel: string, index: number, locale: Locale): string {
-  if (/^(?:[PD][1-9]\d*|prefill|decode|router|combined)$/u.test(engineLabel)) return engineLabel;
-  const fallback = locale === 'zh' ? `引擎 ${index + 1}` : `Engine ${index + 1}`;
-  // Legacy duplicate ranks can include a worker ID or host:port in parentheses.
-  const [rank] = engineLabel.split(' (', 1);
-  if (!rank || !/^(?:(?:DP|prefill|decode|router|combined) )?\d+(?: #\d+)?$/u.test(rank)) {
-    return fallback;
-  }
-  const label = /^\d/u.test(rank) ? `DP ${rank}` : rank;
-  return rank === engineLabel ? label : `${label} (${fallback})`;
-}
-
 interface GaugeProps {
   sliced: SlicedServerSeries;
   scopeLabel: string | null;
@@ -187,9 +171,6 @@ function cacheIntervalNote(sliced: SlicedServerSeries, combined: boolean, locale
     : undefined;
 }
 
-const validRate = ({ value }: TimeSeriesPoint) =>
-  Number.isFinite(value) && value >= 0 && value <= 1;
-
 export function KvCacheUtilizationCard({ sliced, scopeLabel }: GaugeProps) {
   const locale = useLocale();
   const t = SERVER_STRINGS[locale];
@@ -200,26 +181,21 @@ export function KvCacheUtilizationCard({ sliced, scopeLabel }: GaugeProps) {
       render={(size) => {
         if (!sliced) return sliced === null ? <ChartSkeleton /> : <ChartEmpty />;
         const serverSeries = sliced.series;
-        const chip = serverSeries.kvCacheUsage.filter(validRate);
-        const host = serverSeries.hostKvCacheUsage.filter(validRate);
-        const hasHost = host.length > 0;
-        const allEngines = serverSeries.kvCacheUsageByEngine ?? [];
-        const hasPerEngine = allEngines.length > 1;
-        const perEngine = allEngines
-          .map((e, i) => ({
-            name: engineSeriesName(e.engineLabel, i, locale),
-            data: rollingAverage(e.points.filter(validRate), 50),
-            color: DP_RANK_PALETTE[i % DP_RANK_PALETTE.length]!,
-            strokeWidth: 1,
-            strokeOpacity: 0.5,
-          }))
-          .filter((s) => s.data.length > 0);
+        const { chip, host, engines, hasPerEngine } = kvCacheLines(serverSeries, locale);
+        const hasHost = host.raw.length > 0;
+        const perEngine = engines.map(({ name, index, average }) => ({
+          name,
+          data: average,
+          color: DP_RANK_PALETTE[index % DP_RANK_PALETTE.length]!,
+          strokeWidth: 1,
+          strokeOpacity: 0.5,
+        }));
         const series = [
           ...(hasPerEngine ? perEngine : []),
           {
             name: hasHost ? t.hbmAvg : hasPerEngine ? t.avg : t.chipKv,
-            data: rollingAverage(chip, 50),
-            rawData: hasPerEngine ? undefined : chip,
+            data: chip.average,
+            rawData: hasPerEngine ? undefined : chip.raw,
             color: hasPerEngine ? '#dc2626' : '#3b82f6',
             strokeWidth: hasPerEngine ? 3.5 : 2,
           },
@@ -227,8 +203,8 @@ export function KvCacheUtilizationCard({ sliced, scopeLabel }: GaugeProps) {
             ? [
                 {
                   name: t.cpuPoolAvg,
-                  data: rollingAverage(host, 50),
-                  rawData: host,
+                  data: host.average,
+                  rawData: host.raw,
                   color: '#f97316',
                   strokeWidth: 2,
                 },
@@ -315,12 +291,7 @@ export function RequestActivityCard({
         }
         if (!sliced) return sliced === null ? <ChartSkeleton /> : <ChartEmpty />;
         const queue = (key: Exclude<keyof QueueDepthPoint, 't'>) =>
-          rollingAverage(
-            sliced.series.queueDepth
-              .filter((p) => Number.isFinite(p[key]) && p[key] >= 0)
-              .map((p) => ({ t: p.t, value: p[key] })),
-            50,
-          );
+          queueDepthLine(sliced.series.queueDepth, key);
         return (
           <TimeSeriesChart
             series={[
@@ -351,28 +322,6 @@ export function RequestActivityCard({
       }}
     />
   );
-}
-
-export function intervalHitRates(
-  series: Pick<ServerSeriesLike, 'prefixCacheHitRate' | 'prefixCacheHitsTps' | 'prefillTps'>,
-  promptDenominator: boolean,
-) {
-  const rates = series.prefixCacheHitRate.filter(validRate);
-  const covered = new Set(rates.map((p) => p.t));
-  const hits = series.prefixCacheHitsTps.filter(
-    (p) => covered.has(p.t) && Number.isFinite(p.value) && p.value >= 0,
-  );
-  if (promptDenominator) {
-    // Service and role projections use the same prompt denominator. Do not
-    // interpret missing hits as zero or let a bad tick pollute adjacent windows.
-    const byTime = new Map(hits.map((p) => [p.t, p.value]));
-    const prompts = series.prefillTps.filter(
-      ({ t, value }) => Number.isFinite(value) && value > 0 && (byTime.get(t) ?? Infinity) <= value,
-    );
-    return rollingRatioOfSums(hits, prompts, 50, Infinity).filter(validRate);
-  }
-  if (hits.length === 0) return rollingAverage(rates, 50);
-  return rollingRatioFromComponents(rates, hits, series.prefillTps, 50, Infinity).filter(validRate);
 }
 
 export function PrefixCacheHitRateCard({

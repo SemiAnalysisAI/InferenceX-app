@@ -87,7 +87,7 @@ interface PhaseRequests extends RequestColumns {
   byEnd: Uint32Array;
 }
 
-function evenlySpaced(count: number, maxSamples: number): number[] {
+export function evenlySpaced(count: number, maxSamples: number): number[] {
   const stride = Math.max(1, Math.ceil(count / maxSamples));
   const indices = Array.from({ length: Math.ceil(count / stride) }, (_, i) => i * stride);
   if (count > 0 && indices.at(-1) !== count - 1) indices.push(count - 1);

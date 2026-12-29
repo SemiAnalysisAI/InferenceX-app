@@ -311,3 +311,45 @@ export function buildThroughputChartSeries(
   }
   return series;
 }
+
+export function validSample({ t, value }: TimeSeriesPoint) {
+  return Number.isFinite(t) && Number.isFinite(value);
+}
+
+/** Each prompt source's share of all prompt tokens counted so far, at every sampled time. */
+export function cumulativeSourceShares(
+  sourceSeries: Record<string, TimeSeriesPoint[]>,
+): { tValues: number[]; shares: Record<string, (number | null)[]> } | null {
+  const entries = Object.entries(sourceSeries)
+    .map(([name, data]) => [name, data.filter((p) => validSample(p) && p.value >= 0)] as const)
+    .filter(([, v]) => v.length > 0);
+  if (entries.length === 0) return null;
+
+  const tValues = [...new Set(entries.flatMap(([, arr]) => arr.map((p) => p.t)))].toSorted(
+    (a, b) => a - b,
+  );
+
+  // ETL projects rates onto equal-duration ticks, so the common tick width
+  // cancels in the share. A gap does not extend the preceding rate.
+  const shares: Record<string, (number | null)[]> = {};
+  const totals = tValues.map(() => 0);
+  for (const [name, arr] of entries) {
+    const valByT = new Map<number, number>();
+    for (const { t, value } of arr) {
+      valByT.set(t, (valByT.get(t) ?? 0) + value);
+    }
+    let acc: number | null = null;
+    shares[name] = tValues.map((t, i) => {
+      const value = valByT.get(t);
+      if (value !== undefined) acc = (acc ?? 0) + value;
+      totals[i]! += acc ?? 0;
+      return acc;
+    });
+  }
+  for (const values of Object.values(shares)) {
+    for (const [i, count] of values.entries()) {
+      values[i] = count !== null && totals[i]! > 0 ? count / totals[i]! : null;
+    }
+  }
+  return { tValues, shares };
+}
