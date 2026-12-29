@@ -450,7 +450,8 @@ describe('projection versions', () => {
       // Re-pinned after storage gained the clips files' helpers; how entries are projected is
       // unchanged.
       // VR200 is new to video deployments. Existing snapshots and clips use other hardware.
-      sources: 'f73e39e2aa7e74b2554d564f57cc0f37f0396e064c118124c39129aca9a72b31',
+      // Withdrawals apply only when reading results from the recorded entries.
+      sources: 'f30179af98954566efff26658c9740fa715f77b31267ee11d29ae91bc53f1e01',
     });
   });
 
@@ -459,7 +460,8 @@ describe('projection versions', () => {
     const sources = digestOf([...clipSources].filter((file) => !entrySources.has(file)));
     expect({ projection: VIDEO_CLIPS_PROJECTION, sources }).toEqual({
       projection: 1,
-      sources: '9619ab1f3372fab3563a7df8428ac0fdd1a24edda0aaa588ac1b947c994eb292',
+      // The writer still stores all clip sides, including those hidden from public views.
+      sources: '6229fc763a5b265ec9d91dcb7eb29c2ca6cac5b84191442bec5b106d0c219db1',
     });
   });
 });

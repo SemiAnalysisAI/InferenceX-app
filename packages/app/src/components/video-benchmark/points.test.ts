@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import type { VideoHistoryObservation, VideoHistoryPage } from './history';
-import { latestVideoCells, videoPoints } from './points';
+import { latestOlderEntries, latestVideoCells, namedRunPoints, videoPoints } from './points';
 
 const observation: VideoHistoryObservation = {
   id: 'sha:c1',
@@ -112,6 +112,27 @@ describe('videoPoints', () => {
     expect(videoPoints([versioned])[0].workloadKey).toBe(
       '{"plan":{"model_id":"m"},"semantics":null}',
     );
+  });
+  it('skips the two corrupt Wan results in saved History, named runs and older cells', () => {
+    const runId = '52395222846';
+    const wan = {
+      ...observation,
+      hardware: 'Vera Rubin NVL72',
+      model: 'Wan-AI/Wan2.2-T2V-A14B-Diffusers',
+    };
+    const entries = [18097469912, 18096438348, 18096286167].map((id, index) => ({
+      ...page.entries[0],
+      id: `${runId}.${id}`,
+      runId,
+      artifact: { ...artifact, id },
+      sources: [
+        { ...source, observations: [{ ...wan, id: `${id}:c1`, participating: 2 ** index }] },
+      ],
+    }));
+    const history = [{ ...page, entries }];
+    expect(videoPoints(history).map((p) => p.artifactId)).toEqual([18096286167]);
+    expect(namedRunPoints(history, runId).map((p) => p.artifactId)).toEqual([18096286167]);
+    expect(latestOlderEntries([], entries)).toEqual([entries[2]]);
   });
   it('sorts by HW_REGISTRY order, then concurrency', () => {
     const b200 = {

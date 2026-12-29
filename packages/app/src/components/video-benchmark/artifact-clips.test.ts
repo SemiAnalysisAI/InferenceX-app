@@ -20,8 +20,7 @@ const stored = (saved: StoredArtifact): ArtifactClips => {
 };
 
 /** Stored media, file checks, one scored clip and one the scorer skipped, with the run's log. */
-function published() {
-  const f = referenceQualityFixture();
+function published(f = referenceQualityFixture()) {
   const [source] = f.stored.sources;
   const run = source.documents.find(([path]) => path === 'gpu/c1/baseline/run.json')![1];
   for (const record of rows(at(run, 'records')))
@@ -64,6 +63,13 @@ describe('stored clips', () => {
     expect(() => clipSide(clips, { ...points[0], id: `${'0'.repeat(64)}:c1` })).toThrow(
       'Selected observation is not published',
     );
+  });
+
+  it('preserves the stored clip records when a result is withdrawn from display', () => {
+    const saved = published(referenceQualityFixture(4, '52395222846', 18097469912));
+    expect(pointsOf(saved)).toEqual([]);
+    const sides = Object.values(stored(saved).sides);
+    expect(sides.map((side) => side.records.length)).toEqual([4, 4, 4]);
   });
 
   it('are empty for a baseline and candidate bundle, which has observations but no serving cell', () => {

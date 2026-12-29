@@ -8,6 +8,7 @@ import {
   VIDEO_HISTORY_MAX_PAGES,
   type VideoHistoryPage,
 } from '@/components/video-benchmark/history';
+import { isWithdrawnVideoArtifact, visibleVideoEntry } from '@/components/video-benchmark/points';
 import { backfillClips, recordClips } from '@/lib/video/video-clips-store';
 import { recordVideoHistory } from '@/lib/video/video-history-store';
 import {
@@ -57,6 +58,12 @@ const PUBLISHED_READS = {
 const isPublishedFormat = (format: string | null): format is keyof typeof PUBLISHED_READS =>
   format !== null && Object.hasOwn(PUBLISHED_READS, format);
 
+// Apply withdrawals after the cache read so previously stored pages stay intact.
+const visibleHistory = (page: VideoHistoryPage) => ({
+  ...page,
+  entries: page.entries.filter(visibleVideoEntry),
+});
+
 export async function GET(request: NextRequest) {
   const query = request.nextUrl.searchParams;
   const runId = query.get('run');
@@ -89,6 +96,8 @@ export async function GET(request: NextRequest) {
   const localReplay = await localVideoReplayResponse(request);
   if (localReplay) return localReplay;
   if (format === 'replay-asset') return new Response(null, { status: 404, headers });
+  if (runId && artifactId && isWithdrawnVideoArtifact(runId, Number(artifactId)))
+    return new Response(null, { status: 204, headers });
   if (
     process.env.NODE_ENV === 'development' &&
     process.env.E2E_FIXTURES === '1' &&
@@ -102,7 +111,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ schemaVersion: 1, entries: [], nextPage: null }, { headers });
     const fixture = loadFixture<VideoHistoryPage>('video-history');
     return NextResponse.json(
-      Number(page) === 1 ? fixture : { schemaVersion: 1, entries: [], nextPage: null },
+      Number(page) === 1
+        ? visibleHistory(fixture)
+        : { schemaVersion: 1, entries: [], nextPage: null },
       { headers: { ...headers, 'X-VideoGenX-Replay': '1' } },
     );
   }
@@ -151,11 +162,14 @@ export async function GET(request: NextRequest) {
           throw new Error('Published run identity mismatch');
         }
       }
-      return NextResponse.json(data, { status: response.status, headers });
+      return NextResponse.json(history && response.ok ? visibleHistory(data) : data, {
+        status: response.status,
+        headers,
+      });
     }
     if (history) {
       const read = await cachedVideoHistory(Number(page), Number(pages));
-      return NextResponse.json(read.page, {
+      return NextResponse.json(visibleHistory(read.page), {
         headers: read.complete ? headers : { ...headers, [HISTORY_INCOMPLETE_HEADER]: '1' },
       });
     }

@@ -615,8 +615,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     '截至该执行日期查看结果，格式 YYYY-MM-DD；不以发布日期替代。每个正式部署显示其在该日期或之前测得的最新运行；指定运行叠加不受此筛选。runs 列出该工作负载的全部正式运行，run 为当前选中的运行。',
   ],
   r_run: [
-    'GitHub Actions run ID on the r_date day to view as of; default is that day’s last run.',
-    'r_date 当天要查看截至哪一次运行的 GitHub Actions 运行 ID；默认为当天最后一次运行。',
+    'Show results through this GitHub Actions run on r_date. The default is the last run that day. History and named runs omit withdrawn artifacts.',
+    '填入 GitHub Actions 运行 ID，查看截至 r_date 当天该次运行的结果。默认取当天最后一次运行。历史记录和指定运行的结果均不包含已撤回的产物。',
   ],
   r_configs: [
     'Comma-separated chip configs (hardware:runtime:GPUs:tp:ulysses keys from chipConfigs, at most 4) whose official runs history returns for the Compare history chart. A key the selected workload does not offer, such as one written before engines were part of the key, is ignored and left out of state.configs.',
