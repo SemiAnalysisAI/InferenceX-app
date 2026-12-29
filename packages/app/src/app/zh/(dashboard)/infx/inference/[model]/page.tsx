@@ -5,6 +5,7 @@ import { SITE_NAME, SITE_URL } from '@semianalysisai/inferencex-constants';
 
 import { InferenceEarlyFetch } from '@/components/inference/inference-early-fetch';
 import { InferenceProvider } from '@/components/inference/InferenceContext';
+import { DashChrome, DashFoot } from '@/components/redesign/r2/dash-bar';
 import InferenceChartDisplay from '@/components/inference/ui/ChartDisplay';
 import { InferencePageIntro } from '@/components/inference/inference-page-intro';
 import { zhAlternates, zhPath } from '@/lib/i18n/i18n';
@@ -57,7 +58,9 @@ export default async function ZhInferenceModelPage({ params }: Props) {
       <InferenceEarlyFetch routeModel={entry.model} />
       <InferencePageIntro locale="zh" />
       <InferenceProvider activeTab="inference">
+        <DashChrome locale="zh" />
         <InferenceChartDisplay centerOnEnter />
+        <DashFoot locale="zh" />
       </InferenceProvider>
     </>
   );

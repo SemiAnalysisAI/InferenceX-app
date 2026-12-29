@@ -7,6 +7,7 @@ import { LazyRecapVideo } from '@/components/landing/lazy-recap-video';
 import { LandingNewsFeed, LatestNews } from '@/components/landing/latest-news';
 import { NudgeEngine } from '@/components/nudges/nudge-engine';
 import { FAVORITE_PRESETS } from '@/components/favorites/favorite-presets';
+import { VariantHome } from '@/components/redesign/r2/variant-home';
 import { analyticsPlacement } from '@/lib/analytics/placement';
 import { RECAP_MODAL_ID } from '@/lib/nudges/recap-modal';
 import type { Locale } from '@/lib/i18n/i18n';
@@ -36,7 +37,8 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale } = {}) {
           'landing-news-modal': <LandingNewsFeed locale={locale} />,
         }}
       />
-      <div className="container mx-auto flex flex-col gap-6 px-4 lg:px-8">
+      <VariantHome locale={locale} />
+      <div className="container mx-auto flex flex-col gap-6 px-4 lg:px-8" data-r2="default-home">
         <SupportersBar locale={locale} placement="landing_section" />
 
         <div className="contents" {...analyticsPlacement('landing_hero')}>

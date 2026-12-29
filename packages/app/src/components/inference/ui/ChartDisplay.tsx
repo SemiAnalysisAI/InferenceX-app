@@ -2071,7 +2071,7 @@ export default function ChartDisplay({
         />
       )}
       {!minimalChrome && (
-        <section className="relative z-20">
+        <section className="relative z-20" data-inference-controls>
           <Card className={powerXLayout ? 'p-3 md:p-4' : undefined}>
             <div className="flex flex-col gap-4">
               {!embedded && (
@@ -2197,6 +2197,7 @@ export default function ChartDisplay({
         aria-labelledby={activeView ? `${powerXPanelId}-tab-${activeView}` : undefined}
         data-stale={isRefetching || undefined}
         aria-busy={isRefetching || undefined}
+        data-inference-graphs
       >
         {!loading && error ? (
           <RetryableQueryError
