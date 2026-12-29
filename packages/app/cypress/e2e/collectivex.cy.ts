@@ -433,6 +433,10 @@ describe('CollectiveX neutral run view', () => {
 
     cy.get('[data-testid="collectivex-main-chart"] svg').should('exist');
     cy.get('[data-testid="collectivex-suite-filter"]').should('be.visible');
+    cy.contains('p', '合并始终使用 BF16').should(($note) => {
+      const next = $note.parent().next()[0].getBoundingClientRect();
+      expect($note[0].getBoundingClientRect().bottom).to.be.at.most(next.top);
+    });
     cy.document().then((doc) => {
       expect(doc.documentElement.scrollWidth).to.be.lte(doc.documentElement.clientWidth);
     });
