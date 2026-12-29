@@ -21,7 +21,12 @@ import {
   LANDING_BANNER_STORAGE_KEY,
   TRAINIUM3_GLM_5_2_AGENTX_URL,
 } from '@/lib/nudges/landing-banner';
-import { RECAP_MODAL_END, RECAP_MODAL_ID, RECAP_MODAL_STORAGE_KEY } from '@/lib/nudges/recap-modal';
+import {
+  RECAP_MODAL_END,
+  RECAP_MODAL_ID,
+  RECAP_MODAL_REPEAT_MS,
+  RECAP_MODAL_STORAGE_KEY,
+} from '@/lib/nudges/recap-modal';
 import {
   GRADIENT_NUDGE_EVENT,
   NUDGE_SLOT_MOUNTED_EVENT,
@@ -266,7 +271,8 @@ export const NUDGE_REGISTRY: NudgeDefinition[] = [
     id: RECAP_MODAL_ID,
     type: 'modal',
     trigger: { type: 'idle' },
-    dismissal: { type: 'permanent' },
+    // Dismissals saved as '1' before this was timed read as long expired, so they show again too.
+    dismissal: { type: 'timed', durationMs: RECAP_MODAL_REPEAT_MS },
     storageKey: RECAP_MODAL_STORAGE_KEY,
     schedule: { hideAfter: RECAP_MODAL_END },
     priority: 55,
