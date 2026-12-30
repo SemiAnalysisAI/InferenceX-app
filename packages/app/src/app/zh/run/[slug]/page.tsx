@@ -52,7 +52,7 @@ function statLedDescriptionZh(entry: RunPageEntry, data: RunPageData): string {
       ? ''
       : `，按超大规模云价格每百万 token 成本 ${fmtCostPerMtok(read.costPerMtok)}`;
   const chipLabel = entry.chip.label;
-  return `实测数据：运行 ${entry.model.seoName} 时，${chipLabel} 在每用户每秒 ${data.primaryTier} token 的交互速度下，单 GPU 总吞吐量（输入加输出）可持续达到 ${fmtThroughput(read.throughputPerGpu)} token/s${cost}。共 ${data.configCount} 组实测配置，数据持续更新。`;
+  return `实测数据：${chipLabel} 运行 ${entry.model.seoName}，每用户每秒 ${data.primaryTier} token 时，单 GPU 总吞吐量达 ${fmtThroughput(read.throughputPerGpu)} token/s${cost}。共 ${data.configCount} 组实测配置，数据持续更新。`;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
