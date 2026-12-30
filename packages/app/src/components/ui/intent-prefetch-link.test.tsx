@@ -51,6 +51,8 @@ const move = (x: number, y: number, t: number, pointerType = 'mouse') => {
     window.dispatchEvent(event);
   });
 };
+const renderLinkTo = (href: string) =>
+  act(() => renderWithClient(<IntentPrefetchLink href={href}>Dashboard</IntentPrefetchLink>));
 const renderAt = (left: number, top: number, width: number, height: number) => {
   act(() => renderWithClient(<IntentPrefetchLink href="/overview">Overview</IntentPrefetchLink>));
   const rect = { left, top, width, height, right: left + width, bottom: top + height };
@@ -120,6 +122,17 @@ describe('IntentPrefetchLink', () => {
     });
     expect(link().dataset.prefetch).toBe('null');
     expect(onMouseEnter.mock.calls.length + onFocus.mock.calls.length).toBe(1);
+  });
+
+  it('waits for new intent once it names another page', () => {
+    renderLinkTo('/overview');
+    hover();
+    expect(link().dataset.prefetch).toBe('null');
+
+    renderLinkTo('/about');
+    expect(link().dataset.prefetch).toBe('false');
+    hover();
+    expect(link().dataset.prefetch).toBe('null');
   });
 
   it('hands its anchor to a ref passed by a wrapper such as a tooltip trigger', () => {
