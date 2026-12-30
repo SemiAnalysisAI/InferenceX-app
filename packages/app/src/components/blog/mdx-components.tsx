@@ -5,6 +5,7 @@ import { slugify } from '@/lib/blog/blog';
 import figureDimensions from '@/lib/blog/figure-dimensions.json';
 import type { Locale } from '@/lib/i18n/i18n';
 import { HardwareChart } from '@/components/blog/blog-hardware-chart-lazy';
+import { FullSizeLink } from '@/components/blog/full-size-link';
 import { HeadingLink } from '@/components/blog/heading-link';
 import { ThemedFigureImage } from '@/components/blog/themed-figure-image';
 import { JsonLd } from '@/components/seo/json-ld';
@@ -106,6 +107,8 @@ export function renderCaption(caption: string): ReactNode[] {
 export function createMdxComponents(
   locale: Locale = 'en',
 ): Record<string, React.ComponentType<any>> {
+  const fullSizeLabel =
+    locale === 'zh' ? '在新标签页中打开原尺寸图片' : 'Open full-size image in a new tab';
   const seen = new Set<string>();
   const parents: string[] = [];
   let figureCount = 0;
@@ -187,18 +190,25 @@ export function createMdxComponents(
               loading={loading}
               fetchPriority={isFirst ? 'high' : undefined}
               className={FIGURE_CLASS}
+              fullSizeLabel={fullSizeLabel}
+              originalLight={lightSrc}
+              originalDark={darkSrc}
             />
-          ) : plain ? (
-            <img {...plain} alt={alt} />
           ) : (
             plainSrc && (
-              <img
-                src={plainSrc}
-                alt={alt}
-                loading={loading}
-                decoding="async"
-                className="w-full rounded-xl"
-              />
+              <FullSizeLink href={plainSrc} label={fullSizeLabel}>
+                {plain ? (
+                  <img {...plain} alt={alt} />
+                ) : (
+                  <img
+                    src={plainSrc}
+                    alt={alt}
+                    loading={loading}
+                    decoding="async"
+                    className="w-full rounded-xl"
+                  />
+                )}
+              </FullSizeLink>
             )
           )}
           {props.caption && (

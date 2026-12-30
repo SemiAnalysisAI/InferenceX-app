@@ -208,6 +208,35 @@ describe('ThemedFigureImage', () => {
     expect(second.hasAttribute('fetchpriority')).toBe(false);
   });
 
+  it('opens the original file of an MDX figure, not the resized copy it shows', () => {
+    const [src] = Object.entries(figureDimensions)[0];
+    function Page() {
+      const { Figure } = createMdxComponents();
+      return <Figure src={src} alt="Table" />;
+    }
+    renderUi(<Page />);
+
+    const link = container.querySelector('a');
+    expect(link?.getAttribute('href')).toBe(src);
+    expect(link?.target).toBe('_blank');
+    expect(link?.querySelector('img')?.getAttribute('src')).toContain('/_next/image?url=');
+  });
+
+  it.each(['light', 'dark'])('opens the %s original of a themed MDX figure', (theme) => {
+    themeState.resolvedTheme = theme;
+    const srcLight = Object.keys(figureDimensions).find((src) => src.includes('-light.'))!;
+    const sources = { light: srcLight, dark: srcLight.replace('-light.', '-dark.') };
+    function Page() {
+      const { Figure } = createMdxComponents();
+      return <Figure srcLight={sources.light} srcDark={sources.dark} alt="Rack" />;
+    }
+    renderUi(<Page />);
+
+    expect(container.querySelector('a')?.getAttribute('href')).toBe(
+      sources[theme as keyof typeof sources],
+    );
+  });
+
   it('pairs the noscript fallback source with its own candidates', () => {
     const markup = renderToStaticMarkup(
       <ThemedFigureImage

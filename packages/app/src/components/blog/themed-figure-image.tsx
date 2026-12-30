@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { useTheme } from 'next-themes';
+import { FullSizeLink } from '@/components/blog/full-size-link';
 import { isDarkTheme, LIGHT_THEMES } from '@/lib/themes/themes';
 
 // Pre-hydration copy of LIGHT_THEMES; a static literal so no value is spliced into script source.
@@ -26,6 +27,9 @@ interface ThemedFigureImageProps {
   fetchPriority?: 'high' | 'auto';
   className: string;
   fullSizeLabel?: string;
+  /** Files the full-size link opens when srcLight and srcDark are resized copies. */
+  originalLight?: string;
+  originalDark?: string;
 }
 
 export function ThemedFigureImage({
@@ -41,6 +45,8 @@ export function ThemedFigureImage({
   fetchPriority,
   className,
   fullSizeLabel,
+  originalLight = srcLight,
+  originalDark = srcDark,
 }: ThemedFigureImageProps) {
   const { resolvedTheme } = useTheme();
   const isClient = useSyncExternalStore(subscribeClient, getClientSnapshot, getServerSnapshot);
@@ -93,15 +99,11 @@ export function ThemedFigureImage({
   );
   if (!fullSizeLabel) return image;
   return (
-    <a
-      href={src ?? (noscriptDark ? srcDark : srcLight)}
-      target="_blank"
-      rel="noopener noreferrer"
-      title={fullSizeLabel}
-      className="block rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-      suppressHydrationWarning
+    <FullSizeLink
+      href={(isClient ? dark : noscriptDark) ? originalDark : originalLight}
+      label={fullSizeLabel}
     >
       {image}
-    </a>
+    </FullSizeLink>
   );
 }
