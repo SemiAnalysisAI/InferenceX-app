@@ -51,14 +51,14 @@ The dashboard chart uses a **monotone cubic Hermite spline (Steffen 1990, identi
 python3 .claude/skills/write-inferencex-blog/iso_interactivity.py
 # stdin:  {"points": [{"interactivity": .., "throughput": .., "cost_per_M": ..}, ...],
 #          "target_iv": 18.0, "metric_key": "cost_per_M", "reciprocal_of": "throughput"}
-# stdout: {"value": 0.22}  // or null when target is outside frontier range
+# stdout: {"value": 0.22}  // or null when target is outside the measured range
 ```
 
 Or import it as a module from a small wrapper script if you're computing many rows at once.
 
 Rules to follow because the helper enforces them — but you need to interpret them correctly when writing the table:
 
-- **No extrapolation.** When the target interactivity falls outside the frontier's `[min x, max x]`, the helper returns `null`. Render those cells as `_unreachable_` (and the ratio column as `_∞_` if comparing two dates/configs). Do not invent a value. This is the whole reason the chart code returns `null` — the recipe physically can't reach that operating point.
+- **No extrapolation.** When the target interactivity is below the slowest measured run or above the fastest, the helper returns `null`. Render those cells as `_unreachable_` (and the ratio column as `_∞_` if comparing two dates/configs). Do not invent a value. This is the whole reason the chart code returns `null` — the recipe physically can't reach that operating point.
 - **Multiple recipes (TP=4, TP=8, etc.) for the same hardware go into one points list together.** The Pareto operation collapses them into a single combined frontier, exactly as the chart does when both recipes are toggled on.
 
 The helper's docstring explains the algorithm and its options for other metric types. If you ever need to change the algorithm, change the TypeScript chart code and this Python helper in the same PR, as the Chart Interpolation section of `AGENTS.md` requires.

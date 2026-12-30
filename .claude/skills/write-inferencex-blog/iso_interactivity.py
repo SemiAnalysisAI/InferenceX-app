@@ -13,9 +13,10 @@ Pipeline:
   3. Build monotone cubic Hermite slopes (Steffen 1990 method, same as
      d3.curveMonotoneX) over the frontier knots for the metric of interest.
   4. Evaluate the Hermite spline at the target interactivity.
-  5. Return None if target is OUTSIDE [frontier_min_x, frontier_max_x]
-     — the chart code does not extrapolate. Blog tables should render
-     this as `_unreachable_` for that interactivity row.
+  5. Return None if target is below the slowest measured run or above the
+     fastest — the chart code does not extrapolate. Blog tables should render
+     this as `_unreachable_` for that interactivity row. Between the slowest
+     run and the start of the frontier, return the value at that start.
   6. Clamp the interpolated metric value to [min(ys), max(ys)] of the
      frontier to prevent cubic-spline overshoots above/below the data.
 
@@ -50,6 +51,7 @@ interpolation changes, update both at once.
 
 from __future__ import annotations
 import json
+import math
 import sys
 from typing import Callable, Iterable, Optional
 
@@ -85,6 +87,19 @@ def pareto_front_upper_left(
             front.pop()
         front.append(p)
     return front
+
+
+def lowest_measured(
+    points: list[dict],
+    get_x: Callable[[dict], float],
+    get_y: Callable[[dict], float],
+) -> float:
+    """Lowest measured x. The frontier drops a slower run that also delivers
+    less, yet that run shows that a target below the frontier was measured.
+    Mirrors lowestMeasured() in interpolation.ts."""
+    return min(
+        (get_x(p) for p in points if get_x(p) > 0 and get_y(p) > 0), default=math.inf
+    )
 
 
 def _sign(x: float) -> int:
@@ -222,6 +237,19 @@ def measured_cache_hit_rate(point: dict) -> Optional[float]:
     return max(0.0, min(1.0, total))
 
 
+def cache_hit_rate_for_revenue(point: dict) -> Optional[float]:
+    """Port of pricingCacheHitRate in cache-pricing.ts, as token-revenue.ts uses it.
+    Fixed-length prompts share no prefix, so only AgentX has a rate to miss."""
+    rate = measured_cache_hit_rate(point)
+    if rate is not None:
+        return rate
+    theoretical = point.get('theoretical_cache_hit_rate')
+    if point.get('hardware') == 'gb300' and isinstance(theoretical, (int, float)):
+        return max(0.0, min(1.0, float(theoretical)))
+    fixed_length = all(isinstance(point.get(key), (int, float)) for key in ('isl', 'osl'))
+    return 0.0 if fixed_length else None
+
+
 def input_token_share_for_revenue(point: dict, tput_key: str) -> Optional[float]:
     """Port of inputTokenShareForRevenue in token-revenue.ts."""
     total = point.get('tput_per_gpu', point.get(tput_key, 0))
@@ -254,12 +282,15 @@ def token_revenue_from_rates_per_gpu_hour(
     cache_hit_rate: Optional[float],
     pricing: dict,
 ) -> Optional[float]:
-    """Port of tokenRevenueFromRatesPerGpuHour in token-revenue.ts."""
+    """Port of tokenRevenueFromRatesPerGpuHour in token-revenue.ts. A cache hit
+    rate of None is unknown, not zero, so cached input cannot be priced."""
     if not total_tput > 0:
         return 0.0
     input_price = float(pricing['input_per_million'])
     output_price = float(pricing['output_per_million'])
     cached_price = float(pricing.get('cached_input_per_million', input_price * 0.1))
+    if cache_hit_rate is None and input_share != 0 and cached_price != input_price:
+        return None
     hit = max(0.0, min(1.0, cache_hit_rate)) if cache_hit_rate is not None else 0.0
     if input_price == output_price and not (hit > 0 and cached_price != input_price):
         return total_tput * 3600 * input_price / 1_000_000
@@ -283,9 +314,9 @@ def interpolate_metric(
 ) -> Optional[float]:
     """Interpolate `metric_key` at `target_iv` using the chart's algorithm.
 
-    Returns None if target_iv is outside the frontier's [min_iv, max_iv] range —
-    the chart code does not extrapolate. Blog tables should render this as
-    `_unreachable_` in that row.
+    Returns None if target_iv is below the slowest measured run or above the
+    fastest — the chart code does not extrapolate. Blog tables should render
+    this as `_unreachable_` in that row.
 
     The Pareto frontier is built on (interactivity, throughput). For
     infrastructure-cost total/input/output tokens/$ or normalized token revenue
@@ -308,7 +339,8 @@ def interpolate_metric(
 
     `revenue_pricing` switches token revenue to the Fleet-compatible path:
     interpolate throughput, input share, and cache hit independently, then price
-    that operating point. A partly measured cache frontier receives no discount.
+    that operating point. Returns None if an AgentX run on the frontier has no
+    measured cache hit rate.
     """
     if not points:
         return None
@@ -324,15 +356,16 @@ def interpolate_metric(
     sorted_front = sorted(frontier, key=lambda p: p[iv_key])
     xs = [p[iv_key] for p in sorted_front]
 
-    # No extrapolation — must be within frontier x-range.
-    if target_iv < xs[0] or target_iv > xs[-1]:
+    # No extrapolation — must be within the measured range.
+    slowest = lowest_measured(
+        points, get_x=lambda p: p[iv_key], get_y=lambda p: p[proportional_to or tput_key]
+    )
+    if target_iv < slowest or target_iv > xs[-1]:
         return None
+    target_iv = max(xs[0], target_iv)
 
     if len(sorted_front) == 1:
-        # Single point — return the metric only if x matches exactly
-        if abs(target_iv - xs[0]) < 1e-6:
-            return sorted_front[0].get(metric_key)
-        return None
+        return sorted_front[0].get(metric_key)
 
     # The TS helper returns null if any frontier point lacks the requested
     # metric. Do the same here: coercing a missing value to zero would create a
@@ -357,7 +390,7 @@ def interpolate_metric(
         input_shares = [
             input_token_share_for_revenue(point, revenue_tput_key) for point in sorted_front
         ]
-        cache_hit_rates = [measured_cache_hit_rate(point) for point in sorted_front]
+        cache_hit_rates = [cache_hit_rate_for_revenue(point) for point in sorted_front]
         input_share = (
             interpolate_bounded(input_shares) if all(v is not None for v in input_shares) else None
         )

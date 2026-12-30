@@ -161,7 +161,7 @@ Plus `recoverReciprocalNumerator` in `interpolation.ts`, which decides whether a
 
 - Changing the Pareto frontier definition (upper-left → lower-left, or adding tie-breaking rules)
 - Switching from Steffen's monotone slopes to a different spline construction (Fritsch-Carlson, natural cubic, etc.)
-- Loosening or tightening the extrapolation rule (currently: return `null` outside `[min x, max x]`)
+- Loosening or tightening the extrapolation rule (currently: return `null` below the slowest measured run or above the fastest)
 - Changing which metrics are derived from throughput rather than splined, or the tolerance that decides whether the data obeys `metric x throughput = constant`
 - Adjusting the Y-clamp behavior that prevents spline overshoot
 
