@@ -1,6 +1,14 @@
-import { describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it } from 'bun:test';
+import type { ScaleTime } from 'd3';
 
 import { buildScale, isBandScale, isContinuousScale } from './scale-builders';
+
+const originalTimeZone = process.env.TZ;
+
+afterEach(() => {
+  if (originalTimeZone === undefined) delete process.env.TZ;
+  else process.env.TZ = originalTimeZone;
+});
 
 describe('buildScale', () => {
   it('builds a band scale with domain and padding', () => {
@@ -65,6 +73,28 @@ describe('buildScale', () => {
     expect('invert' in scale).toBe(true);
     expect('bandwidth' in scale).toBe(false);
   });
+
+  it.each(['America/Los_Angeles', 'Asia/Shanghai'])(
+    'starts months at midnight UTC in %s',
+    (zone) => {
+      process.env.TZ = zone;
+      const domain: [Date, Date] = [
+        new Date('2025-10-14T00:00:00Z'),
+        new Date('2026-12-28T00:00:00Z'),
+      ];
+      const scale = buildScale({ type: 'time', domain, nice: false }, [0, 800]) as ScaleTime<
+        number,
+        number
+      >;
+
+      expect(scale.ticks(6).map((tick) => tick.toISOString().slice(0, 16))).toEqual([
+        '2026-01-01T00:00',
+        '2026-04-01T00:00',
+        '2026-07-01T00:00',
+        '2026-10-01T00:00',
+      ]);
+    },
+  );
 });
 
 describe('type guards', () => {
