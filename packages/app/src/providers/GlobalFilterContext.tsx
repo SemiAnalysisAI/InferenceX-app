@@ -19,6 +19,7 @@ import {
   DISPLAY_MODEL_TO_DB,
   type DrafterVariant,
   drafterVariantClaims,
+  engineFamilyOf,
   modelDrafterVariants,
   resolveDrafterVariant,
   rowInDrafterVariant,
@@ -294,8 +295,28 @@ export interface FilterNavigationOverrides {
   runId?: string;
   tcoBasis: TcoBasis;
   chipBasis?: ChipBasis;
-  /** An explicit `g_engine`: the engine graph of a model split by engine. */
+  /** The engine graph of a model split by engine: `g_engine`, or the one with the link's chips. */
   drafter?: string;
+}
+
+/**
+ * The engine graph with the most of `hwKeys`, the earlier one on a tie. Null when no graph of the
+ * model claims any of them.
+ */
+function drafterForHardware(model: string, hwKeys: readonly string[]): string | null {
+  const families = hwKeys.flatMap((hwKey) => engineFamilyOf(hwKey.split('_')[1]) ?? []);
+  let best: string | null = null;
+  let most = 0;
+  for (const { id, engineFamily, drafterEngines } of modelDrafterVariants(model)) {
+    const shown = families.filter(
+      (family) => family === engineFamily || drafterEngines?.includes(family),
+    ).length;
+    if (shown > most) {
+      best = id;
+      most = shown;
+    }
+  }
+  return best;
 }
 
 /**
@@ -368,9 +389,14 @@ export function resolveFilterNavigationOverrides({
   if (initialChipBasis === undefined && isExplicit('g_chips')) {
     overrides.chipBasis = getUrlParam('g_chips') === 'total' ? 'total' : DEFAULT_CHIP_BASIS;
   }
-  if (isExplicit('g_engine')) {
-    const urlEngine = getUrlParam('g_engine');
-    if (urlEngine) overrides.drafter = urlEngine;
+  const urlEngine = isExplicit('g_engine') ? getUrlParam('g_engine') : undefined;
+  if (urlEngine) {
+    overrides.drafter = urlEngine;
+  } else if (overrides.model !== undefined) {
+    const linkedChips = (['i_gpus', 'i_active'] as const).flatMap((key) =>
+      isExplicit(key) ? (getUrlParam(key)?.split(',') ?? []) : [],
+    );
+    overrides.drafter = drafterForHardware(overrides.model, linkedChips) ?? undefined;
   }
   return overrides;
 }
@@ -617,7 +643,10 @@ export interface FilterChange {
   precisions?: string[];
   /** The engine graph of a model split by engine; `null` for the model's default. */
   drafter?: string | null;
-  /** The URL the page moves to along with the change. The new route's selections apply on top. */
+  /**
+   * The URL the page moves to along with the change. The new route's selections apply on top,
+   * except over a picked `drafter`.
+   */
   navigation?: { pathname: string; search: string };
 }
 
@@ -683,7 +712,9 @@ export function applyFilterChange(
     next.requestedRunDateExplicit = true;
   }
   if (overrides.runId !== undefined) next.requestedRunId = overrides.runId;
-  if (overrides.drafter !== undefined) next.drafter = overrides.drafter;
+  if (overrides.drafter !== undefined && change.drafter === undefined) {
+    next.drafter = overrides.drafter;
+  }
   return next;
 }
 

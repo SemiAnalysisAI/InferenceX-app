@@ -472,8 +472,9 @@ export function InferenceProvider({
     [consentSupported, exclusion, engineConsent.request],
   );
   const defaultExclusionGroup = useMemo(
-    () => comparisonDefaultGroup(effectiveScenario, engineGuardLifted),
-    [effectiveScenario, engineGuardLifted],
+    () =>
+      selectedDrafter?.engineFamily ?? comparisonDefaultGroup(effectiveScenario, engineGuardLifted),
+    [selectedDrafter, effectiveScenario, engineGuardLifted],
   );
   const exclusionPolicy: ExclusionConflictPolicy = comparisonExclusionPolicy(effectiveScenario);
 

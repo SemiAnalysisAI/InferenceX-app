@@ -19,6 +19,7 @@ import { EphemeralUrlStateContext } from '@/hooks/useUrlState';
 import type { AvailabilityRow } from '@/lib/api/api';
 import { compactAvailability } from '@/lib/benchmarks/compact-availability';
 import { Model, Precision, Scenario } from '@/lib/catalog/data-mappings';
+import { refreshUrlParams } from '@/lib/routing/url-state';
 import {
   GlobalFilterProvider,
   useGlobalFilterActions,
@@ -38,20 +39,22 @@ mock.module('@/providers/unofficial-run-provider', () => ({
 }));
 
 // DeepSeek-V4-Pro runs vLLM and SGLang on B300 for 1k/1k, which shares a graph across engines,
-// and for 8k/1k, which keeps one engine family per SKU.
+// and for 8k/1k, which keeps one engine family per SKU. Kimi K3.1 Pro has a graph per engine.
 const AVAILABILITY = compactAvailability(
-  [Scenario.OneK_OneK, Scenario.EightK_OneK].flatMap((scenario) =>
-    ['vllm', 'sglang'].map((framework): AvailabilityRow => ({
-      model: DISPLAY_MODEL_TO_DB[Model.DeepSeek_V4_Pro]![0]!,
-      precision: 'fp4',
-      hardware: 'b300',
-      framework,
-      spec_method: 'none',
-      disagg: false,
-      date: '2026-06-12',
-      ...scenarioToIslOsl(scenario)!,
-      benchmark_type: 'fixed',
-    })),
+  [Model.DeepSeek_V4_Pro, Model.Kimi_K3_1_Pro].flatMap((model) =>
+    [Scenario.OneK_OneK, Scenario.EightK_OneK].flatMap((scenario) =>
+      ['vllm', 'sglang'].map((framework): AvailabilityRow => ({
+        model: DISPLAY_MODEL_TO_DB[model]![0]!,
+        precision: 'fp4',
+        hardware: 'b300',
+        framework,
+        spec_method: 'none',
+        disagg: false,
+        date: '2026-06-12',
+        ...scenarioToIslOsl(scenario)!,
+        benchmark_type: 'fixed',
+      })),
+    ),
   ),
 );
 
@@ -111,13 +114,23 @@ async function renderPage(initialScenario: Scenario) {
   await settle(() => scenario === initialScenario && fetchMock.mock.calls.length > 0);
 }
 
+async function openKimiLink(chips: string) {
+  const search = `?g_model=${Model.Kimi_K3_1_Pro}&i_gpus=${chips}`;
+  window.history.replaceState(null, '', `/infx/inference${search}`);
+  refreshUrlParams();
+  await renderPage(Scenario.EightK_OneK);
+  await settle(() => false);
+}
+
 beforeEach(() => {
   stubGlobal('fetch', fetchMock);
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  window.history.replaceState(null, '', '/infx/inference');
+  // Values missing from the address come from the test before.
+  window.history.replaceState(null, '', '/infx/inference?g_model=&i_gpus=');
+  refreshUrlParams();
 });
 
 afterEach(() => {
@@ -151,5 +164,19 @@ describe('engine conflict notice for a reader GPU comparison', () => {
     act(() => switchButton().click());
     expect(selectedGPUs).toEqual(['b300_sglang']);
     expect(notice()).toBeNull();
+  });
+});
+
+describe('a link without an engine to a model with a graph per engine', () => {
+  it('selects a chip of the other engine', async () => {
+    await openKimiLink('b300_vllm');
+    expect(selectedGPUs).toEqual(['b300_vllm']);
+    expect(notice()).toBeNull();
+  });
+
+  it('keeps the engine of the open graph when it names both', async () => {
+    await openKimiLink('b300_vllm,b300_sglang');
+    expect(selectedGPUs).toEqual(['b300_sglang']);
+    expect(notice()?.textContent).toContain('Kept SGLang and removed vLLM configs.');
   });
 });
