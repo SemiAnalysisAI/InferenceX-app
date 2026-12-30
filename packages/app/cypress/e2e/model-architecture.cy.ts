@@ -420,6 +420,19 @@ describe('Model Architecture Diagram', () => {
     });
   });
 
+  it('charts its own model after another one was open on the dashboard', () => {
+    cy.viewport(1280, 800);
+    cy.visit('/infx/inference/gpt-oss-120b', { onBeforeLoad: dismissStarModal });
+    cy.get('[data-testid="chart-figure"] h2').should('contain.text', 'gpt-oss 120B');
+    cy.get('[data-testid="footer-link-model-architectures"]').click();
+    cy.get('[data-testid="model-index-link-deepseek-r1"]').click();
+    cy.location('pathname').should('eq', '/model/deepseek-r1');
+    cy.get('[data-testid="model-page-dashboard"] [data-testid="chart-figure"] h2').should(
+      'contain.text',
+      'DeepSeek R1',
+    );
+  });
+
   describe('Dashboard architecture icon link (replaces the banner row)', () => {
     before(() => {
       cy.viewport(1280, 800);

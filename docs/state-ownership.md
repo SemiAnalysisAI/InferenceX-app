@@ -318,6 +318,11 @@ that href names every chart option it keeps. Back to a page the reader left for 
 shows it as it was left. Its values count as explicit there, so the filter provider that mounts
 applies the run date and precisions too.
 
+Comparisons, model pages and articles are about a model and chips of their own. They open on
+those and their address, without what the dashboards remember. `url-state.ts` sets that aside and
+the next dashboard gets it back, without what the reader changed on such a page. Only the language
+switch, which opens the same page again, keeps those changes.
+
 `TabNav` ignores a second click on the tab that is still loading, and a tab click that a later
 click superseded. A click it ignores sends no `tab_changed` event.
 

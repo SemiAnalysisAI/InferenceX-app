@@ -25,11 +25,12 @@ import { GlobalFilterProvider } from '@/providers/GlobalFilterContext';
 import * as UnofficialRunProvider from '@/providers/unofficial-run-provider';
 
 let overlayRequested = false;
+let pathname = '/infx/inference';
 const actualNavigation = { ...NextNavigation };
 const actualUnofficialRun = { ...UnofficialRunProvider };
 mock.module('next/navigation', () => ({
   ...actualNavigation,
-  usePathname: () => '/infx/inference',
+  usePathname: () => pathname,
 }));
 mock.module('@/providers/unofficial-run-provider', () => ({
   ...actualUnofficialRun,
@@ -220,6 +221,65 @@ async function open(search: string) {
   expect(loading).toBe(true);
   expect(hwTypesWithData.has('h200_trt')).toBe(false);
 }
+
+/** Opens a page on DeepSeek V4 Pro, with `chips` a comparison of them. */
+async function visit(path: string, chips?: string[]) {
+  act(() => root.render(null));
+  pathname = path;
+  window.history.pushState(null, '', path);
+  act(() =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <GlobalFilterProvider
+          initialModel={Model.DeepSeek_V4_Pro}
+          initialScenario={Scenario.EightK_OneK}
+          initialPrecisions={[Precision.FP4]}
+        >
+          <InferenceProvider
+            activeTab={chips ? 'compare' : 'inference'}
+            initialActiveHwTypes={chips}
+          >
+            <Probe />
+          </InferenceProvider>
+        </GlobalFilterProvider>
+      </QueryClientProvider>,
+    ),
+  );
+  await settle(() => !loading && activeHwTypes.size > 0);
+}
+
+describe('a page about its own model and chips', () => {
+  const COMPARISON = '/compare/deepseek-v4-b200-vs-b300';
+
+  beforeEach(() => {
+    heldModel = null;
+  });
+
+  afterEach(() => {
+    pathname = '/infx/inference';
+  });
+
+  it('opens on them after another model and one of its lines were picked on the dashboard', async () => {
+    await visit('/infx/inference/deepseek-v4');
+    act(() => actions!.setSelectedModel(Model.Kimi_K3));
+    await settle(() => !loading && selectedModel === Model.Kimi_K3);
+    act(() => actions!.toggleHwType('h200_trt'));
+    expect(active()).toEqual(['h200_trt']);
+
+    await visit(COMPARISON, ['b200', 'b300']);
+    expect(selectedModel).toBe(Model.DeepSeek_V4_Pro);
+    expect(active()).toEqual(['b200_vllm', 'b300_vllm']);
+  });
+
+  it('keeps the line the reader picked there when the language changes', async () => {
+    await visit(COMPARISON, ['b200', 'b300']);
+    act(() => actions!.toggleHwType('b300_vllm'));
+    expect(active()).toEqual(['b300_vllm']);
+
+    await visit(`/zh${COMPARISON}`, ['b200', 'b300']);
+    expect(active()).toEqual(['b300_vllm']);
+  });
+});
 
 describe('GPU-over-dates comparison whose rows land after the base rows', () => {
   it('shows every hardware key a shared link names once the comparison rows land', async () => {

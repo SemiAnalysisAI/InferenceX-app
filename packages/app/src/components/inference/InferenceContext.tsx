@@ -104,7 +104,6 @@ import {
   hasExplicitUrlParam,
   isNeonAvailable,
   isNeonKey,
-  type UrlStateKey,
 } from '@/lib/routing/url-state';
 import { computeToggle } from '@/hooks/useTogglableSet';
 import { setsEqual } from '@/lib/shared/toggle-set';
@@ -232,18 +231,6 @@ export function requestedHwConflict(
     exclusion,
   );
   return families.dropped.length > 0 || families.partial.length > 0 ? families : null;
-}
-
-/**
- * Whether the URL this page was opened with names `key`, read during render. A client navigation
- * renders the new page before it updates `window.location`, so another path's URL is stale.
- */
-export function openedUrlNamesParam(key: UrlStateKey, pathname: string | null): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    window.location.pathname === pathname &&
-    hasExplicitUrlParam(key)
-  );
 }
 
 function useStableInferenceActions(
@@ -831,12 +818,8 @@ export function InferenceProvider({
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const presetHwFilterRef = useRef<string[] | null>(null);
 
-  // A page's own hardware outranks a value remembered from an earlier page, not a shared URL.
   const [pendingActiveHwTypes, setPendingActiveHwTypes] = useState<Set<string> | null>(() => {
-    const v =
-      isSaved || !initialActiveHwTypes?.length || openedUrlNamesParam('i_active', pathname)
-        ? getUrlParam('i_active')
-        : undefined;
+    const v = getUrlParam('i_active');
     if (v) {
       const set = new Set(v.split(',').filter(Boolean));
       return set.size > 0 ? set : null;
