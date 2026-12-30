@@ -124,12 +124,14 @@ import {
 import { NORMALIZED_TOKEN_REVENUE_PRICING, usesTokenSalePricing } from './token-revenue';
 import { useLocale } from '@/lib/i18n/use-locale';
 import {
+  type BlockedPick,
   EngineComparisonConflictProvider,
   type EngineComparisonConflictDetail,
 } from '@/components/inference/ui/engine-comparison-conflict-notice';
 import {
   effectiveLegendItems,
   exclusionResolutionFamilies,
+  pickStickyGroup,
   resolveExclusionGroups,
   resolveExclusionToggle,
   type Exclusion,
@@ -1175,6 +1177,7 @@ export function InferenceProvider({
             kind: 'blocked',
             attempted: decision.attempted,
             existing: decision.existing,
+            pick: { hw: added[0], source: 'picker' },
           });
           clearPresetOnChange();
           return false;
@@ -1376,6 +1379,7 @@ export function InferenceProvider({
             kind: 'blocked',
             attempted: decision.attempted,
             existing: decision.existing,
+            pick: { hw: item, source: 'legend' },
           });
           return null;
         }
@@ -1442,6 +1446,22 @@ export function InferenceProvider({
       ),
     [activeHwTypes, selectableHwTypes, comparisonExclusion, consentSupported],
   );
+  const blockedGpuPicks = useMemo(
+    () =>
+      blockedComparisonToggles(
+        new Set(selectedGPUs),
+        new Set(availableGPUs.map((gpu) => gpu.value)),
+        exclusion,
+        consentSupported,
+      ),
+    [selectedGPUs, availableGPUs, exclusion, consentSupported],
+  );
+  const blockedPick = engineConflict?.kind === 'blocked' ? engineConflict.pick : undefined;
+  useEffect(() => {
+    if (!blockedPick) return;
+    const blocked = blockedPick.source === 'legend' ? blockedHwToggles : blockedGpuPicks;
+    if (!blocked.has(blockedPick.hw)) setEngineConflict(null);
+  }, [blockedPick, blockedHwToggles, blockedGpuPicks]);
 
   const bestHwTypes = useMemo(() => {
     const wantedType = selectedXAxisMode === 'interactivity' ? 'interactivity' : 'e2e';
@@ -1523,38 +1543,45 @@ export function InferenceProvider({
     }
   }, [pendingHwFilter, selectableHwTypes, selectedModel, resolveHwSelection, setActiveHwTypes]);
 
-  const toggleHwType = useCallback(
-    (hw: string) => {
-      if (scopePickPending) return;
-      const proposed = computeToggle(activeHwTypes, hw, selectableHwTypes);
-      if (
-        !activeHwTypes.has(hw) &&
-        requestEngineComparison(proposed, () => {
-          setHardwareDefaultsOverridden(true);
-          setActiveHwTypes(proposed);
-          setBestPerSku(false);
-          setActivePresetId(null);
-          presetHwFilterRef.current = null;
-        })
-      )
-        return;
-      const next = toggleComparisonSelection(activeHwTypes, hw, selectableHwTypes);
-      if (!next) return;
+  const applyHwTypes = useCallback(
+    (next: Set<string>) => {
       setHardwareDefaultsOverridden(true);
       setActiveHwTypes(next);
       setBestPerSku(false);
       setActivePresetId(null);
       presetHwFilterRef.current = null;
     },
+    [setActiveHwTypes],
+  );
+  const toggleHwType = useCallback(
+    (hw: string) => {
+      if (scopePickPending) return;
+      const proposed = computeToggle(activeHwTypes, hw, selectableHwTypes);
+      if (!activeHwTypes.has(hw) && requestEngineComparison(proposed, () => applyHwTypes(proposed)))
+        return;
+      const next = toggleComparisonSelection(activeHwTypes, hw, selectableHwTypes);
+      if (next) applyHwTypes(next);
+    },
     [
       scopePickPending,
       activeHwTypes,
       selectableHwTypes,
-      setActiveHwTypes,
+      applyHwTypes,
       toggleComparisonSelection,
       requestEngineComparison,
     ],
   );
+  const showBlockedPick = ({ hw, source }: BlockedPick) => {
+    if (!exclusion) return;
+    const shown = source === 'legend' ? activeHwTypes : selectedGPUs;
+    const { result } = pickStickyGroup(new Set([...shown, hw]), new Set([hw]), exclusion);
+    if (source === 'legend') {
+      applyHwTypes(result);
+      return;
+    }
+    setSelectedGpuState([...result]);
+    clearScopedSelectionOnChange();
+  };
 
   const removeHwType = useCallback(
     (hw: string) => {
@@ -2384,6 +2411,15 @@ export function InferenceProvider({
                     });
                   }
                 : undefined
+            }
+            replacement={
+              blockedPick && {
+                label: getDisplayLabel(
+                  hardwareConfig[blockedPick.hw] ??
+                    getHardwareConfig(blockedPick.hw, selectedModel),
+                ),
+                onApply: () => showBlockedPick(blockedPick),
+              }
             }
           >
             {children}
