@@ -7,10 +7,7 @@
   touch-action: auto !important;
 }
 
-.scrollable
-  :is([data-slot='chart-legend-wrapper'], [data-testid='chart-instructions']):not(
-    [id='first-token-limits-export'] *
-  ) {
+.scrollable [data-testid='chart-instructions']:not([id='first-token-limits-export'] *) {
   position: sticky;
   left: 0;
   width: 100cqi;
