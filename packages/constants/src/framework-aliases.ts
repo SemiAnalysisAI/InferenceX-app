@@ -30,6 +30,17 @@ export const FW_REGISTRY: Record<string, FwEntry> = {
 
 export const FRAMEWORK_KEYS = new Set(Object.keys(FW_REGISTRY));
 
+/**
+ * Registered keys that lists of tested frameworks leave out: two that name a Vera Rubin preview, not
+ * a framework, and frameworks with no published results. Remove one once its results are published.
+ */
+export const UNLISTED_FRAMEWORK_KEYS: ReadonlySet<string> = new Set([
+  'coreweave-vera-rubin',
+  'rubin-july',
+  'infera-sglang',
+  'vllm-omni',
+]);
+
 export const SPEC_METHOD_KEYS = new Set(['mtp', 'none']);
 
 export const FRAMEWORK_ALIASES: Record<string, { canonical: string; disagg?: boolean }> = {

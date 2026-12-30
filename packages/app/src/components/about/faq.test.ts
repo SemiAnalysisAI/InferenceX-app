@@ -70,6 +70,17 @@ describe('generated FAQ lists', () => {
     expect(new Set(GENERATED_FAQ_DATA.modelNames).size).toBe(GENERATED_FAQ_DATA.modelNames.length);
   });
 
+  it('lists each framework once, without preview names, decoding methods or tools', () => {
+    const { frameworkNames } = GENERATED_FAQ_DATA;
+    expect(frameworkNames).toEqual(
+      expect.arrayContaining(['vLLM', 'SGLang', 'TRTLLM', 'ATOM', 'Mooncake ATOMesh']),
+    );
+    for (const name of ['Vera Rubin', 'July', 'MTP', 'Draft Model', 'AIPerf']) {
+      expect(frameworkNames).not.toContain(name);
+    }
+    expect(new Set(frameworkNames).size).toBe(frameworkNames.length);
+  });
+
   it('shows precisions by label, so the mixed precision reads FP4+FP8', () => {
     expect(GENERATED_FAQ_DATA.precisionNames).toContain('FP4+FP8');
     expect(GENERATED_FAQ_DATA.precisionNames).not.toContain('FP4FP8');
