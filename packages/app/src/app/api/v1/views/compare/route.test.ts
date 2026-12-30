@@ -481,7 +481,7 @@ describe('date and precisions controls', () => {
 
   beforeEach(() => mockGetCachedBenchmarks.mockResolvedValue(rows));
 
-  it('matches the page table for selected precisions, pooling engines per chip', async () => {
+  it('matches the page table for selected precisions, with the best engine of each chip', async () => {
     const body = await getJson(`${SLUG}&precisions=fp4`);
     const expected = pageTable(rows, ['fp4']);
     expect(body.tiers).toEqual(expected.defaultTargets);
@@ -489,7 +489,9 @@ describe('date and precisions controls', () => {
     expect(body.table).toEqual(
       structuredClone(buildCompareTable(expected.ssrRows, 'default', 'b200', 'h200')),
     );
-    expect(body.table.some((row: any) => row.a?.configKey.includes('vllm'))).toBe(true);
+    for (const row of body.table) {
+      expect(row.a).toMatchObject({ configKey: 'b200_vllm', precision: 'fp4' });
+    }
     expect(body.precision).toBe('fp4');
 
     const both = await getJson(`${SLUG}&precisions=fp4,fp8`);

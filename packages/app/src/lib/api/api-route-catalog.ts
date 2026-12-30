@@ -2325,7 +2325,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/api/workflow-changelog-range.ts',
-    sourceSha256: '30ee2a63c1b3c3888c7599e44b0053a2183f3b11feea4a5fd8b3fd1de2a8e6c6',
+    sourceSha256: 'a30d3082740ee0ace4ac7265f2dd4ae19924d688d0653f7ddccf936386debd04',
     reviewArea: {
       en: 'Workflow changelog date range shared by the comparison markers and workflow-info/changelogs.',
       zh: '比较图表变更标记与 workflow-info/changelogs 共用的工作流变更记录日期范围读取。',
@@ -2360,7 +2360,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/api/pareto-api.ts',
-    sourceSha256: 'f8a1ab421674a4dfb9ca4fc45dc5c0b8e1bbe8c2dfec1a033f82161251c7f5e5',
+    sourceSha256: '91ea6bd3c542232c6f719d20c0f7e9e3cf736171f80d51c27f6a15647ca0c229',
     reviewArea: {
       en: 'Pareto selectors, validation, source scope, missing-axis counts and boundary observations.',
       zh: 'Pareto 选择条件、验证、来源范围、缺失坐标计数和边界观测值。',

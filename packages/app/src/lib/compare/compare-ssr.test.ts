@@ -284,6 +284,7 @@ describe('a chip with no total throughput', () => {
   it('renders that chip as dashes in the table', () => {
     const html = renderToStaticMarkup(
       createElement(CompareInterpolatedTable, {
+        model: 'DeepSeek-R1-0528',
         aLabel: 'B200',
         bLabel: 'Vera Rubin NVL72',
         ssrRows: table.ssrRows,
@@ -296,7 +297,7 @@ describe('a chip with no total throughput', () => {
     const cells = [...html.matchAll(/Vera Rubin NVL72<\/span><span[^>]*>(?<cell>[^<]*)</g)].map(
       (match) => match.groups?.cell,
     );
-    expect(cells).toHaveLength(4 * 3);
+    expect(cells).toHaveLength(5 * 3);
     expect(cells.every((cell) => cell === '—')).toBe(true);
   });
 

@@ -1,3 +1,4 @@
+import { isLayoutField } from '../benchmarks/partner-preview';
 import type { ApiParameter, ApiSchema, BilingualText } from './api-documentation';
 
 export const text = (en: string, zh: string): BilingualText => ({ en, zh });
@@ -38,6 +39,16 @@ export const objectSchemaWithOptional = (
     properties,
     Object.keys(properties).filter((property) => !optional.includes(property)),
   );
+
+/** A row whose deployment is withheld leaves its layout fields out, so none is required. */
+export const resultRowSchema = (
+  properties: Readonly<Record<string, ApiSchema>>,
+  optional: readonly string[] = [],
+): ApiSchema =>
+  objectSchemaWithOptional(properties, [
+    ...optional,
+    ...Object.keys(properties).filter(isLayoutField),
+  ]);
 
 export const arraySchema = (items: ApiSchema): ApiSchema => ({ type: 'array', items });
 

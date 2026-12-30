@@ -2,7 +2,8 @@ import { getReadDbs } from '@semianalysisai/inferencex-db/lib/payload-db';
 
 import { getChangelogDatesInRange } from '@semianalysisai/inferencex-db/queries/workflow-info';
 
-import type { WorkflowChangelogDate, WorkflowInfoResponse } from '@/lib/api/api';
+import type { RunConfigRow, WorkflowChangelogDate, WorkflowInfoResponse } from '@/lib/api/api';
+import { publicPreviewRow } from '@/lib/benchmarks/partner-preview';
 import { cachedQuery } from '@/lib/cache/api-cache';
 import { loadFixture } from '@/lib/testing/test-fixtures';
 
@@ -15,12 +16,17 @@ async function loadWorkflowChangelogs(from: string, to: string, benchmarkType?: 
   const dates = benchmarkType
     ? await getChangelogDatesInRange(dbs, from, to, benchmarkType)
     : await getChangelogDatesInRange(dbs, from, to);
-  return { dates };
+  return {
+    dates: dates.map((date) => ({
+      ...date,
+      runConfigs: date.runConfigs.map(publicPreviewRow) as RunConfigRow[],
+    })),
+  };
 }
 
 export const getCachedWorkflowChangelogs = cachedQuery(
   loadWorkflowChangelogs,
-  'workflow-changelogs-v1',
+  'workflow-changelogs-v2',
 );
 
 export function fixtureWorkflowChangelogDates(from: string, to: string): WorkflowChangelogDate[] {

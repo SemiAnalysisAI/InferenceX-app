@@ -97,6 +97,20 @@ describe('GET /api/v1/workflow-info/changelogs', () => {
     ]);
   });
 
+  it('leaves out the placeholder deployment of a preview model on both routes', async () => {
+    const preview = { ...runConfig, model: 'minimaxm4', disagg: false };
+    const { disagg, ...published } = preview;
+    mockGetChangelogDatesInRange.mockResolvedValue([
+      { ...DATES[0], runConfigs: [{ ...runConfig, disagg }, preview] },
+    ]);
+    const range = 'from=2026-03-01&to=2026-03-02';
+    const body = await json(`/api/v1/workflow-info/changelogs?${range}`);
+    expect(body.dates[0].runConfigs).toEqual([{ ...runConfig, disagg }, published]);
+    expect(await json(`/api/v1/workflow-changelogs?${range}`, pageGET)).toEqual({
+      dates: body.dates,
+    });
+  });
+
   it('scopes run coverage only when agentic is explicitly requested', async () => {
     await GET(
       req(
