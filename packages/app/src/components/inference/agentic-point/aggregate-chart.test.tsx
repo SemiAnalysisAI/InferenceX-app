@@ -1,7 +1,7 @@
 // @test-environment jsdom
 import { afterAll, beforeAll, expect, it } from 'bun:test';
 
-import { dispatch, eventually, focus, get, hover, press, render } from '@/test/dom';
+import { $$, dispatch, eventually, focus, get, hover, press, render } from '@/test/dom';
 import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
 
 import { AggregateChart } from './aggregate-chart';
@@ -86,6 +86,64 @@ it('announces each configuration, including gaps in the percentile data', () => 
   press('ArrowRight', slider);
   expect(slider.getAttribute('aria-valuetext')).toContain('P99: 30');
   expect(slider.getAttribute('aria-valuetext')).not.toContain('Chart samples');
+});
+
+const DISAGGREGATED = [
+  'TP16/DCP16 · c=1',
+  '1xTEP8/DCP8+2xTP16/DCP16 · c=16 · off=ON',
+  '1xTEP8/DCP8+1xTP16/DCP16 · c=48 · off=ON',
+  '1xTEP8/DCP8+2xTP16/DCP16 · c=48 · off=ON',
+  '2xDEP8+1xDEP32/DCP4 · c=512 · off=ON',
+  '2xDEP8+1xDEP32/DCP4 · c=768 · off=ON',
+  '2xDEP16+1xDEP32/DCP4 · c=1536 · off=ON',
+  '2xDEP16+1xDEP32/DCP4 · c=2176 · off=ON',
+];
+const MANY = Array.from({ length: 24 }, (_, i) => `TP8 · c=${i + 1}`);
+
+it.each([
+  ['long labels in a desktop column', 672, DISAGGREGATED],
+  ['long labels on a phone', 358, DISAGGREGATED],
+  ['many labels on a phone', 358, MANY],
+])('draws %s whole and apart from each other', (_, width, labels) => {
+  render(
+    <AggregateChart
+      unit="tokens"
+      width={width}
+      height={260}
+      points={labels.map((label) => ({ label, values: { p50: 1000 } }))}
+    />,
+  );
+  const height = Number(get('svg').getAttribute('viewBox')!.split(' ').at(-1));
+  const drawn = $$('svg text[transform]').map((text) => {
+    const { degrees, x, y } = /rotate\(-(?<degrees>[\d.]+) (?<x>[\d.]+) (?<y>[\d.]+)\)/u.exec(
+      text.getAttribute('transform')!,
+    )!.groups!;
+    const slant = (Number(degrees) * Math.PI) / 180;
+    const length = text.textContent.length * 6;
+    return {
+      x: Number(x),
+      slant,
+      start: Number(x) - length * Math.cos(slant),
+      end: Number(y) + length * Math.sin(slant),
+    };
+  });
+  expect(drawn).toHaveLength(labels.length);
+  for (const [i, label] of drawn.entries()) {
+    expect(label.start).toBeGreaterThanOrEqual(0);
+    expect(label.end).toBeLessThanOrEqual(height);
+    if (i > 0)
+      expect((label.x - drawn[i - 1]!.x) * Math.sin(label.slant)).toBeGreaterThanOrEqual(10);
+  }
+  const plot = get('[role="slider"]');
+  expect(Number(plot.getAttribute('width'))).toBeGreaterThan(width / 2);
+  expect(Number(plot.getAttribute('height'))).toBe(154);
+});
+
+it('gives the mean and every percentile a color of its own', () => {
+  render(<AggregateChart unit="ms" points={[{ label: 'A', values: { mean: 2, p95: 3 } }]} />);
+  const swatches = $$('span').filter((span) => span.style.backgroundColor);
+  expect(swatches).toHaveLength(6);
+  expect(new Set(swatches.map((span) => span.style.backgroundColor)).size).toBe(6);
 });
 
 it('marks only chart-sampled metrics within a configuration', () => {
