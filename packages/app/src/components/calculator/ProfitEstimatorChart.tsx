@@ -233,9 +233,7 @@ function barMarkWidth(
   return icon ? (icon.width / icon.height) * heightPx : 0;
 }
 
-const TCO_OPACITY = 0.22;
-const LAB_CUT_OPACITY = 0.5;
-const PROFIT_OPACITY = 0.9;
+export const SEGMENT_OPACITY = { tco: 0.22, labCut: 0.5, profit: 0.9, loss: 1 } as const;
 const LOSS_FILL = 'var(--destructive)';
 const SEGMENT_TWO_LINE_MIN_PX = 34;
 const SEGMENT_ONE_LINE_MIN_PX = 17;
@@ -724,7 +722,7 @@ export default function ProfitEstimatorChart({
   const labelColorFor = useCallback(
     (segment: ProfitSegment): string => {
       if (segment.kind === 'profit')
-        return readableTextColor(colorResolver(segment.row), PROFIT_OPACITY);
+        return readableTextColor(colorResolver(segment.row), SEGMENT_OPACITY.profit);
       return 'var(--foreground)';
     },
     [colorResolver],
@@ -815,15 +813,7 @@ export default function ProfitEstimatorChart({
           .attr('y', (d) => (horizontal ? bandStart(d.row) : value(d.y1)))
           .attr('height', (d) => (horizontal ? bandwidth : span(d)))
           .attr('fill', (d) => fillFor(d))
-          .attr('fill-opacity', (d) =>
-            d.kind === 'tco'
-              ? TCO_OPACITY
-              : d.kind === 'labCut'
-                ? LAB_CUT_OPACITY
-                : d.kind === 'loss'
-                  ? 1
-                  : PROFIT_OPACITY,
-          )
+          .attr('fill-opacity', (d) => SEGMENT_OPACITY[d.kind])
           .attr('stroke', (d) => outlineFor(d))
           .attr('stroke-width', (d) => (d.kind === 'profit' ? 0 : 1))
           .attr('rx', 1)
