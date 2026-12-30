@@ -1,4 +1,5 @@
 import { LIFECYCLE_DEFAULTS } from '@/components/calculator/lifecycle';
+import { switchLocalePath } from '@/lib/i18n/i18n';
 import { OVERVIEW_SEARCH_ORDER } from '@/lib/overview/overview-search-keys';
 import {
   dashboardRouteForPathname,
@@ -347,7 +348,9 @@ function crossProfitRoute(pathname: string, leaving: string | null, tabSwitch: b
   if (profitRouteParams(pathname) !== null) {
     if (setAside) return;
     setAside = lastRefreshedPathname === null ? {} : { ..._initialParams };
-    if (leaving !== null) leftForProfit.set(leaving, setAside);
+    if (leaving !== null && dashboardRouteForPathname(leaving)) {
+      leftForProfit.set(leaving, setAside);
+    }
     return;
   }
   if (!setAside) return;
@@ -370,6 +373,30 @@ function crossProfitRoute(pathname: string, leaving: string | null, tabSwitch: b
   }
 }
 
+/** What the dashboards remember, kept while a page about its own model and chips is open. */
+let dashboardState: UrlStateParams | null = null;
+
+function rememberOnly(params: UrlStateParams): void {
+  for (const key of URL_STATE_KEYS) {
+    delete currentState[key];
+    delete _initialParams[key];
+  }
+  Object.assign(currentState, params);
+  Object.assign(_initialParams, params);
+}
+
+/**
+ * Comparisons, model pages and articles are about a model and chips of their own, so they open
+ * without what the dashboards remember. The next dashboard gets it back.
+ */
+function openOwnPage(pathname: string): void {
+  const previous = lastRefreshedPathname;
+  // The language switch opens the same page again, with what the reader set there.
+  if (previous !== null && switchLocalePath(previous) === pathname) return;
+  dashboardState ??= previous === null ? {} : { ..._initialParams };
+  rememberOnly({});
+}
+
 /**
  * The URL state a client navigation to `pathname` and `search` would hand the page, without
  * applying it. `params` is what `getUrlParam` returns there, remembered values included.
@@ -380,7 +407,8 @@ export function peekNavigationUrlParams(
   search: string,
 ): { params: UrlStateParams; explicit: UrlStateParams } {
   const { explicit, cleared } = navigationUrlParams(pathname, search);
-  const params: UrlStateParams = { ...setAside, ...readUrlParams() };
+  const live = readUrlParams();
+  const params: UrlStateParams = { ...setAside, ...(dashboardState ?? live) };
   for (const key of cleared) delete params[key];
   return { params: { ...params, ...explicit }, explicit };
 }
@@ -398,6 +426,7 @@ interface UrlStateSnapshot {
   explicit: UrlStateParams;
   setAside: UrlStateParams | null;
   broughtBack: boolean;
+  dashboardState: UrlStateParams | null;
 }
 
 /**
@@ -420,7 +449,7 @@ function restoreShownPage(): void {
   Object.assign(currentState, source.current);
   Object.assign(_initialParams, source.initial);
   Object.assign(explicitUrlParams, source.explicit);
-  ({ pathname: lastRefreshedPathname, setAside, broughtBack } = source);
+  ({ pathname: lastRefreshedPathname, setAside, broughtBack, dashboardState } = source);
 }
 
 /** Marks `pathname` as the page on screen until the returned cleanup of its last hook runs. */
@@ -490,13 +519,20 @@ export function refreshUrlParamsOnNavigation(
       explicit: { ...explicitUrlParams },
       setAside,
       broughtBack,
+      dashboardState,
     },
   };
+  const isDashboard = dashboardRouteForPathname(pathname) !== undefined;
+  if (isDashboard && dashboardState) {
+    rememberOnly(dashboardState);
+    dashboardState = null;
+  }
   crossProfitRoute(
     pathname,
     address === pathname ? shownPathname : address,
     tabSwitch?.pathname === pathname && tabSwitch.query === query,
   );
+  if (!isDashboard) openOwnPage(pathname);
   applyNavigationUrlParams(pathname, query);
   lastRefreshedPathname = pathname;
   return true;

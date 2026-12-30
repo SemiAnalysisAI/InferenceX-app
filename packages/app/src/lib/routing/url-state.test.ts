@@ -1206,6 +1206,122 @@ describe('refreshUrlParamsOnNavigation', () => {
   });
 });
 
+/** Moves between pages as the router does: a link renders its page before the address changes. */
+async function openReader(pathname: string, search = '') {
+  const { location } = setupWindow(search, pathname);
+  const state = await importUrlState();
+  const render = (to: string, query = '') =>
+    state.refreshUrlParamsOnNavigation(to, new URLSearchParams(query));
+  let leave: (() => void) | undefined;
+  const visit = (to: string, query = '') => {
+    render(to, query);
+    Object.assign(location, { pathname: to, search: query });
+    leave?.();
+    leave = state.showUrlStatePage(to);
+  };
+  const back = (to: string, query = '') => {
+    Object.assign(location, { pathname: to, search: query });
+    visit(to, query);
+  };
+  visit(pathname, search);
+  return { ...state, render, visit, back };
+}
+
+describe('pages about their own model and chips', () => {
+  const KIMI_CHART = '/infx/inference/kimi-k31-pro';
+  const COMPARISON = '/compare/glm-5-4-b300-vs-mi355x';
+  const picked = {
+    g_model: 'Kimi-K3.1-Pro',
+    i_metric: 'y_jTotal',
+    i_gpus: 'b200_vllm',
+    i_vendor: 'NVIDIA',
+  };
+
+  beforeEach(() => {
+    useFakeTimers();
+    resetModules();
+  });
+
+  afterEach(() => {
+    useRealTimers();
+    unstubAllGlobals();
+  });
+
+  it('opens a comparison on its address alone after picks on a dashboard', async () => {
+    const { visit, writeUrlParams, readUrlParams, hasExplicitUrlParam } =
+      await openReader(KIMI_CHART);
+    writeUrlParams(picked);
+    visit(COMPARISON, '?i_log=1');
+
+    expect(readUrlParams()).toEqual({ i_log: '1' });
+    expect(hasExplicitUrlParam('i_log')).toBe(true);
+  });
+
+  it('gives the dashboard its picks back, without those of the comparison', async () => {
+    const { visit, writeUrlParams, readUrlParams, peekNavigationUrlParams } =
+      await openReader(KIMI_CHART);
+    writeUrlParams(picked);
+    visit(COMPARISON);
+    writeUrlParams({ g_model: 'GLM-5.4', i_active: 'b300_vllm,mi355x_vllm', i_best: '0' });
+
+    expect(peekNavigationUrlParams(KIMI_CHART, '').params).toEqual(picked);
+    visit(KIMI_CHART);
+    expect(readUrlParams()).toEqual(picked);
+  });
+
+  it('keeps a comparison opened first out of the dashboards and the next comparison', async () => {
+    const { visit, writeUrlParams, readUrlParams } = await openReader(COMPARISON, '?i_log=1');
+    writeUrlParams({ i_active: 'b300_vllm' });
+    visit('/compare/deepseek-v41-flash-gb200-vs-gb300');
+    expect(readUrlParams()).toEqual({});
+
+    visit(COMPARISON);
+    writeUrlParams({ i_active: 'b300_vllm' });
+    visit(KIMI_CHART);
+    expect(readUrlParams()).toEqual({});
+  });
+
+  it('keeps what the reader set on a comparison when the language changes', async () => {
+    const { visit, writeUrlParams, readUrlParams } = await openReader(KIMI_CHART);
+    writeUrlParams(picked);
+    visit(COMPARISON);
+    writeUrlParams({ i_metric: 'y_tpPerMw' });
+    visit(`/zh${COMPARISON}`);
+    expect(readUrlParams()).toEqual({ i_metric: 'y_tpPerMw' });
+
+    visit(`/zh${KIMI_CHART}`);
+    expect(readUrlParams()).toEqual(picked);
+  });
+
+  it('keeps both apart when Back returns from a profit route to the comparison', async () => {
+    const { visit, back, writeUrlParams, readUrlParams } = await openReader(KIMI_CHART);
+    writeUrlParams(picked);
+    visit(COMPARISON, '?i_log=1');
+    visit('/infx/profit-estimator/kimi-k3');
+    back(COMPARISON, '?i_log=1');
+    expect(readUrlParams()).toEqual({ i_log: '1' });
+
+    visit(KIMI_CHART);
+    expect(readUrlParams()).toMatchObject({ i_gpus: 'b200_vllm', i_vendor: 'NVIDIA' });
+  });
+
+  it('keeps the picks of the page on screen until the next one commits', async () => {
+    const { render, visit, writeUrlParams, readUrlParams } = await openReader(KIMI_CHART);
+    render(COMPARISON);
+    render(KIMI_CHART);
+    writeUrlParams(picked);
+    visit(COMPARISON);
+    writeUrlParams({ i_active: 'b300_vllm' });
+
+    render(KIMI_CHART);
+    render(COMPARISON);
+    expect(readUrlParams()).toEqual({ i_active: 'b300_vllm' });
+
+    visit(KIMI_CHART);
+    expect(readUrlParams()).toEqual(picked);
+  });
+});
+
 describe('rememberChartStateInUrl — params this module does not own', () => {
   beforeEach(() => {
     useFakeTimers();
