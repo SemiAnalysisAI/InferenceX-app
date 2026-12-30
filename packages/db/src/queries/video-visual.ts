@@ -2,6 +2,7 @@ import type { TransactionSql } from 'postgres';
 
 import type { DbClient } from '../connection';
 import type { Sql } from '../etl/db-utils';
+import { publicFrameScan } from '../lib/video-frame-scan';
 
 export interface VisualPublication {
   id: string;
@@ -128,35 +129,55 @@ export async function visualRunCoverage(
   runs: string[],
   withdrawn: readonly string[] = [],
 ) {
-  const rows = await sql`
+  const reports = new Map<
+    string,
+    {
+      runId: string;
+      undiscovered: number;
+      publications: number;
+      enrolled: number;
+      completed: number;
+    }
+  >();
+  await sql`
     WITH expected AS (SELECT DISTINCT unnest(${runs}::bigint[]) AS run_id),
     qualified AS (
       SELECT a.source_run_id, p.artifact, p.inputs
       FROM vgx_artifacts a
       LEFT JOIN vgx_visual_publications p ON p.artifact = a.id AND p.revision = ${revision}
       WHERE ${livePublication(sql, withdrawn)} AND a.source_run_id = ANY(${runs}::bigint[])
+    ), totals AS (
+      SELECT e.run_id,
+        count(q.source_run_id) FILTER (WHERE q.artifact IS NULL)::int AS undiscovered,
+        count(q.artifact)::int AS publications
+      FROM expected e LEFT JOIN qualified q ON q.source_run_id = e.run_id
+      GROUP BY e.run_id
+    ), inputs AS (
+      SELECT DISTINCT source_run_id, unnest(inputs) AS digest FROM qualified
     )
-    SELECT e.run_id::text AS run_id,
-      count(q.source_run_id) FILTER (WHERE q.artifact IS NULL)::int AS undiscovered,
-      count(DISTINCT q.artifact)::int AS publications,
-      count(DISTINCT j.input_sha256)::int AS enrolled,
-      count(DISTINCT j.input_sha256) FILTER (WHERE j.status = 'complete'
-        AND j.result->>'status' = 'complete'
-        AND j.result->>'revision' = ${revision}
-        AND j.result->>'model' IS NOT DISTINCT FROM ${model}::text)::int AS completed
-    FROM expected e
-    LEFT JOIN qualified q ON q.source_run_id = e.run_id
-    LEFT JOIN vgx_visual_jobs j ON j.input_sha256 = ANY(q.inputs) AND j.status <> 'withdrawn'
+    SELECT t.*, j.status,
+      CASE WHEN NOT j.billable AND j.status = 'complete' THEN j.result END AS scan,
+      j.billable AND j.status = 'complete' AND j.result->>'status' = 'complete'
+        AND j.result->>'revision' = ${revision} AND j.result->>'model' = ${model}::text AS judged
+    FROM totals t
+    LEFT JOIN inputs i ON i.source_run_id = t.run_id
+    LEFT JOIN vgx_visual_jobs j ON j.input_sha256 = i.digest AND j.status <> 'withdrawn'
       AND j.billable = ${model !== null}
-    GROUP BY e.run_id ORDER BY e.run_id
-  `;
-  return rows.map((row) => ({
-    runId: String(row.run_id),
-    undiscovered: Number(row.undiscovered),
-    publications: Number(row.publications),
-    enrolled: Number(row.enrolled),
-    completed: Number(row.completed),
-  }));
+    ORDER BY t.run_id
+  `.forEach(({ run_id, undiscovered, publications, status, scan, judged }) => {
+    const runId = String(run_id);
+    const report = reports.get(runId) ?? {
+      runId,
+      undiscovered,
+      publications,
+      enrolled: 0,
+      completed: 0,
+    };
+    if (status) report.enrolled++;
+    if (judged || publicFrameScan(scan, revision)) report.completed++;
+    reports.set(runId, report);
+  });
+  return [...reports.values()];
 }
 
 export function enrollVisual(
@@ -239,37 +260,56 @@ export async function scanCoverage(
   withdrawn: readonly string[] = [],
 ) {
   const { floor, runs } = visualScope(scope, null);
-  const [coverage] = await sql`
+  const coverage = {
+    outside_scope: 0,
+    publications: 0,
+    undiscovered: 0,
+    skipped: 0,
+    complete: 0,
+    invalid: 0,
+    pending: 0,
+    failed: 0,
+    withdrawn: 0,
+    overdue: 0,
+  };
+  // Validate each distinct original with the public reader. Stream the results so the
+  // worker retains only counters as the publication history grows.
+  await sql`
     WITH qualified AS (
-      SELECT a.id, (a.source_run_id >= ${floor}::bigint OR a.source_run_id = ANY(${runs}::bigint[])) AS selected
+      SELECT p.inputs, (a.source_run_id >= ${floor}::bigint OR a.source_run_id = ANY(${runs}::bigint[])) AS selected
       FROM vgx_artifacts a
-      WHERE ${livePublication(sql, withdrawn)}
-    ), scans AS (
-      SELECT a.id, p.artifact, cardinality(p.inputs) AS n, inputs.digest, j.updated_at,
-        CASE WHEN j.status = 'complete' AND (
-          j.result->>'status' IS DISTINCT FROM 'complete'
-          OR j.result->>'revision' IS DISTINCT FROM ${revision}
-          OR j.result->>'model' IS NOT NULL
-        ) THEN 'invalid' ELSE coalesce(j.status, 'invalid') END AS status
-      FROM qualified a
       LEFT JOIN vgx_visual_publications p ON p.artifact = a.id AND p.revision = ${revision}
-      LEFT JOIN LATERAL unnest(p.inputs) AS inputs(digest) ON true
-      LEFT JOIN vgx_visual_jobs j ON j.input_sha256 = inputs.digest AND NOT j.billable
-      WHERE a.selected
+      WHERE ${livePublication(sql, withdrawn)}
+    ), totals AS (
+      SELECT count(*) FILTER (WHERE selected IS NOT TRUE)::int AS outside_scope,
+        count(*) FILTER (WHERE selected)::int AS publications,
+        count(*) FILTER (WHERE selected AND inputs IS NULL)::int AS undiscovered,
+        count(*) FILTER (WHERE selected AND cardinality(inputs) = 0)::int AS skipped
+      FROM qualified
+    ), inputs AS (
+      SELECT DISTINCT unnest(inputs) AS digest FROM qualified WHERE selected
     )
-    SELECT (SELECT count(*)::int FROM qualified WHERE selected IS NOT TRUE) AS outside_scope,
-      count(DISTINCT id)::int AS publications,
-      count(DISTINCT id) FILTER (WHERE artifact IS NULL)::int AS undiscovered,
-      count(DISTINCT id) FILTER (WHERE n = 0)::int AS skipped,
-      count(DISTINCT digest) FILTER (WHERE status = 'complete')::int AS complete,
-      count(DISTINCT digest) FILTER (WHERE status = 'invalid')::int AS invalid,
-      count(DISTINCT digest) FILTER (WHERE status = 'pending')::int AS pending,
-      count(DISTINCT digest) FILTER (WHERE status = 'failed')::int AS failed,
-      count(DISTINCT digest) FILTER (WHERE status = 'withdrawn')::int AS withdrawn,
-      count(DISTINCT digest) FILTER (WHERE status = 'pending'
-        AND updated_at < now() - interval '24 hours')::int AS overdue
-    FROM scans
-  `;
+    SELECT t.*, i.digest IS NOT NULL AS enrolled, j.status,
+      CASE WHEN j.status = 'complete' THEN j.result END AS scan,
+      j.updated_at < now() - interval '24 hours' AS overdue
+    FROM totals t
+    LEFT JOIN inputs i ON true
+    LEFT JOIN vgx_visual_jobs j ON j.input_sha256 = i.digest AND NOT j.billable
+  `.forEach((row) => {
+    coverage.outside_scope = row.outside_scope;
+    coverage.publications = row.publications;
+    coverage.undiscovered = row.undiscovered;
+    coverage.skipped = row.skipped;
+    const { enrolled, status, scan, overdue } = row;
+    if (!enrolled) return;
+    if (status === 'complete' && publicFrameScan(scan, revision)) coverage.complete++;
+    else if (status === 'pending') {
+      coverage.pending++;
+      if (overdue) coverage.overdue++;
+    } else if (status === 'withdrawn') coverage.withdrawn++;
+    else if (status === 'failed') coverage.failed++;
+    else coverage.invalid++;
+  });
   return coverage;
 }
 

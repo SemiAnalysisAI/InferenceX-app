@@ -165,6 +165,15 @@ describe('visual checks', () => {
   const b = '2'.repeat(64);
   const c = '3'.repeat(64);
   const rev = 'v1';
+  const scan = {
+    status: 'complete',
+    revision: rev,
+    checkedAt: SELECTED_AT,
+    frameCount: 81,
+    darkFrames: { count: 1, first: 0.25 },
+    stillSpans: null,
+    brightnessAlternation: null,
+  };
   const tick = (limit: number) => visualPublications(sql, rev, '100,101', limit);
   const read = (artifactId = 1) => publishedVisual(sql, '100', artifactId, rev, true);
 
@@ -179,9 +188,7 @@ describe('visual checks', () => {
     expect(await visualPublications(sql, 'frames', 'from:1', null)).toEqual([p]);
     const exposed = await publishedVisual(sql, '100', 1, rev, false);
     expect(exposed?.jobs).toEqual([]);
-    expect(
-      await finishScan(sql, b, { status: 'complete', revision: 'frames', frameCount: 81 }),
-    ).toBe(true);
+    expect(await finishScan(sql, b, { ...scan, revision: 'frames' })).toBe(true);
     expect(await scanCoverage(sql, 'frames', 'from:1')).toMatchObject({ complete: 1, pending: 0 });
     expect(await visualPublications(sql, 'frames', 'from:1', null)).toEqual([]);
   });
@@ -201,7 +208,7 @@ describe('visual checks', () => {
     const discover = (scope: string) => visualPublications(sql, rev, scope, null, withdrawn);
     const [first] = await discover('100,101');
     await enrollVisual(sql, first.id, rev, [a], null);
-    await finishScan(sql, a, { status: 'complete', revision: rev });
+    await finishScan(sql, a, scan);
     await insertVideoPublication(sql, [{ ...artifact(7), sourceRunId: '99' }]);
     expect(await scanCoverage(sql, rev, '100,101', withdrawn)).toMatchObject({
       publications: 2,
@@ -214,7 +221,7 @@ describe('visual checks', () => {
     const open = await discover('approved');
     expect(open.map((p) => p.artifactId).sort()).toEqual([3, 7]);
     for (const pub of open) await enrollVisual(sql, pub.id, rev, [a, b], null);
-    await finishScan(sql, b, { status: 'complete', revision: 'old' });
+    await finishScan(sql, b, { ...scan, revision: 'old' });
     expect(await scanCoverage(sql, rev, 'approved', withdrawn)).toMatchObject({
       publications: 3,
       outside_scope: 0,
@@ -226,6 +233,26 @@ describe('visual checks', () => {
     expect(() => visualPublications(sql, rev, 'approved', 5)).toThrow();
     expect(() => visualPublications(sql, rev, 'from:1', 5)).toThrow();
     expect(() => discover('')).toThrow();
+  });
+
+  it('counts only readable frame scans in total and named coverage', async () => {
+    await insertVideoPublication(sql, [artifact(1)]);
+    const [publication] = await visualPublications(sql, rev, 'approved', null);
+    const results = [
+      scan,
+      { status: 'complete', revision: rev },
+      { ...scan, checkedAt: 'not a date' },
+      { ...scan, frameCount: 1025 },
+      { ...scan, stillSpans: { count: 1, first: -1 } },
+      { ...scan, brightnessAlternation: { count: 82, first: 0 } },
+    ];
+    const keys = results.map((_, i) => String(i).repeat(64));
+    await enrollVisual(sql, publication.id, rev, keys, null);
+    for (const [i, result] of results.entries()) await finishScan(sql, keys[i], result);
+    const totals = await scanCoverage(sql, rev, 'approved');
+    expect(totals).toMatchObject({ complete: 1, invalid: results.length - 1 });
+    const [named] = await visualRunCoverage(sql, rev, null, ['100']);
+    expect(named).toMatchObject({ completed: 1, enrolled: results.length });
   });
 
   it('keeps pending scans moving while admitting a fresh release into a full batch', async () => {

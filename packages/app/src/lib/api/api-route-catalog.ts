@@ -2000,15 +2000,23 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/video/video-visual.ts',
-    sourceSha256: '60d09c0fa497edf6fcb7f5944801453475d8f602a79264130f5f97718c7f7bf9',
+    sourceSha256: 'c0849dcf026e102847f18b7000490b19a84a29492829e9f75a2a1d00e0b9219e',
     reviewArea: {
       en: 'Optional visual checks for an approved original.',
       zh: '已批准原片的可选视觉检查。',
     },
   },
   {
+    source: '../db/src/lib/video-frame-scan.ts',
+    sourceSha256: '4940c4c917a599af330e82147ce98b114e4d7b58ff86a5eced9cefa0853f8aa8',
+    reviewArea: {
+      en: 'Validation of public frame measurements and first occurrence times.',
+      zh: '公开逐帧测量和首次出现时间的校验。',
+    },
+  },
+  {
     source: '../db/src/queries/video-visual.ts',
-    sourceSha256: 'eedcd674ee0119e6893a83b3df5fefed6a230fb2d203f162507ebca85e40dea0',
+    sourceSha256: '3905197e5ba69330d97bdb8cef79724bf296834a481d89c6a9d10c89ca40cf5d',
     reviewArea: {
       en: 'Public reads select only unmetered frame scans.',
       zh: '公开查询只读取不产生模型调用的逐帧检查。',

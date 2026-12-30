@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { getVideoGenXDb } from '@semianalysisai/inferencex-db/connection';
+import { publicFrameScan } from '@semianalysisai/inferencex-db/lib/video-frame-scan';
 import {
   publishedVisual,
   type VisualPublication,
@@ -10,12 +11,7 @@ import { at } from '@/components/video-benchmark/bundle';
 import { caseRecords } from '@/components/video-benchmark/compare';
 import { servingCells } from '@/components/video-benchmark/serving';
 import { storedBundle, type StoredArtifact } from '@/components/video-benchmark/stored';
-import type {
-  FrameScan,
-  FrameScans,
-  Observation,
-  VisualAssessment,
-} from '@/components/video-benchmark/visual-checks';
+import type { FrameScans, VisualAssessment } from '@/components/video-benchmark/visual-checks';
 import { objectSha256, PREFIX, publicationReceipt, requireSelectedSource } from './video-storage';
 import { VISUAL_MODEL, VISUAL_REVISION, visualQuestions } from './video-visual-judge';
 
@@ -99,52 +95,10 @@ export function visualCandidates(
   );
 }
 
-// A missing measurement is not a negative finding. Never forward the raw ledger object.
-function publicScan(raw: unknown): FrameScan {
-  const { status, revision, checkedAt, frameCount, darkFrames, stillSpans, brightnessAlternation } =
-    raw as FrameScan;
-  if (
-    status !== 'complete' ||
-    revision !== SCAN_REVISION ||
-    new Date(checkedAt).toISOString() !== checkedAt ||
-    !Number.isInteger(frameCount) ||
-    frameCount < 11 ||
-    frameCount > 1024
-  )
-    throw new Error('Invalid frame scan');
-  function measured(value: Observation) {
-    if (value === null) return null;
-    const { count, first } = value;
-    if (
-      !Number.isInteger(count) ||
-      count < 1 ||
-      count > frameCount ||
-      !Number.isFinite(first) ||
-      first < 0 ||
-      first > 15
-    )
-      throw new Error('Invalid frame observation');
-    return { count, first };
-  }
-  return {
-    status,
-    revision,
-    checkedAt,
-    frameCount,
-    darkFrames: measured(darkFrames),
-    stillSpans: measured(stillSpans),
-    brightnessAlternation: measured(brightnessAlternation),
-  };
-}
-
 function assessment(job: { status: string; result: unknown } | undefined): VisualAssessment | null {
   if (job?.status === 'pending' || job?.status === 'failed') return { status: job.status };
   if (job?.status !== 'complete') return null;
-  try {
-    return publicScan(job.result);
-  } catch {
-    return { status: 'failed' };
-  }
+  return publicFrameScan(job.result, SCAN_REVISION) ?? { status: 'failed' };
 }
 
 export async function frameScans({ runId, artifactId, sides }: ArtifactClips): Promise<FrameScans> {
