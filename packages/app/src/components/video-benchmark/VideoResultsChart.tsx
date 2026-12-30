@@ -23,7 +23,7 @@ import {
 } from 'react';
 import {
   fitPillSegments,
-  measurePillText,
+  pillTextMeasure,
   placeLineLabels,
   placePointLabels,
   renderLineLabels,
@@ -559,8 +559,8 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
             fill: 'white',
           },
         ];
-        const fitted = fitPillSegments(segments, width, measurePillText);
-        renderPillSegments(text, fitted, width, measurePillText);
+        const measure = pillTextMeasure(text);
+        renderPillSegments(text, fitPillSegments(segments, width, measure), width, measure);
       },
     },
   );
