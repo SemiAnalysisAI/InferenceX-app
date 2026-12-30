@@ -108,6 +108,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # HEAD^1, the commit a pull request merges into, is what the route budgets compare with.
+          fetch-depth: 2
       - uses: browser-actions/setup-firefox@0bc507ddf224827e3b1af68e014d5e42ab93e795 # v1.7.2
         if: matrix.browser == 'firefox'
         with:
@@ -136,7 +138,7 @@ jobs:
         run: bun run check:bundle
       - name: Check route bundle budgets
         if: ${{ matrix.browser == 'chrome' && matrix.shards == '25-32' }}
-        run: bun run check:route-budgets
+        run: bun run check:route-budgets --base HEAD^1
       - name: Start app server
         env:
           E2E_FIXTURES: '1'

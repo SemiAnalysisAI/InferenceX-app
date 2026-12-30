@@ -11,6 +11,7 @@ import {
 
 const budgets: RouteBudgets = {
   tolerancePercent: 1,
+  allowedGrowthBytes: 10_000,
   defaultBytes: 700_000,
   routes: { '/infx/inference/[model]': 1_680_000, '/': 720_000 },
 };
@@ -20,11 +21,41 @@ const stat = (route: string, firstLoadUncompressedJsBytes: number) => ({
   firstLoadUncompressedJsBytes,
 });
 
+const built = (inference: number) => [
+  stat('/infx/inference/[model]', inference),
+  stat('/', 715_000),
+];
+
 describe('checkRouteBudgets', () => {
   it('passes routes at or under their budget', () => {
     expect(
       checkRouteBudgets([stat('/infx/inference/[model]', 1_680_000), stat('/', 715_000)], budgets),
-    ).toEqual({ errors: [], stale: [], slack: [] });
+    ).toEqual({ errors: [], crept: [], stale: [], slack: [] });
+  });
+
+  it('fails a change for its own growth, not for what earlier changes left over the budget', () => {
+    const small = checkRouteBudgets(built(1_690_000), budgets, built(1_689_952));
+    expect(small.errors).toEqual([]);
+    expect(small.crept).toEqual([
+      '/infx/inference/[model]: 1,690,000 B, budget 1,680,000 B, added 48 B',
+    ]);
+
+    const large = checkRouteBudgets(built(1_690_001), budgets, built(1_680_000));
+    expect(large.crept).toEqual([]);
+    expect(large.errors).toEqual([
+      '/infx/inference/[model]: 1,690,001 B of first-load JS is over its 1,680,000 B budget by 10,001 B (+0.6%). This change adds 10,001 B.',
+    ]);
+  });
+
+  it('counts all of a route the base does not have', () => {
+    const routes = [stat('/infx/inference/[model]', 1_600_000), stat('/', 715_000)];
+    const { errors, crept } = checkRouteBudgets(
+      [...routes, stat('/new', 800_000)],
+      budgets,
+      routes,
+    );
+    expect(errors).toHaveLength(1);
+    expect(crept).toEqual([]);
   });
 
   it('fails a route over its budget and says by how much', () => {
@@ -69,6 +100,7 @@ describe('updatedRouteBudgets', () => {
     );
     expect(updated).toEqual({
       tolerancePercent: 1,
+      allowedGrowthBytes: 10_000,
       defaultBytes: 606_208,
       routes: { '/_not-found': 606_208, '/a': 103_424, '/b': 1024 },
     });
@@ -92,6 +124,7 @@ describe('updatedRouteBudgets', () => {
     ];
     expect(checkRouteBudgets(stats, updatedRouteBudgets(stats, budgets))).toEqual({
       errors: [],
+      crept: [],
       stale: [],
       slack: [],
     });

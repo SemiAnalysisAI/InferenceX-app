@@ -1,5 +1,6 @@
 {
   "tolerancePercent": 1,
+  "allowedGrowthBytes": 10240,
   "defaultBytes": 686080,
   "routes": {
     "/": 746496,

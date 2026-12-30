@@ -1,22 +1,52 @@
 #!/usr/bin/env bun
 // Checks each route's first-load JavaScript from the last `next build` against
-// scripts/route-bundle-budgets.json. `--update` rewrites every budget to the current size plus the
-// file's tolerance. See docs/testing.md.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+// scripts/route-bundle-budgets.json. `--base <commit>` lets a route be over budget if the changes
+// since that commit added little to it. `--update` rewrites every budget to the current size plus
+// the file's tolerance. See docs/testing.md.
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { parseArgs } from 'node:util';
 
 import {
   checkRouteBudgets,
   parseRouteBundleStats,
   updatedRouteBudgets,
   type RouteBudgets,
+  type RouteBundleStat,
 } from '../src/lib/testing/route-budget-gate';
 
-const STATS_PATH = path.resolve(
-  import.meta.dirname,
-  '../.next/diagnostics/route-bundle-stats.json',
-);
+const REPO = path.resolve(import.meta.dirname, '../../..');
+const STATS = 'packages/app/.next/diagnostics/route-bundle-stats.json';
+const STATS_PATH = path.join(REPO, STATS);
 const BUDGETS_PATH = path.join(import.meta.dirname, 'route-bundle-budgets.json');
+
+const { values: options } = parseArgs({
+  options: { base: { type: 'string' }, update: { type: 'boolean' } },
+});
+
+function run(cwd: string, command: string, ...args: string[]) {
+  execFileSync(command, args, {
+    cwd,
+    env: { ...process.env, CYPRESS_INSTALL_BINARY: '0', E2E_FIXTURES: '1' },
+    stdio: ['ignore', 'ignore', 'inherit'],
+  });
+}
+
+/** Compiles `commit` in a checkout of its own. Prerendering is left out: it changes no size. */
+function statsAt(commit: string): RouteBundleStat[] {
+  const checkout = mkdtempSync(path.join(tmpdir(), 'route-budgets-'));
+  run(REPO, 'git', 'worktree', 'add', '--detach', checkout, commit);
+  try {
+    run(checkout, 'bun', 'install', '--frozen-lockfile');
+    const app = path.join(checkout, 'packages/app');
+    run(app, 'bun', 'next', 'build', '--turbopack', '--experimental-build-mode', 'compile');
+    return parseRouteBundleStats(JSON.parse(readFileSync(path.join(checkout, STATS), 'utf8')));
+  } finally {
+    run(REPO, 'git', 'worktree', 'remove', '--force', checkout);
+  }
+}
 
 if (!existsSync(STATS_PATH)) {
   console.error(`check-route-budgets: ${STATS_PATH} is missing. Run \`bun run build\` first.`);
@@ -31,7 +61,7 @@ try {
 }
 const budgets: RouteBudgets = JSON.parse(readFileSync(BUDGETS_PATH, 'utf8'));
 
-if (process.argv.includes('--update')) {
+if (options.update) {
   let updated;
   try {
     updated = updatedRouteBudgets(stats, budgets);
@@ -46,7 +76,11 @@ if (process.argv.includes('--update')) {
   process.exit(0);
 }
 
-const { errors, stale, slack } = checkRouteBudgets(stats, budgets);
+let report = checkRouteBudgets(stats, budgets);
+if (report.errors.length > 0 && options.base) {
+  report = checkRouteBudgets(stats, budgets, statsAt(options.base));
+}
+const { errors, crept, stale, slack } = report;
 
 if (errors.length > 0) {
   console.error('check-route-budgets: first-load JS grew past the route budget:\n');
@@ -67,10 +101,16 @@ if (stale.length > 0) {
 }
 if (errors.length > 0 || stale.length > 0) process.exit(1);
 
+if (crept.length > 0) {
+  console.log(
+    `check-route-budgets: ${crept.length} route(s) are over budget, but this change adds at most ${budgets.allowedGrowthBytes.toLocaleString('en-US')} B to each:`,
+  );
+  for (const line of crept) console.log(`  ${line}`);
+}
 if (slack.length > 0) {
   console.log(
     `check-route-budgets: ${slack.length} route(s) shrank below their budget. Ratchet down with \`bun run check:route-budgets --update\`:`,
   );
   for (const line of slack) console.log(`  ${line}`);
 }
-console.log(`check-route-budgets: OK, ${stats.length} routes within budget.`);
+console.log(`check-route-budgets: OK, ${stats.length - crept.length} routes within budget.`);

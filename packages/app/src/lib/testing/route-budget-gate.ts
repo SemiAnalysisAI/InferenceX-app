@@ -12,6 +12,8 @@ export interface RouteBundleStat {
 export interface RouteBudgets {
   /** Headroom `--update` adds above each route's measured size, in percent. */
   tolerancePercent: number;
+  /** What a change may add to a route that is over its budget. */
+  allowedGrowthBytes: number;
   /** Budget for a route without its own entry. */
   defaultBytes: number;
   routes: Record<string, number>;
@@ -20,6 +22,8 @@ export interface RouteBudgets {
 export interface RouteBudgetReport {
   /** Routes over budget. Each fails the check. */
   errors: string[];
+  /** Routes over budget that this change grew by `allowedGrowthBytes` at most. Informational. */
+  crept: string[];
   /** Budget entries for routes the build no longer has. Each fails the check. */
   stale: string[];
   /** Routes so far under budget that `--update` would lower it. Informational. */
@@ -60,23 +64,32 @@ export function parseRouteBundleStats(value: unknown): RouteBundleStat[] {
   });
 }
 
+/**
+ * With the sizes `base` had before the change, a route over budget fails only if the change itself
+ * added more than `allowedGrowthBytes`. A new route has no size there, so all of it counts.
+ */
 export function checkRouteBudgets(
   stats: readonly RouteBundleStat[],
   budgets: RouteBudgets,
+  base?: readonly RouteBundleStat[],
 ): RouteBudgetReport {
-  const report: RouteBudgetReport = { errors: [], stale: [], slack: [] };
+  const report: RouteBudgetReport = { errors: [], crept: [], stale: [], slack: [] };
+  const before = new Map(base?.map((stat) => [stat.route, stat.firstLoadUncompressedJsBytes]));
   const built = new Set<string>();
   for (const { route, firstLoadUncompressedJsBytes: size } of stats) {
     built.add(route);
     const own = budgets.routes[route];
     const budget = own ?? budgets.defaultBytes;
-    if (size > budget) {
+    const added = size - (before.get(route) ?? 0);
+    if (size > budget && base && added <= budgets.allowedGrowthBytes) {
+      report.crept.push(`${route}: ${bytes(size)}, budget ${bytes(budget)}, added ${bytes(added)}`);
+    } else if (size > budget) {
       const over = size - budget;
-      report.errors.push(
+      const problem =
         own === undefined
           ? `${route}: ${bytes(size)} of first-load JS is over the ${bytes(budget)} default for routes without a budget entry, by ${bytes(over)}. Cut it, or give the route its own budget.`
-          : `${route}: ${bytes(size)} of first-load JS is over its ${bytes(budget)} budget by ${bytes(over)} (+${((over / budget) * 100).toFixed(1)}%).`,
-      );
+          : `${route}: ${bytes(size)} of first-load JS is over its ${bytes(budget)} budget by ${bytes(over)} (+${((over / budget) * 100).toFixed(1)}%).`;
+      report.errors.push(base ? `${problem} This change adds ${bytes(added)}.` : problem);
     } else if (own !== undefined && budgetFor(size, budgets.tolerancePercent) < own) {
       report.slack.push(`${route}: ${bytes(size)}, budget ${bytes(own)}`);
     }
