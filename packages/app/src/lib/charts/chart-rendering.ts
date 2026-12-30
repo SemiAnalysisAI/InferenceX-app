@@ -1,5 +1,5 @@
 import type * as d3 from 'd3';
-import { scaleLinear } from 'd3';
+import { precisionFixed, scaleLinear, tickStep } from 'd3';
 
 import { formatNumber } from '@/lib/shared/utils';
 
@@ -173,10 +173,26 @@ export const formatLargeNumber = (value: number): string => {
   return Number(value.toFixed(Math.abs(value) >= 10 ? 1 : 2)).toString();
 };
 
-export const compactAxisTickFormat = (domain: readonly number[]) => {
-  const max = scaleLinear().domain(domain).nice().domain()[1];
-  if (Math.abs(max) < 1_000_000_000) return formatLargeNumber;
-  return (value: number) => (value === 0 ? '0' : `${Number((value / 1_000_000_000).toFixed(2))}B`);
+const AXIS_UNITS = [
+  { size: 1_000_000_000, suffix: 'B' },
+  { size: 1_000_000, suffix: 'M' },
+  { size: 1_000, suffix: 'k' },
+  { size: 1, suffix: '' },
+];
+
+/** Adds decimals when two of the axis's `tickCount` ticks would otherwise read the same. */
+export const compactAxisTickFormat = (domain: readonly number[], tickCount = 10) => {
+  const scale = scaleLinear().domain(domain).nice();
+  const [min, max] = scale.domain();
+  const format =
+    Math.abs(max) < 1_000_000_000
+      ? formatLargeNumber
+      : (value: number) => (value === 0 ? '0' : `${Number((value / 1_000_000_000).toFixed(2))}B`);
+  const ticks = scale.ticks(tickCount);
+  if (new Set(ticks.map(format)).size === ticks.length) return format;
+  const { size, suffix } = AXIS_UNITS.find((unit) => max >= unit.size) ?? AXIS_UNITS[3];
+  const decimals = precisionFixed(tickStep(min, max, tickCount) / size);
+  return (value: number) => `${(value / size).toFixed(decimals)}${suffix}`;
 };
 
 export const logTickFormat = (scale: d3.ScaleLogarithmic<number, number>) => {

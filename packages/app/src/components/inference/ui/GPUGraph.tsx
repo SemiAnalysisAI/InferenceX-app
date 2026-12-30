@@ -44,7 +44,7 @@ import type { ContinuousScale } from '@/lib/d3-chart/types';
 import {
   applyHoverState,
   applyNormalState,
-  formatLargeNumber,
+  compactAxisTickFormat,
   getShapeKeyForPrecision,
   HIT_AREA_RADIUS,
   logTickFormat,
@@ -620,6 +620,7 @@ const GPUGraph = React.memo(
       }
       return [yMin, yExtent[1] * 1.05] as [number, number];
     }, [scaleData, logScale]);
+    const yTickFormat = useMemo(() => compactAxisTickFormat(yDomain), [yDomain]);
 
     const pointIdentity = useCallback(
       (point: InferenceData) =>
@@ -1558,7 +1559,7 @@ const GPUGraph = React.memo(
         }}
         yAxis={{
           label: yLabel,
-          tickFormat: logScale ? undefined : (d) => formatLargeNumber(d as number),
+          tickFormat: logScale ? undefined : (d) => yTickFormat(d as number),
           tickCount: 10,
         }}
         layers={[

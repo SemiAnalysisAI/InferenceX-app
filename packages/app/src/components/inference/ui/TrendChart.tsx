@@ -15,7 +15,11 @@ import { chartFont, measureTextWidth } from '@/lib/d3-chart/dynamic-margins';
 import { axisLabelUnit, chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { CHART_TYPE } from '@/lib/d3-chart/typography';
 import { ChartPointDetails } from '@/components/ui/chart-point-details';
-import { formatLargeNumber, logTickFormat } from '@/lib/charts/chart-rendering';
+import {
+  compactAxisTickFormat,
+  formatLargeNumber,
+  logTickFormat,
+} from '@/lib/charts/chart-rendering';
 import { SERIES_LINE_PATTERNS, frameworkDasharray } from '@/lib/charts/framework-dash';
 import { type Precision, getChartWatermark, getPrecisionLabel } from '@/lib/catalog/data-mappings';
 import { updateRepoUrl } from '@/lib/shared/utils';
@@ -360,10 +364,12 @@ const TrendChart = React.memo(
     const xAxisConfig = useMemo(
       () => ({
         label: t.date,
-        tickFormat: ((value: d3.AxisDomain) =>
-          locale === 'zh'
-            ? axisDateFormatter.format(new Date(Number(value)))
-            : d3.utcFormat('%b %-d')(new Date(Number(value)))) as any,
+        tickFormat: (value: d3.AxisDomain) => {
+          const date = new Date(Number(value));
+          if (date.getUTCMonth() === 0 && date.getUTCDate() === 1)
+            return dateFormatter.format(date);
+          return locale === 'zh' ? axisDateFormatter.format(date) : d3.utcFormat('%b %-d')(date);
+        },
         tickCount: 10,
         // Short "Oct 1" labels fit every ~64px; the default 80px step leaves one tick on phones.
         tickValues: (scale: AnyScale) => {
@@ -397,17 +403,17 @@ const TrendChart = React.memo(
             .attr('text-anchor', rotate ? 'end' : null);
         },
       }),
-      [axisDateFormatter, locale, t.date],
+      [axisDateFormatter, dateFormatter, locale, t.date],
     );
 
-    const yAxisConfig = useMemo(
-      () => ({
+    const yAxisConfig = useMemo(() => {
+      const format = compactAxisTickFormat(yScaleConfig.domain as [number, number], 8);
+      return {
         label: yLabel,
-        tickFormat: (d: d3.AxisDomain) => formatLargeNumber(d as number),
+        tickFormat: (d: d3.AxisDomain) => format(d as number),
         tickCount: 8,
-      }),
-      [yLabel],
-    );
+      };
+    }, [yLabel, yScaleConfig.domain]);
 
     const zoomConfig = useMemo(
       () => ({
