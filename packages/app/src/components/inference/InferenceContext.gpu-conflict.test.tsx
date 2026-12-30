@@ -254,6 +254,15 @@ describe('"Reset filter" on a chart where one chip has lines of two engines', ()
     expect(shown).toEqual(B300_ON_SGLANG);
   });
 
+  it('brings back the lines a saved view leaves out', async () => {
+    window.history.replaceState(null, '', '/infx/inference?preset=dsv4-launch-nvidia');
+    await openChart();
+    expect(shown).toEqual(['b300_vllm', 'h200_vllm']);
+
+    act(() => actions!.selectAllHwTypes());
+    expect(shown).toEqual(B300_ON_SGLANG);
+  });
+
   it('goes back to the engine the page opened with', async () => {
     await openChart();
     expect(shown).toEqual(B300_ON_SGLANG);
