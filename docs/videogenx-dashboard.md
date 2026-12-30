@@ -261,7 +261,7 @@ The address bar names each selection the way the rest of the site does; the API 
 - `v_vs` is `reference`, `twin` or a `resultsPointKey`; an old hardware key resolves to that hardware's opening (`pairingValue`).
 - The server and browser read the same picks. If the deployment, baseline or prompt and take cannot be restored, the URL retains the request. The stage names the unavailable selection and withholds the comparison and its metrics until the reader changes the filters or chooses **Show current results**.
 - Switching workloads clears the previous picks. Hiding a selected GPU or dismissing its named run clears that selection.
-- **Share** includes the resolved deployment, baseline and prompt with its take, even when the page opened with defaults. This keeps the same comparison on a phone and desktop without changing the address bar.
+- **Share** includes the resolved deployment, baseline and prompt with its take, even when the page opened with defaults. For a lossless twin it saves the exact deployment key, so another matching cell cannot take its place. The address bar stays unchanged.
 
 ### Switching and loading
 
@@ -752,7 +752,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - `v_vs` 取 `reference`、`twin` 或某个 `resultsPointKey`；旧链接中的硬件 key 解析为该硬件的起始部署（`pairingValue`）。
 - 服务端和浏览器读取同一组选项。若无法恢复链接指定的部署、基线或某次生成的视频，URL 会保留原选项。对比区会说明哪一项不可用，暂停展示视频和对比指标。读者可以调整筛选条件或选择**查看当前结果**。
 - 切换工作负载会清除上一组选择。隐藏已选 GPU 或移除对应的指定运行时，也会清除相应的选择。
-- 即使页面采用默认选项，**分享**链接也会包含当前部署、基线、prompt 和生成序号。这样在手机和电脑上都能打开同一组对比，原页面地址保持不变。
+- 即使页面采用默认选项，**分享**链接也会包含当前部署、基线、prompt 和生成序号。无损对照会保存具体的部署标识，避免同一运行中其他匹配的部署替代它。原页面地址保持不变。
 
 #### 切换与加载
 

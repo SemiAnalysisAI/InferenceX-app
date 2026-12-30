@@ -416,7 +416,12 @@ export default function VideoResultsClips({
         ? phonePairing(subject.point, options, mayPlay)
         : null) ?? fallback;
     const named = subject ? pairingValue(value, subject.point, opening, own) : value;
-    const option = options.find((item) => item.value === (named ?? opened));
+    // A shared twin may be offered only as `twin` when its point is off the chart.
+    const option =
+      options.find((item) => item.value === (named ?? opened)) ??
+      options.find(
+        (item) => item.kind === 'twin' && item.point && stagePointKey(item.point) === named,
+      );
     return {
       picked,
       subject,
@@ -643,7 +648,8 @@ export default function VideoResultsClips({
   const group = unavailable ? null : stagePrompt(groups, shownPrompt);
   const playing = !unavailable && next.subject ? stagePointKey(next.subject.point) : null;
   const baseline = !unavailable && next.other ? stagePointKey(next.other) : null;
-  const shareVs = nextReady && !holding ? option?.value : null;
+  // A run can have several lossless twins. Share the one on screen, even for the default pairing.
+  const shareVs = nextReady && !holding ? (baseline ?? option?.value) : null;
   const sharePrompt = group && promptKey(group);
   // Each read point lends its first frame of the shown prompt, or null when it has none.
   const postersJson = useMemo(

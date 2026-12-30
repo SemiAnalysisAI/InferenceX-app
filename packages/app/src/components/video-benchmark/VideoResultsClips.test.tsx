@@ -4,8 +4,9 @@ import { act } from 'react';
 import { afterEach, beforeEach, expect, it, mock } from 'bun:test';
 import { render } from '@/test/dom';
 import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
-import VideoResultsClips from './VideoResultsClips';
+import VideoResultsClips, { type VideoResultsClipsProps } from './VideoResultsClips';
 import { artifactClips, clipSide } from './artifact-clips';
+import { stagePointKey, type StagePair } from './clip-stage';
 import { videoHistoryEntry, type VideoHistoryPage } from './history';
 import { videoClipSourceKey } from './initial-data';
 import { namedRunPoints } from './points';
@@ -33,7 +34,11 @@ function listedRun() {
   };
   const point = namedRunPoints([page], '123').find((candidate) => candidate.cell === 'c1')!;
   const requests: string[] = [];
-  const clips = (run: string | undefined, initialSides = {}) => (
+  const clips = (
+    run: string | undefined,
+    initialSides = {},
+    picks: Partial<VideoResultsClipsProps> = {},
+  ) => (
     <QueryClientProvider client={new QueryClient()}>
       <VideoResultsClips
         points={[point]}
@@ -45,6 +50,7 @@ function listedRun() {
         onSubjectChange={() => {}}
         onShow={() => {}}
         reveal={0}
+        {...picks}
       />
     </QueryClientProvider>
   );
@@ -107,4 +113,42 @@ it('keeps a published side seeded for a named run without reading it again', asy
   await settle();
   expect(requests).toEqual([]);
   expect(stageVideo()).not.toBeNull();
+});
+
+it('shares the exact lossless twin and reports its withdrawal even if another cell matches', async () => {
+  const { fixture, point, clips } = listedRun();
+  const subject = {
+    ...point,
+    id: 'cached:c1',
+    results: { ...point.results!, optimizations: ['first-block-cache'] },
+  };
+  const alternate = { ...point, id: 'alternate:c2', concurrency: 2 };
+  const side = clipSide(artifactClips(fixture.stored), point);
+  const sides = Object.fromEntries(
+    [subject, point, alternate].map((p) => [videoClipSourceKey(p), { ...side, pointId: p.id }]),
+  );
+  let pair!: StagePair;
+  const stage = (deployments: (typeof point)[], against: string | null) =>
+    clips(undefined, sides, {
+      points: [subject],
+      deployments,
+      against,
+      onPairChange: (next) => {
+        pair = next;
+      },
+    });
+  const view = render(stage([point, alternate], null));
+  await settle();
+  const shared = pair.share!;
+  expect(shared.vs).toBe(stagePointKey(point));
+  // A twin can be offered even when it is not a drawn chart point.
+  view.rerender(stage([point, alternate], shared.vs));
+  await settle();
+  expect(pair.baseline).toBe(stagePointKey(point));
+  view.rerender(stage([alternate], shared.vs));
+  await settle();
+  expect(pair.baseline).toBeNull();
+  expect(
+    document.querySelector('[data-testid="video-results-unavailable"]')?.textContent,
+  ).toContain('baseline');
 });
