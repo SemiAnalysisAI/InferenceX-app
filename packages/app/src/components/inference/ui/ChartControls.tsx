@@ -586,6 +586,7 @@ export default function ChartControls({
                   onOpenChange={handleDropdownOpenChange('gpu')}
                   placeholder={t.gpuConfigPlaceholder}
                   maxSelections={4}
+                  closeOnSelect={false}
                   searchPlaceholder={locale === 'zh' ? '搜索…' : undefined}
                   noResultsLabel={locale === 'zh' ? '无结果' : undefined}
                   clearSearchLabel={locale === 'zh' ? '清除搜索' : undefined}
