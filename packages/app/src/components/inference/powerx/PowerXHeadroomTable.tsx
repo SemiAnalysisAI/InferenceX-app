@@ -233,8 +233,7 @@ function headroomColumns(t: Strings): DataTableColumn<HeadroomRow>[] {
       className: 'align-top whitespace-nowrap',
       sortValue: (row) => row.label,
       cell: (row) => (
-        // The pinned cell wraps by default; past its fixed phone width the name stays on one line.
-        <span className="sm:whitespace-nowrap">
+        <>
           {row.runIndex !== undefined && (
             <span
               aria-hidden
@@ -243,7 +242,7 @@ function headroomColumns(t: Strings): DataTableColumn<HeadroomRow>[] {
             />
           )}
           {row.label}
-        </span>
+        </>
       ),
     },
     ...HEADROOM_INTERACTIVITIES.flatMap((x, group) =>

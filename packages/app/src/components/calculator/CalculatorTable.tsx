@@ -108,7 +108,7 @@ export default function CalculatorTable({
         header: s.chip,
         cell: (r) => getLabel(r, hardwareConfig),
         sortValue: (r) => getLabel(r, hardwareConfig),
-        className: 'font-medium whitespace-nowrap',
+        className: 'font-medium lg:whitespace-nowrap',
         importance: 'key',
         pinned: true,
       },

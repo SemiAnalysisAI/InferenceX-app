@@ -114,7 +114,9 @@ export function inferenceTableHeaderLabels(
     : labels;
 }
 
-const PLOTTED_CELL_STYLE = 'tabular-nums max-md:min-w-28 max-md:whitespace-normal';
+/** Headers of metric columns wrap, so that the whole table fits next to unbroken chip names. */
+const METRIC_CELL_STYLE = 'tabular-nums min-w-24 whitespace-normal!';
+const PLOTTED_CELL_STYLE = `${METRIC_CELL_STYLE} max-md:min-w-28`;
 
 const isPlotted = ({ id }: DataTableColumn<InferenceData>) => id === 'yMetric' || id === 'xMetric';
 
@@ -257,7 +259,7 @@ export default function InferenceTable({
               cell: (row: InferenceData) =>
                 formatInferenceTableNumber(row.measuredAvgPower?.y ?? null),
               sortValue: (row: InferenceData) => row.measuredAvgPower?.y ?? '',
-              className: 'tabular-nums min-w-32',
+              className: METRIC_CELL_STYLE,
               importance: 'key' as const,
             },
             {
@@ -281,7 +283,7 @@ export default function InferenceTable({
               cell: (row: InferenceData) =>
                 formatInferenceTableNumber(row.active_token_energy?.joulesPerTotalToken ?? null),
               sortValue: (row: InferenceData) => row.active_token_energy?.joulesPerTotalToken ?? '',
-              className: 'tabular-nums',
+              className: METRIC_CELL_STYLE,
               importance: 'key' as const,
             },
             {
@@ -353,7 +355,7 @@ export default function InferenceTable({
         align: 'right',
         cell: (row) => formatInferenceTableNumber(row.tput_per_gpu ?? 0, 1),
         sortValue: (row) => row.tput_per_gpu ?? 0,
-        className: 'tabular-nums',
+        className: METRIC_CELL_STYLE,
         importance: 'key',
       },
       ...(['p90_ttft', 'p90_e2el'] as const)
@@ -368,7 +370,7 @@ export default function InferenceTable({
           align: 'right' as const,
           cell: (row: InferenceData) => formatInferenceTableNumber(p90LatencySeconds(row, key), 3),
           sortValue: (row: InferenceData) => p90LatencySeconds(row, key) ?? '',
-          className: 'tabular-nums',
+          className: METRIC_CELL_STYLE,
           importance: 'key' as const,
         })),
       {
