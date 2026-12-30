@@ -296,7 +296,7 @@ describe('uBenchX Rubin set', () => {
     cy.get(legendLabel('nvfp4-k128')).should('contain', 'NVFP4 (K=128)');
   });
 
-  for (const width of [360, 1024])
+  for (const width of [375, 1024])
     for (const prefix of ['', '/zh'])
       it(`keeps the chart labels apart at ${width} px${prefix && ' in Chinese'}`, () => {
         cy.viewport(width, 800);

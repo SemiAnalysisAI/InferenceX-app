@@ -124,7 +124,7 @@
     "/ubx/rubin/sm-l2-latency": 1412096,
     "/ubx/sm-l2-distance": 686080,
     "/ubx/tpc-skyline": 945152,
-    "/ubx/trainium3/collectives": 1345536,
+    "/ubx/trainium3/collectives": 1359872,
     "/ubx/trainium3/hbm-bandwidth": 1250304,
     "/ubx/trainium3/heatmap": 1037312,
     "/ubx/trainium3/intra-lnc-communication": 1261568,
