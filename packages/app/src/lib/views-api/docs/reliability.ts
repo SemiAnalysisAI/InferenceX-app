@@ -37,7 +37,7 @@ const parameters: readonly ApiParameter[] = [
       '聚合使用的滚动时间范围预设。',
     ),
     schema: { type: 'string', enum: RELIABILITY_RANGE_ENUM, default: 'last-3-months' },
-    example: 'last-7-days',
+    example: 'all-time',
   },
   {
     name: 'format',
@@ -84,13 +84,13 @@ const responseSchema = objectSchema({
 const responseExample = {
   view: 'reliability',
   apiVersion: 'v1',
-  params: { range: 'last-7-days', format: 'json', gpus: [], asOf: null },
-  range: 'last-7-days',
+  params: { range: 'all-time', format: 'json', gpus: [], asOf: null },
+  range: 'all-time',
   hardware: [
-    { key: 'h200', label: 'H200', successRate: 93.33, successes: 28, total: 30 },
-    { key: 'b200', label: 'B200', successRate: 90, successes: 27, total: 30 },
+    { key: 'gb300', label: 'GB300 NVL72', successRate: 80.18, successes: 1234, total: 1539 },
+    { key: 'gb200', label: 'GB200 NVL72', successRate: 63.4, successes: 1765, total: 2784 },
   ],
-  generatedFrom: { firstDate: '2025-11-03', lastDate: '2026-08-26' },
+  generatedFrom: { firstDate: '2025-09-29', lastDate: '2026-07-09' },
 };
 
 const responses: readonly ApiResponse[] = [
@@ -107,7 +107,8 @@ const responses: readonly ApiResponse[] = [
       {
         mediaType: 'text/csv',
         schema: stringSchema,
-        example: 'range,key,label,successRate,successes,total\r\nlast-7-days,h200,H200,93.33,28,30',
+        example:
+          'range,key,label,successRate,successes,total\r\nall-time,gb300,GB300 NVL72,80.18,1234,1539',
       },
     ],
   },
@@ -152,14 +153,14 @@ export const operations: ApiOperation[] = [
     path: '/api/v1/views/reliability',
     summary: text('Get aggregated benchmark-run success rates', '获取基准运行成功率汇总'),
     description: text(
-      'Returns benchmark-run success rates per hardware, bucketed by a rolling date-range preset. The Chip reliability page has been retired; this read-only API remains available for existing clients. Success rates are percentages rounded to 2 decimal places; generatedFrom reports the first and last dates in the underlying run stats.',
-      '返回各硬件的基准运行成功率，按滚动时间范围预设分桶汇总。芯片可靠性页面已下线，此只读 API 继续供现有客户端使用。成功率为百分比，保留 2 位小数；generatedFrom 给出底层运行统计数据的最早与最晚日期。',
+      'Returns benchmark-run success rates per hardware, bucketed by a rolling date-range preset. The Chip reliability page has been retired; this read-only API remains available for existing clients. Success rates are percentages rounded to 2 decimal places; generatedFrom reports the first and last dates in the underlying run stats. Those end on 2026-07-09, so every range but all-time is empty unless asOf names an earlier date.',
+      '返回各硬件的基准运行成功率，按滚动时间范围预设分桶汇总。芯片可靠性页面已下线，此只读 API 继续供现有客户端使用。成功率为百分比，保留 2 位小数；generatedFrom 给出底层运行统计数据的最早与最晚日期。这些数据截至 2026-07-09，因此除 all-time 外的范围均为空，除非用 asOf 指定更早的日期。',
     ),
     audience: 'public',
     stability: 'beta',
     parameters,
     responses,
     responseShapeName: 'ReliabilityView',
-    curlUrl: `${API_BASE_URL}/api/v1/views/reliability?range=last-7-days&format=json`,
+    curlUrl: `${API_BASE_URL}/api/v1/views/reliability?range=all-time&format=json`,
   },
 ];

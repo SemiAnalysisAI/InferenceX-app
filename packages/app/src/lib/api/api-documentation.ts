@@ -2213,8 +2213,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/reliability',
     summary: text('List benchmark reliability', '列出基准可靠性'),
     description: text(
-      'Returns successful and total run counts by hardware and date.',
-      '按硬件和日期返回成功运行数与总运行数。',
+      'Returns successful and total run counts by hardware and date, up to 2026-07-09.',
+      '按硬件和日期返回成功运行数与总运行数，数据截至 2026-07-09。',
     ),
     audience: 'public',
     stability: 'stable',
@@ -2477,11 +2477,18 @@ export const apiOperations: readonly ApiOperation[] = [
         }),
         {
           vllm: {
-            tag: 'v0.10.2',
-            publishedAt: '2026-08-01T12:00:00Z',
-            commits: { af7f9488c2210d67: 'behind', e68efc685ab1: 'diverged' },
+            tag: 'v0.36.0',
+            publishedAt: '2026-12-25T10:21:27Z',
+            commits: {
+              '01fba62': 'behind',
+              '5a6706eb7264f6906bc32e39863abf7625d59605': 'diverged',
+            },
           },
-          sglang: { tag: 'v0.4.10', publishedAt: '2026-07-28T09:30:00Z', commits: {} },
+          sglang: {
+            tag: 'v1.0.1',
+            publishedAt: '2026-12-22T05:08:06Z',
+            commits: { '11249fb5': 'behind', b7dd2d4a: 'diverged' },
+          },
         },
       ),
       errorResponse('500', 'The release lookup failed.', '版本查询失败。', 'Internal server error'),

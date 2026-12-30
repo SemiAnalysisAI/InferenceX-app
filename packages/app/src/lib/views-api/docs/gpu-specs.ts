@@ -211,7 +211,7 @@ const responses: readonly ApiResponse[] = [
         mediaType: 'text/csv',
         schema: stringSchema,
         example:
-          'key,label,name,vendor,memory,memoryType,memoryBandwidth,fp4,fp8,bf16\r\nb200-sxm,B200 SXM,B200 SXM,nvidia,180 GB,HBM3e,8 TB/s,9000,4500,2250',
+          'key,label,name,vendor,memory,memoryType,memoryBandwidth,fp4,fp8,bf16,scaleUpTech,scaleUpBandwidth,scaleUpWorldSize,scaleOutBandwidth,scaleOutTech,nic,scaleOutSwitch,scaleOutTopology,scaleUpTopology,scaleUpSwitch,memoryGB,memoryBandwidthTBs,fp4Tflops,fp8Tflops,bf16Tflops,scaleUpBandwidthGBs,domainMemoryTB,domainMemoryBandwidthTBs,scaleOutBandwidthGbits,metric,metricValue,metricRank\r\nh100-sxm,H100 SXM,H100 SXM,nvidia,80 GB,HBM3,3.35 TB/s,,1979,989,NVLink 4.0,450 GB/s,8,400 Gbit/s,RoCEv2 Ethernet,ConnectX-7 2x200GbE,25.6T Arista Tomahawk4 7060DX5-64S,8-rail optimized,Switched 4-rail Optimized,7.2Tbit/s NVSwitch Gen 3.0,80,3.35,,1979,989,450,0.64,26.8,400,memoryBandwidth,3.35,9',
       },
     ],
   },

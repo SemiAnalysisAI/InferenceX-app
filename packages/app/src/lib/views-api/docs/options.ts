@@ -212,21 +212,39 @@ const responseSchema = objectSchema(
 
 const payload = buildOptionsPayload();
 
+const exampleHistories = [
+  {
+    snapshotDays: 8,
+    spanDays: 14,
+    firstDate: '2026-12-11',
+    lastDate: '2026-12-24',
+    vendors: ['NVIDIA', 'AMD'],
+  },
+  {
+    snapshotDays: 63,
+    spanDays: 104,
+    firstDate: '2026-09-11',
+    lastDate: '2026-12-23',
+    vendors: ['NVIDIA', 'AMD', 'Google'],
+  },
+  {
+    snapshotDays: 33,
+    spanDays: 50,
+    firstDate: '2026-11-05',
+    lastDate: '2026-12-24',
+    vendors: ['NVIDIA', 'AMD', 'Google', 'SambaNova'],
+  },
+];
+
 /** The live payload with its long lists cut to a few entries. */
 const responseExample = {
   view: 'options',
   apiVersion: 'v1',
   params: { format: 'json' },
   ...payload,
-  models: payload.models.slice(0, 3).map((model) => ({
+  models: payload.models.slice(0, 3).map((model, index) => ({
     ...model,
-    history: {
-      snapshotDays: 84,
-      spanDays: 143,
-      firstDate: '2026-04-24',
-      lastDate: '2026-09-13',
-      vendors: ['NVIDIA', 'AMD'],
-    },
+    history: exampleHistories[index],
   })),
   scenarios: payload.scenarios.slice(-2),
   sequences: payload.sequences.slice(-2),
