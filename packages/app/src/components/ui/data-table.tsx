@@ -16,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { matchesSearch } from '@/lib/shared/search-match';
 import { cn } from '@/lib/shared/utils';
@@ -37,6 +38,8 @@ export interface DataTableColumn<T> {
   className?: string;
   importance?: 'key' | 'secondary';
   pinned?: boolean;
+  /** Follows the pinned column on phones, which fit little more than two columns. */
+  phoneFirst?: boolean;
   /** With `rowGroupKey`, render once per group with a rowSpan over the group's rows. */
   spanGroup?: boolean;
 }
@@ -57,6 +60,9 @@ interface SortState {
 }
 
 const isBlank = (value: number | string | null | undefined): boolean => (value ?? '') === '';
+
+const phoneRank = <T,>({ pinned, phoneFirst }: DataTableColumn<T>) =>
+  pinned ? 0 : phoneFirst ? 1 : 2;
 
 interface DataTableProps<T> {
   data: T[];
@@ -170,10 +176,13 @@ export function DataTable<T>({
     columns.some((column) => column.importance === 'key');
   const [preset, setPreset] = useState<TablePreset>('key');
   const searchRef = useRef<HTMLInputElement>(null);
-  const visibleColumns =
+  const presetColumns =
     hasPresets && preset === 'key'
       ? columns.filter((column) => column.importance === 'key')
       : columns;
+  const visibleColumns = useIsMobileViewport()
+    ? presetColumns.toSorted((a, b) => phoneRank(a) - phoneRank(b))
+    : presetColumns;
 
   const clearSearch = () => {
     setSearch('');

@@ -28,7 +28,6 @@ import { sortRowsByYMetric } from '@/components/inference/ui/inference-table-sor
 import { type Precision, getPrecisionLabel } from '@/lib/catalog/data-mappings';
 import { getDisplayLabel } from '@/lib/shared/utils';
 import { getInferenceHardwareConfig } from '@/lib/benchmarks/inference-labels';
-import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import type { Locale } from '@/lib/i18n/i18n';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { usePowerXSurface } from '@/components/inference/ui/powerx-surface';
@@ -118,15 +117,6 @@ export function inferenceTableHeaderLabels(
 const METRIC_CELL_STYLE = 'tabular-nums min-w-24 whitespace-normal!';
 const PLOTTED_CELL_STYLE = `${METRIC_CELL_STYLE} max-md:min-w-28`;
 
-const isPlotted = ({ id }: DataTableColumn<InferenceData>) => id === 'yMetric' || id === 'xMetric';
-
-/** A phone fits little more than two columns, so there the plotted values follow the chip. */
-const plottedValuesFirst = ([chip, ...rest]: DataTableColumn<InferenceData>[]) => [
-  chip,
-  ...rest.filter(isPlotted),
-  ...rest.filter((column) => !isPlotted(column)),
-];
-
 /** A recorded P90 latency in seconds, or null when the run did not report it. */
 export function p90LatencySeconds(row: InferenceData, key: 'p90_ttft' | 'p90_e2el'): number | null {
   if (row.rawMetricKeys && !row.rawMetricKeys.includes(key)) return null;
@@ -161,7 +151,6 @@ export default function InferenceTable({
   );
   const powerCompare = useMemo(() => inferPowerCompare(data), [data]);
   const showRoleGpus = showRoleGpuColumns(role, powerCompare);
-  const isPhone = useIsMobileViewport();
   const [reproducePoint, setReproducePoint] = useState<InferenceData | null>(null);
 
   const columns = useMemo<DataTableColumn<InferenceData>[]>(
@@ -249,6 +238,7 @@ export default function InferenceTable({
         sortValue: (row) => inferenceTableYValue(row, yPath) ?? '',
         className: showAllInMeasured ? `${PLOTTED_CELL_STYLE} md:min-w-36` : PLOTTED_CELL_STYLE,
         importance: 'key',
+        phoneFirst: true,
       },
       ...(showAllInMeasured
         ? [
@@ -348,6 +338,7 @@ export default function InferenceTable({
         sortValue: (row) => row.x,
         className: PLOTTED_CELL_STYLE,
         importance: 'key',
+        phoneFirst: true,
       },
       {
         id: 'throughput',
@@ -406,16 +397,12 @@ export default function InferenceTable({
       seriesLabelStyle,
     ],
   );
-  const orderedColumns = useMemo(
-    () => (isPhone ? plottedValuesFirst(columns) : columns),
-    [columns, isPhone],
-  );
 
   return (
     <>
       <DataTable
         data={sorted}
-        columns={orderedColumns}
+        columns={columns}
         testId="inference-results-table"
         analyticsPrefix="inference_table"
       />

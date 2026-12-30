@@ -192,6 +192,7 @@ export default function EvaluationTable({ data }: EvaluationTableProps) {
         sortValue: (row) => row.score,
         className: 'w-px whitespace-nowrap',
         importance: 'key',
+        phoneFirst: true,
       },
       {
         header: t.min,
