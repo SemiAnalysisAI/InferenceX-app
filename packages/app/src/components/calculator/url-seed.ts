@@ -10,6 +10,7 @@ import {
   Scenario,
   SCENARIO_OPTIONS,
 } from '@/lib/catalog/data-mappings';
+import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
 import { profitRouteParams, profitRouteSearch } from '@/lib/routing/profit-estimator-routes';
 
 /**
@@ -112,6 +113,10 @@ export function calculatorUrlSeed(
 ): CalculatorUrlSeed {
   const params = profitRouteSearch(pathname, search);
   const seed = resolveCalculatorUrlSeed(params);
+  // Only AgentX runs record cache tiers.
+  if (pathname.endsWith(getDashboardRoute('cache-reuse').path)) {
+    seed.sequence ??= Scenario.AgenticTraces;
+  }
   const profit = profitRouteParams(pathname) === null ? undefined : resolveProfitUrlSeed(params);
   return { ...seed, model: seed.model ?? routeModel, ...(profit && { profit }) };
 }

@@ -65,6 +65,39 @@ describe('resolveEffectiveScenario', () => {
       ).toBe(Scenario.EightK_OneK);
     });
 
+    it.each([
+      [['b200'], ['b200', 'mi355x'], Scenario.EightK_OneK],
+      [['b200', 'mi355x'], ['b200', 'mi355x'], Scenario.AgenticTraces],
+      [['b200'], ['mi355x'], Scenario.AgenticTraces],
+    ])('with AgentX on %p and 8K/1K on %p opens %s', (agentic, fixed, opened) => {
+      expect(
+        resolveEffectiveScenario({
+          selectedScenario: Scenario.EightK_OneK,
+          availableScenarios: [Scenario.EightK_OneK, Scenario.AgenticTraces],
+          availabilityLoaded: true,
+          chips: new Map([
+            [Scenario.AgenticTraces, new Set(agentic)],
+            [Scenario.EightK_OneK, new Set(fixed)],
+          ]),
+        }),
+      ).toBe(opened);
+    });
+
+    it('keeps AgentX on a single chip when the reader asked for it', () => {
+      expect(
+        resolveEffectiveScenario({
+          selectedScenario: Scenario.AgenticTraces,
+          availableScenarios: [Scenario.EightK_OneK, Scenario.AgenticTraces],
+          availabilityLoaded: true,
+          scenarioExplicit: true,
+          chips: new Map([
+            [Scenario.AgenticTraces, new Set(['b200'])],
+            [Scenario.EightK_OneK, new Set(['b200', 'mi355x'])],
+          ]),
+        }),
+      ).toBe(Scenario.AgenticTraces);
+    });
+
     it('does not apply before availability has loaded', () => {
       expect(
         resolveEffectiveScenario({

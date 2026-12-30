@@ -168,6 +168,17 @@ describe('calculatorUrlSeed profit history controls', () => {
   });
 });
 
+describe('calculatorUrlSeed scenario of the cache reuse page', () => {
+  it.each([
+    ['/infx/cache-reuse', '?g_model=GLM-5', Scenario.AgenticTraces],
+    ['/zh/infx/cache-reuse', '', Scenario.AgenticTraces],
+    ['/infx/cache-reuse', '?i_seq=8k%2F1k', Scenario.EightK_OneK],
+    ['/infx/calculator/glm-5-1', '', undefined],
+  ])('on %s%s is %s', (pathname, search, scenario) => {
+    expect(calculatorUrlSeed(pathname, search, undefined).sequence).toBe(scenario);
+  });
+});
+
 describe('parseProfitTargetParam', () => {
   it('returns undefined for a missing value', () => {
     expect(parseProfitTargetParam(null)).toBeUndefined();

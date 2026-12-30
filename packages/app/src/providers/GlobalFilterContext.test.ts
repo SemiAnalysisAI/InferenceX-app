@@ -270,6 +270,36 @@ describe('engine-scoped availability', () => {
   });
 });
 
+describe('default scenario of a model with one AgentX chip', () => {
+  const fixedSequence = { isl: 8192, osl: 1024, benchmark_type: 'single_turn', model: 'glm5.1' };
+  const availability = indexAvailability(
+    compactAvailability([
+      { ...availabilityRow('tilert', 'none', 'fp8', 'b200', '2026-08-27'), model: 'glm5.1' },
+      { ...availabilityRow('sglang', 'mtp', 'fp8', 'b200', '2026-05-25'), ...fixedSequence },
+      { ...availabilityRow('sglang', 'mtp', 'fp8', 'mi355x', '2026-07-16'), ...fixedSequence },
+    ]),
+  );
+  const request = {
+    ...filterRequest(null),
+    model: Model.GLM_5,
+    selectedScenario: Scenario.EightK_OneK,
+    scenarioExplicit: false,
+  };
+
+  it('opens 8K/1K, where there are chips to compare', () => {
+    const selection = resolveFilterSelection(availability, request);
+    expect(selection.effectiveScenario).toBe(Scenario.EightK_OneK);
+    expect(selection.availableDates).toEqual(['2026-05-25', '2026-07-16']);
+  });
+
+  it('opens AgentX when a loaded run adds to it', () => {
+    const loaded = { model: Model.GLM_5, sequence: Scenario.AgenticTraces, precisions: ['fp8'] };
+    expect(resolveFilterSelection(availability, request, [loaded]).effectiveScenario).toBe(
+      Scenario.AgenticTraces,
+    );
+  });
+});
+
 const mounted = (params: Record<string, string>) =>
   resolveMountedFilterRequest({
     pathname: '/infx/inference',
