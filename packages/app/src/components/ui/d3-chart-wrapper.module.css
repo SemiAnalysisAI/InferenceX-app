@@ -1,0 +1,21 @@
+/*
+ * A plot wider than its card scrolls sideways. The legend, and the details of a clicked point that
+ * take its place, stay in view: beside the plot at the right edge, below it as wide as the card.
+ * The copy that a PNG export lays out shows the whole plot and has nothing to scroll.
+ */
+.scroller:not([id$='-export'] *) {
+  container-type: inline-size;
+}
+
+.scroller [data-slot='chart-legend-wrapper']:not([id$='-export'] *) {
+  position: sticky;
+  right: 0;
+  left: 0;
+  background: var(--card);
+}
+
+@media (width < 64rem) {
+  .scroller [data-slot='chart-legend-wrapper']:not([id$='-export'] *) {
+    width: 100cqi;
+  }
+}

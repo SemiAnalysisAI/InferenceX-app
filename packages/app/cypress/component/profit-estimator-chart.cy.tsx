@@ -44,7 +44,11 @@ function colorForRow(row: ProfitEstimatorRow): string {
   return row.hwKey.startsWith('mi') ? '#ed1c24' : '#76b900';
 }
 
-function mountChart(widthPx: number, rows: ProfitEstimatorRow[] = ROWS) {
+function mountChart(
+  widthPx: number,
+  rows: ProfitEstimatorRow[] = ROWS,
+  legendElement?: React.ReactNode,
+) {
   cy.mount(
     <div data-testid="profit-chart-container" style={{ width: widthPx, padding: 16 }}>
       <ProfitEstimatorChart
@@ -52,6 +56,7 @@ function mountChart(widthPx: number, rows: ProfitEstimatorRow[] = ROWS) {
         hardwareConfig={{} as HardwareConfig}
         colorResolver={colorForRow}
         assumptions={ASSUMPTIONS}
+        legendElement={legendElement}
       />
     </div>,
   );
@@ -110,6 +115,31 @@ describe('ProfitEstimatorChart revenue labels', () => {
       });
     });
   });
+
+  for (const [place, viewportWidth] of [
+    ['beside', 1280],
+    ['below', 820],
+  ] as const) {
+    it(`keeps the details of a clicked bar in view ${place} a plot that scrolls`, () => {
+      cy.viewport(viewportWidth, 900);
+      mountChart(700, ROWS, <div style={{ width: 240 }}>Legend</div>);
+      cy.get('[data-chart-scroll]').should('have.attr', 'tabindex', '0');
+      for (const [side, bar] of [
+        ['left', 'first'],
+        ['right', 'last'],
+      ] as const) {
+        cy.get('[data-chart-scroll]').scrollTo(side);
+        cy.get('rect.bar-profit')[bar]().click({ scrollBehavior: false });
+        cy.get('[data-testid="point-details-panel"]').should(($panel) => {
+          const panel = $panel[0].getBoundingClientRect();
+          const view = $panel[0].closest('[data-chart-scroll]')!.getBoundingClientRect();
+          expect(panel.width).to.be.greaterThan(200);
+          expect(panel.left).to.be.at.least(view.left);
+          expect(panel.right).to.be.at.most(view.right);
+        });
+      }
+    });
+  }
 
   it('lays one row per chip across the phone card without a scroll window', () => {
     cy.viewport(393, 852);
