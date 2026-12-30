@@ -75,7 +75,7 @@ describe('SubmissionsTable search by shown names', () => {
     );
     const cells = [...bodyRows()[0].querySelectorAll('td')].map((cell) => cell.textContent);
     expect(cells).toEqual(expect.arrayContaining(['Dynamo TRTLLM', 'Draft Model']));
-    for (const search of ['Dynamo TRTLLM', 'Draft Model', ' gb300 ']) {
+    for (const search of ['Dynamo TRTLLM', 'Draft Model', ' gb300 ', 'nvidia trtllm']) {
       type(get('input[placeholder="Search configs"]'), `{selectall}${search}`);
       expect(bodyRows()).toHaveLength(1);
       expect(bodyRows()[0].textContent).toContain('GB300');

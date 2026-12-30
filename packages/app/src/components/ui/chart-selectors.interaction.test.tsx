@@ -229,6 +229,19 @@ describe('Chart Selectors', () => {
       });
     }
 
+    it.each([
+      ['qwen 397b', 'Qwen3.5 397B'],
+      ['gptoss', 'gpt-oss 120B'],
+      ['llama 70b', 'Llama 3.3 70B Instruct'],
+    ])('finds a model by "%s"', async (query, model) => {
+      render(<ModelSelectorHarness />);
+      await openSelect('model-selector');
+      await eventually(() => expect(focused().getAttribute('aria-label')).toBe('Search options'));
+      type(focused(), query);
+      await eventually(() => expect(options()).toHaveLength(1));
+      expect(options()[0].textContent).toContain(model);
+    });
+
     it('groups maintenance models separately from deprecated models', async () => {
       render(<ModelSelectorHarness />);
       await openSelect('model-selector');

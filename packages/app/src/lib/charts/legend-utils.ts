@@ -15,10 +15,7 @@ export function filterAndSortLegendItems<T extends LegendItem>(
 
   const query = searchQuery.trim();
   if (query) {
-    result = result.filter(
-      (item) =>
-        matchesSearch(item.label, query) || (item.title && matchesSearch(item.title, query)),
-    );
+    result = result.filter((item) => matchesSearch([item.label, item.title ?? ''], query));
   }
 
   if (sortActiveFirst) {

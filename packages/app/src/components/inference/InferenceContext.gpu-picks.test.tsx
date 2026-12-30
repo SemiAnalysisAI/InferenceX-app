@@ -77,12 +77,15 @@ let display: InferenceDisplayContextType;
 let selectedGPUs: string[] = [];
 let userCosts: InferenceFiltersContextType['userCosts'] = null;
 let availableGPUs: string[] = [];
+let chipKeywords: (string | undefined)[] = [];
 
 function Probe() {
   actions = useInferenceActions();
   display = useInferenceDisplay();
   ({ selectedGPUs, userCosts } = useInferenceFilters());
-  availableGPUs = useInferenceData().availableGPUs.map((gpu) => gpu.value);
+  const chips = useInferenceData().availableGPUs;
+  availableGPUs = chips.map((gpu) => gpu.value);
+  chipKeywords = chips.map((gpu) => gpu.keywords);
   return null;
 }
 
@@ -231,6 +234,14 @@ afterEach(() => {
 
 // A false result keeps the GPU select from showing picks the app does not commit as given.
 describe('setSelectedGPUs result', () => {
+  it('names the vendor and generation of each chip for search', async () => {
+    await mount(Scenario.EightK_OneK);
+    expect(chipKeywords).toEqual([
+      "NVIDIA 'Blackwell' B300 SGLang",
+      "NVIDIA 'Blackwell' B300 vLLM",
+    ]);
+  });
+
   it('accepts a pick it commits as given', async () => {
     await mount(Scenario.EightK_OneK);
     expect(pick(['b300_vllm'])).toBe(true);
