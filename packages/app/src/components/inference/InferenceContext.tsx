@@ -757,8 +757,9 @@ export function InferenceProvider({
     // An explicit hardware request would otherwise be replaced by the best-per-SKU set.
     return getUrlParam('i_active') || initialActiveHwTypes?.length ? false : null;
   });
-  // Chips picked by name all show, so the automatic choices below leave them alone.
-  const chipsPicked = selectedGPUs.length > 0;
+  // Chips picked by name all show, so the automatic choices below leave them alone. A model page
+  // picks every chip itself, which names none.
+  const chipsPicked = selectedGPUs.length > 0 && (!autoSelectAllGpus || hasUrlParam('i_gpus'));
   const bestPerSkuDefault =
     !chipsPicked && !isBestPerSkuDefaultOff(selectedModel, effectiveScenario);
   const bestPerSku = bestPerSkuChoice ?? bestPerSkuDefault;
@@ -1430,8 +1431,9 @@ export function InferenceProvider({
   );
 
   const chosenHwTypes = useMemo(
-    () => selectedGPUs.flatMap((gpu) => [gpu, ...(GPU_KEY_ALIASES[gpu] ?? [])]),
-    [selectedGPUs],
+    () =>
+      chipsPicked ? selectedGPUs.flatMap((gpu) => [gpu, ...(GPU_KEY_ALIASES[gpu] ?? [])]) : [],
+    [chipsPicked, selectedGPUs],
   );
   const selectableHwTypes = useChartDataFilter(
     hwSelectablePoints,

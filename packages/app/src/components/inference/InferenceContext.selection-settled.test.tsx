@@ -167,10 +167,17 @@ const AGENTIC_ROWS = ENGINES.flatMap((framework, index) =>
   ),
 );
 
+let rowsDelay = 0;
 const fetchMock = vi.fn((input: string) => {
   const path = new URL(input, 'http://localhost').pathname;
   if (path === '/api/v1/availability/compact') return Promise.resolve(Response.json(AVAILABILITY));
-  if (path === '/api/v1/benchmarks') return Promise.resolve(Response.json(rows));
+  if (path === '/api/v1/benchmarks') {
+    const response = Response.json(rows);
+    if (rowsDelay === 0) return Promise.resolve(response);
+    return new Promise((resolve) => {
+      setTimeout(() => resolve(response), rowsDelay);
+    });
+  }
   if (path === '/api/v1/workflow-info') {
     return Promise.resolve(
       Response.json({ runs: [], changelogs: [], configs: [], runConfigs: [] }),
@@ -203,7 +210,11 @@ async function settle(until: () => boolean) {
   for (let pass = 0; pass < 100 && !until(); pass++) await act(() => advanceTimersByTimeAsync(1));
 }
 
-async function mount(scenario = Scenario.EightK_OneK, model = Model.DeepSeek_V4_Pro) {
+async function mount(
+  scenario = Scenario.EightK_OneK,
+  model = Model.DeepSeek_V4_Pro,
+  autoSelectAllGpus = false,
+) {
   act(() =>
     root.render(
       <QueryClientProvider client={client}>
@@ -213,7 +224,7 @@ async function mount(scenario = Scenario.EightK_OneK, model = Model.DeepSeek_V4_
             initialScenario={scenario}
             initialPrecisions={[Precision.FP4]}
           >
-            <InferenceProvider activeTab="inference">
+            <InferenceProvider activeTab="inference" autoSelectAllGpus={autoSelectAllGpus}>
               <Probe />
             </InferenceProvider>
           </GlobalFilterProvider>
@@ -229,6 +240,7 @@ beforeEach(() => {
   useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   stubGlobal('fetch', fetchMock);
   rows = ALL_ROWS;
+  rowsDelay = 0;
   capture.mockClear();
   registerAnalyticsClient({ capture });
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -289,6 +301,30 @@ describe('best per SKU', () => {
     await mount();
     await settle(() => activeHwTypes.size === shown.length);
     expect([...activeHwTypes].toSorted()).toEqual(shown);
+  });
+
+  it('opens a model page on the best line per chip, on the first visit and the next', async () => {
+    rows = [...ALL_ROWS, ...SECOND_SETUP_ROWS];
+    // The page picks its chips from the availability, which lands before the rows.
+    rowsDelay = 20;
+    const automatic = ['b200_vllm', 'b300_vllm', 'h200_vllm'];
+    await mount(Scenario.EightK_OneK, Model.DeepSeek_V4_Pro, true);
+    await act(() => advanceTimersByTimeAsync(50));
+    expect([...activeHwTypes].toSorted()).toEqual(automatic);
+
+    act(() => root.render(null));
+    await mount(Scenario.EightK_OneK, Model.DeepSeek_V4_Pro, true);
+    await act(() => advanceTimersByTimeAsync(50));
+    expect([...activeHwTypes].toSorted()).toEqual(automatic);
+  });
+
+  it('shows both setups of one chip on a model page whose link names them', async () => {
+    window.history.replaceState(null, '', '/infx/inference?i_gpus=b300_vllm,b300_trt&i_best=');
+    refreshUrlParams();
+    rows = [...ALL_ROWS, ...SECOND_SETUP_ROWS];
+    await mount(Scenario.EightK_OneK, Model.DeepSeek_V4_Pro, true);
+    await settle(() => activeHwTypes.size === 2);
+    expect([...activeHwTypes].toSorted()).toEqual(['b300_trt', 'b300_vllm']);
   });
 
   // Qwen3.5 starts without H200.
