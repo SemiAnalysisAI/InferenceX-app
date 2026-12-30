@@ -14,8 +14,10 @@ import {
   scanCoverage,
   visualPublications,
   visualRunCoverage,
+  visualScope,
   visualSpending,
 } from '@semianalysisai/inferencex-db/queries/video-visual';
+import { withdrawnVideoArtifacts } from '@/components/video-benchmark/points';
 import { limitedZip } from '@/lib/video/video-provenance';
 import { SCAN_REVISION, visualCandidates } from '@/lib/video/video-visual';
 import {
@@ -234,10 +236,14 @@ function settings(): Config {
 export async function checkVideoFrames(sql: Sql, config: Config) {
   const { scope, limit } = config;
   const scanOnly = limit === null;
-  if (!scanOnly && scope.startsWith('from:'))
-    throw new Error('Private model checks require explicit source run IDs');
   const revision = scanOnly ? SCAN_REVISION : VISUAL_REVISION;
-  const publications = await visualPublications(sql, revision, scope, limit);
+  const publications = await visualPublications(
+    sql,
+    revision,
+    scope,
+    limit,
+    withdrawnVideoArtifacts,
+  );
   const work = new Map<string, ReturnType<typeof visualCandidates>>();
   const counts = {
     publications: publications.length,
@@ -274,7 +280,13 @@ export async function checkVideoFrames(sql: Sql, config: Config) {
   }
 
   if (!scanOnly) {
-    const coverage = await visualRunCoverage(sql, revision, VISUAL_MODEL, scope.split(','));
+    const coverage = await visualRunCoverage(
+      sql,
+      revision,
+      VISUAL_MODEL,
+      scope.split(','),
+      withdrawnVideoArtifacts,
+    );
     for (const row of coverage) console.log('named_run_enrollment', row);
     if (coverage.some((row) => row.enrolled === 0)) return counts;
   }
@@ -298,6 +310,7 @@ export async function checkVideoFrames(sql: Sql, config: Config) {
       )
         return counts;
       seen.add(clip.input);
+      if (scanOnly) counts.attempted++;
       let sampled;
       try {
         const response = await fetch(clip.url, {
@@ -388,25 +401,40 @@ if (import.meta.main) {
     onnotice: () => {},
   });
   try {
+    const { runs } = visualScope(config.scope, config.limit);
     const counts = await checkVideoFrames(sql, config);
     const revision = config.limit === null ? SCAN_REVISION : VISUAL_REVISION;
     console.log(revision, counts);
     if (counts.failed || counts.retry) process.exitCode = 1;
     if (config.limit === null) {
-      const coverage = await scanCoverage(sql, revision, config.scope);
+      const coverage = await scanCoverage(sql, revision, config.scope, withdrawnVideoArtifacts);
       console.log('scan_coverage', coverage);
-      if (coverage.overdue || coverage.failed) process.exitCode = 1;
+      if (coverage.outside_scope)
+        console.warn(
+          `::warning::${coverage.outside_scope} approved VideoGenX publications outside VGX_VISUAL_RUNS`,
+        );
+      if (coverage.overdue || coverage.failed || coverage.invalid) process.exitCode = 1;
+      if (
+        config.scope === 'approved' &&
+        !coverage.undiscovered &&
+        !coverage.complete &&
+        !coverage.pending
+      ) {
+        console.error('No active scans for the approved scope. Check receipts and workload plans.');
+        process.exitCode = 1;
+      }
     } else {
       const spending = await visualSpending(sql);
       console.log('private_reservations', spending);
       if (spending.blocked) process.exitCode = 1;
     }
-    if (!config.scope.startsWith('from:')) {
+    if (runs.length > 0) {
       const coverage = await visualRunCoverage(
         sql,
         revision,
         config.limit === null ? null : VISUAL_MODEL,
-        config.scope.split(','),
+        runs,
+        withdrawnVideoArtifacts,
       );
       for (const row of coverage) console.log('named_run_coverage', row);
       if (coverage.some((row) => row.enrolled === 0 && row.undiscovered === 0))

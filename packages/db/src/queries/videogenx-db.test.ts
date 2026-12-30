@@ -165,7 +165,7 @@ describe('visual checks', () => {
   const b = '2'.repeat(64);
   const c = '3'.repeat(64);
   const rev = 'v1';
-  const tick = (limit: number) => visualPublications(sql, rev, 'from:100', limit);
+  const tick = (limit: number) => visualPublications(sql, rev, '100,101', limit);
   const read = (artifactId = 1) => publishedVisual(sql, '100', artifactId, rev, true);
 
   it('keeps scanning after a provider halt, with no charges or public model answers', async () => {
@@ -179,9 +179,71 @@ describe('visual checks', () => {
     expect(await visualPublications(sql, 'frames', 'from:1', null)).toEqual([p]);
     const exposed = await publishedVisual(sql, '100', 1, rev, false);
     expect(exposed?.jobs).toEqual([]);
-    expect(await finishScan(sql, b, { frameCount: 81 })).toBe(true);
+    expect(
+      await finishScan(sql, b, { status: 'complete', revision: 'frames', frameCount: 81 }),
+    ).toBe(true);
     expect(await scanCoverage(sql, 'frames', 'from:1')).toMatchObject({ complete: 1, pending: 0 });
     expect(await visualPublications(sql, 'frames', 'from:1', null)).toEqual([]);
+  });
+
+  it('reports approvals missed by a pinned batch and follows later backfills without opening paid work', async () => {
+    const withdrawn = ['100:2'];
+    await insertVideoPublication(sql, [
+      artifact(1),
+      artifact(2),
+      { ...artifact(3), sourceRunId: '101' },
+      { ...artifact(4), receiptVersion: 1, selectionArtifactId: null, sha256sumsSha256: null },
+      { ...artifact(5), approval: '{"version":1}' },
+      artifact(6),
+    ]);
+    await sql`DELETE FROM vgx_documents WHERE kind = 'index' AND artifact IN
+      (SELECT id FROM vgx_artifacts WHERE artifact_id = 6)`;
+    const discover = (scope: string) => visualPublications(sql, rev, scope, null, withdrawn);
+    const [first] = await discover('100,101');
+    await enrollVisual(sql, first.id, rev, [a], null);
+    await finishScan(sql, a, { status: 'complete', revision: rev });
+    await insertVideoPublication(sql, [{ ...artifact(7), sourceRunId: '99' }]);
+    expect(await scanCoverage(sql, rev, '100,101', withdrawn)).toMatchObject({
+      publications: 2,
+      outside_scope: 1,
+      undiscovered: 1,
+      complete: 1,
+    });
+    const bounded = await discover('from:100');
+    expect(bounded.map((p) => p.artifactId)).toEqual([3]);
+    const open = await discover('approved');
+    expect(open.map((p) => p.artifactId).sort()).toEqual([3, 7]);
+    for (const pub of open) await enrollVisual(sql, pub.id, rev, [a, b], null);
+    await finishScan(sql, b, { status: 'complete', revision: 'old' });
+    expect(await scanCoverage(sql, rev, 'approved', withdrawn)).toMatchObject({
+      publications: 3,
+      outside_scope: 0,
+      undiscovered: 0,
+      complete: 1,
+      invalid: 1,
+    });
+    expect(await discover('approved')).toEqual([]);
+    expect(() => visualPublications(sql, rev, 'approved', 5)).toThrow();
+    expect(() => visualPublications(sql, rev, 'from:1', 5)).toThrow();
+    expect(() => discover('')).toThrow();
+  });
+
+  it('keeps pending scans moving while admitting a fresh release into a full batch', async () => {
+    await insertVideoPublication(sql, [artifact(1)]);
+    const [prior] = await visualPublications(sql, rev, 'from:1', null);
+    await enrollVisual(sql, prior.id, rev, [a], null);
+    await insertVideoPublication(
+      sql,
+      Array.from({ length: 17 }, (_, i) => ({
+        ...artifact(i + 2),
+        sourceRunId: '101',
+        publishedAt: `2026-12-${i + 10}`,
+      })),
+    );
+    const batch = await visualPublications(sql, rev, 'from:1', null);
+    expect(batch).toHaveLength(16);
+    expect(batch[0].artifactId).toBe(18);
+    expect(batch).toContainEqual(prior);
   });
 
   it('includes both named runs when one alone fills a batch', async () => {

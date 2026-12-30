@@ -2008,7 +2008,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/video-visual.ts',
-    sourceSha256: '747b26023c6c0e1f30bb49c192ee3eb684c2b193010e42bf0af44e2d9f51183e',
+    sourceSha256: 'eedcd674ee0119e6893a83b3df5fefed6a230fb2d203f162507ebca85e40dea0',
     reviewArea: {
       en: 'Public reads select only unmetered frame scans.',
       zh: '公开查询只读取不产生模型调用的逐帧检查。',
@@ -2168,7 +2168,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/points.ts',
-    sourceSha256: '5bb92b1081bbae5be6002da07dac010becac2cba52d5cf57c6983e54ac929e20',
+    sourceSha256: 'd344091ea21d5835ffd66b1b2c2059e0043cdfbc3f7bff6a02d109ed73d8ca32',
     reviewArea: {
       en: 'VideoGenX public dashboard selectors, source identity and shared numerical projection.',
       zh: 'VideoGenX 公开仪表板的选择项、来源身份与共享数值投影。',

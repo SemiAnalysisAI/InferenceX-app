@@ -450,8 +450,8 @@ describe('projection versions', () => {
       // Re-pinned after storage gained the clips files' helpers; how entries are projected is
       // unchanged.
       // VR200 is new to video deployments. Existing snapshots and clips use other hardware.
-      // Withdrawals apply only when reading results from the recorded entries.
-      sources: '0837504b2ccdaa04cb7f2c9b03aed56dfd550540ff54fd87d29b6ca033152f3c',
+      // Sharing the withdrawal list with the scanner leaves the recorded entries unchanged.
+      sources: '07f849bc78e31ece6e510bdadc0969f6ed9eabdbf532d5b33341ca32bb175180',
     });
   });
 

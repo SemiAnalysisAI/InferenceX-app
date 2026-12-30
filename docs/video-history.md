@@ -377,9 +377,25 @@ The optional [worker](../.github/workflows/video-visual.yml) checks original MP4
 ### Frame scan
 
 1. Apply the VideoGenX migrations through ingest or `bun run --cwd packages/db src/migrate-videogenx.ts --yes` with the direct write connection. Verify migrations 003 and 004 and matching approval and index documents before enabling the worker.
-2. Set `VGX_VISUAL_RUNS` to comma-separated source run IDs and `VGX_VISUAL_ENABLED=1` in Actions. Leave `VGX_VISUAL_SHADOW_RUNS` unset. The hourly job also accepts a dispatch on main. The scan needs only `DATABASE_VIDEOGENX_WRITE_URL`. Supported plans are H3 shared release-v2 and Wan 720p and 480p.
-3. Inspect `scan_coverage`. Undiscovered and skipped counts are publications. All other counts are distinct inputs. One invocation can discover 16 publications and process 80 originals. Named runs share the batch. A run awaiting discovery does not stop scans for other runs. Check that the cohort is complete before making a coverage claim. A failure or a pending scan older than 24 hours fails the job.
-4. On a restricted deployment with `DATABASE_VIDEOGENX_READONLY_URL`, set `VGX_VISUAL_PUBLIC=1`. The player reads the scans after its clips, with `format=scans`; a read that fails or takes over 3 seconds returns none. Match the measurements and seek times on the player and overview API. Verify withdrawal before enabling public reads. To scan new releases automatically, use `VGX_VISUAL_RUNS=from:<first-source-run-id>`. A historical backfill retains its original run ID.
+2. In Actions, record the current `VGX_VISUAL_RUNS` value for rollback. Start with comma-separated source run IDs and `VGX_VISUAL_ENABLED=1`. Leave `VGX_VISUAL_SHADOW_RUNS` unset. The hourly worker runs at minute 17 UTC and accepts a dispatch on main. It needs only `DATABASE_VIDEOGENX_WRITE_URL`.
+3. On a restricted deployment, set `VGX_VISUAL_PUBLIC=1` with `DATABASE_VIDEOGENX_READONLY_URL`. Test a release outside the previous sample. Match the approved digests in `/api/video-runs?format=clips&run=RUN&artifact=ID` to the release inventory. Switch to `format=scans` and require a complete result at the current revision per expected point and slot. Verify withdrawal.
+4. A reader view pinned to earlier artifacts can hide finished scans. If a change is authorized, preserve its column limits and keep metered jobs and underlying tables inaccessible. Repeat the public check after deployment.
+5. Set `VGX_VISUAL_RUNS=approved` to follow all version 2 approvals with index documents, including older backfills. Use `from:<first-source-run-id>` for a lower bound. Restore the previous setting to narrow future work. Existing scans remain visible.
+
+The worker excludes withdrawn artifacts and verifies each receipt. Supported plans are H3 shared release-v2 and Wan 720p and 480p.
+
+Each invocation selects at most 16 publications and starts up to 80 distinct original scans within a nine-minute processing budget. Named runs share the batch. Automatic discovery prioritizes the newest release and pending work before older backfills.
+
+Read `scan_coverage` after each invocation.
+
+| Count                              | Meaning                                                                                                           |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `publications`, `outside_scope`    | Approvals included and excluded by the run setting, before workload checks                                        |
+| `undiscovered`, `skipped`          | In-scope publications awaiting enrollment and those with no eligible originals                                    |
+| `pending`, `complete`, `withdrawn` | Distinct inputs in each state                                                                                     |
+| `invalid`, `failed`, `overdue`     | Missing or inconsistent jobs, failed scans and inputs pending for over 24 hours. Any of these fails the workflow. |
+
+Wait for discovery and pending work to drain. Reconcile skips and withdrawals against the release inventory. A missing slot, an empty list or a failed viewer request leaves coverage unverified.
 
 The scan checks the original digest, decodes the video and verifies a signal record per frame. A missing record fails the scan. Each observation gives the count and the first time in seconds. On completion, null means no match. These patterns can be intentional. A completed scan does not establish overall quality or prompt fidelity.
 
