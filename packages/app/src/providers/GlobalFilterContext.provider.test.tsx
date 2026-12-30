@@ -1,6 +1,6 @@
 // @test-environment jsdom
 import { act, memo, useEffect, useState } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 
@@ -619,6 +619,47 @@ function mountWithDrafterProbe(initialModel: Model) {
     ),
   );
 }
+
+const settledModels: Model[] = [];
+function SettledProbe() {
+  const { selectedModel } = useGlobalFilterSelection();
+  const { availabilitySettled } = useGlobalFilterAvailability();
+  useEffect(() => {
+    if (availabilitySettled) settledModels.push(selectedModel);
+  });
+  return null;
+}
+
+describe('GlobalFilterProvider hydrating a shared link', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    refreshUrlParams();
+  });
+
+  it('settles availability only for the model the link names', () => {
+    settledModels.length = 0;
+    mocks.pathname = '/infx/inference';
+    mocks.availability.data = indexRows([
+      { model: 'kimik3', precision: 'fp4', sequence: 'agentic-traces' },
+      { model: 'dsv4', precision: 'fp4', sequence: 'agentic-traces' },
+    ]);
+    mocks.getUrlParam.mockImplementation((key) => (key === 'g_model' ? Model.Kimi_K3 : undefined));
+    window.history.replaceState(null, '', `/infx/inference?g_model=${Model.Kimi_K3}`);
+    refreshUrlParams();
+    const page = (
+      <GlobalFilterProvider>
+        <SettledProbe />
+      </GlobalFilterProvider>
+    );
+    const html = document.createElement('div');
+    html.innerHTML = renderToString(page);
+    container = html;
+    act(() => {
+      root = hydrateRoot(html, page);
+    });
+    expect(new Set(settledModels)).toEqual(new Set([Model.Kimi_K3]));
+  });
+});
 
 describe('GlobalFilterProvider unofficial run overlay picks', () => {
   beforeEach(() => {
