@@ -10,6 +10,10 @@ and all other query parameters are carried forward. Model-specific paths and
 other dashboard defaults are unchanged. The read-only inference API still
 requires an explicit `model`; its example and the skills guide use `Kimi-K3`
 for parity with this navigation default.
+Share links leave out options at their default, so changing a default changes what older links
+open. `past-defaults-redirect.ts` lists the former defaults with the date each one changed, and
+the proxy writes them out for links on the bare Inference and calculator routes whose run date is
+older. Add a row there when a default changes.
 Tab navigation includes the retained model when returning to inference, so the
 entry redirect does not reset a user's selection.
 `GlobalFilterProvider` publishes the selected model to the client-only

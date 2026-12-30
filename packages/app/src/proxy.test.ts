@@ -240,6 +240,11 @@ describe('legacy dashboard paths', () => {
         '/infx/inference/glm-5-3-flash?g_model=GLM-5.3-Flash',
         307,
       ],
+      [
+        '/zh/inference?g_rundate=2026-08-21&i_seq=agentic-traces&i_xmode=ttft',
+        '/zh/infx/inference?g_rundate=2026-08-21&i_seq=agentic-traces&i_xmode=ttft&g_model=DeepSeek-V4-Pro',
+        307,
+      ],
     ] as const) {
       const response = redirect(from);
       expect(response.status).toBe(status);
@@ -317,6 +322,9 @@ describe('proxy matcher', () => {
     '/infx/inference?g_model=GLM-5.3-Flash',
     '/zh/infx/inference/kimi-k3?g_model=GLM-5.3-Flash',
     '/infx/inference?g_model=GLM%2D5.3%2DFlash',
+    '/infx/inference?g_rundate=2025-12-31&i_gpus=b200_sglang',
+    '/zh/infx/inference?g_rundate=2026-10-29',
+    '/zh/infx/calculator?g_rundate=2026-06-08&g_model=DeepSeek-V4-Pro',
     '/compare/deepseek-r1-b200-vs-mi355x?g_model=DeepSeek-R1-0528',
     '/zh/compare-per-dollar/deepseek-r1-b200-vs-mi355x?i_seq=8k%2F1k',
     '/compare-precision/deepseek-r1-b200-fp4-vs-fp8/agentic?i_prec=fp4',
@@ -384,6 +392,8 @@ describe('proxy matcher', () => {
     '/infx/inference?g_model=GLM-5.3-Flash-extra',
     '/infx/inference?g_model=GLM-5x3-Flash',
     '/infx/inference?g_model=not-a-model',
+    '/infx/inference?g_rundate=2026-10-30&g_model=Kimi-K3',
+    '/infx/inference/deepseek-v4?g_rundate=2026-05-22',
     '/compare-per-dollar/deepseek-r1-b200-vs-mi355x/performance-per-dollar.png?lang=zh',
     '/compare-precision/deepseek-r1-b200-fp4-vs-fp8/precision-comparison.png?lang=zh',
     '/zh/compare-spec-decode/deepseek-r1-b200-fp8-mtp-vs-none/spec-decode-comparison.png',
