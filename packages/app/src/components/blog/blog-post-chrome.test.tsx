@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'bun:test';
 
 import type { BlogPostMeta, TocHeading } from '@/lib/blog/blog';
+import { DEFAULT_INFERENCE_PATH } from '@/lib/routing/dashboard-routes';
 
 import { BlogPostContent } from './blog-post-content';
 import { BlogPostNav } from './blog-post-nav';
@@ -60,7 +61,7 @@ describe('BlogPostContent', () => {
     expect(html).toContain('data-testid="blog-sidebar-cta"');
     expect(html).toContain('data-testid="blog-nav-prev"');
     expect(html).toContain('data-testid="blog-nav-next"');
-    expect(html).toContain('href="/infx/agentx"');
+    expect(html).toContain(`href="${DEFAULT_INFERENCE_PATH}"`);
   });
 
   it('renders the hero meta, tag links, and related strip in English', () => {
@@ -84,7 +85,7 @@ describe('BlogPostContent', () => {
     expect(html).toContain('href="/zh/blog"');
     expect(html).toContain('href="/zh/blog?tag=benchmark"');
     expect(html).toContain('href="/zh/blog/older"');
-    expect(html).toContain('href="/zh/infx/agentx"');
+    expect(html).toContain(`href="/zh${DEFAULT_INFERENCE_PATH}"`);
     expect(html).toContain('href="/blog/current"');
     expect(html).toContain('hrefLang="en"');
     expect(html).toContain('2026年8月19日');

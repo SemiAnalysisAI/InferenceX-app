@@ -72,7 +72,7 @@ const STRINGS = {
     liveLinkInference: 'Live inference dashboard',
     liveLinkCompare: 'Chip-vs-chip model comparisons',
     liveLinkPerDollar: 'Performance per dollar',
-    liveLinkOverview: 'Benchmark methodology & overview',
+    liveLinkOverview: 'Agentic inference costs across models and chips',
     modelsHeading: 'Go Deeper with the SemiAnalysis Models',
     modelsBody:
       'InferenceX measures delivered inference performance. The SemiAnalysis institutional models cover the market behind these chips: who ships them, who buys them, and what they cost to own.',
@@ -134,7 +134,7 @@ const STRINGS = {
     liveLinkInference: '实时推理仪表板',
     liveLinkCompare: '对比不同芯片运行同一模型的表现',
     liveLinkPerDollar: '每美元性能',
-    liveLinkOverview: '基准测试方法与总览',
+    liveLinkOverview: '各模型与芯片的智能体推理成本',
     modelsHeading: '通过 SemiAnalysis 行业模型深入研究',
     modelsBody:
       'InferenceX 测量实际交付的推理性能，而 SemiAnalysis 机构级行业模型覆盖这些芯片背后的市场：谁在出货、谁在采购、拥有成本是多少。',
