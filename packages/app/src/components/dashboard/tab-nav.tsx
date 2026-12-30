@@ -17,6 +17,7 @@ import {
 } from 'react';
 
 import { track } from '@/lib/analytics/analytics';
+import type { Model } from '@/lib/catalog/data-mappings';
 import {
   DASHBOARD_ROUTES,
   dashboardNavTabForPathname,
@@ -25,6 +26,7 @@ import {
   type DashboardRouteKey,
 } from '@/lib/routing/dashboard-routes';
 import { localePath } from '@/lib/i18n/i18n';
+import { modelRouteAvailableForTab } from '@/lib/routing/model-routes';
 import { TAB_LABELS_ZH } from '@/lib/routing/tab-meta-zh';
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
 import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
@@ -215,11 +217,20 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
     }
     return '';
   }, [search]);
+  const profitParams = new URLSearchParams();
+  if (unofficialIds) profitParams.set('unofficialruns', unofficialIds);
+  // Hover preloads the href, so it names the model that a click hands to the profit estimator.
+  if (
+    current === 'inference' &&
+    retainedModel &&
+    modelRouteAvailableForTab('profit-estimator', retainedModel as Model)
+  ) {
+    profitParams.set('g_model', retainedModel);
+  }
   const tabHref = (path: string) => {
-    const href = unofficialIds
-      ? (profitRoutePathname(path, new URLSearchParams({ unofficialruns: unofficialIds })) ??
-        `${path}?unofficialruns=${unofficialIds}`)
-      : path;
+    const profitPath = profitRoutePathname(path, profitParams);
+    if (profitPath) return profitPath;
+    const href = unofficialIds ? `${path}?unofficialruns=${unofficialIds}` : path;
     if (
       retainedModel &&
       (path === getDashboardRoute('inference').path ||

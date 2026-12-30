@@ -312,6 +312,31 @@ afterEach(() => {
   useRealTimers();
 });
 
+describe('TabNav link to the profit estimator', () => {
+  it.each([
+    ['GLM-5.2', '', '/infx/profit-estimator/glm-5-3'],
+    ['GLM-5.2', '&unofficialruns=12345', '/infx/profit-estimator/glm-5-3/unofficial-runs/12345'],
+    ['Kimi-K3', '', '/infx/profit-estimator'],
+    ['gpt-oss-120b', '', '/infx/profit-estimator'],
+  ])('names the page a click opens from %s%s', async (model, search, page) => {
+    setInferenceNavigationModel(model);
+    await open(`/infx/inference?g_model=${model}${search}`);
+    expect(tab('profit-estimator').getAttribute('href')).toBe(page);
+
+    await clickTab('profit-estimator');
+    await arrive();
+
+    expect(location.pathname).toBe(page);
+  });
+
+  it('does not name the inference model on other pages', async () => {
+    setInferenceNavigationModel('GLM-5.2');
+    await open('/infx/evaluation');
+
+    expect(tab('profit-estimator').getAttribute('href')).toBe('/infx/profit-estimator');
+  });
+});
+
 describe('TabNav switching between inference and the profit estimator', () => {
   it('opens inference with its restored options when the profit estimator re-renders while it loads', async () => {
     await open('/infx/inference?g_model=Kimi-K3');
