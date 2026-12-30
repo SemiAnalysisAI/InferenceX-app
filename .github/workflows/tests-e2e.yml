@@ -136,7 +136,10 @@ jobs:
         run: bun run check:bundle
       - name: Check route bundle budgets
         if: ${{ matrix.browser == 'chrome' && matrix.shards == '25-32' }}
-        run: bun run check:route-budgets
+        # HEAD^1 is the commit a pull request merges into.
+        run: |
+          git fetch --deepen=1 origin "$GITHUB_SHA"
+          bun run check:route-budgets --base HEAD^1
       - name: Start app server
         env:
           E2E_FIXTURES: '1'
