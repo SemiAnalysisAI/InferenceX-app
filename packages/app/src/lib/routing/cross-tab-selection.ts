@@ -111,6 +111,7 @@ export function crossTabParams(
   if (pickedHere && liveModel && liveModel !== next.get('g_model')) {
     next.set('g_model', liveModel);
     next.delete('i_active');
+    next.delete('i_best');
     const livePrecision = live.get('i_prec');
     if (livePrecision) next.set('i_prec', livePrecision);
     else next.delete('i_prec');
@@ -119,8 +120,8 @@ export function crossTabParams(
   }
   if (profitPicks.i_prec !== undefined) next.set('i_prec', profitPicks.i_prec);
   if (profitPicks.i_active !== undefined) {
-    if (profitPicks.i_active) next.set('i_active', profitPicks.i_active);
-    else next.delete('i_active');
+    // An empty value asks for the default lines instead of those the reader left the model with.
+    next.set('i_active', profitPicks.i_active);
     // An explicit hardware list would otherwise be replaced by the best-per-SKU set.
     next.delete('i_best');
   }

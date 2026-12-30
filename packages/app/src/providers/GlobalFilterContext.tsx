@@ -347,8 +347,8 @@ export function resolveFilterNavigationOverrides({
   if (routeModel) overrides.model = routeModel;
   const pathModel = inferenceModelForPathname(pathname);
   if (pathModel !== null) overrides.model = pathModel;
-  // A tab with its own default ignores a model remembered from another page.
-  if (isExplicit('g_model') || (pathModel === null && tabModel === null)) {
+  // A page with a model of its own ignores one remembered from another page.
+  if (isExplicit('g_model') || overrides.model === undefined) {
     const urlModel = getUrlParam('g_model');
     if (
       urlModel !== undefined &&
@@ -909,16 +909,28 @@ export function GlobalFilterProvider({
     seed?.chipBasis ?? initialChipBasis ?? DEFAULT_CHIP_BASIS,
   );
 
-  useIsomorphicLayoutEffect(() => {
-    if (isSaved) return;
-    refreshUrlParams();
-    const overrides = navigationOverrides();
+  const applyRowSelection = (overrides: FilterNavigationOverrides) => {
     if (overrides.model !== undefined) setSelectedModel(overrides.model);
     if (overrides.sequence !== undefined) setSelectedScenario(overrides.sequence);
     if (overrides.precisions) {
       setSelectedPrecisionsRaw(overrides.precisions.selected);
       setPrecisionExplicit(overrides.precisions.explicit);
     }
+    if (overrides.drafter !== undefined) setRequestedDrafter(overrides.drafter);
+  };
+  // The dashboard shell keeps this provider between pages. Waiting for the layout pass would give
+  // the new page the rows of the model being left, which lack the lines and chips asked of it.
+  const [renderedPathname, setRenderedPathname] = useState(pathname);
+  if (renderedPathname !== pathname) {
+    setRenderedPathname(pathname);
+    applyRowSelection(navigationOverrides());
+  }
+
+  useIsomorphicLayoutEffect(() => {
+    if (isSaved) return;
+    refreshUrlParams();
+    const overrides = navigationOverrides();
+    applyRowSelection(overrides);
     if (overrides.runDate !== undefined) {
       requestedRunDateExplicitRef.current = true;
       setRequestedRunDate(overrides.runDate);
@@ -926,7 +938,6 @@ export function GlobalFilterProvider({
     if (overrides.runId !== undefined) setRequestedRunId(overrides.runId);
     setTcoBasis(overrides.tcoBasis);
     if (overrides.chipBasis !== undefined) setChipBasis(overrides.chipBasis);
-    if (overrides.drafter !== undefined) setRequestedDrafter(overrides.drafter);
     setUrlApplied(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);

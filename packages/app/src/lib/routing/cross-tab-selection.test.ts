@@ -77,12 +77,22 @@ describe('cross-tab selection', () => {
   });
 
   it('drops inference hardware when the profit estimator picked another model', () => {
-    crossTabParams('inference', 'profit', inferenceLive());
+    const live = inferenceLive();
+    live.set('i_best', '0');
+    crossTabParams('inference', 'profit', live);
     recordProfitPick('i_active', 'b200_sglang');
     recordProfitPick('g_model', 'Kimi-K3');
     const back = crossTabParams('profit', 'inference', new URLSearchParams());
     expect(back.get('g_model')).toBe('Kimi-K3');
     expect(back.has('i_active')).toBe(false);
+    expect(back.has('i_best')).toBe(false);
+  });
+
+  it('asks for the default lines after the reader reset the legend on the profit estimator', () => {
+    crossTabParams('inference', 'profit', inferenceLive());
+    recordProfitPick('i_active', '');
+    const back = crossTabParams('profit', 'inference', new URLSearchParams());
+    expect(back.get('i_active')).toBe('');
   });
 
   it('keeps the profit hardware when inference shows a model the profit estimator lacks', () => {

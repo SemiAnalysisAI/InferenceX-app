@@ -1322,6 +1322,112 @@ describe('pages about their own model and chips', () => {
   });
 });
 
+describe('lines of each model', () => {
+  const CHARTS = {
+    'Kimi-K3.1-Pro': '/infx/inference/kimi-k31-pro',
+    'DeepSeek-V4.1-Flash': '/infx/inference/deepseek-v41-flash',
+  };
+  const kimiLines = { i_active: 'gb300_dynamo-sglang', i_best: '0' };
+
+  /** A reader on the Kimi chart who picked one line there. */
+  async function openChartReader() {
+    const reader = await openReader(CHARTS['Kimi-K3.1-Pro']);
+    const show = (model: string) => {
+      reader.openLines(model);
+      setInferenceNavigationModel(model);
+    };
+    const chart = (model: keyof typeof CHARTS, query = '') => {
+      reader.visit(CHARTS[model], query);
+      show(model);
+    };
+    show('Kimi-K3.1-Pro');
+    reader.writeUrlParams(kimiLines);
+    return { ...reader, chart };
+  }
+
+  beforeEach(() => {
+    useFakeTimers();
+    resetModules();
+  });
+
+  afterEach(() => {
+    useRealTimers();
+    unstubAllGlobals();
+  });
+
+  it('opens another model without them and brings each back as it was left', async () => {
+    const { chart, writeUrlParams, readUrlParams, currentChartSearch } = await openChartReader();
+    writeUrlParams({ i_log: '1' });
+    chart('DeepSeek-V4.1-Flash');
+    expect(readUrlParams()).toEqual({ i_log: '1' });
+    expect(currentChartSearch()).not.toContain('i_active');
+
+    writeUrlParams({ i_active: 'h200_vllm' });
+    chart('Kimi-K3.1-Pro');
+    expect(readUrlParams()).toEqual({ ...kimiLines, i_log: '1' });
+    chart('DeepSeek-V4.1-Flash');
+    expect(readUrlParams()).toEqual({ i_active: 'h200_vllm', i_log: '1' });
+  });
+
+  it('shows the lines a link names instead of the remembered ones', async () => {
+    const { chart, readUrlParams } = await openChartReader();
+    chart('DeepSeek-V4.1-Flash');
+    chart('Kimi-K3.1-Pro', '?i_active=b200_dynamo-sglang');
+    expect(readUrlParams()).toEqual({ i_active: 'b200_dynamo-sglang' });
+  });
+
+  it('drops the overview comparison of one model on the chart of another', async () => {
+    const { chart, readUrlParams } = await openChartReader();
+    chart('DeepSeek-V4.1-Flash', '?i_overview_current=a&i_overview_baseline=b');
+    chart('Kimi-K3.1-Pro');
+    expect(readUrlParams()).toEqual(kimiLines);
+  });
+
+  it('keeps them through pages without lines and pages with their own', async () => {
+    const { chart, visit, openLines, writeUrlParams, readUrlParams } = await openChartReader();
+    visit('/infx/evaluation');
+    setInferenceNavigationModel('DeepSeek-V4-Pro');
+    visit('/compare/kimi-k31-pro-b300-vs-mi355x');
+    openLines('Kimi-K3.1-Pro');
+    setInferenceNavigationModel('Kimi-K3.1-Pro');
+    expect(readUrlParams()).toEqual({});
+    writeUrlParams({ i_active: 'b300_vllm' });
+    chart('Kimi-K3.1-Pro');
+    expect(readUrlParams()).toEqual(kimiLines);
+  });
+
+  it('brings them back on Back from the profit estimator', async () => {
+    const { chart, visit, back, openLines, readUrlParams } = await openChartReader();
+    visit('/infx/profit-estimator/kimi-k3');
+    setInferenceNavigationModel('Kimi-K3');
+    chart('DeepSeek-V4.1-Flash');
+    expect(readUrlParams()).toEqual({});
+
+    back(CHARTS['Kimi-K3.1-Pro']);
+    openLines('Kimi-K3.1-Pro');
+    expect(readUrlParams()).toEqual(kimiLines);
+  });
+
+  it('keeps those of both models when a chart renders without getting on screen', async () => {
+    const { render, chart, openLines, writeUrlParams, readUrlParams } = await openChartReader();
+    chart('DeepSeek-V4.1-Flash');
+    writeUrlParams({ i_active: 'h200_vllm' });
+    chart('Kimi-K3.1-Pro', '?i_active=b200_dynamo-sglang');
+    writeUrlParams(kimiLines);
+
+    render(CHARTS['DeepSeek-V4.1-Flash']);
+    render(CHARTS['Kimi-K3.1-Pro']);
+    openLines('Kimi-K3.1-Pro');
+    expect(readUrlParams()).toEqual(kimiLines);
+
+    render(CHARTS['DeepSeek-V4.1-Flash']);
+    openLines('DeepSeek-V4.1-Flash');
+    render(CHARTS['Kimi-K3.1-Pro']);
+    chart('DeepSeek-V4.1-Flash');
+    expect(readUrlParams()).toEqual({ i_active: 'h200_vllm' });
+  });
+});
+
 describe('rememberChartStateInUrl — params this module does not own', () => {
   beforeEach(() => {
     useFakeTimers();

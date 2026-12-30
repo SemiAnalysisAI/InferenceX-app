@@ -104,6 +104,7 @@ import {
   hasExplicitUrlParam,
   isNeonAvailable,
   isNeonKey,
+  openLines,
 } from '@/lib/routing/url-state';
 import { computeToggle } from '@/hooks/useTogglableSet';
 import { setsEqual } from '@/lib/shared/toggle-set';
@@ -413,6 +414,7 @@ export function InferenceProvider({
   const comparisonGuardLifted = engineGuardLifted || (consentSupported && engineConsent.accepted);
 
   const { getUrlParam, setUrlParams, hasUrlParam, isSaved } = useUrlState();
+  if (!isSaved) openLines(selectedModel);
   const isExplicit = isSaved ? hasUrlParam : hasExplicitUrlParam;
   const pathname = usePathname();
   const [hasExplicitRunSelection, setHasExplicitRunSelection] = useState(() =>
@@ -1865,7 +1867,8 @@ export function InferenceProvider({
         ? automaticHardware(items)
         : items;
     const defaultBest = defaultSelection(bestHwTypes);
-    const defaultAll = defaultSelection(selectableHwTypes);
+    const defaultAll =
+      activeTab === 'historical' ? resetHwTypes : defaultSelection(selectableHwTypes);
     if (bestPerSku && activeHwTypes.size === defaultBest.size) {
       let same = true;
       for (const k of activeHwTypes) {
@@ -1890,6 +1893,7 @@ export function InferenceProvider({
   }, [
     activeHwTypes,
     selectableHwTypes,
+    resetHwTypes,
     bestHwTypes,
     bestPerSku,
     activeTab,
@@ -1932,12 +1936,14 @@ export function InferenceProvider({
       i_dstart: selectedDateRange.startDate,
       i_dend: selectedDateRange.endDate,
       i_optimal: hideNonOptimal ? '' : '0',
-      i_best:
-        bestPerSkuChoice === null || bestPerSkuChoice === bestPerSkuDefault
-          ? ''
-          : bestPerSkuChoice
-            ? '1'
-            : '0',
+      ...(activeTab === 'inference' && {
+        i_best:
+          bestPerSkuChoice === null || bestPerSkuChoice === bestPerSkuDefault
+            ? ''
+            : bestPerSkuChoice
+              ? '1'
+              : '0',
+      }),
       i_label: serializedLabelState.i_label,
       i_hc: highContrast ? '1' : '',
       i_log: logScale ? '1' : '',

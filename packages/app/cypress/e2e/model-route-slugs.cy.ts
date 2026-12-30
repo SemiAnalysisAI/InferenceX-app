@@ -491,6 +491,23 @@ describe('Model-local manual legend selection', () => {
     expectBestPerSku(true);
   });
 
+  it('opens a linked model on its own lines and restores the first ones on Back', () => {
+    visitModel('DeepSeek-V4-Pro');
+    cy.get('label[for="checkbox-gb300_dynamo-sglang"]').click();
+    expectSelection(['checkbox-gb300_dynamo-sglang']);
+
+    cy.get('[data-testid="nav-link-dashboard"]').click();
+    cy.location('pathname').should('eq', '/infx/inference/deepseek-v41-flash');
+    cy.get('[data-testid="model-selector"]').should('contain.text', FLASH);
+    expectBestPerSku(true);
+    cy.get(checked).should('have.length.greaterThan', 1);
+
+    cy.go('back');
+    cy.get('[data-testid="model-selector"]').should('contain.text', PRO);
+    expectSelection(['checkbox-gb300_dynamo-sglang']);
+    expectBestPerSku(false);
+  });
+
   for (const path of ['/infx/inference', '/infx/inference/deepseek-v4-pro']) {
     it(`preserves non-default query-model share state on ${path}`, () => {
       visitModel('DeepSeek-V4.1-Flash', '&i_best=0&i_active=gb300_dynamo-sglang', path);
