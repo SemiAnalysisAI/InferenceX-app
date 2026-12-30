@@ -320,9 +320,30 @@ function drafterForHardware(model: string, hwKeys: readonly string[]): string | 
 }
 
 /**
- * Selections the provider applies when `pathname` mounts or changes. The route's model wins over
- * the remembered `g_model` unless the URL names one.
+ * The model a page opens on, or undefined when it keeps the current one. The route's model wins
+ * over the remembered `g_model` unless the URL names one.
  */
+export function navigationModel(
+  pathname: string | null | undefined,
+  getUrlParam: (key: UrlStateKey) => string | undefined,
+  isExplicit: (key: UrlStateKey) => boolean,
+): Model | undefined {
+  const routeModel =
+    inferenceModelForPathname(pathname) ??
+    routeModelForPathname(pathname) ??
+    tabDefaultModelForPathname(pathname);
+  if (routeModel === null || isExplicit('g_model')) {
+    const urlModel = getUrlParam('g_model');
+    if (
+      urlModel !== undefined &&
+      (isEnumValue(Model, urlModel) || (isPowerXPathname(pathname) && isVideoModelId(urlModel)))
+    )
+      return urlModel as Model;
+  }
+  return routeModel ?? undefined;
+}
+
+/** Selections the provider applies when `pathname` mounts or changes. */
 export function resolveFilterNavigationOverrides({
   pathname,
   getUrlParam,
@@ -341,21 +362,9 @@ export function resolveFilterNavigationOverrides({
     tcoBasis: tcoBasisFromParam(getUrlParam('g_tco')),
   };
 
-  const tabModel = tabDefaultModelForPathname(pathname);
-  if (tabModel) overrides.model = tabModel;
-  const routeModel = routeModelForPathname(pathname);
-  if (routeModel) overrides.model = routeModel;
   const pathModel = inferenceModelForPathname(pathname);
-  if (pathModel !== null) overrides.model = pathModel;
-  // A tab with its own default ignores a model remembered from another page.
-  if (isExplicit('g_model') || (pathModel === null && tabModel === null)) {
-    const urlModel = getUrlParam('g_model');
-    if (
-      urlModel !== undefined &&
-      (isEnumValue(Model, urlModel) || (isPowerXPathname(pathname) && isVideoModelId(urlModel)))
-    )
-      overrides.model = urlModel as Model;
-  }
+  const model = navigationModel(pathname, getUrlParam, isExplicit);
+  if (model !== undefined) overrides.model = model;
 
   if (isExplicit('i_seq')) {
     const urlScenario = getUrlParam('i_seq');

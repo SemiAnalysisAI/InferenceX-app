@@ -397,6 +397,47 @@ function openOwnPage(pathname: string): void {
   rememberOnly({});
 }
 
+/** Which lines a chart shows. Lines picked for one model mean nothing for another. */
+const LINE_KEYS = ['i_active', 'i_best', 'i_overview_current', 'i_overview_baseline'] as const;
+
+/** What the reader left each dashboard model with, except the one on screen. */
+let linesByModel = new Map<string, UrlStateParams>();
+/** The state holds the lines of the model on screen. */
+let linesOpen = false;
+
+function setLines(lines: UrlStateParams = {}): void {
+  for (const key of LINE_KEYS) {
+    const value = lines[key];
+    if (value) {
+      currentState[key] = value;
+      _initialParams[key] = value;
+    } else {
+      delete currentState[key];
+      delete _initialParams[key];
+    }
+  }
+}
+
+function leaveLines(): void {
+  if (!linesOpen) return;
+  const model = getInferenceNavigationModel();
+  if (model !== undefined) linesByModel.set(model, { ..._initialParams });
+  setLines();
+  linesOpen = false;
+}
+
+/**
+ * Opens a dashboard chart on the lines its URL names, else on those the reader left its model
+ * with. Later calls of the same page change nothing.
+ */
+export function openLines(modelOnPage: () => string): void {
+  if (typeof window === 'undefined' || linesOpen || dashboardState) return;
+  const model = modelOnPage();
+  setLines(LINE_KEYS.some(hasExplicitUrlParam) ? explicitUrlParams : linesByModel.get(model));
+  linesByModel.delete(model);
+  linesOpen = true;
+}
+
 /**
  * The URL state a client navigation to `pathname` and `search` would hand the page, without
  * applying it. `params` is what `getUrlParam` returns there, remembered values included.
@@ -427,6 +468,8 @@ interface UrlStateSnapshot {
   setAside: UrlStateParams | null;
   broughtBack: boolean;
   dashboardState: UrlStateParams | null;
+  linesByModel: Map<string, UrlStateParams>;
+  linesOpen: boolean;
 }
 
 /**
@@ -449,7 +492,14 @@ function restoreShownPage(): void {
   Object.assign(currentState, source.current);
   Object.assign(_initialParams, source.initial);
   Object.assign(explicitUrlParams, source.explicit);
-  ({ pathname: lastRefreshedPathname, setAside, broughtBack, dashboardState } = source);
+  ({
+    pathname: lastRefreshedPathname,
+    setAside,
+    broughtBack,
+    dashboardState,
+    linesByModel,
+    linesOpen,
+  } = source);
 }
 
 /** Marks `pathname` as the page on screen until the returned cleanup of its last hook runs. */
@@ -520,8 +570,11 @@ export function refreshUrlParamsOnNavigation(
       setAside,
       broughtBack,
       dashboardState,
+      linesByModel: new Map(linesByModel),
+      linesOpen,
     },
   };
+  leaveLines();
   const isDashboard = dashboardRouteForPathname(pathname) !== undefined;
   if (isDashboard && dashboardState) {
     rememberOnly(dashboardState);

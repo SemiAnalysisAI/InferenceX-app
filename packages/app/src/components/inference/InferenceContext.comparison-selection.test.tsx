@@ -248,6 +248,43 @@ async function visit(path: string, chips?: string[]) {
   await settle(() => !loading && activeHwTypes.size > 0);
 }
 
+/** Opens a dashboard page from another one. The shell keeps the filter provider mounted. */
+async function openChart(path: string) {
+  pathname = path;
+  window.history.pushState(null, '', path);
+  act(() =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <GlobalFilterProvider
+          initialScenario={Scenario.EightK_OneK}
+          initialPrecisions={[Precision.FP4]}
+        >
+          <InferenceProvider key={path} activeTab="inference">
+            <Probe />
+          </InferenceProvider>
+        </GlobalFilterProvider>
+      </QueryClientProvider>,
+    ),
+  );
+  await settle(() => !loading && activeHwTypes.size > 0);
+}
+
+it('opens the chart of another model on its own lines and the first as it was left', async () => {
+  heldModel = null;
+  await openChart('/infx/inference/kimi-k3');
+  act(() => actions!.toggleHwType('b300_vllm'));
+  expect(active()).toEqual(['b300_vllm']);
+
+  await openChart('/infx/inference/deepseek-v4');
+  expect(selectedModel).toBe(Model.DeepSeek_V4_Pro);
+  expect(active()).toEqual(['b200_vllm', 'b300_vllm', 'h200_trt']);
+
+  await openChart('/infx/inference/kimi-k3');
+  expect(selectedModel).toBe(Model.Kimi_K3);
+  expect(active()).toEqual(['b300_vllm']);
+  pathname = '/infx/inference';
+});
+
 describe('a page about its own model and chips', () => {
   const COMPARISON = '/compare/deepseek-v4-b200-vs-b300';
 

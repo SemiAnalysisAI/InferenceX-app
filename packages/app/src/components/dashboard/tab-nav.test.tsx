@@ -548,7 +548,7 @@ describe('TabNav switching between inference and the profit estimator', () => {
     await clickTab('inference');
     await arrive();
 
-    expect(pages.inference!.opened.i_active).toBeUndefined();
+    expect(pages.inference!.opened.i_active).toBe('');
     expect(readUrlParams().e_active).toBe('h200_vllm');
   });
 

@@ -323,6 +323,11 @@ those and their address, without what the dashboards remember. `url-state.ts` se
 the next dashboard gets it back, without what the reader changed on such a page. Only the language
 switch, which opens the same page again, keeps those changes.
 
+The lines a chart shows belong to its model: the legend selection, "Best per SKU" and a comparison
+opened from the overview. When the reader leaves a chart, `url-state.ts` puts them away under that
+model. The next chart opens on the lines its URL names, else on those the reader left its own model
+with. Chips, dates, metric and quick filters stay, as after a pick in the model menu.
+
 `TabNav` ignores a second click on the tab that is still loading, and a tab click that a later
 click superseded. A click it ignores sends no `tab_changed` event.
 
