@@ -1,7 +1,28 @@
+import type { RequestTimeline, TimelinePhase } from './timeline-lanes';
+
 export interface SortedRequestTimes {
-  credits: number[];
-  starts: number[];
-  ends: number[];
+  credits: ArrayLike<number>;
+  starts: ArrayLike<number>;
+  ends: ArrayLike<number>;
+}
+
+export function sortedRequestTimes(
+  { columns }: RequestTimeline,
+  { lanes, count, originNs }: TimelinePhase,
+): SortedRequestTimes {
+  const sorted = (column: Float64Array): Float64Array => {
+    const values = new Float64Array(count);
+    let next = 0;
+    for (const { from, to } of lanes) {
+      for (let entry = from; entry < to; entry++) values[next++] = column[entry]! - originNs;
+    }
+    return values.sort();
+  };
+  return {
+    credits: sorted(columns.credit),
+    starts: sorted(columns.start),
+    ends: sorted(columns.end),
+  };
 }
 
 export interface CursorStats {
@@ -11,7 +32,7 @@ export interface CursorStats {
   inflight: number;
 }
 
-export function countLeq(sorted: number[], target: number): number {
+export function countLeq(sorted: ArrayLike<number>, target: number): number {
   let lo = 0;
   let hi = sorted.length;
   while (lo < hi) {
@@ -22,7 +43,7 @@ export function countLeq(sorted: number[], target: number): number {
   return lo;
 }
 
-export function countLt(sorted: number[], target: number): number {
+export function countLt(sorted: ArrayLike<number>, target: number): number {
   let lo = 0;
   let hi = sorted.length;
   while (lo < hi) {

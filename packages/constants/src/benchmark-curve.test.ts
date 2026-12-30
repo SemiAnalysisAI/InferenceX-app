@@ -30,6 +30,17 @@ describe('benchmarkCurveScope', () => {
     expect(scope('mtp', 'kimik3')).toBe(scope('draft_model', 'kimik3'));
     expect(scope('mtp', 'kimik3.1', 'vllm')).toBe(scope('none', 'kimik3.1', 'vllm'));
   });
+  it('gives vLLM draft-model rows, wrapped or not, the CSplash curve', () => {
+    for (const framework of ['vllm', 'llmd-vllm', 'dynamo-vllm']) {
+      expect(scope('draft_model', 'kimik3.1', framework)).not.toBe(
+        scope('mtp', 'kimik3.1', framework),
+      );
+      expect(scope('mtp', 'kimik3.1', framework)).toBe(scope('none', 'kimik3.1', framework));
+    }
+    expect(scope('draft_model', 'kimik3.1', 'sglang')).toBe(scope('none', 'kimik3.1', 'sglang'));
+    expect(scope('draft_model', 'kimik3', 'vllm')).toBe(scope('mtp', 'kimik3', 'vllm'));
+  });
+
   it('replaces AgentX curves across topology, speculative decoding and offload choices', () => {
     expect(benchmarkCurveScope(agg)).toBe(
       benchmarkCurveScope({

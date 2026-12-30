@@ -1,13 +1,15 @@
 'use client';
 
+import { SearchParamsContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { usePathname } from 'next/navigation';
-import { createContext, useCallback, useContext, useRef } from 'react';
+import { createContext, useCallback, useContext, useLayoutEffect, useRef } from 'react';
 
 import {
   type UrlStateKey,
   type UrlStateParams,
   readUrlParams,
   refreshUrlParamsOnNavigation,
+  showUrlStatePage,
   writeUrlParams,
 } from '@/lib/routing/url-state';
 
@@ -27,8 +29,11 @@ export function useUrlState() {
   const saved = useContext(SavedUrlStateContext);
   const isSaved = saved !== null;
 
-  const pathname = usePathname();
-  if (!isSaved) refreshUrlParamsOnNavigation(pathname ?? '');
+  const pathname = usePathname() ?? '';
+  // useSearchParams would make static prerendering bail out.
+  const searchParams = useContext(SearchParamsContext);
+  if (!isSaved) refreshUrlParamsOnNavigation(pathname, searchParams);
+  useLayoutEffect(() => (isSaved ? undefined : showUrlStatePage(pathname)), [isSaved, pathname]);
 
   if (initialParams.current === null) {
     initialParams.current = saved ?? readUrlParams();

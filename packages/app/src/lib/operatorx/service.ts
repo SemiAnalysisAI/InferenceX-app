@@ -7,6 +7,9 @@ import type { OperatorXRunRef } from '@semianalysisai/inferencex-db/operatorx/bu
 import {
   type Comparison,
   type ComparisonOp,
+  comparisonModels,
+  comparisonScope,
+  DEFAULT_WORKLOADS,
   opFamily,
 } from '@semianalysisai/inferencex-db/operatorx/compare';
 import {
@@ -50,6 +53,9 @@ export function listRuns(): Promise<OperatorXRunRef[]> {
 
 const revisionOf = (run: OperatorXRunRef) => run.revision ?? String(run.run_attempt);
 
+const revisionsOf = (runs: OperatorXRunRef[]) =>
+  runs.map((run) => `${run.run_id}:${revisionOf(run)}`).join(',');
+
 async function normalized(runId: string): Promise<Normalized> {
   const runs = await listRuns();
   const run = runs.find((r) => r.run_id === runId);
@@ -68,7 +74,9 @@ function normalizedRun(run: OperatorXRunRef): Promise<Normalized> {
   }
   const value = getOperatorXSource().getBundle(runId).then(normalizeBundle);
   datasets.set(key, value);
-  value.catch(() => datasets.delete(key));
+  value.catch(() => {
+    if (datasets.get(key) === value) datasets.delete(key);
+  });
   while (datasets.size > MAX_DATASETS) datasets.delete(datasets.keys().next().value!);
   return value;
 }
@@ -94,7 +102,7 @@ const OP_TESTLIST_PREFIX: Record<ComparisonOp, string> = {
   attention: 'attn',
 };
 
-const compared = new Map<ComparisonOp, { revisions: string; value: Promise<Comparison> }>();
+const compared = new Map<string, { key: string; value: Promise<Comparison> }>();
 const partial = new WeakSet<Comparison>();
 
 export function isPartialComparison(comparison: Comparison): boolean {
@@ -145,19 +153,40 @@ class UncacheableComparisonError extends Error {
   readonly comparison: Comparison;
 
   constructor(comparison: Comparison) {
-    super('OperatorX comparison is incomplete or its revision changed during the read');
+    super('OperatorX comparison must not be stored');
     this.name = 'UncacheableComparisonError';
     this.comparison = comparison;
   }
 }
 
-async function sharedComparison(
+async function readShared<Args extends unknown[]>(
+  part: 'comparison' | 'scope',
+  op: ComparisonOp,
+  load: (...args: Args) => Promise<Comparison>,
+  ...args: Args
+): Promise<Comparison> {
+  const read = cachedQuery(
+    load,
+    `${operatorXBlobPrefix()}${part}:v${OPERATORX_COMPARISON_VERSION}:${op}`,
+    { blobOnly: true, revisioned: true },
+  );
+  try {
+    return await read(...args);
+  } catch (error) {
+    if (error instanceof UncacheableComparisonError) return error.comparison;
+    throw error;
+  }
+}
+
+function sharedComparison(
   op: ComparisonOp,
   runs: OperatorXRunRef[],
   revisions: string,
 ): Promise<Comparison> {
   if (getOperatorXSource().name !== 'database') return compareOp(op, runs);
-  const read = cachedQuery(
+  return readShared(
+    'comparison',
+    op,
     async (_revisions: string) => {
       const comparison = await compareOp(op, runs);
       const expected = new Map(runs.map((run) => [run.run_id, revisionOf(run)]));
@@ -170,29 +199,62 @@ async function sharedComparison(
       }
       return comparison;
     },
-    `${operatorXBlobPrefix()}comparison:v${OPERATORX_COMPARISON_VERSION}:${op}`,
-    { blobOnly: true, revisioned: true },
+    revisions,
   );
-  try {
-    return await read(revisions);
-  } catch (error) {
-    if (error instanceof UncacheableComparisonError) return error.comparison;
-    throw error;
-  }
 }
 
-export async function getComparison(op: ComparisonOp): Promise<Comparison> {
-  const runs = comparisonRuns(op, await listRuns());
-  const revisions = runs.map((run) => `${run.run_id}:${revisionOf(run)}`).join(',');
-  const hit = compared.get(op);
-  if (hit?.revisions === revisions) return hit.value;
-  const value = sharedComparison(op, runs, revisions);
-  compared.set(op, { revisions, value });
+function latest(slot: string, key: string, load: () => Promise<Comparison>): Promise<Comparison> {
+  const hit = compared.get(slot);
+  if (hit?.key === key) return hit.value;
+  const value = load();
+  compared.set(slot, { key, value });
   const drop = () => {
-    if (compared.get(op)?.value === value) compared.delete(op);
+    if (compared.get(slot)?.value === value) compared.delete(slot);
   };
   value.then((comparison) => partial.has(comparison) && drop(), drop);
   return value;
+}
+
+function wholeComparison(op: ComparisonOp, runs: OperatorXRunRef[]): Promise<Comparison> {
+  const revisions = revisionsOf(runs);
+  return latest(op, revisions, () => sharedComparison(op, runs, revisions));
+}
+
+export async function getComparison(op: ComparisonOp): Promise<Comparison> {
+  return wholeComparison(op, comparisonRuns(op, await listRuns()));
+}
+
+/** The part of `getComparison` one workload or model shows; the whole takes seconds to load. */
+export async function getComparisonScope(
+  op: ComparisonOp,
+  workload: string | null,
+  model: string | null,
+): Promise<Comparison> {
+  if (getOperatorXSource().name !== 'database') return getComparison(op);
+  const runs = comparisonRuns(op, await listRuns());
+  const revisions = revisionsOf(runs);
+  // Keyed by the default's name, so choosing another default takes effect at once.
+  const shown = model ? null : workload || DEFAULT_WORKLOADS[op] || null;
+  return latest(`${op}:scope`, JSON.stringify([revisions, shown, model]), () =>
+    readShared(
+      'scope',
+      op,
+      async (_revisions: string, _workload: string | null, _model: string | null) => {
+        const whole = await wholeComparison(op, runs);
+        const scope = comparisonScope(whole, workload, model);
+        if (partial.has(whole)) partial.add(scope);
+        // Anyone can ask for any name, so only names the data has may take up storage.
+        const exists = model
+          ? comparisonModels(scope).includes(model)
+          : !workload || whole.workloads.some((w) => w.id === workload);
+        if (partial.has(scope) || !exists) throw new UncacheableComparisonError(scope);
+        return scope;
+      },
+      revisions,
+      shown,
+      model,
+    ),
+  );
 }
 
 export async function getTimelines(

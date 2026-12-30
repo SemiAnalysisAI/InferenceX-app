@@ -1,4 +1,8 @@
-import { GET as derived } from '@/app/api/v1/derived-agentic-metrics/route';
+import {
+  withholdsLayout,
+  withoutLayout,
+  withoutNestedLayout,
+} from '@/lib/benchmarks/partner-preview';
 import { getMeasuredMetricConfig } from '@/components/inference/measured-metric-config';
 import {
   defaultInferenceHardware,
@@ -23,7 +27,12 @@ import {
   type MatchedConcurrencyTable,
 } from '@/components/inference/utils/matched-concurrency';
 import {
+  breakdownItWattsPerGpu,
   buildPowerBreakdowns,
+  buildPowerBreakdownsWithOverlays,
+  COMPARISON_MAX_RATIO,
+  compareBreakdownsAt,
+  parseComparedPoints,
   powerBreakdownInteractivity,
 } from '@/components/inference/utils/power-breakdown';
 import { buildPowerFits } from '@/components/inference/utils/power-fit';
@@ -34,7 +43,6 @@ import type {
   AggDataEntry,
   TokenRevenuePricing,
 } from '@/components/inference/types';
-import type { DerivedAgenticMetricMap } from '@/hooks/api/use-derived-agentic-metrics';
 import { fetchOpenRouterPricing } from '@/lib/calculator/openrouter-pricing.server';
 import type { TcoBasis } from '@/lib/catalog/constants';
 import type { ChipBasis } from '@/lib/benchmarks/chip-basis';
@@ -54,6 +62,7 @@ import {
 } from '@/lib/power/gw-sizing';
 import { buildHeadroomRows, HEADROOM_INTERACTIVITIES } from '@/lib/power/headroom';
 import { SYSTEM_POWER_MODEL_REVISION } from '@/lib/power/system-power-categories';
+import { resolveScenarioParam } from '@/lib/views-api/default-scenario.server';
 import { ViewsApiParamError, runViewsRoute } from '@/lib/views-api/errors';
 import {
   parseNumberMap,
@@ -65,27 +74,28 @@ import {
   parseEnumParam,
   parseFormatParam,
   parseFrameworkFamiliesParam,
+  parseOpaqueKeyParam,
+  parsePositiveListParam,
+  parsePueParam,
   parseFreeListParam,
   parseListParam,
   parseSpecModesParam,
   parseMetricParam,
   parsePrecisionsParam,
   parseRunIdParam,
-  parseScenarioParam,
   parseTcoBasisParam,
   parseChipBasisParam,
+  parseMemoryBasisParam,
+  parseTokenBasisParam,
   parseVendorsParam,
   resolveModelParam,
 } from '@/lib/views-api/params';
 import { resolvePowerRoleParams, type PowerRoleSelection } from '@/lib/views-api/power-role';
 import { VIEW_QUERY_PARAMS } from '@/lib/views-api/registry';
-import {
-  comparisonSelections,
-  readResponse,
-  sourceRequest,
-  parseDrafterParam,
-  unofficialRows,
-} from '@/lib/views-api/source';
+import { tokenBasisForMetric } from '@/components/inference/metric-registry';
+import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
+import type { MemoryBasis } from '@/lib/benchmarks/memory-basis';
+import { comparisonSelections, parseDrafterParam, unofficialRows } from '@/lib/views-api/source';
 import type { NextRequest } from 'next/server';
 
 import {
@@ -98,7 +108,11 @@ import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
 
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
 
-import { X_AXIS_MODES, type XAxisMode } from '@/components/inference/hooks/chart-data-core';
+import {
+  filterOverviewHistoryRows,
+  X_AXIS_MODES,
+  type XAxisMode,
+} from '@/components/inference/hooks/chart-data-core';
 import { POWER_TIER_ORDER } from '@/components/inference/utils/quickFilters';
 import { cachedJson } from '@/lib/cache/api-cache';
 import {
@@ -111,7 +125,10 @@ import {
   resolveEffectivePrecisions,
 } from '@/lib/benchmarks/default-precisions';
 import { loadFixture } from '@/lib/testing/test-fixtures';
+import { MAX_PERF_RULERS } from '@/lib/d3-chart/layers/perf-ruler';
 import { csvResponse } from '@/lib/views-api/csv';
+import { buildCurveReadings, readingScale } from '@/lib/views-api/curve-readings';
+import { knownIssueNotices, previewNotices } from '@/lib/views-api/result-notices';
 
 import {
   buildInferenceSeries,
@@ -128,7 +145,7 @@ export const dynamic = 'force-dynamic';
  * transform → filter → remap → Pareto pipeline `useChartData` runs client-side,
  * executed server-side via `buildInferenceSeries` (lib/views-api/series.ts).
  *
- * Query params: model (required), sequence (default 8k/1k), precisions
+ * Query params: model (required), sequence (default from `resolveScenarioParam`), precisions
  * (default: model and scenario defaults, then curve counts), metric (default
  * tokensPerDollarN), xmode (default interactivity; the trace-derived
  * e2e-normalized-interactivity mode falls back to interactivity, as the
@@ -137,7 +154,9 @@ export const dynamic = 'force-dynamic';
  * frameworks, deployment, spec, optimal, best, format (json|csv), role
  * (all|prefill|decode|split: the PowerX GPU role control, resolved by the same pure
  * transforms the page runs; old role-specific metric keys are rewritten onto it; a
- * selection with no prefill/decode pool telemetry resolves to all, as the page draws).
+ * selection with no prefill/decode pool telemetry resolves to all, as the page draws), pue
+ * (optional facility PUE, finite and >= 1, in place of the model's assumed 1.3 air / 1.1
+ * liquid; echoed in params only when given).
  */
 
 const XMETRIC_VALUES = ['median_ttft', 'p75_ttft', 'p90_ttft', 'p95_ttft', 'p99_ttft'] as const;
@@ -167,6 +186,8 @@ interface InferenceViewParams {
   readonly best: boolean;
   readonly tcoBasis: TcoBasis;
   readonly chipBasis: ChipBasis;
+  readonly tokenBasis: TokenBasis;
+  readonly memoryBasis: MemoryBasis;
   readonly power: readonly ('certified' | 'legacy')[];
   readonly topologies: readonly string[];
   readonly allPoints: boolean;
@@ -175,6 +196,9 @@ interface InferenceViewParams {
   readonly pricing?: TokenRevenuePricing;
   readonly powerRole: PowerRoleSelection;
   readonly utilization: number;
+  readonly pue?: number;
+  readonly curveDate?: string;
+  readonly unofficial?: boolean;
 }
 
 interface InferenceViewData {
@@ -198,11 +222,7 @@ function fetchModelRows(params: InferenceViewParams): Promise<BenchmarkRow[]> {
   return getCachedBenchmarks([...params.dbModelKeys], params.date, params.exact);
 }
 
-function buildView(
-  rows: readonly BenchmarkRow[],
-  params: InferenceViewParams,
-  derivedMetrics?: DerivedAgenticMetricMap,
-): InferenceViewData {
+function buildView(rows: readonly BenchmarkRow[], params: InferenceViewParams): InferenceViewData {
   const seqRows = rows.filter((row) => rowToScenario(row) === params.sequence);
   const availablePrecisions = [...new Set(seqRows.map((row) => row.precision))].toSorted();
   const resolvedPrecisions = resolveEffectivePrecisions({
@@ -236,13 +256,17 @@ function buildView(
     best: params.best,
     tcoBasis: params.tcoBasis,
     chipBasis: params.chipBasis,
+    tokenBasis: params.tokenBasis,
+    memoryBasis: params.memoryBasis,
     allPoints: params.allPoints,
     userCosts: params.userCosts,
     userPowers: params.userPowers,
     pricing: params.pricing,
-    derivedMetrics,
     powerRole: params.powerRole,
     utilization: params.utilization,
+    ...(params.pue === undefined ? {} : { pue: params.pue }),
+    ...(params.curveDate === undefined ? {} : { curveDate: params.curveDate }),
+    ...(params.unofficial ? { unofficial: true } : {}),
   });
 
   return { resolvedPrecisions, result };
@@ -263,7 +287,7 @@ function csvRows(
 
 function rowsForCsv(result: Pick<InferenceSeriesResult, 'series' | 'tableRows'>) {
   if (result.tableRows)
-    return result.tableRows.map(({ metrics, ...row }) => ({
+    return result.tableRows.map(({ metrics, preview: _preview, ...row }) => ({
       ...row,
       ...Object.fromEntries(
         Object.entries(metrics).map(([key, value]) => [`metric_${key}`, value]),
@@ -289,6 +313,15 @@ function rowsForCsv(result: Pick<InferenceSeriesResult, 'series' | 'tableRows'>)
       runId: point.runId ?? '',
       frontier: point.frontier,
       bestPerSku: point.bestPerSku,
+      parallelism: point.parallelism,
+      dp: point.dp ?? '',
+      physicalChips: point.physicalChips,
+      prefillGpus: point.prefillGpus ?? '',
+      decodeGpus: point.decodeGpus ?? '',
+      p90TtftS: point.p90TtftS ?? '',
+      p90E2elS: point.p90E2elS ?? '',
+      prefillHw: point.prefillHw ?? '',
+      decodeHw: point.decodeHw ?? '',
       ...(point.queryWeightSource ? { queryWeightSource: point.queryWeightSource } : {}),
       ...Object.fromEntries(
         Object.entries(point.metrics).map(([key, value]) => [`metric_${key}`, value]),
@@ -355,10 +388,30 @@ function publicMatchedConcurrency(table: MatchedConcurrencyTable) {
   };
 }
 
+/**
+ * A serving-series key from `/api/v1/views/overview`. Fixed-sequence and mixed-chip keys name the
+ * deployment, so matching one would confirm the layout of a model that withholds it.
+ */
+function parseConfigKeyParam(
+  search: URLSearchParams,
+  param: 'currentConfig' | 'baselineConfig',
+  withheld: boolean,
+): string | undefined {
+  const key = parseOpaqueKeyParam(search.get(param), param);
+  if (key !== undefined && withheld)
+    throw new ViewsApiParamError(
+      param,
+      `${param} is unavailable for a model whose deployment details are withheld`,
+    );
+  return key;
+}
+
 /** A comparison or overlay scope as the payload returns it, without the route's internal fields. */
 function publicScope<T extends InferenceSeriesResult>({
   observedPoints: _observedPoints,
   roleSplit: _roleSplit,
+  availableTopologies: _availableTopologies,
+  curves: _curves,
   ...scope
 }: T) {
   return scope;
@@ -370,8 +423,9 @@ export function GET(request: NextRequest) {
     const search = request.nextUrl.searchParams;
 
     const { displayName, dbModelKeys } = resolveModelParam(search.get('model'));
+    const withheld = dbModelKeys.some(withholdsLayout);
     const drafter = parseDrafterParam(displayName, search.get('engine'));
-    const scenario = parseScenarioParam(search, Scenario.EightK_OneK);
+    const scenario = await resolveScenarioParam(search, dbModelKeys);
     const precisions = parsePrecisionsParam(search.get('precisions'));
     // The GPU role pins the metric the page pins and rewrites old role-specific metric keys.
     const requestedMetric = parseMetricParam(search.get('metric'));
@@ -383,8 +437,7 @@ export function GET(request: NextRequest) {
       X_AXIS_MODES,
       defaultInferenceXAxisMode(displayName),
     );
-    // The trace-derived mode has no server-side data source; resolve it to the
-    // interactivity chart (the dashboard applies the same fallback on fixed-seq).
+    // Fixed-sequence results have no normalized value; like the dashboard, show interactivity.
     const xmode: SeriesXMode =
       requestedXMode === 'e2e-normalized-interactivity' && scenario !== Scenario.AgenticTraces
         ? 'interactivity'
@@ -439,6 +492,30 @@ export function GET(request: NextRequest) {
       : null;
     if (serviceTarget !== null && serviceTarget <= 0)
       throw new ViewsApiParamError('serviceTarget', 'serviceTarget must be positive');
+    const readAt = parsePositiveListParam(search.get('readAt'), 'readAt', MAX_PERF_RULERS);
+    const readBaseline = parseOpaqueKeyParam(search.get('readBaseline'), 'readBaseline');
+    if (readBaseline !== undefined && readAt.length === 0)
+      throw new ViewsApiParamError('readBaseline', 'readBaseline requires readAt');
+    const [breakdownAt] = parsePositiveListParam(search.get('breakdownAt'), 'breakdownAt', 1);
+    const rawBreakdownPoints = search.get('breakdownPoints');
+    const breakdownPoints = parseComparedPoints(rawBreakdownPoints);
+    if (rawBreakdownPoints) {
+      if (breakdownAt === undefined)
+        throw new ViewsApiParamError('breakdownPoints', 'breakdownPoints requires breakdownAt');
+      if (Object.keys(breakdownPoints).length !== rawBreakdownPoints.split(',').length)
+        throw new ViewsApiParamError(
+          'breakdownPoints',
+          'breakdownPoints must be a comma-separated list of unique key:concurrency pairs',
+        );
+    }
+    const currentConfig = parseConfigKeyParam(search, 'currentConfig', withheld);
+    const baselineConfig = parseConfigKeyParam(search, 'baselineConfig', withheld);
+    // These two panels key their sources by topology, recipe and image.
+    if (withheld && (serviceCompare || powerFit))
+      throw new ViewsApiParamError(
+        serviceCompare ? 'serviceCompare' : 'powerFit',
+        'Source panels are unavailable for a model whose deployment details are withheld',
+      );
     if (
       format === 'csv' &&
       (serviceCompare || roleShare || powerFit || powerBreakdown || headroom || sizing)
@@ -447,10 +524,18 @@ export function GET(request: NextRequest) {
         'format',
         'Equal-service, role-share, power-fit, power-breakdown, headroom and sizing panels require format=json',
       );
+    if (format === 'csv' && (readAt.length > 0 || breakdownAt !== undefined))
+      throw new ViewsApiParamError('format', 'readAt and breakdownAt require format=json');
     const tcoBasis = parseTcoBasisParam(search.get('tcoBasis'));
     const chipBasis = parseChipBasisParam(search.get('chipBasis'));
+    const tokenBasis = parseTokenBasisParam(search.get('tokenBasis'));
+    // Only AgentX points declare their offload pools, so the page applies by-use there alone.
+    const requestedMemoryBasis = parseMemoryBasisParam(search.get('memoryBasis'));
+    const memoryBasis: MemoryBasis =
+      scenario === Scenario.AgenticTraces ? requestedMemoryBasis : 'provisioned';
     const power = parseListParam(search.get('power'), 'power', POWER_TIER_ORDER);
-    // Topology keys are opaque values returned by this view, not case-folded names.
+    // Topology keys are opaque values returned by this view, not case-folded names;
+    // they are checked against the selection's keys once its rows are built.
     const topologies = [
       ...new Set(
         (search.get('topologies') ?? '')
@@ -470,6 +555,8 @@ export function GET(request: NextRequest) {
         'utilization',
         `Invalid utilization: ${rawUtilization} (a whole number from 10 to 100)`,
       );
+    // Facility PUE override for modeled facility values; omitted keeps the cooling default.
+    const pue = parsePueParam(search.get('pue'));
     const userCosts = parseNumberMap(search.get('userCosts'), 'userCosts');
     const userPowers = parseNumberMap(search.get('userPowers'), 'userPowers');
     const priceSource = parseEnumParam(
@@ -509,6 +596,8 @@ export function GET(request: NextRequest) {
       best,
       tcoBasis,
       chipBasis,
+      tokenBasis,
+      memoryBasis,
       power,
       topologies,
       allPoints,
@@ -517,33 +606,15 @@ export function GET(request: NextRequest) {
       pricing,
       powerRole,
       utilization,
+      ...(pue === undefined ? {} : { pue }),
     };
 
-    async function project(rows: BenchmarkRow[], scope: InferenceViewParams) {
-      let metrics: DerivedAgenticMetricMap | undefined;
-      if (scenario === Scenario.AgenticTraces && xmode === 'e2e-normalized-interactivity') {
-        metrics = {};
-        const ids = [
-          ...new Set(
-            // The driver returns bigint ids as strings.
-            rows.map((row) => Number(row.id)).filter((id) => Number.isSafeInteger(id) && id > 0),
-          ),
-        ];
-        for (let i = 0; i < ids.length; i += 200)
-          Object.assign(
-            metrics,
-            await readResponse<DerivedAgenticMetricMap>(
-              await derived(
-                sourceRequest(request, '/api/v1/derived-agentic-metrics', {
-                  ids: ids.slice(i, i + 200).join(','),
-                }),
-              ),
-            ),
-          );
-      }
-      return buildView(rows, scope, metrics);
-    }
     const dates = comparisonSelections(search);
+    if (baselineConfig !== undefined && dates.length === 0)
+      throw new ViewsApiParamError(
+        'baselineConfig',
+        'baselineConfig requires dates or start and end',
+      );
     let rows = await fetchRows(params);
     if (
       !date &&
@@ -559,44 +630,47 @@ export function GET(request: NextRequest) {
         rows,
         await getCachedBenchmarks([...dbModelKeys], VR_DEFAULT_RUN.date, true),
       );
+    rows = filterOverviewHistoryRows(rows, currentConfig);
     const comparisonScopes = dates.map(({ date: comparisonDate, runId: comparisonRunId }) => ({
       date: comparisonDate,
       runId: comparisonRunId,
       exact: true,
     }));
     const comparisonRows = await Promise.all(
-      comparisonScopes.map((scope) => fetchRows({ ...params, ...scope })),
+      comparisonScopes.map(async (scope) =>
+        filterOverviewHistoryRows(await fetchRows({ ...params, ...scope }), baselineConfig),
+      ),
     );
     const drafterVariant = resolveDrafterVariant(displayName, drafter);
     const allOverlayRows = await unofficialRows(request);
-    const overlayRows = allOverlayRows.filter((row) =>
-      rowInDrafterVariant(drafterVariant, row.spec_method, row.framework),
+    const overlayRows = filterOverviewHistoryRows(
+      allOverlayRows.filter((row) =>
+        rowInDrafterVariant(drafterVariant, row.spec_method, row.framework),
+      ),
+      currentConfig,
     );
     const overlayUrls = [...new Set(overlayRows.map((row) => row.run_url))];
     /** The official, comparison and overlay scopes under one metric and GPU role. */
-    const buildScopes = async (view: InferenceViewParams) => {
-      const data = await project(rows, view);
-      const comparisons = await Promise.all(
-        dates.map(async ({ entry }, index) => {
-          const comparison = await project(comparisonRows[index], {
-            ...view,
-            ...comparisonScopes[index],
-          });
-          return { entry, ...comparison.result };
-        }),
-      );
-      const overlays = await Promise.all(
-        overlayUrls.map(async (url) => {
-          const overlay = await project(
-            overlayRows.filter((row) => row.run_url === url),
-            view,
-          );
-          return { runUrl: url, ...overlay.result };
-        }),
-      );
-      return { view, data, comparisons, overlays };
-    };
-    let built = await buildScopes(params);
+    const buildScopes = (view: InferenceViewParams) => ({
+      view,
+      data: buildView(rows, { ...view, ...(date ? { curveDate: date } : {}) }),
+      comparisons: dates.map(({ entry }, index) => ({
+        entry,
+        ...buildView(comparisonRows[index], {
+          ...view,
+          ...comparisonScopes[index],
+          ...(comparisonScopes[index].date ? { curveDate: comparisonScopes[index].date } : {}),
+        }).result,
+      })),
+      overlays: overlayUrls.map((url) => ({
+        runUrl: url,
+        ...buildView(
+          overlayRows.filter((row) => row.run_url === url),
+          { ...view, unofficial: true },
+        ).result,
+      })),
+    });
+    let built = buildScopes(params);
     // The page's rule (`powerRoleSplit`): when no official or unofficial-run row of the
     // selection has pool telemetry, it draws All GPUs under the requested metric.
     if (
@@ -604,17 +678,53 @@ export function GET(request: NextRequest) {
       ![built.data.result, ...built.overlays].some((scope) => scope.roleSplit)
     ) {
       const allGpus = resolvePowerRoleParams(requestedMetric, 'all');
-      built = await buildScopes({
+      built = buildScopes({
         ...params,
         metric: allGpus.metric,
         powerRole: allGpus,
       });
     }
     const { data } = built;
+    // Like other enums, an unknown topology is a 400 rather than an empty chart.
+    const availableTopologies = withheld
+      ? []
+      : [
+          ...new Set(
+            [data.result, ...built.comparisons, ...built.overlays].flatMap(
+              (scope) => scope.availableTopologies,
+            ),
+          ),
+        ].toSorted();
+    const unknownTopologies = topologies.filter((key) => !availableTopologies.includes(key));
+    if (unknownTopologies.length > 0)
+      throw new ViewsApiParamError(
+        'topologies',
+        `Unknown topologies: ${unknownTopologies.join(',')}`,
+        availableTopologies,
+      );
     // Service/role panels pool every scope's observed points; the payload omits them.
-    const observedPoints = [data.result, ...built.comparisons, ...built.overlays].flatMap(
+    const publishedPoints = [data.result, ...built.comparisons].flatMap(
       (scope) => scope.observedPoints,
     );
+    const overlayPoints = built.overlays.flatMap((scope) => scope.observedPoints);
+    const observedPoints = [...publishedPoints, ...overlayPoints];
+    const publishedScopes = [
+      { source: 'official', ...data.result },
+      ...built.comparisons.map((scope) => ({ source: scope.entry, ...scope })),
+    ];
+    const allScopes = [
+      ...publishedScopes,
+      ...built.overlays.map((scope) => ({ source: scope.runUrl ?? 'unofficial', ...scope })),
+    ];
+    const curveReadings =
+      readAt.length === 0
+        ? null
+        : buildCurveReadings(
+            allScopes,
+            readAt,
+            readBaseline ?? null,
+            readingScale(allScopes, data.result.metric.configKey, data.result.xAxis.field),
+          );
     const comparisons = built.comparisons.map(publicScope);
     const overlays = built.overlays.map(publicScope);
 
@@ -697,6 +807,55 @@ export function GET(request: NextRequest) {
         }
       : {};
 
+    // Compare at: each chip's benchmark point nearest the target, as the Breakdown bars pick it.
+    const breakdownComparison =
+      breakdownAt === undefined
+        ? null
+        : compareBreakdownsAt(
+            buildPowerBreakdownsWithOverlays(
+              observedPoints,
+              {
+                points: overlayPoints,
+                runIndexByUrl: Object.fromEntries(overlayUrls.map((url, index) => [url, index])),
+                runInfos: [],
+              },
+              'en',
+              breakdownInteractivity,
+            ),
+            breakdownAt,
+            COMPARISON_MAX_RATIO,
+            breakdownPoints,
+          );
+    const breakdownComparisonPanel = breakdownComparison
+      ? {
+          breakdownComparison: {
+            at: breakdownAt,
+            maxRatio: COMPARISON_MAX_RATIO,
+            interactivityField: breakdownInteractivity.field,
+            modelRevision: SYSTEM_POWER_MODEL_REVISION,
+            rows: breakdownComparison.rows.map(
+              ({ series, pinned, entry: { point, configKey: _configKey, ...entry } }) => ({
+                key: series.key,
+                hwKey: series.hwKey,
+                precision: series.precision,
+                label: series.label,
+                runUrl:
+                  series.overlayRunIndex === undefined ? null : overlayUrls[series.overlayRunIndex],
+                pinned,
+                ...entry,
+                itWattsPerGpu: breakdownItWattsPerGpu(entry),
+                point: observedPointIdentity(point),
+              }),
+            ),
+            outOfRange: breakdownComparison.outOfRange.map(({ key, points }) => ({
+              key,
+              interactivityMin: points[0].interactivity,
+              interactivityMax: points.at(-1)!.interactivity,
+            })),
+          },
+        }
+      : {};
+
     // PowerX headroom table: avg and P90 W per chip, % TDP and headroom at four
     // interactivities, read along each chip's frontier with the chart's interpolation.
     const headroomPanel = headroom
@@ -749,6 +908,8 @@ export function GET(request: NextRequest) {
       format,
       tcoBasis,
       chipBasis,
+      tokenBasis: tokenBasisForMetric(data.result.metric.configKey, tokenBasis),
+      memoryBasis,
       power,
       allPoints,
       userCosts,
@@ -768,10 +929,16 @@ export function GET(request: NextRequest) {
       sizing,
       sizingAt: sizing ? sizingAt : null,
       sizingHeadroom: sizing ? sizingHeadroom : null,
+      // Echoed only when given, so responses without it are unchanged.
+      ...(pue === undefined ? {} : { pue }),
+      ...(readAt.length === 0 ? {} : { readAt, readBaseline: curveReadings?.baseline ?? null }),
+      ...(breakdownAt === undefined ? {} : { breakdownAt, breakdownPoints }),
+      ...(currentConfig === undefined ? {} : { currentConfig }),
+      ...(baselineConfig === undefined ? {} : { baselineConfig }),
     };
 
     if (format === 'csv') {
-      return csvResponse([
+      const exportRows = [
         ...csvRows(data, utilization).map((row) => ({ source: 'official', ...row })),
         ...comparisons.flatMap((item) =>
           csvRows({ ...data, result: item }, utilization).map((row) => ({
@@ -785,10 +952,11 @@ export function GET(request: NextRequest) {
             ...row,
           })),
         ),
-      ]);
+      ];
+      return csvResponse(withheld ? exportRows.map(withoutLayout) : exportRows);
     }
 
-    return cachedJson(request, {
+    const payload = {
       view: 'inference',
       apiVersion: 'v1',
       params: resolvedParams,
@@ -805,18 +973,24 @@ export function GET(request: NextRequest) {
         ? {}
         : { queryEnergyOmitted: data.result.queryEnergyOmitted }),
       count: data.result.count,
+      availableTopologies,
       ...(data.result.hiddenByUtilization === undefined
         ? {}
         : { hiddenByUtilization: data.result.hiddenByUtilization }),
       comparisons,
       overlays,
       pricing,
+      knownIssues: knownIssueNotices(displayName, allScopes),
+      previews: previewNotices(displayName, publishedScopes),
+      ...(curveReadings ? { readings: curveReadings.readings } : {}),
       ...servicePanels,
       ...rolePanel,
       ...fitPanel,
       ...breakdownPanel,
+      ...breakdownComparisonPanel,
       ...headroomPanel,
       ...sizingPanel,
-    });
+    };
+    return cachedJson(request, withheld ? withoutNestedLayout(payload) : payload);
   });
 }

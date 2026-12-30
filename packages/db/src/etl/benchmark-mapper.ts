@@ -1,6 +1,6 @@
 import { responseKeys } from '../agentx-evidence';
 import type { ConfigParams } from './config-cache';
-import { resolveConfigTopology } from './topology';
+import { knownMixedPoolChips, resolveConfigTopology } from './topology';
 import type { SkipTracker } from './skip-tracker';
 import {
   CPU_SIDE_POWER_METRIC_KEYS,
@@ -9,6 +9,7 @@ import {
   MEASURED_POWER_METRIC_KEYS,
   METRIC_KEYS,
   PRECISION_KEYS,
+  VERA_PLUS_GPU_POWER_METRIC_KEY_LIST,
   type ActiveTokenWeightSource,
 } from '@semianalysisai/inferencex-constants';
 import { flattenAgenticAggRow } from './agentic-v3-flatten';
@@ -46,6 +47,7 @@ const NON_METRIC_KEYS = new Set([
   'disagg',
   'is_multinode',
   'spec_decoding',
+  'spec_method',
   'tp',
   'ep',
   'dp_attention',
@@ -72,6 +74,8 @@ const NON_METRIC_KEYS = new Set([
   'router',
   'spec_algorithm',
   'spec_draft_model',
+  'prefill_hw',
+  'decode_hw',
   'request_metrics',
   'server_metrics',
   'server_metrics_metadata',
@@ -267,9 +271,18 @@ export function mapBenchmarkRow(
   if (!PRECISION_KEYS.has(precision)) {
     tracker.unmappedPrecisions.add(precision);
   }
-  const specMethod = normalizeSpecMethod(row.spec_decoding);
+  // Producers write `spec_decoding`; a row that only has the stored name is read by it.
+  const specMethod = normalizeSpecMethod(row.spec_decoding ?? row.spec_method);
 
-  const topology = resolveConfigTopology(row, framework, frameworkDisagg);
+  // Pool chips without pool sizes cannot be priced apart: the row keeps its own `hw` for
+  // every chip instead of a mix read off a deployment total mirrored into both pools.
+  const {
+    prefill_hw: _prefillHw,
+    decode_hw: _decodeHw,
+    ...otherMetadata
+  } = extractRuntimeMetadata(row);
+  const runtimeMetadata = { ...otherMetadata, ...knownMixedPoolChips(row) };
+  const topology = resolveConfigTopology(row, frameworkDisagg);
   let metrics = captureNumericMetrics(row, tracker);
   normalizePowerContractMetrics(row, metrics);
   if (isAgentic) metrics = preferFullResponseMetrics(metrics);
@@ -281,6 +294,7 @@ export function mapBenchmarkRow(
       num_decode_gpu: topology.numDecodeGpu,
       prefill_num_workers: topology.prefillNumWorkers,
       decode_num_workers: topology.decodeNumWorkers,
+      metrics: { ...runtimeMetadata },
     })
   ) {
     const perPool = perPoolThroughputPatch(metrics, topology.numPrefillGpu, topology.numDecodeGpu);
@@ -295,7 +309,7 @@ export function mapBenchmarkRow(
   if (isAgentic) {
     (metrics as Record<string, unknown>).offload_mode = offloadModeRaw;
   }
-  Object.assign(metrics, extractRuntimeMetadata(row));
+  Object.assign(metrics, runtimeMetadata);
 
   if (isAgentic) {
     for (const k of ['mean', 'median', 'p75', 'p90', 'p95', 'p99', 'p99.9']) {
@@ -416,6 +430,7 @@ export function normalizePowerContractMetrics(
 export function scrubWithheldPowerMetrics(metrics: Record<string, number>): boolean {
   if (metrics.cpu_power_valid !== 1) {
     for (const key of CPU_SIDE_POWER_METRIC_KEYS) delete metrics[key];
+    for (const key of VERA_PLUS_GPU_POWER_METRIC_KEY_LIST) delete metrics[key];
   }
   if (metrics.idle_power_valid !== 1) {
     for (const key of IDLE_POWER_METRIC_KEYS) delete metrics[key];

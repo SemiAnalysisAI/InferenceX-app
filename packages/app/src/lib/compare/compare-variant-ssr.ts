@@ -3,18 +3,16 @@ import {
   AUTHOR_URL,
   HW_REGISTRY,
   SITE_URL,
-  islOslToScenario,
-  scenarioToIslOsl,
+  rowToScenario,
 } from '@semianalysisai/inferencex-constants';
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
 
-import { interpolateForGPU } from '@/components/calculator/interpolation';
 import type { GPUDataPoint } from '@/components/calculator/types';
 import type { CompareModelSlug } from '@/lib/compare/compare-slug';
 import {
   BAND_PHRASE,
   bandFor,
-  buildGpuDataPoints,
+  buildGpuDataPointsForScenario,
   fmtMore,
   fmtPctLower,
   type PairSummary,
@@ -27,6 +25,7 @@ import {
   emptyCompareTableData,
   fmtCost,
   fmtTput,
+  resultAtTarget,
 } from '@/lib/compare/compare-table-view';
 import { datasetJsonLd } from '@/lib/seo/dataset-jsonld';
 
@@ -40,12 +39,11 @@ export interface VariantCompareSide {
 function buildSidePoints(
   rows: BenchmarkRow[],
   hw: string,
-  isl: number,
-  osl: number,
+  sequence: string,
   side: VariantCompareSide,
 ): GPUDataPoint[] {
   if (side.precision === null || side.precision === undefined) return [];
-  return buildGpuDataPoints(rows, hw, isl, osl, side.precision, side.specMethod);
+  return buildGpuDataPointsForScenario(rows, hw, sequence, side.precision, side.specMethod);
 }
 
 export function pickVariantPairDefaults(
@@ -62,8 +60,7 @@ export function pickVariantPairDefaults(
     const seenA = new Map<string, Set<string>>();
     const seenB = new Map<string, Set<string>>();
     for (const row of hwRows) {
-      if (row.isl === null || row.osl === null) continue;
-      const seq = islOslToScenario(row.isl, row.osl);
+      const seq = rowToScenario(row);
       if (!seq) continue;
       const variantId = `${row.framework}|${row.spec_method}|${row.conc}`;
       if (row.precision === sideA.precision) {
@@ -95,9 +92,8 @@ export function pickVariantPairDefaults(
   const seenMethod = new Map<string, Set<string>>();
   const seenNone = new Map<string, Set<string>>();
   for (const row of hwRows) {
-    if (row.isl === null || row.osl === null) continue;
     if (fixedPrecision !== undefined && row.precision !== fixedPrecision) continue;
-    const seq = islOslToScenario(row.isl, row.osl);
+    const seq = rowToScenario(row);
     if (!seq) continue;
     const variantId = `${row.framework}|${row.conc}`;
     if (row.spec_method === sideA.specMethod) {
@@ -134,12 +130,9 @@ export function computeVariantCompareTableData(
 ): CompareTableData {
   if (!sequence) return emptyCompareTableData();
 
-  const islOsl = scenarioToIslOsl(sequence);
-  if (!islOsl) return emptyCompareTableData();
-
   return compareTableDataFromPoints(
-    buildSidePoints(rows, hw, islOsl.isl, islOsl.osl, sideA),
-    buildSidePoints(rows, hw, islOsl.isl, islOsl.osl, sideB),
+    buildSidePoints(rows, hw, sequence, sideA),
+    buildSidePoints(rows, hw, sequence, sideB),
   );
 }
 
@@ -154,11 +147,8 @@ export function computeVariantCompareImageRows(
 ): SsrInterpolatedRow[] {
   if (!sequence || interactivityRange.max <= interactivityRange.min) return [];
 
-  const islOsl = scenarioToIslOsl(sequence);
-  if (!islOsl) return [];
-
-  const pointsA = buildSidePoints(rows, hw, islOsl.isl, islOsl.osl, sideA);
-  const pointsB = buildSidePoints(rows, hw, islOsl.isl, islOsl.osl, sideB);
+  const pointsA = buildSidePoints(rows, hw, sequence, sideA);
+  const pointsB = buildSidePoints(rows, hw, sequence, sideB);
   if (pointsA.length === 0 && pointsB.length === 0) return [];
 
   const sampleCount = 17;
@@ -174,14 +164,8 @@ export function computeVariantCompareImageRows(
 
   return targets.map((target) => ({
     target,
-    a:
-      pointsA.length > 0
-        ? interpolateForGPU(pointsA, target, 'interactivity_to_throughput', 'costh')
-        : null,
-    b:
-      pointsB.length > 0
-        ? interpolateForGPU(pointsB, target, 'interactivity_to_throughput', 'costh')
-        : null,
+    a: resultAtTarget(pointsA, target),
+    b: resultAtTarget(pointsB, target),
   }));
 }
 
@@ -480,7 +464,10 @@ export function buildVariantJsonLd(
       if (row.a) {
         metrics.push(
           { name: `${aLabel} Throughput (tok/s/chip)`, value: row.a.value.toFixed(1) },
-          { name: `${aLabel} Cost ($/M tok)`, value: row.a.cost.toFixed(3) },
+          // No published rate reads as cost 0: left out, never 0.000.
+          ...(row.a.cost > 0
+            ? [{ name: `${aLabel} Cost ($/M tok)`, value: row.a.cost.toPrecision(3) }]
+            : []),
           { name: `${aLabel} tok/s/MW`, value: row.a.tpPerMw.toFixed(0) },
           { name: `${aLabel} Concurrency`, value: String(Math.round(row.a.concurrency)) },
         );
@@ -488,7 +475,10 @@ export function buildVariantJsonLd(
       if (row.b) {
         metrics.push(
           { name: `${bLabel} Throughput (tok/s/chip)`, value: row.b.value.toFixed(1) },
-          { name: `${bLabel} Cost ($/M tok)`, value: row.b.cost.toFixed(3) },
+          // No published rate reads as cost 0: left out, never 0.000.
+          ...(row.b.cost > 0
+            ? [{ name: `${bLabel} Cost ($/M tok)`, value: row.b.cost.toPrecision(3) }]
+            : []),
           { name: `${bLabel} tok/s/MW`, value: row.b.tpPerMw.toFixed(0) },
           { name: `${bLabel} Concurrency`, value: String(Math.round(row.b.concurrency)) },
         );

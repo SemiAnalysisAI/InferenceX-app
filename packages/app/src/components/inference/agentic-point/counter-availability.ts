@@ -1,9 +1,11 @@
 import type { PointMeta, TraceServerMetrics } from '@/hooks/api/use-trace-server-metrics';
+import { withholdsLayout } from '@/lib/benchmarks/partner-preview';
 import { counterStatus } from '@/lib/benchmarks/server-evidence';
 import type { Locale } from '@/lib/i18n/i18n';
 
 const COPY = {
   en: {
+    preview: 'Server metrics withheld. The deployment behind this preview result is not published.',
     pooled: 'Service intervals unavailable. Pooled counters can count the same prompt twice.',
     throughput:
       'Throughput unavailable. Server samples are incomplete or inconsistent with profiling totals.',
@@ -21,6 +23,7 @@ const COPY = {
       'Cache intervals unavailable. A profiling total cannot establish per-interval values.',
   },
   zh: {
+    preview: '服务端指标暂不公开。该预览结果的部署配置尚未发布。',
     pooled: '服务端分时段指标不可用。合并各端点计数可能重复统计同一条 prompt。',
     throughput: '吞吐量不可用。服务端采样不完整或与 profiling 汇总值不一致。',
     identity: 'trace 图表不可用。关联的 trace 与当前基准测试数据点不匹配。',
@@ -48,6 +51,8 @@ export function counterAvailability(meta: PointMeta | null | undefined, locale: 
   const t = COPY[locale];
   const blocked = traceBlockReason(meta);
   if (blocked) return { throughput: t[blocked], cache: t[blocked], intervals: undefined };
+  if (meta && withholdsLayout(meta.model))
+    return { throughput: t.preview, cache: t.preview, intervals: undefined };
   const status = meta ? counterStatus(meta) : undefined;
   const throughput =
     meta === null ? t.absent : status && status !== 'verified' ? t.service + t[status] : undefined;
@@ -70,7 +75,8 @@ export function chartAvailability(
   diagnostic = false,
 ) {
   const base = counterAvailability(metrics === null ? null : metrics?.meta, locale);
-  if (!metrics || traceBlockReason(metrics.meta)) return base;
+  if (!metrics || traceBlockReason(metrics.meta) || withholdsLayout(metrics.meta?.model ?? ''))
+    return base;
   if (diagnostic) return { throughput: undefined, cache: base.cache, intervals: undefined };
   const t = COPY[locale];
   if (pooledScope(metrics))

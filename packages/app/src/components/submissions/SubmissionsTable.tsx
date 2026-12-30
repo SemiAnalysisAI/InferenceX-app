@@ -1,6 +1,7 @@
 'use client';
 
 import { ChevronDown, ChevronRight, GitCompare } from 'lucide-react';
+import { hidesDeployment, hidesParallelism, hidesServingImage } from '@/lib/catalog/serving-image';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 
 import {
@@ -9,7 +10,6 @@ import {
 } from '@semianalysisai/inferencex-constants';
 
 import { track } from '@/lib/analytics/analytics';
-import { MODEL_PREFIX_MAPPING, getModelLabel } from '@/lib/catalog/data-mappings';
 import type { SubmissionSummaryRow } from '@/lib/submissions/submissions-types';
 import { getFrameworkLabel } from '@/lib/shared/utils';
 import { formatDisplayDate } from '@/lib/shared/display-date';
@@ -38,7 +38,9 @@ import {
   buildInferenceCompareUrl,
   computePreviousImages,
   computePreviousRuns,
+  getModelDisplayName,
   getVendor,
+  matchesSubmissionSearch,
   submissionRowKey,
 } from './submissions-utils';
 
@@ -206,10 +208,21 @@ interface SubmissionsTableProps {
   data: SubmissionSummaryRow[];
 }
 
-function getModelDisplayName(dbModel: string): string {
-  const displayModel = MODEL_PREFIX_MAPPING[dbModel];
-  if (displayModel) return getModelLabel(displayModel);
-  return dbModel;
+/**
+ * Submission rows carry no worker counts, so each pool is taken to hold as many whole engines of
+ * its TP width as fit; a pool whose chips are not a multiple of that width hides its layout.
+ */
+const wholeEngines = (chips: number, tp: number) => (tp > 0 ? Math.floor(chips / tp) : 0);
+
+function hidesSubmissionParallelism(row: SubmissionSummaryRow): boolean {
+  return hidesParallelism(
+    {
+      ...row,
+      prefill_num_workers: wholeEngines(row.num_prefill_gpu, row.prefill_tp),
+      decode_num_workers: wholeEngines(row.num_decode_gpu, row.decode_tp),
+    },
+    row.disagg ? row.num_prefill_gpu + row.num_decode_gpu : row.num_prefill_gpu,
+  );
 }
 
 function SortHeader({
@@ -274,20 +287,10 @@ export default function SubmissionsTable({ data }: SubmissionsTableProps) {
     [sortKey],
   );
 
-  const filtered = useMemo(() => {
-    if (!search.trim()) return data;
-    const q = search.toLowerCase();
-    return data.filter(
-      (row) =>
-        row.hardware.includes(q) ||
-        row.model.includes(q) ||
-        row.framework.includes(q) ||
-        row.precision.includes(q) ||
-        row.spec_method.includes(q) ||
-        getVendor(row.hardware).toLowerCase().includes(q) ||
-        getModelDisplayName(row.model).toLowerCase().includes(q),
-    );
-  }, [data, search]);
+  const filtered = useMemo(
+    () => (search.trim() ? data.filter((row) => matchesSubmissionSearch(row, search)) : data),
+    [data, search],
+  );
 
   const sorted = useMemo(() => {
     const mult = sortDir === 'asc' ? 1 : -1;
@@ -474,6 +477,8 @@ function SubmissionRowContent({
   const t = STRINGS[locale];
   const numberLocale = locale === 'zh' ? 'zh-CN' : undefined;
   const vendor = getVendor(row.hardware);
+  const hideParallelism = hidesSubmissionParallelism(row);
+  const hideDeployment = hidesDeployment(row);
   const compareUrl = previousRun ? buildInferenceCompareUrl(row, previousRun) : null;
 
   return (
@@ -511,7 +516,9 @@ function SubmissionRowContent({
             <span className="text-muted-foreground">—</span>
           )}
         </td>
-        <td className="px-3 py-2">{getFrameworkLabel(row.framework)}</td>
+        <td className="px-3 py-2">
+          {getFrameworkLabel(row.framework, DB_MODEL_TO_DISPLAY[row.model])}
+        </td>
         <td className="px-3 py-2 tabular-nums">{formatDisplayDate(row.date, locale)}</td>
         <td className="px-3 py-2 text-right tabular-nums">
           {row.total_datapoints.toLocaleString(numberLocale)}
@@ -578,18 +585,26 @@ function SubmissionRowContent({
                     ? resolveFrameworkPartLabel(DB_MODEL_TO_DISPLAY[row.model], row.spec_method)
                     : '—'}
                 </DetailItem>
-                <DetailItem label={t.disaggLabel} tip={t.disaggTip}>
-                  {row.disagg ? t.yes : t.no}
-                </DetailItem>
-                <DetailItem label={t.multinodeLabel} tip={t.multinodeTip}>
-                  {row.is_multinode ? t.yes : t.no}
-                </DetailItem>
-                <DetailItem label={t.totalGpusLabel} tip={t.totalGpusTip}>
-                  <span className="tabular-nums">
-                    {row.disagg ? row.num_prefill_gpu + row.num_decode_gpu : row.num_prefill_gpu}
-                  </span>
-                </DetailItem>
-                {row.disagg ? (
+                {!hideParallelism && (
+                  <DetailItem label={t.disaggLabel} tip={t.disaggTip}>
+                    {row.disagg ? t.yes : t.no}
+                  </DetailItem>
+                )}
+                {!hideDeployment && (
+                  <>
+                    <DetailItem label={t.multinodeLabel} tip={t.multinodeTip}>
+                      {row.is_multinode ? t.yes : t.no}
+                    </DetailItem>
+                    <DetailItem label={t.totalGpusLabel} tip={t.totalGpusTip}>
+                      <span className="tabular-nums">
+                        {row.disagg
+                          ? row.num_prefill_gpu + row.num_decode_gpu
+                          : row.num_prefill_gpu}
+                      </span>
+                    </DetailItem>
+                  </>
+                )}
+                {hideParallelism ? null : row.disagg ? (
                   <>
                     <DetailItem label={t.prefillGpusLabel} tip={t.prefillGpusTip}>
                       <span className="tabular-nums">{row.num_prefill_gpu}</span>
@@ -630,27 +645,29 @@ function SubmissionRowContent({
                     {row.max_concurrency ? ` (${t.maxPrefix}${row.max_concurrency})` : ''}
                   </span>
                 </DetailItem>
-                <div className="col-span-2 md:col-span-4">
-                  <DetailItem
-                    label={t.imageLabel}
-                    tip={previousImage ? t.imageTipChanged : t.imageTipDefault}
-                  >
-                    {previousImage ? (
-                      <span
-                        data-testid="submissions-image-diff"
-                        className="font-mono text-xs break-all"
-                      >
-                        <span className="text-muted-foreground">{previousImage}</span>
-                        <span className="mx-2 text-muted-foreground" aria-label={t.changedTo}>
-                          →
+                {!hidesServingImage(row.framework) && !hideDeployment && (
+                  <div className="col-span-2 md:col-span-4">
+                    <DetailItem
+                      label={t.imageLabel}
+                      tip={previousImage ? t.imageTipChanged : t.imageTipDefault}
+                    >
+                      {previousImage ? (
+                        <span
+                          data-testid="submissions-image-diff"
+                          className="font-mono text-xs break-all"
+                        >
+                          <span className="text-muted-foreground">{previousImage}</span>
+                          <span className="mx-2 text-muted-foreground" aria-label={t.changedTo}>
+                            →
+                          </span>
+                          <span>{row.image}</span>
                         </span>
-                        <span>{row.image}</span>
-                      </span>
-                    ) : (
-                      <span className="font-mono text-xs break-all">{row.image ?? '—'}</span>
-                    )}
-                  </DetailItem>
-                </div>
+                      ) : (
+                        <span className="font-mono text-xs break-all">{row.image ?? '—'}</span>
+                      )}
+                    </DetailItem>
+                  </div>
+                )}
                 {compareUrl && previousRun && (
                   <div className="col-span-2 md:col-span-4 flex justify-end">
                     <Button asChild variant="outline" size="sm">

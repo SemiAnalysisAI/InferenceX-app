@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'bun:test';
 import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
+import { RECAP_MODAL_END, RECAP_MODAL_REPEAT_MS } from './recap-modal';
 import { NUDGE_SLOTS } from './inline-slot';
-import { isDismissed, markDismissed, markShown } from './persistence';
+import { isDismissed, isWithinSchedule, markDismissed, markShown } from './persistence';
 
 import {
   ACTIVE_NUDGES,
@@ -13,6 +14,11 @@ afterEach(() => {
   unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+const openLandingNudges = () =>
+  ACTIVE_NUDGES.filter((n) => n.scope === 'landing' && isWithinSchedule(n.schedule)).map(
+    (n) => n.id,
+  );
 
 describe('NUDGE_REGISTRY integrity', () => {
   it('has no duplicate IDs', () => {
@@ -80,6 +86,7 @@ describe('NUDGE_REGISTRY integrity', () => {
       'filter-hint',
       'gradient-label',
       'landing-news-modal',
+      'recap-2026-modal',
       'reproducibility',
       'star-nudge',
       'trainium3-glm-5-2-banner',
@@ -95,6 +102,18 @@ describe('NUDGE_REGISTRY integrity', () => {
     expect(TELEMETRY_TUTORIAL_STORAGE_KEY).toBe('inferencex-agentx-telemetry-tutorial-dismissed');
     // A timer let the card paint before any input, making it the page's late LCP element.
     expect(tutorial?.trigger).toMatchObject({ type: 'dom-event', event: 'scroll' });
+  });
+
+  it('skips the reproducibility toast on a model page that publishes no run links', () => {
+    const reproducibility = NUDGE_REGISTRY.find((nudge) => nudge.id === 'reproducibility')!;
+    const shows = (pathname: string) => {
+      stubGlobal('window', { location: { pathname }, matchMedia: () => ({ matches: false }) });
+      return (reproducibility.conditions ?? []).every(({ check }) => check());
+    };
+    expect(shows('/infx/inference/minimax-m4')).toBe(false);
+    expect(shows('/zh/infx/inference/minimax-m4')).toBe(false);
+    expect(shows('/infx/inference/glm-5-3')).toBe(true);
+    expect(shows('/infx/inference')).toBe(true);
   });
 
   it('keeps internal action destinations in the active Chinese route tree', () => {
@@ -117,6 +136,7 @@ describe('NUDGE_REGISTRY integrity', () => {
 
   it('pauses both Trainium3 arms without suppressing the landing news feed', () => {
     expect(ACTIVE_NUDGES.filter((n) => n.scope === 'landing').map((n) => n.id)).toEqual([
+      'recap-2026-modal',
       'landing-news-modal',
     ]);
   });
@@ -164,6 +184,41 @@ describe('NUDGE_REGISTRY integrity', () => {
       dismissed: 'landing_news_modal_dismissed',
       action: 'landing_news_modal_clicked',
     });
+  });
+
+  it('shows the recap instead of the news until the end instant, then only the news', () => {
+    let now = Date.parse(RECAP_MODAL_END) - 1;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    expect(openLandingNudges()).toEqual(['recap-2026-modal']);
+    now += 1;
+    expect(openLandingNudges()).toEqual(['landing-news-modal']);
+    const recap = NUDGE_REGISTRY.find((nudge) => nudge.id === 'recap-2026-modal')!;
+    expect(recap.storageKey).not.toBe(LAUNCH_MODAL_STORAGE_KEY);
+  });
+
+  it('shows the recap again six hours after it was closed, and to everyone who closed it before', () => {
+    const storage = new Map<string, string>();
+    stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    });
+    let now = Date.parse(RECAP_MODAL_END) - 24 * 60 * 60 * 1000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const recap = NUDGE_REGISTRY.find((nudge) => nudge.id === 'recap-2026-modal')!;
+    const dismissed = () => isDismissed(recap.storageKey, recap.dismissal);
+    expect(RECAP_MODAL_REPEAT_MS).toBe(21_600_000);
+
+    // The flag saved when closing the recap was permanent.
+    storage.set(recap.storageKey, '1');
+    expect(dismissed()).toBe(false);
+
+    markDismissed(recap.storageKey, recap.dismissal);
+    expect(dismissed()).toBe(true);
+    now += RECAP_MODAL_REPEAT_MS - 1;
+    expect(dismissed()).toBe(true);
+    now += 1;
+    expect(dismissed()).toBe(false);
+    expect(storage.has(LAUNCH_MODAL_STORAGE_KEY)).toBe(false);
   });
 
   it('ignores the old launch dismissal and waits exactly 24 hours after each new dismissal', () => {

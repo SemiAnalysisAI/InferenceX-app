@@ -635,7 +635,7 @@ export function ConversationView({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t.searchPlaceholder}
-                className="h-11 w-full rounded-md border border-input bg-background pl-8 pr-8 text-xs text-foreground placeholder:text-muted-foreground transition-colors focus:border-foreground/30 focus:outline-none md:h-8"
+                className="h-11 w-full rounded-md border border-input bg-background pl-8 pr-8 text-base text-foreground placeholder:text-muted-foreground transition-colors focus:border-foreground/30 focus:outline-none md:h-8 md:text-xs"
               />
               {query && (
                 <button

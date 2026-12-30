@@ -23,21 +23,24 @@ const PHONE_QUERY = '(max-width: 639px)';
 const reservations = new Map<symbol, number>();
 let paddingBeforeReservations: string | null = null;
 
-function syncBodyPadding() {
-  const { body } = document;
+function syncReservedSpace() {
+  const { body, documentElement } = document;
   if (reservations.size === 0) {
     if (paddingBeforeReservations !== null) body.style.paddingBottom = paddingBeforeReservations;
     paddingBeforeReservations = null;
+    documentElement.style.scrollPaddingBottom = '';
     return;
   }
   if (paddingBeforeReservations === null) paddingBeforeReservations = body.style.paddingBottom;
   const height = Math.max(...reservations.values());
   body.style.paddingBottom = height > 0 ? `${height}px` : paddingBeforeReservations;
+  documentElement.style.scrollPaddingBottom = height > 0 ? `${height}px` : '';
 }
 
 /**
- * On phones the toast is docked to the bottom edge, so reserve its height as body padding
- * while it is visible: the end of the page can always scroll clear of it.
+ * On phones the toast is docked to the bottom edge, so reserve its height as body and scroll
+ * padding while it is visible: the end of the page can always scroll clear of it, and anything
+ * scrolled into view stops above it.
  */
 function useReserveBottomSpace(ref: React.RefObject<HTMLElement | null>, active: boolean) {
   useEffect(() => {
@@ -48,7 +51,7 @@ function useReserveBottomSpace(ref: React.RefObject<HTMLElement | null>, active:
     const key = Symbol('bottom-toast');
     const apply = () => {
       reservations.set(key, media.matches ? el.getBoundingClientRect().height : 0);
-      syncBodyPadding();
+      syncReservedSpace();
     };
     apply();
     const observer = new ResizeObserver(apply);
@@ -58,7 +61,7 @@ function useReserveBottomSpace(ref: React.RefObject<HTMLElement | null>, active:
       observer.disconnect();
       media.removeEventListener('change', apply);
       reservations.delete(key);
-      syncBodyPadding();
+      syncReservedSpace();
     };
   }, [ref, active]);
 }
@@ -73,7 +76,7 @@ interface BottomToastProps {
     icon?: React.ReactNode;
     onClick: () => void;
   };
-  onDismiss?: () => void;
+  onDismiss?: (byReader: boolean) => void;
   testId?: string;
 }
 
@@ -90,6 +93,7 @@ export function BottomToast({
   const [animate, setAnimate] = useState(false);
   const [visible, setVisible] = useState(true);
   const actionClickedRef = useRef(false);
+  const dismissingRef = useRef(false);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const [drag, setDrag] = useState<{ dx: number; dy: number } | null>(null);
   const onDismissRef = useRef(onDismiss);
@@ -103,20 +107,25 @@ export function BottomToast({
     return trackBottomRightToast(el);
   }, [visible]);
 
-  const dismiss = useCallback(() => {
-    setAnimate(false);
-    track('toast_dismissed', { title });
-    setTimeout(() => {
-      setVisible(false);
-      if (!actionClickedRef.current) onDismissRef.current?.();
-    }, 300);
-  }, [title]);
+  const dismiss = useCallback(
+    (byReader = true) => {
+      if (dismissingRef.current) return;
+      dismissingRef.current = true;
+      setAnimate(false);
+      if (byReader) track('toast_dismissed', { title });
+      setTimeout(() => {
+        setVisible(false);
+        if (!actionClickedRef.current) onDismissRef.current?.(byReader);
+      }, 300);
+    },
+    [title],
+  );
 
   useEffect(() => {
     window.dispatchEvent(new CustomEvent(DISMISS_EVENT));
     requestAnimationFrame(() => setAnimate(true));
 
-    const handleDismiss = () => dismiss();
+    const handleDismiss = () => dismiss(false);
     window.addEventListener(DISMISS_EVENT, handleDismiss);
     return () => window.removeEventListener(DISMISS_EVENT, handleDismiss);
   }, [dismiss]);
@@ -217,7 +226,7 @@ export function BottomToast({
 
         <button
           type="button"
-          onClick={dismiss}
+          onClick={() => dismiss()}
           className={`inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground sm:absolute sm:top-1.5 sm:right-1.5 sm:size-7 ${
             action ? '' : 'col-start-4 sm:col-start-auto'
           }`}

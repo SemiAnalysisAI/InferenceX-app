@@ -111,6 +111,7 @@ export function createWorkflowRunServices(
     runStartedAt?: string | null;
     appendOnly?: boolean;
     ghInfo?: GithubRunInfo | null;
+    requireConclusion?: boolean;
   }): Promise<number | null> {
     const attempt = params.runAttempt ?? params.ghInfo?.runAttempt ?? 0;
     if (isRunAttemptPurged(params.githubRunId, attempt)) return null;
@@ -123,6 +124,10 @@ export function createWorkflowRunServices(
     const status = gh?.status ?? params.status ?? null;
     const conclusion =
       CONCLUSION_OVERRIDES.get(params.githubRunId) ?? gh?.conclusion ?? params.conclusion ?? null;
+    // Availability lists only concluded runs, so a run stored without one is missing from the pickers.
+    if (conclusion === null && params.requireConclusion) {
+      throw new Error(`GitHub run ${params.githubRunId} attempt ${attempt} has no conclusion`);
+    }
     const htmlUrl = gh?.htmlUrl || params.htmlUrl || null;
     const createdAt = gh?.createdAt || params.createdAt;
     const runStartedAt = gh?.runStartedAt ?? params.runStartedAt ?? null;

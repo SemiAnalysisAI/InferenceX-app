@@ -4,6 +4,7 @@ import type { BenchmarkRow } from '@/lib/api/api';
 
 import {
   CHIP_BASIS_METRICS,
+  chipBasisApplies,
   chipBasisCsvNote,
   disaggDeploymentChips,
   exactPerTotalChipRates,
@@ -15,6 +16,7 @@ import {
   withChipBasis,
   withTotalChipQualifier,
 } from './chip-basis';
+import { EQUAL_POOL_COUNTS } from '@/lib/testing/mixed-pools';
 
 function row(overrides: Partial<BenchmarkRow> = {}): BenchmarkRow {
   return {
@@ -327,5 +329,83 @@ describe('hasPoolSplit', () => {
       false,
     );
     expect(hasPoolSplit({ ...mirrored, prefill_num_workers: 1, decode_num_workers: 1 })).toBe(true);
+  });
+});
+
+describe('equal-sized pools on two chip types', () => {
+  // Eight B200 prefill chips and eight SN50 decode chips, no worker counts recorded.
+  const equal = EQUAL_POOL_COUNTS;
+  const chips = { prefill_hw: 'b200', decode_hw: 'sn50' };
+
+  it('reads two different chips as two real pools, not one mirrored deployment', () => {
+    expect(hasPoolSplit({ ...equal, ...chips })).toBe(true);
+    expect(disaggDeploymentChips({ ...equal, ...chips })).toBe(16);
+  });
+
+  it('keeps the same sizes on one chip type unsplit', () => {
+    expect(hasPoolSplit(equal)).toBe(false);
+    expect(hasPoolSplit({ ...equal, prefill_hw: 'b200', decode_hw: 'b200' })).toBe(false);
+    expect(hasPoolSplit({ ...equal, prefill_hw: 'b200' })).toBe(false);
+    expect(hasPoolSplit({ ...equal, prefill_hw: '', decode_hw: 'sn50' })).toBe(false);
+    expect(disaggDeploymentChips(equal)).toBe(8);
+  });
+
+  it('still needs a disaggregated row with both pool sizes', () => {
+    expect(hasPoolSplit({ ...equal, ...chips, disagg: false })).toBe(false);
+    expect(hasPoolSplit({ ...equal, ...chips, num_decode_gpu: 0 })).toBe(false);
+  });
+
+  it('rescales by the pool sizes instead of solving the legacy share', () => {
+    expect(
+      exactPerTotalChipRates({
+        ...equal,
+        ...chips,
+        tput_per_gpu: 1000,
+        input_tput_per_gpu: 1800,
+        output_tput_per_gpu: 200,
+      }),
+    ).toEqual({ input: 900, output: 100 });
+  });
+
+  it('reads the chip keys from a stored row when moving it to the total basis', () => {
+    const stored = row({
+      ...equal,
+      metrics: {
+        tput_per_gpu: 1000,
+        input_tput_per_gpu: 1800,
+        output_tput_per_gpu: 200,
+        ...chips,
+      } as unknown as BenchmarkRow['metrics'],
+    });
+    const total = withChipBasis(stored, 'total');
+    expect(total.chip_basis).toBe('total');
+    expect(total.metrics.input_tput_per_gpu).toBeCloseTo(900, 9);
+    expect(total.metrics.output_tput_per_gpu).toBeCloseTo(100, 9);
+  });
+});
+
+describe('chipBasisApplies', () => {
+  it('applies when a disaggregated row records its pool sizes', () => {
+    expect(
+      chipBasisApplies([
+        { disagg: false, num_prefill_gpu: 0, num_decode_gpu: 8 },
+        { disagg: true, num_prefill_gpu: 16, num_decode_gpu: 40 },
+      ]),
+    ).toBe(true);
+  });
+
+  it('applies to a legacy disaggregated row that mirrors the deployment in both pools', () => {
+    expect(chipBasisApplies([{ disagg: true, num_prefill_gpu: 24, num_decode_gpu: 24 }])).toBe(
+      true,
+    );
+  });
+
+  it('does not apply to aggregated rows or rows whose layout is withheld', () => {
+    expect(chipBasisApplies([{ disagg: false, num_prefill_gpu: 0, num_decode_gpu: 8 }])).toBe(
+      false,
+    );
+    // MiniMax M4 preview rows reach the client without disagg or chip counts.
+    expect(chipBasisApplies([{}, {}])).toBe(false);
+    expect(chipBasisApplies([])).toBe(false);
   });
 });

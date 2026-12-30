@@ -2,6 +2,7 @@ import { gzipSync } from 'node:zlib';
 
 import { describe, expect, it } from 'bun:test';
 
+import { migratedPglite, pgliteDriverSql } from '../lib/test-pglite';
 import {
   ATOM_KV_BLOCKS_METRIC,
   CAPACITY_SCAN_CHUNK_CHARS,
@@ -10,6 +11,7 @@ import {
   atomKvCachePoolTokensFromServerLog,
   collectAtomCapacityLines,
   updateAtomKvCachePoolTokens,
+  updateAtomKvCachePoolTokensFromStoredTraces,
 } from './atom-kv-capacity';
 import { computeTraceDerivedPayloads } from './compute-trace-derived';
 
@@ -158,4 +160,48 @@ describe('ATOM KV capacity', () => {
     );
     expect(atomKvCachePoolTokensFromServerLog(lines.join('\n'), 482735)).toBe(123_580_160);
   });
+});
+
+describe('updateAtomKvCachePoolTokensFromStoredTraces (PostgreSQL)', () => {
+  it('derives capacity from the stored trace once the server log is linked', async () => {
+    const db = await migratedPglite();
+    const sql = await pgliteDriverSql(db);
+    try {
+      await db.exec(`
+        INSERT INTO workflow_runs (id, github_run_id, run_attempt, name, status, conclusion, created_at, date)
+        VALUES (1, 29181694248, 1, 'Run Sweep', 'completed', 'success', '2026-10-01T04:19:00Z', '2026-10-01');
+        INSERT INTO configs (id, model, hardware, framework, precision, spec_method, disagg,
+          is_multinode, prefill_tp, decode_tp, num_prefill_gpu, num_decode_gpu)
+        VALUES (1, 'dsv4', 'mi355x', 'atom', 'fp4', 'none', false, false, 8, 8, 8, 8),
+               (2, 'dsv4', 'mi355x', 'sglang', 'fp4', 'none', false, false, 8, 8, 8, 8);
+      `);
+      await db.query('INSERT INTO server_logs (id, server_log) VALUES (7, $1)', [
+        `${capacity(60372, 256)}\n`,
+      ]);
+      await db.query(
+        'INSERT INTO agentic_trace_replay (id, server_metrics_json_gz) VALUES (9, $1)',
+        [gzipSync(JSON.stringify({ metrics: metric(60372) }))],
+      );
+      await db.exec(`
+        INSERT INTO benchmark_results (id, workflow_run_id, config_id, benchmark_type, date, conc,
+          metrics, server_log_id, trace_replay_id)
+        VALUES (61, 1, 1, 'agentic_traces', '2026-10-01', 16, '{"tput_per_gpu": 100}', 7, 9),
+               (62, 1, 1, 'agentic_traces', '2026-10-01', 32, '{}', null, 9),
+               (63, 1, 2, 'agentic_traces', '2026-10-01', 64, '{}', 7, 9);
+      `);
+
+      expect(await updateAtomKvCachePoolTokensFromStoredTraces(sql, [61, 62, 63])).toBe(1);
+      const stored = await db.query<{ id: number; metrics: unknown }>(
+        'SELECT id::int, metrics FROM benchmark_results ORDER BY id',
+      );
+      expect(stored.rows).toEqual([
+        { id: 61, metrics: { tput_per_gpu: 100, kv_cache_pool_tokens: 15_455_232 } },
+        { id: 62, metrics: {} },
+        { id: 63, metrics: {} },
+      ]);
+    } finally {
+      await sql.end();
+      await db.close();
+    }
+  }, 30_000);
 });

@@ -1,14 +1,9 @@
 import { describe, expect, it } from 'bun:test';
 
-import {
-  buildExclusion,
-  resolveExclusionGroups,
-  resolveExclusionToggle,
-} from '@/lib/benchmarks/exclusion';
+import { resolveExclusionGroups, resolveExclusionToggle } from '@/lib/benchmarks/exclusion';
 import { Model, Scenario } from '@/lib/catalog/data-mappings';
 
 import {
-  blockedComparisonToggles,
   comparisonDefaultGroup,
   comparisonExclusion,
   overlayAwareExclusion,
@@ -267,11 +262,11 @@ describe('comparisonExclusion', () => {
 
   it.each([
     {
-      name: 'blocks Agentic STP engines on the same SKU',
+      name: 'swaps Agentic STP engines on the same SKU',
       sequence: Scenario.AgenticTraces,
       active: 'b200_sglang',
       candidate: 'b200_vllm',
-      expected: 'block',
+      expected: 'swap',
     },
     {
       name: 'allows Agentic STP engines on different SKUs',
@@ -282,18 +277,18 @@ describe('comparisonExclusion', () => {
       expected: 'fallthrough',
     },
     {
-      name: 'blocks Agentic MTP added to cross-engine STP on the same SKU',
+      name: 'swaps Agentic MTP for cross-engine STP on the same SKU',
       sequence: Scenario.AgenticTraces,
       active: 'b200_sglang',
       candidate: 'b200_vllm_mtp',
-      expected: 'block',
+      expected: 'swap',
     },
     {
-      name: 'blocks Agentic STP added to cross-engine MTP on the same SKU',
+      name: 'swaps Agentic STP for cross-engine MTP on the same SKU',
       sequence: Scenario.AgenticTraces,
       active: 'b200_vllm_mtp',
       candidate: 'b200_sglang',
-      expected: 'block',
+      expected: 'swap',
     },
     {
       name: 'allows Agentic STP and MTP engines on different SKUs',
@@ -311,25 +306,25 @@ describe('comparisonExclusion', () => {
       expected: 'fallthrough',
     },
     {
-      name: 'blocks Agentic cross-engine MTP on the same SKU',
+      name: 'swaps Agentic cross-engine MTP on the same SKU',
       sequence: Scenario.AgenticTraces,
       active: 'b200_sglang_mtp',
       candidate: 'b200_vllm_mtp',
-      expected: 'block',
+      expected: 'swap',
     },
     {
-      name: 'blocks 8K/1K STP engines on the same SKU',
+      name: 'swaps 8K/1K STP engines on the same SKU',
       sequence: Scenario.EightK_OneK,
       active: 'b200_sglang',
       candidate: 'b200_vllm',
-      expected: 'block',
+      expected: 'swap',
     },
     {
-      name: 'blocks 8K/1K STP engines behind a deployment prefix on the same SKU',
+      name: 'swaps 8K/1K STP engines behind a deployment prefix on the same SKU',
       sequence: Scenario.EightK_OneK,
       active: 'gb300_dynamo-sglang',
       candidate: 'gb300_dynamo-vllm',
-      expected: 'block',
+      expected: 'swap',
     },
     {
       name: 'allows 8K/1K ATOM next to vLLM on the same SKU',
@@ -360,11 +355,11 @@ describe('comparisonExclusion', () => {
       expected: 'fallthrough',
     },
     {
-      name: 'blocks 8K/1K MoRI SGLang against vLLM on the same SKU',
+      name: 'swaps 8K/1K MoRI SGLang and vLLM on the same SKU',
       sequence: Scenario.EightK_OneK,
       active: 'mi355x_mori-sglang',
       candidate: 'mi355x_vllm',
-      expected: 'block',
+      expected: 'swap',
     },
     {
       name: 'allows 8K/1K ATOM MTP next to vLLM MTP',
@@ -403,11 +398,11 @@ describe('comparisonExclusion', () => {
       expected: 'fallthrough',
     },
     {
-      name: 'still blocks 8K/1K cross-engine MTP on the same SKU',
+      name: 'still swaps 8K/1K cross-engine MTP on the same SKU',
       sequence: Scenario.EightK_OneK,
       active: 'b200_sglang_mtp',
       candidate: 'b200_vllm_mtp',
-      expected: 'block',
+      expected: 'swap',
     },
     {
       name: 'allows 8K/1K TRTLLM MTP next to vLLM MTP',
@@ -466,18 +461,18 @@ describe('comparisonExclusion', () => {
       expected: 'fallthrough',
     },
     {
-      name: 'still blocks Agentic vLLM against SGLang on the same SKU',
+      name: 'still swaps Agentic vLLM and SGLang on the same SKU',
       sequence: Scenario.AgenticTraces,
       active: 'b200_sglang',
       candidate: 'b200_vllm',
-      expected: 'block',
+      expected: 'swap',
     },
     {
-      name: 'still blocks Agentic cross-engine MTP on the same SKU',
+      name: 'still swaps Agentic cross-engine MTP on the same SKU',
       sequence: Scenario.AgenticTraces,
       active: 'b200_sglang_mtp',
       candidate: 'b200_vllm_mtp',
-      expected: 'block',
+      expected: 'swap',
     },
     {
       name: 'allows Agentic cross-engine MTP on different SKUs',
@@ -525,11 +520,11 @@ describe('comparisonExclusion', () => {
       expected: 'fallthrough',
     },
     {
-      name: 'blocks 8K/1K MTP added to cross-engine STP on the same SKU',
+      name: 'swaps 8K/1K MTP for cross-engine STP on the same SKU',
       sequence: Scenario.EightK_OneK,
       active: 'b200_sglang',
       candidate: 'b200_vllm_mtp',
-      expected: 'block',
+      expected: 'swap',
     },
     {
       name: 'allows fixed-sequence STP engines on the same SKU',
@@ -539,11 +534,11 @@ describe('comparisonExclusion', () => {
       expected: 'fallthrough',
     },
     {
-      name: 'blocks fixed-sequence cross-engine MTP on the same SKU',
+      name: 'swaps fixed-sequence cross-engine MTP on the same SKU',
       sequence: Scenario.OneK_OneK,
       active: 'b200_sglang_mtp',
       candidate: 'b200_vllm_mtp',
-      expected: 'block',
+      expected: 'swap',
     },
     {
       name: 'allows fixed-sequence cross-engine MTP on different SKUs',
@@ -590,94 +585,23 @@ describe('comparisonExclusion', () => {
   });
 });
 
-describe('blockedComparisonToggles', () => {
-  const exclusion = buildExclusion([
-    {
-      suffix: '_mtp',
-      stripPrefixes: ['dynamo-', 'mori-'],
-      groupAliases: { atom: 'sglang' },
-    },
-    {
-      suffix: null,
-      stripPrefixes: ['dynamo-', 'mori-'],
-      groupAliases: { atom: 'sglang' },
-      scope: 'hardware',
-    },
-  ]);
-
-  it('reports the conflict for an inactive config on the same SKU as another engine', () => {
-    const blocked = blockedComparisonToggles(
-      new Set(['b300_sglang']),
-      new Set(['b300_sglang', 'b300_vllm', 'b200_vllm']),
-      exclusion,
-      false,
-    );
-    expect([...blocked]).toEqual([['b300_vllm', { attempted: 'vllm', existing: 'sglang' }]]);
-  });
-
-  it('leaves vLLM/SGLang pairs unblocked where the consent dialog handles the click', () => {
-    expect(
-      blockedComparisonToggles(
-        new Set(['b300_sglang']),
-        new Set(['b300_sglang', 'b300_vllm']),
-        exclusion,
-        true,
-      ).size,
-    ).toBe(0);
-  });
-
-  it('still blocks conflicts the consent dialog does not cover', () => {
-    const blocked = blockedComparisonToggles(
-      new Set(['mi355x_atom_mtp']),
-      new Set(['mi355x_atom_mtp', 'mi355x_vllm_mtp']),
-      exclusion,
-      true,
-    );
-    expect(blocked.get('mi355x_vllm_mtp')).toEqual({ attempted: 'vllm', existing: 'atom' });
-  });
-
-  it('never marks active configs and reports nothing without an exclusion', () => {
-    const candidates = new Set(['b300_sglang', 'b300_vllm']);
-    expect(blockedComparisonToggles(candidates, candidates, exclusion, false).size).toBe(0);
-    expect(blockedComparisonToggles(new Set(['b300_sglang']), candidates, null, false).size).toBe(
-      0,
-    );
-  });
-});
-
 const legendExclusion = () =>
   overlayAwareExclusion(comparisonExclusion(Model.DeepSeek_V4_Pro, Scenario.AgenticTraces, false))!;
 
 describe('overlayAwareExclusion — the legend path', () => {
-  it('blocks the other engine on the same SKU, overlay keys included', () => {
-    const active = new Set(['b200_sglang']);
-    const items = new Set(['b200_sglang', 'b200_vllm', 'overlay:b200_vllm']);
-    expect(
-      resolveExclusionToggle(active, 'b200_vllm', items, legendExclusion(), 'keep-sticky'),
-    ).toMatchObject({ kind: 'block', attempted: 'vllm', existing: 'sglang' });
-    expect(resolveExclusionToggle(active, 'overlay:b200_vllm', items, legendExclusion()).kind).toBe(
-      'block',
-    );
-  });
-
-  it('greys the other engine only on the SKU that already shows one', () => {
-    const blocked = blockedComparisonToggles(
-      new Set(['b200_sglang']),
-      new Set(['b200_sglang', 'b200_vllm', 'mi355x_vllm', 'h100_vllm']),
-      legendExclusion(),
-      false,
-    );
-    expect([...blocked.keys()]).toEqual(['b200_vllm']);
-  });
-
-  it('does not grey across SKUs when the selection is mixed', () => {
-    const blocked = blockedComparisonToggles(
-      new Set(['b200_sglang', 'h100_vllm']),
-      new Set(['b200_sglang', 'h100_vllm', 'mi355x_vllm', 'b200_vllm']),
-      legendExclusion(),
-      false,
-    );
-    expect([...blocked.keys()]).toEqual(['b200_vllm']);
+  it('swaps the engine on the same SKU, overlay keys included', () => {
+    const active = new Set(['b200_sglang', 'h100_sglang']);
+    const items = new Set([...active, 'b200_vllm', 'overlay:b200_vllm']);
+    for (const pick of ['b200_vllm', 'overlay:b200_vllm']) {
+      expect(resolveExclusionToggle(active, pick, items, legendExclusion(), 'keep-sticky')).toEqual(
+        {
+          kind: 'swap',
+          result: new Set(['h100_sglang', pick]),
+          shown: 'vllm',
+          hidden: 'sglang',
+        },
+      );
+    }
   });
 
   it('returns null without an exclusion', () => {

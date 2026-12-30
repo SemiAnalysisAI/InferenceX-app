@@ -173,6 +173,22 @@ function lineChart(
   };
 }
 
+function logChart(metric: string, domain: [number, number]): D3ChartProps<Datum> {
+  return {
+    ...lineChart(undefined),
+    chartId: 'zoom-restore-log',
+    yScale: { type: 'log', domain },
+    yAxis: { tickCount: 10 },
+    dataIdentity: 'rows',
+    metricIdentity: metric,
+  };
+}
+
+const yTickValues = (svg: Element) =>
+  [...svg.querySelectorAll('.y-axis .tick')].map(
+    (tick) => (tick as { __data__?: number }).__data__,
+  );
+
 const proximityTooltip = {
   rulerType: 'vertical' as const,
   proximityHover: true,
@@ -242,6 +258,23 @@ function exportedPointPosition() {
   clone.remove();
   return position;
 }
+
+describe('D3Chart log axis without a zoom', () => {
+  it('keeps the ticks at both ends after a metric change and in the PNG', () => {
+    draw(logChart('cost', [0.002, 0.9]));
+    draw(logChart('tokens per dollar', [3e7, 5e8]));
+    const svg = container.querySelector('svg')!;
+    const live = yTickValues(svg);
+    expect([live[0], live.at(-1)]).toEqual([1e7, 1e9]);
+
+    const clone = svg.cloneNode(true) as SVGSVGElement;
+    document.body.append(clone);
+    renderChartForExport(svg, clone, 1000, 500);
+    const exported = yTickValues(clone);
+    clone.remove();
+    expect([exported[0], exported.at(-1)]).toEqual([1e7, 1e9]);
+  });
+});
 
 describe('D3Chart PNG export', () => {
   it('draws the clone at the live zoom', async () => {

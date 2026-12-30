@@ -120,6 +120,28 @@ describe('withStoredPerPoolBasis', () => {
     expect(withStoredPerPoolBasis([row])[0]).toBe(row);
   });
 
+  it('rescales equal-sized pools that run on different chips', () => {
+    const equal = {
+      num_prefill_gpu: 8,
+      num_decode_gpu: 8,
+      prefill_num_workers: 0,
+      decode_num_workers: 0,
+    };
+    const metrics = { tput_per_gpu: 1000, input_tput_per_gpu: 900, output_tput_per_gpu: 100 };
+    const mixed = stored({
+      ...equal,
+      metrics: { ...metrics, prefill_hw: 'b200', decode_hw: 'sn50' },
+    });
+    const [read] = withStoredPerPoolBasis([mixed]);
+    expect(read.metrics.input_tput_per_gpu).toBeCloseTo(1800, 9);
+    expect(read.metrics.output_tput_per_gpu).toBeCloseTo(200, 9);
+    const sameChip = stored({
+      ...equal,
+      metrics: { ...metrics, prefill_hw: 'b200', decode_hw: 'b200' },
+    });
+    expect(withStoredPerPoolBasis([sameChip])[0]).toBe(sameChip);
+  });
+
   it('rescales any real split, single-node or multinode', () => {
     const noWorkers = stored({ prefill_num_workers: 0, decode_num_workers: 0 });
     expect(withStoredPerPoolBasis([noWorkers])[0].metrics.input_tput_per_gpu).toBeCloseTo(3600, 9);

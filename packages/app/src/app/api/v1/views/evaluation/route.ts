@@ -19,10 +19,12 @@ import { getAllEvalResults, type EvalRow } from '@semianalysisai/inferencex-db/q
 
 import {
   aggregateEvaluationChartRows,
+  buildEvalChangelogEntries,
   buildEvaluationChartRows,
 } from '@/components/evaluation/chart-data';
 import { resolveEvaluationDate } from '@/components/evaluation/date-resolution';
 import type { EvaluationChartData } from '@/components/evaluation/types';
+import { withholdsLayout, withoutLayout } from '@/lib/benchmarks/partner-preview';
 import { cachedJson, cachedQuery } from '@/lib/cache/api-cache';
 import { loadFixture } from '@/lib/testing/test-fixtures';
 import { csvResponse } from '@/lib/views-api/csv';
@@ -49,6 +51,9 @@ export const dynamic = 'force-dynamic';
  * - precisions — comma list (`fp4,fp8,...`); default: every precision present
  *                in the model's eval rows.
  * - format     — `json` (default) or `csv` (one flat row per config).
+ *
+ * JSON also returns `availableDates` (what the page's date picker offers) and
+ * `changelog` (the configs measured on the resolved date, per benchmark).
  */
 
 // Same cache key as /api/v1/evaluations: both routes read the identical raw
@@ -68,6 +73,86 @@ interface EvaluationBar {
   precision: EvaluationChartData['precision'];
   framework: EvaluationChartData['framework'];
   date: EvaluationChartData['date'];
+  min: number | null;
+  max: number | null;
+  errorMin: number | null;
+  errorMax: number | null;
+  conc: number | null;
+  engine: string;
+  specMethod: string;
+  chips: number | null;
+  layout: EvaluationLayout | null;
+  evalResultId: number | null;
+  runUrl: string | null;
+  samplesPath: string | null;
+}
+
+interface EvaluationPool {
+  tp: number;
+  ep: number;
+  dpAttention: boolean;
+  workers: number | null;
+  chips: number | null;
+}
+
+interface EvaluationLayout {
+  disagg: boolean;
+  multinode: boolean;
+  dp: number | null;
+  prefill: EvaluationPool | null;
+  decode: EvaluationPool;
+}
+
+/** Labels spell out the layout too, so a withheld one is removed before they are built. */
+function withoutEvalLayout(row: EvalRow): EvalRow {
+  return { ...withoutLayout(row), metrics: withoutLayout(row.metrics) } as EvalRow;
+}
+
+function barLayout(row: EvaluationChartData): EvaluationLayout {
+  // Legacy rows store the whole deployment in both pool fields, so neither is a pool size.
+  const unsplit = row.disagg && row.physicalChips === row.numDecodeGpu;
+  return {
+    disagg: row.disagg,
+    multinode: row.isMultinode,
+    dp: row.dp ?? null,
+    prefill: row.disagg
+      ? {
+          tp: row.prefillTp,
+          ep: row.prefillEp,
+          dpAttention: row.prefillDpAttention,
+          workers: row.prefillNumWorkers || null,
+          chips: unsplit ? null : row.numPrefillGpu || null,
+        }
+      : null,
+    decode: {
+      tp: row.tp,
+      ep: row.ep,
+      dpAttention: row.dp_attention,
+      workers: row.decodeNumWorkers || null,
+      chips: unsplit ? null : row.numDecodeGpu || null,
+    },
+  };
+}
+
+/** The nested layout as flat columns; every column is present and blank when withheld. */
+function csvRow({ layout, ...row }: EvaluationBar) {
+  return {
+    ...row,
+    label: row.label.replaceAll('\n', ' '),
+    disagg: layout?.disagg,
+    multinode: layout?.multinode,
+    dp: layout?.dp,
+    prefillTp: layout?.prefill?.tp,
+    prefillEp: layout?.prefill?.ep,
+    prefillDpAttention: layout?.prefill?.dpAttention,
+    prefillWorkers: layout?.prefill?.workers,
+    prefillChips: layout?.prefill?.chips,
+    decodeTp: layout?.decode.tp,
+    decodeEp: layout?.decode.ep,
+    decodeDpAttention: layout?.decode.dpAttention,
+    decodeWorkers: layout?.decode.workers,
+    decodeChips: layout?.decode.chips,
+  };
 }
 
 /**
@@ -84,6 +169,7 @@ function aggregatedBars(
     model: string;
     precisions: string[];
     gpus: string[];
+    withheld: boolean;
   },
   date?: string,
 ): EvaluationBar[] {
@@ -94,25 +180,51 @@ function aggregatedBars(
     selection.precisions,
     date,
   );
+  // The chart draws a missing standard error as zero; the response keeps it missing.
+  const withError = new Set(
+    sourceRows
+      .filter((row) => (row.metrics.em_strict_se ?? row.metrics.score_se) !== undefined)
+      .map((row) => row.id),
+  );
+  const groupsWithError = new Set<string>();
   const groupSizes = new Map<string, number>();
   for (const row of chartRows) {
     const key = `${row.configId}|${row.conc}`;
     groupSizes.set(key, (groupSizes.get(key) ?? 0) + 1);
+    if (withError.has(row.evalResultId)) groupsWithError.add(key);
   }
   const enabled = new Set(
     chartRows.map((row) => String(row.hwKey)).filter((key) => matchesHardware(key, selection.gpus)),
   );
-  return aggregateEvaluationChartRows(chartRows, enabled).map((row) => ({
-    source,
-    hwKey: String(row.hwKey),
-    label: row.configLabel,
-    score: row.score,
-    stderr: row.scoreError,
-    n: groupSizes.get(`${row.configId}|${row.conc}`) ?? 1,
-    precision: row.precision,
-    framework: row.framework,
-    date: row.date,
-  }));
+  return aggregateEvaluationChartRows(chartRows, enabled).map((row) => {
+    const key = `${row.configId}|${row.conc}`;
+    const hasError = groupsWithError.has(key);
+    // Database ids arrive as strings. Unofficial rows have no stored result behind their id.
+    const id = source === 'official' ? Number(row.evalResultId) : null;
+    return {
+      source,
+      hwKey: String(row.hwKey),
+      label: row.configLabel,
+      score: row.score,
+      stderr: row.scoreError,
+      n: groupSizes.get(key) ?? 1,
+      precision: row.precision,
+      framework: row.framework,
+      date: row.date,
+      min: row.minScore ?? null,
+      max: row.maxScore ?? null,
+      errorMin: hasError ? (row.errorMin ?? null) : null,
+      errorMax: hasError ? (row.errorMax ?? null) : null,
+      conc: row.conc || null,
+      engine: row.engineLabel,
+      specMethod: row.specDecode,
+      chips: selection.withheld ? null : row.physicalChips || null,
+      layout: selection.withheld ? null : barLayout(row),
+      evalResultId: id,
+      runUrl: row.runUrl ?? null,
+      samplesPath: id === null ? null : `/api/v1/evaluations/${id}/samples`,
+    };
+  });
 }
 
 export function GET(request: NextRequest) {
@@ -125,10 +237,15 @@ export function GET(request: NextRequest) {
     const format = parseFormatParam(search.get('format'));
     const gpus = parseFreeListParam(search.get('gpus'));
 
-    const rows = FIXTURES_MODE ? loadFixture<EvalRow[]>('evaluations') : await getCachedEvalRows();
+    const withheld = withholdsLayout(model.displayName);
+    const publicRows = (source: EvalRow[]) => (withheld ? source.map(withoutEvalLayout) : source);
+    const rows = publicRows(
+      FIXTURES_MODE ? loadFixture<EvalRow[]>('evaluations') : await getCachedEvalRows(),
+    );
 
     const unofficialrun = search.get('unofficialrun');
-    const { evaluations: overlayRows } = await unofficialRunPayload(request);
+    const { evaluations } = await unofficialRunPayload(request);
+    const overlayRows = publicRows(evaluations);
     const modelRows = [...rows, ...overlayRows].filter((row) =>
       model.dbModelKeys.includes(row.model),
     );
@@ -159,7 +276,7 @@ export function GET(request: NextRequest) {
         ? requestedPrecisions
         : [...new Set(modelRows.map((row) => row.precision))].toSorted();
 
-    const selection = { benchmark, model: model.displayName, precisions, gpus };
+    const selection = { benchmark, model: model.displayName, precisions, gpus, withheld };
     const outputRows = aggregatedBars('official', rows, selection, date || undefined);
     for (const runUrl of new Set(overlayRows.map((row) => row.run_url))) {
       outputRows.push(
@@ -181,9 +298,7 @@ export function GET(request: NextRequest) {
     };
 
     if (format === 'csv') {
-      return csvResponse(
-        outputRows.map((row) => ({ ...row, label: row.label.replaceAll('\n', ' ') })),
-      );
+      return csvResponse(outputRows.map(csvRow));
     }
 
     return cachedJson(request, {
@@ -191,6 +306,8 @@ export function GET(request: NextRequest) {
       apiVersion: 'v1',
       params,
       benchmarks,
+      availableDates,
+      changelog: buildEvalChangelogEntries(rows, date, model.displayName, precisions),
       rows: outputRows,
     });
   });

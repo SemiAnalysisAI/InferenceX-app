@@ -100,8 +100,8 @@ function tokenRevenuePerGpuHour(): MetricExplanation {
         'sequences use ISL:OSL and Agentic traces use measured prompt/generation tokens. Agentic ' +
         'cache hit combines GPU and external cache when external cache is reported, otherwise GPU ' +
         'and CPU cache. Historical Trends interpolates total throughput, input share, and cache ' +
-        'hit separately before pricing. A partially measured cache frontier receives no cache ' +
-        'discount. This turns the ' +
+        'hit separately before pricing. Agentic results with an unknown cache hit rate are left ' +
+        'out. This turns the ' +
         'throughput/interactivity tradeoff into a business-facing SLA curve.',
       zh:
         '表示该运行点下每块 GPU 每小时可获得的 token 毛收入。标准化模式下，未缓存输入和输出均按每百万 1 美元计价，' +
@@ -109,7 +109,7 @@ function tokenRevenuePerGpuHour(): MetricExplanation {
         '未缓存输入、缓存输入与输出分别计价。输入 token 占比优先采用口径一致的实测输入/输出吞吐量。分离式部署中预填充与解码的速率使用不同 GPU 分母时，' +
         '固定序列采用 ISL:OSL，Agentic trace 采用实测 prompt/generation token 构成。已报告 external cache 时，Agentic 缓存命中率由 GPU 与 external cache 相加；' +
         '否则由 GPU 与 CPU cache 相加。Historical Trends 会在计价前分别插值总吞吐量、输入 token 占比和缓存命中率。' +
-        '缓存指标仅覆盖部分 frontier 数据点时，不应用缓存折扣。该指标把吞吐量与交互性的权衡转换为面向业务的 SLA 曲线。',
+        '缓存命中率未知的 Agentic 结果不予显示。该指标把吞吐量与交互性的权衡转换为面向业务的 SLA 曲线。',
     },
     formula: {
       en: '$/GPU/hr = (uncached input × input price + cached input × cache-read price + output × output price) per GPU-second, scaled to one hour',

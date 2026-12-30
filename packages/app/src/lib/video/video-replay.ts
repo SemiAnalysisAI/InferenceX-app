@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
+import { artifactClips } from '@/components/video-benchmark/artifact-clips';
 import { readVideoReplay } from '@/components/video-benchmark/replay';
 import { videoHistoryEntry } from '@/components/video-benchmark/history';
 import { withQuality, type StoredArtifact } from '@/components/video-benchmark/stored';
@@ -139,7 +140,10 @@ function snapshot(): Promise<Snapshot[]> {
           });
         }
         return snapshots;
-      })(),
+      })().catch((error: unknown) => {
+        cached = null;
+        throw error;
+      }),
     };
   }
   return cached.value;
@@ -230,5 +234,8 @@ export async function localVideoReplayResponse(request: NextRequest): Promise<Re
   if (format === 'replay-asset') return assetResponse(request, replay);
   if (format === 'published' || format === 'media')
     return Response.json(replay.stored, { headers: privateHeaders });
+  if (format === 'clips')
+    return Response.json(artifactClips(replay.stored), { headers: privateHeaders });
+  if (format === 'scans') return new Response(null, { status: 204, headers: privateHeaders });
   return new Response(null, { status: 404, headers: privateHeaders });
 }

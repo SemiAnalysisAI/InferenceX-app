@@ -333,6 +333,7 @@ function ReplayPanelContent({
   const [exportProgress, setExportProgress] = useState<number | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const prefersReducedMotion = useReducedMotion();
 
@@ -682,6 +683,7 @@ function ReplayPanelContent({
           variant="outline"
           onClick={handlePlayPause}
           aria-label={playing ? t.pauseReplay : t.playReplay}
+          disabled={isExporting}
           data-testid="replay-play-pause"
           className="gap-1"
         >
@@ -693,6 +695,7 @@ function ReplayPanelContent({
           variant="ghost"
           onClick={handleReset}
           aria-label={t.reset}
+          disabled={isExporting}
           data-testid="replay-reset"
         >
           <RotateCcw className="size-4" />
@@ -705,6 +708,7 @@ function ReplayPanelContent({
           step={1}
           onChange={(e) => handleScrub(Number(e.target.value) / 1000)}
           onKeyDown={handleScrubKeyDown}
+          disabled={isExporting}
           className="range-slider h-4 min-w-[120px] flex-1"
           style={rangeProgressStyle(fraction, 0, 1)}
           aria-label={t.timeline}
@@ -717,6 +721,7 @@ function ReplayPanelContent({
         <Select value={String(speed)} onValueChange={(v) => handleSpeedChange(Number(v))}>
           <SelectTrigger
             className="h-8 w-[5.5rem]"
+            disabled={isExporting}
             aria-label={t.speed}
             data-testid="replay-speed-select"
           >
@@ -735,6 +740,7 @@ function ReplayPanelContent({
             id="replay-fixed-axes"
             data-testid="replay-fixed-axes"
             checked={fixedAxes}
+            disabled={isExporting}
             onCheckedChange={(checked) => {
               setFixedAxes(checked);
               track('inference_replay_fixed_axes_toggled', { enabled: checked });

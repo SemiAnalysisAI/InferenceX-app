@@ -302,7 +302,8 @@ export function exclusionResolutionFamilies(
 }
 
 export type ExclusionToggleDecision =
-  | { kind: 'block'; attempted: string; existing: string | null }
+  /** The pick replaces the configs it conflicts with. */
+  | { kind: 'swap'; result: Set<string>; shown: string; hidden: string }
   | { kind: 'silent-resolve'; result: Set<string> }
   | { kind: 'fallthrough' };
 
@@ -328,8 +329,12 @@ export function resolveExclusionToggle(
         .map((key) => ex.groupOf(key))
         .find((group) => group !== null && group !== newGroup);
       if (!existingGroup) continue;
-      const existing = activeFamilyInGroup(prev, existingGroup, newScope, ex) ?? existingGroup;
-      return { kind: 'block', attempted: newFamily ?? newGroup, existing };
+      return {
+        kind: 'swap',
+        result: pickStickyGroup(proposed, new Set([hw]), ex).result,
+        shown: newFamily ?? newGroup,
+        hidden: activeFamilyInGroup(prev, existingGroup, newScope, ex) ?? existingGroup,
+      };
     }
   }
 

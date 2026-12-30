@@ -6,7 +6,12 @@ import {
   getAgenticCatalog,
 } from '@semianalysisai/inferencex-db/queries/agentic-catalog';
 
-import { FRAMEWORK_LABELS, HW_REGISTRY } from '@semianalysisai/inferencex-constants';
+import {
+  DB_MODEL_TO_DISPLAY,
+  FRAMEWORK_LABELS,
+  HW_REGISTRY,
+  resolveFrameworkPartLabel,
+} from '@semianalysisai/inferencex-constants';
 
 import { cachedQuery } from '@/lib/cache/api-cache';
 import { PUBLIC_COMPARE_MODEL_SLUGS } from '@/lib/compare/compare-slug';
@@ -61,7 +66,10 @@ export function groupAgenticCatalog(rows: AgenticCatalogEntry[]): AgenticCatalog
     const hw = HW_REGISTRY[row.hardware];
     if (!modelLabel || !hw) continue;
 
-    const frameworkLabel = FRAMEWORK_LABELS[row.framework] ?? row.framework;
+    const frameworkLabel =
+      FRAMEWORK_LABELS[row.framework] === undefined
+        ? row.framework
+        : resolveFrameworkPartLabel(DB_MODEL_TO_DISPLAY[row.model], row.framework);
     const group = groups.get(row.model) ?? {
       key: row.model,
       label: modelLabel,

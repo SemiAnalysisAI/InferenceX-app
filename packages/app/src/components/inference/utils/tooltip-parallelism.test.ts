@@ -221,6 +221,34 @@ describe('tooltip parallelism — multinode disagg', () => {
     expect(html).toContain('Decode 24 DPAEP32 3');
   });
 
+  it('marks a deployment whose prefill and decode pools run on different chips', () => {
+    const html = detailsText(
+      tooltipConfig({
+        data: pt({
+          tp: 8,
+          ep: 4,
+          is_multinode: true,
+          disagg: true,
+          prefill_tp: 4,
+          prefill_ep: 4,
+          prefill_dp_attention: false,
+          decode_tp: 8,
+          decode_ep: 32,
+          decode_dp_attention: true,
+          prefill_num_workers: 2,
+          decode_num_workers: 3,
+          num_prefill_gpu: 16,
+          num_decode_gpu: 24,
+          prefill_hw: 'b200',
+          decode_hw: 'sn50',
+        }),
+      }),
+    );
+    expect(html).toContain('Heterogeneous multi-node disaggregated ·');
+    expect(html).toContain('Prefill · B200 16 TEP4 2');
+    expect(html).toContain('Decode · SN50 24 DPAEP32 3');
+  });
+
   it('falls back to shared values and keeps missing role fields unknown', () => {
     const html = detailsText(
       tooltipConfig({
@@ -387,5 +415,92 @@ describe('tooltip — chip count', () => {
   it('always shows the chip count in the GPU graph tooltip', () => {
     const html = comparisonDetailsText(tooltipConfig({ data: pt({ tp: 32 }) }));
     expect(html).toContain('32 chips');
+  });
+});
+
+describe('tooltip parallelism — GPT-Ada preview results', () => {
+  const uncovered = pt({
+    framework: 'dynamo-gpt-ada',
+    tp: 56,
+    physicalChips: 56,
+    conc: 12,
+    disagg: false,
+    is_multinode: true,
+    ep: 1,
+    prefill_tp: 16,
+    decode_tp: 16,
+    prefill_dcp_size: 16,
+    decode_dcp_size: 16,
+    num_prefill_gpu: 56,
+    num_decode_gpu: 56,
+    prefill_num_workers: 1,
+    decode_num_workers: 1,
+  });
+
+  it('shows the AGIP label in place of a layout that does not account for every chip', () => {
+    const html = detailsText(tooltipConfig({ data: uncovered }));
+    expect(html).toContain('56 chips · AGIP56 · conc 12');
+    for (const hidden of ['Multi-node', 'TP16', 'DCP']) expect(html).not.toContain(hidden);
+  });
+
+  it('shows a disaggregated GPT-Ada layout that accounts for every chip', () => {
+    const covered = pt({
+      ...uncovered,
+      disagg: true,
+      prefill_tp: 8,
+      prefill_dcp_size: undefined,
+      prefill_num_workers: 3,
+      decode_tp: 32,
+      decode_dcp_size: undefined,
+      decode_num_workers: 1,
+      num_prefill_gpu: 24,
+      num_decode_gpu: 32,
+    });
+    const html = detailsText(tooltipConfig({ data: covered }));
+    expect(html).toContain('Multi-node disaggregated');
+    expect(html).toContain('TP32');
+  });
+
+  it('keeps the layout for other engines with the same shape', () => {
+    const html = detailsText(tooltipConfig({ data: { ...uncovered, framework: 'dynamo-vllm' } }));
+    expect(html).toContain('TP16');
+    expect(html).toContain('DCP');
+  });
+});
+
+describe('tooltip parallelism — hidden deployments', () => {
+  const m4 = pt({
+    model: 'MiniMax-M4',
+    framework: 'dynamo-vllm',
+    tp: 8,
+    physicalChips: 24,
+    conc: 20,
+    disagg: true,
+    is_multinode: true,
+    prefill_tp: 4,
+    decode_tp: 8,
+    num_prefill_gpu: 8,
+    num_decode_gpu: 16,
+    prefill_num_workers: 2,
+    decode_num_workers: 2,
+    image: 'registry/engine:tag',
+  });
+
+  it('shows no layout, chip count or image for MiniMax M4', () => {
+    for (const html of [
+      detailsText(tooltipConfig({ data: m4 })),
+      comparisonDetailsText(tooltipConfig({ data: m4 })),
+    ]) {
+      expect(html).toContain('conc 20');
+      for (const hidden of [
+        '24 chips',
+        'TP8',
+        'TP4',
+        'Multi-node',
+        'disaggregated',
+        'registry/engine',
+      ])
+        expect(html).not.toContain(hidden);
+    }
   });
 });

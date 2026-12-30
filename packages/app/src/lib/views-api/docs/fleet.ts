@@ -1,6 +1,11 @@
 import type { ApiOperation, ApiResponse, ApiSchema } from '@/lib/api/api-documentation';
 import { LIFECYCLE_DEFAULTS } from '@/components/calculator/lifecycle';
-import { API_BASE_URL, MODEL_PARAM_FORMS } from '@/lib/api/api-documentation-base';
+import {
+  API_BASE_URL,
+  DEFAULT_PRECISIONS_NOTE,
+  DEFAULT_SCENARIO_NOTE,
+  MODEL_PARAM_FORMS,
+} from '@/lib/api/api-documentation-base';
 import {
   text,
   queryParameter as parameter,
@@ -40,6 +45,51 @@ const lifecyclePointSchema: ApiSchema = {
   additionalProperties: false,
 };
 
+const stepSchema: ApiSchema = {
+  type: 'object',
+  properties: {
+    date: { type: 'string', format: 'date' },
+    month: { type: 'number', description: 'Months since the anchor date.' },
+    hwKey: { type: 'string' },
+    config: {
+      type: ['string', 'null'],
+      description: 'Software part of the config label. null for a bare chip key.',
+    },
+    precision: { type: ['string', 'null'] },
+    disagg: {
+      type: ['boolean', 'null'],
+      description: 'null where the layout is not published.',
+    },
+    concurrency: { type: ['number', 'null'] },
+    tpPerMw: { type: 'number', description: 'tok/s/MW of the selected costType at the target.' },
+    factorOverFirst: { type: 'number', description: 'tpPerMw relative to the first step.' },
+    runUrls: { type: 'array', items: { type: 'string' } },
+  },
+  required: [
+    'date',
+    'month',
+    'hwKey',
+    'config',
+    'precision',
+    'disagg',
+    'concurrency',
+    'tpPerMw',
+    'factorOverFirst',
+    'runUrls',
+  ],
+  additionalProperties: false,
+};
+
+const chipListSchema: ApiSchema = {
+  type: 'array',
+  items: {
+    type: 'object',
+    properties: { hwKey: { type: 'string' }, label: { type: 'string' } },
+    required: ['hwKey', 'label'],
+    additionalProperties: false,
+  },
+};
+
 const seriesSchema: ApiSchema = {
   type: 'object',
   properties: {
@@ -50,13 +100,31 @@ const seriesSchema: ApiSchema = {
       items: { type: 'string' },
       description: 'Every config that contributed a rung, in takeover order.',
     },
-    disagg: { type: 'boolean' },
+    disagg: {
+      type: ['boolean', 'null'],
+      description: 'null where the layout is not published.',
+    },
+    configNow: {
+      type: ['string', 'null'],
+      description: 'Software of the newest step, the config the chip runs today.',
+    },
+    tpPerMw: { type: 'number', description: 'tok/s/MW of the newest step at the target.' },
+    steps: {
+      type: 'array',
+      items: stepSchema,
+      description:
+        'The measured best-so-far staircase, oldest first: one entry per run date that beat every earlier one.',
+    },
     gpus: { type: 'integer' },
     provisionedMw: { type: 'number' },
     costPerHour: { type: 'number' },
     concurrentUsersNow: { type: 'number' },
     availability: { type: 'number' },
-    breakEvenPricePerMTok: { type: ['number', 'null'] },
+    breakEvenPricePerMTok: {
+      type: ['number', 'null'],
+      description:
+        'Input price at which revenue covers cost, with output priced at assumptions.outputPriceMultiple times it.',
+    },
     improvementFactor: { type: ['number', 'null'] },
     improvementCount: { type: 'integer' },
     paybackMonth: { type: ['number', 'null'] },
@@ -74,6 +142,9 @@ const seriesSchema: ApiSchema = {
     'label',
     'hwKeysUsed',
     'disagg',
+    'configNow',
+    'tpPerMw',
+    'steps',
     'gpus',
     'provisionedMw',
     'costPerHour',
@@ -96,10 +167,53 @@ const responseSchema: ApiSchema = {
     },
     params: { type: 'object', additionalProperties: true },
     assumptions: { type: 'object', additionalProperties: true },
-    series: { type: 'array', items: seriesSchema },
+    series: {
+      type: 'array',
+      description:
+        'Chips that cannot be sized, or that have no published rate for the selected costProvider, are omitted, never seed the break-even price, and are listed in unplottable or unpriced.',
+      items: seriesSchema,
+    },
     count: { type: 'integer' },
+    unmeasured: {
+      type: 'array',
+      description:
+        'Configurations whose measured points do not reach the target on any date. nearestBelow and nearestAbove are the closest measured interactivity on either side, null where there is none.',
+      items: {
+        type: 'object',
+        properties: {
+          hwKey: { type: 'string' },
+          label: { type: 'string' },
+          nearestBelow: { type: ['number', 'null'] },
+          nearestAbove: { type: ['number', 'null'] },
+          datesConsidered: { type: 'integer' },
+        },
+        required: ['hwKey', 'label', 'nearestBelow', 'nearestAbove', 'datesConsidered'],
+        additionalProperties: false,
+      },
+    },
+    unplottable: {
+      ...chipListSchema,
+      description:
+        'Chips left out of series because no fleet can be sized: the power budget is too small, or there is no published rate or power for the chip.',
+    },
+    unpriced: {
+      ...chipListSchema,
+      description:
+        'Chips left out of series because their newest step does not record the cached share of input tokens that the cache discount needs.',
+    },
   },
-  required: ['view', 'apiVersion', 'generatedAt', 'params', 'assumptions', 'series', 'count'],
+  required: [
+    'view',
+    'apiVersion',
+    'generatedAt',
+    'params',
+    'assumptions',
+    'series',
+    'count',
+    'unmeasured',
+    'unplottable',
+    'unpriced',
+  ],
   additionalProperties: false,
 };
 
@@ -148,14 +262,30 @@ const successExample = {
       label: 'B300',
       hwKeysUsed: ['b300_sglang'],
       disagg: false,
+      configNow: 'SGLang',
+      tpPerMw: 890123.4,
+      steps: [
+        {
+          date: '2026-06-01',
+          month: 1.25,
+          hwKey: 'b300_sglang',
+          config: 'SGLang',
+          precision: 'fp4',
+          disagg: false,
+          concurrency: 24,
+          tpPerMw: 890123.4,
+          factorOverFirst: 1,
+          runUrls: ['https://github.com/SemiAnalysisAI/InferenceX/actions/runs/17111111111'],
+        },
+      ],
       gpus: 70921,
       provisionedMw: 99.99,
       costPerHour: 212763,
       concurrentUsersNow: 2500000,
       availability: 0.98,
       breakEvenPricePerMTok: 0.42,
-      improvementFactor: 1.33,
-      improvementCount: 1,
+      improvementFactor: 1,
+      improvementCount: 0,
       paybackMonth: null,
       lifetimeMargin: 0,
       points: [
@@ -176,6 +306,17 @@ const successExample = {
     },
   ],
   count: 1,
+  unmeasured: [
+    {
+      hwKey: 'h200_vllm',
+      label: 'H200 (vLLM)',
+      nearestBelow: 28.4,
+      nearestAbove: null,
+      datesConsidered: 3,
+    },
+  ],
+  unplottable: [],
+  unpriced: [],
 };
 
 const successResponse: ApiResponse = {
@@ -205,8 +346,8 @@ export const operations: ApiOperation[] = [
     path: '/api/v1/views/fleet',
     summary: text('Fleet lifecycle economics', '集群生命周期经济性'),
     description: text(
-      'Sizes a fixed fleet of each chip against a facility power budget at the default 35 tok/s/user target, then projects revenue, cost, and margin across the model’s life. Each chip follows its measured best-so-far staircase: every run date whose best config beat everything before it becomes a step, rolled out over the ramp. Prices default to the cheapest fleet’s break-even at a 4x output:input ratio.',
-      '在默认 35 tok/s/user 目标下，按设施功率预算为每种芯片确定固定集群规模，并沿模型生命周期投影收入、成本与利润。每种芯片沿其实测的最优演进阶梯前进：某一运行日期的最佳配置若超过此前所有配置，即构成一个台阶，并按 ramp 逐步生效。价格默认取最便宜集群的盈亏平衡价，输出:输入价格比固定为 4。',
+      'Sizes a fixed fleet of each chip against a facility power budget at the default 35 tok/s/user target, then projects revenue, cost, and margin across the model’s life. Each chip follows its measured best-so-far staircase: every run date whose best config beat everything before it becomes a step, rolled out over the ramp. Prices default to the cheapest fleet’s break-even at a 4x output:input ratio. When price and oprice are both above 0, the break-even uses their own ratio (oprice / price) instead, as the dashboard does; assumptions.outputPriceMultiple returns the ratio used. steps lists each chip’s staircase with its runs, and unmeasured, unplottable and unpriced name what is missing from series and why.',
+      '在默认 35 tok/s/user 目标下，按设施功率预算为每种芯片确定固定集群规模，并沿模型生命周期投影收入、成本与利润。每种芯片沿其实测的最优演进阶梯前进：某一运行日期的最佳配置若超过此前所有配置，即构成一个台阶，并按 ramp 逐步生效。价格默认取最便宜集群的盈亏平衡价，输出:输入价格比默认为 4。若 price 与 oprice 均大于 0，盈亏平衡价改用两者之比（oprice / price），与仪表板一致；assumptions.outputPriceMultiple 返回实际采用的比值。steps 列出每种芯片的演进阶梯及对应 run；unmeasured、unplottable 和 unpriced 说明哪些配置或芯片未出现在 series 中及其原因。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -224,9 +365,9 @@ export const operations: ApiOperation[] = [
         'scenario',
         false,
         'enum',
-        'Workload scenario. Accepts 1k/1k, 1k/8k, 8k/1k (or hyphenated forms) and agentic-traces (alias agentic).',
-        '工作负载场景。支持 1k/1k、1k/8k、8k/1k（或连字符形式）以及 agentic-traces（别名 agentic）。',
-        { type: 'string', default: '8k/1k' },
+        `Workload scenario. Accepts 1k/1k, 1k/8k, 8k/1k (or hyphenated forms) and agentic-traces (alias agentic). ${DEFAULT_SCENARIO_NOTE.en}`,
+        `工作负载场景。支持 1k/1k、1k/8k、8k/1k（或连字符形式）以及 agentic-traces（别名 agentic）。${DEFAULT_SCENARIO_NOTE.zh}`,
+        { type: 'string' },
         '8k/1k',
       ),
       parameter(
@@ -242,8 +383,8 @@ export const operations: ApiOperation[] = [
         'precisions',
         false,
         'CSV list',
-        'Comma-separated precisions. Omit to auto-select the densest precision in the data.',
-        '以逗号分隔的精度列表。省略时自动选择数据中曲线最密的精度。',
+        `Comma-separated precisions. ${DEFAULT_PRECISIONS_NOTE.en}`,
+        `以逗号分隔的精度列表。${DEFAULT_PRECISIONS_NOTE.zh}`,
         { type: 'string' },
         'fp4',
       ),
@@ -269,8 +410,8 @@ export const operations: ApiOperation[] = [
         'oprice',
         false,
         'number',
-        'Output token price in $/M tokens. Defaults to 4x the input price.',
-        '输出 token 价格（$/M token）。默认取输入价格的 4 倍。',
+        'Output token price in $/M tokens. Defaults to 4x the input price. With price also set, oprice / price becomes the output:input ratio behind every break-even price.',
+        '输出 token 价格（$/M token）。默认取输入价格的 4 倍。若同时传入 price，所有盈亏平衡价均按 oprice / price 的比值计算。',
         { type: 'number', minimum: 0 },
         1.68,
       ),

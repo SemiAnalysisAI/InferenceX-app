@@ -16,8 +16,7 @@ mock.module('@semianalysisai/inferencex-db/connection', () => ({
 }));
 
 mock.module('@semianalysisai/inferencex-db/queries/collectivex', () => ({
-  collectiveXDatasetFromRow: vi.fn(),
-  getCollectiveXRun: vi.fn(),
+  getCollectiveXDataset: vi.fn(),
 }));
 
 mock.module('@/lib/cache/api-cache', () => ({

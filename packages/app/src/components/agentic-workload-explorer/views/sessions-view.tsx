@@ -31,6 +31,7 @@ import { useExplorerHref } from '@/hooks/agentic-workload-explorer/use-explorer-
 import { useLocale } from '@/lib/i18n/use-locale';
 import { track } from '@/lib/analytics/analytics';
 import { EmptyState } from '@/components/ui/empty-state';
+import { RetryableQueryError } from '@/components/ui/retryable-query-error';
 
 const STRINGS = {
   en: {
@@ -41,6 +42,7 @@ const STRINGS = {
     allVersions: 'All Versions',
     allHarnesses: 'All Harnesses',
     noMatch: 'No sessions match these filters',
+    failedToLoad: 'Failed to load sessions',
     colSession: 'Session',
     colUser: 'User',
     colReqs: 'Reqs',
@@ -72,6 +74,7 @@ const STRINGS = {
     allVersions: '所有版本',
     allHarnesses: '全部 harness',
     noMatch: '没有符合条件的会话',
+    failedToLoad: '会话列表加载失败',
     colSession: '会话',
     colUser: '用户',
     colReqs: '请求',
@@ -215,6 +218,8 @@ function SessionsPageContent() {
   const [stats, setStats] = useState<SessionStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [statsRefreshing, setStatsRefreshing] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [retries, setRetries] = useState(0);
   const [sortKey, setSortKey] = useState<SortKey>('active');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [searchQuery, setSearchQuery] = useState('');
@@ -264,6 +269,14 @@ function SessionsPageContent() {
     hasMore,
     sentinelRef,
   } = useInfiniteList<Session>({
+    queryKey: JSON.stringify([
+      activeSearch,
+      versionFilter,
+      harnessFilter,
+      minReqsFilter,
+      sortKey,
+      sortDir,
+    ]),
     fetchMore: async (offset) => {
       const params = new URLSearchParams({
         limit: String(PAGE_SIZE),
@@ -276,39 +289,53 @@ function SessionsPageContent() {
       params.set('sort', sortRef.current.sortKey);
       params.set('dir', sortRef.current.sortDir);
       const res = await fetch(`/api/v1/agentic-workload-explorer/sessions?${params}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data: { sessions: Session[] } = await res.json();
       return { items: data.sessions, hasMore: data.sessions.length >= PAGE_SIZE };
     },
     getKey: (s) => s.id,
   });
 
-  const fetchSessions = useCallback(async () => {
-    setStatsRefreshing(true);
-    const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: '0' });
-    if (activeSearch) params.set('search', activeSearch);
-    if (versionFilter !== 'all') params.set('version', versionFilter);
-    if (harnessFilter !== 'all') params.set('harness', harnessFilter);
-    if (minReqsFilter !== '0') params.set('minReqs', minReqsFilter);
-    params.set('sort', sortKey);
-    params.set('dir', sortDir);
-    const r = await fetch(`/api/v1/agentic-workload-explorer/sessions?${params}`);
-    const data: { sessions: Session[]; stats: SessionStats } = await r.json();
-    resetSessions(data.sessions, data.sessions.length >= PAGE_SIZE);
-    setStats(data.stats);
-  }, [activeSearch, versionFilter, harnessFilter, minReqsFilter, sortKey, sortDir]);
+  const fetchSessions = useCallback(
+    async (signal: AbortSignal) => {
+      setStatsRefreshing(true);
+      const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: '0' });
+      if (activeSearch) params.set('search', activeSearch);
+      if (versionFilter !== 'all') params.set('version', versionFilter);
+      if (harnessFilter !== 'all') params.set('harness', harnessFilter);
+      if (minReqsFilter !== '0') params.set('minReqs', minReqsFilter);
+      params.set('sort', sortKey);
+      params.set('dir', sortDir);
+      const r = await fetch(`/api/v1/agentic-workload-explorer/sessions?${params}`, { signal });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const data: { sessions: Session[]; stats: SessionStats } = await r.json();
+      if (signal.aborted) return;
+      resetSessions(data.sessions, data.sessions.length >= PAGE_SIZE);
+      setStats(data.stats);
+      setFailed(false);
+    },
+    [activeSearch, versionFilter, harnessFilter, minReqsFilter, sortKey, sortDir],
+  );
 
   const initialLoad = useRef(true);
 
   useEffect(() => {
     if (initialLoad.current) setLoading(true);
-    fetchSessions()
-      .catch(console.error)
+    const controller = new AbortController();
+    fetchSessions(controller.signal)
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        console.error(error);
+        setFailed(true);
+      })
       .finally(() => {
+        if (controller.signal.aborted) return;
         setLoading(false);
         setStatsRefreshing(false);
         initialLoad.current = false;
       });
-  }, [fetchSessions]);
+    return () => controller.abort();
+  }, [fetchSessions, retries]);
 
   const sortChanged = sortKey !== 'active' || sortDir !== 'desc';
   function resetSort() {
@@ -332,7 +359,7 @@ function SessionsPageContent() {
         <span className="text-xs font-medium text-muted-foreground">{t.sessions}</span>
         <span className="flex-1 h-px bg-border/30" />
         {statsRefreshing && <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />}
-        {loading || !stats ? (
+        {failed ? null : loading || !stats ? (
           <Skeleton className="h-3 w-10" />
         ) : (
           <span className="text-3xs text-muted-foreground tabular-nums">
@@ -363,7 +390,7 @@ function SessionsPageContent() {
               }
             }}
             placeholder={t.searchPlaceholder}
-            className="h-11 md:h-8 pl-8 pr-7 w-56 rounded-md border border-input bg-background text-2xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-border"
+            className="h-11 md:h-8 pl-8 pr-7 w-52 md:w-56 rounded-md border border-input bg-background text-base text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-border md:text-2xs"
           />
           {searchQuery && (
             <button
@@ -382,7 +409,7 @@ function SessionsPageContent() {
         <SegmentedToggle
           role="group"
           variant={isMobile ? 'select' : 'segments'}
-          className={isMobile ? 'min-w-28 flex-1' : undefined}
+          className={isMobile ? 'min-w-34 flex-1' : undefined}
           ariaLabel={t.minReqsFilterLabel}
           value={minReqsFilter}
           onValueChange={(value) => setFilter('minReqs', value)}
@@ -428,6 +455,13 @@ function SessionsPageContent() {
             <Skeleton key={i} className="h-14 w-full rounded-lg" />
           ))}
         </div>
+      ) : failed ? (
+        <RetryableQueryError
+          message={t.failedToLoad}
+          analyticsEvent="agentic_workload_sessions_retry_clicked"
+          onRetry={() => setRetries((count) => count + 1)}
+          testId="sessions-query-error"
+        />
       ) : sessions.length === 0 ? (
         <EmptyState className="py-16">{t.noMatch}</EmptyState>
       ) : (

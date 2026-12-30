@@ -1,6 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import {
+  MODEL_REGISTRY,
+  MODELS_WITHOUT_RESULTS,
+  type ModelName,
+} from '@semianalysisai/inferencex-constants';
 import { convertRedirects } from '@vercel/routing-utils/dist/superstatic';
 import { describe, expect, it } from 'bun:test';
 import { hasLocalMatch } from 'next/dist/shared/lib/match-local-pattern';
@@ -49,6 +54,41 @@ describe('next.config custom routes', () => {
     },
   );
 
+  it.each(['/infx/inference', '/zh/infx/inference'])(
+    'leaves a link on %s to the proxy when its run date had another default model',
+    async (path) => {
+      for (const runDate of ['2025-12-31', '2026-08-21', '2026-10-29']) {
+        const response = await respond(`${path}?g_rundate=${runDate}&i_seq=agentic-traces`);
+        expect(getRedirectUrl(response)).toBeNull();
+      }
+      expect(getRedirectUrl(await respond(`${path}?g_rundate=2026-10-30`))).toBe(
+        `https://inferencex.semianalysis.com${path}/deepseek-v41-flash?g_rundate=2026-10-30`,
+      );
+    },
+  );
+
+  it('temporarily sends the result pages of a model without results to its article', async () => {
+    for (const name of MODELS_WITHOUT_RESULTS) {
+      const { slug } = MODEL_REGISTRY[name as ModelName];
+      for (const locale of ['', '/zh']) {
+        for (const path of [
+          `/infx/inference/${slug}`,
+          `/infx/calculator/${slug}`,
+          `/infx/historical/${slug}`,
+          `/rankings/fastest-gpu-for-${slug}`,
+          `/rankings/cheapest-gpu-for-${slug}`,
+          `/run/${slug}-on-b200`,
+        ]) {
+          const response = await respond(`${locale}${path}?utm_source=test`);
+          expect(response.status, `${locale}${path}`).toBe(307);
+          expect(getRedirectUrl(response)).toBe(
+            `https://inferencex.semianalysis.com${locale}/model/${slug}?utm_source=test`,
+          );
+        }
+      }
+    }
+  });
+
   it.each([
     '/infx/inference?i_metric=y_measuredAvgPower',
     '/zh/infx/inference?i_power=none,certified',
@@ -80,10 +120,14 @@ describe('next.config custom routes', () => {
     ['/zh/blog/some-post/', '/zh/blog/some-post'],
     ['/datasets', '/infx/agentx'],
     ['/zh/datasets', '/zh/infx/agentx'],
+    ['/cn', '/zh'],
+    ['/cn/model/kimi-k3?utm_source=test', '/zh/model/kimi-k3?utm_source=test'],
     ['/xvideo', '/vgx'],
     ['/zh/xxvideo', '/zh/vgx'],
-    ['/ubx', '/ubx/mem-bw'],
-    ['/zh/ubx', '/zh/ubx/mem-bw'],
+    ['/ubx', '/ubx/rubin/mma-best-k'],
+    ['/zh/ubx', '/zh/ubx/rubin/mma-best-k'],
+    ['/ubx/rubin', '/ubx/rubin/mma-best-k'],
+    ['/zh/ubx/rubin', '/zh/ubx/rubin/mma-best-k'],
     ['/ubx/trainium3', '/ubx/trainium3/matmul-performance'],
     ['/zh/ubx/trainium3', '/zh/ubx/trainium3/matmul-performance'],
     ['/ubx/blackwell', '/ubx/blackwell/async-copy-vs-tma'],

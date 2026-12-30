@@ -1,5 +1,5 @@
 import { POINT_HIT_AREA_CLASS } from '@/lib/d3-chart/layers/canvas-point-registry';
-import { interceptDerivedAgenticMetrics, unlockAgenticGate, selectXAxisMode } from '../support/e2e';
+import { unlockAgenticGate, selectXAxisMode } from '../support/e2e';
 import {
   countVisible,
   DOMINATED_CONFIG,
@@ -23,7 +23,6 @@ function chartSnapshot(svg: Element) {
 describe('Overlay points follow Optimal Only on the selected axes', () => {
   before(() => {
     interceptOverlayRun({ overlayConfigs: OVERLAY_CONFIGS });
-    interceptDerivedAgenticMetrics();
     cy.visit(
       `/infx/inference?unofficialrun=${OVERLAY_RUN_ID}&i_seq=agentic-traces&i_pctl=p90&i_metric=y_tpPerGpu`,
       {
@@ -46,10 +45,6 @@ describe('Overlay points follow Optimal Only on the selected axes', () => {
       .first()
       .find(`.${POINT_HIT_AREA_CLASS}`)
       .should('have.attr', 'd');
-  });
-
-  beforeEach(() => {
-    interceptDerivedAgenticMetrics();
   });
 
   it('drops only the dominated overlay point in the default Optimal Only view', () => {

@@ -29,7 +29,7 @@ import { modelRoutesForTab } from '@/lib/routing/model-routes';
 import type { ProfitRouteTab } from '@/lib/routing/profit-estimator-routes';
 
 import type { ProfitPowerSource } from './profit-power';
-import type { InterpolatedResult } from './types';
+import type { GPUDataPoint, InterpolatedResult } from './types';
 
 /** Calendar hours in a year (365 x 24). */
 export const HOURS_PER_YEAR = 8_760;
@@ -280,7 +280,7 @@ export interface ProfitEstimatorSpecs {
  * Economics of one SKU at one operating point. Returns a skip reason instead of
  * a row when the SKU cannot be priced: the target sits outside the measured
  * interactivity range, no power figure, no tier cost, or a price schedule that
- * needs an input/output mix the benchmark did not record.
+ * needs an input/output mix or a cache rate the benchmark did not record.
  */
 export function estimateSkuProfit(
   result: Pick<
@@ -291,7 +291,6 @@ export function estimateSkuProfit(
     | 'value'
     | 'inputTokenShare'
     | 'cacheHitRate'
-    | 'cacheIncomplete'
     | 'clamped'
     | 'measuredInteractivity'
   > & { date?: string },
@@ -316,7 +315,6 @@ export function estimateSkuProfit(
     result.inputTokenShare ?? null,
     result.cacheHitRate ?? null,
     pricing,
-    result.cacheIncomplete,
   );
   if (revenuePerGpuHour === null) return { ...base, reason: 'no-token-mix' };
 
@@ -356,16 +354,30 @@ export function isProfitEstimatorRow(
  * line: a high-revenue chip with a heavier TCO can sit to the right of a
  * cheaper one that clears more after costs.
  */
+/**
+ * Looks up a result's per-chip power and cost. The result is passed so a caller can
+ * use the average chip of a deployment whose pools run on different chips.
+ */
+export type ProfitSpecsLookup = (
+  hwKey: string,
+  result: { hwKey: string; nearestPoints?: readonly GPUDataPoint[] },
+) => ProfitEstimatorSpecs;
+
 export function estimateProfitRows(
   results: readonly Parameters<typeof estimateSkuProfit>[0][],
-  specsFor: (hwKey: string) => ProfitEstimatorSpecs,
+  specsFor: ProfitSpecsLookup,
   pricing: TokenRevenuePricing,
   assumptions: ProfitEstimatorAssumptions,
 ): ProfitEstimatorOutput {
   const rows: ProfitEstimatorRow[] = [];
   const skipped: ProfitEstimatorSkipped[] = [];
   for (const result of results) {
-    const estimate = estimateSkuProfit(result, specsFor(result.hwKey), pricing, assumptions);
+    const estimate = estimateSkuProfit(
+      result,
+      specsFor(result.hwKey, result),
+      pricing,
+      assumptions,
+    );
     if (isProfitEstimatorRow(estimate)) rows.push(estimate);
     else skipped.push(estimate);
   }

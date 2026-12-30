@@ -1,4 +1,4 @@
-import { createAdminSql } from './etl/db-utils';
+import { createAdminSql, type Sql } from './etl/db-utils';
 import { hasNoSslFlag } from './cli-utils';
 import {
   buildConversationStructure,
@@ -270,21 +270,21 @@ function defaultLabel(slug: string): string {
     .replace(/^CC TRACES WEKA/u, 'CC Traces Weka');
 }
 
-async function main(): Promise<void> {
-  const args = parseArgs();
-  const slug = slugFromDataset(args.dataset);
-  const variant = args.variant ?? inferVariant(slug);
-  const label = args.label ?? defaultLabel(slug);
-  const hfUrl = `https://huggingface.co/datasets/${args.dataset}`;
+export interface WekaDatasetTarget {
+  dataset: string;
+  slug: string;
+  label: string;
+  variant: string;
+  description?: string;
+  hfUrl: string;
+}
 
-  console.log(`=== ingest-weka-dataset: ${args.dataset} ===`);
-  console.log(`  slug=${slug} variant=${variant} label="${label}"`);
-
-  const sql = createAdminSql({ noSsl: hasNoSslFlag(), max: 1 });
-
-  const total = await getRowCount(args.dataset);
-  console.log(`  ${total} conversations on HF`);
-
+export function ingestWekaDataset(
+  sql: Sql,
+  args: WekaDatasetTarget,
+  conversations: AsyncIterable<RawWekaConversation>,
+): Promise<{ count: number; acc: Accumulator; cachedPct: number }> {
+  const { slug, label, variant, hfUrl } = args;
   const acc = newAccumulator();
   let blockSize = 64;
   let hashIdScope: string | null = null;
@@ -302,8 +302,8 @@ async function main(): Promise<void> {
   }
   const pending: ConvRow[] = [];
 
-  try {
-    await sql`
+  return sql.begin(async (tx) => {
+    await tx`
       insert into datasets (id, slug, label, variant, description, hf_url, license)
       values (${args.dataset}, ${slug}, ${label}, ${variant}, ${args.description ?? null}, ${hfUrl}, 'apache-2.0')
       on conflict (id) do update set
@@ -311,7 +311,7 @@ async function main(): Promise<void> {
         description = coalesce(excluded.description, datasets.description),
         hf_url = excluded.hf_url, license = excluded.license, ingested_at = now()
     `;
-    await sql`delete from dataset_conversations where dataset_id = ${args.dataset}`;
+    await tx`delete from dataset_conversations where dataset_id = ${args.dataset}`;
 
     const flush = async () => {
       if (pending.length === 0) return;
@@ -324,14 +324,14 @@ async function main(): Promise<void> {
         total_in: p.total_in,
         total_out: p.total_out,
         total_cached: p.total_cached,
-        structure: sql.json(p.structure as unknown as Parameters<typeof sql.json>[0]),
+        structure: tx.json(p.structure as unknown as Parameters<typeof tx.json>[0]),
       }));
-      await sql`insert into dataset_conversations ${sql(rows)}`;
+      await tx`insert into dataset_conversations ${tx(rows)}`;
       pending.length = 0;
     };
 
     let count = 0;
-    for await (const conv of iterRows(args.dataset, total, args.limit)) {
+    for await (const conv of conversations) {
       blockSize = conv.block_size ?? blockSize;
       hashIdScope = conv.hash_id_scope ?? hashIdScope;
       const structure = buildConversationStructure(conv);
@@ -354,14 +354,38 @@ async function main(): Promise<void> {
 
     const summary = buildSummary(acc, blockSize, hashIdScope);
     const chartData = buildChartData(acc);
-    await sql`
+    await tx`
       update datasets set
         conversation_count = ${count},
-        summary = ${sql.json(summary as unknown as Parameters<typeof sql.json>[0])},
-        chart_data = ${sql.json(chartData as unknown as Parameters<typeof sql.json>[0])},
+        summary = ${tx.json(summary as unknown as Parameters<typeof tx.json>[0])},
+        chart_data = ${tx.json(chartData as unknown as Parameters<typeof tx.json>[0])},
         ingested_at = now()
       where id = ${args.dataset}
     `;
+    return { count, acc, cachedPct: summary.cachedPct };
+  });
+}
+
+async function main(): Promise<void> {
+  const args = parseArgs();
+  const slug = slugFromDataset(args.dataset);
+  const variant = args.variant ?? inferVariant(slug);
+  const label = args.label ?? defaultLabel(slug);
+  const hfUrl = `https://huggingface.co/datasets/${args.dataset}`;
+
+  console.log(`=== ingest-weka-dataset: ${args.dataset} ===`);
+  console.log(`  slug=${slug} variant=${variant} label="${label}"`);
+
+  const sql = createAdminSql({ noSsl: hasNoSslFlag(), max: 1 });
+
+  try {
+    const total = await getRowCount(args.dataset);
+    console.log(`  ${total} conversations on HF`);
+    const { count, acc, cachedPct } = await ingestWekaDataset(
+      sql,
+      { dataset: args.dataset, slug, label, variant, description: args.description, hfUrl },
+      iterRows(args.dataset, total, args.limit),
+    );
 
     console.log(`\n  ingested ${count} conversations`);
     console.log(
@@ -369,7 +393,7 @@ async function main(): Promise<void> {
     );
     console.log(
       `  totals: in=${acc.totalIn.toLocaleString()} out=${acc.totalOut.toLocaleString()} ` +
-        `cached=${acc.totalCached.toLocaleString()} (${(summary.cachedPct * 100).toFixed(1)}% of input)`,
+        `cached=${acc.totalCached.toLocaleString()} (${(cachedPct * 100).toFixed(1)}% of input)`,
     );
     console.log('\n=== done ===');
     console.log('  Purge the API cache: POST /api/v1/invalidate');
@@ -378,7 +402,8 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+if (import.meta.main)
+  main().catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });

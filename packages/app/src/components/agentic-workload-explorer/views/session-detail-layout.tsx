@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
 import { Card } from '@/components/ui/card';
+import { RetryableQueryError } from '@/components/ui/retryable-query-error';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 import {
@@ -51,6 +52,7 @@ const STRINGS = {
     requestsHeading: 'Requests',
     loading: (remaining: string) => `Loading... (${remaining} remaining)`,
     sessionNotFound: 'Session not found',
+    failedToLoad: 'Failed to load session',
     oldest: 'Oldest',
     newest: 'Newest',
     sessionView: 'Session view',
@@ -78,6 +80,7 @@ const STRINGS = {
     requestsHeading: '请求',
     loading: (remaining: string) => `加载中…（剩余 ${remaining}）`,
     sessionNotFound: '未找到会话',
+    failedToLoad: '会话加载失败',
     oldest: '最早',
     newest: '最新',
     sessionView: '会话视图',
@@ -108,10 +111,14 @@ export default function SessionLayout({ children }: { children: React.ReactNode 
   const id = params.id as string;
   const [data, setData] = useState<SessionDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [failures, setFailures] = useState(0);
   const [reversed, setReversed] = useState(false);
   const [loadDir, setLoadDir] = useState<'asc' | 'desc'>('asc');
   const chunkSizeRef = useRef(PAGE_SIZE);
+  const generationRef = useRef(0);
+  const loadingMoreRef = useRef(false);
   const hasMore = data ? data.requests.length < data.total : false;
   const relativePath = explorerRelativePath(pathname) ?? '';
   const tab = relativePath.slice(`/sessions/${id}/`.length).split('/')[0] ?? '';
@@ -126,7 +133,7 @@ export default function SessionLayout({ children }: { children: React.ReactNode 
         `/api/v1/agentic-workload-explorer/sessions/${id}?limit=${limit}&offset=${offset}&sort=${loadDir}${withHashIds ? '' : '&hashes=0'}`,
       );
       if (!res.ok) {
-        if (limit > MIN_PAGE_SIZE) {
+        if (res.status !== 404 && limit > MIN_PAGE_SIZE) {
           const smaller = Math.max(MIN_PAGE_SIZE, Math.floor(limit / 2));
           chunkSizeRef.current = smaller;
           return fetchPage(offset, smaller);
@@ -138,72 +145,72 @@ export default function SessionLayout({ children }: { children: React.ReactNode 
     [id, loadDir, withHashIds],
   );
 
-  const mergeMore = useCallback((more: SessionDetail) => {
-    setData((prev) =>
-      prev
-        ? {
+  async function loadNextPage(limit: number) {
+    if (!data || loadingMoreRef.current) return;
+    const nextOffset = data.requests.length;
+    if (nextOffset >= data.total) return;
+    const generation = generationRef.current;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    try {
+      const more = await fetchPage(nextOffset, limit);
+      if (generation !== generationRef.current) return;
+      setFailures(0);
+      setData(
+        (prev) =>
+          prev && {
             ...prev,
             requests: [...prev.requests, ...more.requests],
             total: more.total,
             offset: more.offset,
             limit: more.limit,
-          }
-        : more,
-    );
-  }, []);
-
-  const loadMoreCb = useCallback(() => {
-    if (!data || loadingMore) return;
-    const nextOffset = data.requests.length;
-    if (nextOffset >= data.total) return;
-    setLoadingMore(true);
-    fetchPage(nextOffset, chunkSizeRef.current)
-      .then(mergeMore)
-      .catch(console.error)
-      .finally(() => setLoadingMore(false));
-  }, [data, loadingMore, fetchPage, mergeMore]);
+          },
+      );
+    } catch (error) {
+      if (generation === generationRef.current) {
+        chunkSizeRef.current = PAGE_SIZE;
+        setFailures((count) => count + 1);
+      }
+      throw error;
+    } finally {
+      if (generation === generationRef.current) {
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
+      }
+    }
+  }
 
   const sentinelRef = useInfiniteScroll({
     hasMore,
     loading: loadingMore,
-    onLoadMore: loadMoreCb,
+    failures,
+    onLoadMore: () => void loadNextPage(chunkSizeRef.current).catch(console.error),
   });
 
-  useEffect(() => {
-    let stale = false;
+  const loadFirstPage = useCallback(() => {
+    const generation = ++generationRef.current;
+    loadingMoreRef.current = false;
+    setLoadingMore(false);
+    setFailures(0);
     setLoading(true);
     setData(null);
     chunkSizeRef.current = PAGE_SIZE;
     fetchPage(0, PAGE_SIZE)
       .then((d) => {
-        if (!stale) setData(d);
+        if (generation === generationRef.current) setData(d);
       })
-      .catch(() => {
-        if (!stale) setData(null);
+      .catch((error: Error) => {
+        if (generation === generationRef.current) setNotFound(error.message === '404');
       })
       .finally(() => {
-        if (!stale) setLoading(false);
+        if (generation === generationRef.current) setLoading(false);
       });
-    return () => {
-      stale = true;
-    };
   }, [fetchPage]);
+  useEffect(loadFirstPage, [loadFirstPage]);
 
   async function loadUntil(requestIndex: number) {
-    if (!data) return;
-    if (data.requests.length >= requestIndex) return;
-    const nextOffset = data.requests.length;
-    if (nextOffset >= data.total) return;
-    const needed = requestIndex - data.requests.length;
-    setLoadingMore(true);
-    try {
-      const more = await fetchPage(nextOffset, Math.min(needed, chunkSizeRef.current));
-      mergeMore(more);
-    } catch (error) {
-      console.error(error);
-    } finally {
-      setLoadingMore(false);
-    }
+    if (!data || data.requests.length >= requestIndex) return;
+    await loadNextPage(Math.min(requestIndex - data.requests.length, chunkSizeRef.current));
   }
 
   if (loading) {
@@ -221,10 +228,17 @@ export default function SessionLayout({ children }: { children: React.ReactNode 
   }
 
   if (!data) {
-    return (
+    return notFound ? (
       <div className="flex items-center justify-center h-64 text-muted-foreground">
         {t.sessionNotFound}
       </div>
+    ) : (
+      <RetryableQueryError
+        message={t.failedToLoad}
+        analyticsEvent="agentic_workload_session_retry_clicked"
+        onRetry={loadFirstPage}
+        testId="session-query-error"
+      />
     );
   }
   const { session, requests } = data;
@@ -233,11 +247,12 @@ export default function SessionLayout({ children }: { children: React.ReactNode 
 
   function selectReversed(next: boolean) {
     setReversed(next);
-    if (data && data.requests.length >= data.total) return;
+    const nextDir = next ? 'desc' : 'asc';
+    if (nextDir === loadDir || (data && data.requests.length >= data.total)) return;
     setData(null);
     setLoading(true);
     chunkSizeRef.current = PAGE_SIZE;
-    setLoadDir(next ? 'desc' : 'asc');
+    setLoadDir(nextDir);
   }
 
   const displayReversed = reversed !== (loadDir === 'desc');

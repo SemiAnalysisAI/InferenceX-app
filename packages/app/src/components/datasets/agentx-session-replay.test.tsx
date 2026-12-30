@@ -160,3 +160,13 @@ it('is a still chart whose tabs switch cases when the reader prefers reduced mot
   expect(figure().dataset.replay).toBe('rest');
   expect(container.querySelectorAll('[data-testid=agentx-session-replay-callout]')).toHaveLength(3);
 });
+
+it('shows the picked case from its rest frame when its tab is pressed while the rows are off screen', () => {
+  stubMatchMedia();
+  show('en');
+  expect(steady.restFrame.step).toBeGreaterThanOrEqual(subagents.data.steps.length);
+  showRows(0);
+  act(() => tabs()[1].click());
+  expect(figure().dataset.replayCase).toBe('subagents');
+  expect(figure().dataset.replay).toBe(subagents.restFrame.phase);
+});

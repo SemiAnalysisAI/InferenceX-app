@@ -155,6 +155,17 @@ export function trackVirtualPageview(href: string, navigationType: string): void
 }
 
 /**
+ * Keeps the current page view across a client rewrite of the pathname that is not a new page (filters
+ * folded into the path), so the next event or router report neither records a `$pageview` nor re-arms
+ * `trackOncePerPageview`.
+ */
+export function continuePageview(href: string): void {
+  if (typeof window === 'undefined' || !lastPageview) return;
+  const url = pageviewHref(new URL(href, window.location.origin).href);
+  lastPageview = { pathname: url.pathname, href: url.href };
+}
+
+/**
  * Tracks `eventName` at most once per page view (the same unit `$pageview` counts), keyed by
  * `dedupeKey`. Remounts, StrictMode double effects and dependency changes on the same page are
  * dropped. Navigating away and back is a new page view and tracks again. Returns whether it sent.

@@ -4,6 +4,7 @@ import { EMBED_SKIN_HEADER, EMBED_THEME_HEADER, isEmbedPathname } from '@/lib/em
 import { captureClientRequest } from '@/lib/analytics/cli-request-analytics';
 import { compareCanonicalRedirectUrl } from '@/lib/compare/compare-canonical-redirect';
 import { modelRouteRedirectUrl } from '@/lib/routing/model-route-redirect';
+import { pastDefaultsRedirectUrl } from '@/lib/routing/past-defaults-redirect';
 import { powerXRedirectUrl } from '@/lib/routing/powerx-redirect';
 import { modelRequiresFeatureGate } from '@/lib/catalog/data-mappings';
 import {
@@ -18,7 +19,8 @@ const EMBED_CSP = 'frame-ancestors *';
 // Next reads this statically, so it must stay a literal. Only requests with work to do run the
 // proxy. That means CLI analytics on API routes (only the CLI and skill user agents are counted,
 // so browser API calls skip it), embed headers, legacy Inference power links that redirect to
-// PowerX, saved gated model selections, model-route aliases and retired profit filters,
+// PowerX, share links old enough to mean former defaults, saved gated model selections,
+// model-route aliases and retired profit filters,
 // legacy OperatorX `?op=` links, dashboard paths from before the `/infx` and `/opx` split, old
 // `/ubenchx` paths, and
 // compare share links whose slug needs canonicalizing with
@@ -43,8 +45,12 @@ export const config: ProxyConfig = {
       source: '/:locale(zh)?/infx/inference/:slug?',
       has: [{ type: 'query', key: 'g_model', value: 'GLM-5[.]3-Flash' }],
     },
+    {
+      source: '/:locale(zh)?/infx/:tab(inference|calculator)',
+      has: [{ type: 'query', key: 'g_rundate', value: '(?:2025-|2026-0|2026-10-[0-2]).*' }],
+    },
     { source: '/:locale(zh)?/opx/:category?', has: [{ type: 'query', key: 'op' }] },
-    '/:locale(zh)?/:tab(inference|profit-estimator|profit-estimator-per-gigawatt|evaluation|historical|calculator|fleet|first-token|cache-reuse|gpu-specs|submissions|ai-chart|current-inferencex-image|agentic-workload-explorer|agentx|operatorx|ubenchx|powerx|collectivex|video)/:path*',
+    '/:locale(zh)?/:tab(inference|profit-estimator|profit-estimator-per-gigawatt|evaluation|historical|calculator|fleet|first-token|cache-reuse|gpu-specs|submissions|current-inferencex-image|agentic-workload-explorer|agentx|operatorx|ubenchx|powerx|collectivex|video)/:path*',
     '/:locale(zh)?/infx',
     '/:locale(zh)?/infx/:tab(calculator|historical|profit-estimator|profit-estimator-per-gigawatt)/:slug(deepseek|kimi|kimi-k25|qwen|glm|glm-5|glm-5-2|minimax|minimax-m25|llama|gptoss|[^/]*[A-Z][^/]*)/:filters*',
     {
@@ -78,6 +84,8 @@ export function proxy(request: NextRequest, event: Pick<NextFetchEvent, 'waitUnt
   const url = legacy ?? request.nextUrl;
   const powerX = powerXRedirectUrl(url);
   if (powerX) return NextResponse.redirect(powerX);
+  const pastDefaults = pastDefaultsRedirectUrl(url);
+  if (pastDefaults) return NextResponse.redirect(pastDefaults);
   const compare = compareCanonicalRedirectUrl(url);
   if (compare) return NextResponse.redirect(compare, 308);
   const operatorX = operatorXCategoryRedirectUrl(url);

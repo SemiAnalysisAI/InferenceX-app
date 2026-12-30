@@ -1,6 +1,7 @@
 'use client';
 
 import * as d3 from 'd3';
+import { hidesServingImage } from '@/lib/catalog/serving-image';
 import React, { useEffect, useMemo, useRef } from 'react';
 
 import {
@@ -289,6 +290,15 @@ const FrontierChart = React.memo(
       [history, styles],
     );
 
+    const curveIdentity = useMemo(
+      () =>
+        history.series
+          .flatMap(({ key, changes }) =>
+            changes.map(({ date, vertices }) => [key, date, ...vertices.map((v) => [v.x, v.y])]),
+          )
+          .join('|'),
+      [history],
+    );
     const styleIdentity = useMemo(
       () =>
         [...styles]
@@ -353,7 +363,7 @@ const FrontierChart = React.memo(
               { value: v.x.toFixed(1), label: axisLabelUnit(xLabel) },
             ],
             summary: `${t.conc} ${v.conc} · ${v.precision.toUpperCase()} · ${formatDate(v.measured)}`,
-            body: `<div style="font-size: 11px; color: var(--muted-foreground);">${t.image} ${escapeHtml(shortImage(v.image, t.unknown))}${note ? `<br />${escapeHtml(note.text)}` : ''}${run}</div>${dismiss}`,
+            body: `<div style="font-size: 11px; color: var(--muted-foreground);">${hidesServingImage(v.config) ? '' : `${t.image} ${escapeHtml(shortImage(v.image, t.unknown))}`}${note ? `${hidesServingImage(v.config) ? '' : '<br />'}${escapeHtml(note.text)}` : ''}${run}</div>${dismiss}`,
           },
           pinned ? { pinned: true, interactive: true } : {},
         );
@@ -845,7 +855,7 @@ const FrontierChart = React.memo(
       {
         type: 'custom' as const,
         key: 'frontier-chart',
-        displayIdentity: `${dateIndex}|${styleIdentity}|${variant}|${locale}`,
+        displayIdentity: `${dateIndex}|${styleIdentity}|${variant}|${locale}|${curveIdentity}`,
         render: draw,
         onDisplayUpdate: draw,
         onZoom: (

@@ -46,7 +46,7 @@ const result = {
   resultKey: 'b200',
   value: 1_000,
   inputTokenShare: 0.8,
-  cacheHitRate: undefined,
+  cacheHitRate: 0,
 };
 
 function row(value: ReturnType<typeof estimateSkuProfit>): ProfitEstimatorRow {
@@ -77,19 +77,22 @@ describe('clampPercent', () => {
 });
 
 describe('estimateSkuProfit', () => {
-  it('does not substitute theory or full input price for incomplete cache measurements', () => {
-    const [incomplete] = applyTheoreticalCacheHitRate([
-      { ...result, cacheIncomplete: true, theoreticalCacheHitRate: 0.95 },
+  it.each([
+    ['withheld', { cacheIncomplete: true, theoreticalCacheHitRate: 0.95 }],
+    ['never recorded', {}],
+  ])('does not substitute theory or full input price for a cache rate %s', (_, evidence) => {
+    const [unknown] = applyTheoreticalCacheHitRate([
+      { ...result, cacheHitRate: undefined, ...evidence },
     ]);
-    expect(incomplete.cacheHitRate).toBeUndefined();
+    expect(unknown.cacheHitRate).toBeUndefined();
     const assumptions = { utilizationPct: 100, labCutPct: 30, basis: 'gw-year' as const };
-    expect(
-      isProfitEstimatorRow(estimateSkuProfit(incomplete, B200, FLAT_PRICING, assumptions)),
-    ).toBe(false);
+    expect(isProfitEstimatorRow(estimateSkuProfit(unknown, B200, FLAT_PRICING, assumptions))).toBe(
+      false,
+    );
     const flat = { ...FLAT_PRICING, cachedInputPerMillion: 1 };
-    expect(
-      row(estimateSkuProfit(incomplete, B200, flat, assumptions)).revenuePerGpuHour,
-    ).toBeCloseTo(3.6);
+    expect(row(estimateSkuProfit(unknown, B200, flat, assumptions)).revenuePerGpuHour).toBeCloseTo(
+      3.6,
+    );
   });
 
   it('stacks TCO, license fee and profit back up to revenue at 100% utilization', () => {
@@ -266,10 +269,10 @@ describe('estimateProfitRows', () => {
     };
     const { rows, skipped } = estimateProfitRows(
       [
-        { hwKey: 'h200', resultKey: 'h200', value: 400 },
-        { hwKey: 'b200', resultKey: 'b200', value: 1_000 },
-        { hwKey: 'cheap', resultKey: 'cheap', value: 600 },
-        { hwKey: 'ghost', resultKey: 'ghost', value: 5_000 },
+        { hwKey: 'h200', resultKey: 'h200', value: 400, cacheHitRate: 0 },
+        { hwKey: 'b200', resultKey: 'b200', value: 1_000, cacheHitRate: 0 },
+        { hwKey: 'cheap', resultKey: 'cheap', value: 600, cacheHitRate: 0 },
+        { hwKey: 'ghost', resultKey: 'ghost', value: 5_000, cacheHitRate: 0 },
       ],
       (hwKey) => specs[hwKey]!,
       FLAT_PRICING,

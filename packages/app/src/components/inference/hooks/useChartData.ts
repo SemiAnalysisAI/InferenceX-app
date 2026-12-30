@@ -98,7 +98,6 @@ export {
   applyScopeFilters,
   buildComparisonDates,
   dedupeRowsToLatestPerConfig,
-  derivedModeRoofline,
   filterByGPU,
   filterOverviewHistoryRows,
   flipRooflineDirection,
@@ -285,7 +284,6 @@ export function useChartData(
 
   const queryLoading =
     baseLoading || (Boolean(selectedRunId) && runLoading) || (preferVr && preferredLoading);
-  const queryError = baseError ?? (selectedRunId ? runError : null);
 
   const comparisonDates = useMemo(
     () => buildComparisonDates(selectedGPUs, selectedDates, selectedDateRange, selectedRunDate),
@@ -302,15 +300,20 @@ export function useChartData(
   });
 
   const comparisonLoading = comparisonQueries.some((q) => q.isLoading);
+  const queryError =
+    baseError ??
+    (selectedRunId ? runError : null) ??
+    comparisonQueries.find((q) => q.isLoadingError)?.error;
 
   // Points carry modeled system power, so the chart waits for the lazily loaded model too.
   const modelSystemPower = useSystemPowerModeler();
   const loading = video
     ? (!videoQuery.data || !videoPowerX) && !videoQuery.error && !videoModuleError
-    : queryLoading ||
-      !allRows ||
-      !modelSystemPower ||
-      (comparisonDates.length > 0 && comparisonLoading);
+    : !queryError &&
+      (queryLoading ||
+        !allRows ||
+        !modelSystemPower ||
+        (comparisonDates.length > 0 && comparisonLoading));
   const refreshing = video
     ? !loading && videoQuery.isFetching
     : !loading && (basePlaceholder || baseFetching);
@@ -499,14 +502,19 @@ export function useChartData(
         } else if (resolved.branch === 'e2e-ttft-override') {
           xAxisLabel = ttftLabel;
           xAxisLabelZh = ttftLabelZh;
+        } else if (resolved.branch === 'e2e-normalized-override') {
+          xAxisLabel = 'E2E Normalized Interactivity (tok/s/user)';
+          xAxisLabelZh = '端到端归一化交互性 (tok/s/user)';
         }
 
         const headingKey = `${selectedYAxisMetric}_heading` as keyof ChartDefinition;
         let chartHeading = isTtftOverride
           ? `vs. ${ttftPctlWord} Time To First Token`
-          : selectedXAxisMode === undefined
-            ? (chartDef[headingKey] as string) || chartDef.heading
-            : chartDef.heading;
+          : resolved.branch === 'e2e-normalized-override'
+            ? 'vs. E2E Normalized Interactivity'
+            : selectedXAxisMode === undefined
+              ? (chartDef[headingKey] as string) || chartDef.heading
+              : chartDef.heading;
         if (isAgentic) {
           const pctlWord = selectedPercentile.toUpperCase();
           xAxisLabel = applyAgenticPercentileToXLabel(xAxisLabel, pctlWord);
@@ -675,10 +683,10 @@ export function useChartData(
       (selectedYAxisMetric === 'y_costUser' || selectedYAxisMetric === 'y_tokensPerDollarUser') &&
       userCosts
     ) {
-      dataSource = chartData.map((d) => calculateCostsForGpus(d, userCosts));
+      dataSource = chartData.map((d) => calculateCostsForGpus(d, userCosts, tcoBasis));
     }
     if (selectedYAxisMetric === 'y_powerUser' && userPowers) {
-      dataSource = chartData.map((d) => calculatePowerForGpus(d, userPowers));
+      dataSource = chartData.map((d) => calculatePowerForGpus(d, userPowers, tcoBasis));
     }
     if (usesTokenSalePricing(selectedYAxisMetric)) {
       dataSource = chartData.map((d) => applyTokenRevenuePricing(d, tokenRevenuePricing));

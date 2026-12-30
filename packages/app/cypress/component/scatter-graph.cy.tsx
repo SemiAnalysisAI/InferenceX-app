@@ -326,8 +326,8 @@ describe('ScatterGraph', () => {
         server_gpu_cache_hit_rate: 0.707,
         server_cpu_cache_hit_rate: 0.242,
         theoretical_cache_hit_rate: 0.973,
-        total_prompt_tokens: 566443844,
-        total_generation_tokens: 4180360,
+        client_prompt_tokens: 566443844,
+        client_generation_tokens: 4180360,
       }),
     ];
     mountWithProviders(
@@ -1108,8 +1108,8 @@ describe('ScatterGraph', () => {
       server_gpu_cache_hit_rate: 0.067,
       server_cpu_cache_hit_rate: 0.903,
       theoretical_cache_hit_rate: 0.969,
-      total_prompt_tokens: 566443844,
-      total_generation_tokens: 4180360,
+      client_prompt_tokens: 566443844,
+      client_generation_tokens: 4180360,
     };
     const data = [
       createMockInferenceData({ hwKey: 'b200_trt', x: 64, y: 320, ...rich }),
@@ -2531,7 +2531,7 @@ describe('ChartDisplay engine comparison guard', () => {
     cy.get('@setUnifiedOverlaySelection').should('not.have.been.called');
   });
 
-  it('renders the table columns without the median interactivity or TTFT columns', () => {
+  it('renders the table columns with P90 TTFT and without the median interactivity column', () => {
     const chartDefinition = createMockChartDefinition({
       chartType: 'interactivity',
       x: 'median_intvty',
@@ -2574,7 +2574,9 @@ describe('ChartDisplay engine comparison guard', () => {
       expect(headers).to.not.include('Median Interactivity (tok/s)');
       expect(headers.filter((h) => h.toLowerCase().includes('interactivity'))).to.have.length(1);
       expect(headers).to.not.include('Median TTFT (ms)');
-      expect(headers.filter((h) => h.toLowerCase().includes('ttft'))).to.have.length(0);
+      expect(headers.filter((h) => h.toLowerCase().includes('ttft'))).to.deep.equal([
+        'P90 TTFT (s)',
+      ]);
     });
   });
 

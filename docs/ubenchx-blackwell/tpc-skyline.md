@@ -2,7 +2,7 @@
 
 `/ubx/blackwell/tpc-skyline` and its `/zh` sibling show one card, "SM-to-SM Latency": the heatmap of how much the L2 latency profiles of any two SMs of a B200 differ, with the B200's measured TPC skyline as its subtitle (`B200 SXM · TPC skyline: 11 GPCs, 148 SMs, TPCs per GPC [10, 10, 10, 9, 9, 9, 9, 5, 1, 1, 1]`). The URL keeps the `tpc-skyline` slug of the test. It follows the floorsweep and die-to-die part of the article "Dissecting Nvidia Blackwell", and the heatmap is the figure at the top of the [microbench-blackwell](https://github.com/SemiAnalysisAI/microbench-blackwell) README.
 
-The full table of measured TPC groupings (H100 SXM, H200 SXM, B200 SXM, B300 SXM, GB200 NVL72) is on the cross-hardware TPC Skyline page (`/ubx/tpc-skyline`), with the Huawei 950PR SKU configurations. This page does not draw that table, and it has no Methodology fold or device table: under the heatmap are its three means and the source link.
+The full table of measured TPC groupings (H100 SXM, H200 SXM, B200 SXM, B300 SXM, GB200 NVL72, VR NVL72) is on the cross-hardware TPC Skyline page (`/ubx/tpc-skyline`), with the Huawei 950PR SKU configurations. This page does not draw that table, and it has no Methodology fold or device table: under the heatmap are its three means and the source link.
 
 ## Menu
 

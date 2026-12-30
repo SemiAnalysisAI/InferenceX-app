@@ -2,6 +2,7 @@ import {
   ArrowRight,
   BookOpen,
   Download,
+  Film,
   MessageSquareText,
   Newspaper,
   Palette,
@@ -20,13 +21,25 @@ import {
   LANDING_BANNER_STORAGE_KEY,
   TRAINIUM3_GLM_5_2_AGENTX_URL,
 } from '@/lib/nudges/landing-banner';
-import { GRADIENT_NUDGE_EVENT, NUDGE_SLOTS } from '@/lib/nudges/inline-slot';
+import {
+  RECAP_MODAL_END,
+  RECAP_MODAL_ID,
+  RECAP_MODAL_REPEAT_MS,
+  RECAP_MODAL_STORAGE_KEY,
+} from '@/lib/nudges/recap-modal';
+import {
+  GRADIENT_NUDGE_EVENT,
+  NUDGE_SLOT_MOUNTED_EVENT,
+  NUDGE_SLOTS,
+} from '@/lib/nudges/inline-slot';
 
 import { GitHubIcon } from '@/components/ui/github-icon';
 import { AmazonIcon } from '@/components/ui/amazon-icon';
 import { STARRED_EVENT, STARRED_KEY } from '@/lib/github/star-storage';
 import type { NudgeDefinition } from './types';
 import { AGENTX_ROUTE, dashboardRouteForPathname } from '@/lib/routing/dashboard-routes';
+import { inferenceModelForPathname } from '@/lib/routing/inference-model-slug';
+import { hidesDeployment } from '@/lib/catalog/serving-image';
 
 const GITHUB_REPO_URL = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}`;
 
@@ -49,6 +62,12 @@ export function isPhoneWidthPowerX(): boolean {
 
 const notPhoneWidthPowerX = () => !isPhoneWidthPowerX();
 
+/** A model page whose results publish no run links, so the reproducibility toast does not apply. */
+export function isPrivateDeploymentModelPage(): boolean {
+  if (typeof window === 'undefined') return false;
+  return hidesDeployment({ model: inferenceModelForPathname(window.location.pathname) });
+}
+
 function localizedNudgeHref(enPath: string): string {
   if (typeof window === 'undefined') return enPath;
   return localePath(enPath, isZhPathname(window.location.pathname) ? 'zh' : 'en');
@@ -69,7 +88,7 @@ export const NUDGE_REGISTRY: NudgeDefinition[] = [
     trigger: { type: 'timer', delayMs: 1500 },
     dismissal: { type: 'permanent' },
     storageKey: 'inferencex-reproducibility-nudge-dismissed',
-    conditions: [{ check: notPhoneWidthPowerX }],
+    conditions: [{ check: notPhoneWidthPowerX }, { check: () => !isPrivateDeploymentModelPage() }],
     priority: 10,
     scope: 'dashboard',
     content: {
@@ -195,13 +214,11 @@ export const NUDGE_REGISTRY: NudgeDefinition[] = [
   {
     id: 'filter-hint',
     type: 'inline',
-    trigger: [
-      { type: 'timer', delayMs: 2500 },
-      { type: 'event', event: 'inferencex:tab-change', delayMs: 800 },
-    ],
+    // Shown later, it would push the legend down under the reader's pointer.
+    trigger: [{ type: 'immediate' }, { type: 'event', event: NUDGE_SLOT_MOUNTED_EVENT }],
     dismissal: { type: 'permanent' },
     storageKey: 'inferencex-filter-hint-nudge-dismissed',
-    conditions: [{ check: isOnInferenceTab, listenEvent: 'inferencex:tab-change' }],
+    conditions: [{ check: isOnInferenceTab }],
     priority: 12,
     scope: 'dashboard',
     content: {
@@ -209,9 +226,9 @@ export const NUDGE_REGISTRY: NudgeDefinition[] = [
       title: 'Too Much on the Chart?',
       titleZh: '图表太拥挤？',
       description:
-        'Filter the legend below by vendor (NVIDIA or AMD), disaggregated or aggregated serving (disagg/agg), precision (FP8/FP4) and more to compare only what you care about.',
+        'Click a name in the legend to show only that line, then click more names to add them. Quick Filters narrow the legend by vendor, framework and more.',
       descriptionZh:
-        '使用下方图例按厂商 (NVIDIA 或 AMD)、分离式或聚合式服务 (disagg/agg)、精度 (FP8/FP4) 等筛选，只对比您关心的内容。',
+        '点击图例中的名称，即可只显示对应曲线；再点击其他名称可继续添加。“快捷筛选”可按厂商、框架、部署模式等缩小图例范围。',
       testId: 'filter-hint-nudge',
       slot: NUDGE_SLOTS.inferenceLegend,
     },
@@ -224,7 +241,7 @@ export const NUDGE_REGISTRY: NudgeDefinition[] = [
   {
     id: 'eval-samples',
     type: 'inline',
-    trigger: { type: 'timer', delayMs: 1500 },
+    trigger: { type: 'immediate' },
     dismissal: {
       type: 'timed',
       durationMs: 7 * 24 * 60 * 60 * 1000,
@@ -251,11 +268,38 @@ export const NUDGE_REGISTRY: NudgeDefinition[] = [
   },
 
   {
+    id: RECAP_MODAL_ID,
+    type: 'modal',
+    trigger: { type: 'idle' },
+    // Dismissals saved as '1' before this was timed read as long expired, so they show again too.
+    dismissal: { type: 'timed', durationMs: RECAP_MODAL_REPEAT_MS },
+    storageKey: RECAP_MODAL_STORAGE_KEY,
+    schedule: { hideAfter: RECAP_MODAL_END },
+    priority: 55,
+    scope: 'landing',
+    content: {
+      icon: Film,
+      title: 'InferenceX 2026 Recap',
+      titleZh: 'InferenceX 2026 年度回顾',
+      description: 'A 94-second video with sound. Press play to start it.',
+      descriptionZh: '时长 94 秒的有声视频，点击播放即可观看。',
+      testId: 'recap-modal',
+      centered: true,
+      // As wide as 16:9 allows without pushing the player past the viewport's height.
+      maxWidthClass: 'max-w-[min(64rem,calc((100dvh-6rem)*16/9))]',
+    },
+    analytics: {
+      shown: 'recap_modal_shown',
+      dismissed: 'recap_modal_dismissed',
+    },
+  },
+  {
     id: 'landing-news-modal',
     type: 'modal',
     trigger: { type: 'idle' },
     dismissal: { type: 'timed', durationMs: 24 * 60 * 60 * 1000 },
     storageKey: LAUNCH_MODAL_STORAGE_KEY,
+    schedule: { showAfter: RECAP_MODAL_END },
     priority: 50,
     scope: 'landing',
     content: {

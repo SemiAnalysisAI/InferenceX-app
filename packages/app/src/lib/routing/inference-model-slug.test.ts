@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 
+import { MODELS_WITHOUT_RESULTS } from '@semianalysisai/inferencex-constants';
+
 import { COMPARE_MODEL_SLUGS } from '../compare/compare-slug';
 import { getModelCategory, Model, MODEL_OPTIONS } from '../catalog/data-mappings';
 import {
@@ -30,10 +32,12 @@ describe('isInferenceDashboardPath', () => {
 });
 
 describe('INFERENCE_MODEL_SLUGS registry', () => {
-  it('covers every non-hidden dashboard model exactly once', () => {
+  it('covers every non-hidden dashboard model with results exactly once', () => {
     const models = INFERENCE_MODEL_SLUGS.map((entry) => entry.model);
     expect(new Set(models).size).toBe(models.length);
-    expect(new Set(models)).toEqual(new Set(MODEL_OPTIONS));
+    expect(new Set(models)).toEqual(
+      new Set(MODEL_OPTIONS.filter((model) => !MODELS_WITHOUT_RESULTS.has(model))),
+    );
   });
 
   it('excludes hidden models', () => {
@@ -111,11 +115,23 @@ describe('getInferenceModelBySlug', () => {
     expect(getInferenceModelBySlug('glm-5')?.slug).toBe('glm-5-1');
   });
 
-  it('returns null for unknown and reserved segments', () => {
-    expect(getInferenceModelBySlug('agentic')).toBeNull();
-    expect(getInferenceModelBySlug('logs')).toBeNull();
-    expect(getInferenceModelBySlug('not-a-model')).toBeNull();
+  it.each([
+    ['glm-53', 'glm-5-3'],
+    ['glm-5.3', 'glm-5-3'],
+    ['glm-53-flash', 'glm-5-3-flash'],
+    ['kimi-k3-1-pro', 'kimi-k31-pro'],
+    ['deepseek-v4-1-flash', 'deepseek-v41-flash'],
+    ['qwen3-8-flash-next', 'qwen-3-8-flash-next'],
+  ])('resolves the spelling %s to %s', (spelling, slug) => {
+    expect(getInferenceModelBySlug(spelling)?.slug).toBe(slug);
   });
+
+  it.each(['agentic', 'logs', 'not-a-model', 'deepseek-v4-flash', 'qwen-3-8', 'glm-5-3101', '-'])(
+    'returns null for the unknown or reserved segment %s',
+    (segment) => {
+      expect(getInferenceModelBySlug(segment)).toBeNull();
+    },
+  );
 
   it('alias targets all resolve to canonical entries', () => {
     for (const [alias, target] of Object.entries(INFERENCE_MODEL_ALIASES)) {

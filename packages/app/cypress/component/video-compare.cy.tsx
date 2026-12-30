@@ -1,5 +1,9 @@
+import VideoFileChecks from '@/components/video-benchmark/VideoFileChecks';
+import { fileCheckReport } from '@/components/video-benchmark/file-checks';
+
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { useState } from 'react';
+import { artifactClips } from '@/components/video-benchmark/artifact-clips';
 import { parseStage, stagePointKey, writeStage } from '@/components/video-benchmark/clip-stage';
 import type { VideoHistoryPage } from '@/components/video-benchmark/history';
 import type { VideoPoint } from '@/components/video-benchmark/metrics';
@@ -28,7 +32,7 @@ const COLORS: Record<string, string> = {
 const colorFor = (key: string) => COLORS[key] ?? 'rgb(0, 0, 0)';
 
 const mediaUrl = (point: VideoPoint) =>
-  `/api/video-runs?run=${point.runId}&artifact=${point.artifactId}&format=published`;
+  `/api/video-runs?run=${point.runId}&artifact=${point.artifactId}&format=clips`;
 const sideVideo = (side: 'a' | 'b') =>
   cy.get(`[data-testid="video-results-clip"][data-side="${side}"] video`);
 const speaker = (side: 'a' | 'b') =>
@@ -252,12 +256,14 @@ function mountResultsClips(
             cy.intercept('GET', mediaUrl(point), { statusCode: 204 });
             saved.sources[0].assets = [];
             quality.reference.url = '';
-            cy.intercept(
-              'GET',
-              mediaUrl(point).replace('format=published', 'format=live'),
-              saved,
-            ).as(`results-${key}`);
-          } else cy.intercept('GET', mediaUrl(point), saved).as(`results-${key}`);
+            cy.intercept('GET', mediaUrl(point).replace('format=clips', 'format=live'), saved).as(
+              `results-${key}`,
+            );
+          } else {
+            const clips = artifactClips(saved);
+            for (const lead of leads ?? []) clips.sides[lead.id] = clips.sides[point.id];
+            cy.intercept('GET', mediaUrl(point), clips).as(`results-${key}`);
+          }
         });
       },
     );
@@ -885,4 +891,59 @@ describe('Video results clip stage', () => {
     cy.get('[data-testid="video-results-sources"] summary').click();
     cy.get('[data-testid="video-results-sources"]').should('not.contain', 'web encode');
   });
+});
+
+describe('Video file checks', () => {
+  // A playable clip: any failed check would have made its media invalid and kept it off the player.
+  const report = fileCheckReport([
+    { name: 'media.decode', status: 'passed', expected: true, observed: true },
+    { name: 'video.width', status: 'passed', expected: 1344, observed: 1344 },
+    {
+      name: 'video.motion_presence',
+      status: 'passed',
+      expected: { greater_than: 0.0009765625 },
+      observed: 0.00456,
+    },
+    { name: 'audio.required', status: 'passed', expected: true, observed: true },
+    { name: 'audio.sample_rate_hz', status: 'passed', expected: 32000, observed: 32000 },
+    { name: 'video.present', status: 'passed' },
+    { name: 'video.picture_presence', status: 'passed' },
+  ]);
+
+  for (const locale of ['en', 'zh'] as const) {
+    it(`keeps the table and more checks readable on ${locale === 'zh' ? 'phone' : 'desktop'} (${locale})`, () => {
+      cy.viewport(locale === 'zh' ? 332 : 1280, 844);
+      cy.mount(
+        <div className="mx-auto max-w-2xl p-4">
+          <VideoFileChecks report={report} locale={locale} label="H200" />
+        </div>,
+      );
+      const title = locale === 'zh' ? '文件验收' : 'File checks';
+      const more = locale === 'zh' ? '更多检查 (2)' : 'More checks (2)';
+      cy.get('[data-testid="video-results-file-checks"]').should('not.have.attr', 'open');
+      cy.get('[data-testid="video-results-file-checks"] summary')
+        .first()
+        .should('contain.text', `${title} · H200`)
+        .and('contain.text', locale === 'zh' ? '原始文件' : 'Original file')
+        .click();
+      cy.get('[data-testid="video-results-file-checks"] thead')
+        .should('contain.text', locale === 'zh' ? '要求' : 'Expected')
+        .should('contain.text', locale === 'zh' ? '实测' : 'Observed');
+      cy.get('[data-testid="video-results-file-checks"] tbody')
+        .should('contain.text', '1344')
+        .should('contain.text', '32000');
+      cy.get('[data-testid="video-results-file-checks-more"]').should('not.have.attr', 'open');
+      cy.get('[data-testid="video-results-file-checks-more"] summary').should('contain.text', more);
+      cy.get('[data-testid="video-results-file-checks-more"] summary').click();
+      cy.get('[data-testid="video-results-file-checks-more"]').should(
+        'contain.text',
+        locale === 'zh' ? '存在非空白帧' : 'Nonblank frame',
+      );
+      cy.document().then((document) => {
+        expect(document.documentElement.scrollWidth).to.be.at.most(
+          document.documentElement.clientWidth,
+        );
+      });
+    });
+  }
 });

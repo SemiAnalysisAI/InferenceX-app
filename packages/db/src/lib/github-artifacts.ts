@@ -141,15 +141,6 @@ export function fetchRunAttempt(repo: string, runId: string): number {
   return attempt;
 }
 
-export function assertRequestedRunAttempt(input: string, currentAttempt: number): void {
-  const requested = input.match(/\/attempts\/(?<attempt>\d+)/u)?.groups?.attempt;
-  if (requested && Number(requested) !== currentAttempt)
-    throw new Error(
-      `GitHub attempt ${currentAttempt} differs from requested ${requested}; ` +
-        'use retained artifacts and exact source metadata for historical-attempt ingestion',
-    );
-}
-
 export interface RunMeta {
   id: number;
   name: string;

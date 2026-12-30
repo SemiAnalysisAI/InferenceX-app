@@ -141,7 +141,7 @@ describe('Chinese (/zh) pages', () => {
         'have.text',
         'DeepSeek V4.1 Flash 推理基准测试',
       );
-      cy.get('[data-testid="tab-trigger-evaluation"]')
+      cy.get('[data-testid="footer-link-evaluation"]')
         .should('contain.text', '准确率评估')
         .and('have.attr', 'href')
         .and('match', /^\/zh\/infx\/evaluation/u);
@@ -382,6 +382,7 @@ describe('Chinese (/zh) pages', () => {
         date: '2026-08-22',
         total_datapoints: 8,
         distinct_sequences: 1,
+        scenarios: ['8k/1k'],
         distinct_concurrencies: 8,
         max_concurrency: 512,
         image: null,

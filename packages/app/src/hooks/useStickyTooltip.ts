@@ -24,6 +24,7 @@ export const useStickyTooltip = <T = any>(preserveReplacementPin = false) => {
         requestAnimationFrame(() => {
           // A chart can regain data and accept a new pin before the old close runs.
           if (preserveReplacementPin && pinnedPointRef.current !== null) return;
+          pinnedPointRef.current = null;
           setPinnedPoint(null);
           setPinnedPointIsOverlay(false);
         });

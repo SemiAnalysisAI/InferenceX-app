@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useParams } from 'next/navigation';
 import { ChevronDown } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -20,6 +20,7 @@ import {
   TableRow,
 } from '@/components/agentic-workload-explorer/ui/table';
 import { Badge } from '@/components/ui/badge';
+import { RetryableQueryError } from '@/components/ui/retryable-query-error';
 import {
   formatDollars,
   formatNumber,
@@ -53,6 +54,7 @@ const STRINGS = {
     output: 'Output',
     distribution: 'distribution',
     noData: 'No data',
+    failedToLoad: 'Failed to load token distributions',
     tokenStatistics: 'Token Statistics',
     requestsInRange: (n: number, min: string, max: string) =>
       `${n} request${n > 1 ? 's' : ''} in range ${min}–${max}`,
@@ -98,6 +100,7 @@ const STRINGS = {
     output: '输出',
     distribution: '分布',
     noData: '暂无数据',
+    failedToLoad: 'Token 分布加载失败',
     tokenStatistics: 'Token 统计',
     requestsInRange: (n: number, min: string, max: string) => `范围 ${min}–${max} 内 ${n} 个请求`,
     turn: (n: number) => `轮次 ${n}`,
@@ -142,24 +145,37 @@ interface StatsEntry {
   output: number;
 }
 
-function scrollToRow(turn: number) {
+interface RowRing {
+  el: Element;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+function scrollToRow(turn: number, ring: RefObject<RowRing | null>) {
   const el = document.querySelector(`#turn-${turn}`);
   if (el) {
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (ring.current) {
+      clearTimeout(ring.current.timer);
+      ring.current.el.classList.remove('ring-2', 'ring-primary');
+    }
     el.classList.add('ring-2', 'ring-primary');
-    setTimeout(() => el.classList.remove('ring-2', 'ring-primary'), 2000);
+    ring.current = {
+      el,
+      timer: setTimeout(() => el.classList.remove('ring-2', 'ring-primary'), 2000),
+    };
   }
 }
 
 export default function StatisticsPage() {
   const locale = useLocale();
   const t = STRINGS[locale];
-  const { requests, loadUntil } = useSession();
+  const { requests, total, loadUntil } = useSession();
   const params = useParams();
   const id = params.id as string;
-  const rows = buildStatRows(requests);
+  const rows = useMemo(() => buildStatRows(requests), [requests]);
   const [expandedGroups, setExpandedGroups] = useState<Set<number>>(new Set());
   const [statsEntries, setStatsEntries] = useState<StatsEntry[]>([]);
+  const [statsFailed, setStatsFailed] = useState(false);
   const [selectedBucket, setSelectedBucket] = useState<{
     key: string;
     bucketIdx: number;
@@ -167,14 +183,29 @@ export default function StatisticsPage() {
   } | null>(null);
   const [loadingRequest, setLoadingRequest] = useState<number | null>(null);
   const pendingScrollRef = useRef<HistogramEntry | null>(null);
+  const ringRef = useRef<RowRing | null>(null);
   const [rowLimit, setRowLimit, showMoreRows] = useRowLimit();
-
+  // Set together with the row limit, so the scroll runs once the row is on the page.
+  const [revealed, setRevealed] = useState<{ turn: number } | null>(null);
   useEffect(() => {
-    fetch(`/api/v1/agentic-workload-explorer/sessions/${id}/stats`)
-      .then((r) => r.json())
-      .then((data: { entries: StatsEntry[] }) => setStatsEntries(data.entries))
-      .catch(console.error);
+    if (revealed) scrollToRow(revealed.turn, ringRef);
+  }, [revealed]);
+
+  const loadStats = useCallback(async () => {
+    try {
+      const r = await fetch(`/api/v1/agentic-workload-explorer/sessions/${id}/stats`);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const data: { entries: StatsEntry[] } = await r.json();
+      setStatsEntries(data.entries);
+      setStatsFailed(false);
+    } catch (error) {
+      console.error(error);
+      setStatsFailed(true);
+    }
   }, [id]);
+  useEffect(() => {
+    void loadStats();
+  }, [loadStats]);
 
   useEffect(() => {
     const target = pendingScrollRef.current;
@@ -185,9 +216,17 @@ export default function StatisticsPage() {
       setLoadingRequest(null);
       revealTurn(info);
     } else {
-      void loadUntil(target.request);
+      // /stats numbers requests oldest first, which is not the row order when sorted newest first.
+      loadUntil(total).catch((error) => abandonJump(target, error));
     }
-  }, [requests.length, rows]);
+  }, [requests.length]);
+
+  function abandonJump(target: HistogramEntry, error: unknown) {
+    console.error(error);
+    if (pendingScrollRef.current !== target) return;
+    pendingScrollRef.current = null;
+    setLoadingRequest(null);
+  }
 
   function revealTurn(info: TurnInfo) {
     const rowIndex = rows.findIndex((r) => r.turn === info.turn);
@@ -195,18 +234,20 @@ export default function StatisticsPage() {
     if (info.kind === 'subagent_group') {
       setExpandedGroups((prev) => new Set(prev).add(info.turn));
     }
-    requestAnimationFrame(() => scrollToRow(info.turn));
+    setRevealed({ turn: info.turn });
   }
 
   async function navigateToRequest(entry: HistogramEntry) {
     const info = findTurn(entry.requestId, rows);
     if (info) {
+      pendingScrollRef.current = null;
+      setLoadingRequest(null);
       revealTurn(info);
       return;
     }
     setLoadingRequest(entry.request);
     pendingScrollRef.current = entry;
-    await loadUntil(entry.request);
+    await loadUntil(total).catch((error) => abandonJump(entry, error));
   }
 
   function toggleGroup(turn: number) {
@@ -318,108 +359,117 @@ export default function StatisticsPage() {
         />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {tokenCharts.map(({ title, key }) => {
-          const indexed = statsEntries
-            .map((e) => ({ request: e.request, requestId: e.requestId, value: e[key] }))
-            .filter((e) => e.value > 0);
-          if (indexed.length === 0) return <EmptyDistribution key={key} title={title} t={t} />;
-          const buckets = buildHistogram(indexed, 50);
-          const sorted = indexed.map((e) => e.value).toSorted((a, b) => a - b);
-          const percentiles = ['p25', 'p50', 'p75', 'p90', 'p99'].map((label) => ({
-            label,
-            value: percentileOf(sorted, Number(label.slice(1))),
-          }));
-          const selectedIdx = selectedBucket?.key === key ? selectedBucket.bucketIdx : null;
+      {statsFailed ? (
+        <RetryableQueryError
+          message={t.failedToLoad}
+          analyticsEvent="agentic_workload_statistics_retry_clicked"
+          onRetry={loadStats}
+          testId="session-statistics-query-error"
+        />
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          {tokenCharts.map(({ title, key }) => {
+            const indexed = statsEntries
+              .map((e) => ({ request: e.request, requestId: e.requestId, value: e[key] }))
+              .filter((e) => e.value > 0);
+            if (indexed.length === 0) return <EmptyDistribution key={key} title={title} t={t} />;
+            const buckets = buildHistogram(indexed, 50);
+            const sorted = indexed.map((e) => e.value).toSorted((a, b) => a - b);
+            const percentiles = ['p25', 'p50', 'p75', 'p90', 'p99'].map((label) => ({
+              label,
+              value: percentileOf(sorted, Number(label.slice(1))),
+            }));
+            const selectedIdx = selectedBucket?.key === key ? selectedBucket.bucketIdx : null;
 
-          return (
-            <ExpandableChart
-              key={key}
-              sharedZoom
-              title={`${title} ${t.distribution}`}
-              subtitle={t.sampleCount(indexed.length.toLocaleString(locale))}
-            >
-              {(expanded, close) => (
-                <>
-                  <DistributionHistogram
-                    buckets={buckets}
-                    percentiles={percentiles}
-                    format={formatNumber}
-                    axisLabel={`${title} ${t.tokens}`}
-                    total={indexed.length}
-                    expanded={expanded}
-                    selectedIdx={selectedIdx}
-                    onBucketClick={(bi) => {
-                      track('agentic_workload_statistics_bucket_selected', {
-                        key,
-                        bucket_index: bi,
-                      });
-                      setSelectedBucket(
-                        selectedIdx === bi
-                          ? null
-                          : { key, bucketIdx: bi, entries: buckets[bi].entries },
-                      );
-                    }}
-                  />
-                  {selectedIdx !== null && selectedBucket && (
-                    <div className="mt-3 border border-border/30 rounded-md p-2 bg-muted/30 max-h-48 overflow-y-auto">
-                      <p className="text-3xs text-muted-foreground mb-1.5 font-medium">
-                        {t.requestsInRange(
-                          selectedBucket.entries.length,
-                          formatNumber(buckets[selectedIdx].min),
-                          formatNumber(buckets[selectedIdx].max),
-                        )}
-                      </p>
-                      <div className="space-y-0.5">
-                        {selectedBucket.entries.map((e) => {
-                          const turnInfo = findTurn(e.requestId, rows);
-                          const isLoading = loadingRequest === e.request;
-                          return (
-                            <button
-                              key={e.request}
-                              disabled={isLoading}
-                              className="w-full flex items-center justify-between text-xs px-1.5 py-1 rounded hover:bg-muted transition-colors text-left disabled:opacity-50"
-                              onClick={(ev) => {
-                                ev.stopPropagation();
-                                track('agentic_workload_statistics_request_navigated', {
-                                  request: e.request,
-                                });
-                                close();
-                                void navigateToRequest(e);
-                              }}
-                            >
-                              <span className="flex items-center gap-1.5 tabular-nums">
-                                {isLoading && (
-                                  <span className="inline-block w-3 h-3 border border-current border-t-transparent rounded-full animate-spin" />
-                                )}
-                                {turnInfo ? (
-                                  <>
-                                    <span>{t.turn(turnInfo.turn)}</span>
-                                    {turnInfo.kind === 'subagent_group' ? (
-                                      <Badge variant="outline" className="text-3xs px-1 py-0">
-                                        {turnInfo.label}
-                                      </Badge>
-                                    ) : (
-                                      <span className="text-muted-foreground">{t.main}</span>
-                                    )}
-                                  </>
-                                ) : (
-                                  <span>{t.reqNum(e.request)}</span>
-                                )}
-                              </span>
-                              <span className="tabular-nums">{formatNumber(e.value)}</span>
-                            </button>
-                          );
-                        })}
+            return (
+              <ExpandableChart
+                key={key}
+                sharedZoom
+                title={`${title} ${t.distribution}`}
+                subtitle={t.sampleCount(indexed.length.toLocaleString(locale))}
+              >
+                {(expanded, close) => (
+                  <>
+                    <DistributionHistogram
+                      buckets={buckets}
+                      percentiles={percentiles}
+                      format={formatNumber}
+                      axisLabel={`${title} ${t.tokens}`}
+                      total={indexed.length}
+                      expanded={expanded}
+                      selectedIdx={selectedIdx}
+                      onBucketClick={(bi) => {
+                        track('agentic_workload_statistics_bucket_selected', {
+                          key,
+                          bucket_index: bi,
+                        });
+                        setSelectedBucket(
+                          selectedIdx === bi
+                            ? null
+                            : { key, bucketIdx: bi, entries: buckets[bi].entries },
+                        );
+                      }}
+                    />
+                    {selectedIdx !== null && selectedBucket && (
+                      <div className="mt-3 border border-border/30 rounded-md p-2 bg-muted/30 max-h-48 overflow-y-auto">
+                        <p className="text-3xs text-muted-foreground mb-1.5 font-medium">
+                          {t.requestsInRange(
+                            selectedBucket.entries.length,
+                            formatNumber(buckets[selectedIdx].min),
+                            formatNumber(buckets[selectedIdx].max),
+                          )}
+                        </p>
+                        <div className="space-y-0.5">
+                          {selectedBucket.entries.map((e) => {
+                            const turnInfo = findTurn(e.requestId, rows);
+                            const isLoading = loadingRequest === e.request;
+                            return (
+                              <button
+                                key={e.request}
+                                disabled={isLoading}
+                                className="w-full flex items-center justify-between text-xs px-1.5 py-1 rounded hover:bg-muted transition-colors text-left disabled:opacity-50"
+                                onClick={(ev) => {
+                                  ev.stopPropagation();
+                                  track('agentic_workload_statistics_request_navigated', {
+                                    request: e.request,
+                                  });
+                                  close();
+                                  void navigateToRequest(e);
+                                }}
+                              >
+                                <span className="flex items-center gap-1.5 tabular-nums">
+                                  {isLoading && (
+                                    <span className="inline-block w-3 h-3 border border-current border-t-transparent rounded-full animate-spin" />
+                                  )}
+                                  {turnInfo ? (
+                                    <>
+                                      <span>{t.turn(turnInfo.turn)}</span>
+                                      {turnInfo.kind === 'subagent_group' ? (
+                                        <Badge variant="outline" className="text-3xs px-1 py-0">
+                                          {turnInfo.label}
+                                        </Badge>
+                                      ) : (
+                                        <span className="text-muted-foreground">{t.main}</span>
+                                      )}
+                                    </>
+                                  ) : (
+                                    <span>{t.reqNum(e.request)}</span>
+                                  )}
+                                </span>
+                                <span className="tabular-nums">{formatNumber(e.value)}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  )}
-                </>
-              )}
-            </ExpandableChart>
-          );
-        })}
-      </div>
+                    )}
+                  </>
+                )}
+              </ExpandableChart>
+            );
+          })}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {timingCharts.map(({ title, values, format, axisLabel, sourceValues, sourceTransform }) => {

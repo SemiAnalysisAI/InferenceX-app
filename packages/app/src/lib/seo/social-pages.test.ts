@@ -78,7 +78,7 @@ describe('social card page descriptors', () => {
   it('describes the page people will open and preserves official model names', () => {
     expect(socialCardForPath('/model/deepseek-v41-flash', 'en')?.intro).toContain('prefill');
     expect(socialCardForPath('/infx/inference/deepseek-v41-flash', 'en')?.intro).toContain('cost');
-    expect(socialCardForPath('/infx/inference/qwen-3-8-27b', 'en')?.caption).toContain('27B');
+    expect(socialCardForPath('/infx/inference/llama-3-3-70b', 'en')?.caption).toContain('70B');
     expect(socialCardForPath('/chips/gb300-nvl72', 'zh')?.intro).toContain('推理');
     expect(socialCardForPath('/chips/unknown-chip', 'zh')).toBeNull();
   });

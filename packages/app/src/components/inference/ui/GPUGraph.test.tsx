@@ -91,8 +91,8 @@ describe('GPUGraph', () => {
         server_gpu_cache_hit_rate: 0.7,
         server_cpu_cache_hit_rate: 0.2,
         theoretical_cache_hit_rate: 0.95,
-        total_prompt_tokens: 75000,
-        total_generation_tokens: 25000,
+        client_prompt_tokens: 75000,
+        client_generation_tokens: 25000,
       }),
     );
     mountGpuGraph(
@@ -521,6 +521,47 @@ describe('GPUGraph', () => {
     // The chart has drawn once its points exist; only then is a missing label meaningful.
     await eventually(() => expect($$('#test-gpu-no-line-labels svg .dot-group')).toHaveLength(2));
     expect($('#test-gpu-no-line-labels svg .line-label')).toBeNull();
+  });
+
+  it('labels every series when the legend is hidden, even one with a single point', async () => {
+    const data = [
+      createMockInferenceData({
+        hwKey: 'h100',
+        x: 8,
+        y: 240,
+        date: '2025-03-01',
+        precision: Precision.FP4,
+      }),
+    ];
+    mountGpuGraph(
+      <div style={{ width: 800, height: 600 }}>
+        <GPUGraph
+          chartId="test-gpu-hide-legend"
+          modelLabel="DeepSeek R1"
+          data={data}
+          xLabel="Interactivity"
+          yLabel="Throughput / Chip (tok/s)"
+          chartDefinition={createMockChartDefinition({
+            chartType: 'interactivity',
+            y_tpPerGpu_roofline: 'upper_left',
+          })}
+          hideLegend
+        />
+      </div>,
+      {
+        inference: {
+          hardwareConfig: hwConfig,
+          selectedGPUs: ['h100'],
+          selectedDates: ['2025-03-01'],
+          selectedDateRange: { startDate: '', endDate: '' },
+          activeDates: new Set(['2025-03-01_h100']),
+          selectedPrecisions: [Precision.FP4],
+          showLineLabels: false,
+        },
+      },
+    );
+    await eventually(() => expect($$('#test-gpu-hide-legend svg .line-label')).toHaveLength(1));
+    expect($('.sidebar-legend')).toBeNull();
   });
 
   it('renders legend with GPU and date entries', async () => {

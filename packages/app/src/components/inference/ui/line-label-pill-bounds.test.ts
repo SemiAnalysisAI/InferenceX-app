@@ -2,10 +2,11 @@
 import * as d3 from 'd3';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
+import { engineLogoWidthDelta } from '@/lib/d3-chart/engine-logos';
+
 import {
   fitPillSegments,
   parallelismLabelBoxes,
-  pillTextWidth,
   pillShiftIntoBounds,
   pillWidthBudget,
   placeGradientLabels,
@@ -13,6 +14,7 @@ import {
   renderLineLabels,
   updateRenderedLineLabels,
   verticalShiftIntoBounds,
+  wrapDateLabel,
   type LineLabelPlacement,
   type RectBounds,
 } from './line-label-layer';
@@ -552,7 +554,7 @@ describe('pills keep clear of other series', () => {
     const leader = zoomGroup.select<SVGLineElement>('.line-label .ll-leader');
     expect(leader.attr('display')).toBeNull();
     expect(leader.attr('stroke-width')).toBe('1');
-    expect(leader.attr('stroke-opacity')).toBe('0.5');
+    expect(leader.attr('stroke-opacity')).toBe('0.8');
     const length = Math.hypot(
       Number(leader.attr('x2')) - Number(leader.attr('x1')),
       Number(leader.attr('y2')) - Number(leader.attr('y1')),
@@ -621,6 +623,59 @@ const curves = (count: number) =>
     placement(`hw${index}`, 30 + index * 30, 150, `HW${index}`),
   );
 
+const neighbours = (shift: number) => [
+  {
+    key: 'A',
+    points: [
+      { x: 60 - shift, y: 60 },
+      { x: 260 - shift, y: 150 },
+    ],
+  },
+  {
+    key: 'B',
+    points: [
+      { x: 262 - shift, y: 158 },
+      { x: 390 - shift, y: 290 },
+    ],
+  },
+];
+
+/** A curve straight down the plot. */
+const wall = (x: number) => ({
+  key: 'C',
+  points: [
+    { x, y: 0 },
+    { x, y: 120 },
+  ],
+});
+
+const stacked = (firstY: number) =>
+  [firstY, 90, 180, 270].map((y, index) => ({
+    key: 'abcd'[index],
+    points: [
+      { x: 20, y },
+      { x: 200, y },
+    ],
+  }));
+
+const firstPoints = (lines: ReturnType<typeof neighbours>) =>
+  lines.map(({ key, points }) => placement(key, points[0].x, points[0].y));
+
+/** How far a pill is from a curve of straight pieces. */
+const gapTo = (box: RectBounds, points: readonly { x: number; y: number }[]) =>
+  Math.min(
+    ...points.slice(1).flatMap((to, index) =>
+      Array.from({ length: 501 }, (_, step) => {
+        const x = points[index].x + ((to.x - points[index].x) * step) / 500;
+        const y = points[index].y + ((to.y - points[index].y) * step) / 500;
+        return Math.hypot(
+          Math.max(box.left - x, 0, x - box.right),
+          Math.max(box.top - y, 0, y - box.bottom),
+        );
+      }),
+    ),
+  );
+
 describe('labelEverySeries names every curve', () => {
   it('shows a pill for each of many crowded curves, inside the plot', () => {
     const labels = curves(10);
@@ -655,6 +710,154 @@ describe('labelEverySeries names every curve', () => {
       .nodes()
       .filter((node) => node.style.opacity === '0');
     expect(hidden).toHaveLength(0);
+  });
+
+  describe('with no room beside a short curve', () => {
+    const plot = { width: 950, height: 516 };
+    const lines = [
+      {
+        key: 'B200 (Dynamo SGLang)',
+        points: [
+          { x: 90, y: 507 },
+          { x: 240, y: 432 },
+        ],
+      },
+      {
+        key: 'H100 (vLLM)',
+        points: [
+          { x: 120, y: 509 },
+          { x: 156, y: 508 },
+        ],
+      },
+      {
+        key: 'MI325X (vLLM)',
+        points: [
+          { x: 166, y: 503 },
+          { x: 575, y: 489 },
+        ],
+      },
+    ];
+    const labelsOf = (drawn: typeof lines) =>
+      drawn.map(({ key, points }) => placement(key, points[1].x, points[1].y));
+    const options = { seriesAttribute: 'data-hw-key', labelEverySeries: true };
+
+    it('moves the pill away without letting it name another curve', () => {
+      const { zoomGroup } = renderChart(true, plot);
+      renderLineLabels(zoomGroup, labelsOf(lines), { ...options, occluders: lines });
+      const gaps = lines.map(({ key, points }) => {
+        const box = pillBox(zoomGroup, key);
+        const others = lines.filter((line) => line.key !== key);
+        return {
+          key,
+          own: gapTo(box, points),
+          other: Math.min(...others.map((line) => gapTo(box, line.points))),
+        };
+      });
+      const moved = gaps.filter(({ own }) => own > 25);
+      expect(moved.map(({ key }) => key)).toEqual(['H100 (vLLM)']);
+      expect(moved[0].other).toBeGreaterThanOrEqual(24);
+    });
+
+    it('keeps the moved pill where it is through a small zoom step', () => {
+      const { zoomGroup } = renderChart(true, plot);
+      renderLineLabels(zoomGroup, labelsOf(lines), { ...options, occluders: lines });
+      const before = pillBox(zoomGroup, 'H100 (vLLM)');
+      const zoomed = lines.map(({ key, points }) => ({
+        key,
+        points: points.map(({ x, y }) => ({ x: x * 1.03 - 9, y: y * 1.03 - 15 })),
+      }));
+      updateRenderedLineLabels(zoomGroup, labelsOf(zoomed), { ...options, occluders: zoomed });
+      expect(pillBox(zoomGroup, 'H100 (vLLM)')).toEqual(before);
+    });
+  });
+
+  it('keeps a pill in place when its point leaves the plot', () => {
+    const options = { seriesAttribute: 'data-hw-key', labelEverySeries: true };
+    const { zoomGroup } = renderChart();
+    const lines = neighbours(0);
+    renderLineLabels(zoomGroup, firstPoints(lines), { ...options, occluders: lines });
+    const before = pillBox(zoomGroup, 'A');
+    const panned = neighbours(80);
+    const labels = firstPoints(panned).map((label) => ({ ...label, color: '' }));
+    updateRenderedLineLabels(zoomGroup, labels, { ...options, occluders: panned });
+    const after = pillBox(zoomGroup, 'A');
+    expect(after).toEqual(before);
+    const leader = zoomGroup.select<SVGLineElement>('.line-label[data-line-key="A"] .ll-leader');
+    expect(leader.attr('display')).toBeNull();
+    expect(leader.attr('stroke')).toBe('#0f0');
+    expect(after.tx + Number(leader.attr('x1'))).toBe(180);
+    expect(after.ty + Number(leader.attr('y1'))).toBe(150);
+  });
+
+  it('leaves a pill alone when another one needs a new spot beside it', () => {
+    const options = { seriesAttribute: 'data-hw-key', labelEverySeries: true };
+    const { zoomGroup } = renderChart();
+    const lines = [...neighbours(0), wall(150)];
+    renderLineLabels(zoomGroup, firstPoints(lines), { ...options, occluders: lines });
+    const before = pillBox(zoomGroup, 'B');
+    const panned = [...neighbours(80), wall(70)];
+    updateRenderedLineLabels(zoomGroup, firstPoints(panned), { ...options, occluders: panned });
+    const after = pillBox(zoomGroup, 'B');
+    expect({ x: before.tx - after.tx, y: before.ty - after.ty }).toEqual({ x: 80, y: 0 });
+    expectInsidePlot(pillBox(zoomGroup, 'A'));
+  });
+
+  it('puts a displaced pill back where it was once zoomed out again', () => {
+    const options = { seriesAttribute: 'data-hw-key', labelEverySeries: true };
+    const { zoomGroup } = renderChart();
+    const lines = [...neighbours(0), wall(150)];
+    renderLineLabels(zoomGroup, firstPoints(lines), { ...options, occluders: lines });
+    const before = pillBox(zoomGroup, 'A');
+    const zoomed = [...neighbours(80), wall(70)];
+    const zoomIn = { ...options, occluders: zoomed, zoom: 2 };
+    updateRenderedLineLabels(zoomGroup, firstPoints(zoomed), zoomIn);
+    expect(pillBox(zoomGroup, 'A')).not.toEqual(before);
+    const zoomOut = { ...options, occluders: lines, zoom: 1 + Number.EPSILON };
+    updateRenderedLineLabels(zoomGroup, firstPoints(lines), zoomOut);
+    expect(pillBox(zoomGroup, 'A')).toEqual(before);
+  });
+
+  it('leaves a pill out while zoomed in when it only has room far from its curve', () => {
+    const { zoomGroup } = renderChart(true, { width: 950, height: 516 });
+    const short = {
+      key: 'short',
+      points: [
+        { x: 60, y: 255 },
+        { x: 90, y: 255 },
+      ],
+    };
+    const labels = firstPoints([short]);
+    const options = {
+      seriesAttribute: 'data-hw-key',
+      labelEverySeries: true,
+      occluders: [short, ...stripes(0, 510), ...stripes(5, 515)],
+    };
+    const opacity = () => zoomGroup.select<SVGGElement>('.line-label').style('opacity');
+    renderLineLabels(zoomGroup, labels, options);
+    const box = pillBox(zoomGroup, 'short');
+    expect(gapTo(box, short.points)).toBeGreaterThan(300);
+    updateRenderedLineLabels(zoomGroup, labels, { ...options, zoom: 2 });
+    expect(opacity()).toBe('0');
+    updateRenderedLineLabels(zoomGroup, labels, { ...options, zoom: 1 });
+    expect(opacity()).toBe('1');
+    expect(pillBox(zoomGroup, 'short')).toEqual(box);
+  });
+
+  it('still shows only the top few pills when another curve enters a narrow plot', () => {
+    const options = { seriesAttribute: 'data-hw-key', labelEverySeries: true };
+    const { zoomGroup } = renderChart(true, { width: 280, height: 400 });
+    const shown = () =>
+      zoomGroup
+        .selectAll<SVGGElement, unknown>('.line-label')
+        .nodes()
+        .filter((node) => node.style.opacity !== '0')
+        .map((node) => node.dataset.lineKey);
+    const lines = stacked(-60);
+    renderLineLabels(zoomGroup, firstPoints(lines), { ...options, occluders: lines });
+    expect(shown()).toEqual(['b', 'c', 'd']);
+    const panned = stacked(30);
+    updateRenderedLineLabels(zoomGroup, firstPoints(panned), { ...options, occluders: panned });
+    expect(shown()).toEqual(['a', 'b', 'c']);
   });
 
   it('leaves a curve anchored outside the plot unlabeled', () => {
@@ -700,7 +903,8 @@ describe('labelEverySeries names every curve', () => {
   });
 });
 
-const measure = (text: string) => text.length * CHAR_WIDTH;
+const plain = (text: string) => text.length * CHAR_WIDTH;
+const measure = (text: string) => plain(text) + engineLogoWidthDelta(text, 13, plain);
 
 describe('phone pill width budget', () => {
   const segments = [
@@ -758,16 +962,14 @@ describe('phone pill width budget', () => {
     ]);
   });
 
-  it('shortens an overlong first word on a free line and keeps the words after it', () => {
-    const long = [
-      { className: 'll-gpu', text: 'B300', weight: '700' },
-      { className: 'll-engine', text: ' (Supercalifragilistic vLLM)', weight: '400' },
+  it('widens a pill for a word longer than its budget instead of cutting the word', () => {
+    const tokenspeed = [
+      { className: 'll-gpu', text: 'MI355X', weight: '700' },
+      { className: 'll-engine', text: ' (SMG TokenSpeed)', weight: '400' },
     ];
-    expect(fitPillSegments(long, 60, measure).map((segment) => segment.text)).toEqual([
-      'B300',
-      '(Supercal…',
-      'vLLM)',
-    ]);
+    // Room for the name alone, but not for the icon before it.
+    const fitted = fitPillSegments(tokenspeed, plain('TokenSpeed)'), measure);
+    expect(fitted.map((segment) => segment.text)).toEqual(['MI355X', ' (SMG', 'TokenSpeed)']);
   });
 
   it('counts the SGLang icon when fitting a line', () => {
@@ -775,41 +977,71 @@ describe('phone pill width budget', () => {
       { className: 'll-gpu', text: 'B300', weight: '700' },
       { className: 'll-engine', text: ' (SGLang)', weight: '400' },
     ];
-    const plain = measure('B300 (SGLang)');
     // The text alone fits, but not once the icon is drawn before the name.
-    expect(pillTextWidth(' (SGLang)', '400', measure)).toBeGreaterThan(measure(' (SGLang)'));
-    expect(fitPillSegments(sglang, plain, measure).map((segment) => segment.text)).toEqual([
+    const room = plain('B300 (SGLang)');
+    expect(fitPillSegments(sglang, room, measure).map((segment) => segment.text)).toEqual([
       'B300',
       '(SGLang)',
-    ]);
-    for (const segment of fitPillSegments(sglang, plain, measure))
-      expect(pillTextWidth(segment.text, segment.weight, measure)).toBeLessThanOrEqual(plain);
-  });
-
-  it('shortens TokenSpeed with an ellipsis after its icon when both do not fit', () => {
-    const tokenspeed = [
-      { className: 'll-gpu', text: 'MI355X FP4', weight: '700' },
-      { className: 'll-engine', text: ' (TokenSpeed)', weight: '400' },
-    ];
-    // Room for the name alone, but not for the icon before it.
-    const room = measure('(TokenSpeed)');
-    expect(pillTextWidth('(TokenSpeed)', '400', measure)).toBeGreaterThan(room);
-    const fitted = fitPillSegments(tokenspeed, room, measure);
-    const [, engine] = fitted.map((segment) => segment.text);
-    expect(engine).toMatch(/^\(Token\w*…\)$/u);
-    // The icon is counted for the shortened name too.
-    expect(pillTextWidth(engine, '400', measure)).toBeGreaterThan(measure(engine));
-    expect(pillTextWidth(engine, '400', measure)).toBeLessThanOrEqual(room);
-  });
-
-  it('drops the framework when not even one letter fits', () => {
-    expect(fitPillSegments(segments, 20, measure).map((segment) => segment.text)).toEqual([
-      'GB300 NVL72',
     ]);
   });
 
   it('leaves labels that fit untouched', () => {
     expect(fitPillSegments(segments, Infinity, measure)).toEqual(segments);
     expect(fitPillSegments(segments, 200, measure)).toEqual(segments);
+  });
+});
+
+const labelLines = (label: string, plotWidth: number, fontSize = 11) => {
+  const text = d3
+    .select(document.createElementNS(SVG_NS, 'text'))
+    .attr('font-size', `${fontSize}px`)
+    .datum(placement('a', 0, 0, label)) as unknown as Parameters<typeof wrapDateLabel>[0];
+  wrapDateLabel(text, label, plotWidth);
+  const spans = [...text.node()!.querySelectorAll('tspan')];
+  if (spans.length === 0) return [text.text()];
+  const out: string[] = [];
+  for (const span of spans) {
+    if (out.length === 0 || span.hasAttribute('dy')) out.push('');
+    out[out.length - 1] += span.textContent;
+  }
+  return out;
+};
+
+describe('wrapDateLabel', () => {
+  const originalCanvas = globalThis.OffscreenCanvas;
+  beforeEach(() => {
+    globalThis.OffscreenCanvas = class {
+      getContext() {
+        return {
+          font: '',
+          measureText(text: string) {
+            const fontSize = Number.parseFloat(this.font.split(' ')[1]);
+            return { width: (plain(text) * fontSize) / 13 };
+          },
+        };
+      }
+    } as unknown as typeof OffscreenCanvas;
+  });
+  afterEach(() => {
+    globalThis.OffscreenCanvas = originalCanvas;
+  });
+
+  it('gives the date its own line on a phone-width plot', () => {
+    expect(labelLines('GB300 NVL72 (Dynamo) · 2026-10-20 #2', 240)).toEqual([
+      'GB300 NVL72',
+      '(Dynamo)',
+      '2026-10-20 #2',
+    ]);
+  });
+
+  it('measures the label at the size it is drawn in', () => {
+    const label = 'B300 (Dynamo vLLM) · 2026-10-20';
+    expect(labelLines(label, 250, 13)).toEqual(['B300', '(Dynamo vLLM)', '2026-10-20']);
+    expect(labelLines(label, 250, 11)).toEqual(['B300 (Dynamo vLLM)', '2026-10-20']);
+  });
+
+  it('keeps one line on a wide plot', () => {
+    const label = 'GB300 NVL72 (Dynamo) · 2026-10-20';
+    expect(labelLines(label, 900)).toEqual([label]);
   });
 });

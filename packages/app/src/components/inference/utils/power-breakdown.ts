@@ -1,5 +1,6 @@
 import type { AggDataEntry, InferenceData } from '../types';
-import { getGpuSpecs, getHardwareConfig, getModelSortIndex } from '@/lib/catalog/constants';
+import { getHardwareConfig, getModelSortIndex } from '@/lib/catalog/constants';
+import { groupRating } from '@/lib/catalog/pool-specs';
 import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
 import { getDisplayLabel } from '@/lib/shared/utils';
 import { getOverlayLineLabel, type OverlayRunIdentity } from '@/lib/benchmarks/inference-labels';
@@ -257,8 +258,8 @@ interface PowerBreakdownInteractivity {
 /**
  * The breakdown is always drawn against interactivity. On an interactivity
  * chart that is the chart's own x (including the trace-derived AgentX P90/P75
- * axes, which live only on `point.x`), so a bar sits under its scatter point;
- * on a latency chart it falls back to median interactivity.
+ * axes), so a bar sits under its scatter point; on a latency chart it falls
+ * back to median interactivity.
  */
 export function powerBreakdownInteractivity(
   xField?: keyof AggDataEntry | string,
@@ -349,7 +350,7 @@ export function buildPowerBreakdowns(
           (a.point.id ?? 0) - (b.point.id ?? 0),
       );
       const first = sorted[0].point;
-      const specs = getGpuSpecs(first.hwKey);
+      const rating = groupRating(sorted.map((entry) => entry.point));
       return {
         key,
         hwKey: first.hwKey,
@@ -364,8 +365,8 @@ export function buildPowerBreakdowns(
         categories: SYSTEM_POWER_CATEGORIES.filter((category) =>
           sorted.some((entry) => entry.wattsPerGpu[category] > 0),
         ),
-        tdpWattsPerGpu: isPositive(specs.tdp) ? specs.tdp : null,
-        allInProvisionedWattsPerGpu: isPositive(specs.power) ? specs.power * 1000 : null,
+        tdpWattsPerGpu: rating.tdpWatts,
+        allInProvisionedWattsPerGpu: rating.allInWatts,
       };
     })
     .toSorted((a, b) => a.label.localeCompare(b.label) || a.key.localeCompare(b.key));

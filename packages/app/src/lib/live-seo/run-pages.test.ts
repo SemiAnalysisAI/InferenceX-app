@@ -10,6 +10,7 @@ import {
   pctCheaper,
   pctFaster,
 } from '@/components/live-seo/format';
+import { latencyQuote } from '@/components/live-seo/run-page-sections';
 import { getAllChipPages } from '@/lib/catalog/chip-pages';
 import { INFERENCE_MODEL_SLUGS } from '@/lib/routing/inference-model-slug';
 import {
@@ -20,6 +21,7 @@ import {
   runPageTitle,
 } from '@/lib/live-seo/run-pages';
 import { runPageDescriptionZh, runPageTitleZh } from '@/lib/live-seo/run-pages-zh';
+import type { RunPageData } from '@/lib/live-seo/run-rankings-data.server';
 
 const CJK = /[\u4E00-\u9FFF]/;
 
@@ -69,7 +71,7 @@ describe('canonicalRunPageSlug', () => {
   it.each([
     'deepseek-v3.1-on-h200',
     'deepseek-v4-flash-on-h200',
-    'qwen-3-8-27b-on-rtx-pro-6000',
+    'qwen-3-5-on-rtx-pro-6000',
     'deepseek-v41-flash-on-h200.md',
     'sitemap.xml',
   ])('finds no page for %s', (slug) => {
@@ -126,6 +128,7 @@ describe('live-seo number formatting', () => {
   it('formats costs at cents precision with a sub-cent fallback', () => {
     expect(fmtCostPerMtok(1.234)).toBe('$1.23');
     expect(fmtCostPerMtok(0.056)).toBe('$0.056');
+    expect(fmtCostPerMtok(0.00047)).toBe('$0.00047');
     expect(fmtGpuHour(2.5)).toBe('$2.50');
   });
 
@@ -135,5 +138,10 @@ describe('live-seo number formatting', () => {
     expect(pctFaster(250, 200)).toBe(25);
     expect(pctCheaper(1, 2)).toBe(50);
     expect(pctCheaper(1.5, 2)).toBe(25);
+  });
+
+  it('quotes latencies measured in seconds as milliseconds', () => {
+    const data = { bestMedianTtft: 0.33501, bestMedianTpot: 0.00262 } as RunPageData;
+    expect(latencyQuote(data)).toEqual({ ttft: '335 ms', tpot: '2.6 ms' });
   });
 });

@@ -7,7 +7,8 @@ import { useLocale } from '@/lib/i18n/use-locale';
 import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 
 // Both suites and the initial placeholder use the same tracks. A row includes the
-// caption, its gap and a 44px touch target (36px at desktop density).
+// caption, its gap and a 44px touch target (36px at desktop density), and grows to
+// fit a note below its control.
 export function FilterCard({
   context,
   children,
@@ -31,7 +32,7 @@ export function FilterCard({
         </div>
         <fieldset
           disabled={disabled}
-          className="grid min-w-0 grid-cols-1 grid-rows-[repeat(10,var(--row))] gap-x-4 gap-y-3 [--row:4.5rem] sm:grid-cols-2 sm:grid-rows-[repeat(5,var(--row))] md:[--row:4rem] lg:grid-cols-4 lg:grid-rows-[repeat(3,var(--row))] xl:grid-cols-5 xl:grid-rows-[repeat(2,var(--row))]"
+          className="grid min-w-0 grid-cols-1 grid-rows-[repeat(10,var(--row))] gap-x-4 gap-y-3 [--row:minmax(4.5rem,auto)] sm:grid-cols-2 sm:grid-rows-[repeat(5,var(--row))] md:[--row:minmax(4rem,auto)] lg:grid-cols-4 lg:grid-rows-[repeat(3,var(--row))] xl:grid-cols-5 xl:grid-rows-[repeat(2,var(--row))]"
         >
           {children}
         </fieldset>

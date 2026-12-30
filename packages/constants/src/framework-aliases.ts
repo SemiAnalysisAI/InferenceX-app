@@ -7,9 +7,12 @@ export interface FwEntry {
 export const FW_REGISTRY: Record<string, FwEntry> = {
   atom: { label: 'ATOM¹' },
   'coreweave-vera-rubin': { label: 'Vera Rubin' },
+  'dynamo-gpt-ada': { label: 'GPT-Ada' },
   'dynamo-sglang': { label: 'Dynamo SGLang' },
+  'dynamo-tilert': { label: 'Dynamo TileRT' },
   'dynamo-trt': { label: 'Dynamo TRTLLM' },
   'dynamo-vllm': { label: 'Dynamo vLLM' },
+  'gpt-ada': { label: 'GPT-Ada' },
   'infera-sglang': { label: 'Infera SGLang' },
   'llmd-vllm': { label: 'llm-d vLLM' },
   'mooncake-atom': { label: 'Mooncake ATOMesh¹' },
@@ -50,8 +53,10 @@ export const FRAMEWORK_LABELS: Record<string, string> = {
 };
 
 export function resolveFrameworkPartLabel(model: string | undefined, part: string): string {
+  const entry = model ? MODEL_REGISTRY[model as ModelName] : undefined;
   return (
-    (model ? MODEL_REGISTRY[model as ModelName]?.specMethodLabels?.[part] : undefined) ??
+    entry?.specMethodLabels?.[part] ??
+    entry?.frameworkLabels?.[part] ??
     FRAMEWORK_LABELS[part] ??
     part.toUpperCase()
   );

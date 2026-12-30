@@ -135,8 +135,8 @@ describe('mapEvalRow', () => {
     expect(cfg.prefillEp).toBe(2);
     expect(cfg.decodeTp).toBe(4);
     expect(cfg.decodeEp).toBe(2);
-    expect(cfg.numPrefillGpu).toBe(8);
-    expect(cfg.numDecodeGpu).toBe(8);
+    expect(cfg.numPrefillGpu).toBe(4);
+    expect(cfg.numDecodeGpu).toBe(4);
   });
 
   it('uses v2 prefill_*/decode_* when present on meta_env', () => {
@@ -373,8 +373,8 @@ describe('mapAggEvalRow', () => {
 
     expect(result!.config.prefillTp).toBe(4);
     expect(result!.config.prefillEp).toBe(2);
-    expect(result!.config.numPrefillGpu).toBe(8);
-    expect(result!.config.numDecodeGpu).toBe(8);
+    expect(result!.config.numPrefillGpu).toBe(4);
+    expect(result!.config.numDecodeGpu).toBe(4);
   });
 
   it('sets isMultinode to false when row omits it', () => {

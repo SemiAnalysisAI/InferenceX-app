@@ -27,7 +27,8 @@ import {
   getRunPageData,
   type RunPageData,
 } from '@/lib/live-seo/run-rankings-data.server';
-import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
+import { getModelArchitecture } from '@/lib/catalog/model-architectures';
+import { inferenceModelPath } from '@/lib/routing/inference-model-slug';
 
 export const revalidate = 86400;
 
@@ -97,7 +98,7 @@ function buildFaqZh(
   const throughputAnswer =
     typeof read?.throughputPerGpu === 'number'
       ? `在${workload}下运行 ${model}，目标交互速度为每用户每秒 ${data.primaryTier} token 时，${chipLabel} 的单 GPU 总吞吐量（输入加输出）可持续达到 ${fmtThroughput(read.throughputPerGpu)} token/s${read.framework ? `，推理引擎为 ${read.framework}` : ''}${read.precision ? `，精度为 ${read.precision.toUpperCase()}` : ''}。全部配置中的实测峰值总吞吐量为单 GPU ${peak} token/s。`
-      : `InferenceX 集群已为该组合完成 ${data.configCount} 组实测配置，各交互档位的实测结果见上方阶梯表。`;
+      : `InferenceX 已收录该组合的 ${data.configCount} 组实测配置，各交互档位的实测结果见上方阶梯表。`;
 
   const costAnswer =
     typeof read?.costPerMtok === 'number'
@@ -106,7 +107,7 @@ function buildFaqZh(
 
   const servingAnswer = `本页数据来自 ${data.frameworks.join('、')}，精度覆盖 ${data.precisions.map((p) => p.toUpperCase()).join('、')}${data.hasDisagg ? '，包含 prefill 分离部署' : ''}${data.hasMultinode ? '，并包含多节点部署' : ''}。推理引擎持续重新构建并重跑基准，最优配置可能随时变化。`;
 
-  const methodologyAnswer = `所有数字均由 InferenceX 集群在真实 ${chipLabel} 硬件上实测，通过在${workload}下扫描并发数绘制吞吐与交互速度前沿曲线${data.newest ? `；最新一次运行落在 ${data.newest}` : ''}。推导方式与 InferenceX 总览排行榜完全一致。`;
+  const methodologyAnswer = `所有数字均${data.measuredByFleet ? '由 InferenceX 集群' : ''}在真实 ${chipLabel} 硬件上实测，通过在${workload}下扫描并发数绘制吞吐与交互速度前沿曲线${data.newest ? `；最新一次运行落在 ${data.newest}` : ''}。推导方式与 InferenceX 总览排行榜完全一致。`;
 
   return [
     { question: questions.throughput, answer: throughputAnswer },
@@ -221,19 +222,23 @@ export default async function ZhRunPage({ params }: Props) {
         href: `/zh/rankings/cheapest-gpu-for-${entry.model.slug}`,
         label: `运行 ${entry.model.seoName} 最省钱 GPU 完整排行`,
       },
-      {
-        href: `/zh/model/${entry.model.slug}`,
-        label: `${entry.model.seoName} 详解：架构、评估与性能`,
-      },
+      ...(getModelArchitecture(entry.model.model)
+        ? [
+            {
+              href: `/zh/model/${entry.model.slug}`,
+              label: `${entry.model.seoName} 详解：架构、评估与性能`,
+            },
+          ]
+        : []),
       { href: `/zh/chips/${entry.chip.slug}`, label: `${chipTitle} 规格与价格` },
-      { href: `/zh${getDashboardRoute('inference').path}`, label: '交互式推理仪表盘' },
+      { href: `/zh${inferenceModelPath(entry.model.slug)}`, label: '交互式推理仪表盘' },
     ],
   };
 
   return (
     <>
       <JsonLd data={jsonLd} />
-      <RunDetailContent entry={entry} data={data} t={t} />
+      <RunDetailContent entry={entry} data={data} t={t} locale="zh" />
     </>
   );
 }

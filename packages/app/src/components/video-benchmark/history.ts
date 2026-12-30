@@ -83,6 +83,8 @@ export interface VideoHistoryEntry {
 export interface VideoHistoryPage {
   schemaVersion: 1;
   entries: VideoHistoryEntry[];
+  /** Count before withdrawals on the last page, used to report how many pages were read. */
+  sourceEntryCount?: number;
   nextPage: number | null;
 }
 

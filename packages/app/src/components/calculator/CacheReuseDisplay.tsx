@@ -10,16 +10,7 @@ import {
   useGlobalFilterRun,
   useGlobalFilterSelection,
 } from '@/providers/GlobalFilterContext';
-import {
-  includesJalapenoResult,
-  includesTpuv7Result,
-  includesTrainium3Result,
-  includesVeraRubinPreview,
-  JalapenoOfficialPreviewNotice,
-  Tpuv7OfficialPreviewNotice,
-  Trainium3OfficialPreviewNotice,
-  VeraRubinOfficialPreviewNotice,
-} from '@/components/ui/official-preview-notice';
+import { OfficialPreviewNotices } from '@/components/ui/official-preview-notice';
 import { Card } from '@/components/ui/card';
 import { ChartButtons } from '@/components/ui/chart-buttons';
 import { ChartShareActions } from '@/components/ui/chart-display-helpers';
@@ -60,6 +51,7 @@ import { useLocale } from '@/lib/i18n/use-locale';
 
 import {
   buildCacheReuse,
+  cacheReuseModels,
   CACHE_TIER_COLORS,
   defaultCacheReuseGroup,
   formatShare,
@@ -111,14 +103,17 @@ const STRINGS = {
     configPlaceholder: 'Configuration',
     recipeLabel: 'Recipe',
     recipeTooltip:
-      'Parallelism, speculative decoding, and KV offload of the plotted rows. A configuration can run several recipes at the same concurrency; each is plotted on its own so one sweep never mixes them.',
-    recipeOption: (label: string, rows: number) => `${label} (${rows} rows)`,
+      'Parallelism, speculative decoding, and KV offload of the plotted rows. A configuration can run several recipes at the same concurrency; each is plotted on its own so one sweep never mixes them. When a recipe ran more than once at the same concurrency, the chart shows the run with the highest throughput.',
+    recipeOption: (label: string, rows: number) =>
+      `${label} (${rows} ${rows === 1 ? 'row' : 'rows'})`,
     ceiling: 'Theoretical ceiling',
     errorLoading: 'Error loading data. Please try a different selection.',
     noData:
       'No measured data for the current selection. Try another model, workload, or precision.',
     noTiersFixed:
       'Fixed-sequence runs record no prefix-cache tiers, so there is nothing to stack here. Switch the scenario to AgentX.',
+    noAgenticRuns:
+      'Fixed-sequence runs record no prefix-cache tiers, and this model has no AgentX runs. Try another model.',
     noTiers:
       'None of the measured rows for this configuration reported a prefix-cache tier. Try another configuration or run date.',
     source: 'SemiAnalysis InferenceX™',
@@ -146,12 +141,13 @@ const STRINGS = {
     configPlaceholder: '配置',
     recipeLabel: '方案',
     recipeTooltip:
-      '所绘数据行的并行方式、投机解码与 KV offload 设置。同一配置在相同并发数下可能有多个方案，每次只绘制一个，避免在同一条扫描中混用。',
+      '所绘数据行的并行方式、投机解码与 KV offload 设置。同一配置在相同并发数下可能有多个方案，每次只绘制一个，避免在同一条扫描中混用。同一方案在相同并发数下运行过多次时，图中显示吞吐量最高的一次。',
     recipeOption: (label: string, rows: number) => `${label}（${rows} 行）`,
     ceiling: '理论上限',
     errorLoading: '加载数据出错，请尝试其他选择。',
     noData: '当前选择没有实测数据。请尝试其他模型、工作负载或精度。',
     noTiersFixed: '固定序列的运行不记录前缀缓存层级，此处没有可堆叠的数据。请将场景切换为 AgentX。',
+    noAgenticRuns: '固定序列的运行不记录前缀缓存层级，且该模型没有 AgentX 运行。请尝试其他模型。',
     noTiers: '该配置的实测数据行均未上报前缀缓存层级。请尝试其他配置或运行日期。',
     source: 'SemiAnalysis InferenceX™',
     sourceWithOverlays: 'SemiAnalysis InferenceX™ + 非官方 overlays',
@@ -224,8 +220,13 @@ function CacheReuseInner() {
     useGlobalFilterActions();
   const warmThroughputChange = useWarmThroughputChange();
   const { selectedRunDate } = useGlobalFilterRun();
-  const { availablePrecisions, availableScenarios, availableModels, availabilitySettled } =
-    useGlobalFilterAvailability();
+  const {
+    availablePrecisions,
+    availableScenarios,
+    availableModels,
+    availability,
+    availabilitySettled,
+  } = useGlobalFilterAvailability();
 
   const [configInput, setConfigInput] = useState<string>(() => readUrlParams().c_cfg ?? '');
   const [recipeInput, setRecipeInput] = useState<string>(() => readUrlParams().c_recipe ?? '');
@@ -234,11 +235,22 @@ function CacheReuseInner() {
 
   const {
     isUnofficialRun,
+    availableModelsAndScenarios,
     unofficialBenchmarkRows,
     unofficialRunInfos,
     runIndexByUrl,
     loading: overlayLoading,
   } = useUnofficialRun();
+  const offeredModels = useMemo(
+    () =>
+      cacheReuseModels(
+        availableModels,
+        selectedModel,
+        availability?.lines,
+        availableModelsAndScenarios,
+      ),
+    [availableModels, selectedModel, availability, availableModelsAndScenarios],
+  );
   const overlayInput = useMemo(
     () => ({ rows: unofficialBenchmarkRows, runIndexByUrl }),
     [unofficialBenchmarkRows, runIndexByUrl],
@@ -257,8 +269,6 @@ function CacheReuseInner() {
     error,
     hasData,
     hasOverlayData,
-    availableHwKeys,
-    overlayAvailableHwKeys,
   } = useThroughputData(
     selectedModel,
     selectedScenario,
@@ -578,24 +588,6 @@ function CacheReuseInner() {
     secondaryLabel,
   ]);
 
-  const legendHwKeys = useMemo(
-    () => [...new Set([...availableHwKeys, ...(isUnofficialRun ? overlayAvailableHwKeys : [])])],
-    [availableHwKeys, overlayAvailableHwKeys, isUnofficialRun],
-  );
-  const showsJalapenoPreview = includesJalapenoResult(legendHwKeys);
-  const showsVeraRubinPreview = includesVeraRubinPreview(
-    [
-      ...Object.values(gpuDataByGroupKey).flat(),
-      // A fork URL says nothing about the official series' publication status.
-      ...(isUnofficialRun ? Object.values(overlayGroupMeta) : []),
-    ],
-    selectedModel,
-    selectedScenario,
-    selectedPrecisions,
-  );
-  const showsTpuv7Preview = includesTpuv7Result(legendHwKeys);
-  const showsTrainium3Preview = includesTrainium3Result(legendHwKeys);
-
   const caption = (
     <>
       <div className="md:pr-12">
@@ -616,10 +608,13 @@ function CacheReuseInner() {
           {plottedRecipeLabel ? ` · ${plottedRecipeLabel}` : ''}
         </p>
       </div>
-      {showsJalapenoPreview && <JalapenoOfficialPreviewNotice />}
-      {showsVeraRubinPreview && <VeraRubinOfficialPreviewNotice />}
-      {showsTpuv7Preview && <Tpuv7OfficialPreviewNotice />}
-      {showsTrainium3Preview && <Trainium3OfficialPreviewNotice />}
+      <OfficialPreviewNotices
+        series={selectedConfig ? [selectedConfig.meta, ...officialPoints] : []}
+        model={selectedModel}
+        scenario={selectedScenario}
+        precisions={selectedPrecisions}
+        locale={locale}
+      />
     </>
   );
 
@@ -698,7 +693,7 @@ function CacheReuseInner() {
                     open={openDropdown === 'model'}
                     onOpenChange={handleDropdownOpenChange('model')}
                     onOptionIntent={(model) => warmThroughputChange({ model })}
-                    availableModels={availableModels}
+                    availableModels={offeredModels}
                   />
                 </div>
                 <ScenarioSelector
@@ -830,7 +825,11 @@ function CacheReuseInner() {
               <>
                 <figcaption>{caption}</figcaption>
                 <EmptyState bare className="h-48 px-6" data-testid="cache-reuse-no-tiers">
-                  {isAgenticScenario ? t.noTiers : t.noTiersFixed}
+                  {isAgenticScenario
+                    ? t.noTiers
+                    : availableScenarios.includes(Scenario.AgenticTraces)
+                      ? t.noTiersFixed
+                      : t.noAgenticRuns}
                 </EmptyState>
                 {footer}
               </>

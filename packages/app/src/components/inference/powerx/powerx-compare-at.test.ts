@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { withoutMapGroupBy } from '@/test/helpers';
 
 import type { InferenceData } from '@/components/inference/types';
 
@@ -51,6 +52,9 @@ describe('Compare at range', () => {
       row('b300', 0.3, 60),
     ];
     expect(powerXCoveredRangeOfRows(rows, 'median_ttft')).toEqual([30, 45]);
+    expect(withoutMapGroupBy(() => powerXCoveredRangeOfRows(rows, 'median_ttft'))).toEqual([
+      30, 45,
+    ]);
   });
 
   it('bounds the slider by the covered range in whole tok/s/user, inside the i_at limits', () => {

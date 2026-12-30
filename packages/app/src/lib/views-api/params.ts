@@ -13,8 +13,11 @@ import {
   type DeploymentMode,
   type SpecMode,
 } from '@/components/inference/utils/quickFilters';
+import { isRunId } from '@/lib/benchmarks/benchmark-request-params';
 import { DEFAULT_TCO_BASIS, type TcoBasis } from '@/lib/catalog/constants';
 import { DEFAULT_CHIP_BASIS, type ChipBasis } from '@/lib/benchmarks/chip-basis';
+import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
+import { DEFAULT_MEMORY_BASIS, type MemoryBasis } from '@/lib/benchmarks/memory-basis';
 import {
   Percentile,
   PRECISION_OPTIONS,
@@ -184,6 +187,43 @@ export function parseNumberParam(
   return parsed;
 }
 
+/** Comma list of positive numbers, sorted and deduplicated, at most `max` of them. */
+export function parsePositiveListParam(value: string | null, param: string, max: number): number[] {
+  if (!value) return [];
+  const numbers = value.split(',').map((item) => (item.trim() ? Number(item) : Number.NaN));
+  if (!numbers.every((number) => Number.isFinite(number) && number > 0))
+    throw new ViewsApiParamError(param, `Invalid ${param}: ${value} (positive numbers required)`);
+  const unique = [...new Set(numbers)].toSorted((a, b) => a - b);
+  if (unique.length > max)
+    throw new ViewsApiParamError(param, `${param} accepts at most ${max} values`);
+  return unique;
+}
+
+/** An opaque identity, compared as given; undefined when omitted. Empty or oversized is a 400. */
+export function parseOpaqueKeyParam(
+  value: string | null,
+  param: string,
+  max = 4096,
+): string | undefined {
+  if (value === null) return undefined;
+  if (!value || value.length > max)
+    throw new ViewsApiParamError(param, `${param} must have 1 to ${max} characters`);
+  return value;
+}
+
+/**
+ * Optional facility PUE override for modeled facility power: a finite number >= 1, or
+ * undefined when omitted (the model's cooling default, air 1.3 or liquid 1.1, applies).
+ */
+export function parsePueParam(value: string | null): number | undefined {
+  if (value === null || value === '') return undefined;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 1) {
+    throw new ViewsApiParamError('pue', `Invalid pue: ${value} (finite number >= 1 required)`);
+  }
+  return parsed;
+}
+
 export function parseDateParam(value: string | null, param: string): string | undefined {
   if (!value) return undefined;
   if (
@@ -221,13 +261,13 @@ function isValidRunId(value: string): boolean {
 }
 
 /**
- * Optional GitHub Actions run id: positive digits only (no sign, exponent, or
+ * Optional published run id: digits with at most a leading minus (no exponent or
  * hex), returned as the string the DB queries key on. Empty means "latest".
  */
 export function parseRunIdParam(value: string | null, param = 'runId'): string | undefined {
   if (value === null || value === '') return undefined;
-  if (!isValidRunId(value)) {
-    throw new ViewsApiParamError(param, `Invalid ${param}: ${value} (positive integer required)`);
+  if (!isRunId(value)) {
+    throw new ViewsApiParamError(param, `Invalid ${param}: ${value} (nonzero integer required)`);
   }
   return value;
 }
@@ -287,6 +327,24 @@ export function parseTcoBasisParam(value: string | null, param = 'tcoBasis'): Tc
 /** Which chips divide disaggregated input/output throughput; see `ChipBasis`. */
 export function parseChipBasisParam(value: string | null, param = 'chipBasis'): ChipBasis {
   return parseEnumParam(value, param, CHIP_BASIS_VALUES, DEFAULT_CHIP_BASIS);
+}
+
+export const TOKEN_BASIS_VALUES = ['total', 'uncached'] as const satisfies readonly TokenBasis[];
+export const DEFAULT_TOKEN_BASIS: TokenBasis = 'total';
+
+/** Which input tokens token-rate metrics count (dashboard `i_tokens`); see `TokenBasis`. */
+export function parseTokenBasisParam(value: string | null, param = 'tokenBasis'): TokenBasis {
+  return parseEnumParam(value, param, TOKEN_BASIS_VALUES, DEFAULT_TOKEN_BASIS);
+}
+
+export const MEMORY_BASIS_VALUES = [
+  'provisioned',
+  'by-use',
+] as const satisfies readonly MemoryBasis[];
+
+/** Host memory the owning cost prices (dashboard `i_mem`); see `MemoryBasis`. */
+export function parseMemoryBasisParam(value: string | null, param = 'memoryBasis'): MemoryBasis {
+  return parseEnumParam(value, param, MEMORY_BASIS_VALUES, DEFAULT_MEMORY_BASIS);
 }
 
 export function parseCostProviderParam(value: string | null, param = 'costProvider'): CostProvider {

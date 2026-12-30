@@ -1,10 +1,9 @@
-import {
-  COMPARE_MODEL_ALIASES,
-  COMPARE_MODEL_SLUGS,
-  type CompareModelSlug,
-} from '@/lib/compare/compare-slug';
+import { MODELS_WITHOUT_RESULTS } from '@semianalysisai/inferencex-constants';
+
+import { COMPARE_MODEL_SLUGS, type CompareModelSlug } from '@/lib/compare/compare-slug';
 import { isModelVisible, Model, MODEL_OPTIONS } from '@/lib/catalog/data-mappings';
 import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
+import { getInferenceModelBySlug } from '@/lib/routing/inference-model-slug';
 
 export const MODEL_ROUTE_TABS = [
   'calculator',
@@ -76,7 +75,7 @@ function compareEntryForModel(model: Model): CompareModelSlug | undefined {
 
 export const MODEL_ROUTES: ModelRoute[] = MODEL_OPTIONS.flatMap((model) => {
   const entry = compareEntryForModel(model);
-  if (!entry) return [];
+  if (!entry || MODELS_WITHOUT_RESULTS.has(model)) return [];
   return [{ slug: entry.slug, model, seoName: entry.seoName, label: entry.label }];
 });
 
@@ -93,11 +92,9 @@ export interface ResolvedModelRoute {
 }
 
 export function resolveModelRouteSlug(slug: string): ResolvedModelRoute | null {
-  const lower = slug.toLowerCase();
-  const canonical = COMPARE_MODEL_ALIASES[lower] ?? lower;
-  const route = ROUTE_BY_SLUG.get(canonical);
+  const route = ROUTE_BY_SLUG.get(getInferenceModelBySlug(slug)?.slug ?? '');
   if (!route) return null;
-  return { route, isAlias: canonical !== slug };
+  return { route, isAlias: route.slug !== slug };
 }
 
 export function modelRouteSlug(model: Model): string | null {

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { $, $$, contains, focus, get, isVisible, press, render } from '@/test/dom';
 
 import { Distribution } from './distribution';
+import { summarizeDistribution } from './lognormal';
 
 // jsdom has no 2D canvas, and the chart measures its Y tick labels to size the left pad.
 class FakeOffscreenCanvas {
@@ -38,7 +39,7 @@ function mountDistribution(values: number[], pathname = '/infx/inference/agentic
   render(
     <PathnameContext.Provider value={pathname}>
       <div style={{ width: 900, padding: 16 }}>
-        <Distribution values={values} unit="tokens" />
+        <Distribution summary={summarizeDistribution(values)} unit="tokens" />
       </div>
     </PathnameContext.Provider>,
   );

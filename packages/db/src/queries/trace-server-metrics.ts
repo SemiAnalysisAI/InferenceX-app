@@ -57,13 +57,14 @@ export type {
 // The endpoint payload combines chart_series with separately queried point
 // metadata. Keep a composite response version so metadata-shape changes roll
 // the blob-cache namespace without forcing an expensive chart_series backfill.
-const POINT_META_VERSION = 21;
+const POINT_META_VERSION = 22;
 export const TRACE_SERVER_METRICS_VERSION = CHART_SERIES_VERSION * 100 + POINT_META_VERSION;
 
 const INLINE_SUMMARY_BYTES = 32 * 1024 * 1024;
 // Known production shapes only. Reading a snapshot does not upgrade evidence.
+const READABLE_CHART_VERSIONS = [CHART_SERIES_VERSION, 27, 25, 24, 23, 20];
 const readableChart = (version: number | null) =>
-  version === CHART_SERIES_VERSION || version === 24 || version === 23 || version === 20;
+  version !== null && READABLE_CHART_VERSIONS.includes(version);
 
 // v20 predates log redaction. Resolve aliases using the stored labels internally,
 // then expose only an ordinal selector into the original chart, never a raw ID.
@@ -224,7 +225,7 @@ async function readWorkerSeries(
       from agentic_trace_replay atr,
         lateral jsonb_array_elements(atr.chart_series->'metricSources') as metric_source
       where atr.id = ${replayId}
-        and (atr.chart_series->>'version')::int in (${CHART_SERIES_VERSION}, 24, 23, 20)
+        and (atr.chart_series->>'version')::int = any(${READABLE_CHART_VERSIONS}::int[])
     ) workers
   `) as unknown as { worker: MetricSourceSeries | null }[];
   return rows.flatMap(({ worker }) => (worker ? [worker] : []));
@@ -442,7 +443,7 @@ export async function readTraceMetaRow(
       select coalesce(
         atr.chart_series_summary_version in (
           ${CHART_SERIES_SUMMARY_VERSION}, ${LEGACY_CHART_SERIES_SUMMARY_VERSION},
-          2001, 2301, 2401, 2402
+          2001, 2301, 2401, 2402, 2502
         )
           and octet_length(atr.chart_series_summary_gz) <= ${INLINE_SUMMARY_BYTES},
         false

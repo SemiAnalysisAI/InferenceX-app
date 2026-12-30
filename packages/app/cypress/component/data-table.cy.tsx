@@ -1,4 +1,8 @@
+import { chartDefinitions } from '@/components/inference/metric-registry';
+import type { ChartDefinition } from '@/components/inference/types';
+import InferenceTable from '@/components/inference/ui/InferenceTable';
 import { DataTable } from '@/components/ui/data-table';
+import { createMockInferenceData } from '../support/mock-data';
 
 const rows = [
   { config: 'H100', metric: 'fast', detail: 'decode-heavy' },
@@ -85,6 +89,21 @@ describe('DataTable presets', () => {
       .should('have.attr', 'aria-sort', 'descending');
   });
 
+  it('keeps a pinned name on one line on wide screens, however little room is left', () => {
+    cy.viewport(1280, 900);
+    cy.mount(
+      <div style={{ width: 300 }}>
+        <DataTable
+          data={[{ ...rows[0], config: 'Vera Rubin NVL72 (Dynamo TileRT)' }]}
+          columns={columns.map((column) => ({ ...column, className: 'whitespace-nowrap' }))}
+          testId="names-table"
+        />
+      </div>,
+    );
+
+    cy.get('[data-testid="names-table"] td').first().invoke('height').should('be.lessThan', 30);
+  });
+
   it('pins the explicit configuration identifier inside the horizontal scroller', () => {
     cy.viewport(390, 720);
     cy.mount(
@@ -124,5 +143,37 @@ describe('DataTable presets', () => {
             expect($afterScroll[0].getBoundingClientRect().left).to.be.closeTo(initialLeft, 1);
           });
       });
+  });
+});
+
+describe('Inference results', () => {
+  it('shows all key metrics and whole chip names next to each other at 1280 px', () => {
+    cy.viewport(1280, 720);
+    cy.mount(
+      <div style={{ width: 1166 }}>
+        <InferenceTable
+          data={[
+            createMockInferenceData({
+              hwKey: 'gb300_dynamo-sglang',
+              x: 181.2,
+              tput_per_gpu: 2_993_171.1,
+              tokensPerDollarH: { y: 2_984_879_726.4, roof: false },
+              disagg: true,
+              num_prefill_gpu: 64,
+              num_decode_gpu: 32,
+            }),
+          ]}
+          chartDefinition={(chartDefinitions as ChartDefinition[]).find(
+            ({ chartType }) => chartType === 'e2e',
+          )!}
+          selectedYAxisMetric="y_tokensPerDollarH"
+        />
+      </div>,
+    );
+
+    cy.contains('td', 'GB300 NVL72 (Dynamo SGLang)').invoke('height').should('be.lessThan', 40);
+    cy.get('[data-testid="inference-results-table"] .overflow-x-auto').should(($scroller) => {
+      expect($scroller[0].scrollWidth).to.equal($scroller[0].clientWidth);
+    });
   });
 });

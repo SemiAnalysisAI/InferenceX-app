@@ -185,7 +185,9 @@ describe('Header', () => {
     cy.get('[data-testid="mobile-menu"]').within(() => {
       cy.contains('a', 'Overview').should('not.exist');
       cy.contains('a', 'Dashboard').should('be.visible').and('have.attr', 'href', DASHBOARD_PATH);
-      cy.contains('a', 'UBenchX').should('be.visible').and('have.attr', 'href', '/ubx/mem-bw');
+      cy.contains('a', 'UBenchX')
+        .should('be.visible')
+        .and('have.attr', 'href', '/ubx/rubin/mma-best-k');
       cy.contains('a', 'AgentX').should('be.visible').and('have.attr', 'href', '/infx/agentx');
       cy.contains('a', 'Comparisons').should('not.exist');
       cy.contains('a', 'Articles').should('not.exist');

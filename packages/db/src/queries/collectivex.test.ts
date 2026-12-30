@@ -51,6 +51,7 @@ const runInsert: CollectiveXRunInsert = {
     terminal_points: 0,
     terminal_counts: { measured: 0, unsupported: 0, failed: 0 },
   },
+  compact: new Uint8Array(),
 };
 
 describe('read queries', () => {

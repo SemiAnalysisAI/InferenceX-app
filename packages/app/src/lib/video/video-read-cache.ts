@@ -1,6 +1,8 @@
+import { artifactClips, type ArtifactClips } from '@/components/video-benchmark/artifact-clips';
 import type { StoredArtifact } from '@/components/video-benchmark/stored';
-import type { VisualClip } from '@/components/video-benchmark/visual-checks';
+import type { FrameScans } from '@/components/video-benchmark/visual-checks';
 import { cachedQuery, videoCacheTag } from '@/lib/cache/api-cache';
+import { storedClips, VIDEO_CLIPS_PROJECTION } from './video-clips-store';
 import { databasePublishedArtifact, databaseVideoHistory } from './video-db-read';
 import { publishedVideoHistory } from './video-history-store';
 import {
@@ -70,7 +72,8 @@ function retained<T, Args extends unknown[]>(
  * it whenever the cached value's shape changes.
  */
 const cachedHistory = retained(
-  'video:history:v4',
+  // v4 could let a withdrawn result displace an older deployment from the first page.
+  'video:history:v5',
   async (database: boolean, page: number, pages: number) => {
     const value = await (database ? databaseVideoHistory : publishedVideoHistory)(page, pages);
     // A page past the end is empty for any number; keeping it would let requests grow the cache.
@@ -95,6 +98,17 @@ const cachedStoredArtifact = retained(
   },
 );
 
+export const cachedPublishedArtifact = (runId: string, artifactId: string) =>
+  cachedStoredArtifact(videoReadsFromDatabase(), runId, artifactId);
+
+const cachedStoredClips = retained(
+  `video:clips:v${VIDEO_CLIPS_PROJECTION}`,
+  async (runId: string, artifactId: string) => {
+    const value = await storedClips(runId, artifactId);
+    return { value, retain: value !== null };
+  },
+);
+
 // Entries, not the Map: the shared cache stores JSON. Each value is the derived media object of
 // one original; v2 replaced the bare rendition URL, so entries cached under v1 are never read.
 const cachedDerivedMediaListing = cachedQuery(
@@ -103,14 +117,38 @@ const cachedDerivedMediaListing = cachedQuery(
   { tag: videoCacheTag(), revalidate: RENDITION_LISTING_REVALIDATE_SECONDS },
 );
 
+export async function cachedPublishedClips(
+  runId: string,
+  artifactId: string,
+): Promise<ArtifactClips | null> {
+  const stored = videoReadsFromDatabase() ? null : await cachedStoredClips(runId, artifactId);
+  if (stored) return stored;
+  // The database holds no clips, and a new projection has none until its backfill.
+  const [saved, media] = await Promise.all([
+    cachedPublishedArtifact(runId, artifactId),
+    // A missing listing only costs download size and posters; the sealed originals still play.
+    cachedDerivedMediaListing().then(
+      (entries) => new Map(entries),
+      () => new Map<string, DerivedMedia>(),
+    ),
+  ]);
+  return saved && artifactClips(withDerivedMedia(saved, media));
+}
+
+const SCAN_TIMEOUT_MS = 3000;
 let stalledReads = 0;
 
-type VisualRead = { status: 'available'; visual: VisualClip[] } | { status: 'unavailable' };
-
-async function readVisual(saved: StoredArtifact): Promise<VisualRead> {
+/** Read on every request, because a scan can arrive after its clips or be withdrawn. */
+export async function publishedScans(
+  runId: string,
+  artifactId: string,
+): Promise<FrameScans | null> {
+  if (process.env.VGX_VISUAL_PUBLIC !== '1') return null;
+  const clips = await cachedPublishedClips(runId, artifactId);
   // A timeout doesn't cancel the query. Keep other reads off the pool until it drains.
-  if (stalledReads) return { status: 'unavailable' };
-  const checks = import('./video-visual').then(({ withVisualChecks }) => withVisualChecks(saved));
+  if (!clips) return null;
+  if (stalledReads) throw new Error('Previous frame scan read is still running');
+  const scans = import('./video-visual').then(({ frameScans }) => frameScans(clips));
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
@@ -118,41 +156,13 @@ async function readVisual(saved: StoredArtifact): Promise<VisualRead> {
       const release = () => {
         stalledReads--;
       };
-      void checks.then(release, release);
+      void scans.then(release, release);
       reject(new Error('Frame scan read timed out'));
-    }, 500);
+    }, SCAN_TIMEOUT_MS);
   });
   try {
-    const { visual } = await Promise.race([checks, timeout]);
-    return { status: 'available', visual };
-  } catch {
-    console.warn('VideoGenX visual checks unavailable');
-    return { status: 'unavailable' };
+    return await Promise.race([scans, timeout]);
   } finally {
     clearTimeout(timer);
   }
-}
-
-export async function cachedPublishedVisual(runId: string, artifactId: string) {
-  if (process.env.VGX_VISUAL_PUBLIC !== '1') return { status: 'absent' as const };
-  const saved = await cachedStoredArtifact(videoReadsFromDatabase(), runId, artifactId);
-  return saved ? readVisual(saved) : { status: 'absent' as const };
-}
-
-export async function cachedPublishedArtifact(runId: string, artifactId: string) {
-  const [saved, media] = await Promise.all([
-    cachedStoredArtifact(videoReadsFromDatabase(), runId, artifactId),
-    // A missing listing only costs download size and posters; the sealed originals still play.
-    cachedDerivedMediaListing().then(
-      (entries) => new Map(entries),
-      () => new Map<string, DerivedMedia>(),
-    ),
-  ]);
-  if (!saved) return null;
-  const published = withDerivedMedia(saved, media);
-  if (process.env.VGX_VISUAL_PUBLIC !== '1') return published;
-  const read = await readVisual(published);
-  return read.status === 'available'
-    ? { ...published, visual: read.visual }
-    : { ...published, visual: [], visualUnavailable: true as const };
 }

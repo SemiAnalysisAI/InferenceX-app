@@ -120,7 +120,7 @@ jobs:
       group: ingest-operatorx-warm
       cancel-in-progress: false
     steps:
-      - name: Warm default OperatorX comparisons
+      - name: Warm every OperatorX comparison
         # best effort: the run is stored either way
         continue-on-error: true
         env:
@@ -132,7 +132,14 @@ jobs:
           if [ -n "$VERCEL_PROTECTION_BYPASS_SECRET" ]; then
             headers+=(-H "x-vercel-protection-bypass: $VERCEL_PROTECTION_BYPASS_SECRET")
           fi
-          for op in gemm moe; do
+          # The first request for a workload or model takes seconds and stores its data.
+          url="${APP_URL%/}/api/v1/operatorx/compare"
+          for op in gemm moe attention; do
             curl -sSf --retry 2 --retry-delay 2 --max-time 300 --compressed \
-              "${APP_URL%/}/api/v1/operatorx/compare?op=$op" "${headers[@]}" -o /dev/null
+              "$url?op=$op" "${headers[@]}" -o "$RUNNER_TEMP/compare.json"
+            jq -r '"op=\(.op)&" + ("workload=\(.workloads[].id | @uri)", "model=\(.modelOptions[] | @uri)")' \
+              "$RUNNER_TEMP/compare.json" >> "$RUNNER_TEMP/selections.txt"
           done
+          xargs -I {} curl -sSf --retry 2 --retry-delay 2 --max-time 300 --compressed \
+            -o /dev/null -w "%{http_code} %{time_total}s {}\n" "$url?{}" "${headers[@]}" \
+            < "$RUNNER_TEMP/selections.txt"

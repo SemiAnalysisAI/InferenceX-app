@@ -74,8 +74,11 @@ export function useChartZoom(options: UseChartZoomOptions): UseChartZoomResult {
   scaleExtentRef.current = scaleExtent;
   // Lets the chart's reset button stay disabled while the chart is at its default view.
   const [zoomStateToken] = useState(() => Symbol(resetEventName));
+  const zoomStateLiveRef = useRef(false);
   const publishZoomRef = useRef<(transform: d3.ZoomTransform) => void>(() => {});
-  publishZoomRef.current = (transform) =>
+  publishZoomRef.current = (transform) => {
+    // A reset transition can outlive the chart, or run on while it is hidden.
+    if (!zoomStateLiveRef.current) return;
     setChartZoomed(
       resetEventName,
       zoomStateToken,
@@ -83,11 +86,16 @@ export function useChartZoom(options: UseChartZoomOptions): UseChartZoomResult {
         transform.x !== defaultZoomTransform.x ||
         transform.y !== defaultZoomTransform.y,
     );
+  };
 
-  useEffect(
-    () => () => setChartZoomed(resetEventName, zoomStateToken, false),
-    [resetEventName, zoomStateToken],
-  );
+  useEffect(() => {
+    zoomStateLiveRef.current = true;
+    publishZoomRef.current(zoomTransformRef.current);
+    return () => {
+      zoomStateLiveRef.current = false;
+      setChartZoomed(resetEventName, zoomStateToken, false);
+    };
+  }, [resetEventName, zoomStateToken]);
 
   useEffect(() => {
     const handleResetZoom = () => {

@@ -1,6 +1,14 @@
+export function setsEqual<T>(a: Set<T>, b: Set<T>): boolean {
+  if (a.size !== b.size) return false;
+  for (const value of a) {
+    if (!b.has(value)) return false;
+  }
+  return true;
+}
+
 export function computeToggle(prev: Set<string>, item: string, allItems: Set<string>): Set<string> {
   if (prev.has(item)) {
-    if (prev.size <= 1) return allItems;
+    if (prev.size <= 1) return new Set(allItems);
     return new Set([item]);
   }
   return new Set([...prev, item]);

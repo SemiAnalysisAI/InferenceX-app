@@ -11,7 +11,14 @@ const LIVE_AVAILABILITY = `
   WITH live AS (
     SELECT DISTINCT br.config_id, br.isl, br.osl, br.benchmark_type, br.date
     FROM benchmark_results br
-    JOIN latest_workflow_runs wr ON wr.id = br.workflow_run_id
+    JOIN (
+      SELECT DISTINCT ON (github_run_id) * FROM workflow_runs w
+      WHERE NOT EXISTS (
+        SELECT 1 FROM pending_run_ingests p
+        WHERE p.github_run_id = w.github_run_id AND p.run_attempt = w.run_attempt
+      )
+      ORDER BY github_run_id, run_attempt DESC
+    ) wr ON wr.id = br.workflow_run_id
     WHERE br.error IS NULL
       AND wr.conclusion IS NOT NULL
   )
@@ -180,5 +187,66 @@ describe('published benchmark state', () => {
       (SELECT count(*)::int FROM published_benchmark_pending) AS pending,
       (SELECT count(*)::int FROM latest_benchmark_points WHERE id = 10) AS published`;
     expect(drained).toEqual({ scopes: 0, keys: 0, pending: 0, published: 1 });
+  });
+
+  it('keeps the earlier attempt published while a newer attempt is ingesting', async () => {
+    const published = async () => {
+      const points = await db.query<{ id: number; run: number }>(
+        `SELECT id, snapshot_workflow_run_id::int AS run FROM latest_benchmark_points
+         WHERE id >= 20 ORDER BY id`,
+      );
+      const availability = await getAvailabilityData(sql);
+      return {
+        points: points.rows,
+        dates: availability.map((row) => row.date).filter((date) => date >= '2026-01-21'),
+      };
+    };
+    await db.exec(`INSERT INTO availability
+        (model, isl, osl, precision, hardware, framework, spec_method, disagg, benchmark_type, date)
+      VALUES ('m1', 1024, 1024, 'fp8', 'h100', 'sglang', 'none', false, 'single_turn', '2026-01-21'),
+        ('m1', 1024, 1024, 'fp8', 'h100', 'sglang', 'none', false, 'single_turn', '2026-01-22')`);
+    await addRun(20, 120, 1, 'success');
+    await addPoint(20, 20, 1, 1);
+    await addPoint(21, 20, 1, 2);
+
+    await db.exec('INSERT INTO pending_run_ingests (github_run_id, run_attempt) VALUES (120, 2)');
+    await addRun(21, 120, 2, 'success');
+    await addPoint(22, 21, 1, 1);
+    await expectPublishedStateMatchesSources('attempt 2 is half ingested');
+    expect(await published()).toEqual({
+      points: [
+        { id: 20, run: 20 },
+        { id: 21, run: 20 },
+      ],
+      dates: ['2026-01-21'],
+    });
+
+    await addPoint(23, 21, 1, 2);
+    await db.exec('DELETE FROM pending_run_ingests');
+    await expectPublishedStateMatchesSources('attempt 2 finished ingesting');
+    expect(await published()).toEqual({
+      points: [
+        { id: 22, run: 21 },
+        { id: 23, run: 21 },
+      ],
+      dates: ['2026-01-22'],
+    });
+  });
+
+  it('publishes the runs that a truncate of pending ingests releases', async () => {
+    await db.exec('INSERT INTO pending_run_ingests (github_run_id, run_attempt) VALUES (130, 1)');
+    await addRun(30, 130, 1, 'success');
+    await addPoint(30, 30, 1, 1, 'single_turn', [2048, 2048]);
+    await db.exec(`INSERT INTO availability
+        (model, isl, osl, precision, hardware, framework, spec_method, disagg, benchmark_type, date)
+      VALUES ('m1', 2048, 2048, 'fp8', 'h100', 'sglang', 'none', false, 'single_turn', '2026-01-31')`);
+    await expectPublishedStateMatchesSources('a run is pending');
+
+    await db.exec('TRUNCATE pending_run_ingests');
+    await expectPublishedStateMatchesSources('pending ingests are truncated');
+    const published = await db.query('SELECT 1 FROM latest_benchmark_points WHERE id = 30');
+    expect(published.rows).toHaveLength(1);
+    const availability = await getAvailabilityData(sql);
+    expect(availability.map((row) => row.date)).toContain('2026-01-31');
   });
 });

@@ -11,6 +11,7 @@ import {
   type ServerLogFilePath,
 } from './server-log-artifacts';
 import type { BenchmarkType, PowerAudit, WorkerPower } from './benchmark-mapper';
+import { updateAtomKvCachePoolTokensFromStoredTraces } from './atom-kv-capacity';
 import { redactText } from './log-redaction';
 import { kvCachePoolTokensFromServerLog } from './server-log-metrics';
 import { serverLogBlocksEnabled, writeTextAsBlocks } from './server-log-block-writer';
@@ -183,7 +184,11 @@ export async function bulkIngestBenchmarkRows(
           )
         then (excluded.metrics - ${[...SCRAPE_KEYS, ...responseKeys]}::text[])
           || '{"server_trace_identity_mismatch":1}'::jsonb
-        else (
+        -- Older runs do not report these; their linked trace filled them in.
+        else jsonb_strip_nulls(jsonb_build_object(
+          'p75_e2e_norm_intvty', benchmark_results.metrics->'p75_e2e_norm_intvty',
+          'p90_e2e_norm_intvty', benchmark_results.metrics->'p90_e2e_norm_intvty'
+        )) || (
           with saved as (
             select
               jsonb_object_agg(key, value) filter (where key = any(${SCRAPE_KEYS}::text[])) as scrape,
@@ -357,7 +362,7 @@ async function insertDeferredServerLogFiles(
       : null;
   const kvCachePoolTokens = serverLog ? kvCachePoolTokensFromServerLog(serverLog) : null;
 
-  await sql.begin(async (tx) => {
+  const newlyLinked = await sql.begin(async (tx) => {
     const rows = await tx<{ id: number; server_log_id: number | null }[]>`
       select id, server_log_id from benchmark_results
       where id = any(${benchmarkResultIds}::bigint[])
@@ -423,7 +428,10 @@ async function insertDeferredServerLogFiles(
         where id = any(${rows.map((row) => row.id)}::bigint[])
       `;
     }
+    return unlinked.map((row) => row.id);
   });
+  // Outside the link transaction, so an unreadable trace never undoes the link.
+  await updateAtomKvCachePoolTokensFromStoredTraces(sql, newlyLinked);
 }
 
 export async function insertServerLogFiles(
@@ -493,6 +501,38 @@ export async function bulkIngestRunStats(
 
   const newCount = result.filter((r) => r.inserted).length;
   return { newCount, dupCount: deduped.length - newCount };
+}
+
+/**
+ * Keeps a run attempt out of the published benchmark state until `publishRunIngest`, when no
+ * benchmark row of it exists yet. A re-ingest of an attempt that already has rows stays published.
+ */
+export async function holdRunIngest(
+  sql: Sql,
+  githubRunId: number,
+  runAttempt: number,
+): Promise<void> {
+  await sql`
+    insert into pending_run_ingests (github_run_id, run_attempt)
+    select ${githubRunId}, ${runAttempt}
+    where not exists (
+      select 1 from workflow_runs wr
+      join benchmark_results br on br.workflow_run_id = wr.id
+      where wr.github_run_id = ${githubRunId} and wr.run_attempt = ${runAttempt}
+    )
+    on conflict do nothing
+  `;
+}
+
+export async function publishRunIngest(
+  sql: Sql,
+  githubRunId: number,
+  runAttempt: number,
+): Promise<void> {
+  await sql`
+    delete from pending_run_ingests
+    where github_run_id = ${githubRunId} and run_attempt = ${runAttempt}
+  `;
 }
 
 export async function bulkUpsertAvailability(

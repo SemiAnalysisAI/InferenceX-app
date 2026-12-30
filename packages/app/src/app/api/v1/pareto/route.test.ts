@@ -46,8 +46,9 @@ describe('GET /api/v1/pareto', () => {
     const response = await GET(request());
     const body = await response.json();
     expect(response.status).toBe(200);
-    expect(body.frontier[0].observations).toEqual([rows[1]]);
-    expect(body.hinterland[0].observations).toEqual([rows[0]]);
+    expect(body.frontier[0].observations).toMatchObject([rows[1]]);
+    expect(body.hinterland[0].observations).toMatchObject([rows[0]]);
+    expect(body.frontier[0].observations[0]).toMatchObject({ scenario: '1k/1k', headline: null });
   });
 
   it('forwards only source selectors and returns both boundaries', async () => {

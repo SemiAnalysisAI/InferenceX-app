@@ -207,7 +207,7 @@
     {
       "id": 22,
       "hardware": "gb300",
-      "framework": "sglang",
+      "framework": "vllm",
       "model": "dsv4",
       "precision": "fp4",
       "spec_method": "mtp",

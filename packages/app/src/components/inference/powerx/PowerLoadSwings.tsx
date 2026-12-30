@@ -2,10 +2,10 @@
 
 import { Download } from 'lucide-react';
 import { useMemo } from 'react';
-import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
 
 import {
   poolSubsetSeries,
+  timelineTdpWatts,
   traceLanes,
   type PowerLaneKind,
   type PowerPoolRole,
@@ -168,7 +168,8 @@ export function PowerLoadSwings({
                   ? undefined
                   : { role: lane.role, kind: lane.kind, gpuCount: lane.rows.length },
               stats,
-              tdpWatts: HW_REGISTRY[trace.point.hwKey.split('_')[0]]?.tdp ?? 0,
+              // Per GPU: the lane's own chip for a mixed-hardware trace.
+              tdpWatts: timelineTdpWatts(trace.point, lane.role),
               color: colorOf(trace),
               label: labelOf(trace),
             },

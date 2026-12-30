@@ -245,3 +245,38 @@ it.each(['fast start', 'CSS override', 'nested scroller'])(
     expect(contact('touchmove', 120, 230)).toBe(false);
   },
 );
+
+it('follows a drag after a page scrollbar moves the stage without resizing it', () => {
+  const observers: { targets: Element[]; notify: () => void }[] = [];
+  helpers.stubGlobal(
+    'ResizeObserver',
+    class {
+      targets: Element[] = [];
+      constructor(callback: ResizeObserverCallback) {
+        observers.push({
+          targets: this.targets,
+          notify: () => callback([], this as unknown as ResizeObserver),
+        });
+      }
+      observe(target: Element) {
+        this.targets.push(target);
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  const { bounds } = mount();
+  const grip = control('split-grip');
+  pointer('pointerdown', 200, 100, grip);
+  pointer('pointermove', 100, 100, grip);
+  paint();
+  expect(split()).toBe(25);
+  // A classic scrollbar appears, so the root narrows and the centred stage shifts 20 px.
+  bounds.mockReturnValue(DOMRect.fromRect({ x: 20, width: 400 }));
+  for (const observer of observers)
+    if (observer.targets.includes(document.documentElement)) observer.notify();
+  pointer('pointermove', 120, 100, grip);
+  paint();
+  expect(split()).toBe(25);
+  pointer('pointerup', 120, 100, grip);
+});

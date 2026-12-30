@@ -20,8 +20,8 @@ export function computeAutoSwitchDecision(
   if (urlModel) {
     // URL parsing restores only registered models, so a pinned unregistered overlay model is applied here.
     const pinned = sortedModels.find((model) => model === urlModel);
-    return pinned && pinned !== selectedModel && lastKey !== key
-      ? { nextKey: key, modelToSet: pinned }
+    return pinned && lastKey !== key
+      ? { nextKey: key, modelToSet: pinned === selectedModel ? null : pinned }
       : { nextKey: lastKey, modelToSet: null };
   }
   if (lastKey === key) {

@@ -35,6 +35,8 @@ describe('splitEngineLogos', () => {
     expect(ids('MI355X (MoRI SGLang)')).toEqual(['MI355X (MoRI ', '<sglang>', ')']);
     expect(ids('B200 (vLLM)')).toEqual(['B200 (', '<vllm>', ')']);
     expect(ids('B200 (SMG TokenSpeed)')).toEqual(['B200 (SMG ', '<tokenspeed>', ')']);
+    expect(ids('MI355X (GPT-Ada)')).toEqual(['MI355X (', '<gpt-ada>', ')']);
+    expect(ids('GB300 NVL72 (Dynamo GPT-Ada)')).toEqual(['GB300 NVL72 (Dynamo ', '<gpt-ada>', ')']);
   });
 
   it('keeps other engines and partial words as text', () => {
@@ -53,14 +55,6 @@ describe('reserveEngineLogos', () => {
     expect(slot?.getAttribute('fill-opacity')).toBe('0');
     expect(Number(slot?.getAttribute('textLength'))).toBeGreaterThan(20);
     expect(text.textContent).toBe('B200 (vLLM)');
-  });
-
-  it('keeps the slot on the baseline of a vertically centered label', () => {
-    const text = pillText('TPU7x (vLLM) · 2026-12-18');
-    text.setAttribute('dominant-baseline', 'central');
-    reserveEngineLogos(text);
-    const slot = text.querySelector<SVGTSpanElement>('tspan.engine-logo-slot');
-    expect(slot?.getAttribute('dominant-baseline')).toBe('central');
   });
 
   it('leaves the SGLang name visible with a gap for its icon', () => {

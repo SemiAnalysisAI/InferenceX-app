@@ -79,8 +79,13 @@ export function parseScrapeCsv(text: string): Scrape {
         series.labels[column] = value;
       }
     }
-    const metric = cells[2];
+    let metric = cells[2];
     if (!metric) continue;
+    // TileRT decodes behind a vLLM prefill and names its metrics after vLLM's.
+    if (metric.startsWith('tilert:')) {
+      metric = metric.replace('tilert:', 'vllm:');
+      series.labels.engine_type = 'decode';
+    }
     const group = scrape.get(metric);
     if (group) group.push(series);
     else scrape.set(metric, [series]);

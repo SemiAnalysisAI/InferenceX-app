@@ -1,9 +1,17 @@
-import { type CategoryTag, resolveFrameworkPartLabel } from '@semianalysisai/inferencex-constants';
+import {
+  agentxDrafterGraph,
+  type CategoryTag,
+  drafterVariantClaims,
+  modelDrafterVariants,
+  resolveFrameworkPartLabel,
+} from '@semianalysisai/inferencex-constants';
 
 import type { BenchmarkRow } from '../api/api';
 import { rowToAggDataEntry } from '../benchmarks/benchmark-transform';
+import { withholdsLayout } from '../benchmarks/partner-preview';
 import { buildAvailabilityHwKey } from '../charts/chart-utils';
 import { getGpuSpecs, getHardwareConfig } from '../catalog/constants';
+import { benchmarkRowPoolHardware, mixedPoolHardware, poolGpuSpecs } from '../catalog/pool-specs';
 import {
   DEFAULT_MODELS,
   DEPRECATED_MODELS,
@@ -26,6 +34,7 @@ import {
   type TcoTierPoint,
   type TcoTierRead,
 } from '../calculator/tco-feed';
+import { lowestMeasured } from '@/components/calculator/interpolation';
 
 export const OVERVIEW_WORKLOAD = { isl: 8192, osl: 1024 } as const;
 export const OVERVIEW_TIERS = [30, 50, 75, 100, 150, 200] as const;
@@ -154,10 +163,15 @@ export interface OverviewTierValue {
   evidenceDate: { from: string; to: string } | null;
   /** P/D topology labels from the frontier knot(s) backing this tier read. */
   evidenceTopologies: string[];
+  /** Whether a run behind the read is disaggregated or multi-node; any run of the series when
+   *  nothing was read. */
+  disagg: boolean;
+  isMultinode: boolean;
 }
 
 /** One chart-equivalent serving series. Topology and GPU-count variants may
- *  contribute points, while release/framework/spec/precision/deployment stay exact. */
+ *  contribute points, while release/framework/spec/precision/deployment stay exact.
+ *  On AgentX, spec, deployment and offload also vary by point. */
 export interface OverviewConfigResult {
   key: string;
   dbModel: string;
@@ -167,18 +181,28 @@ export interface OverviewConfigResult {
   frameworkLabel: string;
   specMethod: string;
   specLabel: string;
-  disagg: boolean;
-  isMultinode: boolean;
   precision: string;
   sourceRunUrls: string[];
+  /** The drafter graph the series is drawn on, for a model whose drafters are not comparable. */
+  drafter?: string;
   tierValues: OverviewTierValue[];
   latestDate: string;
+  /**
+   * $/GPU/hr of the average chip per pool topology (the tier evidence label), set only
+   * when the series runs its prefill and decode pools on different chips. A tier is 0
+   * when either chip has no published rate for it.
+   */
+  costPerGpuHourByTopology?: Record<string, { costh: number; costr: number }>;
 }
 
 /** What actually reaches the client. `tierValues` is the interpolation input —
  *  the server reads it to produce a tier's value and nothing renders it, so it
  *  is stripped before serialization rather than shipped and ignored. */
-export type OverviewConfigView = Omit<OverviewConfigResult, 'tierValues'>;
+export type OverviewConfigView = Omit<OverviewConfigResult, 'tierValues'> & {
+  /** Null, like `isMultinode`, when the model's deployment is withheld. */
+  disagg: boolean | null;
+  isMultinode: boolean | null;
+};
 
 export interface OverviewTierRead {
   tier: number;
@@ -366,6 +390,10 @@ export function overviewScenarioForModel(
 const OVERVIEW_MODEL_SCENARIOS: Partial<Record<Model, readonly OverviewScenario[]>> = {
   // Ergo entered the fleet on AgentX only (first sweep 2026-12-11, InferenceX#5545).
   [Model.Ergo]: ['agentx'],
+  // M4's preview results are AgentX only.
+  [Model.MiniMax_M4]: ['agentx'],
+  // GLM-5.4 recipes are AgentX only (InferenceX#5977, #5978, #5980).
+  [Model.GLM_5_4]: ['agentx'],
   [Model.GLM_5_3_Flash]: ['agentx'],
   [Model.Muse_Spark_Open]: ['agentx'],
   // DeepSeek V4 Pro's single-turn 8k1k sweep ran for the last time on
@@ -436,11 +464,17 @@ function overviewEngineRows(
 }
 
 function overviewScenarioRows(
+  model: Model,
   scenario: OverviewScenario,
   rows: readonly BenchmarkRow[],
 ): BenchmarkRow[] {
   if (scenario === 'agentx') {
-    return rows.filter((row) => row.benchmark_type === 'agentic_traces');
+    const nonStandardized = modelDrafterVariants(model).filter((v) => v.nonStandardized);
+    return rows.filter(
+      (row) =>
+        row.benchmark_type === 'agentic_traces' &&
+        !nonStandardized.some((v) => drafterVariantClaims(v, row.spec_method, row.framework)),
+    );
   }
   return rows.filter(
     (row) =>
@@ -453,20 +487,28 @@ function overviewScenarioRows(
 export type OverviewServingSeriesRow = Pick<
   BenchmarkRow,
   'model' | 'hardware' | 'framework' | 'spec_method' | 'precision' | 'disagg' | 'is_multinode'
-> & { offload_mode?: string | null; benchmark_type?: string };
+> & {
+  offload_mode?: string | null;
+  benchmark_type?: string;
+  metrics?: Readonly<Record<string, unknown>>;
+};
 
-/** Stable identity for one Overview serving envelope across topology points. */
+/** Stable identity for one Overview serving envelope across topology points: on AgentX the
+ *  complete curve, as `benchmark_curve_scope` defines it in SQL. */
 export function overviewServingSeriesKey(row: OverviewServingSeriesRow): string {
-  const specMethod = row.benchmark_type === 'agentic_traces' ? '' : row.spec_method;
+  const agentic = row.benchmark_type === 'agentic_traces';
+  // Pools on two different chips are a different deployment from the same hardware on
+  // one, and from another chip pairing. Only such rows carry the two keys.
+  const { prefill_hw: prefillHw, decode_hw: decodeHw } = row.metrics ?? {};
+  const mixed = typeof prefillHw === 'string' && typeof decodeHw === 'string';
   return JSON.stringify([
     row.model,
     row.hardware,
     row.framework,
-    specMethod,
+    agentic ? agentxDrafterGraph(row) : row.spec_method,
     row.precision,
-    row.disagg,
-    row.is_multinode,
-    row.offload_mode ?? 'off',
+    ...(agentic ? [] : [row.disagg, row.is_multinode, row.offload_mode ?? 'off']),
+    ...(mixed ? [prefillHw, decodeHw] : []),
   ]);
 }
 
@@ -523,21 +565,14 @@ function buildConfigs(
   return configs;
 }
 
-function readConfigAtTier(config: OverviewConfigResult, tier: number): OverviewTierRead {
-  const tierValue = config.tierValues.find((value) => value.tier === tier);
-  return {
-    tier,
-    value: tierValue?.value ?? null,
-    boundary: tierValue?.boundary ?? null,
-    estimated: tierValue?.estimated ?? false,
-    evidenceDate: tierValue?.evidenceDate ?? null,
-    evidenceTopologies: tierValue?.evidenceTopologies ?? [],
-    config,
-  };
-}
-
 interface ConfigTierRead extends OverviewTierRead {
   config: OverviewConfigView;
+}
+
+function readConfigAtTier(config: OverviewConfigResult, tier: number): ConfigTierRead {
+  const { tierValues, ...series } = config;
+  const { disagg, isMultinode, ...read } = tierValues.find((value) => value.tier === tier)!;
+  return { ...read, config: { ...series, disagg, isMultinode } };
 }
 
 /** In-range reads only: a clamped or unreachable read remains a coverage gap. */
@@ -554,7 +589,6 @@ function readFreshness(read: ConfigTierRead): string {
 
 function compareTierReads(a: ConfigTierRead, b: ConfigTierRead): number {
   return (
-    Number(isInRangeTierRead(b)) - Number(isInRangeTierRead(a)) ||
     (b.value ?? -1) - (a.value ?? -1) ||
     readFreshness(b).localeCompare(readFreshness(a)) ||
     b.config.latestDate.localeCompare(a.config.latestDate) ||
@@ -601,21 +635,19 @@ function selectPlatformRead(
   configs: readonly OverviewConfigResult[],
   tier: number,
 ): OverviewTierRead {
-  const reads = configs.map((config): ConfigTierRead => {
-    const { tierValues: _tierValues, ...view } = config;
-    return { ...readConfigAtTier(config, tier), config: view };
-  });
+  const reads = configs.map((config) => readConfigAtTier(config, tier));
 
+  const serving: ConfigTierRead[] = [];
   for (const priority of OVERVIEW_SLICE_PRIORITY) {
-    const exact = reads
-      .filter(
-        (read) =>
-          read.config.precision === priority.precision &&
-          isSpeculativeDecode(read.config.specMethod) === priority.speculative &&
-          isInRangeTierRead(read),
-      )
-      .toSorted(compareTierReads)[0];
-    if (exact) return exact;
+    const slice = reads.filter(
+      (read) =>
+        read.value !== null &&
+        read.config.precision === priority.precision &&
+        isSpeculativeDecode(read.config.specMethod) === priority.speculative,
+    );
+    serving.push(...slice);
+    // A series measured only above the tier never qualifies a chip, but it does beat a slower one.
+    if (slice.some(isInRangeTierRead)) return serving.toSorted(compareTierReads)[0];
   }
 
   const bestMissingRead = reads.toSorted(
@@ -657,7 +689,7 @@ function missingReasonForPlatform(
   read: OverviewTierRead,
   tier: number,
 ): OverviewMissingReason | null {
-  if (isInRangeTierRead(read)) return null;
+  if (read.value !== null) return null;
   if (hardwareRows.length === 0) return 'no_scenario_data';
   if (!hardwareRows.some((row) => OVERVIEW_PRECISIONS.includes(row.precision))) {
     return 'int4_bf16_only';
@@ -680,14 +712,61 @@ function missingReasonForPlatform(
  * `costr`), and the denominator counts TOTAL (input + output) tokens over
  * every deployed GPU — prefill + decode for disaggregated serving.
  */
+/**
+ * Owning $/GPU/hr behind a tier read. A series with mixed-hardware points prices the
+ * read by the points that back it: one point's average chip on a measured point, the
+ * mean of the two bracketing points when the read is estimated between them. Any other
+ * read uses the hardware's own rate (undefined).
+ */
+export function overviewReadCostPerGpuHour(
+  config: Pick<OverviewConfigResult, 'hardware' | 'costPerGpuHourByTopology'> | null | undefined,
+  evidenceTopologies: readonly string[],
+  tier: 'costh' | 'costr' = 'costh',
+): number | undefined {
+  const byTopology = config?.costPerGpuHourByTopology;
+  if (!config || !byTopology || evidenceTopologies.length === 0) return undefined;
+  const own = getGpuSpecs(config.hardware)[tier];
+  const rates = evidenceTopologies.map((topology) => byTopology[topology]?.[tier] ?? own);
+  return rates.every((rate) => rate > 0)
+    ? rates.reduce((sum, rate) => sum + rate, 0) / rates.length
+    : 0;
+}
+
 export function overviewCostPerMtok(
   hardware: string,
   totalTputPerGpu: number | null,
+  /** A mixed-hardware read's own rate; defaults to the hardware's. */
+  costPerGpuHour: number = getGpuSpecs(hardware).costh,
 ): number | null {
   if (totalTputPerGpu === null || totalTputPerGpu <= 0) return null;
-  const costPerGpuHour = getGpuSpecs(hardware).costh;
   if (costPerGpuHour <= 0) return null;
   return (costPerGpuHour * 1_000_000) / (totalTputPerGpu * 3600);
+}
+
+/**
+ * Removes the deployment from a withheld model's read. The key keeps the parts that identify
+ * an AgentX curve, so the chart opened from the overview still finds its rows.
+ */
+function withoutReadLayout(read: OverviewTierRead): OverviewTierRead {
+  if (read.config === null) return { ...read, evidenceTopologies: [] };
+  const { costPerGpuHourByTopology: _rates, ...config } = read.config;
+  return {
+    ...read,
+    evidenceTopologies: [],
+    config: {
+      ...config,
+      key: JSON.stringify(JSON.parse(config.key).slice(0, 5)),
+      hwKey: buildAvailabilityHwKey(
+        config.hardware,
+        config.framework,
+        config.specMethod,
+        false,
+        'agentic_traces',
+      ),
+      disagg: null,
+      isMultinode: null,
+    },
+  };
 }
 
 function sliceOverviewRow(
@@ -697,24 +776,30 @@ function sliceOverviewRow(
   tiers: readonly number[] = OVERVIEW_TIERS,
 ): OverviewModelSummary {
   const tierIndex = tiers.indexOf(tier);
+  const withheld = withholdsLayout(row.model);
   const platforms = row.platforms.map((platform) => {
     const cubeRead = platform.reads[tierIndex];
     const config = cubeRead.config === null ? null : platform.configs[cubeRead.config];
+    const read: OverviewTierRead = {
+      tier,
+      value: cubeRead.value,
+      boundary: cubeRead.boundary,
+      estimated: cubeRead.estimated,
+      evidenceDate: cubeRead.evidenceDate,
+      evidenceTopologies: cubeRead.evidenceTopologies,
+      config,
+    };
     return {
       hardware: platform.hardware,
       hardwareLabel: overviewHardwareLabel(platform.hardware, row.model),
       precision: config?.precision ?? null,
-      read: {
-        tier,
-        value: cubeRead.value,
-        boundary: cubeRead.boundary,
-        estimated: cubeRead.estimated,
-        evidenceDate: cubeRead.evidenceDate,
-        evidenceTopologies: cubeRead.evidenceTopologies,
-        config,
-      },
+      read: withheld ? withoutReadLayout(read) : read,
       missingReason: cubeRead.missingReason,
-      costPerMtok: overviewCostPerMtok(platform.hardware, cubeRead.value),
+      costPerMtok: overviewCostPerMtok(
+        platform.hardware,
+        cubeRead.value,
+        overviewReadCostPerGpuHour(config, cubeRead.evidenceTopologies),
+      ),
     };
   });
 
@@ -744,6 +829,23 @@ function topologyEvidence(row: BenchmarkRow): string | undefined {
     : undefined;
 }
 
+/** Tier reads where a tier between a curve's slowest run and its frontier counts as in range. */
+function readMeasuredTiers(
+  points: readonly TcoTierPoint[],
+  tiers: readonly number[],
+): TcoTierRead[] {
+  const slowest = lowestMeasured(
+    points,
+    (point) => point.interactivity,
+    (point) => point.throughput,
+  );
+  return computeTierReads(points, tiers).map((read) =>
+    read.boundary === 'clamped_low' && read.tier >= slowest
+      ? { ...read, boundary: 'interpolated' }
+      : read,
+  );
+}
+
 interface OverviewAgenticTierPoint extends TcoTierPoint {
   e2eLatency: number;
 }
@@ -756,7 +858,7 @@ function buildAgenticTierReads(
   rows: readonly BenchmarkRow[],
   tiers: readonly number[],
 ): TcoTierRead[] {
-  const points = rows.flatMap((row): OverviewAgenticTierPoint[] => {
+  const points = rows.flatMap((row, index): OverviewAgenticTierPoint[] => {
     const entry = rowToAggDataEntry(row);
     const interactivity = entry.p90_intvty;
     const e2eLatency = entry.p90_e2el;
@@ -777,11 +879,11 @@ function buildAgenticTierReads(
         e2eLatency,
         throughput: totalThroughput,
         date: benchmarkCurveDate(row),
-        evidenceLabel: topologyEvidence(row),
+        evidenceLabel: String(index),
       },
     ];
   });
-  return computeTierReads(points, tiers);
+  return readMeasuredTiers(points, tiers);
 }
 
 /** Single-turn 8K/1K: frontier points at the chart's stored interactivity,
@@ -793,7 +895,7 @@ function buildSingleTurnTierReads(
   rows: readonly BenchmarkRow[],
   tiers: readonly number[],
 ): TcoTierRead[] {
-  const points = rows.flatMap((row): TcoTierPoint[] => {
+  const points = rows.flatMap((row, index): TcoTierPoint[] => {
     const interactivity = singleTurnInteractivity(row.metrics);
     const totalTput = row.metrics.tput_per_gpu;
     if (interactivity === undefined || !Number.isFinite(totalTput) || totalTput <= 0) return [];
@@ -802,11 +904,11 @@ function buildSingleTurnTierReads(
         interactivity,
         throughput: totalTput,
         date: benchmarkCurveDate(row),
-        evidenceLabel: topologyEvidence(row),
+        evidenceLabel: String(index),
       },
     ];
   });
-  return computeTierReads(points, tiers);
+  return readMeasuredTiers(points, tiers);
 }
 
 function buildConfigResult(
@@ -824,7 +926,7 @@ function buildConfigResult(
   if (feed.length === 0) return null;
 
   const first = rows[0];
-  const { hardware, framework, disagg, is_multinode: isMultinode } = first;
+  const { hardware, framework } = first;
   const specMethods = [...new Set(rows.map((row) => row.spec_method))];
   const specMethod = specMethods.length === 1 ? specMethods[0] : 'mixed';
   const specLabel =
@@ -838,7 +940,20 @@ function buildConfigResult(
   const sourceRunUrls = [
     ...new Set(rows.flatMap((row) => (row.run_url === null ? [] : [row.run_url]))),
   ].toSorted();
+  const mixedRates: Record<string, { costh: number; costr: number }> = {};
+  for (const row of rows) {
+    const pools = benchmarkRowPoolHardware(row);
+    const topology = topologyEvidence(row);
+    if (topology === undefined || !mixedPoolHardware(pools)) continue;
+    const { costh, costr } = poolGpuSpecs(pools, getGpuSpecs(row.hardware)).total;
+    mixedRates[topology] = { costh, costr };
+  }
+  const drafter = modelDrafterVariants(model).find((v) =>
+    drafterVariantClaims(v, specMethod, framework),
+  )?.id;
   return {
+    ...(Object.keys(mixedRates).length > 0 ? { costPerGpuHourByTopology: mixedRates } : {}),
+    ...(drafter === undefined ? {} : { drafter }),
     key,
     dbModel: first.model,
     hardware,
@@ -846,15 +961,13 @@ function buildConfigResult(
       hardware,
       framework,
       specMethod,
-      disagg,
+      first.disagg,
       scenario === 'agentx' ? 'agentic_traces' : 'single_turn',
     ),
     framework,
     frameworkLabel: resolveFrameworkPartLabel(model, framework),
     specMethod,
     specLabel,
-    disagg,
-    isMultinode,
     precision,
     sourceRunUrls,
     tierValues: feed.map((row) => {
@@ -862,13 +975,20 @@ function buildConfigResult(
         row.boundary === 'unreachable' && row.throughput_per_gpu === 0
           ? null
           : row.throughput_per_gpu;
+      const evidence = row.evidence_labels?.map((index) => rows[Number(index)]) ?? rows;
+      const topologies = evidence.map(topologyEvidence);
       return {
         tier: row.tier,
         value,
         boundary: row.boundary,
         estimated: value !== null && row.is_interpolated,
         evidenceDate: value === null ? null : row.evidence_date,
-        evidenceTopologies: value === null ? [] : (row.evidence_labels ?? []),
+        evidenceTopologies:
+          value === null || topologies.includes(undefined)
+            ? []
+            : [...new Set(topologies as string[])],
+        disagg: evidence.some((point) => point.disagg),
+        isMultinode: evidence.some((point) => point.is_multinode),
       };
     }),
     latestDate: feed[0].latest_date,
@@ -881,20 +1001,34 @@ function buildOverviewCubeRow(
   engineScope: OverviewEngineScope,
   scenario: OverviewScenario,
   tiers: readonly number[] = OVERVIEW_TIERS,
+  /** Limits each read to series drawn on the same drafter graph as this row's read. */
+  comparedWith?: OverviewCubeRow,
 ): OverviewCubeRow {
-  const scenarioRows = overviewScenarioRows(scenario, overviewEngineRows(rows, engineScope));
+  const scenarioRows = overviewScenarioRows(model, scenario, overviewEngineRows(rows, engineScope));
   return {
     model,
     modelLabel: getModelLabel(model),
     category: getModelCategory(model),
     scenario,
-    platforms: OVERVIEW_HARDWARE.map((hardware) => {
+    platforms: OVERVIEW_HARDWARE.map((hardware, platformIndex) => {
       const hardwareRows = scenarioRows.filter((row) => row.hardware === hardware);
       const configs = buildConfigs(model, scenario, hardwareRows, tiers);
+      const compared = comparedWith?.platforms[platformIndex];
       const selected: OverviewConfigView[] = [];
-      const reads = tiers.map((tier): OverviewCubeRead => {
-        const read = selectPlatformRead(configs, tier);
-        let index = selected.findIndex((view) => view.key === read.config?.key);
+      const reads = tiers.map((tier, tierIndex): OverviewCubeRead => {
+        const drafter = compared?.configs[compared.reads[tierIndex].config ?? -1]?.drafter;
+        const read = selectPlatformRead(
+          drafter === undefined
+            ? configs
+            : configs.filter((config) => (config.drafter ?? drafter) === drafter),
+          tier,
+        );
+        let index = selected.findIndex(
+          (view) =>
+            view.key === read.config?.key &&
+            view.disagg === read.config.disagg &&
+            view.isMultinode === read.config.isMultinode,
+        );
         if (read.config !== null && index === -1) index = selected.push(read.config) - 1;
         return {
           value: read.value,
@@ -955,14 +1089,21 @@ export function overviewHardwareTierReader(
   tier: OverviewTier,
 ) => { read: OverviewTierRead; costPerMtok: number | null } {
   const scopedRows = overviewEngineRows(rows, engineScope);
-  const scenarioRows = overviewScenarioRows(scenario, scopedRows);
+  const scenarioRows = overviewScenarioRows(model, scenario, scopedRows);
   const configs = buildConfigs(model, scenario, scenarioRows);
   return (hardware, tier) => {
     const read = selectPlatformRead(
       configs.filter((config) => config.hardware === hardware),
       tier,
     );
-    return { read, costPerMtok: overviewCostPerMtok(hardware, read.value) };
+    return {
+      read,
+      costPerMtok: overviewCostPerMtok(
+        hardware,
+        read.value,
+        overviewReadCostPerGpuHour(read.config, read.evidenceTopologies),
+      ),
+    };
   };
 }
 
@@ -995,12 +1136,20 @@ function buildOverviewCubeRows(
   rowsByModel: Record<string, BenchmarkRow[]>,
   engineScope: OverviewEngineScope,
   modelScope: OverviewModelScope,
+  comparedWith: readonly OverviewCubeRow[] = [],
 ): OverviewCubeRow[] {
   return sortOverviewSummaries(
     overviewModelsForScope(modelScope).flatMap((model) => {
       const rows = rowsByModel[model] ?? [];
       return overviewScenariosForModel(model, rows).map((scenario) =>
-        buildOverviewCubeRow(model, rows, engineScope, scenario),
+        buildOverviewCubeRow(
+          model,
+          rows,
+          engineScope,
+          scenario,
+          OVERVIEW_TIERS,
+          comparedWith.find((row) => row.model === model && row.scenario === scenario),
+        ),
       );
     }),
   );
@@ -1026,13 +1175,14 @@ export function buildOverviewHistoricalCube(
   engineScope: OverviewEngineScope = 'community',
   modelScope: OverviewModelScope = OVERVIEW_DEFAULT_MODEL_SCOPE,
 ): OverviewCube {
+  const rows = buildOverviewCubeRows(currentRowsByModel, engineScope, modelScope);
   return {
     engineScope,
     modelScope,
-    rows: buildOverviewCubeRows(currentRowsByModel, engineScope, modelScope),
+    rows,
     history: {
       window,
-      baseline: buildOverviewCubeRows(baselineRowsByModel, engineScope, modelScope),
+      baseline: buildOverviewCubeRows(baselineRowsByModel, engineScope, modelScope, rows),
     },
   };
 }

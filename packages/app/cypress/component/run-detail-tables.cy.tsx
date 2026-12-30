@@ -9,9 +9,11 @@ const data: RunPageData = {
   scenario: 'agentx',
   configCount: 1,
   frameworks: ['Dynamo SGLang'],
+  hwKeys: ['gb300_dynamo-sglang'],
   precisions: ['fp4'],
   hasDisagg: false,
   hasMultinode: false,
+  measuredByFleet: true,
   bestThroughputPerGpu: 2555,
   bestMedianTtft: null,
   bestMedianTpot: null,
@@ -76,7 +78,7 @@ describe('Run detail tables', () => {
     if (!entry) throw new Error('Run entry missing');
     cy.mount(
       <QueryClientProvider client={new QueryClient()}>
-        <RunDetailContent entry={entry} data={data} t={strings} />
+        <RunDetailContent entry={entry} data={data} t={strings} locale="en" />
       </QueryClientProvider>,
     );
     const ladder = '[role="region"][aria-labelledby="run-ladder"]';

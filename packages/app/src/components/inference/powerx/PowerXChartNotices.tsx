@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 
 import { chartNoticeKey } from '@/components/inference/hooks/use-dismissed-chart-notices';
 import type { KnownIssueLayerOptions } from '@/components/inference/utils/knownIssueAnnotations';
+import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 
 export const POWERX_LEGEND_NOTICE_QUERY = '(max-width: 1279px)';
 
@@ -51,4 +52,31 @@ export function PowerXChartNotices({ annotations, onLinkClick, onDismiss, dismis
       </div>
     );
   });
+}
+
+/** A phone chart's notices, listed above the plot on screen and in the exported image. */
+export function PhoneChartNotices(props: Props) {
+  if (!useIsMobileViewport() || props.annotations.length === 0) return null;
+  return (
+    <div className="mt-3">
+      <PowerXChartNotices {...props} />
+    </div>
+  );
+}
+
+/** What the rings on a phone's SSD offload points mean, above the plot on screen and in exports. */
+export function SsdOffloadKey({ label }: { label: string | undefined }) {
+  if (!useIsMobileViewport() || !label) return null;
+  return (
+    <p
+      data-testid="ssd-offload-key"
+      className="mt-2 flex items-center gap-2 text-xs text-muted-foreground"
+    >
+      <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5 shrink-0">
+        <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" strokeWidth="1.25" />
+        <circle cx="10" cy="10" r="3" fill="currentColor" />
+      </svg>
+      {label}
+    </p>
+  );
 }

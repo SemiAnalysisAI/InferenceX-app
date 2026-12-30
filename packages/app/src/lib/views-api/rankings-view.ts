@@ -1,7 +1,12 @@
 import type { BenchmarkRow } from '@/lib/api/api';
 import { overviewScenariosForModel, type OverviewScenario } from '@/lib/overview/overview-data';
 import type { RankingKind, RankingPageEntry, RankingRow } from '@/lib/live-seo/rankings';
-import { rankingTierRows, selectRankingTier, type RankingTier } from '@/lib/live-seo/ranking-tier';
+import {
+  rankingTierRows,
+  selectRankingTier,
+  unrankedHardwareLabels,
+  type RankingTier,
+} from '@/lib/live-seo/ranking-tier';
 
 export const RANKING_VALUE_UNITS: Readonly<Record<RankingKind, string>> = {
   'fastest-gpu': 'tokens_per_second_per_gpu',
@@ -15,6 +20,8 @@ export interface RankingsViewRow {
   chip: string | null;
   value: number | null;
   unit: string;
+  throughputPerGpu: number | null;
+  costPerMtok: number | null;
   framework: string | null;
   precision: string | null;
   disagg: boolean | null;
@@ -27,6 +34,8 @@ export interface RankingsViewEntry {
   scenario: OverviewScenario;
   tier: RankingTier;
   rows: RankingsViewRow[];
+  /** Labels of measured hardware the page lists as not ranked at this tier. */
+  unranked: string[];
 }
 
 function projectRankingRow(row: RankingRow, kind: RankingKind): RankingsViewRow {
@@ -37,6 +46,8 @@ function projectRankingRow(row: RankingRow, kind: RankingKind): RankingsViewRow 
     chip: row.chip?.slug ?? null,
     value: kind === 'fastest-gpu' ? row.throughputPerGpu : row.costPerMtok,
     unit: RANKING_VALUE_UNITS[kind],
+    throughputPerGpu: row.throughputPerGpu,
+    costPerMtok: row.costPerMtok,
     framework: row.framework,
     precision: row.precision,
     disagg: row.disagg,
@@ -58,6 +69,7 @@ export function buildRankingsViewEntries(
       scenario: choice.summary.scenario,
       tier: choice.tier,
       rows: rankingTierRows(choice, entry.kind).map((row) => projectRankingRow(row, entry.kind)),
+      unranked: unrankedHardwareLabels(choice),
     };
   });
 }
@@ -93,6 +105,8 @@ export function rankingsViewCsvRows(
       framework: row.framework,
       precision: row.precision,
       disagg: row.disagg,
+      throughput_per_gpu: row.throughputPerGpu,
+      cost_per_mtok: row.costPerMtok,
     })),
   );
 }

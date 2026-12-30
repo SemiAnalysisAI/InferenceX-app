@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 
+import { compactDataset } from '@semianalysisai/inferencex-db/collectivex/compact';
 import { makeCollectiveXDataset } from '@semianalysisai/inferencex-db/collectivex/test-fixture';
 
-const { mockGetLatest, mockFromRow, mockGetWriteDb, mockCachedJson } = {
-  mockGetLatest: vi.fn(),
-  mockFromRow: vi.fn(),
+const { mockGetDataset, mockGetCompact, mockGetWriteDb, mockCachedJson, mockStoredJson } = {
+  mockGetDataset: vi.fn(),
+  mockGetCompact: vi.fn(),
   mockGetWriteDb: vi.fn(() => 'mock-write-sql'),
   mockCachedJson: vi.fn((_request: Request, data: unknown) => Response.json(data)),
+  mockStoredJson: vi.fn((_request: Request, body: Uint8Array<ArrayBuffer>) => new Response(body)),
 };
 
 mock.module('@semianalysisai/inferencex-db/connection', () => ({
@@ -15,13 +17,14 @@ mock.module('@semianalysisai/inferencex-db/connection', () => ({
 }));
 
 mock.module('@semianalysisai/inferencex-db/queries/collectivex', () => ({
-  getLatestCollectiveXRun: mockGetLatest,
-  collectiveXDatasetFromRow: mockFromRow,
+  getCollectiveXDataset: mockGetDataset,
+  getCompactCollectiveXRun: mockGetCompact,
 }));
 
 mock.module('@/lib/cache/api-cache', () => ({
   cachedJson: mockCachedJson,
   collectiveXCacheTag: () => 'collectivex',
+  storedBrotliJson: mockStoredJson,
 }));
 
 import { NextRequest } from 'next/server';
@@ -37,8 +40,8 @@ const dataset = makeCollectiveXDataset();
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  mockGetLatest.mockResolvedValue({ run_id: dataset.run.run_id });
-  mockFromRow.mockReturnValue(dataset);
+  mockGetDataset.mockResolvedValue(dataset);
+  mockGetCompact.mockResolvedValue(null);
 });
 
 describe('GET /api/v1/collectivex/latest', () => {
@@ -47,7 +50,7 @@ describe('GET /api/v1/collectivex/latest', () => {
       const res = await GET(req(url));
       expect(res.status).toBe(400);
     }
-    expect(mockGetLatest).not.toHaveBeenCalled();
+    expect(mockGetDataset).not.toHaveBeenCalled();
   });
 
   it('serves the newest stored run assembled as a dataset under the CollectiveX tag', async () => {
@@ -56,14 +59,31 @@ describe('GET /api/v1/collectivex/latest', () => {
     expect(mockCachedJson).toHaveBeenCalledWith(expect.anything(), dataset, { tag: 'collectivex' });
   });
 
-  it('returns 404 when nothing is stored for the version', async () => {
-    mockGetLatest.mockResolvedValue(null);
-    const res = await GET(req('/api/v1/collectivex/latest?version=1'));
-    expect(res.status).toBe(404);
+  it('passes the stored compact form through without assembling the run', async () => {
+    const stored = new Uint8Array([11, 2, 128]);
+    mockGetCompact.mockResolvedValue(stored);
+    const res = await GET(req('/api/v1/collectivex/latest?version=1&v=2&format=compact'));
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(stored);
+    expect(mockStoredJson).toHaveBeenCalledWith(expect.anything(), stored, { tag: 'collectivex' });
+    expect(mockGetDataset).not.toHaveBeenCalled();
   });
 
+  it('compacts the assembled run when no current compact form is stored', async () => {
+    const res = await GET(req('/api/v1/collectivex/latest?version=1&v=2&format=compact'));
+    expect(await res.json()).toEqual(compactDataset(dataset));
+  });
+
+  it.each(['', '&format=compact'])(
+    'returns 404 when nothing is stored for the version (%s)',
+    async (format) => {
+      mockGetDataset.mockResolvedValue(null);
+      const res = await GET(req(`/api/v1/collectivex/latest?version=1${format}`));
+      expect(res.status).toBe(404);
+    },
+  );
+
   it('returns 500 without leaking details on DB failure', async () => {
-    mockGetLatest.mockRejectedValue(new Error('boom'));
+    mockGetDataset.mockRejectedValue(new Error('boom'));
     const res = await GET(req('/api/v1/collectivex/latest?version=1'));
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: 'Internal server error' });

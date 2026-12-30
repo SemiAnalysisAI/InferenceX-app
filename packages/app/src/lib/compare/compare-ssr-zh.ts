@@ -2,6 +2,7 @@ import {
   AUTHOR_NAME,
   AUTHOR_URL,
   HW_REGISTRY,
+  publishedTdp,
   SITE_NAME,
   SITE_URL,
 } from '@semianalysisai/inferencex-constants';
@@ -79,7 +80,7 @@ const PER_DOLLAR_ZERO_TEMPLATES_ZH: ((args: {
   (i) =>
     `当 ${i.modelLabel} 的目标交互性为 ${i.target} tok/s/user 时，${i.aLabel} 与 ${i.bLabel} 的每百万 token 成本分别为 ${fmtCost(i.aCost)} 和 ${fmtCost(i.bCost)}。由于至少一方缺少有效的定价或吞吐量数据，此处无法计算有意义的成本比率。`,
   (i) =>
-    `在 ${i.modelLabel} 的 ${i.target} tok/s/user 运行点，${i.aLabel} 与 ${i.bLabel} 的每百万 token 成本分别为 ${fmtCost(i.aCost)} 和 ${fmtCost(i.bCost)}。至少一方的输入值为零，因此无法用比率表示差距。`,
+    `在 ${i.modelLabel} 的 ${i.target} tok/s/user 运行点，${i.aLabel} 与 ${i.bLabel} 的每百万 token 成本分别为 ${fmtCost(i.aCost)} 和 ${fmtCost(i.bCost)}。至少一方没有成本数据，因此无法用比率表示差距。`,
 ];
 
 const PER_DOLLAR_SINGLE_TEMPLATES_ZH: ((args: {
@@ -212,6 +213,7 @@ export function compareTableNarrativeZh(
         continue;
       }
       const present = (a ?? b)!;
+      if (!(present.cost > 0)) continue;
       paragraphs.push(
         pickRotated(
           PER_DOLLAR_SINGLE_TEMPLATES_ZH,
@@ -363,7 +365,8 @@ function jsonLdEntryForZh(key: string, summary: PairSummary, position: number) {
     props.push(
       { name: '厂商', value: meta.vendor },
       { name: '架构', value: meta.arch },
-      ...(meta.tdp === null ? [] : [{ name: 'TDP (W)', value: meta.tdp }]),
+      // An assumed power figure is not published as the chip TDP.
+      ...(publishedTdp(meta) === null ? [] : [{ name: 'TDP (W)', value: meta.tdp! }]),
     );
   }
   if (summary.bestThroughputPerGpu !== null) {
@@ -443,7 +446,10 @@ export function buildJsonLdZh(
       if (row.a) {
         metrics.push(
           { name: `${aLabel} 吞吐量（tok/s/chip）`, value: row.a.value.toFixed(1) },
-          { name: `${aLabel} 成本（$/M tok）`, value: row.a.cost.toFixed(3) },
+          // No published rate reads as cost 0: left out, never 0.000.
+          ...(row.a.cost > 0
+            ? [{ name: `${aLabel} 成本（$/M tok）`, value: row.a.cost.toPrecision(3) }]
+            : []),
           { name: `${aLabel} 能效（tok/s/MW）`, value: row.a.tpPerMw.toFixed(0) },
           { name: `${aLabel} 并发数`, value: String(Math.round(row.a.concurrency)) },
         );
@@ -451,7 +457,10 @@ export function buildJsonLdZh(
       if (row.b) {
         metrics.push(
           { name: `${bLabel} 吞吐量（tok/s/chip）`, value: row.b.value.toFixed(1) },
-          { name: `${bLabel} 成本（$/M tok）`, value: row.b.cost.toFixed(3) },
+          // No published rate reads as cost 0: left out, never 0.000.
+          ...(row.b.cost > 0
+            ? [{ name: `${bLabel} 成本（$/M tok）`, value: row.b.cost.toPrecision(3) }]
+            : []),
           { name: `${bLabel} 能效（tok/s/MW）`, value: row.b.tpPerMw.toFixed(0) },
           { name: `${bLabel} 并发数`, value: String(Math.round(row.b.concurrency)) },
         );

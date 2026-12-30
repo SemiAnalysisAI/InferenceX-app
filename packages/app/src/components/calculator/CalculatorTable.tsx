@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 
 import type { InterpolatedResult, CostType } from '@/components/calculator/types';
 import {
+  getCostForType,
   getThroughputForType,
   getTpPerMwForType,
 } from '@/components/calculator/ThroughputBarChart';
@@ -11,6 +12,7 @@ import { type DataTableColumn, DataTable } from '@/components/ui/data-table';
 import type { HardwareConfig } from '@/components/inference/types';
 import type { Locale } from '@/lib/i18n/i18n';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { costPerMillionFormat } from '@/lib/shared/cost-format';
 import { getDisplayLabel } from '@/lib/shared/utils';
 
 interface CalculatorTableProps {
@@ -25,10 +27,19 @@ function getLabel(r: InterpolatedResult, hardwareConfig: HardwareConfig): string
   return r.precision ? `${baseName} (${r.precision.toUpperCase()})` : baseName;
 }
 
-function getCost(r: InterpolatedResult, costType: CostType): number {
-  if (costType === 'input') return r.costInput;
-  if (costType === 'output') return r.costOutput;
-  return r.cost;
+/** `$0.520`, or a dash when the selected tier publishes no rate for the hardware (cost 0). */
+export function formatCalculatorTableCost(r: InterpolatedResult, costType: CostType): string {
+  const cost = getCostForType(r, costType);
+  return cost > 0 ? costPerMillionFormat.format(cost) : '—';
+}
+
+/** Sort key for the cost column: unpriced rows are null, which the table always puts last. */
+export function calculatorTableCostSortValue(
+  r: InterpolatedResult,
+  costType: CostType,
+): number | null {
+  const cost = getCostForType(r, costType);
+  return cost > 0 ? cost : null;
 }
 
 const STRINGS = {
@@ -45,7 +56,7 @@ const STRINGS = {
     mwOutput: 'Output tok/s/MW',
     mwTotal: 'tok/s/MW',
     footer:
-      'Values are interpolated from real InferenceMAX benchmark data points. Only chips with data in the measured range are shown.',
+      'Values are interpolated from real InferenceX benchmark data points. Only chips with data in the measured range are shown.',
   },
   zh: {
     chip: '芯片',
@@ -59,7 +70,7 @@ const STRINGS = {
     mwInput: '输入吞吐量 (tok/s/MW)',
     mwOutput: '输出吞吐量 (tok/s/MW)',
     mwTotal: '总吞吐量 (tok/s/MW)',
-    footer: '数值基于真实 InferenceMAX 基准测试数据插值计算。仅显示在测量范围内有数据的芯片。',
+    footer: '数值基于真实 InferenceX 基准测试数据插值计算。仅显示在测量范围内有数据的芯片。',
   },
 } as const;
 
@@ -97,7 +108,7 @@ export default function CalculatorTable({
         header: s.chip,
         cell: (r) => getLabel(r, hardwareConfig),
         sortValue: (r) => getLabel(r, hardwareConfig),
-        className: 'font-medium whitespace-nowrap',
+        className: 'font-medium lg:whitespace-nowrap',
         importance: 'key',
         pinned: true,
       },
@@ -112,8 +123,8 @@ export default function CalculatorTable({
       {
         header: `${s.costPrefix}${costLabel}${s.costSuffix}`,
         align: 'right',
-        cell: (r) => `$${getCost(r, costType).toFixed(3)}`,
-        sortValue: (r) => getCost(r, costType),
+        cell: (r) => formatCalculatorTableCost(r, costType),
+        sortValue: (r) => calculatorTableCostSortValue(r, costType),
         className: 'tabular-nums',
         importance: 'key',
       },

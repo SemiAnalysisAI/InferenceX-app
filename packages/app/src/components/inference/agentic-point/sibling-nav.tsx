@@ -9,8 +9,10 @@ import {
   HW_REGISTRY,
 } from '@semianalysisai/inferencex-constants';
 import { noteAgenticSiblingStep } from '@/lib/routing/agentic-detail-origin';
+import { hiddenLayoutLabel, hidesDeployment, hidesParallelism } from '@/lib/catalog/serving-image';
 
 import type { BenchmarkSibling, BenchmarkSku } from '@/hooks/api/use-benchmark-siblings';
+import { useClientSearchParams } from '@/hooks/useClientSearch';
 import {
   meaningfulParallelismSize,
   parallelismLabel,
@@ -34,11 +36,19 @@ export function skuHeading(sku: BenchmarkSku): string {
     HW_REGISTRY[sku.hardware]?.label ?? sku.hardware.toUpperCase(),
     DB_MODEL_RELEASE_NAMES[sku.model] ?? sku.model,
     sku.precision.toUpperCase(),
-    getFrameworkLabel(sku.framework),
+    getFrameworkLabel(sku.framework, DB_MODEL_TO_DISPLAY[sku.model]),
   ].join(' · ');
 }
 
-export function chipLabel(s: BenchmarkSibling): string {
+/** Chips a sibling occupies: both pools when disaggregated, otherwise its one recorded pool. */
+const siblingChips = (s: BenchmarkSibling): number =>
+  s.disagg ? s.num_prefill_gpu + s.num_decode_gpu : s.num_decode_gpu || s.num_prefill_gpu;
+
+export function chipLabel(s: BenchmarkSibling, framework?: string, model?: string): string {
+  const offload = s.offload_mode === 'on' ? ' · off=ON' : '';
+  if (hidesDeployment({ model })) return `c=${s.conc}${offload}`;
+  if (hidesParallelism({ ...s, framework }, siblingChips(s)))
+    return `${hiddenLayoutLabel({ ...s, framework }, siblingChips(s))} · c=${s.conc}${offload}`;
   const usePrefill =
     !s.disagg &&
     (s.decode_tp <= 0 ||
@@ -93,7 +103,6 @@ export function chipLabel(s: BenchmarkSibling): string {
     decodeDpAttention: s.decode_dp_attention,
     decodeNumWorkers: s.decode_num_workers,
   });
-  const offload = s.offload_mode === 'on' ? ' · off=ON' : '';
   return `${parallel} · c=${s.conc}${offload}`;
 }
 
@@ -205,8 +214,10 @@ export function SiblingNav({ sku, siblings }: { sku: BenchmarkSku; siblings: Ben
   // Every sibling shares this SKU's model; naming it keeps Back pointed at the right chart even
   // before the next point's data loads.
   const chartModel = DB_MODEL_TO_DISPLAY[sku.model] ?? sku.model;
+  const view = useClientSearchParams().get('view');
   const hrefFor = (id: number, mode: SortMode = sortMode) => {
     const params = new URLSearchParams({ g_model: chartModel });
+    if (view) params.set('view', view);
     if (mode !== 'default') params.set('sort', mode);
     return `${agenticBase}/${id}?${params}`;
   };
@@ -321,7 +332,7 @@ export function SiblingNav({ sku, siblings }: { sku: BenchmarkSku; siblings: Ben
               )}
               title={s.has_trace ? undefined : t.noTrace}
             >
-              {chipLabel(s)}
+              {chipLabel(s, sku.framework, sku.model)}
             </Button>
           );
         })}

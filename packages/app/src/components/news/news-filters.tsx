@@ -77,14 +77,21 @@ export function NewsFilters({
 
   useEffect(() => {
     // Only known options are kept: the values land in a CSS selector.
-    const params = new URLSearchParams(window.location.search);
-    const next = {
-      engine: newsSelection(params, 'engine', engines),
-      vendor: newsSelection(params, 'vendor', vendors),
+    const fromUrl = () => {
+      const params = new URLSearchParams(window.location.search);
+      return {
+        engine: newsSelection(params, 'engine', engines),
+        vendor: newsSelection(params, 'vendor', vendors),
+      };
     };
+    const next = fromUrl();
     pendingFragment.current =
       next.engine.length + next.vendor.length > 0 ? window.location.hash : '';
     setSelected(next);
+    // Calendar days push fragment entries that keep the page mounted, so Back can restore a filter.
+    const onPopState = () => setSelected(fromUrl());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, [engines, vendors]);
 
   useLayoutEffect(() => {

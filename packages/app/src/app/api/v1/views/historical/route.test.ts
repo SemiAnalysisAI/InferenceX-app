@@ -18,16 +18,22 @@ mock.module('@semianalysisai/inferencex-db/connection', () => ({
 
 mock.module('@semianalysisai/inferencex-db/queries/benchmarks', () => ({
   getAllBenchmarksForHistory: mockGetAllBenchmarksForHistory,
+  getLatestBenchmarks: vi.fn(),
+  getBenchmarksForRun: vi.fn(),
+}));
+
+mock.module('@/lib/compare/compare-availability', () => ({
+  getCachedAvailability: () => Promise.resolve([]),
 }));
 
 mock.module('@/lib/cache/api-cache', () => ({
   cachedQuery: (fn: (...args: unknown[]) => unknown) => fn,
+  cachedDerivedData: (fn: (...args: unknown[]) => unknown) => fn,
   cachedJson: (_request: Request, data: unknown) => Response.json(data),
   cachedText: (data: string, contentType: string) =>
     new Response(data, { headers: { 'Content-Type': contentType } }),
 }));
 
-import { GET } from './route';
 import { buildImprovementWaterfall } from '@/components/inference/utils/improvement-waterfall';
 import {
   groupTrendRowsByDate,
@@ -50,6 +56,8 @@ import {
   territoryShares,
   vendorsAtOtherPrecisions,
 } from '@/components/trends/frontier-history-core';
+
+const { GET } = await import('./route');
 
 function request(path: string): NextRequest {
   return new NextRequest(new URL(path, 'http://localhost'));
@@ -376,6 +384,44 @@ describe('GET /api/v1/views/historical', () => {
     expect(mi300x.points).toHaveLength(2);
     expect(mi300x.points[1]).toMatchObject({ date: '2026-03-01', synthetic: true });
     expect(mi300x.points[1].value).toBe(mi300x.points[0].value);
+  });
+
+  it('lists the runs behind each measured point as the dashboard does', async () => {
+    const runUrl = 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/777';
+    const rows = [
+      ...curve('2026-02-01', 'h200', 'trt'),
+      ...curve('2026-02-15', 'h200', 'trt', 1.1),
+    ].map((row) => ({ ...row, run_url: runUrl }));
+    mockGetAllBenchmarksForHistory.mockResolvedValue(rows);
+    const path =
+      '/api/v1/views/historical?model=DeepSeek-R1-0528&metric=tpPerGpu&target=35&extendToDate=2026-03-01';
+    const [json, waterfall] = await Promise.all([
+      GET(request(path)),
+      GET(request(`${path}&chart=waterfall`)),
+    ]);
+    const { series } = await json.json();
+    const [measured, , extended] = series[0].points;
+    expect(measured.sources).toEqual([
+      {
+        date: '2026-02-01',
+        runId: 777,
+        runUrl,
+        model: 'dsr1',
+        precision: 'fp8',
+        hwKey: 'h200_trt',
+        benchmarkType: 'single_turn',
+      },
+    ]);
+    expect(extended).toMatchObject({ synthetic: true, sources: [] });
+    const { series: waterfallSeries } = await waterfall.json();
+    expect(waterfallSeries[0].steps[0].sources).toEqual(measured.sources);
+
+    const csv = await GET(request(`${path}&format=csv`));
+    const csvText = await csv.text();
+    const [header, first, , last] = csvText.trim().split(/\r?\n/u);
+    expect(header.endsWith(',interactivityField,runUrls')).toBe(true);
+    expect(first).toContain(runUrl);
+    expect(last.endsWith(',[]')).toBe(true);
   });
 
   it('defaults to the current UTC date, preserving the last measured value', async () => {

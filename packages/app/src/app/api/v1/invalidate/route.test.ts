@@ -134,7 +134,9 @@ describe('POST /api/v1/invalidate', () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toEqual({ invalidated: true, blobPurge: 'scheduled', immediate: false });
-    expect(mockPurgeAll).toHaveBeenCalledExactlyOnceWith({ immediate: false });
+    expect(mockPurgeAll).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ immediate: false }),
+    );
   });
 
   it('hard-purges every layer when immediate=true', async () => {
@@ -145,7 +147,9 @@ describe('POST /api/v1/invalidate', () => {
       blobPurge: 'scheduled',
       immediate: true,
     });
-    expect(mockPurgeAll).toHaveBeenCalledExactlyOnceWith({ immediate: true });
+    expect(mockPurgeAll).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ immediate: true }),
+    );
   });
 
   it('rejects a malformed immediate flag without purging anything', async () => {

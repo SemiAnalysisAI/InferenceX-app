@@ -1,7 +1,12 @@
 import type { Metadata } from 'next';
 
 import { MODEL_PAGE_COPY } from '@/components/model/model-page-copy';
-import { AUTHOR_HANDLE, SITE_NAME, SITE_URL } from '@semianalysisai/inferencex-constants';
+import {
+  AUTHOR_HANDLE,
+  MODELS_WITHOUT_RESULTS,
+  SITE_NAME,
+  SITE_URL,
+} from '@semianalysisai/inferencex-constants';
 
 import { cachedDerivedData } from '../cache/api-cache';
 import { enAlternates, type Locale, ZH_OG_LOCALE, zhAlternates } from '../i18n/i18n';
@@ -28,6 +33,16 @@ async function measuredHardware(slug: string): Promise<readonly string[]> {
   } catch {
     return [];
   }
+}
+
+/**
+ * Whether a model page has results to show. The data decides for a listed model too, so its first
+ * results appear even while the model is still in `MODELS_WITHOUT_RESULTS`.
+ */
+export async function modelHasResults(slug: string, displayName: string): Promise<boolean> {
+  if (!MODELS_WITHOUT_RESULTS.has(displayName)) return true;
+  const hardware = await measuredHardware(slug);
+  return hardware.length > 0;
 }
 
 export function modelIndexMetadata(locale: Locale): Metadata {
@@ -73,18 +88,23 @@ export async function modelDetailMetadata(slug: string, locale: Locale): Promise
 
   const t = MODEL_PAGE_COPY[locale];
   const isZh = locale === 'zh';
-  const title = t.detailTitle(page.meta.title);
+  const hasResults = await modelHasResults(slug, page.entry.displayName);
+  const title = hasResults
+    ? t.detailTitle(page.meta.title)
+    : t.detailTitleNoResults(page.meta.title);
   const enPath = `/model/${slug}`;
   const url = `${SITE_URL}${isZh ? '/zh' : ''}${enPath}`;
   const model = toModel(page.entry.displayName);
   const card = modelCard(page.meta.title, model, locale);
   const image = catalogImage(enPath, card);
-  const description = modelMetaDescription(
-    page.meta.title,
-    model ? getModelArchitecture(model) : undefined,
-    await measuredHardware(slug),
-    locale,
-  );
+  const description = hasResults
+    ? modelMetaDescription(
+        page.meta.title,
+        model ? getModelArchitecture(model) : undefined,
+        await measuredHardware(slug),
+        locale,
+      )
+    : page.meta.description;
 
   return {
     title: { absolute: `${title} | ${SITE_NAME}` },

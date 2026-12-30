@@ -98,4 +98,21 @@ describe('ComparePairCardLink bfcache restore', () => {
     expect(secondCard.querySelector('h3')!.style.viewTransitionName).toBe('compare-title');
     expect(firstCard.querySelector('h3')!.style.viewTransitionName).toBe('');
   });
+
+  it('marks only the card whose navigation replaced an earlier one as busy', () => {
+    renderUi(
+      <>
+        <ComparePairCardLink {...cardProps} />
+        <ComparePairCardLink {...cardProps} href="#c-vs-d" slug="c-vs-d" label="C vs D" />
+      </>,
+    );
+    const [firstCard, secondCard] = [...container.querySelectorAll('a')];
+
+    clickCard(firstCard);
+    clickCard(secondCard);
+
+    expect(secondCard.getAttribute('aria-busy')).toBe('true');
+    expect(firstCard.getAttribute('aria-busy')).toBeNull();
+    expect(firstCard.dataset.pending).toBeUndefined();
+  });
 });

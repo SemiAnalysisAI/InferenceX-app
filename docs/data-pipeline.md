@@ -59,6 +59,21 @@ refresh step: every writer, manual SQL included, leaves both exact when it commi
 A run ingest publishes in about 20 ms of database time where
 `REFRESH MATERIALIZED VIEW CONCURRENTLY` took about half a second.
 
+A CI run ingest commits each benchmark file on its own, so the published state must
+not follow those commits while the run is still landing (migration 035). Before it
+creates the run row, the ingest adds the run attempt to `pending_run_ingests` when the
+attempt has no results yet. Both refreshes rank runs through `published_workflow_runs`,
+the newest attempt of each GitHub run that is not pending, so the previous attempt or
+run stays published. Once every point and availability row has been written, the
+ingest deletes the row, which queues every line of the GitHub run and publishes the
+whole run at that commit. If a point, config or availability write fails, a benchmark
+file is unreadable, or the ingest stops, the attempt stays pending and a rerun of the
+ingest publishes it. A re-ingest of an attempt that already has results is not held.
+To publish what a stopped ingest wrote without a rerun, delete its row from
+`pending_run_ingests`. Truncating the table republishes every stored line. Two
+overlapping ingests of the same run attempt are not supported, because whichever
+finishes first publishes the run while the other is still writing.
+
 To check the maintained points against a full recompute, compare
 `latest_benchmark_points` before and after
 `select refresh_latest_benchmark_points(array(select distinct curve_scope from benchmark_curve_run_lines))`
@@ -113,7 +128,7 @@ which rebuilds every run.
 Every INSERT uses `ON CONFLICT DO UPDATE` or `DO NOTHING`. This means:
 
 - **Re-running ingest is safe**: Same CI run ingested twice produces identical results.
-- **Partial failures recover**: If ingest crashes mid-batch, re-running picks up where it left off.
+- **Partial failures recover**: If ingest crashes mid-batch, re-running picks up where it left off. A first ingest that did not finish stays unpublished until then.
 - **No cleanup needed**: No "delete old data first" step that could leave the DB empty on failure.
 
 The unique constraints match natural keys (for benchmarks, workflow/config/scenario,
@@ -144,8 +159,10 @@ If one sweep contains both AGG and disagg points, both remain visible.
 Fixed-sequence workloads retain their existing separate spec-method, disagg, and
 offload scopes. Models, hardware, frameworks and precisions always stay separate.
 
-The client uses the same replacement scope when selecting official runs. An
-unofficial overlay remains a separate comparison; it does not replace official data.
+The client uses the same replacement scope when selecting official runs. The overview,
+rankings and model on GPU pages read each AgentX value along that whole curve
+(`overviewServingSeriesKey`), so its AGG and disagg runs never compete as separate series.
+An unofficial overlay remains a separate comparison; it does not replace official data.
 
 Eligible rows are the successful benchmark rows from the latest stored run
 attempt. Overall workflow status is not a completeness signal: accepted benchmarks
@@ -189,6 +206,9 @@ arrives as several job copies with unrelated hashed names:
 - Preparation keeps the copy whose benchmark artifact is newest, which is the latest
   attempt that produced the point, and removes every sibling artifact of older copies
   (power audit, telemetry, traces, server logs).
+- A dispatch that names a source attempt, as Merge Ingest does with the attempt its
+  squash commit pins, keeps only uploads through that attempt. A rerun that starts
+  before the ingest therefore cannot replace them.
 - A withheld required-power row still counts as producing its point, so a rerun
   replaces the older copy as a whole, and GCS backup ingest likewise drops older
   copies of a point a newer copy withheld.
@@ -276,9 +296,10 @@ and the target table's complete natural-key selector. The source-control history
 who approved the correction and why, while the stable ID appears in ingest and apply logs.
 
 Changelog backfills select `(githubRunId, runAttempt, baseRef, headRef)` and can patch
-`configKeys`, `description`, `prLink`, or `appendOnly`. An `appendOnly` correction updates
-both `changelog_entries.append_only` and `workflow_runs.append_only` atomically because
-the materialized benchmark view reads the run-level value.
+`configKeys`, `description`, `prLink`, or `appendOnly`. When a changelog file holds several
+entries under those refs, the backfill patches the last one (highest `entry_index`). An
+`appendOnly` correction updates `append_only` on every entry of that run and refs and on
+`workflow_runs` atomically because the materialized benchmark view reads the run-level value.
 
 Benchmark point backfills use the same complete point selector as audited point purges:
 `githubRunId`, `runAttempt`, `configId`, `benchmarkType`, `isl`, `osl`, `conc`,
@@ -369,14 +390,15 @@ and samples; run stats; changelog entries; run datasets; configs; datasets; and 
 
 `--run-id <id>[#<attempt>][,…]` restricts the sync to those runs; without an attempt every
 attempt of the run is copied. An id the public database lacks fails the command, and a run the
-target already holds in full is reported and skipped. In this mode the global `availability`
-table is not copied, because it could advertise dates whose runs were not synced. Instead the
-sync inserts the availability rows implied by the selected runs' benchmark rows, exactly as
-ingest does. Configs and datasets are limited the same way: only the ones the selected runs
-reference are copied, so nothing of another run reaches the target. `--dry-run` lists the
-plan, `--limit <n>` caps the number of runs, and `--max-value-bytes <n>` skips individual log
-and blob values above `n` bytes for a target compute that cannot hold them; a later uncapped
-run fills what was skipped.
+target already holds in full is reported and skipped. A run whose first ingest has not finished
+in the public database (a `pending_run_ingests` row) is left out until it has. In this mode the
+global `availability` table is not copied, because it could advertise dates whose runs were not
+synced. Instead the sync inserts the availability rows implied by the selected runs' benchmark
+rows, exactly as ingest does. Configs and datasets are limited the same way: only the ones the
+selected runs reference are copied, so nothing of another run reaches the target. `--dry-run`
+lists the plan, `--limit <n>` caps the number of runs, and `--max-value-bytes <n>` skips
+individual log and blob values above `n` bytes for a target compute that cannot hold them; a
+later uncapped run fills what was skipped.
 
 The `Sync Runs From Public Database` workflow (`sync-run-from-public-db.yml`) runs the sync for
 the dispatched `run-ids`, migrates the target first, then invalidates and warms `APP_URL`. It
@@ -412,13 +434,22 @@ Setup is in [Deployment configuration](./deployment-configuration.md#showing-pub
 `Promote Runs To Public Database` (`promote-to-public.yml`) publishes downstream runs. It runs
 `bun run admin:db:promote-to-public --run-id <ids>` in the `public-promotion` environment,
 which copies the selected runs, including their GPU telemetry, into the public database with
-only the configs and datasets they reference, re-counts each run in public, and only then
-deletes them from the downstream database. A run short in public is not deleted and the job
-fails; rerunning finishes it. The command refuses when the public schema lacks a column the
-downstream one has. Promoted points take new public ids, so links to their downstream ids stop
-resolving. The command only inserts into the public database, but its publication triggers
-rewrite derived tables, so the role needs the public ingest role's privileges. The job then
-invalidates and warms both sites. It does not run in `SemiAnalysisAI/InferenceX-app`.
+only the configs and datasets they reference, compares each run's rows in the two databases by
+content, and only then deletes them from the downstream database. A run short in public is not
+deleted and the job fails, and rerunning finishes it. A run whose rows differ, for example one
+re-ingested or overridden downstream after an earlier attempt copied it, is not deleted either.
+The copy never replaces public rows, so that job fails until the public copy is fixed by hand.
+The delete locks the run's rows and checks that they did not change since the comparison, so a
+downstream write that lands during a promotion also fails the job with nothing deleted.
+The delete records each run in `promoted_runs` (migration 037). Rerunning a promotion whose
+delete already committed reports those runs as already promoted and succeeds, so the cache steps
+run, while any other run missing from the downstream database still fails the job. A run whose
+first ingest has not finished (a `pending_run_ingests` row) is refused. The command refuses when
+the public schema lacks a column the downstream one has. Promoted points take new public ids, so
+links to their downstream ids stop resolving. The command only inserts into the public database,
+but its publication triggers rewrite derived tables, so the role needs the public ingest role's
+privileges. The job then invalidates and warms both sites. It does not run in
+`SemiAnalysisAI/InferenceX-app`.
 
 ### Connection drivers and policy
 
@@ -546,6 +577,25 @@ External includes host hits when present. Only explicit host measurements
 populate CPU. SGLang storage, ATOM offload and vLLM external transfer alone
 do not establish CPU residency.
 
+vLLM images with vllm-project/vllm#56318 also export
+`prompt_tokens_cached_by_source`, which splits hits into `device`, `host`,
+`disk`, `p2p` and `external_unspecified`. Ingest publishes `host` as the CPU rate
+and all off-GPU tiers as the external rate only when, on every engine, they are
+within 1% of `external_prefix_cache_hits`, and their total is within one
+percentage point of `external_kv_transfer`. It then sets
+`server_cache_tiers_verified=1`. Otherwise CPU stays absent and external keeps
+its untiered value. vLLM exports every tier as zero from startup, so zero host
+hits count as measured only when a connector was queried. Any
+`external_unspecified` hit (Mooncake Store and uninstrumented connectors) keeps
+CPU absent, since that tier can hold host hits.
+
+Chart series version 26 applies the same split to the per-run time charts. The
+vLLM "External KV transfer" band becomes "CPU offload hit" (`host`), "Storage
+hit" (`disk`) and "External KV transfer" (the rest) only when the tiers sum to
+the reported external transfer within 1% and no hit is `external_unspecified`.
+Version 27 leaves tiers with no hits out of the chart. Version 28 adds
+TokenSpeed Host KV usage; version 27 charts stay readable without a rebuild.
+
 Chart series version 25 and aggregate stats version 11 use the new scope rules.
 Version 24 can contain older pooled measurements. The response
 projection advertises the scope it can recover. Unresolved P/D stays pooled;
@@ -558,7 +608,10 @@ For a rejected CSV pair, compare the two request-level histogram counts
 to successful completions and require both token sums to match the rounded
 client totals exactly. Check for a longer histogram window even when prefill
 bootstrap debits hide an excess. When both measurements span a longer window,
-ingest withholds verification and cache rates. When either
+ingest withholds verification and cache rates. An excess of at most 1% in both
+requests and prompt tokens shifts a cache rate by under one point, so ingest
+publishes the pair and the rates, also for aborts and split stages. It records
+the count as `server_cache_worker_excess_requests`. When either
 CSV counter runs high, also check the original phase-tagged responses.
 Exclude warmup only if all server usage records are valid, warmup plus
 profiling reproduces both whole-window token sums exactly and profiling
@@ -578,7 +631,8 @@ overflow skips. Duplicate request IDs, an incomplete successful population
 or a malformed stream give no allowance. The token checks still apply.
 Some AIPerf versions omit cancelled rows from JSONL. Only use the explicit
 profiling request count from the same export's `logs/aiperf.log` when sent,
-completed and cancelled reconcile. A failed request does not void that
+completed and cancelled reconcile. AgentX harness 1.1 renamed `errors` on that
+log's completion line to `worker_errors`. A failed request does not void that
 count when the log's request errors equal its error records and the JSONL
 holds an explicit error record for every failure. It adds no allowance. The
 excess must still fit the cancelled count alone, and a window that mixes
@@ -701,10 +755,14 @@ For each row the backfill compares what the readers serve now with what they
 would serve after the write, in three places. The benchmarks view covers
 server token totals, cache hit rates, response usage, KV usage, and whether
 the site still treats the counters and cache as available. When they become
-unavailable, token revenue and energy per active token disappear. The trace
-server-metrics view covers each throughput, cache, prompt source, KV and
-queue series, plus the KV pool size. A series that would keep fewer than half
-of its points counts as lost. The aggregates view covers KV
+unavailable, token revenue and energy per active token disappear. Response
+usage stands in for withheld server totals, so verified totals may replace it.
+Old producers averaged the CPU share of a disaggregated point over prefill and
+decode, so a measured external rate, which includes CPU hits, may replace it.
+The trace server-metrics view covers each throughput, cache, prompt source, KV
+and queue series, plus the KV pool size. A series that would keep fewer than
+half of its points counts as lost. KV lines are compared per engine, before the
+view averages the engines of a worker into one line. The aggregates view covers KV
 utilization, prefix cache hit rate and their profiling window. A series the
 reader already withholds today cannot be lost. If anything would disappear,
 the whole row is left as it is, including its chart and statistics, and it
@@ -776,8 +834,11 @@ rates agree. While `prefix_host_hit_tokens` is absent, a configured Host cache
 sum of the `prefix_host_hit_ratio` histogram, so a Host cache that served no
 hits ingests a CPU rate of 0 and a run without one keeps it empty. TokenSpeed
 exports that histogram with the Host cache off as well. `prefix_host_gain_tokens`
-is a recovery-probe gain and `host_cache_blocks` and `host_cache_entries` are
-not a used/total token pair, so neither is charted.
+is a recovery-probe gain and `host_cache_entries` counts entries, not capacity,
+so neither is charted. Host KV usage is `(total - free) / total` of
+`host_cache_blocks`, summed over the ranks that report both states. A partly
+used block counts as occupied, and so do cached prefixes that can be evicted, so
+a busy pool stays near 100%. A pool of 0 blocks leaves the series empty.
 
 ### ATOM Server Metrics
 
@@ -796,7 +857,10 @@ selected pool and already sums independent DP pools. Do not sum worker estimates
 or multiply by TP. Checkpoints may share this nominal pool with token KV storage.
 Missing or inconsistent capacity metadata stays unset rather than guessed.
 
-Ingestion derives `metrics.kv_cache_pool_tokens` when it links the trace artifact.
+Ingestion derives `metrics.kv_cache_pool_tokens` when it links the trace artifact, and again when
+a server log is linked after the trace (a rerun, or `backfill-server-log-files`), reading the block
+count from the stored trace. That late derivation runs after the log link commits, so a trace
+whose stored metrics cannot be read leaves the log linked and the capacity unset.
 The startup lines are pulled from `server_logs.server_log` in bounded 64 MiB character
 chunks (with a small overlap) because PostgreSQL's regex engine needs 4 bytes per
 character and rejects a single allocation over 1 GiB; LMCache runs store 290–690 MiB logs.
@@ -947,6 +1011,7 @@ query therefore asks for every code point with the same PostgreSQL lowercase as 
 character. Regenerate the table if the database's PostgreSQL major version or locale changes.
 
 `SERVER_LOG_BLOCKS=1` makes ingest write blocks next to the text columns; `ingest-results.yml` sets it.
+`sync-public-db` always writes them for the logs it copies.
 `bun run admin:db:compact-server-logs` (`--log-id`, `--limit`, `--dry-run`, `--concurrency`) converts
 existing files, reading each file's text in ranges of 64 blocks. `--concurrency N` compacts N files at
 once on N connections; each file is its own transaction, so an interrupted run resumes by rerunning.
@@ -1004,7 +1069,10 @@ blocks are decoded and compared. Rerunning is safe because sanitized text is a f
 backfill exits 1 whenever a file failed, `--downstream` included.
 
 Besides log text, it clears `workflow_runs.html_url` for runs from repositories that are not
-public, once every file succeeded. Each cleared URL is first appended to an operator-only JSONL
+public, once every file succeeded. A run with a server log stored after the backfill listed its
+files keeps its URL until a rerun sanitizes that log. Do not run the backfill alongside an ingest
+of a private-repository run: a log linked after the URL is cleared keeps the repository name, and
+no rerun can find it. Each cleared URL is first appended to an operator-only JSONL
 file (`--url-map <path>`, default `~/.inferencex/redacted-run-urls/`, mode 600 even for an existing
 file) whose path is printed; `sync-public-db` records the URLs it does not copy the same way. Keep
 that file out of git and CI logs: it is the only record of those runs' repositories. Admin
@@ -1080,14 +1148,12 @@ Neon driver, whose parser calls the deprecated `Buffer()` constructor). Every
 slice re-checks the version and `octet_length`. On the fork, streaming a 52 MB
 timeline took 8.7 to 11.8 s in sequential 1 MiB hex reads and 2.3 to 2.8 s this
 way.
-`request-timeline` returns the whole document, so it decompresses
-and parses all of it. `request-chart-data` and `trace-histograms` need a few
-fields per request and follow the bounded decode convention of
-`etl/gzip-json-stream.ts`: a timeline of up to 16 MiB of JSON is parsed in one
-piece, and a larger one is gunzipped and tokenized with stream-json, keeping
-only the chart fields or the ISL/OSL values of one request at a time. The
-ceiling is lower than the 128 MiB that ingest uses for server metrics because
-these reads run in request-serving functions. A stored timeline that cannot be
+`request-timeline` returns the stored bytes. `request-timeline-lanes`,
+`request-chart-data` and `trace-histograms` visit every request through
+`scanRequestTimelineGz`, which unzips the timeline chunk by chunk and calls
+`JSON.parse` on about 1 MiB of whole requests at a time. The largest timeline
+unpacks to 1 GB, more than one JavaScript string can hold, and its 2.5 million
+requests take about a second this way. A stored timeline that cannot be
 read (the value changed during the read, corrupt gzip, or malformed JSON) is
 logged with its `trace_replay_id` and served as missing data. When no current
 timeline is stored, the slow path recomputes it from the profile and writes
@@ -1186,6 +1252,12 @@ minus TTFT, then divides by `output_sequence_length - 1`. The same helper powers
 the one-time `db:backfill-full-response-interactivity` data migration, keeping
 historical rows and newly ingested rows on one definition.
 
+E2E normalized interactivity (`p75_e2e_norm_intvty`, `p90_e2e_norm_intvty`) also
+comes from the aggregate artifact. For a run that did not report it, trace-replay
+ingest stores the inverse of the trace's `e2elPerOsl` percentiles, as migration
+039 did for existing rows. A later re-import keeps the filled values unless the
+artifact brings its own.
+
 ### Disaggregated Throughput Basis
 
 Disaggregated rows store `input_tput_per_gpu` per prefill chip, `output_tput_per_gpu` per decode chip, and `tput_per_gpu` per deployment chip. The fixed-sequence producer writes that basis directly. The AgentX producer divides all three by every chip, so `etl/disagg-throughput.ts` moves multinode agentic disaggregated rows to the per-pool basis at ingest and copies the producer's rates to `input_tput_per_total_gpu` / `output_tput_per_total_gpu`.
@@ -1195,12 +1267,12 @@ Disaggregated rows store `input_tput_per_gpu` per prefill chip, `output_tput_per
 ### Agentic Point-Detail Payloads
 
 The point-detail page deliberately splits its immutable trace data by use case.
-The default charts fetch `request-chart-data`, a dictionary-encoded tuple
-projection containing only conversation, phase, request timing, latency, and
-sequence-length fields. The source-rich `request-timeline` document is fetched
-only after the user opens the Timeline view. Likewise, `trace-server-metrics`
-returns the aggregate series plus source descriptors; a selected endpoint's
-full arrays come from `trace-server-metric-source` on demand.
+The default charts fetch `request-chart-data`, a projection containing only
+conversation, phase, request timing, latency, and sequence-length fields. The
+requests themselves are fetched only after the user opens the Timeline view, from
+`request-timeline-lanes`. Likewise, `trace-server-metrics` returns the aggregate series plus
+source descriptors; a selected endpoint's full arrays come from
+`trace-server-metric-source` on demand.
 
 This split is a scale invariant, not only a transport optimization. A high-
 throughput point can contain more than 150,000 requests and several copies of
@@ -1208,7 +1280,29 @@ each server series. Reusing either full document for the default view multiplies
 JSON parsing, React Query memory, and cache-transfer cost by data the visible
 charts do not consume. The Timeline view also virtualizes rows, so the number of
 SVG bar/link nodes is bounded by the scroll viewport rather than total request
-count.
+count. A row with more than 230 requests in view, usually a client worker, is
+one path along the time in which it had a request running, and tooltip and click
+look up the request under the pointer. Its single bars come back when the user
+zooms in.
+
+`request-timeline-lanes` holds the fields the Timeline view draws, one array per
+field (`agentic-point/timeline-lanes.ts`). A lane is what one client worker sent
+for one replay of a conversation. Requests are ordered by conversation, replay,
+worker and start, so replays of one conversation follow each other and gzip finds
+their repeated turns and token counts. Fields that grow slowly are sent as steps
+and times as whole microseconds. For the largest point that is 36 MB instead of
+the 223 MB of `request-timeline`, and the browser keeps typed arrays instead of
+2.5 million objects. The response is internal to the page. API clients use
+`request-timeline`.
+
+The page asks for `request-chart-data?charts=1`. A run of up to 20,000 requests
+arrives as one array per field, and the browser computes its lines from them. A
+longer run arrives as the lines themselves, up to 1,000 evenly spaced points
+each, for both phases. Counts, histograms and percentiles cover every request.
+Both sides use `agentic-point/request-charts.ts`, so the numbers cannot drift
+apart. The largest point, 2.5 million requests, is 57 MB of tuples and 0.3 MB of
+lines, and its lines take the function a few seconds to compute once. Without
+`charts=1` the route returns the tuples of any run.
 
 `trace-server-metrics` reads `chart_series_summary_gz` (migration 025), gzip
 JSON of exactly the series fields the route returns. That is the aggregate
@@ -1248,8 +1342,8 @@ null.
 flat and role-shaped metadata, physical GPU counts, disaggregation, and aggregate
 role mirroring before config identity is created:
 
-- **v1 (pre-2025-12-19)**: Only `tp`, `ep`, and `dp_attention` are present. These are copied symmetrically: `prefillTp = decodeTp = tp`, `prefillEp = decodeEp = ep`. Both `numPrefillGpu` and `numDecodeGpu` are set to `tp * ep`.
-- **v2 (2025-12-19+)**: Separate `prefill_tp` / `decode_tp` / `prefill_ep` / `decode_ep` / `prefill_dp_attention` / `decode_dp_attention` / `prefill_num_workers` / `decode_num_workers` / `num_prefill_gpu` / `num_decode_gpu` fields are present. These map directly. The counts fall back to the per-worker count times the role worker count if absent. Legacy per-worker counts use `tp * ep`; explicitly identified SGLang AgentX topology uses `tp * pp * pcp_size`.
+- **v1 (pre-2025-12-19)**: Only `tp`, `ep`, and `dp_attention` are present. These are copied symmetrically: `prefillTp = decodeTp = tp`, `prefillEp = decodeEp = ep`. Both `numPrefillGpu` and `numDecodeGpu` are set to the per-worker count.
+- **v2 (2025-12-19+)**: Separate `prefill_tp` / `decode_tp` / `prefill_ep` / `decode_ep` / `prefill_dp_attention` / `decode_dp_attention` / `prefill_num_workers` / `decode_num_workers` / `num_prefill_gpu` / `num_decode_gpu` fields are present. These map directly. The counts fall back to the per-worker count times the role worker count if absent.
   - On a fixed-sequence multinode row, InferenceX writes the role GPU counts from the power manifest's placement only when all of these hold; otherwise the declared counts stand:
     - The manifest comes from the pinned producer and parses.
     - The job's samples cover exactly the planned GPUs.
@@ -1258,9 +1352,13 @@ role mirroring before config identity is created:
   - A point without a completed window of its own, or whose result differs from that window's result, keeps its declared counts. Its counts then differ from its job's other points only when the declared counts differ from the placement.
   - AgentX and single-node rows keep their own counts.
   - Power is withheld as `topology_row_mismatch` when a row's GPU counts differ from the placement role for role.
-- **v3 AgentX single-node**: Nested `request_metrics` with explicit `is_multinode: false` and `disagg: false` uses the producer's physical count, `tp * pp * pcp_size`, when `num_gpus` is absent. EP and DCP share TP devices. Explicit counts win; ambiguous legacy rows retain the TP × EP per-worker fallback. For example, Qwen3.8 H200 TP4/EP4 uses four GPUs, mirrored into both aggregate role columns. GPU counts participate in config identity, so correcting ingestion does not repair existing rows: historical data needs explicit reconciliation against retained artifacts rather than blind reingestion.
+- **v3 AgentX**: Metrics are nested in `request_metrics`. Topology fields are read as in v1 and v2.
 
-The shared v1/v2 role-shape check is `'prefill_tp' in row`; the v3 fallback additionally checks the nested metrics and explicit topology flags. No version field is required in the artifact.
+The role-shape check is `'prefill_tp' in row`. No version field is required in the artifact.
+
+Recorded chip counts (`num_gpus`, `num_prefill_gpu`, `num_decode_gpu`) win. Without one, a worker has `tp * pp * pcp_size` devices, or `ep * pp * pcp_size` where `tp` is 1, or `tp * dwdp_size` in a DWDP group. EP and DCP share the TP devices, so a TP4/EP4 server has four chips. `DEVICES_PER_CHIP` lists chips that engines address as several devices: two per TPU v7, eight per Trainium3.
+
+Chip counts are part of config identity, so changing this rule needs a migration that moves the stored rows. `038_config_chip_counts.sql` did that for rows stored with TP × EP chips.
 
 Backfill audit provenance may identify the production config or an exact public
 benchmark row (`productionBenchmarkId`); at least one positive ID is required.
@@ -1282,15 +1380,10 @@ original average power, including when checking an already-applied correction.
 
 Both individual eval artifacts and `agg_eval_all.json` use the same topology
 resolver as performance artifacts; their adapters only handle identity and metrics.
-For SGLang and Dynamo-SGLang AgentX artifacts with an explicit `is_multinode` marker,
-missing physical GPU counts are derived as TP × PP × PCP × workers; EP and DCP share TP devices. Explicit
-`num_gpus` or role GPU counts take precedence. Other frameworks and artifacts
-without a recognized marker retain their legacy count fallback. AgentX is identified
-by its scenario or the eval producer's zero ISL/OSL sentinels. Historical fixed-sequence
-artifacts keep their existing GPU-count convention so audited config identities
-and run corrections continue to match.
+Eval artifacts record neither a chip count nor whether a deployment is
+disaggregated, so the resolver derives both.
 
-Single-node SGLang eval metadata can mirror one aggregate worker into both
+Single-node eval metadata mirrors one aggregate worker into both
 prefill and decode fields. When both roles match the top-level topology, each
 has one worker, and no framework/explicit disaggregation signal is present,
 ingestion normalizes them to one aggregate configuration. Its mirrored config
@@ -1301,13 +1394,8 @@ their separate roles.
 Node placement (`is_multinode`) does not by itself imply disaggregation. A
 prefill-only aggregate deployment can span multiple physical nodes. Actual decode
 worker pools and explicit/framework disaggregation signals determine the split.
-Legacy role-count fallbacks now include worker multiplicity consistently in both
-paths; the old performance fallback omitted it while eval included it.
-
-This corrects mapping of retained artifacts on future ingest; it does not rewrite
-existing database rows. Because topology participates in config identity,
-already-ingested evals require an audited reconciliation rather than a blind
-re-ingest that could leave the incorrect config alongside the corrected one.
+A row with prefill workers and zero decode workers is aggregated even when its
+framework name (`dynamo-*`, `mori-*`) implies disaggregation.
 
 ### Power Audit Provenance (`power_invalid_reasons`, `power_audit`)
 
@@ -1526,8 +1614,11 @@ written before the migration (4,723 fork rows in 293 s).
 The digest names immutable copies in Vercel Blob under
 `$BLOB_CACHE_PREFIX/content/` (`lib/cache/content-blob.ts`).
 `request-timeline` keys the stored gzip bytes themselves.
+`request-timeline-lanes` keys the gzip of its JSON by `REQUEST_TIMELINE_VERSION`,
+`TIMELINE_LANES_VERSION` and the timeline digest.
 `request-chart-data` keys the gzip of its JSON by `REQUEST_CHART_DATA_VERSION`
-and the timeline digest, and `trace-histograms` keys it by its version and every
+and the timeline digest (`charts=1` responses have their own prefix, which also
+holds `REQUEST_CHARTS_VERSION`), and `trace-histograms` keys it by its version and every
 requested point's `id:digest`. A route reads only the digest (one Neon round
 trip, about 45 ms on the fork), checks the public Blob URL with a HEAD request,
 and answers a client that accepts gzip with a CDN-cacheable `307` to it. The
@@ -1542,9 +1633,16 @@ The redirect target holds the same body bytes (the stored gzip, or gzip of the
 same JSON) but is served as `Content-Type: application/gzip` without
 `Content-Encoding`, with no ETag. `useByIdQuery` decodes such bodies with
 `DecompressionStream` (`lib/api/gzip-json-response.ts`). Clients whose
-Accept-Encoding excludes gzip are never redirected. A results purge keeps the
-`content/` subtree because its keys change with the data, and an immediate purge
-deletes it too.
+Accept-Encoding excludes gzip are never redirected, and neither is a request
+with `redirect=0`. `useByIdQuery` repeats a `request-chart-data` or
+`request-timeline-lanes` request once with `redirect=0` when it fails at the network
+level or the redirect leads to an error. So a reader who cannot reach the Blob host
+still gets the body from the route, and so does one whose cached redirect names a
+deleted copy. A results purge keeps the
+`content/` subtree because its keys change with the data. An immediate purge
+deletes the histograms, copies in an old format and copies of timelines that the
+API no longer serves. That deletion can take four minutes, and a redirect answered
+meanwhile stays in the CDN until the next purge.
 
 On the fork, deciding the redirect took 45 to 50 ms for the 2, 10 and 147 MB
 timelines, which streamed in 401, 964 and 9,743 ms (medians of five,

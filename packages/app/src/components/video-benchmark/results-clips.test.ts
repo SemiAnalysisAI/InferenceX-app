@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'bun:test';
+import { at, rows } from './bundle';
 import type { CaseRecord } from './compare';
 import { videoHistoryEntry, type VideoHistoryPage } from './history';
 import { namedRunPoints } from './points';
 import {
-  matchedVisualChecks,
   publishedResultsSide,
   resultsClipEvidence,
+  resultsClipPairs,
+  resultsClipRequests,
   resultsClipGroups,
   resultsClipReference,
   type ResultsClipSide,
@@ -118,47 +120,6 @@ describe('results clip matching', () => {
       resultsClipGroups([publishedResultsSide(live, point)]).map((group) => group.take),
     ).toEqual([1]);
   });
-  it('returns the same visual result to the player and API without PSNR, only for the matching original', () => {
-    const f = referenceQualityFixture();
-    const c = f.attachment.pairs[0].candidate;
-    f.stored.sources[0].assets = [[c.media_path, { url: '/clip.mp4', downloadUrl: '/clip.mp4' }]];
-    const page: VideoHistoryPage = {
-      schemaVersion: 1,
-      nextPage: null,
-      entries: [videoHistoryEntry(f.stored, null)],
-    };
-    const point = namedRunPoints([page], f.stored.runId).find((p) => p.cell === c.cell_id)!;
-    const assessment = { status: 'pending' } as const;
-    const show = (sha: string) =>
-      publishedResultsSide(
-        { ...f.stored, visual: [{ cell: c.cell_id, slot: c.slot_id, mediaSha: sha, assessment }] },
-        point,
-      );
-    const assessed = show(c.media_sha256);
-    expect(resultsClipGroups([assessed])[0].clips.get(assessed.hardwareKey)?.visual).toEqual(
-      assessment,
-    );
-    expect(resultsClipEvidence([assessed])[0].clips[0]).toMatchObject({
-      quality: null,
-      visual: assessment,
-    });
-    expect(resultsClipEvidence([show('f'.repeat(64))])[0].clips[0]).not.toHaveProperty('visual');
-    const scan = { cell: c.cell_id, slot: c.slot_id, mediaSha: c.media_sha256, assessment };
-    expect(matchedVisualChecks([scan, scan], c.cell_id, assessed).size).toBe(0);
-    expect(
-      matchedVisualChecks([scan], c.cell_id, { ...assessed, mediaShaByPath: new Map() }).size,
-    ).toBe(0);
-    expect(
-      publishedResultsSide(
-        {
-          ...f.stored,
-          sources: [...f.stored.sources, { ...f.stored.sources[0], kind: 'fidelity' }],
-          visual: [scan],
-        },
-        point,
-      ).visual,
-    ).toBeUndefined();
-  });
   it('groups exact seeds and workloads by recorded take without shifting missing records', () => {
     const later = record({ slotId: 'measurement-r002-c001', seconds: 121 });
     const groups = resultsClipGroups([
@@ -190,5 +151,89 @@ describe('results clip matching', () => {
       record({ mediaPath: null }),
     ];
     expect(resultsClipGroups([side('h200', records)])).toEqual([]);
+  });
+  it('pairs two deployments of one GPU and keeps failed requests out of the pairs only', () => {
+    const failed = record({
+      slotId: 'measurement-r002-c001',
+      status: 'failed',
+      valid: false,
+      seconds: null,
+      outcome: 'timed_out',
+      attemptSeconds: 300,
+      mediaPath: null,
+    });
+    const candidate = side('h200', [record({ seconds: 50 }), failed]);
+    const baseline = side('h200', [record({ seconds: 100 })]);
+    const [pair, ...rest] = resultsClipPairs(candidate, baseline);
+    expect(rest).toEqual([]);
+    expect([pair.candidate?.seconds, pair.baseline?.seconds]).toEqual([50, 100]);
+    expect(resultsClipPairs(candidate, null)[0].baseline).toBeNull();
+    expect(resultsClipRequests([candidate])[0].requests[1]).toMatchObject({
+      status: 'failed',
+      outcome: 'timed_out',
+      seconds: null,
+      attemptSeconds: 300,
+    });
+  });
+  it('binds safe file checks to the playable slot from its published cell', () => {
+    // A failed check makes the producer mark media invalid, and invalid clips never reach the
+    // player, so a playable clip's checks are passed, not applicable or unrecorded.
+    const f = referenceQualityFixture();
+    const candidate = f.attachment.pairs[0].candidate;
+    const source = f.stored.sources[0];
+    const run = source.documents.find(([path]) => path === 'gpu/c1/baseline/run.json')![1];
+    const measurement = rows(at(run, 'records')).find(
+      (item) => at(item, 'slot_id') === candidate.slot_id,
+    )!;
+    Object.assign(measurement as object, {
+      media: {
+        valid: true,
+        checks: [
+          { name: 'media.decode', status: 'passed', expected: true, observed: true },
+          { name: 'video.frame_count', status: 'passed', expected: 124, observed: 124 },
+          { name: 'audio.required', status: 'not_applicable', expected: false, observed: true },
+          { name: 'audio.codec', status: 'passed', expected: 'aac', observed: 'aac' },
+          { name: 'video.picture_presence', status: 'passed', observed: 1 },
+          { name: 'video.diagonal_stripes', status: 'passed', observed: 0 },
+          { name: 'video.encoder_settings', status: 'passed', observed: { crf: '18.0' } },
+          { name: 'private.path', status: 'passed', detail: '/private/log' },
+        ],
+      },
+    });
+    source.assets = [[candidate.media_path, { url: '/clip.mp4', downloadUrl: '/clip.mp4' }]];
+    const page: VideoHistoryPage = {
+      schemaVersion: 1,
+      nextPage: null,
+      entries: [videoHistoryEntry(f.stored, null)],
+    };
+    const point = namedRunPoints([page], f.stored.runId).find((p) => p.cell === 'c1')!;
+    const resultSide = publishedResultsSide(f.stored, point);
+    const report = resultSide.fileChecks?.get(candidate.slot_id);
+    if (!report) throw new Error('Playable clip is missing its file checks');
+    expect(resultSide.fileChecks?.size).toBe(1);
+    expect(report.main.find((check) => check.name === 'video.frame_count')?.observed).toBe(124);
+    expect(report.main.find((check) => check.name === 'video.motion_presence')?.status).toBe(
+      'missing',
+    );
+    expect(report.main.find((check) => check.name === 'audio.required')?.status).toBe(
+      'not_applicable',
+    );
+    // Optional audio that is present still shows its recorded checks.
+    expect(report.main.find((check) => check.name === 'audio.codec')?.observed).toBe('aac');
+    expect(report.more.find((check) => check.name === 'video.picture_presence')?.status).toBe(
+      'passed',
+    );
+    expect(report.more.find((check) => check.name === 'video.diagonal_stripes')?.status).toBe(
+      'passed',
+    );
+    expect(JSON.stringify(report)).not.toContain('/private/log');
+    expect(JSON.stringify(report)).not.toContain('crf');
+    expect(resultSide.records[0]).not.toHaveProperty('fileChecks');
+    // Only an approved publication's checks and link leave through the API.
+    const [clip] = resultsClipEvidence([resultSide])[0].clips;
+    expect([clip.fileChecks, clip.url]).toEqual([null, null]);
+    const [approved] = resultsClipEvidence([{ ...resultSide, approved: true }])[0].clips;
+    expect(approved.fileChecks).toEqual(report);
+    expect(approved.url).toBeNull();
   });
 });

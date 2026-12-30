@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { withoutMapGroupBy } from '@/test/helpers';
 import fixture from '../../../cypress/fixtures/api/video-history.json';
 import type { VideoHistoryPage } from './history';
 import type { VideoPoint } from './metrics';
@@ -7,6 +8,7 @@ import {
   DEFAULT_RESULTS_STATE,
   isResultsParam,
   parseResultsState,
+  resultMetadata,
   resultProjection,
   resultsSearch,
   type ResultCell,
@@ -250,6 +252,7 @@ describe('VideoGenX results contract', () => {
     expect(workloadSummary(wan, units)).toContain(
       'Wan-AI/Wan2.2-T2V-A14B-Diffusers · 832×480 · 5.06 s | 81 | 16 · ',
     );
+    expect(resultMetadata(wan).size?.latentTokens).toBe(32_760);
     // No recorded frame count: the requested duration is never shown as the delivered length.
     expect(workloadSummary({ ...wan, frameCount: null }, units)).toContain('832×480 · 50 steps');
   });
@@ -391,6 +394,12 @@ describe('VideoGenX results contract', () => {
     expect(ids(projection.history).toSorted()).toEqual(['b200:vllm', 'h200:vllm']);
   });
 
+  it('projects the same results in browsers without Map.groupBy', () => {
+    expect(withoutMapGroupBy(() => resultProjection(points, state()))).toEqual(
+      resultProjection(points, state()),
+    );
+  });
+
   it('parses public control keys and preserves explicit zero prices', () => {
     const selection: ResultsState = {
       ...state(),
@@ -465,7 +474,7 @@ describe('VideoGenX results contract', () => {
       i_dstart: '2026-09-01',
       i_dend: '2026-10-18',
       // The hardware shown, as the inference legend keeps it.
-      i_active: 'gb200,b300,b200,h200,h100,a100,rtx5090,rtx4090,ascend950pr',
+      i_active: 'vr200,gb200,b300,b200,h200,h100,a100,rtx5090,rtx4090,ascend950pr',
       v_deadline: '60',
       v_tier: 'r',
       i_vx: 'gpus',
@@ -487,6 +496,7 @@ describe('VideoGenX results contract', () => {
       'kjPerClip',
     );
     expect(parseResultsState('i_active=b200,h200').hidden).toEqual([
+      'vr200',
       'gb200',
       'b300',
       'mi355x',

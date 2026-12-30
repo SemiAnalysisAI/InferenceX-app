@@ -18,6 +18,7 @@ import {
 } from '@/components/inference/InferenceContext';
 import { useGlobalFilterActions, useGlobalFilterSelection } from '@/providers/GlobalFilterContext';
 import { useInterpolatedTrendData } from '@/components/inference/hooks/useInterpolatedTrendData';
+import { wholeInteractivityRange } from '@/components/calculator/interpolation';
 import { shouldRequestTrendHistory } from '@/components/trends/trend-history-gate';
 import type { TrendLineConfig } from '@/components/inference/types';
 import ChartControls from '@/components/inference/ui/ChartControls';
@@ -58,16 +59,7 @@ import {
 } from '@/lib/catalog/data-mappings';
 import { cn, getDisplayLabel } from '@/lib/shared/utils';
 import { useThemeColors } from '@/hooks/useThemeColors';
-import {
-  includesJalapenoResult,
-  includesVeraRubinPreview,
-  includesTpuv7Result,
-  includesTrainium3Result,
-  JalapenoOfficialPreviewNotice,
-  VeraRubinOfficialPreviewNotice,
-  Tpuv7OfficialPreviewNotice,
-  Trainium3OfficialPreviewNotice,
-} from '@/components/ui/official-preview-notice';
+import { OfficialPreviewNotices } from '@/components/ui/official-preview-notice';
 import { metricChartTitle, metricLabel } from '@/lib/charts/chart-utils';
 import { frameworkDasharray } from '@/lib/charts/framework-dash';
 import {
@@ -139,6 +131,8 @@ const STRINGS = {
     captionTitle: (yTitle: string) => `${yTitle} over time`,
     captionQualifier: (target: number, isAgentic: boolean) =>
       `at ${target} tok/s/user ${isAgentic ? 'P90 ' : ''}Interactivity`,
+    withoutResults: (missing: number, configs: number) =>
+      `, no results for ${missing} of ${configs} configs`,
     source: 'Source: SemiAnalysis InferenceX™',
     updated: 'Updated:',
     logScale: 'Log Scale',
@@ -177,6 +171,8 @@ const STRINGS = {
     captionTitle: (yTitle: string) => `${yTitle} 随时间变化`,
     captionQualifier: (target: number, isAgentic: boolean) =>
       `（${isAgentic ? 'P90 ' : ''}交互性 ${target} tok/s/user）`,
+    withoutResults: (missing: number, configs: number) =>
+      `，${configs} 个配置中有 ${missing} 个无结果`,
     source: '来源：SemiAnalysis InferenceX™',
     updated: '更新时间：',
     logScale: '对数缩放',
@@ -223,7 +219,7 @@ export default function HistoricalTrendsDisplay() {
   );
   const locale = useLocale();
   const t = STRINGS[locale];
-  const { graphs, loading, error, hardwareConfig, hwTypesWithData, availableDates } =
+  const { graphs, loading, error, hardwareConfig, hwTypesWithData, resetHwTypes, availableDates } =
     useInferenceData();
   const {
     selectedModel,
@@ -268,40 +264,29 @@ export default function HistoricalTrendsDisplay() {
     const g = graphs.find((graph) => graph.chartDefinition.chartType === 'interactivity');
     if (!g || g.data.length === 0) return { min: 0, max: 200 };
     const xs = g.data.map((d) => d.x);
-    return { min: Math.ceil(Math.min(...xs)), max: Math.floor(Math.max(...xs)) };
+    return wholeInteractivityRange(Math.min(...xs), Math.max(...xs));
   }, [graphs]);
 
-  const [targetInteractivity, setTargetInteractivity] = useState(35);
-  const [interactivityInput, setInteractivityInput] = useState('35');
+  const [pickedTarget, setPickedTarget] = useState<number | null>(null);
+  const [interactivityInput, setInteractivityInput] = useState<string | null>(null);
 
   const handleSliderChange = useCallback((val: number) => {
-    setTargetInteractivity(val);
-    setInteractivityInput(String(val));
+    setPickedTarget(val);
+    setInteractivityInput(null);
   }, []);
 
   const handleInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     setInteractivityInput(e.target.value);
     const parsed = parseFloat(e.target.value);
     if (!isNaN(parsed) && parsed >= 0) {
-      setTargetInteractivity(parsed);
+      setPickedTarget(parsed);
     }
   }, []);
 
-  const handleInputBlur = useCallback(() => {
-    const parsed = parseFloat(interactivityInput);
-    if (isNaN(parsed) || parsed < 0) {
-      setInteractivityInput(String(targetInteractivity));
-    } else {
-      const { min, max } = interactivityRange;
-      const clamped = Math.max(min, Math.min(max, parsed));
-      setTargetInteractivity(clamped);
-      setInteractivityInput(String(clamped));
-    }
-    track('historical_trend_target_input', { value: targetInteractivity });
-  }, [interactivityInput, targetInteractivity, interactivityRange]);
-
   const {
+    targetInteractivity,
     trendLines,
+    hwKeysWithData,
     loading: trendLoading,
     error: trendError,
     refetch: refetchTrendData,
@@ -310,7 +295,8 @@ export default function HistoricalTrendsDisplay() {
     selectedScenario: selectedScenario as Scenario,
     selectedPrecisions,
     selectedYAxisMetric,
-    targetInteractivity,
+    pickedTarget,
+    activeHwKeys: activeHwTypes,
     availableDates,
     tokenRevenuePricing,
     enabled:
@@ -324,6 +310,18 @@ export default function HistoricalTrendsDisplay() {
     chipBasis,
     drafter: selectedDrafter,
   });
+
+  const shownTarget = Number(targetInteractivity.toFixed(2));
+
+  const handleInputBlur = useCallback(() => {
+    const parsed = parseFloat(interactivityInput ?? '');
+    if (parsed >= 0) {
+      const { min, max } = interactivityRange;
+      setPickedTarget(Math.max(min, Math.min(max, parsed)));
+    }
+    setInteractivityInput(null);
+    track('historical_trend_target_input', { value: targetInteractivity });
+  }, [interactivityInput, targetInteractivity, interactivityRange]);
 
   const higherIsBetter =
     METRIC_REGISTRY[selectedYAxisMetric.replace(/^y_/u, '') as MetricKey]?.polarity !== 'lower';
@@ -348,6 +346,7 @@ export default function HistoricalTrendsDisplay() {
   });
 
   const activeHwKeys = useMemo(() => [...activeHwTypes], [activeHwTypes]);
+  const configsWithoutResults = activeHwKeys.filter((key) => !hwKeysWithData.includes(key)).length;
   const { resolveColor } = useThemeColors({
     highContrast,
     identifiers: activeHwKeys,
@@ -461,16 +460,6 @@ export default function HistoricalTrendsDisplay() {
     [frontierHistory],
   );
 
-  const showsJalapenoPreview = includesJalapenoResult(lineConfigs.map((config) => config.hwKey));
-  const showsVeraRubinPreview = includesVeraRubinPreview(
-    lineConfigs,
-    selectedModel,
-    selectedScenario,
-    selectedPrecisions,
-  );
-  const showsTpuv7Preview = includesTpuv7Result(lineConfigs.map((config) => config.hwKey));
-  const showsTrainium3Preview = includesTrainium3Result(lineConfigs.map((config) => config.hwKey));
-
   // Chart heading: model, workload and the view's title, with the result's preview notices.
   const caption = (title: string, qualifier: string | null) => (
     <>
@@ -485,10 +474,13 @@ export default function HistoricalTrendsDisplay() {
           {qualifier && <HeadingQualifier>{qualifier}</HeadingQualifier>}
         </Heading>
       </div>
-      {showsJalapenoPreview && <JalapenoOfficialPreviewNotice />}
-      {showsVeraRubinPreview && <VeraRubinOfficialPreviewNotice />}
-      {showsTpuv7Preview && <Tpuv7OfficialPreviewNotice />}
-      {showsTrainium3Preview && <Trainium3OfficialPreviewNotice />}
+      <OfficialPreviewNotices
+        series={lineConfigs}
+        model={selectedModel}
+        scenario={selectedScenario}
+        precisions={selectedPrecisions}
+        locale={locale}
+      />
     </>
   );
 
@@ -695,7 +687,9 @@ export default function HistoricalTrendsDisplay() {
         ]}
         reset={{
           id: 'historical-reset-filter',
-          disabled: [...hwTypesWithData].every((key) => activeHwTypes.has(key)),
+          disabled: [...hwTypesWithData].every(
+            (key) => activeHwTypes.has(key) || !resetHwTypes.has(key),
+          ),
           onClick: () => {
             selectAllHwTypes();
             track('historical_legend_filter_reset');
@@ -826,7 +820,7 @@ export default function HistoricalTrendsDisplay() {
                       sliderTestId="historical-target-slider"
                       input={{
                         id: 'historical-target',
-                        value: interactivityInput,
+                        value: interactivityInput ?? String(shownTarget),
                         onChange: handleInputChange,
                         onBlur: handleInputBlur,
                         'data-testid': 'historical-target-input',
@@ -912,7 +906,10 @@ export default function HistoricalTrendsDisplay() {
                   lowerIsBetter={!higherIsBetter}
                   caption={caption(
                     t.captionTitle(currentYTitle),
-                    t.captionQualifier(targetInteractivity, isAgentic),
+                    t.captionQualifier(shownTarget, isAgentic) +
+                      (configsWithoutResults > 0
+                        ? t.withoutResults(configsWithoutResults, activeHwKeys.length)
+                        : ''),
                   )}
                   footer={footer}
                   trendLines={trendLines}

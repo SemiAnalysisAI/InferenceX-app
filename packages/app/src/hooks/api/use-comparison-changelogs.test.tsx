@@ -230,6 +230,18 @@ describe('useComparisonChangelogs', () => {
     expect(observed?.totalDatesQueried).toBe(3);
   });
 
+  it('reports a failed request and repeats it on demand', async () => {
+    mockFetch.mockRejectedValueOnce(new Error('503'));
+    await render(['h100'], ['2026-01-01']);
+    await act(() => waitFor(() => expect(observed?.retry).toBeDefined()));
+    expect(observed?.loading).toBe(false);
+
+    mockFetch.mockResolvedValue({ dates: SERVER });
+    act(() => void observed!.retry!());
+    await act(() => waitFor(() => expect(observed?.changelogs).toHaveLength(1)));
+    expect(observed?.retry).toBeUndefined();
+  });
+
   it('requests nothing while disabled', async () => {
     await render(['h100'], ['2026-01-01'], false);
     expect(mockFetch).not.toHaveBeenCalled();

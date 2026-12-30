@@ -34,7 +34,6 @@ describe('mirrored dashboard routes', () => {
 describe('isZhTab', () => {
   it('accepts mirrored tabs and rejects unknown ones', () => {
     expect(isZhTab('inference')).toBe(true);
-    expect(isZhTab('ai-chart')).toBe(true);
     expect(isZhTab('feedback')).toBe(true);
     expect(isZhTab('nonexistent')).toBe(false);
   });

@@ -1,7 +1,8 @@
 'use client';
 
+import { SearchParamsContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { usePathname } from 'next/navigation';
-import { Fragment, type ReactNode, useState, useSyncExternalStore } from 'react';
+import { Fragment, type ReactNode, useContext, useState, useSyncExternalStore } from 'react';
 
 import { type CalculatorUrlSeed, calculatorUrlSeed } from '@/components/calculator/url-seed';
 import type { Model } from '@/lib/catalog/data-mappings';
@@ -18,6 +19,9 @@ export function CalculatorUrlSeedBoundary({
   children,
 }: CalculatorUrlSeedBoundaryProps) {
   const pathname = usePathname();
+  // A client navigation renders its page before the address bar changes. The router's search
+  // params are the opened URL's. useSearchParams would make static prerendering bail out.
+  const searchParams = useContext(SearchParamsContext);
   const hydrated = useSyncExternalStore(
     subscribeNoop,
     () => true,
@@ -25,6 +29,9 @@ export function CalculatorUrlSeedBoundary({
   );
   const [seeds] = useState(() => {
     const path = calculatorUrlSeed(pathname, '', routeModel);
+    if (searchParams !== null) {
+      return { path, url: calculatorUrlSeed(pathname, searchParams.toString(), routeModel) };
+    }
     const url =
       typeof window === 'undefined'
         ? path

@@ -31,6 +31,17 @@ describe('Custom User Values', () => {
         });
     });
 
+    it('opens a link to a custom cost chart with the published prices', () => {
+      cy.visit('/infx/inference?g_model=DeepSeek-V4-Pro&i_metric=y_costUser');
+      cy.scatterPoints().should('have.length.greaterThan', 0);
+      cy.get('[data-testid="cost-tier-selector"]')
+        .first()
+        .should('contain.text', 'Custom User Values');
+      cy.get('[data-testid="inference-tco-badge"] input[id^="cost-input-"]')
+        .first()
+        .should('not.have.value', '');
+    });
+
     it('editing a badge on a published tier switches to the custom tier', () => {
       cy.get('[data-testid="cost-tier-selector"]').first().click();
       cy.get('[data-testid="cost-tier-hyperscaler"]').click();

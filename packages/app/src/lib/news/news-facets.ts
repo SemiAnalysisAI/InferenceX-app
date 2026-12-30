@@ -11,6 +11,7 @@ export const NEWS_ENGINES = {
   tokenspeed: 'TokenSpeed',
   tilert: 'TileRT',
   atom: 'ATOM',
+  'gpt-ada': 'GPT-Ada',
 } as const;
 
 export type NewsEngine = keyof typeof NEWS_ENGINES;
@@ -20,6 +21,7 @@ const ENGINE_LOGO: Partial<Record<NewsEngine, string>> = {
   vllm: LOGO.vllm,
   sglang: LOGO.sglang,
   tilert: LOGO.tilert,
+  'gpt-ada': LOGO.openai,
 };
 
 const VENDOR_LOGO: Record<string, string> = {
@@ -28,6 +30,7 @@ const VENDOR_LOGO: Record<string, string> = {
   Google: LOGO.google,
   AWS: LOGO.amazon,
   OpenAI: LOGO.openai,
+  SambaNova: LOGO.sambanova,
 };
 
 export interface NewsFacets {

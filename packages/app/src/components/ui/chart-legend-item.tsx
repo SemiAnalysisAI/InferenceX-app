@@ -14,6 +14,7 @@ const STRINGS = {
       'Select a visible series to isolate it. Select it again to restore all series. When multiple series are visible, use Hide to remove one.',
     hide: (label: string) => `Hide ${label}`,
     show: (label: string) => `Show ${label}`,
+    showOnly: (label: string) => `Show only ${label}`,
     showAllPoints: (label: string) => `Show all ${label} data points`,
   },
   zh: {
@@ -22,6 +23,7 @@ const STRINGS = {
     hide: (label: string, spaced = false) =>
       `隐藏${spaced && /^[A-Za-z0-9]/u.test(label) ? ' ' : ''}${label}`,
     show: (label: string) => `显示 ${label}`,
+    showOnly: (label: string) => `只显示 ${label}`,
     showAllPoints: (label: string) => `显示${label}的全部数据点`,
   },
 } as const;
@@ -157,7 +159,10 @@ function LegendRow({
           type="checkbox"
           id={id}
           checked={neonSelected ?? isActive}
-          onChange={() => onClick(hw || name)}
+          onChange={() => {
+            if (isActive) onHoverEnd?.();
+            onClick(hw || name);
+          }}
           aria-label={
             neonSelected === undefined
               ? accessibleLabel
@@ -261,6 +266,7 @@ function LegendRow({
         </span>
         <span
           ref={slot}
+          title={canRemove ? t.showOnly((oneLine && fullName) || label) : undefined}
           data-export-label={oneLine ? fullName : undefined}
           className={cn(
             sidebarMode ? 'pr-1' : 'pr-2',
@@ -268,7 +274,7 @@ function LegendRow({
             oneLine
               ? 'min-w-0 flex-1 whitespace-nowrap'
               : isLongText && !isLegendExpanded
-                ? 'truncate min-w-0'
+                ? 'truncate min-w-0 max-md:text-balance'
                 : isLegendExpanded
                   ? 'whitespace-nowrap'
                   : 'whitespace-normal',
@@ -299,6 +305,7 @@ function LegendRow({
           onClick={() => {
             // The hide button disappears when the series is deselected.
             checkbox.current?.focus({ preventScroll: true });
+            onHoverEnd?.();
             onRemove!(hw || name);
           }}
         >

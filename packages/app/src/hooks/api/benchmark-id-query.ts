@@ -7,7 +7,7 @@ import {
 } from '@tanstack/react-query';
 
 import { ApiRequestError } from '@/lib/api/api-request-error';
-import { readJsonResponse } from '@/lib/api/gzip-json-response';
+import { readJsonResponse, REDIRECT_PARAM } from '@/lib/api/gzip-json-response';
 
 const STALE_TIME_MS = 5 * 60 * 1000;
 
@@ -140,6 +140,10 @@ export function useByIdQuery<T, TSelected = T>(
   enabled: boolean,
   select?: (data: T) => TSelected,
   revalidate = false,
+  /** The route may redirect to its Blob copy, so a failed download is retried with `redirect=0`. */
+  blobRedirect = false,
+  readResponse: (response: Response) => Promise<unknown> = readJsonResponse,
+  search = '',
 ) {
   const selectNullable = useCallback(
     (data: T | null): TSelected | null =>
@@ -151,17 +155,21 @@ export function useByIdQuery<T, TSelected = T>(
     queryKey: [endpoint, id] as const,
     queryFn: async ({ signal, client, queryKey }): Promise<T | null> => {
       if (!id) return null;
-      const url = `/api/v1/${endpoint}?id=${id}`;
+      const url = `/api/v1/${endpoint}?id=${id}${search}`;
       const previous = revalidate ? asObject(client.getQueryData(queryKey)) : undefined;
       const validator = previous && payloadValidators.get(previous);
-      const res = await fetch(
-        url,
-        validator ? { signal, headers: { 'If-None-Match': validator } } : { signal },
-      );
+      const init = validator ? { signal, headers: { 'If-None-Match': validator } } : { signal };
+      const fetchWithoutRedirect = () => fetch(`${url}&${REDIRECT_PARAM}=0`, init);
+      let res = await fetch(url, init).catch((error: unknown) => {
+        if (!blobRedirect || signal.aborted || !(error instanceof TypeError)) throw error;
+        return fetchWithoutRedirect();
+      });
+      // The CDN can keep a redirect for hours after an immediate purge deleted its Blob copy.
+      if (res.redirected && !res.ok) res = await fetchWithoutRedirect();
       if (validator && res.status === 304) return previous as T;
       if (res.status === 404) return null;
       if (!res.ok) throw new ApiRequestError(`${endpoint} ${res.status}`, res.status, url);
-      const data = (await readJsonResponse(res)) as T;
+      const data = (await readResponse(res)) as T;
       const etag = res.headers.get('ETag');
       const dataObject = asObject(data);
       if (revalidate && etag && dataObject) payloadValidators.set(dataObject, etag);
@@ -171,6 +179,8 @@ export function useByIdQuery<T, TSelected = T>(
     ...(revalidate
       ? { staleTime: 0, refetchOnWindowFocus: true, structuralSharing: shareValidated }
       : { staleTime: STALE_TIME_MS }),
+    // Blob copies can hold every request of a run, up to 1 GB, so they go when the reader leaves.
+    ...(blobRedirect && { gcTime: 0 }),
     select: selectNullable,
   });
 }

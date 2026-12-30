@@ -3,6 +3,10 @@
 // Runs after `next build`; pages that were not prerendered keep their llms.txt summary. When most
 // pages have no prerendered HTML, no file is written, so search keeps fetching pages in the browser
 // rather than serving an index of summaries.
+// Parsing the pages keeps one core busy for seconds per locale, so a child process, started with the
+// argument `zh`, writes the Chinese index while this one writes the English.
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import {
   existsSync,
   mkdirSync,
@@ -28,7 +32,11 @@ import {
 } from '../src/lib/site-search/prebuilt-index';
 
 const root = path.join(import.meta.dirname, '..');
-const appDir = path.join(root, '.next/server/app');
+// Vercel's Next adapter moves prerendered HTML out of .next/server/app.
+const adapterDir = path.join(root, '.next/output/functions');
+const onAdapter = existsSync(adapterDir);
+const appDir = onAdapter ? adapterDir : path.join(root, '.next/server/app');
+const htmlSuffix = onAdapter ? '.prerender-fallback.html' : '.html';
 const outDir = path.join(root, 'public');
 // Below this share of pages indexed from HTML, the browser crawl gives better results.
 const MIN_HTML_COVERAGE = 0.5;
@@ -51,7 +59,7 @@ const redirects = manifest.redirects.filter(
 
 function htmlFile(route: string): string | null {
   const name = route === '/' ? 'index' : route.slice(1);
-  const file = path.join(appDir, `${name}.html`);
+  const file = path.join(appDir, `${name}${htmlSuffix}`);
   return existsSync(file) && statSync(file).isFile() ? file : null;
 }
 
@@ -73,12 +81,9 @@ const window = new JSDOM('').window;
 Object.assign(globalThis, { Node: window.Node, NodeFilter: window.NodeFilter });
 const parse = (html: string) => new JSDOM(html).window.document;
 
-const llms = await llmsTxt();
-const seeds = parseLlmsTxt(await llms.text(), [SITE_URL]);
-rmSync(path.join(outDir, 'site-search'), { recursive: true, force: true });
-mkdirSync(path.join(outDir, 'site-search'), { recursive: true });
-
-for (const locale of ['en', 'zh'] satisfies Locale[]) {
+async function writeIndex(locale: Locale): Promise<void> {
+  const llms = await llmsTxt();
+  const seeds = parseLlmsTxt(await llms.text(), [SITE_URL]);
   const index = await buildPrebuiltIndex({ locale, seeds, render, parse });
   const body = JSON.stringify(index);
   const pages = new Set(
@@ -89,10 +94,22 @@ for (const locale of ['en', 'zh'] satisfies Locale[]) {
     console.warn(
       `site search ${locale}: only ${pages.size} of ${index.paths.length} pages had prerendered HTML in ${appDir} (${found}); not writing an index, search will fetch pages in the browser`,
     );
-    continue;
+    return;
   }
   writeFileSync(path.join(outDir, prebuiltIndexUrl(locale)), body);
   console.log(
     `site search ${locale}: ${pages.size} of ${index.paths.length} pages from HTML, ${index.docs.length} sections, ${kb(body.length)} (${kb(gzipSync(body).length)} gzip)`,
   );
+}
+
+if (process.argv[2] === 'zh') {
+  await writeIndex('zh');
+} else {
+  rmSync(path.join(outDir, 'site-search'), { recursive: true, force: true });
+  mkdirSync(path.join(outDir, 'site-search'), { recursive: true });
+  const zh = spawn(process.execPath, [import.meta.filename, 'zh'], { stdio: 'inherit' });
+  const zhExit = once(zh, 'exit');
+  await writeIndex('en');
+  const [code] = await zhExit;
+  if (code !== 0) throw new Error(`site search zh: the index process exited with ${code}`);
 }

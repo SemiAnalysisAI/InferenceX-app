@@ -4,6 +4,7 @@ import { describe, expect, it } from 'bun:test';
 
 import type { RequestChartDataWire, RequestChartTuple } from '../queries/request-chart-data';
 import {
+  decodeRequestChartArrays,
   decodeRequestChartColumns,
   decodeRequestChartSequenceLengths,
   encodeRequestChartColumns,
@@ -71,6 +72,25 @@ describe('request chart columns', () => {
     const wire = wireWith([]);
 
     expect(decodeRequestChartColumns(encodeRequestChartColumns(wire))).toEqual(wire);
+  });
+
+  it('decodes the same requests as one array per field', () => {
+    const wire = wireWith(sampleRequests(500));
+    const { requests, ...header } = wire;
+
+    const { columns, ...decodedHeader } = decodeRequestChartArrays(encodeRequestChartColumns(wire));
+
+    expect(decodedHeader).toEqual(header);
+    const field = (index: number) => requests.map((request) => request[index] ?? Number.NaN);
+    expect([...columns.cid]).toEqual(field(0));
+    expect([...columns.phase]).toEqual(field(1));
+    expect([...columns.startUs]).toEqual(field(2));
+    expect([...columns.endUs]).toEqual(field(3));
+    expect([...columns.ttftMs]).toEqual(field(4));
+    expect([...columns.tpotMs]).toEqual(field(5));
+    expect([...columns.isl]).toEqual(field(6));
+    expect([...columns.osl]).toEqual(field(7));
+    expect([...columns.cancelled]).toEqual(field(8));
   });
 
   it('decodes the finite ISL and OSL values in request order', () => {

@@ -1433,3 +1433,80 @@ describe('idle estimate from the window before the first request', () => {
     expect(rowToAggDataEntry(invalidServing).idle_avg_power_w).toBeUndefined();
   });
 });
+
+describe('modelSystemPower with mixed-hardware pools', () => {
+  it('does not model two chip types as one chassis', () => {
+    const metrics = {
+      power_valid: 1,
+      power_metric_schema_version: 2,
+      avg_power_w: (300 * 4 + 700 * 8) / 12,
+      avg_total_gpu_power_w: 300 * 4 + 700 * 8,
+      prefill_avg_power_w: 300,
+      decode_avg_power_w: 700,
+    };
+    const source = (extra: Record<string, string>) =>
+      row({
+        disagg: true,
+        is_multinode: true,
+        num_prefill_gpu: 4,
+        num_decode_gpu: 8,
+        workers: [
+          {
+            role: 'prefill',
+            worker_idx: 0,
+            num_gpus: 4,
+            hosts: ['prefill-node'],
+            avg_power_w: 300,
+          },
+          { role: 'decode', worker_idx: 0, num_gpus: 8, hosts: ['decode-node'], avg_power_w: 700 },
+        ],
+        metrics: { ...metrics, ...extra } as BenchmarkRow['metrics'],
+      });
+    expect(modelSystemPower(source({}))).toMatchObject({ status: 'supported' });
+    expect(modelSystemPower(source({ prefill_hw: 'h200', decode_hw: 'b200' }))).toMatchObject({
+      status: 'unsupported',
+      reason: 'hardware',
+    });
+  });
+});
+
+const idleRow = () =>
+  withIdle(row(), { idle_power_valid: 1, idle_avg_power_w: 140, idle_avg_total_gpu_power_w: 1120 });
+
+describe('modeled system power with a facility PUE override', () => {
+  it('leaves the default estimate unchanged when no PUE is given', () => {
+    expect(JSON.stringify(modelSystemPower(idleRow(), {}))).toBe(
+      JSON.stringify(modelSystemPower(idleRow())),
+    );
+  });
+
+  it('scales facility watts linearly and leaves IT watts unchanged', () => {
+    const plain = modelSystemPower(idleRow());
+    const override = modelSystemPower(idleRow(), { pue: 1.5 });
+    if (plain.status !== 'supported' || override.status !== 'supported') throw new Error('status');
+    expect(plain.pue).toBe(1.3);
+    expect(override.pue).toBe(1.5);
+    expect(override.itWatts).toBe(plain.itWatts);
+    expect(override.deploymentItWatts).toBe(plain.deploymentItWatts);
+    expect(override.facilityWatts).toBeCloseTo(plain.itWatts * 1.5, 6);
+    expect(override.deploymentFacilityWatts / plain.deploymentFacilityWatts).toBeCloseTo(
+      1.5 / 1.3,
+      12,
+    );
+    expect(override.deploymentBreakdownWatts.facility).toBeCloseTo(
+      plain.deploymentItWatts * 0.5,
+      6,
+    );
+    expect(override.idle!.itWattsPerGpu).toBe(plain.idle!.itWattsPerGpu);
+    expect(override.idle!.facilityWattsPerGpu).toBeCloseTo(plain.idle!.itWattsPerGpu * 1.5, 6);
+  });
+
+  it('applies the override to an NVL72 rack', () => {
+    const plain = modelSystemPower(gb300AggregateRow());
+    const override = modelSystemPower(gb300AggregateRow(), { pue: 1.5 });
+    if (plain.status !== 'supported' || override.status !== 'supported') throw new Error('status');
+    expect(plain.pue).toBe(1.1);
+    expect(override.itWatts).toBe(plain.itWatts);
+    expect(override.facilityWatts).toBeCloseTo(plain.itWatts * 1.5, 6);
+  });
+});

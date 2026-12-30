@@ -5,7 +5,6 @@ import { useEffect, useMemo } from 'react';
 
 import { TCO_SOURCE_TITLE, TCO_SOURCE_URL } from '@semianalysisai/inferencex-constants';
 
-import type { GPUDataPoint } from '@/components/calculator/types';
 import { useThroughputData } from '@/components/calculator/useThroughputData';
 import { CompareTableRenderer } from '@/components/compare/compare-table-renderer';
 import { LazyCompareInferenceChart } from '@/components/compare/lazy-compare-inference-chart';
@@ -17,6 +16,7 @@ import {
 } from '@/providers/GlobalFilterContext';
 import { Card } from '@/components/ui/card';
 import { track, trackOncePerPageview } from '@/lib/analytics/analytics';
+import { benchmarkRowPoolHardware, mixedPoolHardware } from '@/lib/catalog/pool-specs';
 import type { BenchmarkRow } from '@/lib/api/api';
 import { toCalculatorBenchmarkRows } from '@/lib/benchmarks/benchmark-api-view';
 import { toModel, toPrecisions, toScenario } from '@/lib/compare/compare-enum-coerce';
@@ -28,7 +28,7 @@ import {
   heroImageSrcSet,
 } from '@/lib/compare/hero-image';
 import type { AgenticScenarioIntro } from '@/lib/compare/compare-ssr';
-import type { CompareTableData } from '@/lib/compare/compare-table-view';
+import { splitPointsByGpu, type CompareTableData } from '@/lib/compare/compare-table-view';
 
 const PER_DOLLAR_TABLE_METRICS = ['Cost ($/M tok)', 'Concurrency'];
 
@@ -53,6 +53,8 @@ const STRINGS = {
     caveatPrecFallback: 'precision',
     pricingLabel: 'Chip pricing (owning hyperscaler):',
     pricingSource: 'Source:',
+    pricingMixed:
+      'These are each chip’s own rates. A result that runs prefill and decode on different chips is priced by both chips, weighted by chip count.',
     emptyState:
       'No interpolated cost-per-token data available for the default model on this chip pair. Use the chart controls below to select a model and precision with benchmark data for both chips.',
   },
@@ -65,6 +67,8 @@ const STRINGS = {
     caveatPrecFallback: '精度',
     pricingLabel: '芯片价格（Hyperscaler 自有设备口径）：',
     pricingSource: '来源：',
+    pricingMixed:
+      '以上为各芯片单独的费率。预填充与解码使用不同芯片的结果，按两种芯片的数量加权计价。',
     emptyState:
       '默认模型在这组芯片上暂时没有可用于插值的每 token 成本数据。请在下方图表控件中选择一个在两款芯片上都有基准测试数据的模型和精度。',
   },
@@ -248,6 +252,9 @@ export default function ComparePerDollarPageClient({
                   {TCO_SOURCE_TITLE}
                 </a>
                 .
+                {initialBenchmarkRows?.some(
+                  (row) => row.metrics && mixedPoolHardware(benchmarkRowPoolHardware(row)),
+                ) && <span data-testid="compare-per-dollar-pricing-mixed"> {t.pricingMixed}</span>}
               </p>
             )}
             <p className="mt-2 text-sm">
@@ -403,16 +410,10 @@ function CompareTableSection({
     scenarioResolved,
   );
 
-  const { pointsA, pointsB } = useMemo(() => {
-    const pA: GPUDataPoint[] = [];
-    const pB: GPUDataPoint[] = [];
-    for (const [groupKey, points] of Object.entries(gpuDataByGroupKey)) {
-      const hwKey = groupKey.split('__')[0];
-      if (hwKey === a || hwKey.startsWith(`${a}_`)) pA.push(...points);
-      else if (hwKey === b || hwKey.startsWith(`${b}_`)) pB.push(...points);
-    }
-    return { pointsA: pA, pointsB: pB };
-  }, [gpuDataByGroupKey, a, b]);
+  const { pointsA, pointsB } = useMemo(
+    () => splitPointsByGpu(Object.values(gpuDataByGroupKey).flat(), a, b),
+    [gpuDataByGroupKey, a, b],
+  );
 
   return (
     <CompareTableRenderer

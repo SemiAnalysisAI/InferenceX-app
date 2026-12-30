@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { track, trackOncePerPageview } from '@/lib/analytics/analytics';
 import type { Locale } from '@/lib/i18n/i18n';
+import { withoutPastedText } from '@/lib/routing/pasted-address';
 
 const STRINGS = {
   en: {
@@ -26,9 +27,15 @@ export function NotFoundContent({ locale }: { locale: Locale }) {
   const href = locale === 'zh' ? '/zh' : '/';
 
   useEffect(() => {
+    const { pathname, search } = window.location;
+    const address = withoutPastedText(pathname);
+    if (address !== pathname) {
+      window.location.replace(address + search);
+      return;
+    }
     trackOncePerPageview('not_found_page_shown', {
       locale,
-      path: window.location.pathname,
+      path: pathname,
       referrer_host: document.referrer ? new URL(document.referrer).host : null,
     });
   }, [locale]);

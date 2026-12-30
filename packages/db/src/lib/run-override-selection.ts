@@ -24,8 +24,12 @@ export function selectRunOverrides(args: string[]) {
   if (values['allow-unregistered-run'] && value === undefined) {
     throw new Error('--allow-unregistered-run requires --run-id');
   }
-  if (value !== undefined && (!/^[1-9]\d*$/u.test(value) || !Number.isSafeInteger(Number(value)))) {
-    throw new Error('--run-id must be a positive integer GitHub run ID');
+  // Results published outside GitHub Actions carry a negative run ID.
+  if (
+    value !== undefined &&
+    (!/^-?[1-9]\d*$/u.test(value) || !Number.isSafeInteger(Number(value)))
+  ) {
+    throw new Error('--run-id must be a nonzero integer run ID');
   }
   const runId = value === undefined ? undefined : Number(value);
   const matches = (id: number) => runId === undefined || id === runId;

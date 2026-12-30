@@ -29,7 +29,8 @@ import {
   getRunPageData,
   type RunPageData,
 } from '@/lib/live-seo/run-rankings-data.server';
-import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
+import { getModelArchitecture } from '@/lib/catalog/model-architectures';
+import { inferenceModelPath } from '@/lib/routing/inference-model-slug';
 
 export const revalidate = 86400;
 
@@ -95,7 +96,7 @@ function buildFaq(entry: RunPageEntry, data: RunPageData): { question: string; a
   const throughputAnswer =
     typeof read?.throughputPerGpu === 'number'
       ? `At an interactivity target of ${data.primaryTier} tokens/s per user on ${workload}, ${chip} sustains ${fmtThroughput(read.throughputPerGpu)} tokens/s per GPU serving ${model}${read.framework ? ` with ${read.framework}` : ''}${read.precision ? ` in ${read.precision.toUpperCase()}` : ''}. Peak measured throughput across all configs is ${peak} tokens/s per GPU.`
-      : `The InferenceX fleet has ${data.configCount} benchmarked configs for this pairing; see the interactivity ladder above for the operating points reached so far.`;
+      : `InferenceX has ${data.configCount} benchmarked configs for this pairing; see the interactivity ladder above for the operating points reached so far.`;
 
   const costAnswer =
     typeof read?.costPerMtok === 'number'
@@ -104,7 +105,7 @@ function buildFaq(entry: RunPageEntry, data: RunPageData): { question: string; a
 
   const servingAnswer = `The runs behind this page used ${data.frameworks.join(', ')} in ${data.precisions.map((p) => p.toUpperCase()).join(', ')}${data.hasDisagg ? ', including disaggregated prefill' : ''}${data.hasMultinode ? ' and multi-node serving' : ''}. Engines are rebuilt and re-benchmarked continuously, so the best config can change between visits.`;
 
-  const methodologyAnswer = `Every number is measured on real ${chip} hardware by the InferenceX fleet, sweeping concurrency on ${workload} to trace the throughput-versus-interactivity frontier${data.newest ? `; the newest run landed on ${data.newest}` : ''}. The same derivation powers the InferenceX overview leaderboard.`;
+  const methodologyAnswer = `Every number is measured on real ${chip} hardware${data.measuredByFleet ? ' by the InferenceX fleet' : ''}, sweeping concurrency on ${workload} to trace the throughput-versus-interactivity frontier${data.newest ? `; the newest run landed on ${data.newest}` : ''}. The same derivation powers the InferenceX overview leaderboard.`;
 
   return [
     { question: questions.throughput, answer: throughputAnswer },
@@ -214,19 +215,23 @@ export default async function RunPage({ params }: Props) {
         href: `/rankings/cheapest-gpu-for-${entry.model.slug}`,
         label: `Cheapest GPU for ${entry.model.seoName}: full ranking`,
       },
-      {
-        href: `/model/${entry.model.slug}`,
-        label: `${entry.model.seoName} deep dive: architecture, evals, and performance`,
-      },
+      ...(getModelArchitecture(entry.model.model)
+        ? [
+            {
+              href: `/model/${entry.model.slug}`,
+              label: `${entry.model.seoName} deep dive: architecture, evals, and performance`,
+            },
+          ]
+        : []),
       { href: `/chips/${entry.chip.slug}`, label: `${entry.chip.title} specs and pricing` },
-      { href: getDashboardRoute('inference').path, label: 'Interactive inference dashboard' },
+      { href: inferenceModelPath(entry.model.slug), label: 'Interactive inference dashboard' },
     ],
   };
 
   return (
     <>
       <JsonLd data={jsonLd} />
-      <RunDetailContent entry={entry} data={data} t={t} />
+      <RunDetailContent entry={entry} data={data} t={t} locale="en" />
     </>
   );
 }

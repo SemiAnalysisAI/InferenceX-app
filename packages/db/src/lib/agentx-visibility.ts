@@ -32,7 +32,7 @@ export const rateFields = [
   'server_cpu_cache_hit_rate',
   'server_external_cache_hit_rate',
 ] as const;
-const protectedFields = [...totalFields, ...rateFields, ...responseKeys, 'gpu_kv_cache_usage_pct'];
+const protectedFields = [...totalFields, ...rateFields, 'gpu_kv_cache_usage_pct'];
 type Metrics = Record<string, number>;
 const stages = ['production', 'reader', 'proposed', 'guarded'];
 const fields = [...totalFields, ...rateFields];
@@ -120,7 +120,7 @@ export function publicFields(
 export function lostFields(
   before: Record<string, number>,
   after: Record<string, number>,
-  keys: readonly string[] = protectedFields,
+  keys: readonly string[],
 ) {
   return keys.filter((key) => Number.isFinite(before[key]) && !Number.isFinite(after[key]));
 }
@@ -186,7 +186,16 @@ export function visibilityLoss(
 ) {
   const before = publicFields(prior, config);
   const after = publicFields(proposed, config);
-  const lost = lostFields(before, after);
+  // Response usage only stands in for server totals the reader withholds.
+  const kept = countersUnavailable(after) ? [...protectedFields, ...responseKeys] : protectedFields;
+  // Old producers averaged prefill and decode, so a measured external rate replaces their CPU share.
+  const replaced =
+    config.disagg &&
+    isLegacyAgentxRead(prior) &&
+    Number.isFinite(after.server_external_cache_hit_rate);
+  const lost = lostFields(before, after, kept).filter(
+    (key) => !replaced || key !== 'server_cpu_cache_hit_rate',
+  );
   if (!cacheUnavailable(before) && cacheUnavailable(after)) lost.push('cache_available');
   if (!countersUnavailable(before) && countersUnavailable(after)) lost.push('counters_available');
   return lost;
@@ -203,8 +212,8 @@ const traceSeries = [
 ] as const;
 
 // Smallest first, so lines pair up by size. Older charts label engines by ordinal.
-const enginePoints = (view: TraceServerMetrics | null) =>
-  (view?.kvCacheUsageByEngine ?? [])
+const enginePoints = (lines: TraceServerMetrics['kvCacheUsageByEngine']) =>
+  lines
     .map(({ points }) => points.length)
     .filter((count) => count > 0)
     .toSorted((a, b) => a - b);
@@ -214,7 +223,11 @@ const enginePoints = (view: TraceServerMetrics | null) =>
 const gutted = (before: number, after = 0) => after * 2 < before;
 
 /** Served trace series and pool size present before and missing or gutted after. */
-export function traceLoss(before: TraceServerMetrics | null, after: TraceServerMetrics | null) {
+export function traceLoss(
+  before: TraceServerMetrics | null,
+  after: TraceServerMetrics | null,
+  engines = after?.kvCacheUsageByEngine ?? [],
+) {
   if (!before) return [];
   const lost: string[] = traceSeries.filter((key) =>
     gutted(before[key].length, after?.[key].length),
@@ -223,8 +236,8 @@ export function traceLoss(before: TraceServerMetrics | null, after: TraceServerM
     if (gutted(points.length, after?.promptTokensBySource[name]?.length))
       lost.push(`promptTokensBySource.${name.replaceAll(/[^A-Za-z0-9_]+/gu, '_')}`);
   }
-  const was = enginePoints(before);
-  const now = enginePoints(after);
+  const was = enginePoints(before.kvCacheUsageByEngine);
+  const now = enginePoints(after?.kvCacheUsageByEngine.length ? engines : []);
   const extra = now.length - was.length;
   if (extra < 0 || was.some((count, i) => gutted(count, now[i + extra])))
     lost.push('kvCacheUsageByEngine');
@@ -248,6 +261,8 @@ export function statsLoss(before: AgenticAggregate | null, after: AgenticAggrega
 /** The chart and stats a non-skipped rebuild would write. */
 export interface RebuiltTrace {
   summary: Buffer;
+  /** Every engine. The view averages the engines of one worker into one line. */
+  engines: TraceServerMetrics['kvCacheUsageByEngine'];
   patch: Record<string, unknown>;
   clear: string[];
 }
@@ -298,7 +313,7 @@ export async function projectionLoss(
         chart = rebuilt
           ? { summary: decodeChartSeriesSummary(rebuilt.summary), workers: [], anonymous: false }
           : (stored ?? (await readTraceChart(sql, next, false)));
-      trace = traceLoss(before, serveTraceServerMetrics(next, chart));
+      trace = traceLoss(before, serveTraceServerMetrics(next, chart), rebuilt?.engines);
     }
   }
 

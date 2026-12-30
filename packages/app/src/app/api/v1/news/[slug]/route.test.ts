@@ -52,9 +52,10 @@ describe('public news detail', () => {
           runs ? `${before}~r${runs.before},${after}~r${runs.after}` : `${before},${after}`,
         );
       } else if (item.snapshot) {
-        const { date, system, pinned } = item.snapshot;
+        const { date, system, pinned, everySetup } = item.snapshot;
         expect(query.get('date')).toBe(date);
         expect(query.get('gpus')).toBe(pinned ? [system, ...pinned].join(',') : null);
+        expect(query.get('best')).toBe(everySetup ? '0' : null);
         expect(query.has('dates')).toBe(false);
       }
     }

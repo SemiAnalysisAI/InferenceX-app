@@ -33,14 +33,13 @@ export function reconcileRememberingHidden<T>(
   last: HiddenSelection<T> | null,
   itemsWithData: Set<T>,
   resetOnChange: boolean,
+  added: readonly T[] = [],
 ): HiddenSelection<T> {
-  // Any selection change since the last reconcile was the reader's, so forget older hidden picks.
-  const unchanged =
-    last !== null &&
-    last.selection.size === prev.size &&
-    [...prev].every((item) => last.selection.has(item));
-  const hidden = unchanged ? last.hidden : new Set<T>();
-  const intended = hidden.size > 0 ? new Set([...prev, ...hidden]) : prev;
+  // Hidden picks belong to the Set the last reconcile produced. Any write since, even of the same
+  // keys, was the reader's or a reset's, so forget them.
+  const hidden = last !== null && prev === last.selection ? last.hidden : new Set<T>();
+  const intended =
+    hidden.size > 0 || added.length > 0 ? new Set([...prev, ...hidden, ...added]) : prev;
   return {
     selection: reconcileActiveSet(intended, itemsWithData, resetOnChange),
     hidden: new Set([...intended].filter((item) => !itemsWithData.has(item))),
@@ -171,6 +170,8 @@ export function useUrlStateSync(
   }, deps);
 }
 
+const NONE_CHOSEN: readonly never[] = [];
+
 export function useChartDataFilter<TData, TKey extends string>(
   data: TData[],
   activeSet: Set<TKey>,
@@ -179,9 +180,11 @@ export function useChartDataFilter<TData, TKey extends string>(
   options?: {
     resetOnChange?: boolean;
     skipEmpty?: boolean;
+    /** Keys the reader chose by name. A newly chosen one shows even if it was off before. */
+    chosen?: readonly TKey[];
   },
 ) {
-  const { resetOnChange = true, skipEmpty = true } = options || {};
+  const { resetOnChange = true, skipEmpty = true, chosen = NONE_CHOSEN } = options || {};
 
   const itemsWithData = useMemo(() => {
     const itemSet = new Set(data.map(extractKey));
@@ -194,6 +197,7 @@ export function useChartDataFilter<TData, TKey extends string>(
   const activeSetRef = useRef(activeSet);
   activeSetRef.current = activeSet;
   const lastReconcileRef = useRef<HiddenSelection<TKey> | null>(null);
+  const lastChosenRef = useRef<readonly TKey[]>(NONE_CHOSEN);
 
   useEffect(() => {
     if (skipEmpty && itemsWithData.size === 0) {
@@ -211,10 +215,12 @@ export function useChartDataFilter<TData, TKey extends string>(
       lastReconcileRef.current,
       itemsWithData,
       resetOnChange,
+      chosen.filter((key) => !lastChosenRef.current.includes(key)),
     );
     lastReconcileRef.current = result;
+    lastChosenRef.current = chosen;
     setActiveSet(result.selection);
-  }, [itemsWithDataKey, itemsWithData, setActiveSet, resetOnChange, skipEmpty]);
+  }, [itemsWithDataKey, itemsWithData, setActiveSet, resetOnChange, skipEmpty, chosen]);
 
   return itemsWithData;
 }

@@ -41,5 +41,6 @@ Design rationale and non-obvious conventions. Repo-wide rules are in [AGENTS.md]
 - [Trainium3 copy bandwidth](./ubenchx-trainium3-bandwidth.md) documents the two Trainium3 series on HBM Bandwidth, their on-device timing, chip speed bins and API coverage.
 - [Trainium3 microbenchmark set](./ubenchx-trainium3.md) covers the benchmark-set switcher of the hub, the `/ubx/trainium3/*` views, the pinned data files and their generators, the shared result format and the `hardware=trainium3` API.
 - [Blackwell microbenchmark set](./ubenchx-blackwell.md) covers the `/ubx/blackwell/*` views of one NVIDIA B200, the pinned microbench-blackwell data files and their generators, what the set shares with the Trainium3 one, and the `hardware=blackwell` API.
+- [Rubin microbenchmark set](./ubenchx-rubin.md) covers the `/ubx/rubin/*` views and the `hardware=rubin` API.
 - [Ascend 950PR microbenchmark set](./ubenchx-huawei.md) covers the `/ubx/huawei/*` views of Huawei's Ascend 950PR, what the set shares with the Trainium3 and Blackwell ones, and the `hardware=huawei` API.
 - [OperatorX](./operatorx.md) covers the GEMM and routed MoE explorer, compact comparison reads, artifact persistence, deployment, and local verification.

@@ -219,10 +219,10 @@ describe('run override selection', () => {
     }
   });
 
-  it.each(['', '0', '-1', '1.2', '1e3', '123abc', ' 123 ', '9007199254740992'])(
+  it.each(['', '0', '-0', '1.2', '1e3', '123abc', ' 123 ', '9007199254740992'])(
     'rejects invalid run ID %j before any database access',
     (value) => {
-      expect(() => selectRunOverrides([`--run-id=${value}`])).toThrow('positive integer');
+      expect(() => selectRunOverrides([`--run-id=${value}`])).toThrow('nonzero integer');
     },
   );
 
@@ -230,5 +230,6 @@ describe('run override selection', () => {
     expect(() => selectRunOverrides(['--run-id'])).toThrow();
     expect(() => selectRunOverrides(['--runid', '33219708211'])).toThrow();
     expect(() => selectRunOverrides(['--run-id', '1'])).toThrow('No registered overrides');
+    expect(() => selectRunOverrides(['--run-id=-1'])).toThrow('No registered overrides');
   });
 });

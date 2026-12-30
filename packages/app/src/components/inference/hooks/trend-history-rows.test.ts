@@ -247,4 +247,24 @@ describe('compactTrendHistory', () => {
       trendOutputs(prepareTrendRows(await overWire(rows)), 'y_tpPerGpu', ['fp8'], 'internal', null),
     ).toEqual(raw);
   });
+
+  it('round-trips the pool chip keys of a mixed-hardware row and adds nothing to other rows', () => {
+    const mixed = {
+      ...base,
+      id: 7,
+      disagg: true,
+      prefill_num_workers: 12,
+      decode_num_workers: 1,
+      num_prefill_gpu: 192,
+      num_decode_gpu: 128,
+      metrics: { tput_per_gpu: 100, prefill_hw: 'b200', decode_hw: 'sn50' },
+    } as unknown as BenchmarkRow;
+    const compact = compactTrendHistory([{ ...base, metrics: { tput_per_gpu: 100 } }, mixed]);
+
+    expect(compact.configs[0]).toHaveLength(23);
+    expect(compact.configs[1]!.slice(23)).toEqual(['b200', 'sn50']);
+    const [plain, expanded] = expandTrendHistory(compact);
+    expect(plain!.metrics).toEqual({ tput_per_gpu: 100 });
+    expect(expanded!.metrics).toEqual(mixed.metrics);
+  });
 });

@@ -52,12 +52,14 @@ export async function loadGitHubStarCount(now = Date.now()): Promise<number | nu
   if (stored.failedAt !== undefined && now - stored.failedAt < STAR_COUNT_FAILURE_BACKOFF_MS)
     return fallback;
   const fail = () => {
+    // Another tab may have stored a newer count while this request was in flight.
+    const latest = readStored();
     writeStored({
-      count: stored.count,
-      fetchedAt: stored.fetchedAt,
+      count: latest.count,
+      fetchedAt: latest.fetchedAt,
       failedAt: now,
     });
-    return fallback;
+    return latest.count ?? null;
   };
   try {
     const res = await fetch(STAR_COUNT_URL);

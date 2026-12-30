@@ -2,7 +2,8 @@ import { interpolateMetricAtInteractivity } from '@/components/inference/hooks/i
 import type { InferenceData } from '@/components/inference/types';
 import { observedPoints } from '@/components/inference/utils/equal-service-comparison';
 import { powerBreakdownSeriesKey } from '@/components/inference/utils/power-breakdown';
-import { getGpuSpecs, getHardwareConfig } from '@/lib/catalog/constants';
+import { getHardwareConfig } from '@/lib/catalog/constants';
+import { groupRating } from '@/lib/catalog/pool-specs';
 import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
 import { getOverlayLineLabel, type OverlayRunIdentity } from '@/lib/benchmarks/inference-labels';
 import { overlayRunIndex } from '@/lib/charts/overlay-run-style';
@@ -93,7 +94,8 @@ function headroomRow(
   overlay?: { runIndex: number; run: OverlayRunIdentity | undefined },
 ): HeadroomRow | null {
   const first = group[0];
-  const tdpWatts = getGpuSpecs(first.hwKey).tdp;
+  // A line whose rows mix chips in different proportions has no one rating: no row.
+  const { tdpWatts } = groupRating(group);
   if (!isPositive(tdpWatts)) return null;
   const xs = group.map((point) => point.x);
   const interactivityMin = Math.min(...xs);

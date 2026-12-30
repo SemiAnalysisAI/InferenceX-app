@@ -1,5 +1,6 @@
-import { AUTHOR_NAME, SITE_URL } from '@semianalysisai/inferencex-constants';
+import { AUTHOR_NAME, publishedTdp, SITE_URL } from '@semianalysisai/inferencex-constants';
 import { QUOTES } from '@/components/quotes/quotes-data';
+import { SUPPORTER_GROUPS } from '@/components/quotes/supporter-groups';
 import { getAllPosts, getPostBySlug } from '@/lib/blog/blog';
 import {
   buildChipFaq,
@@ -110,7 +111,7 @@ function chips(locale: Locale): Entry[] {
         hwKey: profile.slug,
         vendor: profile.hw.vendor,
         arch: profile.hw.arch,
-        tdp: profile.hw.tdp,
+        tdp: publishedTdp(profile.hw),
         relatedBenchmarks: relatedChipBenchmarks(profile, locale),
       }),
     })),
@@ -258,6 +259,15 @@ function sectionEntries(section: Section, { locale, tag, category, letter, q }: 
               text: zh ? (textZh ?? text) : text,
               link,
               logo,
+            })),
+            supporterGroups: SUPPORTER_GROUPS.map(({ id, label, logos }) => ({
+              id,
+              label: label[locale],
+              supporters: logos.map((item) => ({
+                name: item.label,
+                logo: item.logo,
+                quoteOrg: item.quoteOrg ?? null,
+              })),
             })),
           }),
         },

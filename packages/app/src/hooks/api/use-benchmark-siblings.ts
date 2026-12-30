@@ -39,6 +39,7 @@ export interface BenchmarkSku {
   github_run_id: number;
   date: string;
   dataset_slug: string | null;
+  mixed_pool_hardware?: boolean;
 }
 
 export interface BenchmarkSiblings {

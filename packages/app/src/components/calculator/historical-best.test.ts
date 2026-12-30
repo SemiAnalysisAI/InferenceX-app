@@ -133,6 +133,24 @@ describe('selectHistoricalBest', () => {
     expect(entry.latestRankValue).toBeCloseTo(entry.rankValue, 6);
   });
 
+  it('takes the best run of a sweep that is saturated at the target', () => {
+    const rows = [
+      sweep('2026-06-01', 20, 400),
+      sweep('2026-06-01', 60, 300),
+      sweep('2026-07-01', 20, 700),
+      sweep('2026-07-01', 60, 900),
+      sweep('2026-07-01', 90, 500),
+    ];
+
+    const [entry] = selectHistoricalBest(options(rows)).best;
+    expect(entry).toMatchObject({ date: '2026-07-01', datesMeasured: 2, result: { value: 900 } });
+    const [progression] = bestSoFarProgression(
+      groupHistoryByHwKeyAndDate(options(rows)),
+      options(rows),
+    );
+    expect(progression!.steps.map((step) => step.date)).toEqual(['2026-06-01', '2026-07-01']);
+  });
+
   it('never lets a clamped read win', () => {
     const rows = [
       sweep('2026-06-01', 10, 6000),
@@ -158,6 +176,13 @@ describe('selectHistoricalBest', () => {
     expect(unmeasured[0]!.nearestBelow).toBeNull();
     expect(unmeasured[0]!.nearestAbove).toBe(60);
     expect(unmeasured[0]!.datesConsidered).toBe(1);
+  });
+
+  it('names the nearest run even when a faster one delivered more', () => {
+    const rows = [sweep('2026-06-01', 40, 500), sweep('2026-06-01', 60, 900)];
+
+    const { unmeasured } = selectHistoricalBest(options(rows, { targetValue: 20 }));
+    expect(unmeasured[0]!.nearestAbove).toBe(40);
   });
 
   it('never reports a neighbourhood that brackets the target it just excluded', () => {
@@ -639,5 +664,38 @@ describe('agentic traces', () => {
     );
     expect(progressions).toHaveLength(1);
     expect(progressions[0]!.steps.map((s) => s.date)).toEqual(['2026-08-07', '2026-08-14']);
+  });
+});
+
+describe('mergeProgressionsByChip over mixed-hardware steps', () => {
+  // Deployment A, then B with a different pool ratio, then A again and better than before.
+  const mixA = { power: 1.52, costh: 2.255, costr: 0 };
+  const mixB = { power: 1.425, costh: 2.5175, costr: 0 };
+  const step = (date: string, rankValue: number, deploymentSpecs: typeof mixA) => ({
+    date,
+    runUrls: [],
+    rankValue,
+    factorOverFirst: 1,
+    result: {
+      hwKey: 'sn50_vllm',
+      nearestPoints: [{ deploymentSpecs, outputThroughput: 100 }],
+    } as unknown as InterpolatedResult,
+  });
+
+  it('keeps a later improvement of the opening deployment that another mix would have hidden', () => {
+    const [chip] = mergeProgressionsByChip([
+      {
+        hwKey: 'sn50_vllm',
+        datesMeasured: 3,
+        datesConsidered: 3,
+        steps: [
+          step('2026-06-01', 100, mixA),
+          step('2026-07-01', 150, mixB),
+          step('2026-08-01', 130, mixA),
+        ],
+      },
+    ]);
+    expect(chip!.steps.map(({ date }) => date)).toEqual(['2026-06-01', '2026-08-01']);
+    expect(chip!.steps.at(-1)!.factorOverFirst).toBeCloseTo(1.3, 9);
   });
 });

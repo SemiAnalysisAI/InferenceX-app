@@ -26,6 +26,7 @@ import {
 import { OPERATORX_CATEGORIES } from '@/lib/routing/operatorx-category';
 import type { BlackwellTestSlug } from '@/components/ubenchx/blackwell/tests';
 import type { HuaweiTestSlug } from '@/components/ubenchx/huawei/tests';
+import type { RubinTestSlug } from '@/components/ubenchx/rubin/tests';
 import type { Trainium3TestSlug } from '@/components/ubenchx/trainium3/tests';
 
 import { articleCard } from './article-card';
@@ -98,7 +99,6 @@ const dashboardCards = {
   'gpu-specs': 'hardware',
   evaluation: 'model',
   submissions: 'inference',
-  'ai-chart': 'inference',
   'current-inferencex-image': 'reference',
   'agentic-workload-explorer': 'agentx',
   feedback: null,
@@ -108,6 +108,7 @@ type UbenchPath =
   | 'mem-bw'
   | 'tpc-skyline'
   | `blackwell/${BlackwellTestSlug}`
+  | `rubin/${RubinTestSlug}`
   | `trainium3/${Trainium3TestSlug}`
   | `huawei/${HuaweiTestSlug}`;
 
@@ -121,6 +122,11 @@ const ubenchTopics: Record<UbenchPath, Localized> = {
   'blackwell/tma-multicast': { en: 'TMA multicast', zh: 'TMA 多播' },
   'blackwell/mma': { en: 'MMA throughput and latency', zh: 'MMA 吞吐量与延迟' },
   'blackwell/mma-in-flight': { en: 'MMA instructions in flight', zh: 'MMA 并发指令数' },
+  'rubin/sm-l2-latency': { en: 'SM-to-SM latency', zh: 'SM 间延迟' },
+  'rubin/latency-sweep': { en: 'Latency sweep', zh: '延迟扫描' },
+  'rubin/mma-shapes': { en: 'MMA shapes', zh: 'MMA 形状' },
+  'rubin/mma-best-k': { en: 'MMA best per K', zh: '各 K 最佳 MMA' },
+  'rubin/power-throttling': { en: 'Power throttling', zh: '功耗降频' },
   'trainium3/matmul-performance': { en: 'Matrix multiplication performance', zh: '矩阵乘法性能' },
   'trainium3/systolic-array': { en: 'Systolic array model', zh: '脉动阵列模型' },
   'trainium3/power-throttling': { en: 'Power throttling', zh: '功耗降频' },
@@ -300,7 +306,12 @@ export function socialCardForPath(enPath: string, locale: Locale): SocialCard | 
     const key = parts.slice(1).join('/');
     if (!Object.hasOwn(ubenchTopics, key)) return null;
     const topic = ubenchTopics[key as UbenchPath][locale];
-    const vendor = { blackwell: 'Blackwell', trainium3: 'Trainium3', huawei: 'Ascend 950PR' };
+    const vendor = {
+      blackwell: 'Blackwell',
+      rubin: 'Rubin',
+      trainium3: 'Trainium3',
+      huawei: 'Ascend 950PR',
+    };
     const prefix = vendor[parts[1] as keyof typeof vendor];
     return detail('ubenchx', 'uBenchX', locale, prefix ? `${prefix} ${topic}` : topic);
   }

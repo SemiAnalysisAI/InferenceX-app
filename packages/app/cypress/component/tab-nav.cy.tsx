@@ -156,11 +156,7 @@ describe('TabNav — unofficialrun URL preservation (issue #319)', () => {
   it('renders bare hrefs when the URL has no unofficialrun param', () => {
     mountTabNav({});
     cy.get('[data-testid="tab-trigger-overview"]').should('not.exist');
-    cy.get('[data-testid="tab-trigger-evaluation"]').should(
-      'have.attr',
-      'href',
-      '/infx/evaluation',
-    );
+    cy.get('[data-testid="tab-trigger-operatorx"]').should('have.attr', 'href', '/opx');
     cy.get('[data-testid="tab-trigger-profit-estimator"]').should(
       'have.attr',
       'href',
@@ -174,21 +170,18 @@ describe('TabNav — unofficialrun URL preservation (issue #319)', () => {
   it('appends unofficialruns to every tab href when the URL has the param', () => {
     mountTabNav({ search: '?unofficialruns=12345' });
     cy.get('[data-testid="tab-trigger-overview"]').should('not.exist');
-    cy.get('[data-testid="tab-trigger-evaluation"]').should(
+    cy.get('[data-testid="tab-trigger-operatorx"]').should(
       'have.attr',
       'href',
-      '/infx/evaluation?unofficialruns=12345',
+      '/opx?unofficialruns=12345',
     );
     cy.get('[data-testid="tab-trigger-inference"]').should(
       'have.attr',
       'href',
       '/infx/inference?unofficialruns=12345',
     );
-    cy.get('[data-testid="tab-trigger-submissions"]').should(
-      'have.attr',
-      'href',
-      '/infx/submissions?unofficialruns=12345',
-    );
+    cy.get('[data-testid="tab-trigger-evaluation"]').should('not.exist');
+    cy.get('[data-testid="tab-trigger-submissions"]').should('not.exist');
     cy.get('[data-testid="tab-trigger-profit-estimator"]').should(
       'have.attr',
       'href',
@@ -206,10 +199,10 @@ describe('TabNav — unofficialrun URL preservation (issue #319)', () => {
         'href',
         '/zh/infx/inference?unofficialruns=111,222',
       );
-      cy.get(`[data-testid="${selector}-evaluation"]`).should(
+      cy.get(`[data-testid="${selector}-operatorx"]`).should(
         'have.attr',
         'href',
-        '/zh/infx/evaluation?unofficialruns=111,222',
+        '/zh/opx?unofficialruns=111,222',
       );
       cy.get(`[data-testid="${selector}-profit-estimator"]`).should(
         'have.attr',
@@ -260,19 +253,19 @@ describe('TabNav — unofficialrun URL preservation (issue #319)', () => {
 
   it('preserves a comma-separated list of run ids verbatim', () => {
     mountTabNav({ search: '?unofficialruns=111,222,333' });
-    cy.get('[data-testid="tab-trigger-evaluation"]').should(
+    cy.get('[data-testid="tab-trigger-operatorx"]').should(
       'have.attr',
       'href',
-      '/infx/evaluation?unofficialruns=111,222,333',
+      '/opx?unofficialruns=111,222,333',
     );
   });
 
   it('accepts the singular alias `unofficialrun` and forwards it under `unofficialruns`', () => {
     mountTabNav({ search: '?unofficialrun=999' });
-    cy.get('[data-testid="tab-trigger-evaluation"]').should(
+    cy.get('[data-testid="tab-trigger-operatorx"]').should(
       'have.attr',
       'href',
-      '/infx/evaluation?unofficialruns=999',
+      '/opx?unofficialruns=999',
     );
   });
 });
@@ -289,11 +282,13 @@ describe('TabNav — Hidden popover for gated tabs', () => {
     cy.window().then((win) => win.localStorage.removeItem('inferencex-feature-gate-konami-v1'));
     mountTabNav({});
     cy.get('[data-testid="tab-trigger-inference"]').should('exist');
-    cy.get('[data-testid="tab-trigger-submissions"]').should('exist');
+    cy.get('[data-testid="tab-trigger-operatorx"]').should('exist');
+    cy.get('[data-testid="tab-trigger-evaluation"]').should('not.exist');
+    cy.get('[data-testid="tab-trigger-submissions"]').should('not.exist');
     cy.get('[data-testid="tab-trigger-gpu-specs"]').should('not.exist');
     cy.get('[data-testid="tab-trigger-hidden"]').should('not.exist');
     cy.get('[data-testid="tab-trigger-feedback"]').should('not.exist');
-    cy.get('[data-testid="tab-trigger-ai-chart"]').should('not.exist');
+    cy.get('[data-testid="tab-trigger-current-inferencex-image"]').should('not.exist');
     cy.get('[data-testid="tab-trigger-collectivex"]').should('not.exist');
     cy.get('[data-testid="tab-trigger-powerx"]').should('not.exist');
   });
@@ -303,12 +298,13 @@ describe('TabNav — Hidden popover for gated tabs', () => {
     cy.window().then((win) => win.localStorage.removeItem('inferencex-feature-gate-konami-v1'));
     mountTabNav({ pathname: '/infx/evaluation' });
     cy.get('[data-testid="mobile-chart-select"]').should('be.visible');
-    for (const key of ['inference', 'profit-estimator', 'evaluation', 'submissions']) {
+    for (const key of ['inference', 'profit-estimator', 'operatorx', 'evaluation']) {
       cy.get(`[data-testid="mobile-tab-${key}"]`).should('exist');
     }
     cy.get('[data-testid="mobile-tab-evaluation"]')
       .should('have.attr', 'aria-current', 'page')
       .and('have.attr', 'href', '/infx/evaluation');
+    cy.get('[data-testid="mobile-tab-submissions"]').should('not.exist');
     cy.get('[data-testid="mobile-tab-inference"]').should('not.have.attr', 'aria-current');
     cy.get('[data-testid="mobile-tab-powerx"]').should('not.exist');
     cy.get('[data-testid="mobile-tab-profit-estimator-per-gigawatt"]').should('not.exist');
@@ -324,10 +320,8 @@ describe('TabNav — Hidden popover for gated tabs', () => {
   it('still names the current gated page in the locked mobile selector', () => {
     cy.viewport(390, 844);
     cy.window().then((win) => win.localStorage.removeItem('inferencex-feature-gate-konami-v1'));
-    mountTabNav({ pathname: '/zh/infx/ai-chart' });
-    cy.get('[data-testid="mobile-chart-select"]')
-      .should('be.visible')
-      .and('contain.text', 'AI 图表');
+    mountTabNav({ pathname: '/zh/infx/current-inferencex-image' });
+    cy.get('[data-testid="mobile-chart-select"]').should('be.visible').and('contain.text', '镜像');
   });
 
   it('gives the unlocked mobile strip the same Hidden dropdown as desktop', () => {
@@ -346,29 +340,23 @@ describe('TabNav — Hidden popover for gated tabs', () => {
       })
       .click();
     cy.get('[data-testid="tab-hidden-popover"]').should('be.visible');
-    cy.get('[data-testid="tab-trigger-ai-chart"]').should('have.attr', 'href', '/infx/ai-chart');
+    cy.get('[data-testid="tab-trigger-collectivex"]').should('have.attr', 'href', '/colx');
   });
 
   it('renders the Hidden trigger when unlocked; popover reveals gated links', () => {
     cy.window().then((win) => win.localStorage.setItem('inferencex-feature-gate-konami-v1', '1'));
     mountTabNav({});
     cy.get('[data-testid="tab-trigger-hidden"]').should('be.visible').and('contain.text', 'Hidden');
-    cy.get('[data-testid="tab-trigger-ai-chart"]').should('not.exist');
     cy.get('[data-testid="tab-trigger-collectivex"]').should('not.exist');
-    cy.get('[data-testid="tab-trigger-submissions"]').should(
-      'have.attr',
-      'href',
-      '/infx/submissions',
-    );
+    cy.get('[data-testid="tab-trigger-operatorx"]').should('have.attr', 'href', '/opx');
     cy.get('[data-testid="tab-trigger-hidden"]').click();
     cy.get('[data-testid="tab-hidden-popover"]').should('be.visible');
     cy.get('[data-testid="tab-trigger-collectivex"]').should('have.attr', 'href', '/colx');
-    cy.get('[data-testid="tab-trigger-ai-chart"]').should('have.attr', 'href', '/infx/ai-chart');
     cy.get('[data-testid="tab-hidden-popover"]')
       .find('[data-testid="tab-trigger-powerx"]')
       .should('have.attr', 'href', '/pwx');
     cy.get('[data-testid="tab-hidden-popover"]')
-      .find('[data-testid="tab-trigger-submissions"]')
+      .find('[data-testid="tab-trigger-operatorx"]')
       .should('not.exist');
     cy.get('[data-testid="tab-trigger-feedback"]').should('have.attr', 'href', '/feedback');
   });

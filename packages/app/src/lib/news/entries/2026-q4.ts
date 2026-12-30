@@ -4,6 +4,324 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
+    id: '2026-12-29-glm-54-mi355x-tokenspeed',
+    date: '2026-12-29',
+    publishedAt: '2026-12-29T23:42:00Z',
+    tag: 'results',
+    logo: LOGO.amd,
+    snapshot: {
+      model: 'GLM-5.4',
+      precision: 'fp8',
+      system: 'mi355x_tokenspeed',
+      metric: 'y_tpPerGpu',
+      date: '2026-12-29',
+    },
+    en: {
+      title:
+        'TokenSpeed sets new MI355X highs on GLM-5.4: 17.1K total tok/s per GPU and 226 tok/s/user',
+      summary:
+        'On AgentX, TokenSpeed reaches 17.1K total tok/s per GPU at 48 concurrent requests, and 226 tok/s/user at P90 with one. Both run in FP8 with MTP on eight GPUs.',
+    },
+    zh: {
+      title:
+        'TokenSpeed 刷新 GLM-5.4 在 MI355X 上的最高纪录：单卡总吞吐量 1.71 万 tok/s，单用户速度 226 tok/s',
+      summary:
+        '在 AgentX 测试中，48 个并发请求时，TokenSpeed 的单卡总吞吐量达到 1.71 万 tok/s；1 个并发请求时，P90 单用户速度达到 226 tok/s。两项结果均采用 FP8 和 MTP，使用 8 张 GPU。',
+    },
+  },
+  {
+    id: '2026-12-28-minimax-m4-gb300-official-preview-sglang',
+    date: '2026-12-28',
+    publishedAt: '2026-12-28T17:09:00Z',
+    tag: 'new-model',
+    logo: LOGO.minimax,
+    href: '/infx/inference/minimax-m4?g_engine=sglang',
+    en: {
+      title: 'MiniMax M4 official preview is live on AgentX with SGLang',
+      summary: 'MiniMax M4 results with SGLang on GB300 are now on the dashboard.',
+    },
+    zh: {
+      title: 'MiniMax M4 官方预览上线 AgentX（SGLang）',
+      summary: 'MiniMax M4 在 GB300 上使用 SGLang 的结果现已上线仪表板。',
+    },
+  },
+  {
+    id: '2026-12-28-minimax-m4-gb300-official-preview-vllm',
+    date: '2026-12-28',
+    publishedAt: '2026-12-28T17:09:00Z',
+    tag: 'new-model',
+    logo: LOGO.minimax,
+    href: '/infx/inference/minimax-m4?g_engine=vllm',
+    en: {
+      title: 'MiniMax M4 official preview is live on AgentX with vLLM',
+      summary: 'MiniMax M4 results with vLLM on GB300 are now on the dashboard.',
+    },
+    zh: {
+      title: 'MiniMax M4 官方预览上线 AgentX（vLLM）',
+      summary: 'MiniMax M4 在 GB300 上使用 vLLM 的结果现已上线仪表板。',
+    },
+  },
+  {
+    id: '2026-12-25-rubin-mma-shapes',
+    date: '2026-12-25',
+    publishedAt: '2026-12-26T03:15:00Z',
+    tag: 'feature',
+    logo: LOGO.nvidia,
+    href: '/ubx/rubin/mma-best-k',
+    en: {
+      title: 'Rubin SM107 FLOPs per cycle per SM for each MMA shape in the ISA',
+      summary:
+        'Merry Christmas! See what MNK shapes results in peak throughput and which K is needed for peak result on Rubin',
+    },
+    zh: {
+      title: 'Rubin SM107：ISA 中每种 MMA 形状的每周期每 SM FLOPs',
+      summary: '圣诞快乐！看看在 Rubin 上哪些 MNK 形状能达到峰值吞吐，以及达到峰值需要多大的 K。',
+    },
+  },
+  {
+    id: '2026-12-25-rubin-ubenchx',
+    date: '2026-12-25',
+    publishedAt: '2026-12-26T01:30:00Z',
+    tag: 'feature',
+    logo: LOGO.nvidia,
+    href: '/ubx/rubin/latency-sweep',
+    en: {
+      title:
+        'Merry Christmas: Rubin UBenchX 400 Cycle Cross-Die Latency, Locality Domains, L2 Latency, SM to SM Latency',
+      summary:
+        'Merry Christmas! Here is our first Rubin UBenchX (Beta) Experiments, Up next, new SM107a tcgen05 mma shapes, HBM write & read latency & bandwidth & NVLink latency also',
+    },
+    zh: {
+      title: '圣诞快乐：Rubin UBenchX 跨 die 400 周期延迟、局部性域、L2 延迟、SM 间延迟',
+      summary:
+        '圣诞快乐！这是我们首批 Rubin UBenchX（Beta）实验。接下来还有 SM107a 新的 tcgen05 mma 形状、HBM 读写延迟与带宽，以及 NVLink 延迟。',
+    },
+  },
+  {
+    id: '2026-12-25-glm-5-4-loop-transformer-agentx',
+    date: '2026-12-25',
+    publishedAt: '2026-12-25T05:24:00Z',
+    tag: 'new-model',
+    logo: LOGO.zai,
+    href: '/infx/inference/glm-5-4',
+    en: {
+      title: 'Frontier Loop Transformer Architecture: GLM-5.4 Live on AgentX',
+      summary:
+        'GLM-5.4 uses the same architecture that frontier models like Anthropic Fable and OpenAI Astra use, called Loop Transformers. This is relevant for accelerator benchmarking, as Loop Transformers change the ratio of memory capacity to store weights versus memory bandwidth to load weights per forward pass.',
+    },
+    zh: {
+      title: '前沿 Loop Transformer 架构：GLM-5.4 上线 AgentX',
+      summary:
+        'GLM-5.4 采用与 Anthropic Fable、OpenAI Astra 等前沿模型相同的架构，即 Loop Transformer。这对加速器基准测试很重要，因为 Loop Transformer 改变了存储权重所需的内存容量与每次前向传播加载权重所需的内存带宽之间的比例。',
+    },
+  },
+  {
+    id: '2026-12-21-sambanova-sn50-agentx',
+    date: '2026-12-21',
+    publishedAt: '2026-12-21T22:10:00Z',
+    tag: 'preview',
+    logo: LOGO.sambanova,
+    accelerator: 'sn50',
+    href: '/infx/inference/kimi-k31-pro?g_engine=csplash&i_active=sn50_vllm%2Cb300_vllm%2Cb200_dynamo-vllm',
+    en: {
+      title: 'SambaNova SN50 Submits to AgentX',
+      summary:
+        'Great Work on SN50 software bring up & perf for decoding side per watt! Looking forward for yall to optimize the KVCache Transfer between prefill gpus and SN50 decode chips such that the end to end performance is improved also!',
+    },
+    zh: {
+      title: 'SambaNova SN50 提交 AgentX 结果',
+      summary:
+        'SN50 的软件适配和 decode 端每瓦性能做得很棒！期待你们优化 prefill GPU 与 SN50 decode 芯片之间的 KVCache 传输，让端到端性能也得到提升！',
+    },
+  },
+  {
+    id: '2026-12-21-kimi-k31-pro-gb300-gpt-ada',
+    date: '2026-12-21',
+    publishedAt: '2026-12-21T16:36:00Z',
+    tag: 'preview',
+    logo: LOGO.nvidia,
+    snapshot: {
+      model: 'Kimi-K3.1-Pro',
+      precision: 'fp4',
+      engine: 'vllm',
+      metric: 'y_tokensPerDollarH',
+      system: 'gb300_dynamo-gpt-ada',
+      pinned: ['vr200_dynamo-vllm'],
+      date: '2026-12-21',
+      neon: ['gb300_dynamo-gpt-ada'],
+      rulers: {
+        at: [
+          { x: 400, pair: ['gb300_dynamo-gpt-ada', 'vr200_dynamo-vllm'] },
+          { x: 500, pair: ['gb300_dynamo-gpt-ada', 'vr200_dynamo-vllm'] },
+        ],
+        edge: [['gb300_dynamo-gpt-ada', 'vr200_dynamo-vllm']],
+      },
+    },
+    en: {
+      title:
+        'Kimi K3.1 Pro OpenAI GPT-Ada: GB300 NVL72 2.10x higher perf per TCO than Vera Rubin NVL72 at 500 tok/s/user interactivity',
+      summary:
+        'Official InferenceX Preview AgentX run with GPU kernels written by OpenAI GPT-Ada puts GB300 NVL72 at 1.98x higher perf per TCO than the best public Vera Rubin NVL72 implementation at 400 tok/s/user interactivity, and 2.10x higher at 500 tok/s/user.',
+    },
+    zh: {
+      title:
+        'Kimi K3.1 Pro（OpenAI GPT-Ada）：在 500 tok/s/user 交互速度下，GB300 NVL72 的单位 TCO 性能为 Vera Rubin NVL72 的 2.10 倍',
+      summary:
+        '这是 InferenceX 官方预览的 AgentX 测试，GPU kernel 由 OpenAI GPT-Ada 编写。在 400 tok/s/user 交互速度下，GB300 NVL72 的单位 TCO 性能为 Vera Rubin NVL72 最佳公开实现的 1.98 倍，在 500 tok/s/user 下为 2.10 倍。',
+    },
+  },
+  {
+    id: '2026-12-21-kimi-k31-pro-mi355x-gpt-ada',
+    date: '2026-12-21',
+    publishedAt: '2026-12-21T16:36:00Z',
+    tag: 'preview',
+    logo: LOGO.amd,
+    snapshot: {
+      model: 'Kimi-K3.1-Pro',
+      precision: 'fp4',
+      engine: 'vllm',
+      metric: 'y_tokensPerDollarH',
+      system: 'mi355x_gpt-ada',
+      pinned: ['gb300_llmd-vllm'],
+      date: '2026-12-21',
+      neon: ['mi355x_gpt-ada'],
+      rulers: {
+        at: [
+          { x: 500, pair: ['mi355x_gpt-ada', 'gb300_llmd-vllm'] },
+          { x: 571, pair: ['mi355x_gpt-ada', 'gb300_llmd-vllm'] },
+        ],
+      },
+    },
+    en: {
+      title:
+        'Kimi K3.1 Pro OpenAI GPT-Ada: MI355X 2.09x higher perf per TCO than GB300 NVL72 at 571 tok/s/user interactivity',
+      summary:
+        'Official InferenceX Preview AgentX run with GPU kernels written by OpenAI GPT-Ada puts AMD MI355X at 2.09x higher perf per TCO than the best public GB300 NVL72 implementation at 571 tok/s/user interactivity, and 1.99x higher than the best public MI355X implementation at 150 tok/s/user.',
+    },
+    zh: {
+      title:
+        'Kimi K3.1 Pro（OpenAI GPT-Ada）：在 571 tok/s/user 交互速度下，MI355X 的单位 TCO 性能为 GB300 NVL72 的 2.09 倍',
+      summary:
+        '这是 InferenceX 官方预览的 AgentX 测试，GPU kernel 由 OpenAI GPT-Ada 编写。在 571 tok/s/user 交互速度下，AMD MI355X 的单位 TCO 性能为 GB300 NVL72 最佳公开实现的 2.09 倍；在 150 tok/s/user 下为 MI355X 最佳公开实现的 1.99 倍。',
+    },
+  },
+  {
+    id: '2026-12-21-kimi-k31-pro-gb300-tokenspeed',
+    date: '2026-12-21',
+    publishedAt: '2026-12-21T07:04:35Z',
+    tag: 'optimization',
+    logo: LOGO.nvidia,
+    compare: {
+      model: 'Kimi-K3.1-Pro',
+      precision: 'fp4',
+      engine: 'vllm',
+      metric: 'y_tpPerGpu',
+      gpus: ['gb300_tokenspeed'],
+      before: '2026-12-15',
+      after: '2026-12-21',
+      runs: { before: '49196020839', after: '50494313748' },
+      rulers: { at: [100, 150] },
+    },
+    en: {
+      title: 'TokenSpeed raises peak Kimi K3.1 Pro throughput per GPU by 18% on GB300 NVL72',
+      summary:
+        'Three new FP4 AgentX configurations with DSpark lift TokenSpeed’s measured peak from 61,029 to 71,992 tok/s/GPU. Against TokenSpeed’s December 15 curve, throughput per GPU is 1.54x higher at a P90 speed of 100 tok/s/user and 1.32x higher at 150 tok/s/user. At 100 tok/s/user, TokenSpeed on GB300 NVL72 is now SOTA.',
+    },
+    zh: {
+      title: '在 GB300 NVL72 上，TokenSpeed 将 Kimi K3.1 Pro 的单卡峰值吞吐量提高了 18%',
+      summary:
+        '在采用 DSpark 的 FP4 AgentX 测试中，TokenSpeed 新增了三种配置，实测单卡峰值吞吐量从 61,029 提高到 71,992 tok/s/GPU。与 TokenSpeed 12 月 15 日的曲线相比，P90 单用户速度为 100 tok/s/user 时单卡吞吐量提升至 1.54 倍，150 tok/s/user 时提升至 1.32 倍。在 100 tok/s/user 下，GB300 NVL72 上的 TokenSpeed 目前达到 SOTA 水平。',
+    },
+  },
+  {
+    id: '2026-12-21-dsv41-flash-mi355x-vllm-dynamic-eplb',
+    date: '2026-12-21',
+    publishedAt: '2026-12-21T02:43:42Z',
+    tag: 'results',
+    logo: LOGO.amd,
+    snapshot: {
+      model: 'DeepSeek-V4.1-Flash',
+      precision: 'fp4',
+      metric: 'y_tokensPerDollarH',
+      system: 'mi355x_vllm',
+      pinned: ['b300_vllm', 'gb300_dynamo-vllm'],
+      date: '2026-12-21',
+      neon: ['mi355x_vllm'],
+      rulers: {
+        at: [
+          { x: 150, pair: ['mi355x_vllm', 'b300_vllm'] },
+          { x: 150, pair: ['gb300_dynamo-vllm', 'mi355x_vllm'] },
+        ],
+      },
+    },
+    en: {
+      title:
+        'DeepSeek V4.1 Flash vLLM: MI355X 1.40x higher perf per TCO than B300 at 150 tok/s/user interactivity',
+      summary:
+        'AMD MI355X December 21 AgentX run enables dynamic expert load balancing (EPLB) along with other optimizations, leading to 1.40x higher perf per TCO at 150 tok/s/user interactivity. Though GB300 NVL72 still maintains the lead by 2.06x higher perf per TCO compared to MI355X at that interactivity.',
+    },
+    zh: {
+      title:
+        'DeepSeek V4.1 Flash（vLLM）：在 150 tok/s/user 交互速度下，MI355X 的单位 TCO 性能为 B300 的 1.40 倍',
+      summary:
+        'AMD MI355X 在 12 月 21 日的 AgentX 测试中启用了动态专家负载均衡（EPLB）及其他优化，在 150 tok/s/user 交互速度下，单位 TCO 性能达到 B300 的 1.40 倍。不过在同一交互速度下，GB300 NVL72 仍保持领先，单位 TCO 性能为 MI355X 的 2.06 倍。',
+    },
+  },
+  {
+    id: '2026-12-20-glm-53-flash-b200-sglang-v1',
+    date: '2026-12-20',
+    publishedAt: '2026-12-20T22:45:19Z',
+    tag: 'optimization',
+    logo: LOGO.sglang,
+    compare: {
+      model: 'GLM-5.3-Flash',
+      precision: 'fp4',
+      metric: 'y_tpPerGpu',
+      gpus: ['b200_sglang'],
+      before: '2026-11-06',
+      after: '2026-12-20',
+      runs: { before: '42051031914', after: '50568710463' },
+      rulers: { at: [200, 300, 400], edge: true },
+    },
+    en: {
+      title: 'SGLang v1.0 increases GLM-5.3 Flash FP4 on B200 perf by up to 1.5x',
+      summary:
+        'AgentX B200 SGLang v1.0.1 image raises P90 speed per user by 1.2x to 1.5x at every concurrency # of sessions from 1 to 48',
+    },
+    zh: {
+      title: 'SGLang v1.0 将 GLM-5.3 Flash FP4 在 B200 上的性能最高提升至 1.5 倍',
+      summary:
+        'AgentX B200 SGLang v1.0.1 镜像在 1 至 48 的各个并发会话数下，将 P90 单用户速度提升至原来的 1.2 至 1.5 倍。',
+    },
+  },
+  {
+    id: '2026-12-20-dsv41-flash-gb300-sglang-nightly-min-latency',
+    date: '2026-12-20',
+    publishedAt: '2026-12-20T17:10:03Z',
+    tag: 'optimization',
+    logo: LOGO.nvidia,
+    compare: {
+      model: 'DeepSeek-V4.1-Flash',
+      precision: 'fp4',
+      metric: 'y_tpPerGpu',
+      gpus: ['gb300_dynamo-sglang'],
+      before: '2026-12-01',
+      after: '2026-12-20',
+      runs: { before: '46147871534', after: '50381209779' },
+      rulers: { at: [400, 600], edge: true },
+    },
+    en: {
+      title: 'DeepSeek V4.1 Flash on GB300 NVL72 reaches 1,370 tok/s/user on SGLang nightly',
+      summary:
+        'NVIDIA’s new AgentX submission runs official SGLang nightly images built from main, not a side branch. At one session, a two-node TP8+EP2 setup raises P90 speed per user from 962 to 1,370 tok/s/user (1.42x) and cuts P90 end-to-end latency from 5.0 s to 3.3 s. The DeepSeek V4 and DSpark optimizations behind it, including PDL triggers, fused attention metadata, and CUDA graph capture and copy savings, are merged into SGLang main and on by default, alongside the NVIDIA megakernel. New and retuned points also raise throughput per GPU 2.6x at 400 tok/s/user and 2.3x at 600 tok/s/user.',
+    },
+    zh: {
+      title: 'DeepSeek V4.1 Flash 在 GB300 NVL72 上基于 SGLang nightly 达到 1,370 tok/s/user',
+      summary:
+        'NVIDIA 最新的 AgentX 提交使用基于 main 构建的官方 SGLang nightly 镜像，而不是非主线分支。单会话下，双节点 TP8+EP2 配置将 P90 单用户速度从 962 tok/s 提高到 1,370 tok/s（1.42 倍），P90 端到端延迟从 5.0 s 降至 3.3 s。背后的 DeepSeek V4 与 DSpark 优化（包括 PDL 触发、attention 元数据融合，以及 CUDA Graph 捕获与拷贝的精简）均已合入 SGLang main 并默认开启，同时配合 NVIDIA megakernel。新增和重新调优的点位还让 400 tok/s/user 时的单卡吞吐量提升至 2.6 倍，600 tok/s/user 时提升至 2.3 倍。',
+    },
+  },
+  {
     id: '2026-12-20-glm-53-mi355x-tokenspeed-kv-sharding',
     date: '2026-12-20',
     publishedAt: '2026-12-20T01:25:55Z',

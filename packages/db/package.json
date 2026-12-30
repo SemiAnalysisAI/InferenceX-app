@@ -26,6 +26,7 @@
     "db:apply-overrides": "bun --env-file=../../.env src/apply-overrides.ts",
     "db:backfill-agentic-disagg-throughput": "bun --env-file=../../.env src/backfill-agentic-disagg-throughput.ts",
     "db:backfill-aggregate-stats": "bun --env-file=../../.env src/backfill-aggregate-stats.ts",
+    "db:backfill-agentx-kv-capacity": "bun --env-file=../../.env src/backfill-agentx-kv-capacity.ts",
     "db:backfill-atom-kv-capacity": "bun --env-file=../../.env src/backfill-atom-kv-capacity.ts",
     "db:backfill-chart-series": "bun --env-file=../../.env src/backfill-chart-series.ts",
     "db:backfill-chart-series-summary": "bun --env-file=../../.env src/backfill-chart-series-summary.ts",
@@ -55,6 +56,7 @@
     "db:ingest:operatorx": "bun --env-file=../../.env src/ingest-operatorx.ts",
     "db:ingest:operatorx:ci": "bun src/ingest-operatorx.ts",
     "db:backfill:operatorx-comparisons": "bun --env-file=../../.env src/backfill-operatorx-comparisons.ts",
+    "db:backfill:collectivex-compact": "bun --env-file=../../.env src/backfill-collectivex-compact.ts",
     "db:migrate:videogenx": "bun --env-file=../../.env src/migrate-videogenx.ts"
   },
   "dependencies": {

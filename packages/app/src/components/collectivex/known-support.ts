@@ -53,8 +53,8 @@ export const COLLECTIVEX_KNOWN_FOOTNOTES: Record<string, CollectiveXKnownFootnot
     zh: 'CollectiveX 仅为 Kimi K3.1 Pro 提供 DeepEP V2.6。',
   },
   'deepep-v26-pools': {
-    en: "DeepEP V2.6 is a candidate on the H200 (h200-dgxc), B200 (b200-nscale), GB200 and GB300 GPU pools only. DeepEP V2.6 is built against NCCL 2.32.3, while DeepEP V2 uses the image's NCCL 2.30.7. The dispatch handle-copy setting also differs, so comparing the two library stacks cannot isolate DeepEP kernel performance.",
-    zh: 'DeepEP V2.6 仅在 H200（h200-dgxc）、B200（b200-nscale）、GB200 和 GB300 这四个 GPU 池中作为候选后端。DeepEP V2.6 基于 NCCL 2.32.3 构建，DeepEP V2 则使用镜像自带的 NCCL 2.30.7。两者在分发阶段的句柄复制设置也不同，因此对比结果反映的是两套通信库栈的整体性能差异，无法单独衡量 DeepEP Kernel 的性能。',
+    en: "DeepEP V2.6 is a candidate on the H200 (h200-dgxc), B200 (b200-nscale), GB200 and GB300 GPU pools only. DeepEP V2.6 is built against NCCL 2.32.3, while DeepEP V2 on these four pools uses the image's NCCL 2.30.7. The dispatch handle-copy setting also differs, so comparing the two library stacks cannot isolate DeepEP kernel performance.",
+    zh: 'DeepEP V2.6 仅在 H200（h200-dgxc）、B200（b200-nscale）、GB200 和 GB300 这四个 GPU 池中作为候选后端。DeepEP V2.6 基于 NCCL 2.32.3 构建，这四个 GPU 池上的 DeepEP V2 则使用镜像自带的 NCCL 2.30.7。两者在分发阶段的句柄复制设置也不同，因此对比结果反映的是两套通信库栈的整体性能差异，无法单独衡量 DeepEP Kernel 的性能。',
   },
   'deepep-v26-dispatch': {
     en: 'DeepEP V2.6 uses a single dispatch path and has no separate Low-latency mode.',
@@ -85,8 +85,8 @@ export const COLLECTIVEX_KNOWN_FOOTNOTES: Record<string, CollectiveXKnownFootnot
     zh: '在 DeepSeek V4 Pro 测试中，EFA 上的低延迟 EP16 在所有解码测试点均通过正确性检查。T=1 时延迟下限约为 1.2 ms，NVLink 上的 EP8 约为 28 µs。预填充测试未能在单个用例 90 分钟的时限内完成。',
   },
   'b300-efa-deepep-aws-fork': {
-    en: 'The AWS EFA fork of DeepEP V2 (amazon-contributing/DeepEP) uses unordered scale-out kernels that require only the weak GIN signals the EFA proxy provides. Upstream DeepEP lacks EFA support. On DeepSeek V4 Pro, EP16 took about 0.86 ms at T=1 and 7.3 ms for T=8192 Prefill, 2–5x faster than upstream DeepEP V2 on the same nodes.',
-    zh: 'AWS 的 DeepEP V2 EFA fork（amazon-contributing/DeepEP）使用乱序 scale-out Kernel，仅需 EFA 代理提供的弱 GIN 信号。上游 DeepEP 不支持 EFA。DeepSeek V4 Pro 的 EP16 实测延迟在 T=1 时约为 0.86 ms，在 T=8192 的预填充阶段约为 7.3 ms，比相同节点上的上游 DeepEP V2 快 2–5 倍。',
+    en: 'On B300, DeepEP V2 EP16 uses the AWS fork built against NCCL 2.32.3 and requests GPU-initiated EFA (NCCL GIN type 5). EP16 still uses the CPU proxy for NCCL EP on B300 and all backends on H100. Historical DeepSeek V4 Pro EP16 timings on B300 were about 0.86 ms at T=1 and 7.3 ms for Prefill at T=8192.',
+    zh: 'B300 上的 DeepEP V2 EP16 使用基于 NCCL 2.32.3 构建的 AWS fork，并请求使用由 GPU 发起的 EFA 通信（NCCL GIN 类型 5）。B300 上的 NCCL EP 和 H100 上的所有后端在 EP16 下仍使用 CPU 代理。此前在 B300 上测得的 DeepSeek V4 Pro EP16 延迟在 T=1 时约为 0.86 ms，在 T=8192 的预填充阶段约为 7.3 ms。',
   },
   'efa-no-ibgda': {
     en: "DeepEP V2's Low-latency path uses the bundled V1 buffer, which needs NVSHMEM IBGDA on Mellanox NICs; EFA has no IBGDA, and every rank segfaults at setup. DeepEP V2.5 removes V1 and its Low-latency mode; its single EPBuffer path covers Decode.",
@@ -95,6 +95,10 @@ export const COLLECTIVEX_KNOWN_FOOTNOTES: Record<string, CollectiveXKnownFootnot
   'h100-efa-uccl-ll': {
     en: 'On DeepSeek V4 Pro, Low-latency EP16 over EFA passed correctness at every step. The latency floor was about 3.4 ms at T=1 and 5.1 ms at the largest BF16 step (T=256). H200 InfiniBand reached about 0.15 ms at T=1.',
     zh: '在 DeepSeek V4 Pro 测试中，EFA 上的低延迟 EP16 在所有测试点均通过正确性检查。T=1 时延迟下限约为 3.4 ms，BF16 最大测试点（T=256）约为 5.1 ms。作为对比，H200 使用 InfiniBand 时，T=1 的延迟约为 0.15 ms。',
+  },
+  'mi355x-mori-decode': {
+    en: 'MI355X MoRI EP16 works for Decode in both modes with BF16 and FP8. Prefill is unsupported because it stalls after registration of the 6 GiB MoRI heap reports ENOMEM.',
+    zh: 'MI355X 上的 MoRI EP16 在常规和低延迟模式下均支持 BF16 和 FP8 解码。注册 MoRI 的 6 GiB 堆时报 ENOMEM，随后预填充停滞，因此不支持预填充。',
   },
   'mi355x-ainic-a77': {
     en: 'Blocked on the host network stack: the vLLM v0.32.0 ROCm image builds MoRI v1.2.3.post1 for AINIC 1.117.5-a-77, while these nodes run a-45, so two-node MoRI cannot open its RDMA queue pairs. Single-node runs are unaffected; a host AINIC upgrade is requested.',
@@ -322,9 +326,16 @@ const LOW_LATENCY: KnownMatrix = {
 };
 
 export const COLLECTIVEX_KNOWN_SUPPORT: Record<'normal' | 'low-latency', KnownMatrix> = {
-  normal: NORMAL,
+  normal: {
+    ...NORMAL,
+    mi355x: { ...NORMAL.mi355x, mori: cell(works, worksWith('mi355x-mori-decode')) },
+  },
   'low-latency': {
     ...LOW_LATENCY,
+    mi355x: {
+      ...LOW_LATENCY.mi355x,
+      mori: cell(LOW_LATENCY.mi355x.mori.ep8, worksWith('mi355x-mori-decode')),
+    },
     mi300x: { ...LOW_LATENCY.mi300x, 'uccl-ep': off('uccl-amd-ll-kimi') },
     mi325x: { ...LOW_LATENCY.mi325x, 'uccl-ep': off('uccl-amd-ll-kimi') },
   },

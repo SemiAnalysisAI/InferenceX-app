@@ -33,6 +33,9 @@ export const approvalPath = (runId: string, artifact: CIArtifact) =>
 /** Stored quality is keyed by artifact and family; h3-quality has no family suffix. */
 export const qualityPath = (runId: string, artifact: CIArtifact, family: QualityArtifact) =>
   `${PREFIX}/quality/${runId}/${artifact.name}_${artifact.id}${family === 'h3-quality' ? '' : `.${family}`}.json`;
+/** The SHA256 a stored object's URL is addressed by. */
+export const objectSha256 = (url: string) =>
+  /\/objects\/(?<sha>[a-f0-9]{64})\//u.exec(url)?.groups?.sha;
 const renditionsPrefix = `${PREFIX}/renditions/`;
 /** Content-addressed by the derived output, like every other stored object. */
 export const derivedMediaPath = (profile: MediaProfile, outputSha256: string) =>

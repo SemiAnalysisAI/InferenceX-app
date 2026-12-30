@@ -2,13 +2,17 @@ import { OperatorXSourceError, type OperatorXSource } from './source';
 import type * as Service from './service';
 import { normalizeBundle } from '@semianalysisai/inferencex-db/operatorx/normalize';
 import { beforeEach, describe, expect, it, vi, mock } from 'bun:test';
-import { stubEnv, unstubAllEnvs } from '@/test/helpers';
+import { stubEnv, unstubAllEnvs, waitFor } from '@/test/helpers';
 
 import {
   planFromManifest,
   type OperatorXRawBundle,
 } from '@semianalysisai/inferencex-db/operatorx/bundle';
-import { buildComparison, comparisonView } from '@semianalysisai/inferencex-db/operatorx/compare';
+import {
+  buildComparison,
+  comparisonView,
+  DEFAULT_WORKLOADS,
+} from '@semianalysisai/inferencex-db/operatorx/compare';
 
 import { caseRefs } from '@/components/operatorx/compare/model';
 
@@ -503,6 +507,119 @@ describe('shared OperatorX comparisons', () => {
   });
 });
 
+const storedParts = () => [...shared.values.keys()].filter((key) => key.includes('/scope:'));
+
+/** One GEMM shape of DeepSeek-R1-0528 (m = 1) and one of DeepSeek-V3.2 (m = 2). */
+function twoModels(): OperatorXRawBundle {
+  const raw = bundle('new', ['vllm']);
+  const { rows } = raw.shards[0].docs[0] as { rows: { op: object }[] };
+  const other = { args: { ...args, m: 2 }, sources: ['deepseek-ai/DeepSeek-V3.2/q_a_proj'] };
+  rows.push({ ...rows[0], op: { ...rows[0].op, ...other } });
+  return raw;
+}
+
+describe('stored parts of an OperatorX comparison', () => {
+  it('answers on a fresh instance without loading the whole comparison again', async () => {
+    const { config, getBundle } = source([bundle('new', ['vllm'])]);
+    config.name = 'database';
+    const firstService = await freshService();
+    const first = await firstService.getComparisonScope('gemm', null, 'DeepSeek-R1-0528');
+    expect(first.rows).toHaveLength(1);
+    for (const key of shared.values.keys())
+      if (key.includes('/comparison:')) shared.values.delete(key);
+
+    const secondService = await freshService();
+    const second = await secondService.getComparisonScope('gemm', null, 'DeepSeek-R1-0528');
+
+    expect(second).toEqual(first);
+    expect(getBundle).toHaveBeenCalledOnce();
+  });
+
+  it('never answers one workload or model with the stored part of another', async () => {
+    const { config } = source([twoModels()]);
+    config.name = 'database';
+    for (const round of ['stored', 'read back'])
+      for (const [workload, model, m] of [
+        ['gemm:DeepSeek-R1-0528', null, 1],
+        ['gemm:DeepSeek-V3.2', null, 2],
+        [null, 'DeepSeek-R1-0528', 1],
+        [null, 'DeepSeek-V3.2', 2],
+      ] as const) {
+        const service = await freshService();
+        const scope = await service.getComparisonScope('gemm', workload, model);
+        expect([round, workload, model, scope.rows.map((row) => row.dims.m)]).toEqual([
+          round,
+          workload,
+          model,
+          [m],
+        ]);
+      }
+    expect(storedParts()).toHaveLength(4);
+  });
+
+  it('shows the results of a re-ingested run at once', async () => {
+    const raw = bundle('new', ['vllm']);
+    const { config } = source([raw]);
+    config.name = 'database';
+    const service = await freshService();
+    await service.getComparisonScope('gemm', null, null);
+    raw.run.revision = '2';
+
+    const updated = await service.getComparisonScope('gemm', null, null);
+
+    expect(updated.rows.map((row) => row.revision)).toEqual(['2']);
+  });
+
+  it('follows another default workload without new data', async () => {
+    const { config } = source([twoModels()]);
+    config.name = 'database';
+    const service = await freshService();
+    const before = DEFAULT_WORKLOADS.gemm;
+    try {
+      for (const model of ['DeepSeek-R1-0528', 'DeepSeek-V3.2']) {
+        DEFAULT_WORKLOADS.gemm = `gemm:${model}`;
+        const view = comparisonView(await service.getComparisonScope('gemm', null, null), null);
+        expect(view.workload).toBe(`gemm:${model}`);
+        expect(view.cases).toHaveLength(1);
+      }
+    } finally {
+      DEFAULT_WORKLOADS.gemm = before;
+    }
+  });
+
+  it.each([
+    ['gemm:nope', null, 1],
+    [null, 'nope', 0],
+  ])('stores nothing for workload %s, model %s, which no data has', async (id, model, rows) => {
+    const { config } = source([bundle('new', ['vllm'])]);
+    config.name = 'database';
+    const service = await freshService();
+
+    const scope = await service.getComparisonScope('gemm', id, model);
+
+    expect(scope.rows).toHaveLength(rows);
+    expect(service.isPartialComparison(scope)).toBe(false);
+    expect(storedParts()).toEqual([]);
+  });
+
+  it('never stores part of an incomplete comparison and completes it after recovery', async () => {
+    const failed = new Set(['old']);
+    const { config } = source([bundle('new', ['vllm']), bundle('old', ['torch'])], failed);
+    config.name = 'database';
+    const service = await freshService();
+    const incomplete = await service.getComparisonScope('gemm', null, null);
+    expect(service.isPartialComparison(incomplete)).toBe(true);
+    expect(storedParts()).toEqual([]);
+    failed.clear();
+
+    const recovered = await service.getComparisonScope('gemm', null, null);
+
+    expect(service.isPartialComparison(recovered)).toBe(false);
+    expect(recovered.rows).toHaveLength(2);
+    expect(storedParts()).toHaveLength(1);
+  });
+});
+
 it('answers precomputed timeline refs without loading raw bundles, falling back only for the rest', async () => {
   const reads = source([bundle('1', ['vllm']), bundle('2', ['vllm'])]);
   const stored = { spanUs: 3, names: ['precomputed'] } as never;
@@ -531,4 +648,32 @@ it('answers precomputed timeline refs without loading raw bundles, falling back 
   expect(result.timelines['1:9:1']).toBeNull();
   expect(result.timelines['2:0:1']).toMatchObject({ names: ['gemm_kernel'] });
   expect(result.known).toBe(false);
+});
+
+describe('OperatorX dataset cache', () => {
+  it('keeps a newer load of a run when an older evicted load of it fails', async () => {
+    const ids = ['x', ...Array.from({ length: 32 }, (_, i) => `r${i}`)];
+    const { getBundle } = source(ids.map((id) => bundle(id, ['vllm'])));
+    const real = getBundle.getMockImplementation()!;
+    const pending: PromiseWithResolvers<OperatorXRawBundle>[] = [];
+    getBundle.mockImplementation((id: string) => {
+      if (id !== 'x' || pending.length === 2) return real(id);
+      pending.push(Promise.withResolvers<OperatorXRawBundle>());
+      return pending.at(-1)!.promise;
+    });
+    const { getDataset } = await freshService();
+
+    const first = getDataset('x');
+    await waitFor(() => expect(pending).toHaveLength(1));
+    for (let i = 0; i < 32; i++) await getDataset(`r${i}`);
+    const second = getDataset('x');
+    await waitFor(() => expect(pending).toHaveLength(2));
+    pending[0].reject(new Error('database unavailable'));
+    await expect(first).rejects.toThrow('database unavailable');
+    pending[1].resolve(bundle('x', ['vllm']));
+    await second;
+
+    await expect(getDataset('x')).resolves.toMatchObject({ run: { runId: 'x' } });
+    expect(getBundle.mock.calls.filter(([id]) => id === 'x')).toHaveLength(2);
+  });
 });

@@ -38,6 +38,11 @@ export interface GPUDataPoint {
   tpPerMw: number;
   inputTpPerMw: number;
   outputTpPerMw: number;
+  /**
+   * All-in power and cost of the average chip, set only on a row whose prefill and
+   * decode pools run on different chips. Absent rows use their hardware's own figures.
+   */
+  deploymentSpecs?: { power: number; costh: number; costr: number };
 }
 
 export interface InterpolatedResult {
@@ -61,6 +66,8 @@ export interface InterpolatedResult {
   inputTokenShare?: number;
   concurrency: number;
   nearestPoints: GPUDataPoint[];
+  /** Position of the result between its two `nearestPoints`, 0 at the first and 1 at the second. */
+  nearestShare?: number;
   clamped?: boolean;
   clampedAbove?: boolean;
   clampedBelow?: boolean;

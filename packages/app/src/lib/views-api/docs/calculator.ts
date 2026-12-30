@@ -1,6 +1,8 @@
 import type { ApiOperation, ApiResponse, ApiSchema } from '@/lib/api/api-documentation';
 import {
   API_BASE_URL,
+  DEFAULT_PRECISIONS_NOTE,
+  DEFAULT_SCENARIO_NOTE,
   MODEL_PARAM_FORMS,
   MODEL_RELEASE_LINE_NOTE,
 } from '@/lib/api/api-documentation-base';
@@ -12,12 +14,31 @@ import {
 
 const VIEWS_GROUP: ApiOperation['group'] = 'views';
 
+const pointSourceProperties: Record<string, ApiSchema> = {
+  date: { type: ['string', 'null'], description: 'Benchmark date of the measured run.' },
+  runId: { type: ['integer', 'null'], description: 'GitHub Actions run ID.' },
+  runUrl: { type: ['string', 'null'] },
+  parallelism: {
+    type: ['string', 'null'],
+    description:
+      'Parallelism label as the calculator tooltip shows it, e.g. TP 8 · EP 4 or DEP8. AGIP and a chip count where only the chip count is public; null where the layout is not published.',
+  },
+  disagg: {
+    type: ['boolean', 'null'],
+    description: 'Disaggregated prefill and decode. null where the layout is not published.',
+  },
+};
+const pointSourceKeys = Object.keys(pointSourceProperties);
+
 const nearestPointSchema: ApiSchema = {
   type: ['object', 'null'],
   properties: {
     interactivity: { type: 'number' },
     throughput: { type: 'number' },
     concurrency: { type: 'number' },
+    precision: { type: ['string', 'null'] },
+    theoreticalCacheHitRate: { type: ['number', 'null'] },
+    ...pointSourceProperties,
   },
   additionalProperties: false,
 };
@@ -35,10 +56,12 @@ const hardwareResultSchema: ApiSchema = {
     outputThroughput: { type: 'number' },
     cost: {
       type: 'object',
+      description:
+        '$/M tokens on the selected costProvider. Every field is null when the hardware has no published rate for that tier; such hardware also gets a null fleet, and its costCap row keeps source, hwKey, resultKey, precision and label with maxInteractivity, throughput and concurrentUsers all null.',
       properties: {
-        total: { type: 'number' },
-        input: { type: 'number' },
-        output: { type: 'number' },
+        total: { type: ['number', 'null'] },
+        input: { type: ['number', 'null'] },
+        output: { type: ['number', 'null'] },
       },
       required: ['total', 'input', 'output'],
       additionalProperties: false,
@@ -48,8 +71,18 @@ const hardwareResultSchema: ApiSchema = {
     outputTpPerMw: { type: 'number' },
     concurrency: { type: 'number' },
     cacheHitRate: { type: ['number', 'null'] },
+    theoreticalCacheHitRate: {
+      type: ['number', 'null'],
+      description:
+        'Cache hit rate an unlimited cache would reach on the trace, interpolated like cacheHitRate. null where the runs do not record it.',
+    },
     inputTokenShare: { type: ['number', 'null'] },
-    clamped: { type: 'boolean' },
+    ...pointSourceProperties,
+    clamped: {
+      type: 'boolean',
+      description:
+        'The target is outside the range of measured runs, and the values are those of the nearest run on the frontier.',
+    },
     clampedAbove: { type: 'boolean' },
     clampedBelow: { type: 'boolean' },
     nearest: {
@@ -60,10 +93,15 @@ const hardwareResultSchema: ApiSchema = {
     },
     fleet: {
       type: ['object', 'null'],
-      description: 'Present only when mw is set.',
+      description:
+        'Present only when mw is set. null when the fleet cannot be sized or the hardware has no published rate for the selected costProvider.',
       properties: {
         chips: { type: 'number' },
-        totalTokPerSec: { type: 'number' },
+        totalTokPerSec: {
+          type: 'number',
+          description:
+            'Fleet tokens per second of the selected costType. For costType input or output on a disaggregated result the per-pool rate is rebased to every chip of the deployment through the measured token mix, so only the prefill or decode chips are counted.',
+        },
         concurrentUsers: { type: 'number' },
         costPerHour: { type: 'number' },
         costPerMonth: { type: 'number' },
@@ -85,7 +123,9 @@ const hardwareResultSchema: ApiSchema = {
     'outputTpPerMw',
     'concurrency',
     'cacheHitRate',
+    'theoreticalCacheHitRate',
     'inputTokenShare',
+    ...pointSourceKeys,
     'clamped',
     'clampedAbove',
     'clampedBelow',
@@ -104,23 +144,43 @@ const responseSchema: ApiSchema = {
       description: 'Latest run date among the rows the view was computed from.',
     },
     params: { type: 'object', additionalProperties: true },
-    hardware: { type: 'array', items: hardwareResultSchema },
+    interactivityRange: {
+      type: ['object', 'null'],
+      description:
+        'Whole-number interactivity span of every measured point in the selection, before the gpus filter: the limits of the dashboard target slider, tok/s/user. null without measurements.',
+      properties: { min: { type: 'number' }, max: { type: 'number' } },
+      required: ['min', 'max'],
+      additionalProperties: false,
+    },
+    hardware: {
+      type: 'array',
+      description:
+        'date, runId, runUrl, parallelism and disagg describe the first of the nearest measured points; nearest carries them for each point.',
+      items: hardwareResultSchema,
+    },
     costCap: {
       type: 'array',
       description: 'Present only when costcap is set.',
       items: {
         type: 'object',
         properties: {
+          source: {
+            type: 'string',
+            description: 'official, or the run URL of an unofficialrun overlay.',
+          },
           hwKey: { type: 'string' },
           resultKey: { type: 'string' },
+          precision: { type: ['string', 'null'] },
           label: { type: 'string' },
           maxInteractivity: { type: ['number', 'null'] },
           throughput: { type: ['number', 'null'] },
           concurrentUsers: { type: ['number', 'null'] },
         },
         required: [
+          'source',
           'hwKey',
           'resultKey',
+          'precision',
           'label',
           'maxInteractivity',
           'throughput',
@@ -131,8 +191,24 @@ const responseSchema: ApiSchema = {
     },
     count: { type: 'integer' },
   },
-  required: ['view', 'apiVersion', 'generatedAt', 'params', 'hardware', 'count'],
+  required: [
+    'view',
+    'apiVersion',
+    'generatedAt',
+    'params',
+    'interactivityRange',
+    'hardware',
+    'count',
+  ],
   additionalProperties: false,
+};
+
+const examplePointSource = {
+  date: '2026-08-20',
+  runId: 17111111111,
+  runUrl: 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/17111111111',
+  parallelism: 'TP 8',
+  disagg: false,
 };
 
 const successExample = {
@@ -152,8 +228,10 @@ const successExample = {
     gpus: [],
     format: 'json',
   },
+  interactivityRange: { min: 12, max: 180 },
   hardware: [
     {
+      source: 'official',
       hwKey: 'b300_sglang',
       resultKey: 'b300_sglang',
       precision: 'fp4',
@@ -167,13 +245,29 @@ const successExample = {
       outputTpPerMw: 298888.9,
       concurrency: 24,
       cacheHitRate: null,
+      theoreticalCacheHitRate: null,
       inputTokenShare: 0.5,
+      ...examplePointSource,
       clamped: false,
       clampedAbove: false,
       clampedBelow: false,
       nearest: {
-        below: { interactivity: 30, throughput: 1500, concurrency: 32 },
-        above: { interactivity: 50, throughput: 900, concurrency: 16 },
+        below: {
+          interactivity: 30,
+          throughput: 1500,
+          concurrency: 32,
+          precision: 'fp4',
+          theoreticalCacheHitRate: null,
+          ...examplePointSource,
+        },
+        above: {
+          interactivity: 50,
+          throughput: 900,
+          concurrency: 16,
+          precision: 'fp4',
+          theoreticalCacheHitRate: null,
+          ...examplePointSource,
+        },
       },
     },
   ],
@@ -192,9 +286,13 @@ const successResponse: ApiResponse = {
   alternateRepresentations: [
     {
       mediaType: 'text/csv',
-      schema: { type: 'string', description: 'One flat row per hardware result.' },
+      schema: {
+        type: 'string',
+        description:
+          'One flat row per hardware result, or one costCap row per configuration with table=costCap.',
+      },
       example:
-        'hwKey,resultKey,precision,label,value,inputThroughput,outputThroughput,costTotal,costInput,costOutput,tpPerMw,concurrency,clamped,clampedAbove,clampedBelow\nb300_sglang,b300_sglang,fp4,B300 (SGLang),1234.5,820.1,414.4,1.21,1.83,3.62,890123.4,24,false,false,false',
+        'hwKey,source,resultKey,precision,label,value,inputThroughput,outputThroughput,costTotal,costInput,costOutput,tpPerMw,concurrency,clamped,clampedAbove,clampedBelow,cacheHitRate,theoreticalCacheHitRate,inputTokenShare,date,runId,runUrl,parallelism,disagg\nb300_sglang,official,b300_sglang,fp4,B300 (SGLang),1234.5,820.1,414.4,1.21,1.83,3.62,890123.4,24,false,false,false,,,0.5,2026-08-20,17111111111,https://github.com/SemiAnalysisAI/InferenceX/actions/runs/17111111111,TP 8,false',
     },
   ],
 };
@@ -207,8 +305,8 @@ export const operations: ApiOperation[] = [
     path: '/api/v1/views/calculator',
     summary: text('Interpolated calculator operating points', '插值计算器工作点'),
     description: text(
-      'Computes the throughput calculator server-side: benchmark sweeps are grouped per hardware config, reduced to their Pareto frontier, and read at the requested target with the same monotone Steffen–Hermite interpolation the dashboard uses. Optionally sizes a fixed-power fleet per config (mw) and reports each config’s maximum interactivity under a $/M-token cost cap (costcap).',
-      '在服务端计算吞吐计算器：基准测试扫描按硬件配置分组，取帕累托前沿，并用与仪表盘相同的单调 Steffen–Hermite 插值在所请求目标处求值。可选地按固定功率为每个配置估算集群规模（mw），并给出每个配置在 $/M token 成本上限内的最大交互性（costcap）。',
+      'Computes the throughput calculator server-side: benchmark sweeps are grouped per hardware config, reduced to their Pareto frontier, and read at the requested target with the same monotone Steffen–Hermite interpolation the dashboard uses. Optionally sizes a fixed-power fleet per config (mw) and reports each config’s maximum interactivity under a $/M-token cost cap (costcap). Each result links the measured points it is interpolated between: run, date, parallelism and disaggregation. interactivityRange gives the measured span a target can fall in.',
+      '在服务端计算吞吐计算器：基准测试扫描按硬件配置分组，取帕累托前沿，并用与仪表盘相同的单调 Steffen–Hermite 插值在所请求目标处求值。可选地按固定功率为每个配置估算集群规模（mw），并给出每个配置在 $/M token 成本上限内的最大交互性（costcap）。每个结果附带插值所用实测点的来源 run、日期、并行配置和是否采用 PD 分离。interactivityRange 给出目标值可取的实测范围。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -226,9 +324,9 @@ export const operations: ApiOperation[] = [
         'scenario',
         false,
         'enum',
-        'Workload scenario. Accepts 1k/1k, 1k/8k, 8k/1k (or hyphenated forms) and agentic-traces (alias agentic).',
-        '工作负载场景。支持 1k/1k、1k/8k、8k/1k（或连字符形式）以及 agentic-traces（别名 agentic）。',
-        { type: 'string', default: '8k/1k' },
+        `Workload scenario. Accepts 1k/1k, 1k/8k, 8k/1k (or hyphenated forms) and agentic-traces (alias agentic). ${DEFAULT_SCENARIO_NOTE.en}`,
+        `工作负载场景。支持 1k/1k、1k/8k、8k/1k（或连字符形式）以及 agentic-traces（别名 agentic）。${DEFAULT_SCENARIO_NOTE.zh}`,
+        { type: 'string' },
         '1k/1k',
       ),
       parameter(
@@ -244,8 +342,8 @@ export const operations: ApiOperation[] = [
         'precisions',
         false,
         'CSV list',
-        'Comma-separated precisions. Omit to auto-select the densest official precision and include precisions present in unofficial-run overlays.',
-        '以逗号分隔的精度列表。省略时选择官方数据中曲线最多的精度，并纳入 unofficial-run 叠加数据中的精度。',
+        `Comma-separated precisions. ${DEFAULT_PRECISIONS_NOTE.en} The default also includes precisions present in unofficial-run overlays.`,
+        `以逗号分隔的精度列表。${DEFAULT_PRECISIONS_NOTE.zh}默认选择还会纳入 unofficial-run 叠加数据中的精度。`,
         { type: 'string' },
         'fp4,fp8',
       ),
@@ -308,6 +406,15 @@ export const operations: ApiOperation[] = [
         100,
       ),
       parameter(
+        'table',
+        false,
+        'enum',
+        'Rows of the CSV: hardware (default), or costCap for the cost-cap rows. costCap requires format=csv and costcap; other combinations return 400. JSON carries costCap whenever costcap is set.',
+        'CSV 导出的数据行：hardware（默认），或 costCap（成本上限结果）。costCap 须同时传入 format=csv 与 costcap，否则返回 400。设置 costcap 后，JSON 响应始终包含 costCap。',
+        { type: 'string', enum: ['hardware', 'costCap'], default: 'hardware' },
+        'costCap',
+      ),
+      parameter(
         'costcap',
         false,
         'number',
@@ -331,7 +438,7 @@ export const operations: ApiOperation[] = [
         'string',
         'Numeric GitHub workflow run id to pin the snapshot to.',
         '用于固定数据快照的 GitHub workflow 运行编号（数字）。',
-        { type: 'string', pattern: String.raw`^[1-9]\d*$` },
+        { type: 'string', pattern: String.raw`^-?[1-9]\d*$` },
         '123456789',
       ),
       parameter(

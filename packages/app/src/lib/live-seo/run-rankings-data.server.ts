@@ -5,12 +5,16 @@ import { resolveFrameworkPartLabel } from '@semianalysisai/inferencex-constants'
 import type { BenchmarkRow } from '@/lib/api/api';
 import { cachedDerivedData } from '@/lib/cache/api-cache';
 import { getCachedBenchmarks } from '@/lib/benchmarks/benchmark-data.server';
+import { rowToAggDataEntry } from '@/lib/benchmarks/benchmark-transform';
+import { withholdsLayout } from '@/lib/benchmarks/partner-preview';
 import { getChipHw } from '@/lib/catalog/chip-pages';
 import { isModelVisible } from '@/lib/catalog/data-mappings';
+import { getHardwareKey } from '@/lib/charts/chart-utils';
 import { buildDbKeyToSlugMap, getCachedAvailability } from '@/lib/compare/compare-availability';
 import {
   OVERVIEW_TIERS,
   overviewHardwareTierReader,
+  overviewReadCostPerGpuHour,
   overviewHeadlineScenarioForModel,
   type OverviewScenario,
   type OverviewTier,
@@ -84,9 +88,14 @@ export interface RunPageData {
   scenario: OverviewScenario;
   configCount: number;
   frameworks: string[];
+  /** The chip and engine keys of the results, as the charts use them. */
+  hwKeys: string[];
   precisions: string[];
-  hasDisagg: boolean;
-  hasMultinode: boolean;
+  /** Null, like `hasMultinode` and the ladder's `disagg`, when the deployment is withheld. */
+  hasDisagg: boolean | null;
+  hasMultinode: boolean | null;
+  /** Whether InferenceX CI ran every result, rather than a partner. */
+  measuredByFleet: boolean;
   bestThroughputPerGpu: number | null;
   bestMedianTtft: number | null;
   bestMedianTpot: number | null;
@@ -103,10 +112,13 @@ function costPerMtokAt(costPerGpuHour: number, throughputPerGpu: number): number
 
 function buildRunPageData(entry: RunPageEntry, rows: BenchmarkRow[]): RunPageData {
   const hwKey = entry.chip.hwKey;
+  // Withheld rows can store placeholder flags, so neither true nor false may be published.
+  const withheld = withholdsLayout(entry.model.model);
   const hwRows = rows.filter((row) => row.hardware === hwKey);
   const scenario = overviewHeadlineScenarioForModel(entry.model.model, rows);
 
   const frameworks = new Set<string>();
+  const hwKeys = new Set<string>();
   const precisions = new Set<string>();
   let hasDisagg = false;
   let hasMultinode = false;
@@ -117,7 +129,8 @@ function buildRunPageData(entry: RunPageEntry, rows: BenchmarkRow[]): RunPageDat
   let newest: string | null = null;
 
   for (const row of hwRows) {
-    frameworks.add(resolveFrameworkPartLabel(row.model, row.framework));
+    frameworks.add(resolveFrameworkPartLabel(entry.model.model, row.framework));
+    hwKeys.add(getHardwareKey(rowToAggDataEntry(row)));
     precisions.add(row.precision);
     if (row.disagg) hasDisagg = true;
     if (row.is_multinode) hasMultinode = true;
@@ -141,13 +154,14 @@ function buildRunPageData(entry: RunPageEntry, rows: BenchmarkRow[]): RunPageDat
   const readAt = overviewHardwareTierReader(entry.model.model, rows, scenario);
   const tierLadder: RunTierRead[] = OVERVIEW_TIERS.map((tier) => {
     const { read, costPerMtok } = readAt(hwKey, tier);
+    const config = read.value === null ? null : read.config;
     return {
       tier,
       throughputPerGpu: read.value,
       costPerMtok,
-      precision: read.config?.precision ?? null,
-      framework: read.config?.frameworkLabel ?? null,
-      disagg: read.config?.disagg ?? null,
+      precision: config?.precision ?? null,
+      framework: config?.frameworkLabel ?? null,
+      disagg: withheld ? null : (config?.disagg ?? null),
     };
   });
 
@@ -155,12 +169,16 @@ function buildRunPageData(entry: RunPageEntry, rows: BenchmarkRow[]): RunPageDat
   const primaryTier = 50;
   const primaryRead = tierLadder.find((read) => read.tier === primaryTier);
   const hw = getChipHw(entry.chip);
+  // A read backed by mixed-hardware points is priced at their average chip, like the ladder.
+  const { read: primary } = readAt(hwKey, primaryTier);
+  const rateAt = (tier: 'costh' | 'costr') =>
+    overviewReadCostPerGpuHour(primary.config, primary.evidenceTopologies, tier) ?? hw[tier];
   const costTiers: RunCostTier[] =
     primaryRead?.throughputPerGpu && primaryRead.throughputPerGpu > 0
       ? (
           [
-            ['hyperscaler', hw.costh],
-            ['retail', hw.costr],
+            ['hyperscaler', rateAt('costh')],
+            ['retail', rateAt('costr')],
           ] as const
         )
           .filter(([, costPerGpuHour]) => costPerGpuHour > 0)
@@ -176,9 +194,13 @@ function buildRunPageData(entry: RunPageEntry, rows: BenchmarkRow[]): RunPageDat
     scenario,
     configCount: hwRows.length,
     frameworks: [...frameworks].sort(),
+    hwKeys: [...hwKeys].sort(),
     precisions: [...precisions].sort(),
-    hasDisagg,
-    hasMultinode,
+    hasDisagg: withheld ? null : hasDisagg,
+    hasMultinode: withheld ? null : hasMultinode,
+    measuredByFleet: hwRows.every((row) =>
+      row.run_url?.startsWith('https://github.com/SemiAnalysisAI/'),
+    ),
     bestThroughputPerGpu,
     bestMedianTtft,
     bestMedianTpot,
@@ -197,7 +219,7 @@ async function loadRunPageData(slug: string): Promise<RunPageData | null> {
   return buildRunPageData(entry, rows);
 }
 
-const getCachedRunPageData = cachedDerivedData(loadRunPageData, 'run-page-data-v2');
+const getCachedRunPageData = cachedDerivedData(loadRunPageData, 'run-page-data-v8');
 
 export const getRunPageData: (slug: string) => Promise<RunPageData | null> =
   cache(getCachedRunPageData);
@@ -236,7 +258,7 @@ async function loadRankingPageData(slug: string): Promise<RankingPageData | null
   };
 }
 
-const getCachedRankingPageData = cachedDerivedData(loadRankingPageData, 'ranking-page-data-v4');
+const getCachedRankingPageData = cachedDerivedData(loadRankingPageData, 'ranking-page-data-v8');
 
 export const getRankingPageData: (slug: string) => Promise<RankingPageData | null> =
   cache(getCachedRankingPageData);

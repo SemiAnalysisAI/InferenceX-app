@@ -8,7 +8,7 @@ import { exportToCsv } from '@/lib/export/csv-export';
 
 import type { TimeSeriesPoint } from '@/hooks/api/use-trace-server-metrics';
 
-import { ChartHover, TraceChartTitle, type HoverItem } from './chart-hover';
+import { ChartHover, closestSample, TraceChartTitle, type HoverItem } from './chart-hover';
 import {
   CHART_PAD,
   ChartEmpty,
@@ -20,7 +20,14 @@ import {
   type ChartLegendEntry,
 } from './chart-shared';
 import { layoutChartLegend } from './chart-legend';
-import { interpAt, maxTimeSeriesValue, niceAxis, type ChartSeries } from './time-series-math';
+import {
+  cumulativeSourceShares,
+  interpAt,
+  maxTimeSeriesValue,
+  niceAxis,
+  validSample,
+  type ChartSeries,
+} from './time-series-math';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 export * from './time-series-math';
@@ -44,20 +51,33 @@ interface TimeSeriesChartProps {
 
 const NO_REF_LINES: readonly ReferenceLine[] = [];
 
-function validSample({ t, value }: TimeSeriesPoint) {
-  return Number.isFinite(t) && Number.isFinite(value);
+/** The distinct times within the chart, in order. Every series is already in time order. */
+function mergeTimes(series: readonly ChartSeries[], xMax: number): Float64Array {
+  const times = new Float64Array(series.reduce((sum, s) => sum + s.data.length, 0));
+  const next = series.map(() => 0);
+  let count = 0;
+  for (;;) {
+    let t = Infinity;
+    for (let i = 0; i < series.length; i++) {
+      t = Math.min(t, series[i]!.data[next[i]!]?.t ?? Infinity);
+    }
+    if (t > xMax) return times.slice(0, count);
+    for (let i = 0; i < series.length; i++) {
+      while (series[i]!.data[next[i]!]?.t === t) next[i]!++;
+    }
+    if (t >= 0) times[count++] = t;
+  }
 }
 
-function samplePositions(times: Iterable<number>, xMax: number) {
+function samplePositions(times: Float64Array, xMax: number) {
   // Preserve exact sample times: (t / xMax) * xMax can land just before a sample.
-  const timeByFraction = new Map<number, number>();
-  for (const t of times) {
-    if (t >= 0 && t <= xMax) timeByFraction.set(t / xMax, t);
-  }
-  const fractions = [...timeByFraction.keys()].toSorted((a, b) => a - b);
+  const fractions = times.map((t) => t / xMax);
   return {
     fractions,
-    timeAt: (fraction: number) => timeByFraction.get(fraction) ?? fraction * xMax,
+    timeAt: (fraction: number) => {
+      const index = closestSample(fractions, fraction);
+      return fractions[index] === fraction ? times[index]! : fraction * xMax;
+    },
   };
 }
 
@@ -138,10 +158,10 @@ export function TimeSeriesChart({
 
   const { innerW, innerH, xMax, yMax, yTickVals, xScale, yScale } = layout;
 
-  const { fractions, timeAt } = useMemo(() => {
-    const times = hoverSeries.flatMap((s) => s.data.map((p) => p.t));
-    return samplePositions(times, xMax);
-  }, [hoverSeries, xMax]);
+  const { fractions, timeAt } = useMemo(
+    () => samplePositions(mergeTimes(hoverSeries, xMax), xMax),
+    [hoverSeries, xMax],
+  );
   const names = legendEntries.map((e) => e.label).join(locale === 'zh' ? '、' : ', ');
   const metric = yAxisLabel ? `${names} (${yAxisLabel})` : names;
 
@@ -459,38 +479,11 @@ export function StackedAreaChart({
   const xMax = Math.max(durationS, 1);
 
   const computed = useMemo(() => {
-    const entries = Object.entries(sourceSeries)
-      .map(([name, data]) => [name, data.filter((p) => validSample(p) && p.value >= 0)] as const)
-      .filter(([, v]) => v.length > 0);
-    if (entries.length === 0) return null;
-
-    const tValues = [...new Set(entries.flatMap(([, arr]) => arr.map((p) => p.t)))].toSorted(
-      (a, b) => a - b,
-    );
-
-    // ETL projects rates onto equal-duration ticks, so the common tick width
-    // cancels in the share. A gap does not extend the preceding rate.
-    const shares: Record<string, (number | null)[]> = {};
-    const totals = tValues.map(() => 0);
-    for (const [name, arr] of entries) {
-      const valByT = new Map<number, number>();
-      for (const { t, value } of arr) {
-        valByT.set(t, (valByT.get(t) ?? 0) + value);
-      }
-      let acc: number | null = null;
-      shares[name] = tValues.map((t, i) => {
-        const value = valByT.get(t);
-        if (value !== undefined) acc = (acc ?? 0) + value;
-        totals[i]! += acc ?? 0;
-        return acc;
-      });
-    }
-    for (const values of Object.values(shares)) {
-      for (const [i, count] of values.entries()) {
-        values[i] = count !== null && totals[i]! > 0 ? count / totals[i]! : null;
-      }
-    }
-    return { tValues, shares, ...samplePositions(tValues, xMax) };
+    const cumulative = cumulativeSourceShares(sourceSeries);
+    if (!cumulative) return null;
+    const { tValues, shares } = cumulative;
+    const times = Float64Array.from(tValues.filter((t) => t >= 0 && t <= xMax));
+    return { tValues, shares, ...samplePositions(times, xMax) };
   }, [sourceSeries, xMax]);
 
   if (!computed) {

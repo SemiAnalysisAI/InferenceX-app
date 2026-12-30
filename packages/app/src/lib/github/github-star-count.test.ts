@@ -71,4 +71,29 @@ describe('loadGitHubStarCount', () => {
       failedAt: now,
     });
   });
+
+  it('keeps a newer count another tab stored while this request was failing', async () => {
+    storage.set(STAR_COUNT_STORAGE_KEY, JSON.stringify({ count: 100, fetchedAt: 0 }));
+    const now = STAR_COUNT_TTL_MS + 1;
+    const { promise, reject } = Promise.withResolvers<never>();
+    fetchMock.mockReturnValue(promise);
+    const load = loadGitHubStarCount(now);
+    storage.set(STAR_COUNT_STORAGE_KEY, JSON.stringify({ count: 250, fetchedAt: now }));
+    reject(new Error('network'));
+    expect(await load).toBe(250);
+    expect(JSON.parse(storage.get(STAR_COUNT_STORAGE_KEY)!).count).toBe(250);
+    expect(await loadGitHubStarCount(now + 1)).toBe(250);
+  });
+
+  it('keeps a first count another tab stored while this request was failing', async () => {
+    const now = 5_000_000;
+    const { promise, reject } = Promise.withResolvers<never>();
+    fetchMock.mockReturnValue(promise);
+    const load = loadGitHubStarCount(now);
+    storage.set(STAR_COUNT_STORAGE_KEY, JSON.stringify({ count: 250, fetchedAt: now }));
+    reject(new Error('network'));
+    await load;
+    expect(await loadGitHubStarCount(now + 60_000)).toBe(250);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

@@ -1,4 +1,8 @@
-import { buildCacheReuse, defaultCacheReuseGroup } from '@/components/calculator/cache-reuse';
+import {
+  buildCacheReuse,
+  defaultCacheReuseGroup,
+  measuredCacheTiers,
+} from '@/components/calculator/cache-reuse';
 import {
   DEFAULT_FIRST_TOKEN_CAPS,
   parseFirstTokenCaps,
@@ -14,21 +18,40 @@ import {
   estimateProfitByPower,
   interpolateProfitForGPU,
 } from '@/components/calculator/profit-power';
+import type { GPUDataPoint } from '@/components/calculator/types';
+import type { BenchmarkRow } from '@/lib/api/api';
 import type { TokenRevenuePricing } from '@/components/inference/types';
 import { fetchOpenRouterPricing } from '@/lib/calculator/openrouter-pricing.server';
+import {
+  publicPreviewRow,
+  withholdsLayout,
+  withoutNestedLayout,
+} from '@/lib/benchmarks/partner-preview';
 import { cachedJson } from '@/lib/cache/api-cache';
+import { deploymentSpecsFor } from '@/components/calculator/fleet';
 import { getGpuSpecs } from '@/lib/catalog/constants';
 import { getOpenRouterModelId, Scenario, type Model } from '@/lib/catalog/data-mappings';
 import { POWER_BASIS_LABELS } from '@/lib/power/power-basis';
 import type { NextRequest } from 'next/server';
+import {
+  CACHE_REUSE_CSV_COLUMNS,
+  cacheReuseCsvRows,
+  extensionCsvResponse,
+  FIRST_TOKEN_CSV_COLUMNS,
+  firstTokenCsvRows,
+  PROFIT_CSV_COLUMNS,
+  profitCsvRows,
+} from './calculator-extension-csv';
 import { runViewsRoute, ViewsApiParamError } from './errors';
 import {
   parseCostProviderParam,
   parseCostTypeParam,
   parseChipBasisParam,
   parseEnumParam,
+  parseFormatParam,
   parseNumberMap,
   parseNumberParam,
+  parsePueParam,
   scenarioParamName,
   validateParams,
 } from './params';
@@ -53,6 +76,7 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
       }
     }
     validateParams(search, VIEW_QUERY_PARAMS[view]);
+    const format = parseFormatParam(search.get('format'));
     const params =
       view === 'first-token'
         ? { ...selection(search), chipBasis: parseChipBasisParam(search.get('chipBasis')) }
@@ -62,7 +86,8 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
         'agentic-traces',
       ]);
     const groups = await calculatorGroups(request, params);
-    const envelope = { apiVersion: 'v1', view, params: groups.params };
+    const envelope = { apiVersion: 'v1', view, params: { ...groups.params, format } };
+    const withheld = withholdsLayout(params.model);
     const options = {
       official: groups.official.grouped,
       officialMeta: groups.official.groupMeta,
@@ -90,16 +115,19 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
       );
       const costProvider = parseCostProviderParam(search.get('costProvider'));
       const costType = parseCostTypeParam(search.get('costType'));
+      const data = selectFirstTokenWinners({
+        ...options,
+        caps,
+        minInteractivity,
+        costProvider,
+        costType,
+      });
+      if (format === 'csv')
+        return extensionCsvResponse(firstTokenCsvRows(data), FIRST_TOKEN_CSV_COLUMNS);
       return cachedJson(request, {
         ...envelope,
         params: { ...envelope.params, caps, minInteractivity, costProvider, costType },
-        data: selectFirstTokenWinners({
-          ...options,
-          caps,
-          minInteractivity,
-          costProvider,
-          costType,
-        }),
+        data: withheld ? withoutNestedLayout(data) : data,
       });
     }
     if (view === 'cache-reuse') {
@@ -114,19 +142,42 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
           'Unknown configuration',
           Object.keys(configurations),
         );
+      // The dashboard labels recipes from the public row, so a withheld layout never names one.
+      const publicPoints = (points: GPUDataPoint[]) =>
+        withheld
+          ? points.map((point) => ({
+              ...point,
+              sourceRow: point.sourceRow && (publicPreviewRow(point.sourceRow) as BenchmarkRow),
+            }))
+          : points;
       const data = config
         ? buildCacheReuse({
             ...options,
-            official: groups.official.grouped[config] ?? [],
+            overlay: Object.fromEntries(
+              Object.entries(options.overlay).map(([key, points]) => [key, publicPoints(points)]),
+            ),
+            official: publicPoints(groups.official.grouped[config] ?? []),
             config: configurations[config],
             recipe: search.get('recipe') ?? undefined,
           })
         : null;
+      if (format === 'csv')
+        return extensionCsvResponse(
+          cacheReuseCsvRows(data, config ? configurations[config] : undefined),
+          CACHE_REUSE_CSV_COLUMNS,
+        );
+      const measured = data && {
+        ...data,
+        bars: data.bars.map((bar) => ({
+          ...bar,
+          share: { ...bar.share, ...measuredCacheTiers(bar) },
+        })),
+      };
       return cachedJson(request, {
         ...envelope,
         params: { ...envelope.params, config, recipe: data?.recipe ?? null },
         configurations,
-        data,
+        data: withheld ? withoutNestedLayout(measured) : measured,
       });
     }
     const defaults = profitModelDefaults(params.model as Model);
@@ -163,6 +214,13 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
       ['provisioned', 'modeled', 'compare'],
       'provisioned',
     );
+    // Facility PUE for the modeled (All in Measured) budget; provisioned power has no PUE.
+    const pue = parsePueParam(search.get('pue'));
+    if (pue !== undefined && powerBasis === 'provisioned')
+      throw new ViewsApiParamError('pue', 'pue requires powerBasis=modeled or compare', [
+        'modeled',
+        'compare',
+      ]);
     const priceSource = parseEnumParam(
       search.get('priceSource'),
       'priceSource',
@@ -214,6 +272,7 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
           costProvider === 'custom' ? 'costh' : costProvider,
           basis === 'gw-year' ? powerBasis : 'provisioned',
           throughputMode,
+          pue,
         );
         return result && result.value > 0
           ? [{ ...result, ...group.groupMeta[key], resultKey: key }]
@@ -222,13 +281,16 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
       const results = applyTheoreticalCacheHitRate(raw);
       return estimateProfitByPower(
         results,
-        (hwKey) => ({
-          powerKwPerGpu: getGpuSpecs(hwKey, params.tcoBasis).power,
-          costPerGpuHour:
-            costProvider === 'custom'
-              ? (customCosts[hwKey.split('_')[0]] ?? 0)
-              : getGpuSpecs(hwKey, params.tcoBasis)[costProvider],
-        }),
+        (hwKey, result) => {
+          const specs = deploymentSpecsFor(result, getGpuSpecs(hwKey, params.tcoBasis));
+          return {
+            powerKwPerGpu: specs.power,
+            costPerGpuHour:
+              costProvider === 'custom'
+                ? (customCosts[hwKey.split('_')[0]] ?? 0)
+                : specs[costProvider],
+          };
+        },
         pricing,
         assumptions,
         powerBasis,
@@ -238,6 +300,7 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
           modeled: POWER_BASIS_LABELS['utility-modeled'].en,
           extrapolated: 'Full-chassis extrapolation',
         },
+        pue,
       );
     }
     const selections = comparisonSelections(search);
@@ -251,6 +314,19 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
         return { entry, data: estimate(group.official) };
       }),
     );
+    const official = estimate(groups.official);
+    const overlays = estimate(groups.overlay);
+    if (format === 'csv')
+      return extensionCsvResponse(
+        [
+          ...profitCsvRows('official', official, withheld),
+          ...profitCsvRows('overlay', overlays, withheld),
+          ...comparisons.flatMap(({ entry, data }) =>
+            profitCsvRows('comparison', data, withheld, entry),
+          ),
+        ],
+        PROFIT_CSV_COLUMNS,
+      );
     return cachedJson(request, {
       ...envelope,
       params: {
@@ -266,10 +342,12 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
         powerBasis,
         basis,
         dates: selections.map((s) => s.entry),
+        // Echoed only when given, so responses without it are unchanged.
+        ...(pue === undefined ? {} : { pue }),
       },
       pricing,
-      data: estimate(groups.official),
-      overlays: estimate(groups.overlay),
+      data: official,
+      overlays,
       comparisons,
     });
   });

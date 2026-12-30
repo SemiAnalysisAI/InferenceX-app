@@ -4,6 +4,7 @@ import {
   DB_MODEL_TO_DISPLAY,
   DISPLAY_MODEL_TO_DB,
   MODEL_REGISTRY,
+  MODEL_TO_KEY,
   getModelReleaseDate,
   drafterVariantClaims,
   engineFamilyOf,
@@ -54,6 +55,20 @@ describe('DB_MODEL_TO_DISPLAY / DISPLAY_MODEL_TO_DB consistency', () => {
     expect(DISPLAY_MODEL_TO_DB['GLM-5.2']).toEqual(['glm5.2', 'glm5.3']);
     expect(DISPLAY_MODEL_TO_DB['GLM-5']).toEqual(['glm5', 'glm5.1']);
     expect(getModelReleaseDate('GLM-5.3-Flash')).toBeNull();
+  });
+
+  it('keeps MiniMax M4 in its own bucket with no release date before open weights', () => {
+    expect(DISPLAY_MODEL_TO_DB['MiniMax-M4']).toEqual(['minimaxm4']);
+    expect(DB_MODEL_TO_DISPLAY.minimaxm4).toBe('MiniMax-M4');
+    expect(DISPLAY_MODEL_TO_DB['MiniMax-M3']).not.toContain('minimaxm4');
+    expect(getModelReleaseDate('MiniMax-M4')).toBeNull();
+  });
+
+  it('keeps GLM-5.4 in its own bucket, out of GLM-5.2/5.3', () => {
+    expect(DISPLAY_MODEL_TO_DB['GLM-5.4']).toEqual(['glm5.4']);
+    expect(DISPLAY_MODEL_TO_DB['GLM-5.2']).toEqual(['glm5.2', 'glm5.3']);
+    expect(MODEL_TO_KEY['zai-org/GLM-5.4']).toBe('glm5.4');
+    expect(getModelReleaseDate('GLM-5.4')).toBe('2026-12-23');
   });
 
   it('keeps minimaxm31flash in its own MiniMax-M3.1-Flash display bucket', () => {
@@ -124,12 +139,26 @@ describe('engine variants', () => {
   const sglang = resolveDrafterVariant('Kimi-K3.1-Pro', 'sglang');
   const vllm = resolveDrafterVariant('Kimi-K3.1-Pro', 'vllm');
 
-  it('splits only Kimi-K3.1-Pro, RadixArk DFlash first as the default', () => {
+  it('lists the split models and keeps RadixArk DFlash first for Kimi', () => {
     const withVariants = Object.keys(MODEL_REGISTRY).filter(
       (name) => modelDrafterVariants(name).length > 0,
     );
-    expect(withVariants).toEqual(['Kimi-K3.1-Pro']);
-    expect(modelDrafterVariants('Kimi-K3.1-Pro').map((v) => v.id)).toEqual(['sglang', 'vllm']);
+    expect(withVariants).toEqual(['Kimi-K3.1-Pro', 'MiniMax-M4']);
+    expect(modelDrafterVariants('Kimi-K3.1-Pro').map((v) => v.id)).toEqual([
+      'sglang',
+      'vllm',
+      'csplash',
+    ]);
+  });
+
+  it('separates the two M4 previews even though both report mtp', () => {
+    const engines = ['sglang', 'dynamo-vllm'];
+    const rows = (engine: string | null) =>
+      engines.filter((framework) =>
+        rowInDrafterVariant(resolveDrafterVariant('MiniMax-M4', engine), 'mtp', framework),
+      );
+    expect(rows(null)).toEqual(['sglang']);
+    expect(rows('vllm')).toEqual(['dynamo-vllm']);
   });
 
   it('resolves a missing or unknown request to the default and other models to null', () => {
@@ -169,6 +198,21 @@ describe('engine variants', () => {
     expect(drafterVariantClaims(sglang!, 'mtp', 'dynamo-sglang')).toBe(true);
     expect(drafterVariantClaims(vllm!, 'mtp', 'atom')).toBe(false);
     expect(drafterVariantClaims(vllm!, 'mtp', null)).toBe(false);
+  });
+
+  it('gives vLLM rows served with a separate draft model to the CSplash graph alone', () => {
+    const csplash = resolveDrafterVariant('Kimi-K3.1-Pro', 'csplash');
+    expect(csplash?.label).toBe('CSplash');
+    expect(rowInDrafterVariant(csplash, 'draft_model', 'vllm')).toBe(true);
+    expect(rowInDrafterVariant(vllm, 'draft_model', 'vllm')).toBe(false);
+    expect(rowInDrafterVariant(sglang, 'draft_model', 'vllm')).toBe(false);
+    expect(drafterVariantClaims(vllm!, 'draft_model', 'llmd-vllm')).toBe(false);
+    expect(rowInDrafterVariant(csplash, 'mtp', 'vllm')).toBe(false);
+    expect(rowInDrafterVariant(csplash, 'none', 'vllm')).toBe(false);
+    expect(rowInDrafterVariant(vllm, 'none', 'vllm')).toBe(true);
+    expect(rowInDrafterVariant(csplash, 'draft_model', 'sglang')).toBe(false);
+    expect(rowInDrafterVariant(csplash, 'draft_model', 'tokenspeed')).toBe(false);
+    expect(rowInDrafterVariant(csplash, 'none', 'atom')).toBe(true);
   });
 
   it('filters nothing for a model without engine variants', () => {

@@ -9,6 +9,7 @@ import {
 } from '@/components/inference/utils/tooltipUtils';
 import { detailsText } from '@/components/inference/utils/point-details-test-helpers';
 import { axisLabelUnit } from '@/lib/d3-chart/tooltip-shell';
+import { MIXED_POOLS } from '@/lib/testing/mixed-pools';
 
 const hardwareConfig: HardwareConfig = {
   b300_sglang: {
@@ -43,8 +44,8 @@ function agenticPoint(overrides: Partial<InferenceData> = {}): InferenceData {
     server_gpu_cache_hit_rate: 0.707,
     server_cpu_cache_hit_rate: 0.242,
     theoretical_cache_hit_rate: 0.973,
-    total_prompt_tokens: 566_443_844,
-    total_generation_tokens: 4_180_360,
+    client_prompt_tokens: 566_443_844,
+    client_generation_tokens: 4_180_360,
     tpPerGpu: { y: 1000, roof: false },
     tpPerMw: { y: 50, roof: false },
     costh: { y: 1, roof: false },
@@ -78,8 +79,6 @@ const hover = (c: TooltipConfig) => {
   };
 };
 
-const energy = (value: number) => formatHoverValue(value, 'y_measuredJPerOutputToken');
-
 describe('formatHoverValue', () => {
   it('abbreviates large values and trims small ones', () => {
     expect(formatHoverValue(31_264_799.83)).toBe('31.26M');
@@ -87,17 +86,16 @@ describe('formatHoverValue', () => {
     expect(formatHoverValue(45_678)).toBe('45.7K');
     expect(formatHoverValue(144.092)).toBe('144');
     expect(formatHoverValue(39.308)).toBe('39.3');
-    expect(formatHoverValue(0.8512)).toBe('0.85');
-    expect(formatHoverValue(0.0456)).toBe('0.05');
+    expect(formatHoverValue(2.004)).toBe('2');
   });
 
-  it('keeps two significant figures of energy below 1, so small J/tok never reads 0', () => {
-    expect(energy(0.005_12)).toBe('0.0051');
-    expect(energy(0.002)).toBe('0.002');
-    expect(energy(0.0456)).toBe('0.046');
-    expect(energy(-0.004_37)).toBe('-0.0044');
-    expect(energy(0)).toBe('0');
-    expect(energy(2.004)).toBe('2');
+  it('keeps two significant figures below 1, so a small price or J/tok never reads 0', () => {
+    expect(formatHoverValue(0.8512)).toBe('0.85');
+    expect(formatHoverValue(0.0456)).toBe('0.046');
+    expect(formatHoverValue(0.002)).toBe('0.002');
+    expect(formatHoverValue(0.000_474, 'y_costh')).toBe('0.00047');
+    expect(formatHoverValue(-0.004_37)).toBe('-0.0044');
+    expect(formatHoverValue(0)).toBe('0');
   });
 
   it('keeps watt metrics as whole watts', () => {
@@ -121,6 +119,15 @@ describe('axisLabelUnit', () => {
 });
 
 describe('generateHoverTooltipContent', () => {
+  it('shows a GPT-Ada layout only when it accounts for every chip', () => {
+    const covered = { ...agenticPoint(), framework: 'gpt-ada', decode_tp: 8, decode_dcp_size: 8 };
+    expect(hover(config(covered)).text).toContain('DCP8');
+    const uncovered = { ...covered, tp: 16, physicalChips: 16 };
+    const { text } = hover(config(uncovered));
+    expect(text).toContain('16 chips');
+    expect(text).not.toContain('DCP8');
+  });
+
   it('shows the headline values, compact config and cache bar', () => {
     const { text, hasCacheBar } = hover(config(agenticPoint()));
     expect(text).toContain('B300 (SGLang)');
@@ -190,12 +197,13 @@ describe('generateHoverTooltipContent', () => {
     const details = detailsText(config(agenticPoint()));
     expect(details).toContain('Prompt Tokens');
     expect(details).toContain('theoretical 97.3%');
-    expect(details).toContain('DFlash (RadixArk/Kimi-K3.1-Dflash2-Preview)');
+    expect(details).toContain('Draft Model: RadixArk/Kimi-K3.1-Dflash2-Preview');
   });
 
   it('shows the speculative row in the details panel for non-agentic points that use it', () => {
     const details = detailsText(config(agenticPoint({ benchmark_type: 'single_turn' })));
-    expect(details).toContain('Speculative Decoding: DFlash (RadixArk/Kimi-K3.1-Dflash2-Preview)');
+    expect(details).toContain('Speculative Decoding: DFlash');
+    expect(details).toContain('Draft Model: RadixArk/Kimi-K3.1-Dflash2-Preview');
     const off = detailsText(
       config(agenticPoint({ benchmark_type: 'single_turn', spec_decoding: 'none' })),
     );
@@ -312,5 +320,25 @@ describe('generateHoverTooltipContent', () => {
       color: 'red',
     });
     expect(html).not.toContain('<img src=x>');
+  });
+});
+
+describe('hover tooltip of a row whose pools run on different chips', () => {
+  const pools = { ...MIXED_POOLS, physicalChips: 320 };
+
+  it('names each pool chip in place of the chip count', () => {
+    const { text } = hover(config(agenticPoint(pools)));
+    expect(text).toContain('192 × B200 prefill + 128 × SN50 decode');
+    expect(text).not.toContain('320 chips');
+    expect(hover(config(agenticPoint(pools), { locale: 'zh' })).text).toContain(
+      '192 × B200 预填充 + 128 × SN50 解码',
+    );
+  });
+
+  it('keeps the chip count for a row on one chip type', () => {
+    const single = { ...pools, prefill_hw: undefined, decode_hw: undefined };
+    const { text } = hover(config(agenticPoint(single)));
+    expect(text).toContain('320 chips');
+    expect(text).not.toContain('B200 prefill');
   });
 });

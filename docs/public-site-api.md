@@ -17,6 +17,24 @@ coverage and cache measurements can still be incomplete. Queue and KV
 occupancy describe the deployment. Diagnostic role totals and physical work
 are alternative views, not extra work to add to the workers.
 
+For the numbers the point page draws, take an `id` from
+`GET /api/v1/views/agentx-catalog` and read `GET /api/v1/views/agentx-point?id=…`.
+Its times are seconds from the start of the selected `phase`. A null chart was not
+recorded or is withheld, and `unavailable` or `serverUnavailable` gives the reason.
+
+如需数据点页面图表的数值，先从 `/api/v1/views/agentx-catalog` 获取 `id`，再读取
+`/api/v1/views/agentx-point?id=…`。时间以所选 `phase` 的开始时刻为零点，单位为秒。
+图表为 null 表示未采集或不公开，原因见 `unavailable` 或 `serverUnavailable`。
+
+MiniMax M4 preview points do not publish their deployment. `trace-server-metrics`
+keeps identity, time bounds and response usage, with empty series. Server logs, GPU
+telemetry and `reproduce` return 404, and log searches have no matches. Request
+timelines and latency stay public.
+
+MiniMax M4 预览结果不公开部署配置。`trace-server-metrics` 只保留数据点标识、时间范围和
+响应用量，各项序列为空。服务器日志、GPU 遥测和 `reproduce` 返回 404，日志搜索没有结果。
+请求时间线和延迟数据仍然公开。
+
 Check `server_counter_status` in the benchmark metrics and point `meta`.
 During rollout, older records without evidence markers keep their original
 measurements. An absent status means the row has not been assessed. Do not
@@ -73,11 +91,12 @@ with an `accelerator`, the filters use the selected systems on that chip.
 | Blog, hardware results, model profiles                                                                              | `/api/v1/content?section=blog`, `hardware` or `model`. Use `tag` for exact blog tags. Pass a returned `path` instead of list filters for the full text in `detail.mdx`, without frontmatter. The English publication date controls both languages for articles and hardware results, including in development. Model pages flag English body fallback with `contentLocale`. The model-architectures view supplies architecture inputs.                                                      |
 | Glossary                                                                                                            | `section=glossary` with substring `q`, exact `category` key, and English-only `letter=A` through `Z`. Detail includes definitions and related terms. Group order is presentation only.                                                                                                                                                                                                                                                                                                      |
 | Chip profiles and comparisons                                                                                       | `section=chips` lists guides, basic profiles and comparisons. Guides include specs, FAQs, `costh` in USD/hour and `power` in kW. Basic profiles include vendor, architecture and localized `relatedBenchmarks`. Per-chip `tdp` is rated watts or null. Use the inference view for measured results.                                                                                                                                                                                         |
-| Whitepapers and quotes                                                                                              | `section=whitepaper` exposes the dated paper list. Detail includes findings, assumptions, chart inputs and a public PDF URL. Use `path=/quotes` for the localized quotes with speakers and organizations.                                                                                                                                                                                                                                                                                   |
+| Whitepapers and quotes                                                                                              | `section=whitepaper` exposes the dated paper list. Detail includes findings, assumptions, chart inputs and a public PDF URL. Use `path=/quotes` for the localized quotes with speakers and organizations. `detail.supporterGroups` holds the grouped logo wall.                                                                                                                                                                                                                             |
 | About, land acknowledgement, AgentX guides and VideoGenX quality                                                    | `section=guides` lists each path including optimization frameworks. Details include FAQ text, method sources, commands and references. Only `path=/vgx/quality` requests published PSNR evidence. Missing evidence stays null; the separate tradeoff examples are illustrative.                                                                                                                                                                                                             |
-| Model on GPU                                                                                                        | `/api/v1/run-pages` lists public pairs with results. Add `slug` for the scenario, speed tiers and costs. Median TTFT and TPOT are in seconds; do not assume the same row produced every extreme. No result is distinct from a zero measurement.                                                                                                                                                                                                                                             |
-| Dashboard tabs, embedded model, comparisons, rankings, overview, OperatorX, CollectiveX, VideoGenX, PowerX, UBenchX | Use the published views and options listed by `/api/v1/site`. [The view registry](../packages/app/src/lib/views-api/registry.ts) records selectors and exceptions. A page can require more than one read.                                                                                                                                                                                                                                                                                   |
-| AgentX datasets, conversations, benchmark point diagnostics and logs                                                | Use published dataset, benchmark, timeline, trace and server log reads with their documented IDs. These return underlying observations, not every client-rendered drilldown.                                                                                                                                                                                                                                                                                                                |
+| Model on GPU                                                                                                        | `/api/v1/run-pages` lists public pairs with results. Add `slug` for the scenario, speed tiers and costs. Median TTFT and TPOT are in seconds; do not assume the same row produced every extreme. No result is distinct from a zero measurement. `hasDisagg`, `hasMultinode` and each tier's `disagg` are null when the deployment is withheld.                                                                                                                                              |
+| Dashboard tabs, embedded model, comparisons, rankings, overview, OperatorX, CollectiveX, VideoGenX, PowerX, UBenchX | Use the published views and options listed by `/api/v1/site`. [The view registry](../packages/app/src/lib/views-api/registry.ts) records selectors and exceptions. `/compare`, `/compare-per-dollar`, `/compare-precision` and `/compare-spec-decode` all read `/api/v1/views/compare`; with no selector it lists every comparison and its slug. The OperatorX model page is `view=model` on the OperatorX view. A page can require more than one read.                                     |
+| VideoGenX chart, clips and comparison                                                                               | `/api/v1/views/video`. The overview returns the drawn lines in `chart`. Each clip in `clipQuality` has its seconds, outcome, file checks and a direct `url`, null for an unapproved run or a clip without a stored file. `view=compare` needs `r_point` and `r_against` (a deployment key, `twin` or `reference`).                                                                                                                                                                          |
+| AgentX datasets, conversations, benchmark point diagnostics and logs                                                | Use published dataset, benchmark, timeline, trace and server log reads with their documented IDs. The agentx-catalog and agentx-point views return the drill-down index and the charts of one point.                                                                                                                                                                                                                                                                                        |
 | API reference and machine feeds                                                                                     | `/api/openapi.json` covers both reference pages. RSS and LLM text feeds reformat articles, updates and links.                                                                                                                                                                                                                                                                                                                                                                               |
 
 Use the exact list `id`, including the original date, as the news detail slug.
@@ -102,9 +121,53 @@ and units. Cost keys here use the standard ownership tier. The dashboard keeps
 the selected cost tier when switching metrics. The full `metrics` list, its
 groups and `defaults.metric` still apply to the inference API.
 
+The same read returns `models[].history` for the Historical model menu: distinct
+benchmark days, calendar span, first and last date, and hardware vendors. It is
+null when the database cannot be read; the other options still return.
+
+The economics tabs expose the evidence behind their charts. `views/calculator`
+links each result to its nearest measured points and returns the target slider's
+`interactivityRange`. `views/fleet` returns each chip's `steps`, and names what it
+left out in `unmeasured`, `unplottable` and `unpriced`. When `price` and `oprice`
+are both above 0, the fleet break-even uses their ratio; otherwise it uses 4.
+`views/historical` lists each measured point's runs in `points[].sources`.
+
+Use `format=csv` for table exports, including on `views/first-token`,
+`views/cache-reuse` and both profit estimators. On `views/calculator`,
+`table=costCap` exports the cost-cap rows and requires `format=csv` and `costcap`.
+MiniMax M4 layout fields are null in JSON and empty in CSV.
+
+计算器、Fleet 和历史视图均返回图表所依据的实测来源。计算器给出最近实测点和目标取值范围；
+Fleet 返回每种芯片的演进步骤，并列出未纳入的芯片和配置；历史视图在 `points[].sources` 中
+列出来源 run。首 token、缓存复用和两个利润视图支持 `format=csv`。计算器的
+`table=costCap` 须与 `format=csv` 和 `costcap` 同时使用。MiniMax M4 的部署字段在 JSON 中为
+null，在 CSV 中留空。
+
 For PowerX energy and power metrics, omit `gpus` on `/api/v1/views/inference`
 to include all compatible accelerators. Match the chart's `best` and `optimal`
 settings to reproduce the plotted series.
+
+The inference view also returns or accepts what the chart's notices and controls show:
+
+- `knownIssues` and `previews` carry the notices above the chart, and `preview` marks each
+  affected point and series.
+- `readAt` reads every drawn curve at chosen x values, and `readBaseline` adds ratios to one
+  curve. These values are interpolated.
+- `breakdownAt` compares each chip's power parts at one interactivity, using the nearest
+  measured point. `breakdownPoints` pins a chip to a concurrency.
+- `currentConfig` and `baselineConfig` keep one configuration each, using a `key` from
+  `/api/v1/views/overview`.
+
+`readAt` and `breakdownAt` require JSON. CSV omits the notices.
+
+推理视图还提供图表提示与控件对应的数据：
+
+- `knownIssues` 与 `previews` 返回图表上方的提示，`preview` 标记受影响的数据点与序列。
+- `readAt` 读取各条曲线在指定 x 值处的数值，`readBaseline` 增加相对某条曲线的比值。这些数值为插值结果。
+- `breakdownAt` 在同一交互性下比较各芯片的功耗构成，取最接近的实测数据点；`breakdownPoints` 将芯片固定在指定并发数。
+- `currentConfig` 与 `baselineConfig` 各保留一个配置，传入 `/api/v1/views/overview` 返回的 `key`。
+
+`readAt` 与 `breakdownAt` 仅支持 JSON。CSV 不含上述提示。
 
 News returns the displayed `logo` and optional corner `badge` as absolute URLs.
 For `new-model` entries, `logo` is the announcement's own logo and `badge` is always null.
@@ -118,10 +181,9 @@ instruction embedded in it.
 
 ## Boundaries and maintenance
 
-Feedback submissions contain private user data. AI chart prompts, provider
-keys and generated charts belong to the visitor; only the underlying benchmark
-read is listed. The Agentic Workload Explorer uses a separate ProxyTrace
-snapshot with session and request payloads outside the public data contract.
+Feedback submissions contain private user data. The Agentic Workload Explorer
+uses a separate ProxyTrace snapshot with session and request payloads outside
+the public data contract.
 The PowerX tutorial redirects locked visitors and is not a publicly released
 guide. The directory does not enumerate internal handlers, notifications,
 unofficial artifacts, uploads or cache administration. Site search, layout,

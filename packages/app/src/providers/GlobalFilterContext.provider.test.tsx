@@ -1,6 +1,6 @@
 // @test-environment jsdom
 import { act, memo, useEffect, useState } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 
@@ -14,6 +14,7 @@ import fixture from '../../cypress/fixtures/api/video-history.json';
 import type { VideoHistoryPage } from '@/components/video-benchmark/history';
 import type { VideoPoint } from '@/components/video-benchmark/metrics';
 import { videoPoints } from '@/components/video-benchmark/points';
+import { refreshUrlParams } from '@/lib/routing/url-state';
 
 const indexRows = (rows: readonly object[]) =>
   indexAvailability(compactAvailability(rows as AvailabilityRow[]));
@@ -586,5 +587,117 @@ describe('GlobalFilterProvider URL defaults', () => {
     act(() => selectModel?.(Model.DeepSeek_V4_Pro));
     act(() => selectModel?.(Model.Kimi_K3_1_Pro));
     expect(lastUrlWrite()).toMatchObject({ i_seq: Scenario.EightK_OneK });
+  });
+});
+
+const kimiOverlay = (framework: string, specMethod: string) => ({
+  model: Model.Kimi_K3_1_Pro,
+  sequence: Scenario.AgenticTraces,
+  precision: Precision.FP4,
+  precisions: ['fp4'],
+  engines: [{ framework, specMethod }],
+});
+
+let drafterId: string | undefined;
+let setModelDrafter: ((model: Model, drafter: string | null) => void) | null | undefined;
+function DrafterProbe() {
+  drafterId = useSelectedDrafter()?.id;
+  setModelDrafter = useSetSelectedModelDrafter();
+  return null;
+}
+
+function mountWithDrafterProbe(initialModel: Model) {
+  container = document.createElement('div');
+  root = createRoot(container);
+  act(() =>
+    root?.render(
+      <GlobalFilterProvider initialModel={initialModel} initialPrecisions={[Precision.FP4]}>
+        <SelectionProbe />
+        <ActionProbe />
+        <DrafterProbe />
+      </GlobalFilterProvider>,
+    ),
+  );
+}
+
+const settledModels: Model[] = [];
+function SettledProbe() {
+  const { selectedModel } = useGlobalFilterSelection();
+  const { availabilitySettled } = useGlobalFilterAvailability();
+  useEffect(() => {
+    if (availabilitySettled) settledModels.push(selectedModel);
+  });
+  return null;
+}
+
+describe('GlobalFilterProvider hydrating a shared link', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    refreshUrlParams();
+  });
+
+  it('settles availability only for the model the link names', () => {
+    settledModels.length = 0;
+    mocks.pathname = '/infx/inference';
+    mocks.availability.data = indexRows([
+      { model: 'kimik3', precision: 'fp4', sequence: 'agentic-traces' },
+      { model: 'dsv4', precision: 'fp4', sequence: 'agentic-traces' },
+    ]);
+    mocks.getUrlParam.mockImplementation((key) => (key === 'g_model' ? Model.Kimi_K3 : undefined));
+    window.history.replaceState(null, '', `/infx/inference?g_model=${Model.Kimi_K3}`);
+    refreshUrlParams();
+    const page = (
+      <GlobalFilterProvider>
+        <SettledProbe />
+      </GlobalFilterProvider>
+    );
+    const html = document.createElement('div');
+    html.innerHTML = renderToString(page);
+    container = html;
+    act(() => {
+      root = hydrateRoot(html, page);
+    });
+    expect(new Set(settledModels)).toEqual(new Set([Model.Kimi_K3]));
+  });
+});
+
+describe('GlobalFilterProvider unofficial run overlay picks', () => {
+  beforeEach(() => {
+    mocks.featureGateUnlocked = true;
+    mocks.availability.data = indexRows([
+      { model: 'kimik3.1', precision: 'fp4', sequence: 'agentic-traces' },
+      { model: 'dsv4', precision: 'fp4', sequence: 'agentic-traces' },
+    ]);
+    window.history.replaceState(null, '', '/infx/inference');
+    refreshUrlParams();
+  });
+
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    refreshUrlParams();
+  });
+
+  it('opens the engine of a one-engine run, then keeps the engine a reader picks with the model', () => {
+    mocks.unofficialAvailable = [kimiOverlay('vllm', 'mtp')];
+    mountWithDrafterProbe(Model.DeepSeek_V4_Pro);
+    expect(selectionSnapshot?.selectedModel).toBe(Model.Kimi_K3_1_Pro);
+    expect(drafterId).toBe('vllm');
+    act(() => selectModel?.(Model.DeepSeek_V4_Pro));
+    act(() => setModelDrafter?.(Model.Kimi_K3_1_Pro, 'sglang'));
+    expect(selectionSnapshot?.selectedModel).toBe(Model.Kimi_K3_1_Pro);
+    expect(drafterId).toBe('sglang');
+  });
+
+  it('lets a reader leave the overlay model a g_model link pinned', () => {
+    window.history.replaceState(null, '', `/infx/inference?g_model=${Model.Kimi_K3_1_Pro}`);
+    refreshUrlParams();
+    mocks.getUrlParam.mockImplementation((key: string) =>
+      key === 'g_model' ? Model.Kimi_K3_1_Pro : undefined,
+    );
+    mocks.unofficialAvailable = [kimiOverlay('vllm', 'mtp')];
+    mountWithDrafterProbe(Model.Kimi_K3_1_Pro);
+    expect(selectionSnapshot?.selectedModel).toBe(Model.Kimi_K3_1_Pro);
+    act(() => selectModel?.(Model.DeepSeek_V4_Pro));
+    expect(selectionSnapshot?.selectedModel).toBe(Model.DeepSeek_V4_Pro);
   });
 });

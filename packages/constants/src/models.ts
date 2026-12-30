@@ -43,6 +43,8 @@ export interface ModelEntry {
   openRouterModelId?: string;
   /** Model-specific names for speculative decoding methods (`mtp`). */
   specMethodLabels?: Readonly<Record<string, string>>;
+  /** Display names for this model's framework keys, where they differ from `FW_REGISTRY`. */
+  frameworkLabels?: Readonly<Record<string, string>>;
   /** Pending registrations remain inference-selectable, but are not measured fallback choices. */
   requiresObservations?: boolean;
   /** UI visibility only; raw benchmark/API identities remain available. */
@@ -52,6 +54,8 @@ export interface ModelEntry {
    * have different golden acceptance lengths). The first entry is the default. See `DrafterVariant`.
    */
   drafterVariants?: readonly DrafterVariant[];
+  /** List the model once in the selector, with a switch between its `drafterVariants` below it. */
+  engineSwitch?: boolean;
 }
 
 /**
@@ -65,15 +69,24 @@ export interface DrafterVariant {
   /** Selector suffix, e.g. `RadixArk DFlash`. */
   label: string;
   labelZh: string;
-  /** Engine family of this variant's rows, as `engineFamilyOf` returns it. */
-  engineFamily: string;
+  /**
+   * Engine family of this variant's rows, as `engineFamilyOf` returns it. Unset for a drafter
+   * served only by engines that also serve another variant's.
+   */
+  engineFamily?: string;
   /** Other engine families that serve with this variant's drafter, so plot only on its graph. */
   drafterEngines?: readonly string[];
   /**
    * Spec methods that `drafterEngines` rows report when they run this variant's drafter. Set it
-   * for an engine that serves more than one variant's drafter, so its rows follow their drafter.
+   * for an engine that serves more than one variant's drafter, so its rows follow their drafter:
+   * a row naming one of these methods leaves its engine family's own variant.
    */
   drafterSpecMethods?: readonly string[];
+  /**
+   * Served outside the standard recipe: the model selector lists it under Non-Standardized, and
+   * the overview, rankings and run pages leave it out.
+   */
+  nonStandardized?: boolean;
 }
 
 /**
@@ -86,6 +99,25 @@ export interface DrafterVariant {
  * is checkable by eye at review time.
  */
 const MODELS = {
+  'GLM-5.4': {
+    // GLM-5.4 (zai-org/GLM-5.4): 754B-total / ~32B-active MoE (256 routed + 1 shared
+    // experts, 8 active) with a loop transformer on the GLM-5 base, shipped as MXFP8.
+    // A new checkpoint with its own `glm5.4` prefix, so not in the GLM-5.2/5.3 bucket.
+    dbKeys: ['glm5.4'],
+    label: 'GLM 5.4 754B',
+    pageLabel: 'GLM 5.4 754B-A32B',
+    slug: 'glm-5-4',
+    seoName: 'GLM-5.4',
+    category: 'default',
+    // Z.ai announced GLM-5.4 on 2026-11-23 and opened the API on 2026-12-02; the MIT
+    // weights went up at https://huggingface.co/zai-org/GLM-5.4 on 2026-12-23
+    // (revision cd20088dd857fdd2f08cf7a040e7d82a1133e32c). sweep: 2026-12-23
+    // (MODELS.md "Date added", InferenceX#5977) — day zero.
+    releaseDate: '2026-12-23',
+    logo: 'zai-color.svg',
+    openRouterModelId: 'z-ai/glm-5.4',
+    requiresObservations: true,
+  },
   Ergo: {
     // Amazon Ergo (Amazon-FMR/Ergo): 1.1T-total / 55B-active MoE with native MXFP4
     // routed experts and a native DSpark drafter (Amazon-FMR/Ergo-dspark).
@@ -164,7 +196,10 @@ const MODELS = {
     openRouterModelId: 'moonshotai/kimi-k3.1-pro',
     // Its vLLM results (Inferact's DSpark drafter) and SGLang results (RadixArk's DFlash drafter)
     // never share a graph. SGLang is the default. TokenSpeed serves both drafters, so each of its
-    // rows goes to the graph of the drafter its spec method names.
+    // rows goes to the graph of the drafter its spec method names. vLLM also serves the Celeris
+    // CSplash draft (Celeris-AI/Kimi-K3.1-Pro-CSplash) as a separate draft model: those rows
+    // report `draft_model` where vLLM's DSpark rows report `mtp`, and get a graph of their own.
+    // OpenAI's GPT-Ada rows ran with DSpark, so they plot on its graph only.
     drafterVariants: [
       {
         id: 'sglang',
@@ -179,8 +214,16 @@ const MODELS = {
         label: 'Inferact DSpark',
         labelZh: 'Inferact DSpark',
         engineFamily: 'vllm',
-        drafterEngines: ['tokenspeed'],
+        drafterEngines: ['tokenspeed', 'gpt-ada', 'dynamo-gpt-ada'],
         drafterSpecMethods: ['mtp'],
+      },
+      {
+        id: 'csplash',
+        label: 'CSplash',
+        labelZh: 'CSplash',
+        drafterEngines: ['vllm'],
+        drafterSpecMethods: ['draft_model'],
+        nonStandardized: true,
       },
     ],
   },
@@ -245,6 +288,27 @@ const MODELS = {
     logo: 'minimax-color.svg',
     openRouterModelId: 'minimax/minimax-m3.1-flash',
     specMethodLabels: { mtp: 'DSpark' },
+  },
+  'MiniMax-M4': {
+    // MiniMax M4: 2.74T-total / 66B-active MoE, announced 2026-12-03 with API access
+    // only. Its own `minimaxm4` bucket, separate from M3 and M3.1 Flash. The first
+    // results are engine-team GB300 submissions published as an official preview
+    // ahead of the open weights, so there is no release date or checkpoint path yet.
+    dbKeys: ['minimaxm4'],
+    label: 'MiniMax M4 2.74T',
+    slug: 'minimax-m4',
+    seoName: 'MiniMax M4',
+    category: 'default',
+    logo: 'minimax-color.svg',
+    openRouterModelId: 'minimax/minimax-m4',
+    specMethodLabels: { mtp: 'DSpark' },
+    frameworkLabels: { 'dynamo-vllm': 'vLLM' },
+    drafterVariants: [
+      { id: 'sglang', label: 'SGLang', labelZh: 'SGLang', engineFamily: 'sglang' },
+      { id: 'vllm', label: 'vLLM', labelZh: 'vLLM', engineFamily: 'vllm' },
+    ],
+    engineSwitch: true,
+    requiresObservations: true,
   },
   'DeepSeek-R1-0528': {
     dbKeys: ['dsr1'],
@@ -446,6 +510,16 @@ export type DbModelKey = (typeof MODELS)[ModelName]['dbKeys'][number];
 
 export const MODEL_REGISTRY: Record<ModelName, ModelEntry> = MODELS;
 
+/**
+ * Registered models with no published benchmark results. They keep their architecture article, but
+ * lists of benchmarked models and the pages built from results leave them out. Remove a model once
+ * its results are published.
+ */
+export const MODELS_WITHOUT_RESULTS: ReadonlySet<string> = new Set<ModelName>([
+  'Qwen3.8-27B',
+  'Qwen3.8-27B-Eager',
+]);
+
 /** DB model key → display name. Several keys can share one name; see `ModelEntry.dbKeys`. */
 export const DB_MODEL_TO_DISPLAY: Record<string, string> = Object.fromEntries(
   Object.entries(MODEL_REGISTRY).flatMap(([name, entry]) =>
@@ -542,12 +616,18 @@ export const MODEL_TO_KEY: Record<string, DbModelKey> = {
   'zai-org/GLM-5.2-FP8': 'glm5.2',
   'zai-org/GLM-5.3': 'glm5.3',
   'zai-org/GLM-5.3-Flash': 'glm5.3flash',
+  'zai-org/GLM-5.4': 'glm5.4',
   'nvidia/GLM-5.3-Flash-NVFP4': 'glm5.3flash',
   'deepseek-ai/DeepSeek-V4-Pro': 'dsv4',
   'deepseek-ai/DeepSeek-V4.1-Flash': 'dsv41flash',
   'amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4': 'musespark',
   'meta-models/Muse-Spark-Open-816B-A42B-NVFP4': 'musespark',
 };
+
+/** Whether the model selector lists the model once and switches its engine graphs separately. */
+export function modelHasEngineSwitch(model: string): boolean {
+  return (MODEL_REGISTRY as Record<string, ModelEntry>)[model]?.engineSwitch === true;
+}
 
 /** The model's drafter variants, or an empty list for a model served with one drafter. */
 export function modelDrafterVariants(model: string): readonly DrafterVariant[] {
@@ -580,9 +660,15 @@ export function engineFamilyOf(framework: string | null | undefined): string | n
   return normalized;
 }
 
+function namesDrafterRow(variant: DrafterVariant, family: string, specMethod: string): boolean {
+  if (!variant.drafterEngines?.includes(family)) return false;
+  return !variant.drafterSpecMethods || variant.drafterSpecMethods.includes(specMethod);
+}
+
 /**
- * Whether a row plots on the variant's graph only: a row of its `engineFamily` whatever its spec
- * method, or a row of its `drafterEngines` that reports one of its `drafterSpecMethods`, when set.
+ * Whether a row plots on the variant's graph only: a row of its `drafterEngines` that reports one
+ * of its `drafterSpecMethods`, when set, or a row of its `engineFamily` unless another variant of
+ * the same model names that engine and the row's spec method.
  */
 export function drafterVariantClaims(
   variant: DrafterVariant,
@@ -591,9 +677,17 @@ export function drafterVariantClaims(
 ): boolean {
   const family = engineFamilyOf(framework);
   if (family === null) return false;
-  if (family === variant.engineFamily) return true;
-  if (!variant.drafterEngines?.includes(family)) return false;
-  return !variant.drafterSpecMethods || variant.drafterSpecMethods.includes(specMethod ?? '');
+  const method = specMethod ?? '';
+  if (namesDrafterRow(variant, family, method)) return true;
+  if (family !== variant.engineFamily) return false;
+  const siblings =
+    Object.values(MODEL_REGISTRY as Record<string, ModelEntry>)
+      .map((entry) => entry.drafterVariants)
+      .find((variants) => variants?.includes(variant)) ?? [];
+  return !siblings.some(
+    (other) =>
+      other !== variant && other.drafterSpecMethods && namesDrafterRow(other, family, method),
+  );
 }
 
 /**

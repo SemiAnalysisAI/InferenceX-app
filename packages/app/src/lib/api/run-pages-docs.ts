@@ -1,4 +1,4 @@
-import type { ApiOperation } from './api-documentation';
+import type { ApiOperation, ApiSchema } from './api-documentation';
 import { API_BASE_URL } from './api-documentation-base';
 import {
   arraySchema,
@@ -15,14 +15,27 @@ import {
 } from './api-documentation-helpers';
 import { PUBLIC_API_ERRORS } from './public-api-errors';
 
+const withheldFlag = (description: string): ApiSchema => ({
+  type: ['boolean', 'null'],
+  description: `${description} Null when the deployment of the model is withheld.`,
+});
+
 const runData = objectSchema({
   hasData: booleanSchema,
   scenario: { type: 'string', enum: ['single_turn_8k1k', 'agentx'] },
   configCount: integerSchema,
   frameworks: arraySchema(stringSchema),
+  hwKeys: {
+    ...arraySchema(stringSchema),
+    description: 'Chip and engine keys of the results, as the inference view names its series.',
+  },
   precisions: arraySchema(stringSchema),
-  hasDisagg: booleanSchema,
-  hasMultinode: booleanSchema,
+  hasDisagg: withheldFlag('Whether any result used disaggregated prefill.'),
+  hasMultinode: withheldFlag('Whether any result ran on several nodes.'),
+  measuredByFleet: {
+    ...booleanSchema,
+    description: 'Whether InferenceX CI ran every result. False if a partner ran any of them.',
+  },
   bestThroughputPerGpu: nullableNumberSchema,
   bestMedianTtft: { ...nullableNumberSchema, description: 'Lowest median TTFT in seconds.' },
   bestMedianTpot: { ...nullableNumberSchema, description: 'Lowest median TPOT in seconds.' },
@@ -34,7 +47,7 @@ const runData = objectSchema({
       costPerMtok: nullableNumberSchema,
       precision: nullableStringSchema,
       framework: nullableStringSchema,
-      disagg: { type: ['boolean', 'null'] },
+      disagg: withheldFlag('Whether the result at this tier used disaggregated prefill.'),
     }),
   ),
   costTiers: arraySchema(
@@ -73,8 +86,8 @@ export const operations: ApiOperation[] = [
     path: '/api/v1/run-pages',
     summary: text('Read model and GPU run pages', '查询模型与 GPU 组合的基准测试结果'),
     description: text(
-      'Lists the public model and GPU pairs on /run. Pass a slug to read the same results as /run/[slug]. The ladder shows community engine throughput (tok/s/GPU) and hyperscaler cost (USD per million total tokens) at each target speed (tok/s/user) for the selected scenario. The page compares ownership and retail rates (USD/GPU/hour) at 50 tok/s/user. Peak throughput and the lowest median TTFT and TPOT can come from different configurations across all scenarios. The API reports both latencies in seconds.',
-      '列出 /run 上公开的模型与 GPU 组合。传入 slug 可查询 /run/[slug] 详情页的结果。tierLadder 列出该场景下社区引擎在各交互性档位（tok/s/user）的吞吐量（tok/s/GPU）和超大规模云厂商的自有硬件成本（美元/百万 token，含输入和输出）。costTiers 按 50 tok/s/user 对比自有硬件与零售租赁两种费率（美元/GPU/小时）下的成本。峰值吞吐量、最低 TTFT 中位数和最低 TPOT 中位数分别从所有场景中选取，可能来自不同配置。API 返回的两项延迟均以秒为单位。',
+      'Lists the public model and GPU pairs on /run. Pass a slug to read the same results as /run/[slug]. The ladder shows community engine throughput (tok/s/GPU) and hyperscaler cost (USD per million total tokens) at each target speed (tok/s/user) for the selected scenario. The page compares ownership and retail rates (USD/GPU/hour) at 50 tok/s/user. Peak throughput and the lowest median TTFT and TPOT can come from different configurations across all scenarios. The API reports both latencies in seconds. hasDisagg, hasMultinode and the disagg flag of each tier are null for models whose deployment is withheld.',
+      '列出 /run 上公开的模型与 GPU 组合。传入 slug 可查询 /run/[slug] 详情页的结果。tierLadder 列出该场景下社区引擎在各交互性档位（tok/s/user）的吞吐量（tok/s/GPU）和超大规模云厂商的自有硬件成本（美元/百万 token，含输入和输出）。costTiers 按 50 tok/s/user 对比自有硬件与零售租赁两种费率（美元/GPU/小时）下的成本。峰值吞吐量、最低 TTFT 中位数和最低 TPOT 中位数分别从所有场景中选取，可能来自不同配置。API 返回的两项延迟均以秒为单位。部署信息不公开的模型，hasDisagg、hasMultinode 以及各档位的 disagg 均为 null。',
     ),
     audience: 'public',
     stability: 'beta',

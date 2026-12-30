@@ -1,7 +1,8 @@
 import type { InferenceData } from '@/components/inference/types';
 import { getGpuSpecs } from '@/lib/catalog/constants';
+import { mixedPoolHardware } from '@/lib/catalog/pool-specs';
 
-import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
+import { HW_REGISTRY, publishedTdp } from '@semianalysisai/inferencex-constants';
 
 import { isPositive } from './power-basis';
 
@@ -44,6 +45,12 @@ export function ratingShare(points: readonly InferenceData[], tdpWatts: number):
 /** GPU types left out of the cross-model chart because their rating is not settled. */
 export const RATING_UNSETTLED_GPUS: ReadonlySet<string> = new Set(['vr200']);
 
+/** A chip's verified vendor TDP: null when unverified or only a modeling assumption. */
+function verifiedTdp(gpu: string): number | null {
+  const entry = HW_REGISTRY[gpu];
+  return entry ? publishedTdp(entry) : null;
+}
+
 /** `b200_sglang` → `b200`, the registry key a TDP belongs to. */
 export function gpuTypeOf(hwKey: string): string {
   return hwKey.split(/[-_]/u)[0];
@@ -82,6 +89,8 @@ export function buildGpuTypeRatingRows(
     for (const point of points) {
       const gpu = gpuTypeOf(point.hwKey);
       if (RATING_UNSETTLED_GPUS.has(gpu) || !HW_REGISTRY[gpu] || !hasMeasuredPower(point)) continue;
+      // A row whose pools run on two chips measures neither chip type against its rating.
+      if (mixedPoolHardware(point)) continue;
       const group = groups.get(gpu) ?? {
         models: new Map<string, number>(),
         points: [] as InferenceData[],
@@ -93,7 +102,8 @@ export function buildGpuTypeRatingRows(
   }
   return [...groups]
     .flatMap(([gpu, group]) => {
-      const tdpWatts = getGpuSpecs(gpu).tdp;
+      // An assumed TDP is not a rating to measure a chip against: no row, as for a null TDP.
+      const tdpWatts = verifiedTdp(gpu) === null ? null : getGpuSpecs(gpu).tdp;
       if (!isPositive(tdpWatts)) return [];
       const entry = HW_REGISTRY[gpu];
       return [
@@ -119,7 +129,9 @@ export function unratedGpuTypes(
       points.filter(hasMeasuredPower).map((point) => gpuTypeOf(point.hwKey)),
     ),
   );
-  return [...measured].filter((gpu) => HW_REGISTRY[gpu]?.tdp === null).toSorted(compareGpuTypes);
+  return [...measured]
+    .filter((gpu) => HW_REGISTRY[gpu] && verifiedTdp(gpu) === null)
+    .toSorted(compareGpuTypes);
 }
 
 /** Rows pooled over models, as the cross-model view returns them. */

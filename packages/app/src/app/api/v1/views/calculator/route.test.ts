@@ -17,23 +17,33 @@ mock.module('@semianalysisai/inferencex-db/connection', () => ({
 mock.module('@semianalysisai/inferencex-db/queries/benchmarks', () => ({
   getLatestBenchmarks: mockGetLatestBenchmarks,
   getBenchmarksForRun: mockGetLatestBenchmarks,
+  getAllBenchmarksForHistory: vi.fn(),
 }));
 
 mock.module('@/app/api/unofficial-run/route', () => ({ GET: mockUnofficial }));
 
+mock.module('@/lib/compare/compare-availability', () => ({
+  getCachedAvailability: () => Promise.resolve([]),
+}));
+
 mock.module('@/lib/cache/api-cache', () => ({
   cachedQuery: (fn: (...args: unknown[]) => unknown) => fn,
+  cachedDerivedData: (fn: (...args: unknown[]) => unknown) => fn,
   cachedJson: mockCachedJson,
   cachedText: mockCachedText,
 }));
 
-import { interpolateForGPU } from '@/components/calculator/interpolation';
+import { getThroughputPointDetails } from '@/components/calculator/ThroughputBarChart';
+import {
+  interpolateForGPU,
+  measuredInteractivityRange,
+} from '@/components/calculator/interpolation';
 import { buildGpuGroups } from '@/components/calculator/throughput-data';
 import type { BenchmarkRow } from '@/lib/api/api';
 import { toCalculatorBenchmarkRows } from '@/lib/benchmarks/benchmark-api-view';
 import { Percentile, Scenario } from '@/lib/catalog/data-mappings';
 
-import { GET } from './route';
+const { GET } = await import('./route');
 
 function request(path: string): NextRequest {
   return new NextRequest(new URL(path, 'http://localhost'));
@@ -123,6 +133,41 @@ const engineHardwareFor = async (query: string) => {
     hardware: [
       ...new Set((body.hardware ?? []).map((entry: { hwKey: string }) => entry.hwKey)),
     ].toSorted(),
+  };
+};
+
+const fleetEntryAt = async (target: number) => {
+  const response = await GET(
+    request(`/api/v1/views/calculator?model=DeepSeek-V4-Pro&sequence=1k/1k&mw=10&target=${target}`),
+  );
+  const body = await response.json();
+  return body.hardware[0];
+};
+
+interface PricedBar {
+  hwKey: string;
+  value: number;
+  cost: { total: number | null; input: number | null; output: number | null };
+  fleet: { costPerHour: number } | null;
+}
+interface CapRow {
+  hwKey: string;
+  maxInteractivity: number | null;
+}
+const pickByBase = <T extends { hwKey: string }>(rows: T[], base: string) =>
+  rows.find((row) => row.hwKey.startsWith(base))!;
+const pricedEntriesFor = async (costProvider: string) => {
+  const response = await GET(
+    request(
+      `/api/v1/views/calculator?model=DeepSeek-V4-Pro&sequence=1k/1k&mw=100&costcap=1000&costProvider=${costProvider}`,
+    ),
+  );
+  const body = await response.json();
+  return {
+    sn50: pickByBase<PricedBar>(body.hardware, 'sn50'),
+    b300: pickByBase<PricedBar>(body.hardware, 'b300'),
+    sn50Cap: pickByBase<CapRow>(body.costCap, 'sn50'),
+    b300Cap: pickByBase<CapRow>(body.costCap, 'b300'),
   };
 };
 
@@ -360,6 +405,25 @@ describe('GET /api/v1/views/calculator', () => {
     expect(filteredOut.count).toBe(0);
   });
 
+  it('answers with FP4 and FP8 where the dashboard shows both by default', async () => {
+    const chips = ['h100', 'h200', 'b200', 'b300', 'mi355x'];
+    const agentic = {
+      model: 'glm5.3flash',
+      benchmark_type: 'agentic_traces',
+      isl: null,
+      osl: null,
+    };
+    mockGetLatestBenchmarks.mockResolvedValue([
+      ...chips.map((hardware) => makeRow({ ...agentic, hardware, precision: 'fp8' })),
+      ...chips.slice(1).map((hardware) => makeRow({ ...agentic, hardware, precision: 'fp4' })),
+    ]);
+    const response = await GET(
+      request('/api/v1/views/calculator?model=GLM-5.3-Flash&scenario=agentic-traces'),
+    );
+    const { params } = await response.json();
+    expect(params.precisions).toEqual(['fp4', 'fp8']);
+  });
+
   it.each([4, 5])(
     'keeps official FP4 and all %s overlay FP8 curves when precision is omitted',
     async (overlayCurveCount) => {
@@ -422,6 +486,52 @@ describe('GET /api/v1/views/calculator', () => {
     expect(entry.fleet.concurrentUsers).toBeGreaterThan(0);
   });
 
+  it('reports hardware with no rental rate as unpriced, never $0 or cap-eligible', async () => {
+    mockGetLatestBenchmarks.mockResolvedValue([
+      ...FIXTURE_ROWS,
+      ...FIXTURE_ROWS.map((row) => ({ ...row, hardware: 'sn50' })),
+    ]);
+    const rented = await pricedEntriesFor('costr');
+    expect(rented.sn50.value).toBeGreaterThan(0);
+    expect(rented.sn50.cost).toEqual({ total: null, input: null, output: null });
+    expect(rented.sn50.fleet).toBeNull();
+    expect(rented.sn50Cap).toMatchObject({
+      maxInteractivity: null,
+      throughput: null,
+      concurrentUsers: null,
+    });
+    expect(rented.b300.cost.total ?? 0).toBeGreaterThan(0);
+    expect(rented.b300.fleet?.costPerHour ?? 0).toBeGreaterThan(0);
+    expect(rented.b300Cap.maxInteractivity).toBe(50);
+
+    const owned = await pricedEntriesFor('costh');
+    expect(owned.sn50.cost.total ?? 0).toBeGreaterThan(0);
+    expect(owned.sn50.fleet?.costPerHour ?? 0).toBeGreaterThan(0);
+    expect(owned.sn50Cap.maxInteractivity).toBe(50);
+  });
+
+  it('reads a target between a saturated run and the frontier from the best run', async () => {
+    mockGetLatestBenchmarks.mockResolvedValue([
+      makeRow({
+        conc: 64,
+        metrics: {
+          median_intvty: 10,
+          tput_per_gpu: 600,
+          output_tput_per_gpu: 200,
+          input_tput_per_gpu: 400,
+        },
+      }),
+      ...FIXTURE_ROWS,
+    ]);
+    const entry = await fleetEntryAt(20);
+    expect(entry).toMatchObject({
+      value: 1500,
+      clamped: false,
+      nearest: { below: null, above: { interactivity: 30, throughput: 1500 } },
+    });
+    const atRun = await fleetEntryAt(30);
+    expect(entry.fleet).toEqual(atRun.fleet);
+  });
   it('supports throughput-to-interactivity mode', async () => {
     const response = await GET(
       request(
@@ -453,6 +563,112 @@ describe('GET /api/v1/views/calculator', () => {
     const [header, firstRow] = text.split('\n');
     expect(header).toContain('hwKey');
     expect(firstRow).toContain('b300_sglang');
+  });
+
+  const RUN_URL = 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/456';
+  const sourcedRows = FIXTURE_ROWS.map((row) => ({ ...row, run_url: RUN_URL }));
+
+  it('describes the measured points behind each result as the tooltip does', async () => {
+    mockGetLatestBenchmarks.mockResolvedValue(
+      sourcedRows.map((row) => ({
+        ...row,
+        metrics: { ...row.metrics, theoretical_cache_hit_rate: 0.8 },
+      })),
+    );
+    const response = await GET(
+      request('/api/v1/views/calculator?model=DeepSeek-V4-Pro&sequence=1k/1k&target=40'),
+    );
+    const body = await response.json();
+    const { grouped } = buildGpuGroups(toCalculatorBenchmarkRows(sourcedRows, '1k/1k'), {
+      sequence: Scenario.OneK_OneK,
+      precisions: ['fp4'],
+      percentile: Percentile.P90,
+      tokenType: 'total',
+      classify: (hwKey) => ({ key: hwKey, meta: { hwKey } }),
+    });
+    const points = grouped.b300_sglang;
+    const interpolated = interpolateForGPU(points, 40, 'interactivity_to_throughput', 'costh')!;
+    interpolated.hwKey = 'b300_sglang';
+    const source = {
+      date: '2026-07-19',
+      runId: 456,
+      runUrl: RUN_URL,
+      parallelism: getThroughputPointDetails(
+        interpolated,
+        {},
+        'interactivity_to_throughput',
+        'throughput',
+        'total',
+      ).summary.split(' · ')[0],
+      disagg: false,
+    };
+    const [entry] = body.hardware;
+    expect(entry).toMatchObject(source);
+    expect(entry.nearest.below).toMatchObject({ ...source, precision: 'fp4', concurrency: 16 });
+    expect(entry.nearest.above).toMatchObject({ ...source, precision: 'fp4', concurrency: 8 });
+    expect(entry.theoreticalCacheHitRate).toBeCloseTo(0.8, 12);
+    expect(body.interactivityRange).toEqual(measuredInteractivityRange(points));
+  });
+
+  it('keeps the interactivity range over every configuration when gpus narrows the rows', async () => {
+    mockGetLatestBenchmarks.mockResolvedValue([
+      ...FIXTURE_ROWS,
+      makeRow({ hardware: 'h200', metrics: { ...FIXTURE_ROWS[0].metrics, median_intvty: 90 } }),
+    ]);
+    const response = await GET(
+      request('/api/v1/views/calculator?model=DeepSeek-V4-Pro&sequence=1k/1k&target=40&gpus=b300'),
+    );
+    const body = await response.json();
+    expect(body.interactivityRange).toEqual({ min: 30, max: 90 });
+    expect(body.hardware.map((entry: { hwKey: string }) => entry.hwKey)).toEqual(['b300_sglang']);
+
+    mockGetLatestBenchmarks.mockResolvedValue([]);
+    const empty = await GET(
+      request('/api/v1/views/calculator?model=DeepSeek-V4-Pro&sequence=1k/1k&target=40'),
+    );
+    const emptyBody = await empty.json();
+    expect(emptyBody.interactivityRange).toBeNull();
+  });
+
+  it('withholds the layout of a private preview but keeps its run', async () => {
+    mockGetLatestBenchmarks.mockResolvedValue(
+      sourcedRows.map((row) => ({ ...row, model: 'minimaxm4', disagg: true })),
+    );
+    const path = '/api/v1/views/calculator?model=MiniMax-M4&sequence=1k/1k&target=40&costcap=100';
+    const response = await GET(request(path));
+    const body = await response.json();
+    const [entry] = body.hardware;
+    expect(entry).toMatchObject({ runId: 456, parallelism: null, disagg: null });
+    expect(entry.nearest.below).toMatchObject({ runId: 456, parallelism: null, disagg: null });
+    expect(entry.nearest.above).toMatchObject({ runId: 456, parallelism: null, disagg: null });
+    const csv = await GET(request(`${path}&format=csv`));
+    const csvText = await csv.text();
+    expect(csvText.trim().split(/\r?\n/u)[1].endsWith(`456,${RUN_URL},,`)).toBe(true);
+  });
+
+  it('exports the cost-cap rows with table=costCap', async () => {
+    mockGetLatestBenchmarks.mockResolvedValue(sourcedRows);
+    const path = '/api/v1/views/calculator?model=DeepSeek-V4-Pro&sequence=1k/1k&target=40';
+    const json = await GET(request(`${path}&costcap=100`));
+    const { costCap } = await json.json();
+    expect(costCap[0]).toMatchObject({ source: 'official', precision: 'fp4' });
+    const csv = await GET(request(`${path}&costcap=100&format=csv&table=costCap`));
+    const csvText = await csv.text();
+    const [header, ...lines] = csvText.trim().split(/\r?\n/u);
+    expect(header.split(',')).toEqual(Object.keys(costCap[0]));
+    expect(lines).toHaveLength(costCap.length);
+
+    const hardware = await GET(request(`${path}&format=csv`));
+    const hardwareCsv = await hardware.text();
+    expect(hardwareCsv.split(/\r?\n/u)[0].endsWith('date,runId,runUrl,parallelism,disagg')).toBe(
+      true,
+    );
+    for (const query of ['&costcap=100&table=costCap', '&format=csv&table=costCap', '&table=x']) {
+      const rejected = await GET(request(path + query));
+      const rejectedBody = await rejected.json();
+      expect(rejected.status).toBe(400);
+      expect(rejectedBody.param).toBe('table');
+    }
   });
 
   it('rejects a malformed runId and passes a numeric one to the query', async () => {

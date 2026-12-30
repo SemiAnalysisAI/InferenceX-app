@@ -9,7 +9,7 @@
 - One read of five History pages (`pages=5`, more is a 400) plus each deployment's older latest source feeds `videoPoints` → `resultProjection` ([Read path](./video-history.md#read-path)).
 - `videoPoints` keeps only approved entries, so an unapproved source never becomes an official cell; it charts only as a named-run overlay.
 - The browser keeps that one read and rederives on URL change; later pages feed repeatability only.
-- `GET /api/v1/views/video` runs the same projection and reports `coverage`. `view=overview` (default) returns the chart, table and detail cells. `view=scaling`, `view=repeatability` and `view=detail` (with `r_point`) share the page's calculations. The API also supports `view=engines`. Only `view=repeatability` reads the later pages.
+- `GET /api/v1/views/video` runs the same projection and reports `coverage`. `view=overview` (default) returns the chart, table and detail cells. `view=scaling`, `view=repeatability`, `view=detail` (with `r_point`) and `view=compare` (with `r_point` and `r_against`) share the page's calculations. The API also supports `view=engines`. Only `view=repeatability` reads the later pages.
 - No URL can publish, write storage or start GPU work.
 
 ### Admission and latest cell
@@ -17,6 +17,7 @@
 - `qualifies` needs a complete run at concurrency 1, exactly 20 scheduled clips, at least 10 valid clips, a recorded workload key and `RESULTS_HARDWARE`.
 - The identity holds model revision, generation settings, prompts, seeds and measurement semantics, so cells differing in any never compare.
 - MI355X is listed before its first matched run; other hardware appears only with qualified data.
+- A native `vr200-nv` run maps to Vera Rubin NVL72 (`vr200`). Use `/vgx?i_active=vr200` to show only Rubin on the dashboard. The API accepts `r_hidden=vr200` to hide it.
 - Missing metadata is never filled from a runtime SHA or hardware name.
 - `latest` (`results.ts`) groups cells by workload, then `latestVideoCells` keeps the newest per hardware, deployment and concurrency.
   - Deployment = runtime (engine, declared optimizations, precision) plus GPU count, TP and Ulysses.
@@ -29,6 +30,15 @@
 - A point ID of any version selects the workload. `r_date` and `r_run` then pick the run, defaulting to the latest run and so the newest version.
 - The default workload covers the most hardware among approved cells; when no approved cell matches, the named run's cells decide.
 - Picking a workload resets run, date, point, Chip configs, engine and filters, which belong to the old workload.
+
+### Workload size
+
+- The info button after the workload line in Benchmark Config (`WorkloadSizeInfo.tsx`, `workload-size.ts`) shows the selected workload's estimated DiT work per clip. It describes the workload and does not rank results.
+- Latent tokens: video plus jointly generated audio latents, without prompt text.
+- DiT forwards: steps × guidance branches.
+- DiT FLOPs: forwards × (2 × per-token weights × tokens + 4 × tokens² × attention width × layers), in PFLOP and as a multiple of every other listed workload.
+- `ARCHITECTURES` holds each model's latent compression, patch, layers, attention width and per-token weights from the SGLang revision the published runs used. An unlisted model shows no button and gives `metadata.size: null`.
+- Each cell carries `metadata.size`; the CSV repeats it as `latent_tokens`, `dit_forwards` and `dit_flops`.
 
 ### Results URL keys
 
@@ -211,7 +221,7 @@ The address bar names each selection the way the rest of the site does; the API 
 
 ### Reads and pairing
 
-- `VideoResultsClips` reads each artifact once with `format=published` and caches it, so switching back costs no read.
+- `VideoResultsClips` reads each deployment once with `format=clips` ([Stored clips](./video-history.md#stored-clips)) and caches it, so switching back costs no read.
 - `204` means no published clips; for the named run it retries with `format=live`, which has no media.
 - Other failures show Retry clips, which rereads only the failed sides.
 - A side's read must resolve to exactly one manifest source (`publishedResultsSide` throws otherwise), so clips never mix sources.
@@ -345,6 +355,7 @@ The address bar names each selection the way the rest of the site does; the API 
 - Two workloads never form a ratio.
 - Sources & original clips lists both shown sides' run, artifact, runtime and media source. It says when a rendition plays.
   - For the reference it adds update and sigma-point counts, Diffusers revision and media link.
+- Open **File checks** below the reference score to see the original clip’s recorded values. **More checks** lists additional results, including corrupt frames and audio continuity. Missing results stay unscored. These checks do not judge the requested action or lip sync.
 
 ## Quality
 
@@ -356,7 +367,8 @@ The address bar names each selection the way the rest of the site does; the API 
     - `h3-v2-release-v2-quality` for `h3-shared-release-v2` (H3 `release-v2`) on every GPU;
     - `wan22-hopper-quality` for `wan22-t2v-a14b-release-v1` (Wan2.2 480p) on H100 and H200;
     - `wan22-v2-hopper-quality` on H100 and H200 and `wan22-v2-blackwell-quality` on B200 and B300 for `wan22-t2v-a14b-720p-shared-release-v1` (Wan2.2 720p).
-  - Any other plan or hardware reads none, so its clips show no PSNR.
+  - The clip projection and view API record the matching `referenceFamily`. A null family means no matching reference. A family without a verified pair or a recorded reason shows “No score”. File checks and playback do not depend on a score.
+  - Clip projection v2 records this family and the flat-frame, repeat and diagonal-stripe checks when present. Until v2 files exist the reader builds clips from approved documents. Older receipts provide no evidence for checks they did not record.
   - A Wan2.2 reference is the official Diffusers pipeline run on the same GPU generation with the engines' CUDA-generator noise; the reference help note names that generation.
 - The plan's `model_id`, `model_revision`, `generation` and `fairness` must equal the descriptor's. The reference is the descriptor case with the same prompt, seed and case settings.
 - Matching is per plan field and per case, not by plan hash, so an edit to another case does not unpair a clip. Both `plan_sha256` values are kept as provenance.
@@ -368,13 +380,17 @@ The address bar names each selection the way the rest of the site does; the API 
 - Every pair is `unjudged` with `releaseQualified: false`: PSNR has no threshold, so never gate on it.
 - JSON uses the UI's selected artifacts and matching helper, so the two cannot disagree. Change both together.
 - JSON returns every group in `clipQuality`, whose `status` is `ready`, `partial` or `unavailable` by how many selected sides read.
+- Each clip carries `seconds`, `outcome`, `fileChecks` and `url`; `clipQuality.requests` lists every measured request, failed ones included.
+- `url` is what the player loads, `previewUrl || url`, and only a plain public https link leaves (`publicClipUrl` in `results-clips.ts`). It is null for an unapproved run, whose stored clips the page itself still plays, and so is `fileChecks`.
 - CSV has no PSNR column.
 
 ### Optional visual checks
 
-The player and overview API show the same `visual` scan of all original frames. It counts near-black frames, low-change spans lasting at least 0.5 seconds and bursts of rapid brightness changes. Select the first occurrence to pause there.
+The player and overview API show the same `visual` scan of all original frames. It counts near-black frames, low-change spans lasting at least 0.5 seconds and bursts of rapid brightness changes. Select the first occurrence to pause there. The player reads the scan after the clips, with `format=scans`.
 
-When the optional scan cannot be read, the published artifact includes `visualUnavailable: true`. The player requests only the latest approved scans with `format=visual`. On HTTP 503 it waits 1, 3 and 9 seconds between attempts, then offers Retry. A successful empty response clears the scan. The next refresh can pick up a newly approved result.
+Both use `frameScanStatus` for approved clips with media. HTTP 204 means no public data (`unavailable`). A successful read with no matching slot means `no_result`. Neither says whether the scan ran. The job itself may be `pending`, `failed` or `complete`. Only a completed scan can show zero detections.
+
+The scan route returns 503 for a timeout, a read failure or a previous query still draining. The player retries a 503 once after three seconds. If the read still fails, Retry fetches only the scan. The API returns `read_failed` and keeps the clip and its PSNR. Retrying never schedules a scan.
 
 These patterns can be intentional. The scan does not judge prompt fidelity or audio, assign a quality score or change rankings. NeuroSpark answers stay private.
 
@@ -433,6 +449,7 @@ Touch follows `useIsCoarsePointer`. Phone layout follows `MOBILE_VIEWPORT_QUERY`
 - Both locale routes stream an `inert` shell, then the server-seeded dashboard. The shell is inert because the remount would drop edits.
 - A seed replaces the browser's own History read, so the server seeds only a complete read.
 - Without storage, or with `X-VideoGenX-Incomplete: 1`, the server seeds nothing and the browser reads History.
+- A workload key holds every prompt of its plan. The seed sends each key once and names it by position everywhere else (`packInitialData`).
 - Server reads use the shared tagged cache ([Publication and discovery](./video-history.md#publication-and-discovery)), so only the first read after a publication waits on storage.
 - Hydration reuses successful and 204 reads. A failed read keeps the client retry.
 - Later media sources appear without clearing clips that still match.
@@ -443,41 +460,45 @@ Touch follows `useIsCoarsePointer`. Phone layout follows `MOBILE_VIEWPORT_QUERY`
 
 AGENTS.md requires read-only API coverage for every view and control. Admin and publication handlers, private artifacts and credentials are excluded.
 
-| Control                                                               | Read-only API coverage                                                                                    |
-| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Model, workload, resolution, duration, mode, steps, engine, date, run | `r_model`, `r_workload`, `r_resolution`, `r_duration`, `r_mode`, `r_steps`, `r_engine`, `r_date`, `r_run` |
-| Compare history chip configs, date range                              | `r_configs` (at most 4), `r_from`, `r_to`                                                                 |
-| Hardware visibility, named run (stored or read live)                  | `r_hidden`, `unofficialrun`; separate `overlayCells` keep their approval                                  |
-| Find by time, price tier, rates, $/kWh                                | `r_deadline`, `r_tier`, `r_rates`, `r_kwh`. `deadlineChoices` returns both cost rankings.                 |
-| X and Y metrics, Optimal only, open deployment                        | `r_x`, `r_y`, `r_optimal`, `r_point`; each cell has every axis value                                      |
-| Engine comparison, Lossy optimizations                                | `r_lossy`; `r_compare` ignored; cells carry `metadata.optimizations`                                      |
-| Precision                                                             | `r_prec`; `params.precisions`, `options.precisions`, `metadata.precision`                                 |
-| Fixed GPU basis, all GPU counts                                       | `r_basis`, `r_gpus` ignored; `params.costBasis` is `participating`                                        |
-| Profit estimator keys (retired)                                       | `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`, `r_utilization` parsed and ignored                  |
-| Deployment labels, legend-row highlight, detail tab, pinned point     | Presentation only                                                                                         |
-| Chart/Table view, legend points table, Log Scale, High Contrast       | Presentation; `i_log`, `i_hc` page state; the table lists cells the API returns                           |
-| Line Labels, Framework Line Label (Advanced)                          | Presentation; `i_linelabel`, `i_frameworklabel` page state                                                |
-| Clip transport, audio, Difference, case navigation, theme, Share      | Presentation; published media contract                                                                    |
-| Clip subject, baseline (any listed deployment), Swap                  | Presentation; `v_clip`, `v_vs` (point key; old hardware keys resolve), `v_swap`                           |
-| Readout population, limits, scaling efficiency, speedup               | Presentation; `comparison.ts` over cell fields                                                            |
-| Failed-request list                                                   | Presentation; the side's published artifact                                                               |
-| Config disclosure, All deployments, full screen, phone layout         | Presentation only                                                                                         |
-| Number format, readout lines, compact legend, phone label default     | Presentation; rounding of cell values                                                                     |
-| How we score quality, Show me, See what changes                       | Presentation; published media reads                                                                       |
-| Cohort help, prompt/source and hash disclosures, media link           | Presentation; History and published media reads                                                           |
-| Scaling view: speedup and efficiency per added GPU                    | `view=scaling`; `scalingView` in `scaling.ts`, shared with the page                                       |
-| Engine comparison (API only)                                          | `view=engines`, `enginesView` in `engine-rows.ts`                                                         |
-| Deployment detail repeatability                                       | `view=repeatability`; `repeatability.ts` over every published History page                                |
-| Deployment detail time split                                          | `view=detail` with `r_point`; `timeSplit` (`time-split.ts`) from the point's artifact                     |
-| Deployment detail peak memory                                         | `view=detail`; `peakMemoryMb` beside `cardMemoryGb`                                                       |
-| Deployment detail Configuration tab                                   | `view=detail`; `settings`, `gpuLayout`, `launchArgv` (`settings.ts`)                                      |
-| Reproduce sheet (detail button, chart point action)                   | `view=detail`; `reproduce` (`reproduce.ts`)                                                               |
-| Deployment detail power trace                                         | `view=detail`; `powerTrace`, `[]` when power is invalid                                                   |
+| Control                                                               | Read-only API coverage                                                                                                      |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Model, workload, resolution, duration, mode, steps, engine, date, run | `r_model`, `r_workload`, `r_resolution`, `r_duration`, `r_mode`, `r_steps`, `r_engine`, `r_date`, `r_run`                   |
+| Compare history chip configs, date range                              | `r_configs` (at most 4), `r_from`, `r_to`                                                                                   |
+| Hardware visibility, named run (stored or read live)                  | `r_hidden`, `unofficialrun`; separate `overlayCells` keep their approval                                                    |
+| Find by time, price tier, rates, $/kWh                                | `r_deadline`, `r_tier`, `r_rates`, `r_kwh`. `deadlineChoices` returns both cost rankings.                                   |
+| X and Y metrics, Optimal only                                         | `r_x`, `r_y`, `r_optimal`; `chart` returns the drawn series from `resultsPlotSeries`, and each cell has every axis value    |
+| Open deployment                                                       | `r_point` with `view=detail`                                                                                                |
+| Chart notice about undrawn points                                     | `chart.unplotted`; `resultsUnplotted`                                                                                       |
+| Engine comparison, Lossy optimizations                                | `r_lossy` adds lossy lines to `chart.series`; `r_compare` ignored; cells carry `metadata.optimizations`                     |
+| Precision                                                             | `r_prec`; `params.precisions`, `options.precisions`, `metadata.precision`                                                   |
+| Workload size info button                                             | `metadata.size` in each cell; CSV `latent_tokens`, `dit_forwards`, `dit_flops`                                              |
+| Fixed GPU basis, all GPU counts                                       | `r_basis`, `r_gpus` ignored; `params.costBasis` is `participating`                                                          |
+| Profit estimator keys (retired)                                       | `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`, `r_utilization` parsed and ignored                                    |
+| Deployment labels, legend-row highlight, detail tab, pinned point     | Presentation only                                                                                                           |
+| Chart/Table view, legend points table, Log Scale, High Contrast       | Presentation; `i_log`, `i_hc` page state; the table lists cells the API returns                                             |
+| Line Labels, Framework Line Label (Advanced)                          | Presentation; `i_linelabel`, `i_frameworklabel` page state                                                                  |
+| Clip transport, audio, Difference, case navigation, theme, Share      | Presentation; published media contract                                                                                      |
+| Clip subject, baseline (any listed deployment), Swap                  | `view=compare` with `r_point`, `r_against` (point key, `twin` or `reference`); `v_clip`, `v_vs` and `v_swap` are page state |
+| Readout population, limits, scaling efficiency, speedup               | `view=compare`; `comparison` (`comparison.ts`); population from cell fields                                                 |
+| Failed-request list                                                   | `requests` in `clipQuality` and in `view=compare` `clips`                                                                   |
+| Displayed clip file checks and expansion                              | `fileChecks` on each clip, null for an unapproved run; expansion is presentation                                            |
+| Config disclosure, All deployments, full screen, phone layout         | Presentation only                                                                                                           |
+| Number format, readout lines, compact legend, phone label default     | Presentation; rounding of cell values                                                                                       |
+| How we score quality, Show me, See what changes                       | Presentation; published media reads                                                                                         |
+| Cohort help, prompt/source and hash disclosures, media link           | Presentation; History and published media reads; `url` on each clip is the file the player loads                            |
+| Scaling view: speedup and efficiency per added GPU                    | `view=scaling`; `scalingView` in `scaling.ts`, shared with the page                                                         |
+| Engine comparison (API only)                                          | `view=engines`, `enginesView` in `engine-rows.ts`                                                                           |
+| Deployment detail repeatability                                       | `view=repeatability`; `repeatability.ts` over every published History page                                                  |
+| Deployment detail time split                                          | `view=detail` with `r_point`; `timeSplit` (`time-split.ts`) from the point's artifact                                       |
+| Deployment detail peak memory                                         | `view=detail`; `peakMemoryMb` beside `cardMemoryGb`                                                                         |
+| Deployment detail Configuration tab                                   | `view=detail`; `settings`, `gpuLayout`, `launchArgv` (`settings.ts`)                                                        |
+| Reproduce sheet (detail button, chart point action)                   | `view=detail`; `reproduce` (`reproduce.ts`)                                                                                 |
+| Deployment detail power trace                                         | `view=detail`; `powerTrace`, `[]` when power is invalid                                                                     |
 
 - "Ignored" keys are still accepted, so old links and API calls keep working.
 - `format=csv` is overview-only; the other views return 400 with it.
 - Parity tests live in `packages/app/src/app/api/v1/views/video/route.test.ts`.
-- Video results controls, disclosures and the media link record `video_results_*` events. Shared `InfoHelp` keeps `selector_option_help_opened`.
+- Video results controls, disclosures and the media link record `video_results_*` events. File checks record `video_results_file_checks_toggled` with the expanded state. Shared `InfoHelp` keeps `selector_option_help_opened`.
 
 ## 中文说明
 
@@ -490,7 +511,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - 一次读取五页 History（`pages=5`，更多页返回 400），再补上每个部署更早的最新来源，一起交给 `videoPoints` → `resultProjection`（见 [Read path](./video-history.md#read-path)）。
 - `videoPoints` 只保留已批准的条目，因此未批准的来源不会成为正式测量单元，只能作为指定运行叠加显示。
 - 浏览器只保留这一次读取，URL 变化时重新推导；后续页面只用于可重复性。
-- `GET /api/v1/views/video` 使用相同的投影并返回 `coverage`。默认的 `view=overview` 返回图表、表格和详情所用的测量单元。`view=scaling`、`view=repeatability` 和 `view=detail`（需带 `r_point`）与页面共用计算逻辑。API 还支持 `view=engines`。只有 `view=repeatability` 会读取后续页面。
+- `GET /api/v1/views/video` 使用相同的投影并返回 `coverage`。默认的 `view=overview` 返回图表、表格和详情所用的测量单元。`view=scaling`、`view=repeatability`、`view=detail`（需带 `r_point`）和 `view=compare`（需带 `r_point` 和 `r_against`）与页面共用计算逻辑。API 还支持 `view=engines`。只有 `view=repeatability` 会读取后续页面。
 - 任何 URL 都不能发布、写入存储或启动 GPU 任务。
 
 #### 准入与最新测量单元
@@ -510,6 +531,15 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - 任一版本的数据点 ID 都会选中该工作负载。随后由 `r_date` 和 `r_run` 选择运行，默认是最新运行，也就是最新版本。
 - 默认工作负载是已批准测量单元中覆盖硬件最多的一个；没有匹配的已批准测量单元时，由指定运行的测量单元决定。
 - 选择工作负载会重置运行、日期、数据点、芯片配置、引擎和筛选条件，因为它们属于原来的工作负载。
+
+#### 工作负载规模
+
+- 基准测试配置中工作负载行末尾的信息按钮（`WorkloadSizeInfo.tsx`、`workload-size.ts`）显示所选工作负载每条视频的估算 DiT 计算量，只描述工作负载，不用于排名。
+- latent token 数：视频和联合生成音频的 latent，不含提示词文本。
+- DiT 前向次数：步数 × guidance 分支数。
+- DiT 计算量：前向次数 × (2 × 每个 token 经过的参数量 × token 数 + 4 × token 数² × attention 宽度 × 层数)，以 PFLOP 显示，并给出相当于其他已列出工作负载的倍数。
+- `ARCHITECTURES` 按已发布运行所用的 SGLang 版本，记录每个模型的 latent 压缩倍数、patch、层数、attention 宽度和每个 token 经过的参数量。未列出的模型不显示该按钮，`metadata.size` 为 null。
+- 每个测量单元都带有 `metadata.size`，CSV 以 `latent_tokens`、`dit_forwards` 和 `dit_flops` 三列给出相同数值。
 
 #### 结果 URL 参数
 
@@ -690,7 +720,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 
 #### 读取与配对
 
-- `VideoResultsClips` 对每个产物只用 `format=published` 读取一次并缓存，因此切换回来不会再次读取。
+- `VideoResultsClips` 对每个部署只用 `format=clips` 读取一次并缓存（见 [Stored clips](./video-history.md#stored-clips)），因此切换回来不会再次读取。
 - `204` 表示没有已发布视频；对指定运行会改用 `format=live` 重试，该格式不含媒体。
 - 其他失败显示“重试加载视频”，只重新读取失败的一侧。
 - 每一侧的读取必须解析到唯一的 manifest 来源（否则 `publishedResultsSide` 抛错），因此视频不会混用来源。
@@ -824,6 +854,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - 两个工作负载之间不计算任何比值。
 - “数据来源与原始视频”列出两侧的运行、产物、runtime 和媒体来源，并注明是否在播放转码版本。
   - 对参考视频，另列更新次数和 sigma 点数、Diffusers 版本以及视频文件链接。
+- 点参考分下方的「文件验收」查看该原片的要求和实测值。「更多检查」列出损坏帧、音频连续性等结果。缺失项显示「未记录」。这些检查不判断动作是否完成或口型是否同步。
 
 ### 质量
 
@@ -846,10 +877,11 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - `identical` 和 `incompatible` 配对的值为 `psnrDb: null`。没有配对的视频为 `quality: null`。
 - 每个配对都是 `unjudged`，且 `releaseQualified: false`：PSNR 没有阈值，不得用它做门槛。
 - JSON 使用与 UI 相同的所选产物和匹配函数，因此两者不会不一致。修改时两边一起改。
-- 播放器和 API 显示相同的逐帧检查结果 `visual`。它统计接近全黑的帧、变化很小且持续至少半秒的片段和亮度快速交替的片段。点击首次出现的时间可暂停在对应画面。
-- 逐帧结果暂时无法读取时，发布记录带有 `visualUnavailable: true`。播放器用 `format=visual` 单独读取最新获准公开的结果。遇到 HTTP 503 会依次等 1、3、9 秒后重试，仍失败才显示“重试”按钮。成功读取空列表会清除旧结果，下次刷新可以显示新获准公开的结果。
+- 播放器和 API 显示相同的逐帧检查结果 `visual`。它统计接近全黑的帧、变化很小且持续至少半秒的片段和亮度快速交替的片段。点击首次出现的时间可暂停在对应画面。播放器在读取视频之后，用 `format=scans` 单独读取该结果。
 - 这些现象可能是有意的镜头效果。检查不判断提示词匹配度，不评音频，不打总分，也不影响排名。NeuroSpark 的回答仅供内部试验。
 - JSON 在 `clipQuality` 中返回每一组，其 `status` 按读取成功的所选侧数量取 `ready`、`partial` 或 `unavailable`。
+- 每条视频带有 `seconds`、`outcome`、`fileChecks` 和 `url`；`clipQuality.requests` 列出全部测量请求，包括失败的请求。
+- `url` 是播放器加载的地址（`previewUrl || url`），只返回不带凭据和查询参数的公开 https 链接（`results-clips.ts` 中的 `publicClipUrl`）。未批准运行的 `url` 和 `fileChecks` 为 null，尽管页面仍可播放其已存视频。
 - CSV 没有 PSNR 列。
 
 #### 质量评分方法
@@ -905,6 +937,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - 两种语言路由先流式输出一个 `inert` 页面骨架，再输出服务端预填的仪表板。骨架设为 inert，因为重新挂载会丢弃在其中做的修改。
 - 预填数据会取代浏览器自己的 History 读取，因此服务端只预填完整的读取结果。
 - 没有视频存储，或带有 `X-VideoGenX-Incomplete: 1` 时，服务端不预填，由浏览器读取 History。
+- 工作负载键包含其计划的全部 prompt。预填数据中每个键只发送一次，其余位置按序号引用（`packInitialData`）。
 - 服务端读取使用共享的标签缓存（见 [Publication and discovery](./video-history.md#publication-and-discovery)），因此只有发布后的首次读取需要等待存储。
 - hydration 复用成功和 204 的读取结果。失败的读取保留客户端重试。
 - 后续到达的媒体来源不会先清空仍然匹配的视频。
@@ -915,38 +948,42 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 
 AGENTS.md 要求每个视图和控件都有只读 API 覆盖。管理和发布 handler、私有产物和凭据不在此列。
 
-| 控件                                                       | 只读 API 覆盖                                                                                             |
-| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| 模型、工作负载、分辨率、时长、模式、步数、引擎、日期、运行 | `r_model`、`r_workload`、`r_resolution`、`r_duration`、`r_mode`、`r_steps`、`r_engine`、`r_date`、`r_run` |
-| 对比历史趋势的芯片配置、日期范围                           | `r_configs`（最多 4 个）、`r_from`、`r_to`                                                                |
-| 硬件显示、指定运行（已存储或实时读取）                     | `r_hidden`、`unofficialrun`；单独的 `overlayCells` 保留批准状态                                           |
-| 按时限选、价格档位、单价、电价                             | `r_deadline`、`r_tier`、`r_rates`、`r_kwh`。`deadlineChoices` 返回两种成本排序。                          |
-| X 与 Y 指标、仅最优、打开的部署                            | `r_x`、`r_y`、`r_optimal`、`r_point`；每个测量单元都带有全部坐标轴数值                                    |
-| 引擎对比、有损优化                                         | `r_lossy`；`r_compare` 被忽略；测量单元带有 `metadata.optimizations`                                      |
-| 精度                                                       | `r_prec`；`params.precisions`、`options.precisions`、`metadata.precision`                                 |
-| 固定 GPU 口径、全部 GPU 数量                               | `r_basis`、`r_gpus` 被忽略；`params.costBasis` 为 `participating`                                         |
-| 利润估算器参数（已停用）                                   | `r_api`、`r_price_t2v`、`r_price_i2v`、`r_price_r2v`、`r_utilization` 接受但忽略                          |
-| 部署标签、图例行高亮、详情标签页、固定的数据点             | 仅展示                                                                                                    |
-| 图表/表格视图、图例数据点表格、对数缩放、高对比度          | 展示；`i_log`、`i_hc` 为页面状态；表格只列出 API 返回的测量单元                                           |
-| 曲线标签、曲线框架标签（高级）                             | 展示；`i_linelabel`、`i_frameworklabel` 为页面状态                                                        |
-| 视频播放控制、音频、差异视图、用例切换、主题、分享         | 展示；已发布媒体契约                                                                                      |
-| 对比对象、基线（任一列出的部署）、互换两侧                 | 展示；`v_clip`、`v_vs`（数据点 key；旧硬件 key 可解析）、`v_swap`                                         |
-| 读数区样本总体、限制条件、扩展效率、加速比                 | 展示；`comparison.ts` 基于测量单元字段计算                                                                |
-| 失败请求列表                                               | 展示；该侧已发布的产物                                                                                    |
-| 展开配置、全部部署、全屏、手机布局                         | 仅展示                                                                                                    |
-| 数字格式、读数区说明行、紧凑图例、手机标签默认值           | 展示；测量单元数值的取整                                                                                  |
-| 质量评分方法、播放示例、查看画面变化                       | 展示；已发布媒体读取                                                                                      |
-| 样本组说明、prompt/来源与哈希说明、视频文件链接            | 展示；History 和已发布媒体读取                                                                            |
-| 扩展性视图：每增加 GPU 的加速比与效率                      | `view=scaling`；与页面共用 `scaling.ts` 中的 `scalingView`                                                |
-| 引擎对比（仅 API）                                         | `view=engines`，`engine-rows.ts` 中的 `enginesView`                                                       |
-| 部署详情的可重复性                                         | `view=repeatability`；`repeatability.ts` 基于全部已发布 History 页面计算                                  |
-| 部署详情的耗时拆分                                         | `view=detail`（需带 `r_point`）；从该数据点的产物读取 `timeSplit`（`time-split.ts`）                      |
-| 部署详情的峰值显存                                         | `view=detail`；`peakMemoryMb` 及 `cardMemoryGb`                                                           |
-| 部署详情的配置标签页                                       | `view=detail`；`settings`、`gpuLayout`、`launchArgv`（`settings.ts`）                                     |
-| 复现面板（详情按钮、图表数据点操作）                       | `view=detail`；`reproduce`（`reproduce.ts`）                                                              |
-| 部署详情的功率时间序列                                     | `view=detail`；`powerTrace`，功率无效时为 `[]`                                                            |
+| 控件                                                       | 只读 API 覆盖                                                                                                           |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| 模型、工作负载、分辨率、时长、模式、步数、引擎、日期、运行 | `r_model`、`r_workload`、`r_resolution`、`r_duration`、`r_mode`、`r_steps`、`r_engine`、`r_date`、`r_run`               |
+| 对比历史趋势的芯片配置、日期范围                           | `r_configs`（最多 4 个）、`r_from`、`r_to`                                                                              |
+| 硬件显示、指定运行（已存储或实时读取）                     | `r_hidden`、`unofficialrun`；单独的 `overlayCells` 保留批准状态                                                         |
+| 按时限选、价格档位、单价、电价                             | `r_deadline`、`r_tier`、`r_rates`、`r_kwh`。`deadlineChoices` 返回两种成本排序。                                        |
+| X 与 Y 指标、仅最优                                        | `r_x`、`r_y`、`r_optimal`；`chart` 返回 `resultsPlotSeries` 绘制的曲线，每个测量单元都带有全部坐标轴数值                |
+| 打开的部署                                                 | `view=detail`（需带 `r_point`）                                                                                         |
+| 图表中未绘制数据点的提示                                   | `chart.unplotted`；`resultsUnplotted`                                                                                   |
+| 引擎对比、有损优化                                         | `r_lossy` 在 `chart.series` 中加入有损曲线；`r_compare` 被忽略；测量单元带有 `metadata.optimizations`                   |
+| 精度                                                       | `r_prec`；`params.precisions`、`options.precisions`、`metadata.precision`                                               |
+| 工作负载规模信息按钮                                       | 每个测量单元的 `metadata.size`；CSV 的 `latent_tokens`、`dit_forwards`、`dit_flops`                                     |
+| 固定 GPU 口径、全部 GPU 数量                               | `r_basis`、`r_gpus` 被忽略；`params.costBasis` 为 `participating`                                                       |
+| 利润估算器参数（已停用）                                   | `r_api`、`r_price_t2v`、`r_price_i2v`、`r_price_r2v`、`r_utilization` 接受但忽略                                        |
+| 部署标签、图例行高亮、详情标签页、固定的数据点             | 仅展示                                                                                                                  |
+| 图表/表格视图、图例数据点表格、对数缩放、高对比度          | 展示；`i_log`、`i_hc` 为页面状态；表格只列出 API 返回的测量单元                                                         |
+| 曲线标签、曲线框架标签（高级）                             | 展示；`i_linelabel`、`i_frameworklabel` 为页面状态                                                                      |
+| 视频播放控制、音频、差异视图、用例切换、主题、分享         | 展示；已发布媒体契约                                                                                                    |
+| 对比对象、基线（任一列出的部署）、互换两侧                 | `view=compare`，带 `r_point` 和 `r_against`（数据点 key、`twin` 或 `reference`）；`v_clip`、`v_vs`、`v_swap` 为页面状态 |
+| 读数区样本总体、限制条件、扩展效率、加速比                 | `view=compare` 的 `comparison`（`comparison.ts`）；样本总体来自测量单元字段                                             |
+| 失败请求列表                                               | `clipQuality` 和 `view=compare` 的 `clips` 中的 `requests`                                                              |
+| 已展示视频的文件验收与展开状态                             | 每条视频的 `fileChecks`，未批准的运行为 null；展开状态仅影响展示                                                        |
+| 展开配置、全部部署、全屏、手机布局                         | 仅展示                                                                                                                  |
+| 数字格式、读数区说明行、紧凑图例、手机标签默认值           | 展示；测量单元数值的取整                                                                                                |
+| 质量评分方法、播放示例、查看画面变化                       | 展示；已发布媒体读取                                                                                                    |
+| 样本组说明、prompt/来源与哈希说明、视频文件链接            | 展示；History 和已发布媒体读取；每条视频的 `url` 是播放器加载的文件                                                     |
+| 扩展性视图：每增加 GPU 的加速比与效率                      | `view=scaling`；与页面共用 `scaling.ts` 中的 `scalingView`                                                              |
+| 引擎对比（仅 API）                                         | `view=engines`，`engine-rows.ts` 中的 `enginesView`                                                                     |
+| 部署详情的可重复性                                         | `view=repeatability`；`repeatability.ts` 基于全部已发布 History 页面计算                                                |
+| 部署详情的耗时拆分                                         | `view=detail`（需带 `r_point`）；从该数据点的产物读取 `timeSplit`（`time-split.ts`）                                    |
+| 部署详情的峰值显存                                         | `view=detail`；`peakMemoryMb` 及 `cardMemoryGb`                                                                         |
+| 部署详情的配置标签页                                       | `view=detail`；`settings`、`gpuLayout`、`launchArgv`（`settings.ts`）                                                   |
+| 复现面板（详情按钮、图表数据点操作）                       | `view=detail`；`reproduce`（`reproduce.ts`）                                                                            |
+| 部署详情的功率时间序列                                     | `view=detail`；`powerTrace`，功率无效时为 `[]`                                                                          |
 
 - “被忽略”的参数仍会被接受，因此旧链接和 API 调用继续可用。
 - `format=csv` 只适用于 overview；其他视图传入时返回 400。
 - 一致性测试位于 `packages/app/src/app/api/v1/views/video/route.test.ts`。
-- 视频结果的控件、说明展开和视频文件链接都会记录 `video_results_*` 事件。共享的 `InfoHelp` 保留 `selector_option_help_opened` 事件。
+- 视频结果的控件、说明展开和视频文件链接都会记录 `video_results_*` 事件。文件验收展开记录 `video_results_file_checks_toggled` 及展开状态。共享的 `InfoHelp` 保留 `selector_option_help_opened` 事件。

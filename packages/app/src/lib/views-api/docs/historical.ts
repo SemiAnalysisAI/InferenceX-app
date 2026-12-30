@@ -3,6 +3,8 @@ import { TOKEN_SCENARIO_KEYS } from '@semianalysisai/inferencex-constants';
 import type { ApiOperation, ApiParameter, ApiResponse } from '@/lib/api/api-documentation';
 import {
   API_BASE_URL,
+  DEFAULT_PRECISIONS_NOTE,
+  DEFAULT_SCENARIO_NOTE,
   MODEL_PARAM_FORMS,
   MODEL_RELEASE_LINE_NOTE,
 } from '@/lib/api/api-documentation-base';
@@ -27,8 +29,8 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'enum',
     description: text(
-      "line returns the original trend series. waterfall also returns baseline, record-setting changes, and best-observed steps with source runs and strictly matched PR links. Synthetic extensions and recoveries are excluded. Output-only metrics exclude curves without recorded output throughput; excludedPointCount reports omitted dates. Lower-is-better metrics use descending changes. Links identify source curves, not isolated causal effects. frontier returns the data behind the dashboard's Frontier, Compare and Software gains views in `frontier`: each series' Pareto frontier (interactivity vs the metric) on every date it changed, using each configuration's full sweeps from the 7 days up to that date (or its latest earlier full sweep), where a sweep with fewer than 60% of the points of that configuration's median over its previous 5 sweeps is treated as a partial nightly and skipped; the owner of every interactivity level per date (the series with the best measured value at that interactivity or faster, no interpolation); and every change of owner with its multiplier, cause and how long it held. target and extendToDate do not apply to frontier.",
-      'line 返回原始趋势线。waterfall 还返回基线、刷新最佳纪录的变化及最佳观测值，并附源运行记录及严格匹配的 PR 链接。不包含补齐点及性能恢复。输出 token 指标会排除缺少输出吞吐量实测记录的曲线，excludedPointCount 报告省略的日期数。越低越好的指标使用下降变化量。链接标识源曲线，不代表单个变更的独立效果。frontier 在 `frontier` 字段中返回仪表盘“前沿”“对比”“软件提升”视图背后的数据：每条序列（交互性与所选指标）的帕累托前沿在每次变化日期的取值，每个日期取各配置截至该日期 7 天内的完整扫描（若 7 天内没有，则取更早的最近一次完整扫描）；若某次扫描的数据点少于该配置前 5 次扫描中位数的 60%，视为未跑完的夜间扫描并跳过；每个日期各交互性水平的归属（在该交互性或更高交互性下实测值最优的序列，不做插值）；以及每次归属变化的倍数、原因和持续时长。target 与 extendToDate 不适用于 frontier。',
+      "line returns the original trend series; every measured point lists the runs behind it in sources. waterfall also returns baseline, record-setting changes, and best-observed steps with source runs and strictly matched PR links. Synthetic extensions and recoveries are excluded. Output-only metrics exclude curves without recorded output throughput; excludedPointCount reports omitted dates. Lower-is-better metrics use descending changes. Links identify source curves, not isolated causal effects. frontier returns the data behind the dashboard's Frontier, Compare and Software gains views in `frontier`: each series' Pareto frontier (interactivity vs the metric) on every date it changed, using each configuration's full sweeps from the 7 days up to that date (or its latest earlier full sweep), where a sweep with fewer than 60% of the points of that configuration's median over its previous 5 sweeps is treated as a partial nightly and skipped; the owner of every interactivity level per date (the series with the best measured value at that interactivity or faster, no interpolation); and every change of owner with its multiplier, cause and how long it held. target and extendToDate do not apply to frontier.",
+      'line 返回原始趋势线，每个实测点在 sources 中列出其来源 run。waterfall 还返回基线、刷新最佳纪录的变化及最佳观测值，并附源运行记录及严格匹配的 PR 链接。不包含补齐点及性能恢复。输出 token 指标会排除缺少输出吞吐量实测记录的曲线，excludedPointCount 报告省略的日期数。越低越好的指标使用下降变化量。链接标识源曲线，不代表单个变更的独立效果。frontier 在 `frontier` 字段中返回仪表盘“前沿”“对比”“软件提升”视图背后的数据：每条序列（交互性与所选指标）的帕累托前沿在每次变化日期的取值，每个日期取各配置截至该日期 7 天内的完整扫描（若 7 天内没有，则取更早的最近一次完整扫描）；若某次扫描的数据点少于该配置前 5 次扫描中位数的 60%，视为未跑完的夜间扫描并跳过；每个日期各交互性水平的归属（在该交互性或更高交互性下实测值最优的序列，不做插值）；以及每次归属变化的倍数、原因和持续时长。target 与 extendToDate 不适用于 frontier。',
     ),
     schema: { type: 'string', enum: ['line', 'waterfall', 'frontier'], default: 'line' },
     example: 'waterfall',
@@ -71,14 +73,10 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'enum',
     description: text(
-      'Workload scenario. Aliases like 8k-1k and agentic are accepted.',
-      '工作负载场景。也接受 8k-1k、agentic 等别名。',
+      `Workload scenario. Aliases like 8k-1k and agentic are accepted. ${DEFAULT_SCENARIO_NOTE.en}`,
+      `工作负载场景。也接受 8k-1k、agentic 等别名。${DEFAULT_SCENARIO_NOTE.zh}`,
     ),
-    schema: {
-      type: 'string',
-      enum: TOKEN_SCENARIO_KEYS,
-      default: '8k/1k',
-    },
+    schema: { type: 'string', enum: TOKEN_SCENARIO_KEYS },
     example: 'agentic-traces',
   },
   {
@@ -123,8 +121,8 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'string',
     description: text(
-      'Comma-separated precisions. For AgentX on Qwen3.8-Flash-Next, Qwen3.5, GLM-5.2 and GLM-5.3-Flash, the default includes FP4 and FP8 where available. Otherwise the dashboard selects the precision with the most curves, or all precisions if any has fewer than four curves. Explicit selections such as precisions=fp8 override the default. With multiple precisions, each hardware gets one line per precision (key hwKey__precision).',
-      '逗号分隔的精度列表。对于 Qwen3.8-Flash-Next、Qwen3.5、GLM-5.2 和 GLM-5.3-Flash 的 AgentX 数据，默认选中有数据的 FP4 和 FP8。其他情况下默认选择曲线最多的精度；若任一精度的曲线少于 4 条，则选中所有精度。显式指定精度（如 precisions=fp8）可覆盖默认值。选择多个精度时，每个硬件会按精度分线（键为 hwKey__precision）。',
+      `Comma-separated precisions. ${DEFAULT_PRECISIONS_NOTE.en} With multiple precisions, each hardware gets one line per precision (key hwKey__precision).`,
+      `逗号分隔的精度列表。${DEFAULT_PRECISIONS_NOTE.zh}选择多个精度时，每个硬件会按精度分线（键为 hwKey__precision）。`,
     ),
     schema: { type: 'string', description: 'Comma-separated list of fp4|fp4fp8|fp8|bf16|int4' },
     example: 'fp8,bf16',
@@ -191,13 +189,25 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'enum',
     description: text(
-      'Response encoding. csv returns one row per line point or waterfall step, with targetInteractivity, interactivityStatistic and interactivityField. Waterfall rows include JSON-encoded runUrls and prLinks arrays. Frontier rows are one frontier vertex per series and change date.',
-      '响应编码。csv 为每个趋势点或瀑布图步骤返回一行，并包含 targetInteractivity、interactivityStatistic 和 interactivityField。瀑布图的 runUrls 和 prLinks 列为 JSON 编码的数组。chart=frontier 时，每行是一条序列在一个变化日期上的一个前沿顶点。',
+      'Response encoding. csv returns one row per line point or waterfall step, with targetInteractivity, interactivityStatistic and interactivityField. Trend rows end with a JSON-encoded runUrls array, empty on synthetic points. Waterfall rows include JSON-encoded runUrls and prLinks arrays. Frontier rows are one frontier vertex per series and change date.',
+      '响应编码。csv 为每个趋势点或瀑布图步骤返回一行，并包含 targetInteractivity、interactivityStatistic 和 interactivityField。趋势行的最后一列 runUrls 为 JSON 编码的数组，补齐点为空数组。瀑布图的 runUrls 和 prLinks 列为 JSON 编码的数组。chart=frontier 时，每行是一条序列在一个变化日期上的一个前沿顶点。',
     ),
     schema: { type: 'string', enum: ['json', 'csv'], default: 'json' },
     example: 'csv',
   },
 ];
+
+const trendSourcesSchema = arraySchema(
+  objectSchema({
+    date: stringSchema,
+    runId: integerSchema,
+    model: stringSchema,
+    precision: stringSchema,
+    hwKey: stringSchema,
+    benchmarkType: stringSchema,
+    runUrl: stringSchema,
+  }),
+);
 
 const responseSchema = objectSchema(
   {
@@ -231,6 +241,11 @@ const responseSchema = objectSchema(
                 date: { type: 'string', format: 'date' },
                 value: numberSchema,
                 synthetic: booleanSchema,
+                sources: {
+                  ...trendSourcesSchema,
+                  description:
+                    'Runs whose curve the value is interpolated on, one entry per run. Empty on synthetic points, which repeat the last measured value, and where a row records no run URL.',
+                },
               },
               ['date', 'value'],
             ),
@@ -242,17 +257,7 @@ const responseSchema = objectSchema(
               from: numberSchema,
               to: numberSchema,
               delta: numberSchema,
-              sources: arraySchema(
-                objectSchema({
-                  date: stringSchema,
-                  runId: integerSchema,
-                  model: stringSchema,
-                  precision: stringSchema,
-                  hwKey: stringSchema,
-                  benchmarkType: stringSchema,
-                  runUrl: stringSchema,
-                }),
-              ),
+              sources: trendSourcesSchema,
               prLinks: arraySchema(stringSchema),
               linksAvailable: booleanSchema,
             }),

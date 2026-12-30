@@ -10,7 +10,6 @@ import type { PowerTier } from '@/lib/power/power-tier';
 import type { SystemPowerEstimate } from '@/lib/power/modeled-system-power';
 import type { MetricKey } from './metric-registry';
 import type { FixedSequenceStatistic } from './utils/resolveXAxisField';
-import type { BlockedComparisonToggle } from './utils/comparison-exclusion';
 import type { XAxisMode } from './hooks/chart-data-core';
 import type { PowerBasis } from '@/lib/power/power-basis';
 import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
@@ -160,6 +159,12 @@ export interface AggDataEntry {
   router_version?: string;
   spec_algorithm?: string;
   spec_draft_model?: string;
+  /** Speculative-decoding acceptance length the run was pinned to (golden AL). */
+  spec_acceptance_length?: number;
+  /** Chip key of the prefill pool; set only when it differs from the decode pool's. */
+  prefill_hw?: string;
+  /** Chip key of the decode pool; set only when it differs from the prefill pool's. */
+  decode_hw?: string;
   server_gpu_cache_hit_rate?: number;
   server_cache_incomplete?: number;
   server_counter_status?: ServerCounterStatus;
@@ -173,6 +178,8 @@ export interface AggDataEntry {
   num_requests_successful?: number;
   total_prompt_tokens?: number;
   total_generation_tokens?: number;
+  client_prompt_tokens?: number;
+  client_generation_tokens?: number;
 }
 
 type AggDataConflictKeys =
@@ -422,6 +429,11 @@ export interface ScatterGraphProps {
   chartDefinition: ChartDefinition;
   caption?: React.ReactNode;
   footer?: React.ReactNode;
+  /**
+   * Drops the legend panel and names every curve on the plot instead. A phone-width plot with
+   * more curves than it can label keeps the legend.
+   */
+  hideLegend?: boolean;
   onShowTable?: () => void;
   showAllHardwareTypes?: boolean;
   hardwareConfigOverride?: HardwareConfig;
@@ -473,6 +485,8 @@ export type AvailableQuickFilters = QuickFilters;
 
 export interface InferenceDataContextType {
   hwTypesWithData: Set<string>;
+  /** The lines "Reset filter" brings back. */
+  resetHwTypes: Set<string>;
   hardwareConfig: HardwareConfig;
   graphs: RenderableGraph[];
   selectionPoints: InferenceData[];
@@ -480,7 +494,7 @@ export interface InferenceDataContextType {
   refreshing: boolean;
   error: string | null;
   availableQuickFilters: AvailableQuickFilters;
-  availableGPUs: { value: string; label: string }[];
+  availableGPUs: { value: string; label: string; keywords?: string }[];
   availableDates: string[];
   dateRangeAvailableDates: string[];
   isCheckingAvailableDates: boolean;
@@ -498,8 +512,6 @@ export interface InferenceFiltersContextType {
    * active selection. Unofficial-run overlays seed their official selection from it.
    */
   requestedHwTypes: ReadonlySet<string> | null;
-  /** Inactive hardware keys whose legend toggle the engine exclusion blocks. */
-  blockedHwToggles: ReadonlyMap<string, BlockedComparisonToggle>;
   /**
    * A model, sequence or precision pick is still rendering. The legend shows the old scope until
    * it lands, so hardware actions do nothing and legends render busy.
@@ -597,7 +609,7 @@ export interface InferenceActionsContextType {
     prev: Set<string>,
     item: string,
     allItems: Set<string>,
-  ) => Set<string> | null;
+  ) => Set<string>;
   setSelectedModel: (model: Model) => void;
   setSelectedScenario: (scenario: Scenario) => void;
   setSelectedPrecisions: (precisions: string[]) => void;

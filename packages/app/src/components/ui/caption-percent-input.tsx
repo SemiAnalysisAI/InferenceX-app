@@ -23,7 +23,7 @@ export function CaptionPercentInput({
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-md border border-input px-2 text-xs font-medium text-foreground',
+        'inline-flex items-center rounded-md border border-input px-2 text-base font-medium text-foreground md:text-xs',
         CONTROL_HEIGHT.sm,
         "after:content-['%'] hover:bg-muted/60 has-[input:focus-visible]:border-ring has-[input:focus-visible]:ring-ring/50 has-[input:focus-visible]:ring-[3px]",
         className,
@@ -43,7 +43,7 @@ export function CaptionPercentInput({
         onBlur={onBlur}
         onWheel={(event) => event.currentTarget.blur()}
         style={{ width: `${Math.max(value.length, 1) + 0.5}ch` }}
-        className="h-5 min-w-0 bg-transparent text-right text-xs font-medium tabular-nums text-foreground outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        className="h-6 min-w-0 bg-transparent text-right text-base font-medium tabular-nums text-foreground outline-none [appearance:textfield] md:h-5 md:text-xs [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       />
     </span>
   );

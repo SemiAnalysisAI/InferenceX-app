@@ -8,7 +8,7 @@ import { ArrowLeft } from 'lucide-react';
 import { DB_MODEL_TO_DISPLAY } from '@semianalysisai/inferencex-constants';
 
 import { useAgenticAggregates } from '@/hooks/api/use-agentic-aggregates';
-import { type RequestChartData, useRequestChartData } from '@/hooks/api/use-request-chart-data';
+import { useRequestChartData } from '@/hooks/api/use-request-chart-data';
 import { useRequestTimeline } from '@/hooks/api/use-request-timeline';
 import {
   type PointMeta,
@@ -29,20 +29,21 @@ import { currentChartSearch } from '@/lib/routing/url-state';
 import { resolveAgenticDetailOrigin } from '@/lib/routing/agentic-detail-origin';
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
 
+import { usesPromptDenominator } from './metric-scope';
+import { hasCombinedCache, metricSourceSeries } from './server-chart-data';
 import { MetricScopeNote, metricScope, MetricSourceToolbar } from './metric-source-toolbar';
 import { InfoHelp } from '@/components/ui/option-info';
 import { METRIC_HELP } from './metric-help';
 import { chartAvailability, traceBlockReason } from './counter-availability';
 import {
   phaseBoundarySec,
-  sliceRequestChartDataByPhase,
   sliceServerSeriesByPhase,
-  timelineHasWarmup,
   type PhaseSlicedSeries,
   type ServerSeriesLike,
   type StagePhase,
 } from './phase-slice';
-import { combinedChartCache, PointSummary } from './point-summary';
+import { PointSummary } from './point-summary';
+import type { RequestCharts } from './request-charts';
 import { RequestMetricOverTime, SequenceMetricCard } from './request-metric-cards';
 import {
   InflightUniqueTokensCard,
@@ -299,25 +300,17 @@ function PointDetail({ id }: Props) {
   const timelineQuery = useRequestTimeline(id, view === 'timeline' && !traceBlocked);
 
   const [phase, setPhase] = useState<StagePhase>('profiling');
-  const hasWarmup = useMemo(() => timelineHasWarmup(requestChartData), [requestChartData]);
+  const hasWarmup = requestChartData?.hasWarmup ?? false;
   const effectivePhase: StagePhase = hasWarmup ? phase : 'profiling';
-
-  const boundarySec = useMemo(
-    () => phaseBoundarySec(metrics, requestChartData),
-    [metrics, requestChartData],
-  );
-  const phaseRequestData = useMemo(
-    () =>
-      requestChartData ? sliceRequestChartDataByPhase(requestChartData, effectivePhase) : null,
-    [requestChartData, effectivePhase],
-  );
+  const boundarySec = phaseBoundarySec(metrics, requestChartData?.boundaryNs);
+  const requestCharts = requestChartData?.phases[effectivePhase] ?? null;
 
   const scope = useMemo(() => metricScope(metrics, locale), [metrics, locale]);
   const selectedMetricSource = scope.sources.find(({ source }) => source.id === selection);
   const metricSourceId = selectedMetricSource?.source.id ?? 'all';
   const scopeLabel = selectedMetricSource?.label ?? scope.label;
   const availability = chartAvailability(
-    scope.responseOnly ? null : metrics,
+    scope.responseOnly && !scope.layoutWithheld ? null : metrics,
     locale,
     Boolean(selectedMetricSource),
   );
@@ -330,19 +323,7 @@ function PointDetail({ id }: Props) {
     if (traceBlocked || scope.responseOnly) return undefined;
     if (metricSourceId === 'all') return metrics ?? undefined;
     const src = metricSourceQuery.data;
-    if (src) {
-      return {
-        kvCacheUsage: src.kvCacheUsage,
-        prefixCacheHitRate: src.prefixCacheHitRate,
-        queueDepth: src.queueDepth,
-        promptTokensBySource: src.promptTokensBySource,
-        prefillTps: src.promptTps,
-        decodeTps: src.generationTps,
-        prefixCacheHitsTps: src.prefixCacheHitsTps,
-        hostKvCacheUsage: src.hostKvCacheUsage,
-        kvCacheUsageByEngine: src.kvCacheUsageByEngine,
-      };
-    }
+    if (src) return metricSourceSeries(src);
     return undefined;
   }, [metrics, metricSourceId, metricSourceQuery.data, traceBlocked, scope.responseOnly]);
   const serverLoading =
@@ -368,7 +349,7 @@ function PointDetail({ id }: Props) {
     (sliced?.series.decodeTps.length ?? 0) > 1 ||
     (sliced?.series.prefixCacheHitRate.length ?? 0) > 1;
   const serverSeconds = sliced && Math.round(sliced.durationS);
-  const clientSeconds = phaseRequestData && Math.round(phaseRequestData.durationS);
+  const clientSeconds = requestCharts && Math.round(requestCharts.durationS);
 
   return (
     <div className="flex flex-col gap-4 py-6">
@@ -457,7 +438,7 @@ function PointDetail({ id }: Props) {
         )}
         {renderedView === 'timeline' && traceReady && timelineQuery.data && (
           <span className="text-xs text-muted-foreground">
-            {timelineQuery.data.requests.length} {t.requests}
+            {timelineQuery.data.count} {t.requests}
           </span>
         )}
       </div>
@@ -486,7 +467,10 @@ function PointDetail({ id }: Props) {
           <PowerTelemetryView
             id={id}
             enabled
-            hardware={siblingsData?.sku.hardware}
+            // A mixed-hardware run lists its decode chip, which is not the prefill traces' chip.
+            hardware={
+              siblingsData?.sku.mixed_pool_hardware ? undefined : siblingsData?.sku.hardware
+            }
             serverMetricsEnabled={!traceBlocked}
           />
         ) : renderedView === 'aggregates' ? (
@@ -500,6 +484,7 @@ function PointDetail({ id }: Props) {
           ) : traceBlocked && !aggregateSiblings?.length ? null : (
             <AggregatesGrid
               siblings={aggregateSiblings ?? []}
+              framework={siblingsData?.sku.framework}
               aggregates={aggregatesQuery.data}
               isLoading={aggregatesQuery.isLoading}
               blockedPrefixId={metrics && chartAvailability(metrics, locale).cache ? id : undefined}
@@ -529,7 +514,7 @@ function PointDetail({ id }: Props) {
             <MetricScopeNote scope={scope} diagnostic={Boolean(selectedMetricSource)} />
             {sliced &&
               !requestChartQuery.isLoading &&
-              (!phaseRequestData || (hasWarmup && boundarySec === null) ? (
+              (!requestCharts || (hasWarmup && boundarySec === null) ? (
                 <p className="text-xs text-muted-foreground">{t.fullTrace}</p>
               ) : serverSeconds && clientSeconds && serverSeconds !== clientSeconds ? (
                 <div className="flex items-start gap-1 text-xs text-muted-foreground">
@@ -574,9 +559,9 @@ function PointDetail({ id }: Props) {
             )}
             <PointCharts
               strings={t}
-              timeline={phaseRequestData}
-              timelineLoading={requestChartQuery.isLoading || metricsQuery.isLoading}
-              timelineFailed={requestChartQuery.isError}
+              requestCharts={requestCharts}
+              requestChartsLoading={requestChartQuery.isLoading || metricsQuery.isLoading}
+              requestChartsFailed={requestChartQuery.isError}
               sliced={sliced}
               requestActivityView={requestActivityView}
               onRequestActivityViewChange={setRequestActivityView}
@@ -587,18 +572,13 @@ function PointDetail({ id }: Props) {
               prefixMeta={selectedMetricSource || availability.cache ? undefined : metrics?.meta}
               pooledGauges={!selectedMetricSource && scope.pooledGauges}
               responseOnly={scope.responseOnly || (metricsQuery.isError && !metrics)}
-              promptDenominator={
-                selectedMetricSource
-                  ? ['role:prefill', 'role:decode'].includes(metricSourceId)
-                  : scope.scope === 'service' &&
-                    scope.family !== 'atom' &&
-                    scope.family !== 'tokenspeed'
-              }
+              promptDenominator={usesPromptDenominator(
+                scope,
+                selectedMetricSource ? metricSourceId : null,
+              )}
               combinedCache={Boolean(
                 metrics &&
-                (combinedChartCache(metrics.meta, baseServerSeries?.promptTokensBySource) ||
-                  (scope.family === 'trt' &&
-                    baseServerSeries?.promptTokensBySource['cache hit']?.length)),
+                hasCombinedCache(metrics, scope.family, baseServerSeries?.promptTokensBySource),
               )}
               atom={scope.family === 'atom'}
               throughputSeries={throughputSeries}
@@ -617,9 +597,9 @@ function PointDetail({ id }: Props) {
 const PointCharts = memo(
   ({
     strings: t,
-    timeline,
-    timelineLoading,
-    timelineFailed,
+    requestCharts,
+    requestChartsLoading,
+    requestChartsFailed,
     sliced,
     requestActivityView,
     onRequestActivityViewChange,
@@ -638,9 +618,9 @@ const PointCharts = memo(
     kvCachePoolTokens,
   }: {
     strings: (typeof AGENTIC_POINT_DETAIL_STRINGS)[keyof typeof AGENTIC_POINT_DETAIL_STRINGS];
-    timeline: RequestChartData | null;
-    timelineLoading: boolean;
-    timelineFailed: boolean;
+    requestCharts: RequestCharts | null;
+    requestChartsLoading: boolean;
+    requestChartsFailed: boolean;
     sliced: PhaseSlicedSeries<ServerSeriesLike> | null | undefined;
     requestActivityView: RequestActivityView;
     onRequestActivityViewChange: (view: RequestActivityView) => void;
@@ -659,23 +639,31 @@ const PointCharts = memo(
     kvCachePoolTokens: number | null;
   }) => (
     <div className="grid grid-cols-1 gap-x-8 gap-y-10 lg:grid-cols-2">
-      {!timelineFailed && (
+      {!requestChartsFailed && (
         <>
-          <SequenceMetricCard metric="isl" timeline={timeline} timelineLoading={timelineLoading} />
-          <SequenceMetricCard metric="osl" timeline={timeline} timelineLoading={timelineLoading} />
+          <SequenceMetricCard
+            metric="isl"
+            requestCharts={requestCharts}
+            isLoading={requestChartsLoading}
+          />
+          <SequenceMetricCard
+            metric="osl"
+            requestCharts={requestCharts}
+            isLoading={requestChartsLoading}
+          />
 
           <RequestMetricOverTime
             title={t.interactivityOverTime}
             metric="interactivity"
-            timeline={timeline}
-            isLoading={timelineLoading}
+            requestCharts={requestCharts}
+            isLoading={requestChartsLoading}
           />
 
           <RequestMetricOverTime
             title={t.ttftOverTime}
             metric="ttft"
-            timeline={timeline}
-            isLoading={timelineLoading}
+            requestCharts={requestCharts}
+            isLoading={requestChartsLoading}
             latencySelector
           />
         </>
@@ -688,9 +676,9 @@ const PointCharts = memo(
       <RequestActivityCard
         sliced={sliced}
         scopeLabel={pooledGauges ? null : scopeLabel}
-        phaseTimeline={timeline}
-        timelineLoading={timelineLoading}
-        timelineError={timelineFailed ? t.requestChartsError : undefined}
+        requestCharts={requestCharts}
+        requestChartsLoading={requestChartsLoading}
+        requestChartsError={requestChartsFailed ? t.requestChartsError : undefined}
         view={responseOnly ? undefined : requestActivityView}
         onViewChange={onRequestActivityViewChange}
       />
@@ -733,10 +721,10 @@ const PointCharts = memo(
         </>
       )}
 
-      {!timelineFailed && (
+      {!requestChartsFailed && (
         <InflightUniqueTokensCard
-          phaseTimeline={timeline}
-          timelineLoading={timelineLoading}
+          requestCharts={requestCharts}
+          isLoading={requestChartsLoading}
           kvCachePoolTokens={kvCachePoolTokens}
         />
       )}

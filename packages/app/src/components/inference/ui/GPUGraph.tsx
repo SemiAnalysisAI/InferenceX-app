@@ -3,6 +3,7 @@
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
 import { getMeasuredMetricConfig } from '@/components/inference/measured-metric-config';
 import { track } from '@/lib/analytics/analytics';
+import { usePerfRulerStore } from '@/components/inference/perf-ruler-store';
 import { useDialogCloseTracking } from '@/lib/analytics/use-dialog-close-tracking';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { useEphemeralUrlState } from '@/hooks/useUrlState';
@@ -22,10 +23,7 @@ import { InlineNudgeSlot } from '@/components/nudges/inline-nudge-slot';
 import { EngineComparisonConflictNotice } from '@/components/inference/ui/engine-comparison-conflict-notice';
 import { NUDGE_SLOTS } from '@/lib/nudges/inline-slot';
 import { Button } from '@/components/ui/button';
-import {
-  OFFICIAL_PREVIEW_SERIES,
-  selectPreviewSeries,
-} from '@/components/ui/official-preview-notice';
+import { OFFICIAL_PREVIEW_SERIES, selectPreviewSeries } from '@/lib/benchmarks/official-preview';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 import { getHardwareConfig } from '@/lib/catalog/constants';
 import { getInferenceHardwareConfig, getOverlayLineLabel } from '@/lib/benchmarks/inference-labels';
@@ -46,7 +44,7 @@ import type { ContinuousScale } from '@/lib/d3-chart/types';
 import {
   applyHoverState,
   applyNormalState,
-  formatLargeNumber,
+  compactAxisTickFormat,
   getShapeKeyForPrecision,
   HIT_AREA_RADIUS,
   logTickFormat,
@@ -90,6 +88,7 @@ import { useComparisonSeries } from '@/components/inference/hooks/useComparisonS
 import { usePowerTraceAction } from '@/components/inference/hooks/usePowerTraceAction';
 import { pointLabelText } from '@/components/inference/ui/point-label';
 import { scatterPointConfigId } from '@/components/inference/utils/point-identity';
+import { PhoneChartNotices } from '@/components/inference/powerx/PowerXChartNotices';
 import {
   type KnownIssueAnnotation,
   createKnownIssueLayer,
@@ -110,6 +109,7 @@ import {
   clearPerfRulers,
   computeIsoXRulerGeometry,
   computePerfRulerLabelLayouts,
+  perfRulerLabelFontSize,
   deletePerfRuler,
   EMPTY_PERF_RULER_STATE,
   intersectPathAtX,
@@ -120,6 +120,9 @@ import {
   perfRulerCurveSet,
   prunePerfRulers,
   renderPerfRulers,
+  renderMaxXRulers,
+  computeMaxXRulerGeometry,
+  type MaxXRulerGeometry,
   type PerfRulerEndInput,
   type PerfRulerGeometry,
   type PerfRulerRenderEntry,
@@ -127,11 +130,13 @@ import {
 } from '@/lib/d3-chart/layers/perf-ruler';
 import {
   keepPointLabelsInPlot,
+  NARROW_PILL_LIMIT,
   parallelismLabelBoxes,
   pillObstacles,
   placeLineLabels,
   renderLineLabels,
   updateRenderedLineLabels,
+  wrapDateLabel,
   type LineLabelSeries,
   type PillOccluder,
 } from '@/components/inference/ui/line-label-layer';
@@ -258,6 +263,7 @@ const GPUGraph = React.memo(
     footer,
     overlayData,
     runNumbering: providedRunNumbering,
+    hideLegend = false,
   }: ScatterGraphProps) => {
     const { hardwareConfig } = useInferenceData();
     const {
@@ -281,10 +287,11 @@ const GPUGraph = React.memo(
       useAdvancedLabels,
       showConcurrencyLabels,
       highContrast,
-      showLineLabels,
+      showLineLabels: preferLineLabels,
       showOffloadingLabel,
       showFrameworkLabel,
     } = useInferenceDisplay();
+    const showLineLabels = preferLineLabels || hideLegend;
     const pointLabelsVisible = showPointLabels || useAdvancedLabels || showConcurrencyLabels;
     const {
       setSelectedDates,
@@ -520,7 +527,7 @@ const GPUGraph = React.memo(
         };
       });
       for (const previewConfig of OFFICIAL_PREVIEW_SERIES) {
-        const previewSeries = selectPreviewSeries(officialPoints, previewConfig.baseGpuKeys);
+        const previewSeries = selectPreviewSeries(officialPoints, previewConfig);
         if (previewSeries === null) continue;
 
         const { hwKey, points: previewPoints } = previewSeries;
@@ -552,6 +559,22 @@ const GPUGraph = React.memo(
       locale,
     ]);
 
+    const noticeActions = useMemo(
+      () => ({
+        onLinkClick: (annotation: KnownIssueAnnotation) =>
+          annotation.issue &&
+          track('inference_known_issue_clicked', {
+            gpu: annotation.issue.hwKey,
+            issue: annotation.issue.issueRef,
+          }),
+        onDismiss: (annotation: KnownIssueAnnotation) => {
+          track('inference_chart_notice_dismissed', { notice: chartNoticeKey(annotation) });
+          dismissNotice(annotation);
+        },
+        dismissLabel: locale === 'zh' ? '关闭提示' : 'Dismiss notice',
+      }),
+      [dismissNotice, locale],
+    );
     const knownIssueLayer = useMemo(
       () =>
         createKnownIssueLayer(
@@ -562,17 +585,7 @@ const GPUGraph = React.memo(
             foreground: getCssColor('--foreground'),
             mutedForeground: getCssColor('--muted-foreground'),
             topInset: betterCornerTopInset(betterDirection),
-            onLinkClick: (annotation) =>
-              annotation.issue &&
-              track('inference_known_issue_clicked', {
-                gpu: annotation.issue.hwKey,
-                issue: annotation.issue.issueRef,
-              }),
-            onDismiss: (annotation) => {
-              track('inference_chart_notice_dismissed', { notice: chartNoticeKey(annotation) });
-              dismissNotice(annotation);
-            },
-            dismissLabel: locale === 'zh' ? '关闭提示' : 'Dismiss notice',
+            ...noticeActions,
           }),
           `${paletteIdentity}:${[...dismissedNotices].join(',')}:${betterCornerTopInset(betterDirection)}`,
         ),
@@ -582,9 +595,8 @@ const GPUGraph = React.memo(
         knownIssueAnnotations,
         getCssColor,
         paletteIdentity,
-        dismissNotice,
+        noticeActions,
         dismissedNotices,
-        locale,
       ],
     );
 
@@ -608,6 +620,7 @@ const GPUGraph = React.memo(
       }
       return [yMin, yExtent[1] * 1.05] as [number, number];
     }, [scaleData, logScale]);
+    const yTickFormat = useMemo(() => compactAxisTickFormat(yDomain), [yDomain]);
 
     const pointIdentity = useCallback(
       (point: InferenceData) =>
@@ -692,7 +705,8 @@ const GPUGraph = React.memo(
           { key: string; graphId: string; points: InferenceData[] }
         >();
         for (const [key, points] of Object.entries(rooflines)) {
-          if (points.length < 2 || !isRooflineVisible(key)) continue;
+          // Without a legend, a one-point series still needs its name on the plot.
+          if (points.length < (hideLegend ? 1 : 2) || !isRooflineVisible(key)) continue;
           const graphId = seriesIdOf(points[0]);
           const previous = bestByGraph.get(graphId);
           if (!previous || points.length > previous.points.length) {
@@ -747,11 +761,17 @@ const GPUGraph = React.memo(
         };
       };
 
+      const configureTextFor = (
+        plotWidth: number,
+      ): Parameters<typeof renderLineLabels>[2]['configureText'] =>
+        hideLegend ? (text, label) => wrapDateLabel(text, label.label, plotWidth) : undefined;
+
       return {
         type: 'custom',
         key: 'line-labels',
         displayIdentity: `${showLineLabels ? 'visible' : 'hidden'}:${showFrameworkLabel}:${paletteIdentity}`,
         render: (zoomGroup, ctx) => {
+          const configureText = configureTextFor(ctx.width);
           const { labels, occluders } = placeLabels(
             ctx.xScale as ContinuousScale,
             ctx.yScale as ContinuousScale,
@@ -762,10 +782,12 @@ const GPUGraph = React.memo(
             opacity: showLineLabels ? 0.95 : 0,
             occluders,
             labelEverySeries: true,
+            configureText,
           });
         },
         onDisplayUpdate: (zoomGroup, ctx) => {
           const transform = d3.zoomTransform(ctx.layout.svg.node()!);
+          const configureText = configureTextFor(ctx.width);
           const { labels, occluders } = placeLabels(
             transform.rescaleX(ctx.xScale as ContinuousScale),
             transform.rescaleY(ctx.yScale as ContinuousScale),
@@ -776,6 +798,7 @@ const GPUGraph = React.memo(
             opacity: showLineLabels ? 0.95 : 0,
             occluders,
             labelEverySeries: true,
+            configureText,
           });
           zoomGroup.selectAll('.line-label').raise();
         },
@@ -789,10 +812,12 @@ const GPUGraph = React.memo(
             opacity: showLineLabels ? 0.95 : 0,
             occluders,
             labelEverySeries: true,
+            zoom: ctx.transform.k,
           });
         },
       };
     }, [
+      hideLegend,
       showLineLabels,
       showFrameworkLabel,
       rooflines,
@@ -807,8 +832,19 @@ const GPUGraph = React.memo(
       unofficialRunInfos,
     ]);
 
-    const [perfRulerMode, setPerfRulerMode] = useState(false);
+    // Rulers from a saved link (i_rulers, i_hrulers), e.g. a news before/after chart.
+    const perfRulerStore = usePerfRulerStore();
+    const linkedRulers = perfRulerStore?.chartId === chartId ? perfRulerStore : undefined;
+    const [perfRulerMode, setPerfRulerMode] = useState(
+      () => (linkedRulers?.pending?.length ?? 0) > 0 || (linkedRulers?.maxX.length ?? 0) > 0,
+    );
     const [perfRulerState, setPerfRulerState] = useState<PerfRulerState>(EMPTY_PERF_RULER_STATE);
+    const linkedRulersSeededRef = useRef(false);
+    const linkedPendingRef = useRef(linkedRulers?.pending ?? null);
+    linkedPendingRef.current = linkedRulers?.pending ?? null;
+    const maxXRulersRef = useRef(linkedRulers?.maxX ?? []);
+    maxXRulersRef.current = linkedRulers?.maxX ?? [];
+    const maxXRulerPickMax = chartDefinition.chartType === 'interactivity';
     usePerfRulerAxisReset(
       perfRulerAxisMetricKey(chartDefinition.x_scale_field, selectedYAxisMetric),
       setPerfRulerState,
@@ -1016,6 +1052,22 @@ const GPUGraph = React.memo(
       ) => {
         perfRulerDrawCtxRef.current = { zoomGroup, xScale, yScale, width, height };
         syncPerfRulerHitPaths(zoomGroup);
+        const pending = linkedPendingRef.current;
+        if (!linkedRulersSeededRef.current && pending && pending.length > 0) {
+          const ready = pending.every((ruler) =>
+            [ruler.curveA, ruler.curveB].every(
+              (cls) => !zoomGroup.select(`.${CSS.escape(cls)}`).empty(),
+            ),
+          );
+          if (ready) {
+            linkedRulersSeededRef.current = true;
+            setPerfRulerState({
+              rulers: pending.map((ruler, index) => ({ ...ruler, id: index + 1 })),
+              draft: null,
+              nextId: pending.length + 1,
+            });
+          }
+        }
         const state = perfRulerStateRef.current;
         const entries: PerfRulerRenderEntry[] = [];
         if (perfRulerModeRef.current && state.rulers.length > 0) {
@@ -1037,6 +1089,7 @@ const GPUGraph = React.memo(
             chartWidth: width,
             chartHeight: height,
             obstacles: pillObstacles(zoomGroup),
+            fontSize: perfRulerLabelFontSize(width),
           });
           for (const [index, ruler] of state.rulers.entries()) {
             const geometry = geometries[index];
@@ -1044,9 +1097,33 @@ const GPUGraph = React.memo(
             if (geometry && layout) entries.push({ id: ruler.id, geometry, layout });
           }
         }
+        const maxXEntries: MaxXRulerGeometry[] = [];
+        for (const ruler of maxXRulersRef.current) {
+          const ends: { px: number; py: number; rawX: number }[] = [];
+          for (const cls of [ruler.curveA, ruler.curveB]) {
+            const node = zoomGroup.select<SVGPathElement>(`.${CSS.escape(cls)}`).node();
+            if (!node || typeof node.getPointAtLength !== 'function') break;
+            if (!isPerfRulerCurveVisible(node.style.opacity)) break;
+            const p0 = node.getPointAtLength(0);
+            const p1 = node.getPointAtLength(node.getTotalLength());
+            const end = p1.x >= p0.x === maxXRulerPickMax ? p1 : p0;
+            ends.push({ px: end.x, py: end.y, rawX: Number(xScale.invert(end.x)) });
+          }
+          if (ends.length !== 2) continue;
+          const geometry = computeMaxXRulerGeometry(ends[0], ends[1]);
+          if (geometry) maxXEntries.push(geometry);
+        }
+        renderMaxXRulers(zoomGroup, maxXEntries, {
+          color: 'var(--primary)',
+          halo: 'var(--background)',
+          caption: maxXRulerPickMax ? 'max interactivity' : 'min latency',
+          chartWidth: width,
+          chartHeight: height,
+        });
         renderPerfRulers(zoomGroup, entries, {
           color: 'var(--primary)',
           halo: 'var(--background)',
+          labelFontSize: perfRulerLabelFontSize(width),
           onDelete: (id) => {
             track('gpu_timeseries_perf_ruler_deleted');
             setPerfRulerState((prev) => deletePerfRuler(prev, id));
@@ -1057,7 +1134,7 @@ const GPUGraph = React.memo(
         );
         if (!dragHandles.empty()) dragHandles.call(perfRulerDrag);
       },
-      [syncPerfRulerHitPaths, perfRulerDrag],
+      [syncPerfRulerHitPaths, perfRulerDrag, maxXRulerPickMax],
     );
     drawPerfRulerRef.current = drawPerfRuler;
 
@@ -1086,6 +1163,7 @@ const GPUGraph = React.memo(
         display.ctx.width,
         display.ctx.height,
       );
+      if (Object.keys(rooflines).length === 0) return;
       setPerfRulerState((prev) =>
         prunePerfRulers(prev, (cls) => {
           if (!cls.startsWith(ROOFLINE_CLASS_PREFIX)) return false;
@@ -1465,7 +1543,12 @@ const GPUGraph = React.memo(
         watermark={getChartWatermark()}
         testId="gpu-graph"
         grabCursor={true}
-        caption={caption}
+        caption={
+          <>
+            {caption}
+            <PhoneChartNotices annotations={knownIssueAnnotations} {...noticeActions} />
+          </>
+        }
         footer={footer}
         xScale={{ type: 'linear', domain: xExtent, nice: true }}
         yScale={{ type: logScale ? 'log' : 'linear', domain: yDomain, nice: true }}
@@ -1476,7 +1559,7 @@ const GPUGraph = React.memo(
         }}
         yAxis={{
           label: yLabel,
-          tickFormat: logScale ? undefined : (d) => formatLargeNumber(d as number),
+          tickFormat: logScale ? undefined : (d) => yTickFormat(d as number),
           tickCount: 10,
         }}
         layers={[
@@ -1640,6 +1723,12 @@ const GPUGraph = React.memo(
           decorateRender(ctx);
         }}
         onExportRender={decorateRender}
+        hideLegend={
+          hideLegend &&
+          (allGraphs.filter(({ id }) => idsWithData.has(id)).length > NARROW_PILL_LIMIT
+            ? 'wide'
+            : true)
+        }
         legendElement={
           <>
             <InlineNudgeSlot slot={NUDGE_SLOTS.inferenceLegend} className="mb-2" />

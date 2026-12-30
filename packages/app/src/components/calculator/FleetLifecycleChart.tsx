@@ -413,7 +413,7 @@ const FleetLifecycleChart = React.memo(
       [valueOf],
     );
 
-    const sliceDate = useMemo(() => d3.timeFormat(dateFormats.tooltip), [dateFormats]);
+    const sliceDate = useMemo(() => d3.utcFormat(dateFormats.tooltip), [dateFormats]);
 
     const tooltipConfig = useMemo(() => {
       const valueHeader =
@@ -548,7 +548,7 @@ const FleetLifecycleChart = React.memo(
 
     const xAxisConfig = useMemo<AxisConfig>(
       () => ({
-        tickFormat: d3.timeFormat(dateFormats.axis) as any,
+        tickFormat: d3.utcFormat(dateFormats.axis) as any,
         tickCount: 8,
         ...(locale === 'zh'
           ? {

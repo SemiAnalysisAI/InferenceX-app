@@ -1,3 +1,4 @@
+import { group as groupBy } from 'd3';
 import { comparePrecisions } from '@/lib/benchmarks/default-precisions';
 import { engineSort } from './engines';
 import { hardwareSort } from './hardware';
@@ -54,12 +55,12 @@ export function engineRows<
       !isLossy(point),
   );
   const channel = (cell: T) => channelKey(cell.point.hardwareKey, Boolean(cell.overlay));
-  const groups = Map.groupBy(compared, (cell) => `${channel(cell)}:${precisionOf(cell.point)}`);
+  const groups = groupBy(compared, (cell) => `${channel(cell)}:${precisionOf(cell.point)}`);
   const rows = [...groups.values()].flatMap((group) => {
     const { hardwareKey } = group[0].point;
     const overlay = Boolean(group[0].overlay);
     const measured = new Set(group.map(engineOf));
-    return [...Map.groupBy(group, ({ point }) => point.participating!)].map(
+    return [...groupBy(group, ({ point }) => point.participating!)].map(
       ([gpus, sameCount]): EngineRow<T> => {
         const byEngine = new Map<string, T>();
         for (const cell of sameCount.toSorted(

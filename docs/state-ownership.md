@@ -10,6 +10,10 @@ and all other query parameters are carried forward. Model-specific paths and
 other dashboard defaults are unchanged. The read-only inference API still
 requires an explicit `model`; its example and the skills guide use `Kimi-K3`
 for parity with this navigation default.
+Share links leave out options at their default, so changing a default changes what older links
+open. `past-defaults-redirect.ts` lists the former defaults with the date each one changed, and
+the proxy writes them out for links on the bare Inference and calculator routes whose run date is
+older. Add a row there when a default changes.
 Tab navigation includes the retained model when returning to inference, so the
 entry redirect does not reset a user's selection.
 `GlobalFilterProvider` publishes the selected model to the client-only
@@ -276,8 +280,9 @@ on defaults.
 
 ### Re-hydration on client-side navigation
 
-`useUrlState` calls `refreshUrlParamsOnNavigation(pathname)` **during render**,
-guarded by a module-level last-pathname so it runs at most once per navigation.
+`useUrlState` calls `refreshUrlParamsOnNavigation(pathname, search)` **during render**.
+It runs at most once per navigation. `search` is the query the router opens the page
+with, because a link renders its page before the address bar shows it.
 The refresh first flushes pending debounced writes, then applies explicit
 destination parameters over that current state. This prevents a rapid filter
 change followed by a retained-provider tab switch from replaying the previous
@@ -286,8 +291,40 @@ selection.
 That ordering also matters because providers read `getUrlParam` in `useState`
 initialisers and mount effects, both of which run before any parent's layout
 effect. With the hook-level refresh, every provider sees the params of the page
-it actually landed on. The once-per-pathname guard keeps a late-mounting
-component from replaying a stale URL over subsequent filter changes.
+it actually landed on. A component that mounts late on the page on screen does not
+replay a stale URL over subsequent filter changes. `GlobalFilterProvider` starts on
+these values when a client navigation mounts it. Hydration has to match the server
+HTML, so a document load applies them in the provider's layout effect.
+
+A router push renders the destination before it writes the new URL. When the destination
+renders a `useUrlState` component, a write still waiting for its debounce settles on the page
+being left, whose URL is still in the address bar, so Back returns to that page with the pick.
+The address-bar stores hear of that rewrite after the render, and not at all if the router has
+committed by then. Two cases keep the old behavior. On Back or Forward the address bar has
+already moved, so the write settles later on the page arrived at. A link to a page without a
+`useUrlState` component, outside the dashboard shell, still loses a pick made in the last
+150 ms.
+
+Until the router commits, the page being left stays on screen. `showUrlStatePage` tracks the
+page on screen. If a component of that page renders again, it gets its own state back, and the
+destination applies its state again on its next render. Code that runs in an event handler on
+the page being left in this window reads the destination's state. When `TabNav`'s switch stops
+pending without committing, `dropPreparedNavigation` gives the page on screen its state back.
+
+A profit estimator route's URL is its whole state, so opening one drops what the other pages
+remember. `url-state.ts` sets those values aside and brings back the ones the next page does
+not set itself. After a tab switch to inference only the other tabs' options come back, because
+that href names every chart option it keeps. Back to a page the reader left for a profit route
+shows it as it was left. Its values count as explicit there, so the filter provider that mounts
+applies the run date and precisions too.
+
+Comparisons, model pages and articles are about a model and chips of their own. They open on
+those and their address, without what the dashboards remember. `url-state.ts` sets that aside and
+the next dashboard gets it back, without what the reader changed on such a page. Only the language
+switch, which opens the same page again, keeps those changes.
+
+`TabNav` ignores a second click on the tab that is still loading, and a tab click that a later
+click superseded. A click it ignores sends no `tab_changed` event.
 
 ### Share URL construction
 
@@ -340,6 +377,14 @@ tok/s/user), owned by `PowerXSurfaceProvider` context: read once on mount, writt
 headroom, GB300 NVL72 or the top row) are the Sizing to measured power panel's Read at,
 headroom and picked line, owned by `PowerXGwSizing` component state: read once on mount and
 written through `writeUrlParams` on each change.
+
+`i_costs` (inference scope, default `''`) is the custom chip prices, `chip:price` pairs joined by
+commas (`b200:,gb300:3.25`), owned by `InferenceProvider` as `userCosts` (filters context) with
+`setUserCosts` (actions). A pair without a number leaves that chip unpriced. Only prices that
+differ from the published owning cost on the link's TCO basis are named, or from the rental price
+if the value starts with `rental` (`rental,gb300:4.5`), so every other chip follows later price
+updates. It is read once on mount, written on each edit, and leaves the link when another metric
+than the two custom cost metrics is selected.
 
 `i_putil` (inference scope, default `'100'`) is the Utilization input under Advanced on the
 PowerX Energy tab, owned by `InferenceProvider` as `utilization` (display context) with

@@ -6,7 +6,6 @@ import { describe, expect, it, mock, spyOn } from 'bun:test';
 
 import {
   RUNNER_SUFFIX_RE,
-  assertRequestedRunAttempt,
   dedupeArtifactsByLogicalName,
   downloadArtifact,
   fetchRunAttempt,
@@ -53,14 +52,6 @@ describe('dedupeArtifactsByLogicalName', () => {
     const deduped = dedupeArtifactsByLogicalName([art('run-stats', '2026-06-01T00:00:00Z')]);
     expect(deduped.get('run-stats')?.name).toBe('run-stats');
   });
-});
-
-it('rejects a run URL whose requested attempt is no longer the current one', () => {
-  const url = 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/1/attempts/1';
-  expect(() => assertRequestedRunAttempt(url, 2)).toThrow(
-    'GitHub attempt 2 differs from requested 1',
-  );
-  expect(() => assertRequestedRunAttempt(url, 1)).not.toThrow();
 });
 
 describe('fetchRunAttempt', () => {

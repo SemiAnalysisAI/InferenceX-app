@@ -4,13 +4,7 @@ import {
   makeRawShard,
 } from '@/components/collectivex/test-fixture';
 
-import {
-  checkCoverage,
-  installRun,
-  installRuns,
-  openCollectiveX,
-  showView,
-} from '../support/collectivex';
+import { checkCoverage, installRun, openCollectiveX, showView } from '../support/collectivex';
 
 describe('CollectiveX EP workload selection', () => {
   const selector = '[data-testid="collectivex-model-select"]';
@@ -69,7 +63,6 @@ describe('CollectiveX EP workload selection', () => {
 
   it('counts the failed Kimi case only in the terminal total', () => {
     const failed = makeMixedWithFailedEp();
-    installRuns([failed]);
     installRun(failed);
     openCollectiveX();
     cy.get(selector).should('have.text', 'Kimi K3.1 Pro');
@@ -142,7 +135,6 @@ describe('CollectiveX EP workload selection', () => {
             makeRawShard({ backend: 'deepep-v2' }),
           ],
         });
-        installRuns([legendData]);
         installRun(legendData);
         cy.viewport(width, 900);
         cy.visit(zh ? '/zh/colx' : '/colx');

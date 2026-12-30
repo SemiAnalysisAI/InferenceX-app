@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowRight } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 
 import { track } from '@/lib/analytics/analytics';
 
@@ -9,6 +9,8 @@ import { HwVendorLogo } from '@/components/ui/hw-vendor-logo';
 import styles from './compare-pair-card-link.module.css';
 
 let lastTaggedTitle: HTMLElement | null = null;
+// A click on another card replaces this card's navigation.
+let setLastPending: Dispatch<SetStateAction<boolean>> | null = null;
 
 function tagSharedElementForNavigation(title: HTMLElement | null) {
   if (
@@ -67,7 +69,7 @@ export function ComparePairCardLink({
       data-scenario={scenarioLabel}
       data-pending={pending || undefined}
       aria-busy={pending || undefined}
-      className={`${styles.pair} motion-nav-pending group flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 transition-[background-color,opacity] hover:bg-muted/60 focus-visible:outline-none`}
+      className={`${styles.pair} group flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 transition-[background-color,opacity] hover:bg-muted/60 focus-visible:outline-none`}
       onClick={(e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
         e.preventDefault();
@@ -76,6 +78,8 @@ export function ComparePairCardLink({
           label,
           ...(scenarioLabel ? { scenario: scenarioLabel } : {}),
         });
+        if (setLastPending !== setPending) setLastPending?.(false);
+        setLastPending = setPending;
         setPending(true);
         tagSharedElementForNavigation(titleRef.current);
         window.location.href = href;

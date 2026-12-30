@@ -44,6 +44,12 @@ export interface NewsComparison extends NewsDashboardView {
   runs?: { before: string; after: string };
   /** Systems whose `after` curve glows; defaults to every one in `gpus`. */
   focus?: readonly string[];
+  /**
+   * Perf rulers drawn between the before and after curves of the first system in `gpus`:
+   * vertical rulers at each `at` x value, plus one horizontal ruler between the two curves'
+   * best x ends (max interactivity, or min latency on the latency axis) when `edge` is set.
+   */
+  rulers?: { at: readonly number[]; edge?: true };
 }
 
 /**
@@ -61,6 +67,16 @@ export interface NewsSnapshot extends NewsDashboardView {
   pinned?: readonly string[];
   /** Draw every listed setup, including several on one chip, instead of each chip's best (`i_best=0`). */
   everySetup?: true;
+  /** Systems whose curves are drawn in neon (`i_neon_keys`). */
+  neon?: readonly string[];
+  /**
+   * Perf rulers between two systems' curves: a vertical ruler at each `x`, and a horizontal ruler
+   * between the curves' best x ends for each `edge` pair. Each pair is `[upper, lower]`.
+   */
+  rulers?: {
+    at?: readonly { x: number; pair: readonly [string, string] }[];
+    edge?: readonly (readonly [string, string])[];
+  };
 }
 
 export const NEWS_TAGS = {
@@ -146,12 +162,18 @@ function dashboardHref(
     focus,
     focusDate,
     everySetup,
+    rulers,
+    hrulers,
+    neon,
   }: {
     gpus?: readonly string[];
     dates?: string;
     focus?: string;
     focusDate?: string;
     everySetup?: boolean;
+    rulers?: string;
+    hrulers?: string;
+    neon?: readonly string[];
   } = {},
 ): string {
   const query = new URLSearchParams({
@@ -169,6 +191,12 @@ function dashboardHref(
   if (focus) query.set('i_focus', focus);
   if (focusDate) query.set('i_focus_date', focusDate);
   if (everySetup) query.set('i_best', '0');
+  if (rulers) query.set('i_rulers', rulers);
+  if (hrulers) query.set('i_hrulers', hrulers);
+  if (neon && neon.length > 0) {
+    query.set('i_neon', '1');
+    query.set('i_neon_keys', neon.join(','));
+  }
   return `${getDashboardRoute('inference').path}?${query}`;
 }
 
@@ -181,7 +209,23 @@ export function newsComparisonHref(compare: NewsComparison): string {
     dates: `${baseline},${current}`,
     focus: (compare.focus ?? compare.gpus).join(','),
     focusDate: current,
+    ...comparisonRulers(compare, baseline, current),
   });
+}
+
+function comparisonRulers(
+  compare: NewsComparison,
+  baseline: string,
+  current: string,
+): { rulers?: string; hrulers?: string } {
+  if (!compare.rulers || compare.gpus.length === 0) return {};
+  const precision = compare.precision.split(',')[0];
+  const curve = (date: string) => `roofline-${date}_${compare.gpus[0]}_${precision}`;
+  const pair = `${curve(current)}|${curve(baseline)}`;
+  return {
+    rulers: compare.rulers.at.map((x) => `${x}|${pair}`).join(';') || undefined,
+    hrulers: compare.rulers.edge ? pair : undefined,
+  };
 }
 
 export function newsSnapshotHref(snapshot: NewsSnapshot): string {
@@ -189,7 +233,20 @@ export function newsSnapshotHref(snapshot: NewsSnapshot): string {
     gpus: snapshot.pinned && [snapshot.system, ...snapshot.pinned],
     focus: snapshot.system,
     everySetup: snapshot.everySetup,
+    neon: snapshot.neon,
+    ...snapshotRulers(snapshot),
   });
+}
+
+function snapshotRulers(snapshot: NewsSnapshot): { rulers?: string; hrulers?: string } {
+  if (!snapshot.rulers) return {};
+  const precision = snapshot.precision.split(',')[0];
+  const pair = ([upper, lower]: readonly [string, string]) =>
+    `roofline-${upper}_${precision}|roofline-${lower}_${precision}`;
+  return {
+    rulers: snapshot.rulers.at?.map(({ x, pair: p }) => `${x}|${pair(p)}`).join(';') || undefined,
+    hrulers: snapshot.rulers.edge?.map(pair).join(';') || undefined,
+  };
 }
 
 /** Site path or absolute URL the entry opens, if any. */

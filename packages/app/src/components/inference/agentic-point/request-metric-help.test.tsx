@@ -4,6 +4,7 @@ import { expect, it, mock } from 'bun:test';
 import { click, dispatch, eventually, get, hover, press, render } from '@/test/dom';
 import { RequestMetricOverTime, SequenceMetricCard } from './request-metric-cards';
 import { RequestTimelineView } from './request-timeline';
+import { timelineOf } from './timeline-test-helpers';
 
 let pathname = '/infx/inference/agentic/1';
 mock.module('next/navigation', () => ({
@@ -33,13 +34,13 @@ it('updates client latency help when the metric changes and explains inverse TPO
         title="TTFT"
         metric="ttft"
         latencySelector
-        timeline={null}
+        requestCharts={null}
         isLoading={false}
       />
       <RequestMetricOverTime
         title="Interactivity"
         metric="interactivity"
-        timeline={null}
+        requestCharts={null}
         isLoading={false}
       />
     </>,
@@ -54,8 +55,8 @@ it('switches Chinese sequence help between distributions and in-flight averages'
   pathname = '/zh/infx/inference/agentic/1';
   render(
     <>
-      <SequenceMetricCard metric="isl" timeline={null} timelineLoading={false} />
-      <SequenceMetricCard metric="osl" timeline={null} timelineLoading={false} />
+      <SequenceMetricCard metric="isl" requestCharts={null} isLoading={false} />
+      <SequenceMetricCard metric="osl" requestCharts={null} isLoading={false} />
     </>,
   );
   for (const [metric, distribution, inflight] of [
@@ -73,30 +74,24 @@ it('explains client grouping, cancellations and unavailable idle time without ch
   render(
     <RequestTimelineView
       pointId={1}
-      data={{
-        version: 1,
-        startNs: 0,
-        endNs: 1e9,
-        durationS: 1,
-        requests: [
-          {
-            cid: 'c',
-            ti: 0,
-            wid: 'a',
-            ad: 0,
-            phase: 'profiling',
-            credit: 0,
-            start: 1,
-            end: 1,
-            ack: null,
-            ttftMs: null,
-            tpotMs: null,
-            isl: null,
-            osl: null,
-            cancelled: true,
-          },
-        ],
-      }}
+      data={timelineOf([
+        {
+          cid: 'c',
+          ti: 0,
+          wid: 'a',
+          ad: 0,
+          phase: 'profiling',
+          credit: 0,
+          start: 1000,
+          end: 1000,
+          ack: null,
+          ttftMs: null,
+          tpotMs: null,
+          isl: null,
+          osl: null,
+          cancelled: true,
+        },
+      ])}
     />,
   );
   await checkHelp('timeline-row-mode', 'client worker');

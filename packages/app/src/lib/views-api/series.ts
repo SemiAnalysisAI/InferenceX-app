@@ -5,6 +5,8 @@ import {
 } from '@semianalysisai/inferencex-constants';
 
 import type { ChipBasis } from '@/lib/benchmarks/chip-basis';
+import { applyByUseMemoryCost, type MemoryBasis } from '@/lib/benchmarks/memory-basis';
+import { pointParallelismLabel } from '@/components/inference/utils/parallelism-label';
 import {
   applyAgenticPercentileToXLabel,
   applyScopeFilters,
@@ -21,6 +23,7 @@ import chartDefinitions, {
   isAllInMeasuredConfigKey,
   isQueryPercentileConfigKey,
   METRIC_REGISTRY,
+  tokenBasisForMetric,
   tokenMetricTypeForConfigKey,
   type MetricConfigKey,
   type MetricKey,
@@ -44,7 +47,13 @@ import {
   allInMeasuredTableData,
   allInMeasuredUnavailableReason,
 } from '@/components/inference/utils/inference-table-data';
-import { isPowerCurveMetric, upperPowerEnvelope } from '@/components/inference/utils/powerCurves';
+import {
+  chartFrontier,
+  displayedCurvesByDate,
+  isPowerCurveMetric,
+  upperPowerEnvelope,
+} from '@/components/inference/utils/powerCurves';
+import { scatterSeriesKey } from '@/components/inference/utils/point-identity';
 import { pointDeploymentMode, type QuickFilters } from '@/components/inference/utils/quickFilters';
 import { pointTopologyKey } from '@/components/inference/utils/topology-filter';
 import { applyUtilization, UTILIZATION_DEFAULT } from '@/components/inference/utils/utilization';
@@ -52,9 +61,11 @@ import {
   resolveXAxisField,
   type FixedSequenceStatistic,
 } from '@/components/inference/utils/resolveXAxisField';
-import type { DerivedAgenticMetricMap } from '@/hooks/api/use-derived-agentic-metrics';
 import type { BenchmarkRow } from '@/lib/api/api';
-import { transformChartRowsForPrecisions } from '@/lib/benchmarks/benchmark-transform';
+import {
+  transformChartRowsForPrecisions,
+  type TokenBasis,
+} from '@/lib/benchmarks/benchmark-transform';
 import { modelSystemPower } from '@/lib/power/modeled-system-power';
 import {
   isFrontierEligible,
@@ -65,13 +76,16 @@ import {
 } from '@/lib/charts/chart-utils';
 import {
   type TcoBasis,
+  DEFAULT_TCO_BASIS,
   GPU_ALIAS_TO_CANONICAL,
   getModelSortIndex,
   hardwareKeyMatchesBase,
 } from '@/lib/catalog/constants';
 
 import { Scenario } from '@/lib/catalog/data-mappings';
+import { isPreviewResult } from '@/lib/benchmarks/preview-results';
 import { isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
+import { mixedPoolHardware } from '@/lib/catalog/pool-specs';
 import { calculateCostsForGpus, calculatePowerForGpus } from '@/lib/shared/utils';
 import { hardwareLegendLabel, unitFromLabel } from '@/lib/views-api/legend';
 import {
@@ -87,8 +101,7 @@ import {
  * pure functions the dashboard chart pipeline runs client-side.
  */
 
-/** X-axis modes the API serves. `e2e-normalized-interactivity` is trace-derived
- * client-side and has no server-side data source, so it is not accepted here. */
+/** X-axis modes the API serves. */
 export type SeriesXMode = 'interactivity' | 'ttft' | 'e2e' | 'e2e-normalized-interactivity';
 
 export interface InferenceSeriesOptions {
@@ -113,17 +126,42 @@ export interface InferenceSeriesOptions {
   readonly tcoBasis?: TcoBasis;
   /** Which chips divide disaggregated input/output throughput. Defaults to per pool. */
   readonly chipBasis?: ChipBasis;
+  /**
+   * Which input tokens token-rate metrics count, like the dashboard's `i_tokens`. Metrics that
+   * count no input tokens always use `total` (`tokenBasisForMetric`). Defaults to `total`.
+   */
+  readonly tokenBasis?: TokenBasis;
+  /** Host memory the owning cost prices, like the dashboard's `i_mem`. Defaults to provisioned. */
+  readonly memoryBasis?: MemoryBasis;
   readonly allPoints?: boolean;
   readonly userCosts?: Record<string, number>;
   readonly userPowers?: Record<string, number>;
   readonly pricing?: TokenRevenuePricing;
-  readonly derivedMetrics?: DerivedAgenticMetricMap;
   /**
    * PowerX GPU role, from `resolvePowerRoleParams` (its metric must equal
    * `metricConfigKey`). Omitted or `all`: every GPU, as before.
    */
   readonly powerRole?: PowerRoleSelection;
+  /**
+   * Facility PUE for every modeled facility value in place of the cooling default (air 1.3,
+   * liquid 1.1). Omitted keeps the default.
+   */
+  readonly pue?: number;
   readonly utilization?: number;
+  /** The one date the chart plots every row of this scope at; omitted keeps each curve's own. */
+  readonly curveDate?: string;
+  /** Unofficial-run rows are never an official preview. */
+  readonly unofficial?: boolean;
+}
+
+/** One drawn curve: the points its line runs through, by x. Not in the payload. */
+export interface InferenceCurve {
+  readonly hwKey: string;
+  readonly precision: string;
+  readonly powerRole: 'prefill' | 'decode' | null;
+  readonly label: string;
+  readonly date: string;
+  readonly points: readonly { readonly x: number; readonly y: number }[];
 }
 
 export interface InferenceSeriesPoint {
@@ -138,6 +176,26 @@ export interface InferenceSeriesPoint {
   readonly runId?: number;
   readonly frontier: boolean;
   readonly bestPerSku: boolean;
+  /** Official preview result: the numbers may change before publication. */
+  readonly preview: boolean;
+  /** Dashboard table parallelism label, e.g. `TP8`, `TEP4` or `4xTP1+1xDEP8`. */
+  readonly parallelism: string;
+  /** Attention data-parallel size; null when not recorded. */
+  readonly dp: number | null;
+  /** Physical chips the deployment occupies (the CSV falls back to TP). */
+  readonly physicalChips: number;
+  /** Prefill and decode pool GPUs of a disaggregated point; null when aggregated. */
+  readonly prefillGpus: number | null;
+  readonly decodeGpus: number | null;
+  /**
+   * Chip key of each pool when the prefill and decode pools run on different chips
+   * (`hwKey` then names the decode chip only); null for every other point.
+   */
+  readonly prefillHw: string | null;
+  readonly decodeHw: string | null;
+  /** P90 time to first token and end-to-end latency in seconds; null when not recorded. */
+  readonly p90TtftS: number | null;
+  readonly p90E2elS: number | null;
   readonly metrics: Readonly<Record<string, number>>;
   /** Median and P90 per query: how the request split counted cached tokens (per_request is Measured). */
   readonly queryWeightSource?: ActiveTokenWeightSource;
@@ -153,6 +211,8 @@ export interface InferenceSeriesEntry {
   readonly deployment: string;
   readonly kvOffload: boolean;
   readonly bestPerSku: boolean;
+  /** Whether any returned point is an official preview result. */
+  readonly preview: boolean;
   /** GPU pool the series draws under a role other than All GPUs. */
   readonly powerRole?: 'prefill' | 'decode';
   readonly points: readonly InferenceSeriesPoint[];
@@ -209,10 +269,17 @@ export interface InferenceSeriesResult {
   readonly xAxis: { mode: SeriesXMode; field: string; label: string; statistic: string };
   /** Scoped observed points before frontier/best-only pruning, at measured energy; not a public raw-row payload. */
   readonly observedPoints: readonly InferenceData[];
+  /** The curves the chart draws for the returned series; not in the payload. */
+  readonly curves: readonly InferenceCurve[];
   /** Whether a scoped row has prefill/decode pool telemetry (the page's `powerRoleSplit`); not in the payload. */
   readonly roleSplit: boolean;
   readonly count: number;
   readonly hiddenByUtilization?: number;
+  /**
+   * Topology keys of the scoped precisions before quick filters, sorted (the page's
+   * available topology pills). Used to validate `topologies`; not in the payload.
+   */
+  readonly availableTopologies: readonly string[];
 }
 
 /** GitHub Actions run id parsed from a point's run_url, when present. */
@@ -220,6 +287,32 @@ function runIdFromUrl(runUrl: string | undefined): number | undefined {
   if (!runUrl) return undefined;
   const match = /\/runs\/(?<runId>\d+)/u.exec(runUrl);
   return match?.groups?.runId === undefined ? undefined : Number(match.groups.runId);
+}
+
+const finiteOrNull = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) ? value : null;
+
+/** A latency the CSV export reads: absent when the source row did not record the key. */
+function rawLatency(point: InferenceData, key: 'p90_ttft' | 'p90_e2el'): number | null {
+  if (point.rawMetricKeys && !point.rawMetricKeys.includes(key)) return null;
+  const value = finiteOrNull(point[key]);
+  return value !== null && value > 0 ? value : null;
+}
+
+/** The inference table and CSV columns a point carries beyond its x/y. */
+function pointTableFields(point: InferenceData) {
+  const mixed = mixedPoolHardware(point);
+  return {
+    parallelism: pointParallelismLabel(point),
+    dp: finiteOrNull(point.dp),
+    physicalChips: finiteOrNull(point.physicalChips) ?? point.tp ?? 0,
+    prefillGpus: point.disagg ? finiteOrNull(point.num_prefill_gpu) : null,
+    decodeGpus: point.disagg ? finiteOrNull(point.num_decode_gpu) : null,
+    prefillHw: mixed?.prefillHw ?? null,
+    decodeHw: mixed?.decodeHw ?? null,
+    p90TtftS: rawLatency(point, 'p90_ttft'),
+    p90E2elS: rawLatency(point, 'p90_e2el'),
+  };
 }
 
 function extractMetricValue(point: InferenceData, metricKey: string): number | undefined {
@@ -290,6 +383,8 @@ function resolveXAxisLabel(
     const pctl = (effectiveXMetric ?? 'p90_ttft').replace(/_ttft$/u, '');
     const pctlWord = pctl === 'median' ? 'Median' : pctl.toUpperCase();
     label = `${pctlWord} Time To First Token (s)`;
+  } else if (branch === 'e2e-normalized-override') {
+    label = 'E2E Normalized Interactivity (tok/s/user)';
   }
   label = applyAgenticPercentileToXLabel(
     label,
@@ -342,7 +437,7 @@ function buildSeries(
 
   // 3. Pick the chart definition for the x mode (index order matches
   //    `chartDefinitions`: [interactivity, e2e]).
-  const chartIndex = xmode === 'interactivity' || xmode === 'e2e-normalized-interactivity' ? 0 : 1;
+  const chartIndex = xmode === 'interactivity' ? 0 : 1;
   const chartDef = chartDefinitions[chartIndex] as ChartDefinition;
   const effectiveXMetric = xmode === 'e2e' ? null : xmetric;
   const resolved = resolveXAxisField(chartDef, metricConfigKey, effectiveXMetric, {
@@ -363,8 +458,12 @@ function buildSeries(
     percentile,
     options.tcoBasis,
     options.chipBasis,
-    modelSystemPower,
+    options.pue === undefined
+      ? modelSystemPower
+      : (row) => modelSystemPower(row, { pue: options.pue }),
+    tokenBasisForMetric(metricConfigKey, options.tokenBasis ?? 'total'),
   );
+  const availableTopologies = [...new Set(precisionScoped.map(pointTopologyKey))].toSorted();
   const matchedHwKeys = [
     ...new Set(
       precisionScoped
@@ -381,10 +480,13 @@ function buildSeries(
   const expandedGpus =
     gpus.length === 0 ? [] : matchedHwKeys.length > 0 ? matchedHwKeys : [...gpus];
   let scoped = applyScopeFilters(precisionScoped, expandedGpus, quickFilters);
+  // The page reprices owning cost before user costs, user powers and token-sale pricing.
+  if (options.memoryBasis === 'by-use')
+    scoped = applyByUseMemoryCost(scoped, options.tcoBasis ?? DEFAULT_TCO_BASIS);
   if (options.userCosts && (metricKey === 'costUser' || metricKey === 'tokensPerDollarUser'))
-    scoped = calculateCostsForGpus(scoped, options.userCosts);
+    scoped = calculateCostsForGpus(scoped, options.userCosts, options.tcoBasis);
   if (options.userPowers && metricKey === 'powerUser')
-    scoped = calculatePowerForGpus(scoped, options.userPowers);
+    scoped = calculatePowerForGpus(scoped, options.userPowers, options.tcoBasis);
   if (usesTokenSalePricing(metricConfigKey))
     scoped = applyTokenRevenuePricing(scoped, options.pricing ?? null);
   const utilization = options.utilization ?? UTILIZATION_DEFAULT;
@@ -408,22 +510,13 @@ function buildSeries(
   //     draws only the role's pools; aggregated rows are listed, not drawn.
   const powerRole = options.powerRole?.role === 'all' ? undefined : options.powerRole;
   const roleView = powerRole ? powerRolePoints(remapped, powerRole) : null;
-  const plotLimits = (points: InferenceData[]) => {
-    let kept = options.allPoints
-      ? points
+  const plotLimits = (points: InferenceData[]) =>
+    options.allPoints
+      ? points.filter((point) => Number.isFinite(point.x))
       : partitionChartDataByLimits(points, chartDef, metricConfigKey, {
           isTtftX: resolved.xAxisField.endsWith('_ttft'),
           isAgentic,
         }).data;
-    if (xmode === 'e2e-normalized-interactivity')
-      kept = kept.flatMap((point) => {
-        const derived = point.id === undefined ? point : options.derivedMetrics?.[point.id];
-        const x =
-          percentile === 'p75' ? derived?.p75_e2e_norm_intvty : derived?.p90_e2e_norm_intvty;
-        return typeof x === 'number' && Number.isFinite(x) && x > 0 ? [{ ...point, x }] : [];
-      });
-    return kept;
-  };
   const observed = plotLimits(remapped);
   const mapped = roleView ? plotLimits(roleView.points) : observed;
   const observedMeasured = scoped === measured ? observed : plotLimits(remap(measured));
@@ -512,8 +605,10 @@ function buildSeries(
     }),
   );
 
+  const isPreview = (point: InferenceData) => !options.unofficial && isPreviewResult(point);
   const series: InferenceSeriesEntry[] = [];
   const drawn: InferenceData[] = [];
+  const curves: InferenceCurve[] = [];
   for (const { hwKey, pool, points: allPoints } of groups) {
     const seriesIsBest = bestHwKeys.has(hwKey);
     if (best && bestHwKeys.size > 0 && !seriesIsBest) continue;
@@ -524,13 +619,22 @@ function buildSeries(
 
     const sample = kept[0];
     const deployments = new Set(kept.map((point) => pointDeploymentMode(point)));
+    const label = hardwareLegendLabel(hwKey, sample.model, allPoints);
+    curves.push(
+      ...drawnCurves(allPoints, metricConfigKey, direction, options.curveDate).map((curve) => ({
+        ...curve,
+        hwKey,
+        powerRole: pool,
+        label,
+      })),
+    );
 
     series.push({
       hwKey,
       gpu: hwKey.split('_')[0],
       framework: sample.framework ?? '',
       specMethod: sample.spec_decoding ?? 'none',
-      label: hardwareLegendLabel(hwKey, sample.model, allPoints),
+      label,
       vendor: GPU_VENDOR_KEYS[hwKey.split('_')[0]],
       deployment: deployments.size === 1 ? [...deployments][0] : 'mixed',
       kvOffload: kept.some((point) =>
@@ -540,6 +644,7 @@ function buildSeries(
         }),
       ),
       bestPerSku: seriesIsBest,
+      preview: kept.some(isPreview),
       ...(pool ? { powerRole: pool } : {}),
       points: kept
         .toSorted((a, b) => a.x - b.x)
@@ -557,6 +662,8 @@ function buildSeries(
             ...(runId === undefined ? {} : { runId }),
             frontier: frontierPoints.has(point),
             bestPerSku: seriesIsBest,
+            preview: isPreview(point),
+            ...pointTableFields(point),
             metrics: pointMetrics(point, metricKey),
             ...queryWeightSource(point, metricKey),
           };
@@ -579,13 +686,6 @@ function buildSeries(
     ? allInRows
         .filter((point) => !tableHwKeys || tableHwKeys.has(point.hwKey))
         .map((point): InferenceTableRow => {
-          const derived = point.id === undefined ? point : options.derivedMetrics?.[point.id];
-          const x =
-            xmode === 'e2e-normalized-interactivity'
-              ? percentile === 'p75'
-                ? derived?.p75_e2e_norm_intvty
-                : derived?.p90_e2e_norm_intvty
-              : point.x;
           const unavailableReason = allInMeasuredUnavailableReason(point, metricKey);
           return {
             id: point.id ?? null,
@@ -598,12 +698,7 @@ function buildSeries(
             vendor: GPU_VENDOR_KEYS[point.hwKey.split('_')[0]],
             deployment: pointDeploymentMode(point),
             kvOffload: isKvOffloadEnabled(point),
-            x:
-              typeof x === 'number' &&
-              Number.isFinite(x) &&
-              (xmode !== 'e2e-normalized-interactivity' || x > 0)
-                ? x
-                : null,
+            x: Number.isFinite(point.x) ? point.x : null,
             y: Number.isFinite(point.y) ? point.y : null,
             concurrency: point.conc ?? 0,
             topologyKey: pointTopologyKey(point),
@@ -614,6 +709,8 @@ function buildSeries(
               : { runId: runIdFromUrl(point.run_url) }),
             frontier: unavailableReason === null && frontierMetrics.has(point[metricKey]),
             bestPerSku: bestHwKeys.has(point.hwKey),
+            preview: isPreview(point),
+            ...pointTableFields(point),
             metrics: pointMetrics(point, metricKey),
             ...queryWeightSource(point, metricKey),
             measuredGpuWatts: point.measuredAvgPower!.y,
@@ -651,30 +748,50 @@ function buildSeries(
     xAxis: {
       mode: xmode,
       statistic: isAgentic ? percentile : (options.fixedSequenceStatistic ?? 'median'),
-      field:
-        xmode === 'e2e-normalized-interactivity'
-          ? `${percentile}_e2e_norm_intvty`
-          : String(resolved.xAxisField),
-      label:
-        xmode === 'e2e-normalized-interactivity'
-          ? `${percentile.toUpperCase()} E2E Normalized Interactivity (tok/s/user)`
-          : resolveXAxisLabel(
-              chartDef,
-              resolved.branch,
-              effectiveXMetric,
-              isAgentic,
-              percentile,
-              String(resolved.xAxisField),
-            ),
+      field: String(resolved.xAxisField),
+      label: resolveXAxisLabel(
+        chartDef,
+        resolved.branch,
+        effectiveXMetric,
+        isAgentic,
+        percentile,
+        String(resolved.xAxisField),
+      ),
     },
     observedPoints: observedMeasured,
+    curves,
     roleSplit: scoped.some(hasPowerRoleData),
     count,
+    availableTopologies,
     ...(utilization === UTILIZATION_DEFAULT
       ? {}
       : { hiddenByUtilization: hiddenInViewAt100(rows, options, measured, utilized.points) }),
   };
   return { result, drawn };
+}
+
+/** The curves the chart draws for one series: each precision's frontier or power envelope. */
+function drawnCurves(
+  points: readonly InferenceData[],
+  metric: MetricConfigKey,
+  direction: ParetoDirection | null,
+  curveDate: string | undefined,
+): Pick<InferenceCurve, 'precision' | 'date' | 'points'>[] {
+  if (!direction) return [];
+  // The chart plots a stitched curve at its own date, not at each point's run date.
+  const dated = points.map((point) => ({
+    ...point,
+    date: curveDate ?? point.curve_date ?? point.date,
+  }));
+  return [...Map.groupBy(dated, scatterSeriesKey).values()].flatMap((bucket) =>
+    [...displayedCurvesByDate(bucket, metric, direction)].map(([date, samples]) => ({
+      precision: samples[0]?.precision ?? bucket[0].precision,
+      date,
+      points: (isPowerCurveMetric(metric) ? samples : chartFrontier(samples, direction))
+        .toSorted((a, b) => a.x - b.x)
+        .map(({ x, y }) => ({ x, y })),
+    })),
+  );
 }
 
 function seriesPointKey(point: InferenceData): string {

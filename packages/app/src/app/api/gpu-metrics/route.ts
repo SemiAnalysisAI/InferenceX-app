@@ -44,7 +44,7 @@
  */
 import { type NextRequest, NextResponse } from 'next/server';
 
-import { getRunDb } from '@semianalysisai/inferencex-db/lib/payload-db';
+import { readRun } from '@semianalysisai/inferencex-db/lib/payload-db';
 import {
   getGpuMetricsForRun,
   type GpuMetricsRunPayload,
@@ -153,7 +153,7 @@ async function fetchGpuMetricsFromDatabase(
   selection: GpuMetricsRunSelection,
 ): Promise<GpuMetricsRouteResponse | null> {
   if (!process.env.DATABASE_READONLY_URL) return null;
-  const payload = await getGpuMetricsForRun(await getRunDb(runId), runId, selection);
+  const payload = await readRun(runId, (sql) => getGpuMetricsForRun(sql, runId, selection));
   return payload ? databasePayloadToResponse(payload) : null;
 }
 
@@ -169,7 +169,7 @@ async function fetchPrecomputedPowerSeries(
 ) {
   if (!process.env.DATABASE_READONLY_URL) return null;
   try {
-    const stored = await getPrecomputedPowerSeries(await getRunDb(runId), runId, selection);
+    const stored = await readRun(runId, (sql) => getPrecomputedPowerSeries(sql, runId, selection));
     if (!stored) return null;
     return powerSeriesResponse(
       'database',

@@ -381,7 +381,10 @@ describe('TCO Calculator', () => {
     it('clicking two bars shows a comparison ratio', () => {
       cy.get('[data-testid="calculator-bar-chart"] svg .bar').eq(1).click();
       cy.get('[data-testid="calculator-comparison-banner"]').should('be.visible');
-      cy.get('[data-testid="calculator-comparison-banner"]').should('contain.text', 'x more');
+      cy.get('[data-testid="calculator-comparison-banner"]').should(
+        'contain.text',
+        'x the throughput of',
+      );
 
       cy.get('[data-testid="calculator-comparison-banner"]').contains('Clear selection').click();
       cy.get('[data-testid="calculator-comparison-banner"]').should('not.exist');

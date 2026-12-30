@@ -22,12 +22,13 @@ const boxOf = (doc: Document, selector: string) =>
 const byFirstCell = (a: readonly string[], b: readonly string[]) => a[0].localeCompare(b[0]);
 
 describe('uBenchX hub and test routes', () => {
-  it('opens /ubx on the mem-bw view with the Beta title badge and test selector', () => {
+  it('opens /ubx on the Rubin set, and the mem-bw view with the Beta title badge and test selector', () => {
     cy.visit('/ubx', dismissModal);
-    cy.url().should('include', '/ubx/mem-bw');
+    cy.location('pathname').should('equal', '/ubx/rubin/mma-best-k');
+    cy.get('[data-testid="nav-link-ubenchx"]').should('have.attr', 'href', '/ubx/rubin/mma-best-k');
+    cy.visit('/ubx/mem-bw', dismissModal);
     cy.contains('h1', 'uBenchX Microbenchmarks').should('be.visible');
     cy.get('h1 [data-slot="badge"]').should('have.text', 'Beta');
-    cy.get('[data-testid="nav-link-ubenchx"]').should('have.attr', 'href', '/ubx/mem-bw');
     cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'HBM Bandwidth');
     cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
     cy.contains('H100 SXM').should('be.visible');
@@ -96,14 +97,28 @@ describe('uBenchX hub and test routes', () => {
       'contain',
       '[10, 10, 10, 9, 9, 9, 9, 5, 1, 1, 1]',
     );
-    // The environment sits under Methodology: shared values once, per-device values in a table.
+    // A GPU of two dies lists the GPCs of each die, because no GPC spans them.
+    cy.contains('[data-testid="tpc-skyline-table"] tr', 'VR NVL72')
+      .should('contain', 'die 0[14, 12, 12, 8, 1, 1, 1, 1, 1]')
+      .and('contain', 'die 1[14, 12, 12, 8, 1, 1, 1, 1, 1, 1, 1, 1, 1]')
+      .find('td')
+      .then(($td) => {
+        expect($td.eq(1).text()).to.equal('22');
+        expect($td.eq(2).text()).to.equal('212');
+      });
+    // The environment sits under Methodology. Every field differs across the devices now that
+    // VR NVL72 is listed, so each one is a column of the table and nothing is stated once.
     cy.get('[data-testid="tpc-skyline-device-specs"]').should('not.exist');
     cy.get('[data-testid="tpc-skyline-methodology-toggle"]').click();
-    cy.get('[data-testid="tpc-skyline-shared-specs"]')
-      .should('contain', 'CUDA 13.0 (V13.0.88)')
-      .and('contain', 'nvidia/cuda:13.0.3-devel-ubuntu24.04');
+    cy.get('[data-testid="tpc-skyline-shared-specs"]').should('not.exist');
     cy.get('[data-testid="tpc-skyline-device-specs"] thead th').then(($th) => {
-      expect([...$th].map((th) => th.textContent)).to.deep.equal(['Device', 'Hardware', 'Driver']);
+      expect([...$th].map((th) => th.textContent)).to.deep.equal([
+        'Device',
+        'Hardware',
+        'Driver',
+        'CUDA',
+        'Container',
+      ]);
     });
     cy.get('[data-testid="tpc-skyline-device-specs"] tbody tr').should(
       'have.length',

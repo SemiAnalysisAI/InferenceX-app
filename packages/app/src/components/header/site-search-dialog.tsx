@@ -103,6 +103,8 @@ export default function SiteSearchDialog({
   const opener = useRef<HTMLElement | SVGElement | null>(null);
   const navigating = useRef(false);
   const listRef = useRef<HTMLUListElement>(null);
+  // Sends the debounced query event now, so it lands before a close or a result click navigates.
+  const flushQueryEvent = useRef<(() => void) | null>(null);
 
   // Reopening during the exit animation reuses the focus scope, so mount autofocus won't run.
   useLayoutEffect(() => {
@@ -128,6 +130,7 @@ export default function SiteSearchDialog({
     return () => {
       cancelAnimationFrame(frame);
       engine.stop();
+      flushQueryEvent.current?.();
     };
   }, [open, engine, pathname]);
 
@@ -152,10 +155,17 @@ export default function SiteSearchDialog({
   useEffect(() => {
     const trimmed = query.trim();
     if (!trimmed) return;
-    const timer = setTimeout(() => {
+    const send = () => {
+      if (flushQueryEvent.current !== send) return;
+      flushQueryEvent.current = null;
       track('header_search_queried', { query_length: trimmed.length, results: results.length });
-    }, QUERY_TRACK_DELAY_MS);
-    return () => clearTimeout(timer);
+    };
+    flushQueryEvent.current = send;
+    const timer = setTimeout(send, QUERY_TRACK_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      if (flushQueryEvent.current === send) flushQueryEvent.current = null;
+    };
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
 
@@ -300,6 +310,7 @@ export default function SiteSearchDialog({
                       navigating.current =
                         event.currentTarget.pathname !== window.location.pathname &&
                         !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
+                      flushQueryEvent.current?.();
                       track('header_search_result_clicked', {
                         rank: index + 1,
                         source: result.source,

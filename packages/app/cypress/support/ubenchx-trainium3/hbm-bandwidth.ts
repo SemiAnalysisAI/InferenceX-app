@@ -135,7 +135,7 @@ export function hbmBandwidthTests() {
     it('keeps each Hide target within its own narrow legend row', () => {
       cy.viewport(390, 844);
       cy.visit(trainium3Path('hbm-bandwidth'), dismissStarModal);
-      cy.get('label + button[data-legend-remove]:visible').should(($buttons) => {
+      cy.get('label + button[data-legend-remove]').should(($buttons) => {
         expect($buttons.length).to.be.greaterThan(1);
         for (const button of $buttons) {
           const target = button.getBoundingClientRect();

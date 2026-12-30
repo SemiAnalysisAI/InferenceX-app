@@ -83,6 +83,7 @@ export function buildOverviewDashboardHref(
 ): string {
   const params: UrlStateParams = {
     g_model: model.model,
+    g_engine: config.drafter,
     g_rundate: config.latestDate,
     g_runid: soleSourceRun(config)?.id,
     i_seq: overviewScenario(model),
@@ -90,7 +91,14 @@ export function buildOverviewDashboardHref(
     i_metric: 'y_costh',
     i_gpus: config.hwKey,
     i_spec: dashboardSpecMode(config.specMethod),
-    i_disagg: config.disagg ? 'disagg' : config.isMultinode ? 'multi-node' : 'single-node',
+    i_disagg:
+      model.scenario === 'agentx' || config.disagg === null
+        ? undefined
+        : config.disagg
+          ? 'disagg'
+          : config.isMultinode
+            ? 'multi-node'
+            : 'single-node',
     i_optimal: '1',
     i_advlabel: '1',
   };
@@ -116,6 +124,7 @@ export function buildOverviewHistoryDashboardHref(
   const baselineRun = soleSourceRun(baseline);
   const params: UrlStateParams = {
     g_model: model.model,
+    g_engine: current.drafter ?? baseline.drafter,
     g_rundate: current.latestDate,
     g_runid: currentRun?.id,
     i_seq: overviewScenario(model),

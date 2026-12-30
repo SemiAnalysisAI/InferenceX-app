@@ -1,7 +1,9 @@
 import type { TransactionSql } from 'postgres';
 
-import type { MetricsMap } from './compute-chart-series.js';
+import { readServerMetricsGz } from '../lib/server-metrics-storage.js';
+import type { MetricsMap, RawMetric } from './compute-chart-series.js';
 import type { Sql } from './db-utils.js';
+import { collectMetricPhases } from './gzip-json-stream.js';
 
 export const ATOM_KV_BLOCKS_METRIC = 'atom:kv_cache_blocks_total';
 
@@ -114,6 +116,45 @@ export async function updateAtomKvCachePoolTokens(
         and (metrics ->> 'kv_cache_pool_tokens')::bigint is distinct from ${tokens}::bigint
     `;
     parsed++;
+  }
+  return parsed;
+}
+
+/**
+ * Derives ATOM capacity from the allocated block count in each row's stored trace, for when the
+ * server log is linked after the trace.
+ */
+export async function updateAtomKvCachePoolTokensFromStoredTraces(
+  sql: Sql | TransactionSql,
+  benchmarkIds: readonly number[],
+): Promise<number> {
+  if (benchmarkIds.length === 0) return 0;
+  const rows = await sql<{ id: number; trace_replay_id: number }[]>`
+    select br.id, br.trace_replay_id
+    from benchmark_results br
+    join configs c on c.id = br.config_id
+    where br.id = any(${[...benchmarkIds]}::bigint[])
+      and c.framework = 'atom' and not c.disagg
+      and br.server_log_id is not null and br.trace_replay_id is not null
+    order by br.id
+  `;
+  const idsByTrace = new Map<number, number[]>();
+  for (const row of rows) {
+    const traceReplayId = Number(row.trace_replay_id);
+    const ids = idsByTrace.get(traceReplayId);
+    if (ids) ids.push(row.id);
+    else idsByTrace.set(traceReplayId, [row.id]);
+  }
+  let parsed = 0;
+  for (const [traceReplayId, ids] of idsByTrace) {
+    const blob = await readServerMetricsGz(sql, traceReplayId);
+    if (!blob) continue;
+    const phases = await collectMetricPhases<RawMetric>(blob, new Set([ATOM_KV_BLOCKS_METRIC]));
+    parsed += await updateAtomKvCachePoolTokens(
+      sql,
+      ids,
+      atomKvCacheBlocksFromMetricPhases(phases.metrics, phases.warmupMetrics),
+    );
   }
   return parsed;
 }

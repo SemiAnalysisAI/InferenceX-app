@@ -1,5 +1,6 @@
 'use client';
 
+import { sum } from 'd3';
 import { ArrowDown, ChevronDown, ChevronUp } from 'lucide-react';
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { useTheme } from 'next-themes';
@@ -18,7 +19,6 @@ import type {
   ComparisonView,
   ComputePrecision,
 } from '@semianalysisai/inferencex-db/operatorx/compare';
-import { compareSplits, parallelLabel } from '@semianalysisai/inferencex-db/operatorx/parallel';
 import { BLOCK_COLORS } from '@/components/inference/ui/model-architecture-diagram-renderer';
 import { Card } from '@/components/ui/card';
 import { ChartHoverCardBody } from '@/components/ui/chart-hover-card';
@@ -59,7 +59,6 @@ import {
 } from '../compare/hardware';
 import { METRICS, metricById } from '../compare/metrics';
 import { buildModel, caseRefs, type ComparisonModel } from '../compare/model';
-import { slices } from '../compare/slices';
 import { shareBin, shareBoolean, sharePrecision } from '@/lib/operatorx/share-state';
 import { HARDWARE_PARAM, parsePickedHardware, setPickedHardware } from '../compare/url-selection';
 import { metricVsSize } from '../viz/metric-vs-size';
@@ -71,8 +70,6 @@ import {
   type LayerBlock,
   measuredRoles,
   modelLayers,
-  type OpSlot,
-  slotCases,
   subView,
 } from './layers';
 import { track } from '@/lib/analytics/analytics';
@@ -85,18 +82,28 @@ import {
   binTokens,
   gpuSweep,
   gpuValues,
-  inBin,
   OpBars,
   OpSweep,
-  sizeBin,
+  type SizeCases,
   SWEEP_PX,
   tokenBin,
 } from './OpBars';
 import { DEFAULT_OPERATORX_MODEL } from '@/lib/routing/operatorx-category';
 
+import {
+  blockCases,
+  DEFAULT_TOKENS,
+  defaultBin,
+  modelPrecisions,
+  modelSplits,
+  resolveBlocks,
+  type ResolvedSlot,
+  shapeFamilies,
+  SIZE_DIM,
+  sizeBins,
+} from './resolve';
 import { ModelViewLoading } from './shell';
 
-const PRECISIONS: ComputePrecision[] = ['fp4', 'fp8', 'bf16'];
 const ROW_GRID = 'grid-cols-[minmax(16rem,28rem)_minmax(0,1fr)]';
 
 const STRINGS = {
@@ -216,21 +223,12 @@ function ControlGroup({
   );
 }
 
-/** A slot resolved against the data: its cases, and those at the selected size. */
-interface SlotData {
-  slot: OpSlot;
-  /** Rows of its block it spans, and the row of its bars. */
-  first: number;
-  last: number;
-  bar: number;
-  block: LayerBlock;
-  model: ComparisonModel | null;
-  indices: number[];
-  atSize: number[];
+interface SlotData extends ResolvedSlot<ComparisonModel> {
+  /** The cases its GPUs are compared on at the selected size. */
+  atSize: SizeCases | undefined;
 }
 
-/** Default size: this many tokens, or the nearest size with data. */
-const DEFAULT_TOKENS = 128;
+const openKey = ({ block, slot }: SlotData) => `${block.id}|${slot.id}`;
 
 const formatTokens = (t: number) =>
   t >= 10_000 ? `${Number((t / 1000).toPrecision(3))}k` : t.toLocaleString();
@@ -348,10 +346,19 @@ function SizeControls({
 function SlotTooltip({ data, tokens, sweep }: { data: SlotData; tokens: number; sweep: boolean }) {
   const locale = useLocale();
   const strings = STRINGS[locale];
-  const { model, atSize, slot, block } = data;
+  const { model, bySize, atSize, slot, block } = data;
   if (!model) return null;
   const title = diagramText(slot.label, locale);
   const subtitle = diagramText(block.label, locale);
+  const metric = model.metric.label[locale];
+  const compared = sweep ? [...bySize.values()] : [atSize].flatMap((size) => size ?? []);
+  const shapes = strings.shapes(sum(compared, (size) => size.indices.length));
+  const summary = [
+    [...new Set(compared.map((size) => size.shard))].join(', '),
+    sweep ? strings.perSize(shapes, metric) : strings.atSize(shapes, formatTokens(tokens), metric),
+  ]
+    .filter(Boolean)
+    .join(' · ');
   if (sweep) {
     const { format, unit } = model.metric;
     // `8.13–2222 TFLOPS`: the unit once, after the range
@@ -360,7 +367,7 @@ function SlotTooltip({ data, tokens, sweep }: { data: SlotData; tokens: number; 
       <ChartHoverCardBody
         title={title}
         subtitle={subtitle}
-        metrics={gpuSweep(model, data.indices).map(({ hardware, points }) => {
+        metrics={gpuSweep(model, bySize).map(({ hardware, points }) => {
           const values = points.map((p) => p.value);
           return {
             value: `${bare(Math.min(...values))}–${bare(Math.max(...values))} ${unit}`,
@@ -368,7 +375,7 @@ function SlotTooltip({ data, tokens, sweep }: { data: SlotData; tokens: number; 
             color: model.colors[hardware],
           };
         })}
-        summary={strings.perSize(strings.shapes(data.indices.length), model.metric.label[locale])}
+        summary={summary}
       />
     );
   }
@@ -376,16 +383,12 @@ function SlotTooltip({ data, tokens, sweep }: { data: SlotData; tokens: number; 
     <ChartHoverCardBody
       title={title}
       subtitle={subtitle}
-      metrics={gpuValues(model, atSize).map((r) => ({
+      metrics={(atSize ? gpuValues(model, atSize) : []).map((r) => ({
         value: model.metric.format(r.value),
         label: `${hardwareLabel(r.hardware)} · ${strings.measured(r.measured)}`,
         color: model.colors[r.hardware],
       }))}
-      summary={strings.atSize(
-        strings.shapes(atSize.length),
-        formatTokens(tokens),
-        model.metric.label[locale],
-      )}
+      summary={summary}
     />
   );
 }
@@ -615,7 +618,7 @@ const SlotRow = memo(
             <div className="w-full">
               <OpSweep
                 model={data.model}
-                series={gpuSweep(data.model, data.indices)}
+                series={gpuSweep(data.model, data.bySize)}
                 range={range}
                 empty={strings.noResultsOnGpus}
               />
@@ -624,8 +627,8 @@ const SlotRow = memo(
             <div className="w-full">
               <OpBars
                 model={data.model}
-                values={gpuValues(data.model, data.atSize)}
-                empty={data.atSize.length > 0 ? strings.noResultsAtSize : strings.noShapesAtSize}
+                values={data.atSize ? gpuValues(data.model, data.atSize) : []}
+                empty={data.atSize ? strings.noResultsAtSize : strings.noShapesAtSize}
               />
             </div>
           ) : (
@@ -914,35 +917,6 @@ const ModelControls = memo(
   ),
 );
 
-/** The dim each op sweeps with the token count. */
-const SIZE_DIM: Partial<Record<string, string>> = { gemm: 'm', moe: 'tokens', attention: 'tokens' };
-
-/**
- * A slot's cases as the shapes Metric vs size sweeps (`sliceKey`): one shape over the token
- * count each. A layer runs at several shard sizes across serving configs (one per
- * tensor-parallel degree), so a slot can hold more than one. Largest shard first: the lowest
- * tensor-parallel degree.
- */
-function shapeFamilies(
-  view: ComparisonView,
-  indices: number[],
-  op: ComparisonOp,
-): [string, number[]][] {
-  const size = SIZE_DIM[op] ?? 'tokens';
-  const volume = (i: number) =>
-    Object.entries(view.cases[i].dims)
-      .filter(([k]) => k !== size)
-      .reduce((t, [, v]) => t * v, 1);
-  return [
-    ...slices(
-      op,
-      indices.map((i) => view.cases[i]),
-    ),
-  ]
-    .map(([key, at]): [string, number[]] => [key, at.map((j) => indices[j])])
-    .sort(([ka, a], [kb, b]) => volume(b[0]) - volume(a[0]) || ka.localeCompare(kb));
-}
-
 /** One shape of one slot: size sweep and roofline, each point opening its kernel timeline. */
 const SlotDetail = memo(
   ({
@@ -959,9 +933,10 @@ const SlotDetail = memo(
     const [inspected, setInspected] = useState<number | null>(null);
     const [pickedFamily, setFamily] = useState<string | null>(null);
     // A case or shape opened for one op never carries over to the next op shown
-    const [inspectedFor, setInspectedFor] = useState(data);
-    if (inspectedFor !== data) {
-      setInspectedFor(data);
+    const slotKey = data && openKey(data);
+    const [inspectedFor, setInspectedFor] = useState(slotKey);
+    if (inspectedFor !== slotKey) {
+      setInspectedFor(slotKey);
       setInspected(null);
       setFamily(null);
     }
@@ -1096,19 +1071,16 @@ export function ModelView({
   const pickedParam = search.get(HARDWARE_PARAM);
   const picked = useMemo(() => parsePickedHardware(pickedParam), [pickedParam]);
   const pickedPrecision = sharePrecision(search.get('modelPrecision'));
-  const [open, setOpen] = useState<SlotData | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const pickedBin = shareBin(search.get('modelBin'));
   const sweep = shareBoolean(search.get('modelSweep'), false);
 
+  const views = useMemo(
+    () => [gemm.data, moe.data, attention.data].filter((v): v is ComparisonView => Boolean(v)),
+    [gemm.data, moe.data, attention.data],
+  );
   // Device splits any of the model's ops has cases at; one device by default.
-  const splits = useMemo(() => {
-    const keys = new Set<string>();
-    for (const v of [gemm.data, moe.data, attention.data])
-      for (const o of v?.parallelOptions ?? []) keys.add(o.key);
-    return [...keys]
-      .map((key) => ({ key, label: parallelLabel(key) }))
-      .sort((a, b) => compareSplits(a.key, b.key));
-  }, [gemm.data, moe.data, attention.data]);
+  const splits = useMemo(() => modelSplits(views), [views]);
   // A split the model has; any other (e.g. the Data API's `1` for one device) opens on the
   // first, as the compare API answers it.
   const split = splits.find((s) => s.key === requestedSplit)?.key ?? splits[0]?.key ?? '';
@@ -1117,10 +1089,6 @@ export function ModelView({
   const gemmView = atSplit(gemm.data);
   const moeView = atSplit(moe.data);
   const attentionView = atSplit(attention.data);
-  const views = useMemo(
-    () => [gemm.data, moe.data, attention.data].filter((v): v is ComparisonView => Boolean(v)),
-    [gemm.data, moe.data, attention.data],
-  );
   // GPUs with results at the selected device split
   const atSplitViews = useMemo(() => views.filter((v) => v.parallel === split), [views, split]);
   const modelOptions = useMemo(() => [...new Set(views.flatMap((v) => v.modelOptions))], [views]);
@@ -1147,22 +1115,9 @@ export function ModelView({
     () => (picked ? available.filter((h) => picked.includes(h)) : available),
     [picked, available],
   );
-  const precisionCounts = useMemo(() => {
-    const m = new Map<ComputePrecision, number>();
-    for (const v of atSplitViews)
-      for (const c of v.cases) m.set(c.computePrecision, (m.get(c.computePrecision) ?? 0) + 1);
-    return m;
-  }, [atSplitViews]);
-  const precisions = useMemo(
-    () => PRECISIONS.filter((p) => precisionCounts.has(p)),
-    [precisionCounts],
-  );
+  const { precisions, preferred } = useMemo(() => modelPrecisions(atSplitViews), [atSplitViews]);
   const precision =
-    pickedPrecision && precisions.includes(pickedPrecision)
-      ? pickedPrecision
-      : (precisions.toSorted(
-          (a, b) => (precisionCounts.get(b) ?? 0) - (precisionCounts.get(a) ?? 0),
-        )[0] ?? null);
+    pickedPrecision && precisions.includes(pickedPrecision) ? pickedPrecision : preferred;
 
   const arch = architecture(requested);
   // Fused ops the reader unfolded.
@@ -1212,47 +1167,22 @@ export function ModelView({
         : null;
     return { gemm: build(gemmView), moe: build(moeView), attention: build(attentionView) };
   }, [gemmView, moeView, attentionView, metric, hardware, available, colors, toggle, remove]);
-  const slotIndices = useMemo(() => {
-    const opViews = { gemm: gemmView, moe: moeView, attention: attentionView };
-    return blocks.map((block) =>
-      block.spans.map(({ slot }) => slotCases(opViews[slot.op], slot, requested, precision)),
-    );
-  }, [blocks, gemmView, moeView, attentionView, requested, precision]);
-  const resolved = useMemo(
+  const slotIndices = useMemo(
     () =>
-      blocks.map((block, b) => ({
-        block,
-        slots: block.spans.map(({ slot, first, last, bar }, s) => {
-          const model = models[slot.op];
-          return {
-            slot,
-            first,
-            last,
-            bar,
-            block,
-            model,
-            indices: model ? slotIndices[b][s] : [],
-          };
-        }),
-      })),
+      blockCases(
+        blocks,
+        { gemm: gemmView, moe: moeView, attention: attentionView },
+        requested,
+        precision,
+      ),
+    [blocks, gemmView, moeView, attentionView, requested, precision],
+  );
+  const resolved = useMemo(
+    () => resolveBlocks(blocks, models, slotIndices),
     [blocks, models, slotIndices],
   );
-  const bins = useMemo(() => {
-    const out = new Set<number>();
-    for (const { slots } of resolved)
-      for (const s of slots)
-        for (const i of s.indices) {
-          const x = s.model!.view.cases[i].x;
-          if (x && x > 0) out.add(sizeBin(x));
-        }
-    return [...out].sort((a, b) => a - b);
-  }, [resolved]);
-  const bin =
-    pickedBin !== null && bins.includes(pickedBin)
-      ? pickedBin
-      : (bins.toSorted(
-          (a, b) => Math.abs(a - sizeBin(DEFAULT_TOKENS)) - Math.abs(b - sizeBin(DEFAULT_TOKENS)),
-        )[0] ?? null);
+  const bins = useMemo(() => sizeBins(resolved), [resolved]);
+  const bin = pickedBin !== null && bins.includes(pickedBin) ? pickedBin : defaultBin(bins);
   const slots = useMemo(
     () =>
       new Map(
@@ -1260,7 +1190,7 @@ export function ModelView({
           r.block.id,
           r.slots.map((s): SlotData => ({
             ...s,
-            atSize: s.model && bin !== null ? inBin(s.model, s.indices, bin) : [],
+            atSize: bin === null ? undefined : s.bySize.get(bin),
           })),
         ]),
       ),
@@ -1281,7 +1211,7 @@ export function ModelView({
   const openSlot = useCallback(
     (data: SlotData) => {
       track('operatorx_model_op_opened', { model: requested, op: data.slot.op });
-      setOpen(data);
+      setOpen(openKey(data));
     },
     [requested],
   );
@@ -1394,7 +1324,11 @@ export function ModelView({
             </div>
           </div>
         </Card>
-        <SlotDetail data={open} modelName={requested} onClose={closeSlot} />
+        <SlotDetail
+          data={[...slots.values()].flat().find((data) => openKey(data) === open) ?? null}
+          modelName={requested}
+          onClose={closeSlot}
+        />
       </div>
     </TooltipProvider>
   );

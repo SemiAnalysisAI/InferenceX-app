@@ -24,14 +24,15 @@ export class AsyncSemaphore {
       this.active += 1;
       return;
     }
-    await new Promise<void>((resolve) => {
-      this.waiters.push(resolve);
-    });
-    this.active += 1;
+    const { promise, resolve } = Promise.withResolvers<void>();
+    this.waiters.push(resolve);
+    await promise;
   }
 
+  /** Hands the slot straight to the next waiter so a new run() cannot take it in between. */
   private release(): void {
-    this.active -= 1;
-    this.waiters.shift()?.();
+    const next = this.waiters.shift();
+    if (next) next();
+    else this.active -= 1;
   }
 }

@@ -16,7 +16,10 @@ import interactivityCases from '../../../../../skills/test/fixtures/agentic-inte
 import { agenticP90Interactivity } from '../../../../../skills/skills/inferencex-api/scripts/agentic-interactivity.mjs';
 import { rowToAggDataEntry } from '@/lib/benchmarks/benchmark-transform';
 import {
+  buildTrendCurves,
   buildTrendLines,
+  defaultTrendTarget,
+  evaluateTrendCurves,
   groupTrendRows,
   groupTrendRowsByDate,
   prepareTrendRows,
@@ -379,19 +382,37 @@ describe('groupTrendRowsByDate row preparation', () => {
   });
 });
 
-const revenuePoint = (interactivity: number, throughput: number, cacheHitRate?: number) =>
+const revenuePoint = (
+  interactivity: number,
+  throughput: number,
+  cacheHitRate?: number,
+  benchmark_type = 'single_turn',
+) =>
   rowToLightweightPoint(
     makeBenchmarkRow({
+      benchmark_type,
       metrics: {
         tput_per_gpu: throughput,
         input_tput_per_gpu: throughput * 0.8,
         output_tput_per_gpu: throughput * 0.2,
         median_intvty: interactivity,
+        p90_itl: 1 / interactivity,
         ...(cacheHitRate === undefined ? {} : { server_gpu_cache_hit_rate: cacheHitRate }),
       },
     }),
     ['tokenRevenuePerGpuHour', 'tpPerGpu'],
   )!;
+
+const agenticRevenueAt30 = (cacheHitRate?: number) =>
+  interpolateMetricAtInteractivity(
+    [
+      revenuePoint(20, 800, 0.8, 'agentic_traces'),
+      revenuePoint(40, 600, cacheHitRate, 'agentic_traces'),
+    ],
+    30,
+    'tokenRevenuePerGpuHour',
+    NORMALIZED_TOKEN_REVENUE_PRICING,
+  );
 
 describe('cache-aware token revenue interpolation', () => {
   it('interpolates throughput, token share, and cache hit before pricing dollars', () => {
@@ -417,17 +438,9 @@ describe('cache-aware token revenue interpolation', () => {
     expect(cachedRevenue).toBeCloseTo(0.935015625, 10);
   });
 
-  it('opts a partly measured cache frontier out of the discount', () => {
-    const points = [revenuePoint(20, 800, 0.8), revenuePoint(40, 600)];
-    const throughput = interpolateMetricAtInteractivity(points, 30, 'tpPerGpu');
-    const revenue = interpolateMetricAtInteractivity(
-      points,
-      30,
-      'tokenRevenuePerGpuHour',
-      NORMALIZED_TOKEN_REVENUE_PRICING,
-    );
-
-    expect(revenue).toBeCloseTo(throughput! * 0.0036, 10);
+  it('leaves out an AgentX sweep when one run has no cache rate', () => {
+    expect(agenticRevenueAt30(0.9)).toBeCloseTo(0.935015625, 10);
+    expect(agenticRevenueAt30()).toBeNull();
   });
 
   it('prices one-price revenue without a token mix', () => {
@@ -502,6 +515,17 @@ describe('interpolateMetricAtInteractivity', () => {
       makePoint({ x: 100, tpPerGpu: { y: 400, roof: false } }),
     ];
     expect(interpolateMetricAtInteractivity(points, 30, 'tpPerGpu')).toBeNull();
+  });
+
+  it('reads the best run when only runs past saturation were slower than the target', () => {
+    const points = [
+      makePoint({ x: 20, tpPerGpu: { y: 500, roof: false } }),
+      makePoint({ x: 60, tpPerGpu: { y: 900, roof: false } }),
+      makePoint({ x: 90, tpPerGpu: { y: 400, roof: false } }),
+    ];
+    expect(interpolateMetricAtInteractivity(points, 35, 'tpPerGpu')).toBe(900);
+    expect(interpolateMetricAtInteractivity(points.slice(0, 2), 35, 'tpPerGpu')).toBe(900);
+    expect(interpolateMetricAtInteractivity(points, 10, 'tpPerGpu')).toBeNull();
   });
 
   it('returns null when target is above data range', () => {
@@ -849,6 +873,49 @@ function costhOutputWaterfallEligibility(rows: BenchmarkRow[]): (boolean | undef
     ).trendLines.values(),
   ].flatMap((line) => line.map((point) => point.waterfallEligible));
 }
+
+function targetAndLines(measured: Record<string, number[]>, shown = Object.keys(measured)) {
+  const rows = Object.entries(measured).flatMap(([hardware, interactivities]) =>
+    interactivities.map((median_intvty, i) =>
+      makeBenchmarkRow({
+        hardware,
+        conc: 2 ** (9 - i),
+        metrics: { tput_per_gpu: 900 - i * 100, median_intvty },
+      }),
+    ),
+  );
+  const curves = buildTrendCurves(
+    groupTrendRowsByDate(rows, {
+      selectedPrecisions: ['fp8'],
+      selectedYAxisMetric: 'y_tpPerGpu',
+      requestedMetrics: trendMetricDependencies('tpPerGpu'),
+    }),
+    { trendMetricKey: 'tpPerGpu' },
+  );
+  const target = defaultTrendTarget(curves, 35, new Set(shown.map((hw) => `${hw}_trt`)));
+  return [target, evaluateTrendCurves(curves, { targetInteractivity: target }).trendLines.size];
+}
+
+describe('defaultTrendTarget', () => {
+  it('keeps the usual target while any line covers it', () => {
+    expect(targetAndLines({ h100: [30, 60], h200: [50, 90], b200: [50, 90] })).toEqual([35, 1]);
+  });
+
+  it('opens where the most lines have data, as near the usual target as possible', () => {
+    expect(targetAndLines({ h100: [43.6, 80], h200: [60.2, 200], b200: [61.4, 200] })).toEqual([
+      62, 3,
+    ]);
+    expect(targetAndLines({ h100: [5, 20.7], h200: [8, 25.3] })).toEqual([20, 2]);
+  });
+
+  it('opens where a shown line has data although a hidden one covers the usual target', () => {
+    expect(targetAndLines({ h100: [30, 45], h200: [50, 90] }, ['h200'])).toEqual([50, 1]);
+  });
+
+  it('opens on the exact measurement when no whole number was measured', () => {
+    expect(targetAndLines({ b200: [269.54] })).toEqual([269.54, 1]);
+  });
+});
 
 describe('buildTrendLines', () => {
   const RUN = 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/123';

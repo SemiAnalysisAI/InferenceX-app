@@ -1,5 +1,5 @@
 // @test-environment jsdom
-import { act, createElement } from 'react';
+import { act, createElement, useInsertionEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'bun:test';
@@ -26,7 +26,47 @@ function RouteProbe() {
   return createElement('output', { 'data-filters': filters }, `${pathname}${search}`);
 }
 
+// Stands in for the Next router, which writes the new URL in an insertion effect at commit
+// and dispatches no event.
+function RouterHistory({ href }: { href: string }) {
+  useInsertionEffect(() => {
+    if (`${window.location.pathname}${window.location.search}` !== href)
+      window.history.pushState(null, '', href);
+  }, [href]);
+  return null;
+}
+
+function KeptProbe() {
+  const search = useClientSearch();
+  const filters = useClientRouteSearch();
+  return createElement('output', { 'data-filters': filters }, search);
+}
+
+function RoutedPage({ href }: { href: string }) {
+  return createElement(
+    'div',
+    null,
+    createElement(RouterHistory, { href }),
+    createElement(KeptProbe),
+  );
+}
+
 describe('useClientSearch', () => {
+  it('a consumer kept across a router navigation reads the new search', () => {
+    window.history.replaceState({}, '', '/infx/evaluation?unofficialruns=42');
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    act(() =>
+      root.render(createElement(RoutedPage, { href: '/infx/evaluation?unofficialruns=42' })),
+    );
+    expect(container.textContent).toBe('?unofficialruns=42');
+    act(() => root.render(createElement(RoutedPage, { href: '/infx/inference/deepseek-v4-pro' })));
+    expect(window.location.search).toBe('');
+    expect(container.textContent).toBe('');
+    expect(container.querySelector('output')?.dataset.filters).toBe('');
+    act(() => root.unmount());
+  });
+
   it('keeps encoded route state in the live pathname, not navigation query strings', () => {
     window.history.replaceState({}, '', '/infx/profit-estimator/deepseek-v4?utm_campaign=test');
     const container = document.createElement('div');

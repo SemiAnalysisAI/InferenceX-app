@@ -344,12 +344,21 @@ export async function exportReplayMp4(opts: ExportOptions): Promise<void> {
       throw new Mp4ExportError('Encoder was never initialized.', { stage, ...failureSnapshot() });
     }
     advanceStage('flush');
-    await Promise.race([
-      encoder.flush(),
-      new Promise<never>((_resolve, reject) => {
-        setTimeout(() => reject(new Error('Encoder flush timed out after 30s.')), 30_000);
-      }),
-    ]);
+    let flushTimer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        encoder.flush(),
+        new Promise<never>((_resolve, reject) => {
+          flushTimer = setTimeout(
+            () => reject(new Error('Encoder flush timed out after 30s.')),
+            30_000,
+          );
+        }),
+      ]);
+    } finally {
+      clearTimeout(flushTimer);
+    }
+    throwIfAborted();
     if (encoderErrorBox.current !== null) {
       const err = encoderErrorBox.current;
       throw new Mp4ExportError(err.message, {

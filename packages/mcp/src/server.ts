@@ -379,11 +379,14 @@ export function createServer(): McpServer {
         };
       }
 
+      const pending = db.unsafe(query);
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         const rows = (await Promise.race([
-          db.unsafe(query),
+          pending,
           new Promise<never>((_, reject) => {
-            setTimeout(() => {
+            timer = setTimeout(() => {
+              pending.cancel().catch(() => {});
               reject(new Error('Query timed out'));
             }, QUERY_TIMEOUT_MS);
           }),
@@ -408,6 +411,8 @@ export function createServer(): McpServer {
           ],
           isError: true,
         };
+      } finally {
+        clearTimeout(timer);
       }
     },
   );

@@ -37,6 +37,7 @@ export function useVideoPowerXModule(enabled: boolean): {
   useEffect(() => {
     if (!enabled || state.module) return;
     let active = true;
+    setState((current) => (current.error ? { error: null } : current));
     loadVideoPowerX().then(
       (module) => active && setState({ module, error: null }),
       (error: unknown) =>

@@ -29,17 +29,20 @@ import {
 import { usePerfRulerStore } from '@/components/inference/perf-ruler-store';
 import { useBenchmarkPresence } from '@/hooks/api/use-benchmark-presence';
 import { computeToggle } from '@/hooks/useTogglableSet';
+import { setsEqual } from '@/lib/shared/toggle-set';
 import {
   avoidPointLabelCollisions,
   fitPillSegments,
+  NARROW_PILL_LIMIT,
   parallelismLabelBoxes,
   pillObstacles,
-  pillTextWidth,
+  pillTextMeasure,
   pillWidthBudget,
   placeGradientLabels,
   placeLineLabels,
   updateRenderedLineLabels,
   renderLineLabels,
+  renderPillSegments,
   type LineLabelPlacement,
   type GradientSegment,
   type LineLabelSeries,
@@ -52,10 +55,7 @@ import {
 } from '@/components/inference/ui/line-label-visibility';
 import ChartLegend from '@/components/ui/chart-legend';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
-import {
-  OFFICIAL_PREVIEW_SERIES,
-  selectPreviewSeries,
-} from '@/components/ui/official-preview-notice';
+import { OFFICIAL_PREVIEW_SERIES, selectPreviewSeries } from '@/lib/benchmarks/official-preview';
 import { getHardwareConfig, getModelSortIndex } from '@/lib/catalog/constants';
 import {
   getChartWatermark,
@@ -97,6 +97,7 @@ import {
   clearPerfRulers,
   computeIsoXRulerGeometry,
   computePerfRulerLabelLayouts,
+  perfRulerLabelFontSize,
   deletePerfRuler,
   intersectPathAtX,
   isPerfRulerCurveVisible,
@@ -106,6 +107,9 @@ import {
   perfRulerCurveSet,
   prunePerfRulers,
   renderPerfRulers,
+  renderMaxXRulers,
+  computeMaxXRulerGeometry,
+  type MaxXRulerGeometry,
   type PerfRulerEndInput,
   type PerfRulerGeometry,
   type PerfRulerMeasurement,
@@ -148,11 +152,9 @@ import {
 import { betterCornerLayer, betterCornerTopInset } from '@/lib/d3-chart/layers/better-corner';
 import {
   chartFrontier,
-  groupPointsByDate,
+  displayedCurvesByDate,
   seriesRooflines,
-  upperPowerEnvelope,
   isPowerCurveMetric,
-  isPowerGaugeSeries,
 } from '@/components/inference/utils/powerCurves';
 import type {
   ChartDefinition,
@@ -168,10 +170,7 @@ import {
 } from '@/components/inference/utils/tooltipUtils';
 import { PointDetailsPanel } from '@/components/inference/ui/PointDetailsPanel';
 import { usePowerTraceAction } from '@/components/inference/hooks/usePowerTraceAction';
-import {
-  describeEngineComparisonConflict,
-  EngineComparisonConflictNotice,
-} from '@/components/inference/ui/engine-comparison-conflict-notice';
+import { EngineComparisonConflictNotice } from '@/components/inference/ui/engine-comparison-conflict-notice';
 import { ScatterEmptyState } from '@/components/inference/ui/ScatterEmptyState';
 import { ALL_IN_MEASURED_EMPTY, type PowerBasisLabelStyle } from '@/lib/power/power-basis';
 import {
@@ -227,13 +226,20 @@ import {
 import {
   type KnownIssueAnnotation,
   createKnownIssueLayer,
+  noticeRoom,
 } from '@/components/inference/utils/knownIssueAnnotations';
+import {
+  createSsdOffloadLayer,
+  ssdOffloadCallout,
+} from '@/components/inference/utils/ssdOffloadCallout';
 import {
   chartNoticeKey,
   useDismissedChartNotices,
 } from '@/components/inference/hooks/use-dismissed-chart-notices';
 import {
   POWERX_LEGEND_NOTICE_QUERY,
+  SsdOffloadKey,
+  PhoneChartNotices,
   PowerXChartNotices,
 } from '@/components/inference/powerx/PowerXChartNotices';
 import { matchesQuickFilters } from '@/components/inference/utils/quickFilters';
@@ -249,9 +255,6 @@ import {
   buildFrontierContinuations,
   fitContinuationLabelBaseline,
 } from '@/components/inference/utils/overflowContinuations';
-
-const measurePillText = (value: string, weight: string) =>
-  measureTextWidth(value, chartFont(CHART_TYPE.lineLabel, weight), { whiteSpace: 'pre-wrap' });
 
 const PowerTelemetryDialog = dynamic(
   () =>
@@ -407,14 +410,6 @@ function syncGradientStop(this: SVGStopElement, stop: { offset: number; color: s
   setAttrIfChanged(this, 'stop-color', stop.color);
 }
 
-function setsEqual<T>(a: Set<T>, b: Set<T>): boolean {
-  if (a.size !== b.size) return false;
-  for (const value of a) {
-    if (!b.has(value)) return false;
-  }
-  return true;
-}
-
 type LegendPointsTarget =
   | { kind: 'official'; hwKey: string }
   | { kind: 'overlay'; runIndex: number; runId: number; branch: string };
@@ -448,6 +443,7 @@ function visibleContinuationEndpoint(
   inset = 7,
   maxLength = 96,
 ): CurvedContinuationGeometry | null {
+  if (typeof path.getTotalLength !== 'function') return null;
   const totalLength = path.getTotalLength();
   if (!Number.isFinite(totalLength) || totalLength === 0) return null;
 
@@ -687,16 +683,17 @@ const ScatterGraph = React.memo(
     queryEnergyOmitted = 0,
     utilizationBaseline,
     onUtilizationHiddenChange,
+    hideLegend = false,
   }: ScatterGraphProps) => {
     const {
       hardwareConfig: contextHardwareConfig,
       hwTypesWithData,
+      resetHwTypes,
       availableRuns,
     } = useInferenceData();
     const {
       activeHwTypes,
       bestPerSku,
-      blockedHwToggles,
       scopePickPending,
       selectedPrecisions,
       selectedRunId,
@@ -719,7 +716,7 @@ const ScatterGraph = React.memo(
       neonAvailable,
       neonEnabled,
       neonKeys,
-      showLineLabels,
+      showLineLabels: preferLineLabels,
       showOffloadingLabel,
       showFrameworkLabel,
       showParetoFrontier,
@@ -729,6 +726,7 @@ const ScatterGraph = React.memo(
       utilization,
       tokenBasis,
     } = useInferenceDisplay();
+    const showLineLabels = preferLineLabels || hideLegend;
     const {
       setBestPerSku,
       toggleHwType,
@@ -763,23 +761,9 @@ const ScatterGraph = React.memo(
     const hideNonOptimal = preferOptimalOnly && Boolean(paretoDirection);
     const showPowerEnvelope = isPowerCurveMetric(selectedYAxisMetric);
     const groupDisplayedPoints = useCallback(
-      (points: InferenceData[]) => {
-        const groups = groupPointsByDate(points);
-        if (showPowerEnvelope && paretoDirection) {
-          for (const [date, samples] of groups) {
-            groups.set(
-              date,
-              upperPowerEnvelope(
-                samples,
-                paretoDirection,
-                isPowerGaugeSeries(selectedYAxisMetric, samples[0]),
-              ),
-            );
-          }
-        }
-        return groups;
-      },
-      [showPowerEnvelope, paretoDirection, selectedYAxisMetric],
+      (points: InferenceData[]) =>
+        displayedCurvesByDate(points, selectedYAxisMetric, paretoDirection),
+      [paretoDirection, selectedYAxisMetric],
     );
     const locale = useLocale();
     // PowerX names the boundaries the way its Count control does.
@@ -1257,11 +1241,18 @@ const ScatterGraph = React.memo(
       },
       dismissLabel: locale === 'zh' ? '关闭提示' : 'Dismiss notice',
     };
+    const shownData = useMemo(
+      () =>
+        hideNonOptimal
+          ? filteredData.filter((p) => optimalPointKeys.has(optimalPointKey(p)))
+          : filteredData,
+      [filteredData, hideNonOptimal, optimalPointKeys],
+    );
     const knownIssueAnnotations = useMemo((): KnownIssueAnnotation[] => {
       const visibleOverlayPoints = processedOverlayData.filter((p) =>
         activeOverlayHwTypes.has(p.hwKey as string),
       );
-      const visiblePoints = [...filteredData, ...visibleOverlayPoints];
+      const visiblePoints = [...shownData, ...visibleOverlayPoints];
       const annotations: KnownIssueAnnotation[] = matchKnownConfigIssues(
         modelLabel,
         visiblePoints,
@@ -1274,7 +1265,7 @@ const ScatterGraph = React.memo(
           .map((p) => ({ x: p.x, y: p.y })),
       }));
       for (const previewConfig of OFFICIAL_PREVIEW_SERIES) {
-        const previewSeries = selectPreviewSeries(filteredData, previewConfig.baseGpuKeys);
+        const previewSeries = selectPreviewSeries(shownData, previewConfig);
         if (previewSeries === null) continue;
 
         const { hwKey, points: previewPoints } = previewSeries;
@@ -1294,7 +1285,7 @@ const ScatterGraph = React.memo(
     }, [
       dismissedNotices,
       modelLabel,
-      filteredData,
+      shownData,
       processedOverlayData,
       activeOverlayHwTypes,
       resolveColor,
@@ -1410,6 +1401,11 @@ const ScatterGraph = React.memo(
       setQuickFilterTopologies,
       selectedScenario,
     ]);
+
+    const ssdOffload = useMemo(
+      () => ssdOffloadCallout(shownData, modelLabel, locale),
+      [shownData, modelLabel, locale],
+    );
 
     const pointsTable = useMemo(() => {
       if (!pointsTableTarget) return null;
@@ -2088,6 +2084,9 @@ const ScatterGraph = React.memo(
       getCssColor,
       resolveColor,
       knownIssueAnnotations,
+      ssdOffload,
+      filteredData,
+      locale,
       noticeActions,
       presence,
       isPresencePending,
@@ -2104,6 +2103,9 @@ const ScatterGraph = React.memo(
       getCssColor,
       resolveColor,
       knownIssueAnnotations,
+      ssdOffload,
+      filteredData,
+      locale,
       noticeActions,
       presence,
       isPresencePending,
@@ -2113,12 +2115,14 @@ const ScatterGraph = React.memo(
 
     const canUseNeon = neonAvailable && !powerXSurface && !minimalChrome;
     const neon = canUseNeon && neonEnabled;
+    // Minimal charts (e.g. a news item's) still draw a saved neon selection but cannot edit it.
+    const neonDrawn = neonAvailable && !powerXSurface && neonEnabled;
     const toggleNeon = (key: string) => {
       toggleNeonKey(key);
       track('inference_neon_curve_toggled', { gpu: key, enabled: !neonKeys.includes(key) });
     };
-    const neonRef = useRef({ neon, neonKeys, toggleNeon, unofficialRunInfos });
-    neonRef.current = { neon, neonKeys, toggleNeon, unofficialRunInfos };
+    const neonRef = useRef({ neon, neonDrawn, neonKeys, toggleNeon, unofficialRunInfos });
+    neonRef.current = { neon, neonDrawn, neonKeys, toggleNeon, unofficialRunInfos };
 
     const perfRulerStore = usePerfRulerStore();
     const persistedRulers = perfRulerStore?.chartId === chartId ? perfRulerStore : undefined;
@@ -2137,6 +2141,9 @@ const ScatterGraph = React.memo(
     );
     const perfRulerModeRef = useRef(perfRulerMode);
     perfRulerModeRef.current = perfRulerMode;
+    const maxXRulersRef = useRef(persistedRulers?.maxX ?? []);
+    maxXRulersRef.current = persistedRulers?.maxX ?? [];
+    const maxXRulerPickMax = chartDefinition.chartType === 'interactivity';
     const perfRulerStateRef = useRef(perfRulerState);
     perfRulerStateRef.current = perfRulerState;
     const perfRulerLiveIsoXRef = useRef(new Map<number, number>());
@@ -2266,7 +2273,7 @@ const ScatterGraph = React.memo(
         const rooflinesLayerNode = zoomGroup.select<SVGGElement>('.rooflines-layer').node();
         const ruler = perfRulerModeRef.current;
         const glow = neonRef.current;
-        if ((!ruler && !glow.neon) || !rooflinesLayerNode) {
+        if ((!ruler && !glow.neonDrawn) || !rooflinesLayerNode) {
           if (hitLayer.empty()) return;
           rooflinesLayerNode
             ?.querySelectorAll<SVGPathElement>('path[data-neon]')
@@ -2297,7 +2304,7 @@ const ScatterGraph = React.memo(
             const run = runIndex === undefined ? undefined : glow.unofficialRunInfos[runIndex];
             const key = run ? `overlay-run-${run.id}` : this.dataset.hwKey;
             const ir = interactionRef.current;
-            const selected = Boolean(glow.neon && key && glow.neonKeys.includes(key));
+            const selected = Boolean(glow.neonDrawn && key && glow.neonKeys.includes(key));
             setCurveNeon(
               this,
               selected,
@@ -2312,6 +2319,8 @@ const ScatterGraph = React.memo(
             );
             const d = this.getAttribute('d');
             if (!curve || !d || !isPerfRulerCurveVisible(this.style.opacity)) return;
+            // Draw-only neon keeps clicks on the chart, so it adds no hit targets.
+            if (!ruler && !glow.neon) return;
             entries.push({ curve, d, key });
           });
         const selected = perfRulerCurveSet(perfRulerStateRef.current);
@@ -2442,7 +2451,31 @@ const ScatterGraph = React.memo(
             if (geometry && layout) entries.push({ id: ruler.id, geometry, layout });
           }
         }
+        const maxXEntries: MaxXRulerGeometry[] = [];
+        for (const ruler of maxXRulersRef.current) {
+          const ends: { px: number; py: number; rawX: number }[] = [];
+          for (const cls of [ruler.curveA, ruler.curveB]) {
+            const node = zoomGroup.select<SVGPathElement>(`.${CSS.escape(cls)}`).node();
+            if (!node || typeof node.getPointAtLength !== 'function') break;
+            if (!isPerfRulerCurveVisible(node.style.opacity)) break;
+            const p0 = node.getPointAtLength(0);
+            const p1 = node.getPointAtLength(node.getTotalLength());
+            const end = p1.x >= p0.x === maxXRulerPickMax ? p1 : p0;
+            ends.push({ px: end.x, py: end.y, rawX: Number(xScale.invert(end.x)) });
+          }
+          if (ends.length !== 2) continue;
+          const geometry = computeMaxXRulerGeometry(ends[0], ends[1]);
+          if (geometry) maxXEntries.push(geometry);
+        }
+        renderMaxXRulers(zoomGroup, maxXEntries, {
+          color: 'var(--primary)',
+          halo: 'var(--background)',
+          caption: maxXRulerPickMax ? 'max interactivity' : 'min latency',
+          chartWidth: width,
+          chartHeight: height,
+        });
         renderPerfRulers(zoomGroup, entries, {
+          labelFontSize: perfRulerLabelFontSize(width),
           color: 'var(--primary)',
           halo: 'var(--background)',
           onDelete: (id) => {
@@ -2455,7 +2488,7 @@ const ScatterGraph = React.memo(
         );
         if (!dragHandles.empty()) dragHandles.call(perfRulerDrag);
       },
-      [syncCurveHitPaths, commitPendingPerfRulers, perfRulerDrag],
+      [syncCurveHitPaths, commitPendingPerfRulers, perfRulerDrag, maxXRulerPickMax],
     );
     drawPerfRulerRef.current = drawPerfRuler;
 
@@ -2799,8 +2832,23 @@ const ScatterGraph = React.memo(
         return occluders;
       };
 
+      const noticeOptions = () => {
+        const current = interactionRef.current;
+        return {
+          chartId,
+          annotations: compactPowerX ? [] : current.knownIssueAnnotations,
+          background: current.getCssColor('--background'),
+          foreground: current.getCssColor('--foreground'),
+          mutedForeground: current.getCssColor('--muted-foreground'),
+          topInset: betterCornerTopInset(betterDirection),
+          ...current.noticeActions,
+        };
+      };
+
       const pillLayout = (
         ctx: RenderContext,
+        xScale: ContinuousScale,
+        yScale: ContinuousScale,
         occluders: ReturnType<typeof pillOccluders>,
         avoidPoints: boolean,
       ) => {
@@ -2815,21 +2863,26 @@ const ScatterGraph = React.memo(
                 })),
               )
             : [];
-        if (compactPowerX) {
-          const corner = svgBBox(
-            ctx.layout.zoomGroup.node()?.querySelector('.better-corner') ?? null,
-          );
-          if (corner) {
-            obstacles.push({
-              left: corner.x,
-              right: corner.x + corner.width,
-              top: corner.y,
-              bottom: corner.y + corner.height,
-            });
-          }
+        const corner = svgBBox(
+          ctx.layout.zoomGroup.node()?.querySelector('.better-corner') ?? null,
+        );
+        if (corner) {
+          obstacles.push({
+            left: corner.x,
+            right: corner.x + corner.width,
+            top: corner.y,
+            bottom: corner.y + corner.height,
+          });
+        }
+        const { boxes, arrows } = noticeRoom(noticeOptions(), ctx, xScale, yScale);
+        for (const { x, y, w, h } of boxes) {
+          obstacles.push({ left: x, right: x + w, top: y, bottom: y + h });
         }
         return {
-          occluders,
+          occluders: [
+            ...occluders,
+            ...arrows.map((points, index) => ({ key: `notice-${index}`, points, isArrow: true })),
+          ],
           obstacles,
           narrowPillLimit: compactPowerX ? Infinity : undefined,
           labelEverySeries: !compactPowerX,
@@ -3203,10 +3256,9 @@ const ScatterGraph = React.memo(
 
           const occluders = showLineLabels || fitGradients ? pillOccluders(xScale, yScale) : [];
           const widthBudget = pillWidthBudget(ctx.width);
-          // The direction chip normally renders last. Measure it before placing compact labels.
-          if (compactPowerX && (showLineLabels || fitGradients))
-            betterCorner.render?.(zoomGroup, ctx);
-          const layout = pillLayout(ctx, occluders, videoChart || powerXEnergy);
+          // The direction chip normally renders last. Measure it before placing labels.
+          if (showLineLabels || fitGradients) betterCorner.render?.(zoomGroup, ctx);
+          const layout = pillLayout(ctx, xScale, yScale, occluders, videoChart || powerXEnergy);
           renderLineLabels(zoomGroup, lineLabels, {
             seriesAttribute: 'data-series-id',
             ...layout,
@@ -3291,35 +3343,9 @@ const ScatterGraph = React.memo(
                     ...variantSegments,
                   ];
               const textX = Number(text.attr('x') ?? 0);
-              const fitted = fitPillSegments(segments, widthBudget - textX - 10, measurePillText);
-              // Translators can insert tspans without bound data; those match no key and exit.
-              text
-                .selectAll<SVGTSpanElement, (typeof fitted)[number] | undefined>('tspan')
-                .data(fitted, (segment) => segment?.className ?? '')
-                .join('tspan')
-                .attr('class', (segment) => segment.className)
-                .attr('fill', (segment) => segment.fill)
-                .attr('font-weight', (segment) => segment.weight)
-                .attr('x', null)
-                .attr('dy', null)
-                .text((segment) => segment.text);
-              const maxLineWidth = ctx.width - textX - 10;
-              let lineWidth = 0;
-              text
-                .selectAll<SVGTSpanElement, (typeof fitted)[number]>('tspan')
-                .each(function (segment) {
-                  const width = pillTextWidth(segment.text, segment.weight, measurePillText);
-                  if (
-                    lineWidth > 0 &&
-                    (segment.lineBreak === true || lineWidth + width > maxLineWidth)
-                  ) {
-                    d3.select(this)
-                      .attr('x', textX)
-                      .attr('dy', CHART_TYPE.lineLabel + 3);
-                    lineWidth = 0;
-                  }
-                  lineWidth += width;
-                });
+              const measure = pillTextMeasure(text);
+              const fitted = fitPillSegments(segments, widthBudget - textX - 10, measure);
+              renderPillSegments(text, fitted, ctx.width - textX - 10, measure);
             },
           });
           if (fitGradients) placeGradientLabels(zoomGroup, xScale, yScale, layout);
@@ -3389,7 +3415,13 @@ const ScatterGraph = React.memo(
           }
 
           if (!showLineLabels && !fitGradients) return;
-          const layout = pillLayout(ctx, pillOccluders(newXScale, newYScale), powerXEnergy);
+          const layout = pillLayout(
+            ctx,
+            newXScale,
+            newYScale,
+            pillOccluders(newXScale, newYScale),
+            powerXEnergy,
+          );
           if (showLineLabels) {
             const multiPrecision = ir.selectedPrecisions.length > 1;
             const bestByGroup = new Map<
@@ -3451,7 +3483,10 @@ const ScatterGraph = React.memo(
               pinAnchors: pinLineLabels,
               obstacles: parallelismLabelBoxes(zoomGroup.node()),
             });
-            updateRenderedLineLabels(zoomGroup, zoomLabels, layout);
+            updateRenderedLineLabels(zoomGroup, zoomLabels, {
+              ...layout,
+              zoom: ctx.transform.k,
+            });
           }
           if (fitGradients) placeGradientLabels(zoomGroup, newXScale, newYScale, layout);
         },
@@ -3898,17 +3933,11 @@ const ScatterGraph = React.memo(
           ),
       };
 
-      const knownIssueLayer = createKnownIssueLayer(() => {
-        const current = interactionRef.current;
-        return {
-          chartId,
-          annotations: compactPowerX ? [] : current.knownIssueAnnotations,
-          background: current.getCssColor('--background'),
-          foreground: current.getCssColor('--foreground'),
-          mutedForeground: current.getCssColor('--muted-foreground'),
-          topInset: betterCornerTopInset(betterDirection),
-          ...current.noticeActions,
-        };
+      const knownIssueLayer = createKnownIssueLayer(noticeOptions);
+
+      const ssdOffloadLayer = createSsdOffloadLayer(() => {
+        const { ssdOffload: callout, filteredData: points } = interactionRef.current;
+        return { callout, points };
       });
 
       const perfRulerLayer = zoomRedrawLayer('perf-ruler', drawPerfRuler);
@@ -4071,9 +4100,10 @@ const ScatterGraph = React.memo(
         overflowContinuationLayer,
         paretoHighlightLayer,
         perfRulerLayer,
-        knownIssueLayer,
         ceilingLayer,
         betterCorner,
+        ssdOffloadLayer,
+        knownIssueLayer,
       );
       return result;
     }, [
@@ -4409,14 +4439,21 @@ const ScatterGraph = React.memo(
     useLayoutEffect(() => {
       const display = getDisplaySelection();
       if (!display) return;
-      const knownIssueLayer = layersRef.current.find((layer) => layer.key === 'known-issues');
-      if (knownIssueLayer?.type === 'custom' && knownIssueLayer.render) {
-        knownIssueLayer.render(
-          display.zoomGroup,
-          currentZoomRenderContext(display.svg, display.ctx),
-        );
+      // The notices go last: they keep clear of the callout.
+      for (const key of ['ssd-offload-callout', 'known-issues']) {
+        const layer = layersRef.current.find((candidate) => candidate.key === key);
+        if (layer?.type === 'custom' && layer.render) {
+          layer.render(display.zoomGroup, currentZoomRenderContext(display.svg, display.ctx));
+        }
       }
-    }, [getDisplaySelection, knownIssueAnnotations, compactPowerX, getCssColor, resolveColor]);
+    }, [
+      getDisplaySelection,
+      knownIssueAnnotations,
+      ssdOffload,
+      compactPowerX,
+      getCssColor,
+      resolveColor,
+    ]);
 
     useLayoutEffect(() => {
       if (overlayData) return;
@@ -4446,6 +4483,7 @@ const ScatterGraph = React.memo(
       perfRulerMode,
       perfRulerState,
       neon,
+      neonDrawn,
       neonKeys,
       getCssColor,
       resolveColor,
@@ -4554,6 +4592,12 @@ const ScatterGraph = React.memo(
       );
     }
 
+    const labeledCurveCount =
+      new Set(filteredData.map((point) => `${point.hwKey}__${point.precision}`)).size +
+      Object.values(displayedOverlayRooflines).filter(({ hwKey }) =>
+        activeOverlayHwTypes.has(hwKey),
+      ).length;
+
     return (
       <div
         className={cn(
@@ -4580,7 +4624,17 @@ const ScatterGraph = React.memo(
           watermark={getChartWatermark(isUnofficialRun)}
           testId="scatter-graph"
           grabCursor={true}
-          caption={caption}
+          caption={
+            <>
+              {caption}
+              {!powerXSurface && (
+                <>
+                  <PhoneChartNotices annotations={knownIssueAnnotations} {...noticeActions} />
+                  <SsdOffloadKey label={ssdOffload?.label} />
+                </>
+              )}
+            </>
+          }
           footer={footer}
           xScale={xScaleConfig}
           yScale={yScaleConfig}
@@ -4602,6 +4656,7 @@ const ScatterGraph = React.memo(
               </div>
             ) : undefined
           }
+          hideLegend={hideLegend && (labeledCurveCount > NARROW_PILL_LIMIT ? 'wide' : true)}
           legendElement={
             <>
               {compactPowerX && (
@@ -4708,7 +4763,6 @@ const ScatterGraph = React.memo(
                       const isActive =
                         !aggregated &&
                         (showAllHardwareTypes ? true : effectiveOfficialHwTypes.has(key));
-                      const blocked = isActive ? undefined : blockedHwToggles.get(key);
                       return {
                         name: hwConfig.name,
                         label: aggregated
@@ -4722,14 +4776,7 @@ const ScatterGraph = React.memo(
                         hw: key,
                         isActive,
                         neonSelected: neon && isActive ? neonKeys.includes(key) : undefined,
-                        blockedReason: aggregated
-                          ? legendT.aggregatedRoleReason
-                          : blocked
-                            ? describeEngineComparisonConflict(
-                                { kind: 'blocked', ...blocked },
-                                locale,
-                              )
-                            : undefined,
+                        blockedReason: aggregated ? legendT.aggregatedRoleReason : undefined,
                         onClick:
                           neon && isActive
                             ? () => toggleNeon(key)
@@ -4941,7 +4988,9 @@ const ScatterGraph = React.memo(
                   id: 'scatter-reset-filter',
                   label: powerXEnergy ? legendT.showAll : undefined,
                   disabled:
-                    effectiveOfficialHwTypes.size >= hwTypesWithData.size &&
+                    [...hwTypesWithData].every(
+                      (key) => effectiveOfficialHwTypes.has(key) || !resetHwTypes.has(key),
+                    ) &&
                     activeOverlayHwTypes.size >= scopedOverlayHwTypes.size &&
                     quickFilterCount === 0,
                   onClick: () => {

@@ -2,9 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+const MAX_RETRY_DELAY_MS = 30_000;
+
 interface UseInfiniteScrollOptions {
   hasMore: boolean;
   loading: boolean;
+  /** How many pages in a row failed to load. */
+  failures?: number;
   onLoadMore: () => void;
   rootMargin?: string;
 }
@@ -12,6 +16,7 @@ interface UseInfiniteScrollOptions {
 export function useInfiniteScroll({
   hasMore,
   loading,
+  failures = 0,
   onLoadMore,
   rootMargin = '200px',
 }: UseInfiniteScrollOptions) {
@@ -30,14 +35,26 @@ export function useInfiniteScroll({
       },
       { rootMargin },
     );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [hasMore, loading, rootMargin]);
+    if (failures === 0) {
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+    // The end of the list is usually still in view, so observing at once would retry in a loop.
+    const retry = setTimeout(
+      () => observer.observe(el),
+      Math.min(1000 * 2 ** failures, MAX_RETRY_DELAY_MS),
+    );
+    return () => {
+      clearTimeout(retry);
+      observer.disconnect();
+    };
+  }, [hasMore, loading, failures, rootMargin]);
 
   return sentinelRef;
 }
 
 interface UseInfiniteListOptions<T> {
+  queryKey: string;
   fetchMore: (loaded: number) => Promise<{ items: T[]; hasMore: boolean }>;
   getKey?: (item: T) => string;
   rootMargin?: string;
@@ -52,6 +69,7 @@ interface UseInfiniteListResult<T> {
 }
 
 export function useInfiniteList<T>({
+  queryKey,
   fetchMore,
   getKey,
   rootMargin,
@@ -59,17 +77,28 @@ export function useInfiniteList<T>({
   const [items, setItems] = useState<T[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [failures, setFailures] = useState(0);
 
   const fetchMoreRef = useRef(fetchMore);
   fetchMoreRef.current = fetchMore;
   const getKeyRef = useRef(getKey);
   getKeyRef.current = getKey;
   const apiOffsetRef = useRef(0);
+  const generationRef = useRef(0);
+  const [loadedKey, setLoadedKey] = useState(queryKey);
+  if (loadedKey !== queryKey) {
+    setLoadedKey(queryKey);
+    setHasMore(false);
+    generationRef.current++;
+  }
 
   const loadMore = useCallback(async () => {
+    const generation = generationRef.current;
     setLoadingMore(true);
     try {
       const { items: newItems, hasMore: more } = await fetchMoreRef.current(apiOffsetRef.current);
+      if (generation !== generationRef.current) return;
+      setFailures(0);
       setHasMore(more);
       apiOffsetRef.current += newItems.length;
       if (newItems.length > 0) {
@@ -84,6 +113,7 @@ export function useInfiniteList<T>({
       }
     } catch (error) {
       console.error('Failed to load more:', error);
+      if (generation === generationRef.current) setFailures((count) => count + 1);
     } finally {
       setLoadingMore(false);
     }
@@ -92,6 +122,7 @@ export function useInfiniteList<T>({
   const sentinelRef = useInfiniteScroll({
     hasMore,
     loading: loadingMore,
+    failures,
     onLoadMore: loadMore,
     rootMargin,
   });
@@ -99,6 +130,7 @@ export function useInfiniteList<T>({
   const reset = useCallback((newItems: T[], newHasMore: boolean) => {
     setItems(newItems);
     setHasMore(newHasMore);
+    setFailures(0);
     apiOffsetRef.current = newItems.length;
   }, []);
 

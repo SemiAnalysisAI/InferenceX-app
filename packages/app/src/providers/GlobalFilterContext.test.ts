@@ -289,6 +289,20 @@ describe('mounted filter request engine', () => {
   it('leaves the engine to the model default without g_engine', () => {
     expect(mounted({}).drafter).toBeNull();
   });
+
+  it.each([
+    [Model.Kimi_K3_1_Pro, { i_gpus: 'mi355x_gpt-ada,gb300_dynamo-gpt-ada' }, 'vllm'],
+    [Model.Kimi_K3_1_Pro, { i_active: 'b300_dynamo-sglang,b300_vllm,gb300_llmd-vllm' }, 'vllm'],
+    [Model.Kimi_K3_1_Pro, { i_gpus: 'gb200_vllm,gb200_dynamo-sglang' }, 'sglang'],
+    // TokenSpeed serves both drafters, and ATOM rows plot on every graph.
+    [Model.Kimi_K3_1_Pro, { i_gpus: 'mi355x_tokenspeed' }, 'sglang'],
+    [Model.Kimi_K3_1_Pro, { i_gpus: 'mi355x_atom' }, 'sglang'],
+    [Model.Kimi_K3_1_Pro, { i_gpus: 'b300_vllm', g_engine: 'sglang' }, 'sglang'],
+    [Model.MiniMax_M4, { i_gpus: 'gb300_vllm' }, 'vllm'],
+  ])('opens %s with %j on the %s graph', (model, link, graph) => {
+    const request = mounted({ g_model: model, ...link });
+    expect(resolveDrafterVariant(request.model, request.drafter)?.id).toBe(graph);
+  });
 });
 
 const powerx = (
@@ -390,4 +404,13 @@ describe('filter previews carry the engine', () => {
     );
     expect(next?.drafter).toBe('vllm');
   });
+
+  it.each(['g_engine=vllm', 'i_gpus=b300_vllm'])(
+    'keeps the picked engine over %s in the address',
+    (search) => {
+      const navigation = { pathname: '/infx/inference/kimi-k31-pro', search };
+      const next = applyFilterChange(base, { drafter: 'sglang', navigation }, options);
+      expect(next?.drafter).toBe('sglang');
+    },
+  );
 });

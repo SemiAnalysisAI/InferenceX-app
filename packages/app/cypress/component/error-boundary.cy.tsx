@@ -9,6 +9,7 @@ import { mountWithProviders } from '../support/test-utils';
 describe('App error boundary localization', () => {
   it('keeps the localized Chinese recovery flow usable on mobile', () => {
     const message = 'x'.repeat(400);
+    const error = Object.assign(new Error(message), { digest: 'zh-1' });
     const capture = cy.stub().as('capture');
     const reset = cy.stub().as('reset');
     registerAnalyticsClient({ capture });
@@ -17,7 +18,7 @@ describe('App error boundary localization', () => {
 
     cy.mount(
       <PathnameContext.Provider value="/zh/infx/inference">
-        <AppError error={Object.assign(new Error(message), { digest: 'zh-1' })} reset={reset} />
+        <AppError error={error} reset={reset} />
       </PathnameContext.Provider>,
     );
 
@@ -25,6 +26,7 @@ describe('App error boundary localization', () => {
     cy.contains('p', message).should('have.attr', 'lang', 'en');
     cy.get('@capture').should('have.been.calledWith', 'error_page_shown', {
       message,
+      stack: error.stack,
       digest: 'zh-1',
       locale: 'zh',
     });

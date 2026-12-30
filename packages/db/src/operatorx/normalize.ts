@@ -1,5 +1,5 @@
 import { type OperatorXRawBundle, type OperatorXRunPlan, planFromManifest } from './bundle';
-import { opLabels, usefulFlops } from './describe';
+import { attentionTokens, opLabels, usefulFlops } from './describe';
 import { canonicalArgs } from './parallel';
 
 export type OperatorXStatus = 'ok' | 'unsupported' | 'error' | 'missing';
@@ -142,6 +142,42 @@ function toStatus(v: unknown): OperatorXStatus {
   return v === 'ok' || v === 'unsupported' ? v : 'error';
 }
 
+function calledRows(metrics: Obj, method: string): number | null {
+  const meta = isObj(metrics.backend_meta) ? metrics.backend_meta : {};
+  const calls = Array.isArray(meta.module_calls) ? meta.module_calls.filter(isObj) : [];
+  const hidden = calls.find((c) => c.call === method)?.arg1;
+  return Array.isArray(hidden) ? num(hidden[0]) : null;
+}
+
+/** vLLM leaves out rows of DeepSeek-V4.1's last layers since 0.32. */
+function leavesOutRows(vllm: unknown): boolean {
+  const [major, minor] = String(vllm).split('.').map(Number);
+  return major > 0 || minor >= 32;
+}
+
+/** What a layer computed of its batch, null if unrecorded: V4.1's last layers attend only on each request's last `window` tokens. */
+function computedArgs(args: Obj, metrics: Obj, vllm: unknown): Obj | null {
+  const window = num(args.window) ?? Infinity;
+  const batch = isObj(args.batch) ? args.batch : {};
+  const groups = (Array.isArray(batch.groups) ? batch.groups : []) as { q: number; ctx: number }[];
+  if (args.compress_ratio !== 1 || groups.every((g) => g.q <= window)) return args;
+  const rows = calledRows(metrics, 'forward');
+  if (rows === null) return leavesOutRows(vllm) ? null : args;
+  if (rows === attentionTokens(args)) return args;
+  const writesAll = calledRows(metrics, 'forward_kv') !== null;
+  return {
+    ...args,
+    batch: {
+      ...batch,
+      groups: groups.map((g) =>
+        g.q > window
+          ? { ...g, q: window, ctx: g.ctx + g.q - window, ...(writesAll && { kv: g.q }) }
+          : g,
+      ),
+    },
+  };
+}
+
 interface Normalized extends OperatorXDataset {
   metrics: (Obj | null)[];
 }
@@ -163,6 +199,7 @@ export function normalizeBundle(bundle: OperatorXRawBundle): Normalized {
       if (!isObj(doc) || !Array.isArray(doc.rows)) continue;
       const run = isObj(doc.run) ? doc.run : {};
       const cluster = typeof run.cluster === 'string' ? run.cluster : null;
+      const vllm = isObj(run.software) ? run.software.vllm : null;
       if (cluster) clusters.add(cluster);
       environment ??= {
         container_image: run.container_image ?? null,
@@ -174,15 +211,21 @@ export function normalizeBundle(bundle: OperatorXRawBundle): Normalized {
         if (!isObj(row) || !isObj(row.op)) continue;
         const op = row.op;
         const type = String(op.type ?? 'unknown');
-        const args = canonicalArgs(isObj(op.args) ? op.args : {});
+        const scheduled = canonicalArgs(isObj(op.args) ? op.args : {});
         const backend = String(op.backend ?? 'unknown');
         const testlist = String(row.testlist ?? '');
         const m = isObj(row.metrics) ? row.metrics : {};
-        const status = toStatus(row.status);
+        const outcome = toStatus(row.status);
+        const computed =
+          type === 'dsv4_attn' && outcome !== 'unsupported'
+            ? computedArgs(scheduled, m, vllm)
+            : scheduled;
+        const args = computed ?? scheduled;
+        const status = computed ? outcome : 'missing';
         const latencyUs = status === 'ok' ? num(m.latency_us) : null;
         const flops = usefulFlops(type, args);
         const capped = cappedOnAnyRank(m);
-        seen.add(`${testlist}|${type}|${stableJson(args)}|${backend}`);
+        seen.add(`${testlist}|${type}|${stableJson(scheduled)}|${backend}`);
         push(
           {
             testlist,
@@ -199,7 +242,9 @@ export function normalizeBundle(bundle: OperatorXRawBundle): Normalized {
                 ? row.message
                 : typeof row.error === 'string'
                   ? row.error
-                  : null,
+                  : computed
+                    ? null
+                    : 'vLLM may have computed only part of this batch, and the run did not record which',
             latencyUs,
             tflops: latencyUs && flops ? flops / (latencyUs * 1e6) : null,
             cudaGraph: typeof m.cuda_graph === 'boolean' ? m.cuda_graph : null,

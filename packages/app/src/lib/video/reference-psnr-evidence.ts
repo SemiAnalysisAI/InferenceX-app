@@ -1,4 +1,5 @@
 import { unstable_rethrow } from 'next/navigation';
+import { clipSide, type ArtifactClips } from '@/components/video-benchmark/artifact-clips';
 import {
   VIDEO_HISTORY_MAX_PAGES,
   type VideoHistoryPage,
@@ -9,8 +10,6 @@ import {
   referencePsnrScores,
   type ReferencePsnrScores,
 } from '@/components/video-benchmark/quality-method';
-import { publishedResultsSide } from '@/components/video-benchmark/results-clips';
-import type { StoredArtifact } from '@/components/video-benchmark/stored';
 import { publishedHistoryPage, videoRunsRead } from './video-runs-read';
 
 /**
@@ -73,22 +72,16 @@ async function readScores(): Promise<ReferencePsnrScores[] | null> {
           (a.concurrency ?? Infinity) - (b.concurrency ?? Infinity) || a.id.localeCompare(b.id),
       )[0],
   );
-  const artifacts = new Map<number, Promise<StoredArtifact>>();
   const leads = await Promise.all(
     points.map(async (point) => {
-      let artifact = artifacts.get(point.artifactId);
-      if (!artifact) {
-        artifact = videoRunsRead({
-          format: 'published',
-          run: runId,
-          artifact: String(point.artifactId),
-        }).then((response) => {
-          if (response.status !== 200) throw new Error('Published result unavailable');
-          return response.json() as Promise<StoredArtifact>;
-        });
-        artifacts.set(point.artifactId, artifact);
-      }
-      return { point, side: publishedResultsSide(await artifact, point) };
+      const response = await videoRunsRead({
+        format: 'clips',
+        run: runId,
+        artifact: String(point.artifactId),
+      });
+      if (response.status !== 200) throw new Error('Published result unavailable');
+      const clips: ArtifactClips = await response.json();
+      return { point, side: clipSide(clips, point) };
     }),
   );
   const scored = referencePsnrScores(leads);

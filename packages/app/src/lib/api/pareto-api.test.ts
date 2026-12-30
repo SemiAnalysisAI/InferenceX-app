@@ -109,7 +109,8 @@ describe('Pareto API', () => {
     const rows = [row(1, 2, 3, { curve_date: '2026-08-08' }), row(2, 2, 3), row(3, 1, 1)];
     const original = structuredClone(rows);
     const result = compute(rows);
-    expect(result.frontier[0].observations).toEqual(rows.slice(0, 2));
+    expect(result.frontier[0].observations).toMatchObject(rows.slice(0, 2));
+    expect(result.frontier[0].observations[0]).toHaveProperty('parallelism');
     expect(result.frontier[0].observations[0].date).toBe('2026-08-01');
     expect(result.frontier[0].observations[0].curve_date).toBe('2026-08-08');
     expect(result.hinterland[0].observations[0].id).toBe(3);
@@ -200,6 +201,29 @@ describe('Pareto API', () => {
       expect(() => parseParetoRequest(params)).toThrow();
     },
   );
+  it('defaults omitted AgentX axes to P90 interactivity against throughput per GPU', () => {
+    const agentic = new URLSearchParams({
+      model: 'DeepSeek-R1-0528',
+      rawModel: 'dsr1',
+      scenario: 'agentic-traces',
+    });
+    expect(parseParetoRequest(agentic).selection).toMatchObject({
+      xMetric: 'p90_intvty',
+      xDirection: 'max',
+      yMetric: 'tput_per_gpu',
+      yDirection: 'max',
+    });
+    agentic.set('yMetric', 'p90_e2el');
+    expect(() => parseParetoRequest(agentic)).toThrow('Invalid yDirection');
+    agentic.set('yDirection', 'min');
+    expect(parseParetoRequest(agentic).selection).toMatchObject({
+      xMetric: 'p90_intvty',
+      yMetric: 'p90_e2el',
+      yDirection: 'min',
+    });
+    agentic.set('xDirection', 'min');
+    expect(parseParetoRequest(agentic).selection.xDirection).toBe('min');
+  });
   it('requires strictV2 for registered power axes and passes raw selectors only', () => {
     const params = new URLSearchParams(query);
     params.set('yMetric', 'avg_power_w');

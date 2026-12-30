@@ -7,6 +7,7 @@ import { mocked } from '@/test/helpers';
 
 import {
   describeEngineComparisonConflict,
+  type EngineComparisonConflictDetail,
   EngineComparisonConflictNotice,
   EngineComparisonConflictProvider,
 } from './engine-comparison-conflict-notice';
@@ -21,10 +22,18 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
+const swapped = (shown: string, hidden: string): EngineComparisonConflictDetail => ({
+  kind: 'swapped',
+  sku: 'GB300 NVL72',
+  shown,
+  hidden,
+  swap: { source: 'legend', before: new Set(), after: new Set() },
+});
+
 describe('EngineComparisonConflictNotice', () => {
   it.each([
-    ['en', 'vLLM & SGLang on same SKU can’t share a graph'],
-    ['zh', '同一 SKU 上的 vLLM 和 SGLang 无法在同一图表中显示'],
+    ['en', 'Showing vLLM instead of SGLang on GB300 NVL72'],
+    ['zh', 'GB300 NVL72 已从 SGLang 切换为 vLLM'],
   ] as const)(
     'renders the %s title once, floating bottom right, across legends',
     (locale, title) => {
@@ -34,7 +43,7 @@ describe('EngineComparisonConflictNotice', () => {
       act(() =>
         root.render(
           createElement(EngineComparisonConflictProvider, {
-            detail: { kind: 'blocked', attempted: 'vllm', existing: 'sglang' },
+            detail: swapped('vllm', 'sglang'),
             onDismiss: () => {},
             children: [
               createElement(EngineComparisonConflictNotice, { key: 'first' }),
@@ -61,10 +70,9 @@ describe('EngineComparisonConflictNotice', () => {
       expect(notices[0].className).toContain('bg-card');
       expect(notices[0].querySelector('button[aria-expanded]')).toBeNull();
       // Each `\n\n`-separated paragraph renders as its own <p>.
-      const paragraphs = describeEngineComparisonConflict(
-        { kind: 'blocked', attempted: 'vllm', existing: 'sglang' },
-        locale,
-      ).split('\n\n');
+      const paragraphs = describeEngineComparisonConflict(swapped('vllm', 'sglang'), locale).split(
+        '\n\n',
+      );
       expect(paragraphs).toHaveLength(2);
       const rendered = [...notices[0].querySelectorAll('p')].map((p) => p.textContent);
       for (const paragraph of paragraphs) expect(rendered).toContain(paragraph);
@@ -86,7 +94,7 @@ describe('EngineComparisonConflictNotice stacking', () => {
     act(() =>
       root.render(
         createElement(EngineComparisonConflictProvider, {
-          detail: { kind: 'blocked', attempted: 'vllm', existing: 'sglang' },
+          detail: swapped('vllm', 'sglang'),
           onDismiss: () => {},
           children: createElement(EngineComparisonConflictNotice),
         }),
@@ -100,7 +108,7 @@ describe('EngineComparisonConflictNotice stacking', () => {
 });
 
 describe('EngineComparisonConflictNotice title', () => {
-  it('keeps the generic title for conflicts other than vLLM vs SGLang', () => {
+  it('names the rule when a selection was reduced rather than swapped', () => {
     mocked(useLocale).mockReturnValue('en');
     const container = document.createElement('div');
     const root = createRoot(container);
@@ -115,7 +123,6 @@ describe('EngineComparisonConflictNotice title', () => {
     );
     const notice = document.body.querySelector('[data-testid="engine-comparison-conflict-notice"]');
     expect(notice?.textContent).toContain("Configs from different engines can't share a graph");
-    expect(notice?.textContent).not.toContain('vLLM & SGLang on same SKU');
     act(() => root.unmount());
   });
 });
@@ -124,23 +131,18 @@ describe('describeEngineComparisonConflict', () => {
   it.each([
     ['vllm', 'sglang'],
     ['sglang', 'vllm'],
-  ])('blocks %s while %s is shown and says to remove one first', (attempted, existing) => {
-    expect(describeEngineComparisonConflict({ kind: 'blocked', attempted, existing }, 'en')).toBe(
-      'vLLM and SGLang take different approaches to inference, so their numbers aren’t directly comparable on the same SKU. Remove the vLLM or SGLang configs first to switch.\n\nWe tried having vLLM & SGLang on the same SKU in November 2026, but that resulted in flare-ups and folks having negative emotions. Also, we don’t want to start or be involved in vLLM vs SGLang WW3 drama.',
+  ])('says why %s and %s never share a graph on one SKU', (shown, hidden) => {
+    expect(describeEngineComparisonConflict(swapped(shown, hidden), 'en')).toBe(
+      'vLLM & SGLang on the same SKU can’t share a graph. They take different approaches to inference, so their numbers aren’t directly comparable.\n\nWe tried having vLLM & SGLang on the same SKU in November 2026, but that resulted in flare-ups and folks having negative emotions. Also, we don’t want to start or be involved in vLLM vs SGLang WW3 drama.',
     );
-    expect(describeEngineComparisonConflict({ kind: 'blocked', attempted, existing }, 'zh')).toBe(
-      'vLLM 和 SGLang 采用不同的推理方式，因此同一 SKU 上的数据无法直接比较。请先移除 vLLM 或 SGLang 配置再切换。\n\n我们曾在 2026 年 11 月尝试将 vLLM 和 SGLang 放在同一 SKU 上，但结果引发了争执，也让大家产生了负面情绪。另外，我们也不想挑起或卷入 vLLM 与 SGLang 之间的“第三次世界大战”式争论。',
+    expect(describeEngineComparisonConflict(swapped(shown, hidden), 'zh')).toBe(
+      '同一 SKU 上的 vLLM 和 SGLang 无法在同一图表中显示。两者采用不同的推理方式，因此数据无法直接比较。\n\n我们曾在 2026 年 11 月尝试将 vLLM 和 SGLang 放在同一 SKU 上，但结果引发了争执，也让大家产生了负面情绪。另外，我们也不想挑起或卷入 vLLM 与 SGLang 之间的“第三次世界大战”式争论。',
     );
   });
 
-  it('preserves the fallback when the existing engine is unknown', () => {
-    expect(
-      describeEngineComparisonConflict(
-        { kind: 'blocked', attempted: 'vllm', existing: null },
-        'en',
-      ),
-    ).toBe(
-      "vLLM can't be enabled while another engine family is active. Remove the existing configs first.",
+  it('names both engines of any other swap', () => {
+    expect(describeEngineComparisonConflict(swapped('trt', 'vllm'), 'en')).toBe(
+      "TRTLLM and vLLM use engine-specific benchmark implementations, so their numbers aren't directly comparable in this view.",
     );
   });
 

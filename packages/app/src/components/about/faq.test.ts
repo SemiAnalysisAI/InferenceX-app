@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 
+import { MODELS_WITHOUT_RESULTS } from '@semianalysisai/inferencex-constants';
+
 import { GENERATED_FAQ_DATA } from '@/components/about/faq';
 import { FAQ_ITEMS } from '@/components/about/faq-data';
 import { FAQ_ITEMS_ZH } from '@/components/about/faq-data-zh';
@@ -38,6 +40,14 @@ describe('generated FAQ lists', () => {
     }
   });
 
+  it('lists SN50 now that its results are published', () => {
+    for (const items of [FAQ_ITEMS, FAQ_ITEMS_ZH]) {
+      const chips = items.find((item) => item.id === 'faq-chips')!.list!;
+      expect(chips.some((group) => group.includes('SN50'))).toBe(true);
+      expect(chips.some((group) => group.includes('B200'))).toBe(true);
+    }
+  });
+
   it('credits Amazon for Trainium3 in both chip lists', () => {
     for (const items of [FAQ_ITEMS, FAQ_ITEMS_ZH]) {
       const chips = items.find((item) => item.id === 'faq-chips')!.list!;
@@ -47,12 +57,15 @@ describe('generated FAQ lists', () => {
     }
   });
 
-  it('names every point release of a grouped model and leaves gated models out', () => {
+  it('names every point release of a grouped model and leaves gated and unmeasured models out', () => {
     expect(GENERATED_FAQ_DATA.modelNames).toEqual(
       expect.arrayContaining(['Kimi-K2.5', 'Kimi-K2.6', 'Kimi-K2.7-Code', 'GLM-5.2', 'GLM-5.3']),
     );
     for (const gated of MODEL_OPTIONS.filter((model) => modelRequiresFeatureGate(model))) {
       expect(GENERATED_FAQ_DATA.modelNames).not.toContain(gated);
+    }
+    for (const model of MODELS_WITHOUT_RESULTS) {
+      expect(GENERATED_FAQ_DATA.modelNames).not.toContain(model);
     }
     expect(new Set(GENERATED_FAQ_DATA.modelNames).size).toBe(GENERATED_FAQ_DATA.modelNames.length);
   });

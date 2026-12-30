@@ -38,8 +38,10 @@ import {
 import { getChartWatermark } from '@/lib/catalog/data-mappings';
 import type { Locale } from '@/lib/i18n/i18n';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
+import { costPerMillionFormat } from '@/lib/shared/cost-format';
 import { getDisplayLabel } from '@/lib/shared/utils';
 
+import { hidesPointParallelism, pointParallelismLabel } from './point-layout';
 import type {
   BarMetric,
   CalculatorMode,
@@ -100,7 +102,6 @@ interface ThroughputBarChartProps {
   costType: CostType;
   /** Input/Output values divided by every deployment chip; the axis label says so. */
   totalChipBasis?: boolean;
-  runUrl?: string;
   selectedBars: Set<string>;
   onBarSelect: (resultKey: string) => void;
   legendElement?: React.ReactNode;
@@ -175,6 +176,8 @@ export function getMetricLabel(
 const fixed = (value: number, digits: number) =>
   value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
+// A cost of 0 means the selected tier has no published rate for this hardware.
+const dollars = (value: number) => (value > 0 ? costPerMillionFormat.format(value) : '—');
 const formatSig3 = d3.format('.3r');
 const formatSig3Si = d3.format('.3s');
 const compact = (value: number) =>
@@ -195,7 +198,7 @@ export function getValueLabel(
       return `${compact(getTpPerMwForType(d, costType))} tok/s/MW`;
     }
     case 'cost': {
-      return `$${getCostForType(d, costType).toFixed(3)}${getCostTypeLabel(costType)}`;
+      return getCostLabel(d, costType);
     }
     default: {
       return mode === 'interactivity_to_throughput'
@@ -285,7 +288,16 @@ export function getSortedResults(
       return sorted;
     }
     case 'cost': {
-      sorted.sort((a, b) => getCostForType(a, costType) - getCostForType(b, costType));
+      // Unpriced hardware (cost 0) is not the cheapest: it goes after every priced result.
+      const rank = (d: InterpolatedResult) => {
+        const cost = getCostForType(d, costType);
+        return cost > 0 ? cost : Number.POSITIVE_INFINITY;
+      };
+      sorted.sort((a, b) => {
+        const ra = rank(a);
+        const rb = rank(b);
+        return ra === rb ? 0 : ra - rb;
+      });
       return sorted;
     }
     default: {
@@ -299,6 +311,15 @@ export function getCostForType(d: InterpolatedResult, costType: CostType): numbe
   if (costType === 'input') return d.costInput;
   if (costType === 'output') return d.costOutput;
   return d.cost;
+}
+
+/**
+ * `$0.520/M tok` for a priced result. A cost of 0 means the selected tier publishes no
+ * rate for this hardware, so the label is a dash, never `$0.000`.
+ */
+export function getCostLabel(d: InterpolatedResult, costType: CostType): string {
+  const cost = getCostForType(d, costType);
+  return cost > 0 ? `${dollars(cost)}${getCostTypeLabel(costType)}` : '—';
 }
 
 export function getCostTypeLabel(costType: CostType): string {
@@ -329,25 +350,12 @@ export interface ThroughputPointDetails {
   links: ChartPointDetailsLink<'run'>[];
 }
 
-function parallelismLabel(d: InterpolatedResult, dpaValue: string): string {
-  const nearest = d.nearestPoints[0];
-  const tp = nearest?.tp ?? 0;
-  const ep = nearest?.ep;
-  const dpa = nearest?.dp_attention ? ` · DPA ${dpaValue}` : '';
-  if (ep !== null && ep !== undefined && ep > 1 && tp === ep) {
-    return `${nearest?.dp_attention ? 'DEP' : 'TEP'}${tp}`;
-  }
-  if (ep !== null && ep !== undefined && ep > 1) return `TP ${tp} · EP ${ep}${dpa}`;
-  return `TP ${tp}${dpa}`;
-}
-
 export function getThroughputPointDetails(
   d: InterpolatedResult,
   hardwareConfig: HardwareConfig,
   mode: CalculatorMode,
   barMetric: BarMetric,
   costType: CostType,
-  runUrl?: string,
   locale: Locale = 'en',
 ): ThroughputPointDetails {
   const t = OVERLAY_STRINGS[locale];
@@ -359,15 +367,15 @@ export function getThroughputPointDetails(
     label: mode === 'interactivity_to_throughput' ? 'tok/s/chip' : 'tok/s/user',
   };
   const cost = {
-    value: `$${getCostForType(d, costType).toFixed(3)}`,
+    value: dollars(getCostForType(d, costType)),
     label: costLabel,
   };
   const power = {
     value: fixed(getTpPerMwForType(d, costType), 0),
     label: 'tok/s/MW',
   };
-  const parallelism = parallelismLabel(d, t.dpaTrue);
-  const effectiveRunUrl = d.isOverlay ? d.runUrl : runUrl;
+  const parallelism = pointParallelismLabel(d.nearestPoints[0], d.hwKey, t.dpaTrue);
+  const runUrl = d.isOverlay ? d.runUrl : d.nearestPoints[0]?.sourceRow?.run_url;
   return {
     title: config ? getDisplayLabel(config) : d.hwKey,
     subtitle: precision.toUpperCase(),
@@ -378,7 +386,9 @@ export function getThroughputPointDetails(
         : barMetric === 'power'
           ? [power, cost]
           : [throughput, cost],
-    summary: [parallelism, `${t.concurrency} ~${d.concurrency}`].join(' · '),
+    summary: [parallelism === '—' ? '' : parallelism, `${t.concurrency} ~${d.concurrency}`]
+      .filter(Boolean)
+      .join(' · '),
     rows: [
       { label: t.cost, value: `${cost.value}${costLabel}` },
       { label: 'tok/s/MW', value: power.value },
@@ -388,7 +398,7 @@ export function getThroughputPointDetails(
       },
       {
         label: t.inputOutputCost,
-        value: `$${d.costInput.toFixed(3)} · $${d.costOutput.toFixed(3)}`,
+        value: `${dollars(d.costInput)} · ${dollars(d.costOutput)}`,
       },
       {
         label: t.inputOutputPower,
@@ -404,14 +414,16 @@ export function getThroughputPointDetails(
       { label: t.concurrency, value: `~${d.concurrency}` },
       ...(precision ? [{ label: t.precision, value: precision.toUpperCase() }] : []),
       { label: t.parallelism, value: parallelism },
-      { label: t.disaggregated, value: d.nearestPoints[0]?.disagg ? t.yes : t.no },
+      ...(hidesPointParallelism(d.nearestPoints[0], d.hwKey)
+        ? []
+        : [{ label: t.disaggregated, value: d.nearestPoints[0]?.disagg ? t.yes : t.no }]),
     ],
-    links: effectiveRunUrl
+    links: runUrl
       ? [
           {
             action: 'run',
             label: d.isOverlay ? t.viewRun : t.viewRaw,
-            href: effectiveRunUrl,
+            href: runUrl,
             external: true,
           },
         ]
@@ -510,7 +522,6 @@ export default function ThroughputBarChart({
   barMetric,
   costType,
   totalChipBasis = false,
-  runUrl,
   selectedBars,
   onBarSelect,
   legendElement,
@@ -685,8 +696,7 @@ export default function ThroughputBarChart({
                 ? `${compact(getThroughputForType(d, costType))} tok/s/chip`
                 : `${compact(getThroughputForType(d, costType))} tok/s/user`;
             }
-            const costLbl = getCostTypeLabel(costType);
-            return `$${getCostForType(d, costType).toFixed(3)}${costLbl}`;
+            return getCostLabel(d, costType);
           });
         positionLabelPairs(zoomGroup, xScale, ctx.width, barMetric, costType, resolveBarColor);
         renderTopAxis(
@@ -740,7 +750,6 @@ export default function ThroughputBarChart({
     mode,
     barMetric,
     costType,
-    runUrl,
     locale,
     resolveBarColor,
   });
@@ -749,7 +758,6 @@ export default function ThroughputBarChart({
     mode,
     barMetric,
     costType,
-    runUrl,
     locale,
     resolveBarColor,
   };
@@ -763,7 +771,6 @@ export default function ThroughputBarChart({
         state.mode,
         state.barMetric,
         state.costType,
-        state.runUrl,
         state.locale,
       );
     };

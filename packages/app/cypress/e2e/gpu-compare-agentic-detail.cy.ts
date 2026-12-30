@@ -1,9 +1,4 @@
-import {
-  availabilityBody,
-  interceptBenchmarkPresence,
-  interceptDerivedAgenticMetrics,
-  unlockAgenticGate,
-} from '../support/e2e';
+import { availabilityBody, interceptBenchmarkPresence, unlockAgenticGate } from '../support/e2e';
 import { agenticMetrics } from '../support/agentic-fixtures';
 
 const DEFAULT_MODEL_DB_KEY = 'dsv4';
@@ -109,7 +104,6 @@ describe('GPU comparison agentic point detail', () => {
     }).as('agenticAvailability');
     cy.intercept('GET', '/api/v1/benchmarks*', { body: agenticBenchmarks }).as('agenticBenchmarks');
     interceptBenchmarkPresence({ trace: agenticIds, log: agenticIds }).as('benchmarkPresence');
-    interceptDerivedAgenticMetrics();
 
     cy.visit('/infx/inference?g_model=DeepSeek-V4-Pro&i_seq=agentic-traces&i_prec=fp4', {
       onBeforeLoad(win) {
@@ -121,6 +115,7 @@ describe('GPU comparison agentic point detail', () => {
     cy.wait('@agenticAvailability');
     cy.get('[data-testid="gpu-multiselect"] [role="combobox"]').click({ scrollBehavior: 'center' });
     cy.get('[role="option"]').first().click();
+    cy.get('body').type('{esc}');
     cy.contains('Comparison Date Range').should('be.visible');
     cy.contains('button', 'Select date range')
       .should('not.have.class', 'animate-pulse')
@@ -173,7 +168,6 @@ describe('GPU comparison agentic point detail', () => {
       body: availabilityBody(agenticAvailability),
     });
     cy.intercept('GET', '/api/v1/benchmarks*', { body: agenticBenchmarks });
-    interceptDerivedAgenticMetrics();
     cy.visit('/infx/inference?g_model=DeepSeek-V4-Pro&i_seq=agentic-traces&i_prec=fp4', {
       onBeforeLoad(win) {
         win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
@@ -194,7 +188,6 @@ describe('GPU comparison agentic point detail', () => {
       body: availabilityBody(agenticAvailability),
     });
     cy.intercept('GET', '/api/v1/benchmarks*', { body: agenticBenchmarks });
-    interceptDerivedAgenticMetrics();
     cy.visit('/infx/inference?g_model=DeepSeek-V4-Pro&i_seq=agentic-traces&i_prec=fp4', {
       onBeforeLoad(win) {
         win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
@@ -215,7 +208,10 @@ describe('GPU comparison agentic point detail', () => {
     cy.get('[data-testid="chart-legend"] input[id^="checkbox-b200_"]:not(:checked)')
       .first()
       .invoke('attr', 'id')
-      .then((id) => cy.get(`[data-testid="chart-legend"] label[for="${id}"]`).click());
+      .then((id) => {
+        cy.get(`[data-testid="chart-legend"] label[for="${id}"]`).click();
+        cy.get(`[data-testid="chart-legend"] input[id="${id}"]`).should('be.checked');
+      });
     cy.get('[data-testid="engine-comparison-confirmation"]').should('not.exist');
     cy.get(checked).should(neverBothEngines);
   });
@@ -225,7 +221,6 @@ describe('GPU comparison agentic point detail', () => {
       body: availabilityBody(agenticAvailability),
     }).as('agenticAvailability');
     cy.intercept('GET', '/api/v1/benchmarks*', { body: agenticBenchmarks }).as('agenticBenchmarks');
-    interceptDerivedAgenticMetrics();
 
     cy.visit(CONFLICTING_GPU_URL, {
       onBeforeLoad(win) {
@@ -255,7 +250,6 @@ describe('GPU comparison agentic point detail', () => {
       body: availabilityBody(agenticAvailability),
     });
     cy.intercept('GET', '/api/v1/benchmarks*', { body: agenticBenchmarks });
-    interceptDerivedAgenticMetrics();
     const page = '/infx/inference?g_model=DeepSeek-V4-Pro&i_seq=agentic-traces&i_prec=fp4';
     const checked = '[data-testid="chart-legend"] ul input[type="checkbox"]:checked';
 
@@ -277,7 +271,6 @@ describe('GPU comparison agentic point detail', () => {
       body: availabilityBody(agenticAvailability),
     }).as('agenticAvailability');
     cy.intercept('GET', '/api/v1/benchmarks*', { body: agenticBenchmarks }).as('agenticBenchmarks');
-    interceptDerivedAgenticMetrics();
 
     cy.visit(CONFLICTING_GPU_URL, {
       onBeforeLoad(win) {

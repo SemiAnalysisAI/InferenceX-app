@@ -1,12 +1,17 @@
 import { afterEach, describe, expect, it, mock, spyOn } from 'bun:test';
 
 import { REQUEST_TIMELINE_VERSION, type RequestTimeline } from '../etl/compute-request-timeline';
-import { encodeRequestChartColumns } from '../etl/request-chart-columns';
+import {
+  decodeRequestChartArrays,
+  encodeRequestChartColumns,
+  type RequestChartArrays,
+} from '../etl/request-chart-columns';
 import { gzipRequestTimeline, gzipRequestTimelineParts } from '../etl/request-timeline-codec';
 import type { DbClient } from '../connection.js';
 
 import {
   encodeRequestChartData,
+  getRequestChartArrays,
   getRequestChartData,
   LEGACY_PROJECTION_MAX_REQUESTS,
   REQUEST_CHART_DATA_VERSION,
@@ -88,6 +93,12 @@ const gzipMeta = (gzBytes: number) => ({
   legacy_request_count: null,
   columns_bytes: null,
   columns_inline: null,
+});
+
+// Bun never finds two typed arrays with a NaN equal.
+const plain = (data: RequestChartArrays | null) => ({
+  ...data,
+  columns: Object.entries(data?.columns ?? {}).map(([field, column]) => [field, [...column]]),
 });
 
 describe('request chart data', () => {
@@ -259,6 +270,19 @@ describe('request chart data', () => {
     expect(calls).toHaveLength(2);
     expect(calls[1]).toContain('substring(request_chart_data_gz');
     expect(calls[1]).toContain('octet_length(request_chart_data_gz)');
+  });
+
+  it('reads the same arrays from precomputed columns and from a timeline without them', async () => {
+    const columns = encodeRequestChartColumns(encodeRequestChartData(timeline, timeline.requests));
+    const inline = { columns_bytes: columns.length, columns_inline: columns.toString('base64') };
+    const stored = await gzipRequestTimeline(timeline);
+    const precomputed = mockSql([[{ ...gzipMeta(stored.length), ...inline }]]);
+    const fallback = mockSql([[gzipMeta(stored.length)], [{ slice: stored.toString('base64') }]]);
+
+    const expected = plain(decodeRequestChartArrays(columns));
+    expect(plain(await getRequestChartArrays(precomputed.sql, 444941))).toEqual(expected);
+    expect(plain(await getRequestChartArrays(fallback.sql, 444941))).toEqual(expected);
+    expect(precomputed.calls).toHaveLength(1);
   });
 
   it('logs unreadable columns and falls back to the gzip timeline', async () => {

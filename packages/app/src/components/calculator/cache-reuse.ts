@@ -1,9 +1,17 @@
-import { parallelismLabel } from '@/components/inference/utils/parallelism-label';
-import type { BenchmarkRow } from '@/lib/api/api';
+import { DISPLAY_MODEL_TO_DB } from '@semianalysisai/inferencex-constants';
+
+import { pointParallelismLabel } from '@/components/inference/utils/parallelism-label';
+import { rowToAggDataEntry } from '@/lib/benchmarks/benchmark-transform';
+import { speculativeDecodingName } from '@/lib/benchmarks/speculative-decoding';
+import { cacheReuseRecipeKey } from '@/lib/calculator/cache-reuse-recipe-key';
+import { type Model, Scenario } from '@/lib/catalog/data-mappings';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
+import { hiddenLayoutLabel, hidesDeployment, hidesParallelism } from '@/lib/catalog/serving-image';
 import { combinedCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
 import { cacheUnavailable } from '@/lib/benchmarks/server-evidence';
+import type { AvailableModelScenario } from '@/providers/unofficial-run-provider';
 
+import { modelsWithAgenticData } from './profit-estimator';
 import type { GPUDataPoint } from './types';
 import type { GroupMeta, OverlayGroupMeta } from './useThroughputData';
 
@@ -28,6 +36,35 @@ export interface CacheShare {
 const finite = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
+
+/**
+ * The share of each tier the engine reported on its own. The bar stacks a missing tier as 0; this
+ * is null instead, and `host` is also null when `hbm` already counts both tiers.
+ */
+export const measuredCacheTiers = ({
+  share,
+  point,
+}: Pick<CacheReuseBar, 'share' | 'point'>): { hbm: number | null; host: number | null } => ({
+  hbm: finite(point.sourceRow?.metrics.server_gpu_cache_hit_rate) ? share.hbm : null,
+  host: share.hostSource === null ? null : share.host,
+});
+
+/** Only AgentX runs record cache tiers. A model carried over from another page stays listed. */
+export function cacheReuseModels(
+  models: readonly Model[],
+  selected: Model,
+  officialRows: Parameters<typeof modelsWithAgenticData>[1],
+  overlays: readonly Pick<AvailableModelScenario, 'model' | 'sequence'>[],
+): Model[] {
+  const listed = new Set([
+    selected,
+    ...modelsWithAgenticData(models, officialRows, (model) => DISPLAY_MODEL_TO_DB[model] ?? []),
+    ...overlays
+      .filter(({ sequence }) => sequence === Scenario.AgenticTraces)
+      .map(({ model }) => model),
+  ]);
+  return models.filter((model) => listed.has(model));
+}
 
 export function cacheShareOf(point: GPUDataPoint): CacheShare | null {
   const row = point.sourceRow;
@@ -112,99 +149,62 @@ export interface CacheReuseRecipe {
   tiered: number;
 }
 
-export function recipeKeyOf(point: GPUDataPoint): string {
-  const row = point.sourceRow;
-  if (!row) return `tp${point.tp}`;
-  return cacheReuseRecipeKey(row);
-}
-
-export function cacheReuseRecipeKey(
-  row: Pick<
-    BenchmarkRow,
-    | 'disagg'
-    | 'is_multinode'
-    | 'prefill_tp'
-    | 'prefill_ep'
-    | 'prefill_dp_attention'
-    | 'prefill_num_workers'
-    | 'decode_tp'
-    | 'decode_ep'
-    | 'decode_dp_attention'
-    | 'decode_num_workers'
-    | 'num_prefill_gpu'
-    | 'num_decode_gpu'
-    | 'recipe_fingerprint'
-    | 'spec_method'
-  > & { offload_mode: string | null; metrics?: BenchmarkRow['metrics'] },
-): string {
-  const dwdp = row.metrics?.prefill_dwdp_size ?? 1;
-  return [
-    row.disagg ? 'disagg' : 'agg',
-    row.is_multinode ? 'mn' : 'sn',
-    `p${row.prefill_num_workers}x${row.prefill_tp}/${row.prefill_ep}/${row.prefill_dp_attention ? 'dpa' : '-'}`,
-    `d${row.decode_num_workers}x${row.decode_tp}/${row.decode_ep}/${row.decode_dp_attention ? 'dpa' : '-'}`,
-    `g${row.num_prefill_gpu}+${row.num_decode_gpu}`,
-    ...(dwdp > 1 ? [`dwdp-${dwdp}`] : []),
-    `spec-${row.spec_method || 'none'}`,
-    `offload-${row.offload_mode || 'off'}`,
-    row.recipe_fingerprint ? `fp-${row.recipe_fingerprint}` : '',
-  ].join('|');
-}
-
+/** Leaves out the fingerprint, which also covers engine settings tuned per concurrency. */
 export function recipeLabelOf(point: GPUDataPoint): string {
   const row = point.sourceRow;
   if (!row) return `TP${point.tp}`;
-  const decodeOnly = !row.disagg && row.decode_tp > 0;
-  const parallel = parallelismLabel({
-    tp: decodeOnly ? row.decode_tp : row.prefill_tp,
-    ep: decodeOnly ? row.decode_ep : row.prefill_ep,
-    dpAttention: decodeOnly ? row.decode_dp_attention : row.prefill_dp_attention,
-    disagg: row.disagg,
-    isMultinode: row.is_multinode,
-    prefillTp: row.prefill_tp,
-    prefillDwdp: row.metrics.prefill_dwdp_size,
-    prefillEp: row.prefill_ep,
-    prefillDpAttention: row.prefill_dp_attention,
-    prefillNumWorkers: row.prefill_num_workers,
-    decodeTp: row.decode_tp,
-    decodeEp: row.decode_ep,
-    decodeDpAttention: row.decode_dp_attention,
-    decodeNumWorkers: row.decode_num_workers,
-  });
+  // One label for a withheld deployment: naming its offload would state part of the layout.
+  if (hidesDeployment(row)) return hiddenLayoutLabel(row, 0);
+  const entry = rowToAggDataEntry(row);
+  const chips = row.disagg ? row.num_prefill_gpu + row.num_decode_gpu : row.num_prefill_gpu;
   const workers = !row.disagg && row.decode_num_workers > 1 ? `${row.decode_num_workers}×` : '';
-  const bareTp = [...parallel].every((c) => c >= '0' && c <= '9');
-  const parts = [`${workers}${bareTp ? `TP${parallel}` : parallel}`];
-  if (row.spec_method && row.spec_method !== 'none') parts.push(row.spec_method.toUpperCase());
-  const offloadOn = isKvOffloadEnabled({
-    kv_offloading: typeof row.metrics.kv_offloading === 'string' ? row.metrics.kv_offloading : null,
-    offload_mode: row.offload_mode,
-  });
-  parts.push(offloadOn ? 'KV offload' : 'no offload');
-  if (row.recipe_fingerprint) parts.push(row.recipe_fingerprint.slice(0, 7));
-  return parts.join(' · ');
+  const spec = speculativeDecodingName(
+    { method: row.spec_method, algorithm: entry.spec_algorithm },
+    entry.model,
+  );
+  return [
+    hidesParallelism(row, chips)
+      ? hiddenLayoutLabel(row, chips)
+      : `${workers}${pointParallelismLabel(entry)}`,
+    ...(spec ? [spec] : []),
+    isKvOffloadEnabled(entry) ? 'KV offload' : 'no offload',
+  ].join(' · ');
 }
 
-export function cacheReuseRecipes(points: readonly GPUDataPoint[]): CacheReuseRecipe[] {
-  const byKey = new Map<string, CacheReuseRecipe>();
+const isLinked = (point: GPUDataPoint, requested: string | undefined): boolean =>
+  point.sourceRow !== undefined && cacheReuseRecipeKey(point.sourceRow) === requested;
+
+/** One sweep per recipe, with one result per concurrency: the linked one, else the fastest. */
+function recipeSweeps(
+  points: readonly GPUDataPoint[],
+  requested?: string,
+): Map<string, GPUDataPoint[]> {
+  const rank = (point: GPUDataPoint) => (isLinked(point, requested) ? Infinity : point.throughput);
+  const sweeps = new Map<string, Map<number, GPUDataPoint>>();
   for (const point of points) {
-    const key = recipeKeyOf(point);
-    const entry = byKey.get(key) ?? { key, label: recipeLabelOf(point), rows: 0, tiered: 0 };
-    entry.rows += 1;
-    if (cacheShareOf(point)) entry.tiered += 1;
-    byKey.set(key, entry);
+    const label = recipeLabelOf(point);
+    const sweep = sweeps.get(label) ?? new Map<number, GPUDataPoint>();
+    sweeps.set(label, sweep);
+    const held = sweep.get(point.concurrency);
+    if (!held || rank(point) > rank(held)) sweep.set(point.concurrency, point);
   }
-  return [...byKey.values()].toSorted(
-    (a, b) => b.tiered - a.tiered || b.rows - a.rows || a.label.localeCompare(b.label),
+  return new Map(
+    [...sweeps].map(([label, sweep]) => [
+      label,
+      [...sweep.values()].toSorted((a, b) => a.concurrency - b.concurrency),
+    ]),
   );
 }
 
-export function resolveRecipe(
-  points: readonly GPUDataPoint[],
-  requested: string | undefined,
-): string | null {
-  const recipes = cacheReuseRecipes(points);
-  if (requested && recipes.some((r) => r.key === requested)) return requested;
-  return recipes[0]?.key ?? null;
+export function cacheReuseRecipes(points: readonly GPUDataPoint[]): CacheReuseRecipe[] {
+  return [...recipeSweeps(points)]
+    .map(([label, sweep]) => ({
+      key: label,
+      label,
+      rows: sweep.length,
+      tiered: tieredRowCount(sweep),
+    }))
+    .toSorted((a, b) => b.tiered - a.tiered || b.rows - a.rows || a.label.localeCompare(b.label));
 }
 
 export function buildCacheReuse(input: CacheReuseInput): CacheReuseResult {
@@ -222,20 +222,20 @@ export function buildCacheReuse(input: CacheReuseInput): CacheReuseResult {
   }
   const recipePoints = input.official.length > 0 ? input.official : [...perSeries.values()].flat();
   const recipes = cacheReuseRecipes(recipePoints);
-  const recipe = resolveRecipe(recipePoints, input.recipe);
-  const ofRecipe = (points: readonly GPUDataPoint[], wanted: string | null) => {
-    const key = points.some((p) => recipeKeyOf(p) === wanted)
-      ? wanted
-      : resolveRecipe(points, undefined);
-    return points.filter((p) => recipeKeyOf(p) === key);
+  const linked = recipePoints.find((p) => isLinked(p, input.recipe));
+  const requested = linked ? recipeLabelOf(linked) : input.recipe;
+  const recipe = (recipes.find((r) => r.key === requested) ?? recipes[0])?.key ?? null;
+  const sweepOf = (points: readonly GPUDataPoint[]) => {
+    const sweeps = recipeSweeps(points, input.recipe);
+    return sweeps.get(recipe ?? '') ?? sweeps.get(cacheReuseRecipes(points)[0]?.key ?? '') ?? [];
   };
-  const official = ofRecipe(input.official, recipe);
+  const official = sweepOf(input.official);
   const series: CacheReuseSeries[] =
     official.length > 0 ? [{ key: 'official', label: 'official' }] : [];
   perSeries.set('official', official);
   for (const runIndex of runIndexes) {
     const key = `run:${runIndex}`;
-    perSeries.set(key, ofRecipe(perSeries.get(key) ?? [], recipe));
+    perSeries.set(key, sweepOf(perSeries.get(key) ?? []));
   }
   for (const runIndex of [...runIndexes].toSorted((a, b) => a - b)) {
     series.push({
@@ -249,10 +249,7 @@ export function buildCacheReuse(input: CacheReuseInput): CacheReuseResult {
   const unmeasured: CacheReuseResult['unmeasured'] = [];
   const concurrencies = new Set<number>();
   for (const entry of series) {
-    const seen = new Set<number>();
     for (const point of perSeries.get(entry.key) ?? []) {
-      if (seen.has(point.concurrency)) continue;
-      seen.add(point.concurrency);
       concurrencies.add(point.concurrency);
       const share = cacheShareOf(point);
       if (!share) {

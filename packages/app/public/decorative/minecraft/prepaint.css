@@ -299,13 +299,6 @@ html.minecraft:not(:has(> body > [data-testid='minecraft-play-banner'])) {
     & header.vt-site-header [data-testid='header-brand'] .inferencex-wave-wordmark {
       min-inline-size: 104px;
     }
-    & main [data-testid='landing-submissions-link'] ~ a[href*='/actions?'] {
-      block-size: auto;
-      min-block-size: 44px;
-      max-inline-size: 100%;
-      white-space: normal;
-      text-align: center;
-    }
   }
 
   /* Dialogs, including the first-visit launch modal */

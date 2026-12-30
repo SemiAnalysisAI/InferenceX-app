@@ -51,6 +51,7 @@ Cypress.on('window:before:load', (win) => {
     if (suppressLaunchModal) {
       win.localStorage.setItem('inferencex-landing-news-modal-dismissed', String(win.Date.now()));
     }
+    win.localStorage.setItem('inferencex-recap-2026-modal-dismissed', String(win.Date.now()));
     if (suppressTelemetryTutorial) {
       win.localStorage.setItem('inferencex-agentx-telemetry-tutorial-dismissed', '1');
     }
@@ -59,22 +60,24 @@ Cypress.on('window:before:load', (win) => {
 
 /**
  * The app's queries retry a failure once, after a 1s `setTimeout`, before rendering their error.
- * Fakes the page's timeouts while `trigger` runs and advances them until `errorSelector` shows,
- * then fires the timeouts due within another second and returns the page to real timers.
+ * Skips that second from `trigger` until `errorSelector` shows. Not with `cy.clock`: React keeps
+ * the `setTimeout` it finds at page load, and a restored clock never fires it again.
  */
 export function fastForwardQueryRetry(errorSelector: string, trigger: () => void): void {
-  cy.clock(Date.now(), ['setTimeout', 'clearTimeout']).then((clock) => {
-    trigger();
-    cy.get('body').should(($body) => {
-      clock.tick(200);
-      expect($body.find(errorSelector).filter(':visible'), errorSelector).to.have.length.at.least(
-        1,
-      );
-    });
-    cy.then(() => {
-      clock.tick(1000);
-      clock.restore();
-    });
+  let waiting = true;
+  const skipRetryDelay = (win: Window) => {
+    const { setTimeout } = win;
+    win.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[]) =>
+      setTimeout(handler, waiting && delay === 1000 ? 0 : delay, ...args)) as typeof setTimeout;
+  };
+  cy.on('window:before:load', skipRetryDelay);
+  cy.window().then(skipRetryDelay);
+  trigger();
+  cy.get('body').should(($body) => {
+    expect($body.find(errorSelector).filter(':visible'), errorSelector).to.have.length.at.least(1);
+  });
+  cy.then(() => {
+    waiting = false;
   });
 }
 
@@ -82,24 +85,6 @@ export function unlockAgenticGate(win: Window): void {
   try {
     win.localStorage.setItem('inferencex-feature-gate-konami-v1', '1');
   } catch {}
-}
-
-export function interceptDerivedAgenticMetrics(): void {
-  cy.intercept('GET', '/api/v1/derived-agentic-metrics*', (request) => {
-    const ids = new URL(request.url).searchParams.get('ids')?.split(',').filter(Boolean) ?? [];
-    request.reply({
-      body: Object.fromEntries(
-        ids.map((id, index) => [
-          id,
-          {
-            id: Number(id),
-            p75_e2e_norm_intvty: 40 + index,
-            p90_e2e_norm_intvty: 25 + index,
-          },
-        ]),
-      ),
-    });
-  }).as('derivedAgenticMetrics');
 }
 
 function presenceRuns(ids: Iterable<number>): number[] {

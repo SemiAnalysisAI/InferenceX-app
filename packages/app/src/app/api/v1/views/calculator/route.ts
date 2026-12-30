@@ -15,7 +15,6 @@ import {
   parseNumberParam,
   parsePrecisionsParam,
   parseRunIdParam,
-  parseScenarioParam,
   parseTcoBasisParam,
   parseChipBasisParam,
   resolveModelParam,
@@ -28,8 +27,14 @@ import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
 import { resolveDrafterVariant, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
 
-import { sizeFleetForResult } from '@/components/calculator/fleet';
-import { interpolateForGPU, maxInteractivityAtCost } from '@/components/calculator/interpolation';
+import { operatingPoint, sizeFleetForResult } from '@/components/calculator/fleet';
+import {
+  costCapPoints,
+  interpolateForGPU,
+  maxInteractivityAtCost,
+  measuredInteractivityRange,
+} from '@/components/calculator/interpolation';
+import { hidesPointParallelism, pointParallelismLabel } from '@/components/calculator/point-layout';
 import { getThroughputForType } from '@/components/calculator/power-ranking';
 import {
   buildGpuGroups,
@@ -50,11 +55,13 @@ import {
   getCachedBenchmarksForRun,
   getCachedCalculatorBenchmarks,
 } from '@/lib/benchmarks/benchmark-query-cache.server';
+import { runIdFromUrl } from '@/lib/benchmarks/run-url';
 import { getGpuSpecs, getHardwareConfig, type TcoBasis } from '@/lib/catalog/constants';
-import { Percentile, Scenario } from '@/lib/catalog/data-mappings';
+import { Percentile, type Model, type Scenario } from '@/lib/catalog/data-mappings';
 import { loadFixture } from '@/lib/testing/test-fixtures';
 import { getDisplayLabel } from '@/lib/shared/utils';
 import { csvResponse } from '@/lib/views-api/csv';
+import { resolveScenarioParam } from '@/lib/views-api/default-scenario.server';
 import { runViewsRoute, ViewsApiParamError } from '@/lib/views-api/errors';
 
 export const dynamic = 'force-dynamic';
@@ -78,31 +85,6 @@ async function calculatorRows(
     : keepLatestReleaseRunPerLine(await getCachedCalculatorBenchmarks(dbModelKeys, scenario, date));
 }
 
-/**
- * The interactivity and total throughput actually served at this operating
- * point. On the target axis a clamped read sits at the frontier's nearest edge
- * point rather than at the requested target — `interpolateForGPU` resolves the
- * off-axis metrics against that clamped position (its `clampedTarget`), so the
- * fleet must be sized against the edge value, not the requested one.
- */
-function operatingPoint(
-  result: InterpolatedResult,
-  target: number,
-  mode: CalculatorMode,
-): { interactivity: number; totalThroughput: number } {
-  const edge = result.nearestPoints[0];
-  if (mode === 'interactivity_to_throughput') {
-    return {
-      interactivity: result.clamped && edge ? edge.interactivity : target,
-      totalThroughput: result.value,
-    };
-  }
-  return {
-    interactivity: result.value,
-    totalThroughput: result.clamped && edge ? edge.throughput : target,
-  };
-}
-
 interface HardwareResult {
   source: string;
   hwKey: string;
@@ -112,13 +94,19 @@ interface HardwareResult {
   value: number;
   inputThroughput: number;
   outputThroughput: number;
-  cost: { total: number; input: number; output: number };
+  cost: { total: number | null; input: number | null; output: number | null };
   tpPerMw: number;
   inputTpPerMw: number;
   outputTpPerMw: number;
   concurrency: number;
   cacheHitRate: number | null;
+  theoreticalCacheHitRate: number | null;
   inputTokenShare: number | null;
+  date: string | null;
+  runId: number | null;
+  runUrl: string | null;
+  parallelism: string | null;
+  disagg: boolean | null;
   clamped: boolean;
   clampedAbove: boolean;
   clampedBelow: boolean;
@@ -129,10 +117,20 @@ interface HardwareResult {
   fleet?: FleetStats | null;
 }
 
-interface NearestPoint {
+interface PointSource {
+  date: string | null;
+  runId: number | null;
+  runUrl: string | null;
+  parallelism: string | null;
+  disagg: boolean | null;
+}
+
+interface NearestPoint extends PointSource {
   interactivity: number;
   throughput: number;
   concurrency: number;
+  precision: string | null;
+  theoreticalCacheHitRate: number | null;
 }
 
 interface FleetStats {
@@ -143,29 +141,47 @@ interface FleetStats {
   costPerMonth: number;
 }
 
-const toNearest = (point: GPUDataPoint | undefined): NearestPoint | null =>
+function pointSource(point: GPUDataPoint | undefined, hwKey: string): PointSource {
+  const row = point?.sourceRow;
+  const parallelism = pointParallelismLabel(point, hwKey, 'True');
+  return {
+    date: row?.date ?? null,
+    runId: runIdFromUrl(row?.run_url) ?? null,
+    runUrl: row?.run_url ?? null,
+    parallelism: parallelism === '—' ? null : parallelism,
+    disagg: hidesPointParallelism(point, hwKey) ? null : (point?.disagg ?? null),
+  };
+}
+
+const toNearest = (point: GPUDataPoint | undefined, hwKey: string): NearestPoint | null =>
   point
     ? {
         interactivity: point.interactivity,
         throughput: point.throughput,
         concurrency: point.concurrency,
+        precision: point.precision ?? null,
+        theoreticalCacheHitRate: point.theoreticalCacheHitRate ?? null,
+        ...pointSource(point, hwKey),
       }
     : null;
 
 /**
- * `nearestPoints` is ordered by the *input* axis: one edge point when clamped,
+ * `nearestPoints` is ordered by the *input* axis: one point at the frontier's edge,
  * otherwise the bracketing pair. Split it into below/above on that axis.
  */
-function nearestOf(result: InterpolatedResult): HardwareResult['nearest'] {
+function nearestOf(
+  result: InterpolatedResult,
+  target: number,
+  mode: CalculatorMode,
+  hwKey: string,
+): HardwareResult['nearest'] {
   const [first, second] = result.nearestPoints;
-  if (result.nearestPoints.length === 1) {
-    return result.clampedAbove
-      ? { below: toNearest(first), above: null }
-      : result.clampedBelow
-        ? { below: null, above: toNearest(first) }
-        : { below: toNearest(first), above: toNearest(first) };
-  }
-  return { below: toNearest(first), above: toNearest(second) };
+  if (second) return { below: toNearest(first, hwKey), above: toNearest(second, hwKey) };
+  const at = mode === 'interactivity_to_throughput' ? first.interactivity : first.throughput;
+  return {
+    below: at <= target ? toNearest(first, hwKey) : null,
+    above: at >= target ? toNearest(first, hwKey) : null,
+  };
 }
 
 export function GET(request: NextRequest): Promise<Response> {
@@ -178,7 +194,7 @@ export function GET(request: NextRequest): Promise<Response> {
     const drafterVariant = resolveDrafterVariant(model.displayName, drafter);
     const onDrafterGraph = (row: BenchmarkRow) =>
       rowInDrafterVariant(drafterVariant, row.spec_method, row.framework);
-    const scenario = parseScenarioParam(search, Scenario.EightK_OneK);
+    const scenario = await resolveScenarioParam(search, model.dbModelKeys);
     const requestedPrecisions = parsePrecisionsParam(search.get('precisions'));
     const target = parseNumberParam(search.get('target'), 'target', CALCULATOR_DEFAULT_TARGET, {
       min: 0,
@@ -225,13 +241,23 @@ export function GET(request: NextRequest): Promise<Response> {
       true,
     );
     const format = parseFormatParam(search.get('format'));
+    const table = parseEnumParam(search.get('table'), 'table', ['hardware', 'costCap'], 'hardware');
+    if (table === 'costCap' && (format !== 'csv' || costcap === undefined)) {
+      throw new ViewsApiParamError('table', 'table=costCap requires format=csv and costcap');
+    }
 
     const modelRows = await calculatorRows([...model.dbModelKeys], scenario, date, runId);
     const rows = modelRows.filter(onDrafterGraph);
 
     const allOverlayRows = await unofficialRows(request);
     const overlayRows = allOverlayRows.filter(onDrafterGraph);
-    const precisions = resolveRowPrecisions(rows, scenario, requestedPrecisions, overlayRows);
+    const precisions = resolveRowPrecisions(
+      rows,
+      model.displayName as Model,
+      scenario,
+      requestedPrecisions,
+      overlayRows,
+    );
     const multiPrecision = precisions.length > 1;
 
     // Same group identity as the dashboard's official path in
@@ -263,6 +289,20 @@ export function GET(request: NextRequest): Promise<Response> {
       return config ? getDisplayLabel(config) : hwKey;
     };
 
+    const identityOf = (groupKey: string) => {
+      const meta = groupMeta[groupKey];
+      return {
+        source: groupKey.includes('|') ? groupKey.split('|')[0] : 'official',
+        hwKey: meta.hwKey,
+        resultKey: groupKey,
+        precision:
+          meta.precision ?? (multiPrecision ? null : (grouped[groupKey][0]?.precision ?? null)),
+      };
+    };
+
+    // The dashboard's slider span: every plotted configuration, before the gpus filter.
+    const interactivityRange = measuredInteractivityRange(Object.values(grouped).flat());
+
     const hardware: HardwareResult[] = [];
     for (const [groupKey, points] of Object.entries(grouped)) {
       const meta = groupMeta[groupKey];
@@ -287,25 +327,29 @@ export function GET(request: NextRequest): Promise<Response> {
             );
 
       hardware.push({
-        source: groupKey.includes('|') ? groupKey.split('|')[0] : 'official',
-        hwKey: meta.hwKey,
-        resultKey: groupKey,
-        precision: meta.precision ?? (multiPrecision ? null : (points[0]?.precision ?? null)),
+        ...identityOf(groupKey),
         label: labelOf(meta.hwKey),
         value: result.value,
         inputThroughput: result.inputTputValue,
         outputThroughput: result.outputTputValue,
-        cost: { total: result.cost, input: result.costInput, output: result.costOutput },
+        // A cost of 0 has no published rate or no throughput behind it: unavailable, never $0.
+        cost: {
+          total: result.cost > 0 ? result.cost : null,
+          input: result.costInput > 0 ? result.costInput : null,
+          output: result.costOutput > 0 ? result.costOutput : null,
+        },
         tpPerMw: result.tpPerMw,
         inputTpPerMw: result.inputTpPerMw,
         outputTpPerMw: result.outputTpPerMw,
         concurrency: result.concurrency,
         cacheHitRate: result.cacheHitRate ?? null,
+        theoreticalCacheHitRate: result.theoreticalCacheHitRate ?? null,
         inputTokenShare: result.inputTokenShare ?? null,
+        ...pointSource(result.nearestPoints[0], meta.hwKey),
         clamped: Boolean(result.clamped),
         clampedAbove: Boolean(result.clampedAbove),
         clampedBelow: Boolean(result.clampedBelow),
-        nearest: nearestOf(result),
+        nearest: nearestOf(result, target, mode, meta.hwKey),
         ...(mw === undefined ? {} : { fleet }),
       });
     }
@@ -316,14 +360,14 @@ export function GET(request: NextRequest): Promise<Response> {
     let costCapResults: CostCapRow[] | undefined;
     if (costcap !== undefined) {
       costCapResults = [];
-      for (const [groupKey, points] of Object.entries(grouped)) {
+      for (const [groupKey, groupPoints] of Object.entries(grouped)) {
         const meta = groupMeta[groupKey];
         if (!matchesHardware(meta.hwKey, gpus)) continue;
+        const points = costCapPoints(groupPoints, costcap, costProvider, costType);
         const maxIv = maxInteractivityAtCost(points, costcap, costProvider, costType);
         if (maxIv === null) {
           costCapResults.push({
-            hwKey: meta.hwKey,
-            resultKey: groupKey,
+            ...identityOf(groupKey),
             label: labelOf(meta.hwKey),
             maxInteractivity: null,
             throughput: null,
@@ -345,8 +389,7 @@ export function GET(request: NextRequest): Promise<Response> {
           concurrentUsers = stats?.concurrentUsers ?? null;
         }
         costCapResults.push({
-          hwKey: meta.hwKey,
-          resultKey: groupKey,
+          ...identityOf(groupKey),
           label: labelOf(meta.hwKey),
           maxInteractivity: maxIv,
           throughput: getThroughputForType(atIv, costType),
@@ -388,6 +431,8 @@ export function GET(request: NextRequest): Promise<Response> {
     };
 
     if (format === 'csv') {
+      if (table === 'costCap')
+        return csvResponse((costCapResults ?? []).map((row) => ({ ...row })));
       return csvResponse(
         hardware.map((entry) => ({
           hwKey: entry.hwKey,
@@ -398,9 +443,9 @@ export function GET(request: NextRequest): Promise<Response> {
           value: entry.value,
           inputThroughput: entry.inputThroughput,
           outputThroughput: entry.outputThroughput,
-          costTotal: entry.cost.total,
-          costInput: entry.cost.input,
-          costOutput: entry.cost.output,
+          costTotal: entry.cost.total ?? '',
+          costInput: entry.cost.input ?? '',
+          costOutput: entry.cost.output ?? '',
           tpPerMw: entry.tpPerMw,
           concurrency: entry.concurrency,
           clamped: entry.clamped,
@@ -415,6 +460,14 @@ export function GET(request: NextRequest): Promise<Response> {
                 fleetCostPerHour: entry.fleet?.costPerHour ?? '',
                 fleetCostPerMonth: entry.fleet?.costPerMonth ?? '',
               }),
+          cacheHitRate: entry.cacheHitRate,
+          theoreticalCacheHitRate: entry.theoreticalCacheHitRate,
+          inputTokenShare: entry.inputTokenShare,
+          date: entry.date,
+          runId: entry.runId,
+          runUrl: entry.runUrl,
+          parallelism: entry.parallelism,
+          disagg: entry.disagg,
         })),
       );
     }
@@ -424,6 +477,7 @@ export function GET(request: NextRequest): Promise<Response> {
       apiVersion: 'v1',
       generatedAt,
       params: resolvedParams,
+      interactivityRange,
       hardware,
       ...(costCapResults ? { costCap: costCapResults } : {}),
       count: hardware.length,
@@ -432,8 +486,10 @@ export function GET(request: NextRequest): Promise<Response> {
 }
 
 interface CostCapRow {
+  source: string;
   hwKey: string;
   resultKey: string;
+  precision: string | null;
   label: string;
   maxInteractivity: number | null;
   throughput: number | null;

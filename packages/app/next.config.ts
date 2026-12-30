@@ -5,6 +5,7 @@ import {
   TRAINIUM3_ROUTE_PREFIX,
   trainium3TestPath,
 } from './src/components/ubenchx/trainium3/tests';
+import { RUBIN_DEFAULT_TEST, rubinTestPath } from './src/components/ubenchx/rubin/tests';
 import { allowedDevOriginsFromEnv } from './src/lib/runtime/allowed-dev-origins';
 import {
   DEFAULT_INFERENCE_MODEL_SLUG,
@@ -15,6 +16,7 @@ import {
   DEFAULT_INFERENCE_REDIRECT_MISSING,
   INFERENCE_MODEL_ALIAS_REDIRECTS,
 } from './src/lib/routing/inference-model-redirects';
+import { MODELS_WITHOUT_RESULTS_REDIRECTS } from './src/lib/routing/models-without-results-redirects';
 import { VIDEO_ALIAS_REDIRECTS } from './src/lib/video/video-alias-redirects';
 
 // Public files keep stable names across deploys, so they revalidate daily instead of being immutable.
@@ -26,6 +28,7 @@ const PUBLIC_ASSET_SOURCES = [
   '/brand/:path+',
   '/logos/:path+',
   '/decorative/:path+',
+  '/videos/:path+',
   '/whitepaper/:paper/:file+',
   String.raw`/:file(favicon\.ico|favicon-32\.webp|favicon-192\.webp|apple-touch-icon\.webp|og-image\.png|promo-poster\.webp)`,
 ];
@@ -36,6 +39,8 @@ const INFERENCE_PATH = getDashboardRoute('inference').path;
 const SEO_REDIRECTS = [
   { source: '/datasets', destination: '/infx/agentx' },
   { source: '/zh/datasets', destination: '/zh/infx/agentx' },
+  { source: '/cn', destination: '/zh' },
+  { source: '/cn/:path+', destination: '/zh/:path+' },
   // Hero PNGs used to pick the language from `?lang=zh`; the /zh routes replace that.
   ...(
     [
@@ -51,7 +56,9 @@ const SEO_REDIRECTS = [
   ...LOCALE_PREFIXES.flatMap((prefix) => [
     { source: `${prefix}/xvideo`, destination: `${prefix}/vgx` },
     { source: `${prefix}/xxvideo`, destination: `${prefix}/vgx` },
-    { source: `${prefix}/ubx`, destination: `${prefix}/ubx/mem-bw` },
+    // uBenchX opens on the Rubin set's first view.
+    { source: `${prefix}/ubx`, destination: `${prefix}${rubinTestPath(RUBIN_DEFAULT_TEST)}` },
+    { source: `${prefix}/ubx/rubin`, destination: `${prefix}${rubinTestPath(RUBIN_DEFAULT_TEST)}` },
     {
       source: `${prefix}${TRAINIUM3_ROUTE_PREFIX}`,
       destination: `${prefix}${trainium3TestPath(TRAINIUM3_DEFAULT_TEST)}`,
@@ -121,6 +128,7 @@ const nextConfig: NextConfig = {
       })),
       ...INFERENCE_MODEL_ALIAS_REDIRECTS,
       ...HISTORICAL_MODEL_ALIAS_REDIRECTS,
+      ...MODELS_WITHOUT_RESULTS_REDIRECTS,
       ...VIDEO_ALIAS_REDIRECTS,
       {
         source: '/datasets/:path*',

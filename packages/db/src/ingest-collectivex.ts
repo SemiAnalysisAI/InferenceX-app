@@ -2,7 +2,7 @@ import { parseArgs } from 'node:util';
 
 import { confirm, hasNoSslFlag, hasYesFlag } from './cli-utils';
 import type { DbClient } from './connection';
-import { createAdminSql } from './etl/db-utils';
+import { createAdminSql, type Sql } from './etl/db-utils';
 import {
   checkProvenance,
   fetchEntries,
@@ -19,6 +19,8 @@ import {
   type ValidatedUpload,
 } from './collectivex/results-upload';
 import {
+  type CollectiveXRunRow,
+  type CollectiveXUpsertResult,
   deleteCollectiveXRun,
   getLatestCollectiveXRun,
   getMaxCollectiveXRunId,
@@ -90,18 +92,18 @@ export function parseIngestArgs(argv: string[]): IngestCollectiveXArgs {
   return { mode: 'upload', dir: values.dir!, prs: [...new Set(prs)] };
 }
 
+export type PlannedUpload = UploadedRun & {
+  maxStoredRunId: string | null;
+  upload: ValidatedUpload;
+  latest: CollectiveXRunRow | null;
+};
+
 /** Read, validate and merge an upload against what is stored now, without writing. */
 export async function planUpload(
   sql: DbClient,
   dir: string,
   now = new Date(),
-): Promise<
-  UploadedRun & {
-    maxStoredRunId: string | null;
-    upload: ValidatedUpload;
-    latest: Awaited<ReturnType<typeof getLatestCollectiveXRun>>;
-  }
-> {
+): Promise<PlannedUpload> {
   const upload = validateResults(readResultsDir(dir));
   // Read the highest run_id before the merge base. Any upload that commits after this read
   // raises it, so the write's check (max still equals this value) refuses the stale plan; read
@@ -115,6 +117,19 @@ export async function planUpload(
     upload,
     latest,
   };
+}
+
+/** Store a planned upload and the changelog entries it publishes. */
+export function storeUpload(
+  sql: Sql,
+  planned: PlannedUpload,
+  links: ChangelogLinkRow[],
+): Promise<CollectiveXUpsertResult> {
+  return upsertCollectiveXRun(sql, planned.run, planned.docs, {
+    expectedMaxRunId: planned.maxStoredRunId,
+    expectedBaseRunId: planned.plan.baseRunId,
+    links,
+  });
 }
 
 export function describeUpload({ run, docs, plan }: UploadedRun): string {
@@ -261,9 +276,7 @@ async function main(): Promise<void> {
         console.log('Aborted.');
         return;
       }
-      const result = await upsertCollectiveXRun(sql, planned.run, planned.docs, {
-        expectedMaxRunId: planned.maxStoredRunId,
-      });
+      const result = await storeUpload(sql, planned, links);
       if (result === 'stale') {
         throw new Error('another run was stored while this upload was planned; rerun it');
       }
@@ -271,9 +284,8 @@ async function main(): Promise<void> {
         throw new Error(`run ${planned.run.run_id} is already stored with another source`);
       }
       console.log(`  ${result} run ${planned.run.run_id}`);
-      wrote = true;
-      await upsertCollectiveXChangelogLinks(sql, links);
       console.log(`  linked ${links.length} changelog entries`);
+      wrote = true;
     }
   } finally {
     await sql.end();

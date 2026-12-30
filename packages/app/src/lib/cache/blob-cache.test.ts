@@ -11,7 +11,7 @@ mock.module('@vercel/blob', () => ({
   put: vi.fn(),
 }));
 
-import { blobGet, blobGetBytes, blobSet, blobPurge } from './blob-cache';
+import { BlobPurgeTimeLimitError, blobGet, blobGetBytes, blobSet, blobPurge } from './blob-cache';
 import {
   BlobServiceRateLimited,
   del,
@@ -222,27 +222,6 @@ describe('blobPurge', () => {
     expect(mockDel).toHaveBeenCalledTimes(3);
   });
 
-  it('keeps blobs under the excluded key subtrees', async () => {
-    mockList.mockResolvedValue({
-      blobs: [
-        { url: 'https://blob.example.com/a.json', pathname: 'test-cache/db:v2:a.json' },
-        { url: 'https://blob.example.com/o.json', pathname: 'test-cache/operatorx/ns/cmp.json' },
-        { url: 'https://blob.example.com/b.json', pathname: 'test-cache/operatorxish.json' },
-      ],
-      hasMore: false,
-      cursor: '',
-    } as any);
-    mockDel.mockResolvedValue(undefined as any);
-
-    const deleted = await blobPurge('', ['operatorx/']);
-
-    expect(deleted).toBe(2);
-    expect(mockDel).toHaveBeenCalledWith([
-      'https://blob.example.com/a.json',
-      'https://blob.example.com/b.json',
-    ]);
-  });
-
   it('keeps blobs uploaded at or after the cutoff', async () => {
     const cutoff = new Date('2026-11-05T12:00:00Z');
     mockList.mockResolvedValue({
@@ -262,18 +241,13 @@ describe('blobPurge', () => {
           pathname: 'test-cache/generation/g2/b.json',
           uploadedAt: new Date('2026-11-05T12:00:01Z'),
         },
-        {
-          url: 'https://blob.example.com/kept.json',
-          pathname: 'test-cache/operatorx/ns/cmp.json',
-          uploadedAt: new Date('2026-01-01T00:00:00Z'),
-        },
       ],
       hasMore: false,
       cursor: '',
     } as unknown as ListBlobResult);
     mockDel.mockResolvedValue(undefined);
 
-    const deleted = await blobPurge('', ['operatorx/'], cutoff);
+    const deleted = await blobPurge('generation/', cutoff);
 
     expect(deleted).toBe(1);
     expect(mockDel).toHaveBeenCalledExactlyOnceWith(['https://blob.example.com/old.json']);
@@ -357,6 +331,64 @@ describe('blobPurge', () => {
       await advanceTimersByTimeAsync(180_000);
       expect(await outcome).toBeInstanceOf(BlobServiceRateLimited);
       expect(mockDel).toHaveBeenCalledTimes(4);
+    });
+
+    it('stops at its deadline and reports the blobs it left', async () => {
+      useFakeTimers();
+      mockList.mockResolvedValue({ ...listPage(250), hasMore: true, cursor: 'next' });
+      mockDel.mockImplementation(() => {
+        const { promise, resolve } = Promise.withResolvers<void>();
+        setTimeout(resolve, 25_000);
+        return promise;
+      });
+
+      const outcome = blobPurge('', undefined, Date.now() + 240_000).then(
+        () => new Error('blobPurge resolved'),
+        (error: unknown) => error,
+      );
+      // The tenth batch starts at 225 s and is allowed to finish.
+      await advanceTimersByTimeAsync(250_000);
+
+      expect(mockDel).toHaveBeenCalledTimes(10);
+      expect(await Promise.race([outcome, 'still running'])).toEqual(
+        new BlobPurgeTimeLimitError(
+          'Blob purge of test-cache/ stopped at its time limit after deleting 850 blobs. 150 listed blobs are left, and listing did not finish.',
+        ),
+      );
+    });
+
+    it('does not wait for a rate limit past its deadline', async () => {
+      useFakeTimers();
+      mockList.mockResolvedValue(listPage(10));
+      mockDel.mockRejectedValue(new BlobServiceRateLimited(120));
+
+      const outcome = blobPurge('', undefined, Date.now() + 60_000).then(
+        () => new Error('blobPurge resolved'),
+        (error: unknown) => error,
+      );
+      await advanceTimersByTimeAsync(0);
+
+      expect(await Promise.race([outcome, 'still waiting'])).toEqual(
+        new BlobPurgeTimeLimitError(
+          'Blob purge of test-cache/ stopped at its time limit after deleting 0 blobs. 10 listed blobs are left.',
+        ),
+      );
+      expect(mockDel).toHaveBeenCalledTimes(1);
+    });
+
+    it('says listing did not finish when it stops before the first list', async () => {
+      const outcome = await blobPurge('generation/', undefined, Date.now()).then(
+        () => new Error('blobPurge resolved'),
+        (error: unknown) => error,
+      );
+
+      expect(outcome).toBeInstanceOf(BlobPurgeTimeLimitError);
+      expect(outcome).toEqual(
+        new BlobPurgeTimeLimitError(
+          'Blob purge of test-cache/generation/ stopped at its time limit after deleting 0 blobs. 0 listed blobs are left, and listing did not finish.',
+        ),
+      );
+      expect(mockList).not.toHaveBeenCalled();
     });
 
     it('does not retry errors other than rate limiting', async () => {

@@ -4,8 +4,14 @@ export interface TpcSkylineRun {
   readonly cuda: string;
   readonly container: string;
   readonly date: string;
-  readonly sourceUrl: string;
+  /** The public source of the run; absent when the run has none. */
+  readonly sourceUrl?: string;
   readonly tpcsPerGpc: readonly number[];
+  /**
+   * The groups of each die, largest first, for a GPU of more than one die. The flat `tpcsPerGpc`
+   * of such a GPU is every die's groups together, so it alone does not say which die a group is on.
+   */
+  readonly tpcsPerGpcByDie?: readonly (readonly number[])[];
 }
 
 const SOURCE_URL = 'https://github.com/SemiAnalysisAI/InferenceX/tree/main/ubenchX/gpc_query';
@@ -56,5 +62,20 @@ export const TPC_SKYLINE_RUNS: Record<string, TpcSkylineRun> = {
     date: '2026-10-09',
     sourceUrl: SOURCE_URL,
     tpcsPerGpc: [10, 10, 10, 10, 10, 9, 9, 6, 1, 1],
+  },
+  // One Vera Rubin GPU, both dies. The groups come from the cluster discovery of the Rubin set's
+  // SM-to-SM Latency run (`rubin/sm-l2-latency`), which groups SMs the same way gpc_query does.
+  // `rubin/sm-l2-latency/result.test.ts` checks this entry against that run's own SM map.
+  'VR NVL72': {
+    gpu: 'NVIDIA VR NVL72',
+    driver: '620.70.10',
+    cuda: '13.5 (V13.5.37)',
+    container: 'nvcr.io/nvidia/pytorch:26.11-py3',
+    date: '2026-12-19',
+    tpcsPerGpc: [14, 14, 12, 12, 12, 12, 8, 8, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    tpcsPerGpcByDie: [
+      [14, 12, 12, 8, 1, 1, 1, 1, 1],
+      [14, 12, 12, 8, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    ],
   },
 };

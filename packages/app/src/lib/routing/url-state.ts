@@ -1,4 +1,5 @@
 import { LIFECYCLE_DEFAULTS } from '@/components/calculator/lifecycle';
+import { switchLocalePath } from '@/lib/i18n/i18n';
 import { OVERVIEW_SEARCH_ORDER } from '@/lib/overview/overview-search-keys';
 import {
   dashboardRouteForPathname,
@@ -31,6 +32,7 @@ const URL_STATE_KEYS = [
   'i_seq',
   'i_prec',
   'i_metric',
+  'i_costs',
   'i_revenue',
   'i_pctl',
   'i_mstat',
@@ -82,6 +84,7 @@ const URL_STATE_KEYS = [
   'i_ptraw',
   'i_ptconc',
   'i_rulers',
+  'i_hrulers',
   'i_pcompare',
   'i_role',
   'i_at',
@@ -141,6 +144,7 @@ export const PARAM_DEFAULTS: Record<UrlStateKey, string> = {
   i_seq: '',
   i_prec: '',
   i_metric: '',
+  i_costs: '',
   i_revenue: 'normalized',
   i_pctl: 'p90',
   i_mstat: 'median',
@@ -192,6 +196,7 @@ export const PARAM_DEFAULTS: Record<UrlStateKey, string> = {
   i_ptraw: '',
   i_ptconc: '',
   i_rulers: '',
+  i_hrulers: '',
   i_pcompare: '',
   i_role: '',
   i_at: '',
@@ -309,8 +314,12 @@ export function refreshUrlParams(): UrlStateParams {
 
 function applyNavigationUrlParams(pathname: string, search: string): UrlStateParams {
   flushPendingParams();
-  const { explicit, cleared } = navigationUrlParams(pathname, search);
   for (const key of URL_STATE_KEYS) delete explicitUrlParams[key];
+  if (broughtBack) {
+    Object.assign(explicitUrlParams, _initialParams);
+    return _initialParams;
+  }
+  const { explicit, cleared } = navigationUrlParams(pathname, search);
   for (const key of cleared) {
     delete _initialParams[key];
     delete currentState[key];
@@ -323,6 +332,71 @@ function applyNavigationUrlParams(pathname: string, search: string): UrlStatePar
   return _initialParams;
 }
 
+/** What the other pages remember, kept while a profit route is open. */
+let setAside: UrlStateParams | null = null;
+/** What each page had set when the reader last left it for a profit route. */
+const leftForProfit = new Map<string, UrlStateParams>();
+/** Back returned to such a page. It reads what it had set as if its URL named it. */
+let broughtBack = false;
+
+/**
+ * A profit route's URL is its whole state, so opening one drops what the other pages remember.
+ * This keeps it and brings it back when the reader leaves.
+ */
+function crossProfitRoute(pathname: string, leaving: string | null, tabSwitch: boolean): void {
+  broughtBack = false;
+  if (profitRouteParams(pathname) !== null) {
+    if (setAside) return;
+    setAside = lastRefreshedPathname === null ? {} : { ..._initialParams };
+    if (leaving !== null && dashboardRouteForPathname(leaving)) {
+      leftForProfit.set(leaving, setAside);
+    }
+    return;
+  }
+  if (!setAside) return;
+  // Only Back and Forward show a page's address before it renders.
+  const left = window.location.pathname === pathname ? leftForProfit.get(pathname) : undefined;
+  const params = left ?? setAside;
+  setAside = null;
+  broughtBack = left !== undefined;
+  for (const key of URL_STATE_KEYS) {
+    if (broughtBack) {
+      delete _initialParams[key];
+      delete currentState[key];
+    }
+    const value = params[key];
+    // A tab switch names every chart option it keeps.
+    if (value === undefined || currentState[key] !== undefined) continue;
+    if (tabSwitch && /^[gi]_/u.test(key)) continue;
+    _initialParams[key] = value;
+    currentState[key] = value;
+  }
+}
+
+/** What the dashboards remember, kept while a page about its own model and chips is open. */
+let dashboardState: UrlStateParams | null = null;
+
+function rememberOnly(params: UrlStateParams): void {
+  for (const key of URL_STATE_KEYS) {
+    delete currentState[key];
+    delete _initialParams[key];
+  }
+  Object.assign(currentState, params);
+  Object.assign(_initialParams, params);
+}
+
+/**
+ * Comparisons, model pages and articles are about a model and chips of their own, so they open
+ * without what the dashboards remember. The next dashboard gets it back.
+ */
+function openOwnPage(pathname: string): void {
+  const previous = lastRefreshedPathname;
+  // The language switch opens the same page again, with what the reader set there.
+  if (previous !== null && switchLocalePath(previous) === pathname) return;
+  dashboardState ??= previous === null ? {} : { ..._initialParams };
+  rememberOnly({});
+}
+
 /**
  * The URL state a client navigation to `pathname` and `search` would hand the page, without
  * applying it. `params` is what `getUrlParam` returns there, remembered values included.
@@ -333,28 +407,134 @@ export function peekNavigationUrlParams(
   search: string,
 ): { params: UrlStateParams; explicit: UrlStateParams } {
   const { explicit, cleared } = navigationUrlParams(pathname, search);
-  const params: UrlStateParams = { ...readUrlParams() };
+  const live = readUrlParams();
+  const params: UrlStateParams = { ...setAside, ...(dashboardState ?? live) };
   for (const key of cleared) delete params[key];
   return { params: { ...params, ...explicit }, explicit };
 }
 
+/** The page the URL state belongs to. */
 let lastRefreshedPathname: string | null = null;
+/** The page on screen, while one of its hooks is mounted. */
+let shownPathname: string | null = null;
+let mountedHooks = 0;
+
+interface UrlStateSnapshot {
+  pathname: string | null;
+  current: Record<string, string>;
+  initial: UrlStateParams;
+  explicit: UrlStateParams;
+  setAside: UrlStateParams | null;
+  broughtBack: boolean;
+  dashboardState: UrlStateParams | null;
+}
 
 /**
- * Applies the URL state of a client navigation the app is about to start. The destination page
- * renders before the browser URL changes, so its own refresh would read the previous page's query.
+ * A page that rendered but is not on screen yet. The page being left can render again until the
+ * router commits, so its own state is kept.
  */
+let uncommitted: { pathname: string; query: string; source: UrlStateSnapshot } | null = null;
+/** The tab switch the app started. */
+let tabSwitch: { pathname: string; query: string } | null = null;
+
+function restoreShownPage(): void {
+  if (!uncommitted) return;
+  const { source } = uncommitted;
+  uncommitted = null;
+  for (const key of URL_STATE_KEYS) {
+    delete currentState[key];
+    delete _initialParams[key];
+    delete explicitUrlParams[key];
+  }
+  Object.assign(currentState, source.current);
+  Object.assign(_initialParams, source.initial);
+  Object.assign(explicitUrlParams, source.explicit);
+  ({ pathname: lastRefreshedPathname, setAside, broughtBack, dashboardState } = source);
+}
+
+/** Marks `pathname` as the page on screen until the returned cleanup of its last hook runs. */
+export function showUrlStatePage(pathname: string): () => void {
+  shownPathname = pathname;
+  mountedHooks++;
+  if (uncommitted?.pathname === pathname) uncommitted = null;
+  return () => {
+    mountedHooks--;
+    if (mountedHooks === 0) shownPathname = null;
+  };
+}
+
+/** Announces the tab switch to `href` that the app is about to start. */
 export function prepareNavigationUrlParams(href: string): void {
   if (typeof window === 'undefined') return;
   const url = new URL(href, window.location.origin);
-  applyNavigationUrlParams(url.pathname, url.search);
-  lastRefreshedPathname = url.pathname;
+  // A write still waiting for its debounce belongs to the page being left.
+  if (writeTimer !== null) {
+    clearTimeout(writeTimer);
+    settlePendingWrite();
+  }
+  tabSwitch = { pathname: url.pathname, query: url.searchParams.toString() };
 }
 
-export function refreshUrlParamsOnNavigation(pathname: string): boolean {
-  if (lastRefreshedPathname === pathname) return false;
+/**
+ * Forgets a tab switch the router no longer runs. If a destination rendered, the page on screen
+ * gets its own state back.
+ */
+export function dropPreparedNavigation(): void {
+  tabSwitch = null;
+  restoreShownPage();
+}
+
+/**
+ * Reads the URL of the page being rendered, once per navigation. A link renders its page before
+ * the address bar shows it, so `search` is the query the router opens the page with.
+ */
+export function refreshUrlParamsOnNavigation(
+  pathname: string,
+  search: URLSearchParams | null = null,
+): boolean {
+  if (typeof window === 'undefined') return false;
+  if (pathname === shownPathname) {
+    restoreShownPage();
+    return false;
+  }
+  const query = (search ?? new URLSearchParams(window.location.search)).toString();
+  if (uncommitted?.pathname === pathname && uncommitted.query === query) return false;
+  restoreShownPage();
+  const address = window.location.pathname;
+  // After Back from a page without URL state, the state is still this page's.
+  if (lastRefreshedPathname === pathname && address === pathname) return false;
+  // Until the router commits, the address bar shows the page being left, which owns this write.
+  if (writeTimer !== null && address !== pathname) {
+    clearTimeout(writeTimer);
+    settlePendingWrite(true);
+  }
+  flushPendingParams();
+  uncommitted = {
+    pathname,
+    query,
+    source: {
+      pathname: lastRefreshedPathname,
+      current: { ...currentState },
+      initial: { ..._initialParams },
+      explicit: { ...explicitUrlParams },
+      setAside,
+      broughtBack,
+      dashboardState,
+    },
+  };
+  const isDashboard = dashboardRouteForPathname(pathname) !== undefined;
+  if (isDashboard && dashboardState) {
+    rememberOnly(dashboardState);
+    dashboardState = null;
+  }
+  crossProfitRoute(
+    pathname,
+    address === pathname ? shownPathname : address,
+    tabSwitch?.pathname === pathname && tabSwitch.query === query,
+  );
+  if (!isDashboard) openOwnPage(pathname);
+  applyNavigationUrlParams(pathname, query);
   lastRefreshedPathname = pathname;
-  refreshUrlParams();
   return true;
 }
 
@@ -388,26 +568,33 @@ export function writeUrlParams(params: UrlStateParams): void {
     clearTimeout(writeTimer);
   }
 
-  writeTimer = setTimeout(() => {
-    flushPendingParams();
-    if (liveAddressBar) rememberChartStateInUrl();
-    else syncProfitRoute();
-  }, 150);
+  writeTimer = setTimeout(settlePendingWrite, 150);
 }
 
-function syncProfitRoute(): void {
+function settlePendingWrite(duringRender = false): void {
+  writeTimer = null;
+  flushPendingParams();
+  if (liveAddressBar) rememberChartStateInUrl();
+  else syncProfitRoute(duringRender);
+}
+
+function syncProfitRoute(duringRender = false): void {
   if (typeof window === 'undefined') return;
   const params = collectTabParams();
   const pathname = profitRoutePathname(window.location.pathname, params);
   if (pathname === null) return;
-  replaceClientPathname(pathname, [
-    ...URL_STATE_KEYS,
-    'percentile',
-    'c_chmode',
-    ...[...new URLSearchParams(window.location.search).keys()].filter((key) =>
-      isUnofficialRunParam(key),
-    ),
-  ]);
+  replaceClientPathname(
+    pathname,
+    [
+      ...URL_STATE_KEYS,
+      'percentile',
+      'c_chmode',
+      ...[...new URLSearchParams(window.location.search).keys()].filter((key) =>
+        isUnofficialRunParam(key),
+      ),
+    ],
+    { deferNotification: duringRender },
+  );
 }
 
 /**
@@ -439,7 +626,6 @@ function flushPendingParams(): void {
   }
 
   pendingParams = {};
-  writeTimer = null;
 }
 
 function collectTabParams(): URLSearchParams {

@@ -1,4 +1,4 @@
-import { zoomTransform } from 'd3';
+import { group as groupBy, zoomTransform } from 'd3';
 import type { CanvasPointLayerElement } from '@/lib/d3-chart/layers/canvas-points';
 import type { PlotBounds } from '@/lib/d3-chart/plot-bounds';
 import { asset, readGhibliFilm } from './ghibli-prefs';
@@ -130,7 +130,7 @@ export class PaintedChart {
     svg.after(ink);
     this.sheet = wash;
     this.ink = ink;
-    const buckets = Map.groupBy(pts, (p) => `${p.key}/${p.precision}`);
+    const buckets = groupBy(pts, (p) => `${p.key}/${p.precision}`);
     let id = 0;
     const defs = node('defs', {});
     wash.append(defs);

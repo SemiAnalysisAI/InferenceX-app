@@ -132,12 +132,14 @@ describe('BottomToast phone layout', () => {
     stubViewport(true, 56);
     renderToast(vi.fn());
     expect(document.body.style.paddingBottom).toBe('56px');
+    expect(document.documentElement.style.scrollPaddingBottom).toBe('56px');
 
     act(() => {
       container.querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]')!.click();
     });
     act(() => advanceTimersByTime(400));
     expect(document.body.style.paddingBottom).toBe('');
+    expect(document.documentElement.style.scrollPaddingBottom).toBe('');
   });
 
   it('keeps the space reserved when a new toast replaces the one on screen', () => {

@@ -1,3 +1,4 @@
+import { withholdsLayout, withoutLayout } from '@/lib/benchmarks/partner-preview';
 import { getPayloadDb } from '@semianalysisai/inferencex-db/lib/payload-db';
 
 import {
@@ -28,5 +29,9 @@ const getCachedSiblings = cachedQuery(
  */
 export const GET = idQueryRoute({
   logLabel: 'benchmark siblings',
-  fetch: getCachedSiblings,
+  fetch: async (id) => {
+    const result = await getCachedSiblings(id);
+    if (!result || !withholdsLayout(result.sku.model)) return result;
+    return { sku: withoutLayout(result.sku), siblings: result.siblings.map(withoutLayout) };
+  },
 });

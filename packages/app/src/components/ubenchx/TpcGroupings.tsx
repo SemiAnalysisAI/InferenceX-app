@@ -18,7 +18,8 @@ const STRINGS = {
     grouping: 'Measured TPC Groupings',
     methodology: 'Methodology',
     methodologyText:
-      'gpc_query groups SMs that share a thread-block cluster, because a cluster never spans GPCs. Each list gives TPCs (two SMs each) per GPC, largest first, not in physical GPC order.',
+      'gpc_query groups SMs that share a thread-block cluster, because a cluster never spans GPCs. Each list gives TPCs (two SMs each) per GPC, largest first, not in physical GPC order. VR NVL72 is one GPU of two dies, and its groups are measured by the same cluster discovery inside the SM-to-SM Latency program of the Rubin set; its GPCs are listed per die, because no GPC spans the two dies.',
+    die: (die: number) => `die ${die}`,
     allDevices: 'All devices: ',
     device: 'Device',
     hardware: 'Hardware',
@@ -35,7 +36,8 @@ const STRINGS = {
     grouping: '实测 TPC 分组',
     methodology: '测试方法',
     methodologyText:
-      'gpc_query 将出现在同一线程块集群中的 SM 归为一组，因为一个集群不会跨 GPC。每个列表给出各 GPC 的 TPC 数量（每个 TPC 含两个 SM），按降序排列，与物理 GPC 编号无关。',
+      'gpc_query 将出现在同一线程块集群中的 SM 归为一组，因为一个集群不会跨 GPC。每个列表给出各 GPC 的 TPC 数量（每个 TPC 含两个 SM），按降序排列，与物理 GPC 编号无关。VR NVL72 是含两个 die 的单 GPU，其分组由 Rubin 组中 SM 间延迟程序内的同一套集群探测方法测得；由于 GPC 不会跨 die，因此按 die 分别列出。',
+    die: (die: number) => `die ${die}`,
     allDevices: '所有设备：',
     device: '设备',
     hardware: '硬件',
@@ -58,7 +60,9 @@ const SPEC_FIELDS = ['gpu', 'driver', 'cuda', 'container'] as const;
 export function TpcGroupings({ results }: { results: readonly TpcSkylineViewResult[] }) {
   const locale = useLocale();
   const t = STRINGS[locale];
-  const sourceUrls = [...new Set(results.map((r) => r.metadata.sourceUrl))];
+  const sourceUrls = [
+    ...new Set(results.map((r) => r.metadata.sourceUrl).filter((url) => url !== undefined)),
+  ];
   const specLabels = { gpu: t.hardware, driver: t.driver, cuda: 'CUDA', container: t.container };
   // A field every run agrees on is stated once; a field that differs gets a table column.
   const sharedSpecs = new Map(
@@ -105,7 +109,20 @@ export function TpcGroupings({ results }: { results: readonly TpcSkylineViewResu
                         <td className="px-3 py-2.5 text-right tabular-nums">{r.gpcCount}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{r.smCount}</td>
                         <td className="px-3 py-2.5 font-mono whitespace-nowrap">
-                          [{r.tpcsPerGpc.join(', ')}]
+                          {r.tpcsPerGpcByDie ? (
+                            <span className="flex flex-col gap-0.5">
+                              {r.tpcsPerGpcByDie.map((tpcs, die) => (
+                                <span key={die}>
+                                  <span className="pr-1.5 font-sans text-muted-foreground">
+                                    {t.die(die)}
+                                  </span>
+                                  [{tpcs.join(', ')}]
+                                </span>
+                              ))}
+                            </span>
+                          ) : (
+                            `[${r.tpcsPerGpc.join(', ')}]`
+                          )}
                         </td>
                       </tr>
                     ))}

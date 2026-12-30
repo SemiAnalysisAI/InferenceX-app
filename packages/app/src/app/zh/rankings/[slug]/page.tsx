@@ -25,8 +25,9 @@ import {
   rankingPageTitleZh,
 } from '@/lib/live-seo/rankings-zh';
 import { getRankingPageData, type RankingPageData } from '@/lib/live-seo/run-rankings-data.server';
-import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
-import { RANKING_STANDARD_TIER } from '@/lib/live-seo/ranking-tier';
+import { getModelArchitecture } from '@/lib/catalog/model-architectures';
+import { inferenceModelPath } from '@/lib/routing/inference-model-slug';
+import { RANKED_CHIP_LABELS, RANKING_STANDARD_TIER } from '@/lib/live-seo/ranking-tier';
 
 export const revalidate = 86400;
 
@@ -179,7 +180,7 @@ export default async function ZhRankingPage({ params }: Props) {
   const t: RankingsStrings = {
     backLabel: 'GPU 排行榜',
     heading,
-    scenarioNote: `测试基于${scenarioLabel(data.scenario, 'zh')}，交互速度统一设定为每用户每秒 ${data.tier} token。在该工作点没有实测数据的硬件不参与排名。`,
+    scenarioNote: `测试基于${scenarioLabel(data.scenario, 'zh')}，交互速度统一设定为每用户每秒 ${data.tier} token。排名比较 ${RANKED_CHIP_LABELS.join('、')}，其中在该工作点没有实测数据的芯片不参与排名。`,
     tableCaption: `${heading}：实时基准排行`,
     colRank: '排名',
     colGpu: 'GPU',
@@ -203,18 +204,22 @@ export default async function ZhRankingPage({ params }: Props) {
     methodologyHeading: '测试方法',
     methodologyBody: [
       `本页所有数字都来自实测，而非纸面规格估算。InferenceX 集群使用社区推理引擎在真实硬件上部署 ${entry.model.seoName}，通过扫描并发数绘制每个平台的吞吐与交互速度前沿曲线。`,
-      `各平台均在同一工作点（每用户每秒 ${data.tier} token）取值，确保在相同交互速度下进行比较。单用户速度低到无法正常使用时，即使吞吐量很高，也不能据此获得更高排名。排行默认使用每用户每秒 ${RANKING_STANDARD_TIER} token，这是当前测试覆盖硬件最多的速度，只有其他速度能为该模型排入更多 GPU 时才会改用。每百万 token（输入加输出）的成本由实测吞吐量和 SemiAnalysis AI Cloud TCO 模型提供的 $/GPU/hr 费率换算得出。`,
+      `各平台均在同一工作点（每用户每秒 ${data.tier} token）取值，确保在相同交互速度下进行比较。单用户速度低到无法正常使用时，即使吞吐量很高，也不能据此获得更高排名。如果某平台在更高速度下的实测吞吐量反而高于其在该速度的结果，则采用前者。排行默认使用每用户每秒 ${RANKING_STANDARD_TIER} token，这是当前测试覆盖硬件最多的速度，只有其他速度能为该模型排入更多 GPU 时才会改用。每百万 token（输入加输出）的成本由实测吞吐量和 SemiAnalysis AI Cloud TCO 模型提供的 $/GPU/hr 费率换算得出。`,
       `推导逻辑与 InferenceX 总览排行榜共用，基准测试持续重跑，新引擎版本和新配置落地后排行会自动更新。`,
     ],
     faqHeading: '常见问题',
     faq,
     exploreHeading: '继续探索数据',
     exploreLinks: [
-      {
-        href: `/zh/model/${entry.model.slug}`,
-        label: `${entry.model.seoName} 详解：架构、评估与性能`,
-      },
-      { href: `/zh${getDashboardRoute('inference').path}`, label: '交互式推理仪表盘' },
+      ...(getModelArchitecture(entry.model.model)
+        ? [
+            {
+              href: `/zh/model/${entry.model.slug}`,
+              label: `${entry.model.seoName} 详解：架构、评估与性能`,
+            },
+          ]
+        : []),
+      { href: `/zh${inferenceModelPath(entry.model.slug)}`, label: '交互式推理仪表盘' },
       { href: '/zh/overview', label: '跨模型推理排行榜' },
       { href: '/zh/compare', label: 'GPU 一对一对比' },
       { href: '/zh/chips', label: 'GPU 规格与价格' },

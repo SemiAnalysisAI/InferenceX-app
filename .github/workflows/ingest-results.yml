@@ -483,3 +483,11 @@ jobs:
                 report: report && { counts: report.counts, detail: report.detail, unmapped: report.unmapped },
               },
             });
+
+      # The first load of a very large run computes for up to 30 s, so do it here
+      # instead of on a visitor's load. The next ingest continues after a timeout.
+      - name: Prepare large AgentX results
+        if: env.REQUESTED_DATABASE_TARGET == 'production'
+        continue-on-error: true
+        timeout-minutes: 20
+        run: bun run admin:cache:warmup "${CACHE_INVALIDATE_URL%/api/v1/invalidate}" --large-results

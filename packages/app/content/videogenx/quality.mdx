@@ -1,7 +1,7 @@
 ---
 title: 'How we score the quality of a lossy speedup'
 description: 'Cross-step caching and sparse attention speed up video generation by skipping work, so the output changes. Each lossy config will be scored against the same engine’s lossless output on the same GPU, and the dashboard will show the scores without a pass line.'
-updated: '2026-12-11'
+updated: '2026-12-30'
 ---
 
 <Widget
@@ -11,22 +11,30 @@ updated: '2026-12-11'
 
 ## Why there is no PSNR cut-off
 
-Today the dashboard scores each clip by PSNR against the official Diffusers reference, with the same prompt and seed, over every decoded frame. A simple rule would grade lossy configs on that scale, for example by treating 10 to 17 dB as poor.
+The dashboard shows PSNR when it has a verified comparison with the official Diffusers reference. The comparison covers every decoded frame for the same prompt and seed. Some workloads and GPUs have no matching reference. Even with a reference, a clip can lack a published score.
+
+What would happen if we treated 10 to 17 dB as poor?
 
 The chart above shows why that rule fails. No clip in it uses a lossy optimization, yet several fall inside the example band. Each GPU alone spans most of the range on the same engine, SGLang, and most prompts score nearly the same on both, so the spread follows the prompt more than the hardware.
 
-Different engines and parallel layouts also produce different pixels from the same prompt and seed. A fixed cut-off against the reference would grade the prompt and the implementation, not the optimization.
+Different engines and parallel layouts can produce different scenes from the same prompt and seed. When the scenes differ, PSNR can stay almost unchanged even if a clip loses detail or freezes.
 
-## The method
+## What the player checks
 
-Pair each lossy run with the same engine's lossless run. The GPU, engine, server layout, prompt and seed stay fixed and only the lossy options change, so any difference in the output comes from the optimization.
+**File checks** report the technical checks recorded for the original file. The **frame scan** looks for near-black frames, little change for at least half a second and rapid brightness changes. Select a time to inspect the first occurrence. These effects can be intentional.
+
+Only a completed scan can report zero detections. A missing result or a failed read leaves the outcome unknown. Retry reads the result again without running a new scan. Neither check measures prompt match or audio sync.
+
+## Planned comparison
+
+We plan to pair each lossy run with the same engine's lossless run. The GPU, engine, server layout, prompt and seed stay fixed. Even with those controls, repeated runs can differ.
 
 <Widget
   name="method"
   alt="Diagram: what is held fixed, the lossless and lossy runs, scoring every decoded frame, and the report per config"
 />
 
-Each config reports PSNR, SSIM and LPIPS, each as two numbers: the median clip and the worst clip over the scored prompts. The lossless config also runs twice. The gap between those two runs is the noise floor for the pair, so a difference smaller than that gap is not read as a change from the optimization.
+For each metric (PSNR, SSIM and LPIPS) we plan to report the median and worst score across the scored prompts. Repeating the lossless run gives a first estimate of normal variation. A difference within that range gives little evidence of an effect from the optimization.
 
 Two rules apply when the scores launch:
 

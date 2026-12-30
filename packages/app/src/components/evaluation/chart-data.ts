@@ -1,6 +1,6 @@
 import { DISPLAY_MODEL_TO_DB } from '@semianalysisai/inferencex-constants';
 
-import { hasPoolSplit } from '@/lib/benchmarks/chip-basis';
+import { hasPoolSplit, storedPoolChips } from '@/lib/benchmarks/chip-basis';
 import {
   speculativeDecodingLabel,
   speculativeDecodingName,
@@ -38,7 +38,7 @@ const pillsText = (tp: number, ep: number, dpa: boolean | undefined, dp?: number
 function engineParts(item: EvalRow, model: string, locale: Locale, withDraft = true): string[] {
   const spec = { method: item.spec_method, algorithm: item.spec_algorithm };
   return [
-    item.framework && item.framework !== '1k8k' ? getFrameworkLabel(item.framework) : null,
+    item.framework && item.framework !== '1k8k' ? getFrameworkLabel(item.framework, model) : null,
     withDraft
       ? speculativeDecodingLabel({ ...spec, draftModel: item.spec_draft_model }, model, locale)
       : speculativeDecodingName(spec, model),
@@ -185,7 +185,7 @@ export function buildEvaluationChartRows(
         dp: item.metrics.dp,
         // Legacy unsplit disaggregated rows mirror the deployment into both pool
         // fields, so only a real split adds the two (as on the inference chart).
-        physicalChips: hasPoolSplit(item)
+        physicalChips: hasPoolSplit({ ...item, ...storedPoolChips(item.metrics) })
           ? item.num_prefill_gpu + item.num_decode_gpu
           : item.num_decode_gpu,
         ep: item.decode_ep,

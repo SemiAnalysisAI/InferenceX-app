@@ -15,6 +15,13 @@ export const COLLECTIVEX_VERSIONS = [1] as const;
 export type CollectiveXVersion = (typeof COLLECTIVEX_VERSIONS)[number];
 export const COLLECTIVEX_DEFAULT_VERSION: CollectiveXVersion = COLLECTIVEX_VERSIONS.at(-1)!;
 
+/**
+ * The reader's revision, separate from the `cases.json` contract version. Raise it when the same
+ * documents turn into another dataset or compact form: clients then request new URLs, and stored
+ * compact runs of the old revision are ignored until the backfill replaces them.
+ */
+export const COLLECTIVEX_READER_VERSION = 2;
+
 export function parseCollectiveXVersion(raw: string): CollectiveXVersion | null {
   const version = Number(raw);
   return (COLLECTIVEX_VERSIONS as readonly number[]).includes(version)
@@ -58,10 +65,21 @@ export interface CollectiveXComponent {
   payload_bytes: number | null;
 }
 
+export interface CollectiveXTrials {
+  count: number;
+  multimodal: boolean;
+  level_range_fraction: number | null;
+  tail_excluded_count: number;
+}
+
 export interface CollectiveXPoint {
   tokens_per_rank: number;
   global_tokens: number;
-  components: Record<CollectiveXOperation, CollectiveXComponent | null>;
+  components: Record<CollectiveXOperation, CollectiveXComponent | null> & {
+    pair_period:
+      | (CollectiveXComponent & { origin?: string | null; trials?: CollectiveXTrials | null })
+      | null;
+  };
   roundtrip_token_rate_at_latency_percentile: CollectiveXTailPercentiles;
 }
 
@@ -92,6 +110,9 @@ export interface CollectiveXSeries extends CollectiveXEpWorkload {
   backend: string;
   /** The backend build the case ran (`implementation.library_version`), when recorded. */
   library_version?: string | null;
+  source_sha?: string | null;
+  kernel_generation?: string | null;
+  cuda_graph_replay?: boolean | null;
   system: CollectiveXTopology & {
     sku: string;
     vendor: 'nvidia' | 'amd';

@@ -77,6 +77,19 @@ describe('PowerXFeatureGate', () => {
     expect(rendered()).toBe(false);
   });
 
+  it('leaves PowerX when another tab relocks the gate', () => {
+    localStorage.setItem(FEATURE_GATE_KEY, '1');
+    renderGate('en');
+    act(() => {
+      localStorage.removeItem(FEATURE_GATE_KEY);
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: FEATURE_GATE_KEY, oldValue: '1', newValue: null }),
+      );
+    });
+    expect(replace).toHaveBeenCalledWith('/');
+    expect(rendered()).toBe(false);
+  });
+
   it('maps each locale to its landing page', () => {
     expect(powerXLockedRedirectPath('en')).toBe('/');
     expect(powerXLockedRedirectPath('zh')).toBe('/zh');

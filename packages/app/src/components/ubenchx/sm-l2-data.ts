@@ -14,11 +14,12 @@ export interface SmL2GpcBound {
 
 export interface SmL2RunMetadata {
   readonly gpu: string;
-  readonly driver: string;
-  readonly cuda: string;
-  readonly container: string;
+  readonly driver?: string;
+  readonly cuda?: string;
+  readonly container?: string;
   readonly date: string;
-  readonly sourceUrl: string;
+  /** The public pull request of the run; absent when the run has none. */
+  readonly sourceUrl?: string;
 }
 
 export interface SmL2Run {

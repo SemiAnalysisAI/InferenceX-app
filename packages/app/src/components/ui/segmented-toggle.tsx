@@ -101,7 +101,7 @@ export function SegmentedToggle<TValue extends string>({
           className={cn(
             SELECT_TRIGGER_STYLE,
             size === 'sm' ? 'h-11 md:h-8' : 'h-11 md:h-9',
-            'w-full appearance-none truncate pr-9 text-foreground',
+            'w-full appearance-none truncate pr-9 text-base text-foreground md:text-sm',
           )}
         >
           {options.map((option) => (

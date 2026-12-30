@@ -155,8 +155,7 @@ export function SearchableSelect({
       .map((g) => ({
         ...g,
         options: g.options.filter((opt) => {
-          const matches = matchesSearch(opt.label, search) || matchesSearch(g.label, search);
-          if (!matches || seen.has(opt.value)) return false;
+          if (seen.has(opt.value) || !matchesSearch([opt.label, g.label], search)) return false;
           seen.add(opt.value);
           return true;
         }),

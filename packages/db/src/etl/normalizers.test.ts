@@ -60,6 +60,29 @@ describe('MiniMax M3.1 Flash ingestion', () => {
   });
 });
 
+describe('MiniMax M4 ingestion', () => {
+  // The engine-team M4 submissions emit the `minimaxm4` prefix; it may not fall
+  // into the M3 or M3.1 Flash bucket.
+  it.each([{ infmax_model_prefix: 'minimaxm4' }, { model_prefix: 'minimaxm4' }])(
+    'resolves the recipe identity %j',
+    (row) => {
+      expect(resolveModelKey(row)).toBe('minimaxm4');
+    },
+  );
+});
+
+describe('GLM-5.4 ingestion', () => {
+  // The InferenceX GLM-5.4 recipes (InferenceX#5977) emit the `glm5.4` prefix and
+  // the zai-org/GLM-5.4 path; neither may fall into the glm5.2/glm5.3 bucket.
+  it.each([
+    { infmax_model_prefix: 'glm5.4' },
+    { infmax_model_prefix: 'glm5.4-fp8' },
+    { model: 'zai-org/GLM-5.4' },
+  ])('resolves the recipe identity %j', (row) => {
+    expect(resolveModelKey(row)).toBe('glm5.4');
+  });
+});
+
 describe('Amazon Ergo ingestion', () => {
   // InferenceX#5545 (run 48714534532) emits the `ergo` prefix and the
   // Amazon-FMR/Ergo path.

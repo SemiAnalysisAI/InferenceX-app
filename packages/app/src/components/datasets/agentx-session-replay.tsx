@@ -372,6 +372,7 @@ export function AgentXSessionReplay({ locale }: { locale: Locale }) {
       elapsed = 0;
       since = null;
       setCaseIndex(index);
+      setFrame(REPLAYS[index].restFrame);
       setRun((count) => count + 1);
       update();
     }

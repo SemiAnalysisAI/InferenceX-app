@@ -8,6 +8,7 @@ import { backfillEvidence, evidenceOptions, planEvidence } from './backfill-agen
 import { CHART_SERIES_SUMMARY_VERSION, encodeChartSeriesSummary } from './etl/chart-series-summary';
 import { CHART_SERIES_VERSION, type ChartSeries } from './etl/compute-chart-series';
 import type { Sql } from './etl/db-utils';
+import { visibilityLoss } from './lib/agentx-visibility';
 import type { AggregateStatsRow } from './queries/agentic-aggregates';
 import { percentilesOf, STATS_VERSION } from './queries/agentic-shared';
 import { withTraceEvidence, type RawMetaRow } from './queries/trace-server-metrics';
@@ -302,6 +303,7 @@ const rebuild: Rebuild = (_tx, _id, context) => {
     patch: { version: 1 },
     clear: [],
     summary: Buffer.from('s'),
+    engines: [],
     sketches: Buffer.from('sketch'),
     sketchVersion: 1,
   });
@@ -544,6 +546,7 @@ function rebuildTo(chart: ChartSeries, prefix: unknown = percentilesOf([0.4, 0.5
     Promise.resolve({
       json,
       summary: encodeChartSeriesSummary(json),
+      engines: chart.kvCacheUsageByEngine,
       patch: {
         version: STATS_VERSION,
         isl: percentilesOf([100]),
@@ -600,6 +603,60 @@ describe('AgentX visibility guard across readers', () => {
       trace_loss: 'prefillTps|decodeTps',
       stats_loss: 'prefixCacheHitRate',
     });
+  });
+
+  it('lets only verified server totals replace completed response usage', () => {
+    const { config } = point();
+    const restored = {
+      ...metrics,
+      total_prompt_tokens: 100,
+      total_generation_tokens: 10,
+      server_metrics_ingest_version: 1,
+      server_counter_pair_verified: 1,
+    };
+    const withheld = {
+      ...restored,
+      server_mixed_window: 1,
+      server_response_prompt_tokens: 100,
+      server_response_generation_tokens: 10,
+      server_response_requests: 1,
+    };
+    expect(visibilityLoss(withheld, restored, config)).toEqual([]);
+    expect(visibilityLoss(withheld, { ...restored, server_mixed_window: 1 }, config)).toEqual([
+      'server_response_prompt_tokens',
+      'server_response_generation_tokens',
+      'server_response_requests',
+    ]);
+  });
+
+  it('lets a measured external rate replace the averaged CPU share of a disaggregated row', () => {
+    const averaged = {
+      ...metrics,
+      server_gpu_cache_hit_rate: 0.4448,
+      server_cpu_cache_hit_rate: 0.541,
+      server_external_cache_hit_rate: 0.541,
+    };
+    const measured = {
+      ...metrics,
+      total_prompt_tokens: 100,
+      total_generation_tokens: 10,
+      server_metrics_ingest_version: 1,
+      server_counter_pair_verified: 1,
+      server_cache_hit_rate_source: 'trace_counters',
+      server_gpu_cache_hit_rate: 0.8729,
+      server_external_cache_hit_rate: 0.0987,
+    } as unknown as Record<string, number>;
+    const config = { framework: 'dynamo-vllm', disagg: true };
+    const cpu = 'server_cpu_cache_hit_rate';
+    expect(visibilityLoss(averaged, measured, config)).toEqual([]);
+    expect(visibilityLoss(averaged, measured, { ...config, disagg: false })).toEqual([cpu]);
+    expect(visibilityLoss({ ...measured, [cpu]: 0.0987 }, measured, config)).toEqual([cpu]);
+    const chipOnly = { ...measured };
+    delete chipOnly.server_external_cache_hit_rate;
+    expect(visibilityLoss(averaged, chipOnly, config)).toEqual([
+      cpu,
+      'server_external_cache_hit_rate',
+    ]);
   });
 
   it('blocks a rebuild that drops a served series or stat even when evidence improves', async () => {
@@ -662,6 +719,53 @@ describe('AgentX visibility guard across readers', () => {
     expect(shortSeries).toMatchObject({ action: 'protected', trace_loss: 'kvCacheUsage' });
     expect(shortEngine).toMatchObject({ action: 'protected', trace_loss: 'kvCacheUsageByEngine' });
     expect(kept).toMatchObject({ action: 'applied', trace_loss: '' });
+  });
+
+  it('accepts one line per worker as long as the rebuild still has every engine', async () => {
+    const points = tick([0.5, 0.6]);
+    const lines = (...labels: string[]) => labels.map((engineLabel) => ({ engineLabel, points }));
+    const worker = (role: 'prefill' | 'decode', engines: string[]) => ({
+      source: {
+        id: `generic|${role}`,
+        adapter: 'generic',
+        role,
+        endpointUrl: `http://${role}:6100/metrics`,
+        nativeRole: null,
+        workerId: null,
+        dpRank: null,
+        engine: null,
+      },
+      kvCacheUsage: points,
+      kvCacheUsageByEngine: lines(...engines),
+      prefixCacheHitRate: [],
+      queueDepth: [],
+      promptTokensBySource: {},
+      promptTps: [],
+      generationTps: [],
+      prefixCacheHitsTps: [],
+      hostKvCacheUsage: [],
+    });
+    const rows = [point(1), point(2)];
+    const views = rows.map((row) =>
+      stored(row, series({ kvCacheUsageByEngine: lines('0 (a)', '0 (b)', '1') })),
+    );
+    const db = database(rows, '', {
+      trace: Object.assign({}, ...views.map(({ trace }) => trace)),
+      stats: Object.assign({}, ...views.map(({ stats }) => stats)),
+    });
+    const settings = await options('--apply');
+    const metricSources = [worker('prefill', []), worker('decode', ['0', '1'])];
+    const rebuilds = [lines('prefill 0', 'decode 0', 'decode 1'), lines('prefill 0', 'decode 0')];
+    await backfillEvidence(db.sql, settings, (tx, trace, context) =>
+      rebuildTo(series({ metricSources, kvCacheUsageByEngine: rebuilds[context.id - 1] }))(
+        tx,
+        trace,
+        context,
+      ),
+    );
+    const [grouped, missing] = await ledger(settings.audit);
+    expect(grouped).toMatchObject({ action: 'applied', trace_loss: '' });
+    expect(missing).toMatchObject({ action: 'protected', trace_loss: 'kvCacheUsageByEngine' });
   });
 
   it('writes a row that loses nothing, including series the reader already withholds', async () => {

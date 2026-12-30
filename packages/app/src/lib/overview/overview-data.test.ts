@@ -4,7 +4,10 @@ import overviewRowsFixture from '../../../cypress/fixtures/api/overview-rows.jso
 
 import { dedupeRowsToLatestPerConfig } from '@/components/inference/hooks/useChartData';
 
+import { filterOverviewHistoryRows } from '@/components/inference/hooks/chart-data-core';
+
 import type { BenchmarkRow } from '../api/api';
+import { publicPreviewRow } from '../benchmarks/partner-preview';
 import {
   DEFAULT_MODELS,
   DEPRECATED_MODELS,
@@ -23,6 +26,8 @@ import {
   overviewRowHasAnyCost,
   overviewRowHasHistoricalChange,
   overviewCostPerMtok,
+  overviewReadCostPerGpuHour,
+  overviewServingSeriesKey,
   overviewHistoricalWindow,
   overviewScenarioForModel,
   overviewSnapshotDate,
@@ -37,6 +42,7 @@ import {
   type OverviewModelSummary,
   type OverviewPageData,
 } from './overview-data';
+import { buildOverviewDashboardHref, buildOverviewHistoryDashboardHref } from './overview-links';
 
 let nextId = 1;
 
@@ -134,6 +140,37 @@ function agenticRow(
   });
 }
 
+function drafterRun(
+  hardware: string,
+  framework: string,
+  specMethod: string,
+  date: string,
+  throughput: number,
+): BenchmarkRow[] {
+  return [1.2, 1, 0.8].map((share, index) =>
+    agenticRow(40 + index * 10, 30 - index * 5, throughput * share, 1000 * share, {
+      model: 'kimik3.1',
+      hardware,
+      framework,
+      spec_method: specMethod,
+      date,
+      conc: 3 - index,
+    }),
+  );
+}
+
+/** GLM-5.4 on GB200 with SGLang keeps offload on down to 8 sessions, then turns it off. */
+function layoutChangeReadAt150(busy: Partial<BenchmarkRow>, idle: Partial<BenchmarkRow>) {
+  const rows = [
+    agenticRow(144.7, 14.1, 7107.4, 51.9, { hardware: 'gb200', ...busy }),
+    agenticRow(142.2, 20.9, 4173.6, 33.5, { hardware: 'gb200', ...idle }),
+    agenticRow(228.3, 16.5, 3955.9, 27.7, { hardware: 'gb200', ...idle }),
+  ];
+  return buildSummary(Model.GLM_5_4, rows, 150).platforms.find(
+    ({ hardware }) => hardware === 'gb200',
+  )!.read.value;
+}
+
 function headlinePairOf(summary: OverviewModelSummary, id: string) {
   const candidateHardware = id.replace('-vs-b200', '');
   const candidate = summary.platforms.find((platform) => platform.hardware === candidateHardware);
@@ -215,6 +252,39 @@ describe('overview engine scope and scenario selection', () => {
       9,
     );
     expect(overviewCostPerMtok('b200', 7200)).not.toBeCloseTo(3_700_000 / (7200 * 3600), 9);
+    // A mixed-hardware series brings its own average-chip rate; 0 means unpriced.
+    expect(overviewCostPerMtok('sn50', 7200, 2.15)).toBeCloseTo(2_150_000 / (7200 * 3600), 9);
+    expect(overviewCostPerMtok('sn50', 7200, 0)).toBeNull();
+    const mixed = {
+      hardware: 'b200',
+      costPerGpuHourByTopology: {
+        '192P+128D': { costh: 2, costr: 5 },
+        '160P+256D': { costh: 4, costr: 0 },
+      },
+    };
+    expect(overviewReadCostPerGpuHour(mixed, ['192P+128D'])).toBe(2);
+    expect(overviewReadCostPerGpuHour(mixed, ['192P+128D', '160P+256D'])).toBe(3);
+    // A neighbouring point on one chip type is priced at the hardware's own rate.
+    expect(overviewReadCostPerGpuHour(mixed, ['8P+8D'])).toBe(JULY_2026_HYPERSCALER_TCO.b200);
+    expect(overviewReadCostPerGpuHour({ hardware: 'b200' }, ['192P+128D'])).toBeUndefined();
+    expect(overviewReadCostPerGpuHour(mixed, [])).toBeUndefined();
+    expect(overviewReadCostPerGpuHour(mixed, ['192P+128D'], 'costr')).toBe(5);
+    // One backing point has no rental rate, so the read has none.
+    expect(overviewReadCostPerGpuHour(mixed, ['192P+128D', '160P+256D'], 'costr')).toBe(0);
+    const seriesRow = {
+      model: 'm',
+      hardware: 'sn50',
+      framework: 'vllm',
+      spec_method: 'none',
+      precision: 'fp4',
+      disagg: true,
+      is_multinode: true,
+    };
+    const mixedRow = { ...seriesRow, metrics: { prefill_hw: 'b200', decode_hw: 'sn50' } };
+    expect(overviewServingSeriesKey(mixedRow)).not.toBe(overviewServingSeriesKey(seriesRow));
+    expect(overviewServingSeriesKey({ ...seriesRow, metrics: { tput_per_gpu: 1 } })).toBe(
+      overviewServingSeriesKey(seriesRow),
+    );
     expect(overviewCostPerMtok('mi355x', 9000)).toBeCloseTo(
       (JULY_2026_HYPERSCALER_TCO.mi355x * 1e6) / (9000 * 3600),
       9,
@@ -593,6 +663,35 @@ describe('overview engine scope and scenario selection', () => {
     );
   });
 
+  it.each([
+    ['offload', { offload_mode: 'off' }, { offload_mode: 'on' }],
+    ['deployment', { is_multinode: true }, { disagg: true, is_multinode: true }],
+    ['node count', { is_multinode: false }, { is_multinode: true }],
+  ])('reads one AgentX curve when %s changes along it', (_label, first, second) => {
+    expect(layoutChangeReadAt150(first, second)).toBeGreaterThan(6500);
+    expect(layoutChangeReadAt150(first, second)).toBe(layoutChangeReadAt150(first, first));
+  });
+
+  it('names the layout of the AgentX runs behind each read', () => {
+    const rows = [
+      agenticRow(59.5, 30, 22_778, 150, { hardware: 'gb200', disagg: true, is_multinode: true }),
+      agenticRow(76.3, 25, 23_199, 160, { hardware: 'gb200', disagg: true, is_multinode: true }),
+      agenticRow(154.1, 10.5, 3749.8, 26.9, { hardware: 'gb200', is_multinode: true }),
+      agenticRow(301.2, 10.1, 2313.4, 15.8, { hardware: 'gb200' }),
+      agenticRow(381.7, 9, 1593.3, 10.4, { hardware: 'gb200' }),
+    ];
+    const layoutAt = (tier: 75 | 100 | 200) => {
+      const { read } = buildOverviewModelSummary(Model.Kimi_K3, rows, tier).platforms.find(
+        ({ hardware }) => hardware === 'gb200',
+      )!;
+      return [read.config?.disagg, read.config?.isMultinode, read.evidenceTopologies];
+    };
+
+    expect(layoutAt(75)).toEqual([true, true, ['8P+8D']]);
+    expect(layoutAt(100)).toEqual([true, true, []]);
+    expect(layoutAt(200)).toEqual([false, true, []]);
+  });
+
   it('does not normalize aggregated multinode rows with duplicated P/D counts', () => {
     const summary = buildOverviewModelSummary(Model.Qwen3_5, [
       ...frontier([10800, 9000, 7200, 5400], {
@@ -839,6 +938,108 @@ describe('overview historical window', () => {
   });
 });
 
+const disaggregatedCurve = (model: string, date: string, scale = 1) =>
+  [
+    [140, 20, 4000],
+    [90, 30, 7000],
+  ].map(([interactivity, latency, throughput], index) =>
+    agenticRow(interactivity, latency, throughput * scale, 60, {
+      model,
+      date,
+      conc: index + 1,
+      spec_method: 'none',
+      disagg: true,
+      is_multinode: true,
+      num_prefill_gpu: 16,
+      num_decode_gpu: 8,
+      offload_mode: 'on',
+    }),
+  );
+
+const mixedPoolCurve = (model: string) =>
+  disaggregatedCurve(model, '2026-12-28').map((point) => ({
+    ...point,
+    metrics: { ...point.metrics, prefill_hw: 'b200', decode_hw: 'gb200' },
+  })) as unknown as BenchmarkRow[];
+
+const mixedPoolPlatform = (model: Model, dbKey: string) =>
+  buildSummary(model, mixedPoolCurve(dbKey), 100).platforms.find(
+    ({ hardware }) => hardware === 'b200',
+  )!;
+
+describe('a model whose deployment is withheld', () => {
+  const window = {
+    key: '30d',
+    snapshotDate: '2026-12-28',
+    targetDate: '2026-11-28',
+    earliestDate: '2026-10-29',
+  } as const;
+  const read = (model: Model, dbKey: string) => {
+    const current = disaggregatedCurve(dbKey, '2026-12-28');
+    const page = assembleOverviewHistoricalPageData(
+      { [model]: current },
+      { [model]: disaggregatedCurve(dbKey, '2026-11-20', 0.8) },
+      window,
+      100,
+    );
+    const summary = page.models.find((m) => m.model === model && m.scenario === 'agentx')!;
+    const platform = summary.platforms.find(({ hardware }) => hardware === 'b200')!;
+    return { current, summary, platform };
+  };
+  const hidden = read(Model.MiniMax_M4, 'minimaxm4');
+  const shown = read(Model.GLM_5_2, 'glm5.2');
+
+  it('drops the layout from the read, its config and its baseline', () => {
+    expect(hidden.platform.read.estimated).toBe(true);
+    expect(hidden.platform.read.evidenceTopologies).toEqual([]);
+    for (const config of [
+      hidden.platform.read.config,
+      hidden.platform.historicalComparison?.baselineConfig,
+    ]) {
+      expect(config).toMatchObject({ disagg: null, isMultinode: null });
+      expect(JSON.parse(config!.key)).toEqual(['minimaxm4', 'b200', 'sglang', '', 'fp4']);
+    }
+    expect(JSON.stringify(hidden.summary)).not.toMatch(/\d+P\+\d+D|costPerGpuHourByTopology/u);
+  });
+
+  it('keeps the prices and dates, and a public model keeps its layout', () => {
+    expect(hidden.platform.costPerMtok).toBeGreaterThan(0);
+    expect(hidden.platform.costPerMtok).toBe(shown.platform.costPerMtok);
+    expect(hidden.platform.historicalComparison?.costDeltaPct).toBe(
+      shown.platform.historicalComparison!.costDeltaPct,
+    );
+    expect(hidden.platform.read.evidenceDate).toEqual(shown.platform.read.evidenceDate);
+    expect(shown.platform.read.evidenceTopologies).toEqual(['16P+8D']);
+    expect(shown.platform.read.config).toMatchObject({ disagg: true, isMultinode: true });
+  });
+
+  it('prices mixed pools before dropping the rates that name them', () => {
+    const mixedHidden = mixedPoolPlatform(Model.MiniMax_M4, 'minimaxm4');
+    const mixedShown = mixedPoolPlatform(Model.GLM_5_2, 'glm5.2');
+    expect(mixedShown.read.config).toHaveProperty('costPerGpuHourByTopology');
+    expect(mixedShown.costPerMtok).not.toBe(shown.platform.costPerMtok);
+    expect(mixedHidden.costPerMtok).toBe(mixedShown.costPerMtok);
+    expect(JSON.stringify(mixedHidden)).not.toMatch(/\d+P\+\d+D|gb200/u);
+  });
+
+  it('still opens the chart on the same curve', () => {
+    const { read: tierRead, historicalComparison } = hidden.platform;
+    const href = buildOverviewHistoryDashboardHref(
+      'en',
+      hidden.summary,
+      tierRead.config!,
+      historicalComparison!.baselineConfig!,
+    );
+    const params = new URL(href, 'http://localhost').searchParams;
+    expect(params.has('i_disagg')).toBe(false);
+    // The chart reads rows whose layout columns the benchmarks API has removed.
+    const chartRows = hidden.current.map(publicPreviewRow) as BenchmarkRow[];
+    for (const key of ['i_overview_current', 'i_overview_baseline']) {
+      expect(filterOverviewHistoryRows(chartRows, params.get(key)!)).toHaveLength(2);
+    }
+  });
+});
+
 describe('assembleOverviewHistoricalPageData', () => {
   const window = {
     key: '30d',
@@ -978,6 +1179,83 @@ describe('assembleOverviewHistoricalPageData', () => {
   });
 });
 
+describe('overview of a model with several drafters', () => {
+  const model = Model.Kimi_K3_1_Pro;
+
+  it('keeps the result of one drafter when the engine later runs another', () => {
+    const rows = [
+      ...drafterRun('mi355x', 'tokenspeed', 'mtp', '2026-12-05', 20_000),
+      ...drafterRun('mi355x', 'tokenspeed', 'draft_model', '2026-12-17', 15_000),
+    ];
+    const page = assembleOverviewPageData({ [model]: rows }, 50, 'all');
+
+    expect(platformFor(page, model, 'agentx', 'mi355x')?.read).toMatchObject({
+      value: 20_000,
+      config: { specMethod: 'mtp', latestDate: '2026-12-05' },
+    });
+  });
+
+  it('leaves out results served outside the standard recipe', () => {
+    const rows = [
+      ...drafterRun('b200', 'dynamo-vllm', 'mtp', '2026-12-04', 9000),
+      ...drafterRun('b200', 'dynamo-vllm', 'draft_model', '2026-12-21', 12_000),
+      ...drafterRun('b300', 'vllm', 'draft_model', '2026-12-20', 12_000),
+    ];
+    const page = assembleOverviewPageData({ [model]: rows }, 50);
+
+    expect(platformFor(page, model, 'agentx', 'b200')?.read.value).toBe(9000);
+    expect(platformFor(page, model, 'agentx', 'b300')?.missingReason).toBe('no_scenario_data');
+  });
+
+  it('compares a result only with earlier results of the same drafter', () => {
+    const page = assembleOverviewHistoricalPageData(
+      {
+        [model]: [
+          ...drafterRun('gb200', 'vllm', 'mtp', '2026-12-04', 20_000),
+          ...drafterRun('mi355x', 'vllm', 'mtp', '2026-12-04', 20_000),
+        ],
+      },
+      {
+        [model]: [
+          ...drafterRun('gb200', 'dynamo-sglang', 'draft_model', '2026-11-13', 16_000),
+          ...drafterRun('gb200', 'vllm', 'mtp', '2026-11-08', 5000),
+          ...drafterRun('mi355x', 'sglang', 'draft_model', '2026-11-11', 16_000),
+        ],
+      },
+      overviewHistoricalWindow('2026-12-26'),
+      50,
+    );
+    const gb200 = platformFor(page, model, 'agentx', 'gb200')?.historicalComparison;
+
+    expect(gb200).toMatchObject({ status: 'comparable', baselineDate: '2026-11-08' });
+    expect(gb200?.costDeltaPct).toBeCloseTo(-0.75, 9);
+    expect(platformFor(page, model, 'agentx', 'mi355x')?.historicalComparison?.status).toBe(
+      'no_baseline',
+    );
+  });
+
+  it.each([
+    ['dynamo-vllm', 'mtp', 'vllm'],
+    ['dynamo-sglang', 'draft_model', 'sglang'],
+  ])('links a %s result to the graph it is drawn on', (framework, specMethod, engine) => {
+    const page = assembleOverviewHistoricalPageData(
+      { [model]: drafterRun('b300', framework, specMethod, '2026-12-04', 20_000) },
+      { [model]: drafterRun('b300', framework, specMethod, '2026-11-17', 15_000) },
+      overviewHistoricalWindow('2026-12-26'),
+      50,
+    );
+    const summary = page.models.find((candidate) => candidate.model === model)!;
+    const platform = platformFor(page, model, 'agentx', 'b300')!;
+    const current = platform.read.config!;
+    const baseline = platform.historicalComparison!.baselineConfig!;
+
+    expect(buildOverviewDashboardHref('en', summary, current)).toContain(`&g_engine=${engine}&`);
+    expect(buildOverviewHistoryDashboardHref('en', summary, current, baseline)).toContain(
+      `&g_engine=${engine}&`,
+    );
+  });
+});
+
 describe('overview platform selection', () => {
   it('keeps FP4 platform boundaries when neither side has an exact read', () => {
     const summary = buildOverviewModelSummary(Model.Qwen3_5, [
@@ -1018,6 +1296,25 @@ describe('overview platform selection', () => {
     expect(pair?.baseline.missingReason).toBe('cannot_reach_at_tier');
   });
 
+  it('reads the best run when only runs past saturation were slower than the tier', () => {
+    const summary = buildOverviewModelSummary(Model.Qwen3_5, [
+      ...frontierAt(
+        [
+          [20, 3600],
+          [70, 7200],
+          [90, 5400],
+        ],
+        { hardware: 'mi355x', precision: Precision.FP4 },
+      ),
+      ...frontier([9900, 8100, 6300, 4500], { hardware: 'b200', precision: Precision.FP4 }),
+    ]);
+
+    expect(headlinePairOf(summary, 'mi355x-vs-b200')?.candidate).toMatchObject({
+      read: { value: 7200, estimated: false },
+      missingReason: null,
+    });
+  });
+
   it('keeps an exact side and marks an unreachable side missing', () => {
     const summary = buildOverviewModelSummary(Model.Qwen3_5, [
       ...frontier([10800, 9000, 7200, 5400], {
@@ -1039,6 +1336,62 @@ describe('overview platform selection', () => {
     expect(pair?.candidate.read).toMatchObject({ value: 9000, boundary: 'interpolated' });
     expect(pair?.baseline.read).toMatchObject({ value: null, boundary: 'unreachable' });
     expect(pair?.baseline.missingReason).toBe('cannot_reach_at_tier');
+  });
+
+  it.each([
+    {
+      name: 'uses a better series whose slowest run is just above the target speed',
+      atTarget: { framework: 'vllm', precision: Precision.FP4 },
+      above: [
+        [50.5, 13_500],
+        [80, 11_000],
+      ],
+      value: 13_500,
+      framework: 'dynamo-sglang',
+    },
+    {
+      name: 'uses better FP4 runs above the target speed instead of FP8 at it',
+      atTarget: { framework: 'vllm', precision: Precision.FP8 },
+      above: [
+        [60, 8100],
+        [80, 6300],
+      ],
+      value: 8100,
+      framework: 'dynamo-sglang',
+    },
+    {
+      name: 'keeps the result at the target speed when faster runs serve less',
+      atTarget: { framework: 'vllm', precision: Precision.FP4 },
+      above: [
+        [90, 3000],
+        [120, 2000],
+      ],
+      value: 7500,
+      framework: 'vllm',
+    },
+  ] satisfies {
+    name: string;
+    atTarget: Partial<BenchmarkRow>;
+    above: [number, number][];
+    value: number;
+    framework: string;
+  }[])('$name', ({ atTarget, above, value, framework }) => {
+    const summary = buildOverviewModelSummary(Model.Qwen3_5, [
+      ...frontier([8600, 7500, 6000, 5200], { hardware: 'gb300', ...atTarget }),
+      ...frontierAt(above, {
+        hardware: 'gb300',
+        framework: 'dynamo-sglang',
+        precision: Precision.FP4,
+        disagg: true,
+        is_multinode: true,
+      }),
+    ]);
+
+    expect(headlinePairOf(summary, 'gb300-vs-b200')?.candidate).toMatchObject({
+      missingReason: null,
+      costPerMtok: overviewCostPerMtok('gb300', value),
+      read: { value, estimated: false, config: { framework } },
+    });
   });
 
   it('shows each platform’s independently selected release', () => {
@@ -1400,11 +1753,13 @@ describe('assembleOverviewPageData over the overview-rows fixture', () => {
     );
 
     expect(page.models.map((m) => `${m.model}/${m.scenario}`)).toEqual([
+      `${Model.GLM_5_4}/agentx`,
       `${Model.Ergo}/agentx`,
       `${Model.Muse_Spark_Open}/agentx`,
       `${Model.DeepSeek_V4_1_Flash}/agentx`,
       `${Model.Kimi_K3_1_Pro}/agentx`,
       `${Model.MiniMax_M3_1_Flash}/agentx`,
+      `${Model.MiniMax_M4}/agentx`,
       `${Model.GLM_5_2}/agentx`,
       `${Model.GLM_5_3_Flash}/agentx`,
       `${Model.Qwen3_8_Flash_Next}/agentx`,

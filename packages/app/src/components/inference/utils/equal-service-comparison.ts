@@ -51,10 +51,9 @@ const serviceAxis = (field: string) =>
   field === 'mean_tpot_intvty' ||
   /^(?:mean|median|p\d+(?:\.\d+)?)_(?:intvty|tpot|ttft|e2el|itl)$/u.test(field);
 /**
- * Trace-derived agentic axes (`p75_e2e_norm_intvty`, `p90_e2e_norm_intvty`)
- * live only on `point.x`; no row field carries that name. The role panels
- * plot observations, so they accept them; equal-service interpolation keeps
- * its observed-field policy and reports `unsupported-axis`.
+ * Trace-derived agentic axes (`p75_e2e_norm_intvty`, `p90_e2e_norm_intvty`).
+ * The role panels plot observations, so they accept them; equal-service
+ * interpolation keeps its observed-field policy and reports `unsupported-axis`.
  */
 const derivedAxis = (field: string) => /^p\d+_e2e_norm_intvty$/u.test(field);
 const roleAxisValue = (point: InferenceData, xField: keyof AggDataEntry) =>
@@ -156,7 +155,7 @@ function sourceLabels(points: readonly InferenceData[], locale: 'en' | 'zh'): st
     (point) => `${words.point} ${point.id ?? '?'}`,
   ];
   const labels = points.map((point) => {
-    const hardware = getHardwareConfig(point.hwKey);
+    const hardware = getHardwareConfig(point.hwKey, point.model);
     return [
       hardware.name === 'unknown' ? point.hwKey : getDisplayLabel(hardware),
       sourceDate(point),

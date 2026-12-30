@@ -10,7 +10,10 @@ import {
   type AnnotationRenderOptions,
   type KnownIssueAnnotation,
   renderKnownIssueAnnotations,
+  clearBoxTop,
   createKnownIssueLayer,
+  noticeRoom,
+  placeNotices,
 } from './knownIssueAnnotations';
 import type { RenderContext } from '@/lib/d3-chart/D3Chart/types';
 
@@ -77,6 +80,25 @@ function baseOptions(overrides: Partial<AnnotationRenderOptions> = {}): Annotati
     ...overrides,
   };
 }
+
+const renderContext = (surface?: 'export') =>
+  ({
+    layout: {
+      g,
+      defs,
+      zoomGroup: g,
+      svg: d3.select(g.node()!.ownerSVGElement!),
+      margin: { top: 0, right: 0, bottom: 0, left: 0 },
+    },
+    xScale: d3.scaleLinear(),
+    yScale: d3.scaleLinear(),
+    width: 800,
+    height: 500,
+    surface,
+  }) as unknown as RenderContext;
+
+const numbersOf = (node: Element, names: string[]) =>
+  names.map((name) => Number(node.getAttribute(name)));
 
 beforeEach(() => {
   stubMatchMedia();
@@ -189,6 +211,14 @@ describe('renderKnownIssueAnnotations', () => {
     expect(defs.select('#known-issue-arrowhead-chart-0-1').empty()).toBe(false);
   });
 
+  it('starts the arrow at the top edge when the point is above the box', () => {
+    const annotations = [{ ...veraRubinPreview, points: [{ x: 210, y: 20 }] }];
+    renderKnownIssueAnnotations(g, defs, baseOptions({ annotations, topInset: 100 }));
+    const top = Number(g.select('.known-issue-annotation rect').attr('y'));
+    const start = Number(g.select('.known-issue-arrow').attr('d').split(' ')[2]);
+    expect(start).toBe(top - 2);
+  });
+
   it('omits the arrow when the series is zoomed/panned out of view', () => {
     renderKnownIssueAnnotations(
       g,
@@ -225,26 +255,23 @@ describe('renderKnownIssueAnnotations dismiss control', () => {
   });
 
   it.each([
-    ['screen', 1],
-    ['export', 0],
-  ] as const)('draws %s notices with %i close buttons', (surface, count) => {
-    stubMatchMedia({ [MOBILE_VIEWPORT_QUERY]: true });
-    const layer = createKnownIssueLayer(() => ({
-      ...baseOptions({ annotations: [veraRubinPreview] }),
-      onDismiss: vi.fn(),
-    }));
-    const svg = d3.select(g.node()!.ownerSVGElement!);
-    const ctx = {
-      layout: { g, defs, zoomGroup: g, svg, margin: { top: 0, right: 0, bottom: 0, left: 0 } },
-      xScale: d3.scaleLinear(),
-      yScale: d3.scaleLinear(),
-      width: 800,
-      height: 500,
-      surface: surface === 'export' ? surface : undefined,
-    } as unknown as RenderContext;
-    layer.render?.(g, ctx);
-    expect(g.selectAll('[data-testid="chart-notice-dismiss"]').size()).toBe(count);
-  });
+    ['screen', false, 1, 1],
+    ['screen', true, 0, 0],
+    ['export', false, 1, 0],
+    ['export', true, 0, 0],
+  ] as const)(
+    'on a %s, phone %p, draws %i boxes and %i close buttons',
+    (surface, phone, boxes, count) => {
+      stubMatchMedia({ [MOBILE_VIEWPORT_QUERY]: phone });
+      const layer = createKnownIssueLayer(() => ({
+        ...baseOptions({ annotations: [veraRubinPreview] }),
+        onDismiss: vi.fn(),
+      }));
+      layer.render?.(g, renderContext(surface === 'export' ? surface : undefined));
+      expect(g.selectAll('.known-issue-annotation').size()).toBe(boxes);
+      expect(g.selectAll('[data-testid="chart-notice-dismiss"]').size()).toBe(count);
+    },
+  );
 
   it('renders one close button per box, outside the issue link, and reports the annotation', () => {
     const onDismiss = vi.fn();
@@ -291,46 +318,113 @@ describe('renderKnownIssueAnnotations dismiss control', () => {
   });
 });
 
-describe('renderKnownIssueAnnotations on phone-width plots', () => {
-  it('keeps the entire phone target inside each notice and clear of the legend', () => {
+describe('clearBoxTop', () => {
+  const box = { x: 100, y: 8, w: 100, h: 41 };
+
+  it('steps below the label and point it would cover', () => {
+    const label = { x: 80, y: 20, w: 60, h: 30 };
+    const point = { x: 150, y: 70, w: 10, h: 10 };
+    expect(clearBoxTop(box, 400, [])).toBe(8);
+    expect(clearBoxTop(box, 400, [label])).toBe(56);
+    expect(clearBoxTop(box, 400, [label, point])).toBe(86);
+    expect(clearBoxTop(box, 400, [{ ...label, x: 0 }])).toBe(8);
+  });
+
+  it('finds nothing when no height is clear', () => {
+    expect(clearBoxTop(box, 100, [{ x: 80, y: 0, w: 60, h: 90 }])).toBeNull();
+  });
+});
+
+describe('placeNotices', () => {
+  const column = { right: 874, top: 8, height: 516 };
+  const wide = { w: 436, h: 41 };
+  const narrow = { w: 309, h: 54 };
+  const curve = { x: 440, y: 0, w: 4, h: 516 };
+  const label = { x: 452, y: 133, w: 268, h: 27 };
+
+  it('narrows every box when the wide ones cannot all clear the curves', () => {
+    const placed = placeNotices(
+      [
+        [wide, wide, wide],
+        [narrow, narrow, narrow],
+      ],
+      column,
+      [[label, curve], [label]],
+    );
+    expect(placed.map(({ x, y, w }) => [x, y, w])).toEqual([
+      [565, 8, 309],
+      [565, 68, 309],
+      [565, 166, 309],
+    ]);
+  });
+
+  it('covers a curve rather than a label when no layout clears both', () => {
+    const everywhere = { x: 600, y: 0, w: 4, h: 516 };
+    const [placed] = placeNotices([[wide], [narrow]], column, [[label, everywhere], [label]]);
+    expect(placed).toEqual({ ...wide, x: 438, y: 8 });
+    const [below] = placeNotices([[wide], [narrow]], { ...column, top: 100 }, [
+      [label, everywhere],
+      [label],
+    ]);
+    expect(below.y).toBe(166);
+  });
+});
+
+describe('noticeRoom', () => {
+  const options = baseOptions({ annotations: [gb300Annotation, veraRubinPreview] });
+
+  it('reserves the arrows and the boxes with their distance, as they are then drawn', () => {
+    const ctx = renderContext();
+    const { boxes, arrows } = noticeRoom(options, ctx, d3.scaleLinear(), d3.scaleLinear());
+    createKnownIssueLayer(() => options).render?.(g, ctx);
+    const drawn = (selector: string) => g.selectAll<SVGElement, unknown>(selector).nodes();
+    expect(boxes.map(({ x, y, w, h }) => [x + 6, y + 6, w - 12, h - 12])).toEqual(
+      drawn('.known-issue-annotation rect').map((rect) =>
+        numbersOf(rect, ['x', 'y', 'width', 'height']),
+      ),
+    );
+    expect(arrows.map((points) => [points[0], points.at(-1)])).toEqual(
+      drawn('.known-issue-arrow').map((arrow) => {
+        const d = arrow.getAttribute('d')!.split(' ');
+        const [startX, startY, endX, endY] = [d[1], d[2], d[6], d[7]].map(Number);
+        return [
+          { x: startX, y: startY },
+          { x: endX, y: endY },
+        ];
+      }),
+    );
+  });
+
+  it('reserves nothing on a phone, which lists the notices above the chart', () => {
     stubMatchMedia({ [MOBILE_VIEWPORT_QUERY]: true });
-    const onDismiss = vi.fn();
-    const onLinkClick = vi.fn();
+    expect(noticeRoom(options, renderContext(), d3.scaleLinear(), d3.scaleLinear())).toEqual({
+      boxes: [],
+      arrows: [],
+    });
+  });
+});
+
+describe('renderKnownIssueAnnotations beside a busy curve', () => {
+  it('puts the preview statement on its own line in a narrower box', () => {
+    // Points down the whole plot leave room for 350 px on their right, not for the 525 px line.
+    const points = Array.from({ length: 26 }, (_, i) => ({ x: 400, y: i * 20 }));
     renderKnownIssueAnnotations(
       g,
       defs,
-      baseOptions({
-        annotations: [mi355xAnnotation, veraRubinPreview],
-        width: 240,
-        rightInset: 32,
-        onDismiss,
-        onLinkClick,
-      }),
+      baseOptions({ annotations: [{ ...veraRubinPreview, points }] }),
     );
-    const boxes = g.selectAll<SVGRectElement, unknown>('.known-issue-annotation rect').nodes();
-    const targets = g.selectAll<SVGRectElement, unknown>('.known-issue-dismiss rect').nodes();
-    expect(targets).toHaveLength(2);
-    for (const [index, target] of targets.entries()) {
-      const box = boxes[index];
-      const right = Number(box.getAttribute('x')) + Number(box.getAttribute('width'));
-      const bottom = Number(box.getAttribute('y')) + Number(box.getAttribute('height'));
-      expect(right).toBeCloseTo(240 - 32 - 10);
-      expect(Number(target.getAttribute('width'))).toBe(40);
-      expect(Number(target.getAttribute('height'))).toBe(40);
-      const x = Number(target.getAttribute('x'));
-      const y = Number(target.getAttribute('y'));
-      expect(x).toBeGreaterThanOrEqual(Number(box.getAttribute('x')));
-      expect(y).toBeGreaterThanOrEqual(Number(box.getAttribute('y')));
-      expect(x + 40).toBeLessThanOrEqual(right);
-      expect(y + 40).toBeLessThanOrEqual(bottom);
-    }
-    expect(g.select('a text:nth-of-type(2)').text()).toBe('Accuracy issues #27194');
-    expect(g.select('a title').text()).toContain('sgl-project/sglang#27194');
-    targets[0].dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    expect(onDismiss).toHaveBeenCalledWith(mi355xAnnotation);
-    expect(onLinkClick).not.toHaveBeenCalled();
+    const lines = g.selectAll('.known-issue-annotation text:nth-of-type(2) tspan').nodes();
+    expect(lines.map((line) => (line as SVGTSpanElement).textContent)).toEqual([
+      'InferenceX Official Preview',
+      'Results may change as validation and publication continue.',
+    ]);
+    const rect = g.select('.known-issue-annotation rect');
+    expect(Number(rect.attr('x'))).toBeGreaterThan(405);
+    expect(Number(rect.attr('height'))).toBe(54);
   });
+});
 
+describe('renderKnownIssueAnnotations on phone-width plots', () => {
   it('keeps an official-preview box inside a narrow plot', () => {
     const width = 240;
     renderKnownIssueAnnotations(g, defs, baseOptions({ width, annotations: [veraRubinPreview] }));

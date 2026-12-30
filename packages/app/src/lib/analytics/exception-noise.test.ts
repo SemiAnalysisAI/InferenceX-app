@@ -38,6 +38,11 @@ describe('dropNoiseExceptions', () => {
       "undefined is not an object (evaluating 'window.ethereum.selectedAddress = undefined')",
       'PostHog request timed out after 3000ms',
       "Can't find variable: EmptyRanges",
+      'Error invoking postMessage: Java object is gone',
+      "undefined is not an object (evaluating 'window.webkit.messageHandlers.scrollEventHandler.postMessage')",
+      "Can't find variable: _G",
+      'Invalid call to runtime.sendMessage(). Tab not found.',
+      'Unexpected end of input',
     ]) {
       expect(dropNoiseExceptions(exception(value))).toBeNull();
     }
@@ -54,6 +59,14 @@ describe('dropNoiseExceptions', () => {
       `${ORIGIN}/_next/a.js`,
     ]);
     expect(dropNoiseExceptions(partly)).toBe(partly);
+  });
+
+  it('drops exceptions from code that browser automation evaluates in the page', () => {
+    const script = 'pptr:evaluate;%2FApplications%2FEditor.app%2Fextension.js%3A2%3A5047066';
+    const message = "Cannot read properties of null (reading 'document')";
+    expect(dropNoiseExceptions(framed('TypeError', message, [script]))).toBeNull();
+    const ours = framed('TypeError', message, [`${ORIGIN}/_next/static/chunks/app.js`, script]);
+    expect(dropNoiseExceptions(ours)).toBe(ours);
   });
 
   it('drops stack overflows only when every frame is in the page document', () => {
@@ -74,8 +87,15 @@ describe('dropNoiseExceptions', () => {
   });
 
   it('keeps real errors, mixed lists, and non-exception events', () => {
-    const real = exception("Cannot read properties of undefined (reading 'className')");
-    expect(dropNoiseExceptions(real)).toBe(real);
+    for (const value of [
+      "Cannot read properties of undefined (reading 'className')",
+      'Unexpected end of JSON input',
+      "Unexpected token '?'",
+      'Failed to load chunk /_next/static/immutable/chunks/3v6-59vdd35ic.js from module 599697',
+    ]) {
+      const real = exception(value);
+      expect(dropNoiseExceptions(real)).toBe(real);
+    }
     const mixed = exception('Script error.', 'Failed to fetch');
     expect(dropNoiseExceptions(mixed)).toBe(mixed);
     const pageview = { uuid: 'u', event: '$pageview', properties: {} } as CaptureResult;

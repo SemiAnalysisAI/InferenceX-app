@@ -10,9 +10,16 @@ import { BLACKWELL_RESULTS } from '@/components/ubenchx/blackwell/results';
 import { BLACKWELL_TEST_SLUGS } from '@/components/ubenchx/blackwell/tests';
 import { HUAWEI_RESULTS } from '@/components/ubenchx/huawei/results';
 import { HUAWEI_TEST_SLUGS } from '@/components/ubenchx/huawei/tests';
+import { RUBIN_RESULTS } from '@/components/ubenchx/rubin/results';
+import { RUBIN_TEST_SLUGS } from '@/components/ubenchx/rubin/tests';
 import { SM_L2_RUNS } from '@/components/ubenchx/sm-l2-data';
 import { transformSmL2Run } from '@/components/ubenchx/sm-l2-transform';
 import { TRAINIUM3_RESULTS } from '@/components/ubenchx/trainium3/results';
+import {
+  TOPOLOGY_UNITS,
+  topologyEndCount,
+  topologySelection,
+} from '@/components/ubenchx/trainium3/topology/selection';
 import { TRAINIUM3_TEST_SLUGS } from '@/components/ubenchx/trainium3/tests';
 import { TPC_SKYLINE_RUNS } from '@/components/ubenchx/tpc-skyline-data';
 import { transformTpcSkylineRun } from '@/components/ubenchx/tpc-skyline-transform';
@@ -20,7 +27,11 @@ import { UBENCHX_RUNS } from '@/components/ubenchx/ubenchx-data';
 import { transformUbenchxRun } from '@/components/ubenchx/ubenchx-transform';
 import { cachedJson } from '@/lib/cache/api-cache';
 import { runViewsRoute, ViewsApiParamError } from '@/lib/views-api/errors';
-import { parseEnumParam, validateParams as validateViewParams } from '@/lib/views-api/params';
+import {
+  parseEnumParam,
+  parseNumberParam,
+  validateParams as validateViewParams,
+} from '@/lib/views-api/params';
 import { VIEW_QUERY_PARAMS } from '@/lib/views-api/registry';
 import type { NextRequest } from 'next/server';
 
@@ -37,7 +48,7 @@ const AVAILABLE_TESTS = [
  * `all`: the cross-vendor tests. Every other value is the microbenchmark set of one accelerator,
  * the tests of its `/ubx/<set>` pages.
  */
-const HARDWARE_SETS = ['all', 'trainium3', 'blackwell', 'huawei'] as const;
+const HARDWARE_SETS = ['all', 'trainium3', 'blackwell', 'rubin', 'huawei'] as const;
 
 /**
  * The tests of each accelerator set, in menu order, and the result module of each. A result is
@@ -50,11 +61,37 @@ const SET_RESULTS: Record<
 > = {
   trainium3: { slugs: TRAINIUM3_TEST_SLUGS, results: TRAINIUM3_RESULTS },
   blackwell: { slugs: BLACKWELL_TEST_SLUGS, results: BLACKWELL_RESULTS },
+  rubin: { slugs: RUBIN_TEST_SLUGS, results: RUBIN_RESULTS },
   huawei: { slugs: HUAWEI_TEST_SLUGS, results: HUAWEI_RESULTS },
 };
 
+const PAIR_PARAMS = ['a', 'b', 'unit'] as const;
+
+/** The pair selects two ends of the Trainium3 topology, so no other test may silently drop it. */
+function rejectTopologyPair(s: URLSearchParams) {
+  const key = PAIR_PARAMS.find((name) => s.has(name));
+  if (key)
+    throw new ViewsApiParamError(key, `${key} applies only to hardware=trainium3&test=topology`);
+}
+
+/** The two ends `a` and `b`, or null when the request names neither. */
+function parseTopologyPair(s: URLSearchParams) {
+  if (!PAIR_PARAMS.some((name) => s.has(name))) return null;
+  const unit = parseEnumParam(s.get('unit'), 'unit', TOPOLOGY_UNITS, 'core');
+  const end = (key: 'a' | 'b') => {
+    if (!s.get(key)?.trim())
+      throw new ViewsApiParamError(key, `${key} is required: a and b go together`);
+    const max = topologyEndCount(unit) - 1;
+    return parseNumberParam(s.get(key), key, 0, { integer: true, min: 0, max });
+  };
+  const pair = { unit, a: end('a'), b: end('b') };
+  if (pair.a === pair.b) throw new ViewsApiParamError('b', 'a and b must differ');
+  return pair;
+}
+
 /**
- * An accelerator set (`hardware=trainium3`, `hardware=blackwell`, `hardware=huawei`): one test, or
+ * An accelerator set (`hardware=trainium3`, `hardware=blackwell`, `hardware=rubin`,
+ * `hardware=huawei`): one test, or
  * every test keyed by slug. Each body is the result module its page draws from, so the page and
  * this response cannot disagree.
  */
@@ -64,12 +101,16 @@ function setResponse(request: NextRequest, hardware: keyof typeof SET_RESULTS) {
     throw new ViewsApiParamError('gpu', `gpu does not apply to hardware=${hardware}`);
   const { slugs, results } = SET_RESULTS[hardware];
   const test = parseEnumParam(s.get('test'), 'test', ['all', ...slugs], 'all');
+  const isTopology = hardware === 'trainium3' && test === 'topology';
+  if (!isTopology) rejectTopologyPair(s);
+  const pair = parseTopologyPair(s);
   const envelope = {
     apiVersion: 'v1',
     view: 'ubenchx',
     hardware,
     test,
-    params: { hardware, test },
+    params: { hardware, test, ...pair },
+    ...(pair ? { selection: topologySelection(pair.unit, pair.a, pair.b) } : {}),
   } as const;
   if (test !== 'all') {
     const { test: _slug, ...result } = results[test];
@@ -102,6 +143,7 @@ export function GET(request: NextRequest) {
     const s = request.nextUrl.searchParams;
     const hardware = parseEnumParam(s.get('hardware'), 'hardware', HARDWARE_SETS, 'all');
     if (hardware !== 'all') return Promise.resolve(setResponse(request, hardware));
+    rejectTopologyPair(s);
     const test = parseEnumParam(s.get('test'), 'test', ['all', ...AVAILABLE_TESTS], 'all');
     const rawGpu = s.get('gpu');
 

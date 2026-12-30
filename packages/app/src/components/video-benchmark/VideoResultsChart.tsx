@@ -22,9 +22,12 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  fitPillSegments,
+  pillTextMeasure,
   placeLineLabels,
   placePointLabels,
   renderLineLabels,
+  renderPillSegments,
 } from '@/components/inference/ui/line-label-layer';
 import ChartLegend, { type CommonLegendItemProps } from '@/components/ui/chart-legend';
 import { ChartPointDetails, type ChartPointDetailsLink } from '@/components/ui/chart-point-details';
@@ -35,14 +38,12 @@ import {
   chartNoticeKey,
   useDismissedChartNotices,
 } from '@/components/inference/hooks/use-dismissed-chart-notices';
+import { PhoneChartNotices } from '@/components/inference/powerx/PowerXChartNotices';
 import {
   createKnownIssueLayer,
   type KnownIssueAnnotation,
 } from '@/components/inference/utils/knownIssueAnnotations';
-import {
-  OFFICIAL_PREVIEW_SERIES,
-  selectPreviewSeries,
-} from '@/components/ui/official-preview-notice';
+import { OFFICIAL_PREVIEW_SERIES, selectPreviewSeries } from '@/lib/benchmarks/official-preview';
 import { D3Chart, type D3ChartHandle } from '@/lib/d3-chart/D3Chart';
 import type {
   LayerConfig,
@@ -364,7 +365,10 @@ function pointPosition(node: Element): { x: number; y: number } | null {
   return match?.groups ? { x: Number(match.groups.x), y: Number(match.groups.y) } : null;
 }
 
-/** Measuring a text forces a layout and the marks redraw every frame, so each width is measured once per font load. */
+/**
+ * Measuring a text forces a layout and the marks redraw every frame, so each width is measured
+ * once per font load and theme, whose root class sets the font.
+ */
 const measuredWidths = new Map<string, number>();
 if (typeof document !== 'undefined')
   document.fonts?.addEventListener('loadingdone', () => measuredWidths.clear());
@@ -372,7 +376,7 @@ if (typeof document !== 'undefined')
 /** Rendered text width, with a character estimate where layout is unavailable. */
 function textWidth(node: SVGTextElement, size: number, estimate = 0.6): number {
   const text = node.textContent ?? '';
-  const key = `${size}\n${node.getAttribute('font-weight') ?? ''}\n${text}`;
+  const key = `${document.documentElement.className}\n${size}\n${node.getAttribute('font-weight') ?? ''}\n${text}`;
   const kept = measuredWidths.get(key);
   if (kept !== undefined) return kept;
   const width = node.getComputedTextLength();
@@ -544,12 +548,19 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
       },
       configureText: (text, label) => {
         const name = hardwareLabel(pills.get(label.key)!.hardwareKey);
-        text
-          .selectAll('tspan')
-          .data([name, label.label.slice(name.length)])
-          .join('tspan')
-          .attr('font-weight', (_, index) => (index === 0 ? 700 : 400))
-          .text(String);
+        // Wrap long labels before the plot clips the unofficial marker.
+        const width = size.width - Number(text.attr('x') ?? 0) - 10;
+        const segments = [
+          { className: 'll-gpu', text: name, weight: '700', fill: 'white' },
+          {
+            className: 'll-detail',
+            text: label.label.slice(name.length),
+            weight: '400',
+            fill: 'white',
+          },
+        ];
+        const measure = pillTextMeasure(text);
+        renderPillSegments(text, fitPillSegments(segments, width, measure), width, measure);
       },
     },
   );
@@ -899,12 +910,24 @@ export default function VideoResultsChart({
   );
   // As AgentX: an official preview series gets the in-chart preview box with an arrow to it.
   const { dismissed: dismissedNotices, dismiss: dismissNotice } = useDismissedChartNotices();
+  const noticeActions = useMemo(
+    () => ({
+      // Video previews carry no issue link.
+      onLinkClick: () => {},
+      onDismiss: (annotation: KnownIssueAnnotation) => {
+        track('video_chart_notice_dismissed', { notice: chartNoticeKey(annotation) });
+        dismissNotice(annotation);
+      },
+      dismissLabel: locale === 'zh' ? '关闭提示' : 'Dismiss notice',
+    }),
+    [dismissNotice, locale],
+  );
   const previewAnnotations = useMemo<KnownIssueAnnotation[]>(() => {
     const previews = plotted
       .filter((point) => point.cell.point.preview && !point.overlay)
       .map((point) => ({ hwKey: point.hardwareKey, x: point.x, y: point.y }));
     return OFFICIAL_PREVIEW_SERIES.flatMap((config) => {
-      const selected = selectPreviewSeries(previews, config.baseGpuKeys);
+      const selected = selectPreviewSeries(previews, config);
       if (selected === null) return [];
       const copy = config.strings[locale];
       const annotation: KnownIssueAnnotation = {
@@ -1070,11 +1093,7 @@ export default function VideoResultsChart({
             maximizeX: x.better === 'higher',
             maximizeY: y.better === 'higher',
           }),
-          onDismiss: (annotation) => {
-            track('video_chart_notice_dismissed', { notice: chartNoticeKey(annotation) });
-            dismissNotice(annotation);
-          },
-          dismissLabel: locale === 'zh' ? '关闭提示' : 'Dismiss notice',
+          ...noticeActions,
         };
       }),
       betterCornerLayer(
@@ -1096,7 +1115,7 @@ export default function VideoResultsChart({
       precisions,
       labelsRepeatX,
       previewAnnotations,
-      dismissNotice,
+      noticeActions,
     ],
   );
   const playing = clipLink?.playing ?? null,
@@ -1622,7 +1641,12 @@ export default function VideoResultsChart({
             </EmptyState>
           ) : undefined
         }
-        caption={heading}
+        caption={
+          <>
+            {heading}
+            <PhoneChartNotices annotations={previewAnnotations} {...noticeActions} />
+          </>
+        }
         footer={
           single || footer || unplotted.length > 0 ? (
             <>

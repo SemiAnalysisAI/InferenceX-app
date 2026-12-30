@@ -126,14 +126,14 @@ at the current `TIMELINE_VERSION` load raw documents. A GEMM case previously loa
    already cover new tables.
 3. Preview existing runs: `bun run admin:db:backfill:operatorx-comparisons -- --all`.
 4. Populate compact data: `bun run admin:db:backfill:operatorx-comparisons -- --all --yes`.
-5. Deploy the reader and purge `/api/v1/invalidate?scope=operatorx`; warm
-   `/api/v1/operatorx/compare?op=gemm` and `?op=moe` by consuming their full responses.
+5. Deploy the reader and purge `/api/v1/invalidate?scope=operatorx`; then run the
+   `Warm After Deploy` workflow, which requests the comparison of every workload and model.
 
 The backfill requires `DATABASE_OPERATORX_WRITE_URL`; it loads one run at a time,
 preserves run revisions and source indices, and locks the captured revision before
 writing. A concurrent re-ingest causes stale work to be skipped. It is idempotent
-and exits nonzero if a run fails. Ingest workflows now warm both default comparisons
-after invalidating their cache, in a separate best-effort job: a failed warm-up does not
+and exits nonzero if a run fails. Ingest workflows request the comparison of every workload
+and model after invalidating their cache, in a separate best-effort job: a failed warm-up does not
 fail an ingest that stored its run. Warm-ups share one concurrency group, so when many
 sweeps land at once they run one at a time and superseded waiting warm-ups are cancelled. No administrator credentials or mutation endpoint
 are added to the public API.
@@ -152,7 +152,7 @@ normalization costs and must not be reported as an end-to-end production speedup
 读取路径；权限、网络等错误不会被静默忽略，部分读取失败的响应也不会缓存。
 迁移后需确保只读角色能读取新表，再使用上述 backfill 命令补齐历史运行；backfill 保留
 原始 revision 和 result index，并在写入前锁定对应 revision，避免与重新写入的运行混用。
-写入流程在清除缓存后预热默认 GEMM 和 MoE 对比。基准测试会先校验响应完全一致；
+写入流程在清除缓存后，会把每个工作负载和模型的对比各请求一次。基准测试会先校验响应完全一致；
 仅使用已归一化输入的本地结果不代表完整生产请求的性能。
 
 ## Median and best throughput bars
@@ -226,6 +226,34 @@ token count). Router gate weights are counted at their stored `router.gate.dtype
 对比格式 3 之前，DeepSeek-V4、V4.1-Flash、MiniMax-M3 和 Kimi-K3 中切分或 hash 路由的 MoE 用例，
 会与同形状的单设备 top-k 用例画在同一条曲线上（同一 token 数下最多 10 个用例）。router gate
 权重按 `router.gate.dtype` 的实际存储宽度计算字节数。
+
+## Partly computed attention batches
+
+Since vLLM 0.32, the last DeepSeek-V4.1 attention layers (compression ratio 1) compute only the last
+`window` (128) tokens of each request. The layer that writes the KV cache the later ones reuse still
+writes keys and values for every token. OperatorX stores the scheduled batch in `args` and the rows the
+module received in `backend_meta.module_calls`. `computedArgs()` in
+`packages/db/src/operatorx/normalize.ts` turns the scheduled batch into the computed one, so a case
+stands for the work behind its latency: `1×q16384 ctx0` becomes `1×q128 ctx16256`, with ` kv16384`
+for the layer that writes every token's keys and values.
+
+vLLM 0.32 and newer do not skip tokens in every setup, so a run that did not record the rows leaves
+open what it computed. Its timings and crashes count as missing for the scheduled batch, and an older
+run that computed the whole batch can fill the case. A batch vLLM rejected stays `unsupported`. Before
+comparison format 7, partial timings were credited with the whole batch, which put 232 of the 19,696
+measured attention cases above the roofline (up to 40×).
+
+中文：自 vLLM 0.32 起，DeepSeek-V4.1 最后几个 attention 层（压缩比为 1）只计算每个请求最后
+`window`（128）个 token。负责写入 KV 缓存、供后续层复用的那一层，仍会为全部 token 写入 key 和
+value。OperatorX 在 `args` 中保存调度的 batch，在 `backend_meta.module_calls` 中保存模块实际收到的
+行数。`packages/db/src/operatorx/normalize.ts` 中的 `computedArgs()` 把调度的 batch 换算为实际计算的
+batch，因此每个用例都对应其延迟背后的真实工作量：`1×q16384 ctx0` 变为 `1×q128 ctx16256`，为全部
+token 写入 key 和 value 的层另加 ` kv16384`。
+
+vLLM 0.32 及更新版本并非在所有配置下都会跳过 token，因此未记录行数的运行无法说明实际计算了多少。
+对于调度的 batch，这类运行的耗时和崩溃均记为 missing，可由更早的、计算了完整 batch 的运行补上。
+vLLM 拒绝执行的 batch 仍为 `unsupported`。对比格式 7 之前，只计算了一部分的结果按完整 batch 计算
+工作量，19,696 个已实测的 attention 用例中有 232 个因此高于 roofline（最高达 40 倍）。
 
 ## Default MoE workload
 
@@ -342,7 +370,13 @@ dispatch/combine，以及注意力的 dcp 合并。注意力自身的张量并�
 
 Beside each measured op, Model View shows one row per selected GPU at the token count
 the slider picks (half-octave size bins; each value is the GPU's median over the op's
-cases in that bin). The slider has one more step past the largest size, **All**: there
+cases in that bin). GPUs ran different test lists, so a bin only uses cases that all of
+the op's GPUs with results there measured or, without one, the shapes they all measured
+in some number format; a GPU that shares no shape with the others gets no value. A GEMM
+op stays on one shard size, which its tooltip names: the one with results for the most
+GPUs and sizes, the largest on a tie. A size without results for it shows the next one.
+
+The slider has one more step past the largest size, **All**: there
 a shared token axis appears under it and each row's bars become line charts: one line
 per GPU over every size bin, log tokens across and log metric up, scaled to the row,
 with the row's largest and smallest values beside it. A GPU measured at one size shows
@@ -355,7 +389,12 @@ configs, one per tensor-parallel degree (DeepSeek-R1 `o_proj` has `k` 16384, 409
 and 1024), so the detail picks one, largest first, and lists the others to switch to.
 
 中文：Model View 在每个已测量算子旁，按滑块选择的 token 数为每个所选 GPU 显示一行
-（按半个倍频程分组；数值为该 GPU 在该组内各用例的中位数）。滑块在最大规模之后还有一档
+（按半个倍频程分组；数值为该 GPU 在该组内各用例的中位数）。各 GPU 运行的测试列表不同，因此每组只使用
+该算子在组内有结果的 GPU 都测过的用例；没有共同用例时，使用它们以某种数值格式都测过的形状，与其他 GPU
+没有共同形状的 GPU 不显示数值。GEMM 算子固定使用一种切分尺寸，并在提示框中标明：取在最多 GPU 和规模上
+有结果的那种，相同时取最大的；某个规模没有该尺寸的结果时，改用下一种。
+
+滑块在最大规模之后还有一档
 **全部**（英文页面为 All）：拖到这一档时，滑块下方出现共享的 token 坐标轴，各行的柱形换成折线图：每个 GPU
 一条线，覆盖全部规模分组，横轴为对数 token 数，纵轴为对数指标并按行缩放，旁边标出该行的
 最大值和最小值。只在一个规模上测量的 GPU 显示为一个点。此时提示框给出每个 GPU 在各规模上
@@ -373,25 +412,76 @@ from that GPU's newest stored result. Each row has the case key, op type,
 device split, testlist, the models and layers the case comes from, shape and
 precision labels, dimensions, per-GPU useful FLOPs and bytes, status, latency,
 TFLOPS, TB/s, roofline time and share (see Roofline), kernel, and the stored run ID
-and result index.
+and result index. `roofline_compute_us`, `roofline_memory_us` and `roofline_link_us` split
+the roofline time by what limits it. `flop_per_byte` is plain FLOPs over bytes;
+`effective_flop_per_byte` is the roofline chart's x position (the page's CSV calls it
+`flop_per_byte`). `ridge_fraction`, `peak_fraction` and `peak_bandwidth_fraction` place
+the case against that GPU's ridge and peaks, and `slice` names its Metric vs size shape.
 
 - `op`: `gemm` (default), `moe` or `attention`.
 - `workload` (from `options.workloads`) or `model` (from `options.models`).
 - `parallel`: `1` for one device (tp=dp=ep=dcp=1), or a split such as `tp8`.
 - `hardware`, `status` (`ok` by default, or `all`), `page` (100 rows), `format=csv`.
+- `precision`, `bin`, and `slice` (an exact key from `options.slices`).
 
 Unknown or repeated parameters and values outside the listed options return 400.
 Responses are cached until new results are ingested. A response built without an
 unreadable run is not cached. The other `/api/v1/operatorx/*` routes serve the
 page and may change with it.
 
+Three more views on the same path are beta while the /opx UI is redesigned:
+
+- `view=compare` takes the same `op`, `workload` or `model`, `parallel` and
+  `hardware`, plus `metric`, `matchedOnly`, `normalized` (quantile boxes) and
+  `summaryPrecision`, `summaryNormalized`, `summarySharedOnly` (median and best
+  bars, the page's share-link keys). It returns per-GPU peak references
+  (`peakTflops` by precision, `memoryBandwidthTBs`, `scaleUpTBs`, and the 950PR
+  `reference` note), the `cases` that `caseIndices` and `bestCaseIndex` point into,
+  `distribution` from `distributionView` and `rooflineSummary` from
+  `rooflineSummary`, the functions the page and the compare route call. GPUs default
+  to those with at least one ok result, as on the page. `baseline` adds `advantage`, the
+  bars from `advantageBars`; `groupBy=precision|size` splits them.
+- `view=model` returns the model page's blocks, nodes, edges and ops, with each GPU's
+  median at one size, or at every size with `sweep=true`. It takes `model`, `parallel`,
+  `hardware`, `metric`, `precision`, `bin` and `unfold` (keys from `options.folds`, or
+  `all`), not `op`. `lib/operatorx/model-breakdown.ts` assembles it from the functions
+  `ModelView` calls.
+- `view=timeline&run=<run_id>&index=<result_index>[&revision=]` returns the kernel
+  timeline the case detail draws, read through the same `getTimelines`, plus `kernelTimes`,
+  the time and share its kernel table shows. `revision`
+  defaults to the run's current revision. An unknown run or a result that is gone,
+  replaced or of another `op` is a 404; a result without a stored trace returns
+  `timeline: null`.
+
+All three are JSON only and reject parameters of the other views.
+
 中文：`GET /api/v1/views/operatorx` 是公开的只读 OperatorX 数据接口，列于 API 参考与
 OpenAPI 文档中。每个用例与 GPU 返回一行，取该 GPU 最新存储的结果，包含用例键、算子类型、
 设备切分、testlist、所属模型与层、形状与精度标签、维度、每 GPU 有效 FLOPs 与字节数、
-状态、延迟、TFLOPS、TB/s、roofline 时间与占比、kernel，以及运行 ID 与结果索引。参数：
+状态、延迟、TFLOPS、TB/s、roofline 时间与占比、kernel，以及运行 ID 与结果索引。`roofline_compute_us`、`roofline_memory_us` 与
+`roofline_link_us` 将 roofline 时间按限制因素拆分；`flop_per_byte` 为 FLOPs 除以字节数，
+`effective_flop_per_byte` 为 roofline 图的横坐标（页面导出的 CSV 将其命名为 `flop_per_byte`）；
+`ridge_fraction`、`peak_fraction` 与 `peak_bandwidth_fraction` 表示用例相对该 GPU 拐点及峰值的位置；
+`slice` 标识“指标随尺寸变化”图中的形状。参数：
 `op`、`workload` 或 `model`、`parallel`（`1` 表示单卡）、`hardware`、`status`、`page`、
-`format=csv`。未知或重复的参数及不在可选项中的取值返回 400。在新结果入库前保持缓存；
+`format=csv`、`precision`、`bin`，以及 `slice`（须与 `options.slices` 中的键完全一致）。未知或重复的参数及不在可选项中的取值返回 400。在新结果入库前保持缓存；
 缺少无法读取的运行时不缓存。其余 `/api/v1/operatorx/*` 接口服务于页面，可能随页面变化。
+
+同一路径下另有三个 Beta 视图，/opx 界面重新设计期间可能变化。`view=compare` 接受相同的
+`op`、`workload` 或 `model`、`parallel` 和 `hardware`，以及箱线统计参数 `metric`、
+`matchedOnly`、`normalized` 和中位数/最佳柱参数 `summaryPrecision`、`summaryNormalized`、
+`summarySharedOnly`（即页面分享链接的参数名）。它返回各 GPU 峰值参考（按精度的
+`peakTflops`、`memoryBandwidthTBs`、`scaleUpTBs` 以及 950PR 的 `reference` 说明）、
+`caseIndices` 与 `bestCaseIndex` 所指向的 `cases`、由 `distributionView` 计算的
+`distribution` 和由 `rooflineSummary` 计算的 `rooflineSummary`，与页面及对比接口调用同一函数。
+GPU 默认取至少有一个 ok 结果的 GPU，与页面一致。传入 `baseline` 时附上由 `advantageBars` 计算的
+`advantage`，可用 `groupBy=precision|size` 分组。`view=model` 返回模型页的层模块、节点、连线和算子，
+以及各 GPU 在某一尺寸下的中位数；`sweep=true` 时附上所有尺寸。它接受 `model`、`parallel`、`hardware`、
+`metric`、`precision`、`bin` 和 `unfold`（`options.folds` 中的键或 `all`），不接受 `op`；结果由
+`lib/operatorx/model-breakdown.ts` 调用 `ModelView` 所用的同一组函数生成。`view=timeline&run=<run_id>&index=<result_index>`
+（可选 `revision`）通过同一个 `getTimelines` 返回用例详情绘制的内核时间线，并附上 `kernelTimes`，即内核表格显示的耗时与占比；`revision` 默认取该运行的
+当前修订。运行未知，或结果已不存在、被替换或属于其他 `op` 时返回 404；结果未存储追踪时
+`timeline` 为 null。两者仅支持 JSON，并拒绝其他视图的参数。
 
 ## Persistence and deployment
 
@@ -422,7 +512,7 @@ bun run admin:db:ingest:operatorx -- --bundle /path/to/external-ascend950pr-2026
   --replace-run external-ascend950pr-20261002-linear
 ```
 
-Invalidate `scope=operatorx` and warm both comparisons after the write, as in the
+Invalidate `scope=operatorx` and warm the comparisons after the write, as in the
 ingest workflow. Replacement is one database transaction: if the new documents or
 projections fail, the previous run remains. The runner and old target are both
 checked as Ascend 950PR runs. The public GPU graph, launch-shield, cache, and
@@ -520,25 +610,34 @@ Request order, revision checks, missing/null results, and error handling are pre
 above Next's 2 MB limit. Keys include op, ordered revisions, format version, and
 namespace; distinct deployments need distinct namespaces or prefixes. Partial or
 replaced revisions remain uncached/no-store. Blob failures retain the source path.
+A merged comparison is 40–90 MB of JSON and takes seconds to unpack, so
+`/api/v1/operatorx/compare` reads `comparisonScope` instead: the rows of one workload
+or model at every device split, stored under the same rules the first time someone
+asks for it. The ingest and deploy workflows ask for each of them once, so visitors rarely
+wait for that. Unknown names are answered but never stored. `comparisonView` still runs
+on every request, so changing the view needs no version bump.
 Scope invalidation awaits OperatorX Blob deletion and clears its CDN tag. A full
 purge, which every results ingest triggers, keeps OperatorX's CDN tag and Blob
 subtree, so only an OperatorX ingest makes its cached responses cold.
 Vercel's CDN cache key includes the deployment, so each production promotion
 starts cold. The `Warm After Deploy` workflow runs on Vercel's
 `vercel.deployment.promoted` dispatch (automatic deploys, manual promotions, and
-rollbacks) and fetches both OperatorX pages, `/runs`, and the GEMM and MoE
-comparisons in full. The CDN cache is per region, so this fills the runner's
+rollbacks) and fetches both OperatorX pages, `/runs`, and the comparison of every
+workload and model in full. The CDN cache is per region, so this fills the runner's
 region and leaves a warm function for the others. Warm process caches remain until
 revision or code/version changes. The run-list query remains; measure benefits in the deployment
 region, and bump `OPERATORX_COMPARISON_VERSION` when changing derivation.
 
 中文：配置上述 Blob 环境变量后，可共享超过 2 MB 的对比数据，按算子、revision、版本和
 namespace 分隔。不同部署需使用独立 namespace 或前缀。部分失败或被替换的 revision
-不会缓存；Blob 失败时仍可读取来源数据。定向清除等待 Blob 删除并清除 CDN 标签。每次结果数据
+不会缓存；Blob 失败时仍可读取来源数据。合并后的对比数据是 40–90 MB 的 JSON，解包需要数秒，因此
+`/api/v1/operatorx/compare` 改为读取 `comparisonScope`：单个工作负载或模型在所有设备切分下的数据行，
+在首次请求时按相同规则存储。写入和部署工作流会各请求一次，因此访问者通常无需等待。未知名称照常返回结果，但不会存储。每次请求仍会执行 `comparisonView`，
+因此修改视图无需提升版本号。定向清除等待 Blob 删除并清除 CDN 标签。每次结果数据
 写入都会触发完整清除，但完整清除不影响 OperatorX 的 CDN 标签和 Blob 子目录，因此只有
 OperatorX 自身的写入才会使其缓存失效。Vercel 的 CDN 缓存键包含部署本身，因此生产环境每次切换到新部署后
 缓存都为空。`Warm After Deploy` 工作流由 Vercel 的 `vercel.deployment.promoted` 事件触发（涵盖自动部署、
-手动 promote 和回滚），完整拉取两个 OperatorX 页面、`/runs` 以及 GEMM 和 MoE 对比数据。CDN 缓存按区域
+手动 promote 和回滚），完整拉取两个 OperatorX 页面、`/runs` 以及每个工作负载和模型的对比数据。CDN 缓存按区域
 划分，因此该流程只填充 runner 所在区域的缓存，其他区域则可复用已预热的函数实例。内存缓存由 revision 或代码版本变化更新。仍需查询运行列表，并在部署区域测量收益。
 
 ### Progressive rendering and intent prefetch
@@ -562,10 +661,11 @@ never collide with the compare API's `roofline*` summary selectors.
 | GPU picks                         | `hardware=a,b`                                               | `/api/v1/views/operatorx?hardware=`                                                                                     |
 | Model precision                   | `modelPrecision=fp4\|fp8\|bf16`                              | `/api/v1/views/operatorx?precision=` (filters `compute_precision`)                                                      |
 | Model token size                  | `modelBin=<integer>`                                         | `/api/v1/views/operatorx?bin=`, the same `sizeBin` half-octave function (`round(log2(x) * 2)`)                          |
-| Model all sizes                   | `modelSweep=true\|false`                                     | Omit `bin`                                                                                                              |
-| Summary precision / norm / cohort | `summaryPrecision`, `summaryNormalized`, `summarySharedOnly` | Compare API `rooflinePrecision`, `rooflineNormalized`, `rooflineSharedOnly`, with the GPU picks as `rooflineHardware`   |
+| Model all sizes                   | `modelSweep=true\|false`                                     | `view=model&sweep=true`; for rows, omit `bin`                                                                           |
+| Summary precision / norm / cohort | `summaryPrecision`, `summaryNormalized`, `summarySharedOnly` | View API `view=compare` with the same keys; compare API `rooflinePrecision`, `rooflineNormalized`, `rooflineSharedOnly` |
 | Scatter precision / norm          | `scatterPrecision`, `scatterNormalized`                      | View API `precision=` returns the plotted cases; normalization divides by the hardware peaks in the comparison response |
-| Scatter log scale, baseline       | `scatterLog`, `baseline`                                     | Presentation only; returned rows do not change                                                                          |
+| Baseline                          | `baseline`                                                   | `/api/v1/views/operatorx?view=compare&baseline=`                                                                        |
+| Scatter log scale                 | `scatterLog`                                                 | Presentation only; returned rows do not change                                                                          |
 
 Unknown or malformed URL values fall back to the existing defaults in the UI; the APIs
 reject them with 400. Legend expansion, open dialogs and diagram folds are
@@ -576,9 +676,11 @@ presentation-only and are not persisted.
 图表控件使用各自独立的 URL 参数，汇总柱状图与散点图互不覆盖；散点图参数统一以
 `scatter` 为前缀，避免与对比 API 的 `roofline*` 汇总参数重名。模型视图的
 `modelPrecision` 和 `modelBin` 分别对应只读 API `/api/v1/views/operatorx` 的 `precision`
-和 `bin`（与 UI 共用 `sizeBin`，即 `round(log2(x) * 2)`）；`modelSweep=true` 对应不传 `bin`。
+和 `bin`（与 UI 共用 `sizeBin`，即 `round(log2(x) * 2)`）；`modelSweep=true` 对应
+`view=model&sweep=true`，查询数据行时则不传 `bin`。
 汇总图的 `summaryPrecision`、`summaryNormalized`、`summarySharedOnly` 对应对比 API 的
 `rooflinePrecision`、`rooflineNormalized`、`rooflineSharedOnly`，GPU 选择对应
-`rooflineHardware`。`scatterLog` 和 `baseline` 仅影响展示，不改变返回的数据行。
+`rooflineHardware`；只读 API `view=compare` 直接使用同名参数。`baseline` 对应 `view=compare&baseline=`；
+`scatterLog` 仅影响展示，不改变返回的数据行。
 UI 遇到无效值时沿用默认设置，API 则返回 400。图例展开、详情弹窗和模型结构折叠仅影响展示，
 不写入分享链接。

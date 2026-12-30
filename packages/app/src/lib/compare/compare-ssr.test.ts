@@ -181,6 +181,22 @@ describe('computeCompareImageRows', () => {
     expect(rows.length).toBe(17);
   });
 
+  it('ends the curve of a chip at its top speed', () => {
+    const rows = computeCompareImageRows(
+      [
+        ...pairRows(),
+        stubRow({ hardware: 'b200', conc: 256, metrics: { tput_per_gpu: 90, median_intvty: 90 } }),
+      ],
+      'h200',
+      'b200',
+      '1k/1k',
+      'fp8',
+      { min: 10, max: 90 },
+    );
+    expect(rows.findLast((row) => row.a !== null)?.target).toBe(40);
+    expect(rows.every((row) => row.b !== null)).toBe(true);
+  });
+
   it('dedupes includeTargets that already coincide with an even-grid sample', () => {
     const rows = computeCompareImageRows(
       pairRows(),
@@ -211,6 +227,37 @@ describe('computeCompareImageRows', () => {
   });
 });
 
+const zeroCost = /\$0\.0+(?!\d*[1-9])/;
+
+describe('a chip with no published rate', () => {
+  const rows = pairRows().map((row) =>
+    row.hardware === 'h200' ? { ...row, hardware: '950pr' as const } : row,
+  );
+  const table = computeCompareTableData(rows, 'b200', '950pr', '1k/1k', 'fp8');
+  const alone = table.ssrRows.map((row) => ({ ...row, a: null }));
+  const narrate = (
+    narrative: typeof compareTableNarrative,
+    variant: 'full' | 'per-dollar',
+    ssrRows: typeof table.ssrRows,
+  ) => narrative(variant, 'DeepSeek R1', 'B200', 'Ascend 950PR', ssrRows, table.interactivityRange);
+
+  it('never prints a zero cost in the summary', () => {
+    expect(table.ssrRows.every((row) => row.b?.cost === 0)).toBe(true);
+    for (const narrative of [compareTableNarrative, compareTableNarrativeZh]) {
+      for (const variant of ['full', 'per-dollar'] as const) {
+        const paragraphs = narrate(narrative, variant, table.ssrRows);
+        expect(paragraphs).toHaveLength(table.ssrRows.length);
+        for (const paragraph of paragraphs) {
+          expect(paragraph).toContain('N/A');
+          expect(paragraph).not.toMatch(zeroCost);
+        }
+      }
+      // With no cost on either side there is nothing to say about cost.
+      expect(narrate(narrative, 'per-dollar', alone)).toEqual([]);
+    }
+  });
+});
+
 describe('a chip with no total throughput', () => {
   // Output-only sources, like the July Vera Rubin rows, publish output throughput and no total.
   const rows = [
@@ -225,7 +272,6 @@ describe('a chip with no total throughput', () => {
     ),
   ];
   const table = computeCompareTableData(rows, 'b200', 'vr200', '1k/1k', 'fp8');
-  const zeroCost = /\$0\.0+(?!\d*[1-9])/;
   const missing =
     /hasn't been benchmarked|no Vera Rubin NVL72 (?:benchmark )?data|Vera Rubin NVL72 is unmeasured/i;
   const missingZh = /暂无基准测试数据|暂无数据|尚未测试|尚未在该运行点进行基准测试/;

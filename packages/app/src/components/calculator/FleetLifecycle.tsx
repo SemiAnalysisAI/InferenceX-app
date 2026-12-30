@@ -13,16 +13,7 @@ import {
 } from '@semianalysisai/inferencex-constants';
 
 import type { HardwareConfig } from '@/components/inference/types';
-import {
-  includesJalapenoResult,
-  includesVeraRubinPreview,
-  includesTpuv7Result,
-  includesTrainium3Result,
-  JalapenoOfficialPreviewNotice,
-  VeraRubinOfficialPreviewNotice,
-  Tpuv7OfficialPreviewNotice,
-  Trainium3OfficialPreviewNotice,
-} from '@/components/ui/official-preview-notice';
+import { OfficialPreviewNotices } from '@/components/ui/official-preview-notice';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ControlPanel } from '@/components/ui/control-panel';
@@ -40,7 +31,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { track } from '@/lib/analytics/analytics';
 import { selectionAnalyticsContext } from '@/lib/analytics/selection-context';
 import { exportToCsv } from '@/lib/export/csv-export';
-import { getGpuSpecs, getHardwareConfig, type TcoBasis } from '@/lib/catalog/constants';
+import { getGpuSpecs, type TcoBasis } from '@/lib/catalog/constants';
 import {
   getModelLabel,
   getScenarioLabel,
@@ -50,9 +41,9 @@ import {
 } from '@/lib/catalog/data-mappings';
 import { readUrlParams, writeUrlParams } from '@/lib/routing/url-state';
 import { useLocale } from '@/lib/i18n/use-locale';
-import { getDisplayLabel } from '@/lib/shared/utils';
 
-import { buildFleetSchedule, formatCompact } from './fleet';
+import { formatCompact, sizeChipFleets } from './fleet';
+import { breakEvenPriceMultiple, configLabel, configSuffix, hardwareLabel } from './fleet-config';
 import FleetLifecycleChart, {
   type LifecycleChartSeries,
   type LifecycleMetric,
@@ -71,7 +62,7 @@ import {
   type LifecycleSeries,
 } from './lifecycle';
 import { getCostProviderLabel } from './ThroughputBarChart';
-import type { CalculatorMode, CostProvider, CostType, InterpolatedResult } from './types';
+import type { CalculatorMode, CostProvider, CostType } from './types';
 import { useHistoricalBest } from './useHistoricalBest';
 
 interface FleetLifecycleProps {
@@ -213,6 +204,9 @@ const STRINGS = {
     },
     unplottable: (chips: string) =>
       `No fleet could be sized for ${chips} at this power budget. The chip has no registered power figure, or its measured throughput sizes to nothing. Listed rather than dropped so the chart is never quietly missing a chip.`,
+    nonePriced: 'Revenue cannot be calculated for any chip at this interactivity.',
+    unpriced: (chips: string) =>
+      `The newest result at this interactivity has no cache hit rate for ${chips}, so revenue cannot be calculated. Set “Cached input” to 100% to charge the same price for all input tokens.`,
     note: 'Note:',
     disagg:
       ' A step can be won by a disaggregated configuration, and the handover is a like-for-like comparison: total tok/s/chip is reported per chip overall for both kinds, and prefill and decode chips are the same silicon, so neither the sizing nor the cost line moves at the switch. Where this section needs an input- or output-token figure, to rank a step or to price the two streams apart, it derives one from that total and the run’s measured token mix rather than reading the per-chip input and output rates directly. Those two are reported per prefill and per decode chip on a disaggregated run, which is why the throughput charts elsewhere caveat them as not apples-to-apples; deriving instead keeps every comparison here on one denominator. What the fleet does change is its shape. The winning config’s prefill:decode ratio is assumed to apply across the whole fleet from the moment that config rolls out. In practice, this is a redeployment that the ramp window stands in for, not a measurement. The config named on each step says which kind won it.',
@@ -342,6 +336,9 @@ const STRINGS = {
     },
     unplottable: (chips: string) =>
       `在该功率预算下无法为 ${chips} 组建集群。该芯片缺少已登记的功耗数据，或其实测吞吐无法组成任何规模。此处列出而非直接剔除，以免图表静默遗漏芯片。`,
+    nonePriced: '在该交互性下，所有芯片的收入均无法计算。',
+    unpriced: (chips: string) =>
+      `${chips} 在该交互性下的最新结果没有缓存命中率，因此无法计算收入。将“缓存输入”设为 100%，即可对所有输入 token 按同一价格计费。`,
     note: '注意：',
     disagg:
       '台阶可以由分离式配置取得，且该次交接是同类比较：两种部署方式的总 tok/s/chip 均按芯片总数报告，且预填充与解码使用的是同一款芯片，因此切换时集群规模与成本线均不发生变化。当本模块需要输入或输出 token 的单独数值时（用于台阶排序，或将两类 token 分别计价），它由该总量与该次运行实测的 token 构成比推导得出，而非直接读取每芯片的输入/输出速率。在分离式部署下，这两个速率分别按预填充芯片与解码芯片计算，这也正是别处吞吐图表标注其不可直接比较的原因；改为推导可使本模块的所有比较统一在同一分母上。真正改变的是集群形态。自该配置开始部署起，其预填充:解码比例被假定应用于整个集群。实际部署中，这相当于一次重新部署，由爬坡期窗口代为体现，并非实测值。每一级台阶标注的配置即说明其类型。',
@@ -413,20 +410,6 @@ function initialPriceInputs(params: ReturnType<typeof readUrlParams>): {
   return { input, output, edited: Boolean(input || output) };
 }
 
-function getLabel(hwKey: string, hardwareConfig: HardwareConfig): string {
-  const config = hardwareConfig[hwKey] || getHardwareConfig(hwKey);
-  return config ? getDisplayLabel(config) : hwKey;
-}
-
-function configSuffix(hwKey: string, baseGpu: string, hardwareConfig: HardwareConfig): string {
-  if (hwKey === baseGpu) return '—';
-  const label = getLabel(hwKey, hardwareConfig);
-  const parenthetical = /\((?<inner>[^)]*)\)/u.exec(label);
-  if (parenthetical?.groups?.inner) return parenthetical.groups.inner;
-  const suffix = hwKey.slice(baseGpu.length).replace(/^_/u, '').replaceAll('_', ', ');
-  return suffix || '—';
-}
-
 function formatMoney(value: number): string {
   const abs = Math.abs(value);
   const sign = value < 0 ? '-' : '';
@@ -435,15 +418,6 @@ function formatMoney(value: number): string {
   if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(2)}M`;
   if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(1)}k`;
   return `${sign}$${abs.toFixed(0)}`;
-}
-
-function configLabel(result: InterpolatedResult): string {
-  const point = result.nearestPoints[0];
-  if (!point) return '';
-  const parts = [point.precision?.toUpperCase()].filter(Boolean) as string[];
-  if (point.disagg) parts.push('disagg');
-  if (result.concurrency > 0) parts.push(`conc ${result.concurrency}`);
-  return parts.join(' · ');
 }
 
 function runLink(date: string, runUrls: string[]) {
@@ -538,8 +512,7 @@ export default function FleetLifecycle({
   const [seedMultiple, setSeedMultiple] = useState(() => {
     const input = parseNonNegative(initialPrices.input);
     const output = parseNonNegative(initialPrices.output);
-    if (input !== null && input > 0 && output !== null && output > 0) return output / input;
-    return DEFAULTS.outputPriceMultiple;
+    return breakEvenPriceMultiple(input, output);
   });
 
   const releaseDate = getModelReleaseDate(selectedModel);
@@ -550,23 +523,6 @@ export default function FleetLifecycle({
   const visibleProgressions = useMemo(
     () => mergeProgressionsByChip(visibleHistoricalProgressions),
     [visibleHistoricalProgressions],
-  );
-  const showsJalapenoPreview = includesJalapenoResult(
-    visibleHistoricalProgressions.map((progression) => progression.hwKey),
-  );
-  const showsVeraRubinPreview = includesVeraRubinPreview(
-    visibleHistoricalProgressions.flatMap((progression) =>
-      progression.steps.flatMap(({ result }) => result.nearestPoints),
-    ),
-    selectedModel,
-    selectedScenario,
-    selectedPrecisions,
-  );
-  const showsTpuv7Preview = includesTpuv7Result(
-    visibleHistoricalProgressions.map((progression) => progression.hwKey),
-  );
-  const showsTrainium3Preview = includesTrainium3Result(
-    visibleHistoricalProgressions.map((progression) => progression.hwKey),
   );
 
   const anchorDate = useMemo(() => {
@@ -607,26 +563,17 @@ export default function FleetLifecycle({
 
   const horizonMonths = parseNonNegative(horizonInput) ?? 0;
 
-  const { fleets, unplottable } = useMemo(() => {
-    if (!mw || !Number.isFinite(anchorMs)) return { fleets: [], unplottable: [] };
-    const absent: string[] = [];
-    const sized = visibleProgressions.flatMap((progression) => {
-      const fleet = buildFleetSchedule(progression.steps, {
-        mw,
-        specs: getGpuSpecs(progression.baseGpu, tcoBasis),
-        costProvider,
-        costType,
-        interactivity: targetValue,
-        anchorMs,
-        cacheReadRatio,
-      });
-      if (!fleet) {
-        absent.push(progression.baseGpu);
-        return [];
-      }
-      return [{ progression, ...fleet }];
+  const { fleets, unplottable, unpriced } = useMemo(() => {
+    if (!mw || !Number.isFinite(anchorMs)) return { fleets: [], unplottable: [], unpriced: [] };
+    return sizeChipFleets(visibleProgressions, {
+      mw,
+      specsFor: (baseGpu) => getGpuSpecs(baseGpu, tcoBasis),
+      costProvider,
+      costType,
+      interactivity: targetValue,
+      anchorMs,
+      cacheReadRatio,
     });
-    return { fleets: sized, unplottable: absent };
   }, [
     mw,
     anchorMs,
@@ -683,7 +630,7 @@ export default function FleetLifecycle({
   const rows = useMemo<LifecycleRow[]>(
     () =>
       fleets.flatMap(
-        ({ progression, steps, costPerHour, provisionedMw, gpus, concurrentUsersNow }) => {
+        ({ chip: progression, steps, costPerHour, provisionedMw, gpus, concurrentUsersNow }) => {
           const series = computeLifecycle({
             steps,
             costPerHour,
@@ -697,7 +644,7 @@ export default function FleetLifecycle({
           return [
             {
               progression,
-              label: getLabel(progression.baseGpu, hardwareConfig),
+              label: hardwareLabel(progression.baseGpu, hardwareConfig),
               configNow: configSuffix(latestHwKey, progression.baseGpu, hardwareConfig),
               colorKey: latestHwKey,
               tpPerMw: latest.rankValue,
@@ -913,10 +860,15 @@ export default function FleetLifecycle({
         {t.captionTarget(targetValue)}
         {mw ? ` · ${mw} MW` : ''}
       </p>
-      {showsJalapenoPreview && <JalapenoOfficialPreviewNotice />}
-      {showsVeraRubinPreview && <VeraRubinOfficialPreviewNotice />}
-      {showsTpuv7Preview && <Tpuv7OfficialPreviewNotice />}
-      {showsTrainium3Preview && <Trainium3OfficialPreviewNotice />}
+      <OfficialPreviewNotices
+        series={visibleHistoricalProgressions.flatMap((progression) =>
+          progression.steps.flatMap(({ result }) => result.nearestPoints),
+        )}
+        model={selectedModel}
+        scenario={selectedScenario}
+        precisions={selectedPrecisions}
+        locale={locale}
+      />
     </>
   );
 
@@ -1320,7 +1272,11 @@ export default function FleetLifecycle({
           </figure>
         ) : (
           <p className="text-sm text-muted-foreground" data-testid="calculator-lifecycle-none">
-            {unplottable.length > 0 ? t.tooSmall : t.noneMeasured}
+            {unplottable.length > 0
+              ? t.tooSmall
+              : unpriced.length > 0
+                ? t.nonePriced
+                : t.noneMeasured}
           </p>
         )}
 
@@ -1334,7 +1290,7 @@ export default function FleetLifecycle({
             <ul className="mt-1 list-disc pl-5">
               {visibleUnmeasured.map((u) => (
                 <li key={u.hwKey}>
-                  {getLabel(u.hwKey, hardwareConfig)}:{' '}
+                  {hardwareLabel(u.hwKey, hardwareConfig)}:{' '}
                   {t.unmeasuredRange(u.nearestBelow, u.nearestAbove, u.datesConsidered)}
                 </li>
               ))}
@@ -1348,7 +1304,14 @@ export default function FleetLifecycle({
             data-testid="calculator-lifecycle-unplottable"
           >
             <span className="font-medium text-foreground">{t.note}</span>{' '}
-            {t.unplottable(unplottable.map((gpu) => getLabel(gpu, hardwareConfig)).join(', '))}
+            {t.unplottable(unplottable.map((gpu) => hardwareLabel(gpu, hardwareConfig)).join(', '))}
+          </p>
+        )}
+
+        {unpriced.length > 0 && (
+          <p className="text-muted-foreground text-xs" data-testid="calculator-lifecycle-unpriced">
+            <span className="font-medium text-foreground">{t.note}</span>{' '}
+            {t.unpriced(unpriced.map((gpu) => hardwareLabel(gpu, hardwareConfig)).join(', '))}
           </p>
         )}
 

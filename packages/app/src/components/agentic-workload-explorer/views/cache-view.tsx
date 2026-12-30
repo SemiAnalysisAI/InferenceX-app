@@ -199,23 +199,30 @@ function CacheEfficiencyHeatmap({ t }: { t: Strings }) {
     height: (width) => HEATMAP_TOP + 7 * (heatmapCellSize(width, weeks.length) + HEATMAP_GAP),
   });
 
-  const fetchData = useCallback(async () => {
-    try {
-      const r = await fetch(
-        appendTraceVersion('/api/v1/agentic-workload-explorer/cache/heatmap', traceVersionParam),
-      );
-      if (!r.ok) return;
-      const d = await r.json();
-      setData(d.data ?? []);
-    } catch {
-      // ignore
-    } finally {
-      setLoading(false);
-    }
-  }, [traceVersionParam]);
+  const fetchData = useCallback(
+    async (signal: AbortSignal) => {
+      try {
+        const r = await fetch(
+          appendTraceVersion('/api/v1/agentic-workload-explorer/cache/heatmap', traceVersionParam),
+          { signal },
+        );
+        if (!r.ok) return;
+        const d = await r.json();
+        if (signal.aborted) return;
+        setData(d.data ?? []);
+      } catch {
+        // ignore
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
+    },
+    [traceVersionParam],
+  );
 
   useEffect(() => {
-    fetchData();
+    const controller = new AbortController();
+    fetchData(controller.signal);
+    return () => controller.abort();
   }, [fetchData]);
 
   const clientList = (() => {

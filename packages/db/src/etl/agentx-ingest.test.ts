@@ -206,15 +206,91 @@ f,histogram,dynamo_frontend_output_sequence_tokens,${count},1002`);
   }
 });
 
+function ingestDynamo(
+  framework: string,
+  completed: number,
+  prompt: number,
+  generation: number,
+  csv: string,
+) {
+  const point = makePoint();
+  Object.assign(point.config, { framework, disagg: true });
+  Object.assign(point.metrics, {
+    total_requests_completed: completed,
+    mean_input_tokens: prompt / completed,
+    mean_output_tokens_actual: generation / completed,
+    server_gpu_cache_hit_rate: 0.4448,
+    server_external_cache_hit_rate: 0.541,
+  });
+  applyAgentxScrape(point, {}, Buffer.from(csv));
+  return point.metrics;
+}
+
+it.each([
+  ['publishes the rates beside one extra request', 3842, 638531365, true],
+  ['withholds them once the extra requests pass 1%', 3804, 638531365, false],
+  ['withholds them once the extra prompt passes 1%', 3842, 632000000, false],
+])('%s', (_, completed, clientPrompt, published) => {
+  const metrics = ingestDynamo(
+    'dynamo-vllm',
+    completed,
+    clientPrompt,
+    3867504,
+    `Endpoint,Type,Metric,total,dynamo_component,source
+f,counter,dynamo_frontend_output_tokens,3867505,,
+p,counter,vllm:prompt_tokens,638911622,prefill,
+p,counter,vllm:generation_tokens,3843,prefill,
+p,counter,vllm:prompt_tokens_by_source,557691008,prefill,local_cache_hit
+p,counter,vllm:prompt_tokens_by_source,63077888,prefill,external_kv_transfer
+p,counter,vllm:prompt_tokens_by_source,18142726,prefill,local_compute
+d,counter,vllm:prompt_tokens,638915465,backend,
+d,counter,vllm:generation_tokens,3867505,backend,
+d,counter,vllm:prompt_tokens_by_source,10690560,backend,local_cache_hit
+d,counter,vllm:prompt_tokens_by_source,628221062,backend,external_kv_transfer
+d,counter,vllm:prompt_tokens_by_source,3843,backend,local_compute
+Endpoint,Type,Metric,count,sum
+f,histogram,dynamo_frontend_input_sequence_tokens,3843,638915465
+f,histogram,dynamo_frontend_output_sequence_tokens,3843,3867505`,
+  );
+  expect(metrics.server_mixed_window).toBe(published ? undefined : 1);
+  expect(metrics.server_cache_worker_excess_requests).toBe(published ? 1 : undefined);
+  expect(metrics.server_gpu_cache_hit_rate).toBe(published ? 557691008 / 638911622 : undefined);
+  expect(metrics.server_external_cache_hit_rate).toBe(published ? 63077888 / 638911622 : undefined);
+});
+
+it('withholds the rates when the prefill workers also served the warmup', () => {
+  const metrics = ingestDynamo(
+    'dynamo-sglang',
+    3250,
+    355622603,
+    3061231,
+    `Endpoint,Type,Metric,total,engine_type,cache_source
+f,counter,dynamo_frontend_output_tokens,3061232,,
+p,counter,sglang:prompt_tokens,372485255,prefill,
+p,counter,sglang:generation_tokens,3426,prefill,
+p,counter,sglang:cached_tokens,339311680,prefill,device
+p,counter,sglang:cached_tokens,2073216,prefill,host
+d,counter,sglang:prompt_tokens,355761531,decode,
+d,counter,sglang:generation_tokens,3061232,decode,
+Endpoint,Type,Metric,count,sum,engine_type
+f,histogram,dynamo_frontend_input_sequence_tokens,3251,355761531,
+f,histogram,dynamo_frontend_output_sequence_tokens,3251,3061232,
+p,histogram,sglang:prompt_tokens_histogram,3426,372485255,prefill
+d,histogram,sglang:generation_tokens_histogram,3251,3061232,decode`,
+  );
+  expect(metrics).toMatchObject({ server_mixed_window: 1, server_cache_incomplete: 1 });
+  expect(metrics.server_gpu_cache_hit_rate).toBeUndefined();
+});
+
 it('requires the trace to account for the extra Dynamo frontend requests', async () => {
-  const completed = 10907;
+  const completed = 907;
   function ingest(count: number, sum: number) {
     const point = makePoint();
     point.config.framework = 'dynamo-sglang';
     Object.assign(point.metrics, {
       total_requests_completed: completed,
-      mean_input_tokens: 926332058 / 10907,
-      mean_output_tokens_actual: 10044011 / 10907,
+      mean_input_tokens: 926332058 / completed,
+      mean_output_tokens_actual: 10044011 / completed,
     });
     const csv = Buffer.from(`Endpoint,Type,Metric,total,cache_source
 f,counter,dynamo_frontend_output_tokens,10106748,
@@ -223,21 +299,21 @@ w,counter,sglang:generation_tokens,10107357,
 w,counter,sglang:cached_tokens,510921600,device
 w,counter,sglang:cached_tokens,364188480,host
 Endpoint,Type,Metric,count,sum
-f,histogram,dynamo_frontend_input_sequence_tokens,10920,928608950
+f,histogram,dynamo_frontend_input_sequence_tokens,920,928608950
 f,histogram,dynamo_frontend_output_sequence_tokens,${count},${sum}`);
     const candidate = applyAgentxScrape(point, {}, csv);
     return { metrics: point.metrics, candidate, csv };
   }
-  const { metrics, candidate } = ingest(10920, 10106748);
-  expect(candidate?.histogram?.histogramCount).toBe(10920);
+  const { metrics, candidate } = ingest(920, 10106748);
+  expect(candidate?.histogram?.histogramCount).toBe(920);
   expect(metrics).toMatchObject({ server_mixed_window: 1, server_cache_incomplete: 1 });
   expect(metrics.server_counter_pair_verified).toBeUndefined();
   expect(metrics.server_gpu_cache_hit_rate).toBeUndefined();
   expect(metrics.server_external_cache_hit_rate).toBeUndefined();
-  expect(ingest(10907, 10106748).metrics.server_counter_pair_verified).toBe(1);
-  expect(ingest(10920, 10106749).metrics.server_counter_pair_verified).toBe(1);
+  expect(ingest(907, 10106748).metrics.server_counter_pair_verified).toBe(1);
+  expect(ingest(920, 10106749).metrics.server_counter_pair_verified).toBe(1);
   for (const n of [12, 13]) {
-    const sample = ingest(10920, 10106748);
+    const sample = ingest(920, 10106748);
     await processAgentxProfile(sample.metrics, sample.candidate, profileWindow(completed, n));
     expect(sample.metrics.server_counter_pair_verified).toBe(n === 13 ? 1 : undefined);
     expect(sample.metrics.server_mixed_window).toBe(n === 13 ? undefined : 1);
@@ -245,7 +321,7 @@ f,histogram,dynamo_frontend_output_sequence_tokens,${count},${sum}`);
     if (n === 13) expect(sample.metrics.server_gpu_cache_hit_rate).toBeGreaterThan(0);
   }
   const profile = profileWindow(completed, 0);
-  const fresh = ingest(10920, 10106748);
+  const fresh = ingest(920, 10106748);
   await processAgentxProfile(fresh.metrics, fresh.candidate, profile, {
     csv: fresh.csv,
     logged: 13,
@@ -257,7 +333,7 @@ f,histogram,dynamo_frontend_output_sequence_tokens,${count},${sum}`);
     server_phase_fingerprint: fresh.metrics.server_phase_fingerprint,
   };
   for (const change of ['none', 'profile', 'csv', 'count']) {
-    const replay = ingest(10920, 10106748);
+    const replay = ingest(920, 10106748);
     Object.assign(replay.metrics, proof);
     if (change === 'count') replay.metrics.server_phase_cancellations = 14;
     const csv = change === 'csv' ? Buffer.concat([fresh.csv, Buffer.from('\n')]) : fresh.csv;
@@ -266,7 +342,7 @@ f,histogram,dynamo_frontend_output_sequence_tokens,${count},${sum}`);
     expect(replay.metrics.server_counter_pair_verified).toBe(change === 'none' ? 1 : undefined);
   }
   for (const logged of [null, 0, 12, 14]) {
-    const conflict = ingest(10920, 10106748);
+    const conflict = ingest(920, 10106748);
     await processAgentxProfile(conflict.metrics, conflict.candidate, profileWindow(completed, 13), {
       csv: conflict.csv,
       logged,

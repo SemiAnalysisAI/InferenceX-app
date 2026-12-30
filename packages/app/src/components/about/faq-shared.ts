@@ -2,9 +2,11 @@ import {
   DB_MODEL_RELEASE_NAMES,
   FRAMEWORK_LABELS,
   GPU_KEYS,
+  GPU_KEYS_WITHOUT_RESULTS,
   GPU_VENDORS,
   HW_REGISTRY,
   MODEL_REGISTRY,
+  MODELS_WITHOUT_RESULTS,
   PRECISION_REGISTRY,
 } from '@semianalysisai/inferencex-constants';
 
@@ -24,7 +26,9 @@ export interface FaqItem {
   readonly list?: readonly string[];
 }
 
-const gpusByVendor = [...GPU_KEYS].reduce<Record<string, string[]>>((groups, key) => {
+// Chips registered ahead of their first published results are not benchmarked hardware yet.
+const benchmarkedGpuKeys = [...GPU_KEYS].filter((key) => !GPU_KEYS_WITHOUT_RESULTS.has(key));
+const gpusByVendor = benchmarkedGpuKeys.reduce<Record<string, string[]>>((groups, key) => {
   const vendor = GPU_VENDORS[key] ?? 'Other';
   (groups[vendor] ??= []).push(HW_REGISTRY[key]?.label ?? key.toUpperCase());
   return groups;
@@ -36,9 +40,9 @@ export const GENERATED_FAQ_DATA = {
       ? gpus[0]
       : `${vendor}: ${gpus.join(', ')}`,
   ),
-  modelNames: MODEL_OPTIONS.filter((model) => isModelVisible(model)).flatMap((model) =>
-    MODEL_REGISTRY[model].dbKeys.map((dbKey) => DB_MODEL_RELEASE_NAMES[dbKey]),
-  ),
+  modelNames: MODEL_OPTIONS.filter(
+    (model) => isModelVisible(model) && !MODELS_WITHOUT_RESULTS.has(model),
+  ).flatMap((model) => MODEL_REGISTRY[model].dbKeys.map((dbKey) => DB_MODEL_RELEASE_NAMES[dbKey])),
   frameworkNames: [...new Set(Object.values(FRAMEWORK_LABELS))].map((name) =>
     name.replace(/[¹²³⁴⁵⁶⁷⁸⁹⁰]+$/u, ''),
   ),

@@ -74,9 +74,11 @@ describe('MEASURED_POWER_METRIC_KEYS', () => {
         'total_cpu_rail_energy_j',
         'avg_total_cpu_sysio_power_w',
         'total_cpu_sysio_energy_j',
+        'avg_total_vera_plus_gpu_power_w',
+        'total_vera_plus_gpu_energy_j',
       ]),
     );
-    expect(MEASURED_POWER_METRIC_KEYS.size).toBe(31);
+    expect(MEASURED_POWER_METRIC_KEYS.size).toBe(33);
   });
 
   it('never contains the contract discriminators or invalid-verdict companion fields', () => {
@@ -114,6 +116,6 @@ describe('POWER_METRIC_KEYS', () => {
         ...IDLE_POWER_METRIC_KEY_LIST,
       ]),
     );
-    expect(POWER_METRIC_KEYS).toHaveLength(40);
+    expect(POWER_METRIC_KEYS).toHaveLength(42);
   });
 });

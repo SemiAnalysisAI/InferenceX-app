@@ -260,8 +260,7 @@ How the model counts GPUs and hosts:
 
 - For a single-node deployment, the producer's physical width is `TP * PP * PCP`. EP partitions
   that width.
-- Some existing API configuration aliases contain `TP * EP`; the model cross-checks the physical
-  width against measured total and per-GPU watts instead of trusting or summing those aliases.
+- The model cross-checks that width against measured total and per-GPU watts.
 - Multi-node and disaggregated inputs require one host per measured worker, at most one chassis
   (one to eight GPUs) or one tray (one to four GPUs) per host, and consistent total/role watts.
 - Workers that share a host are one chassis or tray, modeled at their combined GPU count and

@@ -71,6 +71,14 @@ readings combine CPU and LPDDR5X power; a module reading already includes GPU
 power. Missing measurements stay unavailable. These fields add no CPU samples to
 the `gpu-metrics` view and do not change the CLI export format.
 
+## Vera Rubin CPU plus GPU power
+
+`vr200` rows may include `avg_total_vera_plus_gpu_power_w` /
+`total_vera_plus_gpu_energy_j`: both Vera sockets' Total Input Power plus every GPU
+on those hosts, only when every host had all 4 GPUs sampled. They include GPU
+power: use them only when `cpu_power_valid === 1` and `power_valid === 1`, and
+never add GPU power to them.
+
 ## Idle measurements
 
 Runs that hold the server idle before the first request may include

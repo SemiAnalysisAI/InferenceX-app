@@ -16,6 +16,21 @@ describe('Line Labels Toggle', () => {
     expandLegendAdvanced();
   });
 
+  it('draws an engine name on the same line as the rest of its label', () => {
+    cy.get<SVGTextElement>(
+      '[data-testid="scatter-graph"] g.line-label .ll-text:has(.engine-logo-slot)',
+    ).should(($labels) => {
+      for (const label of $labels) {
+        const centers = Array.from({ length: label.getNumberOfChars() }, (_, index) => {
+          const { y, height } = label.getExtentOfChar(index);
+          return y + height / 2;
+        });
+        const spread = Math.max(...centers) - Math.min(...centers);
+        expect(spread, label.textContent!).to.be.lessThan(0.2);
+      }
+    });
+  });
+
   it('line labels stay in the foreground after zooming', () => {
     cy.get('#scatter-line-labels').should('have.attr', 'data-state', 'checked');
 

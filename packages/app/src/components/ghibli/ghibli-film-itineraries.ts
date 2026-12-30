@@ -1,3 +1,4 @@
+import { group as groupBy } from 'd3';
 import type { StockGoals } from '@/components/effects/chart-goals';
 import { frontierRuns } from './ghibli-goals';
 
@@ -186,7 +187,7 @@ export function filmItinerary<P extends ItineraryPoint>(
     };
   }
   if (k === 'march' || k === 'stride' || k === 'ascent') {
-    const lines = [...Map.groupBy(a, (p) => `${p.datum.hwKey}/${p.datum.precision}`).entries()]
+    const lines = [...groupBy(a, (p) => `${p.datum.hwKey}/${p.datum.precision}`).entries()]
       .sort(([left], [right]) => left.localeCompare(right))
       .map(([, g]) => g.toSorted((p, q) => p.datum.x - q.datum.x));
     if (k === 'march') {
@@ -267,9 +268,9 @@ export function filmItinerary<P extends ItineraryPoint>(
     };
   }
   if (k === 'railway') {
-    const lines = [
-      ...Map.groupBy(a, (p) => `${p.datum.hwKey}/${p.datum.precision}`).values(),
-    ].filter((g) => g.length > 1);
+    const lines = [...groupBy(a, (p) => `${p.datum.hwKey}/${p.datum.precision}`).values()].filter(
+      (g) => g.length > 1,
+    );
     const avg = (g: P[]) => g.reduce((n, p) => n + p.datum.y, 0) / g.length;
     const track = lines.sort((p, q) => avg(p) - avg(q))[0]?.sort((p, q) => p.datum.x - q.datum.x);
     if (!track) return null;

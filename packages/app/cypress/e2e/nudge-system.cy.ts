@@ -1,3 +1,6 @@
+import { RECAP_MODAL_REPEAT_MS } from '@/lib/nudges/recap-modal';
+import { setRecapWindow } from '../support/recap-clock';
+
 function clearAllNudgeStorage(win: Cypress.AUTWindow) {
   const keys = [
     'inferencex-starred',
@@ -20,6 +23,115 @@ function clearAllNudgeStorage(win: Cypress.AUTWindow) {
 beforeEach(() => {
   cy.clearAllLocalStorage();
   cy.clearAllSessionStorage();
+});
+
+const RECAP_KEY = 'inferencex-recap-2026-modal-dismissed';
+const NEWS_KEY = 'inferencex-landing-news-modal-dismissed';
+
+const showRecap = (win: Cypress.AUTWindow) => win.localStorage.removeItem(RECAP_KEY);
+
+describe('2026 recap dialog', { testIsolation: true }, () => {
+  const dialog = '[data-testid="recap-modal"]';
+
+  beforeEach(() => setRecapWindow('open'));
+
+  for (const [path, title, play, close, width, height] of [
+    ['/', 'InferenceX 2026 Recap', 'Play video', 'Close', 1440, 900],
+    ['/infx/gpu-specs', 'InferenceX 2026 Recap', 'Play video', 'Close', 844, 390],
+    ['/zh', 'InferenceX 2026 年度回顾', '播放视频', '关闭', 360, 568],
+    ['/zh/infx/gpu-specs', 'InferenceX 2026 年度回顾', '播放视频', '关闭', 1440, 900],
+  ] as const) {
+    it(`replaces the news dialog on ${path}, plays on request and stays closed`, () => {
+      cy.viewport(width, height);
+      cy.visit(path, {
+        onBeforeLoad(win) {
+          showRecap(win);
+          win.localStorage.removeItem(NEWS_KEY);
+          cy.stub(win.HTMLMediaElement.prototype, 'play').as('play').resolves();
+        },
+      });
+      cy.get(`${dialog} h2`).should('have.text', title);
+      cy.get('[data-testid="launch-modal"]').should('not.exist');
+      cy.get('[data-testid="recap-video"]').should('have.attr', 'preload', 'none');
+      cy.get('@play').should('not.have.been.called');
+      cy.get(dialog).should(($dialog) => {
+        const rect = $dialog[0].getBoundingClientRect();
+        expect(rect.top).to.be.at.least(0);
+        expect(rect.left).to.be.at.least(0);
+        expect(rect.bottom).to.be.at.most(height);
+        expect(rect.right).to.be.at.most(width);
+        const video = $dialog.find('video')[0].getBoundingClientRect();
+        expect(video.width / video.height).to.be.closeTo(16 / 9, 0.02);
+        expect(video.bottom).to.be.at.most(rect.bottom);
+      });
+      cy.get(`${dialog} button[aria-label="${play}"]`).click();
+      cy.get('@play').should('have.been.calledOnce');
+      cy.get('[data-testid="recap-video"]').should('have.attr', 'controls');
+      cy.get('[data-testid="recap-video"]').should('be.focused');
+      cy.get(`${dialog} button[aria-label="${close}"]`).click();
+      cy.get(dialog).should('not.exist');
+      cy.window().then((win) => {
+        expect(Number(win.localStorage.getItem(RECAP_KEY))).to.be.closeTo(win.Date.now(), 60_000);
+        expect(win.localStorage.getItem(NEWS_KEY)).to.equal(null);
+      });
+    });
+  }
+
+  it('shows neither dialog after the recap is closed, even with news never dismissed', () => {
+    cy.visit('/', { onBeforeLoad: (win) => win.localStorage.removeItem(NEWS_KEY) });
+    waitForNewsIdle();
+    cy.get(dialog).should('not.exist');
+    cy.get('[data-testid="launch-modal"]').should('not.exist');
+  });
+
+  for (const [name, saved, shown] of [
+    [
+      'closed just under six hours ago',
+      (now: number) => now - RECAP_MODAL_REPEAT_MS + 60_000,
+      false,
+    ],
+    ['closed six hours ago', (now: number) => now - RECAP_MODAL_REPEAT_MS, true],
+    ['closed when dismissal was permanent', () => 1, true],
+  ] as const) {
+    it(`${shown ? 'shows' : 'does not show'} the recap to a visitor who ${name}`, () => {
+      cy.visit('/', {
+        onBeforeLoad(win) {
+          win.localStorage.setItem(RECAP_KEY, String(saved(win.Date.now())));
+          win.localStorage.removeItem(NEWS_KEY);
+        },
+      });
+      if (shown) cy.get(dialog).should('be.visible');
+      else {
+        waitForNewsIdle();
+        cy.get(dialog).should('not.exist');
+      }
+      cy.get('[data-testid="launch-modal"]').should('not.exist');
+    });
+  }
+
+  it('does not reopen during a visit that outlasts the six hours', () => {
+    cy.visit('/', { onBeforeLoad: showRecap });
+    cy.get(`${dialog} button[aria-label="Close"]`).click();
+    cy.get(dialog).should('not.exist');
+    cy.window().then((win) => {
+      const later = win.Date.now() + RECAP_MODAL_REPEAT_MS;
+      win.Date.now = () => later;
+    });
+    waitForNewsIdle();
+    cy.get(dialog).should('not.exist');
+  });
+
+  it('gives way to the news dialog once the window ends', () => {
+    setRecapWindow('over');
+    cy.visit('/', {
+      onBeforeLoad(win) {
+        showRecap(win);
+        win.localStorage.removeItem(NEWS_KEY);
+      },
+    });
+    cy.get('[data-testid="launch-modal"]').should('be.visible');
+    cy.get(dialog).should('not.exist');
+  });
 });
 
 /**
@@ -58,7 +170,7 @@ describe('Landing nudges — modals', { testIsolation: true }, () => {
     });
     cy.get('[data-testid="launch-banner"]').should('not.exist');
     cy.get('[data-new-badge]:visible')
-      .should('have.length', 4)
+      .should('have.length', 5)
       .then(($badges) => {
         const sizes = [...$badges].map((badge) => {
           const rect = badge.getBoundingClientRect();
@@ -100,7 +212,7 @@ describe('Landing nudges — modals', { testIsolation: true }, () => {
   });
 });
 
-const LAUNCH_MODAL_KEY = 'inferencex-landing-news-modal-dismissed';
+const LAUNCH_MODAL_KEY = NEWS_KEY;
 
 function showLaunchModal(win: Cypress.AUTWindow) {
   clearAllNudgeStorage(win);
@@ -130,6 +242,8 @@ function changeRun(search: string) {
 }
 
 describe('Shared news dialog', { testIsolation: true }, () => {
+  beforeEach(() => setRecapWindow('over'));
+
   it('keeps the closed submission block in front of the dashboard', () => {
     cy.visit('/infx/inference?unofficialRun=46496439253', { onBeforeLoad: showLaunchModal });
     cy.get('[data-testid="closed-submission-modal"]').should('be.visible').and('be.focused');
@@ -183,6 +297,8 @@ describe('Shared news dialog', { testIsolation: true }, () => {
 });
 
 describe('Landing nudges — news feed', { testIsolation: true }, () => {
+  beforeEach(() => setRecapWindow('over'));
+
   for (const [path, label, copied, prompt, close] of [
     ['/', 'Copy AI agent prompt', 'Prompt copied', 'Subscribe me to InferenceX news.', 'Close'],
     ['/zh', '复制 AI Agent 提示词', '提示词已复制', '帮我订阅 InferenceX 动态。', '关闭'],
@@ -404,6 +520,8 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
 });
 
 describe('Paused landing banner', { testIsolation: true }, () => {
+  beforeEach(() => setRecapWindow('over'));
+
   it('stays absent after closing the news feed and reloading on mobile', () => {
     cy.viewport(375, 812);
     cy.visit('/', { onBeforeLoad: showLaunchModal });
@@ -437,9 +555,11 @@ describe('Dashboard nudges — reproducibility toast', () => {
         expect(win.localStorage.getItem('inferencex-reproducibility-nudge-dismissed')).to.eq('1');
       });
       cy.reload();
-      // The filter hint timer (2.5s) fires after the reproducibility timer (1.5s), so the inline
-      // filter hint appearing proves the reproducibility nudge stayed hidden.
+      // The inline filter hint proves that the reloaded engine armed its timers, so 2.5s more
+      // covers the reproducibility timer (1.5s).
       tickUntilVisible(clock, '[data-testid="filter-hint-nudge"]');
+      cy.tick(2500);
+      waitForRender();
       cy.get('[data-testid="reproducibility-nudge"]').should('not.exist');
     });
   });
@@ -454,10 +574,9 @@ function suppressCompetingDashboardToasts(win: Cypress.AUTWindow) {
 describe('Dashboard nudges — inline filter hint', () => {
   it('does not show the filter-hint nudge outside the inference tab', () => {
     cy.clock(Date.now(), ['setTimeout', 'clearTimeout']).then((clock) => {
-      cy.visit('/infx/evaluation', { onBeforeLoad: suppressCompetingDashboardToasts });
-      // The evaluation toast (1.5s) proves the hydrated engines have armed their timers.
-      tickUntilVisible(clock, '[data-testid="eval-samples-nudge"]');
-      cy.tick(2500);
+      cy.visit('/infx/evaluation', { onBeforeLoad: clearAllNudgeStorage });
+      // The reproducibility toast (1.5s) proves that the dashboard engine armed its triggers.
+      tickUntilVisible(clock, '[data-testid="reproducibility-nudge"]');
       cy.get('[data-testid="filter-hint-nudge"]').should('not.exist');
     });
   });
@@ -490,7 +609,6 @@ describe('Dashboard nudges — inline filter hint', () => {
       cy.visit('/infx/inference?g_model=DeepSeek-V4-Pro', {
         onBeforeLoad: suppressCompetingDashboardToasts,
       });
-      cy.get('[data-testid="filter-hint-nudge"]').should('not.exist');
       tickUntilVisible(clock, '[data-testid="filter-hint-nudge"]');
       cy.get('[data-testid="filter-hint-nudge"]')
         .should('be.visible')
@@ -504,9 +622,8 @@ describe('Dashboard nudges — inline filter hint', () => {
         .invoke('getItem', 'inferencex-filter-hint-nudge-dismissed')
         .should('eq', '1');
 
-      // Let the reproducibility toast (1.5s) prove that the reloaded engine armed its timers.
-      // Showing it re-arms every pending trigger, so 2.5s more covers the filter-hint timer once
-      // its legend slot has mounted.
+      // Let the reproducibility toast (1.5s) prove that the reloaded engine armed its triggers.
+      // The filter hint would then appear together with its legend slot.
       cy.window().then((win) => {
         win.localStorage.removeItem('inferencex-reproducibility-nudge-dismissed');
       });
@@ -516,7 +633,6 @@ describe('Dashboard nudges — inline filter hint', () => {
         clock.tick(100);
         expect($body.find('[data-slot="chart-legend-wrapper"]')).to.have.length.at.least(1);
       });
-      cy.tick(2500);
       waitForRender();
       cy.get('[data-testid="filter-hint-nudge"]').should('not.exist');
     });
@@ -560,6 +676,7 @@ describe('Nudge scope isolation', () => {
   });
 
   it('dashboard nudges do not appear on landing page', () => {
+    setRecapWindow('over');
     cy.clock(Date.now(), ['setTimeout', 'clearTimeout']);
     cy.visit('/', {
       onBeforeLoad(win) {

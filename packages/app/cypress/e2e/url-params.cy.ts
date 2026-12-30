@@ -231,7 +231,7 @@ describe('URL Parameter Persistence', () => {
       cy.get('[data-testid="model-selector"]').click();
       cy.contains('[role="option"]', 'Qwen3.5 397B').click();
       cy.get('[data-testid="model-selector"]').should('contain.text', 'Qwen3.5 397B');
-      cy.get('[data-testid="tab-trigger-submissions"]').click();
+      cy.get('[data-testid="footer-link-submissions"]').scrollIntoView().click();
       cy.url().should('include', '/infx/submissions');
       cy.get('[data-testid="tab-trigger-inference"]').click();
 
@@ -247,7 +247,7 @@ describe('URL Parameter Persistence', () => {
 
       cy.get('[data-testid="model-selector"]').click();
       cy.contains('[role="option"]', 'Qwen3.5 397B').click();
-      cy.get('[data-testid="tab-trigger-evaluation"]').click();
+      cy.get('[data-testid="footer-link-evaluation"]').scrollIntoView().click();
       cy.location('pathname').should('eq', '/infx/evaluation');
       cy.get('[data-testid="tab-trigger-inference"]').click();
       cy.location('pathname').should('eq', '/infx/inference');

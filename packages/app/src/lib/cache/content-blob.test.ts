@@ -25,6 +25,7 @@ mock.module('@vercel/blob', () => ({
 import { put } from '@vercel/blob';
 
 import {
+  cachedJsonPiecesStoringContentBlob,
   cachedJsonStoringContentBlob,
   contentBlobKey,
   contentBlobKeyOf,
@@ -105,6 +106,15 @@ describe('contentBlobRedirect', () => {
     expect(await contentBlobRedirect(request(), KEY)).toBeNull();
   });
 
+  it('serves the route itself when the client switches the redirect off', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
+    const noRedirect = new Request('http://localhost/api/v1/x?id=1&redirect=0', {
+      headers: { 'Accept-Encoding': 'gzip, br' },
+    });
+    expect(await contentBlobRedirect(noRedirect, KEY)).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('never redirects clients that cannot decode gzip', async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
     expect(await contentBlobRedirect(request('identity'), KEY)).toBeNull();
@@ -155,6 +165,28 @@ describe('cachedJsonStoringContentBlob', () => {
     expect(await response.json()).toEqual(data);
     await Promise.all(afterTasks.pending);
     expect(warn).toHaveBeenCalled();
+  });
+});
+
+describe('cachedJsonPiecesStoringContentBlob', () => {
+  const pieces = ['{"cids":["é"],', '"requests":{"turn":[', '0,1,1', ']}}'];
+
+  it('serves the joined pieces and stores the bytes it served', async () => {
+    const response = await cachedJsonPiecesStoringContentBlob(request(), pieces, KEY);
+    const served = Buffer.from(await response.arrayBuffer());
+    expect(response.headers.get('Content-Encoding')).toBe('gzip');
+    expect(gunzipSync(served).toString()).toBe(pieces.join(''));
+    await Promise.all(afterTasks.pending);
+    const [path, body] = mockPut.mock.calls[0]!;
+    expect(path).toBe('test-cache/content/ns-v1/abc.json.gz');
+    expect(served.equals(body as Buffer)).toBe(true);
+  });
+
+  it('unpacks for clients without gzip and stores nothing without a key', async () => {
+    const response = await cachedJsonPiecesStoringContentBlob(request('identity'), pieces, null);
+    expect(await response.text()).toBe(pieces.join(''));
+    await Promise.all(afterTasks.pending);
+    expect(mockPut).not.toHaveBeenCalled();
   });
 });
 

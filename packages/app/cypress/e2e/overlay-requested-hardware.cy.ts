@@ -1,8 +1,4 @@
-import {
-  availabilityBody,
-  interceptDerivedAgenticMetrics,
-  unlockAgenticGate,
-} from '../support/e2e';
+import { availabilityBody, unlockAgenticGate } from '../support/e2e';
 import {
   AGENTIC_DATE,
   availability,
@@ -29,7 +25,6 @@ function interceptOfficial(rows: readonly { hardware: string; framework: string 
     ),
   });
   cy.intercept('GET', '/api/v1/benchmarks*', { body: rows });
-  interceptDerivedAgenticMetrics();
 }
 
 function interceptOverlay() {

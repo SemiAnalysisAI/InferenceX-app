@@ -86,8 +86,21 @@ describe('AIPerf phase log identity', () => {
     expect(await readAgentxPhaseLog(profile, 1341)).toBeNull();
   });
 
-  it('binds failed requests to both PhaseRunner counts and to their own error records', async () => {
-    const failed = complete.replace('errors=0', 'errors=1');
+  it.each([
+    ['', ''],
+    [' | sessions: completed=5, cancelled=0', ' | ended_on_truncation=1 (skipped_turns=4)'],
+  ])('reads the completion line of AgentX harness 1.1 (%s%s)', async (sessions, truncated) => {
+    const line = `${runner}complete | completed=10, cancelled=2, worker_errors=0${sessions}${truncated} | elapsed=3630.00s | grace_period_timeout=True`;
+    expect(await read(sending, line, stats)).toEqual({
+      sent: 12,
+      completed: 10,
+      cancelled: 2,
+      errors: 0,
+    });
+  });
+
+  it.each(['errors', 'worker_errors'])('binds failed requests to every count (%s)', async (key) => {
+    const failed = complete.replace('errors=0', `${key}=1`);
     const bound = stats
       .replace('final_request_errors=0', 'final_request_errors=1')
       .replace('success_records=10, error_records=0', 'success_records=9, error_records=1');

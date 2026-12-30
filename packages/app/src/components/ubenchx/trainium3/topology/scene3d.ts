@@ -827,6 +827,12 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointerup', onPointerUp);
   canvas.addEventListener('webglcontextlost', onContextLost);
+  // A restored context starts with an empty drawing buffer.
+  const onContextRestored = () => {
+    dirty = true;
+    requestFrame();
+  };
+  canvas.addEventListener('webglcontextrestored', onContextRestored);
 
   const spherical = new THREE.Spherical();
   const nudge: Scene3D['nudge'] = (turn, tilt, zoom) => {
@@ -959,6 +965,7 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
       controls.dispose();
       clearMarks(hintedMarks);
       clearMarks(selectedMarks);

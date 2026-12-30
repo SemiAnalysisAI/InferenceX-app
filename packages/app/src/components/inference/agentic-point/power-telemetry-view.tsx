@@ -61,6 +61,7 @@ const STRINGS = {
 interface Props {
   id: number;
   enabled: boolean;
+  /** Omitted for a run whose pools are on different chips: its traces draw no rated lines. */
   hardware?: string;
   serverMetricsEnabled?: boolean;
 }
@@ -141,6 +142,7 @@ export function PowerTelemetryView({ id, enabled, hardware, serverMetricsEnabled
       <GpuTelemetryPanels
         series={selectedSeries}
         hardware={hardware}
+        ratedReferences={hardware !== undefined}
         analyticsPrefix="inference_agentic_power"
         analyticsProps={{ id }}
         note={t.sharedNote}

@@ -6,6 +6,7 @@ export const PUBLIC_API_ERRORS = {
   notFound: 'Not found',
   unknownModel: 'Unknown model',
   invalidDate: 'Invalid date format (YYYY-MM-DD required)',
+  invalidDateRange: 'from must be on or before to',
   benchmarkHistoryParameters: 'model, isl, and osl are required',
   idRequired: 'id is required (benchmark_result_id)',
   idsRequired: 'ids query param is required',

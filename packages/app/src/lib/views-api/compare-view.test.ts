@@ -108,6 +108,52 @@ describe('buildCompareTable', () => {
       expect(row.deltaPct).toBeNull();
     }
   });
+
+  describe('with a chip that has no published rate', () => {
+    // 950PR is registered without a cost tier, so its costs are stored as 0.
+    const rows = ROWS.map((row) =>
+      row.hardware === 'h200' ? { ...row, hardware: '950pr' as const } : row,
+    );
+    const { ssrRows } = computeCompareTableData(rows, 'b200', '950pr', '1k/1k', 'fp8');
+
+    it('returns null costs and no per-dollar winner on either side', () => {
+      expect(ssrRows.length).toBeGreaterThan(0);
+      expect(ssrRows.every((row) => row.b?.cost === 0)).toBe(true);
+      const flipped = ssrRows.map((row) => ({ ...row, a: row.b, b: row.a }));
+      for (const table of [
+        buildCompareTable(ssrRows, 'per-dollar', 'b200', '950pr'),
+        buildCompareTable(flipped, 'per-dollar', '950pr', 'b200'),
+      ]) {
+        for (const row of table) {
+          const unpriced = row.a?.hardware === '950pr' ? row.a : row.b;
+          const priced = row.a?.hardware === '950pr' ? row.b : row.a;
+          expect(unpriced).toMatchObject({
+            costPerMtok: null,
+            costPerMtokInput: null,
+            costPerMtokOutput: null,
+          });
+          expect(unpriced?.throughputPerGpu).toBeGreaterThan(0);
+          expect(priced?.costPerMtok).toBeGreaterThan(0);
+          expect(row.winner).toBeNull();
+          expect(row.deltaPct).toBeNull();
+        }
+      }
+    });
+
+    it('does not win a tier it holds alone, but still competes on throughput', () => {
+      const alone = ssrRows.map((row) => ({ ...row, a: null }));
+      for (const row of buildCompareTable(alone, 'per-dollar', 'b200', '950pr')) {
+        expect(row.winner).toBeNull();
+      }
+      for (const row of buildCompareTable(alone, 'default', 'b200', '950pr')) {
+        expect(row.winner).toBe('950pr');
+      }
+      for (const row of buildCompareTable(ssrRows, 'default', 'b200', '950pr')) {
+        expect(row.winner).toBe('b200');
+        expect(row.deltaPct).toBeGreaterThan(0);
+      }
+    });
+  });
 });
 
 describe('compareRowsAtTiers', () => {
@@ -143,9 +189,8 @@ describe('buildSpecDecodeBreakdown', () => {
       ROWS,
       'b200',
       'h200',
-      1024,
-      1024,
-      'fp8',
+      '1k/1k',
+      ['fp8'],
       TABLE_DATA.defaultTargets,
     );
     expect(breakdown).toHaveLength(1);
@@ -158,7 +203,13 @@ describe('buildSpecDecodeBreakdown', () => {
 describe('compareViewCsvRows', () => {
   it('flattens one row per tier with a_/b_ prefixes', () => {
     const table = buildCompareTable(TABLE_DATA.ssrRows, 'default', 'b200', 'h200');
-    const csvRows = compareViewCsvRows(table, 'DeepSeek-R1-0528', 'b200', 'h200', '1k/1k');
+    const csvRows = compareViewCsvRows(
+      table,
+      'DeepSeek-R1-0528',
+      { id: 'b200', hardware: 'b200' },
+      { id: 'h200', hardware: 'h200' },
+      '1k/1k',
+    );
     expect(csvRows).toHaveLength(table.length);
     expect(csvRows[0]).toMatchObject({
       model: 'DeepSeek-R1-0528',
@@ -166,6 +217,10 @@ describe('compareViewCsvRows', () => {
       a_hardware: 'b200',
       b_hardware: 'h200',
       winner: 'b200',
+      a_side: 'b200',
+      b_side: 'h200',
     });
+    // Existing consumers read columns by position, so new ones stay last.
+    expect(Object.keys(csvRows[0]).slice(-3)).toEqual(['b_clamped', 'a_side', 'b_side']);
   });
 });

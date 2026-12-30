@@ -109,6 +109,19 @@ export function legendLabel(label: string, panelHardware: string): string {
   return hardware === panelHardware && framework ? framework : label;
 }
 
+/**
+ * Legend names for systems drawn together: just the SKU (`MI355X`, `GB300 NVL72`), unless two
+ * systems share a SKU, in which case those keep their framework.
+ */
+export function skuLegendLabels(labels: readonly string[], panelHardware: string): string[] {
+  const hardware = labels.map((label) => splitSystemLabel(label).hardware);
+  return labels.map((label, index) =>
+    hardware.filter((name) => name === hardware[index]).length > 1
+      ? legendLabel(label, panelHardware)
+      : hardware[index],
+  );
+}
+
 /** The title's own multiplier (`58x`, `2.3×`). `MI355X` is a chip, not a multiplier. */
 export function titleMultiplier(title: string): string | null {
   const match =
@@ -241,11 +254,15 @@ export async function newsThumbnailChart(entry: NewsEntry): Promise<ThumbnailCha
       .toSorted((a, b) => peak(b.points) - peak(a.points));
     const shown = [focus, ...others].slice(0, MAX_SERIES);
     const panel = splitSystemLabel(focus.series.label).hardware;
+    const names = skuLegendLabels(
+      shown.map(({ series }) => series.label),
+      panel,
+    );
     return {
       ...axes(view),
       meta: panelLabel(focus.series.label),
-      curves: shown.map(({ series, points }, index) => ({
-        label: legendLabel(series.label, panel),
+      curves: shown.map(({ points }, index) => ({
+        label: names[index],
         color: PEN[index],
         dashed: index >= 2,
         points,
@@ -267,12 +284,20 @@ export async function newsThumbnailChart(entry: NewsEntry): Promise<ThumbnailCha
     const hardware = [...new Set(labels.map((series) => splitSystemLabel(series.label).hardware))];
     const panel = hardware.length === 1 ? hardware[0] : '';
     const curves: ThumbnailCurve[] = [];
+    const named = gpus.map(
+      (key) =>
+        (
+          after.series.find((series) => isSystem(series.hwKey, key)) ??
+          before.series.find((series) => isSystem(series.hwKey, key))
+        )?.label ?? '',
+    );
+    const names = skuLegendLabels(named, panel);
     gpus.forEach((key, index) => {
       const now = after.series.find((series) => isSystem(series.hwKey, key));
       const then = before.series.find((series) => isSystem(series.hwKey, key));
       const name = now ?? then;
       if (!name) return;
-      const prefix = gpus.length > 1 ? `${legendLabel(name.label, panel)} · ` : '';
+      const prefix = gpus.length > 1 ? `${names[index]} · ` : '';
       if (now) {
         curves.push({
           label: `${prefix}${shortDate(compare.after)}`,

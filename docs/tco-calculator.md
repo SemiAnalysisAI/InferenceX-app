@@ -65,6 +65,7 @@ Per-tab hardware visibility is already how the calculator treats official data �
 ### Honesty in the tooltip
 
 - **Clamped values.** `interpolateForGPU` clamps the target into each series' measured range and always returns a value, so a bar can be showing its nearest edge point rather than an interpolation. This is pre-existing across GPUs with different ranges, but widening the slider to cover overlay operating points makes it reachable for every official bar at once — which would turn a side-by-side overlay delta into a real-vs-clamped comparison. Results carry a `clamped` flag and the tooltip says so. (Narrowing the slider back is not the fix: it only moves the clamping onto the overlay bars, and an overlay-only model loses its bounds entirely.)
+- **The measured range covers every run, not just the frontier.** A run that is slower than another and also delivers less is not on the frontier, so the frontier can start above a target that was measured on both sides. Such a read is the frontier's first run and is not `clamped`; `clampedBelow` means the target is below every run (`lowestMeasured`). Fleet Lifecycle, Historical Trends, the overview and the rankings use the same rule.
 - **Escaping.** The tooltip is a hand-built HTML string injected with `.html()`, and branch names and run URLs come from the GitHub API for whatever run id the user pasted. Everything untrusted goes through `escapeHtml` (`lib/shared/utils`). The y-axis tick labels render the same branch but go through d3 `.text()`, and the legend entry is React — both already safe.
 
 The calculator supports both fixed-sequence and Agentic scenarios through
@@ -130,12 +131,13 @@ to total tok/s/GPU.
 
 Agentic points use the same measured cache-tier rule as Fleet Lifecycle: GPU plus
 external when the external metric is present, otherwise GPU plus CPU, clamped to
-`[0,1]`. Missing cache telemetry bills the input stream at the uncached price, except on GB300, where `pricingCacheHitRate` falls back to the row's `theoretical_cache_hit_rate`.
+`[0,1]`. An agentic row without cache telemetry has an unknown cached share, not an empty one, so it gets no revenue. On GB300, `pricingCacheHitRate` falls back to the row's `theoretical_cache_hit_rate`.
 Historical Trends uses the same component-wise calculation as Fleet Lifecycle:
 it splines total throughput, input-token share, and measured cache hit separately
 on the total-throughput frontier, clamps each to its measured range, and only then
-applies the selected prices. A frontier with cache telemetry on only some knots
-opts out of the cache discount instead of inventing zero-hit measurements.
+applies the selected prices. A sweep whose frontier has a knot without a cache rate
+gets no revenue point. The calculator, Fleet Lifecycle, and the interpolated Profit
+Estimator spline the knots that have one and miss it only next to a knot without one.
 
 Neither mode is the fleet lifecycle section's realized-revenue model: it does not
 model availability or rollout, and its cached price comes from the selected price
@@ -391,11 +393,10 @@ Selling `hit` of the stream at `ratio` of the price is exactly the same revenue 
 selling `hit × ratio` of it at full price, which is why one factor on the rate
 does the whole job and the input price stays the fresh-token price.
 
-**A partly-measured frontier opts out.** `interpolateForGPU` splines the rate only when
-_every_ frontier point carries one; substituting 0 for the missing points would invent a
-dip in the cached fraction and overstate the billable rate. Opting out bills every input
-token at full price instead, which overstates revenue and margin when the missing point
-actually had cache hits.
+**An unknown rate has no price.** `interpolateForGPU` splines the frontier points that
+carry a rate and returns none next to a point without one. Substituting 0 would bill every
+input token at full price and overstate revenue several times over. Fleet Lifecycle skips
+an earlier step without a rate and names a chip whose newest step has none below the chart.
 
 `cacheReadRatio` is the one user input here, labelled `Cached input (% of price)`
 and defaulting to 10% (the ratio DeepSeek and Anthropic both publish). The cached

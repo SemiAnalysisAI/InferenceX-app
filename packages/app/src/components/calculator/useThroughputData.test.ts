@@ -413,14 +413,18 @@ describe('interpolateForGPU', () => {
       expect(result!.cacheHitRate).toBeUndefined();
     });
 
-    it('opts the whole frontier out when only some points carry a rate', () => {
-      const result = interpolateForGPU(
-        withCache([0.9, undefined]),
-        30,
-        'interactivity_to_throughput',
-        'costh',
-      );
-      expect(result!.cacheHitRate).toBeUndefined();
+    it('only misses a rate next to the run without one', () => {
+      const [slowest, ...measured] = withCache([undefined, 0.4, 0.8]);
+      const points = [{ ...slowest, cacheIncomplete: true }, ...measured];
+      const at = (target: number) =>
+        interpolateForGPU(points, target, 'interactivity_to_throughput', 'costh')!;
+      expect(at(30).cacheIncomplete).toBe(true);
+      expect(at(30).cacheHitRate).toBeUndefined();
+      expect(at(40).cacheIncomplete).toBeUndefined();
+      expect(at(40).cacheHitRate).toBe(0.4);
+      expect(at(50).cacheIncomplete).toBeUndefined();
+      expect(at(50).cacheHitRate).toBeGreaterThan(0.4);
+      expect(at(50).cacheHitRate).toBeLessThan(0.8);
     });
 
     it('carries the rate through the single-point path too', () => {
@@ -1609,6 +1613,17 @@ describe('interpolateForGPU clamped flag', () => {
   it('is set for a target below every measured point', () => {
     const result = interpolateForGPU(points, 1, 'interactivity_to_throughput', 'costh');
     expect(result?.clamped).toBe(true);
+  });
+
+  it('is falsy when only runs past saturation were slower than the target', () => {
+    const saturated = [makePoint({ interactivity: 10, throughput: 400 }), ...points.slice(1)];
+    expect(interpolateForGPU(saturated, 30, 'interactivity_to_throughput', 'costh')).toMatchObject({
+      value: 600,
+      clamped: false,
+    });
+    expect(
+      interpolateForGPU(saturated, 5, 'interactivity_to_throughput', 'costh')?.clampedBelow,
+    ).toBe(true);
   });
 
   it('is set on the single-point path when the target misses that point', () => {

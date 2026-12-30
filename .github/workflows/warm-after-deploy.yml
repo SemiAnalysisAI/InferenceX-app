@@ -57,9 +57,9 @@ jobs:
           : "${APP_URL:?APP_URL repository variable is not set}"
           bun run admin:cache:warmup "$APP_URL" --dashboard
 
-      # A deployment that changes the video History projection starts without a current
-      # snapshot. Rebuild it once here. It writes nothing when every record is current.
-      - name: Backfill video History snapshot
+      # A deployment that changes the video History or clips projection starts without current
+      # files. Rebuild them once here. It writes nothing when every record is current.
+      - name: Backfill video History and clips
         env:
           APP_URL: ${{ vars.APP_URL }}
           INVALIDATE_SECRET: ${{ secrets.VERCEL_INVALIDATE_SECRET }}
@@ -112,11 +112,18 @@ jobs:
             echo "::error::/api/v1/operatorx/runs returned HTTP $status"
             exit 1
           fi
-          for path in '/api/v1/operatorx/compare?op=gemm' '/api/v1/operatorx/compare?op=moe'; do
+          # The first request for a workload or model stores its data. A new format starts without any.
+          url="${APP_URL%/}/api/v1/operatorx/compare"
+          for op in gemm moe attention; do
             curl -sSf --retry 2 --retry-delay 2 --max-time 300 --compressed \
-              -o /dev/null -w "%{http_code} %{time_total}s $path\n" \
-              "${APP_URL%/}$path" "${headers[@]}"
+              -o "$RUNNER_TEMP/compare.json" -w "%{http_code} %{time_total}s op=$op\n" \
+              "$url?op=$op" "${headers[@]}"
+            jq -r '"op=\(.op)&" + ("workload=\(.workloads[].id | @uri)", "model=\(.modelOptions[] | @uri)")' \
+              "$RUNNER_TEMP/compare.json" >> "$RUNNER_TEMP/selections.txt"
           done
+          xargs -I {} curl -sSf --retry 2 --retry-delay 2 --max-time 300 --compressed \
+            -o /dev/null -w "%{http_code} %{time_total}s {}\n" "$url?{}" "${headers[@]}" \
+            < "$RUNNER_TEMP/selections.txt"
 
       # Last, so a Slack or Blob failure never skips cache warming, and after promotion so
       # announced links already resolve on the production domain.

@@ -593,7 +593,7 @@ def _collective_source(bodies, requests, references, run_id, legacy=False):
         point = series['points'][int(ep[2])]
         component = value if type(value) is dict else {}
         identity = {'suite': 'ep',
-                    'configuration': {key: item for key, item in series.items() if key != 'points'},
+                    'configuration': {key: item for key, item in series.items() if key not in ('points', 'source_sha')},
                     'operation': ep[3],
                     **{key: item for key, item in point.items() if key not in {
                         'components', 'roundtrip_token_rate_at_latency_percentile'}},

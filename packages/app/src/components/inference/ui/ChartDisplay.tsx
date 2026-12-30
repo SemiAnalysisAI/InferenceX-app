@@ -1,6 +1,12 @@
 'use client';
+import { hidesDeployment } from '@/lib/catalog/serving-image';
 import { isVideoModelId } from '@/components/video-benchmark/models';
-import { CHIP_BASIS_METRICS, chipBasisCsvNote } from '@/lib/benchmarks/chip-basis';
+import {
+  CHIP_BASIS_METRICS,
+  chipBasisApplies,
+  chipBasisCsvNote,
+  type ChipBasis,
+} from '@/lib/benchmarks/chip-basis';
 import { applyByUseMemoryCost } from '@/lib/benchmarks/memory-basis';
 import { DISPLAY_MODEL_TO_DB, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 import { track } from '@/lib/analytics/analytics';
@@ -64,11 +70,12 @@ import type {
   OverlayData,
   RenderableGraph,
 } from '@/components/inference/types';
-import { overlayChartData, placeChartOnX } from '@/components/inference/utils';
+import { overlayChartData } from '@/components/inference/utils';
 import {
   comparisonEntryDate,
   isRunComparisonEntry,
   makeRunComparisonEntry,
+  numberDayRuns,
 } from '@/components/inference/utils/comparisonEntry';
 import { dataRunsForDate } from '@/components/inference/utils/runEnumeration';
 import { matchesQuickFilters } from '@/components/inference/utils/quickFilters';
@@ -107,6 +114,7 @@ import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import { type SegmentedToggleOption, SegmentedToggle } from '@/components/ui/segmented-toggle';
 import {
   MetricAssumptionNotes,
+  MixedPoolRatesNote,
   PricesSourceLink,
   metricCostAssumptions,
 } from '@/components/ui/chart-display-helpers';
@@ -114,7 +122,13 @@ import { ChipBasisCaption } from '@/components/ui/chip-basis-toggle';
 import { metricChartTitle, metricLabel, xAxisLabel } from '@/lib/charts/chart-utils';
 import { exportToCsv } from '@/lib/export/csv-export';
 import { knownIssueCsvNote, matchKnownConfigIssues } from '@/lib/benchmarks/known-issues';
-import { getDisplayLabel, getFrameworkLabel } from '@/lib/shared/utils';
+import {
+  calculateCostsForGpus,
+  calculatePowerForGpus,
+  cn,
+  getDisplayLabel,
+  getFrameworkLabel,
+} from '@/lib/shared/utils';
 import { ChartCardSkeleton, ChartViewSkeleton } from '@/components/ui/skeleton';
 import {
   useOverlayScopeReconciliation,
@@ -135,22 +149,14 @@ import {
   shouldFetchComparisonChangelogs,
   useComparisonChangelogs,
 } from '@/hooks/api/use-comparison-changelogs';
-import {
-  derivedModeRoofline,
-  isAgenticOnlyXAxisMode,
-  supportsPointTokenMetric,
-  type RooflineDirection,
-  type XAxisMode,
-} from '@/components/inference/hooks/useChartData';
-import {
-  useDerivedAgenticMetrics,
-  type DerivedAgenticMetric,
-} from '@/hooks/api/use-derived-agentic-metrics';
+import { supportsPointTokenMetric } from '@/components/inference/hooks/useChartData';
 import { useResidentSequenceLengths } from '@/hooks/api/use-resident-sequence-lengths';
 import { getHardwareConfig, isKnownGpu } from '@/lib/catalog/constants';
+import { mixedPoolHardware } from '@/lib/catalog/pool-specs';
 import { plottedChipBases } from '@/components/ui/editable-tco-badges';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { useLocale } from '@/lib/i18n/use-locale';
+import type { Locale } from '@/lib/i18n/i18n';
 
 import { ATOM_FOOTNOTE_MARKER, AtomEngineFootnote } from '@/components/ui/atom-engine-footnote';
 import { OffloadHaloLegendKey } from '@/components/inference/ui/OffloadHaloLegendKey';
@@ -167,7 +173,7 @@ import {
 import { overlayRunIndex } from '@/lib/charts/overlay-run-style';
 import { unplottedModeledPower } from '@/components/inference/utils/power-chip-coverage';
 import { ActiveQuickFilters } from '@/components/inference/ui/ActiveQuickFilters';
-import { ResultContext } from '@/components/ui/result-context';
+import { CaptionField, ResultContext } from '@/components/ui/result-context';
 import { InferenceScenarioSelector } from './InferenceScenarioSelector';
 import { ModelLogo } from '@/components/ui/model-logo';
 
@@ -253,10 +259,10 @@ const STRINGS = {
         ? `Input $${input}/M tok · Output $${output}/M tok`
         : `Uncached $${input}/M tok · Cached $${cached}/M tok · Output $${output}/M tok`,
     updated: 'Updated:',
-    e2eNormIntvtyDisclaimer:
-      'E2E Normalized Interactivity requires persisted per-request traces, so unofficial-run overlays are unavailable for this experimental view.',
+    m4SplitDisclaimer:
+      'MiniMax M4 previews use different speculative decoding settings. We show SGLang and vLLM separately because the results do not isolate engine performance.',
     engineSplitDisclaimer:
-      'Kimi K3.1 Pro’s Inferact DSpark results (vLLM and TokenSpeed) and RadixArk DFlash results (SGLang and TokenSpeed) use different speculative drafters, so the two graphs are not comparable with each other.',
+      'Kimi K3.1 Pro’s Inferact DSpark results (vLLM and TokenSpeed), RadixArk DFlash results (SGLang and TokenSpeed) and CSplash results (vLLM) use different speculative drafters, so the graphs are not comparable with each other.',
     completedSequenceLengths: (count: string) =>
       `Completed requests across all resident points (n=${count})`,
     viewMode: 'View mode',
@@ -272,8 +278,7 @@ const STRINGS = {
       'utility-modeled': `All in Measured · Measured GPU power carried through the InferenceX power model to the utility meter: modeled IT power (chassis CPU, DRAM, NICs, fans, and PSU losses, plus the chassis share of scale-out switches) × assumed PUE ${AIR_COOLED_SYSTEM_PUE} (air-cooled, applied once), divided by the measured GPUs; joules per output token and per total token scale measured joules by the same ratio. On a whole x86 chassis whose run has validated RAPL telemetry, measured CPU package power replaces the modeled host CPU (DRAM stays modeled). On GB200/GB300 NVL72, measured Grace-socket power replaces the modeled CPU and memory when the run has validated socket telemetry (otherwise both are modeled); each tray adds NICs, drives, fans, and conversion loss and an equal share of its rack's NVSwitch trays, power shelves, and scale-out switches, × assumed PUE ${LIQUID_COOLED_RACK_PUE} (liquid-cooled). Host power follows each run's workload state (fixed sequence length, agentic, or agentic with KV cache offload) and whether scale-out is on (more than one chassis or NVL72 rack, disaggregated, or Mooncake KV store runs). Power model revision ${SYSTEM_POWER_MODEL_REVISION.slice(0, 7)}. Requires validated GPU telemetry on supported eight-GPU HGX/OAM or NVL72 hardware; points without values are omitted from the chart, while the table keeps them with their measured GPU power and reason.`,
     },
     vsTtft: (word: string) => `vs. ${word} Time To First Token`,
-    vsE2eLatency: (pctl?: string) =>
-      pctl ? `vs. ${pctl} End-to-end Latency` : 'vs. End-to-end Latency',
+    vsE2eLatency: (pctl: string) => `vs. ${pctl} End-to-end Latency`,
     unregisteredModel: ' (unregistered model) ',
     unregisteredHardware: (hw: string) =>
       `Unregistered hardware ${hw} is labeled by its raw runner name.`,
@@ -292,10 +297,10 @@ const STRINGS = {
         ? `输入 $${input}/百万 token · 输出 $${output}/百万 token`
         : `未缓存 $${input}/百万 token · 缓存 $${cached}/百万 token · 输出 $${output}/百万 token`,
     updated: '更新时间：',
-    e2eNormIntvtyDisclaimer:
-      '端到端归一化交互性需要持久化的逐请求 trace 数据，因此该实验性视图不支持非官方运行覆盖。',
+    m4SplitDisclaimer:
+      'MiniMax M4 的两组预览结果使用不同的推测解码设置，性能差异不能单独归因于引擎，因此分图显示 SGLang 和 vLLM。',
     engineSplitDisclaimer:
-      'Kimi K3.1 Pro 的 Inferact DSpark 结果（vLLM 和 TokenSpeed）与 RadixArk DFlash 结果（SGLang 和 TokenSpeed）使用不同的投机解码 drafter，acceptance length 不同，因此两个图表之间不可直接比较。',
+      'Kimi K3.1 Pro 的 Inferact DSpark 结果（vLLM 和 TokenSpeed）、RadixArk DFlash 结果（SGLang 和 TokenSpeed）与 CSplash 结果（vLLM）使用不同的投机解码 drafter，acceptance length 不同，因此各图表之间不可直接比较。',
     completedSequenceLengths: (count: string) => `当前所有数据点的已完成请求（n=${count}）`,
     viewMode: '视图模式',
     noChartData: '当前模型、场景与筛选条件下没有匹配的基准测试数据。请调整上方筛选条件查看结果。',
@@ -308,7 +313,7 @@ const STRINGS = {
       'utility-modeled': `整体实测功耗 · 将 GPU 实测功耗经 InferenceX 功耗模型推算至市电侧：IT 功耗估算（机箱内 CPU、DRAM、NIC、风扇与 PSU 损耗，加上该机箱分摊的 scale-out 交换机功耗）× 假定 PUE ${AIR_COOLED_SYSTEM_PUE}（风冷，仅应用一次），再除以实测 GPU 数；每输出 token 与每总 token 能耗均按同一比例放大实测能耗。完整分配的 x86 机箱带有已验证的 RAPL 遥测时，以实测 CPU 封装功耗代替主机 CPU 估算值（DRAM 仍为估算值）。GB200/GB300 NVL72 的运行带有已验证的 Grace socket 遥测时，以实测功耗代替 CPU 和内存的估算值（否则二者均按模型估算）；每个 tray 另计网卡、硬盘、风扇和转换损耗，并平均分摊所在机架的 NVSwitch tray、电源架和 scale-out 交换机功耗，再 × 假定 PUE ${LIQUID_COOLED_RACK_PUE}（液冷）。主机功耗按每次运行的工作负载状态（固定序列长度、智能体，或带 KV cache offload 的智能体）以及是否开启 scale-out（跨多个机箱或 NVL72 机架、分离式部署或使用 Mooncake KV 存储的运行）建模。功耗模型版本 ${SYSTEM_POWER_MODEL_REVISION.slice(0, 7)}。需要已验证的 GPU 遥测数据及受支持的八卡 HGX/OAM 或 NVL72 硬件；缺少数值的数据点不绘制，但表格仍保留这些数据点，并显示实测 GPU 功耗和不可用原因。`,
     },
     vsTtft: (word: string) => `vs. ${word === 'Median' ? '中位' : word} 首 token 延迟（TTFT）`,
-    vsE2eLatency: (pctl?: string) => (pctl ? `vs. ${pctl} 端到端延迟` : 'vs. 端到端延迟'),
+    vsE2eLatency: (pctl: string) => `vs. ${pctl} 端到端延迟`,
     unregisteredModel: '（未注册模型）',
     loadError: '基准测试数据加载失败',
     unregisteredHardware: (hw: string) => `未注册硬件 ${hw} 以其原始 runner 名称标注。`,
@@ -333,29 +338,6 @@ function zhHeading(configured: string): string {
     pctl === 'Mean' ? '平均' : pctl === 'Median' ? '中位' : pctl ? `${pctl} ` : '';
   return `vs. ${statisticZh}${subjectZh}`;
 }
-
-interface DerivedXModeSpec {
-  xField: (percentile: string) => string;
-  xLabel: (percentileLabel: string) => string;
-  xLabelZh?: (percentileLabel: string) => string;
-  heading: (percentileLabel: string) => string;
-  headingZh?: (percentileLabel: string) => string;
-  value: (m: DerivedAgenticMetric | undefined, percentile: string) => number | null | undefined;
-  toX: (raw: number) => number;
-}
-
-const DERIVED_X_MODE_SPECS: Partial<Record<XAxisMode, DerivedXModeSpec>> = {
-  'e2e-normalized-interactivity': {
-    xField: (percentile) => `${percentile}_e2e_norm_intvty`,
-    xLabel: (pctl) => `${pctl} E2E Normalized Interactivity (tok/s/user)`,
-    xLabelZh: (pctl) => `${pctl} 端到端归一化交互性 (tok/s/user)`,
-    heading: (pctl) => `vs. ${pctl} E2E Normalized Interactivity`,
-    headingZh: (pctl) => `vs. ${pctl} 端到端归一化交互性`,
-    value: (m, percentile) =>
-      percentile === 'p75' ? m?.p75_e2e_norm_intvty : m?.p90_e2e_norm_intvty,
-    toX: (raw) => raw,
-  },
-};
 
 const VIEW_MODE_OPTIONS: SegmentedToggleOption<InferenceViewMode>[] = [
   {
@@ -384,7 +366,20 @@ export default function ChartDisplay({
   embedded = false,
   centerOnEnter = false,
   headerLevel = 'title',
-}: { embedded?: boolean; centerOnEnter?: boolean; headerLevel?: 'title' | 'card' } = {}) {
+  hideHeading = false,
+  hideLegend = false,
+}: {
+  embedded?: boolean;
+  centerOnEnter?: boolean;
+  headerLevel?: 'title' | 'card';
+  /** For a page whose own title names the chart: keeps the heading for screen readers only. */
+  hideHeading?: boolean;
+  /**
+   * Drops the legend panel and names every curve on the plot instead. A phone-width plot with
+   * more curves than it can label keeps the legend.
+   */
+  hideLegend?: boolean;
+} = {}) {
   const locale = useLocale();
   const t = STRINGS[locale];
   const chartRootRef = useRef<HTMLDivElement>(null);
@@ -413,6 +408,7 @@ export default function ChartDisplay({
     quickFilters,
     minimalChrome,
     userCosts,
+    userPowers,
   } = useInferenceFilters();
   const {
     selectedYAxisMetric,
@@ -552,13 +548,13 @@ export default function ChartDisplay({
     powerXSurface &&
     selectedScenario === Scenario.AgenticTraces &&
     tokenBasisForMetric(selectedYAxisMetric, tokenBasis) === 'uncached';
-  const yMetricLabel = (chartDefinition: ChartDefinition) => {
-    const label = metricLabel(chartDefinition, selectedYAxisMetric, locale);
-    if (!uncachedEnergy) return surfaceMetricText(label, powerXSurface, locale);
+  const yMetricLabel = (chartDefinition: ChartDefinition, labelLocale: Locale = locale) => {
+    const label = metricLabel(chartDefinition, selectedYAxisMetric, labelLocale);
+    if (!uncachedEnergy) return surfaceMetricText(label, powerXSurface, labelLocale);
     const { name, suffix } = powerXChartHeading(
       selectedYAxisMetric,
       label,
-      locale,
+      labelLocale,
       powerCompare === 'none',
       true,
     );
@@ -587,6 +583,7 @@ export default function ChartDisplay({
   const {
     changelogs,
     loading: changelogsLoading,
+    retry: retryChangelogs,
     totalDatesQueried,
   } = useComparisonChangelogs(
     selectedGPUs,
@@ -603,14 +600,13 @@ export default function ChartDisplay({
   const runNumbering = useMemo(() => {
     const map = new Map<string, number>();
     for (const c of changelogs) {
-      dataRunsForDate(c.runConfigs, {
+      const runs = dataRunsForDate(c.runConfigs, {
         modelDbKeys,
         selectedGPUs,
         selectedPrecisions,
         benchmarkType: selectedBenchmarkType,
-      }).forEach((run, idx) => {
-        map.set(makeRunComparisonEntry(c.date, run.runId), idx + 1);
       });
+      numberDayRuns(c.date, runs, map);
     }
     return map;
   }, [changelogs, modelDbKeys, selectedGPUs, selectedPrecisions, selectedBenchmarkType]);
@@ -704,13 +700,15 @@ export default function ChartDisplay({
     localOfficialOverride,
   } = useUnofficialRun();
   const { tcoBasis, chipBasis, selectedDrafter, scenarioResolved } = useGlobalFilterSelection();
+  const engineSplitDisclaimer =
+    selectedModel === 'MiniMax-M4' ? t.m4SplitDisclaimer : t.engineSplitDisclaimer;
   const drafterHelp = powerXLayout && selectedDrafter && (
     <InfoHelp
       label={selectedDrafter.label}
       value="powerx-drafter"
       triggerTestId="engine-split-disclaimer"
     >
-      {t.engineSplitDisclaimer}
+      {engineSplitDisclaimer}
     </InfoHelp>
   );
   const { setChipBasis } = useGlobalFilterActions();
@@ -727,10 +725,6 @@ export default function ChartDisplay({
   const chipBasisControl = useMemo(
     () => ({ value: chipBasis, onChange: setChipBasis, source: 'inference' }),
     [chipBasis, setChipBasis],
-  );
-  const readOnlyChipBasisControl = useMemo(
-    () => ({ ...chipBasisControl, readOnly: true }),
-    [chipBasisControl],
   );
 
   const overlayDataByChartType = useMemo(() => {
@@ -783,9 +777,19 @@ export default function ChartDisplay({
       );
       const memoryPricedData =
         memoryBasis === 'by-use' ? applyByUseMemoryCost(drafterData, tcoBasis) : drafterData;
+      // The same custom cost and power entries official points get, so the overlay stays
+      // on the chart under the custom-value metrics.
+      const customCost =
+        selectedYAxisMetric === 'y_costUser' || selectedYAxisMetric === 'y_tokensPerDollarUser';
+      const customData =
+        customCost && userCosts
+          ? calculateCostsForGpus(memoryPricedData, userCosts, tcoBasis)
+          : selectedYAxisMetric === 'y_powerUser' && userPowers
+            ? calculatePowerForGpus(memoryPricedData, userPowers, tcoBasis)
+            : memoryPricedData;
       const pricedData = usesTokenSalePricing(selectedYAxisMetric)
-        ? applyTokenRevenuePricing(memoryPricedData, tokenRevenuePricing)
-        : memoryPricedData;
+        ? applyTokenRevenuePricing(customData, tokenRevenuePricing)
+        : customData;
       const overlay = overlayChartData(
         pricedData.filter((point) => supportsPointTokenMetric(point, tokenType)),
         rawData.hardwareConfig,
@@ -841,6 +845,8 @@ export default function ChartDisplay({
     powerCompare,
     selectedXAxisMode,
     tokenRevenuePricing,
+    userCosts,
+    userPowers,
     tcoBasis,
     tokenBasis,
     memoryBasis,
@@ -1169,87 +1175,9 @@ export default function ChartDisplay({
     residentSequenceLengthsQuery.data?.requestedPoints
       ? residentSequenceLengthsQuery.data
       : null;
-  const useDerivedXAxis = isAgenticScenario && isAgenticOnlyXAxisMode(selectedXAxisMode);
-  const derivedTargetIds = useMemo(() => {
-    if (!useDerivedXAxis) return [] as number[];
-    const ids = new Set<number>();
-    for (const graph of visibleGraphs) {
-      const points = graph.tableData ?? [
-        ...graph.data,
-        ...(graph.clippedData ?? []).map((entry) => entry.point),
-      ];
-      for (const point of points) {
-        if (point.benchmark_type === 'agentic_traces' && isPersistedBenchmarkId(point.id)) {
-          ids.add(point.id);
-        }
-      }
-    }
-    return [...ids];
-  }, [useDerivedXAxis, visibleGraphs]);
-  const derivedQuery = useDerivedAgenticMetrics(derivedTargetIds, isAgenticScenario);
-  const derivedMetrics = derivedQuery.data;
-  const isDerivedXAxisLoading =
-    useDerivedXAxis &&
-    derivedTargetIds.length > 0 &&
-    (derivedQuery.isPending || derivedQuery.isFetching) &&
-    !derivedMetrics;
-  const derivedSpec = useDerivedXAxis ? DERIVED_X_MODE_SPECS[selectedXAxisMode] : undefined;
-
-  const renderableGraphs = useMemo(() => {
-    if (!isAgenticScenario) return visibleGraphs;
-    if (!derivedMetrics) {
-      if (!derivedSpec && derivedTargetIds.length === 0) return visibleGraphs;
-      return visibleGraphs.map((graph) => ({
-        ...graph,
-        data: [],
-        clippedData: [],
-        tableData: graph.tableData ? [] : undefined,
-        utilizationBaseline: undefined,
-      }));
-    }
-    return visibleGraphs.map((graph) => {
-      const rooflineKey = `${selectedYAxisMetric}_roofline` as keyof typeof graph.chartDefinition;
-      const configuredCorner = graph.chartDefinition[rooflineKey] as RooflineDirection | undefined;
-      const derivedCorner =
-        graph.chartDefinition.chartType === 'e2e'
-          ? derivedModeRoofline(configuredCorner, true)
-          : configuredCorner;
-
-      const preparePoint = (point: InferenceData): InferenceData | null => {
-        const pointId = isPersistedBenchmarkId(point.id) ? point.id : null;
-        if (!derivedSpec) return point;
-        if (pointId === null) return null;
-        const raw = derivedSpec.value(derivedMetrics[pointId], selectedPercentile);
-        if (raw === null || raw === undefined || !Number.isFinite(raw)) return null;
-        return { ...point, x: derivedSpec.toX(raw) };
-      };
-
-      const placed = placeChartOnX(graph, preparePoint);
-      if (!derivedSpec) return placed;
-
-      const chartDefinition = {
-        ...graph.chartDefinition,
-        x_scale_field: derivedSpec.xField(selectedPercentile),
-        x_label: derivedSpec.xLabel(selectedPercentile.toUpperCase()),
-        x_labelZh: (derivedSpec.xLabelZh ?? derivedSpec.xLabel)(selectedPercentile.toUpperCase()),
-        y_latency_limit: undefined,
-        ...(derivedCorner ? { [rooflineKey]: derivedCorner } : {}),
-      };
-      return { ...placed, chartDefinition };
-    });
-  }, [
-    isAgenticScenario,
-    derivedSpec,
-    derivedTargetIds.length,
-    selectedXAxisMode,
-    visibleGraphs,
-    derivedMetrics,
-    selectedYAxisMetric,
-    selectedPercentile,
-  ]);
 
   const utilizationHiddenPoints = (
-    graph: (typeof renderableGraphs)[number],
+    graph: (typeof visibleGraphs)[number],
     graphIndex: number,
   ): number => {
     const reported = scatterUtilizationHidden[`chart-${graphIndex}`];
@@ -1265,8 +1193,7 @@ export default function ChartDisplay({
     return hiddenRows.officialRows.length + hiddenRows.overlayRows.length;
   };
 
-  const renderChartButtons = (graph: (typeof renderableGraphs)[number], graphIndex: number) => {
-    const resolvedXLabel = xAxisLabel(graph.chartDefinition, locale);
+  const renderChartButtons = (graph: (typeof visibleGraphs)[number], graphIndex: number) => {
     const isTimelineMode = Boolean(
       selectedDateRange.startDate && selectedDateRange.endDate && selectedGPUs.length > 0,
     );
@@ -1332,12 +1259,20 @@ export default function ChartDisplay({
             graph.sequence,
             roleRows(visibleOverlayRowsForExport),
             {
-              yHeader: yMetricLabel(graph.chartDefinition),
+              // CSV headers stay English so one schema serves every locale.
+              yHeader: yMetricLabel(graph.chartDefinition, 'en'),
               yPath: (graph.chartDefinition as ChartDefinition)[selectedYAxisMetric] as string,
-              xHeader: resolvedXLabel,
+              xHeader: xAxisLabel(graph.chartDefinition, 'en'),
             },
             powerRole,
           );
+          if (hidesDeployment({ model: graph.model })) {
+            const hidden =
+              /^(?:TP|EP|DP|PP|DP Attention|Is Multinode|Disaggregated|Physical Chips|Image|Offload Mode|KV Offloading|Recipe Fingerprint|Parallelism|Topology|(?:Num )?(?:Prefill|Decode) .+)$/u;
+            headers.forEach((header, i) => {
+              if (hidden.test(header)) for (const row of rows) row[i] = '';
+            });
+          }
           const issueNotes = matchKnownConfigIssues(graph.model, [
             ...visibleData,
             ...visibleOverlayRowsForExport,
@@ -1345,14 +1280,21 @@ export default function ChartDisplay({
             knownIssueCsvNote(issue, getDisplayLabel(getHardwareConfig(issue.hwKey))),
           );
           exportToCsv(
-            `InferenceX_${selectedModel}_${graph.chartDefinition.chartType}`,
+            `InferenceX_${selectedModel}_${graph.sequence}_${graph.chartDefinition.chartType}`,
             headers,
             rows,
             // The fixed input/output throughput columns follow the chip basis on
             // every metric, not just the plotted one.
             [
+              // Scope of this file: what the reader would need to rebuild the same view.
+              `Scope: ${graph.sequence}, precisions ${selectedPrecisions.join('|') || 'all'}, ${getViewMode(graphIndex)} view, optimal only ${hideNonOptimal ? 'on' : 'off'}, ${rows.length} rows (${roleRows(visibleOverlayRowsForExport).length} unofficial)`,
               ...issueNotes,
-              chipBasisCsvNote(chipBasis, locale),
+              chipBasisCsvNote(
+                chipBasisApplies([...visibleData, ...visibleOverlayRowsForExport])
+                  ? chipBasis
+                  : 'total',
+                locale,
+              ),
               ...(utilization < UTILIZATION_DEFAULT && utilizationAppliesTo(selectedYAxisMetric)
                 ? [
                     utilizationCsvNote(
@@ -1371,7 +1313,7 @@ export default function ChartDisplay({
 
   // PowerX: the visible plotted points.
   const powerXVisibleRows = useMemo(() => {
-    const graph = renderableGraphs[0];
+    const graph = visibleGraphs[0];
     if (!powerXLayout || !graph) return null;
     const overlay = overlayDataByChartType[graph.chartDefinition.chartType];
     const isGpuComparison =
@@ -1383,7 +1325,7 @@ export default function ChartDisplay({
     return [...officialRows, ...overlayRows];
   }, [
     powerXLayout,
-    renderableGraphs,
+    visibleGraphs,
     selectedXAxisMode,
     overlayDataByChartType,
     selectedGPUs.length,
@@ -1398,11 +1340,8 @@ export default function ChartDisplay({
   const powerXCoveredInteractivity = useMemo(
     () =>
       powerXVisibleRows &&
-      powerXCoveredRangeOfRows(
-        powerXVisibleRows,
-        renderableGraphs[0]?.chartDefinition.x_scale_field,
-      ),
-    [powerXVisibleRows, renderableGraphs],
+      powerXCoveredRangeOfRows(powerXVisibleRows, visibleGraphs[0]?.chartDefinition.x_scale_field),
+    [powerXVisibleRows, visibleGraphs],
   );
   const powerXCompareAxis = video?.x ?? 'tokens';
   useEffect(() => {
@@ -1412,693 +1351,707 @@ export default function ChartDisplay({
   const powerXBreakdownPues = useMemo(
     () =>
       powerXTab === 'breakdown'
-        ? (renderableGraphs[0]?.data ?? []).flatMap((point) =>
+        ? (visibleGraphs[0]?.data ?? []).flatMap((point) =>
             point.modeledSystemPower?.status === 'supported' ? [point.modeledSystemPower.pue] : [],
           )
         : [],
-    [powerXTab, renderableGraphs],
+    [powerXTab, visibleGraphs],
   );
 
-  const displayGraphs =
-    isFirstLoad || isDerivedXAxisLoading
+  const displayGraphs = isFirstLoad
+    ? [
+        <Card key="skeleton-0">
+          <ChartCardSkeleton />
+        </Card>,
+      ]
+    : visibleGraphs.length === 0
       ? [
-          <Card key="skeleton-0">
-            <ChartCardSkeleton />
-          </Card>,
+          <EmptyState key="empty-0" data-testid="chart-empty-state" className="min-h-80">
+            {selectedPowerBasis === 'utility-modeled'
+              ? ALL_IN_MEASURED_EMPTY[locale]
+              : t.noChartData}
+          </EmptyState>,
         ]
-      : renderableGraphs.length === 0
-        ? [
-            <EmptyState key="empty-0" data-testid="chart-empty-state" className="min-h-80">
-              {selectedPowerBasis === 'utility-modeled'
-                ? ALL_IN_MEASURED_EMPTY[locale]
-                : t.noChartData}
-            </EmptyState>,
-          ]
-        : renderableGraphs.map((graph, graphIndex) => {
-            const resolvedXLabel = xAxisLabel(graph.chartDefinition, locale);
-            const isTimelineMode = Boolean(
-              selectedDateRange.startDate && selectedDateRange.endDate && selectedGPUs.length > 0,
+      : visibleGraphs.map((graph, graphIndex) => {
+          const resolvedXLabel = xAxisLabel(graph.chartDefinition, locale);
+          const isTimelineMode = Boolean(
+            selectedDateRange.startDate && selectedDateRange.endDate && selectedGPUs.length > 0,
+          );
+          const replayAvailable = getViewMode(graphIndex) === 'chart' && !isTimelineMode;
+          const isGpuComparison =
+            selectedGPUs.length > 0 &&
+            ((selectedDateRange.startDate && selectedDateRange.endDate) ||
+              selectedDates.length > 0);
+          const powerXBreakdownOnly = powerXLayout && powerXTab === 'breakdown' && !isGpuComparison;
+          const footerOverlay = overlayDataByChartType[graph.chartDefinition.chartType];
+          const footerPoints = [
+            ...graph.data,
+            ...(footerOverlay?.data ?? []),
+            ...(footerOverlay?.clippedData ?? []).map((entry) => entry.point),
+          ];
+          const hasOffloadHalo =
+            showOffloadingLabel && footerPoints.some((point) => point.offload_mode === 'on');
+          const footerOfficialRows = [
+            ...graph.data,
+            ...(graph.clippedData ?? []).map((entry) => entry.point),
+          ];
+          const footerOverlayRows = footerOverlay
+            ? {
+                ...footerOverlay,
+                data: [
+                  ...footerOverlay.data,
+                  ...(footerOverlay.clippedData ?? []).map((entry) => entry.point),
+                ],
+              }
+            : footerOverlay;
+          const selectedFooterRows = isGpuComparison
+            ? visibleDateComparisonRows(footerOfficialRows, footerOverlayRows)
+            : visibleComparisonRows(footerOfficialRows, footerOverlayRows);
+          // With no plotted row that has prefill and decode pools to divide by, every rate
+          // is per total chip: say so, and drop the toggle that would only relabel them.
+          const footerChipBasisControl = chipBasisApplies([
+            ...selectedFooterRows.officialRows,
+            ...selectedFooterRows.overlayRows,
+          ])
+            ? chipBasisControl
+            : { ...chipBasisControl, value: 'total' as ChipBasis, readOnly: true };
+          const footerReadOnlyChipBasisControl = { ...footerChipBasisControl, readOnly: true };
+          const hasAtomSeries = [
+            ...selectedFooterRows.officialRows,
+            ...selectedFooterRows.overlayRows,
+          ].some(
+            (point) =>
+              point.framework !== undefined &&
+              getFrameworkLabel(point.framework).includes(ATOM_FOOTNOTE_MARKER),
+          );
+          // Only a drawn scatter can leave points out; the Breakdown panels carry their own note.
+          const unplottedRows =
+            getViewMode(graphIndex) === 'chart' && !powerXBreakdownOnly
+              ? visibleTableRows(graph, footerOverlay, Boolean(isGpuComparison))
+              : null;
+          const unplottedPower =
+            unplottedRows &&
+            unplottedModeledPower(
+              roleRows(unplottedRows.officialRows),
+              roleRows(unplottedRows.overlayRows),
+              selectedYAxisMetric,
+              // GPU and date comparisons draw no compare lines (`GPUGraph` gets base points only).
+              isGpuComparison ? 'none' : powerCompare,
+              (point) => overlayRunIndex(point.run_url ?? null, runIndexByUrl),
             );
-            const replayAvailable = getViewMode(graphIndex) === 'chart' && !isTimelineMode;
-            const isGpuComparison =
-              selectedGPUs.length > 0 &&
-              ((selectedDateRange.startDate && selectedDateRange.endDate) ||
-                selectedDates.length > 0);
-            const powerXBreakdownOnly =
-              powerXLayout && powerXTab === 'breakdown' && !isGpuComparison;
-            const footerOverlay = overlayDataByChartType[graph.chartDefinition.chartType];
-            const footerPoints = [
-              ...graph.data,
-              ...(footerOverlay?.data ?? []),
-              ...(footerOverlay?.clippedData ?? []).map((entry) => entry.point),
-            ];
-            const hasOffloadHalo =
-              showOffloadingLabel && footerPoints.some((point) => point.offload_mode === 'on');
-            const footerOfficialRows = [
-              ...graph.data,
-              ...(graph.clippedData ?? []).map((entry) => entry.point),
-            ];
-            const footerOverlayRows = footerOverlay
-              ? {
-                  ...footerOverlay,
-                  data: [
-                    ...footerOverlay.data,
-                    ...(footerOverlay.clippedData ?? []).map((entry) => entry.point),
-                  ],
-                }
-              : footerOverlay;
-            const selectedFooterRows = isGpuComparison
-              ? visibleDateComparisonRows(footerOfficialRows, footerOverlayRows)
-              : visibleComparisonRows(footerOfficialRows, footerOverlayRows);
-            const hasAtomSeries = [
-              ...selectedFooterRows.officialRows,
-              ...selectedFooterRows.overlayRows,
-            ].some(
-              (point) =>
-                point.framework !== undefined &&
-                getFrameworkLabel(point.framework).includes(ATOM_FOOTNOTE_MARKER),
-            );
-            // Only a drawn scatter can leave points out; the Breakdown panels carry their own note.
-            const unplottedRows =
-              getViewMode(graphIndex) === 'chart' && !powerXBreakdownOnly
-                ? visibleTableRows(graph, footerOverlay, Boolean(isGpuComparison))
-                : null;
-            const unplottedPower =
-              unplottedRows &&
-              unplottedModeledPower(
-                roleRows(unplottedRows.officialRows),
-                roleRows(unplottedRows.overlayRows),
-                selectedYAxisMetric,
-                // GPU and date comparisons draw no compare lines (`GPUGraph` gets base points only).
-                isGpuComparison ? 'none' : powerCompare,
-                (point) => overlayRunIndex(point.run_url ?? null, runIndexByUrl),
-              );
-            const utilizationHidden =
-              unplottedPower?.missing === 'points' ? 0 : utilizationHiddenPoints(graph, graphIndex);
-            const footerNotices =
-              (residentSequenceLengths && !minimalChrome && !powerXSurface) ||
-              unplottedPower ||
-              utilizationHidden > 0 ? (
-                <>
-                  {utilizationHidden > 0 && (
-                    <UtilizationHiddenNote points={utilizationHidden} pct={utilization} />
-                  )}
-                  {unplottedPower && (
-                    <UnplottedPowerNote
-                      summary={unplottedPower}
-                      labelStyle={powerXSurface ? 'count' : 'basis'}
-                      // The table shows the status column only for an all-in metric, and an
-                      // embed hides the Chart/Table toggle that leads back.
-                      onShowTable={
-                        unplottedPower.missing === 'points' && !minimalChrome
-                          ? () => handleViewModeChange(graphIndex, 'table')
-                          : undefined
-                      }
-                    />
-                  )}
-                  {residentSequenceLengths && !minimalChrome && !powerXSurface && (
-                    <p
-                      className="text-3xs leading-tight text-muted-foreground/70"
-                      data-testid="resident-sequence-lengths"
-                    >
-                      {t.completedSequenceLengths(
-                        residentSequenceLengths.isl.n.toLocaleString(
-                          locale === 'zh' ? 'zh-CN' : 'en-US',
-                        ),
-                      )}{' '}
-                      · ISL p50 {formatTokenLength(residentSequenceLengths.isl.p50)} · p75{' '}
-                      {formatTokenLength(residentSequenceLengths.isl.p75)} · p90{' '}
-                      {formatTokenLength(residentSequenceLengths.isl.p90)} · p95{' '}
-                      {formatTokenLength(residentSequenceLengths.isl.p95)} · p99{' '}
-                      {formatTokenLength(residentSequenceLengths.isl.p99)} | OSL p50{' '}
-                      {formatTokenLength(residentSequenceLengths.osl.p50)} · p75{' '}
-                      {formatTokenLength(residentSequenceLengths.osl.p75)} · p90{' '}
-                      {formatTokenLength(residentSequenceLengths.osl.p90)} · p95{' '}
-                      {formatTokenLength(residentSequenceLengths.osl.p95)} · p99{' '}
-                      {formatTokenLength(residentSequenceLengths.osl.p99)}
-                    </p>
-                  )}
-                </>
-              ) : undefined;
-            const costAssumptions = minimalChrome
-              ? null
-              : metricCostAssumptions(selectedYAxisMetric, tcoBasis, userCosts);
-            const footerCostBases = costAssumptions
-              ? plottedChipBases(
-                  [
-                    ...[...selectedFooterRows.officialRows, ...selectedFooterRows.overlayRows].map(
-                      (point) => String(point.hwKey),
-                    ),
-                    ...costAssumptions.blankedBases,
-                  ],
-                  (base) =>
-                    base in costAssumptions.values || costAssumptions.blankedBases.includes(base),
-                )
-              : [];
-            // Breakdown's chip comparison and parts from the plotted rows (official and overlay),
-            // drawn in place of the chart (powerXBreakdownOnly) or under it.
-            const renderBreakdownPanels = () => {
-              const { officialRows, overlayRows } = isGpuComparison
-                ? visibleDateComparisonRows(graph.data, footerOverlay)
-                : visibleComparisonRows(graph.data, footerOverlay);
-              return (
-                <PowerAnalysisPanels
-                  chartId={`chart-${graphIndex}`}
-                  contextLabel={`${getModelLabel(selectedModel)} · ${getScenarioLabel(selectedScenario)}`}
-                  data={[...officialRows, ...overlayRows]}
-                  overlayData={overlayRows}
-                  xField={graph.chartDefinition.x_scale_field as keyof AggDataEntry}
-                  xLabel={resolvedXLabel}
-                  role={powerRole}
-                  placement="before"
-                  breakdownView={powerXBreakdownView}
-                  onBreakdownViewChange={powerXLayout ? undefined : changePowerXBreakdownView}
-                  highContrastKeys={highContrastKeys}
-                />
-              );
-            };
-            return (
-              <section key={graphIndex}>
-                <figure
-                  data-testid="chart-figure"
-                  id={powerXLayout ? `${powerXPanelId}-${graphIndex}` : undefined}
-                  tabIndex={powerXLayout ? -1 : undefined}
-                  aria-label={powerXLayout ? getModelLabel(graph.model as Model) : undefined}
-                  className="relative min-w-0 focus:scroll-mt-16"
-                >
-                  {/* Breakdown has no chart to export: Download PNG captures the card, at the
-                      width its rows have on screen. */}
-                  <Card
-                    data-coach-mark-root=""
-                    className="relative"
-                    id={powerXBreakdownOnly ? `chart-${graphIndex}` : undefined}
-                    data-export-width={powerXBreakdownOnly ? 'live' : undefined}
+          const utilizationHidden =
+            unplottedPower?.missing === 'points' ? 0 : utilizationHiddenPoints(graph, graphIndex);
+          const footerNotices =
+            (residentSequenceLengths && !minimalChrome && !powerXSurface) ||
+            unplottedPower ||
+            utilizationHidden > 0 ? (
+              <>
+                {utilizationHidden > 0 && (
+                  <UtilizationHiddenNote points={utilizationHidden} pct={utilization} />
+                )}
+                {unplottedPower && (
+                  <UnplottedPowerNote
+                    summary={unplottedPower}
+                    labelStyle={powerXSurface ? 'count' : 'basis'}
+                    // The table shows the status column only for an all-in metric, and an
+                    // embed hides the Chart/Table toggle that leads back.
+                    onShowTable={
+                      unplottedPower.missing === 'points' && !minimalChrome
+                        ? () => handleViewModeChange(graphIndex, 'table')
+                        : undefined
+                    }
+                  />
+                )}
+                {residentSequenceLengths && !minimalChrome && !powerXSurface && (
+                  <p
+                    className="text-3xs leading-tight text-muted-foreground/70"
+                    data-testid="resident-sequence-lengths"
                   >
-                    {!minimalChrome && renderChartButtons(graph, graphIndex)}
-                    {(() => {
-                      const metricTitle = metricChartTitle(
-                        graph.chartDefinition,
-                        selectedYAxisMetric,
-                        locale,
-                      );
-                      const workload =
-                        powerXLayout && isAgenticScenario
-                          ? 'AgentX'
-                          : getScenarioLabel(graph.sequence as Scenario, locale);
-                      const powerHeading = powerXSurface
-                        ? powerXChartHeading(
-                            selectedYAxisMetric,
-                            metricTitle,
-                            locale,
-                            powerCompare === 'none' || Boolean(isGpuComparison),
-                            uncachedEnergy,
-                          )
-                        : null;
-                      const chartHeading = (
-                        <>
-                          <div
-                            className={`flex items-start gap-1 ${minimalChrome ? '' : 'md:pr-64'}`}
+                    {t.completedSequenceLengths(
+                      residentSequenceLengths.isl.n.toLocaleString(
+                        locale === 'zh' ? 'zh-CN' : 'en-US',
+                      ),
+                    )}{' '}
+                    · ISL p50 {formatTokenLength(residentSequenceLengths.isl.p50)} · p75{' '}
+                    {formatTokenLength(residentSequenceLengths.isl.p75)} · p90{' '}
+                    {formatTokenLength(residentSequenceLengths.isl.p90)} · p95{' '}
+                    {formatTokenLength(residentSequenceLengths.isl.p95)} · p99{' '}
+                    {formatTokenLength(residentSequenceLengths.isl.p99)} | OSL p50{' '}
+                    {formatTokenLength(residentSequenceLengths.osl.p50)} · p75{' '}
+                    {formatTokenLength(residentSequenceLengths.osl.p75)} · p90{' '}
+                    {formatTokenLength(residentSequenceLengths.osl.p90)} · p95{' '}
+                    {formatTokenLength(residentSequenceLengths.osl.p95)} · p99{' '}
+                    {formatTokenLength(residentSequenceLengths.osl.p99)}
+                  </p>
+                )}
+              </>
+            ) : undefined;
+          const costAssumptions = minimalChrome
+            ? null
+            : metricCostAssumptions(selectedYAxisMetric, tcoBasis, userCosts);
+          const footerCostBases = costAssumptions
+            ? plottedChipBases(
+                [
+                  ...[...selectedFooterRows.officialRows, ...selectedFooterRows.overlayRows].map(
+                    (point) => String(point.hwKey),
+                  ),
+                  ...costAssumptions.blankedBases,
+                ],
+                (base) =>
+                  base in costAssumptions.values || costAssumptions.blankedBases.includes(base),
+              )
+            : [];
+          const footerHasMixedPools =
+            footerCostBases.length > 0 &&
+            [...selectedFooterRows.officialRows, ...selectedFooterRows.overlayRows].some((point) =>
+              mixedPoolHardware(point),
+            );
+          // Breakdown's chip comparison and parts from the plotted rows (official and overlay),
+          // drawn in place of the chart (powerXBreakdownOnly) or under it.
+          const renderBreakdownPanels = () => {
+            const { officialRows, overlayRows } = isGpuComparison
+              ? visibleDateComparisonRows(graph.data, footerOverlay)
+              : visibleComparisonRows(graph.data, footerOverlay);
+            return (
+              <PowerAnalysisPanels
+                chartId={`chart-${graphIndex}`}
+                contextLabel={`${getModelLabel(selectedModel)} · ${getScenarioLabel(selectedScenario)}`}
+                data={[...officialRows, ...overlayRows]}
+                overlayData={overlayRows}
+                xField={graph.chartDefinition.x_scale_field as keyof AggDataEntry}
+                xLabel={resolvedXLabel}
+                role={powerRole}
+                placement="before"
+                breakdownView={powerXBreakdownView}
+                onBreakdownViewChange={powerXLayout ? undefined : changePowerXBreakdownView}
+                highContrastKeys={highContrastKeys}
+              />
+            );
+          };
+          return (
+            <section key={graphIndex}>
+              <figure
+                data-testid="chart-figure"
+                id={powerXLayout ? `${powerXPanelId}-${graphIndex}` : undefined}
+                tabIndex={powerXLayout ? -1 : undefined}
+                aria-label={powerXLayout ? getModelLabel(graph.model as Model) : undefined}
+                className="relative min-w-0 focus:scroll-mt-16"
+              >
+                {/* Breakdown has no chart to export: Download PNG captures the card, at the
+                      width its rows have on screen. */}
+                <Card
+                  data-coach-mark-root=""
+                  className="relative"
+                  id={powerXBreakdownOnly ? `chart-${graphIndex}` : undefined}
+                  data-export-width={powerXBreakdownOnly ? 'live' : undefined}
+                >
+                  {!minimalChrome && renderChartButtons(graph, graphIndex)}
+                  {(() => {
+                    const metricTitle = metricChartTitle(
+                      graph.chartDefinition,
+                      selectedYAxisMetric,
+                      locale,
+                    );
+                    const workload =
+                      powerXLayout && isAgenticScenario
+                        ? 'AgentX'
+                        : getScenarioLabel(graph.sequence as Scenario, locale);
+                    const powerHeading = powerXSurface
+                      ? powerXChartHeading(
+                          selectedYAxisMetric,
+                          metricTitle,
+                          locale,
+                          powerCompare === 'none' || Boolean(isGpuComparison),
+                          uncachedEnergy,
+                        )
+                      : null;
+                    const chartHeading = (
+                      <>
+                        <div
+                          className={`flex items-start gap-1 ${minimalChrome ? '' : 'md:pr-64'}`}
+                        >
+                          <Heading
+                            as="h2"
+                            level="card"
+                            className={cn(
+                              powerXLayout && 'powerx-heading',
+                              hideHeading && 'sr-only',
+                            )}
+                            logo={<ModelLogo model={graph.model as Model} className="size-6" />}
                           >
-                            <Heading
-                              as="h2"
-                              level="card"
-                              className={powerXLayout ? 'powerx-heading' : undefined}
-                              logo={<ModelLogo model={graph.model as Model} className="size-6" />}
-                            >
-                              <span className="chart-heading-context">
-                                {getModelLabel(graph.model as Model)}
-                                {!isRegisteredModel(graph.model) &&
-                                  !isVideoModelId(graph.model) && (
-                                    <span data-testid="unregistered-model-label">
-                                      {t.unregisteredModel}
-                                    </span>
-                                  )}
-                                {powerXLayout &&
-                                  selectedDrafter &&
-                                  ` · ${locale === 'zh' ? selectedDrafter.labelZh : selectedDrafter.label}`}
-                                {powerXLayout ? ' · ' : ' '}
-                                {workload}
-                                {powerXLayout ? ' · ' : ' '}
-                              </span>
-                              {powerXRoleTitle(
-                                surfaceMetricText(
-                                  powerHeading?.name ?? metricTitle,
-                                  powerXSurface,
-                                  locale,
-                                ),
-                                powerRole,
-                                locale,
-                              )}
-                              {powerHeading?.suffix && (
-                                <span className="chart-heading-context">{powerHeading.suffix}</span>
-                              )}
-                              {utilization < UTILIZATION_DEFAULT &&
-                                utilizationAppliesTo(selectedYAxisMetric) && (
-                                  <span data-testid="chart-utilization-qualifier">
-                                    {UTILIZATION_QUALIFIER[locale](utilization)}
-                                  </span>
-                                )}
-                              {powerXLayout && phoneViewport && (
-                                <span className="powerx-axis-summary hidden text-sm font-normal text-muted-foreground">
-                                  {powerHeading?.unit && `${powerHeading.unit} · `}
-                                  {workload}
+                            <span className="chart-heading-context">
+                              {getModelLabel(graph.model as Model)}
+                              {!isRegisteredModel(graph.model) && !isVideoModelId(graph.model) && (
+                                <span data-testid="unregistered-model-label">
+                                  {t.unregisteredModel}
                                 </span>
                               )}
-                              <HeadingQualifier>
-                                {(() => {
-                                  // Neither the trace nor the Breakdown bars plot against x.
-                                  if (isPowerTimeline || powerXBreakdownOnly) return null;
-                                  if (!isAgenticScenario) {
-                                    const heading = String(graph.chartDefinition.heading);
-                                    if (locale !== 'zh') return heading;
-                                    return graph.chartDefinition.headingZh ?? zhHeading(heading);
-                                  }
-                                  const xField = graph.chartDefinition.x_scale_field;
-                                  if (xField?.endsWith('_ttft')) {
-                                    const percentile = xField.replace(/_ttft$/u, '');
-                                    return t.vsTtft(
-                                      percentile === 'median' ? 'Median' : percentile.toUpperCase(),
-                                    );
-                                  }
-
-                                  if (graph.chartDefinition.chartType === 'e2e') {
-                                    const modeSpec = DERIVED_X_MODE_SPECS[selectedXAxisMode];
-                                    if (modeSpec) {
-                                      const heading =
-                                        locale === 'zh' && modeSpec.headingZh
-                                          ? modeSpec.headingZh
-                                          : modeSpec.heading;
-                                      return heading(selectedPercentile.toUpperCase());
-                                    }
-                                    return isAgenticScenario
-                                      ? t.vsE2eLatency(selectedPercentile.toUpperCase())
-                                      : t.vsE2eLatency();
-                                  }
-
-                                  const configured = graph.chartDefinition.heading;
-                                  return locale === 'zh'
-                                    ? zhHeading(String(configured))
-                                    : configured;
-                                })()}
-                              </HeadingQualifier>
-                            </Heading>
-                            {!phoneViewport && drafterHelp}
-                            {embedded && !minimalChrome && (
-                              <OptionInfo
-                                label={metricOptionTitle(
-                                  selectedYAxisMetric.replace(/^y_/u, '') as MetricKey,
-                                  locale,
-                                )}
-                                value={selectedYAxisMetric}
-                              >
-                                <MetricExplanation
-                                  metricKey={selectedYAxisMetric.replace(/^y_/u, '') as MetricKey}
-                                />
-                              </OptionInfo>
+                              {powerXLayout &&
+                                selectedDrafter &&
+                                ` · ${locale === 'zh' ? selectedDrafter.labelZh : selectedDrafter.label}`}
+                              {powerXLayout ? ' · ' : ' '}
+                              {workload}
+                              {powerXLayout ? ' · ' : ' '}
+                            </span>
+                            {powerXRoleTitle(
+                              surfaceMetricText(
+                                powerHeading?.name ?? metricTitle,
+                                powerXSurface,
+                                locale,
+                              ),
+                              powerRole,
+                              locale,
                             )}
-                          </div>
-                          {unregisteredOverlayHardware && (
-                            <p
-                              data-testid="unregistered-hardware-label"
-                              className="text-muted-foreground text-sm"
-                            >
-                              {t.unregisteredHardware(unregisteredOverlayHardware)}
-                            </p>
-                          )}
-                          {!powerXLayout && selectedDrafter && (
-                            <p
-                              className="mt-1 text-xs text-muted-foreground"
-                              data-testid="engine-split-disclaimer"
-                            >
-                              {t.engineSplitDisclaimer}
-                            </p>
-                          )}
-                        </>
-                      );
-                      const chartContext = (
-                        <div>
-                          <ResultContext
-                            locale={locale}
-                            scenario={
-                              !powerXSurface && !embedded && !minimalChrome ? (
-                                <InferenceScenarioSelector
-                                  variant="caption"
-                                  id={
-                                    graphIndex === 0
-                                      ? 'scenario-select'
-                                      : `scenario-select-${graphIndex}`
-                                  }
-                                />
-                              ) : undefined
-                            }
-                            deprecated={isModelDeprecated(selectedModel)}
-                            precision={
-                              embedded
-                                ? selectedPrecisions
-                                    .map((precision) => getPrecisionLabel(precision as Precision))
-                                    .join(', ')
-                                : undefined
-                            }
-                            costTier={(() => {
-                              const tier = metricCostTier(
+                            {powerHeading?.suffix && (
+                              <span className="chart-heading-context">{powerHeading.suffix}</span>
+                            )}
+                            {utilization < UTILIZATION_DEFAULT &&
+                              utilizationAppliesTo(selectedYAxisMetric) && (
+                                <span data-testid="chart-utilization-qualifier">
+                                  {UTILIZATION_QUALIFIER[locale](utilization)}
+                                </span>
+                              )}
+                            {powerXLayout && phoneViewport && (
+                              <span className="powerx-axis-summary hidden text-sm font-normal text-muted-foreground">
+                                {powerHeading?.unit && `${powerHeading.unit} · `}
+                                {workload}
+                              </span>
+                            )}
+                            <HeadingQualifier>
+                              {(() => {
+                                // Neither the trace nor the Breakdown bars plot against x.
+                                if (isPowerTimeline || powerXBreakdownOnly) return null;
+                                if (!isAgenticScenario) {
+                                  const heading = String(graph.chartDefinition.heading);
+                                  if (locale !== 'zh') return heading;
+                                  return graph.chartDefinition.headingZh ?? zhHeading(heading);
+                                }
+                                const xField = graph.chartDefinition.x_scale_field;
+                                if (xField?.endsWith('_ttft')) {
+                                  const percentile = xField.replace(/_ttft$/u, '');
+                                  return t.vsTtft(
+                                    percentile === 'median' ? 'Median' : percentile.toUpperCase(),
+                                  );
+                                }
+
+                                if (xField?.endsWith('_e2el')) {
+                                  return t.vsE2eLatency(selectedPercentile.toUpperCase());
+                                }
+
+                                const configured = graph.chartDefinition.heading;
+                                return locale === 'zh' ? zhHeading(String(configured)) : configured;
+                              })()}
+                            </HeadingQualifier>
+                          </Heading>
+                          {!phoneViewport && drafterHelp}
+                          {embedded && !minimalChrome && (
+                            <OptionInfo
+                              label={metricOptionTitle(
                                 selectedYAxisMetric.replace(/^y_/u, '') as MetricKey,
-                              );
-                              if (!tier) return undefined;
-                              return embedded || minimalChrome
-                                ? costTierLabel(tier, locale)
-                                : costTierOptionLabel(tier, locale);
-                            })()}
-                            costTierControl={
-                              embedded || minimalChrome ? undefined : <CostTierSelector footer />
-                            }
-                            tcoBasis={
-                              <>
-                                <TcoBasisCaption
-                                  hardwareKeys={captionHwKeys}
-                                  source="inference"
-                                  interactive={!embedded && !minimalChrome}
-                                  footer
-                                />
-                                <MemoryBasisCaption interactive={!embedded && !minimalChrome} />
-                              </>
-                            }
-                            chipBasis={
-                              !minimalChrome && CHIP_BASIS_METRICS.has(selectedYAxisMetric) ? (
-                                <ChipBasisCaption control={chipBasisControl} />
-                              ) : undefined
-                            }
-                            date={selectedRunDate}
-                            dates={
-                              minimalChrome ? selectedDates.map(comparisonEntryDate) : selectedDates
-                            }
-                            dateRange={
-                              selectedDateRange.startDate && selectedDateRange.endDate
-                                ? {
-                                    start: selectedDateRange.startDate,
-                                    end: selectedDateRange.endDate,
-                                  }
-                                : undefined
-                            }
-                            source={
-                              isUnofficialRun
-                                ? locale === 'zh'
-                                  ? 'SemiAnalysis InferenceX™ + 非官方 overlays'
-                                  : 'SemiAnalysis InferenceX™ + unofficial overlays'
-                                : 'SemiAnalysis InferenceX™'
-                            }
-                            costBasis={
-                              usesTokenSalePricing(selectedYAxisMetric) && tokenRevenuePricing
-                                ? t.revenuePrices(
-                                    formatTokenPriceLabel(tokenRevenuePricing.inputPerMillion),
-                                    graph.sequence === Scenario.AgenticTraces
-                                      ? formatTokenPriceLabel(
-                                          cachedInputPricePerMillion(tokenRevenuePricing),
-                                        )
-                                      : null,
-                                    formatTokenPriceLabel(tokenRevenuePricing.outputPerMillion),
-                                  )
-                                : undefined
-                            }
-                            costBasisTestId={
-                              usesTokenSalePricing(selectedYAxisMetric) && tokenRevenuePricing
-                                ? 'token-revenue-subtitle-prices'
-                                : undefined
-                            }
-                            layout="footer"
-                            priceTable={
-                              costAssumptions && footerCostBases.length > 0 ? (
-                                <InferenceTcoBadges
-                                  bases={footerCostBases}
-                                  values={costAssumptions.values}
-                                  editable={costAssumptions.editable}
-                                />
-                              ) : undefined
-                            }
-                            markers={hasOffloadHalo ? <OffloadHaloLegendKey /> : undefined}
-                            metaEnd={
-                              costAssumptions && !costAssumptions.custom ? (
-                                <PricesSourceLink />
-                              ) : undefined
-                            }
-                          />
-                          {minimalChrome ? (
-                            <MetricAssumptionNotes
-                              selectedYAxisMetric={selectedYAxisMetric}
-                              chipBasis={readOnlyChipBasisControl}
-                              caveatsOnly
-                            />
-                          ) : (
-                            <MetricAssumptionNotes
-                              tcoBasis={tcoBasis}
-                              selectedYAxisMetric={selectedYAxisMetric}
-                              activeHwKeys={captionHwKeys}
-                              userCosts={userCosts}
-                              omitCostValues
-                              chipBasis={readOnlyChipBasisControl}
-                            />
+                                locale,
+                              )}
+                              value={selectedYAxisMetric}
+                            >
+                              <MetricExplanation
+                                metricKey={selectedYAxisMetric.replace(/^y_/u, '') as MetricKey}
+                              />
+                            </OptionInfo>
                           )}
-                          {!powerXSurface && (
+                        </div>
+                        {unregisteredOverlayHardware && (
+                          <p
+                            data-testid="unregistered-hardware-label"
+                            className="text-muted-foreground text-sm"
+                          >
+                            {t.unregisteredHardware(unregisteredOverlayHardware)}
+                          </p>
+                        )}
+                        {!powerXLayout && selectedDrafter && (
+                          <p
+                            className="mt-1 text-xs text-muted-foreground"
+                            data-testid="engine-split-disclaimer"
+                          >
+                            {engineSplitDisclaimer}
+                          </p>
+                        )}
+                      </>
+                    );
+                    const chartContext = (
+                      <div>
+                        <ResultContext
+                          locale={locale}
+                          scenario={
+                            !powerXSurface && !embedded && !minimalChrome ? (
+                              <InferenceScenarioSelector
+                                variant="caption"
+                                id={
+                                  graphIndex === 0
+                                    ? 'scenario-select'
+                                    : `scenario-select-${graphIndex}`
+                                }
+                              />
+                            ) : hideHeading ? (
+                              <>
+                                <CaptionField
+                                  label={locale === 'zh' ? '模型' : 'Model'}
+                                  value={getModelLabel(graph.model as Model)}
+                                  testId="result-context-model"
+                                />
+                                <CaptionField
+                                  label={locale === 'zh' ? '工作负载' : 'Workload'}
+                                  value={workload}
+                                  testId="result-context-workload"
+                                />
+                              </>
+                            ) : undefined
+                          }
+                          deprecated={isModelDeprecated(selectedModel)}
+                          precision={
+                            embedded
+                              ? selectedPrecisions
+                                  .map((precision) => getPrecisionLabel(precision as Precision))
+                                  .join(', ')
+                              : undefined
+                          }
+                          costTier={(() => {
+                            const tier = metricCostTier(
+                              selectedYAxisMetric.replace(/^y_/u, '') as MetricKey,
+                            );
+                            if (!tier) return undefined;
+                            return embedded || minimalChrome
+                              ? costTierLabel(tier, locale)
+                              : costTierOptionLabel(tier, locale);
+                          })()}
+                          costTierControl={
+                            embedded || minimalChrome ? undefined : <CostTierSelector footer />
+                          }
+                          tcoBasis={
                             <>
-                              {/* One caption line for the power method: boundary, then the modeled-
+                              <TcoBasisCaption
+                                hardwareKeys={captionHwKeys}
+                                source="inference"
+                                interactive={!embedded && !minimalChrome}
+                                footer
+                              />
+                              <MemoryBasisCaption interactive={!embedded && !minimalChrome} />
+                            </>
+                          }
+                          chipBasis={
+                            !minimalChrome && CHIP_BASIS_METRICS.has(selectedYAxisMetric) ? (
+                              <ChipBasisCaption control={footerChipBasisControl} />
+                            ) : undefined
+                          }
+                          date={selectedRunDate}
+                          dates={
+                            minimalChrome ? selectedDates.map(comparisonEntryDate) : selectedDates
+                          }
+                          dateRange={
+                            selectedDateRange.startDate && selectedDateRange.endDate
+                              ? {
+                                  start: selectedDateRange.startDate,
+                                  end: selectedDateRange.endDate,
+                                }
+                              : undefined
+                          }
+                          source={
+                            isUnofficialRun
+                              ? locale === 'zh'
+                                ? 'SemiAnalysis InferenceX™ + 非官方 overlays'
+                                : 'SemiAnalysis InferenceX™ + unofficial overlays'
+                              : 'SemiAnalysis InferenceX™'
+                          }
+                          costBasis={
+                            usesTokenSalePricing(selectedYAxisMetric) && tokenRevenuePricing
+                              ? t.revenuePrices(
+                                  formatTokenPriceLabel(tokenRevenuePricing.inputPerMillion),
+                                  graph.sequence === Scenario.AgenticTraces
+                                    ? formatTokenPriceLabel(
+                                        cachedInputPricePerMillion(tokenRevenuePricing),
+                                      )
+                                    : null,
+                                  formatTokenPriceLabel(tokenRevenuePricing.outputPerMillion),
+                                )
+                              : undefined
+                          }
+                          costBasisTestId={
+                            usesTokenSalePricing(selectedYAxisMetric) && tokenRevenuePricing
+                              ? 'token-revenue-subtitle-prices'
+                              : undefined
+                          }
+                          layout="footer"
+                          priceTable={
+                            costAssumptions && footerCostBases.length > 0 ? (
+                              <InferenceTcoBadges
+                                bases={footerCostBases}
+                                values={costAssumptions.values}
+                                editable={costAssumptions.editable}
+                              />
+                            ) : undefined
+                          }
+                          markers={hasOffloadHalo ? <OffloadHaloLegendKey /> : undefined}
+                          metaEnd={
+                            costAssumptions && !costAssumptions.custom ? (
+                              <>
+                                <PricesSourceLink />
+                                {footerHasMixedPools && <MixedPoolRatesNote />}
+                              </>
+                            ) : undefined
+                          }
+                        />
+                        {minimalChrome ? (
+                          <MetricAssumptionNotes
+                            selectedYAxisMetric={selectedYAxisMetric}
+                            chipBasis={footerReadOnlyChipBasisControl}
+                            caveatsOnly
+                          />
+                        ) : (
+                          <MetricAssumptionNotes
+                            tcoBasis={tcoBasis}
+                            selectedYAxisMetric={selectedYAxisMetric}
+                            activeHwKeys={captionHwKeys}
+                            userCosts={userCosts}
+                            omitCostValues
+                            chipBasis={footerReadOnlyChipBasisControl}
+                          />
+                        )}
+                        {!powerXSurface && (
+                          <>
+                            {/* One caption line for the power method: boundary, then the modeled-
                               parts note when comparing, then the AgentX calibration caveat. */}
-                              {selectedPowerBasis &&
-                                (selectedPowerBasis !== 'gpu-measured' ||
-                                  powerCompare === 'boundaries' ||
-                                  powerCompare === 'all') && (
-                                  <p className="mb-2 text-xs text-muted-foreground">
-                                    {selectedPowerBasis !== 'gpu-measured' && (
-                                      <span
-                                        data-testid="power-basis-assumptions"
-                                        data-power-basis={selectedPowerBasis}
-                                      >
-                                        {t.powerBasisAssumptions[selectedPowerBasis]}{' '}
+                            {selectedPowerBasis &&
+                              (selectedPowerBasis !== 'gpu-measured' ||
+                                powerCompare === 'boundaries' ||
+                                powerCompare === 'all') && (
+                                <p className="mb-2 text-xs text-muted-foreground">
+                                  {selectedPowerBasis !== 'gpu-measured' && (
+                                    <span
+                                      data-testid="power-basis-assumptions"
+                                      data-power-basis={selectedPowerBasis}
+                                    >
+                                      {t.powerBasisAssumptions[selectedPowerBasis]}{' '}
+                                    </span>
+                                  )}
+                                  {(powerCompare === 'boundaries' || powerCompare === 'all') &&
+                                    selectedPowerBasis !== 'utility-modeled' && (
+                                      <span data-testid="power-compare-model-note">
+                                        {ALL_IN_MEASURED_NOTE[locale]}{' '}
                                       </span>
                                     )}
-                                    {(powerCompare === 'boundaries' || powerCompare === 'all') &&
-                                      selectedPowerBasis !== 'utility-modeled' && (
-                                        <span data-testid="power-compare-model-note">
-                                          {ALL_IN_MEASURED_NOTE[locale]}{' '}
-                                        </span>
-                                      )}
-                                    {isAgenticScenario &&
-                                      (selectedPowerBasis === 'utility-modeled' ||
-                                        powerCompare === 'boundaries' ||
-                                        powerCompare === 'all') && (
-                                        <span data-testid="power-agentic-model-note">
-                                          {ALL_IN_MEASURED_AGENTIC_NOTE[locale]}
-                                        </span>
-                                      )}
-                                  </p>
-                                )}
-                            </>
-                          )}
-                          {isUnofficialRun &&
-                            selectedXAxisMode === 'e2e-normalized-interactivity' && (
-                              <p className="mb-2 text-xs text-muted-foreground">
-                                {t.e2eNormIntvtyDisclaimer}
-                              </p>
-                            )}
-                        </div>
+                                  {isAgenticScenario &&
+                                    (selectedPowerBasis === 'utility-modeled' ||
+                                      powerCompare === 'boundaries' ||
+                                      powerCompare === 'all') && (
+                                      <span data-testid="power-agentic-model-note">
+                                        {ALL_IN_MEASURED_AGENTIC_NOTE[locale]}
+                                      </span>
+                                    )}
+                                </p>
+                              )}
+                          </>
+                        )}
+                      </div>
+                    );
+                    // PowerX reads its run context under the chart, as AgentX does; Over time
+                    // keeps the base caption (context under the title, which also clears its
+                    // control row from the Chart/Table buttons), as do the compare pages that
+                    // borrow PowerX's wording.
+                    const contextAbove = powerXSurface && (!powerXLayout || isPowerTimeline);
+                    const chartCaption = (
+                      <>
+                        {chartHeading}
+                        {contextAbove && chartContext}
+                      </>
+                    );
+                    const chartFooter = (!contextAbove || hasAtomSeries) && (
+                      <div className="mt-3">
+                        {!contextAbove && chartContext}
+                        {hasAtomSeries && <AtomEngineFootnote className="mt-2" />}
+                      </div>
+                    );
+
+                    if (getViewMode(graphIndex) === 'table') {
+                      const { officialRows, overlayRows } = visibleTableRows(
+                        graph,
+                        overlayDataByChartType[graph.chartDefinition.chartType],
+                        Boolean(isGpuComparison),
                       );
-                      // PowerX reads its run context under the chart, as AgentX does; Over time
-                      // keeps the base caption (context under the title, which also clears its
-                      // control row from the Chart/Table buttons), as do the compare pages that
-                      // borrow PowerX's wording.
-                      const contextAbove = powerXSurface && (!powerXLayout || isPowerTimeline);
-                      const chartCaption = (
+                      return (
                         <>
-                          {chartHeading}
-                          {contextAbove && chartContext}
+                          {chartCaption}
+                          <InferenceTable
+                            data={roleRows([...officialRows, ...overlayRows])}
+                            chartDefinition={graph.chartDefinition}
+                            selectedYAxisMetric={selectedYAxisMetric}
+                            role={powerRole}
+                          />
+                          {chartFooter}
                         </>
                       );
-                      const chartFooter = (!contextAbove || hasAtomSeries) && (
-                        <div className="mt-3">
-                          {!contextAbove && chartContext}
-                          {hasAtomSeries && <AtomEngineFootnote className="mt-2" />}
-                        </div>
-                      );
+                    }
 
-                      if (getViewMode(graphIndex) === 'table') {
-                        const { officialRows, overlayRows } = visibleTableRows(
-                          graph,
-                          overlayDataByChartType[graph.chartDefinition.chartType],
-                          Boolean(isGpuComparison),
-                        );
-                        return (
-                          <>
-                            {chartCaption}
-                            <InferenceTable
-                              data={roleRows([...officialRows, ...overlayRows])}
-                              chartDefinition={graph.chartDefinition}
-                              selectedYAxisMetric={selectedYAxisMetric}
-                              role={powerRole}
-                            />
-                            {chartFooter}
-                          </>
-                        );
-                      }
-
-                      if (video && isPowerTimeline) {
-                        return (
-                          <>
-                            <div className="order-first md:min-h-12">{chartCaption}</div>
-                            <PowerXVideoDeployment
-                              points={graph.data.filter((point) => !point.powerVariant)}
-                            />
-                            {chartFooter}
-                          </>
-                        );
-                      }
-
-                      if (isPowerTimeline) {
-                        return (
-                          <div className="relative">
-                            <PowerTimelineLoader
-                              role={powerRole}
-                              chartId={`chart-${graphIndex}`}
-                              data={[
-                                ...graph.data,
-                                ...(graph.clippedData ?? []).map((entry) => entry.point),
-                              ]}
-                              overlayData={
-                                overlayDataByChartType[graph.chartDefinition.chartType] ?? undefined
-                              }
-                              caption={chartCaption}
-                              footer={chartFooter}
-                              comparison={Boolean(isGpuComparison)}
-                              runNumbering={runNumbering}
-                              height={powerXLayout ? powerXChartHeight : undefined}
-                            />
-                          </div>
-                        );
-                      }
-
-                      if (isGpuComparison)
-                        return (
-                          <GPUGraph
-                            chartId={`chart-${graphIndex}`}
-                            modelLabel={graph.model}
-                            data={graph.data.filter((point) => !point.powerVariant)}
-                            xLabel={resolvedXLabel}
-                            yLabel={yMetricLabel(graph.chartDefinition)}
-                            chartDefinition={graph.chartDefinition}
-                            caption={chartCaption}
-                            footer={chartFooter}
-                            overlayData={footerOverlay ?? undefined}
-                            runNumbering={runNumbering}
+                    if (video && isPowerTimeline) {
+                      return (
+                        <>
+                          <div className="order-first md:min-h-12">{chartCaption}</div>
+                          <PowerXVideoDeployment
+                            points={graph.data.filter((point) => !point.powerVariant)}
                           />
-                        );
-                      const renderScatter = (caption: React.ReactNode) => (
+                          {chartFooter}
+                        </>
+                      );
+                    }
+
+                    if (isPowerTimeline) {
+                      return (
                         <div className="relative">
-                          <ScatterGraph
+                          <PowerTimelineLoader
+                            role={powerRole}
                             chartId={`chart-${graphIndex}`}
-                            modelLabel={graph.model}
-                            data={graph.data}
-                            clippedData={graph.clippedData}
-                            onShowTable={() => handleViewModeChange(graphIndex, 'table')}
-                            xLabel={resolvedXLabel}
-                            yLabel={yMetricLabel(graph.chartDefinition)}
-                            chartDefinition={graph.chartDefinition}
-                            caption={caption}
-                            footer={chartFooter}
+                            data={[
+                              ...graph.data,
+                              ...(graph.clippedData ?? []).map((entry) => entry.point),
+                            ]}
                             overlayData={
                               overlayDataByChartType[graph.chartDefinition.chartType] ?? undefined
                             }
-                            plotHeight={powerXChartHeight}
-                            utilizationBaseline={graph.utilizationBaseline}
-                            onUtilizationHiddenChange={reportUtilizationHidden}
-                            queryEnergyOmitted={queryEnergyOmitted}
+                            caption={chartCaption}
+                            footer={chartFooter}
+                            comparison={Boolean(isGpuComparison)}
+                            runNumbering={runNumbering}
+                            height={powerXLayout ? powerXChartHeight : undefined}
                           />
                         </div>
                       );
-                      const scatter = renderScatter(chartCaption);
-                      // Breakdown view: the caption stays at the top of the card and the GPU
-                      // comparison is the visual; the boundary curves live on Power draw
-                      // under Boundary: All.
-                      if (powerXBreakdownOnly) {
-                        // Breakdown: the caption, the chip comparison, then the same footer as
-                        // the other tabs (run context and one ATOM note).
-                        return (
-                          <>
-                            {/* One title line is shorter than the Chart/Table toolbar beside it. */}
-                            <div className="order-first md:min-h-12">{chartCaption}</div>
-                            {renderBreakdownPanels()}
-                            {chartFooter}
-                            <div className="max-h-0 overflow-hidden">
-                              <div id={`chart-${graphIndex}-export`} className="p-4" />
-                            </div>
-                          </>
-                        );
-                      }
-                      // Energy under Prefill vs decode: one stacked bar per point splits the
-                      // J per output token into its prefill and decode share.
-                      if (powerXLayout && powerXTab === 'energy' && powerRole === 'split') {
-                        const { officialRows, overlayRows } = isGpuComparison
-                          ? visibleDateComparisonRows(graph.data, footerOverlay)
-                          : visibleComparisonRows(graph.data, footerOverlay);
-                        return (
-                          <>
-                            {chartCaption}
-                            <PowerXRoleSplitBars
-                              points={officialRows}
-                              overlayPoints={overlayRows}
-                              highContrastKeys={highContrastKeys}
-                            />
-                            {chartFooter}
-                          </>
-                        );
-                      }
-                      if (powerXLayout && powerXHeadroom) {
-                        const { officialRows, overlayRows } = isGpuComparison
-                          ? visibleDateComparisonRows(graph.data, footerOverlay)
-                          : visibleComparisonRows(graph.data, footerOverlay);
-                        if (video)
-                          return (
-                            <>
-                              {scatter}
-                              <PowerXVideoHeadroom points={officialRows} />
-                            </>
-                          );
+                    }
+
+                    if (isGpuComparison)
+                      return (
+                        <GPUGraph
+                          chartId={`chart-${graphIndex}`}
+                          modelLabel={graph.model}
+                          data={graph.data.filter((point) => !point.powerVariant)}
+                          xLabel={resolvedXLabel}
+                          yLabel={yMetricLabel(graph.chartDefinition)}
+                          chartDefinition={graph.chartDefinition}
+                          caption={chartCaption}
+                          footer={chartFooter}
+                          overlayData={footerOverlay ?? undefined}
+                          runNumbering={runNumbering}
+                          hideLegend={hideLegend}
+                        />
+                      );
+                    const renderScatter = (caption: React.ReactNode) => (
+                      <div className="relative">
+                        <ScatterGraph
+                          chartId={`chart-${graphIndex}`}
+                          modelLabel={graph.model}
+                          data={graph.data}
+                          clippedData={graph.clippedData}
+                          onShowTable={() => handleViewModeChange(graphIndex, 'table')}
+                          xLabel={resolvedXLabel}
+                          yLabel={yMetricLabel(graph.chartDefinition)}
+                          chartDefinition={graph.chartDefinition}
+                          caption={caption}
+                          footer={chartFooter}
+                          overlayData={
+                            overlayDataByChartType[graph.chartDefinition.chartType] ?? undefined
+                          }
+                          plotHeight={powerXChartHeight}
+                          utilizationBaseline={graph.utilizationBaseline}
+                          onUtilizationHiddenChange={reportUtilizationHidden}
+                          queryEnergyOmitted={queryEnergyOmitted}
+                          hideLegend={hideLegend}
+                        />
+                      </div>
+                    );
+                    const scatter = renderScatter(chartCaption);
+                    // Breakdown view: the caption stays at the top of the card and the GPU
+                    // comparison is the visual; the boundary curves live on Power draw
+                    // under Boundary: All.
+                    if (powerXBreakdownOnly) {
+                      // Breakdown: the caption, the chip comparison, then the same footer as
+                      // the other tabs (run context and one ATOM note).
+                      return (
+                        <>
+                          {/* One title line is shorter than the Chart/Table toolbar beside it. */}
+                          <div className="order-first md:min-h-12">{chartCaption}</div>
+                          {renderBreakdownPanels()}
+                          {chartFooter}
+                          <div className="max-h-0 overflow-hidden">
+                            <div id={`chart-${graphIndex}-export`} className="p-4" />
+                          </div>
+                        </>
+                      );
+                    }
+                    // Energy under Prefill vs decode: one stacked bar per point splits the
+                    // J per output token into its prefill and decode share.
+                    if (powerXLayout && powerXTab === 'energy' && powerRole === 'split') {
+                      const { officialRows, overlayRows } = isGpuComparison
+                        ? visibleDateComparisonRows(graph.data, footerOverlay)
+                        : visibleComparisonRows(graph.data, footerOverlay);
+                      return (
+                        <>
+                          {chartCaption}
+                          <PowerXRoleSplitBars
+                            points={officialRows}
+                            overlayPoints={overlayRows}
+                            highContrastKeys={highContrastKeys}
+                          />
+                          {chartFooter}
+                        </>
+                      );
+                    }
+                    if (powerXLayout && powerXHeadroom) {
+                      const { officialRows, overlayRows } = isGpuComparison
+                        ? visibleDateComparisonRows(graph.data, footerOverlay)
+                        : visibleComparisonRows(graph.data, footerOverlay);
+                      if (video)
                         return (
                           <>
                             {scatter}
-                            <PowerXHeadroomTable
-                              points={officialRows}
-                              overlayPoints={overlayRows}
-                              contextLabel={`${getModelLabel(selectedModel)} · ${getScenarioLabel(selectedScenario)}`}
-                              sequence={selectedScenario}
-                            />
+                            <PowerXVideoHeadroom points={officialRows} />
                           </>
                         );
-                      }
-                      return scatter;
-                    })()}
-                    {powerXSurface &&
-                      powerXTab === 'breakdown' &&
-                      !powerXBreakdownOnly &&
-                      getViewMode(graphIndex) !== 'table' &&
-                      renderBreakdownPanels()}
-                    <ChartNotices chartId={`chart-${graphIndex}`} notices={footerNotices} />
-                    {replayAvailable && !minimalChrome && (
-                      <ReplayLauncher
-                        ref={(handle) => {
-                          replayHandlesRef.current[graphIndex] = handle;
-                        }}
-                        parentChartId={`chart-${graphIndex}`}
-                        chartDefinition={graph.chartDefinition}
-                        yLabel={yMetricLabel(graph.chartDefinition)}
-                        xLabel={resolvedXLabel}
-                      />
-                    )}
-                  </Card>
-                </figure>
-              </section>
-            );
-          });
+                      return (
+                        <>
+                          {scatter}
+                          <PowerXHeadroomTable
+                            points={officialRows}
+                            overlayPoints={overlayRows}
+                            contextLabel={`${getModelLabel(selectedModel)} · ${getScenarioLabel(selectedScenario)}`}
+                            sequence={selectedScenario}
+                          />
+                        </>
+                      );
+                    }
+                    return scatter;
+                  })()}
+                  {powerXSurface &&
+                    powerXTab === 'breakdown' &&
+                    !powerXBreakdownOnly &&
+                    getViewMode(graphIndex) !== 'table' &&
+                    renderBreakdownPanels()}
+                  <ChartNotices chartId={`chart-${graphIndex}`} notices={footerNotices} />
+                  {replayAvailable && !minimalChrome && (
+                    <ReplayLauncher
+                      ref={(handle) => {
+                        replayHandlesRef.current[graphIndex] = handle;
+                      }}
+                      parentChartId={`chart-${graphIndex}`}
+                      chartDefinition={graph.chartDefinition}
+                      yLabel={yMetricLabel(graph.chartDefinition)}
+                      xLabel={resolvedXLabel}
+                    />
+                  )}
+                </Card>
+              </figure>
+            </section>
+          );
+        });
 
   useCenterOnEnter(chartRootRef, '[data-testid="chart-figure"]', {
     enabled: centerOnEnter && !embedded && !minimalChrome && !powerXSurface,
-    ready: !isFirstLoad && !isDerivedXAxisLoading && renderableGraphs.length > 0,
+    ready: !isFirstLoad && visibleGraphs.length > 0,
     // Half the gap-4 between the controls card and the chart.
     topPadding: 8,
   });
@@ -2151,6 +2104,13 @@ export default function ChartDisplay({
                       description={t.inferencePerformanceDesc}
                       actions={<ShareButton />}
                     />
+                  )}
+                  {hidesDeployment({ model: selectedModel }) && (
+                    <p role="note" className="text-sm text-muted-foreground">
+                      {locale === 'zh'
+                        ? '官方预览 · RadixArk 和 Inferact 在 GB300 上实测，SemiAnalysis 已核验结果。其他部署配置暂不公开，模型权重开放后计划在上游 CI 复测。'
+                        : 'Official Preview · RadixArk and Inferact ran these GB300 benchmarks. SemiAnalysis verified the results. Other deployment details are withheld. We plan to rerun in upstream CI when the weights are public.'}
+                    </p>
                   )}
                   <ChartControls
                     scenarioInFooter={!powerXSurface}
@@ -2213,6 +2173,7 @@ export default function ChartDisplay({
                   selectedScenario={selectedScenario}
                   defaultExpanded={!embedded}
                   loading={changelogsLoading}
+                  retry={retryChangelogs}
                   deferred={!changelogsEnabled}
                   onExpandedChange={(expanded) => {
                     if (expanded) setChangelogOpened(true);
@@ -2264,7 +2225,7 @@ export default function ChartDisplay({
         ) : (
           displayGraphs
         )}
-        {!powerXSurface && !embedded && !minimalChrome && renderableGraphs.length === 0 && (
+        {!powerXSurface && !embedded && !minimalChrome && visibleGraphs.length === 0 && (
           <ResultContext
             locale={locale}
             layout="footer"

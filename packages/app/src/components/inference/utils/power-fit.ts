@@ -1,5 +1,5 @@
 import type { InferenceData } from '../types';
-import { getGpuSpecs } from '@/lib/catalog/constants';
+import { groupRating } from '@/lib/catalog/pool-specs';
 import { isPositive, powerBasisNormalization } from '@/lib/power/power-basis';
 import {
   equalServiceSourceKey,
@@ -104,8 +104,7 @@ export function buildPowerFits(
       })
       .toSorted((a, b) => a.x - b.x || (a.point.id ?? 0) - (b.point.id ?? 0));
     if (observations.length === 0) return [];
-    const tdp = getGpuSpecs(observations[0].point.hwKey).tdp;
-    const tdpWatts = isPositive(tdp) ? tdp : null;
+    const { tdpWatts } = groupRating(observations.map((observation) => observation.point));
     const fit =
       new Set(observations.map((observation) => observation.x)).size >= MIN_FIT_POINTS
         ? ordinaryLeastSquares(observations)

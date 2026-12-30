@@ -377,9 +377,11 @@ export default function VideoClipStage({
   }, [audio, audible]);
 
   useEffect(() => {
-    setDifferenceFailed(false);
     setPeek(false);
   }, [selection, view]);
+  useEffect(() => {
+    setDifferenceFailed(false);
+  }, [selection, view, src.a, src.b]);
 
   useLayoutEffect(group.resumeSources, [selection, src.a, src.b]);
 
@@ -505,7 +507,9 @@ export default function VideoClipStage({
     if (!next || !video) return;
     video.muted = false;
     if (phase === 'playing')
-      void video.play().catch(() => {
+      void video.play().catch((error: { name?: string } | null) => {
+        // pause() interrupting play() is group control, not a refusal to play sound.
+        if (error?.name === 'AbortError') return;
         video.muted = true;
         setAudio((current) => (current === next ? null : current));
       });

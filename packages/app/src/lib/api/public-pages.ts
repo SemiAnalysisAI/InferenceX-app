@@ -1,5 +1,6 @@
 import { BLACKWELL_TEST_SLUGS, blackwellTestPath } from '@/components/ubenchx/blackwell/tests';
 import { HUAWEI_TEST_SLUGS, huaweiTestPath } from '@/components/ubenchx/huawei/tests';
+import { RUBIN_TEST_SLUGS, rubinTestPath } from '@/components/ubenchx/rubin/tests';
 import { TRAINIUM3_TEST_SLUGS, trainium3TestPath } from '@/components/ubenchx/trainium3/tests';
 import {
   AGENTX_ROUTE,
@@ -62,9 +63,11 @@ export const publicPages = [
     `${getDashboardRoute('inference').path}/agentic`,
     api('benchmarks'),
     api('agentic-aggregates'),
+    view('agentx-catalog'),
   ),
   page(
     `${getDashboardRoute('inference').path}/agentic/[id]`,
+    view('agentx-point'),
     api('request-timeline'),
     api('derived-agentic-metrics'),
     api('trace-histograms'),
@@ -76,6 +79,7 @@ export const publicPages = [
   ),
   ...TRAINIUM3_TEST_SLUGS.map((test) => page(trainium3TestPath(test), view('ubenchx'))),
   ...BLACKWELL_TEST_SLUGS.map((test) => page(blackwellTestPath(test), view('ubenchx'))),
+  ...RUBIN_TEST_SLUGS.map((test) => page(rubinTestPath(test), view('ubenchx'))),
   ...HUAWEI_TEST_SLUGS.map((test) => page(huaweiTestPath(test), view('ubenchx'))),
   ...DASHBOARD_ROUTES.flatMap(({ key, path }) => {
     const coverage = DASHBOARD_API_COVERAGE[key];
@@ -96,7 +100,8 @@ export const publicPages = [
     if (key.startsWith('profit-estimator')) paths.push(`${path}/[model]/[...filters]`);
     if (key === 'operatorx') paths.push(`${path}/[category]`);
     if (key === 'powerx') reads.push(view('powerx-rating'), view('video'));
-    if (key === 'evaluation') reads.push(api('evaluations'));
+    if (key === 'evaluation')
+      reads.push(api('evaluations'), api('evaluations/{evalResultId}/samples'));
     if (key === 'inference') reads.push(view('options'), api('benchmarks'), api('reproduce'));
     return paths.map((pattern) => page(pattern, ...reads));
   }),

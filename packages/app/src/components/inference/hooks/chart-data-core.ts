@@ -22,9 +22,8 @@ export const X_AXIS_MODES: readonly XAxisMode[] = [
 ];
 
 /**
- * Modes whose x metric is derived from persisted per-request traces —
- * these only exist for agentic scenarios (fixed-seq rows have no
- * trace_replay blob to derive them from).
+ * Modes whose x metric is computed from per-request traces, which only
+ * agentic scenarios have.
  */
 export function isAgenticOnlyXAxisMode(mode: XAxisMode): boolean {
   return mode === 'e2e-normalized-interactivity';
@@ -45,6 +44,9 @@ export function chartBenchmarkQueryDate(
     : selectedRunDate;
 }
 
+// A link can arrive cut off in the middle of its last date, which the API rejects.
+const COMPLETE_ENTRY = /^\d{4}-\d{2}-\d{2}(?:~r|$)/u;
+
 /** Build deduplicated comparison dates, excluding the main run date. */
 export function buildComparisonDates(
   selectedGPUs: string[],
@@ -57,7 +59,7 @@ export function buildComparisonDates(
   // from other runs. A run-qualified entry always needs its exact snapshot and
   // date~rRUN series key, even when the run picker selected that same run.
   return resolveComparisonEntries(selectedDates, selectedDateRange).filter(
-    (entry) => entry !== selectedRunDate,
+    (entry) => entry !== selectedRunDate && COMPLETE_ENTRY.test(entry),
   );
 }
 
@@ -77,14 +79,21 @@ export function filterByGPU<T extends { hwKey: unknown }>(
   });
 }
 
+// Older shared links name the layout and offload mode of an AgentX curve.
+const LAYOUT_PARTS = /,(?:true|false),(?:true|false),"[^"]*"/u;
+
 /** Restrict one snapshot to the exact serving envelope selected by Overview. */
 export function filterOverviewHistoryRows<T extends OverviewServingSeriesRow>(
   rows: T[],
   configKey: string | undefined,
 ): T[] {
-  return configKey === undefined
-    ? rows
-    : rows.filter((row) => overviewServingSeriesKey(row) === configKey);
+  if (configKey === undefined) return rows;
+  const curveKey = configKey.replace(LAYOUT_PARTS, '');
+  return rows.filter(
+    (row) =>
+      overviewServingSeriesKey(row) ===
+      (row.benchmark_type === 'agentic_traces' ? curveKey : configKey),
+  );
 }
 
 export type RooflineDirection = 'upper_left' | 'upper_right' | 'lower_left' | 'lower_right';
@@ -98,22 +107,6 @@ export const FLIP_MAP: Record<RooflineDirection, RooflineDirection> = {
 /** Flip roofline direction when the x-axis is swapped. */
 export function flipRooflineDirection(dir: RooflineDirection): RooflineDirection {
   return FLIP_MAP[dir];
-}
-
-/**
- * Roofline corner for a trace-derived x-axis mode. Derived modes render on the
- * e2e chart definition, whose corners assume lower-x-is-better; when the
- * derived metric is higher-is-better (E2E Normalized Interactivity) the corner mirrors
- * horizontally. This keeps the y-metric's own good direction — throughput and
- * tokens-per-dollar purchasing power land on an upper corner, while cost and
- * joules land on a lower one.
- */
-export function derivedModeRoofline(
-  configuredE2eCorner: RooflineDirection | undefined,
-  higherXIsBetter: boolean,
-): RooflineDirection | undefined {
-  if (!configuredE2eCorner || !higherXIsBetter) return configuredE2eCorner;
-  return flipRooflineDirection(configuredE2eCorner);
 }
 
 // Statistic words that may already prefix an x-axis label (from chart config

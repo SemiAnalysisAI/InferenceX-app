@@ -6,6 +6,7 @@ import {
   type TraceServerMetrics,
 } from '@semianalysisai/inferencex-db/queries/trace-server-metrics';
 
+import { publicServerMetrics } from '@/lib/benchmarks/partner-preview-metrics';
 import { cachedQuery } from '@/lib/cache/api-cache';
 
 import { idQueryRoute } from '../id-routes';
@@ -42,9 +43,13 @@ const getCachedTraceServerMetrics = cachedQuery(
  * Returns parsed time-series for the agentic detail view: KV cache usage,
  * prefix cache hit rate per interval, queue depth, and per-source prompt
  * token rates. Times are in seconds from benchmark start. 404 if the point
- * has no stored server_metrics_export.json blob.
+ * has no stored server_metrics_export.json blob. A preview model keeps its
+ * identity and time bounds only.
  */
 export const GET = idQueryRoute({
   logLabel: 'trace server metrics',
-  fetch: getCachedTraceServerMetrics,
+  fetch: async (id) => {
+    const metrics = await getCachedTraceServerMetrics(id);
+    return metrics && publicServerMetrics(metrics);
+  },
 });

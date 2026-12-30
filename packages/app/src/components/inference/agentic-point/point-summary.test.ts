@@ -231,10 +231,10 @@ describe('profiling cache counters', () => {
   });
 
   it('uses only measured host tiers and does not add them to external hits', () => {
-    for (const framework of ['sglang', 'tokenspeed', 'dynamo-trt']) {
+    for (const framework of ['sglang', 'tokenspeed', 'dynamo-trt', 'vllm', 'dynamo-vllm']) {
       const html = render({
         framework,
-        server_cache_tiers_verified: framework === 'dynamo-trt' ? 1 : null,
+        server_cache_tiers_verified: /trt|vllm/u.test(framework) ? 1 : null,
       });
       expect(html).toContain('Profiling · CPU hit');
       expect(html).toContain('42.00%');

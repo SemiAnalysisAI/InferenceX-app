@@ -13,7 +13,6 @@ import {
   dedupeRowsToLatestPerConfig,
   filterOverviewHistoryRows,
   filterByGPU,
-  derivedModeRoofline,
   flipRooflineDirection,
   supportsPointTokenMetric,
   withUncachedQualifier,
@@ -334,6 +333,16 @@ describe('buildComparisonDates', () => {
     expect(result).toEqual(['2026-02-01']);
   });
 
+  it('leaves out the incomplete last date of a link that was cut off', () => {
+    const result = buildComparisonDates(
+      ['h100'],
+      ['2026-02-01', '2026-02-15~r300', '2026-02-2'],
+      { startDate: '', endDate: '' },
+      '2026-03-01',
+    );
+    expect(result).toEqual(['2026-02-01', '2026-02-15~r300']);
+  });
+
   it('keeps every exact-run series, including the currently selected main run', () => {
     const result = buildComparisonDates(
       ['h100'],
@@ -414,6 +423,28 @@ describe('filterOverviewHistoryRows', () => {
     ).toEqual([2]);
   });
 
+  it.each([
+    ['a current link', ['glm5.4', 'gb200', 'sglang', '', 'fp8']],
+    ['an older link with a layout', ['glm5.4', 'gb200', 'sglang', '', 'fp8', false, true, 'on']],
+  ])('keeps the whole AgentX curve for %s', (_label, key) => {
+    const rows = [
+      drow({ id: 1, framework: 'sglang', offload_mode: 'on' }),
+      drow({ id: 2, framework: 'sglang', offload_mode: 'off', disagg: true }),
+      drow({ id: 3, framework: 'vllm', offload_mode: 'on' }),
+    ].map((row) => ({
+      ...row,
+      model: 'glm5.4',
+      hardware: 'gb200',
+      precision: 'fp8',
+      benchmark_type: 'agentic_traces',
+      is_multinode: true,
+    }));
+
+    expect(filterOverviewHistoryRows(rows, JSON.stringify(key)).map((row) => row.id)).toEqual([
+      1, 2,
+    ]);
+  });
+
   it('is a no-op outside an Overview history pair', () => {
     const rows = [drow({ id: 1 }), drow({ id: 2 })].map((row) => ({
       ...row,
@@ -484,7 +515,7 @@ describe('flipRooflineDirection', () => {
   });
 });
 
-describe('derived higher-is-better x-axis rooflines', () => {
+describe('higher-is-better x axes on the e2e chart', () => {
   it('mirroring the e2e corner reproduces the interactivity corner for every y-metric', () => {
     const defs = chartDefinitions as Record<string, unknown>[];
     const e2e = defs.find((d) => d.chartType === 'e2e')!;
@@ -496,7 +527,7 @@ describe('derived higher-is-better x-axis rooflines', () => {
     for (const key of rooflineKeys) {
       const e2eCorner = e2e[key] as Parameters<typeof flipRooflineDirection>[0];
       expect(
-        derivedModeRoofline(e2eCorner, true),
+        flipRooflineDirection(e2eCorner),
         `${key}: mirrored e2e corner must match the interactivity chart`,
       ).toBe(interactivity[key]);
     }
@@ -505,17 +536,12 @@ describe('derived higher-is-better x-axis rooflines', () => {
   it('keeps purchasing power on an upper corner and cost/joules on lower corners', () => {
     const defs = chartDefinitions as Record<string, unknown>[];
     const e2e = defs.find((d) => d.chartType === 'e2e')!;
-    expect(derivedModeRoofline(e2e.y_tpPerGpu_roofline as 'upper_right', true)).toBe('upper_left');
-    expect(derivedModeRoofline(e2e.y_tokensPerDollarH_roofline as 'upper_right', true)).toBe(
+    expect(flipRooflineDirection(e2e.y_tpPerGpu_roofline as 'upper_right')).toBe('upper_left');
+    expect(flipRooflineDirection(e2e.y_tokensPerDollarH_roofline as 'upper_right')).toBe(
       'upper_left',
     );
-    expect(derivedModeRoofline(e2e.y_costh_roofline as 'lower_left', true)).toBe('lower_right');
-    expect(derivedModeRoofline(e2e.y_jTotal_roofline as 'lower_left', true)).toBe('lower_right');
-  });
-
-  it('leaves the corner alone for a lower-is-better derived metric', () => {
-    expect(derivedModeRoofline('upper_right', false)).toBe('upper_right');
-    expect(derivedModeRoofline(undefined, true)).toBeUndefined();
+    expect(flipRooflineDirection(e2e.y_costh_roofline as 'lower_left')).toBe('lower_right');
+    expect(flipRooflineDirection(e2e.y_jTotal_roofline as 'lower_left')).toBe('lower_right');
   });
 
   it('defines every purchasing-power metric as a separate upper-is-better option', () => {

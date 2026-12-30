@@ -1,7 +1,8 @@
 // Encode the derived media of stored H3 MP4s: a first-frame poster JPEG and a web playback
 // rendition per sealed original. Originals stay sealed. Each output is uploaded before its
 // receipt, and a receipt exists only for a validated upload, so a rerun after a crash redoes
-// exactly the unfinished clip and profile pairs. Usage:
+// exactly the unfinished clip and profile pairs. The stored clips are then written again with the
+// media the page plays. Usage:
 //   bun packages/app/scripts/video-renditions.ts [--previews-only] [--run <id>] [--limit <n>] [--dry-run | --out-dir <dir>]
 // --dry-run lists the work; --out-dir encodes and validates locally. Neither writes to Blob.
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -20,6 +21,7 @@ import {
   storedArtifacts,
   videoStorageEnabled,
 } from '@/lib/video/video-storage';
+import { recordClips } from '@/lib/video/video-clips-store';
 import { storedIndexes } from '@/lib/video/video-history-store';
 import {
   MEDIA_PROFILE_IDS,
@@ -317,10 +319,12 @@ try {
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }
+const unwritten = outDir ? [] : await recordClips(indexes);
+for (const failure of unwritten) console.error(`clips not stored for ${failure}`);
 console.log(
   `${MEDIA_PROFILE_IDS.map((profile) => `${written[profile]} ${profile}`).join(', ')} ` +
     `${outDir ? `written to ${outDir}` : 'published'}, ${failed} failed; ` +
     `${mb(sourceBytes)} MB originals -> ${mb(outputBytes[RENDITION_PROFILE])} MB renditions, ` +
     `${kb(outputBytes[POSTER_PROFILE])} KB posters`,
 );
-if (failed > 0 || unreadable > 0) process.exitCode = 1;
+if (failed > 0 || unreadable > 0 || unwritten.length > 0) process.exitCode = 1;

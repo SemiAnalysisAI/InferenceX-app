@@ -177,9 +177,9 @@ describe('changelog backfill', () => {
     expect(await snapshotRunTables(db)).toEqual(before);
   });
 
-  it('refuses a run attempt without exactly one changelog row', async () => {
+  it('refuses a run attempt without a changelog row', async () => {
     await expect(previewChangelogBackfill(sql, { ...backfill, runAttempt: 2 })).rejects.toThrow(
-      'expected exactly one changelog row, found 0',
+      'expected a changelog row, found none',
     );
   });
 
@@ -198,6 +198,45 @@ describe('changelog backfill', () => {
     };
     expect(after).toEqual(expected);
     expect(await previewChangelogBackfill(sql, backfill)).toBeNull();
+  });
+
+  it('patches the last entry of a file that holds several under the same refs', async () => {
+    await sql`
+      INSERT INTO changelog_entries
+        (id, workflow_run_id, date, base_ref, head_ref, config_keys, description, pr_link, entry_index)
+      SELECT 99, workflow_run_id, date, base_ref, head_ref, config_keys, 'second', pr_link, 1
+      FROM changelog_entries WHERE id = 1
+    `;
+    const target = await previewChangelogBackfill(sql, backfill);
+    expect(target).toMatchObject({ changelogId: 99, workflowRunId: 1 });
+    await applyChangelogBackfill(sql, target!);
+
+    const rows = await sql`
+      SELECT entry_index, description, append_only FROM changelog_entries
+      WHERE workflow_run_id = 1 AND base_ref = 'base' AND head_ref = 'head' ORDER BY entry_index
+    `;
+    expect(rows.map((r) => [r.entry_index, r.description, r.append_only])).toEqual([
+      [0, before.changelog_entries.find((r) => r.id === 1)!.description, true],
+      [1, 'fixed', true],
+    ]);
+    expect(await previewChangelogBackfill(sql, backfill)).toBeNull();
+  });
+
+  it('is not applied while an earlier entry under the same refs lacks appendOnly', async () => {
+    await sql`
+      INSERT INTO changelog_entries
+        (id, workflow_run_id, date, base_ref, head_ref, config_keys, description, entry_index)
+      SELECT 99, workflow_run_id, date, base_ref, head_ref, config_keys, 'fixed', 1
+      FROM changelog_entries WHERE id = 1
+    `;
+    await sql`UPDATE changelog_entries SET append_only = true WHERE id = 99`;
+    await sql`UPDATE workflow_runs SET append_only = true WHERE id = 1`;
+
+    const target = await previewChangelogBackfill(sql, backfill);
+    expect(target).toMatchObject({ changelogId: 99, workflowRunId: 1 });
+    await applyChangelogBackfill(sql, target!);
+    const [entry] = await sql`SELECT append_only FROM changelog_entries WHERE id = 1`;
+    expect(entry!.append_only).toBe(true);
   });
 });
 
@@ -238,7 +277,6 @@ describe('benchmark point backfill', () => {
   it('previews the single source row without writing', async () => {
     expect(await previewBenchmarkPointBackfill(sql, specBackfill)).toMatchObject({
       resultId: 3,
-      sourceSpecMethod: 'none',
       date: '2026-09-01',
     });
     expect(await snapshotRunTables(db)).toEqual(before);
@@ -307,6 +345,48 @@ describe('benchmark point backfill', () => {
       ),
     );
     expect(await previewBenchmarkPointBackfill(sql, offload)).toBeNull();
+  });
+
+  it('keeps a metric another writer committed between preview and apply', async () => {
+    const power: BenchmarkPointBackfill = {
+      ...specBackfill,
+      id: 'test-power',
+      config: { ...vllm, framework: 'sglang' },
+      isl: 1024,
+      conc: 4,
+      set: { metricsMerge: { avg_power_w: 500 } },
+    };
+    const target = (await previewBenchmarkPointBackfill(sql, power))!;
+    await sql`UPDATE benchmark_results SET metrics = metrics || ${sql.json({ kv_cache_pool_tokens: 123 })} WHERE id = 1`;
+    await applyBenchmarkPointBackfillToDatabase(sql, target);
+
+    const [row] = before.benchmark_results.filter((r) => r.id === 1);
+    const after = await onlyChanged('benchmark_results');
+    expect(after.find((r) => r.id === 1)?.metrics).toEqual({
+      ...(row.metrics as Row),
+      avg_power_w: 500,
+      kv_cache_pool_tokens: 123,
+    });
+  });
+
+  it('refuses to apply when a re-ingest changed the audited measurement after preview', async () => {
+    const power: BenchmarkPointBackfill = {
+      ...specBackfill,
+      id: 'test-power',
+      config: { ...vllm, framework: 'sglang' },
+      isl: 1024,
+      conc: 4,
+      expectedMetrics: { tput_per_gpu: 1 },
+      set: { metricsMerge: { avg_power_w: 500 } },
+    };
+    const target = (await previewBenchmarkPointBackfill(sql, power))!;
+    await sql`UPDATE benchmark_results SET metrics = metrics || ${sql.json({ tput_per_gpu: 2 })} WHERE id = 1`;
+    const reingested = await snapshotRunTables(db);
+
+    await expect(applyBenchmarkPointBackfillToDatabase(sql, target)).rejects.toThrow(
+      'benchmark source metrics differ from the audited measurement',
+    );
+    expect(await snapshotRunTables(db)).toEqual(reingested);
   });
 });
 

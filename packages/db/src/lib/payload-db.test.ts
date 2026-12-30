@@ -5,14 +5,14 @@ import { DOWNSTREAM_ID_START } from './downstream-ids';
 import type * as PayloadDb from './payload-db';
 import { stubEnv, unstubAllEnvs } from './test-helpers';
 
-const own = { ingestedRuns: new Set<number>(), unreserved: [] as string[] };
+const own = { unreserved: [] as string[] };
 const client = (isOwn: boolean) =>
-  ((strings: TemplateStringsArray, value: unknown) => {
+  ((strings: TemplateStringsArray) => {
     const text = strings.join('?');
     if (text.includes('pg_sequences')) {
       return Promise.resolve(isOwn ? own.unreserved.map((name) => ({ name })) : []);
     }
-    return Promise.resolve(isOwn && own.ingestedRuns.has(value as number) ? [{ present: 1 }] : []);
+    return Promise.resolve([]);
   }) as never;
 const clients = { own: client(true), public: client(false) };
 
@@ -34,12 +34,67 @@ function setPublicDb(set: boolean) {
 }
 
 beforeEach(() => {
-  own.ingestedRuns.clear();
   own.unreserved = [];
 });
 
 afterEach(() => {
   unstubAllEnvs();
+  clients.own = ownDb as never;
+  clients.public = publicDb as never;
+});
+
+/** Stands in for both databases, each answering a read by its query text. */
+function stubDatabases(
+  answerOwn: (text: string) => Promise<unknown>,
+  answerPublic: (text: string) => Promise<unknown>,
+) {
+  clients.own = ((strings: TemplateStringsArray) => {
+    const text = strings.join('?');
+    return text.includes('pg_sequences') ? Promise.resolve([]) : answerOwn(text);
+  }) as never;
+  clients.public = ((strings: TemplateStringsArray) => answerPublic(strings.join('?'))) as never;
+}
+
+describe('reads while a promotion moves a run to public', () => {
+  it('finds the run when the copy and the purge both commit while the own query stalls', async () => {
+    setPublicDb(true);
+    const { readEachDb } = await load();
+    // The promotion copies R to public, then purges it downstream.
+    let promoted = false;
+    const ownQueried = Promise.withResolvers<void>();
+    const ownConnection = Promise.withResolvers<void>();
+    stubDatabases(
+      () => {
+        ownQueried.resolve();
+        return ownConnection.promise.then(() => (promoted ? [] : ['R']));
+      },
+      () => Promise.resolve(promoted ? ['R'] : []),
+    );
+    const reading = readEachDb((sql) => sql`select runs` as Promise<unknown[]>);
+    await ownQueried.promise;
+    promoted = true;
+    ownConnection.resolve();
+    const parts = await reading;
+    expect(parts.flat()).toEqual(['R']);
+  });
+
+  it('answers from the own database first, so a partial public copy never hides its rows', async () => {
+    setPublicDb(true);
+    const { readFirstFound } = await load();
+    stubDatabases(
+      (text) => Promise.resolve(text.includes('copied') ? [{ conversations: 1500 }] : []),
+      () => Promise.resolve([{ conversations: 1000 }]),
+    );
+    const listOf = (query: 'copied' | 'public only') =>
+      readFirstFound(async (sql) => {
+        const [found] = (await (query === 'copied' ? sql`copied` : sql`public only`)) as {
+          conversations: number;
+        }[];
+        return found ?? null;
+      });
+    await expect(listOf('copied')).resolves.toEqual({ conversations: 1500 });
+    await expect(listOf('public only')).resolves.toEqual({ conversations: 1000 });
+  });
 });
 
 describe('database routing', () => {
@@ -81,14 +136,6 @@ describe('database routing', () => {
       Promise.resolve(Object.fromEntries(ids.map((id) => [id, sql === ownDb ? 'own' : 'public']))),
     );
     expect(record).toEqual({ 3: 'public', [DOWNSTREAM_ID_START]: 'own' });
-  });
-
-  it('reads a run from the own database only when this deployment ingested it', async () => {
-    setPublicDb(true);
-    own.ingestedRuns.add(777);
-    const { getRunDb } = await load();
-    await expect(getRunDb(777)).resolves.toBe(ownDb);
-    await expect(getRunDb(555)).resolves.toBe(publicDb);
   });
 
   it('refuses the public database until the own database reserves its ids, then allows it', async () => {

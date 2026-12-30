@@ -5,19 +5,26 @@ import {
   publishedVisual,
   type VisualPublication,
 } from '@semianalysisai/inferencex-db/queries/video-visual';
+import type { ArtifactClips } from '@/components/video-benchmark/artifact-clips';
 import { at } from '@/components/video-benchmark/bundle';
 import { caseRecords } from '@/components/video-benchmark/compare';
 import { servingCells } from '@/components/video-benchmark/serving';
 import { storedBundle, type StoredArtifact } from '@/components/video-benchmark/stored';
 import type {
   FrameScan,
+  FrameScans,
   Observation,
-  VisualClip,
+  VisualAssessment,
 } from '@/components/video-benchmark/visual-checks';
-import { PREFIX, publicationReceipt, requireSelectedSource } from './video-storage';
+import { objectSha256, PREFIX, publicationReceipt, requireSelectedSource } from './video-storage';
 import { VISUAL_MODEL, VISUAL_REVISION, visualQuestions } from './video-visual-judge';
 
 export const SCAN_REVISION = 'vgx-frames-v1';
+
+const digest = (identity: unknown[]) =>
+  createHash('sha256').update(JSON.stringify(identity)).digest('hex');
+/** A scan is filed under the original it read. */
+const scanInput = (mediaSha: string) => digest([SCAN_REVISION, mediaSha]);
 
 export function visualCandidates(
   saved: StoredArtifact,
@@ -73,15 +80,9 @@ export function visualCandidates(
         url.pathname !== `/${PREFIX}/objects/${mediaSha}/${name}`
       )
         throw new Error('Invalid visual check media URL');
-      const input = createHash('sha256')
-        .update(
-          JSON.stringify(
-            scanOnly
-              ? [SCAN_REVISION, mediaSha]
-              : [VISUAL_REVISION, VISUAL_MODEL, mediaSha, caseId, prompt, questions],
-          ),
-        )
-        .digest('hex');
+      const input = scanOnly
+        ? scanInput(mediaSha)
+        : digest([VISUAL_REVISION, VISUAL_MODEL, mediaSha, caseId, prompt, questions]);
       return [
         {
           artifact: pub.id,
@@ -136,36 +137,30 @@ function publicScan(raw: unknown): FrameScan {
   };
 }
 
-export async function withVisualChecks(saved: StoredArtifact) {
-  const visual: VisualClip[] = [];
-  const evidence = await publishedVisual(
-    getVideoGenXDb(),
-    saved.runId,
-    saved.artifact.id,
-    SCAN_REVISION,
-    false,
-  );
-  if (!evidence) return { ...saved, visual };
-  const jobs = new Map(evidence.jobs.map((job) => [job.input, job]));
-  for (const { input, cell, slot, mediaSha } of visualCandidates(
-    saved,
-    evidence.publication,
-    evidence.approval,
-    true,
-  )) {
-    const job = jobs.get(input);
-    if (!job) continue;
-    let assessment: VisualClip['assessment'];
-    if (job.status === 'complete') {
-      try {
-        assessment = publicScan(job.result);
-      } catch {
-        assessment = { status: 'failed' };
-      }
-    } else if (job.status === 'pending' || job.status === 'failed')
-      assessment = { status: job.status };
-    else continue;
-    visual.push({ cell, slot, mediaSha, assessment });
+function assessment(job: { status: string; result: unknown } | undefined): VisualAssessment | null {
+  if (job?.status === 'pending' || job?.status === 'failed') return { status: job.status };
+  if (job?.status !== 'complete') return null;
+  try {
+    return publicScan(job.result);
+  } catch {
+    return { status: 'failed' };
   }
-  return { ...saved, visual };
+}
+
+export async function frameScans({ runId, artifactId, sides }: ArtifactClips): Promise<FrameScans> {
+  const evidence = await publishedVisual(getVideoGenXDb(), runId, artifactId, SCAN_REVISION, false);
+  const jobs = new Map(evidence?.jobs.map((job) => [job.input, job]));
+  return Object.fromEntries(
+    Object.entries(sides).map(([pointId, { records, media }]) => {
+      const clips = new Map(media);
+      return [
+        pointId,
+        records.flatMap(({ slotId, mediaPath }) => {
+          const sha = objectSha256(clips.get(mediaPath ?? '')?.url ?? '');
+          const scan = sha && assessment(jobs.get(scanInput(sha)));
+          return scan ? [[slotId, scan] satisfies FrameScans[string][number]] : [];
+        }),
+      ];
+    }),
+  );
 }

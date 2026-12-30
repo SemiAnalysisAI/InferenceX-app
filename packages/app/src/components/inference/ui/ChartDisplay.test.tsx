@@ -1,6 +1,6 @@
 // @test-environment jsdom
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
-import { describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
 import { queryEnergyOmittedRows } from '@/components/inference/measured-metric-config';
 import chartDefinitions from '@/components/inference/metric-registry';
@@ -167,5 +167,50 @@ describe('PowerX left-out note at P90', () => {
 
   it('counts a SKU Best per SKU keeps under Mean but drops at P90 for lack of a split', () => {
     expect(noteCount([row(1, 'b200', false), row(2, 'h100', true)], true)).toBe(1);
+  });
+});
+
+const mountHeading = (hideHeading: boolean) => {
+  const { container } = render(
+    withProviders(<ChartDisplay embedded hideHeading={hideHeading} />, {
+      inference: { minimalChrome: true },
+      unofficial: {},
+      globalFilters: {},
+    }),
+  );
+  const text = (id: string) => container.querySelector(`[data-testid="${id}"]`)?.textContent;
+  return {
+    heading: container.querySelector('[data-testid="chart-figure"] h2')!,
+    model: text('result-context-model'),
+    workload: text('result-context-workload'),
+  };
+};
+
+describe('hidden chart heading', () => {
+  // jsdom has no 2D canvas, and the chart measures its tick labels to size the margins.
+  const originalCanvas = globalThis.OffscreenCanvas;
+  beforeEach(() => {
+    globalThis.OffscreenCanvas = class {
+      getContext() {
+        return { font: '', measureText: (text: string) => ({ width: text.length * 7 }) };
+      }
+    } as unknown as typeof OffscreenCanvas;
+  });
+  afterEach(() => {
+    globalThis.OffscreenCanvas = originalCanvas;
+  });
+
+  it('keeps the heading for screen readers and names the model and workload in the caption', () => {
+    const { heading, model, workload } = mountHeading(true);
+    expect(heading.classList.contains('sr-only')).toBe(true);
+    expect(model).toBeTruthy();
+    expect(workload).toBeTruthy();
+    expect(heading.textContent).toContain(`${model} ${workload}`);
+  });
+
+  it('shows the heading by default', () => {
+    const { heading, model } = mountHeading(false);
+    expect(heading.classList.contains('sr-only')).toBe(false);
+    expect(model).toBeUndefined();
   });
 });

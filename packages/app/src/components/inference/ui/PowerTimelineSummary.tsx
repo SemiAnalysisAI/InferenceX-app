@@ -2,7 +2,6 @@
 
 import * as d3 from 'd3';
 import { useMemo } from 'react';
-import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
 
 import type { GpuPowerSeriesResponse } from '@/components/gpu-power/power-series';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
@@ -15,6 +14,7 @@ import {
   runAttemptFromUrl,
   summarizeTraceWindow,
   telemetryNameForPoint,
+  timelineTdpWatts,
   traceConfigLabel,
   traceLanes,
   tracePools,
@@ -203,7 +203,7 @@ export default function PowerTimelineSummary({
       headerContent: head(t.poolTdp),
       className: 'align-top',
       cell: ({ trace, pool }) => {
-        const tdp = HW_REGISTRY[trace.point.hwKey.split('_')[0]]?.tdp ?? 0;
+        const tdp = timelineTdpWatts(trace.point, pool.role);
         return tdp > 0 ? watts(tdp * pool.gpuCount) : '—';
       },
     },
@@ -287,7 +287,6 @@ function PowerTimelineSummaryCards({
           const { point } = trace;
           const name = telemetryNameForPoint(point);
           const source = responses.get(trace.runId)?.source;
-          const tdp = HW_REGISTRY[point.hwKey.split('_')[0]]?.tdp ?? 0;
           return (
             <li
               key={trace.key}
@@ -319,6 +318,7 @@ function PowerTimelineSummaryCards({
               </p>
               {summary.pools.map((pool) => {
                 const validated = validatedWatts(point, pool.role);
+                const tdp = timelineTdpWatts(point, pool.role);
                 return (
                   <div
                     key={pool.role}

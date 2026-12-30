@@ -18,19 +18,14 @@ import {
   useGlobalFilterRun,
   useGlobalFilterSelection,
 } from '@/providers/GlobalFilterContext';
-import {
-  includesJalapenoResult,
-  includesTpuv7Result,
-  includesTrainium3Result,
-  includesVeraRubinPreview,
-  JalapenoOfficialPreviewNotice,
-  Tpuv7OfficialPreviewNotice,
-  Trainium3OfficialPreviewNotice,
-  VeraRubinOfficialPreviewNotice,
-} from '@/components/ui/official-preview-notice';
+import { OfficialPreviewNotices } from '@/components/ui/official-preview-notice';
 import { Card } from '@/components/ui/card';
 import { ChartButtons } from '@/components/ui/chart-buttons';
-import { ChartShareActions, PricesSourceLink } from '@/components/ui/chart-display-helpers';
+import {
+  ChartShareActions,
+  MixedPoolRatesNote,
+  PricesSourceLink,
+} from '@/components/ui/chart-display-helpers';
 import ChartLegend from '@/components/ui/chart-legend';
 import {
   ModelSelector,
@@ -676,20 +671,6 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
     chipBasis,
   ]);
 
-  const showsJalapenoPreview = includesJalapenoResult(legendHwKeys);
-  const showsVeraRubinPreview = includesVeraRubinPreview(
-    [
-      ...Object.values(gpuDataByGroupKey).flat(),
-      // A fork URL says nothing about the official series' publication status.
-      ...(isUnofficialRun ? Object.values(overlayGroupMeta) : []),
-    ],
-    selectedModel,
-    selectedScenario,
-    selectedPrecisions,
-  );
-  const showsTpuv7Preview = includesTpuv7Result(legendHwKeys);
-  const showsTrainium3Preview = includesTrainium3Result(legendHwKeys);
-
   const caption = (
     <>
       <div className="md:pr-12">
@@ -703,10 +684,17 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
           {t.captionRows(result.qualifyingRows, result.measuredRows)}
         </p>
       </div>
-      {showsJalapenoPreview && <JalapenoOfficialPreviewNotice />}
-      {showsVeraRubinPreview && <VeraRubinOfficialPreviewNotice />}
-      {showsTpuv7Preview && <Tpuv7OfficialPreviewNotice />}
-      {showsTrainium3Preview && <Trainium3OfficialPreviewNotice />}
+      <OfficialPreviewNotices
+        series={[
+          ...Object.values(gpuDataByGroupKey).flat(),
+          // A fork URL says nothing about the official series' publication status.
+          ...(isUnofficialRun ? Object.values(overlayGroupMeta) : []),
+        ]}
+        model={selectedModel}
+        scenario={selectedScenario}
+        precisions={selectedPrecisions}
+        locale={locale}
+      />
     </>
   );
 
@@ -739,7 +727,16 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
         }
         date={selectedRunDate}
         source={isUnofficialRun ? t.sourceWithOverlays : t.captionSource}
-        metaEnd={plottedBases.length > 0 ? <PricesSourceLink /> : undefined}
+        metaEnd={
+          plottedBases.length > 0 ? (
+            <>
+              <PricesSourceLink />
+              {result.cells.some((cell) => cell.winner?.point.deploymentSpecs) && (
+                <MixedPoolRatesNote />
+              )}
+            </>
+          ) : undefined
+        }
       />
       <ChipBasisNote
         visible={costType !== 'total'}

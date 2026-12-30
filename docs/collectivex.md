@@ -41,14 +41,26 @@ The stored row:
 - One transaction takes a fixed advisory lock (`pg_advisory_xact_lock`, shared by every
   CollectiveX write) and then one statement inserts the row and its documents, so a reader
   sees the old latest run or the new one, never a mix. Under the lock the write first checks
-  that the highest stored `run_id` is still the one the upload merged against; if another
-  run landed in between, nothing is written and the CLI asks for a rerun, so two concurrent
-  uploads cannot drop each other's cases.
+  that the highest stored `run_id` is still the one the upload merged against, and that the
+  run it merged over still exists and is still the latest visible run of its version. If
+  another run landed in between, or the merge base was deleted, nothing is written and the
+  CLI asks for a rerun, so two concurrent uploads cannot drop each other's cases and a
+  deleted run's cases never come back. The upload's changelog links are written in the same
+  transaction as the run, so a failed link write stores neither.
 
-The DB stores raw documents; the shared reader (`packages/db/src/collectivex/reader.ts`)
-assembles the dataset at read time, so a reader fix applies to stored runs without
-re-ingesting. A contract change is a reader change plus a bump of the numeric `version` that
-`cases.json` and every EP result carry.
+The DB stores the raw documents and, next to them, each run ready to serve. The shared reader
+(`packages/db/src/collectivex/reader.ts`) assembles the dataset from the documents, and
+`compactDataset` (`compact.ts`) keeps each measured value once, leaving out the rates that
+follow from latency, bytes and token counts. The upload writes that compact form with the run,
+as brotli-compressed JSON in `cx_runs.compact_br`, and `expandDataset` restores the dataset
+exactly. The API reads only this form: about 0.5 MB for a full run instead of about 30 MB of
+documents.
+
+`compact_version` is the `COLLECTIVEX_READER_VERSION` that wrote the compact form. Raise it with
+every reader or `compact.ts` change that alters the result. Runs stored under another version, or
+by an older checkout, are assembled from their documents on each read until
+`bun run admin:db:backfill:collectivex-compact -- --yes` rewrites them. A contract change is a
+reader change plus a bump of the numeric `version` that `cases.json` and every EP result carry.
 
 ## Ingest
 
@@ -88,13 +100,14 @@ the stored document on all five fields, including missing values. A conflict sto
   the workflow below runs.
 - **Workflow**: `.github/workflows/ingest-collectivex.yml` (`Ingest CollectiveX Results`) runs
   only on `workflow_dispatch`. With no input it applies pending migrations
-  (`migrate-collectivex.ts --yes`) and purges the CollectiveX cache, for example after an
-  upload made without the purge variables. With `delete_run` it also deletes that run before
-  purging, and that purge is `immediate`. Every run shares one concurrency group that queues rather than cancels, and it
-  alerts Slack on failure, like `ingest-operatorx`. It reads no GitHub repository.
+  (`migrate-collectivex.ts --yes`), purges the CollectiveX cache, for example after an upload
+  made without the purge variables, and fills in missing compact forms. With `delete_run` it
+  also deletes that run before purging, and that purge is `immediate`. Every run shares one
+  concurrency group that queues rather than cancels, and it alerts Slack on failure, like
+  `ingest-operatorx`. It reads no GitHub repository.
 
-There is no backfill and no prune: the results exist only in the database, so nothing can
-rebuild a deleted run.
+There is no prune, and the backfill only derives compact forms from stored documents: the
+results exist only in the database, so nothing can rebuild a deleted run.
 
 ## Changelog
 
@@ -176,7 +189,7 @@ case instead, upload its corrected result: the new run replaces that case and ke
   dashboard includes it in both React Query keys and request URLs. Run summaries
   remain version-wide. The current reader emits explicit nulls for missing EP
   identity fields and for changelog entries whose model could not be recovered.
-  The dashboard reloads a response missing those keys before using it.
+  The dashboard reloads a changelog response missing that key before using it.
   The ingest CLI and workflow purge only that tag through
   `POST /api/v1/invalidate?scope=collectivex`. An upload marks it stale, so the CDN serves
   the previous response once while it refreshes. A deletion passes `immediate=true` so the
@@ -190,8 +203,11 @@ case instead, upload its corrected result: the new run replaces that case and ke
   also keeps the earlier pools' results, so it becomes the latest run (a superset) while the
   earlier one stays listed in the API.
 - **One run on the page**: `/colx` shows only the newest stored run with at least one
-  measured case; there is no run table or multi-run overlay. The header's Suites control picks
-  the one section shown: `EP` (the default) shows the EP chart controls and chart, and
+  measured case; there is no run table or multi-run overlay. The page needs one request for it,
+  `/api/v1/collectivex/latest` with `format=compact`, which returns the stored compact form
+  unchanged and starts with the HTML, before the page's JavaScript. That format belongs to the
+  dashboard and may change with `v`; other clients should omit it. The header's Suites control
+  picks the one section shown: `EP` (the default) shows the EP chart controls and chart, and
   `swap_blocks` the swap_blocks section. swap_blocks is offered only when the shown run carries
   it. Requested EP cases keep the EP tab and Model selector available even when all
   EP cases are pending and only swap_blocks has measurements. A swap-only run opens
@@ -341,8 +357,8 @@ Update cells and numbered notes in `known-support.ts` by hand when upstream `pla
 
 ## The raw-rows exception
 
-CollectiveX routes return the **assembled** dataset (reader over stored matrix + docs)
-instead of raw rows. The reader is shared between the app and the CLI through the db
+CollectiveX routes return the **assembled** dataset (reader over stored matrix + docs, kept in
+compact form) instead of raw rows. The reader is shared between the app and the CLI through the db
 package (`@semianalysisai/inferencex-db/collectivex/*`), so ingest-time validation and
 read-time assembly can never drift; shipping raw docs to the client would only move the
 same shared transform across the wire.

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
-import { afterEach, describe, expect, it, vi } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'bun:test';
 
 import { ThemeProvider } from '@/components/ui/theme-provider';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
@@ -31,6 +31,7 @@ import { withProviders } from '@/test/mock-providers';
 
 import retainedHistory from '../../../cypress/fixtures/api/video-history.json';
 import { servingArtifact } from '../../../cypress/support/video-artifacts';
+import { artifactClips } from './artifact-clips';
 import type { VideoHistoryObservation, VideoHistoryPage } from './history';
 import type { VideoPoint } from './metrics';
 import { namedRunPoints, videoPoints } from './points';
@@ -38,6 +39,19 @@ import { parseResultsState, resultProjection } from './results';
 import { costTierName, resultsPointKey } from './results-chart';
 import type { ResultsEvidence } from './results-evidence';
 import VideoDashboard from './VideoDashboard';
+
+// jsdom has no 2D canvas for measuring line labels. Cypress checks the rendered widths.
+const originalCanvas = globalThis.OffscreenCanvas;
+beforeAll(() => {
+  globalThis.OffscreenCanvas = class {
+    getContext() {
+      return { font: '', measureText: (text: string) => ({ width: text.length * 7 }) };
+    }
+  } as unknown as typeof OffscreenCanvas;
+});
+afterAll(() => {
+  globalThis.OffscreenCanvas = originalCanvas;
+});
 
 // Every video request must be a read; media is never published from here.
 let videoRequests: InterceptedRequest[] = [];
@@ -119,6 +133,8 @@ const legendReset = () => get<HTMLButtonElement>('[data-testid="video-results-le
 const offStage = (hardware: string) =>
   hardwarePoints(hardware).filter((point) => !Object.hasOwn(point.dataset, 'clipRole'));
 const playing = () => points('[data-clip-role="playing"]');
+const playingBadgeWidth = () =>
+  Number(get('[data-clip-badge="playing"] rect').getAttribute('width'));
 const clipVideo = () => $('[data-testid="video-results-clip"][data-hardware="b200"] video');
 const previousRun = () =>
   get('[data-testid="results-run-context"] button[aria-label="Previous run"]');
@@ -243,10 +259,14 @@ const namedOnlyWorkload = (page: VideoHistoryPage) => {
   return namedWorkload;
 };
 
+const readOf = (point: VideoPoint, format: 'published' | 'clips') =>
+  `/api/video-runs?run=${point.runId}&artifact=${point.artifactId}&format=${format}`;
+
 /**
  * Adds 1-, 2- and 8-GPU points to the B200 run, drawn and playable but neither its lead nor where
  * the stage opens: 1 and 2 GPUs are slower but more efficient, 8 GPUs is the fastest, costliest
- * end. Serves the run's published clips with first frames. Returns the read's route and URL.
+ * end. Serves the run's stored documents, and its clips with first frames, whose route and URL
+ * it returns.
  */
 interface FrontierRead {
   route: FetchRoute;
@@ -273,8 +293,11 @@ const b200Frontier = (page: VideoHistoryPage, frame = FRAME): FrontierRead => {
     path,
     { ...asset, posterUrl: frame },
   ]);
-  const read = `/api/video-runs?run=${B200_RUN}&artifact=${point.artifactId}&format=published`;
-  return { route: intercept('GET', read, { body: saved }), read, saved };
+  const clips = artifactClips(saved);
+  for (const gpus of [1, 2, 8]) clips.sides[`${lead.id}-g${gpus}`] = clips.sides[lead.id];
+  intercept('GET', readOf(point, 'published'), { body: saved });
+  const read = readOf(point, 'clips');
+  return { route: intercept('GET', read, { body: clips }), read, saved };
 };
 
 /** Adds an unapproved re-export of the B200 run, so the official B200 line stays drawn. */
@@ -358,14 +381,14 @@ function receiptOf(page: VideoHistoryPage, hardware: 'B200' | 'H200') {
     path,
     path === 'manifest.json' ? point.id.split(':')[0] : sha,
   ]);
-  const url = `/api/video-runs?run=${point.runId}&artifact=${point.artifactId}&format=published`;
-  return { saved, url };
+  return { saved, point };
 }
 
 /** Mounts with the approved B200 C1 point's receipt stored, where its detail view reads it. */
 async function mountWithReceipt() {
   let receipt!: ReturnType<typeof receiptOf>;
-  const restore = () => intercept('GET', receipt.url, { body: receipt.saved });
+  const restore = () =>
+    intercept('GET', readOf(receipt.point, 'published'), { body: receipt.saved });
   await mount({
     editPage: (page) => {
       receipt = receiptOf(page, 'B200');
@@ -383,11 +406,16 @@ describe('VideoGenX Results', () => {
     const history = intercept('GET', '/api/video-runs?format=history&page=*', {
       body: { schemaVersion: 1, entries: [], nextPage: null },
     });
-    const initialData = { state: parseResultsState('?r_tier=r'), history: null, sides: {} };
+    const seed = {
+      state: parseResultsState('?r_tier=r'),
+      workloadKeys: [],
+      history: null,
+      sides: {},
+    };
     render(
       withProviders(
         <PathnameContext.Provider value="/vgx">
-          <VideoDashboard initialData={initialData} pending />
+          <VideoDashboard seed={seed} pending />
         </PathnameContext.Provider>,
       ),
     );
@@ -404,7 +432,7 @@ describe('VideoGenX Results', () => {
     render(
       withProviders(
         <PathnameContext.Provider value="/vgx">
-          <VideoDashboard initialData={initialData} />
+          <VideoDashboard seed={seed} />
         </PathnameContext.Provider>,
       ),
     );
@@ -766,6 +794,7 @@ describe('VideoGenX Results', () => {
   it('opens the named re-export, not the official cell, when both share an observation ID', async () => {
     const namedRun = '90000000001';
     let approvedMedia!: FetchRoute;
+    let approvedDetail!: FetchRoute;
     let namedMedia!: FetchRoute;
     await mount({
       editPage: (page) => {
@@ -790,14 +819,11 @@ describe('VideoGenX Results', () => {
           body: new Uint8Array(readFileSync('cypress/fixtures/video-results/candidate.mp4')),
           headers: { 'Content-Type': 'video/mp4' },
         });
-        approvedMedia = intercept(
-          'GET',
-          `/api/video-runs?run=${point.runId}&artifact=${point.artifactId}&format=published`,
-          { body: saved },
-        );
+        approvedMedia = intercept('GET', readOf(point, 'clips'), { body: artifactClips(saved) });
+        approvedDetail = intercept('GET', readOf(point, 'published'), { body: saved });
         namedMedia = intercept(
           'GET',
-          `/api/video-runs?run=${namedRun}&artifact=99991&format=published`,
+          readOf({ ...point, runId: namedRun, artifactId: 99991 }, 'clips'),
           { status: 204 },
         );
       },
@@ -859,7 +885,8 @@ describe('VideoGenX Results', () => {
     click(get('[data-testid="results-overlay-dismiss"]'));
     await eventually(() => expect(clipVideo()).not.toBeNull());
     // One read for the stage and one for the approved cell's detail; dismissing adds none.
-    expect(approvedMedia.calls).toHaveLength(2);
+    expect(approvedMedia.calls).toHaveLength(1);
+    expect(approvedDetail.calls).toHaveLength(1);
     await eventually(() => {
       expect(hardwarePoints('b200')).toHaveLength(1);
       expect(hardwarePoints('b200')[0].dataset.overlay).toBe('false');
@@ -1545,7 +1572,7 @@ describe('VideoGenX Results', () => {
       editPage: (page) => {
         b200Frontier(page);
         // H200's own artifact: a fourth take that timed out.
-        const { saved, url } = receiptOf(page, 'H200');
+        const { saved, point } = receiptOf(page, 'H200');
         const documents = new Map(saved.sources[0].documents) as Map<string, Record<string, never>>;
         Object.assign(documents.get('gpu/c1/baseline/run.json')!.records[4], {
           status: 'failed',
@@ -1553,7 +1580,7 @@ describe('VideoGenX Results', () => {
           latency_seconds: 300,
           submit_to_media_seconds: null,
         });
-        intercept('GET', url, { body: saved });
+        intercept('GET', readOf(point, 'clips'), { body: artifactClips(saved) });
       },
     });
     // B200's clips have no sealed reference, so the stage opens against the other GPU with clips
@@ -1935,6 +1962,59 @@ describe('VideoGenX Results', () => {
     click(await eventually(() => get('label[for="video-results-high-contrast"]')));
     await eventually(() => expect(fillOf('b200')).not.toBe(standard));
     expect(searchParam('i_hc')).toBe('1');
+  });
+
+  it('takes a double click on the detail’s Back to the overview, not past it', async () => {
+    await mount();
+    const traversals = vi.spyOn(window.history, 'back');
+    const overview = window.location.href;
+    for (const _visit of [1, 2]) {
+      await openPoint('b200');
+      const back = await eventually(() => get('[data-testid="results-detail-back"]'));
+      // Both clicks land before the first traversal's popstate, as when they queue behind a long task.
+      click(back);
+      click(back);
+      await eventually(() => expect($('[data-testid="video-results-detail"]')).toBeNull());
+      expect(window.location.href).toBe(overview);
+    }
+    expect(traversals).toHaveBeenCalledTimes(2);
+    traversals.mockRestore();
+  });
+
+  it('closes the detail again after a back/forward cache restore', async () => {
+    await mount();
+    await openPoint('b200');
+    // After a reload Back leaves the document, so no popstate comes back to this page.
+    const traversals = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+    const back = await eventually(() => get('[data-testid="results-detail-back"]'));
+    click(back);
+    // Forward restores the page from the back/forward cache, which fires pageshow, not popstate.
+    dispatch(window, new PageTransitionEvent('pageshow', { persisted: true }));
+    click(back);
+    expect(traversals).toHaveBeenCalledTimes(2);
+    traversals.mockRestore();
+  });
+
+  it('sizes the Playing badge to its label measured under the current theme', async () => {
+    // A theme can set its own font. Here labels measure wider under the dark theme's root class.
+    const measure = vi
+      .spyOn(
+        SVGElement.prototype as unknown as { getComputedTextLength: () => number },
+        'getComputedTextLength',
+      )
+      .mockImplementation(function (this: SVGElement) {
+        const glyph = document.documentElement.classList.contains('dark') ? 9 : 7;
+        return (this.textContent?.length ?? 0) * glyph;
+      });
+    await mount({ theme: 'light' });
+    // "Playing" is 7 glyphs, plus 8 px of play icon and 12 px of padding.
+    await eventually(() => expect(playingBadgeWidth()).toBe(7 * 7 + 20));
+    dispatch(window, new StorageEvent('storage', { key: 'theme', newValue: 'dark' }));
+    await eventually(() => expect(document.documentElement.classList.contains('dark')).toBe(true));
+    await eventually(() => expect(playingBadgeWidth()).toBe(7 * 9 + 20));
+    measure.mockRestore();
+    localStorage.removeItem('theme');
+    document.documentElement.classList.remove('dark');
   });
 
   it('hides every pill from the inference Line Labels switch', async () => {

@@ -67,7 +67,8 @@ jobs:
   renditions:
     name: 'Encode web playback renditions'
     needs: publish
-    # Encodes renditions and posters. Runs after a successful publication, or alone for a backfill.
+    # Encodes renditions and posters and stores the clips again with them. Runs after a successful
+    # publication, or alone for a backfill.
     # Originals keep serving if it fails.
     if: ${{ !cancelled() && github.repository == 'SemiAnalysisAI/InferenceX-app' && (needs.publish.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.backfill_renditions)) }}
     # One group per source run (or for backfill), so a queued encode never cancels another run's.

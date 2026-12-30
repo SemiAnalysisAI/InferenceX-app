@@ -34,15 +34,13 @@ import {
 
 let dataset = makeMixedWorkloadDataset();
 let entries: unknown[] = [];
-let listState = {};
 let runState = {};
 let historyState = {};
 mock.module('@/lib/i18n/use-locale', () => ({
   useLocale: () => (window.location.pathname.startsWith('/zh/') ? 'zh' : 'en'),
 }));
 mock.module('@/hooks/api/use-collectivex', () => ({
-  useCollectiveXRuns: () => ({ data: { runs: [dataset.run] }, ...listState }),
-  useCollectiveXRunDatasets: () => [{ isSuccess: true, data: dataset, ...runState }],
+  useCollectiveXLatest: () => ({ data: dataset, ...runState }),
   useCollectiveXChangelog: () => ({ data: { entries }, ...historyState }),
   useCollectiveXChangelogFetching: () => false,
   useInvalidateCollectiveXChangelog: () => () => {},
@@ -72,7 +70,6 @@ function expectCoverage(measured: string, terminal: string, zh = false) {
 
 afterEach(() => {
   entries = [];
-  listState = {};
   runState = {};
   historyState = {};
   dataset = makeMixedWorkloadDataset();
@@ -934,6 +931,8 @@ it.each(['/colx', '/zh/colx'])('explains the selected fit and the scope of Best 
   fakeLayout(1280);
   window.history.replaceState(null, '', `${path}?cx_view=series&cx_axis=payload-rate`);
   const mounted = render(<CollectiveXDisplay />);
+  expect(document.body.textContent).toContain(zh ? '分发精度' : 'Dispatch precision');
+  expect(chart().textContent).toContain(zh ? '复制和填充' : 'copies and padding');
   expect(chart().textContent).toContain(
     zh ? '含 FP8 缩放因子所占的字节' : 'including FP8 scale bytes',
   );
@@ -948,6 +947,55 @@ it.each(['/colx', '/zh/colx'])('explains the selected fit and the scope of Best 
   expect(get('[data-testid=collectivex-range-note]').textContent).toContain(
     zh ? '曲线上的每个点' : 'Each point shows the best value',
   );
+});
+
+it.each(['series', 'best'])(
+  'flags conflicting trials on hover and identifies replay in %s details',
+  async (view) => {
+    dataset = buildDataset();
+    for (const series of dataset.series) {
+      series.cuda_graph_replay = true;
+      for (const point of series.points)
+        point.components.pair_period!.trials = {
+          count: 3,
+          multimodal: true,
+          level_range_fraction: 0.3,
+          tail_excluded_count: 1,
+        };
+    }
+    window.history.replaceState(null, '', `/colx?cx_view=${view}`);
+    fakeLayout(1280);
+    render(<CollectiveXDisplay />);
+    const point = await eventually(() => get('.point', chart()));
+    hover(point);
+    await eventually(() =>
+      expect(get('[data-hover-notice]').textContent).toContain('unstable level: trials disagree'),
+    );
+    click(point);
+    await eventually(() => expect(details()).toContain('CUDA graph replay'));
+    expect(details()).toContain('unstable level: trials disagree');
+  },
+);
+
+it('keeps the trial warning off operations other than the pair period', async () => {
+  dataset = buildDataset();
+  for (const series of dataset.series) {
+    series.cuda_graph_replay = true;
+    for (const point of series.points)
+      point.components.pair_period!.trials = {
+        count: 3,
+        multimodal: true,
+        level_range_fraction: 0.3,
+        tail_excluded_count: 1,
+      };
+  }
+  window.history.replaceState(null, '', '/colx?cx_view=series&cx_operation=dispatch');
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  const point = await eventually(() => get('.point', chart()));
+  click(point);
+  await eventually(() => expect(details()).toContain('CUDA graph replay'));
+  expect(details()).not.toContain('unstable level: trials disagree');
 });
 
 it('names tied winners in deterministic order and shows the actual configuration count', async () => {
@@ -1120,7 +1168,6 @@ it.each(['/colx', '/zh/colx'])(
     const zh = path.startsWith('/zh');
     fakeLayout(360);
     window.history.replaceState(null, '', path);
-    listState = { data: undefined, isLoading: true };
     runState = { data: undefined };
     const mounted = render(<CollectiveXDisplay />);
     const heading = get('h1');
@@ -1131,18 +1178,10 @@ it.each(['/colx', '/zh/colx'])(
     expect(filters().children).toHaveLength(10);
     expect(get('[data-testid="collectivex-loading"]').getAttribute('role')).toBe('status');
     expect($('[data-testid="collectivex-support-matrices"]')).toBeNull();
-    listState = { data: undefined, error: new Error('private') };
-    mounted.rerender(<CollectiveXDisplay />);
-    expect(get('[role="alert"]').textContent).not.toContain('private');
-    expect(placeholder()).toBe(slot);
-    listState = {};
-    mounted.rerender(<CollectiveXDisplay />);
-    expect(get('[data-testid="collectivex-selected-runs-loading"]').getAttribute('role')).toBe(
-      'status',
-    );
     runState = { data: undefined, error: new Error('private') };
     mounted.rerender(<CollectiveXDisplay />);
-    expect(get('[role="alert"] button').textContent).toBe(zh ? '重试' : 'Retry');
+    expect(get('[role="alert"]').textContent).not.toContain('private');
+    expect(contains('[role=alert] button', zh ? '重试' : 'Retry')).toBeDefined();
     expect(placeholder()).toBe(slot);
     runState = {};
     historyState = { data: undefined, isLoading: true };
@@ -1157,15 +1196,14 @@ it.each(['/colx', '/zh/colx'])(
     historyState = {};
     mounted.rerender(<CollectiveXDisplay />);
     expect(get('[role="status"]', history).textContent).toContain(zh ? '没有' : 'No changes');
-    listState = { data: { runs: [] } };
-    runState = { data: undefined };
+    runState = { data: null };
     mounted.rerender(<CollectiveXDisplay />);
     expect(get('[data-testid="collectivex-no-runs-selected"]').getAttribute('role')).toBe('status');
-    listState = { ...listState, error: new Error('503') };
+    runState = { data: null, error: new Error('503') };
     mounted.rerender(<CollectiveXDisplay />);
     expect($('[data-testid=collectivex-no-runs-selected]')).toBeNull();
     expect(contains('[role=alert] button', zh ? '重试' : 'Retry')).toBeDefined();
-    listState = { data: { runs: [] } };
+    runState = { data: null };
     mounted.rerender(<CollectiveXDisplay />);
     expect($('[data-testid="collectivex-main-chart"]')).toBeNull();
     expect($('[data-testid="collectivex-support-matrices"]')).not.toBeNull();

@@ -37,6 +37,8 @@ const STRINGS = {
     agentx: 'AgentX',
     telemetry: 'Telemetry',
     comparisons: 'Comparisons',
+    accuracyEvals: 'Accuracy Evals',
+    submissions: 'Submissions',
     articles: 'Articles',
     news: 'News',
     hardwareResults: 'Hardware Results',
@@ -80,6 +82,8 @@ const STRINGS = {
     agentx: 'AgentX',
     telemetry: '遥测数据',
     comparisons: '性能对比',
+    accuracyEvals: '准确率评估',
+    submissions: '提交记录',
     articles: '技术文章',
     news: '动态',
     hardwareResults: '硬件结果',
@@ -157,6 +161,18 @@ const LINK_GROUPS: readonly {
       ['hardware', '/hardware', 'hardwareResults', 'footer_hardware_clicked'],
       ['run', '/run', 'runPages'],
       ['chips', '/chips', 'chipSpecs'],
+      [
+        'evaluation',
+        getDashboardRoute('evaluation').path,
+        'accuracyEvals',
+        'footer_evaluation_clicked',
+      ],
+      [
+        'submissions',
+        getDashboardRoute('submissions').path,
+        'submissions',
+        'footer_submissions_clicked',
+      ],
     ],
   },
   {
@@ -301,7 +317,12 @@ export const Footer = () => {
           data-testid="footer-bottom-bar"
           className="flex flex-col items-center justify-between gap-4 border-t border-border/30 pt-6 md:flex-row"
         >
-          <p data-testid="footer-copyright" className="text-xs text-muted-foreground">
+          {/* Stored pages can carry last year's number; a mismatch would rebuild the whole page. */}
+          <p
+            data-testid="footer-copyright"
+            suppressHydrationWarning
+            className="text-xs text-muted-foreground"
+          >
             &copy; {new Date().getFullYear()} semianalysis.com. {t.rights}
           </p>
         </div>

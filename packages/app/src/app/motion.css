@@ -83,8 +83,10 @@
   opacity: 0.55;
 }
 
-.motion-nav-pending[data-pending='true'] {
+a[data-pending='true'] {
+  cursor: progress;
   opacity: 0.6;
+  transition: opacity var(--motion-dur-fast) ease;
 }
 
 /* A 1px bar stretched with scaleX, so the move animates transform only. */

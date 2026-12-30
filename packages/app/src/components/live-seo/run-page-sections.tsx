@@ -3,8 +3,11 @@ import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
 
 import { fmtCostPerMtok, fmtGpuHour, fmtMs, fmtThroughput } from '@/components/live-seo/format';
 import { EmptyState } from '@/components/ui/empty-state';
+import { OfficialPreviewNotices } from '@/components/ui/official-preview-notice';
 import { Stat } from '@/components/ui/stat';
 import { getChipHw } from '@/lib/catalog/chip-pages';
+import { Scenario } from '@/lib/catalog/data-mappings';
+import type { Locale } from '@/lib/i18n/i18n';
 import type { RunPageData } from '@/lib/live-seo/run-rankings-data.server';
 import type { RunPageEntry } from '@/lib/live-seo/run-pages';
 import styles from './run-page-sections.module.css';
@@ -43,10 +46,12 @@ export function RunDetailContent({
   entry,
   data,
   t,
+  locale,
 }: {
   entry: RunPageEntry;
   data: RunPageData;
   t: RunStrings;
+  locale: Locale;
 }) {
   return (
     <main className="relative">
@@ -74,6 +79,15 @@ export function RunDetailContent({
 
           {data.hasData ? (
             <>
+              <div className="mt-8 empty:hidden">
+                <OfficialPreviewNotices
+                  series={data.hwKeys.map((hwKey) => ({ hwKey }))}
+                  model={entry.model.model}
+                  scenario={data.scenario === 'agentx' ? Scenario.AgenticTraces : data.scenario}
+                  precisions={data.precisions}
+                  locale={locale}
+                />
+              </div>
               <section
                 aria-labelledby="run-quick-answer"
                 className="mt-8 rounded-xl border border-border/30 bg-card p-5 md:p-6"
@@ -267,5 +281,5 @@ export function RunDetailContent({
 
 export function latencyQuote(data: RunPageData): { ttft: string; tpot: string } | null {
   if (data.bestMedianTtft === null || data.bestMedianTpot === null) return null;
-  return { ttft: fmtMs(data.bestMedianTtft), tpot: fmtMs(data.bestMedianTpot) };
+  return { ttft: fmtMs(data.bestMedianTtft * 1000), tpot: fmtMs(data.bestMedianTpot * 1000) };
 }

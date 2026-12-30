@@ -17,7 +17,7 @@ const STRINGS = {
   en: {
     title: 'How We Score Quality',
     today:
-      'Today each clip is scored by PSNR against the official Diffusers reference, over every decoded frame of the same prompt and seed.',
+      'When a verified pair is available, PSNR compares all decoded frames with the official Diffusers reference for the same prompt and seed. A missing score says nothing about quality.',
     range: (clips: number, hardware: string, min: string, max: string) =>
       `${clips === 1 ? 'The 1 lossless clip loaded here' : `The ${clips} lossless clips loaded here`} (${hardware}) ${clips === 1 ? 'scores' : 'score'} ${min === max ? min : `${min}–${max}`} dB.`,
     whyTitle: 'Why Not Score Against the Official Reference?',
@@ -53,7 +53,7 @@ const STRINGS = {
   zh: {
     title: '质量评分方法',
     today:
-      '目前每条视频都与官方 Diffusers 参考视频比较 PSNR：使用相同的 prompt 和 seed，逐帧比较全部解码画面。',
+      '只有配对结果通过核验，页面才显示 PSNR。它逐帧比较生成视频和相同 prompt、相同 seed 下的官方 Diffusers 参考视频。没有分数时，无法据此判断画质。',
     range: (clips: number, hardware: string, min: string, max: string) =>
       `本页已加载的 ${clips} 条无损视频（${hardware}）PSNR ${min === max ? `为 ${min} dB` : `在 ${min}–${max} dB 之间`}。`,
     whyTitle: '为什么不以官方参考视频为基准评分？',

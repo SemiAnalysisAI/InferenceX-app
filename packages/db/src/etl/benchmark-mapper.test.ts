@@ -173,7 +173,7 @@ describe('mapBenchmarkRow', () => {
       expect(result!.image).toBeNull();
     });
 
-    it('sets v1 parallelism: prefill = decode = tp*ep', () => {
+    it('sets v1 parallelism: prefill = decode', () => {
       const tracker = createSkipTracker();
       const result = mapBenchmarkRow(makeV1Row({ tp: 4, ep: 2, dp_attention: 'True' }), tracker);
 
@@ -185,8 +185,8 @@ describe('mapBenchmarkRow', () => {
       expect(result!.config.decodeEp).toBe(2);
       expect(result!.config.decodeDpAttn).toBe(true);
       expect(result!.config.decodeNumWorkers).toBe(0);
-      expect(result!.config.numPrefillGpu).toBe(8);
-      expect(result!.config.numDecodeGpu).toBe(8);
+      expect(result!.config.numPrefillGpu).toBe(4);
+      expect(result!.config.numDecodeGpu).toBe(4);
     });
 
     it('defaults tp=1, ep=1 when absent', () => {
@@ -367,8 +367,8 @@ describe('mapBenchmarkRow', () => {
       const tracker = createSkipTracker();
       const result = mapBenchmarkRow(row, tracker);
 
-      expect(result!.config.numPrefillGpu).toBe(8);
-      expect(result!.config.numDecodeGpu).toBe(16);
+      expect(result!.config.numPrefillGpu).toBe(4);
+      expect(result!.config.numDecodeGpu).toBe(4);
     });
   });
 
@@ -1143,6 +1143,27 @@ describe('scrubWithheldPowerMetrics (direct)', () => {
     expect(metrics.avg_total_module_power_w).toBe(17203);
   });
 
+  it('withholds the Vera plus GPU keys when either the CPU-side or the GPU verdict fails', () => {
+    const veraPlusGpu = {
+      avg_total_vera_plus_gpu_power_w: 5872.489,
+      total_vera_plus_gpu_energy_j: 352_349.34,
+    };
+    for (const [verdicts, published] of [
+      [{ power_valid: 1, cpu_power_valid: 1 }, true],
+      [{ power_valid: 1, cpu_power_valid: 0 }, false],
+      [{ power_valid: 0, cpu_power_valid: 1 }, false],
+      [{ power_valid: 1 }, false],
+      [{ cpu_power_valid: 1 }, true],
+    ] as const) {
+      const metrics: Record<string, number> = { ...supplementalMetrics(verdicts), ...veraPlusGpu };
+      scrubWithheldPowerMetrics(metrics);
+      for (const [key, value] of Object.entries(veraPlusGpu)) {
+        if (published) expect(metrics[key]).toBe(value);
+        else expect(metrics).not.toHaveProperty(key);
+      }
+    }
+  });
+
   it('normalizes cpu_power_valid as a verdict, independent of power_valid', () => {
     const metrics = supplementalMetrics({ power_valid: 1, cpu_power_valid: '1' });
     normalizePowerContractMetrics(metrics, metrics);
@@ -1763,12 +1784,12 @@ describe('mapBenchmarkRow — v3 agentic nested agg schema', () => {
     [{ pcp_size: 2 }, 8],
     [{ tp: '4', ep: '4', pp: '1', pcp_size: '1' }, 4],
     [{ num_gpus: 8 }, 8],
-    [{ num_gpus: true }, 16],
-    [{ is_multinode: undefined }, 16],
+    [{ num_gpus: true }, 4],
+    [{ is_multinode: undefined }, 4],
     [{ disagg: true }, 4],
     [{ framework: 'mori-sglang' }, 4],
-    [{ pp: true }, 16],
-    [{ pp: null }, 16],
+    [{ pp: true }, 4],
+    [{ pp: null }, 4],
     [{ request_metrics: undefined }, 4],
   ])('counts physical GPUs for the AgentX producer shape %j', (overrides, expected) => {
     const result = mapBenchmarkRow(

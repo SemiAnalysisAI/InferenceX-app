@@ -11,7 +11,6 @@ export interface GraphDatasetContext {
 interface CacheEntry {
   promise: Promise<unknown>;
   value?: unknown;
-  error?: unknown;
 }
 
 const cache = new Map<string, CacheEntry>();
@@ -43,8 +42,8 @@ function getEntry(key: string, ctx: GraphDatasetContext): CacheEntry {
     (v) => {
       entry.value = v;
     },
-    (error) => {
-      entry.error = error;
+    () => {
+      if (cache.get(ck) === entry) cache.delete(ck);
     },
   );
   cache.set(ck, entry);
@@ -58,14 +57,14 @@ export function useGraphDataset<T>(key: string, ctx: GraphDatasetContext) {
   const entry = cache.get(identity);
 
   const [data, setData] = useState<T | null>(() => (entry?.value as T | undefined) ?? null);
-  const [error, setError] = useState<unknown>(() => entry?.error ?? null);
-  const [loading, setLoading] = useState(!data && !error);
+  const [error, setError] = useState<unknown>(null);
+  const [loading, setLoading] = useState(!data);
 
   useEffect(() => {
     const cached = cache.get(identity);
     setData(cached?.value === undefined ? null : (cached.value as T));
-    setError(cached?.error ?? null);
-    setLoading(cached?.value === undefined && cached?.error === undefined);
+    setError(null);
+    setLoading(cached?.value === undefined);
   }, [identity]);
 
   const trigger = useCallback(() => {

@@ -1,5 +1,6 @@
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import VideoDashboard from '@/components/video-benchmark/VideoDashboard';
+import { artifactClips } from '@/components/video-benchmark/artifact-clips';
 import type {
   VideoHistoryObservation,
   VideoHistoryPage,
@@ -11,6 +12,7 @@ import { ThemeProvider } from '@/components/ui/theme-provider';
 import { generateVendorColors, whiteTextFill } from '@/lib/charts/dynamic-colors';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import {
+  FEATURE_GATE_KEY,
   FEATURE_GATE_LOCKED_EVENT,
   FEATURE_GATE_UNLOCKED_EVENT,
 } from '@/lib/runtime/use-feature-gate';
@@ -162,8 +164,10 @@ const b200Frontier = (page: VideoHistoryPage, delay = 0, frame = FRAME) => {
     path,
     { ...asset, posterUrl: frame },
   ]);
-  const read = `/api/video-runs?run=${B200_RUN}&artifact=${point.artifactId}&format=published`;
-  cy.intercept('GET', read, (request) => request.reply({ body: saved, delay })).as('b200');
+  const clips = artifactClips(saved);
+  for (const gpus of [1, 2, 8]) clips.sides[`${lead.id}-g${gpus}`] = clips.sides[lead.id];
+  const read = `/api/video-runs?run=${B200_RUN}&artifact=${point.artifactId}&format=clips`;
+  cy.intercept('GET', read, (request) => request.reply({ body: clips, delay })).as('b200');
   return read;
 };
 
@@ -356,14 +360,20 @@ describe('VideoGenX Results', () => {
       const powerX = '[data-testid="results-power-trace-powerx"]';
       cy.get('[data-testid="gpu-metrics-chart-svg"]').should('be.visible');
       cy.get(powerX).should('not.exist');
-      cy.window().then((win) => win.dispatchEvent(new win.Event(FEATURE_GATE_UNLOCKED_EVENT)));
+      cy.window().then((win) => {
+        win.localStorage.setItem(FEATURE_GATE_KEY, '1');
+        win.dispatchEvent(new win.Event(FEATURE_GATE_UNLOCKED_EVENT));
+      });
       searchParam('v_point').then((point) => {
         cy.get<HTMLAnchorElement>(powerX).should(([link]) => {
           expect(link.pathname).to.equal('/pwx');
           expect(new URLSearchParams(link.search).get('i_vpoint')).to.equal(point);
         });
       });
-      cy.window().then((win) => win.dispatchEvent(new win.Event(FEATURE_GATE_LOCKED_EVENT)));
+      cy.window().then((win) => {
+        win.localStorage.removeItem(FEATURE_GATE_KEY);
+        win.dispatchEvent(new win.Event(FEATURE_GATE_LOCKED_EVENT));
+      });
       cy.get(powerX).should('not.exist');
       cy.get('[data-testid="gpu-metrics-chart-svg"]').should('be.visible');
       cy.get('[data-testid="power-telemetry-sample-count"]').should('have.text', '1,204');
@@ -585,12 +595,13 @@ describe('VideoGenX Results', () => {
         };
         quality.reference.url = 'https://media.test/reference.mp4';
         saved.quality = [quality];
+        const clips = artifactClips(saved);
+        clips.sides[`${lead.id}-fbc`] = clips.sides[lead.id];
         // As in production, a read lands after the click's next frame.
-        cy.intercept(
-          'GET',
-          `/api/video-runs?run=${run}&artifact=${lead.artifactId}&format=published`,
-          { body: saved, delay: 400 },
-        );
+        cy.intercept('GET', `/api/video-runs?run=${run}&artifact=${lead.artifactId}&format=clips`, {
+          body: clips,
+          delay: 400,
+        });
       },
     });
     pickAgainst(/^H200/u);
@@ -790,6 +801,12 @@ describe('VideoGenX Results', () => {
       },
       editPage: (page) => {
         addNamedRun(page);
+        const named = page.entries[0].sources[0];
+        named.hardware = 'Vera Rubin NVL72';
+        for (const observation of named.observations) {
+          observation.hardware = named.hardware;
+          observation.results = { ...evidence(observation), engine: 'vllm-omni' };
+        }
         // Stored runs may have clips, so a click on H200 plays it.
         for (const entry of page.entries) entry.publishedAt = '2026-11-01T00:00:00.000Z';
       },
@@ -798,7 +815,13 @@ describe('VideoGenX Results', () => {
     seriesPills()
       .filter((_, pill) => getComputedStyle(pill).opacity === '1')
       .should('have.length', 4);
-    cy.contains('[data-series-pill]', 'unofficial').should('exist');
+    cy.contains('[data-series-pill]', 'unofficial').should(($pill) => {
+      const clip = $pill[0].closest('svg')!.querySelector('#clip-video-results-chart rect')!;
+      const badge = $pill[0].querySelector('rect')!;
+      expect(badge.getBoundingClientRect().width, 'unofficial label fits the plot').to.be.at.most(
+        Number(clip.getAttribute('width')),
+      );
+    });
     hardwarePoints('h200').find('.visible-shape').click({ force: true });
     playing().should('have.attr', 'data-hardware', 'h200');
     seriesPills().should('have.length', 3);

@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowDownUp, ChevronDown, ChevronRight } from 'lucide-react';
-import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogTrigger } from '@/components/ui/dialog';
 import { InfoHelp } from '@/components/ui/option-info';
@@ -21,6 +21,7 @@ import { PIXELS_DIFFER } from './quality-method';
 import { precisionTag, type ResultCell } from './results';
 import type { ResultsClip, ResultsClipSide } from './results-clips';
 import { shortTierName } from './VideoCostContext';
+import VideoFileChecks from './VideoFileChecks';
 import { SideDot, stageLabel, type StageClip, type ShowFrame } from './VideoClipStage';
 
 const VideoFrameScan = lazy(() => import('./VideoFrameScan'));
@@ -150,7 +151,10 @@ const STRINGS = {
       `Higher is closer to the reference. Decoded RGB24 · all ${frames} frames · full-stream MSE. Descriptive cross-engine comparison; no quality pass/fail threshold. ${PIXELS_DIFFER.en}, so a low value alone does not indicate a defect.`,
     energyNote:
       'Mean GPU-board energy per valid clip in the selected measurement cell; not a per-clip energy trace.',
-    psnrNote: 'No sealed paired PSNR result is available for this clip.',
+    noScore: 'No score',
+    psnrNote: 'No verified PSNR result was published for this clip.',
+    noDescriptor: 'No matching reference',
+    descriptorNote: 'No official reference matches this workload and GPU.',
     unscored: {
       invalid_candidate: 'Invalid clip',
       checksum_mismatch: 'Checksum mismatch',
@@ -268,7 +272,10 @@ const STRINGS = {
     psnrMeasured: (frames: number) =>
       `数值越高越接近参考视频。解码后 RGB24 · 全部 ${frames} 帧 · 全流 MSE。仅作跨引擎数值对比，不设质量合格阈值。${PIXELS_DIFFER.zh}，因此仅凭 PSNR 偏低不能说明输出有问题。`,
     energyNote: '所选测量单元每条有效视频的平均 GPU 板卡能耗，不是单条视频的能耗轨迹。',
-    psnrNote: '此视频尚无已封存的配对 PSNR 结果。',
+    noScore: '暂无分数',
+    psnrNote: '这条视频暂无经核验的公开 PSNR 结果。',
+    noDescriptor: '无适用参考',
+    descriptorNote: '这组工作负载和 GPU 没有匹配的官方参考视频。',
     unscored: {
       invalid_candidate: '无效视频',
       checksum_mismatch: '校验和不符',
@@ -336,7 +343,8 @@ function qualityReading(clip: ReadoutSide['clip'], s: Strings): Reading {
       value: s.unscored[clip.unscored.reason],
       help: s.unscoredNote[clip.unscored.reason](clip.unscored.fields),
     };
-  return { value: null, help: s.psnrNote };
+  if (clip?.side.referenceFamily === null) return { value: s.noDescriptor, help: s.descriptorNote };
+  return { value: clip ? s.noScore : null, help: s.psnrNote };
 }
 
 function column(side: ReadoutSide, id: 'a' | 'b', s: Strings, tier: CostTier) {
@@ -830,16 +838,25 @@ export default function VideoClipReadout({
       {notice('limits', limits.join(s.separator))}
       {table(s.thisPrompt, row('wall'), row('psnr'), pairedRow)}
       {columns.map(({ clip, id, point, short, pill }) =>
-        point && !pill.unofficial && clip?.side.visual && onEvidence ? (
-          <Suspense key={id} fallback={null}>
-            <VideoFrameScan
-              point={point}
-              clip={clip}
+        point && !pill.unofficial && clip ? (
+          <Fragment key={id}>
+            <VideoFileChecks
+              report={clip.side.fileChecks?.get(clip.record.slotId)}
               label={short}
               locale={locale}
-              onSeek={(seconds) => onEvidence(id, seconds)}
             />
-          </Suspense>
+            {clip.url && onEvidence && (
+              <Suspense fallback={null}>
+                <VideoFrameScan
+                  point={point}
+                  clip={clip}
+                  label={short}
+                  locale={locale}
+                  onSeek={(seconds) => onEvidence(id, seconds)}
+                />
+              </Suspense>
+            )}
+          </Fragment>
         ) : null,
       )}
     </section>

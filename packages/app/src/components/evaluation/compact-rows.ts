@@ -37,7 +37,17 @@ type CompactEvalConfig = [
   numDecodeGpu: number,
 ];
 
-const DASHBOARD_METRIC_KEYS = ['em_strict', 'em_strict_se', 'score', 'score_se', 'dp'];
+// The scores the dashboard reads, plus the pool chip keys that tell two equal-sized pools
+// on different chips from one mirrored deployment.
+const DASHBOARD_METRIC_KEYS = [
+  'em_strict',
+  'em_strict_se',
+  'score',
+  'score_se',
+  'dp',
+  'prefill_hw',
+  'decode_hw',
+];
 
 export function compactEvalRows(evalRows: readonly EvalRow[]): CompactEvalRows {
   const configIndex = new Map<number, number>();

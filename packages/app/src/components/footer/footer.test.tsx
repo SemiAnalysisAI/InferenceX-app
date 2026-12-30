@@ -1,22 +1,42 @@
 // @test-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act } from 'react';
+import { hydrateRoot, type Root } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'bun:test';
 
 import { registerAnalyticsClient } from '@/lib/analytics/analytics';
-import { stubGlobal } from '@/test/helpers';
+import { setSystemTime, stubGlobal, useRealTimers } from '@/test/helpers';
 import { click, get, render } from '@/test/dom';
 
 import { Footer } from './footer';
 
+const footer = () => (
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <Footer />
+  </QueryClientProvider>
+);
+
 describe('Footer', () => {
+  it('keeps a page stored last year in place', () => {
+    setSystemTime(new Date('2026-12-31T12:00:00Z'));
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(footer());
+    const stored = container.querySelector('footer');
+    setSystemTime(new Date('2027-01-02T12:00:00Z'));
+    const onRecoverableError = vi.fn();
+    let root: Root | undefined;
+    act(() => {
+      root = hydrateRoot(container, footer(), { onRecoverableError });
+    });
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(container.querySelector('footer')).toBe(stored);
+    act(() => root?.unmount());
+    useRealTimers();
+  });
+
   it('marks star and share clicks as coming from the footer', () => {
-    render(
-      <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
-        <Footer />
-      </QueryClientProvider>,
-    );
+    render(footer());
     const capture = vi.fn();
     registerAnalyticsClient({ capture });
     stubGlobal('open', vi.fn());

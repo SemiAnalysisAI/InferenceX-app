@@ -71,6 +71,9 @@ const openSelect = async (testId: string) => {
   await eventually(() => expect($('[data-slot="select-content"]')).not.toBeNull());
 };
 
+const pressed = () =>
+  $$('[data-testid="model-engine-switch"] [aria-pressed="true"]').map((b) => b.textContent);
+
 describe('Chart Selectors', () => {
   describe('ModelSelector', () => {
     it('keeps default models in the requested selector order (en)', async () => {
@@ -91,7 +94,7 @@ describe('Chart Selectors', () => {
       await openSelect('model-selector');
       expect(
         options()
-          .slice(0, 8)
+          .slice(0, 10)
           .map((option) => option.textContent?.trim()),
       ).toEqual([
         'Amazon Ergo 1.1T',
@@ -99,7 +102,9 @@ describe('Chart Selectors', () => {
         'Kimi K3.1 Pro 2.8T',
         'GLM5.2/GLM5.3 744B',
         'GLM 5.3 Flash',
+        'GLM 5.4 754B',
         'MiniMax M3.1 Flash 428B',
+        'MiniMax M4 2.74T',
         'Muse Spark 1.3/Open 816B',
         'Qwen3.8 Flash Next 176B',
       ]);
@@ -131,10 +136,56 @@ describe('Chart Selectors', () => {
       const labels = options().map((option) => option.textContent?.trim());
       expect(labels).toContain('Kimi K3.1 Pro 2.8T · RadixArk DFlash');
       expect(labels).toContain('Kimi K3.1 Pro 2.8T · Inferact DSpark');
-      expect(labels.filter((label) => label?.startsWith('Kimi K3.1 Pro'))).toHaveLength(2);
+      expect(labels).toContain('Kimi K3.1 Pro 2.8T · CSplash');
+      expect(labels.filter((label) => label?.startsWith('Kimi K3.1 Pro'))).toHaveLength(3);
+      // CSplash sits in its own Non-Standardized section, after the standard drafters and
+      // before the lower tiers (Kimi K3 is deprecated).
+      expect(labels).toEqual([
+        'Kimi K3.1 Pro 2.8T · RadixArk DFlash',
+        'Kimi K3.1 Pro 2.8T · Inferact DSpark',
+        'Kimi K3.1 Pro 2.8T · CSplash',
+        'Kimi K3 2.8T',
+      ]);
+      visibleText('Non-Standardized');
+      const panel = get('[data-slot="select-content"]').textContent ?? '';
+      expect(panel.indexOf('Inferact DSpark')).toBeLessThan(panel.indexOf('Non-Standardized'));
+      expect(panel.indexOf('Non-Standardized')).toBeLessThan(panel.indexOf('CSplash'));
+      expect(panel.indexOf('CSplash')).toBeLessThan(panel.indexOf('Deprecated'));
       click(contains('[role="option"]', 'Inferact DSpark'));
       expect(selectDrafter).toHaveBeenCalledExactlyOnceWith(Model.Kimi_K3_1_Pro, 'vllm');
       expect(selectModel).not.toHaveBeenCalled();
+    });
+
+    it('lists MiniMax M4 once and switches between its engines one at a time', async () => {
+      const selectDrafter = vi.fn();
+      const selector = (value: Model, drafter: string) => (
+        <PathnameContext.Provider value="/infx/inference">
+          <TooltipProvider>
+            <ModelSelector
+              value={value}
+              onChange={vi.fn()}
+              drafter={drafter}
+              onDrafterChange={selectDrafter}
+              availableModels={[Model.Kimi_K3_1_Pro, Model.MiniMax_M4]}
+              data-testid="model-selector"
+            />
+          </TooltipProvider>
+        </PathnameContext.Provider>
+      );
+      const { rerender } = render(selector(Model.MiniMax_M4, 'vllm'));
+      expect(get('[data-testid="model-selector"]').textContent).not.toContain('vLLM');
+      expect(pressed()).toEqual(['vLLM']);
+      click(get('[data-testid="model-engine-sglang"]'));
+      expect(selectDrafter).toHaveBeenLastCalledWith(Model.MiniMax_M4, 'sglang');
+
+      rerender(selector(Model.Kimi_K3_1_Pro, 'vllm'));
+      expect($('[data-testid="model-engine-switch"]')).toBeNull();
+      await openSelect('model-selector');
+      expect(options().filter((option) => option.textContent?.includes('MiniMax M4'))).toHaveLength(
+        1,
+      );
+      click(contains('[role="option"]', 'MiniMax M4 2.74T'));
+      expect(selectDrafter).toHaveBeenLastCalledWith(Model.MiniMax_M4, 'sglang');
     });
 
     for (const locale of ['en', 'zh']) {
@@ -177,6 +228,19 @@ describe('Chart Selectors', () => {
         expect(options()).toHaveLength(5);
       });
     }
+
+    it.each([
+      ['qwen 397b', 'Qwen3.5 397B'],
+      ['gptoss', 'gpt-oss 120B'],
+      ['llama 70b', 'Llama 3.3 70B Instruct'],
+    ])('finds a model by "%s"', async (query, model) => {
+      render(<ModelSelectorHarness />);
+      await openSelect('model-selector');
+      await eventually(() => expect(focused().getAttribute('aria-label')).toBe('Search options'));
+      type(focused(), query);
+      await eventually(() => expect(options()).toHaveLength(1));
+      expect(options()[0].textContent).toContain(model);
+    });
 
     it('groups maintenance models separately from deprecated models', async () => {
       render(<ModelSelectorHarness />);

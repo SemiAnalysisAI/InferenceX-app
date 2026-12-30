@@ -2,7 +2,11 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 
 import { describe, expect, it } from 'bun:test';
 
-import { REQUEST_TIMELINE_VERSION, type RequestTimeline } from './compute-request-timeline';
+import {
+  REQUEST_TIMELINE_VERSION,
+  type RequestRecord,
+  type RequestTimeline,
+} from './compute-request-timeline';
 import {
   gunzipRequestTimeline,
   gzipRequestTimeline,
@@ -116,31 +120,17 @@ describe('gunzipRequestTimeline', () => {
   });
 });
 
-const CHART_FIELDS: ReadonlySet<string> = new Set([
-  'cid',
-  'phase',
-  'start',
-  'end',
-  'ttftMs',
-  'tpotMs',
-  'isl',
-  'osl',
-  'cancelled',
-]);
-
-async function scanned(gz: Buffer, maxInMemoryBytes: number) {
-  const requests: ScannedRequest[] = [];
-  const header = await scanRequestTimelineGz(
-    gz,
-    CHART_FIELDS,
-    (request) => {
-      requests.push(
-        Object.fromEntries(Object.entries(request).filter(([key]) => CHART_FIELDS.has(key))),
-      );
-    },
-    maxInMemoryBytes,
+async function scanned(gz: Buffer, pieceChars?: number, sliceBytes = gz.length) {
+  const slices = Array.from({ length: Math.ceil(gz.length / sliceBytes) }, (_, index) =>
+    gz.subarray(index * sliceBytes, (index + 1) * sliceBytes),
   );
-  return { header, requests };
+  const requests: RequestRecord[] = [];
+  const header = await scanRequestTimelineGz(
+    slices,
+    (request) => requests.push(request),
+    pieceChars,
+  );
+  return { ...header, requests };
 }
 
 async function* textChunks(text: string, size: number): AsyncGenerator<string> {
@@ -149,30 +139,43 @@ async function* textChunks(text: string, size: number): AsyncGenerator<string> {
 }
 
 describe('scanRequestTimelineGz', () => {
-  it('streams a timeline above the in-memory ceiling into the same fields as JSON.parse', async () => {
-    const timeline = largeTimeline(3_000);
-    const gz = await gzipRequestTimeline(timeline);
-    const { requests, ...header } = timeline;
-    const expected = requests.map((request) =>
-      Object.fromEntries(Object.entries(request).filter(([key]) => CHART_FIELDS.has(key))),
-    );
+  const { requests, ...header } = largeTimeline(40);
+  const accented = requests.map((request) => ({ ...request, cid: `é-${request.cid}` }));
 
-    const inMemory = await scanned(gz, 64 * 1024 * 1024);
-    const streamed = await scanned(gz, 1024);
-
-    expect(inMemory).toEqual({ header, requests: expected });
-    expect(streamed).toEqual({ header, requests: expected });
-    expect(streamed.header.startNs).toBe(timeline.startNs);
+  it.each([
+    ['requests last', JSON.stringify({ ...header, requests: accented })],
+    ['a field after the requests', JSON.stringify({ version: 6, requests, durationS: 3.5 })],
+    ['one request', JSON.stringify({ ...header, requests: requests.slice(0, 1) })],
+    ['no requests', JSON.stringify({ ...header, requests: [] })],
+  ])('reads the same timeline in pieces of any size: %s', async (_name, json) => {
+    const gz = gzipSync(json);
+    for (const slice of [1, 7, gz.length]) {
+      for (const piece of [1, 200, 1000, json.length * 2]) {
+        const timeline = await scanned(gz, piece, slice);
+        expect(timeline, `slice ${slice}, piece ${piece}`).toEqual(JSON.parse(json));
+      }
+    }
   });
 
-  it('rejects corrupt gzip on the streaming path', async () => {
+  it('reads a timeline larger than one piece', async () => {
+    const timeline = largeTimeline(8_000);
+    expect(await scanned(await gzipRequestTimeline(timeline))).toEqual(timeline);
+  });
+
+  it.each([
+    ['a document without requests', '{"version":6}', 'has no requests array'],
+    ['truncated JSON', '{"version":6,"requests":[{"isl":1}', 'JSON'],
+  ])('rejects %s', async (_label, json, message) => {
+    await expect(scanned(gzipSync(json))).rejects.toThrow(message);
+  });
+
+  it('rejects corrupt gzip', async () => {
     const gz = await gzipRequestTimeline(largeTimeline(500));
     const corrupted = Buffer.from(gz);
     const middle = Math.floor(corrupted.length / 2);
     corrupted.writeUInt8(corrupted.readUInt8(middle) ^ 255, middle);
 
-    await expect(scanned(corrupted, 1024)).rejects.toThrow();
-    await expect(scanned(corrupted, 64 * 1024 * 1024)).rejects.toThrow();
+    await expect(scanned(corrupted)).rejects.toThrow();
   });
 });
 

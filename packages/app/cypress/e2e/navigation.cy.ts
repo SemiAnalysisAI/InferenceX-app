@@ -1,8 +1,29 @@
+import { setRecapWindow } from '../support/recap-clock';
 import { expectHwKeyPoints, type ScatterPoint } from '../support/scatter-points';
 import { interceptPreviewSnapshots } from '../support/preview-snapshot-fixtures';
 
 const tpuDatum = (points: ScatterPoint[]) =>
   points.find((point) => String(point.datum.hwKey).startsWith('tpuv7'))!.datum;
+
+describe('Header links to a slow page', () => {
+  for (const [link, path] of [
+    ['nav-link-agentx', '/infx/agentx'],
+    ['nav-link-dashboard', '/infx/inference/deepseek-v41-flash'],
+  ]) {
+    it(`shows that ${link} is loading until ${path} is on screen`, () => {
+      cy.visit('/about');
+      cy.intercept({ pathname: path, headers: { rsc: '1' } }, (request) => {
+        request.continue((response) => {
+          response.setDelay(1500);
+        });
+      });
+      cy.get(`[data-testid="${link}"]`).click();
+      cy.get(`[data-testid="${link}"]`).should('have.attr', 'data-pending', 'true');
+      cy.location('pathname').should('eq', path);
+      cy.get(`[data-testid="${link}"]`).should('not.have.attr', 'data-pending');
+    });
+  }
+});
 
 describe('Chart Section Tabs — E2E', () => {
   before(() => {
@@ -13,9 +34,6 @@ describe('Chart Section Tabs — E2E', () => {
   });
 
   it('updates the URL path when switching tabs', () => {
-    cy.get('[data-testid="tab-trigger-evaluation"]').click();
-    cy.url().should('include', '/infx/evaluation');
-
     cy.get('[data-testid="tab-trigger-profit-estimator-per-gigawatt"]').should('not.exist');
     cy.get('[data-testid="tab-trigger-profit-estimator"]').click();
     cy.location('pathname').should('match', /^\/infx\/profit-estimator(?:\/|$)/u);
@@ -28,11 +46,22 @@ describe('Chart Section Tabs — E2E', () => {
       'true',
     );
 
-    cy.get('[data-testid="tab-trigger-submissions"]').click();
-    cy.url().should('include', '/infx/submissions');
+    cy.get('[data-testid="tab-trigger-operatorx"]').click();
+    cy.url().should('include', '/opx');
 
     cy.get('[data-testid="tab-trigger-inference"]').click();
     cy.url().should('include', '/infx/inference');
+  });
+
+  it('opens Accuracy Evals and Submissions from the footer links', () => {
+    for (const key of ['evaluation', 'submissions']) {
+      cy.get(`[data-testid="tab-trigger-${key}"]`).should('not.exist');
+      cy.get(`[data-testid="footer-link-${key}"]`).scrollIntoView().click();
+      cy.location('pathname').should('eq', `/infx/${key}`);
+      cy.get(`[data-testid="tab-trigger-${key}"]`).should('have.attr', 'data-tab-active', 'true');
+      cy.get('[data-testid="tab-trigger-inference"]').click();
+      cy.url().should('include', '/infx/inference');
+    }
   });
 
   it('opens Historical Trends from the footer link', () => {
@@ -218,14 +247,11 @@ describe('First-load navigation', () => {
     cy.get('[data-testid="compare-agentx-revenue-calculator-link"]').click();
     cy.location('pathname').should('eq', '/infx/profit-estimator-per-gigawatt');
   });
-
-  it('navigates to submissions from the landing CTA', () => {
-    cy.get('[data-testid="landing-submissions-link"]').click();
-    cy.location('pathname').should('eq', '/infx/submissions');
-  });
 });
 
 describe('Paused Trainium3 launch banner', { testIsolation: true }, () => {
+  beforeEach(() => setRecapWindow('over'));
+
   for (const locale of ['', '/zh']) {
     for (const variant of ['ubenchx', 'operatorx']) {
       it(`leaves the banner off ${locale || '/'} for the saved ${variant} arm`, () => {

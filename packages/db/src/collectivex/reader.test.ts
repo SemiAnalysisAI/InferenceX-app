@@ -235,25 +235,77 @@ describe('CollectiveX artifact assembly', () => {
     });
   });
 
-  it('keeps capacity-limited points omitted by a successful backend', () => {
-    const dataset = buildDataset({
-      shards: [
-        makeRawShard({
-          phase: 'prefill',
-          rows: [{ tokensPerRank: 256 }, { tokensPerRank: 512 }],
-        }),
-      ],
-    });
-    expect(dataset.coverage[0].points.map((point) => point.terminal_status)).toEqual([
-      'measured',
-      'measured',
-      'unsupported',
-      'unsupported',
-    ]);
-    expect(dataset.coverage[0].points.at(-1)).toMatchObject({
-      tokens_per_rank: 2048,
+  it.each([{ ladder_cap: 512 }, { ladder_dropped: [1024, 2048] }])(
+    'keeps capacity-limited points with %j',
+    (workload) => {
+      const dataset = buildDataset({
+        shards: [
+          {
+            ...makeRawShard({
+              phase: 'prefill',
+              rows: [{ tokensPerRank: 256 }, { tokensPerRank: 512 }],
+            }),
+            workload,
+          },
+        ],
+      });
+      expect(dataset.coverage[0].points.map((point) => point.terminal_status)).toEqual([
+        'measured',
+        'measured',
+        'unsupported',
+        'unsupported',
+      ]);
+      expect(dataset.coverage[0].points.at(-1)).toMatchObject({
+        tokens_per_rank: 2048,
+        reason: 'backend-token-capacity',
+      });
+    },
+  );
+
+  it('leaves missing higher tokens pending when the ladder record shows no cap', () => {
+    const shard = {
+      ...makeRawShard({ phase: 'prefill', rows: [{ tokensPerRank: 256 }] }),
+      workload: { ladder_cap: null, ladder_dropped: [] },
+    };
+    expect(buildDataset({ shards: [shard] }).coverage[0].points.at(-1)?.terminal_status).toBe(
+      'pending',
+    );
+  });
+
+  it('infers the cap for documents that predate the ladder record', () => {
+    const shard = makeRawShard({ phase: 'prefill', rows: [{ tokensPerRank: 256 }] });
+    delete (shard as { workload?: unknown }).workload;
+    expect(buildDataset({ shards: [shard] }).coverage[0].points.at(-1)).toMatchObject({
+      terminal_status: 'unsupported',
       reason: 'backend-token-capacity',
     });
+  });
+
+  it('projects only the trial summary and keeps eager execution distinct from unknown', () => {
+    const shard = makeRawShard({ rows: [{}] });
+    const trials = {
+      count: 3,
+      multimodal: true,
+      level_range_fraction: 0.25,
+      tail_excluded_count: 1,
+    };
+    const row = (shard.measurement as { rows: Record<string, any>[] }).rows[0];
+    row.chain_health = { trials: { ...trials, span_us: [1] } };
+    row.components.pair_period.origin = 'chain';
+    shard.provenance = { source_sha: 'abc' };
+    Object.assign(shard.implementation as object, {
+      kernel_generation: 'v2',
+      cuda_graph_replay: false,
+    });
+    const series = buildDataset({ shards: [shard] }).series[0];
+    expect(series).toMatchObject({
+      source_sha: 'abc',
+      kernel_generation: 'v2',
+      cuda_graph_replay: false,
+    });
+    const pair = series.points[0].components.pair_period;
+    expect(pair?.origin).toBe('chain');
+    expect(pair?.trials).toEqual(trials);
   });
 
   it('does not read a success shard with no rows as a capacity wall', () => {
@@ -362,6 +414,7 @@ describe('CollectiveX artifact assembly', () => {
       buildDatasetFromNeutral(makeRawMatrix([requestedOf(shard)]), [shard], makeRunMeta()).series[0]
         .points[0].components.pair_period;
     const period = built();
+    expect(period).toMatchObject({ origin: null, trials: null });
     expect(period?.latency_us.p50).toBe(871);
     expect(period?.payload_bytes).toBe(784763904);
     expect(period?.payload_data_rate_gbps_at_latency_percentile?.p50).toBeCloseTo(

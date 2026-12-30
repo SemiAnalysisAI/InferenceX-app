@@ -167,7 +167,7 @@ export function IndexedTimeline({
   const height = dimensions.height - PANEL_MARGIN.top - PANEL_MARGIN.bottom;
   const times = dates.map((date) => new Date(`${date}T00:00:00Z`));
   const x = d3
-    .scaleTime()
+    .scaleUtc()
     .domain([times[0], times.at(-1)!])
     .range([0, width]);
   const { hover, svgProps } = usePanelHover({

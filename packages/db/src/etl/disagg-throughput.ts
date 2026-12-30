@@ -1,3 +1,5 @@
+import { hasDistinctPoolChips } from '@semianalysisai/inferencex-constants';
+
 /**
  * Disaggregated rows report input throughput per prefill chip and output
  * throughput per decode chip; `tput_per_gpu` stays per chip overall. The
@@ -76,13 +78,16 @@ interface PoolFields {
   num_decode_gpu?: number;
   prefill_num_workers?: number;
   decode_num_workers?: number;
+  /** Stored metrics; `prefill_hw` and `decode_hw` are set only for mixed-hardware rows. */
+  metrics?: Readonly<Record<string, unknown>>;
 }
 
 /**
  * Whether a disaggregated row records its real prefill and decode pool sizes:
- * worker counts are present, or the two pool fields differ. Mirrors `hasPoolSplit`
- * in the app (`packages/app/src/lib/benchmarks/chip-basis.ts`), which reads the
- * rescaled rows; the two must agree on which rows are per pool.
+ * worker counts are present, the two pool fields differ, or the pools are named as
+ * different chips. Mirrors `hasPoolSplit` in the app
+ * (`packages/app/src/lib/benchmarks/chip-basis.ts`), which reads the rescaled rows;
+ * the two must agree on which rows are per pool.
  */
 export function hasRealPoolSplit(row: PoolFields): boolean {
   if (row.disagg !== true || !positive(row.num_prefill_gpu) || !positive(row.num_decode_gpu)) {
@@ -90,7 +95,8 @@ export function hasRealPoolSplit(row: PoolFields): boolean {
   }
   return (
     (positive(row.prefill_num_workers) && positive(row.decode_num_workers)) ||
-    row.num_prefill_gpu !== row.num_decode_gpu
+    row.num_prefill_gpu !== row.num_decode_gpu ||
+    hasDistinctPoolChips(row.metrics)
   );
 }
 

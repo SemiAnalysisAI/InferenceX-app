@@ -169,6 +169,8 @@ export function createMockInferenceContextValues(
     selectionPoints: [],
     activeHwTypes: new Set(['h100', 'b200', 'b200_trt', 'mi300x', 'h200']),
     hwTypesWithData: new Set(['h100', 'b200', 'b200_trt', 'mi300x', 'h200']),
+    resetHwTypes:
+      overrides?.hwTypesWithData ?? new Set(['h100', 'b200', 'b200_trt', 'mi300x', 'h200']),
     toggleHwType: namedStub('toggleHwType'),
     removeHwType: namedStub('removeHwType'),
     selectAllHwTypes: namedStub('selectAllHwTypes'),
@@ -319,7 +321,6 @@ export function createMockInferenceContextValues(
     compareGpuPair: null,
     lockedFrameworks: null,
     minimalChrome: false,
-    blockedHwToggles: new Map(),
     ...overrides,
   };
 }

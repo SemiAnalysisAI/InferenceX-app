@@ -51,7 +51,7 @@ import { engineLabel, engineSort } from './engines';
 import { modelLabel, modelLogo } from './models';
 import { useVideoPoints } from './use-video-points';
 import { COST_TIERS, type VideoPoint } from './metrics';
-import type { VideoInitialData } from './initial-data';
+import { unpackInitialData, type VideoPageSeed } from './initial-data';
 import {
   DEFAULT_RESULTS_STATE,
   MAX_CHIP_CONFIGS,
@@ -107,6 +107,7 @@ import { READOUT_ID } from './VideoClipReadout';
 import { LossyQualityHint } from './QualityMethod';
 import { resultsClipPoints } from './results-clips';
 import styles from './results.module.css';
+import { WorkloadSizeInfo } from './WorkloadSizeInfo';
 
 const STRINGS = {
   en: {
@@ -369,20 +370,21 @@ const onDetailEntry = () =>
   (window.history.state as Record<string, unknown> | null)?.[DETAIL_ENTRY] === true;
 
 export default function VideoDashboard({
-  initialData,
+  seed,
   pending = false,
   phoneGuess = false,
 }: {
-  initialData?: VideoInitialData;
+  seed?: VideoPageSeed;
   /** The server's guess that a phone asked for the page, until the viewport is known. */
   phoneGuess?: boolean;
-  /** The server is still streaming `initialData`; show the loading state and do not read in the browser. */
+  /** The server is still streaming the results; show the loading state and do not read in the browser. */
   pending?: boolean;
 }) {
   const locale = useLocale(),
     s = STRINGS[locale];
   const touch = useIsCoarsePointer();
   const phone = useMediaQuery(MOBILE_VIEWPORT_QUERY, phoneGuess);
+  const initialData = useMemo(() => seed && unpackInitialData(seed), [seed]);
   const [state, setState] = useState<ResultsState>(initialData?.state ?? DEFAULT_RESULTS_STATE);
   const latest = useRef(state);
   const { points, published, namedPoints, namedSource, loading, error, replay, retry } =
@@ -456,8 +458,11 @@ export default function VideoDashboard({
   );
   const overviewScroll = useRef(0);
   const pendingAnchor = useRef<string | null>(null);
+  /** A Back traversal is queued, so a second close before its popstate would leave the page. */
+  const leaving = useRef(false);
   useEffect(() => {
     const read = () => {
+      leaving.current = false;
       const next = parseResultsState(location.search);
       latest.current = next;
       setState(next);
@@ -468,9 +473,17 @@ export default function VideoDashboard({
           resultsParams(stageSearch(parseStage(location.search), location.search), next),
         );
     };
+    // A Back that left the document comes back from the back/forward cache with pageshow, not popstate.
+    const restored = () => {
+      leaving.current = false;
+    };
     read();
     window.addEventListener('popstate', read);
-    return () => window.removeEventListener('popstate', read);
+    window.addEventListener('pageshow', restored);
+    return () => {
+      window.removeEventListener('popstate', read);
+      window.removeEventListener('pageshow', restored);
+    };
   }, []);
   const commit = useCallback((next: ResultsState, mode: 'replace' | 'push') => {
     latest.current = next;
@@ -497,10 +510,13 @@ export default function VideoDashboard({
   const openFromTable = useCallback((key: string) => openPoint(key, 'table'), [openPoint]);
   const closeDetail = useCallback(
     (anchor: string | null = null) => {
+      if (leaving.current) return;
       pendingAnchor.current = anchor;
       track('video_results_detail_closed');
-      if (onDetailEntry()) window.history.back();
-      else commit({ ...latest.current, point: null }, 'replace');
+      if (onDetailEntry()) {
+        leaving.current = true;
+        window.history.back();
+      } else commit({ ...latest.current, point: null }, 'replace');
     },
     [commit],
   );
@@ -600,6 +616,25 @@ export default function VideoDashboard({
       compareTo: null,
     });
   };
+  // Each listed workload's DiT work per clip, named as in the model and workload menus, so the
+  // selected one can be stated against the others.
+  const workloadSizes = useMemo(() => {
+    const sized = [...new Set(listedWorkloads.map(({ model }) => model))].flatMap((model) => {
+      const ofModel = listedWorkloads.filter((workload) => workload.model === model);
+      const names = workloadMenuLabels(
+        ofModel.map(({ point }) => point),
+        locale,
+      );
+      return ofModel.flatMap(({ key, point }, index) => {
+        const size = resultMetadata(point).size;
+        const label =
+          ofModel.length > 1 ? `${modelLabel(model)} · ${names[index]}` : modelLabel(model);
+        return size ? [{ key, label, size }] : [];
+      });
+    });
+    const own = sized.find((workload) => workload.key === projection.state.workload);
+    return own ? { size: own.size, others: sized.filter((workload) => workload !== own) } : null;
+  }, [listedWorkloads, locale, projection.state.workload]);
   const deploymentCells = useMemo(
     () => [...projection.cells, ...projection.overlayCells],
     [projection],
@@ -1032,6 +1067,9 @@ export default function VideoDashboard({
                 {workloadLine && (
                   <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                     {workloadLine}
+                    {workloadSizes && (
+                      <WorkloadSizeInfo {...workloadSizes} testId="results-workload-size" />
+                    )}
                   </p>
                 )}
               </ControlPanel>
@@ -1232,6 +1270,7 @@ export default function VideoDashboard({
                           }}
                           placeholder={s.chipConfigPlaceholder}
                           maxSelections={MAX_CHIP_CONFIGS}
+                          closeOnSelect={false}
                           searchPlaceholder={locale === 'zh' ? '搜索…' : undefined}
                           noResultsLabel={locale === 'zh' ? '无结果' : undefined}
                           clearSearchLabel={locale === 'zh' ? '清除搜索' : undefined}

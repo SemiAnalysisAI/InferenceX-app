@@ -22,7 +22,7 @@ export const BENCHMARK_REQUEST_ERRORS = {
   unknownModel: PUBLIC_API_ERRORS.unknownModel,
   invalidDate: PUBLIC_API_ERRORS.invalidDate,
   invalidExact: 'exact must be true or false',
-  invalidRunId: 'runId must be a positive integer GitHub Actions run ID',
+  invalidRunId: 'runId must be a nonzero integer run ID',
   invalidExactRun: 'exactRun must be true or false',
   exactRunWithoutRunId: 'exactRun=true requires runId',
   unknownView: 'Unknown view',
@@ -69,9 +69,12 @@ export function isCalendarDate(value: string): boolean {
   return day <= (month === 2 && !leap ? 28 : lastDay);
 }
 
-/** Numeric GitHub run ID small enough to survive the query's `Number()` conversion. */
-function isRunId(value: string): boolean {
-  return /^[1-9]\d{0,15}$/u.test(value) && Number.isSafeInteger(Number(value));
+/**
+ * Published run ID small enough to survive the query's `Number()` conversion. Results published
+ * outside GitHub Actions have a negative one.
+ */
+export function isRunId(value: string): boolean {
+  return /^-?[1-9]\d{0,15}$/u.test(value) && Number.isSafeInteger(Number(value));
 }
 
 /** `'true'`/`'false'` → boolean, absent → false, anything else → undefined. */

@@ -16,21 +16,30 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { matchesSearch } from '@/lib/shared/search-match';
 import { cn } from '@/lib/shared/utils';
 
 export interface DataTableColumn<T> {
+  /** Keeps the sort on this column when others come and go. Defaults to the column's position. */
+  id?: string;
   /** Plain label, also used for analytics. */
   header: string;
   /** Rendered in place of `header` when set, e.g. a label with a pill. */
   headerContent?: React.ReactNode;
   align?: 'left' | 'right' | 'center';
   cell: (row: T, index: number) => React.ReactNode;
-  sortValue?: (row: T) => number | string;
+  /** A null or empty value sorts after every other row in both directions. */
+  sortValue?: (row: T) => number | string | null;
+  /** Text that search finds without showing it, e.g. the vendor of a chip. */
+  keywords?: (row: T) => string;
   colSpan?: (row: T) => number;
   className?: string;
   importance?: 'key' | 'secondary';
   pinned?: boolean;
+  /** Follows the pinned column on phones, which fit little more than two columns. */
+  phoneFirst?: boolean;
   /** With `rowGroupKey`, render once per group with a rowSpan over the group's rows. */
   spanGroup?: boolean;
 }
@@ -46,9 +55,14 @@ type RowAttributes = Record<`data-${string}`, string | number | undefined>;
 type SortDir = 'asc' | 'desc' | null;
 
 interface SortState {
-  columnIndex: number;
+  column: string | number | null;
   dir: SortDir;
 }
+
+const isBlank = (value: number | string | null | undefined): boolean => (value ?? '') === '';
+
+const phoneRank = <T,>({ pinned, phoneFirst }: DataTableColumn<T>) =>
+  pinned ? 0 : phoneFirst ? 1 : 2;
 
 interface DataTableProps<T> {
   data: T[];
@@ -154,7 +168,7 @@ export function DataTable<T>({
   const isUnofficialDomain = useUnofficialDomain();
   const [page, setPage] = useState(0);
   const [pageSizeState, setPageSize] = useState<number>(10);
-  const [sort, setSort] = useState<SortState>({ columnIndex: -1, dir: null });
+  const [sort, setSort] = useState<SortState>({ column: null, dir: null });
   const [search, setSearch] = useState('');
   const hasPresets =
     columnPresets &&
@@ -162,10 +176,13 @@ export function DataTable<T>({
     columns.some((column) => column.importance === 'key');
   const [preset, setPreset] = useState<TablePreset>('key');
   const searchRef = useRef<HTMLInputElement>(null);
-  const visibleColumns =
+  const presetColumns =
     hasPresets && preset === 'key'
       ? columns.filter((column) => column.importance === 'key')
       : columns;
+  const visibleColumns = useIsMobileViewport()
+    ? presetColumns.toSorted((a, b) => phoneRank(a) - phoneRank(b))
+    : presetColumns;
 
   const clearSearch = () => {
     setSearch('');
@@ -177,9 +194,10 @@ export function DataTable<T>({
   const handleSort = (colIndex: number) => {
     const col = columns[colIndex];
     if (!col.sortValue) return;
+    const column = col.id ?? colIndex;
     setSort((prev) => {
       let nextDir: SortDir;
-      if (prev.columnIndex !== colIndex) {
+      if (prev.column !== column) {
         nextDir = 'desc';
       } else if (prev.dir === 'desc') {
         nextDir = 'asc';
@@ -192,19 +210,18 @@ export function DataTable<T>({
         sort_key: col.header,
         sort_dir: nextDir ?? 'none',
       });
-      return { columnIndex: colIndex, dir: nextDir };
+      return { column, dir: nextDir };
     });
     setPage(0);
   };
 
   const filtered = useMemo(() => {
     if (!searchable || !search.trim()) return data;
-    const q = search.trim().toLowerCase();
     return data.filter((row) =>
-      columns.some((col) => {
-        if (!col.sortValue) return false;
-        return String(col.sortValue(row)).toLowerCase().includes(q);
-      }),
+      matchesSearch(
+        columns.flatMap((col) => [col.sortValue?.(row) ?? '', col.keywords?.(row) ?? '']),
+        search,
+      ),
     );
   }, [data, search, columns, searchable]);
   useSearchTracking(`${analyticsPrefix}_searched`, searchable ? search : '', {
@@ -212,17 +229,15 @@ export function DataTable<T>({
   });
 
   const sorted = useMemo(() => {
-    if (sort.dir === null || sort.columnIndex < 0) return filtered;
-    const col = columns[sort.columnIndex];
+    if (sort.dir === null) return filtered;
+    const col = columns.find((column, index) => (column.id ?? index) === sort.column);
     if (!col?.sortValue) return filtered;
     const extract = col.sortValue;
     const multiplier = sort.dir === 'asc' ? 1 : -1;
     return [...filtered].toSorted((a, b) => {
       const av = extract(a);
       const bv = extract(b);
-      if ((av === null || av === undefined) && (bv === null || bv === undefined)) return 0;
-      if (av === null || av === undefined) return 1;
-      if (bv === null || bv === undefined) return -1;
+      if (isBlank(av) || isBlank(bv)) return Number(isBlank(av)) - Number(isBlank(bv));
       if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * multiplier;
       return String(av).localeCompare(String(bv)) * multiplier;
     });
@@ -270,7 +285,7 @@ export function DataTable<T>({
               className={`px-3 py-2 ${ALIGN_CLASSES[col.align ?? 'left']} ${col.align === 'right' || col.align === 'center' ? 'tabular-nums' : ''} ${col.className ?? ''} ${col.pinned ? 'sticky left-0 z-1 border-r border-border/50 bg-card md:border-r-0' : ''}`}
             >
               {col.pinned ? (
-                <div className="w-40 max-w-40 whitespace-normal [overflow-wrap:anywhere] sm:w-auto sm:max-w-none">
+                <div className="max-sm:w-40 max-sm:whitespace-normal max-sm:[overflow-wrap:anywhere]">
                   {col.cell(row, dataIndex)}
                 </div>
               ) : (
@@ -353,11 +368,11 @@ export function DataTable<T>({
                 ))}
               </tr>
             )}
-            <tr className={TABLE_HEAD_ROW_STYLE}>
+            <tr className={`${TABLE_HEAD_ROW_STYLE} align-bottom`}>
               {visibleColumns.map((col) => {
                 const i = columns.indexOf(col);
                 const sortable = Boolean(col.sortValue);
-                const activeDir = sort.columnIndex === i && sort.dir ? sort.dir : null;
+                const activeDir = sort.column === (col.id ?? i) ? sort.dir : null;
                 return (
                   <th
                     key={i}
@@ -375,11 +390,7 @@ export function DataTable<T>({
                         : undefined
                     }
                     aria-sort={
-                      sort.columnIndex === i && sort.dir
-                        ? sort.dir === 'asc'
-                          ? 'ascending'
-                          : 'descending'
-                        : 'none'
+                      activeDir === null ? 'none' : activeDir === 'asc' ? 'ascending' : 'descending'
                     }
                   >
                     {sortable && col.align === 'right' && (

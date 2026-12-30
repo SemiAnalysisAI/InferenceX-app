@@ -168,6 +168,39 @@ const tokenSpeedGauge = (values: number[]) => ({
   })),
 });
 
+const rateSlice = (rate: number) => [{ start_ns: 0, end_ns: 1e9, rate }];
+const bands = async (blob: Buffer) =>
+  Object.fromEntries(
+    Object.entries((await computeChartSeries(blob))!.promptTokensBySource).map(([name, points]) => [
+      name,
+      points[0]!.value,
+    ]),
+  );
+
+const tierBlob = (tiers: Record<string, number>, external = 600) =>
+  gzipSync(
+    Buffer.from(
+      JSON.stringify({
+        metrics: {
+          'vllm:prompt_tokens': { series: [{ timeslices: rateSlice(1000) }] },
+          'vllm:prompt_tokens_by_source': {
+            series: [
+              { labels: { source: 'local_cache_hit' }, timeslices: rateSlice(200) },
+              { labels: { source: 'external_kv_transfer' }, timeslices: rateSlice(external) },
+              { labels: { source: 'local_compute' }, timeslices: rateSlice(1000 - 200 - external) },
+            ],
+          },
+          'vllm:prompt_tokens_cached_by_source': {
+            series: Object.entries({ device: 200, ...tiers }).map(([source, rate]) => ({
+              labels: { source },
+              timeslices: rateSlice(rate),
+            })),
+          },
+        },
+      }),
+    ),
+  );
+
 describe('computeChartSeries', () => {
   it('returns null when the blob is null', async () => {
     expect(await computeChartSeries(null)).toBeNull();
@@ -282,6 +315,33 @@ describe('computeChartSeries', () => {
     ]);
     expect(series!.promptTokensBySource['local_cache_hit']).toEqual([{ t: 0, value: 200 }]);
     expect(series!.promptTokensBySource['miss']).toEqual([{ t: 0, value: 800 }]);
+  });
+
+  describe('vLLM cache tiers (vllm-project/vllm#56318)', () => {
+    it('leaves idle tiers out of the bands', async () => {
+      expect(
+        await bands(tierBlob({ host: 600, disk: 0, p2p: 0, external_unspecified: 0 })),
+      ).toEqual({ local_cache_hit: 200, local_compute: 200, 'cache hit (CPU offload)': 600 });
+    });
+
+    it('splits external KV transfer into CPU offload, storage and the rest', async () => {
+      expect(
+        await bands(tierBlob({ host: 450, disk: 100, p2p: 50, external_unspecified: 0 })),
+      ).toEqual({
+        local_cache_hit: 200,
+        local_compute: 200,
+        'cache hit (CPU offload)': 450,
+        'cache hit (storage)': 100,
+        external_kv_transfer: 50,
+      });
+    });
+
+    it('keeps one external band when a hit has an unknown tier or the totals differ', async () => {
+      const untiered = { local_cache_hit: 200, local_compute: 200, external_kv_transfer: 600 };
+      expect(await bands(tierBlob({ host: 500, external_unspecified: 100 }))).toEqual(untiered);
+      expect(await bands(tierBlob({ host: 300, disk: 0 }))).toEqual(untiered);
+      expect(await bands(tierBlob({ disk: 600 }))).toEqual(untiered);
+    });
   });
 
   it('computes timing metadata from the widest metric window', async () => {
@@ -695,6 +755,81 @@ describe('computeChartSeries', () => {
     });
 
     expect(result?.metricSources).toEqual([]);
+  });
+
+  it('charts TileRT decode counters as the decode leg of a vLLM prefill', async () => {
+    const json = JSON.stringify({
+      metrics: {
+        'vllm:prompt_tokens': {
+          series: [
+            {
+              endpoint_url: 'http://p:8000/metrics',
+              timeslices: [{ start_ns: 0, end_ns: 1e9, rate: 100 }],
+            },
+          ],
+        },
+        'vllm:generation_tokens': {
+          series: [
+            {
+              endpoint_url: 'http://p:8000/metrics',
+              timeslices: [{ start_ns: 0, end_ns: 1e9, rate: 1 }],
+            },
+          ],
+        },
+        'vllm:request_decode_time_seconds': {
+          series: [{ endpoint_url: 'http://p:8000/metrics', stats: { count: 10, sum: 0 } }],
+        },
+        'tilert:prompt_tokens_total': {
+          series: [
+            {
+              endpoint_url: 'http://d:5557/metrics',
+              timeslices: [{ start_ns: 0, end_ns: 1e9, rate: 100 }],
+            },
+          ],
+        },
+        'tilert:generation_tokens_total': {
+          series: [
+            {
+              endpoint_url: 'http://d:5557/metrics',
+              timeslices: [{ start_ns: 0, end_ns: 1e9, rate: 50 }],
+            },
+          ],
+        },
+        'vllm:num_requests_running': {
+          series: [
+            {
+              endpoint_url: 'http://p:8000/metrics',
+              timeslices: [{ start_ns: 0, end_ns: 1e9, avg: 2 }],
+            },
+          ],
+        },
+        'vllm:num_requests_waiting': {
+          series: [
+            {
+              endpoint_url: 'http://p:8000/metrics',
+              timeslices: [{ start_ns: 0, end_ns: 1e9, avg: 1 }],
+            },
+          ],
+        },
+        'tilert:num_requests_running': {
+          series: [
+            {
+              endpoint_url: 'http://d:5557/metrics',
+              timeslices: [{ start_ns: 0, end_ns: 1e9, avg: 4 }],
+            },
+          ],
+        },
+      },
+    });
+
+    const result = await computeChartSeries(gzipSync(Buffer.from(json)), {
+      framework: 'tilert',
+      disagg: true,
+    });
+
+    expect(result?.prefillTps).toEqual([{ t: 0, value: 100 }]);
+    expect(result?.decodeTps).toEqual([{ t: 0, value: 50 }]);
+    expect(result?.queueDepth).toEqual([{ t: 0, running: 2, waiting: 1, total: 3 }]);
   });
 
   it('extracts native TensorRT-LLM metrics and preserves disaggregated worker roles', async () => {
@@ -1821,6 +1956,59 @@ describe('TokenSpeed prompt and prefix-cache counters', () => {
       hostCacheConfigured: true,
     });
     expect(cacheHitRatesFromPromptTokenTotals(promptTokenTotals)).toEqual({ gpu: 0.8, cpu });
+  });
+
+  const hostBlocks = (state: string, blocks: number[], rank = '0', endpoint = engineUrl) => ({
+    endpoint_url: endpoint,
+    labels: { state, dp_rank: rank },
+    timeslices: blocks.map((avg, i) => ({ start_ns: i * 1e9, end_ns: (i + 1) * 1e9, avg })),
+  });
+  const hostUsage = async (series: ReturnType<typeof hostBlocks>[]) => {
+    const metrics = { ...tokenSpeedMetrics(), 'tokenspeed:host_cache_blocks': { series } };
+    const blob = gzipSync(Buffer.from(JSON.stringify({ metrics })));
+    const data = await computeChartData(blob, { framework: 'tokenspeed' });
+    return data!.series.hostKvCacheUsage;
+  };
+
+  it('charts Host KV usage as the occupied share of the Host blocks', async () => {
+    expect(
+      await hostUsage([hostBlocks('total', [1000, 1000]), hostBlocks('free', [750, 0])]),
+    ).toEqual([
+      { t: 0, value: 0.25 },
+      { t: 1, value: 1 },
+    ]);
+  });
+
+  it.each([
+    ['ranks', '1', engineUrl],
+    ['endpoints', '0', 'http://engine-b:6800/metrics'],
+  ])('weights Host KV usage by pool size across %s', async (_name, rank, endpoint) => {
+    expect(
+      await hostUsage([
+        hostBlocks('total', [1000, 1000]),
+        hostBlocks('free', [1000, 400]),
+        hostBlocks('total', [3000, 3000], rank, endpoint),
+        hostBlocks('free', [1000, 0], rank, endpoint),
+      ]),
+    ).toEqual([
+      { t: 0, value: 0.5 },
+      { t: 1, value: 0.9 },
+    ]);
+  });
+
+  it('skips Host KV windows where a rank reports only one state', async () => {
+    expect(
+      await hostUsage([
+        hostBlocks('total', [1000, 1000]),
+        hostBlocks('free', [500, 500]),
+        hostBlocks('total', [1000, 1000], '1'),
+        hostBlocks('free', [500], '1'),
+      ]),
+    ).toEqual([{ t: 0, value: 0.5 }]);
+  });
+
+  it('leaves Host KV usage empty for a pool of 0 blocks', async () => {
+    expect(await hostUsage([hostBlocks('total', [0, 0]), hostBlocks('free', [0, 0])])).toEqual([]);
   });
 
   it('leaves the CPU hit rate empty when no Host cache is configured', async () => {

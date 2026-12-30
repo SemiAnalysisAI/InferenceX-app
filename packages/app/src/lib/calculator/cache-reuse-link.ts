@@ -1,6 +1,6 @@
 import { DB_MODEL_TO_DISPLAY } from '@semianalysisai/inferencex-constants';
 
-import { cacheReuseRecipeKey } from '@/components/calculator/cache-reuse';
+import { cacheReuseRecipeKey } from '@/lib/calculator/cache-reuse-recipe-key';
 import type { PointMeta } from '@/hooks/api/use-trace-server-metrics';
 import type { AggDataEntry } from '@/components/inference/types';
 import { getHardwareKey } from '@/lib/charts/chart-utils';

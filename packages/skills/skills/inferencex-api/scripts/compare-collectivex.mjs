@@ -121,7 +121,8 @@ function epRows(dataset, responseIndex, workload) {
     if (!object(series) || !Array.isArray(series.points)) throw new Error('Invalid EP series');
     // Filter inside the original array so evidence pointers retain their source indices.
     if (workload !== undefined && workloadKey(series) !== workload) return;
-    const { points, ...configuration } = series;
+    // Retained cases can come from different uploads. Revision is evidence, not a match key.
+    const { points, source_sha: _sourceSha, ...configuration } = series;
     const issues = topologyIssues(series.system);
     for (const key of ['series_id', 'phase', 'mode', 'precision', 'backend']) {
       if (!text(series[key])) issues.push(`missing_or_invalid_${key}`);

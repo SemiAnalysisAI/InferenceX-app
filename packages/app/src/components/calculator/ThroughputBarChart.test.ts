@@ -13,6 +13,7 @@ import {
   getChartTitle,
   getMetricLabel,
   getMetricValue,
+  getCostLabel,
   getSortedResults,
   getThroughputForType,
   getComparableTpPerMwForType,
@@ -251,6 +252,15 @@ describe('getValueLabel', () => {
     );
   });
 
+  it('shows a dash, not $0.000, for hardware the selected tier does not price', () => {
+    const unpriced = makeResult({ cost: 0, costInput: 0, costOutput: 0 });
+    for (const costType of ['total', 'input', 'output'] as const) {
+      expect(getValueLabel(unpriced, 'cost', 'interactivity_to_throughput', costType)).toBe('—');
+      expect(getCostLabel(unpriced, costType)).toBe('—');
+    }
+    expect(getCostLabel(makeResult({ costOutput: 2.2 }), 'output')).toBe('$2.200/M output tok');
+  });
+
   it('formats cost metric value with input type', () => {
     const result = makeResult({ costInput: 0.823 });
     expect(getValueLabel(result, 'cost', 'interactivity_to_throughput', 'input')).toBe(
@@ -387,6 +397,27 @@ describe('getChartTitle', () => {
     expect(title).toBe(
       'Cost per Million Total Tokens (Owning at Large Hyperscaler Volume) at 500 tok/s/chip Throughput',
     );
+  });
+});
+
+describe('getSortedResults with unpriced hardware', () => {
+  it('sorts an unpriced result after every priced one, never as the cheapest', () => {
+    const sorted = getSortedResults(
+      [
+        makeResult({ hwKey: 'unpriced', cost: 0 }),
+        makeResult({ hwKey: 'dear', cost: 3 }),
+        makeResult({ hwKey: 'cheap', cost: 1 }),
+        makeResult({ hwKey: 'unpriced-too', cost: 0 }),
+      ],
+      'cost',
+      'total',
+    );
+    expect(sorted.map((result) => result.hwKey)).toEqual([
+      'cheap',
+      'dear',
+      'unpriced',
+      'unpriced-too',
+    ]);
   });
 });
 
@@ -537,27 +568,29 @@ describe('getResultLabel', () => {
   });
 });
 
-const throughputDetails = (
-  result: InterpolatedResult,
-  runUrl?: string,
-  locale: 'en' | 'zh' = 'en',
-) =>
+const throughputDetails = (result: InterpolatedResult, locale: 'en' | 'zh' = 'en') =>
   getThroughputPointDetails(
     result,
     {},
     'interactivity_to_throughput',
     'throughput',
     'total',
-    runUrl,
     locale,
   );
+
+const measuredIn = (run_url: string | null) =>
+  [
+    { sourceRow: { run_url, hardware: 'b300', metrics: {} } },
+  ] as InterpolatedResult['nearestPoints'];
 
 describe('getThroughputPointDetails', () => {
   const officialRunUrl = 'https://github.com/org/repo/actions/runs/999';
   const overlayRunUrl = 'https://github.com/org/repo/actions/runs/111';
 
-  it('omits the unofficial warning for official bars and links the official run', () => {
-    const d = throughputDetails(makeResult({ hwKey: 'b300' }), officialRunUrl);
+  it('omits the unofficial warning for official bars and links the run that measured the bar', () => {
+    const d = throughputDetails(
+      makeResult({ hwKey: 'b300', nearestPoints: measuredIn(officialRunUrl) }),
+    );
     expect(d.warning).toBeUndefined();
     expect(d.links).toEqual([
       {
@@ -570,6 +603,21 @@ describe('getThroughputPointDetails', () => {
     expect(generateTooltipHTML(d, 'red')).not.toContain('Unofficial run');
   });
 
+  it('links no run for a bar without a public one', () => {
+    const d = throughputDetails(makeResult({ hwKey: 'jalapeno', nearestPoints: measuredIn(null) }));
+    expect(d.links).toEqual([]);
+  });
+
+  it('shows a dash, not $0, when the selected tier has no published rate', () => {
+    const priced = throughputDetails(makeResult({ hwKey: 'b300' }));
+    expect(priced.rows[0].value).toContain('$1.500');
+    const unpriced = throughputDetails(
+      makeResult({ hwKey: 'sn50', cost: 0, costInput: 0, costOutput: 0 }),
+    );
+    expect(unpriced.rows[0].value.startsWith('—')).toBe(true);
+    expect(unpriced.rows.map((row) => row.value).join(' ')).not.toContain('$0');
+  });
+
   it('adds the branch notice and overlay run link for overlay bars', () => {
     const d = throughputDetails(
       makeResult({
@@ -579,7 +627,6 @@ describe('getThroughputPointDetails', () => {
         runLabel: 'feat/my-branch',
         runUrl: overlayRunUrl,
       }),
-      officialRunUrl,
     );
     expect(d.warning).toBe('✕ feat/my-branch');
     expect(d.rows?.map((row) => row.label)).not.toContain('Branch');
@@ -599,7 +646,6 @@ describe('getThroughputPointDetails', () => {
         runLabel: 'feat/my-branch',
         runUrl: overlayRunUrl,
       }),
-      undefined,
       'zh',
     );
     expect(d.warning).toBe('✕ feat/my-branch');
@@ -617,10 +663,10 @@ describe('getThroughputPointDetails', () => {
             ep: 2,
             dp_attention: true,
             precision: 'fp8',
+            sourceRow: { run_url: officialRunUrl, hardware: 'b300', metrics: {} },
           } as InterpolatedResult['nearestPoints'][number],
         ],
       }),
-      officialRunUrl,
       'zh',
     );
     expect(d.rows).toContainEqual({
@@ -642,7 +688,6 @@ describe('getThroughputPointDetails', () => {
           } as InterpolatedResult['nearestPoints'][number],
         ],
       }),
-      officialRunUrl,
     );
     expect(d.rows).toContainEqual({
       label: 'Parallelism',

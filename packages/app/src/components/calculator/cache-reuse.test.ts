@@ -1,17 +1,47 @@
 import { describe, expect, it } from 'bun:test';
 
 import type { BenchmarkRow } from '@/lib/api/api';
+import { toCalculatorBenchmarkRows } from '@/lib/benchmarks/benchmark-api-view';
+import { cacheReuseRecipeKey } from '@/lib/calculator/cache-reuse-recipe-key';
+import { Model, Scenario } from '@/lib/catalog/data-mappings';
 
 import {
   buildCacheReuse,
+  cacheReuseModels,
   cacheReuseRecipes,
   cacheShareOf,
-  recipeKeyOf,
   defaultCacheReuseGroup,
   formatShare,
+  recipeLabelOf,
   tieredRowCount,
 } from './cache-reuse';
 import type { GPUDataPoint } from './types';
+
+describe('cacheReuseModels', () => {
+  const models = [Model.Kimi_K3, Model.DeepSeek_R1, Model.Llama3_3_70B];
+  const rows = [
+    { model: 'kimik3', benchmark_type: 'agentic_traces' },
+    { model: 'dsr1', benchmark_type: 'single_turn' },
+    { model: 'llama70b', benchmark_type: 'single_turn' },
+  ];
+
+  it('offers only models with AgentX runs, official or overlaid', () => {
+    expect(cacheReuseModels(models, Model.Kimi_K3, rows, [])).toEqual([Model.Kimi_K3]);
+    expect(
+      cacheReuseModels(models, Model.Kimi_K3, rows, [
+        { model: Model.DeepSeek_R1, sequence: Scenario.AgenticTraces },
+        { model: Model.Llama3_3_70B, sequence: Scenario.EightK_OneK },
+      ]),
+    ).toEqual([Model.Kimi_K3, Model.DeepSeek_R1]);
+  });
+
+  it('keeps a model picked on another page', () => {
+    expect(cacheReuseModels(models, Model.DeepSeek_R1, rows, [])).toEqual([
+      Model.Kimi_K3,
+      Model.DeepSeek_R1,
+    ]);
+  });
+});
 
 function makeRow(overrides: Partial<BenchmarkRow> = {}): BenchmarkRow {
   return {
@@ -305,13 +335,24 @@ describe('defaultCacheReuseGroup', () => {
 });
 
 describe('recipe identity', () => {
+  it.each(['on', 'off', undefined])(
+    'makes no offload claim for a withheld deployment (offload_mode %p)',
+    (offload_mode) => {
+      const row = { offload_mode, prefill_ep: 1, decode_ep: 1 } as Partial<BenchmarkRow>;
+      expect(recipeLabelOf(makePoint({}, { ...row, model: 'minimaxm4' }))).toBe('—');
+      expect(recipeLabelOf(makePoint({}, { ...row, model: 'glm5.2' }))).toBe(
+        offload_mode === 'on' ? 'TP8 · KV offload' : 'TP8 · no offload',
+      );
+    },
+  );
+
   it('keeps DWDP variants separate and preserves the legacy default key', () => {
     const topology = { is_multinode: true, prefill_tp: 1, prefill_num_workers: 2 };
-    const legacy = recipeKeyOf(makePoint({}, topology));
-    expect(recipeKeyOf(makePoint({ prefill_dwdp_size: 1 }, topology))).toBe(legacy);
-    expect(recipeKeyOf(makePoint({ prefill_dwdp_size: 8 }, topology))).not.toBe(legacy);
-    expect(recipeKeyOf(makePoint({ prefill_dwdp_size: 8 }, topology))).not.toBe(
-      recipeKeyOf(makePoint({ prefill_dwdp_size: 4 }, topology)),
+    const legacy = recipeLabelOf(makePoint({}, topology));
+    expect(recipeLabelOf(makePoint({ prefill_dwdp_size: 1 }, topology))).toBe(legacy);
+    expect(recipeLabelOf(makePoint({ prefill_dwdp_size: 8 }, topology))).not.toBe(legacy);
+    expect(recipeLabelOf(makePoint({ prefill_dwdp_size: 8 }, topology))).not.toBe(
+      recipeLabelOf(makePoint({ prefill_dwdp_size: 4 }, topology)),
     );
   });
   const dep8 = {
@@ -358,26 +399,90 @@ describe('recipe identity', () => {
   const config = { hwKey: 'h200_vllm' };
 
   it('tells recipes apart by layout and offload, not by concurrency', () => {
-    expect(recipeKeyOf(off(8, 0.5))).toBe(recipeKeyOf(off(16, 0.4)));
-    expect(recipeKeyOf(off(8, 0.5))).not.toBe(recipeKeyOf(on(8, 0.5, 0.1)));
-    expect(recipeKeyOf(off(8, 0.5))).not.toBe(recipeKeyOf(wide(8, 0.5)));
+    expect(recipeLabelOf(off(8, 0.5))).toBe(recipeLabelOf(off(16, 0.4)));
+    expect(recipeLabelOf(off(8, 0.5))).not.toBe(recipeLabelOf(on(8, 0.5, 0.1)));
+    expect(recipeLabelOf(off(8, 0.5))).not.toBe(recipeLabelOf(wide(8, 0.5)));
   });
 
   it('never mixes recipes along one sweep', () => {
     const result = buildCacheReuse({ official, config });
-    const plotted = new Set(result.bars.map((b) => recipeKeyOf(b.point)));
+    const plotted = new Set(result.bars.map((b) => recipeLabelOf(b.point)));
     expect(plotted.size).toBe(1);
+  });
+
+  it('draws the whole sweep when every concurrency has its own engine settings', () => {
+    const tuned = [8, 1, 4, 2].map((conc) =>
+      makePoint(
+        { server_gpu_cache_hit_rate: 0.9 },
+        { ...dep8, conc, recipe_fingerprint: `settings-${conc}` },
+      ),
+    );
+    const result = buildCacheReuse({ official: tuned, config });
+    expect(result.bars.map((b) => b.concurrency)).toEqual([1, 2, 4, 8]);
+    expect(result.recipes.map((r) => [r.rows, r.tiered])).toEqual([[4, 4]]);
+  });
+
+  const tunedRun = (name: string, conc: number, gpu: number, throughput: number) =>
+    makePoint(
+      { server_gpu_cache_hit_rate: gpu },
+      { ...dep8, conc, recipe_fingerprint: name },
+      { throughput },
+    );
+
+  it('shows the fastest of several runs at one concurrency, or the one a link names', () => {
+    const slow = tunedRun('slow', 8, 0.5, 100);
+    const repeated = [slow, tunedRun('fast', 8, 0.6, 120), tunedRun('next', 16, 0.7, 200)];
+    const shown = (recipe?: string) =>
+      buildCacheReuse({ official: repeated, config, recipe }).bars.map((b) => [
+        b.concurrency,
+        b.share.hbm,
+      ]);
+    expect(shown()).toEqual([
+      [8, 0.6],
+      [16, 0.7],
+    ]);
+    expect(shown(cacheReuseRecipeKey(slow.sourceRow!))).toEqual([
+      [8, 0.5],
+      [16, 0.7],
+    ]);
+    expect(cacheReuseRecipes(repeated).map((r) => r.rows)).toEqual([2]);
+  });
+
+  it.each<[Record<string, number>, string]>([
+    [{}, 'TP8 · KV offload'],
+    [{ prefill_dcp_size: 4, decode_dcp_size: 4 }, 'TP8/DCP4 · KV offload'],
+    [{ prefill_pp: 2, decode_pp: 2 }, 'TP8PP2 · KV offload'],
+  ])('tells pipeline and context parallelism apart (%j)', (widths, label) => {
+    expect(recipeLabelOf(makePoint(widths, { prefill_ep: 1, decode_ep: 1 }))).toBe(label);
+  });
+
+  it.each([
+    ['mtp', 'dspark', 'DSpark'],
+    ['mtp', 'eagle3', 'EAGLE3'],
+    ['draft_model', 'dflash', 'DFlash'],
+    ['mtp', 'mtp', 'MTP'],
+  ])('names %s runs with the %s algorithm %s', (method, algorithm, name) => {
+    const row = makeRow({
+      spec_method: method,
+      prefill_ep: 1,
+      decode_ep: 1,
+      metrics: { spec_algorithm: algorithm, dcp_size: 4 } as never,
+    });
+    const [loaded] = toCalculatorBenchmarkRows([row], Scenario.AgenticTraces);
+    expect(recipeLabelOf(makePoint({}, {}, { sourceRow: loaded }))).toBe(
+      `TP8/DCP4 · ${name} · KV offload`,
+    );
   });
 
   it('defaults to the recipe with the most tiered rows and keeps all of its rows', () => {
     const result = buildCacheReuse({ official, config });
-    expect(result.recipe).toBe(recipeKeyOf(on(8, 0, 0)));
+    expect(result.recipe).toBe(recipeLabelOf(on(8, 0, 0)));
     expect(result.bars.map((b) => b.concurrency)).toEqual([8, 10, 16, 24]);
     expect(result.bars.every((b) => b.share.host > 0)).toBe(true);
   });
 
   it('plots the requested recipe and falls back when it is unknown', () => {
-    const offKey = recipeKeyOf(off(8, 0));
+    const offKey = recipeLabelOf(off(8, 0));
     const picked = buildCacheReuse({ official, config, recipe: offKey });
     expect(picked.recipe).toBe(offKey);
     expect(picked.bars.map((b) => [b.concurrency, b.share.hbm])).toEqual([
@@ -386,7 +491,7 @@ describe('recipe identity', () => {
       [10, 0.53],
     ]);
     expect(buildCacheReuse({ official, config, recipe: 'nope' }).recipe).toBe(
-      recipeKeyOf(on(8, 0, 0)),
+      recipeLabelOf(on(8, 0, 0)),
     );
   });
 
@@ -406,12 +511,12 @@ describe('recipe identity', () => {
     const result = buildCacheReuse({
       official: [],
       config,
-      recipe: recipeKeyOf(off(8, 0)),
+      recipe: recipeLabelOf(off(8, 0)),
       overlay: { h200_vllm__run0: official },
       overlayMeta: { h200_vllm__run0: { hwKey: 'h200_vllm', runIndex: 0 } },
     });
     expect(result.recipes).toHaveLength(3);
-    expect(result.recipe).toBe(recipeKeyOf(off(8, 0)));
+    expect(result.recipe).toBe(recipeLabelOf(off(8, 0)));
     expect(result.bars.map((bar) => [bar.concurrency, bar.share.hbm])).toEqual([
       [4, 0.6],
       [8, 0.54],

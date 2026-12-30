@@ -13,9 +13,11 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  useTransition,
 } from 'react';
 
 import { track } from '@/lib/analytics/analytics';
+import type { Model } from '@/lib/catalog/data-mappings';
 import {
   DASHBOARD_ROUTES,
   dashboardNavTabForPathname,
@@ -24,6 +26,7 @@ import {
   type DashboardRouteKey,
 } from '@/lib/routing/dashboard-routes';
 import { localePath } from '@/lib/i18n/i18n';
+import { modelRouteAvailableForTab } from '@/lib/routing/model-routes';
 import { TAB_LABELS_ZH } from '@/lib/routing/tab-meta-zh';
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
 import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
@@ -36,6 +39,7 @@ import {
   getInferenceNavigationModel,
   subscribeInferenceNavigationModel,
 } from '@/lib/routing/inference-navigation-state';
+import { dropPreparedNavigation } from '@/lib/routing/url-state';
 import { cn } from '@/lib/shared/utils';
 
 // Keep the quotes catalog out of the other dashboard tabs' initial JavaScript.
@@ -59,7 +63,6 @@ const TAB_LABELS_EN: Record<DashboardRouteKey, string> = {
   operatorx: 'OperatorX',
   collectivex: 'CollectiveX',
   'agentic-workload-explorer': 'Agentic Workloads',
-  'ai-chart': 'AI Chart',
   'current-inferencex-image': 'Images',
   video: 'VideoGenX',
   feedback: 'Feedback',
@@ -164,25 +167,43 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
 
   const { navRef, indicator, animate } = useTabIndicator(current, featureGateUnlocked);
   const router = useRouter();
+  const [crossTabPending, startCrossTab] = useTransition();
+  const [crossTabDestination, setCrossTabDestination] = useState<DashboardRouteKey | null>(null);
+  const pendingTab = crossTabPending ? crossTabDestination : null;
+  const lastTabClick = useRef(0);
+  useEffect(() => {
+    if (!crossTabPending) dropPreparedNavigation();
+  }, [crossTabPending]);
+  /** Returns false for a click that does nothing. */
   const followCrossTab = (
     event: MouseEvent<HTMLAnchorElement>,
     destination: DashboardRouteKey,
     path: string,
-  ) => {
-    if (event.defaultPrevented || !isPlainClick(event)) return;
+  ): boolean => {
+    if (event.defaultPrevented || !isPlainClick(event)) return true;
+    // Another handoff to the tab still loading would rebuild it from what the first one consumed.
+    if (pendingTab === destination) {
+      event.preventDefault();
+      return false;
+    }
+    const click = ++lastTabClick.current;
+    setCrossTabDestination(null);
     if (
       current === destination ||
       !SELECTION_TABS.has(current) ||
       !SELECTION_TABS.has(destination)
     ) {
-      return;
+      return true;
     }
     event.preventDefault();
     // Loaded on click so the selection handoff stays out of every dashboard route's first load.
     // The source page has already loaded its dependencies, so this resolves at once.
     void import('@/lib/routing/cross-tab-href').then(({ prepareCrossTabNavigation }) => {
-      router.push(prepareCrossTabNavigation(current, destination, path));
+      if (click !== lastTabClick.current) return;
+      setCrossTabDestination(destination);
+      startCrossTab(() => router.push(prepareCrossTabNavigation(current, destination, path)));
     });
+    return true;
   };
   const search = useClientRouteSearch();
   const retainedModel = useSyncExternalStore(
@@ -196,11 +217,20 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
     }
     return '';
   }, [search]);
+  const profitParams = new URLSearchParams();
+  if (unofficialIds) profitParams.set('unofficialruns', unofficialIds);
+  // Hover preloads the href, so it names the model that a click hands to the profit estimator.
+  if (
+    current === 'inference' &&
+    retainedModel &&
+    modelRouteAvailableForTab('profit-estimator', retainedModel as Model)
+  ) {
+    profitParams.set('g_model', retainedModel);
+  }
   const tabHref = (path: string) => {
-    const href = unofficialIds
-      ? (profitRoutePathname(path, new URLSearchParams({ unofficialruns: unofficialIds })) ??
-        `${path}?unofficialruns=${unofficialIds}`)
-      : path;
+    const profitPath = profitRoutePathname(path, profitParams);
+    if (profitPath) return profitPath;
+    const href = unofficialIds ? `${path}?unofficialruns=${unofficialIds}` : path;
     if (
       retainedModel &&
       (path === getDashboardRoute('inference').path ||
@@ -220,6 +250,7 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
         <MobileTabStrip
           ariaLabel={locale === 'zh' ? '选择图表' : 'Select Chart'}
           current={current}
+          pendingTab={pendingTab}
           routes={stripTabs}
           showHidden={featureGateUnlocked}
           locale={locale}
@@ -230,8 +261,7 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
             return enPath === route.path || enPath === route.canonicalPath;
           }}
           onSelect={(tab, event, href) => {
-            handleMobileSelect(tab);
-            followCrossTab(event, tab, href);
+            if (followCrossTab(event, tab, href)) handleMobileSelect(tab);
           }}
         />
 
@@ -245,12 +275,14 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
               <IntentPrefetchLink
                 key={route.key}
                 href={tabHref(localePath(route.path, locale))}
+                pending={pendingTab === route.key}
                 data-testid={`tab-trigger-${route.key}`}
                 data-ph-capture-attribute-tab={route.key}
                 data-tab-active={current === route.key || undefined}
                 onClick={(event) => {
-                  handleDesktopClick(route.key);
-                  followCrossTab(event, route.key, localePath(route.path, locale));
+                  if (followCrossTab(event, route.key, localePath(route.path, locale))) {
+                    handleDesktopClick(route.key);
+                  }
                 }}
                 className={cn(
                   tabLinkClass,
@@ -276,8 +308,7 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
                 current={current}
                 tabHref={(path) => tabHref(localePath(path, locale))}
                 onSelect={(tab, event, href) => {
-                  handleDesktopClick(tab);
-                  followCrossTab(event, tab, href);
+                  if (followCrossTab(event, tab, href)) handleDesktopClick(tab);
                 }}
                 tabLabel={tabLabel}
                 locale={locale}
@@ -362,6 +393,7 @@ function HiddenTabsPopover({
 function MobileTabStrip({
   ariaLabel,
   current,
+  pendingTab,
   routes,
   showHidden,
   locale,
@@ -372,6 +404,7 @@ function MobileTabStrip({
 }: {
   ariaLabel: string;
   current: DashboardRouteKey;
+  pendingTab: DashboardRouteKey | null;
   routes: readonly DashboardRoute[];
   showHidden: boolean;
   locale: 'en' | 'zh';
@@ -412,6 +445,7 @@ function MobileTabStrip({
       <IntentPrefetchLink
         key={route.key}
         href={tabHref(route.path)}
+        pending={pendingTab === route.key}
         aria-current={active ? 'page' : undefined}
         data-testid={`mobile-tab-${route.key}`}
         data-ph-capture-attribute-tab={route.key}

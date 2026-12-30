@@ -10,7 +10,7 @@ Reads do not call GitHub: the H3 source repository is public, and only the autho
 
 ### History snapshot
 
-A snapshot is one immutable JSON object at `h3-video-media/v1/runs/history/v<projection>/<milliseconds>-<suffix>.json` that maps each index pathname to its projected entry and the receipt upload time it was verified against (null without a receipt). Readers use the newest snapshot of the current `VIDEO_HISTORY_PROJECTION` (`src/lib/video/video-history-store.ts`). After the authorized POST approves an artifact, it writes a new snapshot that keeps every still-current record and adds that artifact's entry, then deletes all older snapshots except the one it replaced. `POST /api/video-runs` with the body `{"history":"backfill"}` and the same bearer secret projects every index without a current record. The Warm After Deploy workflow calls it after each production promotion, and it writes nothing when every record is current. A receipt that cannot be read during a build leaves that index out of the snapshot rather than recording it as unapproved. The projection version is part of the path. A test pins a digest of the sources that produce entries, so a change that could alter them bumps the version, and the next backfill rebuilds the snapshot. Two writers racing can drop each other's new record. Reads then project that index directly until the next publication or backfill, so the output never changes.
+A snapshot is one immutable JSON object at `h3-video-media/v1/runs/history/v<projection>/<milliseconds>-<suffix>.json` that maps each index pathname to its projected entry and the receipt upload time it was verified against (null without a receipt). Readers use the newest snapshot of the current `VIDEO_HISTORY_PROJECTION` (`src/lib/video/video-history-store.ts`). After the authorized POST approves an artifact, it writes a new snapshot that keeps every still-current record and adds that artifact's entry, then deletes all older snapshots except the one it replaced. `POST /api/video-runs` with the body `{"history":"backfill"}` and the same bearer secret projects every index without a current record. The Warm After Deploy workflow calls it after each production promotion, and it writes nothing when every record is current. A receipt that cannot be read during a build leaves that index out of the snapshot rather than recording it as unapproved. The projection version is part of the path. A test pins a digest of the sources that produce entries, so a change that could alter them bumps the version, and the next backfill rebuilds the snapshot. A write reads every snapshot of the current projection and lists them again after its put. When another writer meanwhile put a snapshot with other records, or deleted one this write listed, the write starts over on the changed History, with at most three attempts in all, so racing writers keep each other's records.
 
 The projection groups all cells under the original source inside one artifact entry. It reuses `storedBundle`, `servingCells`, `storedFidelityBundle`, and the existing tradeoff calculations. Invalid or unavailable indexes remain explicit error entries. Original execution time comes from `ci.started_at`; index publication time is separate and must never be substituted for execution time. Original run IDs and export run IDs remain distinct.
 
@@ -30,9 +30,25 @@ unavailable.
 `durationSeconds` remains the requested plan duration for workload identity and
 filters; it never substitutes for decoded output duration.
 
+### Stored clips
+
+The clip player needs only a small part of a stored artifact: its clip records, media URLs, file checks and PSNR. `artifactClips` (`artifact-clips.ts`) keeps just those, by point ID, so a page reads about 0.1 MB per artifact instead of 1.25 MB. A clips file is one immutable JSON object at `h3-video-media/v1/clips/v<projection>/<run>/<artifact ID>/<milliseconds>-<suffix>.json`. The time is when its inputs were read, and readers use the newest file, so a slower writer never replaces newer clips. A write is skipped when the newest file already holds the same clips.
+
+`recordClips` (`src/lib/video/video-clips-store.ts`) runs at three points:
+
+- The authorized POST writes the clips after it attached the quality. Like an unwritten History snapshot, an unwritten file fails the publication with 502.
+- The renditions job writes them again after its last encode, now with the web media.
+- The History backfill also writes the clips of every stored artifact without a file, and its response counts them under `clips`.
+
+`GET /api/video-runs?format=clips&run=<run>&artifact=<artifact ID>` returns the newest file. Without one, the clips are built from the stored artifact on each read. When `artifactClips` can return something else, bump `VIDEO_CLIPS_PROJECTION`: a test pins a digest of its sources, and the next production promotion writes the new files.
+
+中文：视频播放器只需要已存产物的一小部分：视频记录、媒体 URL、文件检查和 PSNR。`artifactClips`（`artifact-clips.ts`）只保留这些内容，按数据点 ID 存放，因此页面读取每个产物约 0.1 MB，而不是 1.25 MB。每个文件是上述路径下的一个不可变 JSON，文件名中的时间是读取输入数据的时间，读取时使用最新的文件，因此较慢的写入方不会覆盖更新的数据。最新文件内容相同时不写入。
+
+`recordClips` 在三处写入：授权 POST 附加质量结果之后，写入失败时与历史快照写入失败一样返回 502；`renditions` job 完成全部转码之后，这时带上网页播放用的媒体；History 补建也会为缺少文件的已存产物写入，数量在响应的 `clips` 中返回。没有文件时，`format=clips` 每次都从已存产物生成。`artifactClips` 的返回内容可能改变时，须提升 `VIDEO_CLIPS_PROJECTION`：测试固定其源码摘要，下一次生产发布会写入新文件。
+
 ## Publication and discovery
 
-Published History pages and media metadata are cached across requests and
+Published History pages, artifact documents and [clips](#stored-clips) are cached across requests and
 instances in Next's tagged data cache under the `video` tag. An entry older than
 5 minutes is served once more while Next refreshes it in the background; this only
 bounds a read that raced a publication purge.
@@ -54,7 +70,7 @@ the tag at once, also when it fails after a write, and
 API and the browser retry read the bounded cohort in one request. HTTP responses remain `private, no-store`. Replay keeps its existing
 verified, read-only snapshot and bypasses this cache.
 
-中文：已发布的 History 页和媒体元数据以 `video` 标签存入 Next 的数据缓存，跨请求、跨实例复用。
+中文：已发布的 History 页、产物文档和[视频数据](#stored-clips)以 `video` 标签存入 Next 的数据缓存，跨请求、跨实例复用。
 超过 5 分钟的条目会再返回一次，同时由 Next 在后台刷新；这只用于兜底与发布失效同时进行的读取。页面渲染与 HTTP 路由对同一页各自持有一份缓存条目：Next 以编译后的回调文本作为
 `unstable_cache` 的键，而两个 bundle 并不相同，因此页面读取不会预热视图 API，反之亦然；
 每份条目仍跨请求、跨实例共享，标签失效会同时清除两者。这些读取不调用 GitHub。
@@ -194,14 +210,15 @@ is downloaded and verified once, the poster encodes first, then the rendition, a
 profile with a receipt is skipped. `--previews-only` skips all posters. Changed encoding
 arguments need a new profile id.
 
-Published media reads add `previewUrl` and `posterUrl` to each asset and stored reference
-whose sealed SHA256 has the matching receipt, from one listing shared across instances. A
-missing receipt leaves the field absent. Renditions and posters are encoded after the
-publication purge, so the listing refreshes in the background after 60 seconds instead of
-waiting for the next publication. Its cache key is versioned with the value shape. `url`
-stays the sealed original, and metrics, PSNR and the media link never read a
-rendition or poster. A failed listing serves the originals only. Indexes, approvals and History are
-unchanged.
+The [stored clips](#stored-clips) carry `previewUrl` and `posterUrl` for each clip and stored
+reference whose sealed SHA256 has the matching receipt. A missing receipt leaves the field
+absent. Renditions and posters are encoded after the publication purge, so the job ends by
+writing the clips again, and pages show the new media once their cached clips are over 5
+minutes old. Clips built without a stored file take the receipts from one listing shared across
+instances. It refreshes in the background after 60 seconds, its cache key is versioned with the
+value shape, and a failed listing serves the originals only. `url` stays the sealed original, and
+metrics, PSNR and the media link never read a rendition or poster. Indexes, approvals and
+History are unchanged.
 
 中文：封存的 CI MP4 码率约 10 Mbit/s，`moov` 位于文件末尾。浏览器须先下载大部分文件才能播放。
 
@@ -225,9 +242,9 @@ unchanged.
 
 每个原始视频只下载和校验一次，先生成封面再转码。脚本按原始视频和配置跳过已有回执的任务。`--previews-only` 跳过所有封面。编码参数变化时须更换配置 ID。
 
-读取已发布媒体和已存参考视频时，按封存 SHA256 查找回执，附加相应的 `previewUrl` 和 `posterUrl`。缺少回执时省略对应字段。
+[已存视频数据](#stored-clips)按封存 SHA256 查找回执，为每个视频和已存参考视频附加相应的 `previewUrl` 和 `posterUrl`。缺少回执时省略对应字段。
 
-发布清除缓存后才生成预览和封面。各实例共享回执列表缓存，60 秒后在后台刷新，缓存键随值结构升级版本。列表读取失败时只返回原始视频。
+发布清除缓存后才生成预览和封面，因此该 job 最后会重新写入视频数据；页面缓存的数据超过 5 分钟后即换成新内容。没有已存文件时，回执取自各实例共享的列表缓存：列表 60 秒后在后台刷新，缓存键随值结构升级版本，读取失败时只返回原始视频。
 
 `url` 始终指向封存的原始视频。指标、PSNR 和视频文件链接均使用原件。索引、发布批准和 History 不变。
 
@@ -330,7 +347,7 @@ GitHub 产物元数据和预期 plan SHA256。读取器校验原始字节摘要�
 
 原生矩阵采用 `h3-results-<run>-<attempt>-<recipe-fingerprint>`，旧名称仍可读取。封存的 `artifact_name`、run/attempt 和 `ci.head_sha` 对应 GitHub 元数据；实际 benchmark checkout 仍单独记录为 `git_commit`，测试 merge commit 时它可以不同于 Actions head。授权 POST 先写已校验的不可变对象，再写索引，然后写绑定产物身份、来源哈希和 checkout 的独立不可变批准回执，最后把该产物写入新的历史快照。merge 运行 ID 和清单都相同的重复请求会沿用已有回执，未提供 merge 运行 ID 的手动重新发布只读取回执；merge 运行 ID 或清单不同的回执不授权该来源。所有公开 GET（包括 `format=published` 未命中）都不写入；缺少媒体时返回 204。旧索引、失败或低样本来源仍在历史中；只有回执验证通过的观测进入默认图表，原有样本门槛继续适用。
 
-历史快照是 `h3-video-media/v1/runs/history/v<projection>/<毫秒>-<后缀>.json` 下的一个不可变 JSON，按索引路径保存投影条目，以及构建时验证的批准回执上传时间（无回执时为 null）。读取只使用当前 `VIDEO_HISTORY_PROJECTION` 的最新快照。授权 POST 批准产物后写入新快照，保留仍然有效的记录并加入该产物，然后删除除被替换快照以外的旧快照。以同一 Bearer 密钥向 `POST /api/video-runs` 发送 `{"history":"backfill"}` 会为所有缺少有效记录的索引补建条目。Warm After Deploy 工作流在每次生产发布后调用它，所有记录有效时不写入。构建时读不到回执的索引不进快照，不会被记成未批准。投影版本写在路径中，测试固定生成条目的源码摘要，可能改变条目的修改须提升版本，下一次补建会重建快照。并发写入可能丢掉对方新增的记录，此后读取会直接投影该索引，直到下次发布或补建，输出不变。
+历史快照是 `h3-video-media/v1/runs/history/v<projection>/<毫秒>-<后缀>.json` 下的一个不可变 JSON，按索引路径保存投影条目，以及构建时验证的批准回执上传时间（无回执时为 null）。读取只使用当前 `VIDEO_HISTORY_PROJECTION` 的最新快照。授权 POST 批准产物后写入新快照，保留仍然有效的记录并加入该产物，然后删除除被替换快照以外的旧快照。以同一 Bearer 密钥向 `POST /api/video-runs` 发送 `{"history":"backfill"}` 会为所有缺少有效记录的索引补建条目。Warm After Deploy 工作流在每次生产发布后调用它，所有记录有效时不写入。构建时读不到回执的索引不进快照，不会被记成未批准。投影版本写在路径中，测试固定生成条目的源码摘要，可能改变条目的修改须提升版本，下一次补建会重建快照。写入时读取当前投影版本的全部快照，写入后再列举一次。如果期间另一写入方写入了记录不同的快照，或删除了本次列举到的快照，本次写入会基于变化后的 History 重新执行，总共最多尝试三次，因此并发写入不会丢掉对方的记录。
 
 `/vgx` 与 `/zh/vgx` 展示跨硬件仪表板（见 [VideoGenX 仪表板](./videogenx-dashboard.md)），其数据来自本文描述的已存储 History。仪表板下方原有的“性能历史”列表已移除，`history-hardware`、`history-concurrency`、`history-query` 这三个 URL 参数不再生效。原有的按运行查看结果、trade-off 图表与 CI 运行浏览已随仪表板重建移除，只供它们使用的读取接口也一并移除：`/api/v1/views/video` 的 `discovery`、`results`、`tradeoff` 视图，以及 `/api/video-runs` 的 CI 运行列表、产物 ZIP 下载和 `format=media` 别名。视频对比由仪表板的 Compare 面板提供。
 
@@ -362,7 +379,7 @@ The optional [worker](../.github/workflows/video-visual.yml) checks original MP4
 1. Apply the VideoGenX migrations through ingest or `bun run --cwd packages/db src/migrate-videogenx.ts --yes` with the direct write connection. Verify migrations 003 and 004 and matching approval and index documents before enabling the worker.
 2. Set `VGX_VISUAL_RUNS` to comma-separated source run IDs and `VGX_VISUAL_ENABLED=1` in Actions. Leave `VGX_VISUAL_SHADOW_RUNS` unset. The hourly job also accepts a dispatch on main. The scan needs only `DATABASE_VIDEOGENX_WRITE_URL`. Supported plans are H3 shared release-v2 and Wan 720p and 480p.
 3. Inspect `scan_coverage`. Undiscovered and skipped counts are publications. All other counts are distinct inputs. One invocation can discover 16 publications and process 80 originals. Named runs share the batch. A run awaiting discovery does not stop scans for other runs. Check that the cohort is complete before making a coverage claim. A failure or a pending scan older than 24 hours fails the job.
-4. On a restricted deployment with `DATABASE_VIDEOGENX_READONLY_URL`, set `VGX_VISUAL_PUBLIC=1`. Match the measurements and seek times on the player and overview API. Verify withdrawal before enabling public reads. To scan new releases automatically, use `VGX_VISUAL_RUNS=from:<first-source-run-id>`. A historical backfill retains its original run ID.
+4. On a restricted deployment with `DATABASE_VIDEOGENX_READONLY_URL`, set `VGX_VISUAL_PUBLIC=1`. The player reads the scans after its clips, with `format=scans`; a read that fails or takes over 3 seconds returns none. Match the measurements and seek times on the player and overview API. Verify withdrawal before enabling public reads. To scan new releases automatically, use `VGX_VISUAL_RUNS=from:<first-source-run-id>`. A historical backfill retains its original run ID.
 
 The scan checks the original digest, decodes the video and verifies a signal record per frame. A missing record fails the scan. Each observation gives the count and the first time in seconds. On completion, null means no match. These patterns can be intentional. A completed scan does not establish overall quality or prompt fidelity.
 

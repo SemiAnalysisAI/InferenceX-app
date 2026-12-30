@@ -1,7 +1,6 @@
 'use client';
 
 import Image from 'next/image';
-import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { track } from '@/lib/analytics/analytics';
@@ -11,7 +10,6 @@ import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
 import { ModeToggle } from '@/components/ui/mode-toggle';
 import { HEADER_ACTION_STYLE } from '@/components/ui/control-styles';
 import { MinecraftTogglesLazy } from '@/components/minecraft/minecraft-toggles-lazy';
-import { navigateInApp } from '@/lib/routing/client-navigation';
 import {
   AGENTX_ROUTE,
   DASHBOARD_ROUTES,
@@ -52,7 +50,9 @@ const NAV_LINKS: readonly NavLink[] = [
   },
   {
     href: '/ubx',
-    path: '/ubx/mem-bw',
+    // The bare /ubx path redirects to the Rubin set's first view; linking straight to it saves that.
+    // A literal, so the header does not pull the Rubin registry into every page's bundle.
+    path: '/ubx/rubin/mma-best-k',
     label: 'UBenchX',
     testId: 'nav-link-ubenchx',
     event: 'header_ubenchx_clicked',
@@ -95,8 +95,9 @@ function LanguageToggle({
   const href = useLanguageHref(pathname);
   const isOverview = isActive(pathname, '/overview');
   return (
-    <Link
+    <IntentPrefetchLink
       href={href}
+      router={isOverview ? undefined : router}
       prefetch={false}
       data-testid="language-toggle"
       hrefLang={isZh ? 'en' : 'zh-CN'}
@@ -106,11 +107,10 @@ function LanguageToggle({
           to: isZh ? 'en' : 'zh',
           placement: placementFor(event.currentTarget),
         });
-        if (!isOverview) navigateInApp(event, router, href);
       }}
     >
       {isZh ? 'EN' : '中文'}
-    </Link>
+    </IntentPrefetchLink>
   );
 }
 
@@ -185,7 +185,7 @@ export const Header = () => {
     >
       <div className="container mx-auto px-4 lg:px-8">
         <div className="flex h-14 items-center gap-2 sm:gap-6">
-          <Link
+          <IntentPrefetchLink
             href={isZh ? '/zh' : '/'}
             prefetch={false}
             data-testid="header-brand"
@@ -202,7 +202,7 @@ export const Header = () => {
                 className="inline h-auto lg:w-28"
               />
             </span>
-          </Link>
+          </IntentPrefetchLink>
 
           <nav
             className="hidden min-w-0 items-center gap-1 overflow-hidden min-[1120px]:flex"
@@ -213,6 +213,7 @@ export const Header = () => {
                 key={href}
                 data-testid={testId}
                 href={displayHref}
+                router={href === getDashboardRoute('inference').path ? router : undefined}
                 prefetch={active ? false : undefined}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
@@ -221,13 +222,7 @@ export const Header = () => {
                 )}
                 onClick={(e) => {
                   track(event, { placement: placementFor(e.currentTarget) });
-                  if (isCurrentPage(pathname, displayHref)) {
-                    e.preventDefault();
-                    return;
-                  }
-                  if (href === getDashboardRoute('inference').path) {
-                    navigateInApp(e, router, displayHref);
-                  }
+                  if (isCurrentPage(pathname, displayHref)) e.preventDefault();
                 }}
               >
                 <span>{label}</span>
@@ -337,6 +332,7 @@ export const Header = () => {
                     <IntentPrefetchLink
                       key={href}
                       href={displayHref}
+                      router={href === getDashboardRoute('inference').path ? router : undefined}
                       prefetch={active ? false : undefined}
                       aria-current={active ? 'page' : undefined}
                       className={cn(
@@ -348,10 +344,6 @@ export const Header = () => {
                         if (isCurrentPage(pathname, displayHref)) {
                           e.preventDefault();
                           dismissMenuAndFocusToggle();
-                          return;
-                        }
-                        if (href === getDashboardRoute('inference').path) {
-                          navigateInApp(e, router, displayHref);
                         }
                       }}
                     >

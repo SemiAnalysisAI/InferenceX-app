@@ -62,7 +62,9 @@ export function OverviewTierSlider({
   }, [tier]);
 
   useEffect(() => {
-    if (navigationError) committedIndex.current = tierIndex(tier);
+    if (!navigationError) return;
+    committedIndex.current = tierIndex(tier);
+    if (!pointerActive.current) setSelectedIndex(tierIndex(tier));
   }, [navigationError, tier]);
 
   const selectedTier = OVERVIEW_TIERS[selectedIndex];

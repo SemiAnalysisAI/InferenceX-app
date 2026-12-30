@@ -235,6 +235,26 @@ describe('buildAgentDeployInstructions', () => {
     expect(output).toContain('nodes, ');
   });
 
+  it('keeps equal-sized pools that run on different chips and names each pool chip', () => {
+    const output = build(null, {
+      ...point,
+      disagg: true,
+      num_prefill_gpu: 72,
+      num_decode_gpu: 72,
+      prefill_tp: 72,
+      decode_tp: 72,
+      prefill_num_workers: 0,
+      decode_num_workers: 0,
+      physicalChips: 144,
+      prefill_hw: 'b200',
+      decode_hw: 'sn50',
+    } as unknown as InferenceData);
+    expect(output).not.toContain('did not record its prefill/decode split');
+    expect(output).toContain('"tp": 72');
+    expect(output).toContain('"hardware": "b200"');
+    expect(output).toContain('"hardware": "sn50"');
+  });
+
   it('copies unofficial overlays from the point alone', () => {
     const output = build(null, { ...point, id: -1 } as InferenceData);
     expect(output).toContain('unofficial run overlay');

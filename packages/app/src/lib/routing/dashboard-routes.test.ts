@@ -48,11 +48,19 @@ describe('dashboard route registry', () => {
     expect(dashboardRouteForPathname('/infx/historical/kimi-k3')?.key).toBe('historical');
   });
 
-  it('puts one profit estimator tab between Inference Performance and Accuracy Evals', () => {
+  it('moves Accuracy Evals and Submissions to the footer but keeps them indexed', () => {
+    for (const key of ['evaluation', 'submissions'] as const) {
+      expect(getDashboardRoute(key).navGroup).toBe('footer-only');
+      expect(getDashboardRoute(key).indexable).toBe(true);
+      expect(getDashboardRoute(key).localeMirrored).toBe(true);
+    }
+  });
+
+  it('puts one profit estimator tab right after Inference Performance', () => {
     const primary = DASHBOARD_ROUTES.filter((route) => route.navGroup === 'primary').map(
       (route) => route.key,
     );
-    expect(primary.slice(0, 3)).toEqual(['inference', 'profit-estimator', 'evaluation']);
+    expect(primary).toEqual(['inference', 'profit-estimator', 'operatorx']);
     expect(primary).not.toContain('profit-estimator-per-gigawatt');
     expect(primary).not.toContain('calculator');
     expect(primary).not.toContain('fleet');

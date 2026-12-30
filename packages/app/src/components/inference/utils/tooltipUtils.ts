@@ -1,14 +1,18 @@
 import { getPointHardwareConfig } from '@/lib/benchmarks/inference-labels';
-import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
 import {
-  speculativeDecodingLabel,
-  speculativeDecodingName,
-} from '@/lib/benchmarks/speculative-decoding';
+  hiddenLayoutLabel,
+  hidesDeployment,
+  hidesParallelism,
+  hidesServingImage,
+} from '@/lib/catalog/serving-image';
+import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
+import { speculativeDecodingName } from '@/lib/benchmarks/speculative-decoding';
 import { comparisonEntryDate } from '@/components/inference/utils/comparisonEntry';
 import { agenticDetailHref } from '@/lib/agentx/agentic-detail-link';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
+import { chipLabel, mixedPoolHardware, mixedPoolLabel } from '@/lib/catalog/pool-specs';
 import { canReproduce } from '@/lib/reproduce/gpu-vendor';
-import { isPreviewResult } from '@/components/ui/official-preview-notice';
+import { isPreviewResult } from '@/lib/benchmarks/preview-results';
 import type { Locale } from '@/lib/i18n/i18n';
 import {
   ALL_IN_MEASURED_AGENTIC_NOTE,
@@ -21,7 +25,7 @@ import {
 } from '@/lib/power/power-basis';
 import { UTILIZATION_QUALIFIER } from '@/components/inference/utils/utilization';
 import { combinedCacheHit, engineCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
-import { cacheUnavailable, countersUnavailable } from '@/lib/benchmarks/server-evidence';
+import { cacheUnavailable } from '@/lib/benchmarks/server-evidence';
 import { QUERY_WEIGHT_SOURCE_LABELS, type QueryEnergy } from '@/lib/power/query-energy';
 import { chartStateHref } from '@/lib/routing/url-state';
 import { axisLabelUnit } from '@/lib/d3-chart/tooltip-shell';
@@ -60,7 +64,7 @@ import { reconstructedRoleEnergy } from '@/components/inference/utils/role-energ
 import {
   configSegmentLabel,
   meaningfulParallelismSize,
-  parallelismLabel,
+  pointParallelismLabel,
 } from '@/components/inference/utils/parallelism-label';
 import {
   cacheImplementationLabel,
@@ -93,37 +97,14 @@ export interface TooltipConfig {
 const asBool = (v: boolean | string | undefined): boolean | undefined =>
   typeof v === 'string' ? v === 'true' : v;
 
-export const getPointLabel = (d: InferenceData): string => {
-  const aggregateDcp = meaningfulParallelismSize(d.prefill_dcp_size, d.decode_dcp_size);
-  const aggregatePcp = meaningfulParallelismSize(d.prefill_pcp_size, d.decode_pcp_size);
-  const label = parallelismLabel({
-    tp: d.decode_tp ?? d.tp,
-    dp: d.dp,
-    ep: d.ep,
-    pp: d.pp,
-    dcp: d.disagg ? (d.decode_dcp_size ?? d.prefill_dcp_size) : aggregateDcp,
-    pcp: d.disagg ? (d.decode_pcp_size ?? d.prefill_pcp_size) : aggregatePcp,
-    dpAttention: asBool(d.dp_attention),
-    disagg: d.disagg,
-    isMultinode: d.is_multinode,
-    prefillTp: d.prefill_tp,
-    prefillEp: d.prefill_ep,
-    prefillPp: d.prefill_pp,
-    prefillDcp: d.prefill_dcp_size,
-    prefillPcp: d.prefill_pcp_size,
-    prefillDwdp: d.prefill_dwdp_size,
-    prefillDpAttention: asBool(d.prefill_dp_attention),
-    prefillNumWorkers: d.prefill_num_workers,
-    decodeTp: d.decode_tp,
-    decodeEp: d.decode_ep,
-    decodePp: d.decode_pp,
-    decodeDcp: d.decode_dcp_size,
-    decodePcp: d.decode_pcp_size,
-    decodeDpAttention: asBool(d.decode_dp_attention),
-    decodeNumWorkers: d.decode_num_workers,
-  });
-  return label;
-};
+/** True when the point's layout is hidden; see `hidesParallelism`. */
+export const hidesPointParallelism = (d: InferenceData): boolean =>
+  hidesParallelism(d, d.physicalChips ?? d.tp);
+
+export const getPointLabel = (d: InferenceData): string =>
+  hidesPointParallelism(d)
+    ? hiddenLayoutLabel(d, d.physicalChips ?? d.tp)
+    : pointParallelismLabel(d);
 
 const labelColon = (label: string) => (/[\u4E00-\u9FFF]/u.test(label) ? '：' : ':');
 
@@ -142,7 +123,7 @@ const formatTooltipDate = (value: string, locale: Locale): string => {
 
 export const fmt = (v: number): string => {
   if (!Number.isFinite(v)) return String(v);
-  const rounded = parseFloat(v.toFixed(3));
+  const rounded = parseFloat(Math.abs(v) < 1 ? v.toPrecision(3) : v.toFixed(3));
   if (Math.abs(rounded) >= 10000) return new Intl.NumberFormat('en-US').format(rounded);
   return String(rounded);
 };
@@ -233,6 +214,8 @@ const overlayNotice = (
 interface PointDetailRow {
   label: string;
   value: string;
+  /** Puts the value under its label, for values too long to share a line with it. */
+  wide?: boolean;
 }
 
 const row = (label: string, value: string | number): PointDetailRow => ({
@@ -240,8 +223,17 @@ const row = (label: string, value: string | number): PointDetailRow => ({
   value: String(value),
 });
 
+/** Lets a long identifier such as `Org/Model-Name` wrap after its slashes, not mid-word. */
+const breakAfterSlashes = (html: string): string => html.replaceAll('/', '/<wbr>');
+
 const rowsHTML = (rows: PointDetailRow[]): string =>
-  rows.map((r) => tooltipLine(escapeHtml(r.label), escapeHtml(r.value))).join('');
+  rows
+    .map((r) =>
+      r.wide
+        ? `<div class="tooltip-line pinned-line-wide"><strong>${escapeHtml(r.label)}${labelColon(r.label)}</strong> ${breakAfterSlashes(escapeHtml(r.value))}</div>`
+        : tooltipLine(escapeHtml(r.label), escapeHtml(r.value)),
+    )
+    .join('');
 
 const powerVariantRows = (
   d: InferenceData,
@@ -917,13 +909,30 @@ const chipPowerTableHTML = (d: InferenceData, locale: Locale): string => {
   return chip + rolePowerTableHTML(d, locale);
 };
 
+/** `Prefill · B200` when the pools run on different chips; the pool name alone otherwise. */
+const poolNameWithChip = (d: InferenceData, name: string, pool: 'prefill' | 'decode'): string => {
+  const mixed = mixedPoolHardware(d);
+  if (!mixed) return name;
+  return `${name} · ${chipLabel(pool === 'prefill' ? mixed.prefillHw : mixed.decodeHw)}`;
+};
+
 const rolePowerTableHTML = (d: InferenceData, locale: Locale): string => {
   const m = MEASURED_TABLE_STRINGS[locale];
   const energy = reconstructedRoleEnergy(d);
   const roles = (
     [
-      [m.prefill, d.num_prefill_gpu, d.prefill_avg_power_w, energy?.prefillShare],
-      [m.decode, d.num_decode_gpu, d.decode_avg_power_w, energy && 100 - energy.prefillShare],
+      [
+        poolNameWithChip(d, m.prefill, 'prefill'),
+        d.num_prefill_gpu,
+        d.prefill_avg_power_w,
+        energy?.prefillShare,
+      ],
+      [
+        poolNameWithChip(d, m.decode, 'decode'),
+        d.num_decode_gpu,
+        d.decode_avg_power_w,
+        energy && 100 - energy.prefillShare,
+      ],
     ] as const
   ).filter((entry) => isRate(entry[2]));
   if (roles.length === 0) return '';
@@ -1134,6 +1143,9 @@ const pointCacheHit = (d: InferenceData, locale: Locale): PointCacheHit | undefi
 const AGENTIC_STRINGS = {
   en: {
     speculativeDecoding: 'Speculative Decoding',
+    acceptanceLength: 'Golden AL',
+    draftModel: 'Draft Model',
+    nativeDraft: 'native',
     off: 'Off',
     requests: 'Requests',
     promptTokens: 'Prompt Tokens',
@@ -1142,6 +1154,9 @@ const AGENTIC_STRINGS = {
   },
   zh: {
     speculativeDecoding: '投机解码',
+    acceptanceLength: '黄金 AL',
+    draftModel: '草稿模型',
+    nativeDraft: '原生',
     off: '关闭',
     requests: '请求',
     promptTokens: '提示 token',
@@ -1152,19 +1167,28 @@ const AGENTIC_STRINGS = {
 
 const speculativeRows = (d: InferenceData, locale: Locale): PointDetailRow[] => {
   const t = AGENTIC_STRINGS[locale];
-  const label = speculativeDecodingLabel(
-    { method: d.spec_decoding, algorithm: d.spec_algorithm, draftModel: d.spec_draft_model },
+  const name = speculativeDecodingName(
+    { method: d.spec_decoding, algorithm: d.spec_algorithm },
     d.model,
-    locale,
   );
-  return label || d.benchmark_type === 'agentic_traces'
-    ? [row(t.speculativeDecoding, label ?? t.off)]
-    : [];
+  if (!name && d.benchmark_type !== 'agentic_traces') return [];
+  const rows = [row(t.speculativeDecoding, name ?? t.off)];
+  if (!name) return rows;
+  const al = d.spec_acceptance_length;
+  if (typeof al === 'number' && Number.isFinite(al) && al > 0)
+    rows.push(row(t.acceptanceLength, al.toFixed(3)));
+  if (d.spec_algorithm && d.spec_draft_model)
+    rows.push({
+      label: t.draftModel,
+      value: d.spec_draft_model === 'native' ? t.nativeDraft : d.spec_draft_model,
+      wide: true,
+    });
+  return rows;
 };
 
 const tokenBreakdownHTML = (d: InferenceData, locale: Locale): string => {
-  const prompt = d.total_prompt_tokens;
-  const generated = d.total_generation_tokens;
+  const prompt = d.client_prompt_tokens;
+  const generated = d.client_generation_tokens;
   if (
     prompt === undefined ||
     generated === undefined ||
@@ -1202,17 +1226,7 @@ const runtimeHTML = (d: InferenceData, locale: Locale): string => {
     rows.push(row(t.requests, `${successful ?? '?'} / ${total ?? '?'}${successPct}`));
   }
 
-  if (countersUnavailable(d))
-    return rowsHTML([...rows, row(t.tokens, CACHE_STRINGS[locale].unavailable)]);
-  const tokens = tokenBreakdownHTML(d, locale);
-  if (!tokens && d.total_prompt_tokens !== undefined) {
-    rows.push(row(t.promptTokens, formatNumber(d.total_prompt_tokens)));
-  }
-  if (!tokens && d.total_generation_tokens !== undefined) {
-    rows.push(row(t.generatedTokens, formatNumber(d.total_generation_tokens)));
-  }
-
-  return rowsHTML(rows) + tokens;
+  return rowsHTML(rows) + tokenBreakdownHTML(d, locale);
 };
 
 const ACTION_STRINGS = {
@@ -1345,6 +1359,8 @@ const PARALLELISM_STRINGS = {
     disaggregated: 'Disaggregated',
     singleNodeDisagg: 'Single-node disaggregated',
     multiNodeDisagg: 'Multi-node disaggregated',
+    heterogeneous: (deployment: string) =>
+      `Heterogeneous ${deployment.charAt(0).toLowerCase()}${deployment.slice(1)}`,
     prefill: 'Prefill',
     decode: 'Decode',
     gpusUnit: 'Chips',
@@ -1366,6 +1382,7 @@ const PARALLELISM_STRINGS = {
     disaggregated: '分离式',
     singleNodeDisagg: '单节点分离式',
     multiNodeDisagg: '多节点分离式',
+    heterogeneous: (deployment: string) => `异构${deployment}`,
     prefill: '预填充',
     decode: '解码',
     gpusUnit: '个芯片',
@@ -1435,7 +1452,7 @@ const pinnedFactsHTML = (d: InferenceData, locale: Locale, deployment: string, c
   const t = HOVER_STRINGS[locale];
   const facts = [
     deployment,
-    t.chips(d.physicalChips ?? d.tp),
+    hidesDeployment(d) ? '' : t.chips(d.physicalChips ?? d.tp),
     config,
     t.conc(d.conc.toLocaleString('en-US')),
   ];
@@ -1444,6 +1461,8 @@ const pinnedFactsHTML = (d: InferenceData, locale: Locale, deployment: string, c
 
 const topologyHTML = (d: InferenceData, locale: Locale): string => {
   const t = PARALLELISM_STRINGS[locale];
+  if (hidesPointParallelism(d))
+    return `<div data-pinned-parallelism>${pinnedFactsHTML(d, locale, '', hidesDeployment(d) ? '' : hiddenLayoutLabel(d, d.physicalChips ?? d.tp))}</div>`;
   if (
     !d.disagg &&
     (d.ep === null || d.ep === undefined) &&
@@ -1455,8 +1474,12 @@ const topologyHTML = (d: InferenceData, locale: Locale): string => {
   const bool = (v: boolean | string | undefined) =>
     v === undefined ? '?' : asBool(v) ? t.yes : t.no;
   type Cell = string | number | undefined;
+  // A heterogeneous deployment names the chip each pool runs on.
+  const mixed = mixedPoolHardware(d);
   const role = (prefill: boolean): Record<string, Cell> => ({
-    role: prefill ? t.prefill : t.decode,
+    role: prefill
+      ? poolNameWithChip(d, t.prefill, 'prefill')
+      : poolNameWithChip(d, t.decode, 'decode'),
     chips: prefill ? d.num_prefill_gpu : d.num_decode_gpu,
     TP: (prefill ? d.prefill_tp : d.decode_tp) ?? d.tp,
     PP: (prefill ? d.prefill_pp : d.decode_pp) ?? d.pp,
@@ -1483,7 +1506,7 @@ const topologyHTML = (d: InferenceData, locale: Locale): string => {
             d.prefill_dwdp_size && d.prefill_dwdp_size > 1 ? d.prefill_num_workers : undefined,
         },
       ];
-  const deployment = d.disagg
+  const topology = d.disagg
     ? d.is_multinode === undefined
       ? t.disaggregated
       : d.is_multinode
@@ -1492,6 +1515,8 @@ const topologyHTML = (d: InferenceData, locale: Locale): string => {
     : d.is_multinode
       ? t.multiNode
       : t.singleNode;
+  // Prefill and decode pools on different chip types.
+  const deployment = mixed ? t.heterogeneous(topology) : topology;
   const compact = (r: Record<string, Cell>) => {
     if (r.DPA === '?') return `TP${r.TP}${typeof r.EP === 'number' ? ` / EP${r.EP}` : ''}`;
     return configSegmentLabel(
@@ -1511,7 +1536,7 @@ const topologyHTML = (d: InferenceData, locale: Locale): string => {
       d.disagg
         ? `${pinnedFactsHTML(d, locale, deployment)}<div class="pinned-table-scroll"><table class="pinned-topology pinned-compact-topology" aria-label="${t.configuration}">
       <thead><tr><th></th><th>${t.gpusUnit}</th><th>${t.configuration}</th><th>${t.workers}</th></tr></thead>
-      <tbody>${rows.map((r) => `<tr><td>${r.role}</td><td>${r.chips ?? '?'}</td><td><strong>${compact(r)}</strong></td><td>${r.workers ?? '?'}</td></tr>`).join(' ')}</tbody>
+      <tbody>${rows.map((r) => `<tr><td>${escapeHtml(String(r.role))}</td><td>${r.chips ?? '?'}</td><td><strong>${compact(r)}</strong></td><td>${r.workers ?? '?'}</td></tr>`).join(' ')}</tbody>
     </table></div>`
         : pinnedFactsHTML(d, locale, deployment, `<strong>${compact(rows[0])}</strong>`)
     }
@@ -1558,7 +1583,7 @@ const pinnedMetricHTML = (label: string, value: number, metricKey?: string, powe
 };
 
 const pinnedSectionHTML = (html: string) =>
-  html ? `<div class="pinned-section">${html}</div>` : '';
+  html ? `<div class="pinned-section pinned-lines">${html}</div>` : '';
 
 const LATENCY_STRINGS = {
   en: {
@@ -1717,9 +1742,10 @@ export const buildPointDetails = (config: TooltipConfig): PointDetails => {
   const power = pinnedSectionHTML(
     powerSectionHTML(d, selectedYAxisMetric, locale, config.powerLabelStyle, token),
   );
-  const footer = d.image
-    ? `<div class="pinned-image"><span>${t.image}</span><p>${escapeHtml(d.image.trim())}</p></div>`
-    : '';
+  const footer =
+    d.image && !hidesServingImage(d.framework) && !hidesDeployment(d)
+      ? `<div class="pinned-image"><span>${t.image}</span><p>${escapeHtml(d.image.trim())}</p></div>`
+      : '';
   const entryDate = comparisonEntryDate(d.date);
   const comparisonDate = config.comparisonLabel ?? formatTooltipDate(entryDate, locale);
   const label =
@@ -1761,7 +1787,7 @@ export const buildPointDetails = (config: TooltipConfig): PointDetails => {
       ? `${comparisonDate}${d.actualDate && d.actualDate !== entryDate ? ` ${t.dataFrom(ownDate)}` : ''}`
       : (config.comparisonLabel ?? ownDate),
     html: powerX
-      ? `<div class="pinned-facts">${escapeHtml(POWERX_VOCAB[locale].gpus(d.physicalChips ?? d.tp))} · ${escapeHtml(t.concurrent(d.conc))}</div>
+      ? `<div class="pinned-facts">${hidesDeployment(d) ? '' : `${escapeHtml(mixedPoolLabel(d, HOVER_STRINGS[locale].pools) ?? POWERX_VOCAB[locale].gpus(d.physicalChips ?? d.tp))} · `}${escapeHtml(t.concurrent(d.conc))}</div>
         ${metrics}${note ? `<p class="pinned-note">${escapeHtml(note)}</p>` : ''}
         ${power}
         <details data-run-config class="pinned-power-details">
@@ -1787,10 +1813,12 @@ const HOVER_STRINGS = {
   en: {
     conc: (n: number | string) => `conc ${n}`,
     chips: (n: number) => `${n} ${n === 1 ? 'chip' : 'chips'}`,
+    pools: { prefill: 'prefill', decode: 'decode' },
   },
   zh: {
     conc: (n: number | string) => `并发 ${n}`,
     chips: (n: number) => `${n} 芯片`,
+    pools: { prefill: '预填充', decode: '解码' },
   },
 } as const;
 
@@ -1803,10 +1831,8 @@ export const formatHoverValue = (value: number, metric?: string): string => {
   if (abs >= 1e4) return `${(value / 1e3).toFixed(1)}K`;
   if (abs >= 100) return value.toFixed(0);
   if (abs >= 10) return value.toFixed(1);
-  // Energy below 1 keeps two significant figures: two decimals read 0.005 J/tok as 0.
-  if (abs < 1 && metric && getMeasuredMetricConfig(metric)?.family === 'energy')
-    return String(parseFloat(value.toPrecision(2)));
-  return String(parseFloat(value.toFixed(2)));
+  // Below 1 two significant figures: two decimals read $0.0047 and 0.005 J/tok as 0.
+  return String(parseFloat(abs < 1 ? value.toPrecision(2) : value.toFixed(2)));
 };
 
 const cacheBarHTML = (cache: PointCacheHit, color: string, height: number): string => `
@@ -1849,8 +1875,12 @@ export const generateHoverTooltipContent = (config: HoverTooltipConfig): string 
   const hwEntry = (overlayData?.hardwareConfig ?? config.hardwareConfig)[d.hwKey];
   const system = hwEntry ? getDisplayLabel(getPointHardwareConfig(d, hwEntry)) : String(d.hwKey);
   const setup = [
-    t.chips(d.physicalChips ?? d.tp),
-    getPointLabel(d) || `TP${d.tp}`,
+    ...(hidesDeployment(d)
+      ? []
+      : [
+          mixedPoolLabel(d, t.pools) ?? t.chips(d.physicalChips ?? d.tp),
+          getPointLabel(d) || `TP${d.tp}`,
+        ]),
     speculativeDecodingName({ method: d.spec_decoding, algorithm: d.spec_algorithm }, d.model),
   ].filter(Boolean);
   const cache = pointCacheHit(d, locale);

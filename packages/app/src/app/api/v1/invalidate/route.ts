@@ -12,6 +12,8 @@ import {
   purgeVideo,
 } from '@/lib/cache/api-cache';
 
+import { servedContentBlobKeys } from './served-content';
+
 export async function POST(request: Request) {
   const secret = process.env.INVALIDATE_SECRET;
   const authHeader = request.headers.get('Authorization') ?? '';
@@ -68,6 +70,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ invalidated: true, scope, immediate: true });
   }
 
-  await purgeAll({ immediate });
+  purgeAll({ immediate, servedContent: servedContentBlobKeys });
   return NextResponse.json({ invalidated: true, blobPurge: 'scheduled', immediate });
 }

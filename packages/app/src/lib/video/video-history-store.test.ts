@@ -7,6 +7,7 @@ import { BlobNotFoundError, del, head, list, put, type HeadBlobResult } from '@v
 import type { StoredArtifact } from '@/components/video-benchmark/stored';
 import { VIDEO_HISTORY_MAX_PAGES } from '@/components/video-benchmark/history';
 import { servingArtifact } from '../../../cypress/support/video-artifacts';
+import { VIDEO_CLIPS_PROJECTION } from './video-clips-store';
 import {
   publishedVideoHistory as publishedVideoHistoryRead,
   recordVideoHistory,
@@ -51,6 +52,8 @@ const ref = (saved: StoredArtifact) => ({
   size_in_bytes: 0,
 });
 const snapshots = () => [...blobs.keys()].filter((path) => path.includes('/runs/history/'));
+const newestRecords = () =>
+  Object.keys(JSON.parse(blobs.get(snapshots().toSorted().at(-1)!)!.body)).toSorted();
 const artifactReads = () =>
   mocked(fetch).mock.calls.filter(
     ([url]) => /\/runs\/\d+\//u.test(String(url)) && !String(url).includes('/approvals/'),
@@ -70,6 +73,22 @@ const approve = (saved: StoredArtifact) =>
 /** Records a publication as the endpoint does, with the receipt it holds. */
 const record = (saved: StoredArtifact) =>
   recordVideoHistory(saved, JSON.parse(blobs.get(approvalPath(saved.runId, ref(saved)))!.body));
+
+/** Pauses the next Blob put or read whose path matches until `release`, so writers interleave. */
+let holds: { match: RegExp; arrived: () => void; gate: Promise<void> }[] = [];
+function hold(match: RegExp) {
+  const arrived = Promise.withResolvers<void>();
+  const gate = Promise.withResolvers<void>();
+  holds.push({ match, arrived: arrived.resolve, gate: gate.promise });
+  return { arrived: arrived.promise, release: gate.resolve };
+}
+async function pass(path: string) {
+  const index = holds.findIndex((item) => item.match.test(path));
+  if (index === -1) return;
+  const [held] = holds.splice(index, 1);
+  held.arrived();
+  await held.gate;
+}
 
 async function publish(i: number, approved = true, hardware?: string, takes?: number) {
   const saved = servingArtifact(100 + i, 1000 + i, hardware, takes);
@@ -105,6 +124,7 @@ function meta(pathname: string): HeadBlobResult {
 beforeEach(() => {
   stubEnv('BLOB_READ_WRITE_TOKEN', 'synthetic-test-token');
   blobs.clear();
+  holds = [];
   mocked(list).mockImplementation((options) => {
     const all = [...blobs.keys()]
       .filter((path) => path.startsWith(options?.prefix ?? ''))
@@ -120,32 +140,25 @@ beforeEach(() => {
   mocked(head).mockImplementation((pathname) =>
     blobs.has(pathname) ? Promise.resolve(meta(pathname)) : Promise.reject(new BlobNotFoundError()),
   );
-  mocked(put).mockImplementation((pathname, body, options) => {
+  mocked(put).mockImplementation(async (pathname, body, options) => {
+    await pass(pathname);
     const path = options?.addRandomSuffix
       ? pathname.replace(/\.json$/u, `-${String(suffix++).padStart(6, '0')}.json`)
       : pathname;
-    if (blobs.has(path) && !options?.allowOverwrite)
-      return Promise.reject(new Error('Blob already exists'));
+    if (blobs.has(path) && !options?.allowOverwrite) throw new Error('Blob already exists');
     save(path, String(body));
     const { contentType, contentDisposition, etag, url, downloadUrl } = meta(path);
-    return Promise.resolve({
-      contentType,
-      contentDisposition,
-      etag,
-      url,
-      downloadUrl,
-      pathname: path,
-    });
+    return { contentType, contentDisposition, etag, url, downloadUrl, pathname: path };
   });
   mocked(del).mockImplementation((urls) => {
     for (const url of [urls].flat()) blobs.delete(String(url).replace('https://blob.test/', ''));
     return Promise.resolve();
   });
-  vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
-    const value = blobs.get(String(url).replace('https://blob.test/', ''));
-    return Promise.resolve(
-      value ? new Response(value.body) : new Response('missing', { status: 404 }),
-    );
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+    const path = String(url).replace('https://blob.test/', '');
+    await pass(path);
+    const value = blobs.get(path);
+    return value ? new Response(value.body) : new Response('missing', { status: 404 });
   });
 });
 afterEach(() => {
@@ -289,37 +302,128 @@ describe('recorded video history', () => {
   });
 });
 
-describe('history projection version', () => {
-  // Snapshots store projected entries. When these sources change, bump VIDEO_HISTORY_PROJECTION
-  // if recorded entries could differ, then re-pin. Otherwise old snapshots serve stale entries.
-  it('pins the sources that produce recorded entries', () => {
-    const root = resolve(import.meta.dirname, '../..');
-    const seen = new Set<string>();
-    // A statement that starts `import type` or `export type` is erased when its file is compiled,
-    // so it loads nothing and cannot change an entry: the walk does not follow it. A statement
-    // that imports any value is followed, `import { type A, b }` included.
-    const visit = (file: string) => {
-      if (seen.has(file)) return;
-      seen.add(file);
-      for (const match of readFileSync(file, 'utf8').matchAll(
-        /(?<typeOnly>\b(?:import|export)\s+type\s+(?:\{[^}]*\}|\*(?:\s+as\s+[\w$]+)?|[\w$]+)\s+)?from '(?<spec>(?:\.{1,2}|@)\/[^']+)'/gu,
-      )) {
-        if (match.groups!.typeOnly) continue;
-        const spec = match.groups!.spec;
-        const base = spec.startsWith('@/')
-          ? join(root, spec.slice(2))
-          : resolve(dirname(file), spec);
-        const target = [`${base}.ts`, `${base}.tsx`, join(base, 'index.ts')].find(existsSync);
-        if (target) visit(target);
-      }
-    };
-    visit(join(root, 'lib/video/video-history-store.ts'));
+describe('racing History writers', () => {
+  it('keeps a publication recorded while a backfill that listed before it was still building', async () => {
+    const backfilled = await publish(1);
+    // The backfill lists, then is held while it reads the index it builds.
+    const building = hold(new RegExp(`/runs/${backfilled.runId}/`, 'u'));
+    const backfill = recordVideoHistory(null, null);
+    await building.arrived;
+    const published = await publish(2);
+    await record(published);
+    building.release();
+    await backfill;
+    expect(newestRecords()).toEqual([indexPath(backfilled), indexPath(published)].toSorted());
+    mocked(fetch).mockClear();
+    const page = await publishedVideoHistory(1);
+    expect(page.entries.map((entry) => entry.runId)).toEqual([published.runId, backfilled.runId]);
+    expect(artifactReads()).toBe(0);
+  });
+
+  it('records two publications whose snapshots are written at once', async () => {
+    await publish(0);
+    await recordVideoHistory(null, null);
+    const first = await publish(1);
+    const second = await publish(2);
+    const firstPut = hold(/\/runs\/history\//u);
+    const secondPut = hold(/\/runs\/history\//u);
+    const writes = Promise.all([record(first), record(second)]);
+    await Promise.all([firstPut.arrived, secondPut.arrived]);
+    firstPut.release();
+    secondPut.release();
+    await writes;
+    expect(newestRecords()).toEqual(
+      [indexPath(servingArtifact(100, 1000)), indexPath(first), indexPath(second)].toSorted(),
+    );
+  });
+
+  it('keeps the newer record of an index a racing writer recorded from an older listing', async () => {
+    const rewritten = await publish(0);
+    await recordVideoHistory(null, null);
+    const published = await publish(1);
+    // The publication lists, then is held at its read of the snapshot.
+    const reading = hold(/\/runs\/history\//u);
+    const held = record(published);
+    await reading.arrived;
+    // The index is uploaded again, and a backfill records both indexes from the new listing.
+    save(indexPath(rewritten), blobs.get(indexPath(rewritten))!.body);
+    await recordVideoHistory(null, null);
+    reading.release();
+    await held;
+    const newest = JSON.parse(blobs.get(snapshots().toSorted().at(-1)!)!.body);
+    expect(newest[indexPath(rewritten)].entry.publishedAt).toBe(
+      blobs.get(indexPath(rewritten))!.uploadedAt.toISOString(),
+    );
+    mocked(fetch).mockClear();
+    await publishedVideoHistory(1);
+    expect(artifactReads()).toBe(0);
+  });
+
+  it('answers a publication whose listed snapshot another writer replaced and deleted', async () => {
+    const original = await publish(0);
+    await recordVideoHistory(null, null);
+    const [base] = snapshots();
+    const first = await publish(1);
+    const second = await publish(2);
+    // The second publication lists the base snapshot and is held at its read.
+    const reading = hold(/\/runs\/history\//u);
+    const held = record(second);
+    await reading.arrived;
+    await record(first);
+    // A backfill lists both snapshots, writes a third and deletes the base.
+    await recordVideoHistory(null, null);
+    expect(blobs.has(base)).toBe(false);
+    reading.release();
+    await held;
+    expect(newestRecords()).toEqual(
+      [indexPath(original), indexPath(first), indexPath(second)].toSorted(),
+    );
+  });
+});
+
+const root = resolve(import.meta.dirname, '../..');
+/** `files` and every source they load a value from. */
+function sourcesOf(...files: string[]) {
+  const seen = new Set<string>();
+  // A statement that starts `import type` or `export type` is erased when its file is compiled,
+  // so it loads nothing and cannot change an entry: the walk does not follow it. A statement
+  // that imports any value is followed, `import { type A, b }` included.
+  const visit = (file: string) => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    for (const match of readFileSync(file, 'utf8').matchAll(
+      /(?<typeOnly>\b(?:import|export)\s+type\s+(?:\{[^}]*\}|\*(?:\s+as\s+[\w$]+)?|[\w$]+)\s+)?from '(?<spec>(?:\.{1,2}|@)\/[^']+)'/gu,
+    )) {
+      if (match.groups!.typeOnly) continue;
+      const spec = match.groups!.spec;
+      const base = spec.startsWith('@/') ? join(root, spec.slice(2)) : resolve(dirname(file), spec);
+      const target = [`${base}.ts`, `${base}.tsx`, join(base, 'index.ts')].find(existsSync);
+      if (target) visit(target);
+    }
+  };
+  for (const file of files) visit(file);
+  return seen;
+}
+function digestOf(files: Iterable<string>) {
+  const hash = createHash('sha256');
+  for (const file of [...files].toSorted())
+    hash.update(relative(root, file)).update(readFileSync(file));
+  return hash.digest('hex');
+}
+
+describe('projection versions', () => {
+  const entrySources = sourcesOf(
+    join(root, 'lib/video/video-history-store.ts'),
     // hardware.ts names native GPUs from the shared registry.
-    visit(resolve(root, '../../constants/src/gpu-keys.ts'));
-    const hash = createHash('sha256');
-    for (const file of [...seen].toSorted())
-      hash.update(relative(root, file)).update(readFileSync(file));
-    expect({ projection: VIDEO_HISTORY_PROJECTION, sources: hash.digest('hex') }).toEqual({
+    resolve(root, '../../constants/src/gpu-keys.ts'),
+  );
+
+  // Snapshots store projected entries, and clips files are projected by many of the same sources.
+  // When these change, bump VIDEO_HISTORY_PROJECTION if recorded entries could differ and
+  // VIDEO_CLIPS_PROJECTION if stored clips could, then re-pin. Otherwise old files serve stale data.
+  it('pins the sources that produce recorded entries', () => {
+    const sources = digestOf(entrySources);
+    expect({ projection: VIDEO_HISTORY_PROJECTION, sources }).toEqual({
       projection: 10,
       // Projection 9: reads stopped recomputing receipts and bind each receipt source to its stored
       // bundle, so approvals can differ from 8. Projection 10: a cell's energy and power need a
@@ -337,7 +441,27 @@ describe('history projection version', () => {
       // The native GPU token filter excludes jalapeno, so its label cannot change video entries.
       // Web previews are attached at read time and do not enter History snapshots.
       // The VR200 TDP changed, but recorded entries use hardware names, not rated watts.
-      sources: 'd77c2f8245c978802f66f1a0d00b9db7406c59be06f0b9bc190c6cc50ce531c2',
+      // SN50 joined the shared hardware registry; no video entry names it.
+      // SN50 left the list of chips without results; recorded entries do not read that list.
+      // Re-pinned after writes began merging every listed snapshot and retrying a raced write, which
+      // leaves how entries are projected unchanged.
+      // Re-pinned after the LLM model registry gained GLM-5.4; video entries do not read it.
+      // Re-pinned after the LLM model registry gained MiniMax M4; video entries do not read it.
+      // Re-pinned after storage gained the clips files' helpers; how entries are projected is
+      // unchanged.
+      // VR200 is new to video deployments. Existing snapshots and clips use other hardware.
+      // Withdrawals apply only when reading results from the recorded entries.
+      sources: '0837504b2ccdaa04cb7f2c9b03aed56dfd550540ff54fd87d29b6ca033152f3c',
+    });
+  });
+
+  it('pins the other sources that produce stored clips', () => {
+    const clipSources = sourcesOf(join(root, 'components/video-benchmark/artifact-clips.ts'));
+    const sources = digestOf([...clipSources].filter((file) => !entrySources.has(file)));
+    expect({ projection: VIDEO_CLIPS_PROJECTION, sources }).toEqual({
+      projection: 2,
+      // Projection 2 stores the reference family and any recorded flat, repeated or striped frames.
+      sources: '08bf3b34874f6280d935f915f949d8f856e458e6f4019bbe33d1e1239bc55e72',
     });
   });
 });

@@ -2,7 +2,7 @@
 
 import { createPortal } from 'react-dom';
 
-import { AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, X } from 'lucide-react';
 
 import {
   getBottomRightToastClearance,
@@ -26,8 +26,15 @@ import type { Locale } from '@/lib/i18n/i18n';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/shared/utils';
 
+/** The selection around a pick that replaced the other engine on its chip. */
+export interface EngineSwap {
+  source: 'legend' | 'picker';
+  before: Set<string>;
+  after: Set<string>;
+}
+
 export type EngineComparisonConflictDetail =
-  | { kind: 'blocked'; attempted: string; existing: string | null }
+  | { kind: 'swapped'; sku: string; shown: string; hidden: string; swap: EngineSwap }
   | { kind: 'resolved'; kept: string[]; dropped: string[]; partial: string[] };
 
 function familyLabel(family: string): string {
@@ -48,11 +55,11 @@ function joinListZh(parts: string[]): string {
   return `${parts.slice(0, -1).join('、')}和 ${parts.at(-1)}`;
 }
 
-function isVllmSglangBlock(detail: EngineComparisonConflictDetail): boolean {
+function isVllmSglangSwap(detail: EngineComparisonConflictDetail): boolean {
   return (
-    detail.kind === 'blocked' &&
-    ((detail.attempted === 'vllm' && detail.existing === 'sglang') ||
-      (detail.attempted === 'sglang' && detail.existing === 'vllm'))
+    detail.kind === 'swapped' &&
+    ((detail.shown === 'vllm' && detail.hidden === 'sglang') ||
+      (detail.shown === 'sglang' && detail.hidden === 'vllm'))
   );
 }
 
@@ -60,19 +67,14 @@ export function describeEngineComparisonConflict(
   detail: EngineComparisonConflictDetail,
   locale: Locale,
 ): string {
-  if (isVllmSglangBlock(detail)) {
+  if (isVllmSglangSwap(detail)) {
     return locale === 'zh'
-      ? 'vLLM 和 SGLang 采用不同的推理方式，因此同一 SKU 上的数据无法直接比较。请先移除 vLLM 或 SGLang 配置再切换。\n\n我们曾在 2026 年 11 月尝试将 vLLM 和 SGLang 放在同一 SKU 上，但结果引发了争执，也让大家产生了负面情绪。另外，我们也不想挑起或卷入 vLLM 与 SGLang 之间的“第三次世界大战”式争论。'
-      : 'vLLM and SGLang take different approaches to inference, so their numbers aren’t directly comparable on the same SKU. Remove the vLLM or SGLang configs first to switch.\n\nWe tried having vLLM & SGLang on the same SKU in November 2026, but that resulted in flare-ups and folks having negative emotions. Also, we don’t want to start or be involved in vLLM vs SGLang WW3 drama.';
+      ? '同一 SKU 上的 vLLM 和 SGLang 无法在同一图表中显示。两者采用不同的推理方式，因此数据无法直接比较。\n\n我们曾在 2026 年 11 月尝试将 vLLM 和 SGLang 放在同一 SKU 上，但结果引发了争执，也让大家产生了负面情绪。另外，我们也不想挑起或卷入 vLLM 与 SGLang 之间的“第三次世界大战”式争论。'
+      : 'vLLM & SGLang on the same SKU can’t share a graph. They take different approaches to inference, so their numbers aren’t directly comparable.\n\nWe tried having vLLM & SGLang on the same SKU in November 2026, but that resulted in flare-ups and folks having negative emotions. Also, we don’t want to start or be involved in vLLM vs SGLang WW3 drama.';
   }
   if (locale === 'zh') return describeZh(detail);
-  if (detail.kind === 'blocked') {
-    const attempted = familyLabel(detail.attempted);
-    if (detail.existing) {
-      const existing = familyLabel(detail.existing);
-      return `${attempted} and ${existing} use engine-specific benchmark implementations, so their numbers aren't directly comparable in this view. Remove the ${existing} configs first to switch.`;
-    }
-    return `${attempted} can't be enabled while another engine family is active. Remove the existing configs first.`;
+  if (detail.kind === 'swapped') {
+    return `${familyLabel(detail.shown)} and ${familyLabel(detail.hidden)} use engine-specific benchmark implementations, so their numbers aren't directly comparable in this view.`;
   }
   const kept = [...detail.kept].toSorted().map(familyLabel);
   const dropped = [...detail.dropped].toSorted().map(familyLabel);
@@ -91,13 +93,8 @@ export function describeEngineComparisonConflict(
 }
 
 function describeZh(detail: EngineComparisonConflictDetail): string {
-  if (detail.kind === 'blocked') {
-    const attempted = familyLabel(detail.attempted);
-    if (detail.existing) {
-      const existing = familyLabel(detail.existing);
-      return `${attempted} 和 ${existing} 使用各自引擎的基准测试实现，因此在此视图中无法直接比较。请先移除 ${existing} 配置再切换。`;
-    }
-    return `另一个引擎系列处于启用状态时，无法启用 ${attempted}。请先移除现有配置。`;
+  if (detail.kind === 'swapped') {
+    return `${familyLabel(detail.shown)} 和 ${familyLabel(detail.hidden)} 使用各自引擎的基准测试实现，因此在此视图中无法直接比较。`;
   }
   const kept = [...detail.kept].toSorted().map(familyLabel);
   const dropped = [...detail.dropped].toSorted().map(familyLabel);
@@ -115,20 +112,26 @@ function describeZh(detail: EngineComparisonConflictDetail): string {
   return `${joinListZh(dropped)} 使用各自引擎的基准测试实现，无法在此视图的同一图表上显示。冲突配置已禁用；请从图例中启用一个引擎系列。`;
 }
 
-const VLLM_SGLANG_TITLES = {
-  en: 'vLLM & SGLang on same SKU can’t share a graph',
-  zh: '同一 SKU 上的 vLLM 和 SGLang 无法在同一图表中显示',
-} as const;
-
-const TITLES = {
+const RESOLVED_TITLES = {
   en: "Configs from different engines can't share a graph",
   zh: '不同引擎的配置无法共享同一图表',
 } as const;
+
+function conflictTitle(detail: EngineComparisonConflictDetail, locale: Locale): string {
+  if (detail.kind === 'resolved') return RESOLVED_TITLES[locale];
+  const shown = familyLabel(detail.shown);
+  const hidden = familyLabel(detail.hidden);
+  return locale === 'zh'
+    ? `${detail.sku} 已从 ${hidden} 切换为 ${shown}`
+    : `Showing ${shown} instead of ${hidden} on ${detail.sku}`;
+}
 
 interface ConflictState {
   detail: EngineComparisonConflictDetail | null;
   onDismiss: () => void;
   onCompare?: () => void;
+  /** Brings back the selection from before the engine swap. */
+  onUndoSwap?: () => void;
 }
 
 const ConflictContext = createContext<ConflictState | null>(null);
@@ -142,8 +145,8 @@ export function EngineComparisonConflictProvider({
     if (!detail) return;
     track('inference_engine_comparison_conflict_blocked', {
       kind: detail.kind,
-      attempted: detail.kind === 'blocked' ? detail.attempted : null,
-      existing: detail.kind === 'blocked' ? detail.existing : null,
+      attempted: detail.kind === 'swapped' ? detail.shown : null,
+      existing: detail.kind === 'swapped' ? detail.hidden : null,
       kept: detail.kind === 'resolved' ? detail.kept : null,
       dropped: detail.kind === 'resolved' ? detail.dropped : null,
       partial: detail.kind === 'resolved' ? detail.partial : null,
@@ -193,19 +196,24 @@ export function EngineComparisonConflictNotice({ className }: { className?: stri
     () => 0,
   );
   if (!state?.detail || !isFirst || typeof document === 'undefined') return null;
-  const { detail, onDismiss, onCompare } = state;
+  const { detail, onDismiss, onCompare, onUndoSwap } = state;
 
   const title = onCompare
     ? locale === 'zh'
       ? '同时显示前需确认'
       : 'Confirm before showing both engines'
-    : (isVllmSglangBlock(detail) ? VLLM_SGLANG_TITLES : TITLES)[locale];
+    : conflictTitle(detail, locale);
   const action = onCompare
     ? {
         label: locale === 'zh' ? '查看对比提示' : 'Review comparison warning',
         onClick: onCompare,
       }
-    : undefined;
+    : detail.kind === 'swapped' &&
+      onUndoSwap && {
+        label: `${locale === 'zh' ? '换回' : 'Switch back to'} ${familyLabel(detail.hidden)}`,
+        onClick: onUndoSwap,
+      };
+  const Icon = detail.kind === 'swapped' ? ArrowLeftRight : AlertTriangle;
 
   // Same card as the other bottom-right page toasts (BottomToast): opaque, always expanded.
   return createPortal(
@@ -224,7 +232,13 @@ export function EngineComparisonConflictNotice({ className }: { className?: stri
           className,
         )}
       >
-        <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+        <Icon
+          aria-hidden="true"
+          className={cn(
+            'mt-0.5 size-4 shrink-0',
+            detail.kind === 'swapped' ? 'text-muted-foreground' : 'text-warning',
+          )}
+        />
         <div className="flex min-w-0 flex-1 flex-col gap-1 pr-6">
           <p className="text-sm font-medium text-foreground">{title}</p>
           <div className="flex flex-col gap-2 text-xs text-muted-foreground">

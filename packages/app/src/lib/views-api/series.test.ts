@@ -423,16 +423,18 @@ describe('buildInferenceSeries', () => {
   it('returns null for missing or invalid normalized axes without dropping table rows', () => {
     const row = makeRow({
       benchmark_type: 'agentic_traces',
-      metrics: metrics({ avg_power_w: 500, power_valid: 1, power_metric_schema_version: 2 }),
+      metrics: metrics({
+        avg_power_w: 500,
+        power_valid: 1,
+        power_metric_schema_version: 2,
+        p90_e2e_norm_intvty: 0,
+      }),
     });
     const result = buildInferenceSeries([row], {
       ...BASE_OPTIONS,
       sequence: Scenario.AgenticTraces,
       metricConfigKey: 'y_utilityModeledWatts',
       xmode: 'e2e-normalized-interactivity',
-      derivedMetrics: {
-        [row.id]: { id: row.id, p75_e2e_norm_intvty: null, p90_e2e_norm_intvty: 0 },
-      },
     });
     expect(result.series).toEqual([]);
     expect(result.tableRows).toMatchObject([{ id: row.id, x: null, y: null }]);
@@ -448,7 +450,6 @@ describe('buildInferenceSeries', () => {
       ...BASE_OPTIONS,
       sequence: Scenario.AgenticTraces,
       xmode: 'e2e-normalized-interactivity',
-      derivedMetrics: {},
     });
     expect(result.series.flatMap((entry) => entry.points.map((point) => point.x))).toEqual([30]);
   });
@@ -899,5 +900,44 @@ describe('buildInferenceSeries — chip basis', () => {
     const aggregatedY = (entries: typeof pool) =>
       entries.filter((entry) => !isDisagg(entry)).flatMap((entry) => entry.points.map((p) => p.y));
     expect(aggregatedY(total)).toEqual(aggregatedY(pool));
+  });
+});
+
+describe('buildInferenceSeries — facility PUE', () => {
+  const measured = metrics({
+    avg_power_w: 500,
+    avg_total_gpu_power_w: 4000,
+    pp: 1,
+    pcp_size: 1,
+    power_valid: 1,
+    power_metric_schema_version: 2,
+    joules_per_output_token: 2,
+  });
+  const rows = () => [makeRow({ id: 1, metrics: measured })];
+  const ys = (metricConfigKey: InferenceSeriesOptions['metricConfigKey'], pue?: number) =>
+    buildInferenceSeries(rows(), {
+      ...BASE_OPTIONS,
+      metricConfigKey,
+      ...(pue === undefined ? {} : { pue }),
+    }).series.flatMap((series) => series.points.map((point) => point.y));
+
+  it('returns the same series when pue is omitted or undefined', () => {
+    const options: InferenceSeriesOptions = {
+      ...BASE_OPTIONS,
+      metricConfigKey: 'y_utilityModeledWatts',
+    };
+    expect(JSON.stringify(buildInferenceSeries(rows(), { ...options, pue: undefined }))).toBe(
+      JSON.stringify(buildInferenceSeries(rows(), options)),
+    );
+  });
+
+  it('scales utility-modeled values by the PUE ratio and leaves IT-modeled values unchanged', () => {
+    for (const key of ['y_utilityModeledWatts', 'y_utilityModeledJPerOutputToken'] as const) {
+      const [plain] = ys(key);
+      const [override] = ys(key, 1.5);
+      expect(plain).toBeGreaterThan(0);
+      expect(override / plain).toBeCloseTo(1.5 / 1.3, 9);
+    }
+    expect(ys('y_itModeledWatts', 1.5)).toEqual(ys('y_itModeledWatts'));
   });
 });

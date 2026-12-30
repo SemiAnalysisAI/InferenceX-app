@@ -4,6 +4,7 @@ import {
   HW_REGISTRY,
   PRECISION_ALIASES,
   PRECISION_KEYS,
+  publishedTdp,
   rowToScenario,
   SITE_NAME,
   SITE_URL,
@@ -11,7 +12,6 @@ import {
 } from '@semianalysisai/inferencex-constants';
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
 
-import { interpolateForGPU } from '@/components/calculator/interpolation';
 import type { GPUDataPoint, InterpolatedResult } from '@/components/calculator/types';
 import { getCachedBenchmarks } from '@/lib/benchmarks/benchmark-data.server';
 import { rowToAggDataEntry } from '@/lib/benchmarks/benchmark-transform';
@@ -30,8 +30,10 @@ import {
   emptyCompareTableData,
   fmtCost,
   fmtTput,
+  resultAtTarget,
 } from '@/lib/compare/compare-table-view';
-import { getHardwareConfig, getGpuSpecs } from '@/lib/catalog/constants';
+import { getHardwareConfig } from '@/lib/catalog/constants';
+import { gpuPointRates } from '@/lib/catalog/pool-specs';
 import { datasetJsonLd } from '@/lib/seo/dataset-jsonld';
 import { clampMetaDescription, META_DESCRIPTION_MAX } from '@/lib/seo/meta-text';
 import { AGENTX_ROUTE } from '@/lib/routing/dashboard-routes';
@@ -84,9 +86,6 @@ export function summarize(rows: BenchmarkRow[], hw: string): PairSummary {
   };
 }
 
-const computeGpuCost = (costPerHour: number, tps: number) =>
-  costPerHour && tps > 0 ? costPerHour / ((tps * 3600) / 1_000_000) : 0;
-
 export interface SsrInterpolatedRow {
   target: number;
   a: InterpolatedResult | null;
@@ -119,8 +118,6 @@ export function buildGpuDataPoints(
     if (!(tput > 0 && interactivity > 0)) continue;
     const outputTput = m.output_tput_per_gpu ?? tput;
     const inputTput = m.input_tput_per_gpu ?? 0;
-    const specs = getGpuSpecs(hwKey);
-    const power = specs.power;
 
     points.push({
       hwKey,
@@ -134,15 +131,7 @@ export function buildGpuDataPoints(
       ep: row.decode_ep,
       dp_attention: row.decode_dp_attention,
       disagg: row.disagg,
-      costh: computeGpuCost(specs.costh, tput),
-      costr: computeGpuCost(specs.costr, tput),
-      costhi: computeGpuCost(specs.costh, inputTput),
-      costri: computeGpuCost(specs.costr, inputTput),
-      costhOutput: computeGpuCost(specs.costh, outputTput),
-      costrOutput: computeGpuCost(specs.costr, outputTput),
-      tpPerMw: power && power > 0 ? (tput * 1000) / power : 0,
-      inputTpPerMw: power && power > 0 ? (inputTput * 1000) / power : 0,
-      outputTpPerMw: power && power > 0 ? (outputTput * 1000) / power : 0,
+      ...gpuPointRates(row, hwKey, tput, inputTput, outputTput),
     });
   }
   return points;
@@ -172,8 +161,6 @@ function buildAgenticGpuDataPoints(
     if (!(tput > 0)) continue;
     const outputTput = entry.output_tput_per_gpu || tput;
     const inputTput = entry.input_tput_per_gpu;
-    const specs = getGpuSpecs(hwKey);
-    const power = specs.power;
 
     points.push({
       hwKey,
@@ -187,15 +174,7 @@ function buildAgenticGpuDataPoints(
       ep: row.decode_ep,
       dp_attention: row.decode_dp_attention,
       disagg: row.disagg,
-      costh: computeGpuCost(specs.costh, tput),
-      costr: computeGpuCost(specs.costr, tput),
-      costhi: computeGpuCost(specs.costh, inputTput),
-      costri: computeGpuCost(specs.costr, inputTput),
-      costhOutput: computeGpuCost(specs.costh, outputTput),
-      costrOutput: computeGpuCost(specs.costr, outputTput),
-      tpPerMw: power && power > 0 ? (tput * 1000) / power : 0,
-      inputTpPerMw: power && power > 0 ? (inputTput * 1000) / power : 0,
-      outputTpPerMw: power && power > 0 ? (outputTput * 1000) / power : 0,
+      ...gpuPointRates(row, hwKey, tput, inputTput, outputTput),
     });
   }
   return points;
@@ -206,12 +185,13 @@ export function buildGpuDataPointsForScenario(
   hw: string,
   sequence: string,
   precision: string,
+  specMethod?: string,
 ): GPUDataPoint[] {
   if (sequence === 'agentic-traces') {
-    return buildAgenticGpuDataPoints(rows, hw, precision);
+    return buildAgenticGpuDataPoints(rows, hw, precision, specMethod);
   }
   const islOsl = scenarioToIslOsl(sequence);
-  return islOsl ? buildGpuDataPoints(rows, hw, islOsl.isl, islOsl.osl, precision) : [];
+  return islOsl ? buildGpuDataPoints(rows, hw, islOsl.isl, islOsl.osl, precision, specMethod) : [];
 }
 
 export function computeCompareTableData(
@@ -257,14 +237,8 @@ export function computeCompareImageRows(
 
   return targets.map((target) => ({
     target,
-    a:
-      pointsA.length > 0
-        ? interpolateForGPU(pointsA, target, 'interactivity_to_throughput', 'costh')
-        : null,
-    b:
-      pointsB.length > 0
-        ? interpolateForGPU(pointsB, target, 'interactivity_to_throughput', 'costh')
-        : null,
+    a: resultAtTarget(pointsA, target),
+    b: resultAtTarget(pointsB, target),
   }));
 }
 
@@ -276,7 +250,8 @@ export function jsonLdEntryFor(key: string, summary: PairSummary, position: numb
     props.push(
       { name: 'Vendor', value: meta.vendor },
       { name: 'Architecture', value: meta.arch },
-      ...(meta.tdp === null ? [] : [{ name: 'TDP (W)', value: meta.tdp }]),
+      // An assumed power figure is not published as the chip TDP.
+      ...(publishedTdp(meta) === null ? [] : [{ name: 'TDP (W)', value: meta.tdp! }]),
     );
   }
   if (summary.bestThroughputPerGpu !== null) {
@@ -437,7 +412,7 @@ const PER_DOLLAR_ZERO_TEMPLATES: ((args: {
   (i) =>
     `At ${i.target} tok/s/user on ${i.modelLabel}, ${i.aLabel} and ${i.bLabel} register ${fmtCost(i.aCost)} and ${fmtCost(i.bCost)} per million tokens — one side has missing pricing or throughput, so a like-for-like ratio isn't meaningful here.`,
   (i) =>
-    `${i.aLabel} (${fmtCost(i.aCost)}) and ${i.bLabel} (${fmtCost(i.bCost)}) per million tokens at ${i.target} tok/s/user on ${i.modelLabel}: at least one input is zero, so the gap can't be expressed as a ratio.`,
+    `${i.aLabel} (${fmtCost(i.aCost)}) and ${i.bLabel} (${fmtCost(i.bCost)}) per million tokens at ${i.target} tok/s/user on ${i.modelLabel}: at least one side has no cost figure, so the gap can't be expressed as a ratio.`,
 ];
 
 const PER_DOLLAR_SINGLE_TEMPLATES: ((args: {
@@ -570,6 +545,7 @@ export function compareTableNarrative(
         continue;
       }
       const present = (a ?? b)!;
+      if (!(present.cost > 0)) continue;
       paragraphs.push(
         pickRotated(
           PER_DOLLAR_SINGLE_TEMPLATES,
@@ -658,16 +634,15 @@ function pickCompareStatRow(rows: SsrInterpolatedRow[]): SsrInterpolatedRow | nu
   return rows.find(statRowUsable) ?? null;
 }
 
-export function computeCompareStat(
-  a: string,
-  b: string,
+/** The head-to-head of any two labelled sides, such as two precisions on one GPU. */
+export function computeSideStat(
+  aLabel: string,
+  bLabel: string,
   ssrRows: SsrInterpolatedRow[],
-): CompareStat | null {
+): Omit<CompareStat, 'gpuLabel'> | null {
   const row = pickCompareStatRow(ssrRows);
   if (!row || !row.a || !row.b) return null;
 
-  const aLabel = HW_REGISTRY[a]?.label ?? a.toUpperCase();
-  const bLabel = HW_REGISTRY[b]?.label ?? b.toUpperCase();
   const rA = row.a;
   const rB = row.b;
 
@@ -682,7 +657,6 @@ export function computeCompareStat(
   return {
     aLabel,
     bLabel,
-    gpuLabel: compareDisplayLabel(a, b),
     faster: aFaster ? aLabel : bLabel,
     slower: aFaster ? bLabel : aLabel,
     tputPct: tputPct >= 1 ? tputPct : 0,
@@ -690,6 +664,19 @@ export function computeCompareStat(
     pricier: aCheaper ? bLabel : aLabel,
     costPct: costPct >= 1 ? costPct : 0,
   };
+}
+
+export function computeCompareStat(
+  a: string,
+  b: string,
+  ssrRows: SsrInterpolatedRow[],
+): CompareStat | null {
+  const stat = computeSideStat(
+    HW_REGISTRY[a]?.label ?? a.toUpperCase(),
+    HW_REGISTRY[b]?.label ?? b.toUpperCase(),
+    ssrRows,
+  );
+  return stat && { ...stat, gpuLabel: compareDisplayLabel(a, b) };
 }
 
 function firstUnder(candidates: string[], max: number): string | undefined {
@@ -869,7 +856,10 @@ export function buildJsonLd(
       if (row.a) {
         metrics.push(
           { name: `${aLabel} Throughput (tok/s/chip)`, value: row.a.value.toFixed(1) },
-          { name: `${aLabel} Cost ($/M tok)`, value: row.a.cost.toFixed(3) },
+          // No published rate reads as cost 0: left out, never 0.000.
+          ...(row.a.cost > 0
+            ? [{ name: `${aLabel} Cost ($/M tok)`, value: row.a.cost.toPrecision(3) }]
+            : []),
           { name: `${aLabel} tok/s/MW`, value: row.a.tpPerMw.toFixed(0) },
           { name: `${aLabel} Concurrency`, value: String(Math.round(row.a.concurrency)) },
         );
@@ -877,7 +867,10 @@ export function buildJsonLd(
       if (row.b) {
         metrics.push(
           { name: `${bLabel} Throughput (tok/s/chip)`, value: row.b.value.toFixed(1) },
-          { name: `${bLabel} Cost ($/M tok)`, value: row.b.cost.toFixed(3) },
+          // No published rate reads as cost 0: left out, never 0.000.
+          ...(row.b.cost > 0
+            ? [{ name: `${bLabel} Cost ($/M tok)`, value: row.b.cost.toPrecision(3) }]
+            : []),
           { name: `${bLabel} tok/s/MW`, value: row.b.tpPerMw.toFixed(0) },
           { name: `${bLabel} Concurrency`, value: String(Math.round(row.b.concurrency)) },
         );

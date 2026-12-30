@@ -5,6 +5,7 @@ import { whiteTextFill } from '@/lib/charts/dynamic-colors';
 import { setAttrIfChanged, setStyleIfChanged } from '@/lib/d3-chart/chart-update';
 import { POINT_LABEL_ANCHOR_CLASS } from '@/lib/d3-chart/layers/canvas-point-registry';
 import { childPointLabel } from '@/lib/d3-chart/layers/scatter-points';
+import { chartFont, measureTextWidth } from '@/lib/d3-chart/dynamic-margins';
 import { plotClipSize } from '@/lib/d3-chart/plot-bounds';
 import { svgBBox } from '@/lib/d3-chart/svg-measure';
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
@@ -121,10 +122,14 @@ interface PillLayoutItem {
 export interface PillOccluder {
   key: string;
   points: readonly CartesianPoint[];
+  /** A notice's arrow, which no pill can seem to name, so pills may stand right beside it. */
+  isArrow?: boolean;
 }
 
 const NARROW_PLOT_WIDTH = 360;
-const NARROW_PILL_LIMIT = 3;
+/** A phone-width plot names at most this many curves. */
+export const NARROW_PILL_LIMIT = 3;
+const NARROW_PILL_FONT_SIZE = 11;
 const NARROW_PILL_SHARE = 0.45;
 
 export function pillWidthBudget(plotWidth: number): number {
@@ -135,53 +140,59 @@ const MAX_PILL_LINES = 3;
 
 type FittedSegment<TSegment> = TSegment & { lineBreak?: true };
 
-/** Width of pill text as drawn, with engine names swapped for or prefixed by their logos. */
-export function pillTextWidth(
-  text: string,
-  weight: string,
-  measureText: (text: string, weight: string) => number,
-): number {
-  const plain = (value: string) => measureText(value, weight);
-  return plain(text) + engineLogoWidthDelta(text, CHART_TYPE.lineLabel, plain);
+type PillText = d3.Selection<SVGTextElement, LineLabelPlacement, null, undefined>;
+
+const pillTextSize = (text: PillText) => Number.parseFloat(text.attr('font-size'));
+
+/** Measures text as this pill draws it, with engine names swapped for or prefixed by their logos. */
+export function pillTextMeasure(text: PillText): (value: string, weight: string) => number {
+  const fontSize = pillTextSize(text);
+  return (value, weight) => {
+    const font = chartFont(fontSize, weight);
+    const plain = (part: string) => measureTextWidth(part, font, { whiteSpace: 'pre-wrap' });
+    return plain(value) + engineLogoWidthDelta(value, fontSize, plain);
+  };
 }
 
 /**
- * Fits a pill's segments into `maxWidth` on up to three lines. The first segment always stays. A
- * segment that overflows moves whole to the next line, or breaks between words when it is wider
- * than a line, so a framework such as "(Dynamo SGLang)" keeps every word. Only what still does
- * not fit on the last line is shortened. Pieces after a break carry `lineBreak`; the second and
- * later pieces of one segment get an `ll-cont<n>` class so each piece keeps a distinct class.
+ * Fits a pill's segments into `maxWidth`, or the width of the longest word, on up to three lines.
+ * The first segment always stays whole. A segment that overflows moves whole to the next line, or
+ * breaks between words when it is wider than a line, so a framework such as "(Dynamo SGLang)"
+ * keeps every word. Only what still does not fit on the last line is shortened. Pieces after a
+ * break carry `lineBreak`; the second and later pieces of one segment get an `ll-cont<n>` class so
+ * each piece keeps a distinct class.
  */
 export function fitPillSegments<
   TSegment extends { className: string; text: string; weight: string },
 >(
   segments: readonly TSegment[],
   maxWidth: number,
-  measureText: (text: string, weight: string) => number,
+  measure: (text: string, weight: string) => number,
 ): FittedSegment<TSegment>[] {
   if (segments.length === 0 || !Number.isFinite(maxWidth)) return [...segments];
-  const measure = (text: string, weight: string) => pillTextWidth(text, weight, measureText);
-  const fitted: FittedSegment<TSegment>[] = [segments[0]];
-  const state = {
-    used: measure(segments[0].text, segments[0].weight),
-    line: 1,
-    atLineStart: false,
-  };
+  const [first, ...others] = segments;
+  const firstWidth = measure(first.text, first.weight);
+  const words = others.flatMap(({ text, weight }) =>
+    (text.match(WORD) ?? []).map((word) => measure(word, weight)),
+  );
+  const limit = Math.max(maxWidth, firstWidth, ...words);
+  const fitted: FittedSegment<TSegment>[] = [first];
+  const state = { used: firstWidth, line: 1, atLineStart: false };
   const newLine = () => {
     state.line += 1;
     state.used = 0;
     state.atLineStart = true;
   };
-  for (const segment of segments.slice(1)) {
+  for (const segment of others) {
     let rest = segment.text;
     let piece = 0;
     while (rest) {
       const text = state.atLineStart ? rest.trimStart() : rest;
-      const room = maxWidth - state.used;
+      const room = limit - state.used;
       const canWrap = state.line < MAX_PILL_LINES;
       let placed = '';
       if (measure(text, segment.weight) <= room) placed = text;
-      else if (canWrap && state.used > 0 && measure(text.trimStart(), segment.weight) <= maxWidth) {
+      else if (canWrap && state.used > 0 && measure(text.trimStart(), segment.weight) <= limit) {
         newLine();
         continue;
       } else if (canWrap) placed = wordPrefix(text, room, segment.weight, measure);
@@ -189,19 +200,8 @@ export function fitPillSegments<
         newLine();
         continue;
       }
-      let consumed = placed.length;
-      let last = false;
-      if (!placed) {
-        // A line is free here but not even its first word fits: shorten that word alone and
-        // carry on with the next line, or shorten everything left on the last line.
-        const word = canWrap ? (/^\s*(?:\S|\u00A0)+/u.exec(text)?.[0] ?? text) : text;
-        placed = shortenText(word, room, segment.weight, measure);
-        // A word cut to a single letter mid-label reads as noise; drop the rest instead.
-        if (word.length < text.length && (placed.match(/[\p{L}\p{N}]/gu)?.length ?? 0) < 2)
-          placed = '';
-        consumed = word.length;
-        last = !placed || consumed === text.length || !canWrap;
-      }
+      const last = !placed;
+      if (last) placed = shortenText(text, room, segment.weight, measure);
       if (placed) {
         fitted.push({
           ...segment,
@@ -214,7 +214,7 @@ export function fitPillSegments<
         state.used += measure(placed, segment.weight);
       }
       if (last) return fitted;
-      rest = text.slice(consumed);
+      rest = text.slice(placed.length);
       if (rest) newLine();
     }
   }
@@ -223,6 +223,7 @@ export function fitPillSegments<
 
 // The end of each word a pill may wrap after; a no-break space joins its neighbours.
 const BREAK_AFTER = /(?:\S|\u00A0)(?=[^\S\u00A0])/gu;
+const WORD = /(?:\S|\u00A0)+/gu;
 
 const hasWord = (text: string) => /[\p{L}\p{N}]/u.test(text);
 
@@ -330,7 +331,19 @@ const LEADER_MIN_SHIFT = 12;
 const LEADER_MIN_GAP = 6;
 const LEADER_MAX_LENGTH = 40;
 const NARROW_LEADER_MAX_LENGTH = 32;
-const LEADER_OPACITY = 0.5;
+const LEADER_OPACITY = 0.8;
+
+/** A pill off its own curve stays this far from the others, or it reads as naming one of them. */
+const OTHER_CURVE_GAP = 24;
+const OTHER_CURVE_ROOM = 60;
+/** What makes a spot worse, in pixels of a longer leader. */
+const MISLEADING_COST = 1000;
+const COVERED_CURVE_COST = 120;
+const CLOSE_CURVE_COST = 80;
+const COVERED_OWN_CURVE_COST = 30;
+const CROSSED_PILL_COST = 40;
+/** While zoomed in, a pill whose cheapest spot costs this much is left out. */
+const ZOOMED_COST_LIMIT = 300;
 
 function turn(p: CartesianPoint, q: CartesianPoint, r: CartesianPoint): number {
   return Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
@@ -369,7 +382,6 @@ function leaderCrossesOtherPath(
 function syncLeader(
   node: SVGGElement,
   anchor: CartesianPoint,
-  color: string,
   local: RectBounds,
   tx: number,
   ty: number,
@@ -389,7 +401,6 @@ function syncLeader(
   leader.setAttribute('y1', String(ay));
   leader.setAttribute('x2', String(ex));
   leader.setAttribute('y2', String(ey));
-  leader.setAttribute('stroke', color);
   leader.removeAttribute('display');
 }
 
@@ -421,6 +432,145 @@ function alternateAnchors(
   );
 }
 
+interface PillSpot {
+  tx: number;
+  ty: number;
+  box: RectBounds;
+  anchor: CartesianPoint;
+  moved: boolean;
+}
+
+type Leader = readonly [from: CartesianPoint, to: CartesianPoint];
+
+/** Each pill's spot and the index of its anchor on the curve, for `keepSpots`. */
+const lastSpots = new WeakMap<SVGGElement, PillSpot & { point: number }>();
+
+const isInside = ({ x, y }: CartesianPoint, rect: RectBounds): boolean =>
+  x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+
+const growRect = (rect: RectBounds, by: number): RectBounds => ({
+  left: rect.left - by,
+  right: rect.right + by,
+  top: rect.top - by,
+  bottom: rect.bottom + by,
+});
+
+const nearestInRect = ({ x, y }: CartesianPoint, rect: RectBounds): CartesianPoint => ({
+  x: Math.min(Math.max(x, rect.left), rect.right),
+  y: Math.min(Math.max(y, rect.top), rect.bottom),
+});
+
+/**
+ * Where the pill stood before the zoom: beside its point, or at a fixed place on a leader. Once
+ * its point has left the plot, the leader goes to the nearest one still in it.
+ */
+function heldSpot(
+  node: SVGGElement,
+  own: BoundedOccluder | undefined,
+  bounds: RectBounds,
+): Omit<PillSpot, 'box'> | undefined {
+  const last = lastSpots.get(node);
+  const point = last && own?.points[last.point];
+  if (!point) return undefined;
+  const { tx, ty, box, anchor, moved } = last;
+  if (!isInside(point, bounds)) {
+    const nearest = d3.least(
+      own.points.filter((candidate) => isInside(candidate, bounds)),
+      (candidate) => {
+        const end = nearestInRect(candidate, box);
+        return Math.hypot(end.x - candidate.x, end.y - candidate.y);
+      },
+    );
+    return nearest && { tx, ty, anchor: nearest, moved: true };
+  }
+  if (moved) return { tx, ty, anchor: point, moved };
+  return { tx: point.x + tx - anchor.x, ty: point.y + ty - anchor.y, anchor: point, moved };
+}
+
+interface PillScene {
+  local: RectBounds;
+  bounds: RectBounds;
+  own: BoundedOccluder | undefined;
+  others: readonly BoundedOccluder[];
+  placed: readonly RectBounds[];
+  leaders: readonly Leader[];
+}
+
+/** The pill at (x, y), slid into the plot, unless it is on another pill or costs `limit`. */
+function rateSpot(
+  { local, bounds, own, others, placed, leaders }: PillScene,
+  anchor: CartesianPoint,
+  x: number,
+  y: number,
+  besideAnchor: boolean,
+  limit: number,
+): (PillSpot & { cost: number }) | undefined {
+  const shift = pillShiftIntoBounds(pillBoxAt(local, x, y), bounds);
+  const tx = x + shift.x;
+  const ty = y + shift.y;
+  const box = pillBoxAt(local, tx, ty);
+  const end = nearestInRect(anchor, box);
+  const length = Math.hypot(end.x - anchor.x, end.y - anchor.y);
+  let cost = besideAnchor ? 0 : length;
+  if (cost >= limit || placed.some((pill) => rectsStrictlyOverlap(box, pill))) return undefined;
+
+  const moved = length >= LEADER_MIN_GAP;
+  if (!besideAnchor && own && coversPath(box, own)) cost += COVERED_OWN_CURVE_COST;
+  const gap = moved ? growRect(box, OTHER_CURVE_GAP) : box;
+  const room = growRect(box, OTHER_CURVE_ROOM);
+  for (const curve of others) {
+    const mistakable = moved && !curve.isArrow;
+    if (coversPath(mistakable ? gap : box, curve)) {
+      cost += mistakable ? MISLEADING_COST : COVERED_CURVE_COST;
+    } else if (mistakable && coversPath(room, curve)) cost += CLOSE_CURVE_COST;
+    if (cost >= limit) return undefined;
+  }
+  for (const [from, to] of leaders) {
+    if (segmentHitsRect(from, to, box)) cost += CROSSED_PILL_COST;
+  }
+  if (moved) {
+    for (const pill of placed) if (segmentHitsRect(anchor, end, pill)) cost += CROSSED_PILL_COST;
+  }
+  return cost < limit ? { tx, ty, box, anchor, moved, cost } : undefined;
+}
+
+/** The cheapest spot in the whole plot for a pill that has to be shown, near any of `anchors`. */
+function cheapestSpot(
+  scene: PillScene,
+  anchors: readonly CartesianPoint[],
+  offset: CartesianPoint,
+  limit: number,
+): PillSpot | undefined {
+  const { local, bounds } = scene;
+  const columnStep = (local.right - local.left) / 2;
+  const rowHeight = local.bottom - local.top + 4;
+  let best: ReturnType<typeof rateSpot>;
+  const consider = (anchor: CartesianPoint, x: number, y: number, besideAnchor = false) => {
+    best = rateSpot(scene, anchor, x, y, besideAnchor, best?.cost ?? limit) ?? best;
+  };
+
+  const slots = anchors.map((anchor) => {
+    const x = anchor.x + offset.x;
+    const y = anchor.y + offset.y;
+    const mirrorX = 2 * anchor.x - x - local.left - local.right;
+    const mirrorY = 2 * anchor.y - y - local.top - local.bottom;
+    for (const cx of [x, mirrorX]) {
+      for (const cy of [y, mirrorY]) consider(anchor, cx, cy, true);
+    }
+    return { anchor, x, y };
+  });
+  for (const { anchor, x, y } of slots) {
+    const right = bounds.right - local.right + columnStep;
+    const bottom = bounds.bottom - local.bottom + rowHeight;
+    const left = x - Math.ceil((x + local.left - bounds.left) / columnStep) * columnStep;
+    const top = y - Math.ceil((y + local.top - bounds.top) / rowHeight) * rowHeight;
+    for (let cx = left; cx < right; cx += columnStep) {
+      for (let cy = top; cy < bottom; cy += rowHeight) consider(anchor, cx, cy);
+    }
+  }
+  return best;
+}
+
 function layoutPills(
   items: readonly PillLayoutItem[],
   offsetX: number,
@@ -430,13 +580,44 @@ function layoutPills(
   occluders: readonly PillOccluder[],
   labelEverySeries: boolean,
   narrowPillLimit = NARROW_PILL_LIMIT,
+  keepSpots = false,
 ): void {
   const placed: RectBounds[] = [...obstacles];
+  const leaders: Leader[] = [];
   const narrow = bounds !== null && bounds.right - bounds.left < NARROW_PLOT_WIDTH;
   const limit = narrow ? narrowPillLimit : Infinity;
   const maxLeader = narrow ? NARROW_LEADER_MAX_LENGTH : LEADER_MAX_LENGTH;
   const lines = occluders.filter((occluder) => occluder.points.length > 0).map(boundOccluder);
   let shown = 0;
+
+  const sceneFor = (key: string, local: RectBounds, plot: RectBounds): PillScene => ({
+    local,
+    bounds: plot,
+    own: lines.find((line) => line.key === key),
+    others: lines.filter((line) => line.key !== key),
+    placed,
+    leaders,
+  });
+  const occupy = ({ box, anchor, moved }: PillSpot) => {
+    placed.push(box);
+    if (moved) leaders.push([anchor, nearestInRect(anchor, box)]);
+  };
+
+  // A pill keeps its spot through a zoom until the spot is taken or gets too costly.
+  const costLimit = keepSpots ? ZOOMED_COST_LIMIT : Infinity;
+  const kept = new Map<SVGGElement, PillSpot>();
+  if (keepSpots && bounds) {
+    for (const { node, label } of items) {
+      const local = label.visible ? pillLocalBox(node) : null;
+      if (!local) continue;
+      const scene = sceneFor(label.key, local, bounds);
+      const held = heldSpot(node, scene.own, bounds);
+      const spot = held && rateSpot(scene, held.anchor, held.tx, held.ty, !held.moved, costLimit);
+      if (!spot) continue;
+      kept.set(node, spot);
+      occupy(spot);
+    }
+  }
 
   for (const { node, label, anchors } of items) {
     const primary = { x: label.x, y: label.y };
@@ -445,7 +626,7 @@ function layoutPills(
     const local = bounds ? pillLocalBox(node) : null;
     if (!bounds || !local || !label.visible) {
       node.setAttribute('transform', `translate(${tx0},${ty0})`);
-      if (local) syncLeader(node, primary, label.color, local, tx0, ty0, false);
+      if (local) syncLeader(node, primary, local, tx0, ty0, false);
       continue;
     }
 
@@ -458,7 +639,7 @@ function layoutPills(
     };
     const ownCurve = anchors && lines.find((line) => line.key === label.key);
     let acrossOwnCurve: ReturnType<typeof placeNear>;
-    const placeNear = (anchor: CartesianPoint, avoidLines = true, reach = maxLeader) => {
+    const placeNear = (anchor: CartesianPoint) => {
       const ax = anchor.x + offsetX;
       const ay = anchor.y + offsetY;
       const mirrorX = 2 * anchor.x - ax - local.left - local.right;
@@ -476,8 +657,8 @@ function layoutPills(
       }
       const farSlots = () => {
         const columnStep = (local.right - local.left) / 2;
-        const colReach = Math.ceil((reach + local.right - local.left) / columnStep);
-        const rowReach = Math.ceil((reach + local.bottom - local.top) / rowHeight);
+        const colReach = Math.ceil((maxLeader + local.right - local.left) / columnStep);
+        const rowReach = Math.ceil((maxLeader + local.bottom - local.top) / rowHeight);
         const colMin = Math.max(
           -colReach,
           Math.floor((bounds.left - ax - local.left) / columnStep),
@@ -506,23 +687,16 @@ function layoutPills(
         for (const slot of slots) {
           const candidate = clampAt(slot);
           const { box } = candidate;
-          const end = {
-            x: Math.min(Math.max(anchor.x, box.left), box.right),
-            y: Math.min(Math.max(anchor.y, box.top), box.bottom),
-          };
+          const end = nearestInRect(anchor, box);
           const length = Math.hypot(end.x - anchor.x, end.y - anchor.y);
-          if (length > reach) continue;
+          if (length > maxLeader) continue;
           if (placed.some((other) => rectsStrictlyOverlap(box, other))) continue;
           const crossesOwn = ownCurve && coversPath(box, ownCurve);
-          if (
-            avoidLines &&
-            lines.some((line) => line.key !== label.key && coversPath(box, line, crossesOwn))
-          ) {
+          if (lines.some((line) => line.key !== label.key && coversPath(box, line, crossesOwn))) {
             continue;
           }
           const moved = Math.hypot(candidate.tx - ax, candidate.ty - ay) > LEADER_MIN_SHIFT;
           if (
-            avoidLines &&
             moved &&
             length >= LEADER_MIN_GAP &&
             leaderCrossesOtherPath(anchor, end, label.key, lines)
@@ -541,39 +715,43 @@ function layoutPills(
       return firstClean(candidates) ?? firstClean(farSlots());
     };
 
-    let chosen = shown < limit ? placeNear(primary) : undefined;
-    if (shown < limit && !chosen) {
-      for (const anchor of alternateAnchors(label.key, primary, lines, bounds, anchors)) {
-        chosen = placeNear(anchor);
-        if (chosen) break;
+    let chosen: PillSpot | undefined;
+    const alternates = alternateAnchors(label.key, primary, lines, bounds, anchors);
+    if (shown < limit && (labelEverySeries || label.anchorEnd)) {
+      // Curves with no point inside the plot (zoomed out of view) are left unlabeled.
+      const primaryInside = isInside(primary, bounds);
+      const scene = sceneFor(label.key, local, bounds);
+      chosen =
+        kept.get(node) ??
+        cheapestSpot(
+          scene,
+          primaryInside ? [primary, ...alternates] : alternates,
+          { x: offsetX, y: offsetY },
+          costLimit,
+        );
+      // Only when every spot is taken does a pill overlap another one.
+      if (!chosen && primaryInside && !keepSpots) {
+        chosen = { ...clampAt([tx0, ty0]), anchor: primary, moved: false };
       }
-    }
-    chosen ??= acrossOwnCurve;
-    // Naming every curve: reach anywhere in the plot on a leader line, then let the
-    // pill cross other lines, and only as a last resort overlap another pill. Curves
-    // anchored outside the plot (zoomed out of view) are left unlabeled.
-    const primaryInside =
-      primary.x >= bounds.left &&
-      primary.x <= bounds.right &&
-      primary.y >= bounds.top &&
-      primary.y <= bounds.bottom;
-    if (shown < limit && !chosen && (labelEverySeries || label.anchorEnd) && primaryInside) {
-      const plotReach = bounds.right - bounds.left + bounds.bottom - bounds.top;
-      chosen = placeNear(primary, true, plotReach);
-      for (const anchor of [primary, ...alternateAnchors(label.key, primary, lines, bounds)]) {
-        if (chosen) break;
-        chosen = placeNear(anchor, false);
+      if (chosen) {
+        const { anchor } = chosen;
+        const point =
+          scene.own?.points.findIndex(({ x, y }) => x === anchor.x && y === anchor.y) ?? -1;
+        lastSpots.set(node, { ...chosen, point });
       }
-      chosen ??= placeNear(primary, false, plotReach);
-      chosen ??= { ...clampAt([tx0, ty0]), anchor: primary, moved: false };
+    } else if (shown < limit) {
+      chosen = placeNear(primary);
+      for (const anchor of alternates) chosen ??= placeNear(anchor);
+      chosen ??= acrossOwnCurve;
     }
     if (!chosen) {
+      lastSpots.delete(node);
       const fallback = clampAt([tx0, ty0]);
       node.setAttribute('transform', `translate(${fallback.tx},${fallback.ty})`);
       node.style.opacity = '0';
       node.dataset.visible = '0';
       node.setAttribute(PLACEMENT_HIDDEN_ATTR, '');
-      syncLeader(node, primary, label.color, local, fallback.tx, fallback.ty, false);
+      syncLeader(node, primary, local, fallback.tx, fallback.ty, false);
       continue;
     }
     if (node.hasAttribute(PLACEMENT_HIDDEN_ATTR)) {
@@ -582,8 +760,8 @@ function layoutPills(
     }
 
     node.setAttribute('transform', `translate(${chosen.tx},${chosen.ty})`);
-    syncLeader(node, chosen.anchor, label.color, local, chosen.tx, chosen.ty, chosen.moved);
-    placed.push(chosen.box);
+    syncLeader(node, chosen.anchor, local, chosen.tx, chosen.ty, chosen.moved);
+    if (!kept.has(node)) occupy(chosen);
     shown++;
   }
 }
@@ -823,6 +1001,74 @@ function iconSpace(icon: LineLabelIconSpec | undefined): number {
   return icon ? icon.width + ICON_TEXT_GAP : 0;
 }
 
+/** Draws fitted pill segments as tspans, starting a new line at each break. */
+export function renderPillSegments<
+  TSegment extends { className: string; text: string; weight: string; fill: string },
+>(
+  text: PillText,
+  fitted: readonly FittedSegment<TSegment>[],
+  maxLineWidth: number,
+  measure: (text: string, weight: string) => number,
+): void {
+  const textX = Number(text.attr('x') ?? 0);
+  const lineHeight = pillTextSize(text) + 3;
+  // Translators can insert tspans without bound data; those match no key and exit.
+  text
+    .selectAll<SVGTSpanElement, FittedSegment<TSegment> | undefined>('tspan')
+    .data(fitted, (segment) => segment?.className ?? '')
+    .join('tspan')
+    .attr('class', (segment) => segment.className)
+    .attr('fill', (segment) => segment.fill)
+    .attr('font-weight', (segment) => segment.weight)
+    .attr('x', null)
+    .attr('dy', null)
+    .text((segment) => segment.text);
+  let lineWidth = 0;
+  text.selectAll<SVGTSpanElement, FittedSegment<TSegment>>('tspan').each(function (segment) {
+    const width = measure(segment.text, segment.weight);
+    if (lineWidth > 0 && (segment.lineBreak === true || lineWidth + width > maxLineWidth)) {
+      d3.select(this).attr('x', textX).attr('dy', lineHeight);
+      lineWidth = 0;
+    }
+    lineWidth += width;
+  });
+}
+
+/** Wraps "GPU (engine) · date" on a phone-width plot, so the date is never cut off. */
+export function wrapDateLabel(text: PillText, label: string, plotWidth: number): void {
+  const budget = pillWidthBudget(plotWidth) - 10;
+  const parts = /^(?<gpu>.*?)(?<engine> \([^()]*\))?(?: · (?<date>[^·]*))?$/u.exec(label)?.groups;
+  if (!Number.isFinite(budget) || !parts?.gpu) {
+    text.text(label);
+    return;
+  }
+  const { gpu, engine, date } = parts;
+  const measure = pillTextMeasure(text);
+  const head = [
+    { className: 'll-gpu', text: gpu, fill: 'white', weight: '700' },
+    ...(engine ? [{ className: 'll-engine', text: engine, fill: 'white', weight: '400' }] : []),
+  ];
+  renderPillSegments(
+    text,
+    [
+      ...fitPillSegments(head, budget, measure),
+      ...(date
+        ? [
+            {
+              className: 'll-date',
+              text: date,
+              fill: 'white',
+              weight: '600',
+              lineBreak: true as const,
+            },
+          ]
+        : []),
+    ],
+    Infinity,
+    measure,
+  );
+}
+
 export function renderLineLabels(
   group: d3.Selection<SVGGElement, unknown, null, undefined>,
   labels: readonly LineLabelPlacement[],
@@ -874,7 +1120,8 @@ export function renderLineLabels(
           .append('text')
           .attr('class', 'll-text')
           .attr('text-anchor', 'start')
-          .attr('dominant-baseline', 'central')
+          // Firefox draws a tspan inside a tspan off the line when dominant-baseline is set.
+          .attr('dy', '0.35em')
           .attr('fill', 'white')
           .attr('font-size', px(CHART_TYPE.lineLabel))
           .attr('font-weight', '600');
@@ -889,10 +1136,16 @@ export function renderLineLabels(
     .style('transition', 'opacity 150ms ease')
     .style('opacity', (label) => (label.visible ? opacity : 0));
 
+  // Phone-width plots get smaller pill text so the pills cover less of the curves.
+  const pillFontSize =
+    bounds !== null && bounds.right - bounds.left < NARROW_PLOT_WIDTH
+      ? NARROW_PILL_FONT_SIZE
+      : CHART_TYPE.lineLabel;
   selection.each(function (label) {
     const labelGroup = d3.select<SVGGElement, LineLabelPlacement>(this);
     options.configureGroup?.(labelGroup, label);
     const text = labelGroup.select<SVGTextElement>(':scope > text.ll-text');
+    text.attr('font-size', px(pillFontSize));
     const space = iconSpace(options.iconFor?.(label));
     if (space > 0) text.attr('x', space);
     else text.attr('x', null);
@@ -911,6 +1164,7 @@ export function renderLineLabels(
     const labelGroup = d3.select(node);
     const icon = options.iconFor?.(label);
     const space = iconSpace(icon);
+    labelGroup.select('.ll-leader').attr('stroke', label.color);
     labelGroup
       .select('.ll-bg')
       .attr('x', bbox.x - space - 5)
@@ -960,6 +1214,8 @@ export function updateRenderedLineLabels(
     obstacles?: readonly RectBounds[];
     labelEverySeries?: boolean;
     narrowPillLimit?: number;
+    /** The zoom factor. Back at 1, give or take rounding, the pills return to their first spots. */
+    zoom?: number;
   } = {},
 ): void {
   const byKey = new Map(labels.map((label) => [label.key, label]));
@@ -989,6 +1245,7 @@ export function updateRenderedLineLabels(
     options.occluders ?? [],
     options.labelEverySeries ?? false,
     options.narrowPillLimit,
+    (options.zoom ?? Infinity) > 1.001,
   );
 }
 

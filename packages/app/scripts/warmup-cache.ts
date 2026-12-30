@@ -1,15 +1,20 @@
 import { MODEL_OPTIONS, SCENARIO_OPTIONS } from '@/lib/catalog/data-mappings';
 import { scenarioToIslOsl } from '@semianalysisai/inferencex-constants';
+import { createAdminSql } from '@semianalysisai/inferencex-db/etl/db-utils';
 
 const MODELS = MODEL_OPTIONS;
 const SEQUENCES = SCENARIO_OPTIONS.map((s) => scenarioToIslOsl(s)).filter(
   (s): s is { isl: number; osl: number } => s !== null,
 );
 
+const LARGE_RESULT_REQUESTS = 500_000;
+
 // `--dashboard` warms only what dashboards request on first load (after a
 // deploy or an ingest); the default also walks history and recent dates.
+// `--large-results` only prepares the detail pages of very large AgentX results.
 const args = process.argv.slice(2).filter((a) => a !== '--');
 const dashboardOnly = args.includes('--dashboard');
+const largeResultsOnly = args.includes('--large-results');
 const rawUrl = args.find((a) => !a.startsWith('--')) ?? 'http://localhost:3000';
 const origin = new URL(rawUrl).origin;
 const bypassSecret = process.env.VERCEL_PROTECTION_BYPASS_SECRET;
@@ -18,6 +23,8 @@ const headers: Record<string, string> = {
   'Accept-Encoding': 'gzip, deflate, br, zstd',
   ...(bypassSecret ? { 'x-vercel-protection-bypass': bypassSecret } : {}),
 };
+// After an ingest the CDN may still hold the stale payload; this asks it to revalidate first.
+const freshHeaders = { ...headers, Pragma: 'no-cache', 'Cache-Control': 'no-cache' };
 
 let total = 0;
 let ok = 0;
@@ -29,18 +36,18 @@ function apiPath(path: string, params: Record<string, string> = {}): string {
   return search ? `${path}?${search}` : path;
 }
 
-async function hit(path: string): Promise<void> {
+async function hit(path: string, init?: RequestInit): Promise<void> {
   const url = `${origin}${path}`;
   total++;
   try {
     const start = performance.now();
-    const res = await fetch(url, { headers });
+    const res = await fetch(url, { headers, ...init });
     // The CDN only stores a streamed response that was read to the end.
     await res.arrayBuffer();
     const ms = Math.round(performance.now() - start);
-    if (res.ok) {
+    if (res.ok || res.status === 307) {
       ok++;
-      console.log(`  ✓ ${path}  (${ms}ms)`);
+      console.log(`  ✓ ${path}  (${ms}ms${res.status === 307 ? ', stored' : ''})`);
     } else {
       failed++;
       console.log(`  ✗ ${path}  ${res.status} (${ms}ms)`);
@@ -59,10 +66,7 @@ async function hitBatched(paths: string[]): Promise<void> {
 
 async function availableDates(): Promise<{ all: string[]; latestPerModel: string[] }> {
   try {
-    // After an ingest the CDN may still hold the stale payload; ask it to revalidate first.
-    const res = await fetch(`${origin}/api/v1/availability`, {
-      headers: { ...headers, Pragma: 'no-cache', 'Cache-Control': 'no-cache' },
-    });
+    const res = await fetch(`${origin}/api/v1/availability`, { headers: freshHeaders });
     if (!res.ok) return { all: [], latestPerModel: [] };
     const rows = (await res.json()) as { model: string; date: string }[];
     const latest = new Map<string, string>();
@@ -78,10 +82,29 @@ async function availableDates(): Promise<{ all: string[]; latestPerModel: string
   }
 }
 
-async function warmupCaches() {
-  const start = performance.now();
-  console.log(`Warming up${dashboardOnly ? ' dashboards' : ''}: ${origin}\n`);
+/**
+ * The first request for a very large run computes its response for up to 30 s and stores it. That
+ * takes up to 1.3 GB of server memory, so they go one at a time. A stored one only redirects.
+ */
+async function prepareLargeResults(): Promise<void> {
+  const sql = createAdminSql({ max: 1 });
+  const results = await sql<{ id: string }[]>`
+    select br.id
+    from benchmark_results br
+    join agentic_trace_replay atr on atr.id = br.trace_replay_id
+    where atr.request_count > ${LARGE_RESULT_REQUESTS}
+    order by br.id desc
+  `;
+  await sql.end();
+  // Stale redirects would answer at once and leave the CDN to refresh every result in parallel.
+  const init: RequestInit = { headers: freshHeaders, redirect: 'manual' };
+  for (const { id } of results) {
+    await hit(apiPath('/api/v1/request-chart-data', { id, charts: '1' }), init);
+    await hit(apiPath('/api/v1/request-timeline-lanes', { id }), init);
+  }
+}
 
+async function warmDashboards(): Promise<void> {
   console.log('Singleton endpoints:');
   await Promise.all([
     hit('/api/v1/availability'),
@@ -129,6 +152,13 @@ async function warmupCaches() {
     console.log(`\nWorkflow info (${recentDates.length} dates from availability):`);
     await hitBatched(recentDates.map((date) => apiPath('/api/v1/workflow-info', { date })));
   }
+}
+
+async function warmupCaches() {
+  const start = performance.now();
+  const target = largeResultsOnly ? ' large results' : dashboardOnly ? ' dashboards' : '';
+  console.log(`Warming up${target}: ${origin}\n`);
+  await (largeResultsOnly ? prepareLargeResults() : warmDashboards());
 
   const elapsed = ((performance.now() - start) / 1000).toFixed(1);
   console.log(`\nDone: ${ok}/${total} succeeded, ${failed} failed (${elapsed}s)`);

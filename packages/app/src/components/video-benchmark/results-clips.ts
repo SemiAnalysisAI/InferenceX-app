@@ -6,7 +6,8 @@ import { RESULTS_HARDWARE } from './points';
 import type { ResultCell } from './results';
 import { deploymentSettings, gpuLayout } from './settings';
 import { manifestSources, type StoredArtifact } from './stored';
-import type { VisualAssessment, VisualClip } from './visual-checks';
+import { clipScan, type PointScans } from './visual-checks';
+import { qualityFamily, type QualityArtifact } from './quality-family';
 import type { ClipQuality, UnscoredClip } from './reference-quality';
 
 /**
@@ -42,37 +43,19 @@ export interface ResultsClipSide extends CompareSide {
   hardwareKey: string;
   /** Exact recorded model, revision and generation settings, not a display label. */
   generationKey: string;
+  /** A matching descriptor does not guarantee a score for this clip. */
+  referenceFamily?: QualityArtifact | null;
   quality: Map<string, ClipQuality>;
   unscored: Map<string, ClipUnscored>;
-  visual?: ReadonlyMap<string, VisualAssessment>;
-  mediaShaByPath?: ReadonlyMap<string, string>;
+  /** Only the view API reads the frame scans with the clips. */
+  visual?: PointScans | 'read_failed';
+  /** The point's publication is approved; only then does the view API return its clip URLs. */
+  approved?: boolean;
   /** The CFG-parallel factor the cell's artifact records; null when unrecorded. */
   cfg?: number | null;
 }
 
-export function matchedVisualChecks(
-  scans: readonly VisualClip[],
-  cellId: string | null,
-  side: Pick<ResultsClipSide, 'records' | 'media' | 'mediaShaByPath'>,
-): Map<string, VisualAssessment> {
-  const visual = new Map<string, VisualAssessment>();
-  for (const record of side.records) {
-    const path = record.mediaPath;
-    if (!path || !side.media.has(path)) continue;
-    const sha = side.mediaShaByPath?.get(path);
-    if (!sha) continue;
-    const matches = scans.filter(
-      (scan) => scan.cell === cellId && scan.slot === record.slotId && scan.mediaSha === sha,
-    );
-    if (matches.length === 1) visual.set(record.slotId, matches[0].assessment);
-  }
-  return visual;
-}
-
-export function publishedResultsSide(
-  saved: StoredArtifact & { visual?: VisualClip[] },
-  point: VideoPoint,
-): ResultsClipSide {
+export function publishedResultsSide(saved: StoredArtifact, point: VideoPoint): ResultsClipSide {
   const manifestSha = point.id.split(':')[0];
   const sources = manifestSources(saved, manifestSha);
   if (sources.length !== 1) throw new Error('Selected observation is not published');
@@ -118,18 +101,12 @@ export function publishedResultsSide(
     else if (saved.qualityUnreadable)
       unscored.set(record.slotId, { reason: 'unreadable', fields: [] });
   }
-  const mediaShaByPath = new Map(sources[0].checksums);
-  const visual =
-    saved.visual && saved.sources.length === 1
-      ? matchedVisualChecks(saved.visual, cell.id, { ...side, mediaShaByPath })
-      : undefined;
   return {
     ...side,
-    ...(visual && { visual }),
-    mediaShaByPath,
     pointId: point.id,
     hardwareKey: point.hardwareKey ?? '',
     generationKey: identified ? (point.workloadKey ?? '') : '',
+    referenceFamily: qualityFamily(saved),
     quality,
     unscored,
     cfg: gpuLayout(deploymentSettings(bundle, cell, point)).cfg,
@@ -147,7 +124,6 @@ export interface ResultsClip {
   posterUrl?: string;
   quality: ClipQuality | null;
   unscored?: ClipUnscored;
-  visual?: VisualAssessment;
 }
 export interface ResultsClipGroup {
   key: string;
@@ -203,7 +179,6 @@ function buildClipGroups(sides: ResultsClipSide[]): ResultsClipGroup[] {
       group.clips.set(side.hardwareKey, {
         side,
         record,
-        visual: side.visual?.get(record.slotId),
         url: media?.url ?? '',
         previewUrl: media?.previewUrl,
         posterUrl: media?.posterUrl,
@@ -236,6 +211,44 @@ export function resultsClipReference(group: ResultsClipGroup | null, hidden: Rea
   return references.size === 1 ? [...references.values()][0] : null;
 }
 
+/**
+ * The URL the stage plays, for an approved publication only. Null for anything but a plain public
+ * link: a local replay path, credentials or a query string never leave through the API.
+ */
+function publicClipUrl({ side, url: original, previewUrl }: ResultsClip): string | null {
+  const played = previewUrl || original;
+  if (side.approved !== true || !URL.canParse(played)) return null;
+  const url = new URL(played);
+  return url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash
+    ? played
+    : null;
+}
+
+function scanEvidence({ side, record, url }: ResultsClip) {
+  if (!side.approved || !url) return {};
+  const scan = clipScan(side.visual ?? null, record.slotId);
+  return typeof scan === 'string'
+    ? { frameScanStatus: scan }
+    : { frameScanStatus: scan.status, visual: scan };
+}
+
+const clipEvidence = (hardware: string, clip: ResultsClip) => ({
+  hardware,
+  pointId: clip.side.pointId,
+  slotId: clip.record.slotId,
+  caseId: clip.record.caseId,
+  mediaPath: clip.record.mediaPath,
+  seconds: clip.record.seconds,
+  outcome: clip.record.outcome ?? null,
+  // As on the page, an unapproved run shows no file checks.
+  fileChecks: (clip.side.approved && clip.side.fileChecks?.get(clip.record.slotId)) || null,
+  url: publicClipUrl(clip),
+  referenceFamily: clip.side.referenceFamily ?? null,
+  quality: clip.quality,
+  unscored: clip.unscored ?? null,
+  ...scanEvidence(clip),
+});
+
 /** Same per-clip projection as the UI, including absent pairs; no per-cell PSNR aggregation. */
 export function resultsClipEvidence(sides: ResultsClipSide[]) {
   return resultsClipGroups(sides).map((group) => ({
@@ -243,15 +256,47 @@ export function resultsClipEvidence(sides: ResultsClipSide[]) {
     prompt: group.prompt,
     seed: group.seed,
     take: group.take,
-    clips: [...group.clips].map(([hardware, clip]) => ({
-      hardware,
-      pointId: clip.side.pointId,
-      slotId: clip.record.slotId,
-      caseId: clip.record.caseId,
-      mediaPath: clip.record.mediaPath,
-      quality: clip.quality,
-      unscored: clip.unscored ?? null,
-      ...(clip.visual && { visual: clip.visual }),
+    clips: [...group.clips].map(([hardware, clip]) => clipEvidence(hardware, clip)),
+  }));
+}
+
+/** Every measured request of each side, including those that made no valid clip and join no group. */
+export const resultsClipRequests = (sides: readonly ResultsClipSide[]) =>
+  sides.map((side) => ({
+    hardware: side.hardwareKey,
+    pointId: side.pointId,
+    requests: side.records.map((record) => ({
+      slotId: record.slotId,
+      caseId: record.caseId,
+      seed: record.seed,
+      status: record.status,
+      outcome: record.outcome ?? null,
+      valid: record.valid,
+      seconds: record.seconds,
+      attemptSeconds: record.attemptSeconds ?? null,
     })),
+  }));
+
+/** The other side's group for the subject's prompt: the same generation, prompt, seed and take. */
+export const pairedGroup = (groups: readonly ResultsClipGroup[], group: ResultsClipGroup | null) =>
+  group ? groups.find((g) => g.key === group.key) : undefined;
+
+/**
+ * The candidate's clips with the baseline clip of the same prompt, as the stage pairs them. Each
+ * side is grouped alone, since two deployments of one GPU share a hardware key.
+ */
+export function resultsClipPairs(candidate: ResultsClipSide, baseline: ResultsClipSide | null) {
+  const others = baseline ? resultsClipGroups([baseline]) : [];
+  const own = (group: ResultsClipGroup | undefined, side: ResultsClipSide | null) => {
+    const clip = side && group?.clips.get(side.hardwareKey);
+    return clip ? clipEvidence(side.hardwareKey, clip) : null;
+  };
+  return resultsClipGroups([candidate]).map((group) => ({
+    key: group.key,
+    prompt: group.prompt,
+    seed: group.seed,
+    take: group.take,
+    candidate: own(group, candidate),
+    baseline: own(pairedGroup(others, group), baseline),
   }));
 }

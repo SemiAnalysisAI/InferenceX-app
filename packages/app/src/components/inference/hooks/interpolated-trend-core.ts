@@ -1,5 +1,6 @@
 import {
   hermiteInterpolate,
+  lowestMeasured,
   monotoneSlopes,
   paretoFrontUpperLeft,
   reciprocalMetricAt,
@@ -36,6 +37,7 @@ import {
   benchmarkCurveDate,
   dedupeAgenticHistoryRuns,
 } from '@/lib/benchmarks/benchmark-run-selection';
+import { runIdFromUrl } from '@/lib/benchmarks/run-url';
 import { benchmarkRowPhysicalChips, rowToAggDataEntry } from '@/lib/benchmarks/benchmark-transform';
 import { modelSystemPower } from '@/lib/power/modeled-system-power';
 import { pricingCacheHitRate } from '@/lib/calculator/cache-pricing';
@@ -57,6 +59,7 @@ import {
   type GpuSpecs,
   type TcoBasis,
 } from '@/lib/catalog/constants';
+import { benchmarkRowPoolHardware } from '@/lib/catalog/pool-specs';
 import {
   supportedTokenMetrics,
   supportsTokenMetric,
@@ -92,6 +95,7 @@ type TrendPointBase = Pick<
   InferenceData,
   | 'x'
   | 'y'
+  | 'benchmark_type'
   | 'hw'
   | 'hwKey'
   | 'precision'
@@ -110,6 +114,8 @@ type TrendPointBase = Pick<
   | 'prefill_num_workers'
   | 'decode_num_workers'
   | 'chip_basis'
+  | 'prefill_hw'
+  | 'decode_hw'
   | 'isl'
   | 'osl'
   | 'total_prompt_tokens'
@@ -129,9 +135,6 @@ function withLegacyOutputThroughput(row: BenchmarkRow, entry: AggDataEntry): Agg
     ? { ...entry, output_tput_per_gpu: entry.tput_per_gpu }
     : entry;
 }
-
-const RUN_URL_PATTERN =
-  /^https:\/\/github\.com\/[^/]+\/[^/]+\/actions\/runs\/(?<id>\d+)(?:\/attempts\/\d+)?\/?$/;
 
 function createTrendRowPreparer(): (row: ChipBasisRow) => TrendRow | null {
   const canonical = new Map<string, string>();
@@ -183,8 +186,7 @@ function createTrendRowPreparer(): (row: ChipBasisRow) => TrendRow | null {
 
     if (row.run_url !== runUrl) {
       runUrl = row.run_url;
-      const id = runUrl?.match(RUN_URL_PATTERN)?.groups?.id;
-      runId = id === undefined ? undefined : Number(id);
+      runId = runIdFromUrl(runUrl);
     }
     const benchmarkType = isAgentic ? 'agentic_traces' : 'single_turn';
     let trendSource: TrendSource | undefined;
@@ -228,6 +230,7 @@ function createTrendRowPreparer(): (row: ChipBasisRow) => TrendRow | null {
     // Output-only sources store no total; their output rate orders the frontier.
     const tputPerGpu = metrics.tput_per_gpu ?? metrics.output_tput_per_gpu ?? 0;
     const inputTputPerGpu = metrics.input_tput_per_gpu ?? 0;
+    const poolHardware = benchmarkRowPoolHardware(row);
     return {
       row,
       hwKey,
@@ -237,6 +240,7 @@ function createTrendRowPreparer(): (row: ChipBasisRow) => TrendRow | null {
       point: {
         x: interactivity,
         y: tputPerGpu,
+        benchmark_type: row.benchmark_type,
         hw: row.hardware,
         hwKey,
         precision: row.precision,
@@ -255,6 +259,8 @@ function createTrendRowPreparer(): (row: ChipBasisRow) => TrendRow | null {
         prefill_num_workers: row.prefill_num_workers,
         decode_num_workers: row.decode_num_workers,
         chip_basis: row.chip_basis,
+        prefill_hw: poolHardware.prefill_hw,
+        decode_hw: poolHardware.decode_hw,
         isl: row.isl,
         osl: row.osl,
         total_prompt_tokens: (agenticEntry ?? metrics).total_prompt_tokens,
@@ -269,6 +275,7 @@ function createTrendRowPreparer(): (row: ChipBasisRow) => TrendRow | null {
         theoretical_cache_hit_rate: metrics.theoretical_cache_hit_rate,
       },
       derivedThroughput: {
+        ...poolHardware,
         tput_per_gpu: tputPerGpu,
         output_tput_per_gpu: metrics.output_tput_per_gpu ?? tputPerGpu,
         input_tput_per_gpu: inputTputPerGpu,
@@ -325,9 +332,9 @@ function trendPoint(
       trendRow.row,
       rowToAggDataEntry(trendRow.row, { modelSystemPower }),
     );
-    writeDerivedChartFields(point, trendRow.derivedEntry, request, specs);
+    writeDerivedChartFields(point, trendRow.derivedEntry, request, specs, tcoBasis);
   } else {
-    writeThroughputChartFields(point, trendRow.derivedThroughput, request, specs);
+    writeThroughputChartFields(point, trendRow.derivedThroughput, request, specs, tcoBasis);
   }
   if (priceRevenue && tokenRevenuePricing) {
     const revenue = tokenRevenuePerGpuHour(point, tokenRevenuePricing);
@@ -432,6 +439,8 @@ function recoverProportionalMultiplier(
  */
 interface InterpolationCurve {
   readonly frontier: InferenceData[];
+  readonly minX: number;
+  readonly maxX: number;
   readonly at: (targetInteractivity: number) => number | null;
 }
 
@@ -460,18 +469,25 @@ function buildInterpolationCurve(
 
   const ascending = frontier.every((p, i) => i === 0 || frontier[i - 1].x < p.x);
   const sorted = ascending ? frontier : [...frontier].toSorted((a, b) => a.x - b.x);
-  const minX = sorted[0].x;
+  const frontierMinX = sorted[0].x;
+  const minX = lowestMeasured(
+    points,
+    (p) => p.x,
+    (p) => extractMetric(p, frontierThroughputKey)!,
+  );
   const maxX = sorted.at(-1)!.x;
-  // No extrapolation — target must be within frontier range
+  // No extrapolation — target must be within the measured range
   const curve = (valueAt: (target: number) => number | null): InterpolationCurve => ({
     frontier,
-    at: (target) => (target < minX || target > maxX ? null : valueAt(target)),
+    minX,
+    maxX,
+    at: (target) =>
+      target < minX || target > maxX ? null : valueAt(Math.max(frontierMinX, target)),
   });
 
-  // Single point — only return if target matches exactly
   if (sorted.length === 1) {
     const value = extractMetric(sorted[0], metricKey);
-    return curve((target) => (Math.abs(target - minX) < 1e-6 ? value : null));
+    return curve(() => value);
   }
 
   // Extract metric values from frontier points. If ANY point is missing the
@@ -485,8 +501,7 @@ function buildInterpolationCurve(
   // Fleet Lifecycle interpolates the physical throughput, measured cache hit
   // fraction, and compatible input-token share independently, then prices that
   // operating point. Do the same for Historical Trends instead of splining
-  // already-multiplied dollar values. A partly measured cache frontier opts out
-  // of the discount as a whole rather than inventing a zero-hit knot.
+  // already-multiplied dollar values.
   if (metricKey === 'tokenRevenuePerGpuHour' && tokenRevenuePricing) {
     const interpolateBounded = (ys: number[]) => {
       const slopes = monotoneSlopes(xs, ys);
@@ -512,7 +527,7 @@ function buildInterpolationCurve(
       tokenRevenueFromRatesPerGpuHour(
         throughputAt(target),
         inputShareAt ? inputShareAt(target) : null,
-        cacheHitRateAt ? cacheHitRateAt(target) : null,
+        cacheHitRateAt ? cacheHitRateAt(target) : 0,
         tokenRevenuePricing,
       ),
     );
@@ -696,6 +711,8 @@ class TrendBucket {
   readonly index: number;
   readonly date: string;
   readonly time: number;
+  readonly minX: number;
+  readonly maxX: number;
   readonly at: InterpolationCurve['at'];
   readonly sources: readonly TrendSource[];
   readonly waterfallEligible: boolean;
@@ -704,13 +721,15 @@ class TrendBucket {
     index: number,
     date: string,
     time: number,
-    at: InterpolationCurve['at'],
+    { minX, maxX, at }: InterpolationCurve,
     sources: readonly TrendSource[],
     waterfallEligible: boolean,
   ) {
     this.index = index;
     this.date = date;
     this.time = time;
+    this.minX = minX;
+    this.maxX = maxX;
     this.at = at;
     this.sources = sources;
     this.waterfallEligible = waterfallEligible;
@@ -754,7 +773,7 @@ export function buildTrendCurves(
         bucketCount++,
         date,
         time,
-        curve.at,
+        curve,
         sources,
         !outputMetric ||
           curve.frontier.every(
@@ -773,6 +792,38 @@ export function buildTrendCurves(
   if (timeSorted) for (const group of byGroup.values()) group.sort((a, b) => a.time - b.time);
 
   return { byGroup, timeSorted };
+}
+
+/**
+ * The target a chart opens on: `preferred` when a line of `activeHwKeys` covers it, else the one
+ * most of their lines cover.
+ */
+export function defaultTrendTarget(
+  { byGroup }: TrendCurves,
+  preferred: number,
+  activeHwKeys: ReadonlySet<string>,
+): number {
+  const groups = [...byGroup].flatMap(([groupKey, group]) =>
+    activeHwKeys.has(groupKey.split('__')[0]) ? [group] : [],
+  );
+  const linesAt = (target: number) =>
+    groups.filter((group) => group.some(({ at }) => at(target) !== null)).length;
+  let best = preferred;
+  let bestLines = linesAt(preferred);
+  if (bestLines > 0) return preferred;
+  for (const { minX, maxX } of groups.flat()) {
+    const [edge, whole] = minX > preferred ? [minX, Math.ceil(minX)] : [maxX, Math.floor(maxX)];
+    const target = whole >= minX && whole <= maxX ? whole : edge;
+    const lines = linesAt(target);
+    if (
+      lines > bestLines ||
+      (lines === bestLines && Math.abs(target - preferred) < Math.abs(best - preferred))
+    ) {
+      best = target;
+      bestLines = lines;
+    }
+  }
+  return best;
 }
 
 export function evaluateTrendCurves(

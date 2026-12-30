@@ -6,14 +6,20 @@ import { withExplorerRoute } from '@/lib/agentic-workload-explorer/api';
 import { parsePagination } from '@/lib/agentic-workload-explorer/request';
 import { sanitizeModel } from '@semianalysisai/inferencex-db/proxytrace/shared/pricing';
 
+// A long session's 100-row page with hash lists passed Neon's 64 MB response limit.
+const MAX_LIMIT_WITH_HASH_IDS = 50;
+
 export const GET = withExplorerRoute(async ({ vis, req, params }) => {
   const { id } = params;
   const searchParams = req.nextUrl.searchParams;
-  const { limit, offset } = parsePagination(searchParams, { limit: 20 });
-  const sort = searchParams.get('sort') === 'desc' ? ('desc' as const) : ('asc' as const);
   // hashes=0 returns hash_ids as null plus a hashCount per request; the lists
   // are ~90% of the payload and most tabs only show the count.
   const includeHashIds = searchParams.get('hashes') !== '0';
+  const { limit, offset } = parsePagination(searchParams, {
+    limit: 20,
+    maxLimit: includeHashIds ? MAX_LIMIT_WITH_HASH_IDS : undefined,
+  });
+  const sort = searchParams.get('sort') === 'desc' ? ('desc' as const) : ('asc' as const);
 
   const [session, { requests, total }] = await Promise.all([
     getSessionById(id, vis),

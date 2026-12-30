@@ -1,7 +1,17 @@
-import { DB_MODEL_TO_DISPLAY, GPU_VENDORS } from '@semianalysisai/inferencex-constants';
+import {
+  DB_MODEL_TO_DISPLAY,
+  drafterVariantClaims,
+  GPU_VENDORS,
+  modelDrafterVariants,
+  resolveFrameworkPartLabel,
+} from '@semianalysisai/inferencex-constants';
 
+import { resolveEffectiveScenario } from '@/lib/benchmarks/default-scenario';
+import { getModelLabel, MODEL_PREFIX_MAPPING, Scenario } from '@/lib/catalog/data-mappings';
 import { buildAvailabilityHwKey } from '@/lib/charts/chart-utils';
-import { getVendor as getVendorKey, type Vendor } from '@/lib/charts/dynamic-colors';
+import { getVendor as getVendorKey, type Vendor, VENDOR_LABELS } from '@/lib/charts/dynamic-colors';
+import { getFrameworkLabel } from '@/lib/shared/utils';
+import { matchesSearch } from '@/lib/shared/search-match';
 import type {
   SubmissionSummaryRow,
   SubmissionVolumeRow,
@@ -10,6 +20,32 @@ import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
 
 export function getVendor(hardware: string): string {
   return GPU_VENDORS[hardware] ?? 'Unknown';
+}
+
+export function getModelDisplayName(dbModel: string): string {
+  const displayModel = MODEL_PREFIX_MAPPING[dbModel];
+  if (displayModel) return getModelLabel(displayModel);
+  return dbModel;
+}
+
+/** Matches the stored keys and the names that the table shows for them. */
+export function matchesSubmissionSearch(row: SubmissionSummaryRow, search: string): boolean {
+  const model = DB_MODEL_TO_DISPLAY[row.model];
+  return matchesSearch(
+    [
+      row.hardware,
+      getVendor(row.hardware),
+      row.model,
+      model ?? '',
+      getModelDisplayName(row.model),
+      row.precision,
+      row.spec_method,
+      resolveFrameworkPartLabel(model, row.spec_method),
+      row.framework,
+      getFrameworkLabel(row.framework, model),
+    ],
+    search,
+  );
 }
 
 export const submissionRowKey = (row: SubmissionSummaryRow): string =>
@@ -55,33 +91,39 @@ export function buildInferenceCompareUrl(
   currentRow: SubmissionSummaryRow,
   previousRow: SubmissionSummaryRow,
 ): string | null {
-  const displayModel = DB_MODEL_TO_DISPLAY[currentRow.model];
-  if (!displayModel) return null;
+  const { model, framework, spec_method, scenarios } = currentRow;
+  const displayModel = DB_MODEL_TO_DISPLAY[model];
+  const shared = scenarios.filter((scenario) => previousRow.scenarios.includes(scenario));
+  if (!displayModel || shared.length === 0) return null;
+  const scenario = resolveEffectiveScenario({
+    selectedScenario: Scenario.EightK_OneK,
+    availableScenarios: shared as Scenario[],
+    availabilityLoaded: true,
+  })!;
   const hwKey = buildAvailabilityHwKey(
     currentRow.hardware,
-    currentRow.framework,
-    currentRow.spec_method,
+    framework,
+    spec_method,
     currentRow.disagg,
+    scenario === Scenario.AgenticTraces ? 'agentic_traces' : undefined,
   );
   const params = new URLSearchParams({
     g_model: displayModel,
     g_rundate: currentRow.date,
+    i_seq: scenario,
     i_gpus: hwKey,
     i_dstart: previousRow.date,
     i_dend: currentRow.date,
     i_prec: currentRow.precision,
   });
+  const graph = modelDrafterVariants(displayModel).find((variant) =>
+    drafterVariantClaims(variant, spec_method, framework),
+  );
+  if (graph) params.set('g_engine', graph.id);
   return `${getDashboardRoute('inference').path}?${params.toString()}`;
 }
 
-export const SUBMISSION_VENDORS: readonly Vendor[] = [
-  'nvidia',
-  'amd',
-  'openai',
-  'google',
-  'huawei',
-  'unknown',
-];
+export const SUBMISSION_VENDORS = Object.keys(VENDOR_LABELS) as Vendor[];
 
 export type VendorCounts = Partial<Record<Vendor, number>>;
 

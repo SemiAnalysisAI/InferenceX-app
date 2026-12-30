@@ -110,10 +110,6 @@ export function promptKey(group: ResultsClipGroup): string {
 export const stagePrompt = (groups: readonly ResultsClipGroup[], key: string | null) =>
   groups.find((group) => promptKey(group) === key) ?? groups[0] ?? null;
 
-/** The other side's group for the subject's prompt: the same generation, prompt, seed and take. */
-export const pairedGroup = (groups: readonly ResultsClipGroup[], group: ResultsClipGroup | null) =>
-  group ? groups.find((g) => g.key === group.key) : undefined;
-
 export interface StageCandidate {
   point: VideoPoint;
   /** Undefined while its published read is in flight; null when there is none. */

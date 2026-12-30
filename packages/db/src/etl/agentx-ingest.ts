@@ -19,6 +19,9 @@ export const CACHE_RATE_KEYS = [
   'server_external_cache_hit_rate',
 ];
 
+// Extra requests with at most this share of the prompt shift a cache rate by under a point.
+const MINOR_EXCESS = 0.01;
+
 const matches = (n: number | null | undefined, expected: number | undefined) =>
   expected !== undefined && typeof n === 'number' && agrees(n, expected);
 const mismatch = (n: number | null | undefined, expected: number | undefined) =>
@@ -698,6 +701,13 @@ export function applyAgentxScrape(
       useFrontend ? 0 : splitPopulation,
       useFrontend ? 0 : workerAborts || 0,
     );
+    // Workers measure the rates, so their extra requests count even beside a frontend pair.
+    const extra = Math.max(population, splitPopulation, workerAborts || 0) - completed;
+    const extraPrompt = metrics.total_prompt_tokens! / candidate.clientPromptTokens - 1;
+    if (extra > 0 && extra <= completed * MINOR_EXCESS && Math.abs(extraPrompt) <= MINOR_EXCESS) {
+      if (!metrics.server_cache_incomplete) metrics.server_cache_worker_excess_requests = extra;
+      return;
+    }
     if (population > completed && Number.isSafeInteger(population)) {
       const cache = Object.fromEntries(
         [

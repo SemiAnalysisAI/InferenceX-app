@@ -9,6 +9,7 @@ import {
   clearPerfRulers,
   computeIsoXRulerGeometry,
   computePerfRulerLabelLayout,
+  perfRulerLabelFontSize,
   computePerfRulerLabelLayouts,
   deletePerfRuler,
   formatPerfRatio,
@@ -682,5 +683,23 @@ describe('clampIsoX', () => {
 
   it('returns null for a non-finite x', () => {
     expect(clampIsoX(Number.NaN, A, B)).toBeNull();
+  });
+});
+
+describe('perfRulerLabelFontSize', () => {
+  it('shrinks ratio labels on phone-width charts only', () => {
+    expect(perfRulerLabelFontSize(324)).toBe(14);
+    expect(perfRulerLabelFontSize(324, 24)).toBe(14);
+    expect(perfRulerLabelFontSize(800)).toBe(32);
+    expect(perfRulerLabelFontSize(800, 24)).toBe(24);
+    expect(perfRulerLabelFontSize(undefined)).toBe(32);
+  });
+
+  it('pulls a narrow chart label closer to its ruler', () => {
+    const geometry = { x: 100, y1: 100, y2: 200, ratioLabel: '1.98x' };
+    const wide = computePerfRulerLabelLayout(geometry, { chartWidth: 800, chartHeight: 400 });
+    const narrow = computePerfRulerLabelLayout(geometry, { chartWidth: 324, chartHeight: 400 });
+    expect(wide.labelX - geometry.x).toBe(46);
+    expect(narrow.labelX - geometry.x).toBeCloseTo(46 * (14 / 32));
   });
 });

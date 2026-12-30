@@ -2,14 +2,13 @@
 
 import { useCallback, useMemo, useState } from 'react';
 
-import { interpolateForGPU } from '@/components/calculator/interpolation';
 import type { GPUDataPoint, InterpolatedResult } from '@/components/calculator/types';
 import { track } from '@/lib/analytics/analytics';
 import { cn } from '@/lib/shared/utils';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { Input } from '@/components/ui/input';
 import { useScrollFade } from '@/hooks/useScrollFade';
-import { fmtCost, fmtTput } from '@/lib/compare/compare-table-view';
+import { fmtCost, fmtTput, resultAtTarget } from '@/lib/compare/compare-table-view';
 
 const STRINGS = {
   en: {
@@ -77,7 +76,8 @@ interface ColumnData extends ColumnIntent {
 
 interface MetricRow {
   label: string;
-  extract: (r: InterpolatedResult) => number;
+  /** Null when the figure is unavailable: shown as a dash and never the winner. */
+  extract: (r: InterpolatedResult) => number | null;
   format: (v: number) => string;
   direction: 'higher' | 'lower';
 }
@@ -91,13 +91,14 @@ const METRICS: MetricRow[] = [
   },
   {
     label: 'Cost ($/M tok)',
-    extract: (r) => r.cost,
+    // No published rate reads as cost 0.
+    extract: (r) => (r.cost > 0 ? r.cost : null),
     format: fmtCost,
     direction: 'lower',
   },
   {
     label: 'tok/s/MW',
-    extract: (r) => r.tpPerMw,
+    extract: (r) => (r.tpPerMw > 0 ? r.tpPerMw : null),
     format: (v) => Math.round(v).toLocaleString('en-US'),
     direction: 'higher',
   },
@@ -146,21 +147,11 @@ export function CompareInterpolatedTable({
         ...column,
         a:
           gpuDataPointsA.length > 0
-            ? interpolateForGPU(
-                gpuDataPointsA,
-                column.target,
-                'interactivity_to_throughput',
-                'costh',
-              )
+            ? resultAtTarget(gpuDataPointsA, column.target)
             : (ssrRows[index]?.a ?? null),
         b:
           gpuDataPointsB.length > 0
-            ? interpolateForGPU(
-                gpuDataPointsB,
-                column.target,
-                'interactivity_to_throughput',
-                'costh',
-              )
+            ? resultAtTarget(gpuDataPointsB, column.target)
             : (ssrRows[index]?.b ?? null),
       })),
     [columnIntents, gpuDataPointsA, gpuDataPointsB, ssrRows],

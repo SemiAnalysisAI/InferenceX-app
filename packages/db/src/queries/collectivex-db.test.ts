@@ -1,20 +1,24 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { brotliDecompressSync } from 'node:zlib';
 
 import { PGlite } from '@electric-sql/pglite';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 
 import { type ChangelogEntry, linkRows } from '../collectivex/changelog';
+import { compactDataset } from '../collectivex/compact';
 import { historical } from '../collectivex/legacy-changelog-fixture';
 import { buildUploadedRun, validateResults } from '../collectivex/results-upload';
 import { makeRawMatrix, makeRawShard } from '../collectivex/test-fixture';
-import { planUpload } from '../ingest-collectivex';
+import { planUpload, storeUpload } from '../ingest-collectivex';
 import { pgliteDriverSql, type PgliteSql } from '../lib/test-pglite';
 import {
   collectiveXDatasetFromRow,
   deleteCollectiveXRun,
+  getCollectiveXDataset,
   getCollectiveXRun,
+  getCompactCollectiveXRun,
   getLatestCollectiveXRun,
   getMaxCollectiveXRunId,
   listCollectiveXChangelog,
@@ -89,10 +93,12 @@ function resultsDir(docs: Json[], matrix: Json = cases): string {
 /** Plan and store one upload the way the CLI does. */
 async function upload(docs: Json[], now: Date) {
   const planned = await planUpload(sql, resultsDir(docs), now);
-  const stored = await upsertCollectiveXRun(sql, planned.run, planned.docs, {
-    expectedMaxRunId: planned.maxStoredRunId,
-  });
+  const stored = await storeUpload(sql, planned, []);
   return { ...planned, stored };
+}
+
+function skusOf(docs: unknown[]): string[] {
+  return docs.map((doc) => (doc as Json).identity.case_factors.sku as string).toSorted();
 }
 
 /** One run built from files alone, for direct upsert tests. */
@@ -177,6 +183,42 @@ describe('CollectiveX runs from uploaded results in PostgreSQL', () => {
     expect(earlier?.docs).toHaveLength(2);
   });
 
+  it('reads a run from its compact form without touching its documents', async () => {
+    const first = await upload([mi300x, mi325x], FIRST_AT);
+    const second = await upload([h200], SECOND_AT);
+    const latest = collectiveXDatasetFromRow((await getLatestCollectiveXRun(sql, 1))!);
+    const earlier = collectiveXDatasetFromRow((await getCollectiveXRun(sql, 1, first.run.run_id))!);
+    await sql`DELETE FROM cx_run_docs`;
+
+    const stored = brotliDecompressSync((await getCompactCollectiveXRun(sql, 1))!).toString();
+    expect(JSON.parse(stored)).toEqual(compactDataset(latest));
+    expect(await getCollectiveXDataset(sql, 1)).toEqual(latest);
+    expect(await getCollectiveXDataset(sql, 1, second.run.run_id)).toEqual(latest);
+    expect(await getCollectiveXDataset(sql, 1, first.run.run_id)).toEqual(earlier);
+    expect(await getCollectiveXDataset(sql, 1, '1')).toBeNull();
+    expect(await getCollectiveXDataset(sql, 2)).toBeNull();
+  });
+
+  it('assembles the latest run from its documents while its compact form is outdated', async () => {
+    await upload([mi300x, mi325x], FIRST_AT);
+    const second = await upload([h200], SECOND_AT);
+    const latest = collectiveXDatasetFromRow((await getLatestCollectiveXRun(sql, 1))!);
+    await sql`
+      UPDATE cx_runs SET compact_version = compact_version - 1 WHERE run_id = ${second.run.run_id}
+    `;
+    expect(await getCompactCollectiveXRun(sql, 1)).toBeNull();
+    expect(await getCollectiveXDataset(sql, 1)).toEqual(latest);
+  });
+
+  it('replaces the compact form together with the documents of the same run', async () => {
+    const first = runOf([mi300x, mi325x], FIRST_AT);
+    await upsertCollectiveXRun(sql, first.run, first.docs);
+    const again = runOf([mi300x], FIRST_AT);
+    await expect(upsertCollectiveXRun(sql, again.run, again.docs)).resolves.toBe('replaced');
+    const row = await getLatestCollectiveXRun(sql, 1);
+    expect(await getCollectiveXDataset(sql, 1)).toEqual(collectiveXDatasetFromRow(row!));
+  });
+
   it('replaces a stored case with its re-uploaded result', async () => {
     await upload([mi300x, mi325x], FIRST_AT);
     const rerun = { ...result('mi300x', 'amd', NVIDIA_SHA), notes: ['rerun'] };
@@ -207,6 +249,64 @@ describe('CollectiveX runs from uploaded results in PostgreSQL', () => {
     expect(await listCollectiveXRuns(sql, 1)).toHaveLength(1);
   });
 
+  it('does not bring back the cases of a merge base deleted after the upload was planned', async () => {
+    const base = await upload([mi300x], FIRST_AT);
+    const other = runOf([h200], SECOND_AT, base.run.run_id);
+    await upsertCollectiveXRun(sql, { ...other.run, version: 2 }, other.docs);
+    const planned = await planUpload(sql, resultsDir([mi325x]), SECOND_AT);
+    expect(planned.plan.baseRunId).toBe(base.run.run_id);
+    await deleteCollectiveXRun(sql, base.run.run_id);
+
+    expect(await storeUpload(sql, planned, [])).toBe('stale');
+    const latest = await getLatestCollectiveXRun(sql, 1);
+    expect(skusOf(latest?.docs ?? [])).not.toContain('mi300x');
+  });
+
+  it('keeps the cases of an upload stored under the id of a deleted run', async () => {
+    const early = new Date('2026-10-01T00:00:00Z');
+    const base = await upload([mi300x], FIRST_AT);
+    const other = runOf([h200], early, base.run.run_id);
+    await upsertCollectiveXRun(sql, { ...other.run, version: 2 }, other.docs);
+    const stalePlan = await planUpload(sql, resultsDir([mi325x]), early);
+    await deleteCollectiveXRun(sql, other.run.run_id);
+    const reused = await upload([b200], early);
+    expect(reused.run.run_id).toBe(other.run.run_id);
+    expect(reused.stored).toBe('inserted');
+
+    expect(await storeUpload(sql, stalePlan, [])).toBe('stale');
+    const latest = await getLatestCollectiveXRun(sql, 1);
+    expect(skusOf(latest?.docs ?? [])).toContain('b200-nscale');
+  });
+
+  it('stores neither the run nor its changelog entries when linking fails', async () => {
+    const base = await upload([mi300x], FIRST_AT);
+    const planned = await planUpload(sql, resultsDir([mi325x]), SECOND_AT);
+    const [link] = linkRows(
+      [
+        {
+          index: 0,
+          date: '2026-10-29',
+          prNumber: 7,
+          prLink: 'https://github.com/SemiAnalysisAI/InferenceX/pull/7',
+          pools: ['mi325x'],
+          selectors: {},
+          description: 'new mi325x kernels',
+        },
+      ],
+      planned.run.matrix,
+      { runId: planned.run.run_id, docs: planned.docs },
+      planned.latest && { runId: planned.latest.run_id, docs: planned.latest.docs },
+    );
+    await expect(
+      storeUpload(sql, planned, [link, { ...link, entry_index: 1, description: null as never }]),
+    ).rejects.toThrow();
+
+    const latest = await getLatestCollectiveXRun(sql, 1);
+    expect(latest?.run_id).toBe(base.run.run_id);
+    const [{ count }] = await sql`SELECT count(*)::int AS count FROM cx_changelog_entries`;
+    expect(count).toBe(0);
+  });
+
   it('refuses a run id held by another source', async () => {
     const first = runOf([mi300x], FIRST_AT);
     await upsertCollectiveXRun(sql, first.run, first.docs);
@@ -226,6 +326,7 @@ describe('CollectiveX runs from uploaded results in PostgreSQL', () => {
     await upsertCollectiveXRun(sql, empty.run, empty.docs);
     expect(await getLatestCollectiveXRun(sql, 1)).toBeNull();
     expect(await getCollectiveXRun(sql, 1, empty.run.run_id)).toBeNull();
+    expect(await getCompactCollectiveXRun(sql, 1, empty.run.run_id)).toBeNull();
     expect(await listCollectiveXRuns(sql, 1)).toEqual([]);
   });
 
@@ -384,7 +485,8 @@ describe('CollectiveX changelog links in PostgreSQL', () => {
 describe('migration 005', () => {
   it('drops lazy-ingest runs that would outrank uploaded runs, and forbids new ones', async () => {
     const legacyDb = await PGlite.create();
-    await applyMigrations(legacyDb, (name) => name < '005');
+    // 008 only adds the compact columns, which every write fills.
+    await applyMigrations(legacyDb, (name) => name < '005' || name >= '008');
     const legacy = await pgliteDriverSql(legacyDb);
     try {
       const first = runOf([mi300x], FIRST_AT);
@@ -397,7 +499,7 @@ describe('migration 005', () => {
       const before = await getLatestCollectiveXRun(legacy, 1);
       expect(before?.run_id).toBe('37459990486');
 
-      await applyMigrations(legacyDb, (name) => name >= '005');
+      await applyMigrations(legacyDb, (name) => name >= '005' && name < '008');
       const after = await getLatestCollectiveXRun(legacy, 1);
       expect(after?.run_id).toBe(first.run.run_id);
       const [{ count }] = await legacy`SELECT count(*)::int AS count FROM cx_run_docs`;

@@ -1,6 +1,6 @@
 // @test-environment jsdom
 
-import React, { act } from 'react';
+import React, { act, startTransition, useEffect, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 import { settle, stubGlobal, unstubAllGlobals } from '@/test/helpers';
@@ -121,6 +121,28 @@ afterEach(() => {
   unstubAllGlobals();
 });
 
+/**
+ * A router navigation to `href` commits in a transition outside act(). Next pushes the URL in the
+ * commit and `onCommit` runs there too, before React runs the departing provider's passive
+ * cleanups in a later task. Resolves from the next page's passive effect, after those cleanups.
+ */
+function leaveFor(href: string, onCommit: () => void): Promise<void> {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  function NextPage() {
+    useLayoutEffect(() => {
+      History.prototype.pushState.call(window.history, {}, '', href);
+      onCommit();
+    }, []);
+    useEffect(() => resolve(), []);
+    return null;
+  }
+  globalThis.IS_REACT_ACT_ENVIRONMENT = false;
+  startTransition(() => root.render(<NextPage />));
+  return promise.finally(() => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  });
+}
+
 describe('OverviewNavigationProvider', () => {
   it('ignores an older selector response after fresh server props arrive', async () => {
     const { settlers } = deferredFetch();
@@ -140,6 +162,27 @@ describe('OverviewNavigationProvider', () => {
     await settle();
 
     expect(readProbe('tier')).toBe('100');
+  });
+
+  it('leaves the next page entry alone when a selector response lands before the cleanups run', async () => {
+    const { settlers } = deferredFetch();
+    renderProvider(pageData(50), '/overview');
+    act(() => selectTier?.());
+    expect(window.location.search).toBe('?tier=75');
+
+    await leaveFor('/inference?g_model=x', () => settlers[0]?.resolve(Response.json(pageData(75))));
+
+    expect(window.location.pathname + window.location.search).toBe('/inference?g_model=x');
+  });
+
+  it('leaves the other locale entry alone when a selector response lands after a language switch', async () => {
+    const { settlers } = deferredFetch();
+    renderProvider(pageData(50), '/overview');
+    act(() => selectTier?.());
+
+    await leaveFor('/zh/overview', () => settlers[0]?.resolve(Response.json(pageData(75))));
+
+    expect(window.location.pathname + window.location.search).toBe('/zh/overview');
   });
 
   it('does not write history or route after the provider unmounts', async () => {

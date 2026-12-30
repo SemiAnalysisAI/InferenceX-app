@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { BottomToast } from '@/components/ui/bottom-toast';
 import { ChartPointDetails } from '@/components/ui/chart-point-details';
 import VideoPointClip from '@/components/video-benchmark/VideoPointClip';
 
@@ -29,6 +30,33 @@ function SameSeries() {
           <div style={{ height: 600 }}>Configuration</div>
         </ChartPointDetails>
       </div>
+    </div>
+  );
+}
+
+function PinBelowPlot({ offset }: { offset: number }) {
+  const [pinned, setPinned] = useState(false);
+  return (
+    <div style={{ paddingTop: offset - 20, paddingBottom: 900 }}>
+      <button style={{ display: 'block', height: 20 }} onClick={() => setPinned(true)}>
+        Pin a point
+      </button>
+      {pinned && (
+        <ChartPointDetails
+          title="GB300 NVL72"
+          metrics={[{ value: '47.47M', label: 'Total Tokens per $1 TCO' }]}
+          links={[{ action: 'reproduce', label: 'Reproduce' }]}
+          onClose={() => {}}
+        >
+          <div style={{ height: 200 }}>Configuration</div>
+        </ChartPointDetails>
+      )}
+      <BottomToast
+        icon={null}
+        title="Every Result Is Reproducible"
+        description="Each data point is produced by a public GitHub Actions run."
+        testId="docked-toast"
+      />
     </div>
   );
 }
@@ -91,6 +119,22 @@ describe('ChartPointDetails', () => {
         expect($metric[0].getBoundingClientRect().bottom).to.be.at.most(812);
       });
       if (offset === 350) cy.window().its('scrollY').should('equal', 0);
+    });
+  }
+
+  for (const offset of [550, 630]) {
+    it(`shows the action buttons above a toast docked to a phone at y=${offset}`, () => {
+      cy.viewport(402, 695);
+      cy.scrollTo('top', { ensureScrollable: false });
+      cy.mount(<PinBelowPlot offset={offset} />);
+      cy.get('[data-testid="docked-toast"]').should('have.css', 'opacity', '1');
+      cy.contains('button', 'Pin a point').click({ scrollBehavior: false });
+      cy.get('[data-action="reproduce"]').should(($button) => {
+        const toast = $button[0].ownerDocument.querySelector('[data-testid="docked-toast"]')!;
+        expect($button[0].getBoundingClientRect().bottom).to.be.at.most(
+          toast.getBoundingClientRect().top,
+        );
+      });
     });
   }
 

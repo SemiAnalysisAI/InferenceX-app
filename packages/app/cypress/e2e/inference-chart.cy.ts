@@ -14,7 +14,6 @@ import {
   fastForwardQueryRetry,
   unlockAgenticGate,
   interceptBenchmarkPresence,
-  interceptDerivedAgenticMetrics,
   selectXAxisMode,
 } from '../support/e2e';
 import {
@@ -256,7 +255,7 @@ describe('Inference Chart', () => {
     cy.get('[data-testid="option-help-content-y_tokenRevenuePerGpuHour"]')
       .should('contain.text', 'OpenRouter')
       .and('contain.text', 'Agentic cache hit combines GPU and external cache')
-      .and('contain.text', 'A partially measured cache frontier receives no cache discount.')
+      .and('contain.text', 'Agentic results with an unknown cache hit rate are left out.')
       .and('contain.text', '$/GPU/hr =')
       .and(($body) => {
         expect($body.text()).not.to.include('—');
@@ -577,7 +576,6 @@ describe('AgentX replaces a complete curve while preserving an unofficial compar
         evaluations: [],
       },
     }).as('replacementOverlay');
-    interceptDerivedAgenticMetrics();
     cy.viewport(1440, 900);
     cy.visit(
       `/infx/inference?g_model=GLM-5.2&unofficialrun=${runId}&i_seq=agentic-traces&i_pctl=p90&i_metric=y_tpPerGpu`,

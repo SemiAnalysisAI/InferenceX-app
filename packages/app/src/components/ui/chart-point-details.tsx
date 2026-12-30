@@ -94,7 +94,9 @@ export function ChartPointDetails<A extends string = string>({
         body.querySelector('tr[aria-current]') ??
         body.querySelector(':is(.pinned-metrics, dl) > div');
       const visibleThrough = first?.getBoundingClientRect().bottom ?? bottom;
-      if (top >= 0 && visibleThrough <= window.innerHeight) return;
+      const dockedToast =
+        Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0;
+      if (top >= 0 && visibleThrough <= window.innerHeight - dockedToast) return;
     }
     panel.scrollIntoView?.({ block: 'nearest' });
   }, [title, subtitle, date, mobile, mobilePoint]);

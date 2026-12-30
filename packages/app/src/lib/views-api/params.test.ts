@@ -18,6 +18,7 @@ import {
   parseEnumParam,
   parseFormatParam,
   parseFreeListParam,
+  parsePueParam,
   parseListParam,
   parseMetricParam,
   parseNumberParam,
@@ -225,14 +226,15 @@ describe('parseFormatParam', () => {
 });
 
 describe('parseRunIdParam / parseRunIdListParam', () => {
-  it('accepts positive digit strings and treats empty as absent', () => {
+  it('accepts signed digit strings and treats empty as absent', () => {
     expect(parseRunIdParam('123')).toBe('123');
+    expect(parseRunIdParam('-33')).toBe('-33');
     expect(parseRunIdParam('')).toBeUndefined();
     expect(parseRunIdParam(null)).toBeUndefined();
   });
 
   it('rejects anything Number() would have coerced', () => {
-    for (const value of ['0', '1e3', '0x10', '+5', '-1', '1.5', 'abc', ' 7']) {
+    for (const value of ['0', '-0', '1e3', '0x10', '+5', '1.5', 'abc', ' 7']) {
       expect(() => parseRunIdParam(value, 'runId'), value).toThrow(ViewsApiParamError);
     }
   });
@@ -243,6 +245,7 @@ describe('parseRunIdParam / parseRunIdListParam', () => {
     const nine = Array.from({ length: MAX_RUN_ID_LIST + 1 }, (_, i) => String(i + 1)).join(',');
     expect(() => parseRunIdListParam(nine, 'runs')).toThrow(ViewsApiParamError);
     expect(() => parseRunIdListParam('1,x', 'runs')).toThrow(ViewsApiParamError);
+    expect(() => parseRunIdListParam('1,-33', 'runs')).toThrow(ViewsApiParamError);
   });
 });
 
@@ -281,5 +284,25 @@ describe('matchesHardware', () => {
     expect(matchesHardware('B200_sglang', ['b200_sglang'])).toBe(true);
     expect(matchesHardware('B200_sglang', ['b200_vllm'])).toBe(false);
     expect(matchesHardware('mi355x', ['b200'])).toBe(false);
+  });
+});
+
+describe('parsePueParam', () => {
+  it('omits an absent or empty pue and accepts a finite value of at least 1', () => {
+    expect(parsePueParam(null)).toBeUndefined();
+    expect(parsePueParam('')).toBeUndefined();
+    expect(parsePueParam('1')).toBe(1);
+    expect(parsePueParam('1.5')).toBe(1.5);
+  });
+
+  it.each(['abc', '0.99', '0', '-2', 'Infinity', 'NaN', '1e999'])('rejects pue=%s', (value) => {
+    let thrown: unknown;
+    try {
+      parsePueParam(value);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(ViewsApiParamError);
+    expect((thrown as ViewsApiParamError).param).toBe('pue');
   });
 });

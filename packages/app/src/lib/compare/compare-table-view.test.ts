@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'bun:test';
 
+import { buildGpuGroups } from '@/components/calculator/throughput-data';
 import type { GPUDataPoint } from '@/components/calculator/types';
+import type { BenchmarkRow } from '@/lib/api/api';
+import { Scenario } from '@/lib/catalog/data-mappings';
 import {
   type CompareTableData,
   type CompareTableViewInput,
@@ -8,6 +11,9 @@ import {
   fmtCost,
   pinTablePrecisions,
   resolveCompareTableView,
+  splitPointsByGpu,
+  splitPointsByPrecision,
+  splitPointsBySpecMethod,
 } from '@/lib/compare/compare-table-view';
 
 function makePoint(interactivity: number, throughput: number): GPUDataPoint {
@@ -32,11 +38,90 @@ function makePoint(interactivity: number, throughput: number): GPUDataPoint {
   };
 }
 
+const seriesPoint = (hwKey: string, precision: string) => ({
+  ...makePoint(20, 100),
+  hwKey,
+  precision,
+});
+
+describe('splitting points into sides', () => {
+  it('pools engines per chip without matching chips that share a prefix', () => {
+    const points = [
+      seriesPoint('gb200_vllm', 'fp4'),
+      seriesPoint('gb200_sglang', 'fp8'),
+      seriesPoint('gb200', 'fp4'),
+      seriesPoint('gb2000_vllm', 'fp4'),
+      seriesPoint('h100_vllm', 'fp4'),
+    ];
+    const { pointsA, pointsB } = splitPointsByGpu(points, 'gb200', 'h100');
+    expect(pointsA).toEqual(points.slice(0, 3));
+    expect(pointsB).toEqual([points[4]]);
+  });
+
+  it('separates two precisions on one chip', () => {
+    const points = [
+      seriesPoint('b200_vllm', 'fp4'),
+      seriesPoint('b200_sglang', 'fp8'),
+      seriesPoint('b200_vllm', 'bf16'),
+      seriesPoint('h100_vllm', 'fp4'),
+    ];
+    const { pointsA, pointsB } = splitPointsByPrecision(points, 'b200', 'fp4', 'fp8');
+    expect(pointsA).toEqual([points[0]]);
+    expect(pointsB).toEqual([points[1]]);
+  });
+});
+
 describe('fmtCost', () => {
-  it('keeps a positive cost below a tenth of a cent from printing as $0.000', () => {
+  it('does not print a price for a chip without a published rate', () => {
+    expect(fmtCost(0)).toBe('N/A');
+  });
+
+  it('keeps costs below a cent apart', () => {
     expect(fmtCost(0.00038)).toBe('$0.00038');
-    expect(fmtCost(0.0012)).toBe('$0.001');
+    expect(fmtCost(0.0014)).toBe('$0.0014');
     expect(fmtCost(0.25)).toBe('$0.25');
+  });
+});
+
+function agenticRun(overrides: Partial<BenchmarkRow>): BenchmarkRow {
+  return {
+    hardware: 'b200',
+    framework: 'dynamo-vllm',
+    model: 'kimik3',
+    precision: 'fp4',
+    spec_method: 'none',
+    disagg: false,
+    benchmark_type: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc: 16,
+    metrics: { tput_per_gpu: 100, p90_itl: 0.1 },
+    ...overrides,
+  } as BenchmarkRow;
+}
+
+describe('splitPointsBySpecMethod', () => {
+  it('separates AgentX runs that share one series', () => {
+    const withMethod = agenticRun({ spec_method: 'mtp' });
+    const without = agenticRun({});
+    const { grouped } = buildGpuGroups(
+      [withMethod, without, agenticRun({ precision: 'fp8' }), agenticRun({ hardware: 'b300' })],
+      {
+        sequence: Scenario.AgenticTraces,
+        precisions: ['fp4', 'fp8'],
+        classify: (hwKey) => ({ key: hwKey, meta: { hwKey } }),
+      },
+    );
+    expect(grouped['b200_dynamo-vllm']).toHaveLength(3);
+
+    const { pointsA, pointsB } = splitPointsBySpecMethod(
+      Object.values(grouped).flat(),
+      'b200',
+      'fp4',
+      'mtp',
+    );
+    expect(pointsA.map((point) => point.sourceRow)).toEqual([withMethod]);
+    expect(pointsB.map((point) => point.sourceRow)).toEqual([without]);
   });
 });
 
@@ -88,6 +173,21 @@ describe('compareTableDataFromPoints', () => {
     expect(data.interactivityRange).toEqual({ min: 50, max: 80 });
     expect(data.defaultTargets).toEqual([58, 65, 73]);
     expect(data.ssrRows.every((row) => row.a !== null && row.b !== null)).toBe(true);
+  });
+
+  it('compares sides without a common speed at the top speed of the slower one', () => {
+    const slow = [makePoint(2, 90), makePoint(5.5, 70)];
+    const fast = [makePoint(9, 10_000), makePoint(186, 900)];
+    const data = compareTableDataFromPoints(slow, fast);
+    expect(data.interactivityRange).toEqual({ min: 2, max: 186 });
+    expect(data.defaultTargets).toEqual([6, 66, 126]);
+    expect(data.ssrRows.map((row) => row.a?.value ?? null)).toEqual([70, null, null]);
+    expect(data.ssrRows.every((row) => row.b !== null)).toBe(true);
+  });
+
+  it('keeps the only run of a side whose speed rounds up to the target', () => {
+    const data = compareTableDataFromPoints([makePoint(28.6, 700)], []);
+    expect(data.ssrRows.map((row) => [row.target, row.a?.value])).toEqual([[29, 700]]);
   });
 
   it('returns no targets without points', () => {

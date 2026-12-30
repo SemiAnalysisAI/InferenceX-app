@@ -38,6 +38,7 @@ import ComparisonChangelog from '@/components/inference/ui/ComparisonChangelog';
 import {
   isRunComparisonEntry,
   makeRunComparisonEntry,
+  numberDayRuns,
 } from '@/components/inference/utils/comparisonEntry';
 import { dataRunsForDate } from '@/components/inference/utils/runEnumeration';
 import { Card } from '@/components/ui/card';
@@ -54,6 +55,7 @@ import { DateRangePicker } from '@/components/ui/date-range-picker';
 import { TcoPriceTable } from '@/components/ui/editable-tco-badges';
 import { ExternalLinkIcon } from '@/components/ui/external-link-icon';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
+import { OfficialPreviewNotices } from '@/components/ui/official-preview-notice';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
@@ -80,6 +82,7 @@ import { useUrlState } from '@/hooks/useUrlState';
 import { useDraftNumberInput } from '@/hooks/useDraftNumberInput';
 import { track } from '@/lib/analytics/analytics';
 import { selectionAnalyticsContext } from '@/lib/analytics/selection-context';
+import { deploymentSpecsFor } from '@/components/calculator/fleet';
 import { getGpuSpecs, getHardwareConfig, getModelSortIndex } from '@/lib/catalog/constants';
 import { exportToCsv } from '@/lib/export/csv-export';
 import {
@@ -827,9 +830,7 @@ function ProfitEstimatorInner({
   const historyRunNumbering = useMemo(() => {
     const numbering = new Map<string, number>();
     for (const { date, runConfigs } of historyChangelogs.changelogs) {
-      dataRunsForDate(runConfigs, historyRunScope).forEach((run, i) => {
-        numbering.set(makeRunComparisonEntry(date, run.runId), i + 1);
-      });
+      numberDayRuns(date, dataRunsForDate(runConfigs, historyRunScope), numbering);
     }
     return numbering;
   }, [historyChangelogs.changelogs, historyRunScope]);
@@ -1028,10 +1029,15 @@ function ProfitEstimatorInner({
     const pricedResults = applyTheoreticalCacheHitRate(results);
     const estimated = estimateProfitByPower(
       pricedResults,
-      (hwKey) => ({
-        powerKwPerGpu: getGpuSpecs(hwKey).power,
-        costPerGpuHour: costPerGpuHourFor(hwKey),
-      }),
+      (hwKey, result) => {
+        // A typed-in cost is the user's rate for the whole deployment.
+        const specs = deploymentSpecsFor(result, getGpuSpecs(hwKey, tcoBasis));
+        return {
+          powerKwPerGpu: specs.power,
+          costPerGpuHour:
+            costProvider === 'custom' ? costPerGpuHourFor(hwKey) : specs[costProvider],
+        };
+      },
       pricing,
       assumptions,
       powerBasis,
@@ -1056,6 +1062,8 @@ function ProfitEstimatorInner({
     chartTarget,
     mode,
     interpolationCostProvider,
+    costProvider,
+    tcoBasis,
     costPerGpuHourFor,
     assumptions,
     historyActive,
@@ -1405,13 +1413,26 @@ function ProfitEstimatorInner({
             {historyMissing.length > 0 && <> · {t.historyNoData(historyMissing.join(', '))}</>}
           </p>
         )}
+        <div className="mt-3 space-y-1 empty:hidden">
+          <OfficialPreviewNotices
+            series={estimate.rows}
+            model={selectedModel}
+            scenario={selectedScenario}
+            precisions={selectedPrecisions}
+            locale={locale}
+            variant="inline"
+          />
+        </div>
       </div>
     );
   }, [
     pricing,
     powerBasis,
     powerControlsEnabled,
+    estimate.rows,
     selectedModel,
+    selectedScenario,
+    selectedPrecisions,
     locale,
     percentileLabel,
     chartTarget,
@@ -1896,6 +1917,7 @@ function ProfitEstimatorInner({
                               onOpenChange={handleDropdownOpenChange('history-gpu')}
                               placeholder={t.gpuConfigPlaceholder}
                               maxSelections={PROFIT_HISTORY_MAX_GPUS}
+                              closeOnSelect={false}
                               searchPlaceholder={locale === 'zh' ? '搜索…' : undefined}
                               noResultsLabel={locale === 'zh' ? '无结果' : undefined}
                               clearSearchLabel={locale === 'zh' ? '清除搜索' : undefined}
@@ -1940,6 +1962,7 @@ function ProfitEstimatorInner({
                   // Reserve the loading height until availability says which dates to query, so
                   // the list doesn't grow under the chart after hydration.
                   loading={historyChangelogs.loading || !availabilitySettled}
+                  retry={historyChangelogs.retry}
                   totalDatesQueried={historyChangelogs.totalDatesQueried}
                   selectedDates={selectedDates}
                   selectedDateRange={selectedDateRange}

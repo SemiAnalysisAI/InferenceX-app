@@ -283,8 +283,10 @@ describe('Profit Estimator per GW — compare history', () => {
   it('prices the chosen chips on the range endpoints next to today', () => {
     cy.visit('/infx/profit-estimator-per-gigawatt', { onBeforeLoad: suppressNudges });
     waitForChart();
-    pickChip('GB300');
-    pickChip('B200');
+    chipTrigger().click();
+    cy.get('[role="option"]').contains('GB300').click();
+    cy.get('[role="option"]').contains('B200').click();
+    cy.get('body').type('{esc}');
     cy.contains('button', 'Select date range').click();
     cy.contains('button', 'Max Range').click();
     cy.contains('button', 'Apply').click();

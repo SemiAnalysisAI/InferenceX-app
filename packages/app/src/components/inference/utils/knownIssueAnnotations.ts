@@ -5,6 +5,13 @@ import type { KnownConfigIssue } from '@/lib/benchmarks/known-issues';
 import type { CustomLayerConfig, RenderContext } from '@/lib/d3-chart/D3Chart/types';
 import type { ContinuousScale } from '@/lib/d3-chart/types';
 import { chartFont, measureTextWidth } from '@/lib/d3-chart/dynamic-margins';
+import {
+  drawnCurves,
+  drawnRects,
+  rectsOverlap,
+  type Point,
+  type Rect,
+} from '@/lib/d3-chart/plot-obstacles';
 import { CHART_TYPE } from '@/lib/d3-chart/typography';
 import {
   drawEngineLogos,
@@ -58,31 +65,69 @@ export type KnownIssueLayerOptions = Omit<
   'width' | 'height' | 'xScale' | 'yScale' | 'rightInset' | 'arrowParent'
 >;
 
+function plotOptions(
+  options: KnownIssueLayerOptions,
+  ctx: RenderContext,
+  xScale: ContinuousScale,
+  yScale: ContinuousScale,
+): AnnotationRenderOptions {
+  // A phone's plot is too narrow for the boxes, so `PhoneChartNotices` lists them above it.
+  const offPlot = window.matchMedia?.(MOBILE_VIEWPORT_QUERY).matches;
+  const annotations = offPlot ? [] : options.annotations;
+  return {
+    ...options,
+    annotations,
+    onDismiss: ctx.surface === 'export' ? undefined : options.onDismiss,
+    width: ctx.width,
+    height: ctx.height,
+    xScale,
+    yScale,
+    arrowParent: ctx.layout.zoomGroup,
+    rightInset:
+      annotations.length === 0
+        ? 0
+        : measureLegendRightInset(
+            options.chartId,
+            ctx.layout.svg.node(),
+            ctx.layout.margin.left,
+            ctx.width,
+          ),
+  };
+}
+
+/** The room the notices take when no label is in their way, so that labels can leave it free. */
+export function noticeRoom(...args: Parameters<typeof plotOptions>): {
+  boxes: Rect[];
+  arrows: Point[][];
+} {
+  const options = plotOptions(...args);
+  if (options.annotations.length === 0) return { boxes: [], arrows: [] };
+  const [, ctx] = args;
+  const { notices } = layoutNotices(ctx.layout.g, options, []);
+  return {
+    boxes: notices.map(({ x, y, w, h }) => ({
+      x: x - OBSTACLE_GAP,
+      y: y - OBSTACLE_GAP,
+      w: w + 2 * OBSTACLE_GAP,
+      h: h + 2 * OBSTACLE_GAP,
+    })),
+    arrows: notices.flatMap((notice) => {
+      const arrow = noticeArrow(notice, notice.annotation, options);
+      return arrow ? [alongBend(arrow)] : [];
+    }),
+  };
+}
+
 export function createKnownIssueLayer(
   resolveOptions: () => KnownIssueLayerOptions,
   displayIdentity?: string,
 ): CustomLayerConfig {
-  const draw = (ctx: RenderContext, xScale: ContinuousScale, yScale: ContinuousScale): void => {
-    const options = resolveOptions();
-    renderKnownIssueAnnotations(ctx.layout.g, ctx.layout.defs, {
-      ...options,
-      onDismiss: ctx.surface === 'export' ? undefined : options.onDismiss,
-      width: ctx.width,
-      height: ctx.height,
-      xScale,
-      yScale,
-      arrowParent: ctx.layout.zoomGroup,
-      rightInset:
-        options.annotations.length === 0
-          ? 0
-          : measureLegendRightInset(
-              options.chartId,
-              ctx.layout.svg.node(),
-              ctx.layout.margin.left,
-              ctx.width,
-            ),
-    });
-  };
+  const draw = (ctx: RenderContext, xScale: ContinuousScale, yScale: ContinuousScale): void =>
+    renderKnownIssueAnnotations(
+      ctx.layout.g,
+      ctx.layout.defs,
+      plotOptions(resolveOptions(), ctx, xScale, yScale),
+    );
 
   return {
     type: 'custom',
@@ -106,7 +151,6 @@ export function createKnownIssueLayer(
 }
 
 const BOX_TOP = 8;
-const BOX_GAP = 8;
 const BOX_RIGHT_GAP = 10;
 const PAD_X = 10;
 const PAD_Y = 7;
@@ -118,9 +162,11 @@ const SWATCH_R = 4;
 const SWATCH_SPACE = 14;
 const ARROW_STANDOFF = 9;
 const MIN_ARROW_LEN = 24;
+const OBSTACLE_GAP = 6;
+const POINT_R = 5;
 const DISMISS_SPACE = 16;
 const DISMISS_HALF = 3.5;
-const MOBILE_DISMISS_SIZE = 40;
+const DISMISS_SIZE = 14;
 
 function fitTextToWidth(
   target:
@@ -129,7 +175,7 @@ function fitTextToWidth(
   full: string,
   maxWidth: number,
   font: string,
-): number {
+): void {
   let chars = full.length;
   let width = measureTextWidth(full, font);
   while (chars > 1 && width > maxWidth) {
@@ -139,7 +185,53 @@ function fitTextToWidth(
     target.text(text);
     width = measureTextWidth(text, font);
   }
-  return Math.min(width, maxWidth);
+}
+
+/** A notice's text below its label, widest first: on one line, on two, or without the detail. */
+function detailLayouts({ issue, preview }: KnownIssueAnnotation): string[][] {
+  if (issue) return [[`${issue.summary}: filed since ${issue.filed} · ${issue.issueRef}`]];
+  const { summary, detail } = preview!;
+  return [[`${summary}: ${detail}`], [summary, detail], [summary]];
+}
+
+/** The first height at or below the box where it covers no obstacle, or null if there is none. */
+export function clearBoxTop(
+  box: Rect,
+  plotHeight: number,
+  obstacles: readonly Rect[],
+): number | null {
+  const column = { ...box, y: 0, h: plotHeight };
+  const inColumn = obstacles.filter((o) => rectsOverlap(column, o, OBSTACLE_GAP));
+  // Clear heights start at the top or just below an obstacle.
+  const tops = [box.y, ...inColumn.map((o) => o.y + o.h + OBSTACLE_GAP)]
+    .filter((y) => y >= box.y && y + box.h <= plotHeight)
+    .toSorted((a, b) => a - b);
+  return (
+    tops.find((y) => inColumn.every((o) => !rectsOverlap({ ...box, y }, o, OBSTACLE_GAP))) ?? null
+  );
+}
+
+/**
+ * Right-aligned boxes for all notices, in the first layout that fits them all clear of the first
+ * possible set of obstacles.
+ */
+export function placeNotices<T extends { w: number; h: number }>(
+  layouts: readonly (readonly T[])[],
+  column: { right: number; top: number; height: number },
+  obstacleSets: readonly (readonly Rect[])[],
+): (T & Rect)[] {
+  for (const obstacles of obstacleSets) {
+    for (const notices of layouts) {
+      const placed: (T & Rect)[] = [];
+      for (const notice of notices) {
+        const box = { ...notice, x: Math.max(2, column.right - notice.w), y: column.top };
+        const y = clearBoxTop(box, column.height, [...obstacles, ...placed]);
+        if (y !== null) placed.push({ ...box, y });
+      }
+      if (placed.length === notices.length) return placed;
+    }
+  }
+  return [];
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -160,29 +252,131 @@ export function measureLegendRightInset(
   return clamp(overlap, 0, width * 0.4);
 }
 
+function layoutNotices(
+  g: d3.Selection<SVGGElement, unknown, null, undefined>,
+  opts: AnnotationRenderOptions,
+  labels: readonly Rect[],
+) {
+  const { width, height, xScale, yScale, annotations } = opts;
+  const dismissSpace = opts.onDismiss ? DISMISS_SPACE : 0;
+  const curves = drawnCurves(
+    g,
+    '.roofline-path, .overflow-continuation, .ssd-offload-callout > path',
+    { width, height },
+  );
+  const solid = [
+    ...labels,
+    ...annotations.flatMap(({ points }) =>
+      points.map((p) => ({
+        x: xScale(p.x) - POINT_R,
+        y: yScale(p.y) - POINT_R,
+        w: POINT_R * 2,
+        h: POINT_R * 2,
+      })),
+    ),
+  ];
+
+  const boxRight = width - BOX_RIGHT_GAP - (opts.rightInset ?? 0);
+  const maxTextW = Math.max(0, boxRight - 2 - PAD_X * 2 - dismissSpace);
+  const line1Font = chartFont(LINE1_SIZE, 600);
+  const line2Font = chartFont(LINE2_SIZE);
+  // Engine logos are drawn over stretched slots, so their width is added to the plain text's.
+  const logoDelta = (text: string) =>
+    engineLogoWidthDelta(text, LINE1_SIZE, (part) => measureTextWidth(part, line1Font));
+  const detailWidth = (lines: string[]) =>
+    Math.max(...lines.map((line) => measureTextWidth(line, line2Font)));
+  const layoutFrom = (widest: number) =>
+    annotations.map((annotation) => {
+      const options = detailLayouts(annotation);
+      const lines =
+        options.slice(widest).find((option) => detailWidth(option) <= maxTextW) ?? options.at(-1)!;
+      const labelWidth =
+        measureTextWidth(annotation.label, line1Font) + logoDelta(annotation.label) + SWATCH_SPACE;
+      const textW = Math.min(maxTextW, Math.max(labelWidth, detailWidth(lines)));
+      return {
+        annotation,
+        lines,
+        w: textW + PAD_X * 2 + dismissSpace,
+        h: PAD_Y * 2 + LINE1_H + LINE2_H * lines.length,
+      };
+    });
+  const notices = placeNotices(
+    [layoutFrom(0), layoutFrom(1)],
+    { right: boxRight, top: BOX_TOP + (opts.topInset ?? 0), height },
+    // A busy plot may have no room clear of every curve; labels and points matter more.
+    [[...solid, ...curves], solid, []],
+  );
+  return { notices, maxTextW, line1Font, line2Font, logoDelta };
+}
+
+type Bend = [start: Point, control: Point, end: Point];
+
+/** A bent arrow from a notice's box to the nearest point of its curve that is in view. */
+function noticeArrow(
+  { x, y, w, h }: Rect,
+  { points }: KnownIssueAnnotation,
+  { width, height, xScale, yScale }: AnnotationRenderOptions,
+): Bend | null {
+  // The arrow leaves the edge that faces the point: the box can sit below its own curve.
+  const startOf = (p: Point) => ({
+    x: clamp(p.x, x + 12, x + w - 12),
+    y: p.y < y ? y - 2 : y + h + 2,
+  });
+  const length = (p: Point) => Math.hypot(p.x - startOf(p).x, p.y - startOf(p).y);
+  const onScreen = points
+    .map((p) => ({ x: xScale(p.x), y: yScale(p.y) }))
+    .filter((p) => p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height);
+  if (onScreen.length === 0) return null;
+  const target = onScreen.reduce((best, p) => (length(p) < length(best) ? p : best));
+  const len = length(target);
+  if (len < MIN_ARROW_LEN) return null;
+  const start = startOf(target);
+  const dx = target.x - start.x;
+  const dy = target.y - start.y;
+  const end = {
+    x: target.x - (dx / len) * ARROW_STANDOFF,
+    y: target.y - (dy / len) * ARROW_STANDOFF,
+  };
+  const control = {
+    x: (start.x + end.x) / 2 + (dy > 0 ? -dx * 0.12 : dx * 0.12),
+    y: (start.y + end.y) / 2,
+  };
+  return [start, control, end];
+}
+
+const alongBend = ([start, control, end]: Bend): Point[] =>
+  Array.from({ length: 13 }, (_, i) => {
+    const t = i / 12;
+    const at = (axis: 'x' | 'y') =>
+      (1 - t) ** 2 * start[axis] + 2 * (1 - t) * t * control[axis] + t ** 2 * end[axis];
+    return { x: at('x'), y: at('y') };
+  });
+
 export function renderKnownIssueAnnotations(
   g: d3.Selection<SVGGElement, unknown, null, undefined>,
   defs: d3.Selection<SVGDefsElement, unknown, null, undefined>,
   opts: AnnotationRenderOptions,
 ): void {
-  const { chartId, width, height, xScale, yScale, annotations } = opts;
+  const { chartId, annotations } = opts;
 
   g.selectAll('.known-issue-annotations').remove();
   opts.arrowParent?.selectAll('.known-issue-arrows').remove();
   defs.selectAll(`[id^="known-issue-arrowhead-${chartId}"]`).remove();
   if (annotations.length === 0) return;
 
-  const mobileDismiss = opts.onDismiss && window.matchMedia?.(MOBILE_VIEWPORT_QUERY).matches;
-  const hitSize = mobileDismiss ? MOBILE_DISMISS_SIZE : 14;
-  const dismissSpace = mobileDismiss ? MOBILE_DISMISS_SIZE : opts.onDismiss ? DISMISS_SPACE : 0;
   const layer = g.append('g').attr('class', 'known-issue-annotations');
   const arrowGroup = (opts.arrowParent ?? layer)
     .insert('g', '.line-label')
     .attr('class', 'known-issue-arrows');
 
-  let yCursor = BOX_TOP + (opts.topInset ?? 0);
-  annotations.forEach((annotation, index) => {
-    const { issue, preview, label, color, points } = annotation;
+  const labels = drawnRects(
+    g,
+    '.line-label, .ssd-offload-callout > text, .ssd-offload-callout > circle',
+  );
+  const { notices, maxTextW, line1Font, line2Font, logoDelta } = layoutNotices(g, opts, labels);
+  notices.forEach((notice, index) => {
+    const { annotation, lines, x: bx, y: by, w: boxW, h: boxH } = notice;
+    const { issue, preview, label, color } = annotation;
     const markerId = `known-issue-arrowhead-${chartId}-${index}`;
     const outlineMarkerId = `${markerId}-outline`;
     for (const [id, isOutline] of [
@@ -232,61 +426,31 @@ export function renderKnownIssueAnnotations(
         .on('click', () => opts.onLinkClick?.(annotation));
     }
 
-    const detail =
-      issue === undefined
-        ? `${preview!.summary}: ${preview!.detail}`
-        : `${issue.summary}: filed since ${issue.filed} · `;
     const text1 = anchor
       .append('text')
       .attr('font-size', LINE1_SIZE)
       .attr('font-weight', 600)
       .attr('fill', opts.foreground)
       .text(label);
+    fitTextToWidth(text1, label, maxTextW - SWATCH_SPACE - logoDelta(label), line1Font);
     const text2 = anchor.append('text').attr('font-size', LINE2_SIZE);
-    text2.append('tspan').attr('fill', opts.mutedForeground).text(detail);
+    const ref = issue?.issueRef ?? '';
+    lines.forEach((line, i) => {
+      const tspan = text2
+        .append('tspan')
+        .attr('x', bx + PAD_X)
+        .attr('dy', i * LINE2_H)
+        .attr('fill', opts.mutedForeground)
+        .text(line.slice(0, line.length - ref.length));
+      if (issue === undefined) fitTextToWidth(tspan, line, maxTextW, line2Font);
+    });
     if (issue !== undefined) {
       text2
         .append('tspan')
         .attr('fill', opts.foreground)
         .attr('text-decoration', 'underline')
-        .text(issue.issueRef);
+        .text(ref);
     }
-
-    const boxRight = width - BOX_RIGHT_GAP - (opts.rightInset ?? 0);
-    const maxTextW = Math.max(0, boxRight - 2 - PAD_X * 2 - dismissSpace);
-    const line1Font = chartFont(LINE1_SIZE, 600);
-    const line2Font = chartFont(LINE2_SIZE);
-    // Engine logos are drawn over stretched slots, so their width is added to the plain text's.
-    const logoDelta = (text: string) =>
-      engineLogoWidthDelta(text, LINE1_SIZE, (part) => measureTextWidth(part, line1Font));
-    const labelLogoDelta = logoDelta(label);
-    let w1 = measureTextWidth(label, line1Font) + labelLogoDelta + SWATCH_SPACE;
-    if (w1 > maxTextW) {
-      const room = maxTextW - SWATCH_SPACE - labelLogoDelta;
-      w1 = fitTextToWidth(text1, label, room, line1Font) + SWATCH_SPACE;
-      w1 += logoDelta(text1.text());
-    }
-    let w2 = measureTextWidth(detail + (issue?.issueRef ?? ''), line2Font);
-    if (w2 > maxTextW && issue && mobileDismiss) {
-      // Keep the issue number visible without putting the link under the dismiss target.
-      anchor.append('title').text(`${label}: ${detail}${issue.issueRef}`);
-      const ref = issue.issueRef.slice(issue.issueRef.lastIndexOf('#'));
-      const refWidth = measureTextWidth(` ${ref}`, line2Font);
-      const summary = text2.select<SVGTSpanElement>('tspan').text(issue.summary);
-      text2.select('tspan:last-child').text(` ${ref}`);
-      w2 = fitTextToWidth(summary, issue.summary, maxTextW - refWidth, line2Font) + refWidth;
-    }
-    if (w2 > maxTextW && issue === undefined) {
-      const detailTspan = text2.select<SVGTSpanElement>('tspan');
-      const summary = preview!.summary;
-      detailTspan.text(summary);
-      w2 = measureTextWidth(summary, line2Font);
-      if (w2 > maxTextW) w2 = fitTextToWidth(detailTspan, summary, maxTextW, line2Font);
-    }
-    const boxW = Math.max(w1, w2) + PAD_X * 2 + dismissSpace;
-    const boxH = PAD_Y * 2 + LINE1_H + LINE2_H;
-    const bx = Math.max(2, boxRight - boxW);
-    const by = yCursor;
 
     anchor
       .insert('rect', 'text')
@@ -307,7 +471,7 @@ export function renderKnownIssueAnnotations(
       .attr('r', SWATCH_R)
       .attr('fill', color);
     text1.attr('x', bx + PAD_X + SWATCH_SPACE).attr('y', by + PAD_Y + LINE1_H - 4);
-    text2.attr('x', bx + PAD_X).attr('y', by + PAD_Y + LINE1_H + LINE2_H - 4);
+    text2.attr('y', by + PAD_Y + LINE1_H + LINE2_H - 4);
     const text1Node = text1.node();
     if (text1Node && reserveEngineLogos(text1Node) > 0) {
       drawEngineLogos(anchor.node()!, text1Node, opts.foreground);
@@ -315,9 +479,8 @@ export function renderKnownIssueAnnotations(
 
     if (opts.onDismiss) {
       const onDismiss = opts.onDismiss;
-      // Center the phone target inside the 41px notice, not over the surrounding plot.
-      const cx = bx + boxW - (mobileDismiss ? boxH / 2 : PAD_X + DISMISS_HALF);
-      const cy = by + (mobileDismiss ? boxH / 2 : PAD_Y + LINE1_H / 2);
+      const cx = bx + boxW - PAD_X - DISMISS_HALF;
+      const cy = by + PAD_Y + LINE1_H / 2;
       const button = layer
         .append('g')
         .attr('class', 'known-issue-dismiss')
@@ -341,11 +504,11 @@ export function renderKnownIssueAnnotations(
       button.append('title').text(opts.dismissLabel ?? 'Dismiss notice');
       button
         .append('rect')
-        .attr('x', cx - hitSize / 2)
-        .attr('y', cy - hitSize / 2)
-        .attr('width', hitSize)
-        .attr('height', hitSize)
-        .attr('rx', mobileDismiss ? 6 : 3)
+        .attr('x', cx - DISMISS_SIZE / 2)
+        .attr('y', cy - DISMISS_SIZE / 2)
+        .attr('width', DISMISS_SIZE)
+        .attr('height', DISMISS_SIZE)
+        .attr('rx', 3)
         .attr('fill', 'transparent');
       button
         .append('path')
@@ -359,50 +522,29 @@ export function renderKnownIssueAnnotations(
         .attr('pointer-events', 'none');
     }
 
-    const bottomY = by + boxH;
-    const onScreen = points
-      .map((p) => ({ px: xScale(p.x), py: yScale(p.y) }))
-      .filter((p) => p.px >= 0 && p.px <= width && p.py >= 0 && p.py <= height);
-    if (onScreen.length > 0) {
-      const target = onScreen.reduce((best, p) => {
-        const startX = clamp(p.px, bx + 12, bx + boxW - 12);
-        const bestStartX = clamp(best.px, bx + 12, bx + boxW - 12);
-        const dist = Math.hypot(p.px - startX, p.py - bottomY);
-        const bestDist = Math.hypot(best.px - bestStartX, best.py - bottomY);
-        return dist < bestDist ? p : best;
-      });
-      const startX = clamp(target.px, bx + 12, bx + boxW - 12);
-      const dx = target.px - startX;
-      const dy = target.py - bottomY;
-      const len = Math.hypot(dx, dy);
-      if (len >= MIN_ARROW_LEN) {
-        const endX = target.px - (dx / len) * ARROW_STANDOFF;
-        const endY = target.py - (dy / len) * ARROW_STANDOFF;
-        const midX = (startX + endX) / 2 + (dy > 0 ? -dx * 0.12 : dx * 0.12);
-        const midY = (bottomY + endY) / 2;
-        const d = `M ${startX} ${bottomY + 2} Q ${midX} ${midY} ${endX} ${endY}`;
-        arrowGroup
-          .append('path')
-          .attr('class', 'known-issue-arrow-outline')
-          .attr('d', d)
-          .attr('fill', 'none')
-          .attr('stroke', 'var(--background)')
-          .attr('stroke-width', 3.75)
-          .attr('stroke-linecap', 'round')
-          .attr('marker-end', `url(#${outlineMarkerId})`)
-          .attr('pointer-events', 'none');
-        arrowGroup
-          .append('path')
-          .attr('class', 'known-issue-arrow')
-          .attr('d', d)
-          .attr('fill', 'none')
-          .attr('stroke', color)
-          .attr('stroke-width', 1.75)
-          .attr('marker-end', `url(#${markerId})`)
-          .attr('pointer-events', 'none');
-      }
+    const arrow = noticeArrow(notice, annotation, opts);
+    if (arrow) {
+      const [start, control, end] = arrow;
+      const d = `M ${start.x} ${start.y} Q ${control.x} ${control.y} ${end.x} ${end.y}`;
+      arrowGroup
+        .append('path')
+        .attr('class', 'known-issue-arrow-outline')
+        .attr('d', d)
+        .attr('fill', 'none')
+        .attr('stroke', 'var(--background)')
+        .attr('stroke-width', 3.75)
+        .attr('stroke-linecap', 'round')
+        .attr('marker-end', `url(#${outlineMarkerId})`)
+        .attr('pointer-events', 'none');
+      arrowGroup
+        .append('path')
+        .attr('class', 'known-issue-arrow')
+        .attr('d', d)
+        .attr('fill', 'none')
+        .attr('stroke', color)
+        .attr('stroke-width', 1.75)
+        .attr('marker-end', `url(#${markerId})`)
+        .attr('pointer-events', 'none');
     }
-
-    yCursor += boxH + BOX_GAP;
   });
 }

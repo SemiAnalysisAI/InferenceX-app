@@ -96,6 +96,12 @@ export function OverviewNavigationProvider({
     new Map<string, OverviewPageData>([[overviewDataKey(initialHref), initialData]]),
   );
   const requestCacheRef = useRef(new Map<string, Promise<OverviewPageData>>());
+  // A router navigation away, including the language toggle, replaces the URL before the
+  // overview's cleanups run, so history writes check that this locale's overview is still current.
+  const ownPath = useMemo(
+    () => new URL(initialHref, 'https://inferencex.local').pathname,
+    [initialHref],
+  );
 
   const load = useCallback((href: string): Promise<OverviewPageData> => {
     const key = overviewDataKey(href);
@@ -157,7 +163,7 @@ export function OverviewNavigationProvider({
           pendingHrefRef.current = settledHref;
           setCommittedHref(settledHref);
           setPendingHref(settledHref);
-          if (updateHistory) {
+          if (updateHistory && window.location.pathname === ownPath) {
             History.prototype.replaceState.call(
               window.history,
               window.history.state,
@@ -183,7 +189,7 @@ export function OverviewNavigationProvider({
           setNavigationError(true);
         });
     },
-    [load],
+    [load, ownPath],
   );
 
   useEffect(() => {
@@ -204,7 +210,7 @@ export function OverviewNavigationProvider({
 
   useEffect(() => {
     const handlePopState = () => {
-      if (window.location.pathname !== '/overview' && window.location.pathname !== '/zh/overview') {
+      if (window.location.pathname !== ownPath) {
         ++navigationIdRef.current;
         return;
       }
@@ -213,7 +219,7 @@ export function OverviewNavigationProvider({
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [commit]);
+  }, [commit, ownPath]);
 
   useEffect(
     () => () => {
@@ -230,6 +236,7 @@ export function OverviewNavigationProvider({
 
   const replaceClientState = useCallback(
     (targetHref: string, keys: readonly OverviewClientOnlySearchKey[]) => {
+      if (window.location.pathname !== ownPath) return;
       const actualHref = `${window.location.pathname}${window.location.search}${window.location.hash}`;
       const pendingBase = mergeOverviewControlHref(
         actualHref,
@@ -254,7 +261,7 @@ export function OverviewNavigationProvider({
         notifyClientSearchChange(pending);
       }
     },
-    [],
+    [ownPath],
   );
 
   const isPending = useMemo(

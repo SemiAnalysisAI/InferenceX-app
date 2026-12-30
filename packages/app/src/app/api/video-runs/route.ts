@@ -8,8 +8,14 @@ import {
   VIDEO_HISTORY_MAX_PAGES,
   type VideoHistoryPage,
 } from '@/components/video-benchmark/history';
+import { isWithdrawnVideoArtifact, visibleVideoEntry } from '@/components/video-benchmark/points';
+import { backfillClips, recordClips } from '@/lib/video/video-clips-store';
 import { recordVideoHistory } from '@/lib/video/video-history-store';
-import { liveVideoArtifact, liveVideoRunPage } from '@/lib/video/video-live-run';
+import {
+  liveVideoArtifact,
+  liveVideoRunPage,
+  VIDEO_RUNS_DEADLINE_MS,
+} from '@/lib/video/video-live-run';
 import {
   firstArtifactPage,
   inferenceXGithub as github,
@@ -33,8 +39,9 @@ import {
 import { purgeVideo } from '@/lib/cache/api-cache';
 import {
   cachedPublishedArtifact,
-  cachedPublishedVisual,
+  cachedPublishedClips,
   cachedVideoHistory,
+  publishedScans,
   publishedVideoReadable,
 } from '@/lib/video/video-read-cache';
 
@@ -42,6 +49,22 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 const headers = { 'Cache-Control': 'private, no-store' };
 const id = (value: string) => /^[1-9]\d{0,19}$/u.test(value) && Number.isSafeInteger(Number(value));
+/** What a read of one published artifact returns, by `format`: its documents, or a part of them. */
+const PUBLISHED_READS = {
+  published: cachedPublishedArtifact,
+  clips: cachedPublishedClips,
+  scans: publishedScans,
+};
+const isPublishedFormat = (format: string | null): format is keyof typeof PUBLISHED_READS =>
+  format !== null && Object.hasOwn(PUBLISHED_READS, format);
+
+// Apply withdrawals after the cache read so previously stored pages stay intact.
+function visibleHistory(page: VideoHistoryPage): VideoHistoryPage {
+  const entries = page.entries.filter(visibleVideoEntry);
+  if (entries.length === page.entries.length) return page;
+  if (page.nextPage !== null) return { ...page, entries };
+  return { ...page, entries, sourceEntryCount: page.entries.length };
+}
 
 export async function GET(request: NextRequest) {
   const query = request.nextUrl.searchParams;
@@ -52,8 +75,7 @@ export async function GET(request: NextRequest) {
   const format = query.get('format');
   const history = format === 'history';
   const live = format === 'live';
-  const published = format === 'published';
-  const visual = format === 'visual';
+  const published = isPublishedFormat(format);
   // Without a format the read is one run's artifact catalog, which the publication workflow lists.
   const catalog = format === null;
   if (
@@ -62,9 +84,9 @@ export async function GET(request: NextRequest) {
     !id(page) ||
     (history && (runId || artifactId)) ||
     (live && !runId) ||
-    ((published || visual) && !artifactId) ||
+    (published && !artifactId) ||
     (catalog && (!runId || artifactId)) ||
-    !(history || live || published || visual || catalog || format === 'replay-asset') ||
+    !(history || live || published || catalog || format === 'replay-asset') ||
     !/^[1-9]$/u.test(pages) ||
     Number(pages) > VIDEO_HISTORY_MAX_PAGES ||
     (pages !== '1' && !history)
@@ -76,33 +98,37 @@ export async function GET(request: NextRequest) {
   const localReplay = await localVideoReplayResponse(request);
   if (localReplay) return localReplay;
   if (format === 'replay-asset') return new Response(null, { status: 404, headers });
+  if (runId && artifactId && isWithdrawnVideoArtifact(runId, Number(artifactId)))
+    return new Response(null, { status: 204, headers });
   if (
     process.env.NODE_ENV === 'development' &&
     process.env.E2E_FIXTURES === '1' &&
-    (history || published || visual || live)
+    (history || published || live)
   ) {
     // The committed History fixture has metadata only; media needs an explicit local replay.
-    if (published || visual) return new Response(null, { status: 204, headers });
+    if (published) return new Response(null, { status: 204, headers });
     // Fixture runs stay hermetic: an unknown named run never reaches GitHub.
     if (live && artifactId) return new Response(null, { status: 204, headers });
     if (live)
       return NextResponse.json({ schemaVersion: 1, entries: [], nextPage: null }, { headers });
     const fixture = loadFixture<VideoHistoryPage>('video-history');
     return NextResponse.json(
-      Number(page) === 1 ? fixture : { schemaVersion: 1, entries: [], nextPage: null },
+      Number(page) === 1
+        ? visibleHistory(fixture)
+        : { schemaVersion: 1, entries: [], nextPage: null },
       { headers: { ...headers, 'X-VideoGenX-Replay': '1' } },
     );
   }
-  const deadline = AbortSignal.timeout(270000);
+  const deadline = AbortSignal.timeout(VIDEO_RUNS_DEADLINE_MS);
   try {
     if (process.env.NODE_ENV === 'development' && !publishedVideoReadable() && !live) {
       // Read production's published results; a local read must never publish on a cache miss.
       const url = new URL('/api/video-runs', SITE_URL);
       if (history) url.searchParams.set('format', 'history');
       if (runId) url.searchParams.set('run', runId);
-      if (artifactId) {
-        url.searchParams.set('artifact', artifactId);
-        url.searchParams.set('format', visual ? 'visual' : 'published');
+      if (published) {
+        url.searchParams.set('artifact', artifactId!);
+        url.searchParams.set('format', format);
       } else if (!runId) url.searchParams.set('page', page);
       if (pages !== '1') url.searchParams.set('pages', pages);
       const response = await fetch(url, {
@@ -118,15 +144,16 @@ export async function GET(request: NextRequest) {
       }
       const data = await response.json();
       if (response.ok) {
-        if (visual) {
-          if (!Array.isArray(data.visual)) throw new TypeError('Published scan unavailable');
-        } else if (artifactId) {
+        if (published) {
           if (
-            data.storageVersion !== 1 ||
-            data.runId !== runId ||
-            data.artifact?.id !== Number(artifactId) ||
-            !Array.isArray(data.sources) ||
-            data.sources.length === 0
+            format === 'clips'
+              ? data.runId !== runId || data.artifactId !== Number(artifactId)
+              : format === 'published' &&
+                (data.storageVersion !== 1 ||
+                  data.runId !== runId ||
+                  data.artifact?.id !== Number(artifactId) ||
+                  !Array.isArray(data.sources) ||
+                  data.sources.length === 0)
           )
             throw new Error('Published artifact identity mismatch');
         } else if (
@@ -137,11 +164,14 @@ export async function GET(request: NextRequest) {
           throw new Error('Published run identity mismatch');
         }
       }
-      return NextResponse.json(data, { status: response.status, headers });
+      return NextResponse.json(history && response.ok ? visibleHistory(data) : data, {
+        status: response.status,
+        headers,
+      });
     }
     if (history) {
       const read = await cachedVideoHistory(Number(page), Number(pages));
-      return NextResponse.json(read.page, {
+      return NextResponse.json(visibleHistory(read.page), {
         headers: read.complete ? headers : { ...headers, [HISTORY_INCOMPLETE_HEADER]: '1' },
       });
     }
@@ -168,20 +198,9 @@ export async function GET(request: NextRequest) {
     }
     if (published) {
       if (!publishedVideoReadable()) return new Response(null, { status: 204, headers });
-      const result = await cachedPublishedArtifact(runId!, artifactId!);
+      const result = await PUBLISHED_READS[format](runId!, artifactId!);
       if (result) return NextResponse.json(result, { headers });
       return new Response(null, { status: 204, headers });
-    }
-    if (visual) {
-      if (!publishedVideoReadable()) return new Response(null, { status: 204, headers });
-      const read = await cachedPublishedVisual(runId!, artifactId!);
-      if (read.status === 'unavailable')
-        return NextResponse.json(
-          { error: 'Frame scan read unavailable' },
-          { status: 503, headers },
-        );
-      if (read.status === 'absent') return new Response(null, { status: 204, headers });
-      return NextResponse.json({ visual: read.visual }, { headers });
     }
     const [runResponse, listing, saved] = await Promise.all([
       github(`/actions/runs/${runId}`),
@@ -203,6 +222,8 @@ export async function GET(request: NextRequest) {
     }
     return NextResponse.json({ run: await runResponse.json(), artifacts }, { headers });
   } catch {
+    if (format === 'scans')
+      return NextResponse.json({ error: 'Frame scan read unavailable' }, { status: 503, headers });
     return NextResponse.json(
       {
         error: history
@@ -238,7 +259,8 @@ export async function POST(request: Request) {
   >;
   if (history === 'backfill' && Object.keys(body).length === 1) {
     try {
-      return NextResponse.json(await recordVideoHistory(null, null), { headers });
+      const recorded = await recordVideoHistory(null, null);
+      return NextResponse.json({ ...recorded, clips: await backfillClips() }, { headers });
     } catch {
       return NextResponse.json(
         { error: 'Video history backfill failed, retry shortly' },
@@ -269,7 +291,7 @@ export async function POST(request: Request) {
     merge === undefined
   )
     return NextResponse.json({ error: 'Invalid publication identity' }, { status: 400, headers });
-  const deadline = AbortSignal.timeout(270000);
+  const deadline = AbortSignal.timeout(VIDEO_RUNS_DEADLINE_MS);
   try {
     let saved: StoredArtifact | null;
     let receipt: VideoPublicationReceipt | null;
@@ -340,6 +362,9 @@ export async function POST(request: Request) {
       (stored) => stored?.pairs.length ?? null,
       () => 'failed' as const,
     );
+    // After the quality, which the clips carry.
+    const [unwritten] = await recordClips([{ runId, artifact: saved.artifact }]);
+    if (unwritten) throw new Error(`Clips not stored for ${unwritten}`);
     // The publication job checks that it published every artifact the selection names.
     return NextResponse.json({ ...receipt, quality, selectedArtifactIds }, { headers });
   } catch {

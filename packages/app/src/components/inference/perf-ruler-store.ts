@@ -18,6 +18,8 @@ import {
   MAX_PERF_RULERS,
   type PerfRulerMeasurement,
   type PerfRulerState,
+  type MaxXRuler,
+  parseMaxXRulers,
   clearPerfRulers,
   parsePerfRulers,
 } from '@/lib/d3-chart/layers/perf-ruler';
@@ -34,6 +36,8 @@ export interface PerfRulerStore {
     remaining: readonly PerfRulerMeasurement[] | null,
   ) => void;
   discardPending: () => void;
+  /** Horizontal max-x rulers from `i_hrulers` (read-only prototype). */
+  maxX: readonly MaxXRuler[];
 }
 
 export function persistedPerfRulerAxisKey(
@@ -58,7 +62,9 @@ export function usePerfRulerStoreValue(
   chartId: string,
   initialSerialized: string | undefined,
   axisMetricKey: string | null,
+  initialMaxX?: string,
 ): PerfRulerStore {
+  const [maxX] = useState<readonly MaxXRuler[]>(() => parseMaxXRulers(initialMaxX));
   const [state, setState] = useState<PerfRulerState>(EMPTY_PERF_RULER_STATE);
   const [pending, setPending] = useState<readonly PerfRulerMeasurement[] | null>(() => {
     const parsed = parsePerfRulers(initialSerialized).rulers;
@@ -102,7 +108,7 @@ export function usePerfRulerStoreValue(
   const discardPending = useCallback(() => setPending(null), []);
 
   return useMemo(
-    () => ({ chartId, state, setState, pending, commitPending, discardPending }),
-    [chartId, state, pending, commitPending, discardPending],
+    () => ({ chartId, state, setState, pending, commitPending, discardPending, maxX }),
+    [chartId, state, pending, commitPending, discardPending, maxX],
   );
 }

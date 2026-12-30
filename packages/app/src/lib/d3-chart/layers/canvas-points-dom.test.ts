@@ -144,6 +144,18 @@ describe('CanvasPointLayer DOM', () => {
     expect(detachedRedraw).not.toHaveBeenCalled();
   });
 
+  it('stops animating a chart removed while a transition is running', () => {
+    const { svg, layer, frames } = placedLayer([point('a', 10, 10), point('b', 20, 20)]);
+    const before = layer.capturePositions();
+    layer.replaceData([point('a', 15, 15), point('b', 25, 25)], key);
+    layer.place(identity, identity);
+    layer.animateFrom(before, 300, null);
+    expect(frames.pending()).toBe(true);
+    svg.remove();
+    frames.run(1000);
+    expect(frames.pending()).toBe(false);
+  });
+
   it('updates the hit path and hit index when points restyle or move', () => {
     const { svg, layer, frames } = placedLayer([point('a', 10, 10), point('b', 50, 50)]);
     const hitPath = svg.querySelector('.dot-hit-area')!;

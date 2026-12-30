@@ -1,7 +1,9 @@
+import type { TransactionSql } from 'postgres';
+
 import type { DbClient } from '../connection';
 import type { Sql } from '../etl/db-utils';
 
-type ServerMetricsSql = DbClient | Sql;
+type ServerMetricsSql = DbClient | Sql | TransactionSql;
 
 // Postgres returns bytea as hex text, so selecting a blob over ~512 MB whole exceeds its 1 GB allocation limit.
 export const SERVER_METRICS_SLICE_BYTES = 16 * 1024 * 1024;

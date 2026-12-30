@@ -15,6 +15,8 @@ import {
 import { SEGMENTED_CONTAINER_STYLE, SEGMENT_RADIUS_STYLE } from '@/components/ui/control-styles';
 import { Label } from '@/components/ui/label';
 import { ModelLogo } from '@/components/ui/model-logo';
+import { isPreviewResult } from '@/lib/benchmarks/preview-results';
+import { costPerMillionFormat } from '@/lib/shared/cost-format';
 import {
   OVERVIEW_DEFAULT_HISTORY_WINDOW,
   OVERVIEW_DEFAULT_REFERENCE_HARDWARE,
@@ -67,12 +69,7 @@ function buildOverviewFormatters(locale: OverviewLocale): Formatters {
     timeZone: 'UTC',
   });
   return {
-    cost: new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD',
-      minimumFractionDigits: 3,
-      maximumFractionDigits: 3,
-    }),
+    cost: costPerMillionFormat,
     percent: new Intl.NumberFormat(tag, {
       style: 'percent',
       maximumFractionDigits: 0,
@@ -372,16 +369,17 @@ function CellValue({
     config !== null && (config.specMethod === 'none' || config.specMethod === '')
       ? strings.standardDecodeLabel
       : null;
-  const stackPrefix =
+  const stackBadge =
     config === null || precisionLabel === null
       ? null
-      : [config.frameworkLabel, precisionLabel].join(' · ');
-  const stackBadge =
-    stackPrefix === null
-      ? null
-      : decodeLabel === null
-        ? stackPrefix
-        : [stackPrefix, decodeLabel].join(' · ');
+      : [
+          config.frameworkLabel,
+          precisionLabel,
+          decodeLabel,
+          isPreviewResult({ hwKey: config.hwKey, model: model.model }) && strings.previewLabel,
+        ]
+          .filter(Boolean)
+          .join(' · ');
   const stack =
     config === null || evidenceSpecLabel === null
       ? null

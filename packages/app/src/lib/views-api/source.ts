@@ -17,7 +17,7 @@ import {
 import { resolveComparisonEntries } from '@/components/inference/utils/comparisonEntry';
 import type { BenchmarkRow, EvalRow } from '@/lib/api/api';
 import { isUnofficialRunUnavailableCode } from '@/lib/api/unofficial-run-unavailable';
-import { Percentile, Scenario } from '@/lib/catalog/data-mappings';
+import { Percentile, Scenario, type Model } from '@/lib/catalog/data-mappings';
 import { overlayRunIndex } from '@/lib/charts/overlay-run-style';
 import { NextRequest } from 'next/server';
 import { ViewsApiParamError, ViewsUpstreamError } from './errors';
@@ -120,7 +120,7 @@ export function comparisonSelections(search: URLSearchParams) {
   if (entries.length > 12)
     throw new ViewsApiParamError('dates', 'At most twelve comparison entries are supported');
   return entries.map((entry) => {
-    const match = /^(?<date>\d{4}-\d{2}-\d{2})(?:~r(?<run>[1-9]\d*))?$/.exec(entry);
+    const match = /^(?<date>\d{4}-\d{2}-\d{2})(?:~r(?<run>-?[1-9]\d*))?$/.exec(entry);
     if (!match) throw new ViewsApiParamError('dates', 'Use YYYY-MM-DD or YYYY-MM-DD~rRUN_ID');
     const date = parseDateParam(match.groups!.date, 'dates')!;
     const runId = parseRunIdParam(match.groups!.run ?? null, 'dates');
@@ -169,7 +169,13 @@ export async function calculatorGroups(
   const overlayRows = (sourceOptions.overlayRows ?? (await unofficialRows(request))).filter((row) =>
     rowInDrafterVariant(drafter, row.spec_method, row.framework),
   );
-  const precisions = resolveRowPrecisions(rows, params.sequence, params.precisions, overlayRows);
+  const precisions = resolveRowPrecisions(
+    rows,
+    params.model as Model,
+    params.sequence,
+    params.precisions,
+    overlayRows,
+  );
   const options = { ...params, precisions };
   const official = buildGpuGroups<GroupMeta>(rows, {
     ...options,

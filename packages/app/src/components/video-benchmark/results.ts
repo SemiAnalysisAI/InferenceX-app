@@ -1,3 +1,4 @@
+import { group as groupBy } from 'd3';
 import { at, generationDuration, number, text, type Json } from './bundle';
 import { costPerGpuHour, type CostTier } from './hardware';
 import { clipsPerSecond, COST_TIERS, positive, wholeGpus, type VideoPoint } from './metrics';
@@ -8,6 +9,7 @@ import { optimizationsOf } from './optimizations';
 import { DASHBOARD_SAMPLE_FLOOR, latestVideoCells, qualifies, RESULTS_HARDWARE } from './points';
 import { precisionOf, REFERENCE_PRECISION } from './precision';
 import type { ResultsEvidence } from './results-evidence';
+import { workloadSize } from './workload-size';
 import {
   comparePrecisions,
   countCurvesByPrecision,
@@ -367,6 +369,7 @@ export function resultMetadata(point: VideoPoint) {
     duration: generationDuration(generation) ?? point.durationSeconds,
     steps: number(at(generation, 'num_inference_steps')),
     fps: number(at(generation, 'fps')),
+    size: workloadSize(plan),
     measurementBoundary: text(at(identity, 'semantics', 'boundary')) || null,
     mode: point.results?.mode ?? (text(at(generation, 'mode')) || text(at(plan, 'mode')) || null),
     engine: point.results?.engine ?? null,
@@ -546,7 +549,7 @@ export function oneEnginePerGpu<T extends { point: VideoPoint }>(configs: readon
 
 /** Newest cell per workload, hardware, deployment and concurrency; engines never replace each other. */
 export const latestResultCells = (input: VideoPoint[]) =>
-  [...Map.groupBy(input, (point) => point.workloadKey).values()].flatMap(latestVideoCells);
+  [...groupBy(input, (point) => point.workloadKey).values()].flatMap(latestVideoCells);
 
 /** One published official run of the selected workload, in measurement order. */
 export interface ResultsRun {
@@ -709,7 +712,7 @@ export function resultProjection(
   const configs = oneEnginePerGpu(
     state.configs.flatMap((key) => chipConfigs.filter((config) => config.key === key)),
   ).map(({ key }) => key);
-  const comparedRuns = Map.groupBy(
+  const comparedRuns = groupBy(
     inView.filter((p) => {
       const date = p.observedAt?.slice(0, 10) ?? '';
       return (

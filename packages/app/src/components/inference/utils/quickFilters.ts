@@ -20,6 +20,7 @@ export const VENDOR_ORDER: readonly string[] = [
   'Google',
   'AWS',
   'Huawei',
+  'SambaNova',
 ];
 
 export { vendorDisplayName as vendorFilterLabel } from '@semianalysisai/inferencex-constants';

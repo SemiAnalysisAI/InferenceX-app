@@ -1,4 +1,5 @@
 import { at, number, rows, safePath, text } from './bundle';
+import { fileCheckReportForSlot, type FileCheckReport } from './file-checks';
 import type { VideoPoint } from './metrics';
 import type { ServingCell } from './serving';
 import {
@@ -75,6 +76,7 @@ export function caseRecords(cell: Pick<ServingCell, 'run' | 'runPath'>): CaseRec
 export interface CompareSide {
   records: CaseRecord[];
   media: Map<string, StoredMedia>;
+  fileChecks?: ReadonlyMap<string, FileCheckReport>;
 }
 
 /**
@@ -83,7 +85,20 @@ export interface CompareSide {
  */
 function sourceSide(source: StoredSource, cellId: string): (CompareSide & StoredCell) | null {
   const found = storedCell(source, cellId);
-  return found && { ...found, records: caseRecords(found.cell), media: new Map(source.assets) };
+  if (!found) return null;
+  const records = caseRecords(found.cell);
+  const media = new Map(source.assets);
+  const fileChecks = new Map<string, FileCheckReport>();
+  for (const record of records) {
+    if (
+      record.valid &&
+      record.status === 'succeeded' &&
+      record.mediaPath &&
+      media.has(record.mediaPath)
+    )
+      fileChecks.set(record.slotId, fileCheckReportForSlot(found.cell.run, record.slotId));
+  }
+  return { ...found, records, media, fileChecks };
 }
 
 /**

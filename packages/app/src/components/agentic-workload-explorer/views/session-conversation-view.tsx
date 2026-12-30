@@ -41,11 +41,11 @@ export default function ConversationPage() {
   const t = STRINGS[useLocale()];
   const { requests, total, loadUntil, reversed } = useSession();
   const [replayMode, setReplayMode] = useState(false);
-  const [loadingAll, setLoadingAll] = useState(false);
   const [allLoaded, setAllLoaded] = useState(false);
   const [targetHash, setTargetHash] = useState('');
   const lastNodeRef = useRef<HTMLDivElement>(null);
   const pendingTargetRef = useRef<string | null>(null);
+  const jumpedHashRef = useRef<string | null>(null);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const tree = useMemo(
@@ -67,20 +67,7 @@ export default function ConversationPage() {
   const nodeCount = tree.length;
 
   const replay = useSessionReplay(nodeCount, timestamps);
-
-  const handleEnableReplay = useCallback(async () => {
-    setReplayMode(true);
-    if (requests.length < total) {
-      setLoadingAll(true);
-      try {
-        await loadUntil(total);
-      } catch (error) {
-        console.error('Failed to load all requests for replay:', error);
-      }
-      setLoadingAll(false);
-    }
-    setAllLoaded(true);
-  }, [requests.length, total, loadUntil]);
+  const loadingAll = replayMode && requests.length < total;
 
   const handleDisableReplay = useCallback(() => {
     replay.reset();
@@ -89,12 +76,16 @@ export default function ConversationPage() {
   }, [replay]);
 
   useEffect(() => {
-    if (!replayMode || allLoaded || requests.length < total) return;
+    if (!replayMode || allLoaded) return;
+    if (requests.length < total) {
+      loadUntil(total).catch((error) => {
+        console.error('Failed to load all requests for replay:', error);
+        setReplayMode(false);
+      });
+      return;
+    }
 
-    const frame = requestAnimationFrame(() => {
-      setLoadingAll(false);
-      setAllLoaded(true);
-    });
+    const frame = requestAnimationFrame(() => setAllLoaded(true));
     return () => cancelAnimationFrame(frame);
   }, [replayMode, allLoaded, requests.length, total]);
 
@@ -116,11 +107,12 @@ export default function ConversationPage() {
 
   useEffect(() => {
     const targetId = getHashTargetId(targetHash);
-    if (!targetId) return;
+    if (!targetId || jumpedHashRef.current === targetHash) return;
 
     const frame = requestAnimationFrame(() => {
       const el = document.querySelector(`#${targetId}`) as HTMLElement | null;
       if (el) {
+        jumpedHashRef.current = targetHash;
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
         pendingTargetRef.current = null;
 
@@ -140,7 +132,10 @@ export default function ConversationPage() {
       if (requests.length < total && pendingTargetRef.current !== targetId) {
         pendingTargetRef.current = targetId;
         loadUntil(total)
-          .catch(console.error)
+          .catch((error) => {
+            console.error(error);
+            if (pendingTargetRef.current === targetId) jumpedHashRef.current = targetHash;
+          })
           .finally(() => {
             if (pendingTargetRef.current === targetId) {
               pendingTargetRef.current = null;
@@ -172,7 +167,7 @@ export default function ConversationPage() {
           onClick={() => {
             track('agentic_workload_replay_toggled', { enabled: !replayMode });
             if (replayMode) handleDisableReplay();
-            else handleEnableReplay();
+            else setReplayMode(true);
           }}
         >
           {replayMode ? t.exitReplay : t.replay}

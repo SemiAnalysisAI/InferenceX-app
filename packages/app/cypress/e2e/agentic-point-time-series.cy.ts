@@ -1,3 +1,5 @@
+import { timelineLanesWire } from '@/components/inference/agentic-point/timeline-test-helpers';
+
 import { expectNoPageOverflow, fastForwardQueryRetry, unlockAgenticGate } from '../support/e2e';
 
 const timelineRequest = (
@@ -28,24 +30,20 @@ const requestChartPayload = (requests: ReturnType<typeof timelineRequest>[]) => 
   const cids = [...new Set(requests.map((request) => request.cid))];
   const phases = [...new Set(requests.map((request) => request.phase))];
   return {
-    version: 602,
-    timelineVersion: 6,
     startNs: 0,
-    endNs: 7_000_000_000,
     durationS: 7,
-    cids,
     phases,
-    requests: requests.map((request) => [
-      cids.indexOf(request.cid),
-      phases.indexOf(request.phase),
-      Math.round(request.start / 1_000),
-      Math.round(request.end / 1_000),
-      request.ttftMs,
-      request.tpotMs,
-      request.isl,
-      request.osl,
-      request.cancelled ? 1 : 0,
-    ]),
+    columns: {
+      cid: requests.map((request) => cids.indexOf(request.cid)),
+      phase: requests.map((request) => phases.indexOf(request.phase)),
+      startUs: requests.map((request) => Math.round(request.start / 1_000)),
+      endUs: requests.map((request) => Math.round(request.end / 1_000)),
+      ttftMs: requests.map((request) => request.ttftMs),
+      tpotMs: requests.map((request) => request.tpotMs),
+      isl: requests.map((request) => request.isl),
+      osl: requests.map((request) => request.osl),
+      cancelled: requests.map((request) => (request.cancelled ? 1 : 0)),
+    },
   };
 };
 
@@ -134,15 +132,7 @@ describe('Agentic point request metric time series', () => {
     cy.intercept('GET', '/api/v1/request-chart-data*', {
       body: requestChartPayload(requests),
     }).as('requestChartData');
-    cy.intercept('GET', '/api/v1/request-timeline*', {
-      body: {
-        version: 6,
-        startNs: 0,
-        endNs: 7_000_000_000,
-        durationS: 7,
-        requests,
-      },
-    });
+    cy.intercept('GET', '/api/v1/request-timeline-lanes*', { body: timelineLanesWire(requests) });
     cy.visit('/infx/inference/agentic/206885', { onBeforeLoad: unlockAgenticGate });
     cy.wait('@requestChartData');
   });
@@ -718,21 +708,12 @@ describe('Agentic point request metric time series', () => {
             },
       );
     });
-    cy.intercept('GET', '/api/v1/request-timeline*', (request) => {
+    cy.intercept('GET', '/api/v1/request-timeline-lanes*', (request) => {
       timelineAttempts += 1;
       request.reply(
         failTimeline
           ? { statusCode: 500, body: {} }
-          : {
-              statusCode: 200,
-              body: {
-                version: 6,
-                startNs: 0,
-                endNs: 1_000_000_000,
-                durationS: 1,
-                requests: retryRequests,
-              },
-            },
+          : { statusCode: 200, body: timelineLanesWire(retryRequests) },
       );
     });
 
@@ -863,15 +844,7 @@ describe('Agentic request timeline virtualization', () => {
     cy.intercept('GET', '/api/v1/trace-server-metrics*', { body: null });
     cy.intercept('GET', '/api/v1/benchmark-siblings*', { statusCode: 404 });
     cy.intercept('GET', '/api/v1/request-chart-data*', { statusCode: 404 });
-    cy.intercept('GET', '/api/v1/request-timeline*', {
-      body: {
-        version: 5,
-        startNs: 0,
-        endNs: 2_000_000_000_000,
-        durationS: 2_000,
-        requests,
-      },
-    });
+    cy.intercept('GET', '/api/v1/request-timeline-lanes*', { body: timelineLanesWire(requests) });
     cy.visit('/infx/inference/agentic/206885?view=timeline', { onBeforeLoad: unlockAgenticGate });
   });
 
@@ -1000,14 +973,8 @@ describe('Rejected trace data', () => {
         },
       });
       cy.intercept('GET', '/api/v1/request-chart-data*', { statusCode: 404 });
-      cy.intercept('GET', '/api/v1/request-timeline*', {
-        body: {
-          version: 6,
-          startNs: 0,
-          endNs: 1_000_000_000,
-          durationS: 1,
-          requests: [timelineRequest(0, 10, 5)],
-        },
+      cy.intercept('GET', '/api/v1/request-timeline-lanes*', {
+        body: timelineLanesWire([timelineRequest(0, 10, 5)]),
       });
       cy.visit('/infx/inference/agentic/206885', { onBeforeLoad: unlockAgenticGate });
       cy.get('[data-testid="point-summary"]').should('contain.text', reason);

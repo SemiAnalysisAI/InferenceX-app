@@ -30,6 +30,7 @@ import {
   reciprocalMetricAt,
   recoverReciprocalNumerator,
   sign,
+  measuredInteractivityRange,
 } from './interpolation';
 import type { CostProvider, CostType, GPUDataPoint, InterpolatedResult } from './types';
 import {
@@ -272,29 +273,23 @@ export function useThroughputData(
       ...Object.values(gpuDataByGroupKey).flat(),
       ...Object.values(overlayGpuDataByGroupKey).flat(),
     ];
-    if (allPoints.length === 0) {
+    const interactivity = measuredInteractivityRange(allPoints);
+    if (!interactivity) {
       return {
         interactivity: { min: 0, max: 100 },
         throughput: { min: 0, max: 1000 },
       };
     }
 
-    let minIntvty = Infinity,
-      maxIntvty = -Infinity,
-      minTput = Infinity,
+    let minTput = Infinity,
       maxTput = -Infinity;
     for (const p of allPoints) {
-      if (p.interactivity < minIntvty) minIntvty = p.interactivity;
-      if (p.interactivity > maxIntvty) maxIntvty = p.interactivity;
       if (p.throughput < minTput) minTput = p.throughput;
       if (p.throughput > maxTput) maxTput = p.throughput;
     }
 
     return {
-      interactivity: {
-        min: Math.ceil(minIntvty),
-        max: Math.floor(maxIntvty),
-      },
+      interactivity,
       throughput: {
         min: Math.floor(minTput),
         max: Math.ceil(maxTput),

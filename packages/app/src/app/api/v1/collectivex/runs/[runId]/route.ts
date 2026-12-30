@@ -6,10 +6,7 @@ import {
   parseCollectiveXVersion,
 } from '@semianalysisai/inferencex-db/collectivex/types';
 import { FIXTURES_MODE, getCollectiveXWriteDb } from '@semianalysisai/inferencex-db/connection';
-import {
-  collectiveXDatasetFromRow,
-  getCollectiveXRun,
-} from '@semianalysisai/inferencex-db/queries/collectivex';
+import { getCollectiveXDataset } from '@semianalysisai/inferencex-db/queries/collectivex';
 
 import { collectiveXCacheTag, cachedJson } from '@/lib/cache/api-cache';
 import { loadFixture } from '@/lib/testing/test-fixtures';
@@ -38,9 +35,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ run
   }
 
   try {
-    const row = await getCollectiveXRun(getCollectiveXWriteDb(), version, runId);
-    if (row === null) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-    return cachedJson(request, collectiveXDatasetFromRow(row), { tag: collectiveXCacheTag() });
+    const dataset = await getCollectiveXDataset(getCollectiveXWriteDb(), version, runId);
+    if (dataset === null) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    return cachedJson(request, dataset, { tag: collectiveXCacheTag() });
   } catch (error) {
     console.error('Error fetching CollectiveX run:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

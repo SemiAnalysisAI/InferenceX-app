@@ -45,8 +45,6 @@ export type TraceHistogramMap = Record<number, TraceHistogramPoint>;
 const QUERY_CHUNK_SIZE = 12;
 const INLINE_COLUMNS_BYTES = 1024 * 1024;
 const POINTS_IN_FLIGHT = 4;
-/** The only request fields a histogram needs from a scanned gzip timeline. */
-const SEQUENCE_LENGTH_FIELDS: ReadonlySet<string> = new Set(['isl', 'osl']);
 
 interface TimelineRow {
   benchmark_result_id: number;
@@ -83,7 +81,7 @@ async function scanTimelineSequenceLengths(
   const osl: number[] = [];
   try {
     const gz = await readRequestTimelineGz(sql, row.trace_replay_id, Number(row.gz_bytes));
-    await scanRequestTimelineGz(gz, SEQUENCE_LENGTH_FIELDS, (request) => {
+    await scanRequestTimelineGz([gz], (request) => {
       if (typeof request.isl === 'number' && Number.isFinite(request.isl)) isl.push(request.isl);
       if (typeof request.osl === 'number' && Number.isFinite(request.osl)) osl.push(request.osl);
     });

@@ -1,6 +1,10 @@
 import { getAllChipPages, type ChipPageEntry } from '@/lib/catalog/chip-pages';
 import { COMPARE_MODEL_SLUGS } from '@/lib/compare/compare-slug';
-import { INFERENCE_MODEL_SLUGS, type InferenceModelSlug } from '@/lib/routing/inference-model-slug';
+import {
+  getInferenceModelBySlug,
+  INFERENCE_MODEL_SLUGS,
+  type InferenceModelSlug,
+} from '@/lib/routing/inference-model-slug';
 import type {
   OverviewModelSummary,
   OverviewPlatformResult,
@@ -45,7 +49,8 @@ export function getAllRankingPageEntries(): readonly RankingPageEntry[] {
 }
 
 export function getRankingPageEntry(slug: string): RankingPageEntry | undefined {
-  return ENTRY_BY_SLUG.get(slug.toLowerCase());
+  const [kind, model = ''] = slug.toLowerCase().split('-for-');
+  return ENTRY_BY_SLUG.get(`${kind}-for-${getInferenceModelBySlug(model)?.slug}`);
 }
 
 export function rankingPagePath(entry: RankingPageEntry): string {

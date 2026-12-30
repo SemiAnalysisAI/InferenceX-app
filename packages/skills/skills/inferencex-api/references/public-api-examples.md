@@ -130,6 +130,8 @@ chip used for its first results even when no vendor facet applies.
 For model/GPU results read `/api/v1/run-pages`, then repeat with a returned
 `slug`. Preserve the scenario, measurement dates and tier units. Median TTFT
 and TPOT are seconds. Missing measurements stay null; do not substitute zero.
+`hasDisagg`, `hasMultinode` and each tier's `disagg` are null for a model whose
+deployment is withheld. Report that as not published, not as false.
 
 ## Basic benchmark lookup
 
@@ -259,6 +261,12 @@ percentage or combine scores across tasks or configurations without a documented
 meaning and comparable scope. These are existing observations; no new evaluations
 or benchmark runs occur. For a full export, retain `matching` instead of claiming
 the five-row sample contains every match.
+
+For per-question detail on one row, read
+`/api/v1/evaluations/{id}/samples?filter=failed&limit=50` with that row's `id`, and
+follow `nextOffset` until it is `null`. `passed` can be `null` (no verdict); keep it
+distinct from `false`. A 404 means the result has no stored samples, not that every
+sample passed.
 
 ## Dataset discovery and conversation inspection
 

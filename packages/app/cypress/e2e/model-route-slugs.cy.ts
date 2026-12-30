@@ -174,7 +174,7 @@ describe('Per-model dashboard routes', () => {
     it(`retains an explicit legacy model across ${locale}/infx/evaluation`, () => {
       cy.visit(`${locale}/infx/inference/deepseek-v4`, visitOptions);
       cy.get('[data-testid="model-selector"]').should('contain.text', 'DeepSeek V4 Pro');
-      cy.get('[data-testid="tab-trigger-evaluation"]').click();
+      cy.get('[data-testid="footer-link-evaluation"]').scrollIntoView().click();
       cy.location('pathname').should('eq', `${locale}/infx/evaluation`);
       cy.get('[data-testid="tab-trigger-inference"]')
         .should('have.attr', 'href', `${locale}/infx/inference?g_model=DeepSeek-V4-Pro`)
@@ -418,7 +418,7 @@ describe('Inference model presentation', () => {
       cy.location('hash').should('eq', '#benchmark');
       cy.reload();
       expectModel('Kimi K3', 'kimi-k3');
-      cy.get(`a[href="${locale}/infx/evaluation"]`).filter(':visible').first().click();
+      cy.get('[data-testid="footer-link-evaluation"]').scrollIntoView().click();
       cy.location('pathname').should('eq', `${locale}/infx/evaluation`);
       cy.title().should('not.contain', 'Kimi K3');
       cy.go('back');

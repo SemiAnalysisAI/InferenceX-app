@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 
 import type { BenchmarkRow } from '@/lib/api/api';
 import { getAllRankingPageEntries } from '@/lib/live-seo/rankings';
+import { selectRankingTier, unrankedHardwareLabels } from '@/lib/live-seo/ranking-tier';
 
 import { buildRankingsViewEntries, newestRowDate, rankingsViewCsvRows } from './rankings-view';
 
@@ -115,6 +116,25 @@ describe('buildRankingsViewEntries', () => {
     for (const ranked of entries[0].rows) expect(ranked.value).toBeGreaterThan(0);
   });
 
+  it('names the chip whose best series starts just above the ranked speed', () => {
+    const entries = buildRankingsViewEntries(
+      entryFor('fastest-gpu', 'qwen-3-5'),
+      [
+        ...frontier('b300', [900, 800, 760, 700], [75, 110, 125, 150]),
+        ...frontier('gb300', [620, 515, 460, 390], [75, 100, 125, 160]),
+        ...frontier('gb300', [1355, 1314, 1267, 1132], [125.5, 135, 160, 216]).map((ranked) => ({
+          ...ranked,
+          framework: 'dynamo-sglang',
+        })),
+      ],
+      'single_turn_8k1k',
+    );
+    expect(entries[0].rows.map((r) => [r.rank, r.hardware, r.value, r.framework])).toEqual([
+      [1, 'gb300', 1355, 'Dynamo SGLang'],
+      [2, 'b300', 760, 'SGLang'],
+    ]);
+  });
+
   it('follows the curated overview scenarios when no scenario is given', () => {
     const entries = buildRankingsViewEntries(
       entryFor('cheapest-gpu', 'kimi-k3'),
@@ -122,6 +142,48 @@ describe('buildRankingsViewEntries', () => {
       null,
     );
     expect(entries.map((entry) => entry.scenario)).toEqual(['agentx']);
+  });
+});
+
+describe('ranking row metrics and unranked hardware', () => {
+  it('reports both metrics whichever one the kind ranks by', () => {
+    const [fastest] = buildRankingsViewEntries(
+      entryFor('fastest-gpu', 'qwen-3-5'),
+      ROWS,
+      'single_turn_8k1k',
+    );
+    const [cheapest] = buildRankingsViewEntries(
+      entryFor('cheapest-gpu', 'qwen-3-5'),
+      ROWS,
+      'single_turn_8k1k',
+    );
+    for (const ranked of fastest.rows) {
+      const other = cheapest.rows.find((candidate) => candidate.hardware === ranked.hardware);
+      expect(ranked.throughputPerGpu).toBe(ranked.value);
+      expect(ranked.costPerMtok).toBe(other!.value);
+      expect(other!.throughputPerGpu).toBe(ranked.value);
+    }
+  });
+
+  it('lists the hardware the page calls unranked at the tier', () => {
+    const rows = [...ROWS, ...frontier('b300', [1600, 1200, 900, 600], [10, 15, 20, 25])];
+    const entry = entryFor('fastest-gpu', 'qwen-3-5');
+    const [view] = buildRankingsViewEntries(entry, rows, 'single_turn_8k1k');
+    expect(view.unranked).toEqual(['B300']);
+    expect(view.unranked).toEqual(
+      unrankedHardwareLabels(selectRankingTier(entry.model.model, rows, 'single_turn_8k1k')),
+    );
+    expect(view.rows.map((ranked) => ranked.hardware)).not.toContain('b300');
+  });
+
+  it('names lone measured hardware when no tier can rank anything', () => {
+    const [view] = buildRankingsViewEntries(
+      entryFor('fastest-gpu', 'qwen-3-5'),
+      frontier('b200', [1400, 1000, 700, 500]),
+      'single_turn_8k1k',
+    );
+    expect(view.rows).toEqual([]);
+    expect(view.unranked).toEqual(['B200']);
   });
 });
 

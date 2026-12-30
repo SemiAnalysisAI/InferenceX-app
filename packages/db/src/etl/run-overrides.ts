@@ -130,6 +130,8 @@ export const PURGED_RUNS: ReadonlySet<number> = new Set([
   34643185284, // 2026-12-03 | GLM-5.2 FP8 H200 Dynamo-SGLang AgentX 1P1D HiCache (InferenceX PR #3021) | Reason: the decode worker's KV pool capped inputs at 218,362 tokens and SGLang rejected every longer turn with a 400 abort; Dynamo 1.3.0.dev1 predates ai-dynamo/dynamo#15065 and returned each rejection as a successful 1-token completion, so the harness counted it as completed and the 10% error gate never saw it; 383 of 2,865 profiling requests (13.4%; 10.5-16.7% per point) were rejected this way and no input above the limit was served; configs retired in InferenceX PR #5379
   35177419428, // 2026-12-03 | GLM-5.2 FP8 H200 Dynamo-SGLang AgentX agg TP8 (InferenceX PR #3112) | Reason: at mem-fraction-static 0.75 the KV pool capped inputs at 219,514 tokens and SGLang rejected every longer turn with a 400 abort; Dynamo 1.5.0.dev20260913 predates ai-dynamo/dynamo#15065 and returned each rejection as HTTP 200 with a 1-token completion, so the harness counted it as completed and the 10% error gate never saw it; 566 of 3,738 profiling requests (15.1%; 9.2-29.7% per point) were rejected this way and no input above the limit was served. The recipe left 34.5 GB per GPU unused, but the AgentX trace set has turns up to 950,586 input tokens, which need about 60 GB of KV per GPU at TP8 against 49 GB free after the FP8 weights load, so a larger pool on one 8xH200 node still cannot serve the full trace set; configs retired in InferenceX PR #5379
   49345139786, // 2026-12-15 | Kimi-K3.1-Pro FP4 GB300 llm-d vLLM AgentX (InferenceX #5613) | Reason: both DEP24 points (c752, c1024) used MXFP8 shared experts and KDA projections instead of native BF16.
+  50716537662, // 2026-12-21 | GLM-5.3 FP8 MI355X TileRT AgentX (InferenceX PR #5853) | Reason: the 2026-12-06 ionic driver update on the MI355X nodes left the TileRT decode image with 0 RDMA devices, so KV transfer fell back to TCP; decode wire_wait averaged 7.4 s, median TTFT was 8.9 s against 1.0 s published and output was 98 against 160 tok/s; #5853 is reverted in InferenceX PR #5877 and the 2026-10-07 result stays current
+  51251591098, // 2026-12-23 | Kimi-K3.1-Pro FP4 MI355X SGLang AgentX parsers-off rerun (InferenceX PR #5943) | Reason: merged before its staged verification, which failed the Kimi K3.1 Pro precision policy: INT8 KDA state in the HiCache host tier at c48-c96 instead of FP32, MXFP8 per-expert outputs from the fused MoE stage-2 kernel before the route-reduce instead of a BF16 combine, and ROCM_QUICK_REDUCE_QUANTIZATION not set to NONE; a new InferenceX PR resweeps the line with these fixed
 ]);
 
 export const PURGED_RUN_ATTEMPTS: ReadonlyMap<number, ReadonlySet<number>> = new Map([
@@ -611,6 +613,18 @@ export const CHANGELOG_BACKFILLS: readonly ChangelogBackfill[] = [
       appendOnly: true,
     },
   },
+  {
+    id: 'run-50716574460-restore-append-only',
+    reason:
+      'Audited exception: PR #5856 reran the three DeepSeek-V4.1-Flash GB300 TileRT DEP32 points on tilert 0.2.1.post1 for decode metrics, and PR #5855 reran the TP8 and TP24 points of the same curve on 0.1.8.post1 in run 50716565768. The curve was one run before; split across two config keys and two PRs, the DEP32 run was ingested as a full replacement and hid the two TP points. Those points were measured the same day and carry forward.',
+    githubRunId: 50716574460,
+    runAttempt: 1,
+    baseRef: '0d5f4b1d61eabb7a426e3c5756e8f14a711a2ce5',
+    headRef: 'd39319ebf919c811b9bd7f19065b039b324e9b6d',
+    set: {
+      appendOnly: true,
+    },
+  },
 ];
 
 export type JsonValue =
@@ -763,64 +777,180 @@ const RTX6000PRO_QWEN35_SGLANG_FP4_TP4 = {
   decodeTp: 4,
   decodeDpAttn: false,
   decodeNumWorkers: 0,
+  numPrefillGpu: 4,
+  numDecodeGpu: 4,
 } as const;
 
 export const BENCHMARK_POINT_BACKFILLS: readonly BenchmarkPointBackfill[] = [
   ...QWEN35_P90_POWER_BACKFILLS,
   ...SPEC_METHOD_BACKFILLS,
+  // The MI355X GPT-Ada import (run -33) served Kimi K3.1 Pro with Inferact's DSpark
+  // drafter, like the GB300 GPT-Ada import, but recorded no spec algorithm or draft
+  // model, so its points were labeled MTP. It ran at the Kimi DSpark golden AL of
+  // 3.957 (K=7) for c1-c8 and 3.671 (K=5) for c16-c48, which the import also omitted.
+  ...(
+    [
+      [450105, 1, 'off', 3635.99381, 3.957],
+      [450106, 4, 'off', 4353.52457, 3.957],
+      [450111, 8, 'on', 7723.61657, 3.957],
+      [450107, 16, 'on', 14028.30632, 3.671],
+      [450108, 24, 'on', 20975.95587, 3.671],
+      [450109, 32, 'on', 25986.10008, 3.671],
+      [450110, 48, 'on', 31203.88616, 3.671],
+    ] as const
+  ).map(([productionBenchmarkId, conc, offloadMode, tputPerGpu, acceptanceLength]) => ({
+    id: `run-neg33-kimik31-mi355x-gpt-ada-conc-${conc}-dspark`,
+    reason:
+      'GPT-Ada on MI355X ran Inferact/Kimi-K3.1-Pro-DSpark at the golden AL; the import omitted the spec algorithm, draft model and acceptance length.',
+    githubRunId: -33,
+    runAttempt: 1,
+    productionBenchmarkId,
+    config: {
+      hardware: 'mi355x',
+      framework: 'gpt-ada',
+      model: 'kimik3.1',
+      precision: 'fp4',
+      specMethod: 'mtp',
+      disagg: false,
+      isMultinode: false,
+      prefillTp: 8,
+      prefillEp: 1,
+      prefillDpAttn: false,
+      prefillNumWorkers: 0,
+      decodeTp: 8,
+      decodeEp: 1,
+      decodeDpAttn: false,
+      decodeNumWorkers: 0,
+      numPrefillGpu: 8,
+      numDecodeGpu: 8,
+    },
+    benchmarkType: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc,
+    offloadMode,
+    recipeFingerprint: null,
+    expectedMetrics: { tput_per_gpu: tputPerGpu },
+    set: {
+      metricsMerge: {
+        spec_algorithm: 'dspark',
+        spec_draft_model: 'Inferact/Kimi-K3.1-Pro-DSpark',
+        spec_acceptance_length: acceptanceLength,
+      },
+    },
+  })),
+  // The GB300 GPT-Ada import (run -34) already names the DSpark drafter but, like run -33,
+  // omits the golden AL each point ran at: 3.957 (K=7) through c264, 3.671 (K=5) at c448
+  // and c728, and 3.006 (K=3) at c960 and c1608.
+  ...(
+    [
+      [450122, 7, 'off', 1120.87831, 3.957, false, [16, 1, false, 1, 56], [16, 1, false, 1, 56]],
+      [450121, 16, 'off', 7116.88192, 3.957, false, [16, 1, false, 1, 16], [16, 1, false, 1, 16]],
+      [450120, 74, 'on', 9932.06214, 3.957, true, [8, 8, false, 1, 8], [16, 1, false, 3, 48]],
+      [450118, 136, 'on', 19895.17363, 3.957, true, [8, 8, false, 1, 8], [16, 1, false, 2, 32]],
+      [450119, 136, 'on', 14889.28437, 3.957, true, [8, 8, false, 1, 8], [16, 1, false, 3, 48]],
+      [450113, 208, 'on', 34600.31544, 3.957, true, [8, 8, false, 1, 8], [32, 32, true, 1, 32]],
+      [450114, 264, 'on', 38162.2658, 3.957, true, [8, 8, false, 2, 16], [32, 32, true, 1, 32]],
+      [450115, 448, 'on', 57516.75567, 3.671, true, [8, 8, false, 2, 16], [32, 32, true, 1, 32]],
+      [450116, 728, 'on', 78284.01048, 3.671, true, [8, 8, false, 3, 24], [32, 32, true, 1, 32]],
+      [450117, 960, 'on', 87079.06911, 3.006, true, [8, 8, false, 4, 32], [32, 32, true, 1, 32]],
+      [450112, 1608, 'on', 98763.64298, 3.006, true, [8, 8, false, 6, 48], [32, 32, true, 1, 32]],
+    ] as const
+  ).map(
+    ([
+      productionBenchmarkId,
+      conc,
+      offloadMode,
+      tputPerGpu,
+      acceptanceLength,
+      disagg,
+      [prefillTp, prefillEp, prefillDpAttn, prefillNumWorkers, numPrefillGpu],
+      [decodeTp, decodeEp, decodeDpAttn, decodeNumWorkers, numDecodeGpu],
+    ]) => ({
+      id: `run-neg34-kimik31-gb300-dynamo-gpt-ada-${productionBenchmarkId}-golden-al`,
+      reason:
+        'GPT-Ada on GB300 ran Inferact/Kimi-K3.1-Pro-DSpark at the golden AL; the import omitted the acceptance length.',
+      githubRunId: -34,
+      runAttempt: 1,
+      productionBenchmarkId,
+      config: {
+        hardware: 'gb300',
+        framework: 'dynamo-gpt-ada',
+        model: 'kimik3.1',
+        precision: 'fp4',
+        specMethod: 'mtp',
+        disagg,
+        isMultinode: true,
+        prefillTp,
+        prefillEp,
+        prefillDpAttn,
+        prefillNumWorkers,
+        decodeTp,
+        decodeEp,
+        decodeDpAttn,
+        decodeNumWorkers,
+        numPrefillGpu,
+        numDecodeGpu,
+      },
+      benchmarkType: 'agentic_traces',
+      isl: null,
+      osl: null,
+      conc,
+      offloadMode,
+      recipeFingerprint: null,
+      expectedMetrics: { tput_per_gpu: tputPerGpu },
+      set: { metricsMerge: { spec_acceptance_length: acceptanceLength } },
+    }),
+  ),
   // Run 30252251058 averaged power over all 8 GPUs of the node while each point served on 4.
   // docs/data/power-unused-gpu-recompute.json holds the windows and the stored values to undo.
   ...(
     [
-      [438081, 'none', 1, 4, 64, 1483.8949427727398, 265.858, 0.179163, 1.614936],
-      [438082, 'mtp', 4, 16, 64, 1729.301171735782, 257.428, 0.148862, 1.342197],
-      [438083, 'mtp', 1, 4, 64, 1659.0147286009185, 264.057, 0.159165, 1.43509],
-      [438084, 'mtp', 1, 4, 1, 311.6246139366735, 216.045, 0.693284, 6.207512],
-      [438085, 'none', 1, 4, 1, 164.06050057219974, 203.756, 1.241957, 11.117409],
-      [438086, 'none', 4, 16, 64, 1524.8650098054575, 259.847, 0.170406, 1.536002],
-      [438087, 'mtp', 4, 16, 16, 1208.136822607933, 251.014, 0.20777, 1.875601],
-      [438088, 'mtp', 4, 16, 1, 300.54786122850635, 210.51, 0.700422, 6.271421],
-      [438089, 'mtp', 1, 4, 16, 1176.2736889757937, 259.782, 0.220853, 1.993698],
-      [438090, 'none', 4, 16, 1, 167.79131538052727, 196.691, 1.172232, 10.493259],
-      [438091, 'none', 1, 4, 16, 971.0737891004965, 255.125, 0.262725, 2.371027],
-      [438092, 'none', 1, 4, 4, 446.6350694883221, 218.557, 0.489341, 4.398883],
-      [438093, 'none', 4, 16, 16, 976.7864114162974, 245.12, 0.250946, 2.264721],
-      [438094, 'none', 4, 16, 4, 439.91236611725674, 208.619, 0.47423, 4.263049],
-      [438095, 'mtp', 4, 16, 4, 713.9168007183357, 236.742, 0.33161, 2.981793],
-      [438096, 'mtp', 1, 4, 4, 729.599247495074, 246.842, 0.338326, 3.042182],
+      [438081, 'none', 1, 64, 1483.8949427727398, 265.858, 0.179163, 1.614936],
+      [438082, 'mtp', 4, 64, 1729.301171735782, 257.428, 0.148862, 1.342197],
+      [438083, 'mtp', 1, 64, 1659.0147286009185, 264.057, 0.159165, 1.43509],
+      [438084, 'mtp', 1, 1, 311.6246139366735, 216.045, 0.693284, 6.207512],
+      [438085, 'none', 1, 1, 164.06050057219974, 203.756, 1.241957, 11.117409],
+      [438086, 'none', 4, 64, 1524.8650098054575, 259.847, 0.170406, 1.536002],
+      [438087, 'mtp', 4, 16, 1208.136822607933, 251.014, 0.20777, 1.875601],
+      [438088, 'mtp', 4, 1, 300.54786122850635, 210.51, 0.700422, 6.271421],
+      [438089, 'mtp', 1, 16, 1176.2736889757937, 259.782, 0.220853, 1.993698],
+      [438090, 'none', 4, 1, 167.79131538052727, 196.691, 1.172232, 10.493259],
+      [438091, 'none', 1, 16, 971.0737891004965, 255.125, 0.262725, 2.371027],
+      [438092, 'none', 1, 4, 446.6350694883221, 218.557, 0.489341, 4.398883],
+      [438093, 'none', 4, 16, 976.7864114162974, 245.12, 0.250946, 2.264721],
+      [438094, 'none', 4, 4, 439.91236611725674, 208.619, 0.47423, 4.263049],
+      [438095, 'mtp', 4, 4, 713.9168007183357, 236.742, 0.33161, 2.981793],
+      [438096, 'mtp', 1, 4, 729.599247495074, 246.842, 0.338326, 3.042182],
     ] as const
-  ).map(
-    ([productionBenchmarkId, specMethod, ep, gpus, conc, tputPerGpu, watts, jTotal, jOutput]) => ({
-      id: `run-30252251058-row-${productionBenchmarkId}-recompute-serving-gpu-power`,
-      reason:
-        'Power was averaged over all 8 GPUs of the node while the deployment served on 4; recompute W per GPU from GPUs 0-3 over the benchmark window and scale energy per token to 4 GPUs. See docs/data/power-unused-gpu-recompute.json for windows and stored values.',
-      githubRunId: 30252251058,
-      runAttempt: 1,
-      productionBenchmarkId,
-      config: {
-        ...RTX6000PRO_QWEN35_SGLANG_FP4_TP4,
-        specMethod,
-        prefillEp: ep,
-        decodeEp: ep,
-        numPrefillGpu: gpus,
-        numDecodeGpu: gpus,
+  ).map(([productionBenchmarkId, specMethod, ep, conc, tputPerGpu, watts, jTotal, jOutput]) => ({
+    id: `run-30252251058-row-${productionBenchmarkId}-recompute-serving-gpu-power`,
+    reason:
+      'Power was averaged over all 8 GPUs of the node while the deployment served on 4; recompute W per GPU from GPUs 0-3 over the benchmark window and scale energy per token to 4 GPUs. See docs/data/power-unused-gpu-recompute.json for windows and stored values.',
+    githubRunId: 30252251058,
+    runAttempt: 1,
+    productionBenchmarkId,
+    config: {
+      ...RTX6000PRO_QWEN35_SGLANG_FP4_TP4,
+      specMethod,
+      prefillEp: ep,
+      decodeEp: ep,
+    },
+    benchmarkType: 'single_turn',
+    isl: 8192,
+    osl: 1024,
+    conc,
+    offloadMode: 'off',
+    recipeFingerprint: null,
+    expectedMetrics: { tput_per_gpu: tputPerGpu },
+    set: {
+      metricsMerge: {
+        avg_power_w: watts,
+        joules_per_total_token: jTotal,
+        joules_per_output_token: jOutput,
       },
-      benchmarkType: 'single_turn',
-      isl: 8192,
-      osl: 1024,
-      conc,
-      offloadMode: 'off',
-      recipeFingerprint: null,
-      expectedMetrics: { tput_per_gpu: tputPerGpu },
-      set: {
-        metricsMerge: {
-          avg_power_w: watts,
-          joules_per_total_token: jTotal,
-          joules_per_output_token: jOutput,
-        },
-      },
-    }),
-  ),
+    },
+  })),
   // Run 34744300699 remeasured these exact same-image TP16 points with valid
   // power. The earlier run predates recipe fingerprints, so backfill its ten
   // audited identities; the existing snapshot DISTINCT then selects the newer
@@ -1222,6 +1352,13 @@ function validatePositiveInteger(value: number, label: string, id: string): void
   }
 }
 
+// Results published outside GitHub Actions carry a negative run ID.
+function validateRunId(value: number, id: string): void {
+  if (!Number.isSafeInteger(value) || value === 0) {
+    throw new Error(`${id}: githubRunId must be a nonzero integer`);
+  }
+}
+
 function validateBackfillConfig(config: ConfigParams, id: string): void {
   for (const [label, value] of Object.entries({
     hardware: config.hardware,
@@ -1274,7 +1411,7 @@ export function validateRunBackfills(
     if (backfill.reason.trim().length === 0) {
       throw new Error(`${backfill.id}: reason must not be empty`);
     }
-    validatePositiveInteger(backfill.githubRunId, 'githubRunId', backfill.id);
+    validateRunId(backfill.githubRunId, backfill.id);
     validatePositiveInteger(backfill.runAttempt, 'runAttempt', backfill.id);
     if (PURGED_RUNS.has(backfill.githubRunId)) {
       throw new Error(`${backfill.id}: run is already in PURGED_RUNS`);

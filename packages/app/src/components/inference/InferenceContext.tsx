@@ -74,8 +74,8 @@ import {
   useChartDataFilter,
   useUrlStateSync,
 } from '@/hooks/useChartContext';
-import { useUrlState } from '@/hooks/useUrlState';
-import { serializePerfRulers } from '@/lib/d3-chart/layers/perf-ruler';
+import { SavedUrlStateContext, useUrlState } from '@/hooks/useUrlState';
+import { serializeMaxXRulers, serializePerfRulers } from '@/lib/d3-chart/layers/perf-ruler';
 import type { FixedSequenceStatistic } from '@/components/inference/utils/resolveXAxisField';
 import { parsePowerCompare } from '@/components/inference/utils/power-compare';
 import {
@@ -97,17 +97,24 @@ import {
   usePerfRulerStoreValue,
 } from '@/components/inference/perf-ruler-store';
 import { useParetoHighlightToggle } from './hooks/useParetoHighlightToggle';
+import { customCostsFromUrl, customCostsToUrl, publishedCostsForTier } from './published-costs';
 import { useOpenRouterPricing } from '@/hooks/api/use-openrouter-pricing';
 import {
   DEFAULT_Y_AXIS_METRIC,
   hasExplicitUrlParam,
   isNeonAvailable,
   isNeonKey,
-  type UrlStateKey,
 } from '@/lib/routing/url-state';
 import { computeToggle } from '@/hooks/useTogglableSet';
+import { setsEqual } from '@/lib/shared/toggle-set';
 import { datesOfLines, linesForModels } from '@/lib/benchmarks/availability-index';
-import { getHardwareConfig, getModelSortIndex, isKnownGpu } from '@/lib/catalog/constants';
+import {
+  getHardwareConfig,
+  getModelSortIndex,
+  GPU_KEY_ALIASES,
+  isKnownGpu,
+  tcoBasisFromParam,
+} from '@/lib/catalog/constants';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
 import {
   getOpenRouterModelId,
@@ -120,6 +127,7 @@ import { useLocale } from '@/lib/i18n/use-locale';
 import {
   EngineComparisonConflictProvider,
   type EngineComparisonConflictDetail,
+  type EngineSwap,
 } from '@/components/inference/ui/engine-comparison-conflict-notice';
 import {
   effectiveLegendItems,
@@ -140,7 +148,6 @@ import {
 } from './hooks/useChartData';
 import { buildActiveComparisonIds, resolveComparisonEntries } from './utils/comparisonEntry';
 import {
-  blockedComparisonToggles,
   comparisonDefaultGroup,
   comparisonExclusionPolicy,
   comparisonExclusion as resolveComparisonExclusion,
@@ -224,18 +231,6 @@ export function requestedHwConflict(
     exclusion,
   );
   return families.dropped.length > 0 || families.partial.length > 0 ? families : null;
-}
-
-/**
- * Whether the URL this page was opened with names `key`, read during render. A client navigation
- * renders the new page before it updates `window.location`, so another path's URL is stale.
- */
-export function openedUrlNamesParam(key: UrlStateKey, pathname: string | null): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    window.location.pathname === pathname &&
-    hasExplicitUrlParam(key)
-  );
 }
 
 function useStableInferenceActions(
@@ -463,8 +458,9 @@ export function InferenceProvider({
     [consentSupported, exclusion, engineConsent.request],
   );
   const defaultExclusionGroup = useMemo(
-    () => comparisonDefaultGroup(effectiveScenario, engineGuardLifted),
-    [effectiveScenario, engineGuardLifted],
+    () =>
+      selectedDrafter?.engineFamily ?? comparisonDefaultGroup(effectiveScenario, engineGuardLifted),
+    [selectedDrafter, effectiveScenario, engineGuardLifted],
   );
   const exclusionPolicy: ExclusionConflictPolicy = comparisonExclusionPolicy(effectiveScenario);
 
@@ -748,7 +744,11 @@ export function InferenceProvider({
     // An explicit hardware request would otherwise be replaced by the best-per-SKU set.
     return getUrlParam('i_active') || initialActiveHwTypes?.length ? false : null;
   });
-  const bestPerSkuDefault = !isBestPerSkuDefaultOff(selectedModel, effectiveScenario);
+  // Chips picked by name all show, so the automatic choices below leave them alone. A model page
+  // picks every chip itself, which names none.
+  const chipsPicked = selectedGPUs.length > 0 && (!autoSelectAllGpus || hasUrlParam('i_gpus'));
+  const bestPerSkuDefault =
+    !chipsPicked && !isBestPerSkuDefaultOff(selectedModel, effectiveScenario);
   const bestPerSku = bestPerSkuChoice ?? bestPerSkuDefault;
   const labelScenarioKind = scenarioKind(effectiveScenario);
   const initialLabelState = useMemo(
@@ -764,7 +764,9 @@ export function InferenceProvider({
   const [showPointLabels, setShowPointLabels] = useState(initialLabelState.showPointLabels);
   const [logScale, setLogScale] = useState(() => getUrlParam('i_log') === '1');
   // A null selection means off; an empty selection is armed for the first click.
-  const neonAvailable = isNeonAvailable(pathname);
+  // A saved chart, such as a news item's, carries its own neon selection.
+  const savedChart = useContext(SavedUrlStateContext) !== null;
+  const neonAvailable = savedChart || isNeonAvailable(pathname);
   const [neonSelection, setNeonSelection] = useState<string[] | null>(() =>
     neonAvailable && getUrlParam('i_neon') === '1'
       ? splitUrlList(getUrlParam('i_neon_keys'))
@@ -801,19 +803,24 @@ export function InferenceProvider({
     playful: paretoFrontierPlayful,
     setVisible: setShowParetoFrontier,
   } = useParetoHighlightToggle(getUrlParam('i_frontier'));
-  const [userCosts, setUserCosts] = useState<Record<string, number | undefined> | null>(null);
+  // `tcoBasis` takes the link's basis only after the first render.
+  const [enteredCosts, setUserCosts] = useState(() =>
+    customCostsFromUrl(getUrlParam('i_costs'), tcoBasisFromParam(getUrlParam('g_tco'))),
+  );
+  const customCostMetric =
+    selectedYAxisMetric === 'y_costUser' || selectedYAxisMetric === 'y_tokensPerDollarUser';
+  const userCosts = useMemo(
+    () => enteredCosts ?? (customCostMetric ? publishedCostsForTier('custom', tcoBasis) : null),
+    [enteredCosts, customCostMetric, tcoBasis],
+  );
   const [userPowers, setUserPowers] = useState<Record<string, number | undefined> | null>(null);
 
   const [pendingHwFilter, setPendingHwFilter] = useState<string[] | null>(null);
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const presetHwFilterRef = useRef<string[] | null>(null);
 
-  // A page's own hardware outranks a value remembered from an earlier page, not a shared URL.
   const [pendingActiveHwTypes, setPendingActiveHwTypes] = useState<Set<string> | null>(() => {
-    const v =
-      isSaved || !initialActiveHwTypes?.length || openedUrlNamesParam('i_active', pathname)
-        ? getUrlParam('i_active')
-        : undefined;
+    const v = getUrlParam('i_active');
     if (v) {
       const set = new Set(v.split(',').filter(Boolean));
       return set.size > 0 ? set : null;
@@ -824,10 +831,17 @@ export function InferenceProvider({
     return null;
   });
   // 'page': the page or URL picked the hardware; true: the reader did.
-  const [hardwareDefaultsOverridden, setHardwareDefaultsOverridden] = useState<boolean | 'page'>(
-    () =>
-      getUrlParam('i_active') || initialActiveHwTypes?.length || autoSelectAllGpus ? 'page' : false,
+  const [hardwareDefaultsOverridden, setHardwareDefaultsOverriddenState] = useState<
+    boolean | 'page'
+  >(() =>
+    getUrlParam('i_active') || initialActiveHwTypes?.length || autoSelectAllGpus ? 'page' : false,
   );
+  // Every reader hardware action marks the defaults overridden, so each one counts as a reader pick.
+  const [readerHwPicks, setReaderHwPicks] = useState(0);
+  const setHardwareDefaultsOverridden = useCallback((value: boolean | 'page') => {
+    if (value === true) setReaderHwPicks((picks) => picks + 1);
+    setHardwareDefaultsOverriddenState(value);
+  }, []);
   const [requestedHwSelection, setRequestedHwSelection] = useState<Set<string> | null>(null);
   // The keys the page asked for, kept while that request is still the reader's selection.
   const requestedHwKeysRef = useRef<ReadonlySet<string> | null>(null);
@@ -992,10 +1006,10 @@ export function InferenceProvider({
     }
     return [...hwKeys]
       .toSorted((a, b) => getModelSortIndex(a) - getModelSortIndex(b) || a.localeCompare(b))
-      .map((hw) => ({
-        value: hw,
-        label: getDisplayLabel(getHardwareConfig(hw, selectedModel)),
-      }));
+      .map((hw) => {
+        const config = getHardwareConfig(hw, selectedModel);
+        return { value: hw, label: getDisplayLabel(config), keywords: config.gpu };
+      });
   }, [
     availability,
     dbModelKeys,
@@ -1128,6 +1142,7 @@ export function InferenceProvider({
         })
       )
         return false;
+      setEngineConflict(null);
       if (!exclusion) {
         setSelectedGpuState(next);
         clearScopedSelectionOnChange();
@@ -1146,16 +1161,16 @@ export function InferenceProvider({
           exclusion,
           exclusionPolicy,
         );
-        if (decision.kind === 'block') {
+        if (decision.kind === 'swap') {
           setEngineConflict({
-            kind: 'blocked',
-            attempted: decision.attempted,
-            existing: decision.existing,
+            kind: 'swapped',
+            sku: getHardwareConfig(added[0], selectedModel).label,
+            shown: decision.shown,
+            hidden: decision.hidden,
+            swap: { source: 'picker', before: previous, after: decision.result },
           });
-          clearPresetOnChange();
-          return false;
         }
-        if (decision.kind === 'silent-resolve') {
+        if (decision.kind !== 'fallthrough') {
           setSelectedGpuState([...decision.result]);
           clearScopedSelectionOnChange();
           return false;
@@ -1184,9 +1199,9 @@ export function InferenceProvider({
     [
       selectedGPUs,
       availableGPUs,
+      selectedModel,
       exclusion,
       exclusionPolicy,
-      clearPresetOnChange,
       clearScopedSelectionOnChange,
       requestEngineComparison,
     ],
@@ -1222,6 +1237,7 @@ export function InferenceProvider({
     PERSISTED_PERF_RULER_CHART_ID,
     getUrlParam('i_rulers'),
     persistedPerfRulerAxisKey(graphs, selectedXAxisMode, selectedYAxisMetric),
+    getUrlParam('i_hrulers'),
   );
   const iRulersStr = useMemo(
     () => serializePerfRulers(perfRulerStore.state),
@@ -1231,7 +1247,6 @@ export function InferenceProvider({
   const {
     activeSet: activeHwTypes,
     setActiveSet: setActiveHwTypes,
-    selectAll: selectAllHwRaw,
     remove: removeHwRaw,
   } = useChartToggleSet();
   const {
@@ -1332,7 +1347,7 @@ export function InferenceProvider({
     );
   }, []);
   const toggleComparisonSelection = useCallback(
-    (prev: Set<string>, item: string, allItems: Set<string>): Set<string> | null => {
+    (prev: Set<string>, item: string, allItems: Set<string>): Set<string> => {
       const currentExclusion = exclusionRef.current;
       const toggleUniverse = currentExclusion
         ? effectiveLegendItems(allItems, prev, currentExclusion, preferredHwTypesRef.current)
@@ -1346,15 +1361,16 @@ export function InferenceProvider({
           exclusionPolicyRef.current,
           defaultExclusionGroupRef.current,
         );
-        if (decision.kind === 'block') {
+        if (decision.kind === 'swap') {
           setEngineConflict({
-            kind: 'blocked',
-            attempted: decision.attempted,
-            existing: decision.existing,
+            kind: 'swapped',
+            sku: getHardwareConfig(item, selectedModelRef.current).label,
+            shown: decision.shown,
+            hidden: decision.hidden,
+            swap: { source: 'legend', before: prev, after: decision.result },
           });
-          return null;
         }
-        if (decision.kind === 'silent-resolve') {
+        if (decision.kind !== 'fallthrough') {
           if (decision.result.size > 1) preferredHwTypesRef.current = decision.result;
           return decision.result;
         }
@@ -1397,26 +1413,29 @@ export function InferenceProvider({
     [resolveHwSelection, setActiveHwTypes, setActiveHwTypesDispatch],
   );
 
+  const chosenHwTypes = useMemo(
+    () =>
+      chipsPicked ? selectedGPUs.flatMap((gpu) => [gpu, ...(GPU_KEY_ALIASES[gpu] ?? [])]) : [],
+    [chipsPicked, selectedGPUs],
+  );
   const selectableHwTypes = useChartDataFilter(
     hwSelectablePoints,
     activeHwTypes,
     setActiveHwTypesWithFilter,
     extractHwKey,
+    { chosen: chosenHwTypes },
   );
   const hwTypesWithData = useMemo(
     () => new Set(hwFilteredPoints.map(extractHwKey)),
     [hwFilteredPoints, extractHwKey],
   );
-  const blockedHwToggles = useMemo(
-    () =>
-      blockedComparisonToggles(
-        activeHwTypes,
-        selectableHwTypes,
-        comparisonExclusion,
-        consentSupported,
-      ),
-    [activeHwTypes, selectableHwTypes, comparisonExclusion, consentSupported],
-  );
+  const engineSwap = engineConflict?.kind === 'swapped' ? engineConflict.swap : undefined;
+  // Switching back restores the whole selection, so any other change ends the offer.
+  useEffect(() => {
+    if (!engineSwap) return;
+    const selection = engineSwap.source === 'legend' ? activeHwTypes : new Set(selectedGPUs);
+    if (!setsEqual(selection, engineSwap.after)) setEngineConflict(null);
+  }, [engineSwap, activeHwTypes, selectedGPUs]);
 
   const bestHwTypes = useMemo(() => {
     const wantedType = selectedXAxisMode === 'interactivity' ? 'interactivity' : 'e2e';
@@ -1450,6 +1469,27 @@ export function InferenceProvider({
     selectedYAxisMetric,
     effectivePrecisions,
     extractHwKey,
+  ]);
+
+  // Every line; where engines clash, each chip gets back the one the page opens with.
+  const resetHwTypes = useMemo(() => {
+    if (!exclusion) return selectableHwTypes;
+    const opensWithBest = activeTab === 'inference' && bestPerSkuDefault;
+    return resolveExclusionGroups(
+      selectableHwTypes,
+      opensWithBest ? bestHwTypes : new Set(),
+      exclusion,
+      exclusionPolicy,
+      defaultExclusionGroup,
+    ).result;
+  }, [
+    selectableHwTypes,
+    activeTab,
+    bestPerSkuDefault,
+    bestHwTypes,
+    exclusion,
+    exclusionPolicy,
+    defaultExclusionGroup,
   ]);
 
   const setBestPerSkuAndApply = useCallback(
@@ -1498,42 +1538,47 @@ export function InferenceProvider({
     }
   }, [pendingHwFilter, selectableHwTypes, selectedModel, resolveHwSelection, setActiveHwTypes]);
 
-  const toggleHwType = useCallback(
-    (hw: string) => {
-      if (scopePickPending) return;
-      const proposed = computeToggle(activeHwTypes, hw, selectableHwTypes);
-      if (
-        !activeHwTypes.has(hw) &&
-        requestEngineComparison(proposed, () => {
-          setHardwareDefaultsOverridden(true);
-          setActiveHwTypes(proposed);
-          setBestPerSku(false);
-          setActivePresetId(null);
-          presetHwFilterRef.current = null;
-        })
-      )
-        return;
-      const next = toggleComparisonSelection(activeHwTypes, hw, selectableHwTypes);
-      if (!next) return;
+  const applyHwTypes = useCallback(
+    (next: Set<string>) => {
       setHardwareDefaultsOverridden(true);
       setActiveHwTypes(next);
       setBestPerSku(false);
       setActivePresetId(null);
       presetHwFilterRef.current = null;
     },
+    [setActiveHwTypes],
+  );
+  const toggleHwType = useCallback(
+    (hw: string) => {
+      if (scopePickPending) return;
+      const proposed = computeToggle(activeHwTypes, hw, selectableHwTypes);
+      if (!activeHwTypes.has(hw) && requestEngineComparison(proposed, () => applyHwTypes(proposed)))
+        return;
+      setEngineConflict(null);
+      applyHwTypes(toggleComparisonSelection(activeHwTypes, hw, selectableHwTypes));
+    },
     [
       scopePickPending,
       activeHwTypes,
       selectableHwTypes,
-      setActiveHwTypes,
+      applyHwTypes,
       toggleComparisonSelection,
       requestEngineComparison,
     ],
   );
+  const undoEngineSwap = ({ source, before }: EngineSwap) => {
+    if (source === 'legend') {
+      applyHwTypes(before);
+      return;
+    }
+    setSelectedGpuState([...before]);
+    clearScopedSelectionOnChange();
+  };
 
   const removeHwType = useCallback(
     (hw: string) => {
       if (scopePickPending) return;
+      setEngineConflict(null);
       setHardwareDefaultsOverridden(true);
       removeHwRaw(hw);
       setBestPerSku(false);
@@ -1557,40 +1602,12 @@ export function InferenceProvider({
     [toggleDateRaw, allDateIds],
   );
   const removeActiveDate = useCallback((id: string) => removeDateRaw(id), [removeDateRaw]);
+  const [resetRequested, setResetRequested] = useState(false);
   const selectAllHwTypes = useCallback(() => {
     if (scopePickPending) return;
-    if (
-      requestEngineComparison(selectableHwTypes, () => {
-        setHardwareDefaultsOverridden(true);
-        setBestPerSku(false);
-        setActiveHwTypes(selectableHwTypes);
-      })
-    )
-      return;
-    setHardwareDefaultsOverridden(true);
-    setBestPerSku(false);
-    if (exclusion) {
-      const { result, droppedGroups } = resolveHwSelection(selectableHwTypes, activeHwTypes);
-      setActiveHwTypes(result);
-      if (droppedGroups.length > 0) {
-        setEngineConflict({
-          kind: 'resolved',
-          ...exclusionResolutionFamilies(selectableHwTypes, result, exclusion),
-        });
-      }
-      return;
-    }
-    selectAllHwRaw(selectableHwTypes);
-  }, [
-    scopePickPending,
-    selectAllHwRaw,
-    selectableHwTypes,
-    activeHwTypes,
-    exclusion,
-    resolveHwSelection,
-    setActiveHwTypes,
-    requestEngineComparison,
-  ]);
+    const reset = () => setResetRequested(true);
+    if (!requestEngineComparison(selectableHwTypes, reset)) reset();
+  }, [scopePickPending, selectableHwTypes, requestEngineComparison]);
   const selectAllActiveDates = useCallback(
     () => selectAllDatesRaw(allDateIds),
     [selectAllDatesRaw, allDateIds],
@@ -1602,11 +1619,15 @@ export function InferenceProvider({
   }`;
   const lastHwResetKeyRef = useRef('');
   const lastHwResetModelRef = useRef(selectedModel);
+  // A selection made while comparison rows were still landing, redone once they all have.
+  const provisionalHwSelectionRef = useRef<Set<string> | null>(null);
+  // The engine notice the last hardware reset posted, so its re-apply does not reopen it.
+  const postedHwConflictRef = useRef('');
   // PowerX compares every compatible accelerator, including older Qwen hardware.
   const automaticHardware = useCallback(
     (hardware: Set<string>) =>
-      powerXSurface ? hardware : defaultInferenceHardware(selectedModel, hardware),
-    [selectedModel, powerXSurface],
+      powerXSurface || chipsPicked ? hardware : defaultInferenceHardware(selectedModel, hardware),
+    [selectedModel, powerXSurface, chipsPicked],
   );
 
   // Other effects may rebuild the same selection as a new Set; the request holds while keys match.
@@ -1638,6 +1659,7 @@ export function InferenceProvider({
       if (conflict) setEngineConflict({ kind: 'resolved', ...conflict });
     }
     setActiveHwTypes(restored);
+    provisionalHwSelectionRef.current = chartDataLoading ? restored : null;
     setRequestedHwSelection(matchedRequest ? restored : null);
     lastHwResetKeyRef.current = hwResetKey;
     lastHwResetModelRef.current = selectedModel;
@@ -1663,7 +1685,18 @@ export function InferenceProvider({
     const scopeChanged = lastHwResetKeyRef.current !== hwResetKey;
     const modelChanged = lastHwResetModelRef.current !== selectedModel;
     const presetFilter = presetHwFilterRef.current;
-    if (!scopeChanged && !bestPerSku && !presetFilter) return;
+    // Official legend picks replace the Set, which cancels the re-apply. Overlay-mode legend picks
+    // keep their own selection, so they are not seen here.
+    const settling =
+      !chartDataLoading && provisionalHwSelectionRef.current === activeHwTypesRef.current;
+    if (!chartDataLoading) provisionalHwSelectionRef.current = null;
+    if (!scopeChanged && !bestPerSku && !presetFilter && !settling) return;
+    const postedConflict = postedHwConflictRef.current;
+    postedHwConflictRef.current = '';
+    const select = (selection: Set<string>) => {
+      setActiveHwTypes(selection);
+      if (chartDataLoading) provisionalHwSelectionRef.current = selection;
+    };
     lastHwResetKeyRef.current = hwResetKey;
     lastHwResetModelRef.current = selectedModel;
     const previousSelection = modelChanged ? new Set<string>() : undefined;
@@ -1676,7 +1709,7 @@ export function InferenceProvider({
         const selection = exclusion
           ? resolveHwSelection(matched, previousSelection).result
           : matched;
-        setActiveHwTypes(selection);
+        select(selection);
         setRequestedHwSelection(selection);
         return;
       }
@@ -1686,7 +1719,7 @@ export function InferenceProvider({
         [...selectableHwTypes].filter((k) => matchesPresetHwFilter(k, presetFilter, selectedModel)),
       );
       if (filtered.size > 0) {
-        setActiveHwTypes(resolveHwSelection(filtered, previousSelection).result);
+        select(resolveHwSelection(filtered, previousSelection).result);
         return;
       }
     }
@@ -1697,22 +1730,25 @@ export function InferenceProvider({
         : candidates;
     if (exclusion) {
       const { result, droppedGroups } = resolveHwSelection(automaticSelection, previousSelection);
-      setActiveHwTypes(result);
+      select(result);
       if (droppedGroups.length > 0 && hardwareDefaultsOverridden === true) {
-        setEngineConflict({
-          kind: 'resolved',
-          ...exclusionResolutionFamilies(automaticSelection, result, exclusion),
-        });
+        const conflict = exclusionResolutionFamilies(automaticSelection, result, exclusion);
+        const conflictKey = JSON.stringify(conflict);
+        if (!settling || conflictKey !== postedConflict) {
+          setEngineConflict({ kind: 'resolved', ...conflict });
+        }
+        postedHwConflictRef.current = conflictKey;
       }
       return;
     }
-    setActiveHwTypes(automaticSelection);
+    select(automaticSelection);
   }, [
     selectedModel,
     effectiveScenario,
     precisionsKey,
     hwResetKey,
     selectableHwTypes,
+    chartDataLoading,
     bestHwTypes,
     bestPerSku,
     exclusion,
@@ -1722,6 +1758,20 @@ export function InferenceProvider({
     hardwareDefaultsOverridden,
     automaticHardware,
   ]);
+
+  // "Reset filter" clears the quick filters in the same click, so it picks lines once those are
+  // gone, after the effect above has made its automatic selection.
+  useEffect(() => {
+    if (!resetRequested) return;
+    setResetRequested(false);
+    applyHwTypes(resetHwTypes);
+    if (exclusion && resetHwTypes.size < selectableHwTypes.size) {
+      setEngineConflict({
+        kind: 'resolved',
+        ...exclusionResolutionFamilies(selectableHwTypes, resetHwTypes, exclusion),
+      });
+    }
+  }, [resetRequested, applyHwTypes, resetHwTypes, selectableHwTypes, exclusion]);
 
   useEffect(() => {
     if (!availabilitySettled || !scenarioResolved || selectedGPUs.length === 0) return;
@@ -1735,7 +1785,6 @@ export function InferenceProvider({
     if (selectedGPUs.length === 0) {
       setSelectedDateRange({ startDate: '', endDate: '' });
       setSelectedDates([]);
-      setUserCosts(null);
     }
   }, [gpuUrlHydrated, selectedGPUs]);
 
@@ -1755,22 +1804,20 @@ export function InferenceProvider({
   }, [allDateIds, setActiveDates]);
 
   useEffect(() => {
-    if (selectedYAxisMetric !== 'y_costUser' && selectedYAxisMetric !== 'y_tokensPerDollarUser') {
-      setUserCosts((prev) => (prev === null ? prev : null));
-    }
+    if (!customCostMetric) setUserCosts((prev) => (prev === null ? prev : null));
     if (selectedYAxisMetric !== 'y_powerUser')
       setUserPowers((prev) => (prev === null ? prev : null));
   }, [selectedModel, effectiveScenario, effectivePrecisions, selectedYAxisMetric]);
 
-  const scatterTrackMounted = useRef(false);
+  // Effects rebuild the same selection as a new Set, so only a change of keys counts.
+  const settledGpus = useMemo(() => [...activeHwTypes].toSorted().join(','), [activeHwTypes]);
+  // Automatic selections (defaults, URL restores, refetches, scope resets) are not reader picks.
+  const reportedReaderHwPicks = useRef(0);
   useEffect(() => {
-    if (!scatterTrackMounted.current) {
-      scatterTrackMounted.current = true;
-      return;
-    }
-    if (activeHwTypes.size === 0) return;
+    if (readerHwPicks === reportedReaderHwPicks.current || !settledGpus) return;
     const timer = setTimeout(() => {
-      const gpus = [...activeHwTypes].toSorted();
+      reportedReaderHwPicks.current = readerHwPicks;
+      const gpus = settledGpus.split(',');
       track('inference_gpu_selection_settled', {
         gpus,
         gpu_count: gpus.length,
@@ -1781,7 +1828,7 @@ export function InferenceProvider({
       });
     }, 3000);
     return () => clearTimeout(timer);
-  }, [activeHwTypes]);
+  }, [settledGpus, readerHwPicks]);
 
   const e2eTrackMounted = useRef(false);
   useEffect(() => {
@@ -1874,6 +1921,7 @@ export function InferenceProvider({
         (powerXSurface ? POWERX_DEFAULT_METRIC : (initialYAxisMetric ?? DEFAULT_Y_AXIS_METRIC))
           ? ''
           : storedYAxisMetric,
+      i_costs: customCostMetric && enteredCosts ? customCostsToUrl(enteredCosts, tcoBasis) : '',
       i_revenue: usesTokenSalePricing(selectedYAxisMetric) ? tokenRevenuePriceSource : 'normalized',
       i_mstat: fixedSequenceStatistic,
       i_tokens: tokenBasis,
@@ -1919,6 +1967,7 @@ export function InferenceProvider({
       i_power: quickFilterPower.join(','),
       i_topology: quickFilterTopologies.join(','),
       i_rulers: iRulersStr,
+      i_hrulers: serializeMaxXRulers(perfRulerStore.maxX),
       i_pcompare: storedPowerCompare === 'none' ? '' : storedPowerCompare,
       i_role: storedPowerRole === 'all' ? '' : storedPowerRole,
     },
@@ -1928,6 +1977,8 @@ export function InferenceProvider({
       selectedYAxisMetric,
       initialYAxisMetric,
       powerXSurface,
+      enteredCosts,
+      tcoBasis,
       tokenRevenuePriceSource,
       selectedXAxisMetric,
       selectedE2eXAxisMetric,
@@ -1969,6 +2020,7 @@ export function InferenceProvider({
       quickFilterPower,
       quickFilterTopologies,
       iRulersStr,
+      perfRulerStore.maxX,
       storedPowerCompare,
     ],
   );
@@ -2008,6 +2060,7 @@ export function InferenceProvider({
       setPendingHwFilter(config.hwFilter ?? null);
       presetHwFilterRef.current = config.hwFilter ?? null;
       setActivePresetId(preset.id);
+      setReaderHwPicks((picks) => picks + 1);
       setHighContrast(true);
       if (config.gpus && config.gpus.length > 0) {
         setSelectedGpuState(config.gpus);
@@ -2075,6 +2128,7 @@ export function InferenceProvider({
   const dataValue = useMemo<InferenceDataContextType>(
     () => ({
       hwTypesWithData,
+      resetHwTypes,
       hardwareConfig,
       graphs,
       selectionPoints,
@@ -2093,6 +2147,7 @@ export function InferenceProvider({
     }),
     [
       hwTypesWithData,
+      resetHwTypes,
       hardwareConfig,
       graphs,
       selectionPoints,
@@ -2118,7 +2173,6 @@ export function InferenceProvider({
       activeHwTypes,
       bestPerSku,
       requestedHwTypes,
-      blockedHwToggles,
       scopePickPending,
       selectedModel,
       selectedScenario: effectiveScenario,
@@ -2142,7 +2196,6 @@ export function InferenceProvider({
       activeHwTypes,
       bestPerSku,
       requestedHwTypes,
-      blockedHwToggles,
       scopePickPending,
       selectedModel,
       effectiveScenario,
@@ -2338,6 +2391,7 @@ export function InferenceProvider({
                   }
                 : undefined
             }
+            onUndoSwap={engineSwap && (() => undoEngineSwap(engineSwap))}
           >
             {children}
           </EngineComparisonConflictProvider>

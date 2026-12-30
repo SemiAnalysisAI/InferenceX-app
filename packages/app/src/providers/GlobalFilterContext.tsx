@@ -12,12 +12,14 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 
 import {
   DISPLAY_MODEL_TO_DB,
   type DrafterVariant,
   drafterVariantClaims,
+  engineFamilyOf,
   modelDrafterVariants,
   resolveDrafterVariant,
   rowInDrafterVariant,
@@ -25,6 +27,7 @@ import {
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+const subscribeNoop = () => () => {};
 
 function isEnumValue<T extends Record<string, string>>(e: T, v: string): v is T[keyof T] {
   return (Object.values(e) as string[]).includes(v);
@@ -292,8 +295,28 @@ export interface FilterNavigationOverrides {
   runId?: string;
   tcoBasis: TcoBasis;
   chipBasis?: ChipBasis;
-  /** An explicit `g_engine`: the engine graph of a model split by engine. */
+  /** The engine graph of a model split by engine: `g_engine`, or the one with the link's chips. */
   drafter?: string;
+}
+
+/**
+ * The engine graph with the most of `hwKeys`, the earlier one on a tie. Null when no graph of the
+ * model claims any of them.
+ */
+function drafterForHardware(model: string, hwKeys: readonly string[]): string | null {
+  const families = hwKeys.flatMap((hwKey) => engineFamilyOf(hwKey.split('_')[1]) ?? []);
+  let best: string | null = null;
+  let most = 0;
+  for (const { id, engineFamily, drafterEngines } of modelDrafterVariants(model)) {
+    const shown = families.filter(
+      (family) => family === engineFamily || drafterEngines?.includes(family),
+    ).length;
+    if (shown > most) {
+      best = id;
+      most = shown;
+    }
+  }
+  return best;
 }
 
 /**
@@ -366,9 +389,14 @@ export function resolveFilterNavigationOverrides({
   if (initialChipBasis === undefined && isExplicit('g_chips')) {
     overrides.chipBasis = getUrlParam('g_chips') === 'total' ? 'total' : DEFAULT_CHIP_BASIS;
   }
-  if (isExplicit('g_engine')) {
-    const urlEngine = getUrlParam('g_engine');
-    if (urlEngine) overrides.drafter = urlEngine;
+  const urlEngine = isExplicit('g_engine') ? getUrlParam('g_engine') : undefined;
+  if (urlEngine) {
+    overrides.drafter = urlEngine;
+  } else if (overrides.model !== undefined) {
+    const linkedChips = (['i_gpus', 'i_active'] as const).flatMap((key) =>
+      isExplicit(key) ? (getUrlParam(key)?.split(',') ?? []) : [],
+    );
+    overrides.drafter = drafterForHardware(overrides.model, linkedChips) ?? undefined;
   }
   return overrides;
 }
@@ -615,7 +643,10 @@ export interface FilterChange {
   precisions?: string[];
   /** The engine graph of a model split by engine; `null` for the model's default. */
   drafter?: string | null;
-  /** The URL the page moves to along with the change. The new route's selections apply on top. */
+  /**
+   * The URL the page moves to along with the change. The new route's selections apply on top,
+   * except over a picked `drafter`.
+   */
   navigation?: { pathname: string; search: string };
 }
 
@@ -681,7 +712,9 @@ export function applyFilterChange(
     next.requestedRunDateExplicit = true;
   }
   if (overrides.runId !== undefined) next.requestedRunId = overrides.runId;
-  if (overrides.drafter !== undefined) next.drafter = overrides.drafter;
+  if (overrides.drafter !== undefined && change.drafter === undefined) {
+    next.drafter = overrides.drafter;
+  }
   return next;
 }
 
@@ -781,22 +814,27 @@ export function GlobalFilterProvider({
       initialPrecisions: initialValidPrecisions,
       initialChipBasis,
     });
-  // Unlike the browser URL, a saved link is available on both server and client. Seed before
-  // the first query so cached availability for another model cannot discard pinned hardware.
-  const [saved] = useState(() => (isSaved ? navigationOverrides() : null));
+  const hydrating = useSyncExternalStore(
+    subscribeNoop,
+    () => false,
+    () => true,
+  );
+  // Seed before the first query so rows cached for another model or engine cannot discard pinned
+  // hardware. The server does not know a browser URL, so hydration applies it in the layout pass.
+  const [seed] = useState(() => (isSaved || !hydrating ? navigationOverrides() : null));
+  const [urlApplied, setUrlApplied] = useState(seed !== null);
 
   const featureGateUnlocked = useFeatureGate();
   const [featureGateReady, setFeatureGateReady] = useState(false);
   useEffect(() => setFeatureGateReady(true), []);
   const [requestedModel, setSelectedModel] = useState<Model>(
-    () => saved?.model ?? initialRequestedModel(initialModel, pathname),
+    () => seed?.model ?? initialRequestedModel(initialModel, pathname),
   );
   const modelGatePending = modelRequiresFeatureGate(requestedModel) && !featureGateReady;
   // Derive the safe value during render, including the first SSR/hydration render
   // and the render immediately after relocking. Every consumer sees this value.
   const selectedModel = visibleSelectedModel(requestedModel, featureGateUnlocked);
-  // Only saved links can seed g_engine during SSR. Browser URLs apply in the layout pass below.
-  const [requestedDrafter, setRequestedDrafter] = useState<string | null>(saved?.drafter ?? null);
+  const [requestedDrafter, setRequestedDrafter] = useState<string | null>(seed?.drafter ?? null);
   const selectedDrafter = useMemo(
     () => (engineSplit ? resolveDrafterVariant(selectedModel, requestedDrafter) : null),
     [engineSplit, selectedModel, requestedDrafter],
@@ -814,9 +852,12 @@ export function GlobalFilterProvider({
     },
     [featureGateUnlocked],
   );
+  // The model a reader last picked together with an engine. That engine wins over an overlay's.
+  const engineModelPickRef = useRef<Model | null>(null);
   const selectModelDrafter = useCallback(
     (model: Model, drafter: string | null) => {
       if (!isModelVisible(model, featureGateUnlocked)) return;
+      engineModelPickRef.current = model;
       setRequestedDrafter(drafter);
       selectModel(model);
     },
@@ -825,7 +866,7 @@ export function GlobalFilterProvider({
 
   const [selectedScenario, setSelectedScenarioRaw] = useState<Scenario>(
     () =>
-      saved?.sequence ??
+      seed?.sequence ??
       initialSelectedScenario(
         initialScenario,
         isExplicit('i_seq') ? getUrlParam('i_seq') : undefined,
@@ -841,11 +882,11 @@ export function GlobalFilterProvider({
 
   const [selectedPrecisions, setSelectedPrecisionsRaw] = useState<string[]>(
     () =>
-      saved?.precisions?.selected ??
+      seed?.precisions?.selected ??
       (initialValidPrecisions.length > 0 ? initialValidPrecisions : [Precision.FP4]),
   );
   const [precisionExplicit, setPrecisionExplicit] = useState<boolean>(
-    () => saved?.precisions?.explicit ?? initialValidPrecisions.length > 0,
+    () => seed?.precisions?.explicit ?? initialValidPrecisions.length > 0,
   );
   const setSelectedPrecisions = useCallback((precisions: string[]) => {
     setSelectedPrecisionsRaw(precisions);
@@ -853,7 +894,7 @@ export function GlobalFilterProvider({
   }, []);
 
   const [requestedRunDate, setRequestedRunDate] = useState<string>(
-    () => saved?.runDate ?? initialRunDate ?? '',
+    () => seed?.runDate ?? initialRunDate ?? '',
   );
   const [selectedRunDateRev, setSelectedRunDateRev] = useState(0);
   const requestedRunDateExplicitRef = useRef(
@@ -861,11 +902,11 @@ export function GlobalFilterProvider({
   );
 
   const [requestedRunId, setRequestedRunId] = useState<string>(
-    () => saved?.runId ?? initialRunId ?? '',
+    () => seed?.runId ?? initialRunId ?? '',
   );
-  const [tcoBasis, setTcoBasis] = useState<TcoBasis>(saved?.tcoBasis ?? DEFAULT_TCO_BASIS);
+  const [tcoBasis, setTcoBasis] = useState<TcoBasis>(seed?.tcoBasis ?? DEFAULT_TCO_BASIS);
   const [chipBasis, setChipBasis] = useState<ChipBasis>(
-    saved?.chipBasis ?? initialChipBasis ?? DEFAULT_CHIP_BASIS,
+    seed?.chipBasis ?? initialChipBasis ?? DEFAULT_CHIP_BASIS,
   );
 
   useIsomorphicLayoutEffect(() => {
@@ -886,17 +927,20 @@ export function GlobalFilterProvider({
     setTcoBasis(overrides.tcoBasis);
     if (overrides.chipBasis !== undefined) setChipBasis(overrides.chipBasis);
     if (overrides.drafter !== undefined) setRequestedDrafter(overrides.drafter);
+    setUrlApplied(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
 
   const {
-    data: availability,
+    data: loadedAvailability,
     error: availabilityQueryError,
     isError: availabilityIsError,
     isPending: availabilityPending,
     refetch: refetchAvailability,
   } = useAvailability();
-  const availabilitySettled = !availabilityPending;
+  // React can render the loaded index before the URL's model, and pages drop chips it lacks.
+  const availability = urlApplied ? loadedAvailability : undefined;
+  const availabilitySettled = urlApplied && !availabilityPending;
   const availabilityError = availabilityQueryError ? availabilityQueryError.message : null;
   const retryAvailability = useCallback(() => {
     void refetchAvailability();
@@ -923,7 +967,12 @@ export function GlobalFilterProvider({
   // Re-evaluated whenever the model or the loaded overlays change, so a later or replaced run
   // opens its own engine's graph; a reader's pick for the same overlay is left alone.
   const overlayEngineKeyRef = useRef('');
+  const overlayEngineModelRef = useRef<Model | null>(null);
   useEffect(() => {
+    const modelChanged = overlayEngineModelRef.current !== selectedModel;
+    overlayEngineModelRef.current = selectedModel;
+    const readerPickedEngine = modelChanged && engineModelPickRef.current === selectedModel;
+    if (modelChanged) engineModelPickRef.current = null;
     if (isExplicit('g_engine')) return;
     const variant = overlayOnlyDrafter(unofficialAvailable, selectedModel);
     const key =
@@ -932,7 +981,7 @@ export function GlobalFilterProvider({
         : `${selectedModel}|${variant}|${overlayEnginesKey(unofficialAvailable, selectedModel)}`;
     if (key === overlayEngineKeyRef.current) return;
     overlayEngineKeyRef.current = key;
-    if (variant !== null) setRequestedDrafter(variant);
+    if (variant !== null && !readerPickedEngine) setRequestedDrafter(variant);
   }, [unofficialAvailable, selectedModel, isExplicit]);
 
   const availableModels = useMemo(

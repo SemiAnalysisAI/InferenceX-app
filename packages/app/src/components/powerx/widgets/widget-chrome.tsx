@@ -75,18 +75,8 @@ export function createSharedHashState<T>(
   decode: (raw: string | null) => T,
 ) {
   let value = decode(null);
-  let hydrated = false;
   const listeners = new Set<() => void>();
   const emit = () => listeners.forEach((listener) => listener());
-  const hydrate = () => {
-    if (hydrated || typeof window === 'undefined') return;
-    hydrated = true;
-    const raw = readWidgetHash(window.location.hash, key);
-    if (raw !== null) {
-      value = decode(raw);
-      emit();
-    }
-  };
   const set = (next: T) => {
     value = next;
     const hash = writeWidgetHash(window.location.hash, key, encode(next));
@@ -94,8 +84,9 @@ export function createSharedHashState<T>(
     emit();
   };
   const subscribe = (listener: () => void) => {
+    // The module outlives a visit to the page, so each visit reads its own URL.
+    if (listeners.size === 0) value = decode(readWidgetHash(window.location.hash, key));
     listeners.add(listener);
-    hydrate();
     return () => listeners.delete(listener);
   };
   const serverValue = decode(null);

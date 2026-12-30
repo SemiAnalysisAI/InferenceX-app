@@ -1,5 +1,6 @@
 'use client';
 
+import { deploymentSpecsFor } from '@/components/calculator/fleet';
 import { chipBasisCsvNote, withTotalChipQualifier } from '@/lib/benchmarks/chip-basis';
 import { ControlPanel } from '@/components/ui/control-panel';
 import { MobileControlSection } from '@/components/ui/mobile-control-section';
@@ -24,13 +25,16 @@ import {
   useGlobalFilterAvailability,
   useGlobalFilterRun,
   useGlobalFilterSelection,
-  useGlobalFilterWorkflow,
 } from '@/providers/GlobalFilterContext';
 import { Card } from '@/components/ui/card';
 import { getDisplayLabel } from '@/lib/shared/utils';
 import { ChartButtons } from '@/components/ui/chart-buttons';
 import ChartLegend from '@/components/ui/chart-legend';
-import { ChartShareActions, PricesSourceLink } from '@/components/ui/chart-display-helpers';
+import {
+  ChartShareActions,
+  MixedPoolRatesNote,
+  PricesSourceLink,
+} from '@/components/ui/chart-display-helpers';
 import { DashboardSectionHeader } from '@/components/ui/dashboard-section-header';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import {
@@ -41,16 +45,7 @@ import {
 } from '@/components/ui/chart-selectors';
 import { ExternalLinkIcon } from '@/components/ui/external-link-icon';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
-import {
-  includesJalapenoResult,
-  includesVeraRubinPreview,
-  includesTpuv7Result,
-  includesTrainium3Result,
-  JalapenoOfficialPreviewNotice,
-  VeraRubinOfficialPreviewNotice,
-  Tpuv7OfficialPreviewNotice,
-  Trainium3OfficialPreviewNotice,
-} from '@/components/ui/official-preview-notice';
+import { OfficialPreviewNotices } from '@/components/ui/official-preview-notice';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { localePath } from '@/lib/i18n/i18n';
@@ -334,13 +329,25 @@ const STRINGS = {
   },
 } as const;
 
-export function formatCalculatorRatioZh(
-  higherLabel: string,
-  lowerLabel: string,
-  metricName: string,
-  ratio: number,
+export function formatCalculatorComparison(
+  a: { label: string; value: number },
+  b: { label: string; value: number },
+  barMetric: BarMetric,
+  locale: keyof typeof STRINGS,
 ): string {
-  return `${higherLabel} 的${metricName}是 ${lowerLabel} 的 ${ratio.toFixed(1)} 倍`;
+  const t = STRINGS[locale];
+  const metricName =
+    barMetric === 'power'
+      ? t.compMetricPower
+      : barMetric === 'cost'
+        ? t.compMetricCost
+        : t.compMetricThroughput;
+  const [low, high] = a.value < b.value ? [a, b] : [b, a];
+  const [better, worse] = barMetric === 'cost' ? [low, high] : [high, low];
+  const ratio = (high.value / low.value).toFixed(1);
+  return locale === 'zh'
+    ? `${better.label} 的${metricName}是 ${worse.label} 的 ${ratio} 倍`
+    : `${better.label} has ${ratio}x the ${metricName} of ${worse.label}`;
 }
 
 export function getChartTitleZh(
@@ -431,10 +438,9 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     () => ({ ...chipBasisControl, readOnly: true }),
     [chipBasisControl],
   );
-  const { selectedRunDate, selectedRunId } = useGlobalFilterRun();
+  const { selectedRunDate } = useGlobalFilterRun();
   const { availablePrecisions, availableScenarios, availableModels, availabilitySettled } =
     useGlobalFilterAvailability();
-  const { availableRuns } = useGlobalFilterWorkflow();
   const mode = 'interactivity_to_throughput' as const;
   const [costProvider, setCostProvider] = useState<CostProvider>('costh');
   const [costType, setCostType] = useState<CostType>('total');
@@ -600,29 +606,13 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
   const barResults = useMemo(
     () =>
       [...results, ...overlayResults].filter((result) => {
-        if (barMetric === 'power') return getGpuSpecs(result.hwKey).power > 0;
-        if (barMetric === 'cost') return getGpuSpecs(result.hwKey, tcoBasis)[costProvider] > 0;
+        // The deployment's own figures: a mixed-hardware result needs both of its chips.
+        const specs = deploymentSpecsFor(result, getGpuSpecs(result.hwKey, tcoBasis));
+        if (barMetric === 'power') return specs.power > 0;
+        if (barMetric === 'cost') return specs[costProvider] > 0;
         return true;
       }),
     [results, overlayResults, barMetric, costProvider, tcoBasis],
-  );
-  const showsJalapenoPreview = useMemo(
-    () => includesJalapenoResult(results.map((result) => result.hwKey)),
-    [results],
-  );
-  const showsVeraRubinPreview = includesVeraRubinPreview(
-    results.flatMap((result) => result.nearestPoints),
-    selectedModel,
-    selectedScenario,
-    selectedPrecisions,
-  );
-  const showsTpuv7Preview = useMemo(
-    () => includesTpuv7Result(results.map((result) => result.hwKey)),
-    [results],
-  );
-  const showsTrainium3Preview = useMemo(
-    () => includesTrainium3Result(results.map((result) => result.hwKey)),
-    [results],
   );
   const barResultsKey = useMemo(
     () =>
@@ -743,8 +733,6 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     track('calculator_hide_over_limit_toggled', { enabled: checked });
   }, []);
 
-  const runUrl = availableRuns[selectedRunId]?.runUrl;
-
   const handleBarSelect = useCallback(
     (resultKey: string) => {
       const next = new Set(selectedBars);
@@ -766,63 +754,27 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     const selectedResults = barResults.filter((r) => selectedBars.has(r.resultKey));
     if (selectedResults.length < 2) return null;
 
-    const getLabel = (r: InterpolatedResult) => getResultLabel(r, hardwareConfig);
+    const values = selectedResults.map((r) => ({
+      label: getResultLabel(r, hardwareConfig),
+      value:
+        barMetric === 'power'
+          ? getTpPerMwForType(r, costType)
+          : barMetric === 'cost'
+            ? costType === 'input'
+              ? r.costInput
+              : costType === 'output'
+                ? r.costOutput
+                : r.cost
+            : getThroughputForType(r, costType),
+    }));
 
-    const metricName =
-      barMetric === 'power'
-        ? t.compMetricPower
-        : barMetric === 'cost'
-          ? t.compMetricCost
-          : t.compMetricThroughput;
-
-    const comparisons: string[] = [];
-    for (let i = 0; i < selectedResults.length; i++) {
-      for (let j = i + 1; j < selectedResults.length; j++) {
-        const a = selectedResults[i];
-        const b = selectedResults[j];
-        const aVal =
-          barMetric === 'power'
-            ? getTpPerMwForType(a, costType)
-            : barMetric === 'cost'
-              ? costType === 'input'
-                ? a.costInput
-                : costType === 'output'
-                  ? a.costOutput
-                  : a.cost
-              : getThroughputForType(a, costType);
-        const bVal =
-          barMetric === 'power'
-            ? getTpPerMwForType(b, costType)
-            : barMetric === 'cost'
-              ? costType === 'input'
-                ? b.costInput
-                : costType === 'output'
-                  ? b.costOutput
-                  : b.cost
-              : getThroughputForType(b, costType);
-
-        const higher = aVal >= bVal ? a : b;
-        const lower = aVal >= bVal ? b : a;
-        const higherVal = Math.max(aVal, bVal);
-        const lowerVal = Math.min(aVal, bVal);
-
-        if (lowerVal > 0) {
-          const ratio = higherVal / lowerVal;
-          if (locale === 'zh') {
-            comparisons.push(
-              formatCalculatorRatioZh(getLabel(higher), getLabel(lower), metricName, ratio),
-            );
-          } else {
-            comparisons.push(
-              `${getLabel(higher)} is ${ratio.toFixed(1)}x more ${metricName} than ${getLabel(lower)}`,
-            );
-          }
-        }
-      }
-    }
-
-    return comparisons;
-  }, [selectedBars, barResults, hardwareConfig, barMetric, costType, mode, locale, t]);
+    return values.flatMap((a, i) =>
+      values
+        .slice(i + 1)
+        .filter((b) => Math.min(a.value, b.value) > 0)
+        .map((b) => formatCalculatorComparison(a, b, barMetric, locale)),
+    );
+  }, [selectedBars, barResults, hardwareConfig, barMetric, costType, locale]);
 
   const overlayLegendItems = useMemo(() => {
     if (overlayResults.length === 0) return [];
@@ -1245,28 +1197,24 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                   const captionContent = (
                     <>
                       {chartHeading}
-                      {(showsJalapenoPreview ||
-                        showsVeraRubinPreview ||
-                        showsTpuv7Preview ||
-                        showsTrainium3Preview) && (
-                        <div className="mt-3 space-y-1">
-                          {showsJalapenoPreview && (
-                            <JalapenoOfficialPreviewNotice variant="inline" />
-                          )}
-                          {showsVeraRubinPreview && (
-                            <VeraRubinOfficialPreviewNotice variant="inline" />
-                          )}
-                          {showsTpuv7Preview && <Tpuv7OfficialPreviewNotice variant="inline" />}
-                          {showsTrainium3Preview && (
-                            <Trainium3OfficialPreviewNotice variant="inline" />
-                          )}
-                        </div>
-                      )}
+                      <div className="mt-3 space-y-1 empty:hidden">
+                        <OfficialPreviewNotices
+                          series={results.flatMap((result) => result.nearestPoints)}
+                          model={selectedModel}
+                          scenario={selectedScenario}
+                          precisions={selectedPrecisions}
+                          locale={locale}
+                          variant="inline"
+                        />
+                      </div>
                     </>
                   );
                   const plottedBases = plottedChipBases(
                     barResults.map((r) => r.hwKey),
                     (base) => base in HW_REGISTRY,
+                  );
+                  const barHasMixedPools = barResults.some((r) =>
+                    r.nearestPoints?.some((point) => point.deploymentSpecs),
                   );
                   const priceTable =
                     plottedBases.length > 0 && barMetric !== 'throughput' ? (
@@ -1309,19 +1257,25 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                           )} · ${getScenarioLabel(selectedScenario, locale)} · SemiAnalysis InferenceX™`}
                         metaEnd={
                           barMetric === 'cost' && plottedBases.length > 0 ? (
-                            <PricesSourceLink />
+                            <>
+                              <PricesSourceLink />
+                              {barHasMixedPools && <MixedPoolRatesNote />}
+                            </>
                           ) : barMetric === 'power' && plottedBases.length > 0 ? (
-                            <span>
-                              {t.source}
-                              <Link
-                                target="_blank"
-                                className="text-brand hover:underline"
-                                href="https://semianalysis.com/datacenter-industry-model/"
-                              >
-                                SemiAnalysis Datacenter Industry Model
-                                <ExternalLinkIcon />
-                              </Link>
-                            </span>
+                            <>
+                              <span>
+                                {t.source}
+                                <Link
+                                  target="_blank"
+                                  className="text-brand hover:underline"
+                                  href="https://semianalysis.com/datacenter-industry-model/"
+                                >
+                                  SemiAnalysis Datacenter Industry Model
+                                  <ExternalLinkIcon />
+                                </Link>
+                              </span>
+                              {barHasMixedPools && <MixedPoolRatesNote />}
+                            </>
                           ) : undefined
                         }
                       />
@@ -1353,7 +1307,6 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                       barMetric={barMetric}
                       costType={costType}
                       totalChipBasis={totalChipBasis}
-                      runUrl={runUrl}
                       selectedBars={selectedBars}
                       onBarSelect={handleBarSelect}
                       colorResolver={resolveColor}

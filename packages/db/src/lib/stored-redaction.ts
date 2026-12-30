@@ -75,18 +75,27 @@ export async function listStoredServerLogFiles(
 
 /**
  * Count of runs in scope from repositories that are not public. `write` records their URLs in the
- * operator-only `urlMapFile` (see `recordRedactedRunUrls`) and then clears them.
+ * operator-only `urlMapFile` (see `recordRedactedRunUrls`) and then clears them. A run with a
+ * server log outside `sanitizedLogIds` (stored after the logs were listed) keeps its URL, so a
+ * rerun still knows which repository to remove from that log.
  */
 export async function sanitizeRunUrls(
   sql: Sql,
   runId: number | undefined,
   write: boolean,
   urlMapFile: string,
+  sanitizedLogIds: readonly string[],
 ): Promise<number> {
   const runs = await sql<RedactedRunUrl[]>`
-    select github_run_id::text, run_attempt, html_url from workflow_runs
+    select github_run_id::text, run_attempt, html_url from workflow_runs wr
     where html_url is not null
       and (${runId ?? null}::bigint is null or github_run_id = ${runId ?? null}::bigint)
+      and not exists (
+        select 1 from benchmark_results br
+        where br.workflow_run_id = wr.id
+          and br.server_log_id is not null
+          and not (br.server_log_id = any(${sanitizedLogIds}::bigint[]))
+      )
     order by id
   `;
   const redacted: RedactedRunUrl[] = [];
@@ -96,8 +105,14 @@ export async function sanitizeRunUrls(
   if (!write || redacted.length === 0) return redacted.length;
   recordRedactedRunUrls(urlMapFile, redacted);
   await sql`
-    update workflow_runs set html_url = null
+    update workflow_runs wr set html_url = null
     where html_url = any(${redacted.map((run) => run.html_url)}::text[])
+      and not exists (
+        select 1 from benchmark_results br
+        where br.workflow_run_id = wr.id
+          and br.server_log_id is not null
+          and not (br.server_log_id = any(${sanitizedLogIds}::bigint[]))
+      )
   `;
   return redacted.length;
 }
@@ -273,7 +288,15 @@ export async function backfillLogRedaction(
     }),
   );
   const runUrls =
-    failed > 0 || downstream ? null : await sanitizeRunUrls(sql, runId, write, urlMapFile);
+    failed > 0 || downstream
+      ? null
+      : await sanitizeRunUrls(
+          sql,
+          runId,
+          write,
+          urlMapFile,
+          files.map((file) => file.logId),
+        );
   return { files: files.length, changed, blockBacked, failed, runUrls };
 }
 

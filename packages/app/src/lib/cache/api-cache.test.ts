@@ -39,6 +39,12 @@ function mockConnection(fixturesMode: boolean) {
 mockConnection(false);
 
 mock.module('./blob-cache', () => ({
+  BlobPurgeTimeLimitError: class BlobPurgeTimeLimitError extends Error {
+    constructor(message: string) {
+      super(message);
+      this.name = 'BlobPurgeTimeLimitError';
+    }
+  },
   CONTENT_BLOB_KEY_PREFIX: 'content/',
   blobEnabled: vi.fn(() => true),
   blobGet: vi.fn(),
@@ -60,9 +66,18 @@ import {
   cachedGzipJson,
   negotiateEncoding,
   notModifiedJson,
+  storedBrotliJson,
 } from './api-cache';
 import { revalidateTag, unstable_cache } from 'next/cache';
-import { blobEnabled, blobGet, blobGetBytes, blobSet, blobSetBytes, blobPurge } from './blob-cache';
+import {
+  BlobPurgeTimeLimitError,
+  blobEnabled,
+  blobGet,
+  blobGetBytes,
+  blobSet,
+  blobSetBytes,
+  blobPurge,
+} from './blob-cache';
 
 const mockRevalidateTag = mocked(revalidateTag);
 const mockUnstableCache = mocked(unstable_cache);
@@ -80,7 +95,7 @@ beforeEach(() => {
   afterTasks.pending = [];
   generation.value = 'g1';
   mockUnstableCache.mockImplementation(((fn: unknown, keys: string[]) =>
-    keys[0] === 'blob-generation'
+    keys[0] === 'data-generation'
       ? () => Promise.resolve({ value: generation.value })
       : fn) as unknown as typeof unstable_cache);
 });
@@ -517,33 +532,55 @@ describe('purgeAll', () => {
       mockBlobPurge.mockReset();
     });
 
-    it('deletes the generation that was current before the tags expired, never the new one', async () => {
-      await purgeAll();
-      await runAfterTasks();
-
-      const prefixes = mockBlobPurge.mock.calls.map(([prefix]) => prefix);
-      expect(prefixes[0]).toBe('generation/g1/');
-      expect(prefixes).not.toContain('generation/g2/');
-    });
-
-    it('sweeps leftovers only when they predate the purge by the skew margin', async () => {
+    it('sweeps every generation that predates the purge by the skew margin, and nothing else', async () => {
       const before = Date.now();
 
       await purgeAll();
       await runAfterTasks();
 
-      const [prefix, keep, cutoff] = mockBlobPurge.mock.calls[1]!;
-      expect(prefix).toBe('');
-      expect(keep).toEqual(['operatorx/', 'content/']);
+      expect(mockBlobPurge).toHaveBeenCalledTimes(1);
+      const [prefix, cutoff] = mockBlobPurge.mock.calls[0]!;
+      expect(prefix).toBe('generation/');
       expect((cutoff as Date).getTime()).toBeLessThanOrEqual(before - 60_000 + 1000);
       expect((cutoff as Date).getTime()).toBeGreaterThanOrEqual(before - 60_000 - 1000);
     });
 
-    it('sweeps content-addressed blobs too when purging immediately, keeping only OperatorX', async () => {
+    it('sweeps content-addressed blobs after the generations when purging immediately', async () => {
       await purgeAll({ immediate: true });
       await runAfterTasks();
 
-      expect(mockBlobPurge.mock.calls[1]![1]).toEqual(['operatorx/']);
+      expect(mockBlobPurge.mock.calls.map(([prefix]) => prefix)).toEqual([
+        'generation/',
+        'content/',
+      ]);
+    });
+
+    it('gives both sweeps one deadline inside the function time limit', async () => {
+      const before = Date.now();
+
+      await purgeAll({ immediate: true });
+      await runAfterTasks();
+
+      const deadlines = mockBlobPurge.mock.calls.map((call) => call[2]);
+      expect(deadlines).toEqual([deadlines[0], deadlines[0]]);
+      expect(deadlines[0]).toBeGreaterThanOrEqual(before + 240_000);
+      expect(deadlines[0]).toBeLessThanOrEqual(Date.now() + 240_000);
+    });
+
+    it('warns rather than errors when the sweep stops at its time limit', async () => {
+      const stop = new BlobPurgeTimeLimitError('stopped at its time limit');
+      mockBlobPurge.mockRejectedValue(stop);
+      const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      await purgeAll({ immediate: true });
+      await runAfterTasks();
+
+      expect(consoleWarn).toHaveBeenCalledWith(expect.any(String), stop.message);
+      expect(consoleError).not.toHaveBeenCalled();
+      expect(mockBlobPurge).toHaveBeenCalledTimes(1);
+      consoleWarn.mockRestore();
+      consoleError.mockRestore();
     });
 
     it('expires tags and resolves before the blob purge runs, even if it never settles', async () => {
@@ -555,7 +592,11 @@ describe('purgeAll', () => {
       expect(mockRevalidateTag).toHaveBeenCalledWith('db', { expire: 0 });
       expect(afterTasks.pending).toHaveLength(1);
       void runAfterTasks();
-      expect(mockBlobPurge).toHaveBeenCalledExactlyOnceWith('generation/g1/');
+      expect(mockBlobPurge).toHaveBeenCalledExactlyOnceWith(
+        'generation/',
+        expect.any(Date),
+        expect.any(Number),
+      );
     });
 
     it('logs a failed blob purge instead of throwing', async () => {
@@ -1018,6 +1059,29 @@ describe('cachedJsonResponse', () => {
     );
     expect(mockBlobGetBytes).not.toHaveBeenCalled();
     expect(mockBlobSetBytes).not.toHaveBeenCalled();
+  });
+});
+
+describe('storedBrotliJson', () => {
+  const data = { rows: [1, 2, 3] };
+  const stored = brotliCompressSync(JSON.stringify(data));
+
+  it('sends the stored bytes unchanged to brotli clients and answers their ETag', async () => {
+    const res = storedBrotliJson(apiRequest({ 'Accept-Encoding': 'br' }), stored, { tag: 'cx' });
+    expect(res.headers.get('Content-Encoding')).toBe('br');
+    expect(res.headers.get('Vercel-Cache-Tag')).toBe('cx');
+    expect(Buffer.from(await res.arrayBuffer()).equals(stored)).toBe(true);
+    const held = { 'Accept-Encoding': 'br', 'If-None-Match': res.headers.get('ETag')! };
+    expect(storedBrotliJson(apiRequest(held), stored).status).toBe(304);
+  });
+
+  it.each([
+    ['gzip', 'gzip'],
+    ['identity', null],
+  ])('re-encodes for clients that accept only %s', async (acceptEncoding, encoding) => {
+    const res = storedBrotliJson(apiRequest({ 'Accept-Encoding': acceptEncoding }), stored);
+    expect(res.headers.get('Content-Encoding')).toBe(encoding);
+    expect(JSON.parse(await bodyText(res))).toEqual(data);
   });
 });
 

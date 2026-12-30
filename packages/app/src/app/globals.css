@@ -921,6 +921,14 @@ html[data-inferencex-skin='vllm'] [data-slot='card'] {
     @apply bg-background text-foreground font-sans;
     -webkit-tap-highlight-color: transparent;
   }
+  /* Safari does not pass dominant-baseline on to a tspan. */
+  tspan {
+    dominant-baseline: inherit;
+  }
+  /* Safari counts the legend twice in the height of a fieldset that its grid does not stretch. */
+  :is(.items-start, .items-end) fieldset {
+    height: fit-content;
+  }
   a,
   button,
   [role='button'],

@@ -1,5 +1,6 @@
 // @test-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { publishedTdp } from '@semianalysisai/inferencex-constants';
 import { expect, it } from 'bun:test';
 
 import { getAllChipVsPages } from '@/lib/catalog/chip-pages';
@@ -26,7 +27,8 @@ it('keeps the hardware key readable after a guide gets its own slug', async () =
 });
 
 for (const locale of ['en', 'zh'] as const) {
-  for (const profile of basicChipProfiles().filter(({ hw }) => hw.tdp === null)) {
+  // Includes chips whose registry TDP is only a modeling assumption (SN50).
+  for (const profile of basicChipProfiles().filter(({ hw }) => publishedTdp(hw) === null)) {
     it(`keeps the ${locale} ${profile.slug} profile and its public read in sync without inventing a TDP`, async () => {
       const res = await GET(
         new Request(

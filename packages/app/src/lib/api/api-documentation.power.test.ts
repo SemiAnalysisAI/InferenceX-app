@@ -26,7 +26,7 @@ describe('measured-power API documentation', () => {
 
   it('documents optional power_invalid_reasons and power_audit row fields', () => {
     const reasons = benchmarkRowSchema?.properties?.power_invalid_reasons;
-    expect(reasons?.type).toBe('array');
+    expect(reasons?.type).toEqual(['array', 'null']);
     expect(reasons?.items).toEqual({ type: 'string' });
     expect(reasons?.description).not.toMatch(/reserved|forthcoming/iu);
 

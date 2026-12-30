@@ -1,9 +1,12 @@
 import type { AggDataEntry } from '@/components/inference/types';
+import { mixedPoolHardware } from '@/lib/catalog/pool-specs';
 
 /** A transformed row, or a chart point built from one. */
 export type ReproduceConfigInput = Partial<AggDataEntry> & Pick<AggDataEntry, 'conc' | 'date'>;
 
 export interface ReproduceRoleTopology {
+  /** Chip key of the pool; set only when the prefill and decode pools run on different chips. */
+  hardware?: string;
   gpus?: number;
   workers?: number;
   tp?: number;
@@ -68,9 +71,11 @@ function storedFlag(value: boolean | string | null | undefined): boolean | undef
  * physical chip count and drop `disagg: false`, so only fields both keep are read.
  */
 export function buildReproduceConfig(d: ReproduceConfigInput): ReproduceConfig {
+  const mixed = mixedPoolHardware(d);
   const topology = d.disagg
     ? {
         prefill: {
+          hardware: mixed?.prefillHw,
           gpus: d.num_prefill_gpu,
           workers: d.prefill_num_workers,
           tp: d.prefill_tp,
@@ -82,6 +87,7 @@ export function buildReproduceConfig(d: ReproduceConfigInput): ReproduceConfig {
           dwdp_size: d.prefill_dwdp_size,
         },
         decode: {
+          hardware: mixed?.decodeHw,
           gpus: d.num_decode_gpu,
           workers: d.decode_num_workers,
           tp: d.decode_tp,

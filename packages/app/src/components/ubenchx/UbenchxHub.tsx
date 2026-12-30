@@ -35,6 +35,7 @@ import {
   type HuaweiTestSlug,
   huaweiTestPath,
 } from './huawei/tests';
+import { RUBIN_DEFAULT_TEST, RUBIN_TESTS, type RubinTestSlug, rubinTestPath } from './rubin/tests';
 import {
   TRAINIUM3_DEFAULT_TEST,
   TRAINIUM3_TEST_GROUPS,
@@ -84,6 +85,13 @@ const STRINGS = {
       mma: 'Tensor Core 5th Generation MMA',
       'mma-in-flight': 'Performance at Different In-Flight Instruction Count',
       'tpc-skyline': 'SM-to-SM Latency',
+    },
+    rubinTests: {
+      'sm-l2-latency': 'SM-to-SM Latency',
+      'latency-sweep': 'Latency Sweep',
+      'mma-shapes': 'MMA Shapes',
+      'mma-best-k': 'MMA Best per K',
+      'power-throttling': 'Power Throttling',
     },
     huaweiGroups: {
       memory: 'Memory',
@@ -143,6 +151,13 @@ const STRINGS = {
       'mma-in-flight': 'Performance at Different In-Flight Instruction Count',
       'tpc-skyline': 'SM 间延迟',
     },
+    rubinTests: {
+      'sm-l2-latency': 'SM 间延迟',
+      'latency-sweep': '延迟扫描',
+      'mma-shapes': 'MMA 形状',
+      'mma-best-k': '各 K 最佳 MMA',
+      'power-throttling': '功耗降频',
+    },
     huaweiGroups: {
       memory: '内存',
       // zh pending: translated in the final pass.
@@ -190,7 +205,16 @@ interface SetLogoFiles {
  * it.
  */
 export const UBENCHX_SETS = [
-  { key: 'all', path: `/ubx/${UBENCHX_TESTS[0].slug}` },
+  {
+    key: 'rubin',
+    label: 'Rubin SM107',
+    logo: {
+      light: 'nvidia.svg',
+      dark: 'nvidia-dark.svg',
+      selected: { light: 'nvidia-color.svg', dark: 'nvidia-color.svg' },
+    },
+    path: rubinTestPath(RUBIN_DEFAULT_TEST),
+  },
   {
     key: 'trainium3',
     label: 'Trainium3',
@@ -199,7 +223,7 @@ export const UBENCHX_SETS = [
   },
   {
     key: 'blackwell',
-    label: 'Blackwell',
+    label: 'Blackwell SM100',
     // The plain NVIDIA mark until the set is chosen, then the mark in NVIDIA green, which reads
     // on both surfaces, so one file serves both.
     logo: {
@@ -222,6 +246,7 @@ export const UBENCHX_SETS = [
     },
     path: huaweiTestPath(HUAWEI_DEFAULT_TEST),
   },
+  { key: 'all', path: `/ubx/${UBENCHX_TESTS[0].slug}` },
 ] as const satisfies readonly {
   key: string;
   label?: string;
@@ -231,8 +256,11 @@ export const UBENCHX_SETS = [
 
 export type UbenchxHardware = (typeof UBENCHX_SETS)[number]['key'];
 
-/** The set a hub shows when a page names none: the cross-hardware views. */
-export const UBENCHX_DEFAULT_SET = UBENCHX_SETS[0].key;
+/**
+ * The set a hub shows when a page names none: the cross-hardware views. It is listed last in the
+ * switch; `/ubx` itself opens the Rubin set (see `next.config.ts`).
+ */
+export const UBENCHX_DEFAULT_SET: UbenchxHardware = 'all';
 
 const SET_LOGO_CLASS = 'h-4 w-auto shrink-0 object-contain';
 
@@ -300,6 +328,7 @@ type HubProps = {
   | { hardware?: 'all'; current: UbenchxTestSlug }
   | { hardware: 'trainium3'; current: Trainium3TestSlug }
   | { hardware: 'blackwell'; current: BlackwellTestSlug }
+  | { hardware: 'rubin'; current: RubinTestSlug }
   | { hardware: 'huawei'; current: HuaweiTestSlug }
 );
 
@@ -347,6 +376,12 @@ function setMenu(
         title: t.blackwellTests[test.slug],
       })),
       path: (slug) => blackwellTestPath(slug as BlackwellTestSlug),
+    };
+  if (hardware === 'rubin')
+    return {
+      sections: [],
+      standalone: RUBIN_TESTS.map((test) => ({ slug: test.slug, title: t.rubinTests[test.slug] })),
+      path: (slug) => rubinTestPath(slug as RubinTestSlug),
     };
   if (hardware === 'huawei')
     return {
