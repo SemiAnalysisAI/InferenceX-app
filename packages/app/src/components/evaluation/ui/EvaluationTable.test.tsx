@@ -4,7 +4,7 @@ import { expect, it, mock } from 'bun:test';
 
 import type { EvaluationChartData } from '@/components/evaluation/types';
 import * as UnofficialRunProvider from '@/providers/unofficial-run-provider';
-import { $$, get, render, type } from '@/test/dom';
+import { $$, get, render, setViewport, type } from '@/test/dom';
 
 const actualUnofficialRun = { ...UnofficialRunProvider };
 mock.module('@/providers/unofficial-run-provider', () => ({
@@ -36,15 +36,35 @@ const data = [
   row(3, 'b200_vllm', 'B200', 'vLLM'),
 ];
 
-it.each([
-  ['amd', ['MI355X MoRI SGLang']],
-  ['gb200 vllm', ['GB200 NVL72 Dynamo vLLM']],
-])('finds the rows for "%s"', (query, chips) => {
+const renderTable = () =>
   render(
     <QueryClientProvider client={new QueryClient()}>
       <EvaluationTable data={data} />
     </QueryClientProvider>,
   );
+
+const firstHeaders = () =>
+  $$('thead th')
+    .slice(0, 3)
+    .map((cell) => cell.textContent);
+
+it('puts the score next to the chip on a phone', () => {
+  renderTable();
+  expect(firstHeaders()).toEqual(['Chip', 'Precision', 'Score']);
+  setViewport(390, 844);
+  expect(firstHeaders()).toEqual(['Chip', 'Score', 'Precision']);
+  expect($$('tbody td:nth-child(2)').map((cell) => cell.textContent)).toEqual([
+    '0.98',
+    '0.98',
+    '0.98',
+  ]);
+});
+
+it.each([
+  ['amd', ['MI355X MoRI SGLang']],
+  ['gb200 vllm', ['GB200 NVL72 Dynamo vLLM']],
+])('finds the rows for "%s"', (query, chips) => {
+  renderTable();
   type(get('input[aria-label="Search table"]'), query);
   expect($$('tbody td:first-child').map((cell) => cell.textContent)).toEqual(chips);
 });
