@@ -11,6 +11,8 @@ import { CHART_TOOLTIP_Z_INDEX } from '@/lib/d3-chart/tooltip-placement';
 import { chartFont, measureTextWidth } from '@/lib/d3-chart/dynamic-margins';
 import { cn } from '@/lib/shared/utils';
 
+import styles from './d3-chart-wrapper.module.css';
+
 const ZOOM_HINT_SETTLE_MS = 400;
 /** Top margin a chart needs above its plot (or its top axis) to show the zoom hint there. */
 export const HINT_MIN_TOP_MARGIN_PX = 18;
@@ -476,7 +478,10 @@ export function D3ChartWrapper({
             data-chart-scroll
             className={
               scrollablePlot.enabled
-                ? 'overflow-x-auto rounded-sm focus-visible:outline-2 focus-visible:outline-ring'
+                ? cn(
+                    styles.scroller,
+                    'overflow-x-auto rounded-sm focus-visible:outline-2 focus-visible:outline-ring',
+                  )
                 : undefined
             }
             tabIndex={scrollablePlot.enabled ? 0 : undefined}
@@ -488,7 +493,7 @@ export function D3ChartWrapper({
               if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
               event.preventDefault();
               event.currentTarget.scrollBy({
-                left: (event.key === 'ArrowRight' ? 1 : -1) * event.currentTarget.clientWidth * 0.8,
+                left: (event.key === 'ArrowRight' ? 1 : -1) * event.currentTarget.clientWidth * 0.6,
               });
             }}
           >
