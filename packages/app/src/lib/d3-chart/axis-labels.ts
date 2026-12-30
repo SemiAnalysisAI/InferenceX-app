@@ -1,5 +1,6 @@
 import * as d3 from 'd3';
 
+import { chartFont, measureTextWidth } from './dynamic-margins';
 import { splitLabel, type LabelSplitMode } from './label-split';
 import { CHART_TYPE, px } from './typography';
 
@@ -8,6 +9,38 @@ export interface TwoRowLabelOptions {
   yOffset?: number;
   primarySize?: string;
   secondarySize?: string;
+}
+
+type AxisGroup = d3.Selection<SVGGElement, unknown, null, undefined>;
+
+/** Whether the widest tick label of an x axis is wider than the space between two ticks. */
+export function xTickLabelsCrowd(axisGroup: AxisGroup): boolean {
+  const ticks = axisGroup.selectAll<SVGGElement, unknown>('.tick').nodes();
+  const xs = ticks.map((tick) =>
+    Number(/translate\((?<x>[^,]+)/u.exec(tick.getAttribute('transform') ?? '')?.groups?.x),
+  );
+  const font = chartFont(CHART_TYPE.axisLabel);
+  const widest = Math.max(
+    0,
+    ...ticks.map((tick) => measureTextWidth(tick.textContent ?? '', font)),
+  );
+  return xs.some((x, i) => i > 0 && Math.abs(x - xs[i - 1]) < widest + 8);
+}
+
+/** Writes the names under a band axis one word per line where they would run into each other. */
+export function stackCrowdedXAxisNames(axisGroup: AxisGroup): void {
+  if (!xTickLabelsCrowd(axisGroup)) return;
+  axisGroup.selectAll<SVGTextElement, unknown>('.tick text').each(function () {
+    const name = d3.select(this);
+    const words = name.text().split(/\s+|(?=（)/u);
+    name.text(null);
+    for (const [line, word] of words.entries())
+      name
+        .append('tspan')
+        .attr('x', 0)
+        .attr('dy', line === 0 ? null : '1.2em')
+        .text(word);
+  });
 }
 
 export function twoRowYAxisLabels(options: TwoRowLabelOptions | number = {}) {
