@@ -432,6 +432,16 @@ describe('Inference model presentation', () => {
       cy.title().should('contain', 'DeepSeek V4 Pro');
     });
 
+    it(`opens the default chart from the header after a model pick on ${locale || '/'}`, () => {
+      const path = `${locale}/infx/inference/deepseek-v41-flash`;
+      visitModel('DeepSeek-V4.1-Flash', '', path);
+      selectModel(PRO);
+      cy.location('pathname').should('eq', `${locale}/infx/inference/deepseek-v4`);
+      cy.get('[data-testid="nav-link-dashboard"]').click();
+      cy.location('pathname').should('eq', path);
+      cy.get('[data-testid="model-selector"]').should('contain.text', FLASH);
+    });
+
     it(`follows an explicit query-model override on ${locale}/infx/inference/kimi-k3`, () => {
       visitModel('DeepSeek-V4.1-Flash', '', `${locale}/infx/inference/kimi-k3`);
       cy.get('[data-testid="model-selector"]').should('contain.text', FLASH);

@@ -19,6 +19,7 @@ import {
 import { useClientPathname } from '@/hooks/useClientPathname';
 import { isEmbedPathname } from '@/lib/embed/embed-route';
 import { hasZhSibling, isZhPathname, ZH_PREFIX, zhPath } from '@/lib/i18n/i18n';
+import { stayOnPage } from '@/lib/routing/client-navigation';
 import { NAV_LABELS_ZH, type HeaderNavHref } from '@/lib/routing/tab-meta-zh';
 import { cn } from '@/lib/shared/utils';
 
@@ -77,10 +78,6 @@ function isActive(pathname: string, href: string): boolean {
     return DASHBOARD_TABS.some((tab) => enPathname.startsWith(tab));
   }
   return enPathname === href || enPathname.startsWith(`${href}/`);
-}
-
-function isCurrentPage(pathname: string, displayHref: string): boolean {
-  return pathname === displayHref;
 }
 
 function LanguageToggle({
@@ -222,7 +219,7 @@ export const Header = () => {
                 )}
                 onClick={(e) => {
                   track(event, { placement: placementFor(e.currentTarget) });
-                  if (isCurrentPage(pathname, displayHref)) e.preventDefault();
+                  stayOnPage(e, pathname, displayHref);
                 }}
               >
                 <span>{label}</span>
@@ -341,10 +338,7 @@ export const Header = () => {
                       )}
                       onClick={(e) => {
                         track(event, { placement: placementFor(e.currentTarget) });
-                        if (isCurrentPage(pathname, displayHref)) {
-                          e.preventDefault();
-                          dismissMenuAndFocusToggle();
-                        }
+                        if (stayOnPage(e, pathname, displayHref)) dismissMenuAndFocusToggle();
                       }}
                     >
                       <span>{label}</span>
