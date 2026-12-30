@@ -15,6 +15,7 @@ import {
   AGENTX_GOLDEN_AL,
   AGENTX_GOLDEN_AL_URL,
   AGENTX_HARNESS_URL,
+  AGENTX_HARNESS_VERSION,
   AGENTX_QUICKSTART,
   AGENTX_ROUTING,
 } from '@/lib/agentx/quickstart';
@@ -65,7 +66,9 @@ export function AgentXQuickstartArticle({ locale }: { locale: Locale }) {
           <ArrowLeft aria-hidden="true" className="size-4" />
           {t.back}
         </IntentPrefetchLink>
-        <p className="mt-6 font-mono text-xs text-muted-foreground">agentx-harness · 1.0.14</p>
+        <p className="mt-6 font-mono text-xs text-muted-foreground">
+          agentx-harness · {AGENTX_HARNESS_VERSION}
+        </p>
         <h1 className="mt-2 text-3xl font-semibold text-balance md:text-4xl">{t.title}</h1>
         <p className="mt-4 leading-reading text-muted-foreground">{t.description}</p>
       </header>
