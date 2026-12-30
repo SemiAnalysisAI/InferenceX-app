@@ -274,7 +274,7 @@ export function DataTable<T>({
               className={`px-3 py-2 ${ALIGN_CLASSES[col.align ?? 'left']} ${col.align === 'right' || col.align === 'center' ? 'tabular-nums' : ''} ${col.className ?? ''} ${col.pinned ? 'sticky left-0 z-1 border-r border-border/50 bg-card md:border-r-0' : ''}`}
             >
               {col.pinned ? (
-                <div className="w-40 max-w-40 whitespace-normal [overflow-wrap:anywhere] sm:w-auto sm:max-w-none">
+                <div className="max-sm:w-40 max-sm:whitespace-normal max-sm:[overflow-wrap:anywhere]">
                   {col.cell(row, dataIndex)}
                 </div>
               ) : (
@@ -357,7 +357,7 @@ export function DataTable<T>({
                 ))}
               </tr>
             )}
-            <tr className={TABLE_HEAD_ROW_STYLE}>
+            <tr className={`${TABLE_HEAD_ROW_STYLE} align-bottom`}>
               {visibleColumns.map((col) => {
                 const i = columns.indexOf(col);
                 const sortable = Boolean(col.sortValue);

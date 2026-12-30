@@ -85,6 +85,21 @@ describe('DataTable presets', () => {
       .should('have.attr', 'aria-sort', 'descending');
   });
 
+  it('keeps a pinned name on one line on wide screens, however little room is left', () => {
+    cy.viewport(1280, 900);
+    cy.mount(
+      <div style={{ width: 300 }}>
+        <DataTable
+          data={[{ ...rows[0], config: 'Vera Rubin NVL72 (Dynamo TileRT)' }]}
+          columns={columns.map((column) => ({ ...column, className: 'whitespace-nowrap' }))}
+          testId="names-table"
+        />
+      </div>,
+    );
+
+    cy.get('[data-testid="names-table"] td').first().invoke('height').should('be.lessThan', 30);
+  });
+
   it('pins the explicit configuration identifier inside the horizontal scroller', () => {
     cy.viewport(390, 720);
     cy.mount(
