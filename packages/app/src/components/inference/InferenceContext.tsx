@@ -107,6 +107,7 @@ import {
   type UrlStateKey,
 } from '@/lib/routing/url-state';
 import { computeToggle } from '@/hooks/useTogglableSet';
+import { setsEqual } from '@/lib/shared/toggle-set';
 import { datesOfLines, linesForModels } from '@/lib/benchmarks/availability-index';
 import {
   getHardwareConfig,
@@ -125,14 +126,13 @@ import {
 import { NORMALIZED_TOKEN_REVENUE_PRICING, usesTokenSalePricing } from './token-revenue';
 import { useLocale } from '@/lib/i18n/use-locale';
 import {
-  type BlockedPick,
   EngineComparisonConflictProvider,
   type EngineComparisonConflictDetail,
+  type EngineSwap,
 } from '@/components/inference/ui/engine-comparison-conflict-notice';
 import {
   effectiveLegendItems,
   exclusionResolutionFamilies,
-  pickStickyGroup,
   resolveExclusionGroups,
   resolveExclusionToggle,
   type Exclusion,
@@ -149,7 +149,6 @@ import {
 } from './hooks/useChartData';
 import { buildActiveComparisonIds, resolveComparisonEntries } from './utils/comparisonEntry';
 import {
-  blockedComparisonToggles,
   comparisonDefaultGroup,
   comparisonExclusionPolicy,
   comparisonExclusion as resolveComparisonExclusion,
@@ -1177,17 +1176,16 @@ export function InferenceProvider({
           exclusion,
           exclusionPolicy,
         );
-        if (decision.kind === 'block') {
+        if (decision.kind === 'swap') {
           setEngineConflict({
-            kind: 'blocked',
-            attempted: decision.attempted,
-            existing: decision.existing,
-            pick: { hw: added[0], source: 'picker' },
+            kind: 'swapped',
+            chip: getHardwareConfig(added[0], selectedModel).label,
+            shown: decision.shown,
+            hidden: decision.hidden,
+            swap: { source: 'picker', before: previous, after: decision.result },
           });
-          clearPresetOnChange();
-          return false;
         }
-        if (decision.kind === 'silent-resolve') {
+        if (decision.kind !== 'fallthrough') {
           setSelectedGpuState([...decision.result]);
           clearScopedSelectionOnChange();
           return false;
@@ -1216,9 +1214,9 @@ export function InferenceProvider({
     [
       selectedGPUs,
       availableGPUs,
+      selectedModel,
       exclusion,
       exclusionPolicy,
-      clearPresetOnChange,
       clearScopedSelectionOnChange,
       requestEngineComparison,
     ],
@@ -1365,7 +1363,7 @@ export function InferenceProvider({
     );
   }, []);
   const toggleComparisonSelection = useCallback(
-    (prev: Set<string>, item: string, allItems: Set<string>): Set<string> | null => {
+    (prev: Set<string>, item: string, allItems: Set<string>): Set<string> => {
       const currentExclusion = exclusionRef.current;
       const toggleUniverse = currentExclusion
         ? effectiveLegendItems(allItems, prev, currentExclusion, preferredHwTypesRef.current)
@@ -1379,16 +1377,16 @@ export function InferenceProvider({
           exclusionPolicyRef.current,
           defaultExclusionGroupRef.current,
         );
-        if (decision.kind === 'block') {
+        if (decision.kind === 'swap') {
           setEngineConflict({
-            kind: 'blocked',
-            attempted: decision.attempted,
-            existing: decision.existing,
-            pick: { hw: item, source: 'legend' },
+            kind: 'swapped',
+            chip: getHardwareConfig(item, selectedModelRef.current).label,
+            shown: decision.shown,
+            hidden: decision.hidden,
+            swap: { source: 'legend', before: prev, after: decision.result },
           });
-          return null;
         }
-        if (decision.kind === 'silent-resolve') {
+        if (decision.kind !== 'fallthrough') {
           if (decision.result.size > 1) preferredHwTypesRef.current = decision.result;
           return decision.result;
         }
@@ -1446,32 +1444,13 @@ export function InferenceProvider({
     () => new Set(hwFilteredPoints.map(extractHwKey)),
     [hwFilteredPoints, extractHwKey],
   );
-  const blockedHwToggles = useMemo(
-    () =>
-      blockedComparisonToggles(
-        activeHwTypes,
-        selectableHwTypes,
-        comparisonExclusion,
-        consentSupported,
-      ),
-    [activeHwTypes, selectableHwTypes, comparisonExclusion, consentSupported],
-  );
-  const blockedGpuPicks = useMemo(
-    () =>
-      blockedComparisonToggles(
-        new Set(selectedGPUs),
-        new Set(availableGPUs.map((gpu) => gpu.value)),
-        exclusion,
-        consentSupported,
-      ),
-    [selectedGPUs, availableGPUs, exclusion, consentSupported],
-  );
-  const blockedPick = engineConflict?.kind === 'blocked' ? engineConflict.pick : undefined;
+  const engineSwap = engineConflict?.kind === 'swapped' ? engineConflict.swap : undefined;
+  // Switching back restores the whole selection, so any other change ends the offer.
   useEffect(() => {
-    if (!blockedPick) return;
-    const blocked = blockedPick.source === 'legend' ? blockedHwToggles : blockedGpuPicks;
-    if (!blocked.has(blockedPick.hw)) setEngineConflict(null);
-  }, [blockedPick, blockedHwToggles, blockedGpuPicks]);
+    if (!engineSwap) return;
+    const selection = engineSwap.source === 'legend' ? activeHwTypes : new Set(selectedGPUs);
+    if (!setsEqual(selection, engineSwap.after)) setEngineConflict(null);
+  }, [engineSwap, activeHwTypes, selectedGPUs]);
 
   const bestHwTypes = useMemo(() => {
     const wantedType = selectedXAxisMode === 'interactivity' ? 'interactivity' : 'e2e';
@@ -1569,8 +1548,7 @@ export function InferenceProvider({
       const proposed = computeToggle(activeHwTypes, hw, selectableHwTypes);
       if (!activeHwTypes.has(hw) && requestEngineComparison(proposed, () => applyHwTypes(proposed)))
         return;
-      const next = toggleComparisonSelection(activeHwTypes, hw, selectableHwTypes);
-      if (next) applyHwTypes(next);
+      applyHwTypes(toggleComparisonSelection(activeHwTypes, hw, selectableHwTypes));
     },
     [
       scopePickPending,
@@ -1581,15 +1559,12 @@ export function InferenceProvider({
       requestEngineComparison,
     ],
   );
-  const showBlockedPick = ({ hw, source }: BlockedPick) => {
-    if (!exclusion) return;
-    const shown = source === 'legend' ? activeHwTypes : selectedGPUs;
-    const { result } = pickStickyGroup(new Set([...shown, hw]), new Set([hw]), exclusion);
+  const undoEngineSwap = ({ source, before }: EngineSwap) => {
     if (source === 'legend') {
-      applyHwTypes(result);
+      applyHwTypes(before);
       return;
     }
-    setSelectedGpuState([...result]);
+    setSelectedGpuState([...before]);
     clearScopedSelectionOnChange();
   };
 
@@ -2202,7 +2177,6 @@ export function InferenceProvider({
       activeHwTypes,
       bestPerSku,
       requestedHwTypes,
-      blockedHwToggles,
       scopePickPending,
       selectedModel,
       selectedScenario: effectiveScenario,
@@ -2226,7 +2200,6 @@ export function InferenceProvider({
       activeHwTypes,
       bestPerSku,
       requestedHwTypes,
-      blockedHwToggles,
       scopePickPending,
       selectedModel,
       effectiveScenario,
@@ -2422,15 +2395,7 @@ export function InferenceProvider({
                   }
                 : undefined
             }
-            replacement={
-              blockedPick && {
-                label: getDisplayLabel(
-                  hardwareConfig[blockedPick.hw] ??
-                    getHardwareConfig(blockedPick.hw, selectedModel),
-                ),
-                onApply: () => showBlockedPick(blockedPick),
-              }
-            }
+            onUndoSwap={engineSwap && (() => undoEngineSwap(engineSwap))}
           >
             {children}
           </EngineComparisonConflictProvider>

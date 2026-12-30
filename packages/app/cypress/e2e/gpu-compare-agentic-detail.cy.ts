@@ -208,7 +208,10 @@ describe('GPU comparison agentic point detail', () => {
     cy.get('[data-testid="chart-legend"] input[id^="checkbox-b200_"]:not(:checked)')
       .first()
       .invoke('attr', 'id')
-      .then((id) => cy.get(`[data-testid="chart-legend"] label[for="${id}"]`).click());
+      .then((id) => {
+        cy.get(`[data-testid="chart-legend"] label[for="${id}"]`).click();
+        cy.get(`[data-testid="chart-legend"] input[id="${id}"]`).should('be.checked');
+      });
     cy.get('[data-testid="engine-comparison-confirmation"]').should('not.exist');
     cy.get(checked).should(neverBothEngines);
   });

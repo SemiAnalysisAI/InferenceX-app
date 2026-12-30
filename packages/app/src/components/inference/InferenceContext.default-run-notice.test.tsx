@@ -214,23 +214,27 @@ describe('engine conflict notice of a scope reset made while the default run loa
   });
 });
 
-describe('engine conflict notice of a blocked legend click', () => {
+describe('a legend click on the other engine of a chip', () => {
   beforeEach(async () => {
     gate.resolve();
     await renderPage(Scenario.AgenticTraces);
-    act(() => actions!.toggleHwType('b200_vllm'));
     expect([...activeHwTypes].toSorted()).toEqual(['b200_sglang', 'vr200_trt']);
+    act(() => actions!.toggleHwType('b200_vllm'));
   });
 
-  it('switches the chip to the clicked engine and keeps the other chips', () => {
-    expect(switchButton().textContent).toBe('Switch to B200 (vLLM)');
-    act(() => switchButton().click());
+  it('shows the clicked line in place of the other engine and can switch back', () => {
     expect([...activeHwTypes].toSorted()).toEqual(['b200_vllm', 'vr200_trt']);
+    expect(notice()?.textContent).toContain('Showing vLLM instead of SGLang on B200');
+
+    expect(switchButton().textContent).toBe('Switch back to SGLang');
+    act(() => switchButton().click());
+    expect([...activeHwTypes].toSorted()).toEqual(['b200_sglang', 'vr200_trt']);
     expect(notice()).toBeNull();
   });
 
-  it('closes once the reader hides the other engine', () => {
-    act(() => actions!.removeHwType('b200_sglang'));
+  it('closes the notice once the reader changes the selection again', () => {
+    act(() => actions!.removeHwType('vr200_trt'));
+    expect([...activeHwTypes]).toEqual(['b200_vllm']);
     expect(notice()).toBeNull();
   });
 });
