@@ -1,5 +1,5 @@
 // @test-environment jsdom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
@@ -148,10 +148,10 @@ function scannedClipFixture() {
     stored.runId,
   ).find((p) => p.cell === 'c1')!;
   const side = publishedResultsSide(stored, point);
-  return { point, side, candidate };
+  return { point: { ...point, approved: true }, side, candidate };
 }
 
-it('seeks the cited frame without PSNR and removes withdrawn checks on refocus without moving the player', async () => {
+it('seeks the cited frame on an approved named run and removes withdrawn checks without moving the player', async () => {
   const { point, side, candidate } = scannedClipFixture();
   const scan = {
     status: 'complete',
@@ -171,6 +171,7 @@ it('seeks the cited frame without PSNR and removes withdrawn checks on refocus w
     <QueryClientProvider client={client}>
       <VideoResultsClips
         points={[point]}
+        unofficialRun={point.runId}
         initialSides={{ [videoClipSourceKey(point)]: side }}
         colorFor={() => 'black'}
         against="reference"
@@ -204,6 +205,27 @@ it('seeks the cited frame without PSNR and removes withdrawn checks on refocus w
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([read, read]);
   expect(video.isConnected).toBe(true);
   expect(video.currentTime).toBeCloseTo(1.25 + 0.5 / 24);
+});
+
+it('waits for connectivity before reporting whether a scan is public', async () => {
+  const { point, side } = scannedClipFixture();
+  const clip = resultsClipGroups([side])[0].clips.get(side.hardwareKey)!;
+  const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+  stubGlobal('fetch', fetch);
+  onlineManager.setOnline(false);
+  try {
+    const view = mount(
+      <QueryClientProvider client={new QueryClient()}>
+        <VideoFrameScan clip={clip} point={point} label="H200" locale="en" onSeek={() => {}} />
+      </QueryClientProvider>,
+    );
+    expect(view.container.textContent).toContain('Waiting for connection');
+    expect(fetch).not.toHaveBeenCalled();
+    act(() => onlineManager.setOnline(true));
+    await eventually(() => expect(view.container.textContent).toContain('No public scan'));
+  } finally {
+    onlineManager.setOnline(true);
+  }
 });
 
 it('retries a temporary read once and keeps manual retry distinct from a failed scan', async () => {

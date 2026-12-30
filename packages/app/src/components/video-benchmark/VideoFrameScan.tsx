@@ -16,6 +16,7 @@ const STRINGS = {
   en: {
     title: 'Frame scan',
     loading: 'Loading scan…',
+    paused: 'Waiting for connection',
     unavailable: 'No public scan',
     no_result: 'No result for this clip',
     read_failed: 'Temporarily unavailable',
@@ -36,6 +37,7 @@ const STRINGS = {
   zh: {
     title: '逐帧检查',
     loading: '正在读取…',
+    paused: '等待网络连接',
     unavailable: '暂无公开结果',
     no_result: '这条视频暂无检查结果',
     read_failed: '暂时无法读取',
@@ -79,10 +81,10 @@ export default function VideoFrameScan({
     retryDelay: 3000,
     queryFn: ({ signal }) => readPointScans(point, signal),
   });
-  const check = clipScan(
-    checks.isError ? 'read_failed' : (checks.data ?? null),
-    clip.record.slotId,
-  );
+  const check =
+    checks.fetchStatus === 'paused'
+      ? 'paused'
+      : clipScan(checks.isError ? 'read_failed' : (checks.data ?? null), clip.record.slotId);
   const s = STRINGS[locale];
   const heading = (
     <span className="font-semibold">
@@ -102,7 +104,7 @@ export default function VideoFrameScan({
         <span className="ml-auto" role="status">
           {checks.isFetching ? s.loading : s[status]}
         </span>
-        {checks.isError && !checks.isFetching && (
+        {check === 'read_failed' && !checks.isFetching && (
           <button
             type="button"
             className="min-h-11 min-w-11 cursor-pointer text-brand-fill underline underline-offset-2 pointer-fine:min-h-7"

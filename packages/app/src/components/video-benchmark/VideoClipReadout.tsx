@@ -837,8 +837,8 @@ export default function VideoClipReadout({
       {b.point && requestLines(b, true, s)}
       {notice('limits', limits.join(s.separator))}
       {table(s.thisPrompt, row('wall'), row('psnr'), pairedRow)}
-      {columns.map(({ clip, id, point, short, pill }) =>
-        point && !pill.unofficial && clip ? (
+      {columns.map(({ clip, id, point, short }) =>
+        point?.approved && clip ? (
           <Fragment key={id}>
             <VideoFileChecks
               report={clip.side.fileChecks?.get(clip.record.slotId)}
