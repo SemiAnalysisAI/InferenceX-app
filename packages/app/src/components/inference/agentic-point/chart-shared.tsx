@@ -43,7 +43,7 @@ export const CHART_SIZES = {
 } as const;
 
 export const PERCENTILE_COLORS = {
-  mean: '#ef4444',
+  mean: 'currentColor',
   p50: '#3b82f6',
   p75: '#22c55e',
   p90: '#f59e0b',

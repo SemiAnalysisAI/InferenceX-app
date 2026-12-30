@@ -6,6 +6,8 @@ import { InfoHelp } from '@/components/ui/option-info';
 import { ChartHover, type HoverItem } from './chart-hover';
 import { ChartEmpty, PERCENTILE_COLORS, chartPadForYTicks } from './chart-shared';
 import { niceAxis } from './time-series-math';
+import { chartFont, measureTextWidth } from '@/lib/d3-chart/dynamic-margins';
+import type { ChartMargin } from '@/lib/d3-chart/types';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 export type PercentileKey = 'mean' | 'p50' | 'p75' | 'p90' | 'p95' | 'p99';
@@ -26,6 +28,34 @@ const PERCENTILE_LINES: PercentileLine[] = [
 ];
 
 const BASE_PAD = { top: 16, right: 16, bottom: 90, left: 64 };
+
+const LABEL_FONT_SIZE = 10;
+const LABEL_LINE_PX = 12;
+const LABEL_OFFSET_PX = 8;
+const MIN_SLANT = Math.PI / 6;
+
+/** The slant that keeps the labels apart and their overhang within a quarter of the width, and the padding it needs. */
+function slantLabels(labels: readonly string[], width: number, pad: ChartMargin) {
+  const font = chartFont(LABEL_FONT_SIZE);
+  const widths = labels.map((label) => measureTextWidth(label, font));
+  const maxReach = width / 4;
+  const step = (width - maxReach - LABEL_LINE_PX - pad.right) / Math.max(1, labels.length - 1);
+  const slant = Math.max(
+    MIN_SLANT,
+    Math.asin(Math.min(1, LABEL_LINE_PX / step)),
+    ...widths.map((w, i) => Math.acos(Math.min(1, (maxReach + i * step) / w))),
+  );
+  const reach = Math.max(...widths.map((w, i) => w * Math.cos(slant) - i * step));
+  const drop = Math.max(...widths) * Math.sin(slant);
+  return {
+    degrees: (slant * 180) / Math.PI,
+    pad: {
+      ...pad,
+      left: Math.max(pad.left, Math.ceil(reach) + LABEL_LINE_PX),
+      bottom: Math.max(pad.bottom, Math.ceil(drop) + LABEL_OFFSET_PX + LABEL_LINE_PX),
+    },
+  };
+}
 
 export interface AggregatePoint {
   label: string;
@@ -79,7 +109,6 @@ export function AggregateChart({
     [locale],
   );
   const W = width;
-  const H = height;
   const fmt = (v: number) =>
     yFmt
       ? yFmt(v)
@@ -110,10 +139,18 @@ export function AggregateChart({
   }, [points, yMax, percentileLines]);
 
   if (!computed) {
-    return <ChartEmpty width={W} height={H} message={unavailable} />;
+    return <ChartEmpty width={W} height={height} message={unavailable} />;
   }
   const { yTop, yTicks } = computed;
-  const PAD = chartPadForYTicks(yTicks.map(fmt), false, BASE_PAD);
+  const labels = points.map(
+    (p) => p.label + (p.chartSample ? (p.missingEndSeconds ? ' *†' : ' *') : ''),
+  );
+  const { degrees, pad: PAD } = slantLabels(
+    labels,
+    W,
+    chartPadForYTicks(yTicks.map(fmt), false, BASE_PAD),
+  );
+  const H = height + PAD.bottom - BASE_PAD.bottom;
   const innerW = W - PAD.left - PAD.right;
   const innerH = H - PAD.top - PAD.bottom;
 
@@ -199,7 +236,10 @@ export function AggregateChart({
       <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
         {percentileLines.map((line) => (
           <div key={line.key} className="flex items-center gap-1.5">
-            <span className="inline-block w-3 h-0.5" style={{ backgroundColor: line.color }} />
+            <span
+              className={line.key === 'mean' ? 'mx-0.5 size-1.5 rotate-45' : 'h-0.5 w-3'}
+              style={{ backgroundColor: line.color }}
+            />
             <span className="text-muted-foreground">{line.label}</span>
           </div>
         ))}
@@ -248,7 +288,7 @@ export function AggregateChart({
           );
         })}
 
-        {points.map((p, i) => {
+        {labels.map((label, i) => {
           const x = xOf(i);
           return (
             <g key={`x${i}`}>
@@ -262,15 +302,14 @@ export function AggregateChart({
               />
               <text
                 x={x}
-                y={PAD.top + innerH + 8}
-                fontSize={10}
+                y={PAD.top + innerH + LABEL_OFFSET_PX}
+                fontSize={LABEL_FONT_SIZE}
                 fill="currentColor"
                 opacity={0.7}
                 textAnchor="end"
-                transform={`rotate(-30 ${x} ${PAD.top + innerH + 8})`}
+                transform={`rotate(${-degrees} ${x} ${PAD.top + innerH + LABEL_OFFSET_PX})`}
               >
-                {p.label}
-                {p.chartSample && (p.missingEndSeconds ? ' *†' : ' *')}
+                {label}
               </text>
             </g>
           );
