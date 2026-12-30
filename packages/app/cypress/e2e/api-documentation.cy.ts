@@ -49,11 +49,9 @@ describe('API documentation', () => {
         expect(detail.entries).to.have.length(1);
         expect(detail.entries[0].data).to.include({
           hasData: true,
+          scenario: 'single_turn_8k1k',
           configCount: rows.length,
           primaryTier: 50,
-          bestThroughputPerGpu: Math.max(...rows.map((row) => row.metrics.tput_per_gpu)),
-          bestMedianTtft: Math.min(...rows.map((row) => row.metrics.median_ttft)),
-          bestMedianTpot: Math.min(...rows.map((row) => row.metrics.median_tpot)),
         });
       });
     });
