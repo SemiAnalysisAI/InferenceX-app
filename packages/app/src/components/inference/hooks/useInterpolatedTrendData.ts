@@ -39,6 +39,8 @@ interface UseInterpolatedTrendDataParams {
   selectedYAxisMetric: string;
   /** Null until the reader picks a target. */
   pickedTarget: number | null;
+  /** The configs on the chart, which the default target follows. */
+  activeHwKeys: ReadonlySet<string>;
   availableDates: string[];
   tokenRevenuePricing?: TokenRevenuePricing | null;
   enabled: boolean;
@@ -64,6 +66,7 @@ export function useInterpolatedTrendData({
   selectedPrecisions,
   selectedYAxisMetric,
   pickedTarget,
+  activeHwKeys,
   tokenRevenuePricing = NORMALIZED_TOKEN_REVENUE_PRICING,
   enabled,
   tcoBasis = DEFAULT_TCO_BASIS,
@@ -115,8 +118,9 @@ export function useInterpolatedTrendData({
   );
 
   const targetInteractivity = useMemo(
-    () => pickedTarget ?? defaultTrendTarget(trendCurves, PREFERRED_TARGET_INTERACTIVITY),
-    [trendCurves, pickedTarget],
+    () =>
+      pickedTarget ?? defaultTrendTarget(trendCurves, PREFERRED_TARGET_INTERACTIVITY, activeHwKeys),
+    [trendCurves, pickedTarget, activeHwKeys],
   );
 
   const today = new Date().toISOString().slice(0, 10);

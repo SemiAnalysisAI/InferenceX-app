@@ -131,6 +131,8 @@ const STRINGS = {
     captionTitle: (yTitle: string) => `${yTitle} over time`,
     captionQualifier: (target: number, isAgentic: boolean) =>
       `at ${target} tok/s/user ${isAgentic ? 'P90 ' : ''}Interactivity`,
+    withoutResults: (missing: number, configs: number) =>
+      `, no results for ${missing} of ${configs} configs`,
     source: 'Source: SemiAnalysis InferenceX™',
     updated: 'Updated:',
     logScale: 'Log Scale',
@@ -169,6 +171,8 @@ const STRINGS = {
     captionTitle: (yTitle: string) => `${yTitle} 随时间变化`,
     captionQualifier: (target: number, isAgentic: boolean) =>
       `（${isAgentic ? 'P90 ' : ''}交互性 ${target} tok/s/user）`,
+    withoutResults: (missing: number, configs: number) =>
+      `，${configs} 个配置中有 ${missing} 个无结果`,
     source: '来源：SemiAnalysis InferenceX™',
     updated: '更新时间：',
     logScale: '对数缩放',
@@ -282,6 +286,7 @@ export default function HistoricalTrendsDisplay() {
   const {
     targetInteractivity,
     trendLines,
+    hwKeysWithData,
     loading: trendLoading,
     error: trendError,
     refetch: refetchTrendData,
@@ -291,6 +296,7 @@ export default function HistoricalTrendsDisplay() {
     selectedPrecisions,
     selectedYAxisMetric,
     pickedTarget,
+    activeHwKeys: activeHwTypes,
     availableDates,
     tokenRevenuePricing,
     enabled:
@@ -340,6 +346,7 @@ export default function HistoricalTrendsDisplay() {
   });
 
   const activeHwKeys = useMemo(() => [...activeHwTypes], [activeHwTypes]);
+  const configsWithoutResults = activeHwKeys.filter((key) => !hwKeysWithData.includes(key)).length;
   const { resolveColor } = useThemeColors({
     highContrast,
     identifiers: activeHwKeys,
@@ -897,7 +904,10 @@ export default function HistoricalTrendsDisplay() {
                   lowerIsBetter={!higherIsBetter}
                   caption={caption(
                     t.captionTitle(currentYTitle),
-                    t.captionQualifier(shownTarget, isAgentic),
+                    t.captionQualifier(shownTarget, isAgentic) +
+                      (configsWithoutResults > 0
+                        ? t.withoutResults(configsWithoutResults, activeHwKeys.length)
+                        : ''),
                   )}
                   footer={footer}
                   trendLines={trendLines}

@@ -115,6 +115,7 @@ function Probe({ drafter }: { drafter: DrafterVariant | null }) {
     selectedPrecisions: ['fp4'],
     selectedYAxisMetric: 'y_tpPerGpu',
     pickedTarget: 10,
+    activeHwKeys: new Set(),
     availableDates: ['2026-11-20'],
     enabled: true,
     drafter,

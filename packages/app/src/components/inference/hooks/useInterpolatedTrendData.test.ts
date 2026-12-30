@@ -874,7 +874,7 @@ function costhOutputWaterfallEligibility(rows: BenchmarkRow[]): (boolean | undef
   ].flatMap((line) => line.map((point) => point.waterfallEligible));
 }
 
-function targetAndLines(measured: Record<string, number[]>) {
+function targetAndLines(measured: Record<string, number[]>, shown = Object.keys(measured)) {
   const rows = Object.entries(measured).flatMap(([hardware, interactivities]) =>
     interactivities.map((median_intvty, i) =>
       makeBenchmarkRow({
@@ -892,7 +892,7 @@ function targetAndLines(measured: Record<string, number[]>) {
     }),
     { trendMetricKey: 'tpPerGpu' },
   );
-  const target = defaultTrendTarget(curves, 35);
+  const target = defaultTrendTarget(curves, 35, new Set(shown.map((hw) => `${hw}_trt`)));
   return [target, evaluateTrendCurves(curves, { targetInteractivity: target }).trendLines.size];
 }
 
@@ -906,6 +906,10 @@ describe('defaultTrendTarget', () => {
       62, 3,
     ]);
     expect(targetAndLines({ h100: [5, 20.7], h200: [8, 25.3] })).toEqual([20, 2]);
+  });
+
+  it('opens where a shown line has data although a hidden one covers the usual target', () => {
+    expect(targetAndLines({ h100: [30, 45], h200: [50, 90] }, ['h200'])).toEqual([50, 1]);
   });
 
   it('opens on the exact measurement when no whole number was measured', () => {
