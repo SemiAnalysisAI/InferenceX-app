@@ -794,9 +794,18 @@ export function buildTrendCurves(
   return { byGroup, timeSorted };
 }
 
-/** The target a chart opens on: `preferred` when a line covers it, else the one most lines cover. */
-export function defaultTrendTarget({ byGroup }: TrendCurves, preferred: number): number {
-  const groups = [...byGroup.values()];
+/**
+ * The target a chart opens on: `preferred` when a line of `activeHwKeys` covers it, else the one
+ * most of their lines cover.
+ */
+export function defaultTrendTarget(
+  { byGroup }: TrendCurves,
+  preferred: number,
+  activeHwKeys: ReadonlySet<string>,
+): number {
+  const groups = [...byGroup].flatMap(([groupKey, group]) =>
+    activeHwKeys.has(groupKey.split('__')[0]) ? [group] : [],
+  );
   const linesAt = (target: number) =>
     groups.filter((group) => group.some(({ at }) => at(target) !== null)).length;
   let best = preferred;

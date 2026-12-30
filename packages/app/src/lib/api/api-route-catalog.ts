@@ -2245,7 +2245,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/components/inference/hooks/interpolated-trend-core.ts',
-    sourceSha256: '6fef9170e7303a959ecd4da15bbfb4cfa81bc900f3e4a6df8f5bb204bb930394',
+    sourceSha256: 'a078ae1344bfa559288875d14e22ad8decc0f9f70f340b47e77ee30fa3c95897',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',

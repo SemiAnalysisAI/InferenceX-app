@@ -66,6 +66,7 @@ function Harness() {
     selectedPrecisions: PRECISIONS,
     selectedYAxisMetric: 'y_tpPerGpu',
     pickedTarget: 40,
+    activeHwKeys: new Set(),
     availableDates: [],
     enabled: true,
   }).trendLines;
