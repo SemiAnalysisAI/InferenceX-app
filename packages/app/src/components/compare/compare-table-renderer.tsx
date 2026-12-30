@@ -62,6 +62,7 @@ export function CompareTableRenderer({
   return (
     <CompareInterpolatedTable
       key={view.key}
+      model={viewInput.selectedModel}
       aLabel={aLabel}
       bLabel={bLabel}
       ssrRows={view.data.ssrRows}

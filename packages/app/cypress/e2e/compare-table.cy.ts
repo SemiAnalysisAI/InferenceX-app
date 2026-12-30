@@ -45,7 +45,7 @@ describe('Compare Interpolated Table', () => {
 
     cy.get('[data-testid="compare-table-target-1"]').then(($input) => {
       const original = Number($input.val() as string);
-      const next = original + 3;
+      const next = original - 20;
       cy.contains('[data-testid="compare-interpolated-table"] tbody tr', 'Throughput (tok/s/chip)')
         .find('td')
         .eq(2)
@@ -71,7 +71,7 @@ describe('Compare Interpolated Table', () => {
   it('updates interpolated values when a target input is changed and blurred', () => {
     cy.get('[data-testid="compare-table-target-2"]').then(($input) => {
       const original = Number($input.val() as string);
-      const next = original - 3;
+      const next = original - 20;
       cy.contains('[data-testid="compare-interpolated-table"] tbody tr', 'Throughput (tok/s/chip)')
         .find('td')
         .eq(3)

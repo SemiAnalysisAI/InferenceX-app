@@ -11,6 +11,7 @@ import {
   fmtCost,
   pinTablePrecisions,
   resolveCompareTableView,
+  resultAtTarget,
   splitPointsByGpu,
   splitPointsByPrecision,
   splitPointsBySpecMethod,
@@ -166,6 +167,59 @@ function input(overrides: Partial<CompareTableViewInput> = {}): CompareTableView
     ...overrides,
   };
 }
+
+const line = (hwKey: string, precision: string, runs: [number, number][]) =>
+  runs.map(([interactivity, throughput]) => ({
+    ...makePoint(interactivity, throughput),
+    hwKey,
+    precision,
+  }));
+
+describe('resultAtTarget', () => {
+  // DeepSeek V4 Pro on Vera Rubin NVL72, AgentX, where the TRT-LLM runs lie between those of Dynamo.
+  const dynamo = line('vr200_dynamo-trt', 'fp4', [
+    [214.6, 48_385],
+    [229.9, 12_002],
+    [309.6, 1385],
+  ]);
+  const trt = line('vr200_trt', 'fp4', [
+    [202.8, 21_505],
+    [232, 5731],
+    [276.2, 1372],
+  ]);
+
+  it('reads the best engine off its own line, whatever another engine measured in between', () => {
+    const alone = resultAtTarget(dynamo, 243);
+    expect(alone?.value).toBeGreaterThan(8900);
+    for (const points of [
+      [...dynamo, ...trt],
+      [...trt, ...dynamo],
+    ]) {
+      expect(resultAtTarget(points, 243)).toEqual(alone);
+    }
+  });
+
+  it('moves on to the engine that still reaches the target', () => {
+    const faster = line('vr200_sglang', 'fp4', [
+      [150, 900],
+      [320, 700],
+    ]);
+    const points = [...dynamo, ...faster];
+    expect(resultAtTarget(points, 243)?.hwKey).toBe('vr200_dynamo-trt');
+    expect(resultAtTarget(points, 320)?.hwKey).toBe('vr200_sglang');
+    expect(resultAtTarget(points, 321)).toBeNull();
+  });
+
+  it('names the precision whose line it read', () => {
+    const fp8 = line('vr200_dynamo-trt', 'fp8', [
+      [200, 9000],
+      [300, 5000],
+    ]);
+    const points = [...fp8, ...dynamo];
+    expect(resultAtTarget(points, 220)?.precision).toBe('fp4');
+    expect(resultAtTarget(points, 295)).toEqual(resultAtTarget(fp8, 295));
+  });
+});
 
 describe('compareTableDataFromPoints', () => {
   it('places targets across the overlap of both sides', () => {
