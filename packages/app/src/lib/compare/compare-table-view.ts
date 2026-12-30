@@ -107,12 +107,30 @@ export function splitPointsBySpecMethod(
   return { pointsA, pointsB };
 }
 
-/** One side at a target, or null when none of its runs was that fast. */
+/**
+ * One side at a target: the best of its chart lines there, or null when none of its runs was
+ * that fast. One curve through the runs of every engine would sink to the weaker engine
+ * wherever the better one has no run.
+ */
 export function resultAtTarget(points: GPUDataPoint[], target: number): InterpolatedResult | null {
-  // Targets are whole numbers, so a run that rounds to the target reaches it.
-  return points.some((p) => Math.round(p.interactivity) >= target)
-    ? interpolateForGPU(points, target, 'interactivity_to_throughput', 'costh')
-    : null;
+  const lines = new Map<string, GPUDataPoint[]>();
+  for (const point of points) {
+    const key = `${point.hwKey}|${point.precision}`;
+    const line = lines.get(key);
+    if (line) line.push(point);
+    else lines.set(key, [point]);
+  }
+
+  let best: InterpolatedResult | null = null;
+  for (const line of lines.values()) {
+    // Targets are whole numbers, so a run that rounds to the target reaches it.
+    if (!line.some((p) => Math.round(p.interactivity) >= target)) continue;
+    const result = interpolateForGPU(line, target, 'interactivity_to_throughput', 'costh');
+    if (result && (!best || result.value > best.value)) {
+      best = { ...result, precision: line[0].precision };
+    }
+  }
+  return best;
 }
 
 /**

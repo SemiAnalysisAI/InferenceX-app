@@ -107,8 +107,8 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'CSV precision list',
     description: text(
-      'Comma-separated precisions. With two GPUs it is the page precision control: both sides use every listed precision, pooled with every engine per chip. Precisions without data for the scenario are ignored, and when none has data an available one is used; precisions in the response lists the ones applied. With gpu it names the two precisions to compare. Default: the page default.',
-      '逗号分隔的精度列表。对比两款 GPU 时，它相当于页面上的精度控件：双方都使用所列的全部精度，并按芯片汇总所有引擎。所选场景下没有数据的精度会被忽略；若全部没有数据，则改用可用精度。响应中的 precisions 给出实际采用的精度。与 gpu 搭配时，它指定要对比的两种精度。默认为页面默认值。',
+      'Comma-separated precisions. With two GPUs it is the page precision control: both sides use every listed precision and every engine, and each value is the best of them at its tier. Precisions without data for the scenario are ignored, and when none has data an available one is used; precisions in the response lists the ones applied. With gpu it names the two precisions to compare. Default: the page default.',
+      '逗号分隔的精度列表。对比两款 GPU 时，它相当于页面上的精度控件：双方均纳入所列的全部精度和所有引擎，每个数值取其中在该档位表现最好的一个。所选场景下没有数据的精度会被忽略；若全部没有数据，则改用可用精度。响应中的 precisions 给出实际采用的精度。与 gpu 搭配时，它指定要对比的两种精度。默认为页面默认值。',
     ),
     schema: { type: 'string', description: 'Comma-separated list' },
     example: 'fp4,fp8',
@@ -421,8 +421,8 @@ const responses: readonly ApiResponse[] = [
   {
     status: '200',
     description: text(
-      'Head-to-head interpolated table for the two sides at the effective scenario and precision, plus per-side summaries. comparison describes the sides, and winner names one by its id: a GPU key, a precision, or a speculative decoding method (none when off). precisions lists the precisions applied, and precision is null when there is more than one. A side is null at a tier faster than all of its runs. Costs are null for a chip with no published rate, which leaves the per-dollar winner null. A request with no selector returns available, every comparison with data and its slug.',
-      '在生效场景与精度下双方的逐档位插值对比表，以及双方摘要。comparison 描述对比双方，winner 以其 id 标明胜者：GPU 键、精度或投机解码方法（关闭时为 none）。precisions 列出实际采用的精度，多于一种时 precision 为 null。若某一方的所有实测结果都达不到该档位的速度，则该方为 null。没有公开价格的芯片，其成本为 null，此时 per-dollar 的 winner 也为 null。不带选择参数的请求返回 available，即所有有数据的对比及其 slug。',
+      'Head-to-head interpolated table for the two sides at the effective scenario and precision, plus per-side summaries. comparison describes the sides, and winner names one by its id: a GPU key, a precision, or a speculative decoding method (none when off). precisions lists the precisions applied, and precision is null when there is more than one. Each side is read off the line of its best engine and precision at the tier, named by configKey and precision. A side is null at a tier faster than all of its runs. Costs are null for a chip with no published rate, which leaves the per-dollar winner null. A request with no selector returns available, every comparison with data and its slug.',
+      '在生效场景与精度下双方的逐档位插值对比表，以及双方摘要。comparison 描述对比双方，winner 以其 id 标明胜者：GPU 键、精度或投机解码方法（关闭时为 none）。precisions 列出实际采用的精度，多于一种时 precision 为 null。每一方的数值取自其在该档位表现最好的引擎与精度所对应的曲线，由 configKey 和 precision 标明。若某一方的所有实测结果都达不到该档位的速度，则该方为 null。没有公开价格的芯片，其成本为 null，此时 per-dollar 的 winner 也为 null。不带选择参数的请求返回 available，即所有有数据的对比及其 slug。',
     ),
     schema: responseSchema,
     example: responseExample,

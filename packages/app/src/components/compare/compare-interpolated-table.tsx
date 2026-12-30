@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from 'react';
 
 import type { GPUDataPoint, InterpolatedResult } from '@/components/calculator/types';
 import { track } from '@/lib/analytics/analytics';
+import { getHardwareConfig } from '@/lib/catalog/constants';
 import { cn } from '@/lib/shared/utils';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { Input } from '@/components/ui/input';
@@ -12,16 +13,18 @@ import { fmtCost, fmtTput, resultAtTarget } from '@/lib/compare/compare-table-vi
 
 const STRINGS = {
   en: {
-    hint: 'Interpolated from real benchmark data. Edit target interactivity values below to compare at different operating points.',
+    hint: 'Interpolated from real benchmark data, each side with its best engine at that speed. Edit target interactivity values below to compare at different operating points.',
     metric: 'Metric',
+    engine: 'Engine',
     interactivity: 'Interactivity (tok/s/user)',
     table: 'Interpolated benchmark comparison',
     target: (n: number) => `Target interactivity ${n} (tok/s/user)`,
     scrollHint: (n: number) => `Swipe sideways to see all ${n} interactivity targets →`,
   },
   zh: {
-    hint: '数据由真实基准测试结果插值得出。调整下方的目标交互性数值，即可比较不同运行点。',
+    hint: '数据由真实基准测试结果插值得出，双方均取该速度下表现最好的引擎。调整下方的目标交互性数值，即可比较不同运行点。',
     metric: '指标',
+    engine: '引擎',
     interactivity: '交互性（tok/s/user）',
     table: '基准测试结果插值对比',
     target: (n: number) => `目标交互性 ${n}（tok/s/user）`,
@@ -53,6 +56,8 @@ interface SsrInterpolatedRow {
 }
 
 export interface CompareInterpolatedTableProps {
+  /** Model whose engine names the table shows. */
+  model: string;
   aLabel: string;
   bLabel: string;
   ssrRows: SsrInterpolatedRow[];
@@ -110,7 +115,11 @@ const METRICS: MetricRow[] = [
   },
 ];
 
+const engineName = (result: InterpolatedResult | null, model: string): string =>
+  (result && getHardwareConfig(result.hwKey, model).suffix?.replaceAll(/^\(|\)$/gu, '')) || '—';
+
 export function CompareInterpolatedTable({
+  model,
   aLabel,
   bLabel,
   ssrRows,
@@ -235,8 +244,6 @@ export function CompareInterpolatedTable({
     [commitColumnTarget],
   );
 
-  const winnerClass = 'font-semibold text-foreground';
-
   const scroll = useScrollFade<HTMLDivElement>();
 
   if (columns.length === 0) return null;
@@ -302,15 +309,23 @@ export function CompareInterpolatedTable({
             </thead>
             <tbody>
               {localizedMetrics.map((metric) => (
-                <MetricTableRow
+                <TableRow
                   key={metric.label}
-                  metric={metric}
-                  columns={columns}
+                  label={metric.label}
+                  cells={metricCells(metric, columns)}
                   aLabel={aLabel}
                   bLabel={bLabel}
-                  winnerClass={winnerClass}
                 />
               ))}
+              <TableRow
+                label={t.engine}
+                cells={columns.map(({ a, b }) => ({
+                  a: engineName(a, model),
+                  b: engineName(b, model),
+                }))}
+                aLabel={aLabel}
+                bLabel={bLabel}
+              />
             </tbody>
           </table>
         </div>
@@ -325,68 +340,55 @@ export function CompareInterpolatedTable({
   );
 }
 
-function MetricTableRow({
-  metric,
-  columns,
+interface SideCell {
+  a: string;
+  b: string;
+  winner?: 'a' | 'b';
+}
+
+function metricCells(metric: MetricRow, columns: ColumnData[]): SideCell[] {
+  return columns.map((col) => {
+    const aVal = col.a ? metric.extract(col.a) : null;
+    const bVal = col.b ? metric.extract(col.b) : null;
+    const cell: SideCell = {
+      a: aVal === null ? '—' : metric.format(aVal),
+      b: bVal === null ? '—' : metric.format(bVal),
+    };
+    if (aVal !== null && bVal !== null && aVal !== bVal) {
+      cell.winner = aVal > bVal === (metric.direction === 'higher') ? 'a' : 'b';
+    }
+    return cell;
+  });
+}
+
+function valueClass(side: 'a' | 'b', winner: SideCell['winner']): string {
+  if (winner === side) return 'text-right font-semibold text-foreground';
+  return winner ? 'text-right text-muted-foreground' : 'text-right text-foreground';
+}
+
+function TableRow({
+  label,
+  cells,
   aLabel,
   bLabel,
-  winnerClass,
 }: {
-  metric: MetricRow;
-  columns: ColumnData[];
+  label: string;
+  cells: SideCell[];
   aLabel: string;
   bLabel: string;
-  winnerClass: string;
 }) {
-  const cells = useMemo(
-    () =>
-      columns.map((col) => {
-        const aVal = col.a ? metric.extract(col.a) : null;
-        const bVal = col.b ? metric.extract(col.b) : null;
-
-        let aWins = false;
-        let bWins = false;
-        if (aVal !== null && bVal !== null && aVal !== bVal) {
-          if (metric.direction === 'higher') {
-            aWins = aVal > bVal;
-            bWins = bVal > aVal;
-          } else {
-            aWins = aVal < bVal;
-            bWins = bVal < aVal;
-          }
-        }
-
-        return { aVal, bVal, aWins, bWins };
-      }),
-    [columns, metric],
-  );
-
   return (
     <tr className="border-t border-border/30">
       <td className="sticky left-0 z-1 min-w-36 max-w-44 whitespace-normal border-r border-border/30 bg-card px-3 py-2 text-muted-foreground">
-        {metric.label}
+        {label}
       </td>
       {cells.map((cell, ci) => (
         <td key={ci} className="border-r border-border/30 px-3 py-2 last:border-r-0">
           <div className="ml-auto grid w-fit grid-cols-[auto_auto] gap-x-3 gap-y-0.5 whitespace-nowrap text-xs tabular-nums">
             <span className="text-muted-foreground">{aLabel}</span>
-            <span
-              className={cn(
-                'text-right',
-                cell.aWins ? winnerClass : cell.bWins ? 'text-muted-foreground' : 'text-foreground',
-              )}
-            >
-              {cell.aVal === null ? '—' : metric.format(cell.aVal)}
-            </span>
+            <span className={valueClass('a', cell.winner)}>{cell.a}</span>
             <span className="text-muted-foreground">{bLabel}</span>
-            <span
-              className={cn(
-                'text-right',
-                cell.bWins ? winnerClass : cell.aWins ? 'text-muted-foreground' : 'text-foreground',
-              )}
-            >
-              {cell.bVal === null ? '—' : metric.format(cell.bVal)}
-            </span>
+            <span className={valueClass('b', cell.winner)}>{cell.b}</span>
           </div>
         </td>
       ))}

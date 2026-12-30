@@ -33,6 +33,7 @@ describe('CompareInterpolatedTable target input', () => {
   it('blurs the input after Enter commits a target', async () => {
     render(
       createElement(CompareInterpolatedTable, {
+        model: 'DeepSeek-R1-0528',
         aLabel: 'H100',
         bLabel: 'B200',
         ssrRows: [],
@@ -53,20 +54,32 @@ describe('CompareInterpolatedTable target input', () => {
   it('shows no value for a chip at a typed speed it never reached', () => {
     render(
       createElement(CompareInterpolatedTable, {
+        model: 'DeepSeek-R1-0528',
         aLabel: 'H100',
         bLabel: 'B200',
         ssrRows: [],
         defaultTargets: [20],
         interactivityRange: { min: 10, max: 90 },
-        gpuDataPointsA: [point('h100', 10, 800), point('h100', 40, 200)],
-        gpuDataPointsB: [point('b200', 10, 900), point('b200', 90, 300)],
+        gpuDataPointsA: [point('h100_vllm', 10, 800), point('h100_vllm', 40, 200)],
+        gpuDataPointsB: [
+          point('b200_vllm', 10, 900),
+          point('b200_vllm', 40, 250),
+          point('b200_dynamo-sglang_mtp', 10, 700),
+          point('b200_dynamo-sglang_mtp', 90, 300),
+        ],
         visibleMetricLabels: ['Throughput (tok/s/chip)'],
       }),
     );
     const input = get<HTMLInputElement>('input');
     clear(input);
+    type(input, '10');
+    expect(get('tbody').textContent).toBe(
+      'Throughput (tok/s/chip)H100800B200900EngineH100vLLMB200vLLM',
+    );
+    clear(input);
     type(input, '90');
-
-    expect(get('tbody').textContent).toBe('Throughput (tok/s/chip)H100—B200300');
+    expect(get('tbody').textContent).toBe(
+      'Throughput (tok/s/chip)H100—B200300EngineH100—B200Dynamo SGLang, MTP',
+    );
   });
 });
