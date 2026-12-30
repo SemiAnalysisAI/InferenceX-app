@@ -313,6 +313,8 @@ The address bar names each selection the way the rest of the site does; the API 
 ### Stage controls
 
 - Four views, in `v_view`: Wipe (default, omitted), `side`, `toggle`, `diff`.
+- One playable clip fills the stage. The selected view returns with the next complete pair.
+- With no playable clips, the stage shows the reasons beside the deployment names.
 - Keys act only on the focused stage, never the document. Space and Enter on an inner button still press it.
   - Space plays or pauses; in Toggle, holding it peeks at the other side.
   - `T` flips Toggle.
@@ -327,8 +329,7 @@ The address bar names each selection the way the rest of the site does; the API 
 - Speed (0.25×, 0.5×, 1×) is the base `playbackRate`; nudges, scrubs and reloads return to it, not 1×.
 - Zoom (1×, 2×, 4×) applies one transform to both sides and the Difference canvas, so they stay aligned while panning.
 - Difference shows the two sides' RGB difference ×4, whatever the pairing, only for times within 0.12 s.
-  - It shows "Both sides need a clip" when a side has no playable media.
-  - It fails closed on unequal frame geometry or blocked cross-origin pixel reads.
+  - Unequal frame sizes or blocked pixel reads show the clips side by side with an explanation.
   - Pixel reads work only because Blob media sends `access-control-allow-origin: *` and every video sets `crossOrigin="anonymous"`. Dropping either breaks Difference.
   - It is a preview, never a sealed PSNR result.
 

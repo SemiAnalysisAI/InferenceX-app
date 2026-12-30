@@ -110,7 +110,7 @@ const STRINGS = {
       toggle: 'Tap the clips to flip between them.',
       diff: 'RGB difference ×4 between the two clips; tap to play or pause.',
     },
-    noReference: 'No sealed reference pair for this clip.',
+    noReference: 'No matching reference for this clip. Select another comparison.',
     unpublishedMedia: 'Media is not shown for an unpublished run.',
     reference: 'Official Diffusers reference',
     referenceShort: 'Diffusers reference',
@@ -173,7 +173,7 @@ const STRINGS = {
       toggle: '轻点画面可在两段视频之间切换。',
       diff: '两段视频的 RGB 差异 ×4；轻点画面可播放或暂停。',
     },
-    noReference: '此视频暂无已封存的参考配对。',
+    noReference: '这段视频没有匹配的参考片，请选择其他对比项。',
     unpublishedMedia: '未发布的运行不显示视频。',
     reference: '官方 Diffusers 参考',
     referenceShort: 'Diffusers 参考',
@@ -894,7 +894,6 @@ export default function VideoResultsClips({
           <div className={WORKSPACE}>
             <div className="min-w-0 max-md:contents md:space-y-3" data-testid="video-results-lead">
               <div className="mx-auto flex w-full min-w-0 flex-col gap-2.5" style={fit}>
-                {viewModes}
                 <div
                   className="motion-stale"
                   data-stale={stale || undefined}
@@ -907,6 +906,7 @@ export default function VideoResultsClips({
                     a={a}
                     b={b}
                     view={stage.view}
+                    viewModes={viewModes}
                     selection={JSON.stringify([a.source, b.source, group?.key ?? null])}
                     prompt={group?.prompt}
                     fps={resultMetadata(point).fps}

@@ -25,6 +25,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
+  type ReactNode,
   type Ref,
 } from 'react';
 import { Button } from '@/components/ui/button';
@@ -53,7 +54,7 @@ const STRINGS = {
     shown: 'Shown clip',
     mediaError: 'This clip could not be played.',
     retry: 'Retry',
-    needsBoth: 'Both sides need a clip.',
+    scrubSingle: 'Scrub clip',
     differenceUnavailable:
       'Difference unavailable: frames must have matching geometry and permit cross-origin pixel reads.',
     differenceLabel: 'RGB difference ×4 · preview',
@@ -90,7 +91,7 @@ const STRINGS = {
     shown: '当前显示的视频',
     mediaError: '此视频无法播放。',
     retry: '重试',
-    needsBoth: '两侧都需要有视频。',
+    scrubSingle: '拖动视频进度条',
     differenceUnavailable: '无法显示差异：帧尺寸必须一致，且视频需允许跨域像素读取。',
     differenceLabel: 'RGB 差异 ×4 · 预览',
     differenceNote:
@@ -166,6 +167,7 @@ export interface VideoClipStageProps {
   /** Its pair, the baseline, on the left (or top). */
   b: StageClip;
   view: StageView;
+  viewModes?: ReactNode;
   /** Changes with the prompt or the compared sources; pauses the clips. */
   selection: string;
   /** Prompt text on the idle frame, which replaces the posters' split before the first Play. */
@@ -246,7 +248,8 @@ export default function VideoClipStage({
   ref,
   a,
   b,
-  view,
+  view: requestedView,
+  viewModes,
   selection,
   prompt,
   fps,
@@ -311,6 +314,11 @@ export default function VideoClipStage({
   );
   const { videos, phase, atStart, loadingPercent, duration } = group;
   const both = playable.length === 2;
+  const noMedia = playable.length === 0;
+  const showSideBySide = requestedView === 'diff' && differenceFailed;
+  // Keep the requested view in the link for the next complete pair.
+  const pairView = showSideBySide ? 'side' : requestedView;
+  const view = both ? pairView : noMedia ? 'empty' : 'single';
   const shown: Role = peek ? OTHER[toggled] : toggled;
   const overlay = view !== 'side';
   const width = overlay ? STAGE_FIT_WIDTH.overlay : STAGE_FIT_WIDTH.side;
@@ -334,13 +342,9 @@ export default function VideoClipStage({
   // can put its sought frame beside a poster from the start of the other clip.
   const waitingForFrame = playable.some((role) => !firstFrame[role]);
   const covered = waitingForFrame && (atStart || phase === 'paused');
-  /**
-   * Before playback or scrubbing, the idle frame replaces the split until there is a picture to split:
-   * both sides' loaded posters in a view that shows them (Difference hides them behind its
-   * canvas), or else the clips themselves.
-   */
+  // Never start a media download just to fill in a missing poster.
   const postersShown =
-    both && view !== 'diff' && playable.every((role) => posterLoaded(clips[role].posterUrl));
+    view !== 'diff' && playable.every((role) => posterLoaded(clips[role].posterUrl));
   const idle = !armed && playable.length > 0 && !postersShown;
   /** While idle the split stays hidden, so it neither follows the pointer nor locks. */
   const wiping = view === 'wipe' && !idle;
@@ -381,26 +385,28 @@ export default function VideoClipStage({
   }, [selection, view]);
   useEffect(() => {
     setDifferenceFailed(false);
-  }, [selection, view, src.a, src.b]);
+  }, [selection, requestedView, src.a, src.b]);
 
-  useLayoutEffect(group.resumeSources, [selection, src.a, src.b]);
+  useLayoutEffect(group.resumeSources, [selection, src.a, src.b, both]);
 
   useEffect(() => {
-    const selected = [...videos.current.values()];
+    const selected = [...videos.current];
     return () => {
       // Activity detaches refs but retains the videos. Pause them while hidden.
       // Release obsolete sources too, or their downloads can outlive the elements.
-      for (const video of selected) {
+      for (const [role, video] of selected) {
+        // A retry or failure on the other side leaves this clip playing.
+        if (videos.current.get(role) === video) continue;
         if (!video.paused) video.pause();
         if (video.isConnected || video.preload === 'none') continue;
         video.removeAttribute('src');
         if (video.networkState !== video.NETWORK_EMPTY) video.load();
       }
     };
-  }, [a.url, b.url]);
+  }, [a.url, b.url, playable.length]);
 
   useEffect(() => {
-    if (view !== 'diff' || !both) return undefined;
+    if (view !== 'diff') return undefined;
     let frame = 0;
     let lastDraw = -Infinity;
     /** The playback times last seen and when they last moved. */
@@ -470,7 +476,7 @@ export default function VideoClipStage({
     };
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [view, both, src.a, src.b]);
+  }, [view, src.a, src.b]);
 
   const active = clipGroupActive(phase);
   const PlayIcon = active ? Pause : Play;
@@ -602,7 +608,7 @@ export default function VideoClipStage({
       <button
         type="button"
         data-testid="video-results-start"
-        aria-label={s.playBoth}
+        aria-label={both ? s.playBoth : s.play}
         className="pointer-events-auto grid size-12 place-items-center rounded-full bg-white text-black shadow-lg hover:bg-white/90"
         onClick={togglePlay}
       >
@@ -616,6 +622,55 @@ export default function VideoClipStage({
     </div>
   );
 
+  const unavailable = !both && (
+    <div
+      role="status"
+      className="space-y-1 rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground"
+    >
+      {ROLES.filter((role) => !playable.includes(role)).map((role) => {
+        const clip = clips[role];
+        return (
+          <div
+            key={role}
+            data-side={role}
+            data-testid="video-results-clip"
+            data-hardware={clip.id}
+            className="flex flex-wrap items-center gap-x-2 gap-y-1"
+          >
+            <span
+              data-testid="video-results-pill"
+              className="flex flex-wrap items-center gap-1.5 font-medium text-foreground"
+            >
+              <SideDot color={clip.color} />
+              <b>{stageLabel(clip)}</b>
+              {clip.meta && <span>{clip.meta}</span>}
+              {clip.unofficial && <span>{s.unofficial}</span>}
+            </span>
+            <span data-testid="video-results-media-empty">
+              {clip.url ? s.mediaError : clip.empty}
+            </span>
+            {clip.url && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  track('video_results_clips_retry', { source: clip.id });
+                  setErrors((previous) => {
+                    const next = new Set(previous);
+                    next.delete(clip.url);
+                    return next;
+                  });
+                }}
+              >
+                {s.retry}
+              </Button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+
   return (
     <div
       id={STAGE_ID}
@@ -626,20 +681,30 @@ export default function VideoClipStage({
       )}
       style={{ '--stage-width': width } as CSSProperties}
     >
+      {both && viewModes}
+      {view === 'single' && unavailable}
+      {both && showSideBySide && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {s.differenceUnavailable}
+        </p>
+      )}
       <div
         ref={wipe.stage}
         data-testid="video-results-stage"
         data-view={view}
         tabIndex={0}
         role="group"
-        aria-label={s.stage(stageLabel(a), stageLabel(b))}
+        aria-label={
+          view === 'single' ? stageLabel(clips[playable[0]]) : s.stage(stageLabel(a), stageLabel(b))
+        }
         className={cn(
           '@container/picture relative isolate touch-pan-y select-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-          overlay
-            ? 'aspect-video w-full overflow-hidden rounded-lg bg-black'
-            : 'grid gap-3 min-[640px]:grid-cols-2',
+          !noMedia &&
+            (overlay
+              ? 'aspect-video w-full overflow-hidden rounded-lg bg-black'
+              : 'grid gap-3 min-[640px]:grid-cols-2'),
           wiping && !locked && 'cursor-ew-resize',
-          lens.zoom > 1 && 'cursor-grab touch-none',
+          !noMedia && lens.zoom > 1 && 'cursor-grab touch-none',
         )}
         onPointerDown={onPointerDown}
         onPointerMove={(event) => (pan.current ?? wipe.move)(event)}
@@ -650,7 +715,7 @@ export default function VideoClipStage({
         onClick={(event) => {
           // Picture layers pass the pointer through, so only a click on the picture targets the
           // stage itself; pills and controls keep theirs.
-          if (event.target !== event.currentTarget) return;
+          if (noMedia || event.target !== event.currentTarget) return;
           if (wipe.dragged.current) {
             wipe.dragged.current = false;
             return;
@@ -658,20 +723,20 @@ export default function VideoClipStage({
           if (view === 'toggle') flip('click');
           // A tap cannot lock a split it never moved, so it plays or pauses; the handle still locks.
           else if (touch) {
-            if (playable.length > 0) togglePlay();
+            togglePlay();
           } else if (wiping) lock(!locked);
         }}
-        onKeyDown={onKeyDown}
+        onKeyDown={noMedia ? undefined : onKeyDown}
         onKeyUp={(event) => {
           if (event.key === ' ') setPeek(false);
         }}
         onBlur={() => setPeek(false)}
       >
-        {ROLES.map((role) => {
+        {noMedia && unavailable}
+        {playable.map((role) => {
           const masked = view === 'wipe' && role === 'b';
           const clip = clips[role];
           const label = stageLabel(clip);
-          const failed = clip.url !== '' && errors.has(clip.url);
           const hidden = view === 'diff' || (view === 'toggle' && shown !== role);
           return (
             <div
@@ -695,35 +760,33 @@ export default function VideoClipStage({
                   ref={masked ? wipe.register : undefined}
                   className={cn('absolute inset-0 bg-black', hidden && 'invisible')}
                 >
-                  {clip.url && (
-                    <video
-                      // WebKit can fetch a new src on an activated element despite preload="none".
-                      // A rendition fallback keeps this same original and playback position.
-                      key={clip.url}
-                      ref={group.register(role)}
-                      src={src[role]}
-                      poster={clip.posterUrl}
-                      crossOrigin="anonymous"
-                      muted
-                      playsInline
-                      preload={armed ? 'auto' : 'none'}
-                      aria-label={label}
-                      className={cn('size-full object-contain', failed && 'invisible')}
-                      style={lensStyle}
-                      onProgress={group.refresh}
-                      onCanPlayThrough={group.refresh}
-                      onSeeked={group.seeked}
-                      onLoadedMetadata={group.measure}
-                      onDurationChange={group.measure}
-                      onError={(event) => {
-                        const preview = clip.previewUrl;
-                        if (preview && event.currentTarget.currentSrc === preview)
-                          onPreviewError(preview);
-                        else setErrors((previous) => new Set([...previous, clip.url]));
-                      }}
-                    />
-                  )}
-                  {clip.url && !failed && covered && posterLoaded(clip.posterUrl) && (
+                  <video
+                    // WebKit can fetch a new src on an activated element despite preload="none".
+                    // A rendition fallback keeps this same original and playback position.
+                    key={clip.url}
+                    ref={group.register(role)}
+                    src={src[role]}
+                    poster={clip.posterUrl}
+                    crossOrigin="anonymous"
+                    muted
+                    playsInline
+                    preload={armed ? 'auto' : 'none'}
+                    aria-label={label}
+                    className="size-full object-contain"
+                    style={lensStyle}
+                    onProgress={group.refresh}
+                    onCanPlayThrough={group.refresh}
+                    onSeeked={group.seeked}
+                    onLoadedMetadata={group.measure}
+                    onDurationChange={group.measure}
+                    onError={(event) => {
+                      const preview = clip.previewUrl;
+                      if (preview && event.currentTarget.currentSrc === preview)
+                        onPreviewError(preview);
+                      else setErrors((previous) => new Set([...previous, clip.url]));
+                    }}
+                  />
+                  {covered && posterLoaded(clip.posterUrl) && (
                     <img
                       data-testid="video-results-first-frame"
                       src={clip.posterUrl}
@@ -732,39 +795,6 @@ export default function VideoClipStage({
                       className="absolute inset-0 size-full object-contain"
                       style={lensStyle}
                     />
-                  )}
-                  {(!clip.url || failed) && (
-                    <div
-                      data-testid="video-results-media-empty"
-                      ref={view === 'wipe' ? wipe.register : undefined}
-                      className="absolute inset-y-0 flex w-3/5 -translate-x-1/2 flex-col items-center justify-center gap-2 p-3 text-center text-xs text-white/70"
-                      style={{
-                        left:
-                          view === 'wipe'
-                            ? `calc(var(--vgx-split, 50%) / 2 + ${onLeft(role) ? 0 : 50}%)`
-                            : '50%',
-                      }}
-                    >
-                      <span>{failed ? s.mediaError : clip.empty}</span>
-                      {failed && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="pointer-events-auto border-white/30 bg-transparent text-white hover:bg-white/10"
-                          onClick={() => {
-                            track('video_results_clips_retry', { source: clip.id });
-                            setErrors((previous) => {
-                              const next = new Set(previous);
-                              next.delete(clip.url);
-                              return next;
-                            });
-                            videos.current.get(role)?.load();
-                          }}
-                        >
-                          {s.retry}
-                        </Button>
-                      )}
-                    </div>
                   )}
                 </div>
               </div>
@@ -775,11 +805,10 @@ export default function VideoClipStage({
                   .join(' · ')}
                 className={cn(
                   'pointer-events-auto absolute top-2 z-10 flex items-center gap-1.5 rounded-md bg-black/75 py-0.5 pr-1 pl-2 text-xs text-white',
-                  onLeft(role) ? 'left-2' : 'right-2',
-                  overlay ? 'max-w-[46%]' : 'max-w-[calc(100%-1rem)]',
+                  !both || onLeft(role) ? 'left-2' : 'right-2',
+                  both && overlay ? 'max-w-[46%]' : 'max-w-[calc(100%-1rem)]',
                   audible === role && 'ring-2 ring-primary',
                   view === 'toggle' && shown !== role && 'opacity-45',
-                  !playable.includes(role) && 'pr-2',
                 )}
               >
                 <SideDot color={clip.color} />
@@ -798,46 +827,36 @@ export default function VideoClipStage({
                     {s.unofficial}
                   </span>
                 )}
-                {playable.includes(role) && (
-                  <button
-                    type="button"
-                    data-testid="video-results-speaker"
-                    aria-pressed={audible === role}
-                    aria-label={s.listen(label)}
-                    title={s.listen(label)}
-                    className={cn(
-                      styles.hit,
-                      'relative grid size-6 shrink-0 place-items-center rounded hover:bg-white/15',
-                      audible === role ? 'text-primary' : 'text-white/70',
-                    )}
-                    onClick={() => listen(role)}
-                  >
-                    <Volume2 aria-hidden="true" className="size-3.5" />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  data-testid="video-results-speaker"
+                  aria-pressed={audible === role}
+                  aria-label={s.listen(label)}
+                  title={s.listen(label)}
+                  className={cn(
+                    styles.hit,
+                    'relative grid size-6 shrink-0 place-items-center rounded hover:bg-white/15',
+                    audible === role ? 'text-primary' : 'text-white/70',
+                  )}
+                  onClick={() => listen(role)}
+                >
+                  <Volume2 aria-hidden="true" className="size-3.5" />
+                </button>
               </div>
-              {onLeft(role) && idle && idleFrame}
+              {(!both || onLeft(role)) && idle && idleFrame}
             </div>
           );
         })}
-        {view === 'diff' &&
-          (both && !differenceFailed ? (
-            <canvas
-              ref={canvas}
-              data-testid="video-results-difference"
-              aria-label={s.differenceLabel}
-              className="pointer-events-none absolute inset-0 size-full object-contain"
-              style={lensStyle}
-            />
-          ) : (
-            <p
-              role="status"
-              className="absolute inset-0 grid place-content-center bg-black p-6 text-center text-xs text-white/70"
-            >
-              {both ? s.differenceUnavailable : s.needsBoth}
-            </p>
-          ))}
-        {view === 'diff' && both && !differenceFailed && (
+        {view === 'diff' && (
+          <canvas
+            ref={canvas}
+            data-testid="video-results-difference"
+            aria-label={s.differenceLabel}
+            className="pointer-events-none absolute inset-0 size-full object-contain"
+            style={lensStyle}
+          />
+        )}
+        {view === 'diff' && (
           <div className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-md bg-black/70 px-2.5 py-1 text-xs text-white">
             <span>{s.differenceLabel}</span>
             <InfoHelp label={s.differenceLabel} value="difference-preview">
@@ -919,7 +938,7 @@ export default function VideoClipStage({
             ))}
           </div>
         )}
-        {lens.zoom > 1 && (
+        {!noMedia && lens.zoom > 1 && (
           <span className="pointer-events-none absolute right-2 bottom-2 z-10 rounded bg-black/70 px-1.5 py-0.5 font-mono text-2xs text-white">
             {lens.zoom}×
           </span>
@@ -934,7 +953,7 @@ export default function VideoClipStage({
             styles.play,
             'bg-foreground text-background shadow-none hover:bg-foreground/85',
           )}
-          disabled={playable.length === 0}
+          disabled={noMedia}
           aria-label={active ? s.pause : s.play}
           aria-pressed={active}
           onClick={togglePlay}
@@ -945,7 +964,7 @@ export default function VideoClipStage({
         <ClipTimeline
           key={selection}
           ref={scrubber}
-          label={s.scrub}
+          label={both ? s.scrub : s.scrubSingle}
           duration={timelineDuration}
           onCommit={(seconds) => {
             if (group.finishScrub(seconds)) track('video_results_clips_scrub', { seconds });
@@ -986,6 +1005,7 @@ export default function VideoClipStage({
           </Button>
           <Button
             data-testid="video-results-inspect-toggle"
+            disabled={noMedia}
             variant="ghost"
             size="sm"
             className="aria-expanded:bg-muted @max-[36rem]:aspect-square @max-[36rem]:px-0!"
@@ -1001,10 +1021,10 @@ export default function VideoClipStage({
             <ScanSearch aria-hidden="true" />
             <span className="@max-[36rem]:hidden">{s.inspect}</span>
           </Button>
-          <FullscreenButton enter={s.fullscreen} exit={s.exitFullscreen} />
+          {!noMedia && <FullscreenButton enter={s.fullscreen} exit={s.exitFullscreen} />}
         </div>
       </div>
-      {inspect && (
+      {inspect && !noMedia && (
         <div
           id={inspectId}
           data-testid="video-results-inspect"

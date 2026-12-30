@@ -647,19 +647,63 @@ describe('Video results clip stage', () => {
     cy.get('[data-testid="video-results-start"]').should('be.visible');
   });
 
-  it('cannot draw a difference after the reference decoder fails', () => {
+  it('fills the stage on a take without a reference and restores the chosen comparison', () => {
+    mountResultsClips(['b200'], '/vgx', undefined, [], false, [], {
+      posters: { 'measurement-r002': poster('red') },
+    });
+    const stage = '[data-testid="video-results-stage"]';
+    for (const view of ['wipe', 'side', 'toggle', 'diff']) {
+      cy.get(`[data-testid="video-results-view-${view}"]`).click();
+      for (const swapped of [false, true]) {
+        cy.get('[data-testid="video-results-swap"]').then(($swap) => {
+          if ($swap.attr('aria-pressed') !== String(swapped)) cy.wrap($swap).click();
+        });
+        cy.get('[data-prompt="drum-taps~2"]').click();
+        cy.get(stage).should('have.attr', 'data-view', 'single');
+        cy.get('[data-side="b"]').should('be.visible').and('contain', 'Diffusers');
+        cy.get('[data-testid="video-results-media-empty"]').should(
+          'contain',
+          'No matching reference',
+        );
+        cy.get(`${stage} [data-wipe-side], ${stage} canvas`).should('not.exist');
+        cy.get(`${stage} video`)
+          .should('have.length', 1)
+          .and('be.visible')
+          .should(([video]) => {
+            const frame = video.closest(stage)!.getBoundingClientRect();
+            expect(video.getBoundingClientRect().width).to.be.closeTo(frame.width, 1);
+          });
+        cy.get('[data-prompt="drum-taps"]').click();
+        cy.get(stage).should('have.attr', 'data-view', view);
+        cy.get(`${stage} video`).should('have.length', 2);
+        cy.get('[data-testid="video-results-swap"]').should(
+          'have.attr',
+          'aria-pressed',
+          String(swapped),
+        );
+      }
+    }
+  });
+
+  it('plays the surviving clip after a decoder error and retries the failed side', () => {
     mountResultsClips();
     load();
+    cy.get('[data-testid="video-results-view-diff"]').click();
     sideVideo('b').then(($video) => {
       const video = $video[0] as HTMLVideoElement;
       video.src = 'data:video/mp4;base64,YmFk';
       video.load();
     });
     cy.get('[data-side="b"]').should('contain', 'This clip could not be played.');
-    cy.get('[data-side="b"]').contains('button', 'Retry').should('be.visible');
-    cy.get('[data-testid="video-results-view-diff"]').click();
-    cy.get('[data-testid="video-results-stage"]').should('contain', 'Both sides need a clip.');
     cy.get('[data-testid="video-results-difference"]').should('not.exist');
+    sideVideo('a').should('be.visible');
+    cy.get('[data-testid="video-results-play"]').click();
+    sideVideo('a').should(([video]) => expect((video as HTMLVideoElement).paused).to.equal(false));
+    cy.get('[data-side="b"]').contains('button', 'Retry').click();
+    cy.get('[data-testid="video-results-difference"]').should('be.visible');
+    sideVideo('b').should(([video]) =>
+      expect((video as HTMLVideoElement).readyState).to.be.at.least(2),
+    );
   });
 
   it('scrubs web renditions before Play and keeps them through Difference and Toggle', () => {
@@ -807,8 +851,10 @@ describe('Video results clip stage', () => {
     readoutValue('psnr').should('have.text', '25 dB');
     // Without a reference to show, the stage opens against H200; the reference is still offered.
     pickCompare('video-results-against', 'reference');
-    cy.get('[data-side="b"]').should('contain', 'No sealed reference pair for this clip.');
+    cy.get('[data-side="b"]').should('contain', 'No matching reference for this clip.');
+    cy.get('[data-testid="video-results-stage"]').should('have.attr', 'data-view', 'empty');
     cy.get('[data-testid="video-results-play"]').should('be.disabled');
+    readoutValue('psnr').should('have.text', '25 dB');
   });
 
   it('keeps the selectors and both measurement tables in picture order when swapping GPUs', () => {
