@@ -464,23 +464,31 @@ const nearestInRect = ({ x, y }: CartesianPoint, rect: RectBounds): CartesianPoi
   y: Math.min(Math.max(y, rect.top), rect.bottom),
 });
 
-/** Where the pill stood before the zoom: beside its point, or at a fixed place on a leader. */
+/**
+ * Where the pill stood before the zoom: beside its point, or at a fixed place on a leader. Once
+ * its point has left the plot, the leader goes to the nearest one still in it.
+ */
 function heldSpot(
   node: SVGGElement,
   own: BoundedOccluder | undefined,
   bounds: RectBounds,
 ): Omit<PillSpot, 'box'> | undefined {
   const last = lastSpots.get(node);
-  const anchor = last && own?.points[last.point];
-  if (!anchor || !isInside(anchor, bounds)) return undefined;
-  const { tx, ty, moved } = last;
-  if (moved) return { tx, ty, anchor, moved };
-  return {
-    tx: anchor.x + tx - last.anchor.x,
-    ty: anchor.y + ty - last.anchor.y,
-    anchor,
-    moved,
-  };
+  const point = last && own?.points[last.point];
+  if (!point) return undefined;
+  const { tx, ty, box, anchor, moved } = last;
+  if (!isInside(point, bounds)) {
+    const nearest = d3.least(
+      own.points.filter((candidate) => isInside(candidate, bounds)),
+      (candidate) => {
+        const end = nearestInRect(candidate, box);
+        return Math.hypot(end.x - candidate.x, end.y - candidate.y);
+      },
+    );
+    return nearest && { tx, ty, anchor: nearest, moved: true };
+  }
+  if (moved) return { tx, ty, anchor: point, moved };
+  return { tx: point.x + tx - anchor.x, ty: point.y + ty - anchor.y, anchor: point, moved };
 }
 
 interface PillScene {

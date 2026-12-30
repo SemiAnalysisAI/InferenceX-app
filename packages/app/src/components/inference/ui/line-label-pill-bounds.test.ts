@@ -639,6 +639,15 @@ const neighbours = (shift: number) => [
   },
 ];
 
+/** A curve straight down the plot. */
+const wall = (x: number) => ({
+  key: 'C',
+  points: [
+    { x, y: 0 },
+    { x, y: 120 },
+  ],
+});
+
 const stacked = (firstY: number) =>
   [firstY, 90, 180, 270].map((y, index) => ({
     key: 'abcd'[index],
@@ -759,36 +768,50 @@ describe('labelEverySeries names every curve', () => {
       updateRenderedLineLabels(zoomGroup, labelsOf(zoomed), { ...options, occluders: zoomed });
       expect(pillBox(zoomGroup, 'H100 (vLLM)')).toEqual(before);
     });
+  });
 
-    it('puts the pills back where they were once zoomed out again', () => {
-      const { zoomGroup } = renderChart(true, plot);
-      const boxes = () => lines.map(({ key }) => pillBox(zoomGroup, key));
-      renderLineLabels(zoomGroup, labelsOf(lines), { ...options, occluders: lines });
-      const before = boxes();
-      const zoomed = lines.map(({ key, points }) => ({
-        key,
-        points: points.map(({ x, y }) => ({ x: x * 2 - 90, y: y * 2 - 516 })),
-      }));
-      const zoomIn = { ...options, occluders: zoomed, zoom: 2 };
-      updateRenderedLineLabels(zoomGroup, labelsOf(zoomed), zoomIn);
-      expect(boxes()).not.toEqual(before);
-      const zoomOut = { ...options, occluders: lines, zoom: 1 + Number.EPSILON };
-      updateRenderedLineLabels(zoomGroup, labelsOf(lines), zoomOut);
-      expect(boxes()).toEqual(before);
-    });
+  it('keeps a pill in place when its point leaves the plot', () => {
+    const options = { seriesAttribute: 'data-hw-key', labelEverySeries: true };
+    const { zoomGroup } = renderChart();
+    const lines = neighbours(0);
+    renderLineLabels(zoomGroup, firstPoints(lines), { ...options, occluders: lines });
+    const before = pillBox(zoomGroup, 'A');
+    const panned = neighbours(80);
+    updateRenderedLineLabels(zoomGroup, firstPoints(panned), { ...options, occluders: panned });
+    const after = pillBox(zoomGroup, 'A');
+    expect(after).toEqual(before);
+    const leader = zoomGroup.select<SVGLineElement>('.line-label[data-line-key="A"] .ll-leader');
+    expect(leader.attr('display')).toBeNull();
+    expect(after.tx + Number(leader.attr('x1'))).toBe(180);
+    expect(after.ty + Number(leader.attr('y1'))).toBe(150);
   });
 
   it('leaves a pill alone when another one needs a new spot beside it', () => {
     const options = { seriesAttribute: 'data-hw-key', labelEverySeries: true };
     const { zoomGroup } = renderChart();
-    const lines = neighbours(0);
+    const lines = [...neighbours(0), wall(150)];
     renderLineLabels(zoomGroup, firstPoints(lines), { ...options, occluders: lines });
     const before = pillBox(zoomGroup, 'B');
-    const panned = neighbours(80);
+    const panned = [...neighbours(80), wall(70)];
     updateRenderedLineLabels(zoomGroup, firstPoints(panned), { ...options, occluders: panned });
     const after = pillBox(zoomGroup, 'B');
     expect({ x: before.tx - after.tx, y: before.ty - after.ty }).toEqual({ x: 80, y: 0 });
     expectInsidePlot(pillBox(zoomGroup, 'A'));
+  });
+
+  it('puts a displaced pill back where it was once zoomed out again', () => {
+    const options = { seriesAttribute: 'data-hw-key', labelEverySeries: true };
+    const { zoomGroup } = renderChart();
+    const lines = [...neighbours(0), wall(150)];
+    renderLineLabels(zoomGroup, firstPoints(lines), { ...options, occluders: lines });
+    const before = pillBox(zoomGroup, 'A');
+    const zoomed = [...neighbours(80), wall(70)];
+    const zoomIn = { ...options, occluders: zoomed, zoom: 2 };
+    updateRenderedLineLabels(zoomGroup, firstPoints(zoomed), zoomIn);
+    expect(pillBox(zoomGroup, 'A')).not.toEqual(before);
+    const zoomOut = { ...options, occluders: lines, zoom: 1 + Number.EPSILON };
+    updateRenderedLineLabels(zoomGroup, firstPoints(lines), zoomOut);
+    expect(pillBox(zoomGroup, 'A')).toEqual(before);
   });
 
   it('still shows only the top few pills when another curve enters a narrow plot', () => {
