@@ -107,7 +107,7 @@ function availabilityRow(row) {
       (key) => typeof row[key] === 'string',
     ) &&
     ['isl', 'osl'].every((key) => row[key] === null || Number.isFinite(row[key])) &&
-    typeof row.disagg === 'boolean' &&
+    (row.disagg === undefined || typeof row.disagg === 'boolean') &&
     date(row.date)
   );
 }
@@ -135,15 +135,14 @@ const BENCHMARK_STRINGS = [
   'precision',
   'spec_method',
   'benchmark_type',
-  'offload_mode',
 ];
-const BENCHMARK_BOOLEANS = [
+const DEPLOYMENT_BOOLEANS = [
   'disagg',
   'is_multinode',
   'prefill_dp_attention',
   'decode_dp_attention',
 ];
-const BENCHMARK_INTEGERS = [
+const DEPLOYMENT_INTEGERS = [
   'prefill_tp',
   'prefill_ep',
   'prefill_num_workers',
@@ -152,7 +151,13 @@ const BENCHMARK_INTEGERS = [
   'decode_num_workers',
   'num_prefill_gpu',
   'num_decode_gpu',
-  'conc',
+];
+const DEPLOYMENT_FIELDS = [
+  ...DEPLOYMENT_BOOLEANS,
+  ...DEPLOYMENT_INTEGERS,
+  'offload_mode',
+  'image',
+  'recipe_fingerprint',
 ];
 
 function resultId(value) {
@@ -166,17 +171,34 @@ function optionalId(value) {
   return value === undefined || value === null || resultId(value);
 }
 
+function nullableString(value) {
+  return value === null || typeof value === 'string';
+}
+
+// The API leaves all of these out for a preview that does not publish its deployment.
+function deploymentWithheld(row) {
+  return DEPLOYMENT_FIELDS.every((key) => row[key] === undefined);
+}
+
+function deployment(row) {
+  return (
+    DEPLOYMENT_BOOLEANS.every((key) => typeof row[key] === 'boolean') &&
+    DEPLOYMENT_INTEGERS.every((key) => Number.isInteger(row[key])) &&
+    typeof row.offload_mode === 'string' &&
+    nullableString(row.image) &&
+    nullableString(row.recipe_fingerprint)
+  );
+}
+
 function benchmarkRow(row) {
   return (
     object(row) &&
     resultId(row.id) &&
     BENCHMARK_STRINGS.every((key) => typeof row[key] === 'string') &&
-    BENCHMARK_BOOLEANS.every((key) => typeof row[key] === 'boolean') &&
-    BENCHMARK_INTEGERS.every((key) => Number.isInteger(row[key])) &&
+    (deploymentWithheld(row) || deployment(row)) &&
+    Number.isInteger(row.conc) &&
     ['isl', 'osl'].every((key) => row[key] === null || Number.isFinite(row[key])) &&
-    ['image', 'recipe_fingerprint', 'run_url'].every(
-      (key) => row[key] === null || typeof row[key] === 'string',
-    ) &&
+    nullableString(row.run_url) &&
     optionalId(row.workflow_run_id) &&
     optionalId(row.curve_workflow_run_id) &&
     ['run_started_at', 'curve_run_started_at'].every(
@@ -380,29 +402,31 @@ function configItem(row) {
     framework: row.framework,
     precision: row.precision,
     concurrency: row.conc,
-    topology: {
-      disaggregated: row.disagg,
-      multi_node: row.is_multinode,
-      prefill: {
-        tensor_parallel: row.prefill_tp,
-        expert_parallel: row.prefill_ep,
-        data_parallel_attention: row.prefill_dp_attention,
-        workers: row.prefill_num_workers,
-        gpus: row.num_prefill_gpu,
-      },
-      decode: {
-        tensor_parallel: row.decode_tp,
-        expert_parallel: row.decode_ep,
-        data_parallel_attention: row.decode_dp_attention,
-        workers: row.decode_num_workers,
-        gpus: row.num_decode_gpu,
-      },
-    },
+    topology: deploymentWithheld(row)
+      ? null
+      : {
+          disaggregated: row.disagg,
+          multi_node: row.is_multinode,
+          prefill: {
+            tensor_parallel: row.prefill_tp,
+            expert_parallel: row.prefill_ep,
+            data_parallel_attention: row.prefill_dp_attention,
+            workers: row.prefill_num_workers,
+            gpus: row.num_prefill_gpu,
+          },
+          decode: {
+            tensor_parallel: row.decode_tp,
+            expert_parallel: row.decode_ep,
+            data_parallel_attention: row.decode_dp_attention,
+            workers: row.decode_num_workers,
+            gpus: row.num_decode_gpu,
+          },
+        },
     configuration: {
       speculative_method: row.spec_method,
-      offload_mode: row.offload_mode,
-      image: row.image,
-      recipe_fingerprint: row.recipe_fingerprint,
+      offload_mode: row.offload_mode ?? null,
+      image: row.image ?? null,
+      recipe_fingerprint: row.recipe_fingerprint ?? null,
     },
     observation_date: row.date,
     producer: {
@@ -504,12 +528,21 @@ async function configs(options, get, signal) {
     requested_date: options.date,
     date_selection: options.date === null ? 'latest' : 'as-of',
   };
+  const limitations = [
+    'Trace availability is unknown because discovery does not request stored traces.',
+  ];
+  const withheld = scopedRows.filter(deploymentWithheld).length;
+  if (withheld > 0) {
+    limitations.push(
+      `Results without a published deployment: ${withheld}. Their topology, offload mode, image and recipe are null.`,
+    );
+  }
   return document(
     options,
     scope,
     scopedRows.map(configItem).toSorted(compareConfigs),
     [...sources, responseSource(response, 'benchmarks', url.href, scope)],
-    ['Trace availability is unknown because discovery does not request stored traces.'],
+    limitations,
   );
 }
 

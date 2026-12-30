@@ -42,8 +42,8 @@ saved bodies. Omit supplemental claims whose source bodies were not retained.
 inferencex_cli=.agents/skills/inferencex-api/scripts/inferencex.mjs
 mkdir -p evidence
 node "$inferencex_cli" powerx export --model GLM-5 --isl 8192 --osl 1024 \
-  --output-dir evidence/powerx --require-hardware h200_sxm
-node "$inferencex_cli" verify evidence/powerx --require-hardware h200_sxm
+  --output-dir evidence/powerx --require-hardware b200
+node "$inferencex_cli" verify evidence/powerx --require-hardware b200
 ```
 
 Claude Code normally uses `.claude/skills/inferencex-api/scripts/inferencex.mjs`.

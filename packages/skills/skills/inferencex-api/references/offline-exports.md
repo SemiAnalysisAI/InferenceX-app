@@ -8,7 +8,7 @@ result, and evaluates optional coverage policy.
 ```bash
 mkdir -p reports
 inferencex verify saved/powerx --report reports/powerx.md
-inferencex verify saved/powerx --require-hardware h200_sxm
+inferencex verify saved/powerx --require-hardware b200
 ```
 
 The installed equivalent is `node <skill>/scripts/inferencex.mjs verify ...`.
