@@ -10,8 +10,8 @@ import { cn } from '@/lib/shared/utils';
 import { NewsAboutStars } from './news-about-stars';
 
 const REPO_URL = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}`;
-/** The landing page states the same weekly floor. */
-const WEEKLY_DATAPOINTS = 1000;
+/** Floor of the total on the submissions page. */
+const PUBLISHED_DATAPOINTS = 88_000;
 
 /** Counts come from the registries the dashboard and About FAQ already render. */
 export const NEWS_ABOUT_FACTS = {
@@ -35,7 +35,7 @@ const copy = {
       'InferenceX is the open standard for accelerator system benchmarking that is universally endorsed by almost all major buyers & renters of compute globally. We compare accelerator systems through the entire speed curve while also normalizing by power & total cost of ownership (TCO).',
     chips: 'accelerators tested',
     models: 'models benchmarked',
-    weekly: 'new data points each week',
+    datapoints: 'data points published',
     endorsed:
       'Endorsed by compute capacity planning teams at OpenAI, Microsoft, Oracle, Meta, Amazon and more.',
     methodology: 'AgentX methodology',
@@ -46,7 +46,7 @@ const copy = {
       'InferenceX 是加速器系统基准测试的开放标准，获得全球几乎所有主要算力买家和租用方的认可。我们在完整的速度曲线上比较加速器系统，并按功耗和总拥有成本（TCO）进行归一化。',
     chips: '款已测加速器',
     models: '个已测模型',
-    weekly: '每周新增数据点',
+    datapoints: '个已发布数据点',
     endorsed: '获得 OpenAI、Microsoft、Oracle、Meta、Amazon 等公司算力容量规划团队的认可。',
     methodology: 'AgentX 测试方法',
   },
@@ -61,7 +61,7 @@ export function NewsAbout({ locale }: { locale: Locale }) {
   const stats = [
     [fmt(NEWS_ABOUT_FACTS.chips, locale), t.chips],
     [fmt(NEWS_ABOUT_FACTS.models, locale), t.models],
-    [`${fmt(WEEKLY_DATAPOINTS, locale)}+`, t.weekly],
+    [`${fmt(PUBLISHED_DATAPOINTS, locale)}+`, t.datapoints],
   ];
   return (
     <section
