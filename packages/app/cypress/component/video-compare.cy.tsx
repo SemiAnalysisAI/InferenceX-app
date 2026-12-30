@@ -697,7 +697,8 @@ describe('Video results clip stage', () => {
     cy.get('[data-side="b"]').should('contain', 'This clip could not be played.');
     cy.get('[data-testid="video-results-difference"]').should('not.exist');
     sideVideo('a').should('be.visible');
-    cy.get('[data-testid="video-results-play"]').click();
+    cy.get('[data-testid="video-results-stage"]').focus();
+    cy.press(Cypress.Keyboard.Keys.SPACE);
     sideVideo('a').should(([video]) => expect((video as HTMLVideoElement).paused).to.equal(false));
     cy.get('[data-side="b"]').contains('button', 'Retry').click();
     cy.get('[data-testid="video-results-difference"]').should('be.visible');

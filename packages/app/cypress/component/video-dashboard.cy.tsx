@@ -543,9 +543,10 @@ describe('VideoGenX Results', () => {
     cy.press(Cypress.Keyboard.Keys.SPACE);
     searchParam('v_clip').should('match', /^34341996789:.*-g8$/u);
     cy.focused().should('have.attr', 'data-testid', 'video-results-stage');
-    // The sticky site header is 56 px plus a 1 px border.
-    cy.get('[data-testid="video-results-view-wipe"]').should(([mode]) => {
-      expect(mode.getBoundingClientRect().top).to.be.at.least(57);
+    cy.get('[data-testid="video-results-stage"]').should('have.attr', 'data-view', 'single');
+    // Without a reference the notice occupies the space above the video.
+    cy.get('[data-testid="video-results-media-empty"]').should(([notice]) => {
+      expect(notice.getBoundingClientRect().top).to.be.at.least(57);
     });
     stageInView();
     stagePill('a').should('contain', 'B200');
@@ -613,6 +614,10 @@ describe('VideoGenX Results', () => {
     against().should('have.attr', 'data-value', 'reference');
     cy.get('[data-testid="video-results-stage"]').should('have.attr', 'data-view', 'wipe');
     searchParam('v_clip').should('match', new RegExp(`^${run}:[^-]+$`, 'u'));
+    // The sticky site header is 56 px plus a 1 px border.
+    cy.get('[data-testid="video-results-view-wipe"]').should(([mode]) => {
+      expect(mode.getBoundingClientRect().top).to.be.at.least(57);
+    });
     stageInView();
     cy.location('search').then((query) => {
       cy.get('[data-testid="video-results-readout-reference"]').click();
