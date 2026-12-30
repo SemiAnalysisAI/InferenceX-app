@@ -791,6 +791,7 @@ export function GlobalFilterProvider({
   // Seed before the first query so rows cached for another model or engine cannot discard pinned
   // hardware. The server does not know a browser URL, so hydration applies it in the layout pass.
   const [seed] = useState(() => (isSaved || !hydrating ? navigationOverrides() : null));
+  const [urlApplied, setUrlApplied] = useState(seed !== null);
 
   const featureGateUnlocked = useFeatureGate();
   const [featureGateReady, setFeatureGateReady] = useState(false);
@@ -895,17 +896,20 @@ export function GlobalFilterProvider({
     setTcoBasis(overrides.tcoBasis);
     if (overrides.chipBasis !== undefined) setChipBasis(overrides.chipBasis);
     if (overrides.drafter !== undefined) setRequestedDrafter(overrides.drafter);
+    setUrlApplied(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
 
   const {
-    data: availability,
+    data: loadedAvailability,
     error: availabilityQueryError,
     isError: availabilityIsError,
     isPending: availabilityPending,
     refetch: refetchAvailability,
   } = useAvailability();
-  const availabilitySettled = !availabilityPending;
+  // React can render the loaded index before the URL's model, and pages drop chips it lacks.
+  const availability = urlApplied ? loadedAvailability : undefined;
+  const availabilitySettled = urlApplied && !availabilityPending;
   const availabilityError = availabilityQueryError ? availabilityQueryError.message : null;
   const retryAvailability = useCallback(() => {
     void refetchAvailability();
