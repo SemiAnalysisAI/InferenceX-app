@@ -28,15 +28,20 @@ const clip = (id: string, preview = false): VideoClipStageProps['a'] => ({
   previewUrl: preview ? `/${id}-web.mp4` : undefined,
   posterUrl: `/${id}.jpg`,
 });
-const stage = (a: VideoClipStageProps['a'], b: VideoClipStageProps['b'], view: 'wipe' | 'diff') => (
+const stage = (
+  a: VideoClipStageProps['a'],
+  b: VideoClipStageProps['b'],
+  view: 'wipe' | 'diff',
+  onMediaError: VideoClipStageProps['onMediaError'] = () => {},
+) => (
   <VideoClipStage
     a={a}
     b={b}
     view={view}
-    selection="pair"
+    selection={JSON.stringify([a.source, b.source])}
     fps={24}
     frames={48}
-    onMediaError={() => {}}
+    onMediaError={onMediaError}
     loadedFrames={new Set(['/a.jpg', '/b.jpg'])}
     swapped={false}
     onSwappedChange={() => {}}
@@ -127,4 +132,19 @@ it('draws Difference again once a rendition fallback leaves both sides one size'
   ).not.toBeNull();
   expect($('[data-testid="video-results-difference"]')).not.toBeNull();
   expect($('[role="status"]')?.textContent ?? '').not.toContain('Difference unavailable');
+});
+
+it('ignores a late play rejection from a previous comparison', async () => {
+  const pending = Promise.withResolvers<void>();
+  const onError = vi.fn();
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => pending.promise);
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  const mounted = render(stage(clip('a'), clip('b'), 'wipe', onError));
+  click(play());
+  mounted.rerender(stage(clip('a'), clip('other'), 'wipe', onError));
+  await act(async () => {
+    pending.reject(new DOMException('No play', 'NotAllowedError'));
+    await Promise.resolve();
+  });
+  expect(onError).not.toHaveBeenCalled();
 });

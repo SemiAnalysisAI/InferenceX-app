@@ -82,7 +82,7 @@ export function useClipGroup(
   /** When the group last started playing, on the `performance.now()` clock. */
   const startedAt = useRef(-Infinity);
   // The frame loop reads group inputs through this ref so it never re-subscribes mid-playback.
-  const inputs = { keys, audible, duration, onRejected, playback, paintTime };
+  const inputs = { keys, audible, duration, selection, onRejected, playback, paintTime };
   const live = useRef(inputs);
   live.current = inputs;
 
@@ -140,6 +140,8 @@ export function useClipGroup(
     const playAll = () =>
       Promise.allSettled(clips.map((clip) => videos.current.get(clip.key)?.play())).then(
         (outcomes) => {
+          // A delayed rejection belongs to the clips that started playback.
+          if (current.selection !== live.current.selection) return;
           // pause() interrupting play() rejects with AbortError; that is group control, not a media failure.
           const rejected = clips.flatMap((clip, index) => {
             const outcome = outcomes[index];
@@ -148,7 +150,7 @@ export function useClipGroup(
               ? [clip.key]
               : [];
           });
-          if (rejected.length > 0) live.current.onRejected(rejected);
+          if (rejected.length > 0) current.onRejected(rejected);
           if (
             phaseRef.current === 'playing' &&
             !outcomes.some((outcome) => outcome.status === 'fulfilled')
@@ -176,8 +178,9 @@ export function useClipGroup(
             .get(key)
             ?.play()
             .catch((error: { name?: string } | null) => {
+              if (current.selection !== live.current.selection) return;
               if (error?.name !== 'AbortError' && error?.name !== 'NotSupportedError')
-                live.current.onRejected([key]);
+                current.onRejected([key]);
             });
           break;
         }
