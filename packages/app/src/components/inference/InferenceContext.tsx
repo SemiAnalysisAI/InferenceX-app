@@ -111,6 +111,7 @@ import { datesOfLines, linesForModels } from '@/lib/benchmarks/availability-inde
 import {
   getHardwareConfig,
   getModelSortIndex,
+  GPU_KEY_ALIASES,
   isKnownGpu,
   tcoBasisFromParam,
 } from '@/lib/catalog/constants';
@@ -756,7 +757,9 @@ export function InferenceProvider({
     // An explicit hardware request would otherwise be replaced by the best-per-SKU set.
     return getUrlParam('i_active') || initialActiveHwTypes?.length ? false : null;
   });
-  const bestPerSkuDefault = !isBestPerSkuDefaultOff(selectedModel, effectiveScenario);
+  // Chips chosen by name all show, even two setups of one chip.
+  const bestPerSkuDefault =
+    selectedGPUs.length === 0 && !isBestPerSkuDefaultOff(selectedModel, effectiveScenario);
   const bestPerSku = bestPerSkuChoice ?? bestPerSkuDefault;
   const labelScenarioKind = scenarioKind(effectiveScenario);
   const initialLabelState = useMemo(
@@ -1426,11 +1429,16 @@ export function InferenceProvider({
     [resolveHwSelection, setActiveHwTypes, setActiveHwTypesDispatch],
   );
 
+  const chosenHwTypes = useMemo(
+    () => selectedGPUs.flatMap((gpu) => [gpu, ...(GPU_KEY_ALIASES[gpu] ?? [])]),
+    [selectedGPUs],
+  );
   const selectableHwTypes = useChartDataFilter(
     hwSelectablePoints,
     activeHwTypes,
     setActiveHwTypesWithFilter,
     extractHwKey,
+    { chosen: chosenHwTypes },
   );
   const hwTypesWithData = useMemo(
     () => new Set(hwFilteredPoints.map(extractHwKey)),

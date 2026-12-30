@@ -56,17 +56,19 @@ const RUNS = [
 const ENGINES = ['sglang', 'vllm'];
 
 const AVAILABILITY = compactAvailability([
-  ...RUNS.map(([hardware, precision]): AvailabilityRow => ({
-    model: MODEL_KEY,
-    precision,
-    hardware,
-    framework: 'vllm',
-    spec_method: 'none',
-    disagg: false,
-    date: DATE,
-    ...SEQUENCE,
-    benchmark_type: 'fixed',
-  })),
+  ...[...RUNS, ['b300', 'fp4', 'trt'] as const].map(
+    ([hardware, precision, framework = 'vllm']): AvailabilityRow => ({
+      model: MODEL_KEY,
+      precision,
+      hardware,
+      framework,
+      spec_method: 'none',
+      disagg: false,
+      date: DATE,
+      ...SEQUENCE,
+      benchmark_type: 'fixed',
+    }),
+  ),
   ...ENGINES.map((framework): AvailabilityRow => ({
     model: MODEL_KEY,
     precision: 'fp4',
@@ -121,6 +123,14 @@ const ALL_ROWS = RUNS.flatMap(([hardware, precision], index) =>
   ),
 );
 let rows = ALL_ROWS;
+
+// The same chip under a second engine, slower at every point.
+const SECOND_SETUP_ROWS = ALL_ROWS.filter((row) => row.hardware === 'b300').map((row) => ({
+  ...row,
+  id: row.id + 5000,
+  framework: 'trt',
+  metrics: { ...row.metrics, tput_per_gpu: row.metrics.tput_per_gpu! / 2 },
+}));
 
 // At equal throughput SGLang ends its requests sooner and vLLM spends less time per output token.
 const AGENTIC_ROWS = ENGINES.flatMap((framework, index) =>
@@ -213,7 +223,8 @@ beforeEach(() => {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  window.history.replaceState(null, '', '/infx/inference');
+  // Values missing from the address come from the test before.
+  window.history.replaceState(null, '', '/infx/inference?i_gpus=&i_active=&i_best=');
   refreshUrlParams();
 });
 
@@ -235,6 +246,58 @@ describe('best per SKU', () => {
     rows = AGENTIC_ROWS;
     await mount(Scenario.AgenticTraces);
     expect([...activeHwTypes]).toEqual([best]);
+  });
+
+  it('shows both setups of one chip once the reader picks them, and the best again after', async () => {
+    rows = [...ALL_ROWS, ...SECOND_SETUP_ROWS];
+    await mount();
+    const automatic = ['b200_vllm', 'b300_vllm', 'h200_vllm'];
+    expect([...activeHwTypes].toSorted()).toEqual(automatic);
+
+    act(() => void actions!.setSelectedGPUs(['b300_vllm']));
+    await settle(() => activeHwTypes.size === 1);
+    act(() => void actions!.setSelectedGPUs(['b300_vllm', 'b300_trt']));
+    await settle(() => activeHwTypes.size === 2);
+    expect([...activeHwTypes].toSorted()).toEqual(['b300_trt', 'b300_vllm']);
+    expect(bestPerSku).toBe(false);
+
+    act(() => void actions!.setSelectedGPUs([]));
+    await settle(() => activeHwTypes.size === 3);
+    expect([...activeHwTypes].toSorted()).toEqual(automatic);
+  });
+
+  it.each([
+    ['i_active=&i_best=', ['b300_trt', 'b300_vllm']],
+    ['i_active=&i_best=1', ['b300_vllm']],
+    ['i_active=b300_trt&i_best=', ['b300_trt']],
+  ])('opens a link to two setups of one chip with %s', async (options, shown) => {
+    window.history.replaceState(null, '', `/infx/inference?i_gpus=b300_vllm,b300_trt&${options}`);
+    refreshUrlParams();
+    rows = [...ALL_ROWS, ...SECOND_SETUP_ROWS];
+    await mount();
+    await settle(() => activeHwTypes.size === shown.length);
+    expect([...activeHwTypes].toSorted()).toEqual(shown);
+  });
+
+  it('brings a legend selection back after the reader clears the picks', async () => {
+    rows = [...ALL_ROWS, ...SECOND_SETUP_ROWS];
+    await mount();
+    act(() => actions!.removeHwType('b200_vllm'));
+    act(() => void actions!.setSelectedGPUs(['b200_vllm']));
+    await settle(() => activeHwTypes.has('b200_vllm'));
+    expect([...activeHwTypes]).toEqual(['b200_vllm']);
+    act(() => void actions!.setSelectedGPUs(['b200_vllm', 'b300_trt']));
+    await settle(() => activeHwTypes.size === 2);
+    expect([...activeHwTypes].toSorted()).toEqual(['b200_vllm', 'b300_trt']);
+
+    act(() => void actions!.setSelectedGPUs([]));
+    await settle(() => activeHwTypes.size === 4);
+    expect([...activeHwTypes].toSorted()).toEqual([
+      'b200_vllm',
+      'b300_trt',
+      'b300_vllm',
+      'h200_vllm',
+    ]);
   });
 });
 
