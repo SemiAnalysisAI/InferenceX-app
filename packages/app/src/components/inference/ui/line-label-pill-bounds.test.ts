@@ -2,10 +2,11 @@
 import * as d3 from 'd3';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
+import { engineLogoWidthDelta } from '@/lib/d3-chart/engine-logos';
+
 import {
   fitPillSegments,
   parallelismLabelBoxes,
-  pillTextWidth,
   pillShiftIntoBounds,
   pillWidthBudget,
   placeGradientLabels,
@@ -902,7 +903,8 @@ describe('labelEverySeries names every curve', () => {
   });
 });
 
-const measure = (text: string) => text.length * CHAR_WIDTH;
+const plain = (text: string) => text.length * CHAR_WIDTH;
+const measure = (text: string) => plain(text) + engineLogoWidthDelta(text, 13, plain);
 
 describe('phone pill width budget', () => {
   const segments = [
@@ -960,16 +962,14 @@ describe('phone pill width budget', () => {
     ]);
   });
 
-  it('shortens an overlong first word on a free line and keeps the words after it', () => {
-    const long = [
-      { className: 'll-gpu', text: 'B300', weight: '700' },
-      { className: 'll-engine', text: ' (Supercalifragilistic vLLM)', weight: '400' },
+  it('widens a pill for a word longer than its budget instead of cutting the word', () => {
+    const tokenspeed = [
+      { className: 'll-gpu', text: 'MI355X', weight: '700' },
+      { className: 'll-engine', text: ' (SMG TokenSpeed)', weight: '400' },
     ];
-    expect(fitPillSegments(long, 60, measure).map((segment) => segment.text)).toEqual([
-      'B300',
-      '(Supercal…',
-      'vLLM)',
-    ]);
+    // Room for the name alone, but not for the icon before it.
+    const fitted = fitPillSegments(tokenspeed, plain('TokenSpeed)'), measure);
+    expect(fitted.map((segment) => segment.text)).toEqual(['MI355X', ' (SMG', 'TokenSpeed)']);
   });
 
   it('counts the SGLang icon when fitting a line', () => {
@@ -977,36 +977,11 @@ describe('phone pill width budget', () => {
       { className: 'll-gpu', text: 'B300', weight: '700' },
       { className: 'll-engine', text: ' (SGLang)', weight: '400' },
     ];
-    const plain = measure('B300 (SGLang)');
     // The text alone fits, but not once the icon is drawn before the name.
-    expect(pillTextWidth(' (SGLang)', '400', measure)).toBeGreaterThan(measure(' (SGLang)'));
-    expect(fitPillSegments(sglang, plain, measure).map((segment) => segment.text)).toEqual([
+    const room = plain('B300 (SGLang)');
+    expect(fitPillSegments(sglang, room, measure).map((segment) => segment.text)).toEqual([
       'B300',
       '(SGLang)',
-    ]);
-    for (const segment of fitPillSegments(sglang, plain, measure))
-      expect(pillTextWidth(segment.text, segment.weight, measure)).toBeLessThanOrEqual(plain);
-  });
-
-  it('shortens TokenSpeed with an ellipsis after its icon when both do not fit', () => {
-    const tokenspeed = [
-      { className: 'll-gpu', text: 'MI355X FP4', weight: '700' },
-      { className: 'll-engine', text: ' (TokenSpeed)', weight: '400' },
-    ];
-    // Room for the name alone, but not for the icon before it.
-    const room = measure('(TokenSpeed)');
-    expect(pillTextWidth('(TokenSpeed)', '400', measure)).toBeGreaterThan(room);
-    const fitted = fitPillSegments(tokenspeed, room, measure);
-    const [, engine] = fitted.map((segment) => segment.text);
-    expect(engine).toMatch(/^\(Token\w*…\)$/u);
-    // The icon is counted for the shortened name too.
-    expect(pillTextWidth(engine, '400', measure)).toBeGreaterThan(measure(engine));
-    expect(pillTextWidth(engine, '400', measure)).toBeLessThanOrEqual(room);
-  });
-
-  it('drops the framework when not even one letter fits', () => {
-    expect(fitPillSegments(segments, 20, measure).map((segment) => segment.text)).toEqual([
-      'GB300 NVL72',
     ]);
   });
 
@@ -1016,9 +991,10 @@ describe('phone pill width budget', () => {
   });
 });
 
-const labelLines = (label: string, plotWidth: number) => {
+const labelLines = (label: string, plotWidth: number, fontSize = 11) => {
   const text = d3
     .select(document.createElementNS(SVG_NS, 'text'))
+    .attr('font-size', `${fontSize}px`)
     .datum(placement('a', 0, 0, label)) as unknown as Parameters<typeof wrapDateLabel>[0];
   wrapDateLabel(text, label, plotWidth);
   const spans = [...text.node()!.querySelectorAll('tspan')];
@@ -1036,7 +1012,13 @@ describe('wrapDateLabel', () => {
   beforeEach(() => {
     globalThis.OffscreenCanvas = class {
       getContext() {
-        return { font: '', measureText: (text: string) => ({ width: text.length * CHAR_WIDTH }) };
+        return {
+          font: '',
+          measureText(text: string) {
+            const fontSize = Number.parseFloat(this.font.split(' ')[1]);
+            return { width: (plain(text) * fontSize) / 13 };
+          },
+        };
       }
     } as unknown as typeof OffscreenCanvas;
   });
@@ -1050,6 +1032,12 @@ describe('wrapDateLabel', () => {
       '(Dynamo)',
       '2026-10-20 #2',
     ]);
+  });
+
+  it('measures the label at the size it is drawn in', () => {
+    const label = 'B300 (Dynamo vLLM) · 2026-10-20';
+    expect(labelLines(label, 250, 13)).toEqual(['B300', '(Dynamo vLLM)', '2026-10-20']);
+    expect(labelLines(label, 250, 11)).toEqual(['B300 (Dynamo vLLM)', '2026-10-20']);
   });
 
   it('keeps one line on a wide plot', () => {

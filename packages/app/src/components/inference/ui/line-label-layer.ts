@@ -140,53 +140,59 @@ const MAX_PILL_LINES = 3;
 
 type FittedSegment<TSegment> = TSegment & { lineBreak?: true };
 
-/** Width of pill text as drawn, with engine names swapped for or prefixed by their logos. */
-export function pillTextWidth(
-  text: string,
-  weight: string,
-  measureText: (text: string, weight: string) => number,
-): number {
-  const plain = (value: string) => measureText(value, weight);
-  return plain(text) + engineLogoWidthDelta(text, CHART_TYPE.lineLabel, plain);
+type PillText = d3.Selection<SVGTextElement, LineLabelPlacement, null, undefined>;
+
+const pillTextSize = (text: PillText) => Number.parseFloat(text.attr('font-size'));
+
+/** Measures text as this pill draws it, with engine names swapped for or prefixed by their logos. */
+export function pillTextMeasure(text: PillText): (value: string, weight: string) => number {
+  const fontSize = pillTextSize(text);
+  return (value, weight) => {
+    const font = chartFont(fontSize, weight);
+    const plain = (part: string) => measureTextWidth(part, font, { whiteSpace: 'pre-wrap' });
+    return plain(value) + engineLogoWidthDelta(value, fontSize, plain);
+  };
 }
 
 /**
- * Fits a pill's segments into `maxWidth` on up to three lines. The first segment always stays. A
- * segment that overflows moves whole to the next line, or breaks between words when it is wider
- * than a line, so a framework such as "(Dynamo SGLang)" keeps every word. Only what still does
- * not fit on the last line is shortened. Pieces after a break carry `lineBreak`; the second and
- * later pieces of one segment get an `ll-cont<n>` class so each piece keeps a distinct class.
+ * Fits a pill's segments into `maxWidth`, or the width of the longest word, on up to three lines.
+ * The first segment always stays whole. A segment that overflows moves whole to the next line, or
+ * breaks between words when it is wider than a line, so a framework such as "(Dynamo SGLang)"
+ * keeps every word. Only what still does not fit on the last line is shortened. Pieces after a
+ * break carry `lineBreak`; the second and later pieces of one segment get an `ll-cont<n>` class so
+ * each piece keeps a distinct class.
  */
 export function fitPillSegments<
   TSegment extends { className: string; text: string; weight: string },
 >(
   segments: readonly TSegment[],
   maxWidth: number,
-  measureText: (text: string, weight: string) => number,
+  measure: (text: string, weight: string) => number,
 ): FittedSegment<TSegment>[] {
   if (segments.length === 0 || !Number.isFinite(maxWidth)) return [...segments];
-  const measure = (text: string, weight: string) => pillTextWidth(text, weight, measureText);
-  const fitted: FittedSegment<TSegment>[] = [segments[0]];
-  const state = {
-    used: measure(segments[0].text, segments[0].weight),
-    line: 1,
-    atLineStart: false,
-  };
+  const [first, ...others] = segments;
+  const firstWidth = measure(first.text, first.weight);
+  const words = others.flatMap(({ text, weight }) =>
+    (text.match(WORD) ?? []).map((word) => measure(word, weight)),
+  );
+  const limit = Math.max(maxWidth, firstWidth, ...words);
+  const fitted: FittedSegment<TSegment>[] = [first];
+  const state = { used: firstWidth, line: 1, atLineStart: false };
   const newLine = () => {
     state.line += 1;
     state.used = 0;
     state.atLineStart = true;
   };
-  for (const segment of segments.slice(1)) {
+  for (const segment of others) {
     let rest = segment.text;
     let piece = 0;
     while (rest) {
       const text = state.atLineStart ? rest.trimStart() : rest;
-      const room = maxWidth - state.used;
+      const room = limit - state.used;
       const canWrap = state.line < MAX_PILL_LINES;
       let placed = '';
       if (measure(text, segment.weight) <= room) placed = text;
-      else if (canWrap && state.used > 0 && measure(text.trimStart(), segment.weight) <= maxWidth) {
+      else if (canWrap && state.used > 0 && measure(text.trimStart(), segment.weight) <= limit) {
         newLine();
         continue;
       } else if (canWrap) placed = wordPrefix(text, room, segment.weight, measure);
@@ -194,19 +200,8 @@ export function fitPillSegments<
         newLine();
         continue;
       }
-      let consumed = placed.length;
-      let last = false;
-      if (!placed) {
-        // A line is free here but not even its first word fits: shorten that word alone and
-        // carry on with the next line, or shorten everything left on the last line.
-        const word = canWrap ? (/^\s*(?:\S|\u00A0)+/u.exec(text)?.[0] ?? text) : text;
-        placed = shortenText(word, room, segment.weight, measure);
-        // A word cut to a single letter mid-label reads as noise; drop the rest instead.
-        if (word.length < text.length && (placed.match(/[\p{L}\p{N}]/gu)?.length ?? 0) < 2)
-          placed = '';
-        consumed = word.length;
-        last = !placed || consumed === text.length || !canWrap;
-      }
+      const last = !placed;
+      if (last) placed = shortenText(text, room, segment.weight, measure);
       if (placed) {
         fitted.push({
           ...segment,
@@ -219,7 +214,7 @@ export function fitPillSegments<
         state.used += measure(placed, segment.weight);
       }
       if (last) return fitted;
-      rest = text.slice(consumed);
+      rest = text.slice(placed.length);
       if (rest) newLine();
     }
   }
@@ -228,6 +223,7 @@ export function fitPillSegments<
 
 // The end of each word a pill may wrap after; a no-break space joins its neighbours.
 const BREAK_AFTER = /(?:\S|\u00A0)(?=[^\S\u00A0])/gu;
+const WORD = /(?:\S|\u00A0)+/gu;
 
 const hasWord = (text: string) => /[\p{L}\p{N}]/u.test(text);
 
@@ -1005,19 +1001,17 @@ function iconSpace(icon: LineLabelIconSpec | undefined): number {
   return icon ? icon.width + ICON_TEXT_GAP : 0;
 }
 
-export const measurePillText = (value: string, weight: string) =>
-  measureTextWidth(value, chartFont(CHART_TYPE.lineLabel, weight), { whiteSpace: 'pre-wrap' });
-
 /** Draws fitted pill segments as tspans, starting a new line at each break. */
 export function renderPillSegments<
   TSegment extends { className: string; text: string; weight: string; fill: string },
 >(
-  text: d3.Selection<SVGTextElement, LineLabelPlacement, null, undefined>,
+  text: PillText,
   fitted: readonly FittedSegment<TSegment>[],
   maxLineWidth: number,
-  measureText: (text: string, weight: string) => number,
+  measure: (text: string, weight: string) => number,
 ): void {
   const textX = Number(text.attr('x') ?? 0);
+  const lineHeight = pillTextSize(text) + 3;
   // Translators can insert tspans without bound data; those match no key and exit.
   text
     .selectAll<SVGTSpanElement, FittedSegment<TSegment> | undefined>('tspan')
@@ -1031,11 +1025,9 @@ export function renderPillSegments<
     .text((segment) => segment.text);
   let lineWidth = 0;
   text.selectAll<SVGTSpanElement, FittedSegment<TSegment>>('tspan').each(function (segment) {
-    const width = pillTextWidth(segment.text, segment.weight, measureText);
+    const width = measure(segment.text, segment.weight);
     if (lineWidth > 0 && (segment.lineBreak === true || lineWidth + width > maxLineWidth)) {
-      d3.select(this)
-        .attr('x', textX)
-        .attr('dy', CHART_TYPE.lineLabel + 3);
+      d3.select(this).attr('x', textX).attr('dy', lineHeight);
       lineWidth = 0;
     }
     lineWidth += width;
@@ -1043,19 +1035,15 @@ export function renderPillSegments<
 }
 
 /** Wraps "GPU (engine) · date" on a phone-width plot, so the date is never cut off. */
-export function wrapDateLabel(
-  text: d3.Selection<SVGTextElement, LineLabelPlacement, null, undefined>,
-  label: string,
-  plotWidth: number,
-): void {
-  // Wider than other phone pills: the engine name has to fit without being shortened.
-  const budget = plotWidth < NARROW_PLOT_WIDTH ? plotWidth / 2 - 10 : Infinity;
+export function wrapDateLabel(text: PillText, label: string, plotWidth: number): void {
+  const budget = pillWidthBudget(plotWidth) - 10;
   const parts = /^(?<gpu>.*?)(?<engine> \([^()]*\))?(?: · (?<date>[^·]*))?$/u.exec(label)?.groups;
   if (!Number.isFinite(budget) || !parts?.gpu) {
     text.text(label);
     return;
   }
   const { gpu, engine, date } = parts;
+  const measure = pillTextMeasure(text);
   const head = [
     { className: 'll-gpu', text: gpu, fill: 'white', weight: '700' },
     ...(engine ? [{ className: 'll-engine', text: engine, fill: 'white', weight: '400' }] : []),
@@ -1063,7 +1051,7 @@ export function wrapDateLabel(
   renderPillSegments(
     text,
     [
-      ...fitPillSegments(head, budget, measurePillText),
+      ...fitPillSegments(head, budget, measure),
       ...(date
         ? [
             {
@@ -1076,8 +1064,8 @@ export function wrapDateLabel(
           ]
         : []),
     ],
-    budget,
-    measurePillText,
+    Infinity,
+    measure,
   );
 }
 

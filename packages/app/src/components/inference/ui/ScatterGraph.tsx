@@ -32,10 +32,10 @@ import { computeToggle } from '@/hooks/useTogglableSet';
 import {
   avoidPointLabelCollisions,
   fitPillSegments,
-  measurePillText,
   NARROW_PILL_LIMIT,
   parallelismLabelBoxes,
   pillObstacles,
+  pillTextMeasure,
   pillWidthBudget,
   placeGradientLabels,
   placeLineLabels,
@@ -3353,8 +3353,9 @@ const ScatterGraph = React.memo(
                     ...variantSegments,
                   ];
               const textX = Number(text.attr('x') ?? 0);
-              const fitted = fitPillSegments(segments, widthBudget - textX - 10, measurePillText);
-              renderPillSegments(text, fitted, ctx.width - textX - 10, measurePillText);
+              const measure = pillTextMeasure(text);
+              const fitted = fitPillSegments(segments, widthBudget - textX - 10, measure);
+              renderPillSegments(text, fitted, ctx.width - textX - 10, measure);
             },
           });
           if (fitGradients) placeGradientLabels(zoomGroup, xScale, yScale, layout);
