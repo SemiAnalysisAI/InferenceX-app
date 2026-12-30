@@ -228,6 +228,7 @@ import {
 import {
   type KnownIssueAnnotation,
   createKnownIssueLayer,
+  noticeRoom,
 } from '@/components/inference/utils/knownIssueAnnotations';
 import {
   createSsdOffloadLayer,
@@ -2841,8 +2842,23 @@ const ScatterGraph = React.memo(
         return occluders;
       };
 
+      const noticeOptions = () => {
+        const current = interactionRef.current;
+        return {
+          chartId,
+          annotations: compactPowerX ? [] : current.knownIssueAnnotations,
+          background: current.getCssColor('--background'),
+          foreground: current.getCssColor('--foreground'),
+          mutedForeground: current.getCssColor('--muted-foreground'),
+          topInset: betterCornerTopInset(betterDirection),
+          ...current.noticeActions,
+        };
+      };
+
       const pillLayout = (
         ctx: RenderContext,
+        xScale: ContinuousScale,
+        yScale: ContinuousScale,
         occluders: ReturnType<typeof pillOccluders>,
         avoidPoints: boolean,
       ) => {
@@ -2857,21 +2873,26 @@ const ScatterGraph = React.memo(
                 })),
               )
             : [];
-        if (compactPowerX) {
-          const corner = svgBBox(
-            ctx.layout.zoomGroup.node()?.querySelector('.better-corner') ?? null,
-          );
-          if (corner) {
-            obstacles.push({
-              left: corner.x,
-              right: corner.x + corner.width,
-              top: corner.y,
-              bottom: corner.y + corner.height,
-            });
-          }
+        const corner = svgBBox(
+          ctx.layout.zoomGroup.node()?.querySelector('.better-corner') ?? null,
+        );
+        if (corner) {
+          obstacles.push({
+            left: corner.x,
+            right: corner.x + corner.width,
+            top: corner.y,
+            bottom: corner.y + corner.height,
+          });
+        }
+        const { boxes, arrows } = noticeRoom(noticeOptions(), ctx, xScale, yScale);
+        for (const { x, y, w, h } of boxes) {
+          obstacles.push({ left: x, right: x + w, top: y, bottom: y + h });
         }
         return {
-          occluders,
+          occluders: [
+            ...occluders,
+            ...arrows.map((points, index) => ({ key: `notice-${index}`, points, isArrow: true })),
+          ],
           obstacles,
           narrowPillLimit: compactPowerX ? Infinity : undefined,
           labelEverySeries: !compactPowerX,
@@ -3245,10 +3266,9 @@ const ScatterGraph = React.memo(
 
           const occluders = showLineLabels || fitGradients ? pillOccluders(xScale, yScale) : [];
           const widthBudget = pillWidthBudget(ctx.width);
-          // The direction chip normally renders last. Measure it before placing compact labels.
-          if (compactPowerX && (showLineLabels || fitGradients))
-            betterCorner.render?.(zoomGroup, ctx);
-          const layout = pillLayout(ctx, occluders, videoChart || powerXEnergy);
+          // The direction chip normally renders last. Measure it before placing labels.
+          if (showLineLabels || fitGradients) betterCorner.render?.(zoomGroup, ctx);
+          const layout = pillLayout(ctx, xScale, yScale, occluders, videoChart || powerXEnergy);
           renderLineLabels(zoomGroup, lineLabels, {
             seriesAttribute: 'data-series-id',
             ...layout,
@@ -3404,7 +3424,13 @@ const ScatterGraph = React.memo(
           }
 
           if (!showLineLabels && !fitGradients) return;
-          const layout = pillLayout(ctx, pillOccluders(newXScale, newYScale), powerXEnergy);
+          const layout = pillLayout(
+            ctx,
+            newXScale,
+            newYScale,
+            pillOccluders(newXScale, newYScale),
+            powerXEnergy,
+          );
           if (showLineLabels) {
             const multiPrecision = ir.selectedPrecisions.length > 1;
             const bestByGroup = new Map<
@@ -3466,7 +3492,10 @@ const ScatterGraph = React.memo(
               pinAnchors: pinLineLabels,
               obstacles: parallelismLabelBoxes(zoomGroup.node()),
             });
-            updateRenderedLineLabels(zoomGroup, zoomLabels, layout);
+            updateRenderedLineLabels(zoomGroup, zoomLabels, {
+              ...layout,
+              zoom: ctx.transform.k,
+            });
           }
           if (fitGradients) placeGradientLabels(zoomGroup, newXScale, newYScale, layout);
         },
@@ -3913,18 +3942,7 @@ const ScatterGraph = React.memo(
           ),
       };
 
-      const knownIssueLayer = createKnownIssueLayer(() => {
-        const current = interactionRef.current;
-        return {
-          chartId,
-          annotations: compactPowerX ? [] : current.knownIssueAnnotations,
-          background: current.getCssColor('--background'),
-          foreground: current.getCssColor('--foreground'),
-          mutedForeground: current.getCssColor('--muted-foreground'),
-          topInset: betterCornerTopInset(betterDirection),
-          ...current.noticeActions,
-        };
-      });
+      const knownIssueLayer = createKnownIssueLayer(noticeOptions);
 
       const ssdOffloadLayer = createSsdOffloadLayer(() => {
         const { ssdOffload: callout, filteredData: points } = interactionRef.current;

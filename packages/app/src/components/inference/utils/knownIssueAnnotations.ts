@@ -5,7 +5,13 @@ import type { KnownConfigIssue } from '@/lib/benchmarks/known-issues';
 import type { CustomLayerConfig, RenderContext } from '@/lib/d3-chart/D3Chart/types';
 import type { ContinuousScale } from '@/lib/d3-chart/types';
 import { chartFont, measureTextWidth } from '@/lib/d3-chart/dynamic-margins';
-import { drawnCurves, drawnRects, rectsOverlap, type Rect } from '@/lib/d3-chart/plot-obstacles';
+import {
+  drawnCurves,
+  drawnRects,
+  rectsOverlap,
+  type Point,
+  type Rect,
+} from '@/lib/d3-chart/plot-obstacles';
 import { CHART_TYPE } from '@/lib/d3-chart/typography';
 import {
   drawEngineLogos,
@@ -59,35 +65,69 @@ export type KnownIssueLayerOptions = Omit<
   'width' | 'height' | 'xScale' | 'yScale' | 'rightInset' | 'arrowParent'
 >;
 
+function plotOptions(
+  options: KnownIssueLayerOptions,
+  ctx: RenderContext,
+  xScale: ContinuousScale,
+  yScale: ContinuousScale,
+): AnnotationRenderOptions {
+  // A phone's plot is too narrow for the boxes, so `PhoneChartNotices` lists them above it.
+  const offPlot = window.matchMedia?.(MOBILE_VIEWPORT_QUERY).matches;
+  const annotations = offPlot ? [] : options.annotations;
+  return {
+    ...options,
+    annotations,
+    onDismiss: ctx.surface === 'export' ? undefined : options.onDismiss,
+    width: ctx.width,
+    height: ctx.height,
+    xScale,
+    yScale,
+    arrowParent: ctx.layout.zoomGroup,
+    rightInset:
+      annotations.length === 0
+        ? 0
+        : measureLegendRightInset(
+            options.chartId,
+            ctx.layout.svg.node(),
+            ctx.layout.margin.left,
+            ctx.width,
+          ),
+  };
+}
+
+/** The room the notices take when no label is in their way, so that labels can leave it free. */
+export function noticeRoom(...args: Parameters<typeof plotOptions>): {
+  boxes: Rect[];
+  arrows: Point[][];
+} {
+  const options = plotOptions(...args);
+  if (options.annotations.length === 0) return { boxes: [], arrows: [] };
+  const [, ctx] = args;
+  const { notices } = layoutNotices(ctx.layout.g, options, []);
+  return {
+    boxes: notices.map(({ x, y, w, h }) => ({
+      x: x - OBSTACLE_GAP,
+      y: y - OBSTACLE_GAP,
+      w: w + 2 * OBSTACLE_GAP,
+      h: h + 2 * OBSTACLE_GAP,
+    })),
+    arrows: notices.flatMap((notice) => {
+      const arrow = noticeArrow(notice, notice.annotation, options);
+      return arrow ? [alongBend(arrow)] : [];
+    }),
+  };
+}
+
 export function createKnownIssueLayer(
   resolveOptions: () => KnownIssueLayerOptions,
   displayIdentity?: string,
 ): CustomLayerConfig {
-  const draw = (ctx: RenderContext, xScale: ContinuousScale, yScale: ContinuousScale): void => {
-    const options = resolveOptions();
-    // A phone's plot is too narrow for the boxes, so `PhoneChartNotices` lists them above it.
-    const offPlot = window.matchMedia?.(MOBILE_VIEWPORT_QUERY).matches;
-    const annotations = offPlot ? [] : options.annotations;
-    renderKnownIssueAnnotations(ctx.layout.g, ctx.layout.defs, {
-      ...options,
-      annotations,
-      onDismiss: ctx.surface === 'export' ? undefined : options.onDismiss,
-      width: ctx.width,
-      height: ctx.height,
-      xScale,
-      yScale,
-      arrowParent: ctx.layout.zoomGroup,
-      rightInset:
-        annotations.length === 0
-          ? 0
-          : measureLegendRightInset(
-              options.chartId,
-              ctx.layout.svg.node(),
-              ctx.layout.margin.left,
-              ctx.width,
-            ),
-    });
-  };
+  const draw = (ctx: RenderContext, xScale: ContinuousScale, yScale: ContinuousScale): void =>
+    renderKnownIssueAnnotations(
+      ctx.layout.g,
+      ctx.layout.defs,
+      plotOptions(resolveOptions(), ctx, xScale, yScale),
+    );
 
   return {
     type: 'custom',
@@ -212,28 +252,13 @@ export function measureLegendRightInset(
   return clamp(overlap, 0, width * 0.4);
 }
 
-export function renderKnownIssueAnnotations(
+function layoutNotices(
   g: d3.Selection<SVGGElement, unknown, null, undefined>,
-  defs: d3.Selection<SVGDefsElement, unknown, null, undefined>,
   opts: AnnotationRenderOptions,
-): void {
-  const { chartId, width, height, xScale, yScale, annotations } = opts;
-
-  g.selectAll('.known-issue-annotations').remove();
-  opts.arrowParent?.selectAll('.known-issue-arrows').remove();
-  defs.selectAll(`[id^="known-issue-arrowhead-${chartId}"]`).remove();
-  if (annotations.length === 0) return;
-
+  labels: readonly Rect[],
+) {
+  const { width, height, xScale, yScale, annotations } = opts;
   const dismissSpace = opts.onDismiss ? DISMISS_SPACE : 0;
-  const layer = g.append('g').attr('class', 'known-issue-annotations');
-  const arrowGroup = (opts.arrowParent ?? layer)
-    .insert('g', '.line-label')
-    .attr('class', 'known-issue-arrows');
-
-  const labels = drawnRects(
-    g,
-    '.line-label, .ssd-offload-callout > text, .ssd-offload-callout > circle',
-  );
   const curves = drawnCurves(
     g,
     '.roofline-path, .overflow-continuation, .ssd-offload-callout > path',
@@ -281,8 +306,77 @@ export function renderKnownIssueAnnotations(
     // A busy plot may have no room clear of every curve; labels and points matter more.
     [[...solid, ...curves], solid, []],
   );
-  notices.forEach(({ annotation, lines, x: bx, y: by, w: boxW, h: boxH }, index) => {
-    const { issue, preview, label, color, points } = annotation;
+  return { notices, maxTextW, line1Font, line2Font, logoDelta };
+}
+
+type Bend = [start: Point, control: Point, end: Point];
+
+/** A bent arrow from a notice's box to the nearest point of its curve that is in view. */
+function noticeArrow(
+  { x, y, w, h }: Rect,
+  { points }: KnownIssueAnnotation,
+  { width, height, xScale, yScale }: AnnotationRenderOptions,
+): Bend | null {
+  // The arrow leaves the edge that faces the point: the box can sit below its own curve.
+  const startOf = (p: Point) => ({
+    x: clamp(p.x, x + 12, x + w - 12),
+    y: p.y < y ? y - 2 : y + h + 2,
+  });
+  const length = (p: Point) => Math.hypot(p.x - startOf(p).x, p.y - startOf(p).y);
+  const onScreen = points
+    .map((p) => ({ x: xScale(p.x), y: yScale(p.y) }))
+    .filter((p) => p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height);
+  if (onScreen.length === 0) return null;
+  const target = onScreen.reduce((best, p) => (length(p) < length(best) ? p : best));
+  const len = length(target);
+  if (len < MIN_ARROW_LEN) return null;
+  const start = startOf(target);
+  const dx = target.x - start.x;
+  const dy = target.y - start.y;
+  const end = {
+    x: target.x - (dx / len) * ARROW_STANDOFF,
+    y: target.y - (dy / len) * ARROW_STANDOFF,
+  };
+  const control = {
+    x: (start.x + end.x) / 2 + (dy > 0 ? -dx * 0.12 : dx * 0.12),
+    y: (start.y + end.y) / 2,
+  };
+  return [start, control, end];
+}
+
+const alongBend = ([start, control, end]: Bend): Point[] =>
+  Array.from({ length: 13 }, (_, i) => {
+    const t = i / 12;
+    const at = (axis: 'x' | 'y') =>
+      (1 - t) ** 2 * start[axis] + 2 * (1 - t) * t * control[axis] + t ** 2 * end[axis];
+    return { x: at('x'), y: at('y') };
+  });
+
+export function renderKnownIssueAnnotations(
+  g: d3.Selection<SVGGElement, unknown, null, undefined>,
+  defs: d3.Selection<SVGDefsElement, unknown, null, undefined>,
+  opts: AnnotationRenderOptions,
+): void {
+  const { chartId, annotations } = opts;
+
+  g.selectAll('.known-issue-annotations').remove();
+  opts.arrowParent?.selectAll('.known-issue-arrows').remove();
+  defs.selectAll(`[id^="known-issue-arrowhead-${chartId}"]`).remove();
+  if (annotations.length === 0) return;
+
+  const layer = g.append('g').attr('class', 'known-issue-annotations');
+  const arrowGroup = (opts.arrowParent ?? layer)
+    .insert('g', '.line-label')
+    .attr('class', 'known-issue-arrows');
+
+  const labels = drawnRects(
+    g,
+    '.line-label, .ssd-offload-callout > text, .ssd-offload-callout > circle',
+  );
+  const { notices, maxTextW, line1Font, line2Font, logoDelta } = layoutNotices(g, opts, labels);
+  notices.forEach((notice, index) => {
+    const { annotation, lines, x: bx, y: by, w: boxW, h: boxH } = notice;
+    const { issue, preview, label, color } = annotation;
     const markerId = `known-issue-arrowhead-${chartId}-${index}`;
     const outlineMarkerId = `${markerId}-outline`;
     for (const [id, isOutline] of [
@@ -428,49 +522,29 @@ export function renderKnownIssueAnnotations(
         .attr('pointer-events', 'none');
     }
 
-    // The arrow leaves the edge that faces the point: the box can sit below its own curve.
-    const startOf = (p: { px: number; py: number }) => ({
-      x: clamp(p.px, bx + 12, bx + boxW - 12),
-      y: p.py < by ? by - 2 : by + boxH + 2,
-    });
-    const onScreen = points
-      .map((p) => ({ px: xScale(p.x), py: yScale(p.y) }))
-      .filter((p) => p.px >= 0 && p.px <= width && p.py >= 0 && p.py <= height);
-    if (onScreen.length > 0) {
-      const target = onScreen.reduce((best, p) => {
-        const length = (q: typeof p) => Math.hypot(q.px - startOf(q).x, q.py - startOf(q).y);
-        return length(p) < length(best) ? p : best;
-      });
-      const start = startOf(target);
-      const dx = target.px - start.x;
-      const dy = target.py - start.y;
-      const len = Math.hypot(dx, dy);
-      if (len >= MIN_ARROW_LEN) {
-        const endX = target.px - (dx / len) * ARROW_STANDOFF;
-        const endY = target.py - (dy / len) * ARROW_STANDOFF;
-        const midX = (start.x + endX) / 2 + (dy > 0 ? -dx * 0.12 : dx * 0.12);
-        const midY = (start.y + endY) / 2;
-        const d = `M ${start.x} ${start.y} Q ${midX} ${midY} ${endX} ${endY}`;
-        arrowGroup
-          .append('path')
-          .attr('class', 'known-issue-arrow-outline')
-          .attr('d', d)
-          .attr('fill', 'none')
-          .attr('stroke', 'var(--background)')
-          .attr('stroke-width', 3.75)
-          .attr('stroke-linecap', 'round')
-          .attr('marker-end', `url(#${outlineMarkerId})`)
-          .attr('pointer-events', 'none');
-        arrowGroup
-          .append('path')
-          .attr('class', 'known-issue-arrow')
-          .attr('d', d)
-          .attr('fill', 'none')
-          .attr('stroke', color)
-          .attr('stroke-width', 1.75)
-          .attr('marker-end', `url(#${markerId})`)
-          .attr('pointer-events', 'none');
-      }
+    const arrow = noticeArrow(notice, annotation, opts);
+    if (arrow) {
+      const [start, control, end] = arrow;
+      const d = `M ${start.x} ${start.y} Q ${control.x} ${control.y} ${end.x} ${end.y}`;
+      arrowGroup
+        .append('path')
+        .attr('class', 'known-issue-arrow-outline')
+        .attr('d', d)
+        .attr('fill', 'none')
+        .attr('stroke', 'var(--background)')
+        .attr('stroke-width', 3.75)
+        .attr('stroke-linecap', 'round')
+        .attr('marker-end', `url(#${outlineMarkerId})`)
+        .attr('pointer-events', 'none');
+      arrowGroup
+        .append('path')
+        .attr('class', 'known-issue-arrow')
+        .attr('d', d)
+        .attr('fill', 'none')
+        .attr('stroke', color)
+        .attr('stroke-width', 1.75)
+        .attr('marker-end', `url(#${markerId})`)
+        .attr('pointer-events', 'none');
     }
   });
 }
