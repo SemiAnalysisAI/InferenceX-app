@@ -2884,13 +2884,15 @@ const ScatterGraph = React.memo(
             bottom: corner.y + corner.height,
           });
         }
-        if (occluders.length > 0) {
-          for (const { x, y, w, h } of noticeRoom(noticeOptions(), ctx, xScale, yScale)) {
-            obstacles.push({ left: x, right: x + w, top: y, bottom: y + h });
-          }
+        const { boxes, arrows } = noticeRoom(noticeOptions(), ctx, xScale, yScale);
+        for (const { x, y, w, h } of boxes) {
+          obstacles.push({ left: x, right: x + w, top: y, bottom: y + h });
         }
         return {
-          occluders,
+          occluders: [
+            ...occluders,
+            ...arrows.map((points, index) => ({ key: `notice-${index}`, points, isArrow: true })),
+          ],
           obstacles,
           narrowPillLimit: compactPowerX ? Infinity : undefined,
           labelEverySeries: !compactPowerX,

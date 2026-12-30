@@ -122,6 +122,8 @@ interface PillLayoutItem {
 export interface PillOccluder {
   key: string;
   points: readonly CartesianPoint[];
+  /** A notice's arrow, which no pill can seem to name, so pills may stand right beside it. */
+  isArrow?: boolean;
 }
 
 const NARROW_PLOT_WIDTH = 360;
@@ -529,8 +531,10 @@ function cheapestSpot({
     const gap = moved ? growRect(box, OTHER_CURVE_GAP) : box;
     const room = growRect(box, OTHER_CURVE_ROOM);
     for (const curve of others) {
-      if (coversPath(gap, curve)) cost += moved ? MISLEADING_COST : COVERED_CURVE_COST;
-      else if (moved && coversPath(room, curve)) cost += CLOSE_CURVE_COST;
+      const mistakable = moved && !curve.isArrow;
+      if (coversPath(mistakable ? gap : box, curve)) {
+        cost += mistakable ? MISLEADING_COST : COVERED_CURVE_COST;
+      } else if (mistakable && coversPath(room, curve)) cost += CLOSE_CURVE_COST;
       if (cost >= bestCost) return;
     }
     for (const [from, to] of leaders) {

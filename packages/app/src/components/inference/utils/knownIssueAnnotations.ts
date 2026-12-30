@@ -95,12 +95,22 @@ function plotOptions(
   };
 }
 
-/** The boxes the notices take when no label is in their way, so that labels can leave them free. */
-export function noticeRoom(...args: Parameters<typeof plotOptions>): Rect[] {
+/** The room the notices take when no label is in their way, so that labels can leave it free. */
+export function noticeRoom(...args: Parameters<typeof plotOptions>): {
+  boxes: Rect[];
+  arrows: Point[][];
+} {
   const options = plotOptions(...args);
-  if (options.annotations.length === 0) return [];
+  if (options.annotations.length === 0) return { boxes: [], arrows: [] };
   const [, ctx] = args;
-  return layoutNotices(ctx.layout.g, options, []).notices;
+  const boxes = layoutNotices(ctx.layout.g, options, []).notices;
+  return {
+    boxes,
+    arrows: boxes.flatMap((box) => {
+      const arrow = noticeArrow(box, box.annotation, options);
+      return arrow ? [alongBend(arrow)] : [];
+    }),
+  };
 }
 
 export function createKnownIssueLayer(
@@ -148,8 +158,6 @@ const SWATCH_SPACE = 14;
 const ARROW_STANDOFF = 9;
 const MIN_ARROW_LEN = 24;
 const OBSTACLE_GAP = 6;
-/** How much longer an arrow may be to avoid running under one label. */
-const LABEL_DETOUR = 120;
 const POINT_R = 5;
 const DISMISS_SPACE = 16;
 const DISMISS_HALF = 3.5;
@@ -296,70 +304,55 @@ function layoutNotices(
   return { notices, maxTextW, line1Font, line2Font, logoDelta };
 }
 
-interface Arrow {
-  start: Point;
-  mid: Point;
-  end: Point;
-  length: number;
-}
+type Bend = [start: Point, control: Point, end: Point];
 
-/** The arrow from a box to a point of its curve. */
-function arrowTo(target: Point, box: Rect): Arrow {
-  // It leaves the edge that faces the point: the box can sit below its own curve.
-  const start = {
-    x: clamp(target.x, box.x + 12, box.x + box.w - 12),
-    y: target.y < box.y ? box.y - 2 : box.y + box.h + 2,
-  };
+/** A bent arrow from a notice's box to the nearest point of its curve that is in view. */
+function noticeArrow(
+  { x, y, w, h }: Rect,
+  { points }: KnownIssueAnnotation,
+  { width, height, xScale, yScale }: AnnotationRenderOptions,
+): Bend | null {
+  // The arrow leaves the edge that faces the point: the box can sit below its own curve.
+  const startOf = (p: Point) => ({
+    x: clamp(p.x, x + 12, x + w - 12),
+    y: p.y < y ? y - 2 : y + h + 2,
+  });
+  const length = (p: Point) => Math.hypot(p.x - startOf(p).x, p.y - startOf(p).y);
+  const onScreen = points
+    .map((p) => ({ x: xScale(p.x), y: yScale(p.y) }))
+    .filter((p) => p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height);
+  if (onScreen.length === 0) return null;
+  const target = onScreen.reduce((best, p) => (length(p) < length(best) ? p : best));
+  const len = length(target);
+  if (len < MIN_ARROW_LEN) return null;
+  const start = startOf(target);
   const dx = target.x - start.x;
   const dy = target.y - start.y;
-  const length = Math.hypot(dx, dy);
   const end = {
-    x: target.x - (dx / length) * ARROW_STANDOFF,
-    y: target.y - (dy / length) * ARROW_STANDOFF,
+    x: target.x - (dx / len) * ARROW_STANDOFF,
+    y: target.y - (dy / len) * ARROW_STANDOFF,
   };
-  const mid = {
+  const control = {
     x: (start.x + end.x) / 2 + (dy > 0 ? -dx * 0.12 : dx * 0.12),
     y: (start.y + end.y) / 2,
   };
-  return { start, mid, end, length };
+  return [start, control, end];
 }
 
-function labelsUnder({ start, mid, end }: Arrow, labels: readonly Rect[]): number {
-  const bend = Array.from({ length: 41 }, (_, i) => {
-    const t = i / 40;
+const alongBend = ([start, control, end]: Bend): Point[] =>
+  Array.from({ length: 13 }, (_, i) => {
+    const t = i / 12;
     const at = (axis: 'x' | 'y') =>
-      (1 - t) ** 2 * start[axis] + 2 * (1 - t) * t * mid[axis] + t ** 2 * end[axis];
-    return { x: at('x'), y: at('y'), w: 0, h: 0 };
+      (1 - t) ** 2 * start[axis] + 2 * (1 - t) * t * control[axis] + t ** 2 * end[axis];
+    return { x: at('x'), y: at('y') };
   });
-  return labels.filter((label) => bend.some((point) => rectsOverlap(point, label))).length;
-}
-
-/** The shortest arrow to any of `targets`, or a longer one that runs under fewer labels. */
-function clearestArrow(
-  targets: readonly Point[],
-  box: Rect,
-  labels: readonly Rect[],
-): Arrow | undefined {
-  let best: Arrow | undefined;
-  let bestCost = Infinity;
-  for (const arrow of targets
-    .map((target) => arrowTo(target, box))
-    .toSorted((a, b) => a.length - b.length)) {
-    if (arrow.length >= bestCost) break;
-    const cost = arrow.length + LABEL_DETOUR * labelsUnder(arrow, labels);
-    if (cost >= bestCost) continue;
-    best = arrow;
-    bestCost = cost;
-  }
-  return best;
-}
 
 export function renderKnownIssueAnnotations(
   g: d3.Selection<SVGGElement, unknown, null, undefined>,
   defs: d3.Selection<SVGDefsElement, unknown, null, undefined>,
   opts: AnnotationRenderOptions,
 ): void {
-  const { chartId, width, height, xScale, yScale, annotations } = opts;
+  const { chartId, annotations } = opts;
 
   g.selectAll('.known-issue-annotations').remove();
   opts.arrowParent?.selectAll('.known-issue-arrows').remove();
@@ -376,8 +369,9 @@ export function renderKnownIssueAnnotations(
     '.line-label, .ssd-offload-callout > text, .ssd-offload-callout > circle',
   );
   const { notices, maxTextW, line1Font, line2Font, logoDelta } = layoutNotices(g, opts, labels);
-  notices.forEach(({ annotation, lines, x: bx, y: by, w: boxW, h: boxH }, index) => {
-    const { issue, preview, label, color, points } = annotation;
+  notices.forEach((notice, index) => {
+    const { annotation, lines, x: bx, y: by, w: boxW, h: boxH } = notice;
+    const { issue, preview, label, color } = annotation;
     const markerId = `known-issue-arrowhead-${chartId}-${index}`;
     const outlineMarkerId = `${markerId}-outline`;
     for (const [id, isOutline] of [
@@ -523,13 +517,10 @@ export function renderKnownIssueAnnotations(
         .attr('pointer-events', 'none');
     }
 
-    const onScreen = points
-      .map((p) => ({ x: xScale(p.x), y: yScale(p.y) }))
-      .filter((p) => p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height);
-    const arrow = clearestArrow(onScreen, { x: bx, y: by, w: boxW, h: boxH }, labels);
-    if (arrow && arrow.length >= MIN_ARROW_LEN) {
-      const { start, mid, end } = arrow;
-      const d = `M ${start.x} ${start.y} Q ${mid.x} ${mid.y} ${end.x} ${end.y}`;
+    const arrow = noticeArrow(notice, annotation, opts);
+    if (arrow) {
+      const [start, control, end] = arrow;
+      const d = `M ${start.x} ${start.y} Q ${control.x} ${control.y} ${end.x} ${end.y}`;
       arrowGroup
         .append('path')
         .attr('class', 'known-issue-arrow-outline')
