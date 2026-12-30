@@ -757,9 +757,10 @@ export function InferenceProvider({
     // An explicit hardware request would otherwise be replaced by the best-per-SKU set.
     return getUrlParam('i_active') || initialActiveHwTypes?.length ? false : null;
   });
-  // Chips chosen by name all show, even two setups of one chip.
+  // Chips picked by name all show, so the automatic choices below leave them alone.
+  const chipsPicked = selectedGPUs.length > 0;
   const bestPerSkuDefault =
-    selectedGPUs.length === 0 && !isBestPerSkuDefaultOff(selectedModel, effectiveScenario);
+    !chipsPicked && !isBestPerSkuDefaultOff(selectedModel, effectiveScenario);
   const bestPerSku = bestPerSkuChoice ?? bestPerSkuDefault;
   const labelScenarioKind = scenarioKind(effectiveScenario);
   const initialLabelState = useMemo(
@@ -1669,8 +1670,8 @@ export function InferenceProvider({
   // PowerX compares every compatible accelerator, including older Qwen hardware.
   const automaticHardware = useCallback(
     (hardware: Set<string>) =>
-      powerXSurface ? hardware : defaultInferenceHardware(selectedModel, hardware),
-    [selectedModel, powerXSurface],
+      powerXSurface || chipsPicked ? hardware : defaultInferenceHardware(selectedModel, hardware),
+    [selectedModel, powerXSurface, chipsPicked],
   );
 
   // Other effects may rebuild the same selection as a new Set; the request holds while keys match.

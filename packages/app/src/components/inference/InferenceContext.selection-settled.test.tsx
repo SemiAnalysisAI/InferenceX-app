@@ -44,6 +44,7 @@ await loadSystemPowerModeler();
 
 const DATE = '2026-06-12';
 const MODEL_KEY = DISPLAY_MODEL_TO_DB[Model.DeepSeek_V4_Pro]![0]!;
+const QWEN_KEY = DISPLAY_MODEL_TO_DB[Model.Qwen3_5]![0]!;
 const SEQUENCE = scenarioToIslOsl(Scenario.EightK_OneK)!;
 // fp4 runs on three chips, fp8 only on H200, so a precision pick resets the hardware.
 const RUNS = [
@@ -69,6 +70,17 @@ const AVAILABILITY = compactAvailability([
       benchmark_type: 'fixed',
     }),
   ),
+  ...RUNS.map(([hardware, precision]): AvailabilityRow => ({
+    model: QWEN_KEY,
+    precision,
+    hardware,
+    framework: 'vllm',
+    spec_method: 'none',
+    disagg: false,
+    date: DATE,
+    ...SEQUENCE,
+    benchmark_type: 'fixed',
+  })),
   ...ENGINES.map((framework): AvailabilityRow => ({
     model: MODEL_KEY,
     precision: 'fp4',
@@ -191,13 +203,13 @@ async function settle(until: () => boolean) {
   for (let pass = 0; pass < 100 && !until(); pass++) await act(() => advanceTimersByTimeAsync(1));
 }
 
-async function mount(scenario = Scenario.EightK_OneK) {
+async function mount(scenario = Scenario.EightK_OneK, model = Model.DeepSeek_V4_Pro) {
   act(() =>
     root.render(
       <QueryClientProvider client={client}>
         <EphemeralUrlStateContext.Provider value>
           <GlobalFilterProvider
-            initialModel={Model.DeepSeek_V4_Pro}
+            initialModel={model}
             initialScenario={scenario}
             initialPrecisions={[Precision.FP4]}
           >
@@ -277,6 +289,28 @@ describe('best per SKU', () => {
     await mount();
     await settle(() => activeHwTypes.size === shown.length);
     expect([...activeHwTypes].toSorted()).toEqual(shown);
+  });
+
+  // Qwen3.5 starts without H200.
+  it('shows a picked chip the model starts without', async () => {
+    rows = ALL_ROWS.map((row) => ({ ...row, model: QWEN_KEY }));
+    await mount(Scenario.EightK_OneK, Model.Qwen3_5);
+    expect([...activeHwTypes].toSorted()).toEqual(['b200_vllm', 'b300_vllm']);
+    act(() => void actions!.setSelectedGPUs(['h200_vllm']));
+    await settle(() => activeHwTypes.has('h200_vllm'));
+    expect([...activeHwTypes]).toEqual(['h200_vllm']);
+
+    act(() => void actions!.setSelectedGPUs([]));
+    await settle(() => !activeHwTypes.has('h200_vllm'));
+    expect([...activeHwTypes].toSorted()).toEqual(['b200_vllm', 'b300_vllm']);
+  });
+
+  it('opens a link to a chip the model starts without', async () => {
+    window.history.replaceState(null, '', '/infx/inference?i_gpus=h200_vllm&i_active=&i_best=');
+    refreshUrlParams();
+    rows = ALL_ROWS.map((row) => ({ ...row, model: QWEN_KEY }));
+    await mount(Scenario.EightK_OneK, Model.Qwen3_5);
+    expect([...activeHwTypes]).toEqual(['h200_vllm']);
   });
 
   it('brings a legend selection back after the reader clears the picks', async () => {
