@@ -483,72 +483,67 @@ function heldSpot(
   };
 }
 
-/** The cheapest spot in the whole plot for a pill that has to be shown, near any of `anchors`. */
-function cheapestSpot({
-  anchors,
-  offset,
-  local,
-  bounds,
-  own,
-  others,
-  placed,
-  leaders,
-  held,
-}: {
-  anchors: readonly CartesianPoint[];
-  offset: CartesianPoint;
+interface PillScene {
   local: RectBounds;
   bounds: RectBounds;
   own: BoundedOccluder | undefined;
   others: readonly BoundedOccluder[];
   placed: readonly RectBounds[];
   leaders: readonly Leader[];
-  held: Omit<PillSpot, 'box'> | undefined;
-}): PillSpot | undefined {
+}
+
+/** The pill at (x, y), slid into the plot, unless it is on another pill or costs `limit`. */
+function rateSpot(
+  { local, bounds, own, others, placed, leaders }: PillScene,
+  anchor: CartesianPoint,
+  x: number,
+  y: number,
+  besideAnchor: boolean,
+  limit: number,
+): (PillSpot & { cost: number }) | undefined {
+  const shift = pillShiftIntoBounds(pillBoxAt(local, x, y), bounds);
+  const tx = x + shift.x;
+  const ty = y + shift.y;
+  const box = pillBoxAt(local, tx, ty);
+  const end = nearestInRect(anchor, box);
+  const length = Math.hypot(end.x - anchor.x, end.y - anchor.y);
+  let cost = besideAnchor ? 0 : length;
+  if (cost >= limit || placed.some((pill) => rectsStrictlyOverlap(box, pill))) return undefined;
+
+  const moved = length >= LEADER_MIN_GAP;
+  if (!besideAnchor && own && coversPath(box, own)) cost += COVERED_OWN_CURVE_COST;
+  const gap = moved ? growRect(box, OTHER_CURVE_GAP) : box;
+  const room = growRect(box, OTHER_CURVE_ROOM);
+  for (const curve of others) {
+    const mistakable = moved && !curve.isArrow;
+    if (coversPath(mistakable ? gap : box, curve)) {
+      cost += mistakable ? MISLEADING_COST : COVERED_CURVE_COST;
+    } else if (mistakable && coversPath(room, curve)) cost += CLOSE_CURVE_COST;
+    if (cost >= limit) return undefined;
+  }
+  for (const [from, to] of leaders) {
+    if (segmentHitsRect(from, to, box)) cost += CROSSED_PILL_COST;
+  }
+  if (moved) {
+    for (const pill of placed) if (segmentHitsRect(anchor, end, pill)) cost += CROSSED_PILL_COST;
+  }
+  return cost < limit ? { tx, ty, box, anchor, moved, cost } : undefined;
+}
+
+/** The cheapest spot in the whole plot for a pill that has to be shown, near any of `anchors`. */
+function cheapestSpot(
+  scene: PillScene,
+  anchors: readonly CartesianPoint[],
+  offset: CartesianPoint,
+): PillSpot | undefined {
+  const { local, bounds } = scene;
   const columnStep = (local.right - local.left) / 2;
   const rowHeight = local.bottom - local.top + 4;
-  let best: PillSpot | undefined;
-  let bestCost = Infinity;
-
-  const consider = (
-    anchor: CartesianPoint,
-    x: number,
-    y: number,
-    besideAnchor = false,
-    advantage = 0,
-  ) => {
-    const shift = pillShiftIntoBounds(pillBoxAt(local, x, y), bounds);
-    const tx = x + shift.x;
-    const ty = y + shift.y;
-    const box = pillBoxAt(local, tx, ty);
-    const end = nearestInRect(anchor, box);
-    const length = Math.hypot(end.x - anchor.x, end.y - anchor.y);
-    let cost = (besideAnchor ? 0 : length) - advantage;
-    if (cost >= bestCost || placed.some((pill) => rectsStrictlyOverlap(box, pill))) return;
-
-    const moved = length >= LEADER_MIN_GAP;
-    if (!besideAnchor && own && coversPath(box, own)) cost += COVERED_OWN_CURVE_COST;
-    const gap = moved ? growRect(box, OTHER_CURVE_GAP) : box;
-    const room = growRect(box, OTHER_CURVE_ROOM);
-    for (const curve of others) {
-      const mistakable = moved && !curve.isArrow;
-      if (coversPath(mistakable ? gap : box, curve)) {
-        cost += mistakable ? MISLEADING_COST : COVERED_CURVE_COST;
-      } else if (mistakable && coversPath(room, curve)) cost += CLOSE_CURVE_COST;
-      if (cost >= bestCost) return;
-    }
-    for (const [from, to] of leaders) {
-      if (segmentHitsRect(from, to, box)) cost += CROSSED_PILL_COST;
-    }
-    if (moved) {
-      for (const pill of placed) if (segmentHitsRect(anchor, end, pill)) cost += CROSSED_PILL_COST;
-    }
-    if (cost >= bestCost) return;
-    best = { tx, ty, box, anchor, moved };
-    bestCost = cost;
+  let best: ReturnType<typeof rateSpot>;
+  const consider = (anchor: CartesianPoint, x: number, y: number, besideAnchor = false) => {
+    best = rateSpot(scene, anchor, x, y, besideAnchor, best?.cost ?? Infinity) ?? best;
   };
 
-  if (held) consider(held.anchor, held.tx, held.ty, !held.moved, COVERED_CURVE_COST);
   const slots = anchors.map((anchor) => {
     const x = anchor.x + offset.x;
     const y = anchor.y + offset.y;
@@ -589,6 +584,35 @@ function layoutPills(
   const maxLeader = narrow ? NARROW_LEADER_MAX_LENGTH : LEADER_MAX_LENGTH;
   const lines = occluders.filter((occluder) => occluder.points.length > 0).map(boundOccluder);
   let shown = 0;
+
+  const sceneFor = (key: string, local: RectBounds, plot: RectBounds): PillScene => ({
+    local,
+    bounds: plot,
+    own: lines.find((line) => line.key === key),
+    others: lines.filter((line) => line.key !== key),
+    placed,
+    leaders,
+  });
+  const occupy = ({ box, anchor, moved }: PillSpot) => {
+    placed.push(box);
+    if (moved) leaders.push([anchor, nearestInRect(anchor, box)]);
+  };
+
+  // A pill keeps its spot through a zoom until the spot is taken or would name another curve.
+  const kept = new Map<SVGGElement, PillSpot>();
+  if (keepSpots && bounds) {
+    for (const { node, label } of items) {
+      const local = label.visible ? pillLocalBox(node) : null;
+      if (!local) continue;
+      const scene = sceneFor(label.key, local, bounds);
+      const held = heldSpot(node, scene.own, bounds);
+      const spot =
+        held && rateSpot(scene, held.anchor, held.tx, held.ty, !held.moved, MISLEADING_COST);
+      if (!spot) continue;
+      kept.set(node, spot);
+      occupy(spot);
+    }
+  }
 
   for (const { node, label, anchors } of items) {
     const primary = { x: label.x, y: label.y };
@@ -691,25 +715,21 @@ function layoutPills(
     if (shown < limit && (labelEverySeries || label.anchorEnd)) {
       // Curves with no point inside the plot (zoomed out of view) are left unlabeled.
       const primaryInside = isInside(primary, bounds);
-      const own = lines.find((line) => line.key === label.key);
-      chosen = cheapestSpot({
-        anchors: primaryInside ? [primary, ...alternates] : alternates,
-        offset: { x: offsetX, y: offsetY },
-        local,
-        bounds,
-        own,
-        others: lines.filter((line) => line.key !== label.key),
-        placed,
-        leaders,
-        held: keepSpots ? heldSpot(node, own, bounds) : undefined,
-      });
+      const scene = sceneFor(label.key, local, bounds);
+      chosen =
+        kept.get(node) ??
+        cheapestSpot(scene, primaryInside ? [primary, ...alternates] : alternates, {
+          x: offsetX,
+          y: offsetY,
+        });
       // Only when every spot is taken does a pill overlap another one.
       if (!chosen && primaryInside) {
         chosen = { ...clampAt([tx0, ty0]), anchor: primary, moved: false };
       }
       if (chosen) {
         const { anchor } = chosen;
-        const point = own?.points.findIndex(({ x, y }) => x === anchor.x && y === anchor.y) ?? -1;
+        const point =
+          scene.own?.points.findIndex(({ x, y }) => x === anchor.x && y === anchor.y) ?? -1;
         lastSpots.set(node, { ...chosen, point });
       }
     } else if (shown < limit) {
@@ -718,6 +738,7 @@ function layoutPills(
       chosen ??= acrossOwnCurve;
     }
     if (!chosen) {
+      lastSpots.delete(node);
       const fallback = clampAt([tx0, ty0]);
       node.setAttribute('transform', `translate(${fallback.tx},${fallback.ty})`);
       node.style.opacity = '0';
@@ -733,8 +754,7 @@ function layoutPills(
 
     node.setAttribute('transform', `translate(${chosen.tx},${chosen.ty})`);
     syncLeader(node, chosen.anchor, label.color, local, chosen.tx, chosen.ty, chosen.moved);
-    placed.push(chosen.box);
-    if (chosen.moved) leaders.push([chosen.anchor, nearestInRect(chosen.anchor, chosen.box)]);
+    if (!kept.has(node)) occupy(chosen);
     shown++;
   }
 }
@@ -1194,6 +1214,8 @@ export function updateRenderedLineLabels(
     obstacles?: readonly RectBounds[];
     labelEverySeries?: boolean;
     narrowPillLimit?: number;
+    /** Zoomed all the way out, where the pills go back to their first spots. */
+    atRest?: boolean;
   } = {},
 ): void {
   const byKey = new Map(labels.map((label) => [label.key, label]));
@@ -1223,7 +1245,7 @@ export function updateRenderedLineLabels(
     options.occluders ?? [],
     options.labelEverySeries ?? false,
     options.narrowPillLimit,
-    true,
+    !options.atRest,
   );
 }
 

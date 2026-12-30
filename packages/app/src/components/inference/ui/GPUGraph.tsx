@@ -811,6 +811,7 @@ const GPUGraph = React.memo(
             opacity: showLineLabels ? 0.95 : 0,
             occluders,
             labelEverySeries: true,
+            atRest: ctx.transform.k === 1,
           });
         },
       };

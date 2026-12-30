@@ -3492,7 +3492,10 @@ const ScatterGraph = React.memo(
               pinAnchors: pinLineLabels,
               obstacles: parallelismLabelBoxes(zoomGroup.node()),
             });
-            updateRenderedLineLabels(zoomGroup, zoomLabels, layout);
+            updateRenderedLineLabels(zoomGroup, zoomLabels, {
+              ...layout,
+              atRest: ctx.transform.k === 1,
+            });
           }
           if (fitGradients) placeGradientLabels(zoomGroup, newXScale, newYScale, layout);
         },

@@ -622,6 +622,35 @@ const curves = (count: number) =>
     placement(`hw${index}`, 30 + index * 30, 150, `HW${index}`),
   );
 
+const neighbours = (shift: number) => [
+  {
+    key: 'A',
+    points: [
+      { x: 60 - shift, y: 60 },
+      { x: 260 - shift, y: 150 },
+    ],
+  },
+  {
+    key: 'B',
+    points: [
+      { x: 262 - shift, y: 158 },
+      { x: 390 - shift, y: 290 },
+    ],
+  },
+];
+
+const stacked = (firstY: number) =>
+  [firstY, 90, 180, 270].map((y, index) => ({
+    key: 'abcd'[index],
+    points: [
+      { x: 20, y },
+      { x: 200, y },
+    ],
+  }));
+
+const firstPoints = (lines: ReturnType<typeof neighbours>) =>
+  lines.map(({ key, points }) => placement(key, points[0].x, points[0].y));
+
 /** How far a pill is from a curve of straight pieces. */
 const gapTo = (box: RectBounds, points: readonly { x: number; y: number }[]) =>
   Math.min(
@@ -730,6 +759,55 @@ describe('labelEverySeries names every curve', () => {
       updateRenderedLineLabels(zoomGroup, labelsOf(zoomed), { ...options, occluders: zoomed });
       expect(pillBox(zoomGroup, 'H100 (vLLM)')).toEqual(before);
     });
+
+    it('puts the pills back where they were once zoomed out again', () => {
+      const { zoomGroup } = renderChart(true, plot);
+      const boxes = () => lines.map(({ key }) => pillBox(zoomGroup, key));
+      renderLineLabels(zoomGroup, labelsOf(lines), { ...options, occluders: lines });
+      const before = boxes();
+      const zoomed = lines.map(({ key, points }) => ({
+        key,
+        points: points.map(({ x, y }) => ({ x: x * 2 - 90, y: y * 2 - 516 })),
+      }));
+      updateRenderedLineLabels(zoomGroup, labelsOf(zoomed), { ...options, occluders: zoomed });
+      expect(boxes()).not.toEqual(before);
+      updateRenderedLineLabels(zoomGroup, labelsOf(lines), {
+        ...options,
+        occluders: lines,
+        atRest: true,
+      });
+      expect(boxes()).toEqual(before);
+    });
+  });
+
+  it('leaves a pill alone when another one needs a new spot beside it', () => {
+    const options = { seriesAttribute: 'data-hw-key', labelEverySeries: true };
+    const { zoomGroup } = renderChart();
+    const lines = neighbours(0);
+    renderLineLabels(zoomGroup, firstPoints(lines), { ...options, occluders: lines });
+    const before = pillBox(zoomGroup, 'B');
+    const panned = neighbours(80);
+    updateRenderedLineLabels(zoomGroup, firstPoints(panned), { ...options, occluders: panned });
+    const after = pillBox(zoomGroup, 'B');
+    expect({ x: before.tx - after.tx, y: before.ty - after.ty }).toEqual({ x: 80, y: 0 });
+    expectInsidePlot(pillBox(zoomGroup, 'A'));
+  });
+
+  it('still shows only the top few pills when another curve enters a narrow plot', () => {
+    const options = { seriesAttribute: 'data-hw-key', labelEverySeries: true };
+    const { zoomGroup } = renderChart(true, { width: 280, height: 400 });
+    const shown = () =>
+      zoomGroup
+        .selectAll<SVGGElement, unknown>('.line-label')
+        .nodes()
+        .filter((node) => node.style.opacity !== '0')
+        .map((node) => node.dataset.lineKey);
+    const lines = stacked(-60);
+    renderLineLabels(zoomGroup, firstPoints(lines), { ...options, occluders: lines });
+    expect(shown()).toEqual(['b', 'c', 'd']);
+    const panned = stacked(30);
+    updateRenderedLineLabels(zoomGroup, firstPoints(panned), { ...options, occluders: panned });
+    expect(shown()).toEqual(['a', 'b', 'c']);
   });
 
   it('leaves a curve anchored outside the plot unlabeled', () => {
