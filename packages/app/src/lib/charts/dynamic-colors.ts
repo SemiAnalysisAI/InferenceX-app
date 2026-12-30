@@ -9,7 +9,15 @@ import {
 } from '@semianalysisai/inferencex-constants';
 import { getModelSortIndex } from '@/lib/catalog/constants';
 
-export type Vendor = 'nvidia' | 'amd' | 'openai' | 'google' | 'aws' | 'huawei' | 'unknown';
+export type Vendor =
+  | 'nvidia'
+  | 'amd'
+  | 'openai'
+  | 'google'
+  | 'aws'
+  | 'huawei'
+  | 'sambanova'
+  | 'unknown';
 
 export function getVendor(hwKey: string): Vendor {
   const normalized = hwKey.trim().toLowerCase();
@@ -32,6 +40,7 @@ export function getVendor(hwKey: string): Vendor {
   if (vendor === 'OpenAI') return 'openai';
   if (vendor === 'Google') return 'google';
   if (vendor === 'Amazon') return 'aws';
+  if (vendor === 'SambaNova') return 'sambanova';
   return 'unknown';
 }
 
@@ -120,6 +129,7 @@ export const VENDOR_LABELS: Record<Vendor, string> = {
   google: 'Google',
   aws: 'Amazon',
   huawei: 'Huawei',
+  sambanova: 'SambaNova',
   unknown: 'Unknown',
 };
 

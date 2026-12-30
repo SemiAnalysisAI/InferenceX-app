@@ -306,6 +306,7 @@ export const VENDOR_OKLCH_ZONES: Record<
   openai: { start: 290, end: 330, chroma: { light: 0.16, dark: 0.18 } },
   google: { start: 250, end: 275, chroma: { light: 0.16, dark: 0.18 } },
   aws: { start: 60, end: 75, chroma: { light: 0.17, dark: 0.18 } },
+  sambanova: { start: 185, end: 235, chroma: { light: 0.12, dark: 0.14 } },
   unknown: { start: 185, end: 235, chroma: { light: 0.12, dark: 0.14 } },
 };
 
