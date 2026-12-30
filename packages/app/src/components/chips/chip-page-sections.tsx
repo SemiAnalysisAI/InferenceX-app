@@ -565,22 +565,22 @@ export const ChipVsContent = ({ page, locale }: { page: ChipVsPage; locale: Loca
                   <table className="w-full text-xs sm:text-sm">
                     <thead>
                       <tr className="border-b border-border/30 text-xs text-muted-foreground">
-                        <th scope="col" className="px-2 py-2.5 text-left font-medium sm:px-4">
+                        <th scope="col" className="px-1.5 py-2.5 text-left font-medium sm:px-4">
                           <span className="sr-only">{t.vsSpecTableCaption}</span>
                         </th>
                         <th
                           scope="col"
-                          className="px-2 py-2.5 text-right font-medium text-foreground sm:px-4"
+                          className="px-1.5 py-2.5 text-right font-medium text-foreground sm:px-4"
                         >
                           {page.a.label}
                         </th>
                         <th
                           scope="col"
-                          className="px-2 py-2.5 text-right font-medium text-foreground sm:px-4"
+                          className="px-1.5 py-2.5 text-right font-medium text-foreground sm:px-4"
                         >
                           {page.b.label}
                         </th>
-                        <th scope="col" className="px-2 py-2.5 text-right font-medium sm:px-4">
+                        <th scope="col" className="px-1.5 py-2.5 text-right font-medium sm:px-4">
                           {page.a.label} / {page.b.label}
                         </th>
                       </tr>
@@ -590,17 +590,17 @@ export const ChipVsContent = ({ page, locale }: { page: ChipVsPage; locale: Loca
                         <tr key={row.key}>
                           <th
                             scope="row"
-                            className="px-2 py-2.5 text-left font-medium text-muted-foreground sm:px-4"
+                            className="px-1.5 py-2.5 text-left font-medium text-muted-foreground sm:px-4"
                           >
                             {labels[row.key]}
                           </th>
-                          <td className="px-2 py-2.5 text-right tabular-nums sm:px-4 sm:whitespace-nowrap">
+                          <td className="px-1.5 py-2.5 text-right tabular-nums sm:px-4 sm:whitespace-nowrap">
                             {localizeValue(row.aValue)}
                           </td>
-                          <td className="px-2 py-2.5 text-right tabular-nums sm:px-4 sm:whitespace-nowrap">
+                          <td className="px-1.5 py-2.5 text-right tabular-nums sm:px-4 sm:whitespace-nowrap">
                             {localizeValue(row.bValue)}
                           </td>
-                          <td className="px-2 py-2.5 text-right whitespace-nowrap tabular-nums text-muted-foreground sm:px-4">
+                          <td className="px-1.5 py-2.5 text-right whitespace-nowrap tabular-nums text-muted-foreground sm:px-4">
                             {row.ratio ?? t.vsRatioNa}
                           </td>
                         </tr>
