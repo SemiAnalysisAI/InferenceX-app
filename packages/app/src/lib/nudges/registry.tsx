@@ -26,7 +26,6 @@ import {
   RECAP_MODAL_ID,
   RECAP_MODAL_REPEAT_MS,
   RECAP_MODAL_STORAGE_KEY,
-  RECAP_MODAL_WATCH_SECONDS,
 } from '@/lib/nudges/recap-modal';
 import {
   GRADIENT_NUDGE_EVENT,
@@ -282,14 +281,12 @@ export const NUDGE_REGISTRY: NudgeDefinition[] = [
       icon: Film,
       title: 'InferenceX 2026 Recap',
       titleZh: 'InferenceX 2026 年度回顾',
-      description:
-        'A 94-second video with sound. Press play to start it. You can close it after watching 30 seconds.',
-      descriptionZh: '时长 94 秒的有声视频，点击播放即可观看，看满 30 秒后可关闭。',
+      description: 'A 94-second video with sound. Press play to start it.',
+      descriptionZh: '时长 94 秒的有声视频，点击播放即可观看。',
       testId: 'recap-modal',
       centered: true,
       // As wide as 16:9 allows without pushing the player past the viewport's height.
       maxWidthClass: 'max-w-[min(64rem,calc((100dvh-6rem)*16/9))]',
-      watchSecondsToClose: RECAP_MODAL_WATCH_SECONDS,
     },
     analytics: {
       shown: 'recap_modal_shown',

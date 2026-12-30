@@ -1,11 +1,10 @@
 'use client';
 
 import { Play } from 'lucide-react';
-import { type RefObject, use, useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 
 import { track } from '@/lib/analytics/analytics';
 import type { Locale } from '@/lib/i18n/i18n';
-import { ModalPlaybackContext } from '@/lib/nudges/modal-playback';
 
 const STRINGS = {
   en: { play: 'Play video', video: 'InferenceX 2026 recap video' },
@@ -15,15 +14,11 @@ const STRINGS = {
 /**
  * Sends `recap_modal_watched` with the seconds played since its last event, so a visitor's watch
  * time is the sum of their events. Following `currentTime` leaves out pauses, stalls and seeks, and
- * counts replays again. `onPlayed` gets the running total.
+ * counts replays again.
  */
-function useWatchTime(
-  videoRef: RefObject<HTMLVideoElement | null>,
-  onPlayed: (seconds: number) => void,
-): () => void {
+function useWatchTime(videoRef: RefObject<HTMLVideoElement | null>): () => void {
   const lastTime = useRef<number | null>(null);
   const unsent = useRef(0);
-  const total = useRef(0);
 
   const sample = (video: HTMLVideoElement) => {
     if (video.seeking) {
@@ -32,10 +27,7 @@ function useWatchTime(
     }
     const time = video.currentTime;
     if (lastTime.current !== null && time > lastTime.current) {
-      const played = (time - lastTime.current) / video.playbackRate;
-      unsent.current += played;
-      total.current += played;
-      onPlayed(total.current);
+      unsent.current += (time - lastTime.current) / video.playbackRate;
     }
     lastTime.current = time;
   };
@@ -82,8 +74,7 @@ export default function RecapVideo({ locale }: { locale: Locale }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [started, setStarted] = useState(false);
 
-  const onPlayed = use(ModalPlaybackContext);
-  const onTimeUpdate = useWatchTime(videoRef, onPlayed);
+  const onTimeUpdate = useWatchTime(videoRef);
 
   const start = () => {
     const video = videoRef.current;
@@ -108,8 +99,6 @@ export default function RecapVideo({ locale }: { locale: Locale }) {
         tabIndex={started ? 0 : -1}
         aria-label={t.video}
         onTimeUpdate={onTimeUpdate}
-        // Nobody can watch a video that will not load, so do not make them.
-        onError={() => onPlayed(Infinity)}
         onEnded={() => track('recap_modal_completed')}
         data-testid="recap-video"
         className="size-full"
