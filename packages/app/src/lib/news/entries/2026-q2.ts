@@ -474,9 +474,10 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
       model: 'DeepSeek-R1-0528',
       sequence: '8k/1k',
       precision: 'fp8',
-      gpus: ['b300_sglang'],
+      gpus: ['b300_sglang', 'b300_sglang_mtp'],
       before: '2026-05-13',
       after: '2026-05-17',
+      runs: { before: '25763411370', after: '25980015344' },
     },
     en: {
       title: 'SGLang 0.5.12 makes DeepSeek R1 up to 4.6x faster on B300',

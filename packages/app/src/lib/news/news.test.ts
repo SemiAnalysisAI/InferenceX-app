@@ -176,6 +176,16 @@ describe('news entries', () => {
     expect(mixed.map((entry) => entry.id)).toEqual([]);
   });
 
+  it('draw the speculative decoding line a fixed-length announcement is about', () => {
+    const missing = entries.filter(
+      ({ compare, en }) =>
+        compare?.sequence &&
+        /\bMTP\b|\bEAGLE/u.test(`${en.title} ${en.summary}`) &&
+        !compare.gpus.some((key) => key.endsWith('_mtp')),
+    );
+    expect(missing.map((entry) => entry.id)).toEqual([]);
+  });
+
   it('open every optimization on its before and after curves', () => {
     const missing = entries.filter((entry) => entry.tag === 'optimization' && !entry.compare);
     expect(missing.map((entry) => entry.id)).toEqual([]);
