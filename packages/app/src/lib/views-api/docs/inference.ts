@@ -72,8 +72,8 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'string',
     description: text(
-      'Y-axis metric key or config key, e.g. tpPerGpu or y_tokensPerDollarN (see options → metrics). The old role-specific keys are rewritten onto role: y_measuredPrefillAvgPower → y_measuredAvgPower + role=prefill, y_measuredDecodeAvgPower → y_measuredAvgPower + role=decode, y_measuredPrefillJPerInputToken → y_measuredJPerInputToken + role=prefill, y_measuredDecodeJPerOutputToken → y_measuredJPerOutputToken + role=decode (an explicit role wins).',
-      'Y 轴指标键或配置键，如 tpPerGpu 或 y_tokensPerDollarN（见 options → metrics）。旧的按角色区分的指标键会改写为 role：y_measuredPrefillAvgPower → y_measuredAvgPower + role=prefill，y_measuredDecodeAvgPower → y_measuredAvgPower + role=decode，y_measuredPrefillJPerInputToken → y_measuredJPerInputToken + role=prefill，y_measuredDecodeJPerOutputToken → y_measuredJPerOutputToken + role=decode（显式 role 优先）。',
+      'Y-axis metric key or config key, e.g. tpPerGpu or y_tokensPerDollarH (see options → metrics). The old role-specific keys are rewritten onto role: y_measuredPrefillAvgPower → y_measuredAvgPower + role=prefill, y_measuredDecodeAvgPower → y_measuredAvgPower + role=decode, y_measuredPrefillJPerInputToken → y_measuredJPerInputToken + role=prefill, y_measuredDecodeJPerOutputToken → y_measuredJPerOutputToken + role=decode (an explicit role wins).',
+      'Y 轴指标键或配置键，如 tpPerGpu 或 y_tokensPerDollarH（见 options → metrics）。旧的按角色区分的指标键会改写为 role：y_measuredPrefillAvgPower → y_measuredAvgPower + role=prefill，y_measuredDecodeAvgPower → y_measuredAvgPower + role=decode，y_measuredPrefillJPerInputToken → y_measuredJPerInputToken + role=prefill，y_measuredDecodeJPerOutputToken → y_measuredJPerOutputToken + role=decode（显式 role 优先）。',
     ),
     schema: { type: 'string', default: 'y_tokensPerDollarH' },
     example: 'y_tpPerGpu',
@@ -1355,6 +1355,6 @@ export const operations: ApiOperation[] = [
     parameters,
     responses,
     responseShapeName: 'InferenceView',
-    curlUrl: `${API_BASE_URL}/api/v1/views/inference?model=Kimi-K3&metric=y_tokensPerDollarN&scenario=agentic-traces`,
+    curlUrl: `${API_BASE_URL}/api/v1/views/inference?model=Kimi-K3&metric=y_tokensPerDollarH&scenario=agentic-traces`,
   },
 ];

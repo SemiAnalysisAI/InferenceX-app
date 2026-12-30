@@ -823,8 +823,9 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
 };
 
 const collectiveXExamples: Record<string, string> = {
-  activeSeries: '160:b200-nscale-deepep-v2-kimi-k3-1-pro-normal-decode-ep8-speedbench-coding-bf16',
-  swapSeries: '170__swap-h200-dgxc-contiguous-0__1',
+  activeSeries:
+    '1797825110:b200-nscale-deepep-v2-kimi-k3-1-pro-normal-decode-ep8-speedbench-coding-bf16',
+  swapSeries: '1797825110__swap-h200-dgxc-contiguous-0__1',
   backend: 'all',
   epSize: '8',
   modes: 'all',
@@ -832,7 +833,7 @@ const collectiveXExamples: Record<string, string> = {
   percentile: 'p50',
   phase: 'decode',
   precision: 'bf16',
-  runs: '160',
+  runs: '1797825110',
   sku: 'b200',
   suite: 'ep',
   swapDirection: 'h2d',
@@ -976,7 +977,7 @@ export function viewParameter(view: ReadonlyView, name: string): ApiParameter {
         : name === 'model'
           ? 'DeepSeek-V4-Pro'
           : name === 'runId'
-            ? '123'
+            ? '42626988505'
             : name === 'pue'
               ? '1.5'
               : '',
@@ -1477,17 +1478,17 @@ export const operations: ApiOperation[] = Object.entries(NEW_VIEWS).map(
                   apiVersion: 'v1',
                   params: {
                     workload: 'kimi-k3.1-pro',
-                    runs: ['160'],
+                    runs: ['1797825110'],
                     epSize: 8,
                     phase: 'decode',
-                    modes: ['normal'],
-                    precision: 'bf16',
+                    modes: ['low-latency', 'normal'],
+                    precision: 'fp8',
                     sku: 'all',
                     backend: 'all',
                     operation: 'pair_period',
                     activeSeries: [
-                      '160:b200-nscale-deepep-v2-kimi-k3-1-pro-normal-decode-ep8-speedbench-coding-bf16',
-                      '160:b200-nscale-deepep-v26-kimi-k3-1-pro-normal-decode-ep8-speedbench-coding-bf16',
+                      '1797825110:b200-nscale-deepep-v2-kimi-k3-1-pro-low-latency-decode-ep8-speedbench-coding-fp8',
+                      '1797825110:b200-nscale-deepep-v2-kimi-k3-1-pro-normal-decode-ep8-speedbench-coding-fp8',
                     ],
                   },
                   options: {
@@ -1616,7 +1617,7 @@ export const operations: ApiOperation[] = Object.entries(NEW_VIEWS).map(
         .split('-')
         .map((word) => word[0].toUpperCase() + word.slice(1))
         .join('')}View`,
-      curlUrl: `${API_BASE_URL}/api/v1/views/${view}${view === 'collectivex' ? `?v=${COLLECTIVEX_READER_VERSION}` : view === 'gpu-metrics' ? '?runId=123' : view.includes('profit') || view === 'first-token' || view === 'cache-reuse' ? '?model=DeepSeek-V4-Pro' : ''}`,
+      curlUrl: `${API_BASE_URL}/api/v1/views/${view}${view === 'collectivex' ? `?v=${COLLECTIVEX_READER_VERSION}` : view === 'gpu-metrics' ? '?runId=42626988505' : view.includes('profit') || view === 'first-token' || view === 'cache-reuse' ? '?model=DeepSeek-V4-Pro' : ''}`,
     };
   },
 );

@@ -85,6 +85,15 @@ describe('OpenAPI document', () => {
     expect(misdescribed.map(({ id }) => id)).toEqual([]);
   });
 
+  it('publishes calls that answer with JSON instead of a redirect', () => {
+    const redirected = apiOperations.filter(
+      ({ parameters, curlUrl }) =>
+        parameters.some(({ name }) => name === 'redirect') &&
+        new URL(curlUrl).searchParams.get('redirect') !== '0',
+    );
+    expect(redirected.map(({ id }) => id)).toEqual([]);
+  });
+
   it('accepts benchmark rows as the routes send them', () => {
     expect(mismatches('BenchmarkRows', [toBenchmarkApiRow(storedRow)])).toEqual([]);
     expect(mismatches('BenchmarkRows', [storedRow])).toEqual([]);
