@@ -50,7 +50,7 @@ export function buildScale(config: ScaleConfig, range: [number, number]): BuiltS
     }
 
     case 'time': {
-      const t = d3.scaleTime().domain(config.domain).range(range);
+      const t = d3.scaleUtc().domain(config.domain).range(range);
       return config.nice === false ? t : t.nice();
     }
   }

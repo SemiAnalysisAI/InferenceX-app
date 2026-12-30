@@ -324,7 +324,7 @@ function RateChart({
   // rather than leaving the opening weeks empty.
   const firstIndex = d3.min(plotted, (p) => p.index) ?? 0;
   const xDate = d3
-    .scaleTime()
+    .scaleUtc()
     .domain([times[firstIndex], times.at(-1)!])
     .range([0, width]);
   const xAge = d3
