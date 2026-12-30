@@ -346,6 +346,8 @@ const COVERED_CURVE_COST = 120;
 const CLOSE_CURVE_COST = 80;
 const COVERED_OWN_CURVE_COST = 30;
 const CROSSED_PILL_COST = 40;
+/** While zoomed in, a pill whose cheapest spot costs this much is left out. */
+const ZOOMED_COST_LIMIT = 300;
 
 function turn(p: CartesianPoint, q: CartesianPoint, r: CartesianPoint): number {
   return Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
@@ -541,13 +543,14 @@ function cheapestSpot(
   scene: PillScene,
   anchors: readonly CartesianPoint[],
   offset: CartesianPoint,
+  limit: number,
 ): PillSpot | undefined {
   const { local, bounds } = scene;
   const columnStep = (local.right - local.left) / 2;
   const rowHeight = local.bottom - local.top + 4;
   let best: ReturnType<typeof rateSpot>;
   const consider = (anchor: CartesianPoint, x: number, y: number, besideAnchor = false) => {
-    best = rateSpot(scene, anchor, x, y, besideAnchor, best?.cost ?? Infinity) ?? best;
+    best = rateSpot(scene, anchor, x, y, besideAnchor, best?.cost ?? limit) ?? best;
   };
 
   const slots = anchors.map((anchor) => {
@@ -604,7 +607,8 @@ function layoutPills(
     if (moved) leaders.push([anchor, nearestInRect(anchor, box)]);
   };
 
-  // A pill keeps its spot through a zoom until the spot is taken or would name another curve.
+  // A pill keeps its spot through a zoom until the spot is taken or gets too costly.
+  const costLimit = keepSpots ? ZOOMED_COST_LIMIT : Infinity;
   const kept = new Map<SVGGElement, PillSpot>();
   if (keepSpots && bounds) {
     for (const { node, label } of items) {
@@ -612,8 +616,7 @@ function layoutPills(
       if (!local) continue;
       const scene = sceneFor(label.key, local, bounds);
       const held = heldSpot(node, scene.own, bounds);
-      const spot =
-        held && rateSpot(scene, held.anchor, held.tx, held.ty, !held.moved, MISLEADING_COST);
+      const spot = held && rateSpot(scene, held.anchor, held.tx, held.ty, !held.moved, costLimit);
       if (!spot) continue;
       kept.set(node, spot);
       occupy(spot);
@@ -724,12 +727,14 @@ function layoutPills(
       const scene = sceneFor(label.key, local, bounds);
       chosen =
         kept.get(node) ??
-        cheapestSpot(scene, primaryInside ? [primary, ...alternates] : alternates, {
-          x: offsetX,
-          y: offsetY,
-        });
+        cheapestSpot(
+          scene,
+          primaryInside ? [primary, ...alternates] : alternates,
+          { x: offsetX, y: offsetY },
+          costLimit,
+        );
       // Only when every spot is taken does a pill overlap another one.
-      if (!chosen && primaryInside) {
+      if (!chosen && primaryInside && !keepSpots) {
         chosen = { ...clampAt([tx0, ty0]), anchor: primary, moved: false };
       }
       if (chosen) {

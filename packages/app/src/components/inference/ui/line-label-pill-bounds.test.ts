@@ -816,6 +816,32 @@ describe('labelEverySeries names every curve', () => {
     expect(pillBox(zoomGroup, 'A')).toEqual(before);
   });
 
+  it('leaves a pill out while zoomed in when it only has room far from its curve', () => {
+    const { zoomGroup } = renderChart(true, { width: 950, height: 516 });
+    const short = {
+      key: 'short',
+      points: [
+        { x: 60, y: 255 },
+        { x: 90, y: 255 },
+      ],
+    };
+    const labels = firstPoints([short]);
+    const options = {
+      seriesAttribute: 'data-hw-key',
+      labelEverySeries: true,
+      occluders: [short, ...stripes(0, 510), ...stripes(5, 515)],
+    };
+    const opacity = () => zoomGroup.select<SVGGElement>('.line-label').style('opacity');
+    renderLineLabels(zoomGroup, labels, options);
+    const box = pillBox(zoomGroup, 'short');
+    expect(gapTo(box, short.points)).toBeGreaterThan(300);
+    updateRenderedLineLabels(zoomGroup, labels, { ...options, zoom: 2 });
+    expect(opacity()).toBe('0');
+    updateRenderedLineLabels(zoomGroup, labels, { ...options, zoom: 1 });
+    expect(opacity()).toBe('1');
+    expect(pillBox(zoomGroup, 'short')).toEqual(box);
+  });
+
   it('still shows only the top few pills when another curve enters a narrow plot', () => {
     const options = { seriesAttribute: 'data-hw-key', labelEverySeries: true };
     const { zoomGroup } = renderChart(true, { width: 280, height: 400 });
