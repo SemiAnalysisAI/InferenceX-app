@@ -8,7 +8,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
 
-import { InferenceProvider, useInferenceActions } from '@/components/inference/InferenceContext';
+import {
+  InferenceProvider,
+  useInferenceActions,
+  useInferenceFilters,
+} from '@/components/inference/InferenceContext';
 import { EngineComparisonConflictNotice } from '@/components/inference/ui/engine-comparison-conflict-notice';
 import type { InferenceActionsContextType } from '@/components/inference/types';
 import { EphemeralUrlStateContext } from '@/hooks/useUrlState';
@@ -65,9 +69,11 @@ const fetchMock = vi.fn((input: string) => {
 let actions: InferenceActionsContextType | null = null;
 let setScenario: ((scenario: Scenario) => void) | null = null;
 let scenario: Scenario | null = null;
+let selectedGPUs: string[] = [];
 
 function Probe() {
   actions = useInferenceActions();
+  selectedGPUs = useInferenceFilters().selectedGPUs;
   setScenario = useGlobalFilterActions().setSelectedScenario;
   scenario = useGlobalFilterSelection().effectiveScenario;
   return <EngineComparisonConflictNotice />;
@@ -82,6 +88,28 @@ async function settle(until: () => boolean): Promise<void> {
 }
 
 const notice = () => document.querySelector('[data-testid="engine-comparison-conflict-notice"]');
+const switchButton = () => notice()!.querySelector<HTMLButtonElement>('button:not([aria-label])')!;
+
+async function renderPage(initialScenario: Scenario) {
+  act(() =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <EphemeralUrlStateContext.Provider value>
+          <GlobalFilterProvider
+            initialModel={Model.DeepSeek_V4_Pro}
+            initialScenario={initialScenario}
+            initialPrecisions={[Precision.FP4]}
+          >
+            <InferenceProvider activeTab="inference">
+              <Probe />
+            </InferenceProvider>
+          </GlobalFilterProvider>
+        </EphemeralUrlStateContext.Provider>
+      </QueryClientProvider>,
+    ),
+  );
+  await settle(() => scenario === initialScenario && fetchMock.mock.calls.length > 0);
+}
 
 beforeEach(() => {
   stubGlobal('fetch', fetchMock);
@@ -101,24 +129,7 @@ afterEach(() => {
 
 describe('engine conflict notice for a reader GPU comparison', () => {
   it('explains the drop when a sequence switch splits GPUs the reader picked', async () => {
-    act(() =>
-      root.render(
-        <QueryClientProvider client={client}>
-          <EphemeralUrlStateContext.Provider value>
-            <GlobalFilterProvider
-              initialModel={Model.DeepSeek_V4_Pro}
-              initialScenario={Scenario.OneK_OneK}
-              initialPrecisions={[Precision.FP4]}
-            >
-              <InferenceProvider activeTab="inference">
-                <Probe />
-              </InferenceProvider>
-            </GlobalFilterProvider>
-          </EphemeralUrlStateContext.Provider>
-        </QueryClientProvider>,
-      ),
-    );
-    await settle(() => scenario === Scenario.OneK_OneK && fetchMock.mock.calls.length > 0);
+    await renderPage(Scenario.OneK_OneK);
 
     act(() => actions!.setSelectedGPUs(['b300_vllm', 'b300_sglang']));
     await settle(() => false);
@@ -127,5 +138,18 @@ describe('engine conflict notice for a reader GPU comparison', () => {
     act(() => setScenario!(Scenario.EightK_OneK));
     await settle(() => notice() !== null);
     expect(notice()?.textContent).toContain('SGLang');
+  });
+
+  it('switches a blocked GPU pick to the other engine', async () => {
+    await renderPage(Scenario.EightK_OneK);
+    await settle(() => false);
+    act(() => actions!.setSelectedGPUs(['b300_vllm']));
+    act(() => void actions!.setSelectedGPUs(['b300_vllm', 'b300_sglang']));
+    expect(selectedGPUs).toEqual(['b300_vllm']);
+
+    expect(switchButton().textContent).toBe('Switch to B300 (SGLang)');
+    act(() => switchButton().click());
+    expect(selectedGPUs).toEqual(['b300_sglang']);
+    expect(notice()).toBeNull();
   });
 });

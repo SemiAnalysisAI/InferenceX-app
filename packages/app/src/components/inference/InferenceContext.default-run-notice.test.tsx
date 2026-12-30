@@ -151,6 +151,7 @@ async function settle(until: () => boolean) {
   for (let pass = 0; pass < 5; pass++) await act(() => sleep(0));
 }
 const notice = () => document.querySelector('[data-testid="engine-comparison-conflict-notice"]');
+const switchButton = () => notice()!.querySelector<HTMLButtonElement>('button:not([aria-label])')!;
 
 let root: Root;
 let container: HTMLDivElement;
@@ -169,29 +170,33 @@ afterEach(() => {
   unstubAllGlobals();
 });
 
+async function renderPage(initialScenario: Scenario) {
+  window.history.replaceState(null, '', '/infx/inference');
+  refreshUrlParams();
+  act(() =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <EphemeralUrlStateContext.Provider value>
+          <GlobalFilterProvider
+            initialModel={Model.DeepSeek_V4_Pro}
+            initialScenario={initialScenario}
+            initialPrecisions={['fp4']}
+          >
+            <InferenceProvider activeTab="inference">
+              <Probe />
+              <EngineComparisonConflictNotice />
+            </InferenceProvider>
+          </GlobalFilterProvider>
+        </EphemeralUrlStateContext.Provider>
+      </QueryClientProvider>,
+    ),
+  );
+  await settle(() => !loading && activeHwTypes.size > 0);
+}
+
 describe('engine conflict notice of a scope reset made while the default run loads', () => {
   it('stays closed once the reader dismisses it and the preferred rows land', async () => {
-    window.history.replaceState(null, '', '/infx/inference');
-    refreshUrlParams();
-    act(() =>
-      root.render(
-        <QueryClientProvider client={client}>
-          <EphemeralUrlStateContext.Provider value>
-            <GlobalFilterProvider
-              initialModel={Model.DeepSeek_V4_Pro}
-              initialScenario={Scenario.EightK_OneK}
-              initialPrecisions={['fp4']}
-            >
-              <InferenceProvider activeTab="inference">
-                <Probe />
-                <EngineComparisonConflictNotice />
-              </InferenceProvider>
-            </GlobalFilterProvider>
-          </EphemeralUrlStateContext.Provider>
-        </QueryClientProvider>,
-      ),
-    );
-    await settle(() => !loading && activeHwTypes.size > 0);
+    await renderPage(Scenario.EightK_OneK);
     // A legend pick on 8k/1k, so the AgentX reset reports the engine family it drops.
     act(() => actions!.toggleHwType('b200_vllm'));
     act(() => startTransition(() => actions!.setSelectedScenario(Scenario.AgenticTraces)));
@@ -205,6 +210,27 @@ describe('engine conflict notice of a scope reset made while the default run loa
     gate.resolve();
     await settle(() => !loading);
     expect([...activeHwTypes].toSorted()).toEqual(['b200_vllm', 'vr200_trt']);
+    expect(notice()).toBeNull();
+  });
+});
+
+describe('engine conflict notice of a blocked legend click', () => {
+  beforeEach(async () => {
+    gate.resolve();
+    await renderPage(Scenario.AgenticTraces);
+    act(() => actions!.toggleHwType('b200_vllm'));
+    expect([...activeHwTypes].toSorted()).toEqual(['b200_sglang', 'vr200_trt']);
+  });
+
+  it('switches the chip to the clicked engine and keeps the other chips', () => {
+    expect(switchButton().textContent).toBe('Switch to B200 (vLLM)');
+    act(() => switchButton().click());
+    expect([...activeHwTypes].toSorted()).toEqual(['b200_vllm', 'vr200_trt']);
+    expect(notice()).toBeNull();
+  });
+
+  it('closes once the reader hides the other engine', () => {
+    act(() => actions!.removeHwType('b200_sglang'));
     expect(notice()).toBeNull();
   });
 });

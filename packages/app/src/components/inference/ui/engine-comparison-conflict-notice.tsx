@@ -26,8 +26,14 @@ import type { Locale } from '@/lib/i18n/i18n';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/shared/utils';
 
+/** The config a blocked click asked for, from the chart legend or the chip picker. */
+export interface BlockedPick {
+  hw: string;
+  source: 'legend' | 'picker';
+}
+
 export type EngineComparisonConflictDetail =
-  | { kind: 'blocked'; attempted: string; existing: string | null }
+  | { kind: 'blocked'; attempted: string; existing: string | null; pick?: BlockedPick }
   | { kind: 'resolved'; kept: string[]; dropped: string[]; partial: string[] };
 
 function familyLabel(family: string): string {
@@ -129,6 +135,8 @@ interface ConflictState {
   detail: EngineComparisonConflictDetail | null;
   onDismiss: () => void;
   onCompare?: () => void;
+  /** Shows the blocked config in place of the ones it conflicts with. */
+  replacement?: { label: string; onApply: () => void };
 }
 
 const ConflictContext = createContext<ConflictState | null>(null);
@@ -193,7 +201,7 @@ export function EngineComparisonConflictNotice({ className }: { className?: stri
     () => 0,
   );
   if (!state?.detail || !isFirst || typeof document === 'undefined') return null;
-  const { detail, onDismiss, onCompare } = state;
+  const { detail, onDismiss, onCompare, replacement } = state;
 
   const title = onCompare
     ? locale === 'zh'
@@ -205,7 +213,10 @@ export function EngineComparisonConflictNotice({ className }: { className?: stri
         label: locale === 'zh' ? '查看对比提示' : 'Review comparison warning',
         onClick: onCompare,
       }
-    : undefined;
+    : replacement && {
+        label: locale === 'zh' ? `切换到 ${replacement.label}` : `Switch to ${replacement.label}`,
+        onClick: replacement.onApply,
+      };
 
   // Same card as the other bottom-right page toasts (BottomToast): opaque, always expanded.
   return createPortal(
