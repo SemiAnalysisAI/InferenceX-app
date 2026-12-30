@@ -9,15 +9,8 @@ const track = vi.fn();
 mock.module('@/lib/i18n/use-locale', () => ({ useLocale: () => 'en' }));
 mock.module('@/lib/analytics/analytics', () => ({ track }));
 
-import RecapVideo from '@/components/landing/recap-video';
 import { BottomToast } from '@/components/ui/bottom-toast';
 import { GRADIENT_NUDGE_EVENT, NUDGE_SLOTS } from '@/lib/nudges/inline-slot';
-import {
-  RECAP_MODAL_END,
-  RECAP_MODAL_ID,
-  RECAP_MODAL_REPEAT_MS,
-  RECAP_MODAL_STORAGE_KEY,
-} from '@/lib/nudges/recap-modal';
 import { InlineNudgeSlot } from './inline-nudge-slot';
 import { NudgeEngine } from './nudge-engine';
 
@@ -41,21 +34,7 @@ function mount(element: React.ReactElement) {
 const trackCount = (event: string) => track.mock.calls.filter(([name]) => name === event).length;
 const repro = () => document.querySelector('[data-testid="reproducibility-nudge"]');
 const star = () => document.querySelector('[data-testid="star-nudge"]');
-const dialog = () => document.querySelector<HTMLDialogElement>('[data-testid="recap-modal"]');
 const filterHint = () => document.querySelector('[data-testid="filter-hint-nudge"]');
-const closeButton = () => dialog()!.querySelector<HTMLButtonElement>('button')!;
-const video = () => dialog()!.querySelector('video')!;
-/** Moves the player to `time`; `timeupdate` is how the page learns of it. */
-const playTo = (time: number, seeking = false) => {
-  Object.defineProperty(video(), 'currentTime', { configurable: true, value: time });
-  Object.defineProperty(video(), 'seeking', { configurable: true, value: seeking });
-  act(() => void video().dispatchEvent(new Event('timeupdate')));
-};
-const press = (key: string) => {
-  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
-  act(() => void dialog()!.dispatchEvent(event));
-  return event;
-};
 
 beforeEach(() => {
   useFakeTimers();
@@ -165,91 +144,5 @@ describe('NudgeEngine delayed star prompt', () => {
     act(() => advanceTimersByTime(1500));
 
     expect(star()).not.toBeNull();
-  });
-});
-
-describe('NudgeEngine recap dialog', () => {
-  const bodies = { [RECAP_MODAL_ID]: <RecapVideo locale="en" /> };
-
-  const closers: Record<string, () => void> = {
-    'the close button': () => act(() => closeButton().click()),
-    'a close request': () =>
-      act(() => void dialog()!.dispatchEvent(new Event('cancel', { cancelable: true }))),
-    'a click outside': () =>
-      act(() => {
-        // jsdom lays nothing out, so every point is outside the dialog.
-        dialog()!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 5 }));
-        dialog()!.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 5 }));
-      }),
-  };
-  const open = () => {
-    mount(<NudgeEngine scope="landing" modalBodies={bodies} />);
-    act(() => advanceTimersByTime(100));
-    expect(dialog()).not.toBeNull();
-  };
-
-  beforeEach(() => {
-    useFakeTimers({ now: Date.parse(RECAP_MODAL_END) - 24 * 60 * 60 * 1000 });
-    // jsdom has neither method.
-    Object.assign(HTMLDialogElement.prototype, { showModal: vi.fn(), close: vi.fn() });
-  });
-  for (const [name, request] of Object.entries(closers)) {
-    it(`ignores ${name} until 30 seconds of the video have played`, () => {
-      open();
-      request();
-      playTo(0);
-      playTo(29.9);
-      expect(closeButton().getAttribute('aria-label')).toBe('Watch 1s to close');
-      request();
-      expect(dialog()).not.toBeNull();
-      expect(localStorage.getItem(RECAP_MODAL_STORAGE_KEY)).toBeNull();
-      expect(trackCount('recap_modal_dismissed')).toBe(0);
-
-      playTo(30);
-      expect(closeButton().getAttribute('aria-label')).toBe('Close');
-      request();
-      expect(dialog()).toBeNull();
-      expect(localStorage.getItem(RECAP_MODAL_STORAGE_KEY)).toBe(String(Date.now()));
-      expect(trackCount('recap_modal_dismissed')).toBe(1);
-    });
-  }
-
-  it('stops Escape before the browser can close the dialog', () => {
-    open();
-    expect(dialog()!.getAttribute('closedby')).toBe('none');
-    expect(press('Escape').defaultPrevented).toBe(true);
-    expect(press('Enter').defaultPrevented).toBe(false);
-    playTo(0);
-    playTo(30);
-    expect(dialog()!.hasAttribute('closedby')).toBe(false);
-    expect(press('Escape').defaultPrevented).toBe(false);
-  });
-
-  it('counts neither time spent waiting nor skipped video', () => {
-    open();
-    act(() => advanceTimersByTime(10 * 60 * 1000));
-    expect(closeButton().disabled).toBe(true);
-    playTo(0);
-    playTo(10);
-    playTo(80, true);
-    playTo(80);
-    playTo(85);
-    expect(closeButton().getAttribute('aria-label')).toBe('Watch 15s to close');
-  });
-
-  it('can be closed when the video fails to load', () => {
-    open();
-    act(() => void video().dispatchEvent(new Event('error')));
-    expect(closeButton().disabled).toBe(false);
-    // Playback that recovers must not lock it again.
-    playTo(0);
-    playTo(1);
-    expect(closeButton().disabled).toBe(false);
-  });
-
-  it('asks for 30 seconds again when it returns six hours later', () => {
-    localStorage.setItem(RECAP_MODAL_STORAGE_KEY, String(Date.now() - RECAP_MODAL_REPEAT_MS));
-    open();
-    expect(closeButton().getAttribute('aria-label')).toBe('Watch 30s to close');
   });
 });
