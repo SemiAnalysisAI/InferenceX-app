@@ -40,7 +40,6 @@ import {
   useGlobalFilterAvailability,
   useGlobalFilterRun,
   drafterLines,
-  navigationModel,
   useGlobalFilterSelection,
   useGlobalFilterWorkflow,
   useWarmFilterChange,
@@ -415,11 +414,9 @@ export function InferenceProvider({
   const comparisonGuardLifted = engineGuardLifted || (consentSupported && engineConsent.accepted);
 
   const { getUrlParam, setUrlParams, hasUrlParam, isSaved } = useUrlState();
+  if (!isSaved) openLines(selectedModel);
   const isExplicit = isSaved ? hasUrlParam : hasExplicitUrlParam;
   const pathname = usePathname();
-  // After a link, `selectedModel` is still the model of the page being left on this first render.
-  if (!isSaved)
-    openLines(() => navigationModel(pathname, getUrlParam, isExplicit) ?? selectedModel);
   const [hasExplicitRunSelection, setHasExplicitRunSelection] = useState(() =>
     Boolean(getUrlParam('g_rundate') || getUrlParam('g_runid')),
   );

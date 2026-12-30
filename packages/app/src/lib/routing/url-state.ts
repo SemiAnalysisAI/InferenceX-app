@@ -427,12 +427,11 @@ function leaveLines(): void {
 }
 
 /**
- * Opens a dashboard chart on the lines its URL names, else on those the reader left its model
- * with. Later calls of the same page change nothing.
+ * Opens a dashboard chart on the lines its URL names, else on those the reader left `model` with.
+ * Later calls of the same page change nothing.
  */
-export function openLines(modelOnPage: () => string): void {
+export function openLines(model: string): void {
   if (typeof window === 'undefined' || linesOpen || dashboardState) return;
-  const model = modelOnPage();
   setLines(LINE_KEYS.some(hasExplicitUrlParam) ? explicitUrlParams : linesByModel.get(model));
   linesByModel.delete(model);
   linesOpen = true;

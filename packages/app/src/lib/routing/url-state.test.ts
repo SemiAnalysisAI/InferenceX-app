@@ -1332,9 +1332,8 @@ describe('lines of each model', () => {
   /** A reader on the Kimi chart who picked one line there. */
   async function openChartReader() {
     const reader = await openReader(CHARTS['Kimi-K3.1-Pro']);
-    const openLines = (model: string) => reader.openLines(() => model);
     const show = (model: string) => {
-      openLines(model);
+      reader.openLines(model);
       setInferenceNavigationModel(model);
     };
     const chart = (model: keyof typeof CHARTS, query = '') => {
@@ -1343,7 +1342,7 @@ describe('lines of each model', () => {
     };
     show('Kimi-K3.1-Pro');
     reader.writeUrlParams(kimiLines);
-    return { ...reader, openLines, chart };
+    return { ...reader, chart };
   }
 
   beforeEach(() => {

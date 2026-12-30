@@ -320,30 +320,9 @@ function drafterForHardware(model: string, hwKeys: readonly string[]): string | 
 }
 
 /**
- * The model a page opens on, or undefined when it keeps the current one. The route's model wins
- * over the remembered `g_model` unless the URL names one.
+ * Selections the provider applies when `pathname` mounts or changes. The route's model wins over
+ * the remembered `g_model` unless the URL names one.
  */
-export function navigationModel(
-  pathname: string | null | undefined,
-  getUrlParam: (key: UrlStateKey) => string | undefined,
-  isExplicit: (key: UrlStateKey) => boolean,
-): Model | undefined {
-  const routeModel =
-    inferenceModelForPathname(pathname) ??
-    routeModelForPathname(pathname) ??
-    tabDefaultModelForPathname(pathname);
-  if (routeModel === null || isExplicit('g_model')) {
-    const urlModel = getUrlParam('g_model');
-    if (
-      urlModel !== undefined &&
-      (isEnumValue(Model, urlModel) || (isPowerXPathname(pathname) && isVideoModelId(urlModel)))
-    )
-      return urlModel as Model;
-  }
-  return routeModel ?? undefined;
-}
-
-/** Selections the provider applies when `pathname` mounts or changes. */
 export function resolveFilterNavigationOverrides({
   pathname,
   getUrlParam,
@@ -362,9 +341,21 @@ export function resolveFilterNavigationOverrides({
     tcoBasis: tcoBasisFromParam(getUrlParam('g_tco')),
   };
 
+  const tabModel = tabDefaultModelForPathname(pathname);
+  if (tabModel) overrides.model = tabModel;
+  const routeModel = routeModelForPathname(pathname);
+  if (routeModel) overrides.model = routeModel;
   const pathModel = inferenceModelForPathname(pathname);
-  const model = navigationModel(pathname, getUrlParam, isExplicit);
-  if (model !== undefined) overrides.model = model;
+  if (pathModel !== null) overrides.model = pathModel;
+  // A page with a model of its own ignores one remembered from another page.
+  if (isExplicit('g_model') || overrides.model === undefined) {
+    const urlModel = getUrlParam('g_model');
+    if (
+      urlModel !== undefined &&
+      (isEnumValue(Model, urlModel) || (isPowerXPathname(pathname) && isVideoModelId(urlModel)))
+    )
+      overrides.model = urlModel as Model;
+  }
 
   if (isExplicit('i_seq')) {
     const urlScenario = getUrlParam('i_seq');
@@ -918,16 +909,28 @@ export function GlobalFilterProvider({
     seed?.chipBasis ?? initialChipBasis ?? DEFAULT_CHIP_BASIS,
   );
 
-  useIsomorphicLayoutEffect(() => {
-    if (isSaved) return;
-    refreshUrlParams();
-    const overrides = navigationOverrides();
+  const applyRowSelection = (overrides: FilterNavigationOverrides) => {
     if (overrides.model !== undefined) setSelectedModel(overrides.model);
     if (overrides.sequence !== undefined) setSelectedScenario(overrides.sequence);
     if (overrides.precisions) {
       setSelectedPrecisionsRaw(overrides.precisions.selected);
       setPrecisionExplicit(overrides.precisions.explicit);
     }
+    if (overrides.drafter !== undefined) setRequestedDrafter(overrides.drafter);
+  };
+  // The dashboard shell keeps this provider between pages. Waiting for the layout pass would give
+  // the new page the rows of the model being left, which lack the lines and chips asked of it.
+  const [renderedPathname, setRenderedPathname] = useState(pathname);
+  if (renderedPathname !== pathname) {
+    setRenderedPathname(pathname);
+    applyRowSelection(navigationOverrides());
+  }
+
+  useIsomorphicLayoutEffect(() => {
+    if (isSaved) return;
+    refreshUrlParams();
+    const overrides = navigationOverrides();
+    applyRowSelection(overrides);
     if (overrides.runDate !== undefined) {
       requestedRunDateExplicitRef.current = true;
       setRequestedRunDate(overrides.runDate);
@@ -935,7 +938,6 @@ export function GlobalFilterProvider({
     if (overrides.runId !== undefined) setRequestedRunId(overrides.runId);
     setTcoBasis(overrides.tcoBasis);
     if (overrides.chipBasis !== undefined) setChipBasis(overrides.chipBasis);
-    if (overrides.drafter !== undefined) setRequestedDrafter(overrides.drafter);
     setUrlApplied(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);

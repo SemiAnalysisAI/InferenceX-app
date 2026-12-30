@@ -282,6 +282,12 @@ it('opens the chart of another model on its own lines and the first as it was le
   await openChart('/infx/inference/kimi-k3');
   expect(selectedModel).toBe(Model.Kimi_K3);
   expect(active()).toEqual(['b300_vllm']);
+
+  // The default graph of Kimi K3.1 Pro lacks the picked line.
+  await openChart('/infx/inference/kimi-k31-pro');
+  expect(active()).toEqual(['h200_trt']);
+  await openChart('/infx/inference/kimi-k3');
+  expect(active()).toEqual(['b300_vllm']);
   pathname = '/infx/inference';
 });
 
