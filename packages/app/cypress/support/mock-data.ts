@@ -456,6 +456,7 @@ export function createMockGlobalFilterContexts(
     setVideoOffers: namedStub('setVideoOffers_global'),
     availableModels: [Model.DeepSeek_R1],
     availableScenarios: [Scenario.EightK_OneK, Scenario.OneK_OneK],
+    scenarioChips: new Map(),
     availablePrecisions: [Precision.FP4, Precision.FP8],
     availableDates: ['2025-02-28', '2025-03-01'],
     effectiveRunDate: '2025-03-01',
@@ -504,6 +505,7 @@ export function createMockGlobalFilterContexts(
     availability: {
       availableModels: values.availableModels,
       availableScenarios: values.availableScenarios,
+      scenarioChips: values.scenarioChips,
       availablePrecisions: values.availablePrecisions,
       availableDates: values.availableDates,
       availability: values.availability,

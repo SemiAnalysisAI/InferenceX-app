@@ -75,7 +75,7 @@ import {
   countCurvesByPrecision,
   resolveEffectivePrecisions,
 } from '@/lib/benchmarks/default-precisions';
-import { resolveEffectiveScenario } from '@/lib/benchmarks/default-scenario';
+import { resolveEffectiveScenario, type ScenarioChips } from '@/lib/benchmarks/default-scenario';
 import type { WorkflowInfoResponse } from '@/lib/api/api';
 import {
   type AvailabilityIndex,
@@ -141,6 +141,7 @@ export interface GlobalFilterRunContextType {
 export interface GlobalFilterAvailabilityContextType {
   availableModels: Model[];
   availableScenarios: Scenario[];
+  scenarioChips: ScenarioChips;
   availablePrecisions: string[];
   availableDates: string[];
   availability: AvailabilityIndex | undefined;
@@ -541,16 +542,24 @@ export function resolveAvailableModels(
   return [...registered, ...unregistered];
 }
 
-export function resolveAvailableScenarios(
+/** The chips measured per scenario. A loaded run counts as one more chip. */
+export function resolveScenarioChips(
   modelLines: readonly AvailabilityLine[],
   unofficialAvailable: readonly AvailableModelScenario[],
   selectedModel: Model,
-): Scenario[] {
-  const unofficialSeqs = unofficialAvailable
-    .filter((a) => a.model === selectedModel)
-    .map((a) => a.sequence as Scenario);
-  const dbSeqs = modelLines.map((line) => line.sequence).filter((s): s is Scenario => s !== null);
-  const merged = [...new Set([...dbSeqs, ...unofficialSeqs])].filter(
+): ScenarioChips {
+  const chips = new Map<string, Set<string>>();
+  const add = (scenario: string, chip: string) =>
+    chips.set(scenario, (chips.get(scenario) ?? new Set()).add(chip));
+  for (const line of modelLines) if (line.sequence !== null) add(line.sequence, line.hardware);
+  for (const run of unofficialAvailable) {
+    if (run.model === selectedModel) add(run.sequence, 'unofficial');
+  }
+  return chips;
+}
+
+export function resolveAvailableScenarios(chips: ScenarioChips, selectedModel: Model): Scenario[] {
+  const merged = ([...chips.keys()] as Scenario[]).filter(
     (s) => !isScenarioHiddenForModel(selectedModel, s),
   );
   return merged.length > 0
@@ -734,11 +743,13 @@ export function resolveFilterSelection(
         resolveDrafterVariant(model, request.drafter),
       )
     : [];
+  const chips = resolveScenarioChips(modelLines, unofficialAvailable, model);
   const resolvedScenario = resolveEffectiveScenario({
     selectedScenario: request.selectedScenario,
-    availableScenarios: resolveAvailableScenarios(modelLines, unofficialAvailable, model),
+    availableScenarios: resolveAvailableScenarios(chips, model),
     availabilityLoaded: isAvailabilityLoaded(availability, unofficialAvailable, model),
     scenarioExplicit: request.scenarioExplicit,
+    chips,
   });
   const effectiveScenario = resolvedScenario ?? APP_DEFAULT_SCENARIO;
   const scenarioLines = modelLines.filter((line) => line.sequence === effectiveScenario);
@@ -1014,9 +1025,13 @@ export function GlobalFilterProvider({
     }
   }, [unofficialAvailable, selectedModel, featureGateUnlocked, isExplicit, getUrlParam]);
 
-  const availableScenarios = useMemo(
-    () => resolveAvailableScenarios(modelLines, offeredAvailable, selectedModel),
+  const scenarioChips = useMemo(
+    () => resolveScenarioChips(modelLines, offeredAvailable, selectedModel),
     [modelLines, offeredAvailable, selectedModel],
+  );
+  const availableScenarios = useMemo(
+    () => resolveAvailableScenarios(scenarioChips, selectedModel),
+    [scenarioChips, selectedModel],
   );
 
   const availabilityLoaded = useMemo(
@@ -1031,8 +1046,9 @@ export function GlobalFilterProvider({
         availableScenarios,
         availabilityLoaded,
         scenarioExplicit,
+        chips: scenarioChips,
       }),
-    [selectedScenario, availableScenarios, availabilityLoaded, scenarioExplicit],
+    [selectedScenario, availableScenarios, availabilityLoaded, scenarioExplicit, scenarioChips],
   );
   const scenarioResolved = resolvedScenario !== null;
   const effectiveScenario = resolvedScenario ?? APP_DEFAULT_SCENARIO;
@@ -1265,6 +1281,7 @@ export function GlobalFilterProvider({
     () => ({
       availableModels,
       availableScenarios,
+      scenarioChips,
       availablePrecisions,
       availableDates,
       availability,
@@ -1276,6 +1293,7 @@ export function GlobalFilterProvider({
     [
       availableModels,
       availableScenarios,
+      scenarioChips,
       availablePrecisions,
       availableDates,
       availability,

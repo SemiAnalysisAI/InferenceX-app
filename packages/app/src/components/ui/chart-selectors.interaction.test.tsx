@@ -379,6 +379,36 @@ describe('Chart Selectors', () => {
       expect(get('[data-select-option]', group).textContent).toBe('8K / 1K (deprecated)');
     });
 
+    it.each([
+      ['/infx/inference/glm-5-3', 'MI355X only'],
+      ['/zh/infx/inference/glm-5-3', '仅 MI355X'],
+    ])('names the chip of a scenario that has only one, on %s', async (pathname, hint) => {
+      render(
+        <PathnameContext.Provider value={pathname}>
+          <TooltipProvider delayDuration={0}>
+            <ScenarioSelector
+              value={Scenario.AgenticTraces}
+              onChange={() => {}}
+              availableScenarios={[Scenario.EightK_OneK, Scenario.AgenticTraces]}
+              chips={
+                new Map([
+                  [Scenario.EightK_OneK, new Set(['mi355x'])],
+                  [Scenario.AgenticTraces, new Set(['mi355x', 'b200'])],
+                ])
+              }
+              model={Model.GLM_5_2}
+              data-testid="scenario-selector"
+            />
+          </TooltipProvider>
+        </PathnameContext.Provider>,
+      );
+      await openSelect('scenario-selector');
+      expect(get('[data-value="8k/1k"]').textContent).toBe(`8K / 1K${hint}`);
+      expect(get('[data-value="agentic-traces"]').textContent).toBe(
+        pathname.startsWith('/zh') ? '智能体' : 'Agentic',
+      );
+    });
+
     it('keeps 8K/1K in the default group for models still sweeping it', async () => {
       render(
         <TooltipProvider delayDuration={0}>

@@ -36,11 +36,13 @@ import {
   scenarioKind,
 } from '@/lib/catalog/data-mappings';
 import {
+  HW_REGISTRY,
   modelDrafterVariants,
   modelHasEngineSwitch,
   resolveDrafterVariant,
 } from '@semianalysisai/inferencex-constants';
 
+import type { ScenarioChips } from '@/lib/benchmarks/default-scenario';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { AGENTX_ROUTE } from '@/lib/routing/dashboard-routes';
 
@@ -65,6 +67,7 @@ const STRINGS = {
     precisionTooltip:
       "Numerical precision used for model weights. Lower precision like 'FP4' uses less memory and increases throughput but may slightly reduce accuracy compared to higher precisions like 'FP8'.",
     fixedSequenceLength: 'Fixed Sequence Length',
+    onlyChip: (name: string) => `${name} only`,
     deprecatedScenarioLabel: (label: string) => `${label} (deprecated)`,
     experimentalSupport: 'Experimental Support (WIP)',
     nonStandardized: 'Non-Standardized',
@@ -102,6 +105,7 @@ const STRINGS = {
     precisionTooltip:
       '模型权重的数值精度。FP4 等低精度占用更少显存并提高吞吐量，但与 FP8 等高精度相比可能略微降低准确度。',
     fixedSequenceLength: '固定序列长度',
+    onlyChip: (name: string) => `仅 ${name}`,
     deprecatedScenarioLabel: (label: string) => `${label}（已弃用）`,
     experimentalSupport: '实验性支持（开发中）',
     nonStandardized: '非标准化',
@@ -526,6 +530,8 @@ interface ScenarioSelectorProps {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   availableScenarios: string[];
+  /** Names the chip of a scenario that has only one, so nobody opens it to compare. */
+  chips?: ScenarioChips;
   model?: Model | null;
   'data-testid'?: string;
   /** Called with a scenario once the user shows intent toward its option. */
@@ -540,6 +546,7 @@ export function ScenarioSelector({
   open,
   onOpenChange,
   availableScenarios,
+  chips,
   model,
   'data-testid': testId,
   onOptionIntent,
@@ -558,9 +565,16 @@ export function ScenarioSelector({
       ? t.deprecatedScenarioLabel(label)
       : label;
   };
+  const onlyChipOf = (seq: string) => {
+    const measured = chips?.get(seq);
+    const [chip] = measured?.size === 1 ? measured : [];
+    const label = chip && HW_REGISTRY[chip]?.label;
+    return label && <span className="text-xs text-muted-foreground">{t.onlyChip(label)}</span>;
+  };
   const toScenarioOption = (seq: string) => ({
     value: seq,
     label: scenarioLabel(seq),
+    badge: onlyChipOf(seq),
     help:
       scenarioKind(seq as Scenario) === 'agentic' ? (
         <p>

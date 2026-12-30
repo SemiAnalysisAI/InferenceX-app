@@ -14,6 +14,7 @@ import {
 } from '@/components/inference/metric-registry';
 import { ScenarioSelector } from '@/components/ui/chart-selectors';
 import { track } from '@/lib/analytics/analytics';
+import { useGlobalFilterAvailability } from '@/providers/GlobalFilterContext';
 
 export function InferenceScenarioSelector({
   variant = 'field',
@@ -24,6 +25,7 @@ export function InferenceScenarioSelector({
 }) {
   const { selectedScenario, selectedModel, selectedPrecisions } = useInferenceFilters();
   const { availableScenarios } = useInferenceData();
+  const { scenarioChips } = useGlobalFilterAvailability();
   const { selectedYAxisMetric } = useInferenceDisplay();
   const { setSelectedScenario, warmFilterChange } = useInferenceActions();
   const analyticsContext = useInferenceAnalyticsContext();
@@ -35,6 +37,7 @@ export function InferenceScenarioSelector({
       variant={variant}
       value={selectedScenario}
       availableScenarios={availableScenarios}
+      chips={scenarioChips}
       model={selectedModel}
       data-testid="scenario-selector"
       onOptionIntent={(scenario) => warmFilterChange({ sequence: scenario })}
