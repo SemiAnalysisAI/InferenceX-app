@@ -9,6 +9,8 @@ import { Footer } from '@/components/footer/footer';
 import { Header } from '@/components/header/header';
 import { RouteTransition } from '@/components/motion/route-transition';
 import { ModelFeatureBoundary } from '@/components/model-feature-boundary';
+import { getUiVariant } from '@/components/redesign/server';
+import { RedesignVariantPicker } from '@/components/redesign/variant-picker';
 import { JsonLd } from '@/components/seo/json-ld';
 import { AutumnLeaves } from '@/components/effects/autumn-leaves';
 import { UnofficialDomainNotice } from '@/components/ui/unofficial-domain-notice';
@@ -176,13 +178,18 @@ const themePrepaintScript = buildThemePrepaintScript(
   (process.env.VERCEL_GIT_COMMIT_SHA ?? '').slice(0, 12),
 );
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const uiVariant = await getUiVariant();
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      {...(uiVariant ? { 'data-uiv': String(uiVariant) } : {})}
+    >
       <body className={`${dm_sans.variable} antialiased relative min-h-screen flex flex-col`}>
         {LANDING_BANNER_ENABLED && (
           <>
@@ -228,6 +235,7 @@ export default function RootLayout({
                 </ModelFeatureBoundary>
               </div>
               <Footer />
+              {uiVariant && <RedesignVariantPicker variant={uiVariant} />}
             </ThemeProvider>
           </QueryProvider>
           {process.env.VERCEL && <VercelAnalytics />}
