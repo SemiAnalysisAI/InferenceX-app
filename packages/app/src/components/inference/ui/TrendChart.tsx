@@ -226,8 +226,9 @@ const TrendChart = React.memo(
       const valueExtent = d3.extent(allPoints, (d) => d.value) as [number, number];
       const dataMin = valueExtent[0];
       const dataMax = valueExtent[1];
-      const yRange =
-        dataMax - dataMin > 0 ? dataMax - dataMin : Math.max(Math.abs(dataMax) * 0.1, 1);
+      const range = dataMax - dataMin;
+      // The axis spans a tenth of the value or more, so a change of 0.4% does not look like a jump.
+      const pad = Math.max(range * 0.05, (dataMax * 0.1 - range) / 2) || 1;
       let yMin: number;
       if (logScale) {
         if (dataMin <= 0) {
@@ -238,9 +239,9 @@ const TrendChart = React.memo(
           yMin = dataMin * 0.95;
         }
       } else {
-        yMin = Math.max(0, dataMin - yRange * 0.05);
+        yMin = Math.max(0, dataMin - pad);
       }
-      const yMax = dataMax + yRange * 0.05;
+      const yMax = dataMax + pad;
       return logScale
         ? { type: 'log', domain: [yMin, yMax], nice: true }
         : { type: 'linear', domain: [yMin, yMax], nice: true };
@@ -367,7 +368,7 @@ const TrendChart = React.memo(
         tickFormat: (value: d3.AxisDomain) => {
           const date = new Date(Number(value));
           if (date.getUTCMonth() === 0 && date.getUTCDate() === 1)
-            return dateFormatter.format(date);
+            return d3.utcFormat(locale === 'zh' ? '%Y年' : '%Y')(date);
           return locale === 'zh' ? axisDateFormatter.format(date) : d3.utcFormat('%b %-d')(date);
         },
         tickCount: 10,
@@ -403,7 +404,7 @@ const TrendChart = React.memo(
             .attr('text-anchor', rotate ? 'end' : null);
         },
       }),
-      [axisDateFormatter, dateFormatter, locale, t.date],
+      [axisDateFormatter, locale, t.date],
     );
 
     const yAxisConfig = useMemo(() => {
