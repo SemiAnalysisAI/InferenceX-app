@@ -60,22 +60,24 @@ Cypress.on('window:before:load', (win) => {
 
 /**
  * The app's queries retry a failure once, after a 1s `setTimeout`, before rendering their error.
- * Fakes the page's timeouts while `trigger` runs and advances them until `errorSelector` shows,
- * then fires the timeouts due within another second and returns the page to real timers.
+ * Skips that second from `trigger` until `errorSelector` shows. Not with `cy.clock`: React keeps
+ * the `setTimeout` it finds at page load, and a restored clock never fires it again.
  */
 export function fastForwardQueryRetry(errorSelector: string, trigger: () => void): void {
-  cy.clock(Date.now(), ['setTimeout', 'clearTimeout']).then((clock) => {
-    trigger();
-    cy.get('body').should(($body) => {
-      clock.tick(200);
-      expect($body.find(errorSelector).filter(':visible'), errorSelector).to.have.length.at.least(
-        1,
-      );
-    });
-    cy.then(() => {
-      clock.tick(1000);
-      clock.restore();
-    });
+  let waiting = true;
+  const skipRetryDelay = (win: Window) => {
+    const { setTimeout } = win;
+    win.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[]) =>
+      setTimeout(handler, waiting && delay === 1000 ? 0 : delay, ...args)) as typeof setTimeout;
+  };
+  cy.on('window:before:load', skipRetryDelay);
+  cy.window().then(skipRetryDelay);
+  trigger();
+  cy.get('body').should(($body) => {
+    expect($body.find(errorSelector).filter(':visible'), errorSelector).to.have.length.at.least(1);
+  });
+  cy.then(() => {
+    waiting = false;
   });
 }
 

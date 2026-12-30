@@ -246,8 +246,11 @@ export function powerThrottlingAxisTests() {
       // A precision is the same series under both profiles: its points are now the other run's.
       chartPoints(CHART, MXFP8).should('have.length', 335);
       expectApiParity(CHIP, '2000mhz', 'throughput');
-      // The test browser asks for reduced motion, so nothing moved on the way.
-      cy.get(MOTION).should('have.attr', 'data-trn3-motion-runs', '0');
+      // CI's Chrome asks for reduced motion, so nothing moved on the way. Its Firefox does not.
+      cy.window().then((win) => {
+        const { matches } = win.matchMedia('(prefers-reduced-motion: reduce)');
+        cy.get(MOTION).should('have.attr', 'data-trn3-motion-runs', matches ? '0' : '1');
+      });
 
       choose(PROFILE, 'Default');
       ready();
