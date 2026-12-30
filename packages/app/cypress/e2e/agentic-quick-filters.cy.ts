@@ -138,6 +138,7 @@ describe('Agentic Quick Filters', () => {
     cy.get('[data-testid="scatter-reset-filter"]').click();
     expectHwKeyPoints('b200', true);
     expectHwKeyPoints('mi300x', true);
+    cy.get('[data-testid="chart-legend"] input[id^="checkbox-"]:checked').should('have.length', 2);
 
     cy.get('[data-testid="scatter-quick-filters"]').click();
     cy.get('[data-testid="quick-filter-vendor-AMD"]').should('have.attr', 'aria-pressed', 'false');

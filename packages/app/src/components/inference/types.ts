@@ -485,6 +485,8 @@ export type AvailableQuickFilters = QuickFilters;
 
 export interface InferenceDataContextType {
   hwTypesWithData: Set<string>;
+  /** The lines "Reset filter" brings back. */
+  resetHwTypes: Set<string>;
   hardwareConfig: HardwareConfig;
   graphs: RenderableGraph[];
   selectionPoints: InferenceData[];

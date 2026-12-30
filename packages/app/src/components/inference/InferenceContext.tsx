@@ -1158,6 +1158,7 @@ export function InferenceProvider({
         })
       )
         return false;
+      setEngineConflict(null);
       if (!exclusion) {
         setSelectedGpuState(next);
         clearScopedSelectionOnChange();
@@ -1262,7 +1263,6 @@ export function InferenceProvider({
   const {
     activeSet: activeHwTypes,
     setActiveSet: setActiveHwTypes,
-    selectAll: selectAllHwRaw,
     remove: removeHwRaw,
   } = useChartToggleSet();
   const {
@@ -1486,6 +1486,27 @@ export function InferenceProvider({
     extractHwKey,
   ]);
 
+  // Every line; where engines clash, each chip gets back the one the page opens with.
+  const resetHwTypes = useMemo(() => {
+    if (!exclusion) return selectableHwTypes;
+    const opensWithBest = activeTab === 'inference' && bestPerSkuDefault;
+    return resolveExclusionGroups(
+      selectableHwTypes,
+      opensWithBest ? bestHwTypes : new Set(),
+      exclusion,
+      exclusionPolicy,
+      defaultExclusionGroup,
+    ).result;
+  }, [
+    selectableHwTypes,
+    activeTab,
+    bestPerSkuDefault,
+    bestHwTypes,
+    exclusion,
+    exclusionPolicy,
+    defaultExclusionGroup,
+  ]);
+
   const setBestPerSkuAndApply = useCallback(
     (enabled: boolean, options?: { applySelection?: boolean }) => {
       if (scopePickPending) return;
@@ -1548,6 +1569,7 @@ export function InferenceProvider({
       const proposed = computeToggle(activeHwTypes, hw, selectableHwTypes);
       if (!activeHwTypes.has(hw) && requestEngineComparison(proposed, () => applyHwTypes(proposed)))
         return;
+      setEngineConflict(null);
       applyHwTypes(toggleComparisonSelection(activeHwTypes, hw, selectableHwTypes));
     },
     [
@@ -1571,6 +1593,7 @@ export function InferenceProvider({
   const removeHwType = useCallback(
     (hw: string) => {
       if (scopePickPending) return;
+      setEngineConflict(null);
       setHardwareDefaultsOverridden(true);
       removeHwRaw(hw);
       setBestPerSku(false);
@@ -1594,40 +1617,12 @@ export function InferenceProvider({
     [toggleDateRaw, allDateIds],
   );
   const removeActiveDate = useCallback((id: string) => removeDateRaw(id), [removeDateRaw]);
+  const [resetRequested, setResetRequested] = useState(false);
   const selectAllHwTypes = useCallback(() => {
     if (scopePickPending) return;
-    if (
-      requestEngineComparison(selectableHwTypes, () => {
-        setHardwareDefaultsOverridden(true);
-        setBestPerSku(false);
-        setActiveHwTypes(selectableHwTypes);
-      })
-    )
-      return;
-    setHardwareDefaultsOverridden(true);
-    setBestPerSku(false);
-    if (exclusion) {
-      const { result, droppedGroups } = resolveHwSelection(selectableHwTypes, activeHwTypes);
-      setActiveHwTypes(result);
-      if (droppedGroups.length > 0) {
-        setEngineConflict({
-          kind: 'resolved',
-          ...exclusionResolutionFamilies(selectableHwTypes, result, exclusion),
-        });
-      }
-      return;
-    }
-    selectAllHwRaw(selectableHwTypes);
-  }, [
-    scopePickPending,
-    selectAllHwRaw,
-    selectableHwTypes,
-    activeHwTypes,
-    exclusion,
-    resolveHwSelection,
-    setActiveHwTypes,
-    requestEngineComparison,
-  ]);
+    const reset = () => setResetRequested(true);
+    if (!requestEngineComparison(selectableHwTypes, reset)) reset();
+  }, [scopePickPending, selectableHwTypes, requestEngineComparison]);
   const selectAllActiveDates = useCallback(
     () => selectAllDatesRaw(allDateIds),
     [selectAllDatesRaw, allDateIds],
@@ -1778,6 +1773,20 @@ export function InferenceProvider({
     hardwareDefaultsOverridden,
     automaticHardware,
   ]);
+
+  // "Reset filter" clears the quick filters in the same click, so it picks lines once those are
+  // gone, after the effect above has made its automatic selection.
+  useEffect(() => {
+    if (!resetRequested) return;
+    setResetRequested(false);
+    applyHwTypes(resetHwTypes);
+    if (exclusion && resetHwTypes.size < selectableHwTypes.size) {
+      setEngineConflict({
+        kind: 'resolved',
+        ...exclusionResolutionFamilies(selectableHwTypes, resetHwTypes, exclusion),
+      });
+    }
+  }, [resetRequested, applyHwTypes, resetHwTypes, selectableHwTypes, exclusion]);
 
   useEffect(() => {
     if (!availabilitySettled || !scenarioResolved || selectedGPUs.length === 0) return;
@@ -2134,6 +2143,7 @@ export function InferenceProvider({
   const dataValue = useMemo<InferenceDataContextType>(
     () => ({
       hwTypesWithData,
+      resetHwTypes,
       hardwareConfig,
       graphs,
       selectionPoints,
@@ -2152,6 +2162,7 @@ export function InferenceProvider({
     }),
     [
       hwTypesWithData,
+      resetHwTypes,
       hardwareConfig,
       graphs,
       selectionPoints,

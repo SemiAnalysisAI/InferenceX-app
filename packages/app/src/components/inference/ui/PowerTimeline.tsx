@@ -1005,7 +1005,7 @@ export default function PowerTimeline({
 }: PowerTimelineChartProps) {
   const locale = useLocale();
   const t = STRINGS[locale];
-  const { hardwareConfig, hwTypesWithData } = useInferenceData();
+  const { hardwareConfig, hwTypesWithData, resetHwTypes } = useInferenceData();
   const { activeHwTypes, activeDates, scopePickPending } = useInferenceFilters();
   const { isLegendExpanded, highContrast } = useInferenceDisplay();
   const {
@@ -1922,7 +1922,11 @@ export default function PowerTimeline({
   const hwFiltered =
     !comparison &&
     (hwKeysInData.some(
-      (key) => hwTypesWithData.has(key) && hardwareConfig[key] && !officialHwTypes.has(key),
+      (key) =>
+        hwTypesWithData.has(key) &&
+        resetHwTypes.has(key) &&
+        hardwareConfig[key] &&
+        !officialHwTypes.has(key),
     ) ||
       [...overlayHwInScope].some((key) => !activeOverlayHwTypes.has(key)));
   const resetHwFilter = () => {
