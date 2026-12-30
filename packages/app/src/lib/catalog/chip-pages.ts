@@ -37,7 +37,7 @@ const entries = [
     title: 'NVIDIA H100 SXM',
     label: 'H100',
     summary:
-      'NVIDIA H100 specs, cloud pricing and live LLM inference benchmarks: 80 GB HBM3, 3.35 TB/s bandwidth, FP8 tensor cores, NVLink 4.0, measured daily on vLLM, SGLang and TensorRT-LLM.',
+      'NVIDIA H100 specs, cloud pricing and live LLM inference benchmarks: 80 GB HBM3, 3.35 TB/s bandwidth, FP8 tensor cores, NVLink 4.0, measured on vLLM, SGLang and TensorRT-LLM.',
     overview: [
       'The NVIDIA H100 SXM is the Hopper-generation datacenter accelerator that powered the first wave of large-scale LLM deployment. Each chip pairs 80 GB of HBM3 at 3.35 TB/s with fourth-generation tensor cores that reach 1,979 dense FP8 TFLOP/s, connected in 8-chip nodes over NVLink 4.0 at 450 GB/s per chip.',
       'H100 remains the baseline other accelerators are judged against: it has the deepest software support of any AI chip, wide cloud availability, and the lowest hourly rates of the NVIDIA lineup. It lacks FP4 tensor cores, so newer Blackwell parts pull ahead on quantized serving workloads where NVFP4 applies.',
@@ -71,13 +71,13 @@ const entries = [
     title: 'NVIDIA H200 SXM',
     label: 'H200',
     summary:
-      'NVIDIA H200 specs, cloud pricing and live LLM inference benchmarks: 141 GB HBM3e, 4.8 TB/s bandwidth, FP8 tensor cores and NVLink 4.0, measured daily against Blackwell and AMD Instinct.',
+      'NVIDIA H200 specs, cloud pricing and live LLM inference benchmarks: 141 GB HBM3e, 4.8 TB/s bandwidth, FP8 tensor cores and NVLink 4.0, measured against Blackwell and AMD Instinct.',
     overview: [
       'The NVIDIA H200 SXM is the memory-upgraded Hopper part: the same 1,979 dense FP8 TFLOP/s as H100, but with 141 GB of HBM3e at 4.8 TB/s. The 76% larger memory pool and 43% higher bandwidth matter most for long-context serving and large KV caches, where H100 runs out of headroom first.',
       'For memory-bound decode workloads the H200 delivers materially better tokens per second per chip than H100 at a similar hourly rate, which is why it stayed the volume Hopper SKU once Blackwell arrived. Like H100 it has no FP4 tensor cores, so FP4 and INT4 weights save memory and bandwidth on it, not compute.',
     ],
     benchmarkContext:
-      'InferenceX benchmarks H200 daily on vLLM, SGLang and TensorRT-LLM, and its compare pages line H200 FP8 results up against B200 NVFP4 and AMD MI325X so the Hopper-to-Blackwell and NVIDIA-to-AMD tradeoffs are measured rather than asserted.',
+      'InferenceX benchmarks H200 on vLLM, SGLang and TensorRT-LLM, and its compare pages line H200 FP8 results up against B200 NVFP4 and AMD MI325X so the Hopper-to-Blackwell and NVIDIA-to-AMD tradeoffs are measured rather than asserted.',
     keywords: [
       'NVIDIA H200',
       'H200 GPU',
@@ -105,13 +105,13 @@ const entries = [
     title: 'NVIDIA B200',
     label: 'B200',
     summary:
-      'NVIDIA B200 specs, cloud pricing and live LLM inference benchmarks: 180 GB HBM3e, 8 TB/s bandwidth, 9,000 dense FP4 TFLOP/s and NVLink 5.0, measured daily on vLLM, SGLang and TensorRT-LLM.',
+      'NVIDIA B200 specs, cloud pricing and live LLM inference benchmarks: 180 GB HBM3e, 8 TB/s bandwidth, 9,000 dense FP4 TFLOP/s and NVLink 5.0, measured on vLLM, SGLang and TensorRT-LLM.',
     overview: [
       'The NVIDIA B200 is the volume Blackwell datacenter chip: 180 GB of usable HBM3e at 8 TB/s, NVLink 5.0 at 900 GB/s per chip, and tensor cores that double Hopper throughput per clock while adding FP4. At 9,000 dense FP4 TFLOP/s and 4,500 FP8, a single B200 has more than twice the dense FP8 compute of an H100. LLM decode is usually bound by memory bandwidth, though, so delivered throughput depends on more than peak compute.',
       'B200 is where NVFP4 serving became mainstream: frontier open models ship FP4 checkpoints that keep accuracy within noise of FP8 while nearly doubling throughput per chip. Its 1,000 W TDP and roughly 1.7 kW all-in power draw price it well above Hopper per hour, so performance per dollar, not peak TFLOP/s, decides the upgrade.',
     ],
     benchmarkContext:
-      'B200 is one of the most heavily benchmarked chips on InferenceX: daily fixed-sequence sweeps and AgentX agentic-coding traces on vLLM, SGLang, TensorRT-LLM and Dynamo disaggregated serving, with per-dollar and precision compare pages tracking NVFP4 versus FP8 on every covered model.',
+      'B200 is one of the most heavily benchmarked chips on InferenceX: fixed-sequence sweeps and AgentX agentic-coding traces on vLLM, SGLang, TensorRT-LLM and Dynamo disaggregated serving, with per-dollar and precision compare pages tracking NVFP4 versus FP8 on every covered model.',
     keywords: [
       'NVIDIA B200',
       'B200 GPU',
@@ -139,13 +139,13 @@ const entries = [
     title: 'NVIDIA B300',
     label: 'B300',
     summary:
-      'NVIDIA B300 (Blackwell Ultra) specs, cloud pricing and live LLM inference benchmarks: 268 GB usable HBM3e, 13,500 dense FP4 TFLOP/s, 800 Gbit/s scale-out, measured daily against B200, GB300 NVL72 and MI355X.',
+      'NVIDIA B300 (Blackwell Ultra) specs, cloud pricing and live LLM inference benchmarks: 268 GB usable HBM3e, 13,500 dense FP4 TFLOP/s, 800 Gbit/s scale-out, measured against B200, GB300 NVL72 and MI355X.',
     overview: [
       'The NVIDIA B300 is the Blackwell Ultra SXM part: 268 GB of usable HBM3e at 8 TB/s and 13,500 dense FP4 TFLOP/s, a 1.5x FP4 uplift over B200 while FP8 and BF16 stay at B200 levels. The 49% larger memory pool is the bigger serving story, holding larger KV working sets and bigger models per 8-chip node.',
       'B300 also doubles scale-out networking to 800 Gbit/s per chip via ConnectX-8, which matters for disaggregated prefill/decode and wide expert parallelism. It slots between B200 and the rack-scale GB300 NVL72: same NVLink 5.0 world size of 8, but Ultra-class memory and FP4 compute.',
     ],
     benchmarkContext:
-      'InferenceX runs B300 on the same daily cadence as B200 across vLLM, SGLang and TensorRT-LLM, including AgentX long-context agentic traces where its 268 GB of HBM3e keeps KV working sets resident that force smaller chips to preempt or offload.',
+      'InferenceX runs B300 on vLLM, SGLang and TensorRT-LLM, including AgentX long-context agentic traces where its 268 GB of HBM3e keeps KV working sets resident that force smaller chips to preempt or offload.',
     keywords: [
       'NVIDIA B300',
       'B300 GPU',
@@ -173,7 +173,7 @@ const entries = [
     title: 'NVIDIA GB200 NVL72',
     label: 'GB200 NVL72',
     summary:
-      'NVIDIA GB200 NVL72 specs, rack pricing and live LLM inference benchmarks: 72 Blackwell chips in one NVLink domain, 186 GB HBM3e per chip, 900 GB/s scale-up, measured daily on disaggregated vLLM, SGLang and Dynamo TRT-LLM.',
+      'NVIDIA GB200 NVL72 specs, rack pricing and live LLM inference benchmarks: 72 Blackwell chips in one NVLink domain, 186 GB HBM3e per chip, 900 GB/s scale-up, measured on disaggregated vLLM, SGLang and Dynamo TRT-LLM.',
     overview: [
       'The NVIDIA GB200 NVL72 is a rack-scale system: 72 Blackwell chips and 36 Grace CPUs joined by fifth-generation NVLink into a single 72-chip domain with 900 GB/s of unidirectional bandwidth per chip. GPUs communicate within the rack over NVLink, with roughly 13.4 TB of pooled HBM3e; each GPU also has a 400G ConnectX-7 NIC for scale-out communication.',
       'That one-hop, all-to-all fabric is why GB200 NVL72 dominates wide-expert-parallel serving of large MoE models: expert layers can be spread across dozens of chips without crossing InfiniBand or Ethernet. Disaggregated prefill/decode stacks such as Dynamo and SGLang PD map naturally onto the domain.',
@@ -212,7 +212,7 @@ const entries = [
     title: 'NVIDIA GB300 NVL72',
     label: 'GB300 NVL72',
     summary:
-      'NVIDIA GB300 NVL72 specs, rack pricing and live LLM inference benchmarks: 72 Blackwell Ultra chips, 278 GB HBM3e each (20 TB per rack), 15,000 dense FP4 TFLOP/s per chip, measured daily on disaggregated serving stacks.',
+      'NVIDIA GB300 NVL72 specs, rack pricing and live LLM inference benchmarks: 72 Blackwell Ultra chips, 278 GB HBM3e each (20 TB per rack), 15,000 dense FP4 TFLOP/s per chip, measured on disaggregated serving stacks.',
     overview: [
       'The NVIDIA GB300 NVL72 is the Blackwell Ultra rack: 72 chips with 278 GB of usable HBM3e each, roughly 20 TB of pooled memory per rack, and 15,000 dense FP4 TFLOP/s per chip on the same 72-way NVLink 5.0 domain as GB200 NVL72. FP8 and BF16 throughput carry over from GB200; the Ultra uplift is FP4 and memory.',
       'The extra memory per chip compounds at rack scale: bigger frontier MoE models, longer contexts and larger KV working sets fit without spilling, and each chip runs a higher 1,400 W TDP to feed the larger stacks. GB300 NVL72 was the top of the NVIDIA inference lineup until Vera Rubin NVL72.',
@@ -246,7 +246,7 @@ const entries = [
     title: 'AMD Instinct MI300X',
     label: 'MI300X',
     summary:
-      'AMD Instinct MI300X specs, cloud pricing and live LLM inference benchmarks: 192 GB HBM3, 5.3 TB/s bandwidth, 2,615 dense FP8 TFLOP/s, full-mesh Infinity Fabric, measured daily on vLLM and SGLang with ROCm.',
+      'AMD Instinct MI300X specs, cloud pricing and live LLM inference benchmarks: 192 GB HBM3, 5.3 TB/s bandwidth, 2,615 dense FP8 TFLOP/s, full-mesh Infinity Fabric, measured on vLLM and SGLang with ROCm.',
     overview: [
       'The AMD Instinct MI300X is the CDNA 3 accelerator that made AMD a serious LLM inference vendor: 192 GB of HBM3 at 5.3 TB/s, more than double H100 memory, with 2,615 dense FP8 TFLOP/s. Eight chips connect in a full-mesh Infinity Fabric node with no switches, 448 GB/s of scale-up bandwidth per chip.',
       'The memory advantage lets MI300X serve models in fewer chips or hold larger KV caches per replica, and its hourly pricing sits well below comparable NVIDIA parts. Software is the historical caveat: ROCm builds of vLLM and SGLang have closed much of the gap, and the public benchmark record tracks exactly how far.',
@@ -276,7 +276,7 @@ const entries = [
     title: 'AMD Instinct MI325X',
     label: 'MI325X',
     summary:
-      'AMD Instinct MI325X specs, cloud pricing and live LLM inference benchmarks: 256 GB HBM3e, 6 TB/s bandwidth, 2,615 dense FP8 TFLOP/s, full-mesh Infinity Fabric, measured daily on ROCm vLLM and SGLang.',
+      'AMD Instinct MI325X specs, cloud pricing and live LLM inference benchmarks: 256 GB HBM3e, 6 TB/s bandwidth, 2,615 dense FP8 TFLOP/s, full-mesh Infinity Fabric, measured on ROCm vLLM and SGLang.',
     overview: [
       'The AMD Instinct MI325X is the memory-bumped CDNA 3 part: the same 2,615 dense FP8 TFLOP/s as MI300X but with 256 GB of HBM3e at 6 TB/s, the largest memory pool of its generation. An 8-chip full-mesh node carries over 2 TB of HBM, enough to serve very large models without leaving the node.',
       'MI325X competes on capacity economics against H200: more memory per chip and lower hourly rates, traded against the NVIDIA software ecosystem. For memory-bound decode and long-context serving its bandwidth-per-dollar is among the best of the pre-CDNA 4 field.',
@@ -306,13 +306,13 @@ const entries = [
     title: 'AMD Instinct MI355X',
     label: 'MI355X',
     summary:
-      'AMD Instinct MI355X specs, cloud pricing and live LLM inference benchmarks: 288 GB HBM3e, 8 TB/s bandwidth, 10,066 dense FP4 TFLOP/s, the first AMD chip with FP4, measured daily on ROCm vLLM, SGLang and ATOM.',
+      'AMD Instinct MI355X specs, cloud pricing and live LLM inference benchmarks: 288 GB HBM3e, 8 TB/s bandwidth, 10,066 dense FP4 TFLOP/s, the first AMD chip with FP4, measured on ROCm vLLM, SGLang and ATOM.',
     overview: [
       'The AMD Instinct MI355X is the CDNA 4 flagship and the first AMD accelerator with FP4 tensor throughput: 10,066 dense FP4 and 5,033 FP8 TFLOP/s with 288 GB of HBM3e at 8 TB/s, more memory per chip than any Blackwell part. Eight chips form a full-mesh node over fourth-generation Infinity Fabric at 538 GB/s per chip.',
       'MI355X matches B200-class bandwidth and exceeds its memory while pricing meaningfully lower per hour, making it the sharpest performance-per-dollar challenge AMD has mounted. Its 1,400 W TDP and the maturity of ROCm serving stacks are the tradeoffs the live data quantifies.',
     ],
     benchmarkContext:
-      'MI355X is the most intensively tracked AMD chip on InferenceX: daily vLLM, SGLang and ATOM runs, AgentX agentic-coding traces against GB300 NVL72 and B300, and some of the fastest published software-progress curves, including order-of-magnitude gains within weeks of a model release.',
+      'MI355X is the most intensively tracked AMD chip on InferenceX: vLLM, SGLang and ATOM runs, AgentX agentic-coding traces against GB300 NVL72 and B300, and some of the fastest published software-progress curves, including order-of-magnitude gains within weeks of a model release.',
     keywords: [
       'AMD MI355X',
       'MI355X specs',
@@ -544,7 +544,7 @@ export function buildChipVsFaq(page: ChipVsPage): readonly ChipFaqItem[] {
       question: `Is ${page.a.label} faster than ${page.b.label} for LLM inference?`,
       answer:
         `On paper ${page.a.label} has ${compute}, but delivered tokens per second depend on the model, ` +
-        `framework, precision and interactivity target. InferenceX measures both chips daily on identical workloads; see the live compare pages for current results.`,
+        `framework, precision and interactivity target. InferenceX measures both chips on identical workloads; see the live compare pages for current results.`,
     },
   ];
 }
