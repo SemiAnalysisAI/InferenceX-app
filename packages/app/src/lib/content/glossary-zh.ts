@@ -2363,7 +2363,7 @@ const translations: Readonly<Record<string, GlossaryTranslation>> = {
     significance:
       '智能体和多轮负载会在大量请求和子智能体突发之间复用长前缀。集群级的池把 KV cache 命中率提升到远超单机 DRAM 所能达到的水平，这是 HBM 耗尽后高并发智能体服务仍然经济的原因。',
     benchmarkContext:
-      'GPU 上的 AgentX 结果已经依赖 offload 行为，计划中的 AgentX TPU 结果将在 Ironwood 上实际使用 Mooncake Store 和 TPU-Sync。InferenceX Official Preview 把 Mooncake 支持列为分离式服务之后的下一步外部化工作。',
+      'GPU 上的 AgentX 结果已经依赖 offload 行为。自 2026 年 10 月起发布的 Ironwood AgentX 结果在 offload 到主机 DRAM 时使用 TPU-Sync 或 SGLang HiCache。InferenceX Official Preview 把 Mooncake 支持列为分离式服务之后的下一步外部化工作。',
   },
   'llm-d': {
     term: 'llm-d',
@@ -2605,7 +2605,7 @@ const translations: Readonly<Record<string, GlossaryTranslation>> = {
     significance:
       'Pod 是 TPU 服务策略不同于 GPU 的根本原因。NVL72 域把 scale-up 组限制在 72 颗 GPU，而 Ironwood pod 能把超过 1,000 颗芯片放进一个低延迟域，从而支持机柜级 NVIDIA 系统无法复制的超宽专家并行和大模型分离式服务。',
     benchmarkContext:
-      'InferenceX Official Preview 在小切片上运行聚合服务，但文章认为 pod 才是让 TPUv7 分离式服务能与 GB200 和 GB300 NVL72 竞争的关键，相关结果将在后续文章发布。',
+      'InferenceX Official Preview 在小切片上运行聚合服务，但文章认为 pod 才是让 TPUv7 分离式服务能与 GB200 和 GB300 NVL72 竞争的关键。自 2026 年 10 月起已发布 TPUv7 的分离式结果，例如 32 颗芯片上的 Kimi K3 和 24 至 32 颗芯片上的 Qwen3.5。',
   },
   stablehlo: {
     term: 'StableHLO',
@@ -2633,7 +2633,7 @@ const translations: Readonly<Record<string, GlossaryTranslation>> = {
     significance:
       '这个后端钩子让“原生”一词有了具体含义。服务引擎可以复用上游的模型代码、调度器、continuous batching 和功能逻辑，不需要 PyTorch 到 JAX 的翻译层，从而降低每个新模型和引擎功能登陆 TPU 的成本。',
     benchmarkContext:
-      'TPU InferenceX 预览的结果来自基于该后端构建的 TorchTPU vLLM 栈。Google 预计在 10 月中旬的 PyTorch Conference 前后结束私测并开源，之后 SemiAnalysis 会把 TPU 基准测试从自己的 fork 迁移到公开的 InferenceX 仓库。',
+      'TPU InferenceX 预览的结果来自基于该后端构建的 TorchTPU vLLM 栈。自 2026 年 10 月起发布的 TPUv7 AgentX 结果（vLLM 和 SGLang）同样运行在 TorchTPU 上。',
   },
   'torch-compile': {
     term: 'torch.compile',
@@ -2675,7 +2675,7 @@ const translations: Readonly<Record<string, GlossaryTranslation>> = {
     significance:
       '两个引擎采用两种不同的 TPU 策略，说明生态尚未定型。TorchTPU 的目标是让两者收敛：vLLM 和 SGLang 都获得原生 PyTorch 设备，Pallas kernel 工作可以共享，模型的 day-0 支持也能与 NVIDIA、AMD 同步登陆 TPU。',
     benchmarkContext:
-      'TPU InferenceX 预览的结果使用 TorchTPU vLLM。TorchTPU SGLang 开源后会补上 TPU 上的 SGLang 结果，届时 SemiAnalysis 会把 TPU 基准测试迁入公开的 InferenceX 仓库。',
+      'TPU InferenceX 预览的结果使用 TorchTPU vLLM。自 2026 年 11 月起发布的 TPUv7 SGLang 结果使用 TorchTPU SGLang，而不是 SGLang-JAX。',
   },
   pjrt: {
     term: 'PJRT',
@@ -2786,7 +2786,7 @@ const translations: Readonly<Record<string, GlossaryTranslation>> = {
     significance:
       '智能体和多轮负载会复用很长的系统提示词和对话历史，混合模型只有在循环状态也被缓存时才能受益。取舍很明确：混合模型的 prefix caching 会消耗紧凑分配省下的 HBM，因此只有在前缀确实被共享时才划算。',
     benchmarkContext:
-      'TPU InferenceX 预览中的 Qwen3.5 397B 数字来自随机输入的 8k1k 运行，请求之间没有任何共享，因此没有经过这条路径。带 DP 支持的混合模型 prefix caching 是 Google 客户所要求的 AgentX TPU 结果的基础工作。',
+      'TPU InferenceX 预览中的 Qwen3.5 397B 数字来自随机输入的 8k1k 运行，请求之间没有任何共享，因此没有经过这条路径。自 2026 年 10 月起发布的 TPUv7 Qwen3.5 AgentX 结果则会用到它，因为其会话在多轮之间复用很长的前缀。',
   },
   'kv-cache-p2p-pooling': {
     term: 'KV cache DRAM P2P 池化',
@@ -2800,7 +2800,7 @@ const translations: Readonly<Record<string, GlossaryTranslation>> = {
     significance:
       '池化提高了智能体负载可达到的 prefix cache 命中率，这类负载的会话会运行数百轮，子智能体还会带着全新上下文突发出现。没有池化，命中率就受限于单节点能容纳多少内容，以及路由器能否把会话固定在一台机器上。',
     benchmarkContext:
-      'TPU-Sync DRAM offload 和 Mooncake Store 池化被列为 TPU InferenceX 预览的后续步骤，排在 AgentX TPU 结果之前。NVIDIA 和 AMD 的 AgentX 文章已经表明，KV 工作集大小和 offload 容量决定智能体负载的每 token 成本。',
+      'TPU InferenceX 预览把 TPU-Sync DRAM offload 和 Mooncake Store 池化列为后续步骤。此后发布的 TPUv7 AgentX 结果使用 TPU-Sync 或 SGLang HiCache 进行 DRAM offload。NVIDIA 和 AMD 的 AgentX 文章已经表明，KV 工作集大小和 offload 容量决定智能体负载的每 token 成本。',
   },
   'multi-turn-inference': {
     term: '多轮推理',
