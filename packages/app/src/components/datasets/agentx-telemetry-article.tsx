@@ -15,7 +15,7 @@ import { cn } from '@/lib/shared/utils';
 import { AgentXTelemetryLink } from './agentx-telemetry-link';
 import { FactGrid } from './fact-grid';
 import { ARTICLE_H2_CLASS } from '@/components/ui/reading-layout';
-import { AGENTX_ROUTE, getDashboardRoute } from '@/lib/routing/dashboard-routes';
+import { AGENTX_ROUTE, DEFAULT_INFERENCE_PATH } from '@/lib/routing/dashboard-routes';
 
 function localePrefix(locale: Locale): string {
   return locale === 'zh' ? '/zh' : '';
@@ -145,7 +145,7 @@ export function AgentXTelemetryArticle({ locale }: { locale: Locale }) {
         <p className="mt-5 text-lg leading-8 text-muted-foreground">{guide.lead}</p>
         <FactGrid items={guide.highlights} />
         <AgentXTelemetryLink
-          href={`${prefix}${getDashboardRoute('inference').path}?i_seq=agentic-traces`}
+          href={`${prefix}${DEFAULT_INFERENCE_PATH}?i_seq=agentic-traces`}
           analyticsEvent="agentx_telemetry_results_opened"
           analyticsTarget="telemetry-header"
           data-testid="agentx-telemetry-results-cta"

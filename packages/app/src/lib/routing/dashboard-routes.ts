@@ -360,6 +360,9 @@ export function getDashboardRoute<K extends DashboardRouteKey>(
   )!;
 }
 
+/** The bare Inference path redirects here. A link straight to it saves that round trip. */
+export const DEFAULT_INFERENCE_PATH = `${getDashboardRoute('inference').path}/${DEFAULT_INFERENCE_MODEL_SLUG}`;
+
 /** Plain address-bar params a route's share links carry, beyond its prefixed URL state. */
 export function shareLiveParamsFor(route: DashboardRoute | undefined): readonly string[] {
   return route && 'shareLiveParams' in route ? route.shareLiveParams : [];

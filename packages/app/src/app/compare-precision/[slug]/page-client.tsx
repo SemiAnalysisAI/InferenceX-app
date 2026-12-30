@@ -17,6 +17,8 @@ import { track, trackOncePerPageview } from '@/lib/analytics/analytics';
 import { toModel, toScenario } from '@/lib/compare/compare-enum-coerce';
 import type { AgenticScenarioIntro } from '@/lib/compare/compare-ssr';
 import { splitPointsByPrecision, type CompareTableData } from '@/lib/compare/compare-table-view';
+import { localePath } from '@/lib/i18n/i18n';
+import { inferenceChartPath } from '@/lib/routing/inference-model-slug';
 
 const STRINGS = {
   en: {
@@ -93,6 +95,7 @@ export default function ComparePrecisionPageClient({
   const initialPrecisions = useMemo(() => [precA, precB], [precA, precB]);
   const t = STRINGS[locale];
   const isZh = locale === 'zh';
+  const chartHref = localePath(inferenceChartPath(defaultModel), locale);
 
   return (
     <GlobalFilterProvider
@@ -119,7 +122,7 @@ export default function ComparePrecisionPageClient({
                 <strong>{aLabel}</strong> 与 <strong>{bLabel}</strong> 两种量化精度对{' '}
                 <strong>{modelLabel}</strong> 推理的影响，涵盖不同 LLM
                 工作负载下的吞吐量、延迟和成本。可通过下方图表控件切换序列长度和指标，操作方式与
-                <IntentPrefetchLink href="/zh" className="underline hover:text-primary">
+                <IntentPrefetchLink href={chartHref} className="underline hover:text-primary">
                   {t.mainChartLinkText}
                 </IntentPrefetchLink>
                 相同。
@@ -130,7 +133,7 @@ export default function ComparePrecisionPageClient({
                 <strong>{modelLabel}</strong> inference on <strong>{gpuLabel}</strong> ({gpuVendor}{' '}
                 {gpuArch}). Throughput, latency, and cost across LLM workloads. Use the chart
                 controls below to switch sequences and metrics — same interactions as{' '}
-                <IntentPrefetchLink href="/" className="underline hover:text-primary">
+                <IntentPrefetchLink href={chartHref} className="underline hover:text-primary">
                   {t.mainChartLinkText}
                 </IntentPrefetchLink>
                 .
@@ -182,7 +185,7 @@ export default function ComparePrecisionPageClient({
                 {t.allComparisonsLinkText}
               </IntentPrefetchLink>
               <IntentPrefetchLink
-                href={isZh ? '/zh' : '/'}
+                href={chartHref}
                 className="text-muted-foreground underline hover:text-foreground"
                 onClick={() => track('compare_precision_cross_link_dashboard', { slug })}
               >

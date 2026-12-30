@@ -34,6 +34,7 @@ import { getGlossaryEntry } from '@/lib/content/glossary';
 import { getZhGlossaryEntry } from '@/lib/content/glossary-zh';
 import { formatScaleUpTopology } from '@/lib/catalog/gpu-specs';
 import { type Locale, localePath, ZH_LANG_TAG } from '@/lib/i18n/i18n';
+import { DEFAULT_INFERENCE_PATH } from '@/lib/routing/dashboard-routes';
 import {
   basicChipProfiles,
   relatedChipBenchmarks,
@@ -236,7 +237,7 @@ const FaqSection = ({ faq, locale }: { faq: readonly ChipFaqItem[]; locale: Loca
 const LiveResultsSection = ({ locale }: { locale: Locale }) => {
   const t = STRINGS[locale];
   const links = [
-    { href: localePath('/', locale), label: t.liveLinkInference },
+    { href: localePath(DEFAULT_INFERENCE_PATH, locale), label: t.liveLinkInference },
     { href: localePath('/compare', locale), label: t.liveLinkCompare },
     { href: localePath('/compare-per-dollar', locale), label: t.liveLinkPerDollar },
     { href: localePath('/overview', locale), label: t.liveLinkOverview },
@@ -679,7 +680,7 @@ export function ChipProfileContent({ profile, locale }: { profile: ChipProfile; 
         </section>
       )}
       <IntentPrefetchLink
-        href={localePath('/infx/inference', locale)}
+        href={localePath(DEFAULT_INFERENCE_PATH, locale)}
         className={`mt-6 inline-block ${READING_LINK_CLASS}`}
       >
         {t.liveLinkInference}

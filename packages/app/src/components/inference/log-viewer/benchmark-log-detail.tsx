@@ -8,7 +8,7 @@ import { ServerLogViewer } from '@/components/inference/agentic-point/server-log
 import { track } from '@/lib/analytics/analytics';
 import { isZhPathname, ZH_PREFIX } from '@/lib/i18n/i18n';
 import { useLocale } from '@/lib/i18n/use-locale';
-import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
+import { DEFAULT_INFERENCE_PATH } from '@/lib/routing/dashboard-routes';
 
 const STRINGS = {
   en: {
@@ -30,8 +30,8 @@ export function BenchmarkLogDetail({ id }: { id: number }) {
   const pathname = usePathname();
   const t = STRINGS[useLocale()];
   const inferenceHref = isZhPathname(pathname)
-    ? `${ZH_PREFIX}${getDashboardRoute('inference').path}`
-    : getDashboardRoute('inference').path;
+    ? `${ZH_PREFIX}${DEFAULT_INFERENCE_PATH}`
+    : DEFAULT_INFERENCE_PATH;
 
   return (
     <main className="flex flex-col gap-4 py-6">

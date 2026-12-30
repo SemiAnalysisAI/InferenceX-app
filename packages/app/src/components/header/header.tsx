@@ -13,7 +13,7 @@ import { MinecraftTogglesLazy } from '@/components/minecraft/minecraft-toggles-l
 import {
   AGENTX_ROUTE,
   DASHBOARD_ROUTES,
-  DEFAULT_INFERENCE_MODEL_SLUG,
+  DEFAULT_INFERENCE_PATH,
   getDashboardRoute,
 } from '@/lib/routing/dashboard-routes';
 import { useClientPathname } from '@/hooks/useClientPathname';
@@ -43,8 +43,7 @@ const NAV_LINKS: readonly NavLink[] = [
   { href: '/', label: 'Home', testId: 'nav-link-home', event: 'header_home_clicked' },
   {
     href: getDashboardRoute('inference').path,
-    // The bare Inference path 307-redirects here; linking straight to it saves that round trip.
-    path: `${getDashboardRoute('inference').path}/${DEFAULT_INFERENCE_MODEL_SLUG}`,
+    path: DEFAULT_INFERENCE_PATH,
     label: 'Dashboard',
     testId: 'nav-link-dashboard',
     event: 'header_dashboard_clicked',

@@ -52,7 +52,7 @@ describe('AgentX telemetry tutorial — English page', () => {
   it('links back to /infx/agentx and out to the agentic results', () => {
     cy.get('[data-testid="agentx-telemetry-results-cta"]')
       .should('be.visible')
-      .and('have.attr', 'href', '/infx/inference?i_seq=agentic-traces');
+      .and('have.attr', 'href', '/infx/inference/deepseek-v41-flash?i_seq=agentic-traces');
 
     cy.contains('a', 'AgentX Datasets').click();
     cy.location('pathname').should('eq', '/infx/agentx');
@@ -66,7 +66,7 @@ describe('AgentX telemetry tutorial — Chinese page', () => {
     cy.get('[data-testid="agentx-telemetry-results-cta"]').should(
       'have.attr',
       'href',
-      '/zh/infx/inference?i_seq=agentic-traces',
+      '/zh/infx/inference/deepseek-v41-flash?i_seq=agentic-traces',
     );
     cy.get('link[rel="alternate"][hreflang="en"]').should(
       'have.attr',
@@ -111,7 +111,7 @@ describe('AgentX telemetry tutorial — responsive locale routes', () => {
         cy.get('[data-testid="agentx-telemetry-results-cta"]').should(
           'have.attr',
           'href',
-          `${locale}/infx/inference?i_seq=agentic-traces`,
+          `${locale}/infx/inference/deepseek-v41-flash?i_seq=agentic-traces`,
         );
         cy.get('[data-testid="language-toggle"]').should(
           'have.attr',

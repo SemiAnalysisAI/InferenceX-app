@@ -23,7 +23,7 @@ import {
   modelIndexHref,
   modelInferenceHref,
 } from './model-page-copy';
-import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
+import { DEFAULT_INFERENCE_PATH } from '@/lib/routing/dashboard-routes';
 
 export default async function ModelDetailContent({
   slug,
@@ -82,7 +82,7 @@ export default async function ModelDetailContent({
           <header>
             <p className="mb-2 text-sm text-muted-foreground">
               <IntentPrefetchLink
-                href={`${localePrefix}${getDashboardRoute('inference').path}`}
+                href={`${localePrefix}${DEFAULT_INFERENCE_PATH}`}
                 className="hover:text-foreground transition-colors"
               >
                 {t.inferenceDashboard}

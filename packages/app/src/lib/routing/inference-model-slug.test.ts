@@ -4,11 +4,13 @@ import { MODELS_WITHOUT_RESULTS } from '@semianalysisai/inferencex-constants';
 
 import { COMPARE_MODEL_SLUGS } from '../compare/compare-slug';
 import { getModelCategory, Model, MODEL_OPTIONS } from '../catalog/data-mappings';
+import { DEFAULT_INFERENCE_PATH } from './dashboard-routes';
 import {
   ACTIVE_INFERENCE_MODEL_SLUGS,
   getInferenceModelBySlug,
   INFERENCE_MODEL_ALIASES,
   INFERENCE_MODEL_SLUGS,
+  inferenceChartPath,
   inferenceModelForPathname,
   inferenceModelPath,
   inferenceModelRouteForSelection,
@@ -150,6 +152,14 @@ describe('inferenceModelSlugForModel / inferenceModelPath', () => {
 
   it('returns null for hidden models', () => {
     expect(inferenceModelSlugForModel(Model.Llama3_1_70B)).toBeNull();
+  });
+});
+
+describe('inferenceChartPath', () => {
+  it('names the chart of the model, and the featured chart for a model without results', () => {
+    expect(inferenceChartPath(Model.GLM_5_2)).toBe('/infx/inference/glm-5-3');
+    for (const model of MODELS_WITHOUT_RESULTS)
+      expect(inferenceChartPath(model)).toBe(DEFAULT_INFERENCE_PATH);
   });
 });
 

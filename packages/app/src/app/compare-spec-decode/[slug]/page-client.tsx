@@ -23,6 +23,8 @@ import {
   pinTablePrecisions,
   splitPointsBySpecMethod,
 } from '@/lib/compare/compare-table-view';
+import { localePath } from '@/lib/i18n/i18n';
+import { inferenceChartPath } from '@/lib/routing/inference-model-slug';
 
 const STRINGS = {
   en: {
@@ -105,6 +107,7 @@ export default function CompareSpecDecodePageClient({
     trackOncePerPageview('compare_spec_decode_page_view', { slug, gpu, method }, slug);
   }, [slug, gpu, method]);
 
+  const chartHref = localePath(inferenceChartPath(modelDisplayName), locale);
   const initialModel = toModel(modelDisplayName);
   const initialScenario = toScenario(defaultScenario);
   const initialPrecisions = toPrecisions(defaultPrecision);
@@ -134,7 +137,7 @@ export default function CompareSpecDecodePageClient({
                 <strong>{modelLabel}</strong> 时，对比启用 <strong>{aLabel}</strong>
                 和关闭投机解码两种配置的表现，涵盖不同 LLM
                 工作负载下的吞吐量、成本和交互性。可通过下方图表控件切换序列长度和指标，操作方式与
-                <IntentPrefetchLink href="/zh" className="underline hover:text-primary">
+                <IntentPrefetchLink href={chartHref} className="underline hover:text-primary">
                   {t.mainChartLinkText}
                 </IntentPrefetchLink>
                 相同。
@@ -146,7 +149,7 @@ export default function CompareSpecDecodePageClient({
                 {gpuVendor} {gpuArch}) running <strong>{modelLabel}</strong>. Throughput, cost, and
                 interactivity differences across LLM workloads. Use the chart controls below to
                 switch sequences and metrics — same interactions as{' '}
-                <IntentPrefetchLink href="/" className="underline hover:text-primary">
+                <IntentPrefetchLink href={chartHref} className="underline hover:text-primary">
                   {t.mainChartLinkText}
                 </IntentPrefetchLink>
                 .
@@ -212,7 +215,7 @@ export default function CompareSpecDecodePageClient({
                 {t.indexLinkText} →
               </IntentPrefetchLink>
               <IntentPrefetchLink
-                href={isZh ? '/zh' : '/'}
+                href={chartHref}
                 className="text-muted-foreground underline hover:text-foreground"
                 onClick={() => track('compare_spec_decode_cross_link_to_dashboard', { slug })}
               >

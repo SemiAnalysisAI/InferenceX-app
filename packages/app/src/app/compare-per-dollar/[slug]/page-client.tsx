@@ -29,6 +29,8 @@ import {
 } from '@/lib/compare/hero-image';
 import type { AgenticScenarioIntro } from '@/lib/compare/compare-ssr';
 import { splitPointsByGpu, type CompareTableData } from '@/lib/compare/compare-table-view';
+import { localePath } from '@/lib/i18n/i18n';
+import { inferenceChartPath } from '@/lib/routing/inference-model-slug';
 
 const PER_DOLLAR_TABLE_METRICS = ['Cost ($/M tok)', 'Concurrency'];
 
@@ -151,6 +153,7 @@ export default function ComparePerDollarPageClient({
   const t = STRINGS[locale];
   const heroSrcSet = heroImageSrcSet(heroImageSrc, heroImageVersion);
   const isZh = locale === 'zh';
+  const chartHref = localePath(inferenceChartPath(defaultModel), locale);
 
   return (
     <GlobalFilterProvider
@@ -176,7 +179,7 @@ export default function ComparePerDollarPageClient({
                 成本。该指标采用 Hyperscaler 自有设备 TCO 口径，并按总 token 数归一化，用于比较不同
                 LLM 工作负载下的每美元性能。可在任一目标交互性下找出成本更低的
                 SKU，并通过下方图表控件切换序列长度、精度和指标；操作方式与
-                <IntentPrefetchLink href="/zh" className="underline hover:text-primary">
+                <IntentPrefetchLink href={chartHref} className="underline hover:text-primary">
                   {t.mainChartLinkText}
                 </IntentPrefetchLink>
                 相同。
@@ -189,7 +192,7 @@ export default function ComparePerDollarPageClient({
                 dollar across LLM workloads. Pick the more cost-efficient SKU at every target
                 interactivity level. Use the chart controls below to switch sequences, precisions,
                 and metrics — same interactions as{' '}
-                <IntentPrefetchLink href="/" className="underline hover:text-primary">
+                <IntentPrefetchLink href={chartHref} className="underline hover:text-primary">
                   {t.mainChartLinkText}
                 </IntentPrefetchLink>
                 .
