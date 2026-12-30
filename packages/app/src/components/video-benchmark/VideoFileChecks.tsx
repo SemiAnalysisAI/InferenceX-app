@@ -207,7 +207,7 @@ export default function VideoFileChecks({
               {report.main.map((check) => (
                 <tr key={check.name} className="border-t border-foreground/10 align-top">
                   <th scope="row" className="py-1 pr-1 text-left font-medium">
-                    <span className="inline-flex items-start gap-1">
+                    <span className="inline-flex flex-wrap items-start gap-x-1">
                       <Status status={check.status} locale={locale} />
                       <span>{s.name[check.name]}</span>
                     </span>
@@ -246,12 +246,14 @@ export default function VideoFileChecks({
                 {report.more.map((check) => (
                   <li
                     key={check.name}
-                    className="flex justify-between gap-2 border-t border-foreground/10 py-1"
+                    className="flex items-start justify-between gap-2 border-t border-foreground/10 py-1"
                   >
                     <span>{s.name[check.name]}</span>
                     <span
                       className={
-                        check.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'
+                        check.status === 'failed'
+                          ? 'shrink-0 text-destructive'
+                          : 'shrink-0 text-muted-foreground'
                       }
                     >
                       {s.status[check.status]}
