@@ -1,3 +1,4 @@
+import { AGENTX_HARNESS_VERSION } from '@/lib/agentx/quickstart';
 import { getAllPosts } from '@/lib/blog/blog';
 import { getAllHardwarePages, hardwarePagePath } from '@/lib/hardware/hardware';
 import { getAllChipPages, getAllChipVsPages } from '@/lib/catalog/chip-pages';
@@ -21,7 +22,7 @@ export async function GET() {
     '',
     `- [Dashboard](${SITE_URL})`,
     `- [AgentX](${SITE_URL}${AGENTX_ROUTE.path})`,
-    `- [Benchmark Your Own Chips with AgentX](${SITE_URL}${AGENTX_ROUTE.path}/quickstart): agentx-harness 1.0.14 installation, public trace replay, optional session-routing headers, and golden speculative-decoding acceptance lengths`,
+    `- [Benchmark Your Own Chips with AgentX](${SITE_URL}${AGENTX_ROUTE.path}/quickstart): agentx-harness ${AGENTX_HARNESS_VERSION} installation, public trace replay, optional session-routing headers, and golden speculative-decoding acceptance lengths`,
     `- [AgentX Methodology](${SITE_URL}${AGENTX_ROUTE.path}/methodology)`,
     `- [Articles](${SITE_URL}/blog)`,
     `- [News](${SITE_URL}/news): important dashboard updates`,

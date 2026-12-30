@@ -1,7 +1,8 @@
-export const AGENTX_HARNESS_URL =
-  'https://github.com/SemiAnalysisAI/agentx-harness/tree/agentx-v1.0.14';
+export const AGENTX_HARNESS_VERSION = '1.0.15';
 
-export const AGENTX_INSTALL = "pip install 'agentx-harness==1.0.14'";
+export const AGENTX_HARNESS_URL = `https://github.com/SemiAnalysisAI/agentx-harness/tree/agentx-v${AGENTX_HARNESS_VERSION}`;
+
+export const AGENTX_INSTALL = `pip install 'agentx-harness==${AGENTX_HARNESS_VERSION}'`;
 
 export const AGENTX_PROFILE = `agentx profile \\
   --url "http://127.0.0.1:8000" --endpoint /v1/chat/completions \\
