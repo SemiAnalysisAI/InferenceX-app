@@ -28,12 +28,14 @@ const powerDatum = (point: Element) =>
   (point as unknown as { __data__: { x: number; y: number; row: { t: number } } }).__data__;
 const legendLabel = (seriesKey: string) =>
   `[data-testid="chart-legend"] label[for="checkbox-${seriesKey}"]`;
-/** The visible texts of a chart that touch another one or leave the drawing. */
+/** The visible texts of a chart, line by line, that touch another one or leave the drawing. */
 const crowdedTexts = (chart: Element) => {
-  const svg = chart.closest('svg') ?? chart.querySelector('svg')!;
+  const svg = chart.querySelector('svg[data-testid="d3-chart-svg"]')!;
   const frame = svg.getBoundingClientRect();
-  const texts = [...svg.querySelectorAll('text')]
-    .filter((text) => getComputedStyle(text).visibility === 'visible')
+  const texts = [...svg.querySelectorAll<SVGTextContentElement>('text, tspan')]
+    .filter(
+      (text) => !text.querySelector('tspan') && getComputedStyle(text).visibility === 'visible',
+    )
     .map((text) => ({ name: text.textContent, box: text.getBoundingClientRect() }))
     .filter(({ box }) => box.width > 0);
   return [

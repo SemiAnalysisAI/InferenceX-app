@@ -507,7 +507,11 @@ export function Trn3LineChart({
           annotation.anchor === 'start' ? xScale(annotation.x) + 6 : xScale(annotation.x) - 6,
         )
         .attr('y', (annotation) => yScale(annotation.y))
-        .text((annotation) => annotation.text);
+        .attr('stroke', 'var(--card)')
+        .attr('stroke-width', 3)
+        .attr('paint-order', 'stroke')
+        .text((annotation) => annotation.text)
+        .raise();
     };
     return {
       type: 'custom',
@@ -861,7 +865,6 @@ export function Trn3LineChart({
   };
   const layers: LayerConfig<Trn3Point>[] = [
     referenceLayer,
-    annotationLayer,
     bandLayer,
     scatterLayer,
     spreadLayer,
@@ -879,6 +882,7 @@ export function Trn3LineChart({
     openMarkerLayer,
     pointLayer,
     flagLayer,
+    annotationLayer,
     ...(motionLayer ? [motionLayer] : []),
   ];
 
