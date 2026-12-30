@@ -1722,6 +1722,70 @@ describe('interpolateForGPU cost derivation', () => {
     expect(pythonValue).toBeCloseTo(typescriptValue, 14);
   });
 
+  it.each([
+    { target: 45, chart: null },
+    { target: 50, chart: 14_939.3 },
+    { target: 80, chart: 12_948.6 },
+    { target: 260, chart: null },
+  ])('gives the Python helper the measured range of the chart at $target', ({ target, chart }) => {
+    // GLM-5.3 AgentX on B300: the slowest run also delivers less than the next one.
+    const runs = [
+      consistent(46.47, 14_506.4),
+      consistent(53.65, 14_939.3),
+      consistent(73.31, 13_389.7),
+      consistent(108.7, 11_217.8),
+      consistent(148.59, 7212.3),
+      consistent(255.1, 2348.2),
+    ];
+    const r = interpolateForGPU(runs, target, 'interactivity_to_throughput', 'costh')!;
+    const pythonValue = interpolateWithPython({ points: runs, target_iv: target });
+
+    expect(r.clamped).toBe(chart === null);
+    if (chart === null) expect(pythonValue).toBeNull();
+    else {
+      expect(r.value).toBeCloseTo(chart, 1);
+      expect(pythonValue).toBeCloseTo(r.value, 8);
+    }
+  });
+
+  it('gives the Python helper the range of a line with one run on the frontier', () => {
+    const points = [consistent(20, 900), consistent(40, 1000)];
+
+    expect(interpolateWithPython({ points, target_iv: 30 })).toBe(1000);
+    expect(interpolateWithPython({ points, target_iv: 19 })).toBeNull();
+  });
+
+  it('makes the Python helper leave revenue open when a cache hit rate is missing', () => {
+    const slow = {
+      interactivity: 20,
+      throughput: 800,
+      input_tput_per_gpu: 640,
+      output_tput_per_gpu: 160,
+      revenue: 1,
+    };
+    const fast = {
+      interactivity: 40,
+      throughput: 600,
+      input_tput_per_gpu: 480,
+      output_tput_per_gpu: 120,
+      revenue: 1,
+    };
+    const request = {
+      target_iv: 20,
+      metric_key: 'revenue',
+      revenue_pricing: { input_per_million: 1, output_per_million: 1 },
+    };
+    const measured = { ...slow, server_gpu_cache_hit_rate: 0.8 };
+    const fixedLength = [slow, fast].map((point) => ({ ...point, isl: 8192, osl: 1024 }));
+    const theoretical = [measured, { ...fast, theoretical_cache_hit_rate: 0.9 }];
+    const on = (hardware: string) => theoretical.map((point) => ({ ...point, hardware }));
+
+    expect(interpolateWithPython({ ...request, points: [measured, fast] })).toBeNull();
+    expect(interpolateWithPython({ ...request, points: fixedLength })).toBeCloseTo(2.88, 10);
+    expect(interpolateWithPython({ ...request, points: on('b300') })).toBeNull();
+    expect(interpolateWithPython({ ...request, points: on('gb300') })).toBeCloseTo(1.22112, 10);
+  });
+
   it('keeps the Python helper in sync for cache-aware revenue interpolation', () => {
     const pythonValue = interpolateWithPython({
       points: [
