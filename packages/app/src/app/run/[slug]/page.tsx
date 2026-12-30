@@ -107,7 +107,11 @@ function buildFaq(entry: RunPageEntry, data: RunPageData): { question: string; a
       ? `${fmtCostPerMtok(read.costPerMtok)} per million total tokens at large-hyperscaler-volume ownership $/GPU/hr pricing, at ${data.primaryTier} tokens/s per user. The cost at other speeds and at retail rental prices is tabulated above.`
       : `Cost per million tokens is derived from measured throughput and $/GPU/hr rates from the SemiAnalysis AI Cloud TCO model; it appears once a result covers one of the speed targets above.`;
 
-  const servingAnswer = `The runs behind this page used ${data.frameworks.join(', ')} in ${data.precisions.map((p) => p.toUpperCase()).join(', ')}${data.hasDisagg ? ', including disaggregated prefill' : ''}${data.hasMultinode ? ' and multi-node serving' : ''}. Engines are rebuilt and re-benchmarked continuously, so the best config can change between visits.`;
+  const deployment = [
+    ...(data.hasDisagg ? ['disaggregated prefill'] : []),
+    ...(data.hasMultinode ? ['multi-node serving'] : []),
+  ].join(' and ');
+  const servingAnswer = `The runs behind this page used ${data.frameworks.join(', ')} in ${data.precisions.map((p) => p.toUpperCase()).join(', ')}${deployment && `, including ${deployment}`}. Engines are rebuilt and re-benchmarked continuously, so the best config can change between visits.`;
 
   const methodologyAnswer = `Every number is measured on real ${chip} hardware${data.measuredByFleet ? ' by the InferenceX fleet' : ''}, sweeping concurrency on ${workload} to trace the throughput-versus-interactivity frontier${data.newest ? `; the newest run landed on ${data.newest}` : ''}. The same derivation powers the InferenceX overview leaderboard.`;
 

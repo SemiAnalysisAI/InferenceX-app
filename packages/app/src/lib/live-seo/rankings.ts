@@ -106,7 +106,7 @@ export function buildRankingRows(summary: OverviewModelSummary, kind: RankingKin
 
 export function scenarioLabel(scenario: OverviewScenario, locale: 'en' | 'zh'): string {
   if (scenario === 'agentx') {
-    return locale === 'zh' ? 'AgentX coding agent 工作负载' : 'the AgentX agentic coding workload';
+    return locale === 'zh' ? '智能体编程工作负载（AgentX）' : 'the AgentX agentic coding workload';
   }
   return locale === 'zh'
     ? '单轮对话工作负载（8k 输入 / 1k 输出）'
