@@ -527,10 +527,15 @@ describe('VideoGenX view API', () => {
     expect(stack.wattsPerGpu.gpu).toBe(500);
     expect(stack.totalWattsPerGpu).toBeCloseTo(body.rows[0].facilityWattsPerGpu, 6);
     expect(body.params).toMatchObject({ view: 'powerx', r_x: 'videosPerGpuHour' });
-    for (const rejected of ['view=powerx', `view=powerx&r_model=x&unofficialrun=123`]) {
+    for (const [rejected, param] of [
+      ['view=powerx', 'r_model'],
+      ['view=powerx&r_model=x&unofficialrun=123', 'unofficialruns'],
+      [`${query}&r_engine=vllm-omni`, 'r_engine'],
+    ]) {
       source.mockClear();
       const refused = await GET(request(rejected));
       expect(refused.status).toBe(400);
+      expect(await refused.json()).toMatchObject({ param });
       expect(source).not.toHaveBeenCalled();
     }
   });

@@ -2030,6 +2030,7 @@ here; `GET /api/v1/views/video?view=powerx` returns what the page draws.
 - Selection: `r_model` is required (400 without it) and `unofficialrun` is rejected. The view
   reads the cells `/vgx` charts for `r_workload` and `r_prec` under its default selection, one
   engine per GPU. An `r_workload` of another model opens `r_model`'s default workload.
+- Passing `r_engine` to `view=powerx` returns 400. Use `view=overview` to filter measurements by engine.
 - `r_x` picks the x axis: `p50` seconds per clip (default), `videosPerGpuHour` or `gpus`;
   unknown values use the default. The page's `i_vwork`, `i_prec` and `i_vx` map to
   `r_workload`, `r_prec` and `r_x`; `i_vpoint` and `i_vat` are presentation only.
@@ -2066,6 +2067,7 @@ Example: `/api/v1/views/video?view=powerx&r_model=Wan-AI/Wan2.2-T2V-A14B-Diffuse
 中文：`/pwx` 在第三种场景类型“视频”（`i_seq=video-clip`）下提供 VideoGenX 模型（Wan2.2-T2V-A14B、MiniMax-H3）。推理类视图拒绝 `scenario=video-clip` 并指向此处；`GET /api/v1/views/video?view=powerx` 返回页面绘制的数据。
 
 - 选择：必须带 `r_model`（缺少时返回 400），不接受 `unofficialrun`。该视图读取 `/vgx` 在默认选择下为 `r_workload` 和 `r_prec` 绘制的数据点，每种 GPU 一个引擎。`r_workload` 指向其他模型的工作负载时，改为打开 `r_model` 的默认工作负载。
+- 向 `view=powerx` 传入 `r_engine` 会返回 400。要按引擎筛选实测值，请用 `view=overview`。
 - `r_x` 选择 X 轴：`p50` 单条视频耗时（默认）、`videosPerGpuHour` 或 `gpus`，未知取值使用默认值。页面的 `i_vwork`、`i_prec` 和 `i_vx` 对应 `r_workload`、`r_prec` 和 `r_x`；`i_vpoint` 与 `i_vat` 仅影响展示。
 - `rows[]` 每个部署一项：`{ key, runId, pointId, hwKey, engine, gpus, concurrency, precision, date, x, validClips, powerValid, powerSamples, kjPerClip, itKjPerClip, facilityKjPerClip, wattsPerGpu, itWattsPerGpu, facilityWattsPerGpu, systemPower, percentTdp, peakWattsPerGpu, tdpWatts }`。`kjPerClip`、`wattsPerGpu` 与 `percentTdp` 为 History 中的 GPU 实测值。功率无效的部署保留该行，所有功耗字段为 null，不填 0。
 - IT 与数据中心字段由 token 数据所用的服务器功耗模型根据每 GPU 实测功率估算；不足一台机箱的部署按其 GPU 数分摊。

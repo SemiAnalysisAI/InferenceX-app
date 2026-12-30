@@ -350,7 +350,7 @@ export const DASHBOARD_API_COVERAGE = {
   powerx: {
     view: 'inference',
     exclusion:
-      'The Video scenario (i_seq=video-clip) is served by video view=powerx: i_vwork, i_prec and i_vx map to r_workload, r_prec and r_x; i_vat and i_vpoint are presentation only. Per-GPU chips and traces come from video view=detail with r_point.',
+      'The Video scenario (i_seq=video-clip) is served by video view=powerx: i_vwork, i_prec and i_vx map to r_workload, r_prec and r_x; i_vat and i_vpoint are presentation only. PowerX selects one engine per GPU and rejects r_engine. Per-GPU chips and traces come from video view=detail with r_point.',
   },
   operatorx: { view: 'operatorx' },
   collectivex: { view: 'collectivex' },

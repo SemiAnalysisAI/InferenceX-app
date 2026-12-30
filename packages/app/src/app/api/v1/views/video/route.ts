@@ -552,6 +552,11 @@ export function GET(request: NextRequest) {
     if (view === 'powerx') {
       if (!s.get('r_model'))
         throw new ViewsApiParamError('r_model', 'view=powerx needs r_model, a video model id');
+      if (s.has('r_engine'))
+        throw new ViewsApiParamError(
+          'r_engine',
+          'view=powerx selects one engine per GPU. Use view=overview to filter by r_engine.',
+        );
       if (s.has('unofficialrun') || s.has('unofficialruns'))
         throw new ViewsApiParamError('unofficialruns', 'view=powerx charts published runs only');
     }

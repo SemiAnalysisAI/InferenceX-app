@@ -277,7 +277,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-video-view',
-    sourceSha256: '9e97fa7de34cfdb762b36c4980772f3868225c22f17707f9cc31432d1de9231d',
+    sourceSha256: 'eec5d95ee392faa5c8e2ea193f0e537f58ac46baebe4009c12a33e964c7ef1c1',
   },
   {
     source: 'src/app/api/v1/views/operatorx/route.ts',
@@ -2342,7 +2342,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: 'bbfe4ed66197baf24c35f4e857ed8ec826751af08bc0520d55be4821bfd9a150',
+    sourceSha256: '4e0f00fdcd968e055761530e59644d66f5debc9a3843ee0c96eaa1e1042d5597',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
