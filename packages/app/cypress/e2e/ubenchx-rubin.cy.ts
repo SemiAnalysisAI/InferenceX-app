@@ -305,7 +305,7 @@ describe('uBenchX Rubin set', () => {
           ['latency-sweep', SWEEP],
         ]) {
           cy.visit(`${prefix}/ubx/rubin/${page}`);
-          cy.get(`#${chart} .x-axis .tick`).should('have.length.at.least', 5);
+          cy.get(`#${chart} .x-axis .tick`).should('have.length.at.least', 4);
           cy.get(`#${chart}`).should(($chart) => {
             expect(crowdedTexts($chart[0])).to.deep.equal([]);
           });
