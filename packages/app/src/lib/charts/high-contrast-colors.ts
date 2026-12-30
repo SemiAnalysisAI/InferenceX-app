@@ -16,6 +16,7 @@ const BANNED_HUE_TEST: Record<Vendor, ((hue: number) => boolean) | null> = {
   google: (hue) => hue < 255 || hue > 300,
   aws: null,
   huawei: null,
+  sambanova: null,
   unknown: null,
 };
 
@@ -29,6 +30,7 @@ const PREFERRED_ZONE: Record<
   google: { hmin: 265, hmax: 295 },
   aws: null,
   huawei: HUAWEI_CHART_PALETTE.lab,
+  sambanova: null,
   unknown: null,
 };
 

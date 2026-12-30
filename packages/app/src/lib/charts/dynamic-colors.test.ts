@@ -3,6 +3,7 @@ import { hsl, rgb } from 'd3';
 
 import {
   AWS_ORANGE,
+  GPU_VENDORS,
   VENDOR_OKLCH_ZONES,
   VENDOR_HSL_ZONES,
 } from '@semianalysisai/inferencex-constants';
@@ -35,6 +36,11 @@ describe('getVendor', () => {
     expect(getVendor('nvidia_h200-dgxc_normal_ep8')).toBe('nvidia');
     expect(getVendor('amd_mi355x-oam_normal_ep8')).toBe('amd');
     expect(getVendor('google_ironwood_normal_tp8')).toBe('google');
+  });
+
+  it('labels every registered chip with its vendor', () => {
+    const labels = Object.keys(GPU_VENDORS).map((chip) => [chip, VENDOR_LABELS[getVendor(chip)]]);
+    expect(Object.fromEntries(labels)).toEqual(GPU_VENDORS);
   });
 
   it('falls back to unknown for unclassifiable keys', () => {
