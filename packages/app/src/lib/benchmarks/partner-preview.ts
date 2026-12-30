@@ -40,7 +40,7 @@ const layoutFields = new Set([
   'availableTopologies',
 ]);
 
-const isLayoutField = (key: string) =>
+export const isLayoutField = (key: string) =>
   layoutFields.has(key) || /^(?:prefill_|decode_|kv_offload|kv_p2p)/u.test(key);
 
 /** Drops the layout fields of a row, including the ones ingest stores in its `metrics`. */

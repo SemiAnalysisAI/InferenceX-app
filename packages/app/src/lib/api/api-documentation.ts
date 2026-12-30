@@ -19,6 +19,7 @@ import {
   errorSchema,
   objectSchema,
   objectSchemaWithOptional,
+  resultRowSchema,
   arraySchema,
 } from './api-documentation-helpers';
 
@@ -512,7 +513,7 @@ const workerPowerSchema = objectSchemaWithOptional(
   ['hosts', 'avg_temp_c', 'peak_temp_c', 'avg_util_pct', 'avg_mem_used_mb'],
 );
 
-const benchmarkRowSchema = objectSchemaWithOptional(
+const benchmarkRowSchema = resultRowSchema(
   {
     id: databaseIdSchema,
     hardware: stringSchema,
@@ -822,7 +823,7 @@ const benchmarkExample = [
 ];
 
 const availabilitySchema = arraySchema(
-  objectSchema({
+  resultRowSchema({
     model: stringSchema,
     isl: nullableNumberSchema,
     osl: nullableNumberSchema,
@@ -949,7 +950,7 @@ const tcoFeedSchema: ApiSchema = {
 };
 const submissionsSchema = objectSchema({
   summary: arraySchema(
-    objectSchema({
+    resultRowSchema({
       model: stringSchema,
       hardware: stringSchema,
       framework: stringSchema,
@@ -1499,8 +1500,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/availability',
     summary: text('List available benchmark configurations', '列出可用的基准配置'),
     description: text(
-      'Returns model, sequence, precision, hardware, framework, speculative method, benchmark type, and date combinations that have benchmark data.',
-      '返回已有基准数据的模型、序列、精度、硬件、框架、投机解码方式、基准类型和日期组合。',
+      'MiniMax M4 preview rows omit disagg. Returns model, sequence, precision, hardware, framework, speculative method, benchmark type, and date combinations that have benchmark data.',
+      'MiniMax M4 预览结果不返回 disagg。返回已有基准数据的模型、序列、精度、硬件、框架、投机解码方式、基准类型和日期组合。',
     ),
     audience: 'public',
     stability: 'stable',
@@ -2307,8 +2308,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/submissions',
     summary: text('Read submission coverage', '读取提交覆盖'),
     description: text(
-      'Returns configuration-level submission summaries and daily hardware submission volume.',
-      '返回配置级提交汇总和每日硬件提交量。',
+      'MiniMax M4 preview rows omit deployment fields, including chip counts and parallelism. Returns configuration-level submission summaries and daily hardware submission volume.',
+      'MiniMax M4 预览结果不返回卡数、并行方式等部署字段。返回配置级提交汇总和每日硬件提交量。',
     ),
     audience: 'public',
     stability: 'stable',

@@ -1,3 +1,4 @@
+import Ajv2020 from 'ajv/dist/2020';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 
@@ -13,6 +14,7 @@ import {
   getEqualServiceSources,
 } from '@/components/inference/utils/equal-service-comparison';
 import { expandPowerCompareSeries } from '@/components/inference/utils/power-compare';
+import { buildOpenApiDocument } from '@/lib/api/api-documentation';
 import { transformBenchmarkRows } from '@/lib/benchmarks/benchmark-transform';
 import { applyByUseMemoryCost } from '@/lib/benchmarks/memory-basis';
 import { remapInferencePoint } from '@/lib/charts/chart-utils';
@@ -1840,6 +1842,13 @@ describe('chart annotations, readings and configuration filters', () => {
     expect(body.breakdownComparison.rows).toHaveLength(1);
     expect(body.powerBreakdowns).toHaveLength(1);
     expect(JSON.stringify(body)).not.toMatch(layout);
+    const validate = new Ajv2020({
+      strict: false,
+      allErrors: true,
+      validateFormats: false,
+    }).compile(buildOpenApiDocument().components.schemas.InferenceView);
+    validate(body);
+    expect(validate.errors).toBeNull();
     for (const param of ['serviceCompare', 'powerFit', 'currentConfig', 'baselineConfig']) {
       expect(await errorParam(m4Url(`${param}=true`))).toEqual([400, param]);
     }
