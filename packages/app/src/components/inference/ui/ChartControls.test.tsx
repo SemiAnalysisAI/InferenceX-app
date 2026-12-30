@@ -431,6 +431,29 @@ describe('Inference ChartControls GPU picks the provider does not apply', () => 
   });
 });
 
+function ChipPicks() {
+  const [selectedGPUs, apply] = useState<string[]>([]);
+  return withProviders(<InferenceChartControls showXAxisMode />, {
+    unofficial: {},
+    inference: {
+      selectedGPUs,
+      setSelectedGPUs: (gpus) => {
+        apply(gpus);
+        return true;
+      },
+    },
+  });
+}
+
+it('picks several chips without opening the list again', () => {
+  render(<ChipPicks />);
+  click(get('[data-testid="gpu-multiselect"] [data-slot="select-trigger"]'));
+  click(contains('[role="option"]', /^H100$/u));
+  click(contains('[role="option"]', /^H200$/u));
+  const chips = $$('[data-testid="gpu-multiselect"] [data-slot="select-chip"]');
+  expect(chips.map((chip) => chip.textContent)).toEqual(['H100', 'H200']);
+});
+
 describe('Inference ChartControls with hideGpuComparison', () => {
   it('hides GPU config selector when hideGpuComparison is true', () => {
     mount(<InferenceChartControls hideGpuComparison />, { unofficial: {}, inference: {} });

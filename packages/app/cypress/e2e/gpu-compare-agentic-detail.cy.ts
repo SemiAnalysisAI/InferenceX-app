@@ -115,6 +115,7 @@ describe('GPU comparison agentic point detail', () => {
     cy.wait('@agenticAvailability');
     cy.get('[data-testid="gpu-multiselect"] [role="combobox"]').click({ scrollBehavior: 'center' });
     cy.get('[role="option"]').first().click();
+    cy.get('body').type('{esc}');
     cy.contains('Comparison Date Range').should('be.visible');
     cy.contains('button', 'Select date range')
       .should('not.have.class', 'animate-pulse')

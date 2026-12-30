@@ -1917,6 +1917,7 @@ function ProfitEstimatorInner({
                               onOpenChange={handleDropdownOpenChange('history-gpu')}
                               placeholder={t.gpuConfigPlaceholder}
                               maxSelections={PROFIT_HISTORY_MAX_GPUS}
+                              closeOnSelect={false}
                               searchPlaceholder={locale === 'zh' ? '搜索…' : undefined}
                               noResultsLabel={locale === 'zh' ? '无结果' : undefined}
                               clearSearchLabel={locale === 'zh' ? '清除搜索' : undefined}
