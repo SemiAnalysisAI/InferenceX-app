@@ -384,10 +384,10 @@ function TableRow({
       </td>
       {cells.map((cell, ci) => (
         <td key={ci} className="border-r border-border/30 px-3 py-2 last:border-r-0">
-          <div className="ml-auto grid w-fit grid-cols-[auto_auto] gap-x-3 gap-y-0.5 whitespace-nowrap text-xs tabular-nums">
-            <span className="text-muted-foreground">{aLabel}</span>
+          <div className="ml-auto grid w-fit grid-cols-[auto_auto] gap-x-3 gap-y-0.5 text-xs tabular-nums">
+            <span className="whitespace-nowrap text-muted-foreground">{aLabel}</span>
             <span className={valueClass('a', cell.winner)}>{cell.a}</span>
-            <span className="text-muted-foreground">{bLabel}</span>
+            <span className="whitespace-nowrap text-muted-foreground">{bLabel}</span>
             <span className={valueClass('b', cell.winner)}>{cell.b}</span>
           </div>
         </td>
