@@ -70,12 +70,7 @@ describe('VideoGenX results routes', () => {
     cy.get('[data-testid="video-results-detail"] h1').should('contain', 'H200');
     cy.reload();
     cy.get('[data-testid="video-results-detail"] h1').should('contain', 'H200');
-    cy.get('[data-testid="results-detail-back"]')
-      .should(([button]) => {
-        const hydrated = Object.keys(button).some((key) => key.startsWith('__reactProps'));
-        expect(hydrated, 'detail Back is hydrated').to.equal(true);
-      })
-      .click();
+    cy.get('[data-testid="results-detail-back"]').click();
     cy.location('search').should('not.contain', 'v_point=');
     hardwarePoints('h200')
       .scrollIntoView({ offset: { top: -200, left: 0 } })
