@@ -125,10 +125,13 @@ export function gemmTests() {
       expectMedianLabelsInsideFills();
       // The outline starts where the fill ends and runs on to the best value.
       cy.get(`${ROWS}[data-accelerator="h100"]`).should(($row) => {
-        const fill = $row[0].querySelector('rect.huawei-gemm-median')!.getBoundingClientRect();
-        const outline = $row[0].querySelector('path.huawei-gemm-best')!.getBoundingClientRect();
-        expect(Math.abs(outline.left - fill.right)).to.be.lessThan(2);
-        expect(outline.right).to.be.greaterThan(fill.right + 10);
+        const box = (selector: string) =>
+          $row[0].querySelector<SVGGraphicsElement>(selector)!.getBBox();
+        const fill = box('rect.huawei-gemm-median');
+        const outline = box('path.huawei-gemm-best');
+        const fillEnd = fill.x + fill.width;
+        expect(Math.abs(outline.x - fillEnd)).to.be.lessThan(2);
+        expect(outline.x + outline.width).to.be.greaterThan(fillEnd + 10);
       });
       cy.get(`#${CHART} g.y-axis g.tick text`).should(($ticks) => {
         const labels = [...$ticks]
