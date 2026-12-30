@@ -335,7 +335,7 @@ const LEADER_MIN_SHIFT = 12;
 const LEADER_MIN_GAP = 6;
 const LEADER_MAX_LENGTH = 40;
 const NARROW_LEADER_MAX_LENGTH = 32;
-const LEADER_OPACITY = 0.5;
+const LEADER_OPACITY = 0.8;
 
 /** A pill off its own curve stays this far from the others, or it reads as naming one of them. */
 const OTHER_CURVE_GAP = 24;

@@ -12,6 +12,7 @@ import {
   renderKnownIssueAnnotations,
   clearBoxTop,
   createKnownIssueLayer,
+  noticeRoom,
   placeNotices,
 } from './knownIssueAnnotations';
 import type { RenderContext } from '@/lib/d3-chart/D3Chart/types';
@@ -79,6 +80,25 @@ function baseOptions(overrides: Partial<AnnotationRenderOptions> = {}): Annotati
     ...overrides,
   };
 }
+
+const renderContext = (surface?: 'export') =>
+  ({
+    layout: {
+      g,
+      defs,
+      zoomGroup: g,
+      svg: d3.select(g.node()!.ownerSVGElement!),
+      margin: { top: 0, right: 0, bottom: 0, left: 0 },
+    },
+    xScale: d3.scaleLinear(),
+    yScale: d3.scaleLinear(),
+    width: 800,
+    height: 500,
+    surface,
+  }) as unknown as RenderContext;
+
+const numbersOf = (node: Element, names: string[]) =>
+  names.map((name) => Number(node.getAttribute(name)));
 
 beforeEach(() => {
   stubMatchMedia();
@@ -247,16 +267,7 @@ describe('renderKnownIssueAnnotations dismiss control', () => {
         ...baseOptions({ annotations: [veraRubinPreview] }),
         onDismiss: vi.fn(),
       }));
-      const svg = d3.select(g.node()!.ownerSVGElement!);
-      const ctx = {
-        layout: { g, defs, zoomGroup: g, svg, margin: { top: 0, right: 0, bottom: 0, left: 0 } },
-        xScale: d3.scaleLinear(),
-        yScale: d3.scaleLinear(),
-        width: 800,
-        height: 500,
-        surface: surface === 'export' ? surface : undefined,
-      } as unknown as RenderContext;
-      layer.render?.(g, ctx);
+      layer.render?.(g, renderContext(surface === 'export' ? surface : undefined));
       expect(g.selectAll('.known-issue-annotation').size()).toBe(boxes);
       expect(g.selectAll('[data-testid="chart-notice-dismiss"]').size()).toBe(count);
     },
@@ -356,6 +367,40 @@ describe('placeNotices', () => {
       [label],
     ]);
     expect(below.y).toBe(166);
+  });
+});
+
+describe('noticeRoom', () => {
+  const options = baseOptions({ annotations: [gb300Annotation, veraRubinPreview] });
+
+  it('reserves the arrows and the boxes with their distance, as they are then drawn', () => {
+    const ctx = renderContext();
+    const { boxes, arrows } = noticeRoom(options, ctx, d3.scaleLinear(), d3.scaleLinear());
+    createKnownIssueLayer(() => options).render?.(g, ctx);
+    const drawn = (selector: string) => g.selectAll<SVGElement, unknown>(selector).nodes();
+    expect(boxes.map(({ x, y, w, h }) => [x + 6, y + 6, w - 12, h - 12])).toEqual(
+      drawn('.known-issue-annotation rect').map((rect) =>
+        numbersOf(rect, ['x', 'y', 'width', 'height']),
+      ),
+    );
+    expect(arrows.map((points) => [points[0], points.at(-1)])).toEqual(
+      drawn('.known-issue-arrow').map((arrow) => {
+        const d = arrow.getAttribute('d')!.split(' ');
+        const [startX, startY, endX, endY] = [d[1], d[2], d[6], d[7]].map(Number);
+        return [
+          { x: startX, y: startY },
+          { x: endX, y: endY },
+        ];
+      }),
+    );
+  });
+
+  it('reserves nothing on a phone, which lists the notices above the chart', () => {
+    stubMatchMedia({ [MOBILE_VIEWPORT_QUERY]: true });
+    expect(noticeRoom(options, renderContext(), d3.scaleLinear(), d3.scaleLinear())).toEqual({
+      boxes: [],
+      arrows: [],
+    });
   });
 });
 

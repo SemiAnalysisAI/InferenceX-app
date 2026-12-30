@@ -103,11 +103,16 @@ export function noticeRoom(...args: Parameters<typeof plotOptions>): {
   const options = plotOptions(...args);
   if (options.annotations.length === 0) return { boxes: [], arrows: [] };
   const [, ctx] = args;
-  const boxes = layoutNotices(ctx.layout.g, options, []).notices;
+  const { notices } = layoutNotices(ctx.layout.g, options, []);
   return {
-    boxes,
-    arrows: boxes.flatMap((box) => {
-      const arrow = noticeArrow(box, box.annotation, options);
+    boxes: notices.map(({ x, y, w, h }) => ({
+      x: x - OBSTACLE_GAP,
+      y: y - OBSTACLE_GAP,
+      w: w + 2 * OBSTACLE_GAP,
+      h: h + 2 * OBSTACLE_GAP,
+    })),
+    arrows: notices.flatMap((notice) => {
+      const arrow = noticeArrow(notice, notice.annotation, options);
       return arrow ? [alongBend(arrow)] : [];
     }),
   };

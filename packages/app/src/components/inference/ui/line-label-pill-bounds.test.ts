@@ -553,7 +553,7 @@ describe('pills keep clear of other series', () => {
     const leader = zoomGroup.select<SVGLineElement>('.line-label .ll-leader');
     expect(leader.attr('display')).toBeNull();
     expect(leader.attr('stroke-width')).toBe('1');
-    expect(leader.attr('stroke-opacity')).toBe('0.5');
+    expect(leader.attr('stroke-opacity')).toBe('0.8');
     const length = Math.hypot(
       Number(leader.attr('x2')) - Number(leader.attr('x1')),
       Number(leader.attr('y2')) - Number(leader.attr('y1')),
@@ -622,6 +622,21 @@ const curves = (count: number) =>
     placement(`hw${index}`, 30 + index * 30, 150, `HW${index}`),
   );
 
+/** How far a pill is from a curve of straight pieces. */
+const gapTo = (box: RectBounds, points: readonly { x: number; y: number }[]) =>
+  Math.min(
+    ...points.slice(1).flatMap((to, index) =>
+      Array.from({ length: 501 }, (_, step) => {
+        const x = points[index].x + ((to.x - points[index].x) * step) / 500;
+        const y = points[index].y + ((to.y - points[index].y) * step) / 500;
+        return Math.hypot(
+          Math.max(box.left - x, 0, x - box.right),
+          Math.max(box.top - y, 0, y - box.bottom),
+        );
+      }),
+    ),
+  );
+
 describe('labelEverySeries names every curve', () => {
   it('shows a pill for each of many crowded curves, inside the plot', () => {
     const labels = curves(10);
@@ -656,6 +671,65 @@ describe('labelEverySeries names every curve', () => {
       .nodes()
       .filter((node) => node.style.opacity === '0');
     expect(hidden).toHaveLength(0);
+  });
+
+  describe('with no room beside a short curve', () => {
+    const plot = { width: 950, height: 516 };
+    const lines = [
+      {
+        key: 'B200 (Dynamo SGLang)',
+        points: [
+          { x: 90, y: 507 },
+          { x: 240, y: 432 },
+        ],
+      },
+      {
+        key: 'H100 (vLLM)',
+        points: [
+          { x: 120, y: 509 },
+          { x: 156, y: 508 },
+        ],
+      },
+      {
+        key: 'MI325X (vLLM)',
+        points: [
+          { x: 166, y: 503 },
+          { x: 575, y: 489 },
+        ],
+      },
+    ];
+    const labelsOf = (drawn: typeof lines) =>
+      drawn.map(({ key, points }) => placement(key, points[1].x, points[1].y));
+    const options = { seriesAttribute: 'data-hw-key', labelEverySeries: true };
+
+    it('moves the pill away without letting it name another curve', () => {
+      const { zoomGroup } = renderChart(true, plot);
+      renderLineLabels(zoomGroup, labelsOf(lines), { ...options, occluders: lines });
+      const gaps = lines.map(({ key, points }) => {
+        const box = pillBox(zoomGroup, key);
+        const others = lines.filter((line) => line.key !== key);
+        return {
+          key,
+          own: gapTo(box, points),
+          other: Math.min(...others.map((line) => gapTo(box, line.points))),
+        };
+      });
+      const moved = gaps.filter(({ own }) => own > 25);
+      expect(moved.map(({ key }) => key)).toEqual(['H100 (vLLM)']);
+      expect(moved[0].other).toBeGreaterThanOrEqual(24);
+    });
+
+    it('keeps the moved pill where it is through a small zoom step', () => {
+      const { zoomGroup } = renderChart(true, plot);
+      renderLineLabels(zoomGroup, labelsOf(lines), { ...options, occluders: lines });
+      const before = pillBox(zoomGroup, 'H100 (vLLM)');
+      const zoomed = lines.map(({ key, points }) => ({
+        key,
+        points: points.map(({ x, y }) => ({ x: x * 1.03 - 9, y: y * 1.03 - 15 })),
+      }));
+      updateRenderedLineLabels(zoomGroup, labelsOf(zoomed), { ...options, occluders: zoomed });
+      expect(pillBox(zoomGroup, 'H100 (vLLM)')).toEqual(before);
+    });
   });
 
   it('leaves a curve anchored outside the plot unlabeled', () => {
