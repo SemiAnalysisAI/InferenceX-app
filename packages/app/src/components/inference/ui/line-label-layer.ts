@@ -1214,8 +1214,8 @@ export function updateRenderedLineLabels(
     obstacles?: readonly RectBounds[];
     labelEverySeries?: boolean;
     narrowPillLimit?: number;
-    /** Zoomed all the way out, where the pills go back to their first spots. */
-    atRest?: boolean;
+    /** The zoom factor. Back at 1, give or take rounding, the pills return to their first spots. */
+    zoom?: number;
   } = {},
 ): void {
   const byKey = new Map(labels.map((label) => [label.key, label]));
@@ -1245,7 +1245,7 @@ export function updateRenderedLineLabels(
     options.occluders ?? [],
     options.labelEverySeries ?? false,
     options.narrowPillLimit,
-    !options.atRest,
+    (options.zoom ?? Infinity) > 1.001,
   );
 }
 

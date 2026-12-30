@@ -769,13 +769,11 @@ describe('labelEverySeries names every curve', () => {
         key,
         points: points.map(({ x, y }) => ({ x: x * 2 - 90, y: y * 2 - 516 })),
       }));
-      updateRenderedLineLabels(zoomGroup, labelsOf(zoomed), { ...options, occluders: zoomed });
+      const zoomIn = { ...options, occluders: zoomed, zoom: 2 };
+      updateRenderedLineLabels(zoomGroup, labelsOf(zoomed), zoomIn);
       expect(boxes()).not.toEqual(before);
-      updateRenderedLineLabels(zoomGroup, labelsOf(lines), {
-        ...options,
-        occluders: lines,
-        atRest: true,
-      });
+      const zoomOut = { ...options, occluders: lines, zoom: 1 + Number.EPSILON };
+      updateRenderedLineLabels(zoomGroup, labelsOf(lines), zoomOut);
       expect(boxes()).toEqual(before);
     });
   });

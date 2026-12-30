@@ -3494,7 +3494,7 @@ const ScatterGraph = React.memo(
             });
             updateRenderedLineLabels(zoomGroup, zoomLabels, {
               ...layout,
-              atRest: ctx.transform.k === 1,
+              zoom: ctx.transform.k,
             });
           }
           if (fitGradients) placeGradientLabels(zoomGroup, newXScale, newYScale, layout);
