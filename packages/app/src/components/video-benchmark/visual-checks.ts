@@ -10,7 +10,10 @@ export interface FrameScan {
   brightnessAlternation: Observation;
 }
 
-export type VisualAssessment = FrameScan | { status: 'pending' | 'failed' };
+export type VisualAssessment =
+  | FrameScan
+  | { status: 'pending' }
+  | { status: 'failed'; reason?: 'invalid_result' };
 
 /** An artifact's scans by point id, each under its clip's slot. */
 export type FrameScans = Record<string, [slotId: string, VisualAssessment][]>;

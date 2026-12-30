@@ -7,7 +7,7 @@ import type { ResultCell } from './results';
 import { deploymentSettings, gpuLayout } from './settings';
 import { manifestSources, type StoredArtifact } from './stored';
 import { clipScan, type PointScans } from './visual-checks';
-import { qualityFamily, type QualityArtifact } from './quality-family';
+import type { QualityArtifact } from './quality-family';
 import type { ClipQuality, UnscoredClip } from './reference-quality';
 
 /**
@@ -106,7 +106,6 @@ export function publishedResultsSide(saved: StoredArtifact, point: VideoPoint): 
     pointId: point.id,
     hardwareKey: point.hardwareKey ?? '',
     generationKey: identified ? (point.workloadKey ?? '') : '',
-    referenceFamily: qualityFamily(saved),
     quality,
     unscored,
     cfg: gpuLayout(deploymentSettings(bundle, cell, point)).cfg,
@@ -243,7 +242,7 @@ const clipEvidence = (hardware: string, clip: ResultsClip) => ({
   // As on the page, an unapproved run shows no file checks.
   fileChecks: (clip.side.approved && clip.side.fileChecks?.get(clip.record.slotId)) || null,
   url: publicClipUrl(clip),
-  referenceFamily: clip.side.referenceFamily ?? null,
+  referenceFamily: clip.side.referenceFamily,
   quality: clip.quality,
   unscored: clip.unscored ?? null,
   ...scanEvidence(clip),

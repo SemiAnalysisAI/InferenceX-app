@@ -52,7 +52,11 @@ describe('stored clips', () => {
       const side = publishedResultsSide(saved, point);
       const videos = [...side.media].filter(([path]) => path.endsWith('.mp4'));
       expect(videos.length).toBeLessThan(side.media.size);
-      expect(clipSide(clips, point)).toEqual({ ...side, media: new Map(videos) });
+      expect(clipSide(clips, point)).toEqual({
+        ...side,
+        media: new Map(videos),
+        referenceFamily: 'h3-quality',
+      });
     }
     const side = clipSide(clips, points[0]);
     expect(side.quality.get('measurement-r001-c001')?.psnrDb).toBe(25);

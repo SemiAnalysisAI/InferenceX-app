@@ -1793,8 +1793,11 @@ Example: `/api/v1/views/video?r_x=gpus&r_y=videosPerGpuHour&r_optimal=0`.
 
 Read `frameScanStatus` on approved clips with media. `unavailable` means no public
 scan data, `no_result` means no entry for this slot and `read_failed` means the read
-failed. None tells you whether the scan ran. `pending` and `failed` describe the
-scan job itself. A scan read failure leaves media and PSNR available.
+failed. None tells you whether the scan ran.
+
+`pending` means the scan is queued.
+`failed` with `visual.reason=invalid_result` means a completed result failed validation.
+Other `failed` entries indicate a failed job. A read failure leaves media and PSNR available.
 
 An enrolled clip can have a `visual` scan independent of PSNR. Only
 `complete` carries `revision`, `checkedAt`, `frameCount` and three observations.
@@ -1810,7 +1813,10 @@ The API excludes private NeuroSpark results. No read submits a clip.
 
 已批准且有视频的条目会返回 `frameScanStatus`。`unavailable` 表示没有公开数据，
 `no_result` 表示这条视频没有对应记录，`read_failed` 表示本次读取失败。
-这三种状态都无法说明检查是否执行。`pending` 和 `failed` 分别表示等待检查和检查失败。
+这三种状态都无法说明检查是否执行。
+
+`pending` 表示等待检查。`failed` 表示检查失败，
+其中带 `visual.reason=invalid_result` 的条目表示任务已完成，但结果没有通过校验。
 检查结果读取失败时，仍可查看视频和已有的 PSNR。
 
 `visual` 是独立于 PSNR 的逐帧检查。只有 `complete` 提供规则版本、时间、帧数和三项观测。
@@ -1833,10 +1839,11 @@ finite `psnrDb` in dB; `identical` means exact decoded equality with null PSNR;
 are null. A clip the scorer listed without comparing carries `unscored: { reason, fields }`:
 `invalid_candidate`, `checksum_mismatch`, `no_reference`, `settings_mismatch` (with the
 differing plan or case fields), or `unreadable` when the scorer could not read the artifact.
-`referenceFamily` identifies the reference selected for the recorded plan and GPU.
-Null means no matching descriptor. A matching descriptor alone is no evidence of a score.
 
-`referenceFamily` 表示与实测方案和 GPU 匹配的参考组，没有匹配项时为 null。
+`referenceFamily` identifies the reference selected for the recorded plan and GPU.
+Null means no matching descriptor. Live clips omit the field. A matching descriptor alone is no evidence of a score.
+
+`referenceFamily` 表示与实测方案和 GPU 匹配的参考组，没有匹配项时为 null。实时读取的视频省略此字段。
 即使有匹配项，也要查看 `quality` 和 `unscored` 才能确认是否有分数。
 
 Published pairs come from the trusted Video Quality artifact of the bundle's workload, chosen by

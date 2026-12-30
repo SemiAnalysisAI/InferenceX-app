@@ -152,7 +152,7 @@ const STRINGS = {
     energyNote:
       'Mean GPU-board energy per valid clip in the selected measurement cell; not a per-clip energy trace.',
     noScore: 'No score',
-    psnrNote: 'No verified PSNR result was published for this clip.',
+    psnrNote: 'No verified PSNR result is available for this clip.',
     noDescriptor: 'No matching reference',
     descriptorNote: 'No official reference matches this workload and GPU.',
     unscored: {
@@ -273,7 +273,7 @@ const STRINGS = {
       `数值越高越接近参考视频。解码后 RGB24 · 全部 ${frames} 帧 · 全流 MSE。仅作跨引擎数值对比，不设质量合格阈值。${PIXELS_DIFFER.zh}，因此仅凭 PSNR 偏低不能说明输出有问题。`,
     energyNote: '所选测量单元每条有效视频的平均 GPU 板卡能耗，不是单条视频的能耗轨迹。',
     noScore: '暂无分数',
-    psnrNote: '这条视频暂无经核验的公开 PSNR 结果。',
+    psnrNote: '这条视频暂无可用的已核验 PSNR 分数。',
     noDescriptor: '无适用参考',
     descriptorNote: '这组工作负载和 GPU 没有匹配的官方参考视频。',
     unscored: {

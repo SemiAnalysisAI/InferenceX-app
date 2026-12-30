@@ -63,7 +63,7 @@ it('gives each clip the scan its own original was queued under, and none it has 
   const cell = `${publication.manifestSha256}:c1`;
   expect(scans[cell]).toEqual([
     [complete.slot, scan],
-    [unreadable.slot, { status: 'failed' }],
+    [unreadable.slot, { status: 'failed', reason: 'invalid_result' }],
   ]);
   publishedVisual.mockResolvedValue(null);
   const none = await frameScans(artifactClips(saved));

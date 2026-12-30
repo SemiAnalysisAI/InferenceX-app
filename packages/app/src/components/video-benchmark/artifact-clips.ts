@@ -3,6 +3,7 @@ import type { FileCheckReport } from './file-checks';
 import { videoHistoryEntry } from './history';
 import type { VideoPoint } from './metrics';
 import { artifactPoints } from './points';
+import { qualityFamily } from './quality-family';
 import type { ClipQuality } from './reference-quality';
 import { publishedResultsSide, type ClipUnscored, type ResultsClipSide } from './results-clips';
 import type { StoredArtifact, StoredMedia } from './stored';
@@ -31,6 +32,7 @@ export function artifactClips(saved: StoredArtifact): ArtifactClips {
   const points = artifactPoints([videoHistoryEntry(saved, null)]).filter(
     (point) => point.cell !== null,
   );
+  const referenceFamily = qualityFamily(saved);
   const sides = points.map((point): [string, StoredClipSide] => {
     const side = publishedResultsSide(saved, point);
     return [
@@ -40,7 +42,7 @@ export function artifactClips(saved: StoredArtifact): ArtifactClips {
         // A bundle also stores its logs and documents, which the stage never plays.
         media: [...side.media].filter(([path]) => path.endsWith('.mp4')),
         fileChecks: [...(side.fileChecks ?? [])],
-        referenceFamily: side.referenceFamily,
+        referenceFamily,
         quality: [...side.quality],
         unscored: [...side.unscored],
         cfg: side.cfg ?? null,

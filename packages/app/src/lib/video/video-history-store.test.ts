@@ -461,7 +461,7 @@ describe('projection versions', () => {
     expect({ projection: VIDEO_CLIPS_PROJECTION, sources }).toEqual({
       projection: 2,
       // Projection 2 stores the reference family and any recorded flat, repeated or striped frames.
-      sources: '08bf3b34874f6280d935f915f949d8f856e458e6f4019bbe33d1e1239bc55e72',
+      sources: 'f2e604055ec509a6e2561ef44ab66aee958f707cf52b0e11b87004be0091823c',
     });
   });
 });

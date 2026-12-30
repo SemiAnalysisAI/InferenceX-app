@@ -367,7 +367,7 @@ The address bar names each selection the way the rest of the site does; the API 
     - `h3-v2-release-v2-quality` for `h3-shared-release-v2` (H3 `release-v2`) on every GPU;
     - `wan22-hopper-quality` for `wan22-t2v-a14b-release-v1` (Wan2.2 480p) on H100 and H200;
     - `wan22-v2-hopper-quality` on H100 and H200 and `wan22-v2-blackwell-quality` on B200 and B300 for `wan22-t2v-a14b-720p-shared-release-v1` (Wan2.2 720p).
-  - The clip projection and view API record the matching `referenceFamily`. A null family means no matching reference. A family without a verified pair or a recorded reason shows “No score”. File checks and playback do not depend on a score.
+  - Published clips record the matching `referenceFamily`. Null means no matching reference. Live clips omit this field. Without a verified pair or a recorded reason, a clip with a matching reference shows “No score”. File checks and playback do not depend on a score.
   - Clip projection v2 records this family and the flat-frame, repeat and diagonal-stripe checks when present. Until v2 files exist the reader builds clips from approved documents. Older receipts provide no evidence for checks they did not record.
   - A Wan2.2 reference is the official Diffusers pipeline run on the same GPU generation with the engines' CUDA-generator noise; the reference help note names that generation.
 - The plan's `model_id`, `model_revision`, `generation` and `fairness` must equal the descriptor's. The reference is the descriptor case with the same prompt, seed and case settings.
@@ -388,7 +388,9 @@ The address bar names each selection the way the rest of the site does; the API 
 
 The player and overview API show the same `visual` scan of all original frames. It counts near-black frames, low-change spans lasting at least 0.5 seconds and bursts of rapid brightness changes. Select the first occurrence to pause there. The player reads the scan after the clips, with `format=scans`.
 
-Both use `frameScanStatus` for approved clips with media. HTTP 204 means no public data (`unavailable`). A successful read with no matching slot means `no_result`. Neither says whether the scan ran. The job itself may be `pending`, `failed` or `complete`. Only a completed scan can show zero detections.
+Both use `frameScanStatus` for approved clips with media. HTTP 204 means no public data (`unavailable`). A successful read with no matching slot means `no_result`. Neither says whether the scan ran.
+
+A scan can be `pending`, `failed` or `complete`. A completed job with an invalid result reports `failed` with `visual.reason=invalid_result`. Only a validated `complete` scan can show zero detections.
 
 The scan route returns 503 for a timeout, a read failure or a previous query still draining. The player retries a 503 once after three seconds. If the read still fails, Retry fetches only the scan. The API returns `read_failed` and keeps the clip and its PSNR. Retrying never schedules a scan.
 
@@ -867,6 +869,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
     - `wan22-t2v-a14b-release-v1`（Wan2.2 480p）在 H100 和 H200 上读取 `wan22-hopper-quality`；
     - `wan22-t2v-a14b-720p-shared-release-v1`（Wan2.2 720p）在 H100 和 H200 上读取 `wan22-v2-hopper-quality`，在 B200 和 B300 上读取 `wan22-v2-blackwell-quality`。
   - 其他计划或硬件不读取任何产物，其视频不显示 PSNR。
+  - 已发布视频的 `referenceFamily` 表示匹配的参考组。值为 null 表示没有匹配项。实时读取的视频省略此字段。有匹配项但没有已核验的分数或缺分原因时，播放器显示“暂无分数”。缺分不影响文件检查和播放。
   - Wan2.2 参考视频由官方 Diffusers pipeline 在同一代 GPU 上、使用与引擎相同的 CUDA generator 噪声生成；参考说明会注明该 GPU 代际。
 - 计划中的 `model_id`、`model_revision`、`generation` 和 `fairness` 必须与描述文件一致。参考是描述文件中 prompt、seed 和用例配置都相同的用例。
 - 按计划字段和用例逐项匹配，而不是按计划哈希，因此修改其他用例不会让视频失去配对。两侧的 `plan_sha256` 都保留作溯源。
@@ -878,6 +881,9 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - 每个配对都是 `unjudged`，且 `releaseQualified: false`：PSNR 没有阈值，不得用它做门槛。
 - JSON 使用与 UI 相同的所选产物和匹配函数，因此两者不会不一致。修改时两边一起改。
 - 播放器和 API 显示相同的逐帧检查结果 `visual`。它统计接近全黑的帧、变化很小且持续至少半秒的片段和亮度快速交替的片段。点击首次出现的时间可暂停在对应画面。播放器在读取视频之后，用 `format=scans` 单独读取该结果。
+- 对已批准且有视频的条目，`frameScanStatus` 区分没有公开数据（HTTP 204，`unavailable`）、没有这条视频的记录（`no_result`）和读取失败（`read_failed`）。三者都不能说明检查是否执行。
+- 任务状态包括等待检查（`pending`）、检查失败（`failed`）和完成（`complete`）。任务已完成但结果未通过校验时，状态为 `failed`，同时返回 `visual.reason=invalid_result`。只有已完成且结果有效，才能显示没有检测到相应现象。
+- 读取超时、出错或上次查询仍未结束时，检查接口返回 503。播放器等三秒后自动重试一次，仍失败时可手动重试。重试只读取结果，不发起新的检查，也不影响视频和已有的 PSNR。
 - 这些现象可能是有意的镜头效果。检查不判断提示词匹配度，不评音频，不打总分，也不影响排名。NeuroSpark 的回答仅供内部试验。
 - JSON 在 `clipQuality` 中返回每一组，其 `status` 按读取成功的所选侧数量取 `ready`、`partial` 或 `unavailable`。
 - 每条视频带有 `seconds`、`outcome`、`fileChecks` 和 `url`；`clipQuality.requests` 列出全部测量请求，包括失败的请求。

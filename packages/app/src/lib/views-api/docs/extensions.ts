@@ -244,6 +244,12 @@ const clipQuality: BilingualSchema = {
                     'Optional full-frame scan. Only complete carries observations. Null means the pattern was absent at the configured threshold. No prompt verdict or audio rating.',
                   properties: {
                     status: { type: 'string', enum: ['pending', 'failed', 'complete'] },
+                    reason: {
+                      type: 'string',
+                      enum: ['invalid_result'],
+                      description: 'The scan completed but its recorded result failed validation.',
+                      'x-description-zh': '检查已完成，但记录的结果没有通过校验。',
+                    },
                     revision: { type: 'string' },
                     checkedAt: { type: 'string', format: 'date-time' },
                     frameCount: { type: 'integer', minimum: 11 },

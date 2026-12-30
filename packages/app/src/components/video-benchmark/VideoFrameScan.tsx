@@ -22,6 +22,7 @@ const STRINGS = {
     retry: 'Retry',
     pending: 'Scan pending',
     failed: 'Scan failed',
+    invalid_result: 'Invalid scan result',
     found: (n: number) => `${n} of 3 patterns detected`,
     darkFrames: 'Near-black frames',
     stillSpans: 'Little change for at least 0.5 s',
@@ -41,6 +42,7 @@ const STRINGS = {
     retry: '重试',
     pending: '等待检查',
     failed: '检查失败',
+    invalid_result: '检查结果无效',
     found: (n: number) => `检测到 ${n} 类现象，共检查 3 类`,
     darkFrames: '接近全黑的帧数',
     stillSpans: '画面变化很小且持续至少 0.5 秒的片段数',
@@ -88,7 +90,12 @@ export default function VideoFrameScan({
     </span>
   );
   if (typeof check === 'string' || check.status !== 'complete') {
-    const status = typeof check === 'string' ? check : check.status;
+    const status =
+      typeof check === 'string'
+        ? check
+        : check.status === 'failed'
+          ? (check.reason ?? 'failed')
+          : check.status;
     return (
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-foreground/5 p-3 [overflow-wrap:anywhere]">
         {heading}

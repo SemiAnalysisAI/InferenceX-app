@@ -143,7 +143,7 @@ function assessment(job: { status: string; result: unknown } | undefined): Visua
   try {
     return publicScan(job.result);
   } catch {
-    return { status: 'failed' };
+    return { status: 'failed', reason: 'invalid_result' };
   }
 }
 
