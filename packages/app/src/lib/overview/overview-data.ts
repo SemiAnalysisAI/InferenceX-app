@@ -463,7 +463,7 @@ function overviewEngineRows(
   });
 }
 
-function overviewScenarioRows(
+export function overviewScenarioRows(
   model: Model,
   scenario: OverviewScenario,
   rows: readonly BenchmarkRow[],

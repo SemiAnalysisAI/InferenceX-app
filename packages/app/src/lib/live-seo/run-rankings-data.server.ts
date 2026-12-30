@@ -16,6 +16,7 @@ import {
   overviewHardwareTierReader,
   overviewReadCostPerGpuHour,
   overviewHeadlineScenarioForModel,
+  overviewScenarioRows,
   type OverviewScenario,
   type OverviewTier,
 } from '@/lib/overview/overview-data';
@@ -106,6 +107,15 @@ export interface RunPageData {
   newest: string | null;
 }
 
+function bestMetric(
+  rows: readonly BenchmarkRow[],
+  key: string,
+  better: (a: number, b: number) => number,
+): number | null {
+  const values = rows.map((row) => row.metrics?.[key]).filter((v) => typeof v === 'number');
+  return values.length === 0 ? null : values.reduce((a, b) => better(a, b));
+}
+
 function costPerMtokAt(costPerGpuHour: number, throughputPerGpu: number): number {
   return (costPerGpuHour * 1_000_000) / (throughputPerGpu * 3600);
 }
@@ -122,9 +132,6 @@ function buildRunPageData(entry: RunPageEntry, rows: BenchmarkRow[]): RunPageDat
   const precisions = new Set<string>();
   let hasDisagg = false;
   let hasMultinode = false;
-  let bestThroughputPerGpu: number | null = null;
-  let bestMedianTtft: number | null = null;
-  let bestMedianTpot: number | null = null;
   let oldest: string | null = null;
   let newest: string | null = null;
 
@@ -134,19 +141,6 @@ function buildRunPageData(entry: RunPageEntry, rows: BenchmarkRow[]): RunPageDat
     precisions.add(row.precision);
     if (row.disagg) hasDisagg = true;
     if (row.is_multinode) hasMultinode = true;
-    const metrics = row.metrics ?? {};
-    const tput = typeof metrics.tput_per_gpu === 'number' ? metrics.tput_per_gpu : null;
-    const ttft = typeof metrics.median_ttft === 'number' ? metrics.median_ttft : null;
-    const tpot = typeof metrics.median_tpot === 'number' ? metrics.median_tpot : null;
-    if (tput !== null && (bestThroughputPerGpu === null || tput > bestThroughputPerGpu)) {
-      bestThroughputPerGpu = tput;
-    }
-    if (ttft !== null && (bestMedianTtft === null || ttft < bestMedianTtft)) {
-      bestMedianTtft = ttft;
-    }
-    if (tpot !== null && (bestMedianTpot === null || tpot < bestMedianTpot)) {
-      bestMedianTpot = tpot;
-    }
     if (row.date && (oldest === null || row.date < oldest)) oldest = row.date;
     if (row.date && (newest === null || row.date > newest)) newest = row.date;
   }
@@ -166,8 +160,9 @@ function buildRunPageData(entry: RunPageEntry, rows: BenchmarkRow[]): RunPageDat
   });
 
   // Run-page headline costs keep their own tier, independent of overview defaults.
-  const primaryTier = 50;
-  const primaryRead = tierLadder.find((read) => read.tier === primaryTier);
+  const measured = tierLadder.filter((read) => read.throughputPerGpu !== null);
+  const primaryRead = measured.find((read) => read.tier >= 50) ?? measured.at(-1);
+  const primaryTier = primaryRead?.tier ?? 50;
   const hw = getChipHw(entry.chip);
   // A read backed by mixed-hardware points is priced at their average chip, like the ladder.
   const { read: primary } = readAt(hwKey, primaryTier);
@@ -189,6 +184,7 @@ function buildRunPageData(entry: RunPageEntry, rows: BenchmarkRow[]): RunPageDat
           }))
       : [];
 
+  const scenarioRows = overviewScenarioRows(entry.model.model, scenario, hwRows);
   return {
     hasData: hwRows.length > 0,
     scenario,
@@ -201,9 +197,9 @@ function buildRunPageData(entry: RunPageEntry, rows: BenchmarkRow[]): RunPageDat
     measuredByFleet: hwRows.every((row) =>
       row.run_url?.startsWith('https://github.com/SemiAnalysisAI/'),
     ),
-    bestThroughputPerGpu,
-    bestMedianTtft,
-    bestMedianTpot,
+    bestThroughputPerGpu: bestMetric(scenarioRows, 'tput_per_gpu', Math.max),
+    bestMedianTtft: bestMetric(scenarioRows, 'median_ttft', Math.min),
+    bestMedianTpot: bestMetric(scenarioRows, 'median_tpot', Math.min),
     primaryTier,
     tierLadder,
     costTiers,
@@ -219,7 +215,7 @@ async function loadRunPageData(slug: string): Promise<RunPageData | null> {
   return buildRunPageData(entry, rows);
 }
 
-const getCachedRunPageData = cachedDerivedData(loadRunPageData, 'run-page-data-v8');
+const getCachedRunPageData = cachedDerivedData(loadRunPageData, 'run-page-data-v9');
 
 export const getRunPageData: (slug: string) => Promise<RunPageData | null> =
   cache(getCachedRunPageData);

@@ -39,7 +39,7 @@ const runData = objectSchema({
   bestThroughputPerGpu: nullableNumberSchema,
   bestMedianTtft: { ...nullableNumberSchema, description: 'Lowest median TTFT in seconds.' },
   bestMedianTpot: { ...nullableNumberSchema, description: 'Lowest median TPOT in seconds.' },
-  primaryTier: { type: 'integer', enum: [50] },
+  primaryTier: { type: 'integer', enum: [30, 50, 75, 100, 150, 200] },
   tierLadder: arraySchema(
     objectSchema({
       tier: { type: 'integer', enum: [30, 50, 75, 100, 150, 200] },
@@ -86,8 +86,8 @@ export const operations: ApiOperation[] = [
     path: '/api/v1/run-pages',
     summary: text('Read model and GPU run pages', '查询模型与 GPU 组合的基准测试结果'),
     description: text(
-      'Lists the public model and GPU pairs on /run. Pass a slug to read the same results as /run/[slug]. The ladder shows community engine throughput (tok/s/GPU) and hyperscaler cost (USD per million total tokens) at each target speed (tok/s/user) for the selected scenario. The page compares ownership and retail rates (USD/GPU/hour) at 50 tok/s/user. Peak throughput and the lowest median TTFT and TPOT can come from different configurations across all scenarios. The API reports both latencies in seconds. hasDisagg, hasMultinode and the disagg flag of each tier are null for models whose deployment is withheld.',
-      '列出 /run 上公开的模型与 GPU 组合。传入 slug 可查询 /run/[slug] 详情页的结果。tierLadder 列出该场景下社区引擎在各交互性档位（tok/s/user）的吞吐量（tok/s/GPU）和超大规模云厂商的自有硬件成本（美元/百万 token，含输入和输出）。costTiers 按 50 tok/s/user 对比自有硬件与零售租赁两种费率（美元/GPU/小时）下的成本。峰值吞吐量、最低 TTFT 中位数和最低 TPOT 中位数分别从所有场景中选取，可能来自不同配置。API 返回的两项延迟均以秒为单位。部署信息不公开的模型，hasDisagg、hasMultinode 以及各档位的 disagg 均为 null。',
+      'Lists the public model and GPU pairs on /run. Pass a slug to read the same results as /run/[slug]. The ladder shows community engine throughput (tok/s/GPU) and hyperscaler cost (USD per million total tokens) at each target speed (tok/s/user) for the selected scenario. The page compares ownership and retail rates (USD/GPU/hour) at primaryTier. This is 50 tok/s/user, or without a result there the next faster target that has one, or else the next slower. Peak throughput and the lowest median TTFT and TPOT are the best of the selected scenario and can come from different configurations. The API reports both latencies in seconds. hasDisagg, hasMultinode and the disagg flag of each tier are null for models whose deployment is withheld.',
+      '列出 /run 上公开的模型与 GPU 组合。传入 slug 可查询 /run/[slug] 详情页的结果。tierLadder 列出该场景下社区引擎在各交互性档位（tok/s/user）的吞吐量（tok/s/GPU）和超大规模云厂商的自有硬件成本（美元/百万 token，含输入和输出）。costTiers 在 primaryTier 档位对比自有硬件与零售租赁两种费率（美元/GPU/小时）下的成本。该档位为 50 tok/s/user；如无结果，则取下一个更快且有结果的档位，仍没有时取更慢的档位。峰值吞吐量、最低 TTFT 中位数和最低 TPOT 中位数均从该场景中选取，可能来自不同配置。API 返回的两项延迟均以秒为单位。部署信息不公开的模型，hasDisagg、hasMultinode 以及各档位的 disagg 均为 null。',
     ),
     audience: 'public',
     stability: 'beta',
