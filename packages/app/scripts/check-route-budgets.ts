@@ -29,17 +29,19 @@ const { values: options } = parseArgs({
 function run(cwd: string, command: string, ...args: string[]) {
   execFileSync(command, args, {
     cwd,
-    env: { ...process.env, CYPRESS_INSTALL_BINARY: '0', E2E_FIXTURES: '1' },
+    env: { ...process.env, E2E_FIXTURES: '1' },
     stdio: ['ignore', 'ignore', 'inherit'],
   });
 }
 
 /** Compiles `commit` in a checkout of its own. Prerendering is left out: it changes no size. */
 function statsAt(commit: string): RouteBundleStat[] {
-  const checkout = mkdtempSync(path.join(tmpdir(), 'route-budgets-'));
+  // /tmp on the CI runners is too small for a second checkout.
+  const temporary = process.env.RUNNER_TEMP ?? tmpdir();
+  const checkout = mkdtempSync(path.join(temporary, 'route-budgets-'));
   run(REPO, 'git', 'worktree', 'add', '--detach', checkout, commit);
   try {
-    run(checkout, 'bun', 'install', '--frozen-lockfile');
+    run(checkout, 'bun', 'install', '--frozen-lockfile', '--ignore-scripts');
     const app = path.join(checkout, 'packages/app');
     run(app, 'bun', 'next', 'build', '--turbopack', '--experimental-build-mode', 'compile');
     return parseRouteBundleStats(JSON.parse(readFileSync(path.join(checkout, STATS), 'utf8')));
