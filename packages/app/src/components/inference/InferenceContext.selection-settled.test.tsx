@@ -44,6 +44,7 @@ await loadSystemPowerModeler();
 
 const DATE = '2026-06-12';
 const MODEL_KEY = DISPLAY_MODEL_TO_DB[Model.DeepSeek_V4_Pro]![0]!;
+const QWEN_KEY = DISPLAY_MODEL_TO_DB[Model.Qwen3_5]![0]!;
 const SEQUENCE = scenarioToIslOsl(Scenario.EightK_OneK)!;
 // fp4 runs on three chips, fp8 only on H200, so a precision pick resets the hardware.
 const RUNS = [
@@ -56,8 +57,21 @@ const RUNS = [
 const ENGINES = ['sglang', 'vllm'];
 
 const AVAILABILITY = compactAvailability([
+  ...[...RUNS, ['b300', 'fp4', 'trt'] as const].map(
+    ([hardware, precision, framework = 'vllm']): AvailabilityRow => ({
+      model: MODEL_KEY,
+      precision,
+      hardware,
+      framework,
+      spec_method: 'none',
+      disagg: false,
+      date: DATE,
+      ...SEQUENCE,
+      benchmark_type: 'fixed',
+    }),
+  ),
   ...RUNS.map(([hardware, precision]): AvailabilityRow => ({
-    model: MODEL_KEY,
+    model: QWEN_KEY,
     precision,
     hardware,
     framework: 'vllm',
@@ -122,6 +136,14 @@ const ALL_ROWS = RUNS.flatMap(([hardware, precision], index) =>
 );
 let rows = ALL_ROWS;
 
+// The same chip under a second engine, slower at every point.
+const SECOND_SETUP_ROWS = ALL_ROWS.filter((row) => row.hardware === 'b300').map((row) => ({
+  ...row,
+  id: row.id + 5000,
+  framework: 'trt',
+  metrics: { ...row.metrics, tput_per_gpu: row.metrics.tput_per_gpu! / 2 },
+}));
+
 // At equal throughput SGLang ends its requests sooner and vLLM spends less time per output token.
 const AGENTIC_ROWS = ENGINES.flatMap((framework, index) =>
   [16, 64].map(
@@ -181,13 +203,13 @@ async function settle(until: () => boolean) {
   for (let pass = 0; pass < 100 && !until(); pass++) await act(() => advanceTimersByTimeAsync(1));
 }
 
-async function mount(scenario = Scenario.EightK_OneK) {
+async function mount(scenario = Scenario.EightK_OneK, model = Model.DeepSeek_V4_Pro) {
   act(() =>
     root.render(
       <QueryClientProvider client={client}>
         <EphemeralUrlStateContext.Provider value>
           <GlobalFilterProvider
-            initialModel={Model.DeepSeek_V4_Pro}
+            initialModel={model}
             initialScenario={scenario}
             initialPrecisions={[Precision.FP4]}
           >
@@ -213,7 +235,8 @@ beforeEach(() => {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  window.history.replaceState(null, '', '/infx/inference');
+  // Values missing from the address come from the test before.
+  window.history.replaceState(null, '', '/infx/inference?i_gpus=&i_active=&i_best=');
   refreshUrlParams();
 });
 
@@ -235,6 +258,80 @@ describe('best per SKU', () => {
     rows = AGENTIC_ROWS;
     await mount(Scenario.AgenticTraces);
     expect([...activeHwTypes]).toEqual([best]);
+  });
+
+  it('shows both setups of one chip once the reader picks them, and the best again after', async () => {
+    rows = [...ALL_ROWS, ...SECOND_SETUP_ROWS];
+    await mount();
+    const automatic = ['b200_vllm', 'b300_vllm', 'h200_vllm'];
+    expect([...activeHwTypes].toSorted()).toEqual(automatic);
+
+    act(() => void actions!.setSelectedGPUs(['b300_vllm']));
+    await settle(() => activeHwTypes.size === 1);
+    act(() => void actions!.setSelectedGPUs(['b300_vllm', 'b300_trt']));
+    await settle(() => activeHwTypes.size === 2);
+    expect([...activeHwTypes].toSorted()).toEqual(['b300_trt', 'b300_vllm']);
+    expect(bestPerSku).toBe(false);
+
+    act(() => void actions!.setSelectedGPUs([]));
+    await settle(() => activeHwTypes.size === 3);
+    expect([...activeHwTypes].toSorted()).toEqual(automatic);
+  });
+
+  it.each([
+    ['i_active=&i_best=', ['b300_trt', 'b300_vllm']],
+    ['i_active=&i_best=1', ['b300_vllm']],
+    ['i_active=b300_trt&i_best=', ['b300_trt']],
+  ])('opens a link to two setups of one chip with %s', async (options, shown) => {
+    window.history.replaceState(null, '', `/infx/inference?i_gpus=b300_vllm,b300_trt&${options}`);
+    refreshUrlParams();
+    rows = [...ALL_ROWS, ...SECOND_SETUP_ROWS];
+    await mount();
+    await settle(() => activeHwTypes.size === shown.length);
+    expect([...activeHwTypes].toSorted()).toEqual(shown);
+  });
+
+  // Qwen3.5 starts without H200.
+  it('shows a picked chip the model starts without', async () => {
+    rows = ALL_ROWS.map((row) => ({ ...row, model: QWEN_KEY }));
+    await mount(Scenario.EightK_OneK, Model.Qwen3_5);
+    expect([...activeHwTypes].toSorted()).toEqual(['b200_vllm', 'b300_vllm']);
+    act(() => void actions!.setSelectedGPUs(['h200_vllm']));
+    await settle(() => activeHwTypes.has('h200_vllm'));
+    expect([...activeHwTypes]).toEqual(['h200_vllm']);
+
+    act(() => void actions!.setSelectedGPUs([]));
+    await settle(() => !activeHwTypes.has('h200_vllm'));
+    expect([...activeHwTypes].toSorted()).toEqual(['b200_vllm', 'b300_vllm']);
+  });
+
+  it('opens a link to a chip the model starts without', async () => {
+    window.history.replaceState(null, '', '/infx/inference?i_gpus=h200_vllm&i_active=&i_best=');
+    refreshUrlParams();
+    rows = ALL_ROWS.map((row) => ({ ...row, model: QWEN_KEY }));
+    await mount(Scenario.EightK_OneK, Model.Qwen3_5);
+    expect([...activeHwTypes]).toEqual(['h200_vllm']);
+  });
+
+  it('brings a legend selection back after the reader clears the picks', async () => {
+    rows = [...ALL_ROWS, ...SECOND_SETUP_ROWS];
+    await mount();
+    act(() => actions!.removeHwType('b200_vllm'));
+    act(() => void actions!.setSelectedGPUs(['b200_vllm']));
+    await settle(() => activeHwTypes.has('b200_vllm'));
+    expect([...activeHwTypes]).toEqual(['b200_vllm']);
+    act(() => void actions!.setSelectedGPUs(['b200_vllm', 'b300_trt']));
+    await settle(() => activeHwTypes.size === 2);
+    expect([...activeHwTypes].toSorted()).toEqual(['b200_vllm', 'b300_trt']);
+
+    act(() => void actions!.setSelectedGPUs([]));
+    await settle(() => activeHwTypes.size === 4);
+    expect([...activeHwTypes].toSorted()).toEqual([
+      'b200_vllm',
+      'b300_trt',
+      'b300_vllm',
+      'h200_vllm',
+    ]);
   });
 });
 
