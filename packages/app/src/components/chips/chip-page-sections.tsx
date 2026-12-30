@@ -105,7 +105,6 @@ const STRINGS = {
     vsRatioNote: 'Ratios are spec-sheet values; see the live compare pages for measured deltas.',
     vsRatioNa: 'n/a',
     vsSpecTableCaption: 'Spec-Sheet Comparison',
-    specScrollHint: 'Swipe horizontally to view all specification values',
     overviewHeading: 'Overview',
     benchmarkHeading: 'How InferenceX Benchmarks It',
     vsIntroPrefix: 'Spec-sheet and pricing comparison of',
@@ -167,7 +166,6 @@ const STRINGS = {
     vsRatioNote: '倍数为纸面规格对比；实测差距请见实时对比页面。',
     vsRatioNa: '不适用',
     vsSpecTableCaption: '纸面规格对比',
-    specScrollHint: '左右滑动可查看全部规格参数',
     overviewHeading: '概览',
     benchmarkHeading: 'InferenceX 如何测试这款芯片',
     vsIntroPrefix: '本页对比',
@@ -342,7 +340,7 @@ export const SpecTable = ({ entry, locale }: { entry: ChipPageEntry; locale: Loc
                 >
                   {label}
                 </th>
-                <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums sm:px-4">
+                <td className="px-3 py-2.5 text-right tabular-nums sm:px-4 sm:whitespace-nowrap">
                   {value}
                 </td>
               </tr>
@@ -564,25 +562,25 @@ export const ChipVsContent = ({ page, locale }: { page: ChipVsPage; locale: Loca
                   {t.vsSpecTableCaption}
                 </h2>
                 <div className="mt-4 overflow-x-auto rounded-lg border border-border/30">
-                  <table className="w-full min-w-xl text-sm">
+                  <table className="w-full text-xs sm:text-sm">
                     <thead>
                       <tr className="border-b border-border/30 text-xs text-muted-foreground">
-                        <th scope="col" className="px-4 py-2.5 text-left font-medium">
+                        <th scope="col" className="px-2 py-2.5 text-left font-medium sm:px-4">
                           <span className="sr-only">{t.vsSpecTableCaption}</span>
                         </th>
                         <th
                           scope="col"
-                          className="px-4 py-2.5 text-right font-medium text-foreground"
+                          className="px-2 py-2.5 text-right font-medium text-foreground sm:px-4"
                         >
                           {page.a.label}
                         </th>
                         <th
                           scope="col"
-                          className="px-4 py-2.5 text-right font-medium text-foreground"
+                          className="px-2 py-2.5 text-right font-medium text-foreground sm:px-4"
                         >
                           {page.b.label}
                         </th>
-                        <th scope="col" className="px-4 py-2.5 text-right font-medium">
+                        <th scope="col" className="px-2 py-2.5 text-right font-medium sm:px-4">
                           {page.a.label} / {page.b.label}
                         </th>
                       </tr>
@@ -592,17 +590,17 @@ export const ChipVsContent = ({ page, locale }: { page: ChipVsPage; locale: Loca
                         <tr key={row.key}>
                           <th
                             scope="row"
-                            className="px-4 py-2.5 text-left font-medium text-muted-foreground"
+                            className="px-2 py-2.5 text-left font-medium text-muted-foreground sm:px-4"
                           >
                             {labels[row.key]}
                           </th>
-                          <td className="px-4 py-2.5 text-right whitespace-nowrap tabular-nums">
+                          <td className="px-2 py-2.5 text-right tabular-nums sm:px-4 sm:whitespace-nowrap">
                             {localizeValue(row.aValue)}
                           </td>
-                          <td className="px-4 py-2.5 text-right whitespace-nowrap tabular-nums">
+                          <td className="px-2 py-2.5 text-right tabular-nums sm:px-4 sm:whitespace-nowrap">
                             {localizeValue(row.bValue)}
                           </td>
-                          <td className="px-4 py-2.5 text-right whitespace-nowrap tabular-nums text-muted-foreground">
+                          <td className="px-2 py-2.5 text-right whitespace-nowrap tabular-nums text-muted-foreground sm:px-4">
                             {row.ratio ?? t.vsRatioNa}
                           </td>
                         </tr>
@@ -610,7 +608,6 @@ export const ChipVsContent = ({ page, locale }: { page: ChipVsPage; locale: Loca
                     </tbody>
                   </table>
                 </div>
-                <p className="mt-2 text-xs text-muted-foreground md:hidden">{t.specScrollHint}</p>
                 <p className="mt-3 text-sm text-muted-foreground">{t.vsRatioNote}</p>
               </section>
               <FaqSection faq={faq} locale={locale} />

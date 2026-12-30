@@ -74,7 +74,7 @@ const entries = [
       'NVIDIA H200 specs, cloud pricing and live LLM inference benchmarks: 141 GB HBM3e, 4.8 TB/s bandwidth, FP8 tensor cores and NVLink 4.0, measured daily against Blackwell and AMD Instinct.',
     overview: [
       'The NVIDIA H200 SXM is the memory-upgraded Hopper part: the same 1,979 dense FP8 TFLOP/s as H100, but with 141 GB of HBM3e at 4.8 TB/s. The 76% larger memory pool and 43% higher bandwidth matter most for long-context serving and large KV caches, where H100 runs out of headroom first.',
-      'For memory-bound decode workloads the H200 delivers materially better tokens per second per chip than H100 at a similar hourly rate, which is why it stayed the volume Hopper SKU once Blackwell arrived. Like H100 it has no FP4 support, so FP8 and INT4 weight-only quantization are its serving precisions.',
+      'For memory-bound decode workloads the H200 delivers materially better tokens per second per chip than H100 at a similar hourly rate, which is why it stayed the volume Hopper SKU once Blackwell arrived. Like H100 it has no FP4 tensor cores, so FP4 and INT4 weights save memory and bandwidth on it, not compute.',
     ],
     benchmarkContext:
       'InferenceX benchmarks H200 daily on vLLM, SGLang and TensorRT-LLM, and its compare pages line H200 FP8 results up against B200 NVFP4 and AMD MI325X so the Hopper-to-Blackwell and NVIDIA-to-AMD tradeoffs are measured rather than asserted.',
@@ -107,7 +107,7 @@ const entries = [
     summary:
       'NVIDIA B200 specs, cloud pricing and live LLM inference benchmarks: 180 GB HBM3e, 8 TB/s bandwidth, 9,000 dense FP4 TFLOP/s and NVLink 5.0, measured daily on vLLM, SGLang and TensorRT-LLM.',
     overview: [
-      'The NVIDIA B200 is the volume Blackwell datacenter chip: 180 GB of usable HBM3e at 8 TB/s, NVLink 5.0 at 900 GB/s per chip, and tensor cores that double Hopper throughput per clock while adding FP4. At 9,000 dense FP4 TFLOP/s and 4,500 FP8, a single B200 more than doubles H100 compute in half the memory-bandwidth-bound regimes that dominate LLM decode.',
+      'The NVIDIA B200 is the volume Blackwell datacenter chip: 180 GB of usable HBM3e at 8 TB/s, NVLink 5.0 at 900 GB/s per chip, and tensor cores that double Hopper throughput per clock while adding FP4. At 9,000 dense FP4 TFLOP/s and 4,500 FP8, a single B200 has more than twice the dense FP8 compute of an H100. LLM decode is usually bound by memory bandwidth, though, so delivered throughput depends on more than peak compute.',
       'B200 is where NVFP4 serving became mainstream: frontier open models ship FP4 checkpoints that keep accuracy within noise of FP8 while nearly doubling throughput per chip. Its 1,000 W TDP and roughly 1.7 kW all-in power draw price it well above Hopper per hour, so performance per dollar, not peak TFLOP/s, decides the upgrade.',
     ],
     benchmarkContext:
@@ -215,10 +215,10 @@ const entries = [
       'NVIDIA GB300 NVL72 specs, rack pricing and live LLM inference benchmarks: 72 Blackwell Ultra chips, 278 GB HBM3e each (20 TB per rack), 15,000 dense FP4 TFLOP/s per chip, measured daily on disaggregated serving stacks.',
     overview: [
       'The NVIDIA GB300 NVL72 is the Blackwell Ultra rack: 72 chips with 278 GB of usable HBM3e each, roughly 20 TB of pooled memory per rack, and 15,000 dense FP4 TFLOP/s per chip on the same 72-way NVLink 5.0 domain as GB200 NVL72. FP8 and BF16 throughput carry over from GB200; the Ultra uplift is FP4 and memory.',
-      'The extra memory per chip compounds at rack scale: bigger frontier MoE models, longer contexts and larger KV working sets fit without spilling, and each chip runs a higher 1,400 W TDP to feed the larger stacks. GB300 NVL72 is the current top of the NVIDIA inference lineup ahead of Vera Rubin.',
+      'The extra memory per chip compounds at rack scale: bigger frontier MoE models, longer contexts and larger KV working sets fit without spilling, and each chip runs a higher 1,400 W TDP to feed the larger stacks. GB300 NVL72 was the top of the NVIDIA inference lineup until Vera Rubin NVL72.',
     ],
     benchmarkContext:
-      'InferenceX runs GB300 NVL72 on frontier MoE models with disaggregated and wide-EP configurations, and its AgentX agentic-coding lane uses the rack as the reference ceiling that AMD MI355X ATOM results and smaller NVIDIA nodes are measured against.',
+      'InferenceX runs GB300 NVL72 on frontier MoE models with disaggregated and wide-EP configurations, and its AgentX agentic-coding lane uses the rack as the reference that AMD MI355X ATOM results and smaller NVIDIA nodes are measured against.',
     keywords: [
       'NVIDIA GB300 NVL72',
       'GB300 NVL72 specs',
@@ -308,7 +308,7 @@ const entries = [
     summary:
       'AMD Instinct MI355X specs, cloud pricing and live LLM inference benchmarks: 288 GB HBM3e, 8 TB/s bandwidth, 10,066 dense FP4 TFLOP/s, the first AMD chip with FP4, measured daily on ROCm vLLM, SGLang and ATOM.',
     overview: [
-      'The AMD Instinct MI355X is the CDNA 4 flagship and the first AMD accelerator with FP4 tensor throughput: 10,066 dense FP4 and 5,033 FP8 TFLOP/s with 288 GB of HBM3e at 8 TB/s, the largest single-chip memory in the field. Eight chips form a full-mesh node over fourth-generation Infinity Fabric at 538 GB/s per chip.',
+      'The AMD Instinct MI355X is the CDNA 4 flagship and the first AMD accelerator with FP4 tensor throughput: 10,066 dense FP4 and 5,033 FP8 TFLOP/s with 288 GB of HBM3e at 8 TB/s, more memory per chip than any Blackwell part. Eight chips form a full-mesh node over fourth-generation Infinity Fabric at 538 GB/s per chip.',
       'MI355X matches B200-class bandwidth and exceeds its memory while pricing meaningfully lower per hour, making it the sharpest performance-per-dollar challenge AMD has mounted. Its 1,400 W TDP and the maturity of ROCm serving stacks are the tradeoffs the live data quantifies.',
     ],
     benchmarkContext:
@@ -496,7 +496,7 @@ export function buildChipFaq(entry: ChipPageEntry): readonly ChipFaqItem[] {
       question: `How much memory does ${entry.label} have?`,
       answer:
         `${entry.label} has ${spec.memory} of usable ${spec.memoryType} per chip with ${spec.memoryBandwidth} of memory bandwidth. ` +
-        `A ${spec.scaleUpWorldSize}-chip ${spec.scaleUpTech} domain pools ${Math.round(leadingNumber(spec.memory) * spec.scaleUpWorldSize).toLocaleString('en-US')} GB.`,
+        `The ${spec.scaleUpWorldSize} chips of one ${spec.scaleUpTech} domain pool ${Math.round(leadingNumber(spec.memory) * spec.scaleUpWorldSize).toLocaleString('en-US')} GB.`,
     },
     {
       question: `What is the power consumption of ${entry.label}?`,
@@ -508,7 +508,7 @@ export function buildChipFaq(entry: ChipPageEntry): readonly ChipFaqItem[] {
       question: `Does ${entry.label} support FP4?`,
       answer: spec.fp4
         ? `Yes. ${entry.label} reaches ${spec.fp4.toLocaleString('en-US')} dense FP4 TFLOP/s (${spec.fp8.toLocaleString('en-US')} at FP8), and InferenceX tracks FP4-versus-FP8 serving accuracy and throughput on its precision compare pages.`
-        : `No. ${entry.label} tops out at FP8 with ${spec.fp8.toLocaleString('en-US')} dense TFLOP/s; FP4 serving requires a newer chip generation.`,
+        : `No. ${entry.label} does not compute in FP4 and tops out at FP8 with ${spec.fp8.toLocaleString('en-US')} dense TFLOP/s. Models with FP4 weights still run on it, but that saves memory and bandwidth, not compute.`,
     },
     {
       question: `How fast is ${entry.label} for LLM inference?`,
@@ -525,6 +525,10 @@ export function buildChipVsFaq(page: ChipVsPage): readonly ChipFaqItem[] {
   const memory = highlights.find((h) => h.key === 'memory');
   const cost = highlights.find((h) => h.key === 'costHyperscaler');
   const fp8 = highlights.find((h) => h.key === 'fp8');
+  const fp4 = highlights.find((h) => h.key === 'fp4');
+  const compute = fp4?.ratio
+    ? `${fp4.ratio} the dense FP4 compute of ${page.b.label} and ${fp8?.ratio} at FP8`
+    : `${fp8?.ratio} the dense FP8 compute of ${page.b.label}`;
   return [
     {
       question: `Which has more memory, ${page.a.label} or ${page.b.label}?`,
@@ -539,7 +543,7 @@ export function buildChipVsFaq(page: ChipVsPage): readonly ChipFaqItem[] {
     {
       question: `Is ${page.a.label} faster than ${page.b.label} for LLM inference?`,
       answer:
-        `On paper ${page.a.label} has ${fp8?.ratio} the dense FP8 compute of ${page.b.label}, but delivered tokens per second depend on the model, ` +
+        `On paper ${page.a.label} has ${compute}, but delivered tokens per second depend on the model, ` +
         `framework, precision and interactivity target. InferenceX measures both chips daily on identical workloads; see the live compare pages for current results.`,
     },
   ];
