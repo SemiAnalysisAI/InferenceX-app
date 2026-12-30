@@ -109,6 +109,25 @@ describe('chip page content quality', () => {
   });
 });
 
+function fasterAnswers(slug: string) {
+  const page = getChipVsPage(slug)!;
+  return [buildChipVsFaq(page)[2].answer, buildZhChipVsFaq(page)[2].answer];
+}
+
+describe('compute comparison of two chips', () => {
+  it('leads with FP4 when both chips have it, because the lead can flip', () => {
+    const [en, zh] = fasterAnswers('mi355x-vs-b300');
+    expect(en).toContain('MI355X has 0.75x the dense FP4 compute of B300 and 1.12x at FP8');
+    expect(zh).toContain('MI355X 的稠密 FP4 算力是 B300 的 0.75x，FP8 算力为 1.12x');
+  });
+
+  it('compares FP8 when one chip has no FP4', () => {
+    const [en, zh] = fasterAnswers('b200-vs-h100');
+    expect(en).toContain('B200 has 2.27x the dense FP8 compute of H100, but');
+    expect(zh).toContain('B200 的稠密 FP8 算力是 H100 的 2.27x，但');
+  });
+});
+
 describe('Chinese chip page parity', () => {
   it('ships a zh translation for every English page and nothing extra', () => {
     expect(() => assertZhChipParity()).not.toThrow();

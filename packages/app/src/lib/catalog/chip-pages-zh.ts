@@ -44,7 +44,7 @@ const translations: Readonly<Record<string, ChipPageTranslation>> = {
       'NVIDIA H200 规格、云端价格与实时 LLM 推理基准测试：141 GB HBM3e、4.8 TB/s 显存带宽、FP8 Tensor Core 与 NVLink 4.0，每日与 Blackwell 及 AMD Instinct 对比测量。',
     overview: [
       'NVIDIA H200 SXM 是 Hopper 的大显存版本：稠密 FP8 算力与 H100 相同（1,979 TFLOP/s），但配备 141 GB HBM3e，带宽 4.8 TB/s。大 76% 的显存和高 43% 的带宽对长上下文服务和大 KV cache 最为关键，而这恰恰是 H100 最先遇到瓶颈的场景。',
-      '在显存带宽受限的 decode 工作负载中，H200 以相近的每小时成本提供明显高于 H100 的单芯片每秒 token 数，这也是 Blackwell 上市后它仍是 Hopper 出货主力的原因。与 H100 一样，它不支持 FP4，推理精度以 FP8 和 INT4 仅权重量化为主。',
+      '在显存带宽受限的 decode 工作负载中，H200 以相近的每小时成本提供明显高于 H100 的单芯片每秒 token 数，这也是 Blackwell 上市后它仍是 Hopper 出货主力的原因。与 H100 一样，它没有 FP4 Tensor Core，因此 FP4 和 INT4 权重能节省显存和带宽，但不会提升算力。',
     ],
     benchmarkContext:
       'InferenceX 每日在 vLLM、SGLang 和 TensorRT-LLM 上对 H200 进行基准测试，对比页面将 H200 FP8 与 B200 NVFP4、AMD MI325X 并列呈现，让 Hopper 到 Blackwell、NVIDIA 到 AMD 的取舍以实测数据为准。',
@@ -124,10 +124,10 @@ const translations: Readonly<Record<string, ChipPageTranslation>> = {
       'NVIDIA GB300 NVL72 规格、整机柜价格与实时 LLM 推理基准测试：72 颗 Blackwell Ultra 芯片，单芯片 278 GB HBM3e（整柜约 20 TB）、15,000 稠密 FP4 TFLOP/s，每日在分离式推理方案上测量。',
     overview: [
       'NVIDIA GB300 NVL72 是 Blackwell Ultra 机柜：72 颗芯片各配 278 GB 可用 HBM3e，整柜约 20 TB 显存，单芯片稠密 FP4 算力 15,000 TFLOP/s，NVLink 5.0 域与 GB200 NVL72 相同为 72 路。FP8 与 BF16 吞吐量沿用 GB200，Ultra 的提升集中在 FP4 和显存。',
-      '单芯片显存的增加在机柜尺度上被进一步放大：更大的前沿 MoE 模型、更长的上下文和更大的 KV 工作集都能常驻而不外溢；相应地每颗芯片 TDP 提高到 1,400 W 以支撑更大的 HBM 堆栈。在 Vera Rubin 之前，GB300 NVL72 是 NVIDIA 推理产品线的当前顶点。',
+      '单芯片显存的增加在机柜尺度上被进一步放大：更大的前沿 MoE 模型、更长的上下文和更大的 KV 工作集都能常驻而不外溢；相应地每颗芯片 TDP 提高到 1,400 W 以支撑更大的 HBM 堆栈。在 Vera Rubin NVL72 之前，GB300 NVL72 是 NVIDIA 推理产品线的顶点。',
     ],
     benchmarkContext:
-      'InferenceX 在前沿 MoE 模型上以分离式与 wide-EP 配置测试 GB300 NVL72；AgentX agentic 编码基准将这个机柜作为参考上限，用来衡量 AMD MI355X ATOM 结果与更小的 NVIDIA 节点。',
+      'InferenceX 在前沿 MoE 模型上以分离式与 wide-EP 配置测试 GB300 NVL72；AgentX agentic 编码基准将这个机柜作为参考基准，用来衡量 AMD MI355X ATOM 结果与更小的 NVIDIA 节点。',
     keywords: [
       'NVIDIA GB300 NVL72',
       'GB300 NVL72 规格',
@@ -183,7 +183,7 @@ const translations: Readonly<Record<string, ChipPageTranslation>> = {
     summary:
       'AMD Instinct MI355X 规格、云端价格与实时 LLM 推理基准测试：288 GB HBM3e、8 TB/s 带宽、10,066 稠密 FP4 TFLOP/s，AMD 首款支持 FP4 的芯片，每日在 ROCm 版 vLLM、SGLang 与 ATOM 上测量。',
     overview: [
-      'AMD Instinct MI355X 是 CDNA 4 旗舰，也是 AMD 首款具备 FP4 Tensor 吞吐能力的加速器：稠密算力 10,066 FP4 / 5,033 FP8 TFLOP/s，配备 288 GB HBM3e（带宽 8 TB/s），单芯片显存为当前业界最大。8 颗芯片通过第四代 Infinity Fabric 全互联组网，单芯片带宽 538 GB/s。',
+      'AMD Instinct MI355X 是 CDNA 4 旗舰，也是 AMD 首款具备 FP4 Tensor 吞吐能力的加速器：稠密算力 10,066 FP4 / 5,033 FP8 TFLOP/s，配备 288 GB HBM3e（带宽 8 TB/s），单芯片显存大于所有 Blackwell 芯片。8 颗芯片通过第四代 Infinity Fabric 全互联组网，单芯片带宽 538 GB/s。',
       'MI355X 在带宽上对齐 B200 级别、显存反超，而每小时成本明显更低，是 AMD 迄今在每美元性能上发起的最有力挑战。1,400 W 的 TDP 和 ROCm 推理软件栈的成熟度则是实时数据持续量化的两项代价。',
     ],
     benchmarkContext:
@@ -252,7 +252,7 @@ export function buildZhChipFaq(entry: ChipPageEntry): readonly ChipFaqItem[] {
       question: `${entry.label} 支持 FP4 吗？`,
       answer: spec.fp4
         ? `支持。${entry.label} 稠密 FP4 算力达 ${spec.fp4.toLocaleString('en-US')} TFLOP/s（FP8 为 ${spec.fp8.toLocaleString('en-US')}），InferenceX 的精度对比页面持续追踪 FP4 与 FP8 的推理精度和吞吐量差异。`
-        : `不支持。${entry.label} 最高支持 FP8，稠密算力 ${spec.fp8.toLocaleString('en-US')} TFLOP/s；FP4 推理需要更新一代的芯片。`,
+        : `不支持。${entry.label} 无法以 FP4 计算，最高支持 FP8，稠密算力 ${spec.fp8.toLocaleString('en-US')} TFLOP/s。采用 FP4 权重的模型仍可在其上运行，但节省的是显存和带宽，而不是计算量。`,
     },
     {
       question: `${entry.label} 的 LLM 推理速度有多快？`,
@@ -266,6 +266,10 @@ export function buildZhChipVsFaq(page: ChipVsPage): readonly ChipFaqItem[] {
   const memory = highlights.find((h) => h.key === 'memory');
   const cost = highlights.find((h) => h.key === 'costHyperscaler');
   const fp8 = highlights.find((h) => h.key === 'fp8');
+  const fp4 = highlights.find((h) => h.key === 'fp4');
+  const compute = fp4?.ratio
+    ? `${page.a.label} 的稠密 FP4 算力是 ${page.b.label} 的 ${fp4.ratio}，FP8 算力为 ${fp8?.ratio}`
+    : `${page.a.label} 的稠密 FP8 算力是 ${page.b.label} 的 ${fp8?.ratio}`;
   return [
     {
       question: `${page.a.label} 和 ${page.b.label} 谁的显存更大？`,
@@ -277,7 +281,7 @@ export function buildZhChipVsFaq(page: ChipVsPage): readonly ChipFaqItem[] {
     },
     {
       question: `${page.a.label} 的 LLM 推理速度比 ${page.b.label} 快吗？`,
-      answer: `纸面上 ${page.a.label} 的稠密 FP8 算力是 ${page.b.label} 的 ${fp8?.ratio}，但实测每秒 token 数取决于模型、推理引擎、精度和交互性目标。InferenceX 每日在完全相同的工作负载上测量这两款芯片，最新结果请见实时对比页面。`,
+      answer: `纸面上 ${compute}，但实测每秒 token 数取决于模型、推理引擎、精度和交互性目标。InferenceX 每日在完全相同的工作负载上测量这两款芯片，最新结果请见实时对比页面。`,
     },
   ];
 }
