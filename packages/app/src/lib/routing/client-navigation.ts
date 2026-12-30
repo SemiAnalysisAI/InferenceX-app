@@ -143,12 +143,8 @@ export function pushRouterPathname(
   rewriteRouterPathname('pushState', target, dropParams, pageview);
 }
 
-export function navigateInApp(
-  event: MouseEvent<HTMLAnchorElement>,
-  router: RouterLike,
-  href: string,
-) {
-  if (
+function opensInThisTab(event: MouseEvent<HTMLAnchorElement>): boolean {
+  return !(
     event.defaultPrevented ||
     event.button !== 0 ||
     event.metaKey ||
@@ -156,10 +152,31 @@ export function navigateInApp(
     event.shiftKey ||
     event.altKey ||
     event.currentTarget.target
-  ) {
-    return;
-  }
+  );
+}
 
+export function navigateInApp(
+  event: MouseEvent<HTMLAnchorElement>,
+  router: RouterLike,
+  href: string,
+) {
+  if (!opensInThisTab(event)) return;
   event.preventDefault();
   router.push(href);
+}
+
+/** Cancels a click on a link to the page already shown. Returns whether that page stays. */
+export function stayOnPage(
+  event: MouseEvent<HTMLAnchorElement>,
+  routerPathname: string,
+  href: string,
+): boolean {
+  if (routerPathname !== href || !opensInThisTab(event)) return false;
+  event.preventDefault();
+  // The model menu moves the address on without the router, which would ignore the link back.
+  if (clientPathnameOverride === window.location.pathname && clientPathnameOverride !== href) {
+    window.location.assign(href);
+    return false;
+  }
+  return true;
 }
