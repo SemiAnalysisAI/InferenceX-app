@@ -407,12 +407,12 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     en: {
       title: 'GLM-5.2 on TPU7x vLLM: 5x to 6x throughput per chip vs November',
       summary:
-        'vLLM-TorchTPU splits prefill and decode across TPU7x chips and stores the routed expert weights in FP4. Compute and the KV cache stay in FP8. From 95 to 320 tok/s/user, throughput per chip is 5x to 6x the November FP8 result. GB300 NVL72 running GLM-5.3 on Dynamo TRT-LLM has 1.6x to 3.8x the throughput per chip from 190 to 390 tok/s/user.',
+        'vLLM-TorchTPU splits prefill and decode across TPU7x chips and stores the routed expert weights in FP4. Compute and the KV cache stay in FP8. From 95 to 320 tok/s/user, throughput per chip is 5x to 6x the November FP8 result. GB300 NVL72 running GLM-5.3 on Dynamo TRT-LLM has 3.6x the throughput per chip of TPU7x at 190 tok/s/user, while TPU7x leads from 285 to 360 tok/s/user.',
     },
     zh: {
       title: 'GLM-5.2 在 TPU7x vLLM 上的单芯片吞吐量为 11 月结果的 5 至 6 倍',
       summary:
-        'vLLM-TorchTPU 将预填充和解码分配到不同的 TPU7x 芯片上，并以 FP4 存储路由专家权重，计算和 KV cache 仍为 FP8。单用户速度在 95 至 320 tok/s 之间时，单芯片吞吐量为 11 月 FP8 结果的 5 至 6 倍。单用户速度在 190 至 390 tok/s 之间时，基于 Dynamo TRT-LLM 运行 GLM-5.3 的 GB300 NVL72 单芯片吞吐量为 TPU7x 的 1.6 至 3.8 倍。',
+        'vLLM-TorchTPU 将预填充和解码分配到不同的 TPU7x 芯片上，并以 FP4 存储路由专家权重，计算和 KV cache 仍为 FP8。单用户速度在 95 至 320 tok/s 之间时，单芯片吞吐量为 11 月 FP8 结果的 5 至 6 倍。单用户速度为 190 tok/s 时，基于 Dynamo TRT-LLM 运行 GLM-5.3 的 GB300 NVL72 单芯片吞吐量为 TPU7x 的 3.6 倍；在 285 至 360 tok/s 之间，TPU7x 领先。',
     },
   },
   {

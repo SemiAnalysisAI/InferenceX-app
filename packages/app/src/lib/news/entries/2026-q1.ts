@@ -322,9 +322,10 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
       model: 'DeepSeek-R1-0528',
       sequence: '1k/8k',
       precision: 'fp8',
-      gpus: ['b200_trt', 'h200_trt'],
+      gpus: ['b200_trt', 'b200_trt_mtp', 'h200_trt', 'h200_trt_mtp'],
       before: '2025-12-15',
       after: '2026-01-14',
+      runs: { before: '20216754736', after: '21012094241' },
     },
     en: {
       title: 'MTP makes DeepSeek R1 up to 7x faster on B200 with TensorRT-LLM',
@@ -347,9 +348,10 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
       model: 'DeepSeek-R1-0528',
       sequence: '1k/8k',
       precision: 'fp8',
-      gpus: ['mi355x_atom'],
+      gpus: ['mi355x_atom', 'mi355x_atom_mtp'],
       before: '2026-01-14',
       after: '2026-02-11',
+      runs: { before: '21012127808', after: '21887879373' },
     },
     en: {
       title: 'ATOM with MTP makes DeepSeek R1 up to 4.5x faster on MI355X',
