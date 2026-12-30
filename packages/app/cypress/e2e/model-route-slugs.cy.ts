@@ -307,6 +307,10 @@ function expectSelection(ids: string[]) {
 }
 
 function selectModel(label: string) {
+  // A click before React owns the menu is lost.
+  cy.get('[data-testid="model-selector"]').should(($trigger) => {
+    expect(Object.keys($trigger[0]).some((key) => key.startsWith('__reactProps'))).to.equal(true);
+  });
   cy.get('[data-testid="model-selector"]').click();
   cy.contains('[role="option"]', label).click();
   cy.get('[data-testid="model-selector"]').should('contain.text', label);
