@@ -28,6 +28,32 @@ const powerDatum = (point: Element) =>
   (point as unknown as { __data__: { x: number; y: number; row: { t: number } } }).__data__;
 const legendLabel = (seriesKey: string) =>
   `[data-testid="chart-legend"] label[for="checkbox-${seriesKey}"]`;
+/** The visible texts of a chart, line by line, that touch another one or leave the drawing. */
+const crowdedTexts = (chart: Element) => {
+  const svg = chart.querySelector('svg[data-testid="d3-chart-svg"]')!;
+  const frame = svg.getBoundingClientRect();
+  const texts = [...svg.querySelectorAll<SVGTextContentElement>('text, tspan')]
+    .filter(
+      (text) => !text.querySelector('tspan') && getComputedStyle(text).visibility === 'visible',
+    )
+    .map((text) => ({ name: text.textContent, box: text.getBoundingClientRect() }))
+    .filter(({ box }) => box.width > 0);
+  return [
+    ...texts
+      .filter(({ box }) => box.left < frame.left - 1 || box.right > frame.right + 1)
+      .map(({ name }) => `${name} is cut off`),
+    ...texts.flatMap((a, index) =>
+      texts
+        .slice(index + 1)
+        .filter(
+          (b) =>
+            Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left) > 1 &&
+            Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top) > 5,
+        )
+        .map((b) => `${a.name} runs into ${b.name}`),
+    ),
+  ];
+};
 
 describe('uBenchX Rubin set', () => {
   for (const prefix of ['', '/zh'])
@@ -269,6 +295,22 @@ describe('uBenchX Rubin set', () => {
     cy.get(`#${POWER} [data-reference="time-scale-join"]`).should('have.text', '时间轴比例改变');
     cy.get(legendLabel('nvfp4-k128')).should('contain', 'NVFP4 (K=128)');
   });
+
+  for (const width of [375, 1024])
+    for (const prefix of ['', '/zh'])
+      it(`keeps the chart labels apart at ${width} px${prefix && ' in Chinese'}`, () => {
+        cy.viewport(width, 800);
+        for (const [page, chart] of [
+          ['mma-best-k', BEST_K],
+          ['latency-sweep', SWEEP],
+        ]) {
+          cy.visit(`${prefix}/ubx/rubin/${page}`);
+          cy.get(`#${chart} .x-axis .tick`).should('have.length.at.least', 4);
+          cy.get(`#${chart}`).should(($chart) => {
+            expect(crowdedTexts($chart[0])).to.deep.equal([]);
+          });
+        }
+      });
 
   it('draws the sweep on /zh', () => {
     cy.visit('/zh/ubx/rubin/latency-sweep');

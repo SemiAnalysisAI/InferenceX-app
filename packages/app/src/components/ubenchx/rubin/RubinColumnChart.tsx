@@ -9,6 +9,7 @@ import { Card } from '@/components/ui/card';
 import { ChartButtons } from '@/components/ui/chart-buttons';
 import ChartLegend from '@/components/ui/chart-legend';
 import { track } from '@/lib/analytics/analytics';
+import { stackCrowdedXAxisNames } from '@/lib/d3-chart/axis-labels';
 import { D3Chart } from '@/lib/d3-chart/D3Chart';
 import type { CustomLayerConfig, RenderContext } from '@/lib/d3-chart/D3Chart/types';
 import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
@@ -168,7 +169,10 @@ export function RubinColumnChart<T>({
                 instructions={instructions}
                 xScale={{ type: 'band', domain: [...allGroups], padding: groupPadding }}
                 yScale={{ type: 'linear', domain: [y.domain[0], y.domain[1]], nice: false }}
-                xAxis={{ tickFormat: (value) => groupLabel(String(value)) }}
+                xAxis={{
+                  tickFormat: (value) => groupLabel(String(value)),
+                  customize: stackCrowdedXAxisNames,
+                }}
                 yAxis={{
                   label: y.label,
                   tickValues: y.tickValues ? [...y.tickValues] : undefined,

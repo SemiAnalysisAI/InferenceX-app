@@ -10,6 +10,27 @@ export interface TwoRowLabelOptions {
   secondarySize?: string;
 }
 
+/** Writes the names under a band axis smaller, one word per line, where two of them would touch. */
+export function stackCrowdedXAxisNames(
+  axisGroup: d3.Selection<SVGGElement, unknown, null, undefined>,
+): void {
+  const names = axisGroup.selectAll<SVGTextElement, unknown>('.tick text');
+  const boxes = names.nodes().map((name) => name.getBoundingClientRect());
+  if (!boxes.some((box, index) => index > 0 && box.left < boxes[index - 1].right + 8)) return;
+  names.each(function () {
+    const name = d3.select(this);
+    const words = name.text().split(/\s+|(?=（)/u);
+    name.text(null);
+    for (const [line, word] of words.entries())
+      name
+        .append('tspan')
+        .attr('x', 0)
+        .attr('dy', line === 0 ? null : '1.2em')
+        .attr('font-size', px(CHART_TYPE.axisLabelSub))
+        .text(word);
+  });
+}
+
 export function twoRowYAxisLabels(options: TwoRowLabelOptions | number = {}) {
   const opts = typeof options === 'number' ? { yOffset: options } : options;
   const {

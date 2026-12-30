@@ -202,12 +202,15 @@ export function MmaBestKContent() {
         .attr('x2', (format) => (x(format) ?? 0) + x.bandwidth())
         .attr('y1', (format) => y(marketedFlopPerCycleSm[format]))
         .attr('y2', (format) => y(marketedFlopPerCycleSm[format]));
-      lines
-        .select('text')
+      const marketed = lines
+        .select<SVGTextElement>('text')
         .attr('x', (format) => (x(format) ?? 0) + x.bandwidth() / 2)
         .attr('y', (format) => y(marketedFlopPerCycleSm[format]) - 6)
         .style('fill', 'var(--foreground)')
         .text((format) => t.marketedValue(count(marketedFlopPerCycleSm[format])));
+      // The legend names the line, so narrow columns carry the number alone.
+      if (marketed.nodes().some((label) => label.getComputedTextLength() + BAR_GAP > x.step()))
+        marketed.text((format) => count(marketedFlopPerCycleSm[format]));
 
       const bars = group
         .selectAll<SVGGElement, MmaBestKEntry>('g.rubin-mma-bar')

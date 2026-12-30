@@ -282,6 +282,7 @@ export function LatencySweepContent() {
           label: t.xLabel,
           scale: 'log',
           tickValues: ticks(sizes[0].bytes, sizes.at(-1)!.bytes),
+          minTickSpacing: 56,
           tickFormat: formatBytes,
         }}
         y={{ label: t.yLabel, scale: 'linear', max: 1250 }}

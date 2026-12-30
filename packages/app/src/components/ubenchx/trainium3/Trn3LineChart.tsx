@@ -451,6 +451,24 @@ export function Trn3LineChart({
         })
         .attr('y', (reference) => (vertical(reference) ? top + 10 : yScale(reference.value) - 5))
         .text((reference) => reference.label);
+      // Vertical lines carry their labels at the top; one that would run into another moves down.
+      const placed: { left: number; right: number; row: number }[] = [];
+      rows
+        .filter(vertical)
+        .select<SVGTextElement>('text')
+        .attr('dy', function (reference) {
+          const at = Number(this.getAttribute('x'));
+          const length = this.getComputedTextLength?.() ?? 0;
+          const left = (atStart(reference) ? at : at - length) - 2;
+          const right = left + length + 4;
+          let row = 0;
+          while (
+            placed.some((other) => other.row === row && left < other.right && other.left < right)
+          )
+            row += 1;
+          placed.push({ left, right, row });
+          return row * 13;
+        });
     };
     return {
       type: 'custom',
@@ -489,7 +507,11 @@ export function Trn3LineChart({
           annotation.anchor === 'start' ? xScale(annotation.x) + 6 : xScale(annotation.x) - 6,
         )
         .attr('y', (annotation) => yScale(annotation.y))
-        .text((annotation) => annotation.text);
+        .attr('stroke', 'var(--card)')
+        .attr('stroke-width', 3)
+        .attr('paint-order', 'stroke')
+        .text((annotation) => annotation.text)
+        .raise();
     };
     return {
       type: 'custom',
@@ -843,7 +865,6 @@ export function Trn3LineChart({
   };
   const layers: LayerConfig<Trn3Point>[] = [
     referenceLayer,
-    annotationLayer,
     bandLayer,
     scatterLayer,
     spreadLayer,
@@ -861,6 +882,7 @@ export function Trn3LineChart({
     openMarkerLayer,
     pointLayer,
     flagLayer,
+    annotationLayer,
     ...(motionLayer ? [motionLayer] : []),
   ];
 
