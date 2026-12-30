@@ -75,7 +75,7 @@ export function CaptionField({
     );
   }
   return (
-    <div className="inline-flex flex-wrap items-center gap-x-1">
+    <div data-caption-field className="inline-flex flex-wrap items-center gap-x-1">
       {hideLabel ? (
         <dt>
           {controlId ? (

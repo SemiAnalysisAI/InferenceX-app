@@ -392,6 +392,11 @@ export async function exportChartImage(
     for (const el of clone.querySelectorAll('.export-only')) {
       (el as HTMLElement).style.display = 'inline';
     }
+    // The picture fixes each box at its measured width, where rounding can push the value of a
+    // field onto a second line, over what follows.
+    for (const field of clone.querySelectorAll<HTMLElement>('[data-caption-field]')) {
+      applyStyles(field, { flexWrap: 'nowrap', whiteSpace: 'nowrap' });
+    }
     // Export-only labels can widen the price table. Lay it out without a scroll viewport.
     for (const wrapper of clone.querySelectorAll<HTMLElement>('[data-export-table]')) {
       applyStyles(wrapper, { overflow: 'visible', width: 'fit-content', maxWidth: '100%' });

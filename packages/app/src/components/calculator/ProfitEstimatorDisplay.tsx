@@ -117,6 +117,7 @@ import {
   type ProfitEstimatorRow,
 } from './profit-estimator';
 import { powerBasisLabel, profitEstimatorChartStrings, rowLabel } from './ProfitEstimatorChart';
+import { ProfitPartsKey } from './ProfitPartsKey';
 import { estimateProfitByPower, type ProfitPowerBasis } from './profit-power';
 import {
   buildProfitHistoryResults,
@@ -2046,6 +2047,7 @@ function ProfitEstimatorInner({
                             },
                           },
                         ]}
+                        keyIndicators={<ProfitPartsKey rows={estimate.rows} />}
                         reset={{
                           id: 'profit-reset-filter',
                           disabled: visibleHwKeys.size >= legendHwKeys.length,
