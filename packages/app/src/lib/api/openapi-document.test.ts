@@ -5,6 +5,7 @@ import Ajv2020 from 'ajv/dist/2020';
 
 import { GET as getNews } from '@/app/api/v1/news/route';
 import { toBenchmarkApiRow } from '@/lib/benchmarks/benchmark-api-row';
+import { publicPreviewRow } from '@/lib/benchmarks/partner-preview';
 
 import { apiOperations, buildOpenApiDocument } from './api-documentation';
 
@@ -89,6 +90,36 @@ describe('OpenAPI document', () => {
     expect(mismatches('BenchmarkRows', [toBenchmarkApiRow(storedRow)])).toEqual([]);
     expect(mismatches('BenchmarkRows', [storedRow])).toEqual([]);
     expect(mismatches('BenchmarkHistoryRows', [storedRow])).toEqual([]);
+  });
+
+  it('accepts rows of a preview model without its withheld deployment', () => {
+    const row = { ...storedRow, model: 'minimaxm4' };
+    expect(publicPreviewRow(row)).not.toHaveProperty('num_decode_gpu');
+    expect(mismatches('BenchmarkRows', [publicPreviewRow(toBenchmarkApiRow(row))])).toEqual([]);
+    expect(mismatches('BenchmarkHistoryRows', [publicPreviewRow(row)])).toEqual([]);
+
+    const { model, hardware, framework, precision, spec_method, disagg, isl, osl, date } = row;
+    const config = { model, hardware, framework, precision, spec_method, disagg, date };
+    const available = { ...config, isl, osl, benchmark_type: 'agentic_traces' };
+    expect(mismatches('AvailabilityRows', [publicPreviewRow(available)])).toEqual([]);
+    const submission = {
+      ...config,
+      is_multinode: false,
+      num_prefill_gpu: 1,
+      num_decode_gpu: 1,
+      prefill_tp: 1,
+      prefill_ep: 1,
+      decode_tp: 1,
+      decode_ep: 1,
+      image: null,
+      total_datapoints: 6,
+      distinct_sequences: 1,
+      scenarios: ['agentic-traces'],
+      distinct_concurrencies: 6,
+      max_concurrency: 2432,
+    };
+    const answer = { summary: [submission, publicPreviewRow(submission)], volume: [] };
+    expect(mismatches('Submissions', answer)).toEqual([]);
   });
 
   it('accepts every published news entry', async () => {

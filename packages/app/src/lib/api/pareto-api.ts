@@ -9,6 +9,7 @@ import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchma
 import { globalParetoFrontier } from '../charts/pareto-frontier';
 import { toBenchmarkApiRow, type BenchmarkApiRow } from '../benchmarks/benchmark-api-row';
 import { isRunId } from '../benchmarks/benchmark-request-params';
+import { publicPreviewRow } from '../benchmarks/partner-preview';
 
 export const PARETO_DIRECTIONS = ['min', 'max'] as const;
 export const PARETO_PARAMETERS = [
@@ -196,14 +197,14 @@ export function computeParetoResponse(
   }
   const points = [...coordinates.values()];
   // Observations carry the same additive fields as /api/v1/benchmarks rows.
-  const apiRows = new Map<BenchmarkRow, BenchmarkApiRow>();
+  const apiRows = new Map<BenchmarkRow, BenchmarkApiRow | Record<string, unknown>>();
   const withApiRows = (boundary: typeof points) =>
     boundary.map((point) => ({
       ...point,
       observations: point.observations.map((row) => {
         let apiRow = apiRows.get(row);
         if (!apiRow) {
-          apiRow = toBenchmarkApiRow(row);
+          apiRow = publicPreviewRow(toBenchmarkApiRow(row));
           apiRows.set(row, apiRow);
         }
         return apiRow;

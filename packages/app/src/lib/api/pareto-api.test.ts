@@ -193,6 +193,16 @@ describe('Pareto API', () => {
   ])('rejects ambiguous or invalid query %s', (suffix) => {
     expect(() => parse(suffix)).toThrow(/Unknown|Empty|Invalid|requires|cannot|powerValid/u);
   });
+  it('leaves out the placeholder deployment of a preview model', () => {
+    const [point] = computeParetoResponse(
+      [row(1, 1, 2, { model: 'minimaxm4' })],
+      { ...parse().selection, rawModel: 'minimaxm4' },
+      '/raw',
+    ).frontier;
+    expect(point.observations[0]).toMatchObject({ id: 1, hardware: 'h200_sxm', scenario: '1k/1k' });
+    for (const key of ['num_decode_gpu', 'disagg', 'topology', 'parallelism', 'physical_chips'])
+      expect(point.observations[0]).not.toHaveProperty(key);
+  });
   it.each(['model', 'rawModel', 'sequence', 'xMetric', 'yMetric', 'xDirection', 'yDirection'])(
     'requires %s',
     (key) => {
