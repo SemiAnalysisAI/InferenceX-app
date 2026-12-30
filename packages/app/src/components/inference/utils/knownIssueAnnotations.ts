@@ -5,7 +5,13 @@ import type { KnownConfigIssue } from '@/lib/benchmarks/known-issues';
 import type { CustomLayerConfig, RenderContext } from '@/lib/d3-chart/D3Chart/types';
 import type { ContinuousScale } from '@/lib/d3-chart/types';
 import { chartFont, measureTextWidth } from '@/lib/d3-chart/dynamic-margins';
-import { drawnCurves, drawnRects, rectsOverlap, type Rect } from '@/lib/d3-chart/plot-obstacles';
+import {
+  drawnCurves,
+  drawnRects,
+  rectsOverlap,
+  type Point,
+  type Rect,
+} from '@/lib/d3-chart/plot-obstacles';
 import { CHART_TYPE } from '@/lib/d3-chart/typography';
 import {
   drawEngineLogos,
@@ -59,35 +65,54 @@ export type KnownIssueLayerOptions = Omit<
   'width' | 'height' | 'xScale' | 'yScale' | 'rightInset' | 'arrowParent'
 >;
 
+function plotOptions(
+  options: KnownIssueLayerOptions,
+  ctx: RenderContext,
+  xScale: ContinuousScale,
+  yScale: ContinuousScale,
+): AnnotationRenderOptions {
+  // A phone's plot is too narrow for the boxes, so `PhoneChartNotices` lists them above it.
+  const offPlot = window.matchMedia?.(MOBILE_VIEWPORT_QUERY).matches;
+  const annotations = offPlot ? [] : options.annotations;
+  return {
+    ...options,
+    annotations,
+    onDismiss: ctx.surface === 'export' ? undefined : options.onDismiss,
+    width: ctx.width,
+    height: ctx.height,
+    xScale,
+    yScale,
+    arrowParent: ctx.layout.zoomGroup,
+    rightInset:
+      annotations.length === 0
+        ? 0
+        : measureLegendRightInset(
+            options.chartId,
+            ctx.layout.svg.node(),
+            ctx.layout.margin.left,
+            ctx.width,
+          ),
+  };
+}
+
+/** The boxes the notices take when no label is in their way, so that labels can leave them free. */
+export function noticeRoom(...args: Parameters<typeof plotOptions>): Rect[] {
+  const options = plotOptions(...args);
+  if (options.annotations.length === 0) return [];
+  const [, ctx] = args;
+  return layoutNotices(ctx.layout.g, options, []).notices;
+}
+
 export function createKnownIssueLayer(
   resolveOptions: () => KnownIssueLayerOptions,
   displayIdentity?: string,
 ): CustomLayerConfig {
-  const draw = (ctx: RenderContext, xScale: ContinuousScale, yScale: ContinuousScale): void => {
-    const options = resolveOptions();
-    // A phone's plot is too narrow for the boxes, so `PhoneChartNotices` lists them above it.
-    const offPlot = window.matchMedia?.(MOBILE_VIEWPORT_QUERY).matches;
-    const annotations = offPlot ? [] : options.annotations;
-    renderKnownIssueAnnotations(ctx.layout.g, ctx.layout.defs, {
-      ...options,
-      annotations,
-      onDismiss: ctx.surface === 'export' ? undefined : options.onDismiss,
-      width: ctx.width,
-      height: ctx.height,
-      xScale,
-      yScale,
-      arrowParent: ctx.layout.zoomGroup,
-      rightInset:
-        annotations.length === 0
-          ? 0
-          : measureLegendRightInset(
-              options.chartId,
-              ctx.layout.svg.node(),
-              ctx.layout.margin.left,
-              ctx.width,
-            ),
-    });
-  };
+  const draw = (ctx: RenderContext, xScale: ContinuousScale, yScale: ContinuousScale): void =>
+    renderKnownIssueAnnotations(
+      ctx.layout.g,
+      ctx.layout.defs,
+      plotOptions(resolveOptions(), ctx, xScale, yScale),
+    );
 
   return {
     type: 'custom',
@@ -123,6 +148,8 @@ const SWATCH_SPACE = 14;
 const ARROW_STANDOFF = 9;
 const MIN_ARROW_LEN = 24;
 const OBSTACLE_GAP = 6;
+/** How much longer an arrow may be to avoid running under one label. */
+const LABEL_DETOUR = 120;
 const POINT_R = 5;
 const DISMISS_SPACE = 16;
 const DISMISS_HALF = 3.5;
@@ -212,28 +239,13 @@ export function measureLegendRightInset(
   return clamp(overlap, 0, width * 0.4);
 }
 
-export function renderKnownIssueAnnotations(
+function layoutNotices(
   g: d3.Selection<SVGGElement, unknown, null, undefined>,
-  defs: d3.Selection<SVGDefsElement, unknown, null, undefined>,
   opts: AnnotationRenderOptions,
-): void {
-  const { chartId, width, height, xScale, yScale, annotations } = opts;
-
-  g.selectAll('.known-issue-annotations').remove();
-  opts.arrowParent?.selectAll('.known-issue-arrows').remove();
-  defs.selectAll(`[id^="known-issue-arrowhead-${chartId}"]`).remove();
-  if (annotations.length === 0) return;
-
+  labels: readonly Rect[],
+) {
+  const { width, height, xScale, yScale, annotations } = opts;
   const dismissSpace = opts.onDismiss ? DISMISS_SPACE : 0;
-  const layer = g.append('g').attr('class', 'known-issue-annotations');
-  const arrowGroup = (opts.arrowParent ?? layer)
-    .insert('g', '.line-label')
-    .attr('class', 'known-issue-arrows');
-
-  const labels = drawnRects(
-    g,
-    '.line-label, .ssd-offload-callout > text, .ssd-offload-callout > circle',
-  );
   const curves = drawnCurves(
     g,
     '.roofline-path, .overflow-continuation, .ssd-offload-callout > path',
@@ -281,6 +293,89 @@ export function renderKnownIssueAnnotations(
     // A busy plot may have no room clear of every curve; labels and points matter more.
     [[...solid, ...curves], solid, []],
   );
+  return { notices, maxTextW, line1Font, line2Font, logoDelta };
+}
+
+interface Arrow {
+  start: Point;
+  mid: Point;
+  end: Point;
+  length: number;
+}
+
+/** The arrow from a box to a point of its curve. */
+function arrowTo(target: Point, box: Rect): Arrow {
+  // It leaves the edge that faces the point: the box can sit below its own curve.
+  const start = {
+    x: clamp(target.x, box.x + 12, box.x + box.w - 12),
+    y: target.y < box.y ? box.y - 2 : box.y + box.h + 2,
+  };
+  const dx = target.x - start.x;
+  const dy = target.y - start.y;
+  const length = Math.hypot(dx, dy);
+  const end = {
+    x: target.x - (dx / length) * ARROW_STANDOFF,
+    y: target.y - (dy / length) * ARROW_STANDOFF,
+  };
+  const mid = {
+    x: (start.x + end.x) / 2 + (dy > 0 ? -dx * 0.12 : dx * 0.12),
+    y: (start.y + end.y) / 2,
+  };
+  return { start, mid, end, length };
+}
+
+function labelsUnder({ start, mid, end }: Arrow, labels: readonly Rect[]): number {
+  const bend = Array.from({ length: 41 }, (_, i) => {
+    const t = i / 40;
+    const at = (axis: 'x' | 'y') =>
+      (1 - t) ** 2 * start[axis] + 2 * (1 - t) * t * mid[axis] + t ** 2 * end[axis];
+    return { x: at('x'), y: at('y'), w: 0, h: 0 };
+  });
+  return labels.filter((label) => bend.some((point) => rectsOverlap(point, label))).length;
+}
+
+/** The shortest arrow to any of `targets`, or a longer one that runs under fewer labels. */
+function clearestArrow(
+  targets: readonly Point[],
+  box: Rect,
+  labels: readonly Rect[],
+): Arrow | undefined {
+  let best: Arrow | undefined;
+  let bestCost = Infinity;
+  for (const arrow of targets
+    .map((target) => arrowTo(target, box))
+    .toSorted((a, b) => a.length - b.length)) {
+    if (arrow.length >= bestCost) break;
+    const cost = arrow.length + LABEL_DETOUR * labelsUnder(arrow, labels);
+    if (cost >= bestCost) continue;
+    best = arrow;
+    bestCost = cost;
+  }
+  return best;
+}
+
+export function renderKnownIssueAnnotations(
+  g: d3.Selection<SVGGElement, unknown, null, undefined>,
+  defs: d3.Selection<SVGDefsElement, unknown, null, undefined>,
+  opts: AnnotationRenderOptions,
+): void {
+  const { chartId, width, height, xScale, yScale, annotations } = opts;
+
+  g.selectAll('.known-issue-annotations').remove();
+  opts.arrowParent?.selectAll('.known-issue-arrows').remove();
+  defs.selectAll(`[id^="known-issue-arrowhead-${chartId}"]`).remove();
+  if (annotations.length === 0) return;
+
+  const layer = g.append('g').attr('class', 'known-issue-annotations');
+  const arrowGroup = (opts.arrowParent ?? layer)
+    .insert('g', '.line-label')
+    .attr('class', 'known-issue-arrows');
+
+  const labels = drawnRects(
+    g,
+    '.line-label, .ssd-offload-callout > text, .ssd-offload-callout > circle',
+  );
+  const { notices, maxTextW, line1Font, line2Font, logoDelta } = layoutNotices(g, opts, labels);
   notices.forEach(({ annotation, lines, x: bx, y: by, w: boxW, h: boxH }, index) => {
     const { issue, preview, label, color, points } = annotation;
     const markerId = `known-issue-arrowhead-${chartId}-${index}`;
@@ -428,49 +523,32 @@ export function renderKnownIssueAnnotations(
         .attr('pointer-events', 'none');
     }
 
-    // The arrow leaves the edge that faces the point: the box can sit below its own curve.
-    const startOf = (p: { px: number; py: number }) => ({
-      x: clamp(p.px, bx + 12, bx + boxW - 12),
-      y: p.py < by ? by - 2 : by + boxH + 2,
-    });
     const onScreen = points
-      .map((p) => ({ px: xScale(p.x), py: yScale(p.y) }))
-      .filter((p) => p.px >= 0 && p.px <= width && p.py >= 0 && p.py <= height);
-    if (onScreen.length > 0) {
-      const target = onScreen.reduce((best, p) => {
-        const length = (q: typeof p) => Math.hypot(q.px - startOf(q).x, q.py - startOf(q).y);
-        return length(p) < length(best) ? p : best;
-      });
-      const start = startOf(target);
-      const dx = target.px - start.x;
-      const dy = target.py - start.y;
-      const len = Math.hypot(dx, dy);
-      if (len >= MIN_ARROW_LEN) {
-        const endX = target.px - (dx / len) * ARROW_STANDOFF;
-        const endY = target.py - (dy / len) * ARROW_STANDOFF;
-        const midX = (start.x + endX) / 2 + (dy > 0 ? -dx * 0.12 : dx * 0.12);
-        const midY = (start.y + endY) / 2;
-        const d = `M ${start.x} ${start.y} Q ${midX} ${midY} ${endX} ${endY}`;
-        arrowGroup
-          .append('path')
-          .attr('class', 'known-issue-arrow-outline')
-          .attr('d', d)
-          .attr('fill', 'none')
-          .attr('stroke', 'var(--background)')
-          .attr('stroke-width', 3.75)
-          .attr('stroke-linecap', 'round')
-          .attr('marker-end', `url(#${outlineMarkerId})`)
-          .attr('pointer-events', 'none');
-        arrowGroup
-          .append('path')
-          .attr('class', 'known-issue-arrow')
-          .attr('d', d)
-          .attr('fill', 'none')
-          .attr('stroke', color)
-          .attr('stroke-width', 1.75)
-          .attr('marker-end', `url(#${markerId})`)
-          .attr('pointer-events', 'none');
-      }
+      .map((p) => ({ x: xScale(p.x), y: yScale(p.y) }))
+      .filter((p) => p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height);
+    const arrow = clearestArrow(onScreen, { x: bx, y: by, w: boxW, h: boxH }, labels);
+    if (arrow && arrow.length >= MIN_ARROW_LEN) {
+      const { start, mid, end } = arrow;
+      const d = `M ${start.x} ${start.y} Q ${mid.x} ${mid.y} ${end.x} ${end.y}`;
+      arrowGroup
+        .append('path')
+        .attr('class', 'known-issue-arrow-outline')
+        .attr('d', d)
+        .attr('fill', 'none')
+        .attr('stroke', 'var(--background)')
+        .attr('stroke-width', 3.75)
+        .attr('stroke-linecap', 'round')
+        .attr('marker-end', `url(#${outlineMarkerId})`)
+        .attr('pointer-events', 'none');
+      arrowGroup
+        .append('path')
+        .attr('class', 'known-issue-arrow')
+        .attr('d', d)
+        .attr('fill', 'none')
+        .attr('stroke', color)
+        .attr('stroke-width', 1.75)
+        .attr('marker-end', `url(#${markerId})`)
+        .attr('pointer-events', 'none');
     }
   });
 }
