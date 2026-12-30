@@ -1492,7 +1492,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/live-seo/run-rankings-data.server.ts',
-    sourceSha256: '45389be2233eb70698ee2d6bda019257f937188f3376e8c77d36556e5e83bf8e',
+    sourceSha256: 'a1dd193e83b4c53435563382daa403bc6e4319a4278a8a6f70270bcc2986da5d',
     reviewArea: {
       en: 'Available model and GPU pairs, scenario selection and run measurements.',
       zh: '有实测结果的模型与 GPU 组合、场景选择及测试数据。',
@@ -2528,7 +2528,7 @@ export const apiContractSourceDigests = [
     // parameter or response shape change, so the docs stand.
     // MiniMax M4 joins OVERVIEW_MODEL_SCENARIOS as AgentX-only. No parameter or
     // response shape change, so the docs stand.
-    sourceSha256: '7b85c8a0c27703ac776126d21904027d8373e839fc5d55c06b6b205cd90d470b',
+    sourceSha256: '1e5aec514022ccf9c114917b80087d9f72c94c72ac9be3fa3f23e652f8603384',
     reviewArea: {
       en: 'Overview BFF tier, engine, comparison-window, reference, and model-scope parameters plus the OverviewPageData response shape.',
       zh: '概览 BFF 的档位、引擎、对比时间窗口、参考硬件和模型范围参数，以及 OverviewPageData 响应结构。',

@@ -52,7 +52,7 @@ function statLedDescriptionZh(entry: RunPageEntry, data: RunPageData): string {
       ? ''
       : `，按超大规模云价格每百万 token 成本 ${fmtCostPerMtok(read.costPerMtok)}`;
   const chipLabel = entry.chip.label;
-  return `实测数据：运行 ${entry.model.seoName} 时，${chipLabel} 在每用户每秒 ${data.primaryTier} token 的交互速度下，单 GPU 总吞吐量（输入加输出）可持续达到 ${fmtThroughput(read.throughputPerGpu)} token/s${cost}。共 ${data.configCount} 组实测配置，数据持续更新。`;
+  return `实测数据：${chipLabel} 运行 ${entry.model.seoName}，每用户每秒 ${data.primaryTier} token 时，单 GPU 总吞吐量达 ${fmtThroughput(read.throughputPerGpu)} token/s${cost}。共 ${data.configCount} 组实测配置，数据持续更新。`;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -83,6 +83,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
+function peakSentenceZh(data: RunPageData): string {
+  return data.bestThroughputPerGpu === null
+    ? ''
+    : `${scenarioLabel(data.scenario, 'zh')}下的实测峰值总吞吐量为单 GPU ${fmtThroughput(data.bestThroughputPerGpu)} token/s。`;
+}
+
 function buildFaqZh(
   entry: RunPageEntry,
   data: RunPageData,
@@ -93,17 +99,15 @@ function buildFaqZh(
   const read = primaryRead(data);
   const workload = scenarioLabel(data.scenario, 'zh');
 
-  const peak =
-    data.bestThroughputPerGpu === null ? '暂无' : fmtThroughput(data.bestThroughputPerGpu);
   const throughputAnswer =
     typeof read?.throughputPerGpu === 'number'
-      ? `在${workload}下运行 ${model}，目标交互速度为每用户每秒 ${data.primaryTier} token 时，${chipLabel} 的单 GPU 总吞吐量（输入加输出）可持续达到 ${fmtThroughput(read.throughputPerGpu)} token/s${read.framework ? `，推理引擎为 ${read.framework}` : ''}${read.precision ? `，精度为 ${read.precision.toUpperCase()}` : ''}。全部配置中的实测峰值总吞吐量为单 GPU ${peak} token/s。`
-      : `InferenceX 已收录该组合的 ${data.configCount} 组实测配置，各交互档位的实测结果见上方阶梯表。`;
+      ? `在${workload}下运行 ${model}，目标交互速度为每用户每秒 ${data.primaryTier} token 时，${chipLabel} 的单 GPU 总吞吐量（输入加输出）可持续达到 ${fmtThroughput(read.throughputPerGpu)} token/s${read.framework ? `，推理引擎为 ${read.framework}` : ''}${read.precision ? `，精度为 ${read.precision.toUpperCase()}` : ''}。${peakSentenceZh(data)}`
+      : `InferenceX 已收录该组合的 ${data.configCount} 组实测配置，但尚无社区引擎的结果覆盖上方表格中的速度目标。${peakSentenceZh(data)}`;
 
   const costAnswer =
     typeof read?.costPerMtok === 'number'
-      ? `以每用户每秒 ${data.primaryTier} token 为交互档位，按超大规模云厂商批量采购并自有设备的 $/GPU/小时 成本计算，每百万 token（输入加输出）成本为 ${fmtCostPerMtok(read.costPerMtok)}。零售租用价格见上方表格；更慢的交互档位成本更低。`
-      : `每百万 token 成本由实测吞吐和 SemiAnalysis AI Cloud TCO 模型的 $/GPU/小时 价格换算得出，待该组合达到主交互档位后即会显示。`;
+      ? `以每用户每秒 ${data.primaryTier} token 为交互档位，按超大规模云厂商批量采购并自有设备的 $/GPU/小时 成本计算，每百万 token（输入加输出）成本为 ${fmtCostPerMtok(read.costPerMtok)}。其他交互档位的成本和零售租用价格见上方表格。`
+      : `每百万 token 成本由实测吞吐和 SemiAnalysis AI Cloud TCO 模型的 $/GPU/小时 价格换算得出，待有结果覆盖上方任一速度目标后即会显示。`;
 
   const servingAnswer = `本页数据来自 ${data.frameworks.join('、')}，精度覆盖 ${data.precisions.map((p) => p.toUpperCase()).join('、')}${data.hasDisagg ? '，包含 prefill 分离部署' : ''}${data.hasMultinode ? '，并包含多节点部署' : ''}。推理引擎持续重新构建并重跑基准，最优配置可能随时变化。`;
 
@@ -176,12 +180,12 @@ export default async function ZhRunPage({ params }: Props) {
       : '';
   const latency = latencyQuote(data);
   const quickAnswerLatency = latency
-    ? `全部实测配置中最快 TTFT 为 ${latency.ttft}，最快 TPOT 为 ${latency.tpot}（两者各自取最优，可能来自不同配置）。`
+    ? `该工作负载下最快 TTFT 为 ${latency.ttft}，最快 TPOT 为 ${latency.tpot}（两者各自取最优，可能来自不同配置）。`
     : '';
   const quickAnswer =
     typeof read?.throughputPerGpu === 'number'
-      ? `运行 ${model} 时，${chipLabel} 在每用户每秒 ${data.primaryTier} token 的交互速度下，单 GPU 总吞吐量（输入加输出）可持续达到 ${fmtThroughput(read.throughputPerGpu)} token/s${quickAnswerCost}${read.framework ? `，推理引擎为 ${read.framework}` : ''}。${quickAnswerLatency}`
-      : `${model} 可在 ${chipLabel} 上运行：目前已有 ${data.configCount} 组实测配置，各档位实测结果见下方阶梯表。`;
+      ? `在${scenarioLabel(data.scenario, 'zh')}下运行 ${model} 时，${chipLabel} 在每用户每秒 ${data.primaryTier} token 的交互速度下，单 GPU 总吞吐量（输入加输出）可持续达到 ${fmtThroughput(read.throughputPerGpu)} token/s${quickAnswerCost}${read.framework ? `，推理引擎为 ${read.framework}` : ''}。${quickAnswerLatency}`
+      : `${model} 可在 ${chipLabel} 上运行：目前已有 ${data.configCount} 组实测配置，但尚无社区引擎的结果覆盖下方的速度目标。${peakSentenceZh(data)}`;
 
   const t: RunStrings = {
     backHref: '/zh/run',
@@ -194,7 +198,7 @@ export default async function ZhRunPage({ params }: Props) {
     statPrecisions: '精度',
     statFreshness: '运行日期',
     ladderHeading: '各交互档位下的吞吐表现',
-    ladderIntro: `推理部署是一种权衡：单 GPU 上并发用户越多，每个用户收到 token 的速度就越慢。下表在${scenarioLabel(data.scenario, 'zh')}下按每个单用户速度目标读取实测前沿，取该工作点上最优的引擎与精度。`,
+    ladderIntro: `推理部署是一种权衡：单 GPU 上并发用户越多，每个用户收到 token 的速度就越慢。下表在${scenarioLabel(data.scenario, 'zh')}下按每个单用户速度目标读取实测前沿，取该工作点上最优的社区引擎与精度。`,
     colTier: '单用户速度目标',
     colThroughput: '单 GPU 每秒 token 数',
     colCost: '每百万 token 成本',

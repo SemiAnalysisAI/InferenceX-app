@@ -84,6 +84,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
+function peakSentence(data: RunPageData): string {
+  return data.bestThroughputPerGpu === null
+    ? ''
+    : ` Peak measured throughput on ${scenarioLabel(data.scenario, 'en')} is ${fmtThroughput(data.bestThroughputPerGpu)} tokens/s per GPU.`;
+}
+
 function buildFaq(entry: RunPageEntry, data: RunPageData): { question: string; answer: string }[] {
   const questions = runPageFaqQuestions(entry);
   const model = entry.model.seoName;
@@ -91,19 +97,21 @@ function buildFaq(entry: RunPageEntry, data: RunPageData): { question: string; a
   const read = primaryRead(data);
   const workload = scenarioLabel(data.scenario, 'en');
 
-  const peak =
-    data.bestThroughputPerGpu === null ? 'n/a' : fmtThroughput(data.bestThroughputPerGpu);
   const throughputAnswer =
     typeof read?.throughputPerGpu === 'number'
-      ? `At an interactivity target of ${data.primaryTier} tokens/s per user on ${workload}, ${chip} sustains ${fmtThroughput(read.throughputPerGpu)} tokens/s per GPU serving ${model}${read.framework ? ` with ${read.framework}` : ''}${read.precision ? ` in ${read.precision.toUpperCase()}` : ''}. Peak measured throughput across all configs is ${peak} tokens/s per GPU.`
-      : `InferenceX has ${data.configCount} benchmarked configs for this pairing; see the interactivity ladder above for the operating points reached so far.`;
+      ? `At an interactivity target of ${data.primaryTier} tokens/s per user on ${workload}, ${chip} sustains ${fmtThroughput(read.throughputPerGpu)} tokens/s per GPU serving ${model}${read.framework ? ` with ${read.framework}` : ''}${read.precision ? ` in ${read.precision.toUpperCase()}` : ''}.${peakSentence(data)}`
+      : `InferenceX has ${data.configCount} benchmarked configs for this pairing, but none with a community engine covers one of the speed targets above yet.${peakSentence(data)}`;
 
   const costAnswer =
     typeof read?.costPerMtok === 'number'
-      ? `${fmtCostPerMtok(read.costPerMtok)} per million total tokens at large-hyperscaler-volume ownership $/GPU/hr pricing, at ${data.primaryTier} tokens/s per user. The retail rental tier is tabulated above; slower interactivity targets lower the cost further.`
-      : `Cost per million tokens is derived from measured throughput and $/GPU/hr rates from the SemiAnalysis AI Cloud TCO model; it appears once this pairing reaches the primary interactivity tier.`;
+      ? `${fmtCostPerMtok(read.costPerMtok)} per million total tokens at large-hyperscaler-volume ownership $/GPU/hr pricing, at ${data.primaryTier} tokens/s per user. The cost at other speeds and at retail rental prices is tabulated above.`
+      : `Cost per million tokens is derived from measured throughput and $/GPU/hr rates from the SemiAnalysis AI Cloud TCO model; it appears once a result covers one of the speed targets above.`;
 
-  const servingAnswer = `The runs behind this page used ${data.frameworks.join(', ')} in ${data.precisions.map((p) => p.toUpperCase()).join(', ')}${data.hasDisagg ? ', including disaggregated prefill' : ''}${data.hasMultinode ? ' and multi-node serving' : ''}. Engines are rebuilt and re-benchmarked continuously, so the best config can change between visits.`;
+  const deployment = [
+    ...(data.hasDisagg ? ['disaggregated prefill'] : []),
+    ...(data.hasMultinode ? ['multi-node serving'] : []),
+  ].join(' and ');
+  const servingAnswer = `The runs behind this page used ${data.frameworks.join(', ')} in ${data.precisions.map((p) => p.toUpperCase()).join(', ')}${deployment && `, including ${deployment}`}. Engines are rebuilt and re-benchmarked continuously, so the best config can change between visits.`;
 
   const methodologyAnswer = `Every number is measured on real ${chip} hardware${data.measuredByFleet ? ' by the InferenceX fleet' : ''}, sweeping concurrency on ${workload} to trace the throughput-versus-interactivity frontier${data.newest ? `; the newest run landed on ${data.newest}` : ''}. The same derivation powers the InferenceX overview leaderboard.`;
 
@@ -169,12 +177,12 @@ export default async function RunPage({ params }: Props) {
       : '';
   const latency = latencyQuote(data);
   const quickAnswerLatency = latency
-    ? ` Fastest measured TTFT: ${latency.ttft}; fastest TPOT: ${latency.tpot} (each the best across all configs, not one run).`
+    ? ` Fastest TTFT measured on that workload: ${latency.ttft}; fastest TPOT: ${latency.tpot} (each the best across all configs, not one run).`
     : '';
   const quickAnswer =
     typeof read?.throughputPerGpu === 'number'
-      ? `${entry.model.seoName} sustains ${fmtThroughput(read.throughputPerGpu)} tokens/s per GPU on ${entry.chip.label} at ${data.primaryTier} tokens/s per user${quickAnswerCost}${read.framework ? `, served by ${read.framework}` : ''}.${quickAnswerLatency}`
-      : `${entry.model.seoName} runs on ${entry.chip.label}: ${data.configCount} benchmarked configs so far. See the interactivity ladder below for measured operating points.`;
+      ? `${entry.model.seoName} sustains ${fmtThroughput(read.throughputPerGpu)} tokens/s per GPU on ${entry.chip.label} at ${data.primaryTier} tokens/s per user on ${scenarioLabel(data.scenario, 'en')}${quickAnswerCost}${read.framework ? `, served by ${read.framework}` : ''}.${quickAnswerLatency}`
+      : `${entry.model.seoName} runs on ${entry.chip.label}: ${data.configCount} benchmarked configs so far, but none with a community engine covers one of the speed targets below yet.${peakSentence(data)}`;
 
   const t: RunStrings = {
     backHref: '/run',
@@ -187,7 +195,7 @@ export default async function RunPage({ params }: Props) {
     statPrecisions: 'Precisions',
     statFreshness: 'Run dates',
     ladderHeading: 'Throughput at Every Interactivity Target',
-    ladderIntro: `Serving is a trade-off: push more concurrent users through a GPU and each user's tokens arrive slower. The ladder below reads the measured frontier at each per-user speed target on ${scenarioLabel(data.scenario, 'en')}, using the best engine and precision at that point.`,
+    ladderIntro: `Serving is a trade-off: push more concurrent users through a GPU and each user's tokens arrive slower. The ladder below reads the measured frontier at each per-user speed target on ${scenarioLabel(data.scenario, 'en')}, using the best community engine and precision at that point.`,
     colTier: 'Per-user target',
     colThroughput: 'Tokens/s per GPU',
     colCost: '$ / 1M tokens',

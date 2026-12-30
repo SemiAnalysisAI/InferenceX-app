@@ -128,6 +128,36 @@ describe('GET /api/v1/run-pages', () => {
     expect(data.costTiers[1].costPerMtok).toBeCloseTo(costr / 3.6);
   });
 
+  it('takes the peak and the best latencies from the scenario the page names', async () => {
+    const data = await readData([
+      row(1, 50, 1000),
+      row(2, 100, 500),
+      {
+        ...row(3, 300, 9000),
+        isl: 1024,
+        metrics: { ...row(3, 300, 9000).metrics, median_ttft: 0.02 },
+      },
+    ]);
+    expect(data).toMatchObject({
+      scenario: 'single_turn_8k1k',
+      configCount: 3,
+      bestThroughputPerGpu: 1000,
+      bestMedianTtft: 0.101,
+      bestMedianTpot: 0.01,
+    });
+  });
+
+  it.each([
+    ['faster', 150, [row(1, 140, 4000), row(2, 210, 1000)]],
+    ['slower', 30, [row(1, 25, 4000), row(2, 40, 3000)]],
+  ])('leads with the next %s target when nothing ran at 50 tok/s/user', async (_, tier, rows) => {
+    const data = await readData(rows);
+    const lead = data.tierLadder.find((entry: { tier: number }) => entry.tier === tier);
+    expect(data.primaryTier).toBe(tier);
+    expect(lead.costPerMtok).toBeGreaterThan(0);
+    expect(data.costTiers[0].costPerMtok).toBeCloseTo(lead.costPerMtok);
+  });
+
   it('names an engine only at measured speeds', async () => {
     const { tierLadder } = await readData([row(1, 50, 1000), row(2, 100, 500)]);
     expect(tierLadder).toMatchObject([

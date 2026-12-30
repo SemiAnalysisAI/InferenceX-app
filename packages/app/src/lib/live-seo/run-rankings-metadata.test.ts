@@ -91,8 +91,14 @@ describe('run and rankings metadata', () => {
     it(`every run page fits the targets with og:image (data: ${withData})`, async () => {
       hoisted.withData = withData;
       for (const entry of getAllRunPageEntries()) {
-        expectSocial(await runMeta(params(entry.slug)), 'en');
-        expectSocial(await runMetaZh(params(entry.slug)), 'zh');
+        const en = await runMeta(params(entry.slug));
+        const zh = await runMetaZh(params(entry.slug));
+        expectSocial(en, 'en');
+        expectSocial(zh, 'zh');
+        if (withData) {
+          expect(en.description).toContain('$12.35 per million tokens');
+          expect(zh.description).toContain('成本 $12.35。');
+        }
       }
     });
 
