@@ -24,7 +24,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const swapped = (shown: string, hidden: string): EngineComparisonConflictDetail => ({
   kind: 'swapped',
-  chip: 'GB300 NVL72',
+  sku: 'GB300 NVL72',
   shown,
   hidden,
   swap: { source: 'legend', before: new Set(), after: new Set() },

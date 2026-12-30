@@ -34,7 +34,7 @@ export interface EngineSwap {
 }
 
 export type EngineComparisonConflictDetail =
-  | { kind: 'swapped'; chip: string; shown: string; hidden: string; swap: EngineSwap }
+  | { kind: 'swapped'; sku: string; shown: string; hidden: string; swap: EngineSwap }
   | { kind: 'resolved'; kept: string[]; dropped: string[]; partial: string[] };
 
 function familyLabel(family: string): string {
@@ -122,8 +122,8 @@ function conflictTitle(detail: EngineComparisonConflictDetail, locale: Locale): 
   const shown = familyLabel(detail.shown);
   const hidden = familyLabel(detail.hidden);
   return locale === 'zh'
-    ? `${detail.chip} 已从 ${hidden} 切换为 ${shown}`
-    : `Showing ${shown} instead of ${hidden} on ${detail.chip}`;
+    ? `${detail.sku} 已从 ${hidden} 切换为 ${shown}`
+    : `Showing ${shown} instead of ${hidden} on ${detail.sku}`;
 }
 
 interface ConflictState {

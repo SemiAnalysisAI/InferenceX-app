@@ -1179,7 +1179,7 @@ export function InferenceProvider({
         if (decision.kind === 'swap') {
           setEngineConflict({
             kind: 'swapped',
-            chip: getHardwareConfig(added[0], selectedModel).label,
+            sku: getHardwareConfig(added[0], selectedModel).label,
             shown: decision.shown,
             hidden: decision.hidden,
             swap: { source: 'picker', before: previous, after: decision.result },
@@ -1380,7 +1380,7 @@ export function InferenceProvider({
         if (decision.kind === 'swap') {
           setEngineConflict({
             kind: 'swapped',
-            chip: getHardwareConfig(item, selectedModelRef.current).label,
+            sku: getHardwareConfig(item, selectedModelRef.current).label,
             shown: decision.shown,
             hidden: decision.hidden,
             swap: { source: 'legend', before: prev, after: decision.result },
