@@ -116,6 +116,29 @@ describe('intersectPathAtX', () => {
     expect(hit!.x).toBeCloseTo(200, 0);
     expect(hit!.y).toBeCloseTo(75, 1);
   });
+  it.each([
+    ['phone', 200, 192],
+    ['desktop', 960, 516],
+  ])('reads the same factor from a steep drop on a %s chart', (_name, width, height) => {
+    const drawn = (points: [number, number][]) =>
+      polylinePath(
+        points.map(([x, y]) => ({ x: (x / 1200) * width, y: height - (y / 200) * height })),
+      );
+    const valueAt = (path: PerfRulerPathLike, x: number) =>
+      200 - (intersectPathAtX(path, (x / 1200) * width)!.y / height) * 200;
+    const upper = drawn([
+      [100, 190],
+      [300, 60],
+      [1100, 4],
+    ]);
+    const lower = drawn([
+      [100, 180],
+      [240, 11],
+      [1100, 1],
+    ]);
+    expect(formatPerfRatio(valueAt(upper, 200) / valueAt(lower, 200))).toBe('2.11x');
+    expect(formatPerfRatio(valueAt(upper, 230) / valueAt(lower, 230))).toBe('4.57x');
+  });
 
   it('supports paths whose x decreases along their length', () => {
     const path = polylinePath([
