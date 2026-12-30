@@ -18,7 +18,7 @@ export function ProfitPartsKey({ rows }: { rows: readonly ProfitEstimatorRow[] }
   const drawn = new Set(buildProfitSegments(rows).map((segment) => segment.kind));
   return (
     <div
-      className="mt-3 flex flex-col gap-1.5 text-xs text-muted-foreground"
+      className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted-foreground"
       data-testid="profit-parts-key"
     >
       {PARTS.filter((part) => drawn.has(part)).map((part) => (
