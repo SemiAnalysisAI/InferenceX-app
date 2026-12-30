@@ -14,6 +14,27 @@ Cypress.on('uncaught:exception', (error) => {
   return undefined;
 });
 
+const isReactElement = (element: Element) =>
+  Object.keys(element).some((key) => key.startsWith('__reactProps'));
+
+/**
+ * The server's markup is visible before React attaches to it, and a click in between is lost.
+ * Goes on after the command timeout, because a test may keep the page's scripts from loading.
+ */
+async function untilHydrated(win: Cypress.AUTWindow): Promise<Cypress.AUTWindow> {
+  const deadline = Date.now() + Cypress.config('defaultCommandTimeout');
+  while (
+    Date.now() < deadline &&
+    ![...win.document.querySelectorAll('a, button, input')].every(isReactElement)
+  ) {
+    await Cypress.Promise.delay(20);
+  }
+  return win;
+}
+
+Cypress.Commands.overwrite('visit', (visit, ...args) => visit(...args).then(untilHydrated));
+Cypress.Commands.overwrite('reload', (reload, ...args) => reload(...args).then(untilHydrated));
+
 let suppressLaunchModal = true;
 let suppressTelemetryTutorial = true;
 

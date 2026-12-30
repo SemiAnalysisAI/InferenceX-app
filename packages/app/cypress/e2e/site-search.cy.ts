@@ -100,10 +100,6 @@ describe('Site search', () => {
 
   it('opens with Ctrl+K, navigates results with the keyboard and closes on selection', () => {
     cy.visit('/about');
-    // A document shortcut cannot be replayed if it fires before the header hydrates.
-    cy.get('[data-testid="site-search-toggle"]').should(($toggle) => {
-      expect(Object.keys($toggle[0]).some((key) => key.startsWith('__reactProps'))).to.equal(true);
-    });
     cy.get('body').type('{ctrl}k');
     cy.get('[data-testid="site-search-input"]').type('mi355x memory');
     cy.get('[data-testid="site-search-result"]')
@@ -160,9 +156,6 @@ describe('Site search with the build-time index', () => {
 
   it('fetches the index on hover and answers without fetching any page', () => {
     cy.visit('/about');
-    cy.get('[data-testid="site-search-toggle"]').should(($toggle) => {
-      expect(Object.keys($toggle[0]).some((key) => key.startsWith('__reactProps'))).to.equal(true);
-    });
     cy.get('@index.all').should('have.length', 0);
     cy.get('[data-testid="site-search-toggle"]').trigger('pointerover');
     cy.wait('@index');
