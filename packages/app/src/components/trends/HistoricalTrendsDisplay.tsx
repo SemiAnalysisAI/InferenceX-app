@@ -219,7 +219,7 @@ export default function HistoricalTrendsDisplay() {
   );
   const locale = useLocale();
   const t = STRINGS[locale];
-  const { graphs, loading, error, hardwareConfig, hwTypesWithData, availableDates } =
+  const { graphs, loading, error, hardwareConfig, hwTypesWithData, resetHwTypes, availableDates } =
     useInferenceData();
   const {
     selectedModel,
@@ -687,7 +687,9 @@ export default function HistoricalTrendsDisplay() {
         ]}
         reset={{
           id: 'historical-reset-filter',
-          disabled: [...hwTypesWithData].every((key) => activeHwTypes.has(key)),
+          disabled: [...hwTypesWithData].every(
+            (key) => activeHwTypes.has(key) || !resetHwTypes.has(key),
+          ),
           onClick: () => {
             selectAllHwTypes();
             track('historical_legend_filter_reset');

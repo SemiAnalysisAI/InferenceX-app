@@ -688,6 +688,7 @@ const ScatterGraph = React.memo(
     const {
       hardwareConfig: contextHardwareConfig,
       hwTypesWithData,
+      resetHwTypes,
       availableRuns,
     } = useInferenceData();
     const {
@@ -4987,7 +4988,9 @@ const ScatterGraph = React.memo(
                   id: 'scatter-reset-filter',
                   label: powerXEnergy ? legendT.showAll : undefined,
                   disabled:
-                    effectiveOfficialHwTypes.size >= hwTypesWithData.size &&
+                    [...hwTypesWithData].every(
+                      (key) => effectiveOfficialHwTypes.has(key) || !resetHwTypes.has(key),
+                    ) &&
                     activeOverlayHwTypes.size >= scopedOverlayHwTypes.size &&
                     quickFilterCount === 0,
                   onClick: () => {

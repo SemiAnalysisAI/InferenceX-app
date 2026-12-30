@@ -115,6 +115,24 @@ describe('ScatterGraph legend toggles', () => {
   });
 });
 
+/** Whether "Reset filter" is grey when a reset would show only H100 and `active` is shown. */
+function resetIsOff(active: string) {
+  inferenceState.current = {
+    ...baseInferenceState(),
+    activeHwTypes: new Set([active]),
+    resetHwTypes: new Set(['h100']),
+  };
+  const chart = mountChart();
+  const { disabled } = legendState.current!.reset;
+  chart.unmount();
+  return disabled;
+}
+
+it('greys out "Reset filter" once it has nothing to bring back', () => {
+  expect(resetIsOff('h100')).toBe(true);
+  expect(resetIsOff('b200')).toBe(false);
+});
+
 describe('hideLegend', () => {
   const legend = '[data-slot="chart-legend-wrapper"]';
 

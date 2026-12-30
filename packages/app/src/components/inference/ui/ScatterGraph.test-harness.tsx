@@ -125,6 +125,7 @@ export function baseInferenceState() {
     toggleHwType: noop,
     removeHwType: noop,
     hwTypesWithData: new Set(['h100', 'b200']),
+    resetHwTypes: new Set(['h100', 'b200']),
     resolveComparisonSelection: (proposed: Set<string>) => ({
       result: proposed,
       keptGroup: null,
