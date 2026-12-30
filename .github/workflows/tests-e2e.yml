@@ -138,10 +138,8 @@ jobs:
         if: ${{ matrix.browser == 'chrome' && matrix.shards == '25-32' }}
         # HEAD^1 is the commit a pull request merges into.
         run: |
-          df -h /tmp "$RUNNER_TEMP" .
           git fetch --deepen=1 origin "$GITHUB_SHA"
           bun run check:route-budgets --base HEAD^1
-          df -h /tmp "$RUNNER_TEMP" .
       - name: Start app server
         env:
           E2E_FIXTURES: '1'
