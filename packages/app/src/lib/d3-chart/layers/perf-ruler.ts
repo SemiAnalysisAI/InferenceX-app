@@ -46,7 +46,7 @@ export function intersectPathAtX(
   const slack = 0.5;
   if (x < minX - slack || x > maxX + slack) return null;
 
-  const tolerance = opts?.tolerance ?? 0.25;
+  const tolerance = opts?.tolerance ?? 0.001;
   const maxIterations = opts?.maxIterations ?? 48;
   let lo = 0;
   let hi = total;
