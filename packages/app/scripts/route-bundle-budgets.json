@@ -251,7 +251,7 @@
     "/zh/ubx/huawei/concurrent-pointer-chases": 1211392,
     "/zh/ubx/huawei/core-memory-profile": 1162240,
     "/zh/ubx/huawei/die-sharing-groups": 952320,
-    "/zh/ubx/huawei/gemm": 1195008,
+    "/zh/ubx/huawei/gemm": 1207296,
     "/zh/ubx/mem-bw": 1280000,
     "/zh/ubx/rubin/latency-sweep": 1204224,
     "/zh/ubx/rubin/mma-best-k": 1213440,
