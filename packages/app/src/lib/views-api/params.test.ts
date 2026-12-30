@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
+import { apiOperations } from '@/lib/api/api-documentation';
 import { VENDOR_ORDER } from '@/components/inference/utils/quickFilters';
 import { DEFAULT_TCO_BASIS } from '@/lib/catalog/constants';
 import { Scenario } from '@/lib/catalog/data-mappings';
@@ -215,6 +216,18 @@ describe('parseMetricParam', () => {
     expect(() => parseMetricParam('y_notAMetric')).toThrow(ViewsApiParamError);
     expect(() => parseMetricParam('notAMetric')).toThrow(ViewsApiParamError);
   });
+
+  it.each(['get-inference-view', 'get-historical-view'])(
+    'accepts every metric key the %s documentation names',
+    (id) => {
+      const operation = apiOperations.find((entry) => entry.id === id)!;
+      const { description } = operation.parameters.find(({ name }) => name === 'metric')!;
+      const text = `${operation.curlUrl} ${description.en} ${description.zh}`;
+      const named = [...text.matchAll(/\by_\w+/gu)].map(([key]) => key);
+      expect(named).not.toBeEmpty();
+      for (const key of named) expect<string>(parseMetricParam(key)).toBe(key);
+    },
+  );
 });
 
 describe('parseFormatParam', () => {

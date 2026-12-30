@@ -1632,9 +1632,10 @@ digests, and histograms only when no point was dropped.
 The redirect target holds the same body bytes (the stored gzip, or gzip of the
 same JSON) but is served as `Content-Type: application/gzip` without
 `Content-Encoding`, with no ETag. `useByIdQuery` decodes such bodies with
-`DecompressionStream` (`lib/api/gzip-json-response.ts`). Clients whose
-Accept-Encoding excludes gzip are never redirected, and neither is a request
-with `redirect=0`. `useByIdQuery` repeats a `request-chart-data` or
+`DecompressionStream` (`lib/api/gzip-json-response.ts`). The route redirects only
+when Accept-Encoding allows gzip, but Vercel's edge sends the function its own
+value, so in production every client is redirected unless the request has
+`redirect=0`. `useByIdQuery` repeats a `request-chart-data` or
 `request-timeline-lanes` request once with `redirect=0` when it fails at the network
 level or the redirect leads to an error. So a reader who cannot reach the Blob host
 still gets the body from the route, and so does one whose cached redirect names a

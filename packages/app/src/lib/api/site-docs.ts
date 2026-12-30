@@ -399,7 +399,7 @@ export const operations: ApiOperation[] = [
             id: newsSlug,
             date: '2026-10-12',
             tag: 'feature',
-            tagLabel: 'New feature',
+            tagLabel: 'Feature',
             en: {
               title: 'Benchmark your own chips with AgentX',
               summary:

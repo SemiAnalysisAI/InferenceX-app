@@ -126,18 +126,6 @@ const summarySchema = objectSchema({
   ),
 });
 
-const line = [
-  { t: 0, value: 0.41 },
-  { t: 10, value: 0.44 },
-];
-const averaged = { raw: line, average: line };
-const latency = {
-  count: 2,
-  raw: line,
-  p75: { trend: line, cumulative: line },
-  p90: { trend: line, cumulative: line },
-};
-
 export const operations: readonly ApiOperation[] = [
   {
     id: 'get-agentx-catalog-view',
@@ -190,9 +178,31 @@ export const operations: readonly ApiOperation[] = [
           view: 'agentx-catalog',
           apiVersion: 'v1',
           params: {},
-          groups: [],
-          configCount: 0,
-          pointCount: 0,
+          groups: [
+            {
+              key: 'dsv41flash',
+              label: 'DeepSeek V4.1 Flash 552B',
+              cards: [
+                {
+                  id: 448150,
+                  label: 'Vera Rubin NVL72 · Dynamo vLLM',
+                  hardwareKey: 'vr200',
+                  hardwareLabel: 'Vera Rubin NVL72',
+                  frameworkLabel: 'Dynamo vLLM',
+                  precisionLabel: 'FP4',
+                  vendor: 'NVIDIA',
+                  arch: 'Vera Rubin',
+                  points: 7,
+                  minConc: 1,
+                  maxConc: 15800,
+                  latestDate: '2026-11-13',
+                },
+              ],
+              totalPoints: 1784,
+            },
+          ],
+          configCount: 227,
+          pointCount: 8137,
         },
       },
       {
@@ -355,22 +365,163 @@ export const operations: readonly ApiOperation[] = [
             timeline: false,
             maxSamples: 1000,
           },
-          phases: ['profiling'],
+          phases: ['profiling', 'warmup'],
           requests: {
-            durationS: 10,
-            lengths: { isl: null, osl: null },
-            lengthInFlight: { isl: averaged, osl: averaged },
-            latency: { interactivity: latency, ttft: latency, e2e: latency },
-            completed: line,
-            uniqueTokensInFlight: { ...averaged, cumulative: line },
+            durationS: 3625.27,
+            lengths: {
+              isl: {
+                count: 11789,
+                excluded: 0,
+                histogram: {
+                  edges: [168, 199.3],
+                  counts: [6, 2],
+                  lnStep: 0.17085,
+                  lnMin: 5.12396,
+                  lnMax: 13.6664,
+                },
+                percentiles: { p50: 88821, p75: 190165, p90: 349905, p95: 559520 },
+              },
+              osl: {
+                count: 11789,
+                excluded: 0,
+                histogram: {
+                  edges: [1, 1.24609],
+                  counts: [7, 0],
+                  lnStep: 0.22001,
+                  lnMin: 0,
+                  lnMax: 11.0005,
+                },
+                percentiles: { p50: 461, p75: 1109, p90: 2385.6, p95: 3919.2 },
+              },
+            },
+            lengthInFlight: {
+              isl: { raw: [{ t: 0, value: 36575 }], average: [{ t: 0, value: 36575 }] },
+              osl: { raw: [{ t: 0, value: 432 }], average: [{ t: 0, value: 432 }] },
+            },
+            latency: {
+              interactivity: {
+                count: 11782,
+                raw: [{ t: 0.621536, value: 33.6576 }],
+                p75: {
+                  trend: [{ t: 0.621536, value: 33.6576 }],
+                  cumulative: [{ t: 0.621536, value: 33.6576 }],
+                },
+                p90: {
+                  trend: [{ t: 0.621536, value: 33.6576 }],
+                  cumulative: [{ t: 0.621536, value: 33.6576 }],
+                },
+              },
+              ttft: {
+                count: 11789,
+                raw: [{ t: 0.621536, value: 0.026689 }],
+                p75: {
+                  trend: [{ t: 0.621536, value: 0.026689 }],
+                  cumulative: [{ t: 0.621536, value: 0.026689 }],
+                },
+                p90: {
+                  trend: [{ t: 0.621536, value: 0.026689 }],
+                  cumulative: [{ t: 0.621536, value: 0.026689 }],
+                },
+              },
+              e2e: {
+                count: 11789,
+                raw: [{ t: 0.621536, value: 0.620926 }],
+                p75: {
+                  trend: [{ t: 0.621536, value: 0.620926 }],
+                  cumulative: [{ t: 0.621536, value: 0.620926 }],
+                },
+                p90: {
+                  trend: [{ t: 0.621536, value: 0.620926 }],
+                  cumulative: [{ t: 0.621536, value: 0.620926 }],
+                },
+              },
+            },
+            completed: [{ t: 0, value: 0 }],
+            uniqueTokensInFlight: {
+              raw: [{ t: 0, value: 0 }],
+              average: [{ t: 0, value: 0 }],
+              cumulative: [{ t: 0, value: 36575 }],
+            },
           },
-          summary: null,
+          summary: {
+            model: 'dsv41flash',
+            hardware: 'gb200',
+            framework: 'vllm',
+            precision: 'fp4',
+            specMethod: 'mtp',
+            benchmarkType: 'agentic_traces',
+            concurrency: 64,
+            isl: null,
+            osl: null,
+            date: '2026-11-11',
+            runUrl:
+              'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/42626988505/attempts/1',
+            tokenCoverageVerified: false,
+            responseUsage: null,
+            deployment: {
+              disagg: false,
+              multiNode: false,
+              offloadType: 'None',
+              offloadEngine: null,
+              transferEngine: null,
+              router: 'vLLM Router 0.1.14',
+            },
+            cacheHitRates: {
+              basis: 'run-summary',
+              combined: false,
+              chip: 0.969113,
+              external: null,
+              cpu: null,
+            },
+          },
           metricSources: [],
-          scope: null,
-          server: null,
-          serverUnavailable: 'Server metrics unavailable.',
-          kvCachePoolTokens: null,
-          profilingStartS: null,
+          scope: {
+            kind: 'aggregate',
+            label: 'Server aggregate',
+            coverage: null,
+            countNote: null,
+            partial: false,
+            ratesUnavailable: null,
+            note: null,
+          },
+          server: {
+            durationS: 3630.2,
+            kvCacheUtilization: {
+              chip: {
+                raw: [{ t: 0.141387, value: 0.00852425 }],
+                average: [{ t: 0.141387, value: 0.00642468 }],
+              },
+              cpuOffloadPool: { raw: [], average: [] },
+              engines: [{ name: 'DP 0', average: [{ t: 0.141387, value: 0.00901849 }] }],
+            },
+            queueDepth: {
+              running: [{ t: 0.661275, value: 3.91603 }],
+              waiting: [{ t: 0.661275, value: 0.475 }],
+              total: [{ t: 0.661275, value: 4.39103 }],
+            },
+            prefixCacheHitRate: {
+              unavailable: null,
+              denominator: 'reported-rate',
+              samplesTotal: null,
+              samplesOmitted: null,
+              average: [{ t: 0.661275, value: 0.891781 }],
+            },
+            throughput: {
+              unavailable: null,
+              input: [{ t: 0.661275, value: 100177 }],
+              decode: [{ t: 0.661275, value: 960.5 }],
+              totalRunningAverage: [{ t: 60.6613, value: 166159 }],
+            },
+            promptSourceShares: {
+              unavailable: null,
+              combinedCache: false,
+              t: [0.661275, 5.66128],
+              shares: { local_compute: [1, 0.660872], local_cache_hit: [null, 0.339128] },
+            },
+          },
+          serverUnavailable: null,
+          kvCachePoolTokens: 13868792,
+          profilingStartS: 141.339,
           timeline: null,
         },
       },
