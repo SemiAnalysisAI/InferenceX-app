@@ -2,7 +2,7 @@ import { MODELS_WITHOUT_RESULTS } from '@semianalysisai/inferencex-constants';
 
 import { COMPARE_MODEL_ALIASES, COMPARE_MODEL_SLUGS } from '../compare/compare-slug';
 import { getModelCategory, isModelVisible, Model } from '../catalog/data-mappings';
-import { getDashboardRoute } from './dashboard-routes';
+import { DEFAULT_INFERENCE_PATH, getDashboardRoute } from './dashboard-routes';
 import { nameKey } from './name-key';
 
 const INFERENCE_PATH = getDashboardRoute('inference').path;
@@ -70,6 +70,12 @@ export function inferenceModelSlugForModel(model: Model): string | null {
 
 export function inferenceModelPath(slug: string): string {
   return `${INFERENCE_PATH}/${slug}`;
+}
+
+/** The main chart of `model`, or of the featured model when it has none of its own. */
+export function inferenceChartPath(model: string): string {
+  const slug = inferenceModelSlugForModel(model as Model);
+  return slug ? inferenceModelPath(slug) : DEFAULT_INFERENCE_PATH;
 }
 
 export const ACTIVE_INFERENCE_MODEL_SLUGS: readonly InferenceModelSlug[] =

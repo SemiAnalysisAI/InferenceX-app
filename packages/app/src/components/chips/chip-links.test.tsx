@@ -6,8 +6,9 @@ import { expect, it } from 'bun:test';
 import { getAllChipVsPages } from '@/lib/catalog/chip-pages';
 import { basicChipProfiles, chipProfile, relatedChipBenchmarks } from '@/lib/catalog/chip-profiles';
 import { getAllNews } from '@/lib/news/news';
+import { DEFAULT_INFERENCE_PATH } from '@/lib/routing/dashboard-routes';
 import { GET } from '@/app/api/v1/content/route';
-import { render } from '@/test/dom';
+import { findContaining, render } from '@/test/dom';
 
 import { ChipDetailContent, ChipProfileContent, ChipVsContent } from './chip-page-sections';
 
@@ -60,6 +61,17 @@ for (const locale of ['en', 'zh'] as const) {
   }
 
   const page = getAllChipVsPages()[0];
+  it(`opens the ${locale} dashboard from its link on a chip page`, () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ChipDetailContent entry={page.a} locale={locale} />
+      </QueryClientProvider>,
+    );
+    const name = locale === 'zh' ? '实时推理仪表板' : 'Live inference dashboard';
+    expect(findContaining('a', name)?.getAttribute('href')).toBe(
+      `${locale === 'zh' ? '/zh' : ''}${DEFAULT_INFERENCE_PATH}`,
+    );
+  });
   for (const view of ['detail', 'comparison'] as const) {
     it(`keeps ${locale} ${view} links underlined before hover`, () => {
       render(

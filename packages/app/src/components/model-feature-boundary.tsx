@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 
 import { isFeatureGatedModelPath } from '@/lib/routing/model-feature-visibility';
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
-import { DEFAULT_INFERENCE_MODEL_SLUG, getDashboardRoute } from '@/lib/routing/dashboard-routes';
+import { DEFAULT_INFERENCE_PATH } from '@/lib/routing/dashboard-routes';
 
 /** Presentation guard, not authorization. API and artifact access remain unchanged. */
 export function ModelFeatureBoundary({ children }: { children: ReactNode }) {
@@ -18,9 +18,7 @@ export function ModelFeatureBoundary({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (ready && blocked) {
       router.replace(
-        pathname?.startsWith('/zh/')
-          ? `/zh${getDashboardRoute('inference').path}/${DEFAULT_INFERENCE_MODEL_SLUG}`
-          : `${getDashboardRoute('inference').path}/${DEFAULT_INFERENCE_MODEL_SLUG}`,
+        pathname?.startsWith('/zh/') ? `/zh${DEFAULT_INFERENCE_PATH}` : DEFAULT_INFERENCE_PATH,
       );
     }
   }, [ready, blocked, pathname, router]);

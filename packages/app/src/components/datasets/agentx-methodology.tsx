@@ -11,7 +11,7 @@ import { AgentXSessionReplay } from './agentx-session-replay';
 import { AgentXOptimizationsCallout } from './agentx-optimizations-callout';
 import { AgentXTelemetryCallout } from './agentx-telemetry-callout';
 import { AgentXQuickstartCallout } from './agentx-quickstart';
-import { AGENTX_ROUTE, getDashboardRoute } from '@/lib/routing/dashboard-routes';
+import { AGENTX_ROUTE, DEFAULT_INFERENCE_PATH } from '@/lib/routing/dashboard-routes';
 
 type Locale = 'en' | 'zh';
 
@@ -194,11 +194,7 @@ export function AgentXMethodology({ locale }: { locale: Locale }) {
         </Heading>
         <p className="mt-3 max-w-4xl text-sm leading-6 text-muted-foreground">{t.intro}</p>
         <AgentXMethodologyLink
-          href={
-            locale === 'zh'
-              ? `/zh${getDashboardRoute('inference').path}`
-              : getDashboardRoute('inference').path
-          }
+          href={locale === 'zh' ? `/zh${DEFAULT_INFERENCE_PATH}` : DEFAULT_INFERENCE_PATH}
           analyticsEvent="agentx_results_opened"
           analyticsTarget="methodology-header"
           data-testid="agentx-results-cta"

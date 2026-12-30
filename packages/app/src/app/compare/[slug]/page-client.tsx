@@ -20,6 +20,8 @@ import { toModel, toPrecisions, toScenario } from '@/lib/compare/compare-enum-co
 import type { CompareChipPageLink } from '@/lib/compare/compare-chip-link';
 import type { AgenticScenarioIntro } from '@/lib/compare/compare-ssr';
 import { splitPointsByGpu, type CompareTableData } from '@/lib/compare/compare-table-view';
+import { localePath } from '@/lib/i18n/i18n';
+import { inferenceChartPath } from '@/lib/routing/inference-model-slug';
 
 const STRINGS = {
   en: {
@@ -105,6 +107,7 @@ export default function ComparePageClient({
   const initialPrecisions = toPrecisions(defaultPrecision);
   const t = STRINGS[locale];
   const isZh = locale === 'zh';
+  const chartHref = localePath(inferenceChartPath(defaultModel), locale);
 
   return (
     <GlobalFilterProvider
@@ -129,7 +132,7 @@ export default function ComparePageClient({
                 {bVendor} {bArch}）在 <strong>{modelLabel}</strong> 上的 AI
                 推理基准测试结果，涵盖不同 LLM
                 工作负载下的延迟、吞吐量和成本。可通过下方图表控件切换序列长度、精度和指标，操作方式与
-                <IntentPrefetchLink href="/zh" className="underline hover:text-primary">
+                <IntentPrefetchLink href={chartHref} className="underline hover:text-primary">
                   {t.mainChartLinkText}
                 </IntentPrefetchLink>
                 相同。
@@ -141,7 +144,7 @@ export default function ComparePageClient({
                 <strong>{modelLabel}</strong>. Latency, throughput, and cost across LLM workloads.
                 Use the chart controls below to switch sequences, precisions, and metrics — same
                 interactions as{' '}
-                <IntentPrefetchLink href="/" className="underline hover:text-primary">
+                <IntentPrefetchLink href={chartHref} className="underline hover:text-primary">
                   {t.mainChartLinkText}
                 </IntentPrefetchLink>
                 .

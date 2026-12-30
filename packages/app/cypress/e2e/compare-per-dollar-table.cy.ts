@@ -74,4 +74,10 @@ describe('Compare slug page — cross-link to per-dollar view', () => {
       '/compare-per-dollar/deepseek-r1-gb200-vs-h100',
     );
   });
+
+  it('opens the chart of the compared model from "the main inference chart"', () => {
+    cy.contains('a', 'the main inference chart').click();
+    cy.location('pathname').should('eq', '/infx/inference/deepseek-r1');
+    cy.get('[data-testid="model-selector"]').should('contain.text', 'DeepSeek R1');
+  });
 });

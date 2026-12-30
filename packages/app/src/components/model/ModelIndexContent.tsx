@@ -14,7 +14,7 @@ import { SITE_NAME, SITE_URL } from '@semianalysisai/inferencex-constants';
 import ModelDeveloperLogo from './ModelDeveloperLogo';
 import { ModelIndexLink } from './ModelIndexLink';
 import { MODEL_PAGE_COPY, modelDetailHref } from './model-page-copy';
-import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
+import { DEFAULT_INFERENCE_PATH } from '@/lib/routing/dashboard-routes';
 
 export default function ModelIndexContent({ locale }: { locale: Locale }) {
   const t = MODEL_PAGE_COPY[locale];
@@ -51,7 +51,7 @@ export default function ModelIndexContent({ locale }: { locale: Locale }) {
           <header>
             <p className="mb-2 text-sm text-muted-foreground">
               <IntentPrefetchLink
-                href={`${localePrefix}${getDashboardRoute('inference').path}`}
+                href={`${localePrefix}${DEFAULT_INFERENCE_PATH}`}
                 className="hover:text-foreground transition-colors"
               >
                 {t.inferenceDashboard}
