@@ -33,9 +33,7 @@ import { BlogSidebarCta } from './blog-sidebar-cta';
 import { BlogToc } from './blog-toc';
 import { HashScroll } from './hash-scroll';
 import { ReadingProgressBar } from './reading-progress-bar';
-import { AGENTX_ROUTE } from '@/lib/routing/dashboard-routes';
-
-const CTA_PATH = AGENTX_ROUTE.path;
+import { DEFAULT_INFERENCE_PATH } from '@/lib/routing/dashboard-routes';
 
 export interface BlogPostContentProps {
   locale: Locale;
@@ -158,7 +156,11 @@ export function BlogPostContent({
                 <BlogToc headings={headings} locale={locale} variant="sidebar" />
               )}
               <BlogShareRow title={meta.title} slug={slug} labels={shareLabels} />
-              <BlogSidebarCta href={localePath(CTA_PATH, locale)} slug={slug} labels={ctaLabels} />
+              <BlogSidebarCta
+                href={localePath(DEFAULT_INFERENCE_PATH, locale)}
+                slug={slug}
+                labels={ctaLabels}
+              />
             </aside>
           </div>
         </section>

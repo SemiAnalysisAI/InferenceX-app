@@ -16,6 +16,7 @@ import {
   DEFAULT_INFERENCE_REDIRECT_MISSING,
   INFERENCE_MODEL_ALIAS_REDIRECTS,
 } from './src/lib/routing/inference-model-redirects';
+import { INFERENCE_PRESET_REDIRECTS } from './src/lib/routing/inference-preset-redirects';
 import { MODELS_WITHOUT_RESULTS_REDIRECTS } from './src/lib/routing/models-without-results-redirects';
 import { VIDEO_ALIAS_REDIRECTS } from './src/lib/video/video-alias-redirects';
 
@@ -119,6 +120,7 @@ const nextConfig: NextConfig = {
         permanent: true,
       },
       ...SEO_REDIRECTS,
+      ...INFERENCE_PRESET_REDIRECTS,
       // The featured model can change; do not permanently cache this default.
       ...LOCALE_PREFIXES.map((prefix) => ({
         source: `${prefix}${INFERENCE_PATH}`,

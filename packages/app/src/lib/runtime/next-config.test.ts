@@ -39,6 +39,15 @@ describe('next.config custom routes', () => {
   );
 
   it.each(['/infx/inference', '/zh/infx/inference'])(
+    'opens a preset link on %s at the model of the preset',
+    async (path) => {
+      expect(getRedirectUrl(await respond(`${path}?preset=dsv4-launch`))).toBe(
+        `https://inferencex.semianalysis.com${path}/deepseek-v4?preset=dsv4-launch`,
+      );
+    },
+  );
+
+  it.each(['/infx/inference', '/zh/infx/inference'])(
     'keeps unofficial run links on %s so the run picks its own model',
     async (path) => {
       for (const query of [

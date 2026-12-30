@@ -1,5 +1,5 @@
 import type { BenchmarkRow } from '@/lib/api/api';
-import { getModelExclusion, Model, Scenario } from '@/lib/catalog/data-mappings';
+import { getModelExclusion, Model, Scenario } from '../../lib/catalog/data-mappings';
 
 export interface FavoritePreset {
   id: string;
