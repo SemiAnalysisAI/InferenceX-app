@@ -19,7 +19,14 @@ import { GlobalFilterSelectionContext } from '@/providers/GlobalFilterContext';
 import { Button } from './button';
 import { Popover, PopoverContent, PopoverTrigger } from './popover';
 
-export function ShareButton({ className }: { className?: string } = {}) {
+export function ShareButton({
+  className,
+  shareUrl = buildShareUrl,
+}: {
+  className?: string;
+  /** A page can include selections the address omits. */
+  shareUrl?: () => string;
+} = {}) {
   const locale = useLocale();
   const t = {
     en: {
@@ -61,17 +68,17 @@ export function ShareButton({ className }: { className?: string } = {}) {
 
   useEffect(() => {
     if (!open) return;
-    const next = buildShareUrl();
+    const next = shareUrl();
     setUrl(next);
     setCopied(false);
     queueMicrotask(() => {
       inputRef.current?.focus();
       inputRef.current?.select();
     });
-  }, [open]);
+  }, [open, shareUrl]);
 
   const handleCopy = useCallback(async () => {
-    const target = url || buildShareUrl();
+    const target = url || shareUrl();
     track('share_link_copied', { ...shareAnalyticsProperties(), ...modelProperties });
 
     try {
@@ -89,7 +96,7 @@ export function ShareButton({ className }: { className?: string } = {}) {
     clearTimeout(copiedTimerRef.current);
     copiedTimerRef.current = setTimeout(() => setCopied(false), 2000);
     window.dispatchEvent(new CustomEvent('inferencex:action'));
-  }, [url, modelProperties]);
+  }, [url, modelProperties, shareUrl]);
 
   return (
     <Popover

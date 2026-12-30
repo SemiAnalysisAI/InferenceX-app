@@ -20,6 +20,7 @@ import { track } from '@/lib/analytics/analytics';
 import { useDialogCloseTracking } from '@/lib/analytics/use-dialog-close-tracking';
 import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
 import { cn } from '@/lib/shared/utils';
+import { buildShareUrl } from '@/lib/routing/url-state';
 import { pushClientSearch, replaceClientSearch } from '@/lib/routing/client-navigation';
 import { MOBILE_VIEWPORT_QUERY, useIsCoarsePointer, useMediaQuery } from '@/hooks/useMediaQuery';
 import { useThemeColors } from '@/hooks/useThemeColors';
@@ -100,6 +101,7 @@ import {
   stagePointKey,
   writeStage,
   type StagePair,
+  type StageState,
 } from './clip-stage';
 import { useStageValue } from './use-stage-value';
 import { seeChangesPair } from './quality-method';
@@ -407,6 +409,14 @@ export default function VideoDashboard({
     baseline: null,
     posters: {},
   });
+  const shareClips = useCallback(() => {
+    const url = new URL(buildShareUrl());
+    if (stagePair.share) {
+      const stage = { ...parseStage(url.search), ...stagePair.share };
+      url.search = stageSearch(stage, url.search).toString();
+    }
+    return url.href;
+  }, [stagePair.share]);
   /** What the stage compares its subject with, by `StageOption.value` (`v_vs`); null pairs it by default. */
   const against = useStageValue('vs');
   /** Whether the reader has picked a clip yet; until then playable chart points pulse. */
@@ -434,6 +444,7 @@ export default function VideoDashboard({
       writeStage({
         ...stage,
         clip: key,
+        prompt: stagePair.playing ? stage.prompt : null,
         vs: key === stagePair.playing ? stage.vs : nextPairing(stage.vs, stagePair.baseline, key),
       });
     },
@@ -485,19 +496,47 @@ export default function VideoDashboard({
       window.removeEventListener('pageshow', restored);
     };
   }, []);
-  const commit = useCallback((next: ResultsState, mode: 'replace' | 'push') => {
+  const commit = useCallback((next: ResultsState, mode: 'replace' | 'push', stage?: StageState) => {
     latest.current = next;
-    const params = resultsParams(new URLSearchParams(location.search), next);
+    const live = stage ? stageSearch(stage, location.search) : new URLSearchParams(location.search);
+    const params = resultsParams(live, next);
     if (mode === 'push') pushClientSearch(params, { [DETAIL_ENTRY]: true });
     else replaceClientSearch(params);
     setState(next);
   }, []);
   const update = useCallback(
     (patch: Partial<ResultsState>) => {
-      commit({ ...latest.current, ...patch }, 'replace');
+      // An intentional model switch or hiding a selected GPU removes its pick from the URL.
+      // A shared link or Back traversal keeps its request intact, even when filtered out.
+      const stage = parseStage(location.search);
+      const removed = (key: string | null) =>
+        key &&
+        (patch.hidden || patch.unofficialRun === null) &&
+        [...points, ...namedPoints].some((point) => {
+          const gpu = point.hardwareKey ?? '';
+          return (
+            (stagePointKey(point) === key || gpu === key) &&
+            ((patch.hidden?.includes(gpu) && !latest.current.hidden.includes(gpu)) ||
+              (patch.unofficialRun === null && point.runId === latest.current.unofficialRun))
+          );
+        });
+      const resetClip = patch.workload !== undefined || removed(stage.clip);
+      const reset = resetClip || removed(stage.vs);
+      commit(
+        { ...latest.current, ...patch },
+        'replace',
+        reset
+          ? {
+              ...stage,
+              clip: resetClip ? null : stage.clip,
+              vs: null,
+              prompt: patch.workload === undefined ? stage.prompt : null,
+            }
+          : undefined,
+      );
       track('video_results_config_changed', { controls: Object.keys(patch).join(',') });
     },
-    [commit],
+    [commit, points, namedPoints],
   );
   const openPoint = useCallback(
     (key: string, source: 'popover' | 'table' | 'legend_table' | 'readout') => {
@@ -769,9 +808,11 @@ export default function VideoDashboard({
       officialOpenings,
       state.unofficialRun ?? undefined,
     );
+    const stage = parseStage(location.search);
     writeStage({
-      ...parseStage(location.search),
+      ...stage,
       clip: stagePointKey(point),
+      prompt: stagePair.playing ? stage.prompt : null,
       view: 'wipe',
       // Pin finder decisions across screen sizes, including an explicit reference.
       vs: !pinPair && compare === defaultPairing(point, own) && !phone ? null : compare,
@@ -999,7 +1040,10 @@ export default function VideoDashboard({
                   {s.allDeployments}
                   <ArrowDown aria-hidden="true" className="size-3.5" />
                 </Button>
-                <ShareButton className="border-transparent shadow-none dark:border-transparent dark:bg-transparent" />
+                <ShareButton
+                  shareUrl={shareClips}
+                  className="border-transparent shadow-none dark:border-transparent dark:bg-transparent"
+                />
               </div>
             </header>
             {replay && (
@@ -1076,7 +1120,7 @@ export default function VideoDashboard({
             </div>
             <VideoResultsClips
               phone={phone}
-              cohortLoading={pending || loading}
+              cohortLoading={pending || loading || namedSource === 'pending'}
               costTier={state.costTier}
               priceDialog={
                 <DialogContent

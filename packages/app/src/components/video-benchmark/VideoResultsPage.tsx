@@ -1,10 +1,13 @@
 import { headers } from 'next/headers';
 import { Suspense } from 'react';
 import VideoDashboard from './VideoDashboard';
+import { parseStage } from './clip-stage';
+import { parseResultsState } from './results';
+import { InitialStage } from './use-stage-value';
 import { packInitialData, phoneUserAgent } from './initial-data';
 import {
   loadVideoPageData,
-  videoPageState,
+  videoPageSearch,
   type VideoPageSearchParams,
 } from '@/lib/video/video-page-data';
 
@@ -28,17 +31,20 @@ async function VideoResults({ params, phone }: { params: VideoPageSearchParams; 
 export default async function VideoResultsPage({ params }: { params: VideoPageSearchParams }) {
   const request = await headers();
   const phone = phoneUserAgent(request.get('user-agent'));
+  const search = videoPageSearch(params);
   return (
-    <Suspense
-      fallback={
-        <VideoDashboard
-          seed={{ state: videoPageState(params), workloadKeys: [], history: null, sides: {} }}
-          phoneGuess={phone}
-          pending
-        />
-      }
-    >
-      <VideoResults params={params} phone={phone} />
-    </Suspense>
+    <InitialStage value={parseStage(search)}>
+      <Suspense
+        fallback={
+          <VideoDashboard
+            seed={{ state: parseResultsState(search), workloadKeys: [], history: null, sides: {} }}
+            phoneGuess={phone}
+            pending
+          />
+        }
+      >
+        <VideoResults params={params} phone={phone} />
+      </Suspense>
+    </InitialStage>
   );
 }

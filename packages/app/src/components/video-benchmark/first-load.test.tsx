@@ -8,6 +8,8 @@ import { afterEach, expect, it, vi, mock } from 'bun:test';
 import { stubGlobal, unstubAllGlobals, withoutMapGroupBy } from '@/test/helpers';
 import { click, eventually, get, render as mount } from '@/test/dom';
 import VideoResultsClips from './VideoResultsClips';
+import { parseStage } from './clip-stage';
+import { InitialStage } from './use-stage-value';
 import { artifactClips } from './artifact-clips';
 import { videoHistoryEntry, type VideoHistoryPage } from './history';
 import { namedRunPoints } from './points';
@@ -75,6 +77,17 @@ it.each([true, false])(
           />
         </QueryClientProvider>
       );
+    }
+    if (available) {
+      // Before hydration an expired link must not advertise a different, already seeded clip.
+      const { prelude: stale } = await prerender(
+        <InitialStage value={parseStage('?v_clip=old:point')}>
+          <InitialResults />
+        </InitialStage>,
+      );
+      const html = await new Response(stale).text();
+      expect(html).not.toContain('/retained.mp4');
+      expect(html).toContain('data-testid="video-results-unavailable"');
     }
     // Waits for the lazy frame scan, as the page's streamed document does.
     const { prelude } = await prerender(<InitialResults />);

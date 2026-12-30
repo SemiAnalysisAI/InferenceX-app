@@ -207,10 +207,11 @@ describe('clip stage', () => {
     expect(speedVs(10, 0)).toBeNull();
   });
 
-  it('keeps each take of a prompt addressable and falls back to the first prompt', () => {
+  it('defaults only an omitted prompt to the first take', () => {
     const groups = resultsClipGroups([side('b200', [record('crane'), record('crane', 2)])]);
     expect(groups.map(promptKey)).toEqual(['crane', 'crane~2']);
     expect(stagePrompt(groups, 'crane~2')?.take).toBe(2);
-    expect(stagePrompt(groups, 'gone')).toBe(groups[0]);
+    expect(stagePrompt(groups, null)).toBe(groups[0]);
+    expect(stagePrompt(groups, 'gone')).toBeNull();
   });
 });

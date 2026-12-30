@@ -14,18 +14,18 @@ import { publishedVideoReadable } from './video-read-cache';
 
 export type VideoPageSearchParams = Record<string, string | string[] | undefined>;
 
-/** The URL-selected results state, which the shell can render before any data is read. */
-export function videoPageState(params: VideoPageSearchParams) {
+/** Preserve the first value of repeated keys, as URLSearchParams.get does in the browser. */
+export function videoPageSearch(params: VideoPageSearchParams) {
   const search = new URLSearchParams();
   for (const [key, values] of Object.entries(params))
     for (const value of Array.isArray(values) ? values : values === undefined ? [] : [values])
       search.append(key, value);
-  return parseResultsState(search.toString());
+  return search.toString();
 }
 
 /** Reuse the read-only transport in process, including its replay gate. */
 export async function loadVideoPageData(params: VideoPageSearchParams): Promise<VideoInitialData> {
-  const state = videoPageState(params);
+  const state = parseResultsState(videoPageSearch(params));
   const initial: VideoInitialData = { state, history: null, sides: {} };
   // A seed stops the client read, and without a published source the transport has only an
   // empty History; local fixture and replay data reach the browser through that client read.

@@ -12,14 +12,14 @@ export const STAGE_VIEWS = ['wipe', 'side', 'toggle', 'diff'] as const;
 export type StageView = (typeof STAGE_VIEWS)[number];
 
 export interface StageState {
-  /** `promptKey` of the shown prompt; null or unknown shows the first prompt. */
+  /** `promptKey` of the shown prompt; only null shows the first prompt. */
   prompt: string | null;
   view: StageView;
-  /** `resultsPointKey` of the chart point the stage plays; null or an undrawn point plays the default. */
+  /** `resultsPointKey` of the chart point the stage plays; only null plays the default. */
   clip: string | null;
   /**
    * `StageOption.value` the subject is compared with, or an old link's hardware key
-   * (`pairingValue`); null, or a value the subject does not offer, pairs it by `defaultPairing`.
+   * (`pairingValue`); only null chooses the default pairing.
    */
   vs: string | null;
   /** The two sides have exchanged places on the stage. */
@@ -108,7 +108,7 @@ export function promptKey(group: ResultsClipGroup): string {
 }
 
 export const stagePrompt = (groups: readonly ResultsClipGroup[], key: string | null) =>
-  groups.find((group) => promptKey(group) === key) ?? groups[0] ?? null;
+  (key === null ? groups[0] : groups.find((group) => promptKey(group) === key)) ?? null;
 
 export interface StageCandidate {
   point: VideoPoint;
@@ -135,7 +135,7 @@ export const stagePointKey = (point: VideoPoint) => resultsPointKey({ point });
 export const mayHaveClips = (point: VideoPoint) => Boolean(point.publishedAt);
 
 /**
- * The clip the stage plays. The chart point named by `clipKey` (`v_clip`) comes first. Then a
+ * An explicit `clipKey` (`v_clip`) must resolve exactly. Without one, the stage prefers a
  * visible point of `namedRun` (the `?unofficialrun=` overlay), with or without media, so the run
  * the user loaded stays on the stage. Otherwise the B200 lead, else the first visible roster
  * hardware with a playable clip. A preferred side still loading holds its place, so the stage
@@ -157,8 +157,7 @@ export function stageSubject(
         pending: side === undefined,
       })),
   );
-  const picked = clipKey && ordered.find((subject) => stagePointKey(subject.point) === clipKey);
-  if (picked) return picked;
+  if (clipKey) return ordered.find((subject) => stagePointKey(subject.point) === clipKey) ?? null;
   const named = ordered.filter((subject) => subject.point.runId === namedRun);
   const pool = named.length > 0 ? named : ordered;
   for (const subject of pool) {
@@ -313,6 +312,8 @@ export function speedVs(subject: number | null, pair: number | null): Speed | nu
 export interface StagePair {
   playing: string | null;
   baseline: string | null;
+  /** The resolved picks, including device defaults, only once this pair is on screen. */
+  share?: Pick<StageState, 'clip' | 'vs' | 'prompt'>;
   /** First frames of the shown prompt by chart point key for read points; null when one has none. */
   posters: Readonly<Record<string, string | null>>;
   /** What plays for the shown prompt by chart point key, a web rendition where one exists. */

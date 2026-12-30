@@ -93,6 +93,13 @@ const STRINGS = {
     noPair: 'No retained clips share a verified prompt, seed, take and generation configuration.',
     loading: 'Loading retained clips…',
     missing: 'No matched clip',
+    unavailable: {
+      deployment: 'The linked deployment is unavailable in these results.',
+      baseline: 'The linked baseline is unavailable for this deployment.',
+      prompt: 'The linked prompt or take is unavailable for this deployment.',
+    },
+    showCurrent: 'Show current results',
+    changeFilters: 'Try changing the filters.',
     error: 'Retained clips could not be loaded.',
     retry: 'Retry clips',
     view: 'Clip view',
@@ -156,6 +163,13 @@ const STRINGS = {
     noPair: '没有 prompt、seed、重复次数和生成配置均已核实一致的保留视频。',
     loading: '正在加载保留视频…',
     missing: '没有匹配的视频',
+    unavailable: {
+      deployment: '当前结果中没有链接指定的部署配置。',
+      baseline: '该部署配置无法与链接指定的基线对比。',
+      prompt: '该部署下找不到链接指定的 prompt 或对应生成的视频。',
+    },
+    showCurrent: '查看当前结果',
+    changeFilters: '请尝试调整筛选条件。',
     error: '无法加载保留视频。',
     retry: '重试加载视频',
     view: '视频视图',
@@ -222,7 +236,7 @@ export interface VideoResultsClipsProps {
   onPairChange?: (pair: StagePair) => void;
   /**
    * `StageOption.value` the reader picked (`v_vs`), or null for the subject's `defaultPairing`;
-   * one the subject lacks pairs it by default too. Page state, so the chart can reset it with a new subject.
+   * a named pairing must resolve. The chart can reset it with a new subject.
    */
   against: string | null;
   /** Null for the subject's default pairing, which stays out of the URL. */
@@ -402,11 +416,7 @@ export default function VideoResultsClips({
         ? phonePairing(subject.point, options, mayPlay)
         : null) ?? fallback;
     const named = subject ? pairingValue(value, subject.point, opening, own) : value;
-    const option =
-      options.find((item) => item.value === named) ??
-      options.find((item) => item.value === opened) ??
-      options.find((item) => item.value === fallback) ??
-      options[0];
+    const option = options.find((item) => item.value === (named ?? opened));
     return {
       picked,
       subject,
@@ -438,7 +448,25 @@ export default function VideoResultsClips({
       phone,
     ],
   );
-  const nextReady = ready(next);
+  // A failed side can still be retried. Only a completed read can rule out a requested take.
+  const missingPrompt =
+    stage.prompt !== null &&
+    next.subject !== null &&
+    !next.subject.pending &&
+    !failedKeys.has(sideKey(next.subject.point)) &&
+    !stagePrompt(next.subject.groups, stage.prompt);
+  const unavailable =
+    stage.clip && !next.subject
+      ? 'deployment'
+      : against && !next.option
+        ? 'baseline'
+        : missingPrompt
+          ? 'prompt'
+          : null;
+  const missingRun = (
+    unavailable === 'deployment' ? stage.clip : unavailable === 'baseline' ? against : null
+  )?.match(/^(?<run>\d{1,20}):/u)?.groups?.run;
+  const nextReady = !unavailable && ready(next);
   // A phone's opening pair is not the link's default, so the URL names it once its clips are
   // read, and a shared link reopens the same two clips on any screen. A wider screen that opens
   // on another GPU for want of a reference leaves the link as it is.
@@ -453,9 +481,14 @@ export default function VideoResultsClips({
     if (!openedPair) return;
     // Hydration renders with the server's guess, so the URL and the screen are read here.
     const live = parseStage(location.search);
-    if (live.vs === null && matchMedia(MOBILE_VIEWPORT_QUERY).matches)
+    if (
+      live.clip === stage.clip &&
+      live.prompt === stage.prompt &&
+      live.vs === null &&
+      matchMedia(MOBILE_VIEWPORT_QUERY).matches
+    )
       writeStage({ ...live, vs: openedPair });
-  }, [openedPair]);
+  }, [openedPair, stage.clip, stage.prompt]);
   /** The first frames a pair shows for a prompt. */
   const framesOf = (
     { subject: shown, option: choice, other: paired }: Pair,
@@ -508,21 +541,21 @@ export default function VideoResultsClips({
   // keep it, undimmed, until the next pair's first frames load. A switch so never blanks the
   // stage or collapses the prompt row above it.
   const shownNext = nextReady && nextFrames.every((url) => settledFrames.has(url));
-  // The pair itself, not its selection: a workload switch keeps `v_clip` and `v_vs` but draws
-  // other points, so a selection read again against them would name nothing to hold.
+  // Keep the pair itself, since a workload switch can remove its points from the projection.
   // Its costs too: after a model or run switch the current projection no longer prices its points.
   const [held, setHeld] = useState<{
     pair: Pair;
     prompt: string | null;
     costs: VideoResultsClipsProps['costs'];
   } | null>(null);
+  if (unavailable && held) setHeld(null);
   // The first ready pair is on screen as soon as it is read, so it is held at once; only a switch
   // away from a held pair waits for frames.
   if ((nextReady && !held) || (shownNext && (held?.pair !== next || held.prompt !== stage.prompt)))
     setHeld({ pair: next, prompt: stage.prompt, costs });
   const costOf = (key: string) => costs?.[key] ?? held?.costs?.[key];
   // A selection with nothing to play shows that at once instead of holding the last pair.
-  const heldPair = !shownNext && held && next.subject !== null ? held.pair : null;
+  const heldPair = !unavailable && !shownNext && held && next.subject !== null ? held.pair : null;
   const holding = heldPair !== null;
   // A hold that waited on a read stays dimmed through its first frames, so the last pair never
   // brightens just before the next replaces it.
@@ -607,9 +640,11 @@ export default function VideoResultsClips({
   /** Web renditions that failed to load; their sides play the sealed original instead. */
   const [failedPreviews, setFailedPreviews] = useState<ReadonlySet<string>>(new Set());
   const groups = subject?.groups ?? [];
-  const group = stagePrompt(groups, shownPrompt);
-  const playing = next.subject ? stagePointKey(next.subject.point) : null;
-  const baseline = next.other ? stagePointKey(next.other) : null;
+  const group = unavailable ? null : stagePrompt(groups, shownPrompt);
+  const playing = !unavailable && next.subject ? stagePointKey(next.subject.point) : null;
+  const baseline = !unavailable && next.other ? stagePointKey(next.other) : null;
+  const shareVs = nextReady && !holding ? option?.value : null;
+  const sharePrompt = group && promptKey(group);
   // Each read point lends its first frame of the shown prompt, or null when it has none.
   const postersJson = useMemo(
     () =>
@@ -636,11 +671,15 @@ export default function VideoResultsClips({
     onPairChange?.({
       playing,
       baseline,
+      share:
+        playing && shareVs && sharePrompt
+          ? { clip: playing, vs: shareVs, prompt: sharePrompt }
+          : undefined,
       posters: Object.fromEntries(read.map(([key, poster]) => [key, poster])),
       media: Object.fromEntries(read.map(([key, , media]) => [key, media])),
       prompt: promptId === null || promptSeed === null ? null : { id: promptId, seed: promptSeed },
     });
-  }, [playing, baseline, postersJson, promptId, promptSeed, onPairChange]);
+  }, [playing, baseline, shareVs, sharePrompt, postersJson, promptId, promptSeed, onPairChange]);
   const clip = group && subject?.side ? (group.clips.get(subject.side.hardwareKey) ?? null) : null;
   const reference = resultsClipReference(group, NO_HIDDEN);
   const point = subject?.point;
@@ -887,8 +926,43 @@ export default function VideoResultsClips({
       )}
       {/* Until the cohort and the first pair are read, the stage holds its height instead of
           saying no clips exist. */}
-      {subject?.pending || (cohortLoading && !point) ? (
+      {subject?.pending || (cohortLoading && (!point || unavailable)) ? (
         <ClipsSkeleton />
+      ) : unavailable ? (
+        <div
+          role="status"
+          data-testid="video-results-unavailable"
+          className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/30 p-4 text-sm"
+        >
+          <p className="min-w-0 flex-1 basis-64">
+            {s.unavailable[unavailable]}
+            {missingRun && (
+              <span className="block whitespace-nowrap text-muted-foreground sm:ml-2 sm:inline">
+                {s.run} #{missingRun}
+              </span>
+            )}
+          </p>
+          {opening.length > 0 ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                track('video_results_link_reset', { missing: unavailable });
+                const live = parseStage(location.search);
+                writeStage({
+                  ...live,
+                  clip: unavailable === 'deployment' ? null : live.clip,
+                  vs: unavailable === 'prompt' ? live.vs : null,
+                  prompt: unavailable === 'deployment' || missingPrompt ? null : live.prompt,
+                });
+              }}
+            >
+              {s.showCurrent}
+            </Button>
+          ) : (
+            <span className="text-muted-foreground">{s.changeFilters}</span>
+          )}
+        </div>
       ) : a && point ? (
         <>
           <div className={WORKSPACE}>

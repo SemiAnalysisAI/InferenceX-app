@@ -693,6 +693,60 @@ describe('VideoGenX Results', () => {
     expect(window.location.search).not.toContain('unofficialrun');
   });
 
+  it('keeps an unavailable link intact until the reader chooses current results', async () => {
+    const notice = '[data-testid="video-results-unavailable"]';
+    const missing = '48685622540:old:c1';
+    await mount({
+      search: `?r_y=videosPerGpuHour&r_clip=${missing}&r_view=side`,
+      editPage: (page) => {
+        b200Frontier(page);
+      },
+    });
+    await eventually(() => expect(text(notice)).toContain('deployment'));
+    expect(searchParam('v_clip')).toBe(missing);
+    expect($('[data-testid="video-results-pair"]')).toBeNull();
+    click(get(`${notice} button`));
+    await eventually(() => expect(clipVideo()).not.toBeNull());
+    const selected = valueOf(config())!;
+    expect(searchParam('v_clip')).toBeNull();
+    expect(searchParam('v_view')).toBe('side');
+    click(get('[data-testid="share-button"]'));
+    await eventually(() => {
+      const link = new URL(get<HTMLInputElement>('[data-testid="share-url-input"]').value);
+      expect(link.searchParams.get('v_clip')).toBe(selected);
+      expect(link.searchParams.get('v_vs')).toBe(valueOf(against()));
+      expect(link.searchParams.get('v_prompt')).toBe('drum-taps');
+    });
+    click(get('[data-testid="share-button"]'));
+    expect(searchParam('v_clip')).toBeNull();
+
+    // A history traversal must drop the held pair and its comparison, even when the subject still exists.
+    const params = new URLSearchParams({
+      v_clip: selected,
+      v_vs: missing,
+      v_prompt: 'drum-taps~2',
+      v_swap: '1',
+    });
+    popstate(`?${params}`);
+    await eventually(() => expect(text(notice)).toContain('baseline'));
+    expect(searchParam('v_vs')).toBe(missing);
+    expect($('[data-testid="video-results-headline"], [data-clip-role]')).toBeNull();
+    click(get(`${notice} button`));
+    await eventually(() => expect(valueOf(config())).toBe(selected));
+    expect(searchParam('v_vs')).toBeNull();
+    expect(searchParam('v_prompt')).toBe('drum-taps~2');
+    expect(searchParam('v_swap')).toBe('1');
+
+    params.set('v_vs', 'reference');
+    params.set('v_prompt', 'drum-taps~99');
+    popstate(`?${params}`);
+    await eventually(() => expect(text(notice)).toContain('prompt'));
+    expect(clipVideo()).toBeNull();
+    click(get(`${notice} button`));
+    await eventually(() => expect(selectedClips()).toEqual([selected, 'reference']));
+    expect(searchParam('v_prompt')).toBeNull();
+  });
+
   it('switches between approved models from the benchmark config', async () => {
     await mount({
       // A filter left over from the previous workload must not hide the next one.
