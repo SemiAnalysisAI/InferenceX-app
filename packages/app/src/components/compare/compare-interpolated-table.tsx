@@ -7,6 +7,7 @@ import { track } from '@/lib/analytics/analytics';
 import { getHardwareConfig } from '@/lib/catalog/constants';
 import { cn } from '@/lib/shared/utils';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { ATOM_FOOTNOTE_MARKER, AtomEngineFootnote } from '@/components/ui/atom-engine-footnote';
 import { Input } from '@/components/ui/input';
 import { useScrollFade } from '@/hooks/useScrollFade';
 import { fmtCost, fmtTput, resultAtTarget } from '@/lib/compare/compare-table-view';
@@ -248,6 +249,11 @@ export function CompareInterpolatedTable({
 
   if (columns.length === 0) return null;
 
+  const engineCells = columns.map(({ a, b }) => ({
+    a: engineName(a, model),
+    b: engineName(b, model),
+  }));
+
   return (
     <div className="mt-3 flex flex-col gap-2">
       <p className="text-xs text-muted-foreground">{t.hint}</p>
@@ -317,15 +323,7 @@ export function CompareInterpolatedTable({
                   bLabel={bLabel}
                 />
               ))}
-              <TableRow
-                label={t.engine}
-                cells={columns.map(({ a, b }) => ({
-                  a: engineName(a, model),
-                  b: engineName(b, model),
-                }))}
-                aLabel={aLabel}
-                bLabel={bLabel}
-              />
+              <TableRow label={t.engine} cells={engineCells} aLabel={aLabel} bLabel={bLabel} />
             </tbody>
           </table>
         </div>
@@ -336,6 +334,9 @@ export function CompareInterpolatedTable({
           />
         )}
       </div>
+      {engineCells.some(({ a, b }) => `${a}${b}`.includes(ATOM_FOOTNOTE_MARKER)) && (
+        <AtomEngineFootnote />
+      )}
     </div>
   );
 }
