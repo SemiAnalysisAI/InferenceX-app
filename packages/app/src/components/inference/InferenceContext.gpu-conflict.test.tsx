@@ -103,13 +103,15 @@ const line = (hardware: string, framework: string, throughput: number) =>
         run_url: null,
       }) as BenchmarkRow,
   );
-// The page opens B300 with SGLang, its better line, although vLLM is the usual choice.
+// The chart opens B300 with SGLang, its better line, although vLLM is the usual choice.
 const LINES = [
   ...line('b300', 'sglang', 1800),
   ...line('b300', 'vllm', 900),
   ...line('h200', 'vllm', 600),
   ...line('mi355x', 'sglang', 700),
 ];
+const B300_ON_SGLANG = ['b300_sglang', 'h200_vllm', 'mi355x_sglang'];
+const B300_ON_VLLM = ['b300_vllm', 'h200_vllm', 'mi355x_sglang'];
 let rows: BenchmarkRow[] = [];
 
 const fetchMock = vi.fn((input: string) => {
@@ -151,7 +153,10 @@ async function settle(until: () => boolean): Promise<void> {
 const notice = () => document.querySelector('[data-testid="engine-comparison-conflict-notice"]');
 const switchButton = () => notice()!.querySelector<HTMLButtonElement>('button:not([aria-label])')!;
 
-async function renderPage(initialScenario: Scenario) {
+async function renderPage(
+  initialScenario: Scenario,
+  tab: 'inference' | 'historical' = 'inference',
+) {
   act(() =>
     root.render(
       <QueryClientProvider client={client}>
@@ -161,7 +166,7 @@ async function renderPage(initialScenario: Scenario) {
             initialScenario={initialScenario}
             initialPrecisions={[Precision.FP4]}
           >
-            <InferenceProvider activeTab="inference">
+            <InferenceProvider activeTab={tab}>
               <Probe />
             </InferenceProvider>
           </GlobalFilterProvider>
@@ -170,6 +175,13 @@ async function renderPage(initialScenario: Scenario) {
     ),
   );
   await settle(() => scenario === initialScenario && fetchMock.mock.calls.length > 0);
+}
+
+async function openChart(tab?: 'historical') {
+  rows = LINES;
+  await renderPage(Scenario.EightK_OneK, tab);
+  await settle(() => shown.length > 0);
+  await settle(() => false);
 }
 
 async function openKimiLink(chips: string) {
@@ -228,16 +240,6 @@ describe('engine conflict notice for a reader GPU comparison', () => {
 });
 
 describe('"Reset filter" on a chart where one chip has lines of two engines', () => {
-  const EVERY_CHIP = ['b300_sglang', 'h200_vllm', 'mi355x_sglang'];
-
-  async function openChart() {
-    rows = LINES;
-    await renderPage(Scenario.EightK_OneK);
-    await settle(() => shown.length > 0);
-    await settle(() => false);
-    expect(shown).toEqual(EVERY_CHIP);
-  }
-
   it('brings back the lines a quick filter had hidden', async () => {
     await openChart();
     act(() => actions!.setQuickFilterVendors(['AMD']));
@@ -249,16 +251,27 @@ describe('"Reset filter" on a chart where one chip has lines of two engines', ()
       actions!.setQuickFilterVendors([]);
     });
     await settle(() => false);
-    expect(shown).toEqual(EVERY_CHIP);
+    expect(shown).toEqual(B300_ON_SGLANG);
   });
 
   it('goes back to the engine the page opened with', async () => {
     await openChart();
+    expect(shown).toEqual(B300_ON_SGLANG);
     act(() => actions!.toggleHwType('b300_vllm'));
-    expect(shown).toEqual(['b300_vllm', 'h200_vllm', 'mi355x_sglang']);
+    expect(shown).toEqual(B300_ON_VLLM);
 
     act(() => actions!.selectAllHwTypes());
-    expect(shown).toEqual(EVERY_CHIP);
+    expect(shown).toEqual(B300_ON_SGLANG);
+  });
+
+  it('goes back to vLLM on the trend page, which opens every chip with it', async () => {
+    await openChart('historical');
+    expect(shown).toEqual(B300_ON_VLLM);
+    act(() => actions!.toggleHwType('b300_sglang'));
+    expect(shown).toEqual(B300_ON_SGLANG);
+
+    act(() => actions!.selectAllHwTypes());
+    expect(shown).toEqual(B300_ON_VLLM);
   });
 
   it('explains the missing lines until the next pick', async () => {

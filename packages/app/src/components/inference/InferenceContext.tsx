@@ -1487,19 +1487,25 @@ export function InferenceProvider({
   ]);
 
   // Every line; where engines clash, each chip gets back the one the page opens with.
-  const resetHwTypes = useMemo(
-    () =>
-      exclusion
-        ? resolveExclusionGroups(
-            selectableHwTypes,
-            bestHwTypes,
-            exclusion,
-            exclusionPolicy,
-            defaultExclusionGroup,
-          ).result
-        : selectableHwTypes,
-    [selectableHwTypes, bestHwTypes, exclusion, exclusionPolicy, defaultExclusionGroup],
-  );
+  const resetHwTypes = useMemo(() => {
+    if (!exclusion) return selectableHwTypes;
+    const opensWithBest = activeTab === 'inference' && bestPerSkuDefault;
+    return resolveExclusionGroups(
+      selectableHwTypes,
+      opensWithBest ? bestHwTypes : new Set(),
+      exclusion,
+      exclusionPolicy,
+      defaultExclusionGroup,
+    ).result;
+  }, [
+    selectableHwTypes,
+    activeTab,
+    bestPerSkuDefault,
+    bestHwTypes,
+    exclusion,
+    exclusionPolicy,
+    defaultExclusionGroup,
+  ]);
 
   const setBestPerSkuAndApply = useCallback(
     (enabled: boolean, options?: { applySelection?: boolean }) => {
