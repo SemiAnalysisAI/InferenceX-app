@@ -1516,7 +1516,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../constants/src/framework-aliases.ts',
-    sourceSha256: '224c6a9657f23726eddba44f35627299d64f3bf089edb1948383df4b6d4465bd',
+    sourceSha256: '329a0c7876655c8e7c2a6022dd83734ce49bf7eb6e5a98058dafe390d806ce86',
     reviewArea: {
       en: 'Shared engine labels, family classification and dashboard/read-only view filter parity.',
       zh: '共享引擎标签、系列分类，以及仪表板与只读视图的筛选一致性。',

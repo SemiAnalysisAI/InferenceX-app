@@ -1,6 +1,6 @@
 import {
   DB_MODEL_RELEASE_NAMES,
-  FRAMEWORK_LABELS,
+  FW_REGISTRY,
   GPU_KEYS,
   GPU_KEYS_WITHOUT_RESULTS,
   GPU_VENDORS,
@@ -8,6 +8,7 @@ import {
   MODEL_REGISTRY,
   MODELS_WITHOUT_RESULTS,
   PRECISION_REGISTRY,
+  UNLISTED_FRAMEWORK_KEYS,
 } from '@semianalysisai/inferencex-constants';
 
 import { CAROUSEL_LABELS, CAROUSEL_ORGS } from '@/components/quotes/quotes-data';
@@ -43,9 +44,13 @@ export const GENERATED_FAQ_DATA = {
   modelNames: MODEL_OPTIONS.filter(
     (model) => isModelVisible(model) && !MODELS_WITHOUT_RESULTS.has(model),
   ).flatMap((model) => MODEL_REGISTRY[model].dbKeys.map((dbKey) => DB_MODEL_RELEASE_NAMES[dbKey])),
-  frameworkNames: [...new Set(Object.values(FRAMEWORK_LABELS))].map((name) =>
-    name.replace(/[¹²³⁴⁵⁶⁷⁸⁹⁰]+$/u, ''),
-  ),
+  frameworkNames: [
+    ...new Set(
+      Object.entries(FW_REGISTRY)
+        .filter(([key]) => !UNLISTED_FRAMEWORK_KEYS.has(key))
+        .map(([, { label }]) => label.replace(/[¹²³⁴⁵⁶⁷⁸⁹⁰]+$/u, '')),
+    ),
+  ],
   precisionNames: Object.values(PRECISION_REGISTRY).map((precision) => precision.label),
   supporterOrgs: CAROUSEL_ORGS.map((org) => CAROUSEL_LABELS[org] ?? org),
 } as const;
