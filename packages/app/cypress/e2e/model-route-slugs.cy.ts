@@ -436,7 +436,7 @@ describe('Inference model presentation', () => {
       const path = `${locale}/infx/inference/deepseek-v41-flash`;
       visitModel('DeepSeek-V4.1-Flash', '', path);
       selectModel(PRO);
-      cy.location('pathname').should('eq', `${locale}/infx/inference/deepseek-v4-pro`);
+      cy.location('pathname').should('eq', `${locale}/infx/inference/deepseek-v4`);
       cy.get('[data-testid="nav-link-dashboard"]').click();
       cy.location('pathname').should('eq', path);
       cy.get('[data-testid="model-selector"]').should('contain.text', FLASH);
