@@ -1,7 +1,12 @@
 'use client';
 import { hidesDeployment } from '@/lib/catalog/serving-image';
 import { isVideoModelId } from '@/components/video-benchmark/models';
-import { CHIP_BASIS_METRICS, chipBasisCsvNote } from '@/lib/benchmarks/chip-basis';
+import {
+  CHIP_BASIS_METRICS,
+  chipBasisApplies,
+  chipBasisCsvNote,
+  type ChipBasis,
+} from '@/lib/benchmarks/chip-basis';
 import { applyByUseMemoryCost } from '@/lib/benchmarks/memory-basis';
 import { DISPLAY_MODEL_TO_DB, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 import { track } from '@/lib/analytics/analytics';
@@ -721,10 +726,6 @@ export default function ChartDisplay({
     () => ({ value: chipBasis, onChange: setChipBasis, source: 'inference' }),
     [chipBasis, setChipBasis],
   );
-  const readOnlyChipBasisControl = useMemo(
-    () => ({ ...chipBasisControl, readOnly: true }),
-    [chipBasisControl],
-  );
 
   const overlayDataByChartType = useMemo(() => {
     if (!unofficialRunInfo || !getOverlayData) {
@@ -1288,7 +1289,12 @@ export default function ChartDisplay({
               // Scope of this file: what the reader would need to rebuild the same view.
               `Scope: ${graph.sequence}, precisions ${selectedPrecisions.join('|') || 'all'}, ${getViewMode(graphIndex)} view, optimal only ${hideNonOptimal ? 'on' : 'off'}, ${rows.length} rows (${roleRows(visibleOverlayRowsForExport).length} unofficial)`,
               ...issueNotes,
-              chipBasisCsvNote(chipBasis, locale),
+              chipBasisCsvNote(
+                chipBasisApplies([...visibleData, ...visibleOverlayRowsForExport])
+                  ? chipBasis
+                  : 'total',
+                locale,
+              ),
               ...(utilization < UTILIZATION_DEFAULT && utilizationAppliesTo(selectedYAxisMetric)
                 ? [
                     utilizationCsvNote(
@@ -1401,6 +1407,15 @@ export default function ChartDisplay({
           const selectedFooterRows = isGpuComparison
             ? visibleDateComparisonRows(footerOfficialRows, footerOverlayRows)
             : visibleComparisonRows(footerOfficialRows, footerOverlayRows);
+          // With no plotted row that has prefill and decode pools to divide by, every rate
+          // is per total chip: say so, and drop the toggle that would only relabel them.
+          const footerChipBasisControl = chipBasisApplies([
+            ...selectedFooterRows.officialRows,
+            ...selectedFooterRows.overlayRows,
+          ])
+            ? chipBasisControl
+            : { ...chipBasisControl, value: 'total' as ChipBasis, readOnly: true };
+          const footerReadOnlyChipBasisControl = { ...footerChipBasisControl, readOnly: true };
           const hasAtomSeries = [
             ...selectedFooterRows.officialRows,
             ...selectedFooterRows.overlayRows,
@@ -1723,7 +1738,7 @@ export default function ChartDisplay({
                           }
                           chipBasis={
                             !minimalChrome && CHIP_BASIS_METRICS.has(selectedYAxisMetric) ? (
-                              <ChipBasisCaption control={chipBasisControl} />
+                              <ChipBasisCaption control={footerChipBasisControl} />
                             ) : undefined
                           }
                           date={selectedRunDate}
@@ -1786,7 +1801,7 @@ export default function ChartDisplay({
                         {minimalChrome ? (
                           <MetricAssumptionNotes
                             selectedYAxisMetric={selectedYAxisMetric}
-                            chipBasis={readOnlyChipBasisControl}
+                            chipBasis={footerReadOnlyChipBasisControl}
                             caveatsOnly
                           />
                         ) : (
@@ -1796,7 +1811,7 @@ export default function ChartDisplay({
                             activeHwKeys={captionHwKeys}
                             userCosts={userCosts}
                             omitCostValues
-                            chipBasis={readOnlyChipBasisControl}
+                            chipBasis={footerReadOnlyChipBasisControl}
                           />
                         )}
                         {!powerXSurface && (

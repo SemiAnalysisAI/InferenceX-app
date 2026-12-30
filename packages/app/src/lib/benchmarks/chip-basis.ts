@@ -72,6 +72,16 @@ export function disaggDeploymentChips(row: ChipCounts): number | undefined {
   return isUnsplitDisagg(row) ? row.num_prefill_gpu : undefined;
 }
 
+/**
+ * Whether the chip basis changes any of these rows' input or output rates. Only
+ * disaggregated rows with known pool sizes, or legacy rows whose rates pin them down,
+ * do. Aggregated rows, and previews that withhold their layout, are already per total
+ * chip, so a basis choice would only relabel the same numbers.
+ */
+export function chipBasisApplies(rows: readonly ChipCounts[]): boolean {
+  return rows.some((row) => disaggDeploymentChips(row) !== undefined);
+}
+
 type RateRow = ChipCounts & {
   tput_per_gpu?: number;
   input_tput_per_gpu?: number;

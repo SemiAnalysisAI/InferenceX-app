@@ -4,6 +4,7 @@ import type { BenchmarkRow } from '@/lib/api/api';
 
 import {
   CHIP_BASIS_METRICS,
+  chipBasisApplies,
   chipBasisCsvNote,
   disaggDeploymentChips,
   exactPerTotalChipRates,
@@ -380,5 +381,31 @@ describe('equal-sized pools on two chip types', () => {
     expect(total.chip_basis).toBe('total');
     expect(total.metrics.input_tput_per_gpu).toBeCloseTo(900, 9);
     expect(total.metrics.output_tput_per_gpu).toBeCloseTo(100, 9);
+  });
+});
+
+describe('chipBasisApplies', () => {
+  it('applies when a disaggregated row records its pool sizes', () => {
+    expect(
+      chipBasisApplies([
+        { disagg: false, num_prefill_gpu: 0, num_decode_gpu: 8 },
+        { disagg: true, num_prefill_gpu: 16, num_decode_gpu: 40 },
+      ]),
+    ).toBe(true);
+  });
+
+  it('applies to a legacy disaggregated row that mirrors the deployment in both pools', () => {
+    expect(chipBasisApplies([{ disagg: true, num_prefill_gpu: 24, num_decode_gpu: 24 }])).toBe(
+      true,
+    );
+  });
+
+  it('does not apply to aggregated rows or rows whose layout is withheld', () => {
+    expect(chipBasisApplies([{ disagg: false, num_prefill_gpu: 0, num_decode_gpu: 8 }])).toBe(
+      false,
+    );
+    // MiniMax M4 preview rows reach the client without disagg or chip counts.
+    expect(chipBasisApplies([{}, {}])).toBe(false);
+    expect(chipBasisApplies([])).toBe(false);
   });
 });
