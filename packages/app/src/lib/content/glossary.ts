@@ -3444,7 +3444,7 @@ const entries = [
     significance:
       'Agentic and multi-turn workloads reuse long prefixes across many requests and across sub-agent bursts. A cluster-wide pool raises the KV-cache hit rate well beyond what a single host’s DRAM allows, which is what makes high-concurrency agent serving economical once HBM is exhausted.',
     benchmarkContext:
-      'AgentX results on GPUs already depend on offloading behavior, and the planned AgentX TPU results will exercise Mooncake Store and TPU-Sync on Ironwood. The InferenceX Official Preview lists Mooncake support as one of the next externalization steps after disaggregation.',
+      'AgentX results on GPUs already depend on offloading behavior. The AgentX results on Ironwood, published since October 2026, use TPU-Sync or SGLang HiCache when they offload to host DRAM. The InferenceX Official Preview lists Mooncake support as one of the next externalization steps after disaggregation.',
     relatedTerms: [
       'kv-cache-offload',
       'nvme-offloading',
@@ -3816,7 +3816,7 @@ const entries = [
     significance:
       'The pod is the reason TPU serving strategies differ from GPU ones. An NVL72 domain caps a scale-up group at 72 GPUs, while an Ironwood pod can put more than 1,000 chips in one low-latency domain, which enables ultra-wide expert parallelism and large-model disaggregation that a rack-scale NVIDIA system cannot replicate.',
     benchmarkContext:
-      'The InferenceX Official Preview ran aggregated serving on small slices, but the article argues the pod is what will let TPUv7 disaggregated serving compete with GB200 and GB300 NVL72, with those results promised in a follow-up.',
+      'The InferenceX Official Preview ran aggregated serving on small slices, but the article argues the pod is what will let TPUv7 disaggregated serving compete with GB200 and GB300 NVL72. Disaggregated TPUv7 results have been published since October 2026, such as Kimi K3 on 32 chips and Qwen3.5 on 24 to 32 chips.',
     relatedTerms: [
       'tpu',
       'ici',
@@ -3859,7 +3859,7 @@ const entries = [
     significance:
       'The backend hook is what makes the word native concrete. Serving engines can reuse upstream model code, schedulers, continuous batching, and feature logic without a PyTorch-to-JAX translation layer, which lowers the cost of bringing each new model and engine feature to TPU.',
     benchmarkContext:
-      'The TPU InferenceX preview results come from the TorchTPU vLLM stack built on this backend. Google expects to leave private beta and open source it around mid-October at the PyTorch Conference, after which SemiAnalysis moves TPU benchmarking from its fork to the public InferenceX repo.',
+      'The TPU InferenceX preview results come from the TorchTPU vLLM stack built on this backend. The AgentX results for vLLM and SGLang on TPUv7, published since October 2026, run on TorchTPU as well.',
     relatedTerms: ['torchtpu', 'torchax', 'torch-compile', 'vllm', 'sglang'],
     articleSlugs: [TPU_IRONWOOD],
   },
@@ -3913,7 +3913,7 @@ const entries = [
     significance:
       'Two engines with two different TPU strategies is a sign the ecosystem had not settled. TorchTPU is meant to converge them: both vLLM and SGLang get a native PyTorch device, so kernel work in Pallas can be shared and day-0 model support can land on TPU alongside NVIDIA and AMD.',
     benchmarkContext:
-      'The TPU InferenceX preview results use TorchTPU vLLM. SGLang on TPU results will follow once TorchTPU SGLang is open sourced, at which point SemiAnalysis moves TPU benchmarking into the public InferenceX repo.',
+      'The TPU InferenceX preview results use TorchTPU vLLM. The SGLang results on TPUv7, published since November 2026, use TorchTPU SGLang, not SGLang-JAX.',
     relatedTerms: ['sglang', 'jax', 'torchtpu', 'torchax', 'vllm'],
     articleSlugs: [TPU_IRONWOOD],
   },
@@ -4085,7 +4085,7 @@ const entries = [
     significance:
       'Agentic and multi-turn workloads reuse long system prompts and conversation histories, and hybrid models cannot benefit unless the recurrent state is cached too. The trade is explicit: prefix caching for hybrids costs the HBM that compact allocation had saved, so the mode pays off only when prefixes are actually shared.',
     benchmarkContext:
-      'The Qwen3.5 397B numbers in the TPU InferenceX preview are random-input 8k1k runs with nothing shared between requests, so they do not exercise this path. Hybrid prefix caching with DP support is the groundwork for the AgentX TPU results Google customers have asked for.',
+      'The Qwen3.5 397B numbers in the TPU InferenceX preview are random-input 8k1k runs with nothing shared between requests, so they do not exercise this path. The AgentX results for Qwen3.5 on TPUv7, published since October 2026, do, because their sessions reuse long prefixes from turn to turn.',
     relatedTerms: [
       'prefix-caching',
       'recurrent-state',
@@ -4110,7 +4110,7 @@ const entries = [
     significance:
       'Pooling raises the achievable prefix cache hit rate for agentic workloads, where sessions run hundreds of turns and sub-agents burst with fresh context. Without it, hit rate is capped by what one node can hold and by how well the router keeps a session on one machine.',
     benchmarkContext:
-      'TPU-Sync DRAM offload and Mooncake Store pooling are listed as next steps in the TPU InferenceX preview, ahead of AgentX TPU results. The AgentX articles on NVIDIA and AMD already show that KV working set size and offload capacity decide agentic cost per token.',
+      'The TPU InferenceX preview lists TPU-Sync DRAM offload and Mooncake Store pooling as next steps. The AgentX results on TPUv7 published since then use TPU-Sync or SGLang HiCache for DRAM offload. The AgentX articles on NVIDIA and AMD already show that KV working set size and offload capacity decide agentic cost per token.',
     relatedTerms: [
       'kv-cache-offload',
       'mooncake-store',
