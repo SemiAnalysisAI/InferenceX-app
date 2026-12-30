@@ -11,6 +11,7 @@ import VideoResultsClips from './VideoResultsClips';
 import { artifactClips } from './artifact-clips';
 import { videoHistoryEntry, type VideoHistoryPage } from './history';
 import { namedRunPoints } from './points';
+import { verifiedQuality } from './reference-quality';
 import { referenceQualityFixture } from './reference-quality.fixture';
 import { publishedResultsSide } from './results-clips';
 import { useVideoPoints } from './use-video-points';
@@ -138,10 +139,14 @@ it('renders the clips in a browser without Map.groupBy', () => {
   expect(html).toContain('data-testid="video-results-play"');
 });
 
-it('seeks the cited frame without PSNR and removes withdrawn checks on refocus without moving the player', async () => {
-  const { stored, attachment } = referenceQualityFixture(20);
+async function mountFrameScan(withReference: boolean) {
+  const { stored, attachment, descriptor } = referenceQualityFixture(20);
   const candidate = attachment.pairs[0].candidate;
   stored.sources[0].assets = [[candidate.media_path, { url: '/a.mp4', downloadUrl: '/a.mp4' }]];
+  if (withReference) {
+    stored.quality = verifiedQuality(attachment, descriptor, stored, '9'.repeat(64)).pairs;
+    stored.quality[0].reference.url = '/b.mp4';
+  }
   const point = namedRunPoints(
     [{ schemaVersion: 1, entries: [videoHistoryEntry(stored, null)], nextPage: null }],
     stored.runId,
@@ -180,6 +185,24 @@ it('seeks the cited frame without PSNR and removes withdrawn checks on refocus w
   click(get('summary', panel));
   expect(panel.textContent).toContain('2 of 3 patterns detected');
   const video = get<HTMLVideoElement>('[data-side="a"] video');
+  return { video, panel, evidence, fetch, point };
+}
+
+it('keeps scan times visible without seeking the other clip when the decoder fails', async () => {
+  const { video, panel } = await mountFrameScan(true);
+  const reference = get<HTMLVideoElement>('[data-side="b"] video');
+  act(() => {
+    video.dispatchEvent(new Event('error'));
+  });
+  expect(panel.textContent).toContain('1.25 s');
+  expect(panel.querySelector('button[aria-label$="at 1.25 s"]')).toBeNull();
+  expect(reference.currentTime).toBe(0);
+  click(get('[data-side="a"] button'));
+  expect(panel.querySelector('button[aria-label$="at 1.25 s"]')).not.toBeNull();
+});
+
+it('seeks the cited frame without PSNR and removes withdrawn checks on refocus without moving the player', async () => {
+  const { video, panel, evidence, fetch, point } = await mountFrameScan(false);
   expect(panel.textContent).toContain('Near-black frames');
   click(get('button[aria-label$="at 0.25 s"]', panel));
   expect(video.currentTime).toBeCloseTo(0.25 + 0.5 / 24);

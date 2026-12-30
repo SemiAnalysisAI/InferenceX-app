@@ -89,7 +89,7 @@ function mount(cold = false) {
           selection={view === 'next' ? 'next' : 'pair'}
           frames={view === 'next' ? null : 120}
           fps={24}
-          onPreviewError={() => mounted.rerender(stage('original'))}
+          onMediaError={() => mounted.rerender(stage('original'))}
           swapped={false}
           onSwappedChange={() => {}}
         />

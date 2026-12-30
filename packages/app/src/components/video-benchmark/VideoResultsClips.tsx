@@ -604,8 +604,8 @@ export default function VideoResultsClips({
     // Space and T act on the focused stage.
     stageRef.current?.focus({ preventScroll: true });
   }, [reveal, loading]);
-  /** Web renditions that failed to load; their sides play the sealed original instead. */
-  const [failedPreviews, setFailedPreviews] = useState<ReadonlySet<string>>(new Set());
+  // A failed preview falls back to the original. A failed original leaves its checks readable.
+  const [failedMedia, setFailedMedia] = useState<ReadonlySet<string>>(new Set());
   const groups = subject?.groups ?? [];
   const group = stagePrompt(groups, shownPrompt);
   const playing = next.subject ? stagePointKey(next.subject.point) : null;
@@ -651,7 +651,22 @@ export default function VideoResultsClips({
     const match = otherSide && pairedGroup(resultsClipGroups([otherSide]), group);
     return match ? (match.clips.get(otherSide.hardwareKey) ?? null) : null;
   }, [otherSide, group]);
-  const preview = (url: string | undefined) => (url && !failedPreviews.has(url) ? url : undefined);
+  const media = (url = '', previewUrl?: string) => {
+    if (!failedMedia.has(url))
+      return {
+        url,
+        previewUrl: previewUrl && !failedMedia.has(previewUrl) ? previewUrl : undefined,
+      };
+    return {
+      url: '',
+      retry: () =>
+        setFailedMedia((previous) => {
+          const remaining = new Set(previous);
+          remaining.delete(url);
+          return remaining;
+        }),
+    };
+  };
   const colorOf = (p: VideoPoint) =>
     p.runId === unofficialRun ? overlayRunColor(0) : colorFor(p.hardwareKey ?? '');
   const sameHardware = other && point && other.hardwareKey === point.hardwareKey;
@@ -686,8 +701,7 @@ export default function VideoResultsClips({
         .filter(Boolean)
         .join(' · '),
       color: colorOf(p),
-      url: found?.url ?? '',
-      previewUrl: preview(found?.previewUrl),
+      ...media(found?.url, found?.previewUrl),
       posterUrl: found?.posterUrl,
       empty: found ? s.unpublishedMedia : pending ? s.loading : s.missing,
       unofficial: unofficialRun !== undefined && p.runId === unofficialRun,
@@ -704,8 +718,7 @@ export default function VideoResultsClips({
           label: s.referenceShort,
           meta: s.official,
           color: null,
-          url: reference?.url ?? '',
-          previewUrl: preview(reference?.previewUrl),
+          ...media(reference?.url, reference?.previewUrl),
           posterUrl: reference?.posterUrl,
           empty: subject?.pending ? s.loading : s.noReference,
         }
@@ -757,6 +770,7 @@ export default function VideoResultsClips({
     details.querySelector('summary')?.focus({ preventScroll: true });
     details.scrollIntoView({ block: 'center' });
   };
+  const paired = Boolean(a?.url && b.url);
   const viewModes = (
     <div className="@container/views flex min-w-0 items-center gap-1.5 max-[343px]:gap-1">
       <SegmentedToggle
@@ -794,7 +808,7 @@ export default function VideoResultsClips({
         <p>{viewHelp[stage.view]}</p>
         <p>{s.metricsHelp}</p>
       </InfoHelp>
-      {stage.view === 'wipe' && a?.url && b.url && (
+      {stage.view === 'wipe' && (
         <span className="ml-auto hidden items-center gap-1.5 text-xs text-muted-foreground md:@min-[38rem]/views:inline-flex">
           <MoveHorizontal aria-hidden="true" className="size-3.5" />
           {s.divider}
@@ -894,6 +908,7 @@ export default function VideoResultsClips({
           <div className={WORKSPACE}>
             <div className="min-w-0 max-md:contents md:space-y-3" data-testid="video-results-lead">
               <div className="mx-auto flex w-full min-w-0 flex-col gap-2.5" style={fit}>
+                {paired && viewModes}
                 <div
                   className="motion-stale"
                   data-stale={stale || undefined}
@@ -906,13 +921,12 @@ export default function VideoResultsClips({
                     a={a}
                     b={b}
                     view={stage.view}
-                    viewModes={viewModes}
                     selection={JSON.stringify([a.source, b.source, group?.key ?? null])}
                     prompt={group?.prompt}
                     fps={resultMetadata(point).fps}
                     frames={point.frameCount}
-                    onPreviewError={(url) =>
-                      setFailedPreviews((previous) => new Set([...previous, url]))
+                    onMediaError={(url) =>
+                      setFailedMedia((previous) => new Set([...previous, url]))
                     }
                     loadedFrames={loadedFrames}
                     swapped={stage.swap}
@@ -936,7 +950,7 @@ export default function VideoResultsClips({
               <VideoClipReadout
                 onEvidence={(role, seconds) => {
                   track('video_results_visual_seek', { side: role });
-                  writeStage({ ...parseStage(location.search), view: 'toggle' });
+                  if (paired) writeStage({ ...parseStage(location.search), view: 'toggle' });
                   showFrame.current?.(role, seconds);
                   stageRef.current?.focus({ preventScroll: true });
                   stageRef.current?.scrollIntoView({ block: 'center' });

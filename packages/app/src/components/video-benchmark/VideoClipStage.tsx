@@ -25,7 +25,6 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
-  type ReactNode,
   type Ref,
 } from 'react';
 import { Button } from '@/components/ui/button';
@@ -142,6 +141,8 @@ export interface StageClip {
   posterUrl?: string;
   /** Why the side shows no clip while `url` is empty. */
   empty: string;
+  /** Retry the original if the browser could not play it. */
+  retry?: () => void;
   unofficial?: boolean;
 }
 
@@ -167,7 +168,6 @@ export interface VideoClipStageProps {
   /** Its pair, the baseline, on the left (or top). */
   b: StageClip;
   view: StageView;
-  viewModes?: ReactNode;
   /** Changes with the prompt or the compared sources; pauses the clips. */
   selection: string;
   /** Prompt text on the idle frame, which replaces the posters' split before the first Play. */
@@ -176,8 +176,8 @@ export interface VideoClipStageProps {
   fps: number | null;
   /** Recorded frame count of the generated clips, when known. */
   frames: number | null;
-  /** A side's web rendition failed to load; the caller drops it so the side plays the original. */
-  onPreviewError: (previewUrl: string) => void;
+  /** Exclude the failed URL until the reader retries it. */
+  onMediaError: (url: string) => void;
   /** First frames the caller already loaded, so a swap to them never paints the idle frame. */
   loadedFrames?: ReadonlySet<string>;
   /** Exchanges the sides' places on the stage; the subject and its pair keep their roles. */
@@ -249,12 +249,11 @@ export default function VideoClipStage({
   a,
   b,
   view: requestedView,
-  viewModes,
   selection,
   prompt,
   fps,
   frames,
-  onPreviewError,
+  onMediaError,
   loadedFrames,
   swapped,
   onSwappedChange,
@@ -264,8 +263,6 @@ export default function VideoClipStage({
   const [armedSelection, setArmed] = useState<string | null>(null);
   const armed = armedSelection === selection;
   if (armedSelection !== null && !armed) setArmed(null);
-  /** Sealed URLs that failed to play. */
-  const [errors, setErrors] = useState<ReadonlySet<string>>(new Set());
   const [audio, setAudio] = useState<string | null>(null);
   /** The reader's own lock or unlock; until then `locked` is the pointer's default. */
   const [lockChoice, setLocked] = useState<boolean | null>(null);
@@ -302,13 +299,13 @@ export default function VideoClipStage({
   const canvas = useRef<HTMLCanvasElement>(null);
   const inspectId = useId();
 
-  const playable = ROLES.filter((role) => clips[role].url && !errors.has(clips[role].url));
+  const playable = ROLES.filter((role) => clips[role].url);
   const audible = playable.find((role) => clips[role].source === audio) ?? null;
   const group = useClipGroup(
     playable,
     audible,
     selection,
-    (keys) => setErrors((urls) => new Set([...urls, ...keys.map((key) => clips[key as Role].url)])),
+    (keys) => keys.forEach((key) => onMediaError(clips[key as Role].url)),
     playback,
     paintTime,
   );
@@ -387,7 +384,7 @@ export default function VideoClipStage({
     setDifferenceFailed(false);
   }, [selection, requestedView, src.a, src.b]);
 
-  useLayoutEffect(group.resumeSources, [selection, src.a, src.b, both]);
+  useLayoutEffect(group.resumeSources, [selection, src.a, src.b]);
 
   useEffect(() => {
     const selected = [...videos.current];
@@ -403,7 +400,7 @@ export default function VideoClipStage({
         if (video.networkState !== video.NETWORK_EMPTY) video.load();
       }
     };
-  }, [a.url, b.url, playable.length]);
+  }, [a.url, b.url]);
 
   useEffect(() => {
     if (view !== 'diff') return undefined;
@@ -647,19 +644,15 @@ export default function VideoClipStage({
               {clip.unofficial && <span>{s.unofficial}</span>}
             </span>
             <span data-testid="video-results-media-empty">
-              {clip.url ? s.mediaError : clip.empty}
+              {clip.retry ? s.mediaError : clip.empty}
             </span>
-            {clip.url && (
+            {clip.retry && (
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => {
                   track('video_results_clips_retry', { source: clip.id });
-                  setErrors((previous) => {
-                    const next = new Set(previous);
-                    next.delete(clip.url);
-                    return next;
-                  });
+                  clip.retry?.();
                 }}
               >
                 {s.retry}
@@ -681,7 +674,6 @@ export default function VideoClipStage({
       )}
       style={{ '--stage-width': width } as CSSProperties}
     >
-      {both && viewModes}
       {view === 'single' && unavailable}
       {both && showSideBySide && (
         <p role="status" className="text-xs text-muted-foreground">
@@ -781,9 +773,9 @@ export default function VideoClipStage({
                     onDurationChange={group.measure}
                     onError={(event) => {
                       const preview = clip.previewUrl;
-                      if (preview && event.currentTarget.currentSrc === preview)
-                        onPreviewError(preview);
-                      else setErrors((previous) => new Set([...previous, clip.url]));
+                      onMediaError(
+                        preview && event.currentTarget.currentSrc === preview ? preview : clip.url,
+                      );
                     }}
                   />
                   {covered && posterLoaded(clip.posterUrl) && (
