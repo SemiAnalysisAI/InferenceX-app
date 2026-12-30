@@ -335,6 +335,11 @@ describe('PowerX default model', () => {
   });
 });
 
+it('opens the trend page on the model its address names, not on a remembered one', () => {
+  expect(powerx('/infx/historical/kimi-k3', {}, { g_model: Model.GLM_5_2 })).toBe(Model.Kimi_K3);
+  expect(powerx('/infx/historical', {}, { g_model: Model.GLM_5_2 })).toBe(Model.GLM_5_2);
+});
+
 const overlayEntry = (engines: string[], model = Model.Kimi_K3_1_Pro) => ({
   model,
   sequence: Scenario.AgenticTraces,

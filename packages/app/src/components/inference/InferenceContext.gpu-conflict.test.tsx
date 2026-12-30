@@ -30,9 +30,10 @@ import * as UnofficialRunProvider from '@/providers/unofficial-run-provider';
 
 const actualNavigation = { ...NextNavigation };
 const actualUnofficialRun = { ...UnofficialRunProvider };
+let pathname = '/infx/inference';
 mock.module('next/navigation', () => ({
   ...actualNavigation,
-  usePathname: () => '/infx/inference',
+  usePathname: () => pathname,
 }));
 mock.module('@/providers/unofficial-run-provider', () => ({
   ...actualUnofficialRun,
@@ -156,17 +157,18 @@ const switchButton = () => notice()!.querySelector<HTMLButtonElement>('button:no
 async function renderPage(
   initialScenario: Scenario,
   tab: 'inference' | 'historical' = 'inference',
+  ephemeral = true,
 ) {
   act(() =>
     root.render(
       <QueryClientProvider client={client}>
-        <EphemeralUrlStateContext.Provider value>
+        <EphemeralUrlStateContext.Provider value={ephemeral}>
           <GlobalFilterProvider
             initialModel={Model.DeepSeek_V4_Pro}
             initialScenario={initialScenario}
             initialPrecisions={[Precision.FP4]}
           >
-            <InferenceProvider activeTab={tab}>
+            <InferenceProvider key={pathname} activeTab={tab}>
               <Probe />
             </InferenceProvider>
           </GlobalFilterProvider>
@@ -180,6 +182,15 @@ async function renderPage(
 async function openChart(tab?: 'historical') {
   rows = LINES;
   await renderPage(Scenario.EightK_OneK, tab);
+  await settle(() => shown.length > 0);
+  await settle(() => false);
+}
+
+/** Opens a dashboard page from another one. The shell keeps the filter provider mounted. */
+async function openPage(path: string, tab: 'inference' | 'historical') {
+  pathname = path;
+  window.history.pushState(null, '', path);
+  await renderPage(Scenario.EightK_OneK, tab, false);
   await settle(() => shown.length > 0);
   await settle(() => false);
 }
@@ -292,6 +303,15 @@ describe('"Reset filter" on a chart where one chip has lines of two engines', ()
     expect(shown).toEqual(['h200_vllm']);
     expect(notice()).toBeNull();
   });
+});
+
+it('opens the main chart on its own lines after the trend page', async () => {
+  rows = LINES;
+  await openPage('/infx/historical/deepseek-v4', 'historical');
+  expect(shown).toEqual(B300_ON_VLLM);
+  await openPage('/infx/inference/deepseek-v4', 'inference');
+  expect(shown).toEqual(B300_ON_SGLANG);
+  pathname = '/infx/inference';
 });
 
 describe('a link without an engine to a model with a graph per engine', () => {
