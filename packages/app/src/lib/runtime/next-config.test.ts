@@ -54,6 +54,19 @@ describe('next.config custom routes', () => {
     },
   );
 
+  it.each(['/infx/inference', '/zh/infx/inference'])(
+    'leaves a link on %s to the proxy when its run date had another default model',
+    async (path) => {
+      for (const runDate of ['2025-12-31', '2026-08-21', '2026-10-29']) {
+        const response = await respond(`${path}?g_rundate=${runDate}&i_seq=agentic-traces`);
+        expect(getRedirectUrl(response)).toBeNull();
+      }
+      expect(getRedirectUrl(await respond(`${path}?g_rundate=2026-10-30`))).toBe(
+        `https://inferencex.semianalysis.com${path}/deepseek-v41-flash?g_rundate=2026-10-30`,
+      );
+    },
+  );
+
   it('temporarily sends the result pages of a model without results to its article', async () => {
     for (const name of MODELS_WITHOUT_RESULTS) {
       const { slug } = MODEL_REGISTRY[name as ModelName];

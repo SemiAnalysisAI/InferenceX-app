@@ -22,8 +22,9 @@ export const UNOFFICIAL_RUN_QUERY_KEYS = [
 ] as const;
 
 /**
- * The bare-URL redirect skips queries that name a model, load an unofficial run or open a
- * measured-power view. Next matches each `value` against the whole query value.
+ * The bare-URL redirect skips queries that name a model, load an unofficial run, open a
+ * measured-power view or pin a run date from when another model was the default (see
+ * `pastDefaultsRedirectUrl`). Next matches each `value` against the whole query value.
  */
 export const DEFAULT_INFERENCE_REDIRECT_MISSING: readonly {
   type: 'query';
@@ -34,6 +35,7 @@ export const DEFAULT_INFERENCE_REDIRECT_MISSING: readonly {
   ...UNOFFICIAL_RUN_QUERY_KEYS.map((key) => ({ type: 'query' as const, key })),
   { type: 'query', key: 'i_metric', value: 'y_measured[A-Za-z]+' },
   { type: 'query', key: 'i_power', value: '(?:.*,)?(?:certified|legacy)(?:,.*)?' },
+  { type: 'query', key: 'g_rundate', value: '(?:2025-|2026-0|2026-10-[0-2]).*' },
 ];
 
 export const INFERENCE_MODEL_ALIAS_REDIRECTS: readonly InferenceModelAliasRedirect[] =
