@@ -569,7 +569,9 @@ export function ScenarioSelector({
     const measured = chips?.get(seq);
     const [chip] = measured?.size === 1 ? measured : [];
     const label = chip && HW_REGISTRY[chip]?.label;
-    return label && <span className="text-xs text-muted-foreground">{t.onlyChip(label)}</span>;
+    return (
+      label && <span className="mt-0.5 text-xs text-muted-foreground">{t.onlyChip(label)}</span>
+    );
   };
   const toScenarioOption = (seq: string) => ({
     value: seq,
