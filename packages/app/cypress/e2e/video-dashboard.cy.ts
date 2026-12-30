@@ -103,7 +103,10 @@ describe('VideoGenX results routes', () => {
     });
     cy.get('label[for="checkbox-h200"]').click();
     hardwarePoints('h200').should('exist');
-    cy.get('[data-testid="results-overlay-dismiss"]').click();
+    cy.get('[data-testid="results-overlay-dismiss"]')
+      .filter(':visible')
+      .should('have.length', 1)
+      .click();
     cy.location('search').should((search) => {
       const params = new URLSearchParams(search);
       expect(params.get('i_metric')).to.equal('y_videosPerGpuHour');
