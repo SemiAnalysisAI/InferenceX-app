@@ -235,6 +235,21 @@ describe('compactAxisTickFormat', () => {
     expect(labels.map(Number)).toEqual(ticks);
     expect(compactAxisTickFormat([0, 0.3])(0.125)).toBe('0.125');
   });
+
+  it.each([
+    [
+      [1_861_000_000, 1_897_000_000],
+      '1.860B 1.865B 1.870B 1.875B 1.880B 1.885B 1.890B 1.895B 1.900B',
+    ],
+    [[35_630, 35_990], '35.60k 35.65k 35.70k 35.75k 35.80k 35.85k 35.90k 35.95k 36.00k'],
+    [
+      [0.06204, 0.06227],
+      '0.06204 0.06206 0.06208 0.06210 0.06212 0.06214 0.06216 0.06218 0.06220 0.06222 0.06224 0.06226 0.06228',
+    ],
+  ])('adds decimals on the narrow range %j', (domain, labels) => {
+    const ticks = scaleLinear().domain(domain).nice().ticks(8);
+    expect(ticks.map(compactAxisTickFormat(domain, 8)).join(' ')).toBe(labels);
+  });
 });
 
 describe('logTickFormat', () => {

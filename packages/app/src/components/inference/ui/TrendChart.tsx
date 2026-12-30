@@ -15,7 +15,11 @@ import { chartFont, measureTextWidth } from '@/lib/d3-chart/dynamic-margins';
 import { axisLabelUnit, chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { CHART_TYPE } from '@/lib/d3-chart/typography';
 import { ChartPointDetails } from '@/components/ui/chart-point-details';
-import { formatLargeNumber, logTickFormat } from '@/lib/charts/chart-rendering';
+import {
+  compactAxisTickFormat,
+  formatLargeNumber,
+  logTickFormat,
+} from '@/lib/charts/chart-rendering';
 import { SERIES_LINE_PATTERNS, frameworkDasharray } from '@/lib/charts/framework-dash';
 import { type Precision, getChartWatermark, getPrecisionLabel } from '@/lib/catalog/data-mappings';
 import { updateRepoUrl } from '@/lib/shared/utils';
@@ -222,8 +226,9 @@ const TrendChart = React.memo(
       const valueExtent = d3.extent(allPoints, (d) => d.value) as [number, number];
       const dataMin = valueExtent[0];
       const dataMax = valueExtent[1];
-      const yRange =
-        dataMax - dataMin > 0 ? dataMax - dataMin : Math.max(Math.abs(dataMax) * 0.1, 1);
+      const range = dataMax - dataMin;
+      // The axis spans a tenth of the value or more, so a change of 0.4% does not look like a jump.
+      const pad = Math.max(range * 0.05, (dataMax * 0.1 - range) / 2) || 1;
       let yMin: number;
       if (logScale) {
         if (dataMin <= 0) {
@@ -234,9 +239,9 @@ const TrendChart = React.memo(
           yMin = dataMin * 0.95;
         }
       } else {
-        yMin = Math.max(0, dataMin - yRange * 0.05);
+        yMin = Math.max(0, dataMin - pad);
       }
-      const yMax = dataMax + yRange * 0.05;
+      const yMax = dataMax + pad;
       return logScale
         ? { type: 'log', domain: [yMin, yMax], nice: true }
         : { type: 'linear', domain: [yMin, yMax], nice: true };
@@ -360,10 +365,12 @@ const TrendChart = React.memo(
     const xAxisConfig = useMemo(
       () => ({
         label: t.date,
-        tickFormat: ((value: d3.AxisDomain) =>
-          locale === 'zh'
-            ? axisDateFormatter.format(new Date(Number(value)))
-            : d3.utcFormat('%b %-d')(new Date(Number(value)))) as any,
+        tickFormat: (value: d3.AxisDomain) => {
+          const date = new Date(Number(value));
+          if (date.getUTCMonth() === 0 && date.getUTCDate() === 1)
+            return d3.utcFormat(locale === 'zh' ? '%Y年' : '%Y')(date);
+          return locale === 'zh' ? axisDateFormatter.format(date) : d3.utcFormat('%b %-d')(date);
+        },
         tickCount: 10,
         // Short "Oct 1" labels fit every ~64px; the default 80px step leaves one tick on phones.
         tickValues: (scale: AnyScale) => {
@@ -400,14 +407,14 @@ const TrendChart = React.memo(
       [axisDateFormatter, locale, t.date],
     );
 
-    const yAxisConfig = useMemo(
-      () => ({
+    const yAxisConfig = useMemo(() => {
+      const format = compactAxisTickFormat(yScaleConfig.domain as [number, number], 8);
+      return {
         label: yLabel,
-        tickFormat: (d: d3.AxisDomain) => formatLargeNumber(d as number),
+        tickFormat: (d: d3.AxisDomain) => format(d as number),
         tickCount: 8,
-      }),
-      [yLabel],
-    );
+      };
+    }, [yLabel, yScaleConfig.domain]);
 
     const zoomConfig = useMemo(
       () => ({
