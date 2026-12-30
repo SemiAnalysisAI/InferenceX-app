@@ -777,11 +777,13 @@ describe('labelEverySeries names every curve', () => {
     renderLineLabels(zoomGroup, firstPoints(lines), { ...options, occluders: lines });
     const before = pillBox(zoomGroup, 'A');
     const panned = neighbours(80);
-    updateRenderedLineLabels(zoomGroup, firstPoints(panned), { ...options, occluders: panned });
+    const labels = firstPoints(panned).map((label) => ({ ...label, color: '' }));
+    updateRenderedLineLabels(zoomGroup, labels, { ...options, occluders: panned });
     const after = pillBox(zoomGroup, 'A');
     expect(after).toEqual(before);
     const leader = zoomGroup.select<SVGLineElement>('.line-label[data-line-key="A"] .ll-leader');
     expect(leader.attr('display')).toBeNull();
+    expect(leader.attr('stroke')).toBe('#0f0');
     expect(after.tx + Number(leader.attr('x1'))).toBe(180);
     expect(after.ty + Number(leader.attr('y1'))).toBe(150);
   });

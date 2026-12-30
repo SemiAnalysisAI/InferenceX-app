@@ -384,7 +384,6 @@ function leaderCrossesOtherPath(
 function syncLeader(
   node: SVGGElement,
   anchor: CartesianPoint,
-  color: string,
   local: RectBounds,
   tx: number,
   ty: number,
@@ -404,7 +403,6 @@ function syncLeader(
   leader.setAttribute('y1', String(ay));
   leader.setAttribute('x2', String(ex));
   leader.setAttribute('y2', String(ey));
-  leader.setAttribute('stroke', color);
   leader.removeAttribute('display');
 }
 
@@ -629,7 +627,7 @@ function layoutPills(
     const local = bounds ? pillLocalBox(node) : null;
     if (!bounds || !local || !label.visible) {
       node.setAttribute('transform', `translate(${tx0},${ty0})`);
-      if (local) syncLeader(node, primary, label.color, local, tx0, ty0, false);
+      if (local) syncLeader(node, primary, local, tx0, ty0, false);
       continue;
     }
 
@@ -752,7 +750,7 @@ function layoutPills(
       node.style.opacity = '0';
       node.dataset.visible = '0';
       node.setAttribute(PLACEMENT_HIDDEN_ATTR, '');
-      syncLeader(node, primary, label.color, local, fallback.tx, fallback.ty, false);
+      syncLeader(node, primary, local, fallback.tx, fallback.ty, false);
       continue;
     }
     if (node.hasAttribute(PLACEMENT_HIDDEN_ATTR)) {
@@ -761,7 +759,7 @@ function layoutPills(
     }
 
     node.setAttribute('transform', `translate(${chosen.tx},${chosen.ty})`);
-    syncLeader(node, chosen.anchor, label.color, local, chosen.tx, chosen.ty, chosen.moved);
+    syncLeader(node, chosen.anchor, local, chosen.tx, chosen.ty, chosen.moved);
     if (!kept.has(node)) occupy(chosen);
     shown++;
   }
@@ -1173,6 +1171,7 @@ export function renderLineLabels(
     const labelGroup = d3.select(node);
     const icon = options.iconFor?.(label);
     const space = iconSpace(icon);
+    labelGroup.select('.ll-leader').attr('stroke', label.color);
     labelGroup
       .select('.ll-bg')
       .attr('x', bbox.x - space - 5)
