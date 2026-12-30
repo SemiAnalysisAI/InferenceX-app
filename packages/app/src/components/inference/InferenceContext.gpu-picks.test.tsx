@@ -248,18 +248,11 @@ describe('setSelectedGPUs result', () => {
     expect(selectedGPUs).toEqual(['b300_vllm']);
   });
 
-  it('rejects a pick that waits for engine-comparison consent', async () => {
+  it('commits only the last pick when two engines on one chip conflict', async () => {
     await mount(Scenario.EightK_OneK);
     pick(['b300_vllm']);
     expect(pick(['b300_vllm', 'b300_sglang'])).toBe(false);
-    expect(selectedGPUs).toEqual(['b300_vllm']);
-  });
-
-  it('rejects a pick blocked by another engine on the same chip', async () => {
-    await mount(Scenario.OneK_OneK);
-    pick(['b300_vllm_mtp']);
-    expect(pick(['b300_vllm_mtp', 'b300_trt_mtp'])).toBe(false);
-    expect(selectedGPUs).toEqual(['b300_vllm_mtp']);
+    expect(selectedGPUs).toEqual(['b300_sglang']);
   });
 
   it('rejects a pick the engine rules rewrite', async () => {

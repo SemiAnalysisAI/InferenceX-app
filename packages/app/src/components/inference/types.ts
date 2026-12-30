@@ -10,7 +10,6 @@ import type { PowerTier } from '@/lib/power/power-tier';
 import type { SystemPowerEstimate } from '@/lib/power/modeled-system-power';
 import type { MetricKey } from './metric-registry';
 import type { FixedSequenceStatistic } from './utils/resolveXAxisField';
-import type { BlockedComparisonToggle } from './utils/comparison-exclusion';
 import type { XAxisMode } from './hooks/chart-data-core';
 import type { PowerBasis } from '@/lib/power/power-basis';
 import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
@@ -511,8 +510,6 @@ export interface InferenceFiltersContextType {
    * active selection. Unofficial-run overlays seed their official selection from it.
    */
   requestedHwTypes: ReadonlySet<string> | null;
-  /** Inactive hardware keys whose legend toggle the engine exclusion blocks. */
-  blockedHwToggles: ReadonlyMap<string, BlockedComparisonToggle>;
   /**
    * A model, sequence or precision pick is still rendering. The legend shows the old scope until
    * it lands, so hardware actions do nothing and legends render busy.
@@ -610,7 +607,7 @@ export interface InferenceActionsContextType {
     prev: Set<string>,
     item: string,
     allItems: Set<string>,
-  ) => Set<string> | null;
+  ) => Set<string>;
   setSelectedModel: (model: Model) => void;
   setSelectedScenario: (scenario: Scenario) => void;
   setSelectedPrecisions: (precisions: string[]) => void;

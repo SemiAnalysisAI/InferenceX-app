@@ -116,7 +116,7 @@
     "/ubx/huawei/core-memory-profile": 1162240,
     "/ubx/huawei/die-sharing-groups": 951296,
     "/ubx/huawei/gemm": 1207296,
-    "/ubx/mem-bw": 1280000,
+    "/ubx/mem-bw": 1293312,
     "/ubx/rubin/latency-sweep": 1203200,
     "/ubx/rubin/mma-best-k": 1213440,
     "/ubx/rubin/mma-shapes": 1213440,

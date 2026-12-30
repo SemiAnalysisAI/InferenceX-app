@@ -153,16 +153,17 @@ describe('engine conflict notice for a reader GPU comparison', () => {
     expect(notice()?.textContent).toContain('SGLang');
   });
 
-  it('switches a blocked GPU pick to the other engine', async () => {
+  it('replaces the other engine with a picked GPU and offers the way back', async () => {
     await renderPage(Scenario.EightK_OneK);
     await settle(() => false);
     act(() => actions!.setSelectedGPUs(['b300_vllm']));
     act(() => void actions!.setSelectedGPUs(['b300_vllm', 'b300_sglang']));
-    expect(selectedGPUs).toEqual(['b300_vllm']);
-
-    expect(switchButton().textContent).toBe('Switch to B300 (SGLang)');
-    act(() => switchButton().click());
     expect(selectedGPUs).toEqual(['b300_sglang']);
+    expect(notice()?.textContent).toContain('Showing SGLang instead of vLLM on B300');
+
+    expect(switchButton().textContent).toBe('Switch back to vLLM');
+    act(() => switchButton().click());
+    expect(selectedGPUs).toEqual(['b300_vllm']);
     expect(notice()).toBeNull();
   });
 });

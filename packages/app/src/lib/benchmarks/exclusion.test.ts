@@ -123,13 +123,14 @@ describe('AgentX STP engine exclusion', () => {
     expect(stpEx.groupOf('mi355x_mooncake-atom')).toBe('sglang');
   });
 
-  it('blocks adding vLLM STP while SGLang STP is active', () => {
-    const prev = new Set(['b300_sglang']);
-    const all = new Set(['b300_sglang', 'b300_vllm']);
+  it('replaces every SGLang config of the chip with the picked vLLM config, and no other', () => {
+    const prev = new Set(['b200_sglang', 'b300_sglang', 'b300_dynamo-sglang', 'mi355x_vllm']);
+    const all = new Set([...prev, 'b300_vllm']);
     expect(resolveExclusionToggle(prev, 'b300_vllm', all, agenticEx, 'keep-sticky')).toEqual({
-      kind: 'block',
-      attempted: 'vllm',
-      existing: 'sglang',
+      kind: 'swap',
+      result: new Set(['b200_sglang', 'mi355x_vllm', 'b300_vllm']),
+      shown: 'vllm',
+      hidden: 'sglang',
     });
   });
 
@@ -149,13 +150,14 @@ describe('AgentX STP engine exclusion', () => {
     });
   });
 
-  it('blocks cross-engine STP and MTP configs on the same hardware SKU', () => {
+  it('swaps cross-engine STP and MTP configs on the same hardware SKU', () => {
     const prev = new Set(['b300_sglang']);
     const all = new Set(['b300_sglang', 'b300_vllm_mtp']);
     expect(resolveExclusionToggle(prev, 'b300_vllm_mtp', all, agenticEx, 'keep-sticky')).toEqual({
-      kind: 'block',
-      attempted: 'vllm',
-      existing: 'sglang',
+      kind: 'swap',
+      result: new Set(['b300_vllm_mtp']),
+      shown: 'vllm',
+      hidden: 'sglang',
     });
   });
 
@@ -202,15 +204,16 @@ describe('AgentX STP engine exclusion', () => {
     expect(resolved.droppedGroups).toEqual(['vllm']);
   });
 
-  it('blocks cross-engine adds across official and overlay namespaces', () => {
+  it('swaps engines across official and overlay namespaces', () => {
     const prev = new Set(['overlay:b300_sglang']);
     const all = new Set(['overlay:b300_sglang', 'b300_vllm']);
     expect(
       resolveExclusionToggle(prev, 'b300_vllm', all, namespacedAgenticEx, 'keep-sticky'),
     ).toEqual({
-      kind: 'block',
-      attempted: 'vllm',
-      existing: 'sglang',
+      kind: 'swap',
+      result: new Set(['b300_vllm']),
+      shown: 'vllm',
+      hidden: 'sglang',
     });
   });
 
@@ -267,23 +270,25 @@ describe('ATOM/SGLang comparability group', () => {
     });
   });
 
-  it('blocks vLLM MTP while ATOM MTP is active, naming ATOM as the conflict', () => {
+  it('replaces ATOM MTP with the picked vLLM MTP, naming ATOM as the hidden engine', () => {
     const prev = new Set(['mi355x_atom_mtp']);
     const all = new Set(['mi355x_atom_mtp', 'mi355x_vllm_mtp']);
     expect(resolveExclusionToggle(prev, 'mi355x_vllm_mtp', all, ex)).toEqual({
-      kind: 'block',
-      attempted: 'vllm',
-      existing: 'atom',
+      kind: 'swap',
+      result: new Set(['mi355x_vllm_mtp']),
+      shown: 'vllm',
+      hidden: 'atom',
     });
   });
 
-  it('blocks ATOM MTP while vLLM MTP is active, naming vLLM as the conflict', () => {
+  it('replaces vLLM MTP with the picked ATOM MTP, naming vLLM as the hidden engine', () => {
     const prev = new Set(['mi355x_vllm_mtp']);
     const all = new Set(['mi355x_vllm_mtp', 'mi355x_atom_mtp']);
     expect(resolveExclusionToggle(prev, 'mi355x_atom_mtp', all, ex)).toEqual({
-      kind: 'block',
-      attempted: 'atom',
-      existing: 'vllm',
+      kind: 'swap',
+      result: new Set(['mi355x_atom_mtp']),
+      shown: 'atom',
+      hidden: 'vllm',
     });
   });
 
@@ -424,16 +429,26 @@ describe('scenario-narrowed rule set', () => {
     });
   });
 
-  it('still blocks the two guarded engines against each other', () => {
+  it('still swaps the two guarded engines for each other', () => {
     const stp = new Set(['mi355x_vllm', 'mi355x_sglang']);
     expect(
       resolveExclusionToggle(new Set(['mi355x_vllm']), 'mi355x_sglang', stp, narrowedEx),
-    ).toEqual({ kind: 'block', attempted: 'sglang', existing: 'vllm' });
+    ).toEqual({
+      kind: 'swap',
+      result: new Set(['mi355x_sglang']),
+      shown: 'sglang',
+      hidden: 'vllm',
+    });
 
     const mtp = new Set(['b200_vllm_mtp', 'mi355x_sglang_mtp']);
     expect(
       resolveExclusionToggle(new Set(['b200_vllm_mtp']), 'mi355x_sglang_mtp', mtp, narrowedEx),
-    ).toEqual({ kind: 'block', attempted: 'sglang', existing: 'vllm' });
+    ).toEqual({
+      kind: 'swap',
+      result: new Set(['mi355x_sglang_mtp']),
+      shown: 'sglang',
+      hidden: 'vllm',
+    });
   });
 
   it('survives a resolution pass without dropping the freed keys', () => {
@@ -652,13 +667,14 @@ describe('resolveExclusionToggle', () => {
     });
   });
 
-  it('blocks adding a key whose group conflicts with the existing one', () => {
-    const prev = new Set(['h100_vllm_mtp']);
-    const all = new Set(['h100_vllm_mtp', 'gb300_sglang_mtp']);
+  it('replaces the conflicting group on every chip when the rule spans chips', () => {
+    const prev = new Set(['h100_vllm_mtp', 'b200_vllm_mtp', 'h100_vllm']);
+    const all = new Set([...prev, 'gb300_sglang_mtp']);
     expect(resolveExclusionToggle(prev, 'gb300_sglang_mtp', all, ex)).toEqual({
-      kind: 'block',
-      attempted: 'sglang',
-      existing: 'vllm',
+      kind: 'swap',
+      result: new Set(['h100_vllm', 'gb300_sglang_mtp']),
+      shown: 'sglang',
+      hidden: 'vllm',
     });
   });
 
@@ -690,19 +706,20 @@ describe('engine guard applies per SKU only', () => {
   ]);
   const all = new Set(['gb200_dynamo-sglang', 'gb300_dynamo-vllm', 'gb300_dynamo-sglang']);
 
-  it('blocks SGLang on the SKU that already shows vLLM', () => {
+  it('replaces vLLM with SGLang on the SKU that shows it', () => {
     const prev = new Set(['gb300_dynamo-vllm']);
     expect(resolveExclusionToggle(prev, 'gb300_dynamo-sglang', all, engineEx)).toEqual({
-      kind: 'block',
-      attempted: 'sglang',
-      existing: 'vllm',
+      kind: 'swap',
+      result: new Set(['gb300_dynamo-sglang']),
+      shown: 'sglang',
+      hidden: 'vllm',
     });
   });
 
-  it('allows SGLang on another SKU when only vLLM is selected', () => {
+  it('adds SGLang on another SKU when only vLLM is selected', () => {
     const prev = new Set(['gb300_dynamo-vllm']);
-    expect(resolveExclusionToggle(prev, 'gb200_dynamo-sglang', all, engineEx).kind).not.toBe(
-      'block',
-    );
+    expect(resolveExclusionToggle(prev, 'gb200_dynamo-sglang', all, engineEx)).toEqual({
+      kind: 'fallthrough',
+    });
   });
 });

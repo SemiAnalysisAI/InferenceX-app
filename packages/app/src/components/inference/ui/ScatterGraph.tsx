@@ -29,6 +29,7 @@ import {
 import { usePerfRulerStore } from '@/components/inference/perf-ruler-store';
 import { useBenchmarkPresence } from '@/hooks/api/use-benchmark-presence';
 import { computeToggle } from '@/hooks/useTogglableSet';
+import { setsEqual } from '@/lib/shared/toggle-set';
 import {
   avoidPointLabelCollisions,
   fitPillSegments,
@@ -169,10 +170,7 @@ import {
 } from '@/components/inference/utils/tooltipUtils';
 import { PointDetailsPanel } from '@/components/inference/ui/PointDetailsPanel';
 import { usePowerTraceAction } from '@/components/inference/hooks/usePowerTraceAction';
-import {
-  describeEngineComparisonConflict,
-  EngineComparisonConflictNotice,
-} from '@/components/inference/ui/engine-comparison-conflict-notice';
+import { EngineComparisonConflictNotice } from '@/components/inference/ui/engine-comparison-conflict-notice';
 import { ScatterEmptyState } from '@/components/inference/ui/ScatterEmptyState';
 import { ALL_IN_MEASURED_EMPTY, type PowerBasisLabelStyle } from '@/lib/power/power-basis';
 import {
@@ -410,14 +408,6 @@ const CANVAS_UNDERLAY = [
 function syncGradientStop(this: SVGStopElement, stop: { offset: number; color: string }): void {
   setAttrIfChanged(this, 'offset', `${(stop.offset * 100).toFixed(2)}%`);
   setAttrIfChanged(this, 'stop-color', stop.color);
-}
-
-function setsEqual<T>(a: Set<T>, b: Set<T>): boolean {
-  if (a.size !== b.size) return false;
-  for (const value of a) {
-    if (!b.has(value)) return false;
-  }
-  return true;
 }
 
 type LegendPointsTarget =
@@ -703,7 +693,6 @@ const ScatterGraph = React.memo(
     const {
       activeHwTypes,
       bestPerSku,
-      blockedHwToggles,
       scopePickPending,
       selectedPrecisions,
       selectedRunId,
@@ -4773,7 +4762,6 @@ const ScatterGraph = React.memo(
                       const isActive =
                         !aggregated &&
                         (showAllHardwareTypes ? true : effectiveOfficialHwTypes.has(key));
-                      const blocked = isActive ? undefined : blockedHwToggles.get(key);
                       return {
                         name: hwConfig.name,
                         label: aggregated
@@ -4787,14 +4775,7 @@ const ScatterGraph = React.memo(
                         hw: key,
                         isActive,
                         neonSelected: neon && isActive ? neonKeys.includes(key) : undefined,
-                        blockedReason: aggregated
-                          ? legendT.aggregatedRoleReason
-                          : blocked
-                            ? describeEngineComparisonConflict(
-                                { kind: 'blocked', ...blocked },
-                                locale,
-                              )
-                            : undefined,
+                        blockedReason: aggregated ? legendT.aggregatedRoleReason : undefined,
                         onClick:
                           neon && isActive
                             ? () => toggleNeon(key)
