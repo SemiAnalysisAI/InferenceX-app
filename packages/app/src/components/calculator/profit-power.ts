@@ -101,6 +101,12 @@ function planningPower(
   };
 }
 
+/** Name the achieved speed when one run, not two neighbours, supplies the throughput. */
+function withMeasuredRun(result: InterpolatedResult | null): InterpolatedResult | null {
+  if (!result || result.clampedAbove || result.nearestPoints.length !== 1) return result;
+  return { ...result, measuredInteractivity: result.nearestPoints[0].interactivity };
+}
+
 /** Select a compatible power-valid frontier within the caller's selected curve. */
 export function interpolateProfitForGPU(
   points: GPUDataPoint[],
@@ -133,10 +139,9 @@ export function interpolateProfitForGPU(
       (p) => p.throughput,
     );
     if (!run) return null;
-    const result = interpolateForGPU([run], run.interactivity, mode, costProvider);
-    return result && { ...result, measuredInteractivity: run.interactivity };
+    return withMeasuredRun(interpolateForGPU([run], run.interactivity, mode, costProvider));
   }
-  const original = interpolateForGPU(points, target, mode, costProvider);
+  const original = withMeasuredRun(interpolateForGPU(points, target, mode, costProvider));
   if (powerBasis === 'provisioned' || mode !== 'interactivity_to_throughput') return original;
   const cohorts = new Map<string, GPUDataPoint[]>();
   for (const point of points) {
@@ -150,7 +155,9 @@ export function interpolateProfitForGPU(
   let best: InterpolatedResult | null = null;
   // Source ordering makes equal-throughput selection independent of input order.
   for (const key of [...cohorts.keys()].toSorted()) {
-    const candidate = interpolateForGPU(cohorts.get(key)!, target, mode, costProvider);
+    const candidate = withMeasuredRun(
+      interpolateForGPU(cohorts.get(key)!, target, mode, costProvider),
+    );
     if (!candidate || 'reason' in modeledPowerAtTarget(candidate, target, pue)) continue;
     if (!best || candidate.value > best.value) best = candidate;
   }
@@ -164,7 +171,7 @@ export function modeledPowerAtTarget(
   target: number,
   pue?: number,
 ): PlanningPower {
-  if (result.clamped) return { reason: 'outside-measured-range' };
+  if (result.clampedAbove) return { reason: 'outside-measured-range' };
   if (result.nearestPoints.length === 1) {
     const [run] = result.nearestPoints;
     return run.interactivity >= target

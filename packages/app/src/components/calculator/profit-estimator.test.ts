@@ -249,8 +249,8 @@ describe('estimateSkuProfit', () => {
     expect(r.profit).toBeCloseTo(3.6 * 0.6 - 1.73 - 3.6 * 0.6 * 0.3, 9);
   });
 
-  it('skips a config the target falls outside of instead of pricing its edge point', () => {
-    const skipped = estimateSkuProfit({ ...result, clamped: true }, B200, FLAT_PRICING, {
+  it('skips a config whose runs are all slower than the target', () => {
+    const skipped = estimateSkuProfit({ ...result, clampedAbove: true }, B200, FLAT_PRICING, {
       utilizationPct: 60,
       labCutPct: 30,
       basis: 'gw-year',
