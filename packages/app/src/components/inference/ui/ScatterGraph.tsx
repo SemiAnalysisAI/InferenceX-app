@@ -516,23 +516,6 @@ const currentZoomRenderContext = (svg: SVGSVGElement, ctx: RenderContext): Rende
   };
 };
 
-/** Redraws lines and labels. A line still moving to its new place keeps its current shape. */
-const renderRooflines = (
-  layers: readonly LayerConfig<InferenceData>[],
-  zoomGroup: d3.Selection<SVGGElement, unknown, any, any>,
-  ctx: RenderContext,
-): void => {
-  const layer = layers.find(({ key }) => key === 'rooflines');
-  if (layer?.type !== 'custom') return;
-  const moving = zoomGroup
-    .selectAll<SVGPathElement, unknown>('.roofline-path')
-    .nodes()
-    .filter((node) => hasNamedTransition(node, 'data-update'))
-    .map((node) => ({ node, path: node.getAttribute('d') ?? '' }));
-  layer.render?.(zoomGroup, ctx);
-  for (const { node, path } of moving) node.setAttribute('d', path);
-};
-
 const parseHwKeyToLabel = (hwKey: string, model?: string): { name: string; label: string } => {
   const config = getHardwareConfig(hwKey, model);
   return { name: config.label, label: getDisplayLabel(config) };
@@ -2129,6 +2112,7 @@ const ScatterGraph = React.memo(
       showPowerTelemetry,
       powerCompareMode,
     };
+    const drawnInteractionRef = useRef<typeof interactionRef.current>(null);
 
     const canUseNeon = neonAvailable && !powerXSurface && !minimalChrome;
     const neon = canUseNeon && neonEnabled;
@@ -2913,6 +2897,7 @@ const ScatterGraph = React.memo(
         displayIdentity: `${showGradientLabels}:${showLineLabels}:${showFrameworkLabel}:${compactPowerX}`,
         render: (zoomGroup, ctx) => {
           const ir = interactionRef.current;
+          drawnInteractionRef.current = ir;
           const xScale = ctx.xScale as ContinuousScale;
           const yScale = ctx.yScale as ContinuousScale;
           const { defs } = ctx.layout;
@@ -4184,6 +4169,23 @@ const ScatterGraph = React.memo(
     const layersRef = useRef(layers);
     layersRef.current = layers;
 
+    const redrawRooflines = useCallback(
+      ({ svg, ctx, zoomGroup }: NonNullable<ReturnType<typeof getDisplaySelection>>) => {
+        const layer = layersRef.current.find(({ key }) => key === 'rooflines');
+        if (layer?.type !== 'custom') return;
+        const moving = zoomGroup
+          .selectAll<SVGPathElement, unknown>('.roofline-path')
+          .nodes()
+          .filter((node) => hasNamedTransition(node, 'data-update'))
+          .map((node) => ({ node, path: node.getAttribute('d') ?? '' }));
+        if (moving.length > 0 && drawnInteractionRef.current === interactionRef.current) return;
+        layer.render?.(zoomGroup, currentZoomRenderContext(svg, ctx));
+        // The render writes the final shape, which would cut the animation short.
+        for (const { node, path } of moving) node.setAttribute('d', path);
+      },
+      [],
+    );
+
     const syncOffloadHalos = useCallback(
       (zoomGroup: RenderContext['layout']['zoomGroup']) => {
         zoomGroup.selectAll<SVGGElement, InferenceData>('.dot-group').each(function (point) {
@@ -4388,7 +4390,7 @@ const ScatterGraph = React.memo(
       lastShowGradientLabelsRef.current = showGradientLabels;
       const display = getDisplaySelection();
       if (!display) return;
-      const { svg, ctx, zoomGroup } = display;
+      const { zoomGroup } = display;
       if (visibilityChanged || gpuCountChanged) {
         canvasPointLayerOf<InferenceData>(zoomGroup.node())?.setLabels(
           pointLabelsVisible
@@ -4402,11 +4404,12 @@ const ScatterGraph = React.memo(
         (lineLabelsChanged || gradientLabelsChanged || frameworkLabelChanged) &&
         (showLineLabels || showGradientLabels)
       ) {
-        renderRooflines(layersRef.current, zoomGroup, currentZoomRenderContext(svg, ctx));
+        redrawRooflines(display);
       }
       if (pointLabelsVisible) avoidPointLabelCollisions(zoomGroup);
     }, [
       getDisplaySelection,
+      redrawRooflines,
       pointLabelsVisible,
       showPointLabels,
       useAdvancedLabels,
@@ -4420,15 +4423,15 @@ const ScatterGraph = React.memo(
       const display = getDisplaySelection();
       if (!display) return;
       const labelDisplay = labelDisplayRef.current;
-      const { svg, ctx, zoomGroup } = display;
       if (labelDisplay.showGradientLabels || labelDisplay.showLineLabels) {
-        renderRooflines(layersRef.current, zoomGroup, currentZoomRenderContext(svg, ctx));
+        redrawRooflines(display);
       }
       if (labelDisplay.pointLabelsVisible) {
-        avoidPointLabelCollisions(zoomGroup);
+        avoidPointLabelCollisions(display.zoomGroup);
       }
     }, [
       getDisplaySelection,
+      redrawRooflines,
       isPointVisible,
       isOverlayPointVisible,
       effectiveActiveHwTypes,
