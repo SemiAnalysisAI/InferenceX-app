@@ -56,6 +56,8 @@ const CONFIGS = [
 ];
 const B300_SGLANG = { hardware: 'b300', framework: 'sglang', dates: [OLD, NEW] };
 let extraConfigs: typeof CONFIGS = [];
+const configsAt = (date: string) =>
+  [...CONFIGS, ...extraConfigs].filter((config) => config.dates.includes(date));
 // URL state remembers values across tests, so a link without hardware names an empty i_active.
 const COMPARE = `i_gpus=b200_vllm,b300_vllm,h200_trt&i_dates=${NEW}`;
 const dbModel = (model: Model) => DISPLAY_MODEL_TO_DB[model]![0]!;
@@ -80,47 +82,45 @@ const AVAILABILITY = compactAvailability(
 
 let nextRowId = 1;
 const rowsAt = (model: string, date: string): BenchmarkRow[] =>
-  [...CONFIGS, ...extraConfigs]
-    .filter((config) => config.dates.includes(date))
-    .flatMap(({ hardware, framework }) =>
-      [16, 64].map(
-        (conc) =>
-          ({
-            id: nextRowId++,
-            hardware,
-            framework,
-            model,
-            precision: Precision.FP4,
-            spec_method: 'none',
-            disagg: false,
-            is_multinode: false,
-            prefill_tp: 8,
-            prefill_ep: 1,
-            prefill_dp_attention: false,
-            prefill_num_workers: 0,
-            decode_tp: 8,
-            decode_ep: 1,
-            decode_dp_attention: false,
-            decode_num_workers: 0,
-            num_prefill_gpu: 8,
-            num_decode_gpu: 8,
-            benchmark_type: 'single_turn',
-            offload_mode: 'off',
-            ...scenarioToIslOsl(Scenario.EightK_OneK)!,
-            conc,
-            image: 'example.invalid/inference:fixture',
-            metrics: {
-              tput_per_gpu: 900 / Math.sqrt(conc),
-              input_tput_per_gpu: 50,
-              median_intvty: 400 / conc,
-              median_e2el: conc / 10,
-              p90_ttft: 0.5,
-            },
-            date,
-            run_url: null,
-          }) as BenchmarkRow,
-      ),
-    );
+  configsAt(date).flatMap(({ hardware, framework }) =>
+    [16, 64].map(
+      (conc) =>
+        ({
+          id: nextRowId++,
+          hardware,
+          framework,
+          model,
+          precision: Precision.FP4,
+          spec_method: 'none',
+          disagg: false,
+          is_multinode: false,
+          prefill_tp: 8,
+          prefill_ep: 1,
+          prefill_dp_attention: false,
+          prefill_num_workers: 0,
+          decode_tp: 8,
+          decode_ep: 1,
+          decode_dp_attention: false,
+          decode_num_workers: 0,
+          num_prefill_gpu: 8,
+          num_decode_gpu: 8,
+          benchmark_type: 'single_turn',
+          offload_mode: 'off',
+          ...scenarioToIslOsl(Scenario.EightK_OneK)!,
+          conc,
+          image: 'example.invalid/inference:fixture',
+          metrics: {
+            tput_per_gpu: 900 / Math.sqrt(conc),
+            input_tput_per_gpu: 50,
+            median_intvty: 400 / conc,
+            median_e2el: conc / 10,
+            p90_ttft: 0.5,
+          },
+          date,
+          run_url: null,
+        }) as BenchmarkRow,
+    ),
+  );
 
 // The comparison rows of `heldModel` wait until the test releases them.
 let heldModel: Model | null = null;
