@@ -285,6 +285,63 @@ test('availability is fully validated before local pagination', async () => {
   });
 });
 
+test('a result without a published deployment does not block models and dates', async () => {
+  const preview = { ...availability[0], model: 'minimaxm4', disagg: undefined };
+  const get = () => saved([...availability, preview]);
+
+  const models = await discover(normalizeArgs(['models']), { get });
+  assert.deepEqual(
+    models.items.map(({ raw_model }) => raw_model),
+    ['dsv4', 'future-model', 'minimaxm4'],
+  );
+  const dates = await discover(normalizeArgs(['dates', '--model', 'dsv4']), { get });
+  assert.deepEqual(dates.items, [{ date: '2026-09-07' }]);
+});
+
+const discoverConfigs = (rows) =>
+  discover(normalizeArgs(['configs', '--model', 'DeepSeek-V4-Pro']), {
+    get: registryGet([], rows),
+  });
+
+test('configs show an unpublished deployment as null and reject a partial one', async () => {
+  const preview = benchmark('2', {
+    hardware: 'gb300',
+    disagg: undefined,
+    is_multinode: undefined,
+    prefill_tp: undefined,
+    prefill_ep: undefined,
+    prefill_dp_attention: undefined,
+    prefill_num_workers: undefined,
+    decode_tp: undefined,
+    decode_ep: undefined,
+    decode_dp_attention: undefined,
+    decode_num_workers: undefined,
+    num_prefill_gpu: undefined,
+    num_decode_gpu: undefined,
+    offload_mode: undefined,
+    image: undefined,
+    recipe_fingerprint: undefined,
+  });
+  const document = await discoverConfigs([benchmark('1'), preview]);
+  assert.deepEqual(
+    document.items.map(({ hardware, topology }) => [hardware, topology?.decode.gpus ?? null]),
+    [
+      ['gb300', null],
+      ['h200_sxm', 8],
+    ],
+  );
+  assert.deepEqual(document.items[0].configuration, {
+    speculative_method: 'none',
+    offload_mode: null,
+    image: null,
+    recipe_fingerprint: null,
+  });
+  assert.match(document.coverage.limitations.at(-1), /without a published deployment: 1\./u);
+  await assert.rejects(discoverConfigs([{ ...preview, num_decode_gpu: 8 }]), {
+    code: 'INVALID_RESPONSE',
+  });
+});
+
 test('configs preserve observed combinations, exact IDs, source scope, and unknown trace state', async () => {
   const rows = [
     benchmark('900719925474099312345'),

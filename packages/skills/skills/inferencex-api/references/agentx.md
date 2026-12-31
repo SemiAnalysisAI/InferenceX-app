@@ -130,6 +130,7 @@ unavailable rather than inferring them. For these points `trace-server-metrics`
 keeps identity, time bounds and response usage only. Server logs, GPU telemetry
 and `reproduce` return 404, and a log search has no matches. Use `model=MiniMax-M4` for benchmark
 reads and the inference view API, with `scenario=agentic-traces` for the latter.
+The formal `inferencex` commands need the deployment fields and reject these rows.
 Its rows never fall back to `MiniMax-M3` or `MiniMax-M3.1-Flash`.
 
 Installed raw recipes use `scripts/capture-response.mjs`, which applies the shared

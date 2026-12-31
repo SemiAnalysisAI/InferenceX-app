@@ -12,9 +12,11 @@ least one eligible pair when CI needs positive coverage:
 ```bash
 mkdir -p evidence
 node .agents/skills/inferencex-api/scripts/inferencex.mjs releases compare \
-  --model GLM-5 --hardware h200_sxm --framework vllm --isl 8192 --osl 1024 \
-  --metric median_ttft --before-date 2026-09-01 --after-date 2026-09-02 \
-  --before-image vllm:before --after-image vllm:after \
+  --model GLM-5 --raw-model glm5.1 --hardware mi355x --framework sglang \
+  --isl 8192 --osl 1024 --metric median_ttft \
+  --before-date 2026-05-30 --after-date 2026-07-02 \
+  --before-image lmsysorg/sglang-rocm:v0.5.12.post1-rocm720-mi35x-20260529 \
+  --after-image lmsysorg/sglang-rocm:v0.5.13.post1-rocm720-mi35x-20260622 \
   --output-dir evidence/releases --min-comparable-pairs 1
 ```
 

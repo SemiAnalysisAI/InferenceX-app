@@ -11,8 +11,8 @@ retained pass for all four jobs. Windows is not yet qualified.
 inferencex discover models
 mkdir -p evidence
 inferencex powerx export --model GLM-5 --isl 8192 --osl 1024 \
-  --output-dir evidence/powerx --require-hardware h200_sxm
-inferencex verify evidence/powerx --require-hardware h200_sxm
+  --output-dir evidence/powerx --require-hardware b200
+inferencex verify evidence/powerx --require-hardware b200
 ```
 
 `discover` reads capabilities or current public data. `discover models` lists the
@@ -26,6 +26,7 @@ selector includes every DB key in its family. Discovery slices each fetched
 snapshot locally. Check `coverage.complete_for_scope` before treating counts or
 hardware coverage as exhaustive; use `--limit` up to 1000 at offset 0 to include
 more rows in one response. Separate offset requests can observe different snapshots.
+`discover configs` returns `topology: null` for a result without a published deployment.
 Discovery stdout is a normalized projection; even a complete scope and recorded
 response hash do not retain the original API body. Use discovery to select a
 scope. For a report's coverage or exclusion counts, calculate from retained
@@ -48,15 +49,15 @@ mkdir -p evidence
 
 # PowerX: per-GPU W and explicitly scoped accelerator J units; dates are observations.
 inferencex powerx export --model GLM-5 --isl 8192 --osl 1024 \
-  --output-dir evidence/powerx --require-hardware h200_sxm
+  --output-dir evidence/powerx --require-hardware b200
 
 # AgentX: summaries are observed trace telemetry, not model-quality scores.
 inferencex agentx export --model DeepSeek-V4-Pro --hardware b300 \
   --output-dir evidence/agentx --require-hardware b300
 
 # Result provenance: the producer can differ from the snapshot carrying the row.
-inferencex result inspect --id 421 --model DeepSeek-R1-0528 --date 2026-08-09 \
-  --output-dir evidence/result --require-hardware h200_sxm
+inferencex result inspect --id 409933 --model DeepSeek-R1-0528 --date 2026-08-09 \
+  --output-dir evidence/result --require-hardware h200
 
 # TCO: prices are explicit USD/GPU-hour assumptions; null means no usable point.
 inferencex tco compare --model dsv4 --workloads 1024x1024 --target 50 \
@@ -64,10 +65,11 @@ inferencex tco compare --model dsv4 --workloads 1024x1024 --target 50 \
   --require-hardware b200 --require-hardware mi355x
 
 # Releases: observed matched configurations do not establish a causal regression.
-inferencex releases compare --model GLM-5 --hardware h200_sxm --framework vllm \
-  --isl 8192 --osl 1024 --metric median_ttft \
-  --before-date 2026-09-01 --after-date 2026-09-02 \
-  --before-image vllm:before --after-image vllm:after \
+inferencex releases compare --model GLM-5 --raw-model glm5.1 --hardware mi355x \
+  --framework sglang --isl 8192 --osl 1024 --metric median_ttft \
+  --before-date 2026-05-30 --after-date 2026-07-02 \
+  --before-image lmsysorg/sglang-rocm:v0.5.12.post1-rocm720-mi35x-20260529 \
+  --after-image lmsysorg/sglang-rocm:v0.5.13.post1-rocm720-mi35x-20260622 \
   --output-dir evidence/releases --min-comparable-pairs 1
 
 # Compare the two latest measured CollectiveX runs. / 对比最近两次有实测结果的 CollectiveX 运行。

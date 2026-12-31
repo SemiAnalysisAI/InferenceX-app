@@ -10,8 +10,8 @@ Create a replayable contract 1 investigation with:
 ```bash
 mkdir -p evidence
 node .agents/skills/inferencex-api/scripts/inferencex.mjs result inspect \
-  --id 421 --model DeepSeek-R1-0528 --date 2026-08-09 \
-  --output-dir evidence/result --require-hardware h200_sxm
+  --id 409933 --model DeepSeek-R1-0528 --date 2026-08-09 \
+  --output-dir evidence/result --require-hardware h200
 ```
 
 A missing selected observation fails with `INVALID_RESPONSE` and exit 1; it is not
@@ -168,9 +168,9 @@ and provide the offset and limit:
 
 ```bash
 node .agents/skills/inferencex-api/scripts/inferencex.mjs result inspect \
-  --id 421 --model DeepSeek-R1-0528 --date 2026-08-09 \
-  --log-file results/router.log --log-offset 65536 --log-limit 4096 \
-  --output-dir evidence/result-421-router-window
+  --id 409933 --model DeepSeek-R1-0528 --date 2026-08-09 \
+  --log-file server.log --log-offset 65536 --log-limit 4096 \
+  --output-dir evidence/result-409933-log-window
 ```
 
 Offsets count Unicode characters, not bytes or lines. Limits are 1–262,144

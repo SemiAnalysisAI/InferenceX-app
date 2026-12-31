@@ -289,7 +289,10 @@ After public verification passes, bump the published-version pins outside the
 package: `packages/app/src/lib/api/published-inferencex-skills.json` (both website
 locales read it), the `package_version` default and `CHECK_PACKAGE_VERSION` fallback
 in `.github/workflows/check-skills-api.yml`, and the install commands in
-`docs/inferencex-api-examples.md`. The packaged `packages/skills/README.md` and
+`docs/inferencex-api-examples.md`. If the new version accepts rows that the
+previous one rejected, change that rule in
+`packages/skills/scripts/check-public-api.mjs` as well: the daily check compares
+the API with the published version. The packaged `packages/skills/README.md` and
 `packages/skills/skills/inferencex-api/references/cli-contract.md` examples already
 changed with the source version bump in step 1 of candidate preparation.
 
