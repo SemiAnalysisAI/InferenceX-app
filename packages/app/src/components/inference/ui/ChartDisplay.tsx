@@ -116,6 +116,7 @@ import {
   MetricAssumptionNotes,
   MixedPoolRatesNote,
   PricesSourceLink,
+  costCsvNotes,
   metricCostAssumptions,
 } from '@/components/ui/chart-display-helpers';
 import { ChipBasisCaption } from '@/components/ui/chip-basis-toggle';
@@ -188,7 +189,7 @@ import { InfoHelp, OptionInfo } from '@/components/ui/option-info';
 import ChartControls from './ChartControls';
 import { CostTierSelector } from './CostTierSelector';
 import { TcoBasisCaption } from './TcoBasisCaption';
-import { MemoryBasisCaption } from './MemoryBasisCaption';
+import { MemoryBasisCaption, memoryBasisCsvNote } from './MemoryBasisCaption';
 import { InferenceTcoBadges } from './InferenceTcoBadges';
 import { XAxisModeSelector } from './XAxisModeSelector';
 import CustomPowers from './CustomPowers';
@@ -1281,10 +1282,8 @@ export default function ChartDisplay({
               if (hidden.test(header)) for (const row of rows) row[i] = '';
             });
           }
-          const issueNotes = matchKnownConfigIssues(graph.model, [
-            ...visibleData,
-            ...visibleOverlayRowsForExport,
-          ]).map((issue) =>
+          const exportedRows = [...visibleData, ...visibleOverlayRowsForExport];
+          const issueNotes = matchKnownConfigIssues(graph.model, exportedRows).map((issue) =>
             knownIssueCsvNote(issue, getDisplayLabel(getHardwareConfig(issue.hwKey))),
           );
           exportToCsv(
@@ -1301,13 +1300,19 @@ export default function ChartDisplay({
                     "Optimal: true for rows on their line's Pareto frontier. With optimal only on, the chart draws only these.",
                   ]
                 : []),
-              ...issueNotes,
-              chipBasisCsvNote(
-                chipBasisApplies([...visibleData, ...visibleOverlayRowsForExport])
-                  ? chipBasis
-                  : 'total',
+              ...costCsvNotes(
+                selectedYAxisMetric,
+                tcoBasis,
+                userCosts,
+                exportedRows.map((point) => String(point.hwKey)),
                 locale,
               ),
+              ...(memoryBasis === 'by-use' &&
+              metricCostTier(selectedYAxisMetric.replace(/^y_/u, '') as MetricKey) === 'hyperscaler'
+                ? [memoryBasisCsvNote(memoryBasis, locale)]
+                : []),
+              ...issueNotes,
+              chipBasisCsvNote(chipBasisApplies(exportedRows) ? chipBasis : 'total', locale),
               ...(utilization < UTILIZATION_DEFAULT && utilizationAppliesTo(selectedYAxisMetric)
                 ? [
                     utilizationCsvNote(

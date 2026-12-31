@@ -34,6 +34,7 @@ import {
   ChartShareActions,
   MixedPoolRatesNote,
   PricesSourceLink,
+  costCsvNotes,
 } from '@/components/ui/chart-display-helpers';
 import { DashboardSectionHeader } from '@/components/ui/dashboard-section-header';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
@@ -713,15 +714,36 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     );
 
   const handleExportCsv = useCallback(() => {
-    const { headers, rows } = calculatorChartToCsv(results, targetValue, (hwKey) => {
+    // A result names its precision only while several are compared.
+    const named = results.map((r) => ({ ...r, precision: r.precision ?? selectedPrecisions[0] }));
+    const { headers, rows } = calculatorChartToCsv(named, targetValue, (hwKey) => {
       const config = hardwareConfig[hwKey] || getHardwareConfig(hwKey);
       return config ? getDisplayLabel(config) : hwKey;
     });
-    // Input and output columns follow the chip basis on disaggregated rows.
     exportToCsv(`InferenceX_calculator_${selectedModel}`, headers, rows, [
+      `${getModelLabel(selectedModel)} • ${getScenarioLabel(selectedScenario, locale)}`,
+      ...costCsvNotes(
+        `y_${costProvider}`,
+        tcoBasis,
+        null,
+        results.map((r) => r.hwKey),
+        locale,
+      ),
+      // Input and output columns follow the chip basis on disaggregated rows.
       chipBasisCsvNote(chipBasis, locale),
     ]);
-  }, [results, targetValue, hardwareConfig, chipBasis, locale]);
+  }, [
+    results,
+    targetValue,
+    hardwareConfig,
+    chipBasis,
+    locale,
+    selectedModel,
+    selectedScenario,
+    selectedPrecisions,
+    costProvider,
+    tcoBasis,
+  ]);
 
   const handleViewModeChange = useCallback((value: CalculatorViewMode) => {
     setViewMode(value);

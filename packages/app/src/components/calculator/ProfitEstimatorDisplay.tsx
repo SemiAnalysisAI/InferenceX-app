@@ -44,7 +44,11 @@ import { dataRunsForDate } from '@/components/inference/utils/runEnumeration';
 import { Card } from '@/components/ui/card';
 import { ChartButtons } from '@/components/ui/chart-buttons';
 import ChartLegend from '@/components/ui/chart-legend';
-import { ChartShareActions, PricesSourceLink } from '@/components/ui/chart-display-helpers';
+import {
+  ChartShareActions,
+  PricesSourceLink,
+  costCsvNotes,
+} from '@/components/ui/chart-display-helpers';
 import { ModelSelector, PrecisionSelector } from '@/components/ui/chart-selectors';
 import { ControlPanel } from '@/components/ui/control-panel';
 import { DisclosureToggle } from '@/components/ui/disclosure-toggle';
@@ -1384,22 +1388,22 @@ function ProfitEstimatorInner({
     historyCurrentRunIds,
   ]);
 
+  const chartTitle = profitChartTitle(
+    locale,
+    basis,
+    getModelLabel(selectedModel),
+    getScenarioLabel(Scenario.AgenticTraces, locale),
+  );
+  const chartQualifier = `${profitChartQualifier(locale, percentileLabel, chartTarget)} · ${
+    measuredOnly ? t.measuredOnly : t.interpolated
+  }`;
   const caption = useMemo(() => {
     if (!pricing) return null;
     return (
       <div className="mb-2 md:pr-12" data-testid="profit-caption">
         <Heading as="h2" level="card" logo={<ModelLogo model={selectedModel} className="size-6" />}>
-          {profitChartTitle(
-            locale,
-            basis,
-            getModelLabel(selectedModel),
-            getScenarioLabel(Scenario.AgenticTraces, locale),
-          )}
-          <HeadingQualifier>
-            {profitChartQualifier(locale, percentileLabel, chartTarget)}
-            {' · '}
-            {measuredOnly ? t.measuredOnly : t.interpolated}
-          </HeadingQualifier>
+          {chartTitle}
+          <HeadingQualifier>{chartQualifier}</HeadingQualifier>
         </Heading>
         {powerControlsEnabled && (
           <p className="mb-2 text-xs text-muted-foreground" data-testid="profit-power-note">
@@ -1435,10 +1439,8 @@ function ProfitEstimatorInner({
     selectedScenario,
     selectedPrecisions,
     locale,
-    percentileLabel,
-    chartTarget,
-    measuredOnly,
-    basis,
+    chartTitle,
+    chartQualifier,
     t,
     historyActive,
     history.comparisonDates,
@@ -1446,6 +1448,14 @@ function ProfitEstimatorInner({
     historyMissing,
   ]);
 
+  const sellingPrices =
+    pricing &&
+    t.sellingPrices(
+      formatTokenPriceLabel(pricing.inputPerMillion),
+      formatTokenPriceLabel(cachedInputPricePerMillion(pricing)),
+      formatTokenPriceLabel(pricing.outputPerMillion),
+      priceSourceLabel,
+    );
   const footer = pricing ? (
     <div className="mt-3" data-testid="profit-footer">
       <ResultContext
@@ -1482,13 +1492,7 @@ function ProfitEstimatorInner({
         metaEnd={costProvider === 'custom' ? undefined : <PricesSourceLink />}
       />
       <p className="mb-2 text-xs text-muted-foreground" data-testid="profit-selling-prices">
-        <span className="font-medium text-foreground">{t.sellingPriceLabel}:</span>{' '}
-        {t.sellingPrices(
-          formatTokenPriceLabel(pricing.inputPerMillion),
-          formatTokenPriceLabel(cachedInputPricePerMillion(pricing)),
-          formatTokenPriceLabel(pricing.outputPerMillion),
-          priceSourceLabel,
-        )}
+        <span className="font-medium text-foreground">{t.sellingPriceLabel}:</span> {sellingPrices}
         {effectivePriceSource === 'list' && listPricing && (
           <>
             {' '}
@@ -1529,7 +1533,8 @@ function ProfitEstimatorInner({
     };
     const rows = estimate.rows.map((row) => [
       rowLabel({ ...row, date: undefined }, hardwareConfig),
-      row.precision?.toUpperCase() ?? '',
+      // A row names its precision only while several are compared.
+      (row.precision ?? selectedPrecisions[0]).toUpperCase(),
       row.dateLabel ?? row.date ?? selectedRunDate ?? '',
       usd(row.revenue),
       usd(row.tco),
@@ -1550,6 +1555,17 @@ function ProfitEstimatorInner({
       ...(includeBasis ? t.csvPowerHeaders : []),
     ];
     exportToCsv(exportFileName, headers, rows, [
+      `${chartTitle} ${chartQualifier}`,
+      `${t.sellingPriceLabel}: ${sellingPrices}`,
+      ...costCsvNotes(
+        costProvider === 'custom' ? 'y_costUser' : `y_${costProvider}`,
+        tcoBasis,
+        Object.fromEntries(
+          Object.entries(customCosts).map(([base, raw]) => [base, parseCustomCostInput(raw)]),
+        ),
+        estimate.rows.map((row) => row.hwKey),
+        locale,
+      ),
       t.captionFormula[basis](assumptions.utilizationPct, assumptions.labCutPct),
       t.cacheHitNote,
       ...(powerControlsEnabled
@@ -1568,8 +1584,15 @@ function ProfitEstimatorInner({
     assumptions,
     basis,
     selectedRunDate,
+    selectedPrecisions,
     powerBasis,
     powerControlsEnabled,
+    chartTitle,
+    chartQualifier,
+    sellingPrices,
+    costProvider,
+    customCosts,
+    tcoBasis,
   ]);
 
   if (!loading && error) {

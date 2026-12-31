@@ -32,6 +32,7 @@ import {
   ChartShareActions,
   MetricAssumptionNotes,
   PricesSourceLink,
+  costCsvNotes,
   metricCostAssumptions,
 } from '@/components/ui/chart-display-helpers';
 import { ChipBasisCaption } from '@/components/ui/chip-basis-toggle';
@@ -522,13 +523,26 @@ export default function HistoricalTrendsDisplay() {
       setIsLegendExpanded={setIsLegendExpanded}
       exportFileName={`InferenceX_historical_${selectedModel}`}
       onExportCsv={async () => {
+        const notes = [
+          `${getModelLabel(selectedModel as Model)} • ${getScenarioLabel(selectedScenario as Scenario, locale)} • ${currentYLabel}`,
+          ...costCsvNotes(
+            selectedYAxisMetric,
+            tcoBasis,
+            null,
+            lineConfigs.map((config) => config.hwKey),
+            locale,
+          ),
+          ...(CHIP_BASIS_METRICS.has(selectedYAxisMetric)
+            ? [chipBasisCsvNote(chipBasis, locale)]
+            : []),
+        ];
         if (frontierSection) {
           if (!frontierHistory) return;
           const { headers, rows } = frontierHistoryToCsv(
             frontierHistory,
             (key) => frontierStyles.get(key)?.label ?? key,
           );
-          exportToCsv(`InferenceX_historical_frontier_${selectedModel}`, headers, rows);
+          exportToCsv(`InferenceX_historical_frontier_${selectedModel}`, headers, rows, notes);
           return;
         }
         const { historicalTrendToCsv } = await import('@/lib/export/csv-export-helpers');
@@ -539,12 +553,7 @@ export default function HistoricalTrendsDisplay() {
           targetInteractivity,
           isAgentic ? 'p90' : 'median',
         );
-        exportToCsv(
-          `InferenceX_historical_${selectedModel}`,
-          headers,
-          rows,
-          CHIP_BASIS_METRICS.has(selectedYAxisMetric) ? [chipBasisCsvNote(chipBasis, locale)] : [],
-        );
+        exportToCsv(`InferenceX_historical_${selectedModel}`, headers, rows, notes);
       }}
     />
   );
