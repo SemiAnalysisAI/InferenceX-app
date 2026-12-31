@@ -28,7 +28,11 @@ import {
   heroImageSrcSet,
 } from '@/lib/compare/hero-image';
 import type { AgenticScenarioIntro } from '@/lib/compare/compare-ssr';
-import { splitPointsByGpu, type CompareTableData } from '@/lib/compare/compare-table-view';
+import {
+  splitPointsByGpu,
+  tableHwKeys,
+  type CompareTableData,
+} from '@/lib/compare/compare-table-view';
 import { localePath } from '@/lib/i18n/i18n';
 import { inferenceChartPath } from '@/lib/routing/inference-model-slug';
 
@@ -139,6 +143,7 @@ export default function ComparePerDollarPageClient({
   }, [slug, a, b, defaultModel]);
 
   const compareGpuPair = useMemo(() => [a, b] as const, [a, b]);
+  const quotedHwTypes = useMemo(() => tableHwKeys(ssrTableData), [ssrTableData]);
   const initialModel = toModel(defaultModel);
   const initialScenario = toScenario(defaultScenario);
   const initialPrecisions = toPrecisions(defaultPrecision);
@@ -341,6 +346,7 @@ export default function ComparePerDollarPageClient({
         <LazyCompareInferenceChart
           activeTab="compare"
           initialActiveHwTypes={[a, b]}
+          quotedHwTypes={quotedHwTypes}
           compareGpuPair={compareGpuPair}
           initialYAxisMetric={PER_DOLLAR_DEFAULT_Y_AXIS}
           benchmarkQueryScope={benchmarkQueryScope}

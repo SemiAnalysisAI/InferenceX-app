@@ -343,6 +343,7 @@ export function InferenceProvider({
   children,
   activeTab,
   initialActiveHwTypes,
+  quotedHwTypes,
   compareGpuPair,
   benchmarkQueryScope,
   initialBenchmarkModel,
@@ -357,6 +358,8 @@ export function InferenceProvider({
   children: ReactNode;
   activeTab: string;
   initialActiveHwTypes?: string[];
+  /** Lines the page quotes for `initialBenchmarkModel`. Where engines clash, a chip opens on theirs. */
+  quotedHwTypes?: readonly string[];
   compareGpuPair?: readonly [string, string];
   benchmarkQueryScope?: string;
   initialBenchmarkModel?: string;
@@ -1473,13 +1476,18 @@ export function InferenceProvider({
     extractHwKey,
   ]);
 
+  const openingHwTypes = useMemo(
+    () => new Set(selectedModel === initialBenchmarkModel ? quotedHwTypes : undefined),
+    [selectedModel, initialBenchmarkModel, quotedHwTypes],
+  );
+
   // Every line; where engines clash, each chip gets back the one the page opens with.
   const resetHwTypes = useMemo(() => {
     if (!exclusion) return selectableHwTypes;
     const opensWithBest = activeTab === 'inference' && bestPerSkuDefault;
     return resolveExclusionGroups(
       selectableHwTypes,
-      opensWithBest ? bestHwTypes : new Set(),
+      opensWithBest ? bestHwTypes : openingHwTypes,
       exclusion,
       exclusionPolicy,
       defaultExclusionGroup,
@@ -1489,6 +1497,7 @@ export function InferenceProvider({
     activeTab,
     bestPerSkuDefault,
     bestHwTypes,
+    openingHwTypes,
     exclusion,
     exclusionPolicy,
     defaultExclusionGroup,
@@ -1652,7 +1661,7 @@ export function InferenceProvider({
     if (!matchedRequest) restored = selectableHwTypes;
     if (exclusion) {
       const proposed = restored;
-      const resolved = resolveHwSelection(restored, new Set());
+      const resolved = resolveHwSelection(restored, openingHwTypes);
       restored = resolved.result;
       const conflict =
         matchedRequest && isExplicit('i_active')
@@ -1677,6 +1686,7 @@ export function InferenceProvider({
     precisionsKey,
     hwResetKey,
     resolveHwSelection,
+    openingHwTypes,
     setActiveHwTypes,
   ]);
 
@@ -1701,7 +1711,7 @@ export function InferenceProvider({
     };
     lastHwResetKeyRef.current = hwResetKey;
     lastHwResetModelRef.current = selectedModel;
-    const previousSelection = modelChanged ? new Set<string>() : undefined;
+    const previousSelection = modelChanged ? openingHwTypes : undefined;
     if (modelChanged) preferredHwTypesRef.current = new Set();
     // Loading an overlay changes the scope; keep the page's request instead of the defaults.
     const request = requestedHwKeysRef.current;
@@ -1756,6 +1766,7 @@ export function InferenceProvider({
     exclusion,
     pendingActiveHwTypes,
     resolveHwSelection,
+    openingHwTypes,
     activeTab,
     hardwareDefaultsOverridden,
     automaticHardware,

@@ -54,6 +54,8 @@ const CONFIGS = [
   { hardware: 'b300', framework: 'vllm', dates: [OLD, NEW] },
   { hardware: 'h200', framework: 'trt', dates: [NEW] },
 ];
+const B300_SGLANG = { hardware: 'b300', framework: 'sglang', dates: [OLD, NEW] };
+let extraConfigs: typeof CONFIGS = [];
 // URL state remembers values across tests, so a link without hardware names an empty i_active.
 const COMPARE = `i_gpus=b200_vllm,b300_vllm,h200_trt&i_dates=${NEW}`;
 const dbModel = (model: Model) => DISPLAY_MODEL_TO_DB[model]![0]!;
@@ -78,45 +80,47 @@ const AVAILABILITY = compactAvailability(
 
 let nextRowId = 1;
 const rowsAt = (model: string, date: string): BenchmarkRow[] =>
-  CONFIGS.filter((config) => config.dates.includes(date)).flatMap(({ hardware, framework }) =>
-    [16, 64].map(
-      (conc) =>
-        ({
-          id: nextRowId++,
-          hardware,
-          framework,
-          model,
-          precision: Precision.FP4,
-          spec_method: 'none',
-          disagg: false,
-          is_multinode: false,
-          prefill_tp: 8,
-          prefill_ep: 1,
-          prefill_dp_attention: false,
-          prefill_num_workers: 0,
-          decode_tp: 8,
-          decode_ep: 1,
-          decode_dp_attention: false,
-          decode_num_workers: 0,
-          num_prefill_gpu: 8,
-          num_decode_gpu: 8,
-          benchmark_type: 'single_turn',
-          offload_mode: 'off',
-          ...scenarioToIslOsl(Scenario.EightK_OneK)!,
-          conc,
-          image: 'example.invalid/inference:fixture',
-          metrics: {
-            tput_per_gpu: 900 / Math.sqrt(conc),
-            input_tput_per_gpu: 50,
-            median_intvty: 400 / conc,
-            median_e2el: conc / 10,
-            p90_ttft: 0.5,
-          },
-          date,
-          run_url: null,
-        }) as BenchmarkRow,
-    ),
-  );
+  [...CONFIGS, ...extraConfigs]
+    .filter((config) => config.dates.includes(date))
+    .flatMap(({ hardware, framework }) =>
+      [16, 64].map(
+        (conc) =>
+          ({
+            id: nextRowId++,
+            hardware,
+            framework,
+            model,
+            precision: Precision.FP4,
+            spec_method: 'none',
+            disagg: false,
+            is_multinode: false,
+            prefill_tp: 8,
+            prefill_ep: 1,
+            prefill_dp_attention: false,
+            prefill_num_workers: 0,
+            decode_tp: 8,
+            decode_ep: 1,
+            decode_dp_attention: false,
+            decode_num_workers: 0,
+            num_prefill_gpu: 8,
+            num_decode_gpu: 8,
+            benchmark_type: 'single_turn',
+            offload_mode: 'off',
+            ...scenarioToIslOsl(Scenario.EightK_OneK)!,
+            conc,
+            image: 'example.invalid/inference:fixture',
+            metrics: {
+              tput_per_gpu: 900 / Math.sqrt(conc),
+              input_tput_per_gpu: 50,
+              median_intvty: 400 / conc,
+              median_e2el: conc / 10,
+              p90_ttft: 0.5,
+            },
+            date,
+            run_url: null,
+          }) as BenchmarkRow,
+      ),
+    );
 
 // The comparison rows of `heldModel` wait until the test releases them.
 let heldModel: Model | null = null;
@@ -223,7 +227,7 @@ async function open(search: string) {
 }
 
 /** Opens a page on DeepSeek V4 Pro, with `chips` a comparison of them. */
-async function visit(path: string, chips?: string[]) {
+async function visit(path: string, chips?: string[], quoted?: string[]) {
   act(() => root.render(null));
   pathname = path;
   window.history.pushState(null, '', path);
@@ -238,6 +242,8 @@ async function visit(path: string, chips?: string[]) {
           <InferenceProvider
             activeTab={chips ? 'compare' : 'inference'}
             initialActiveHwTypes={chips}
+            quotedHwTypes={quoted}
+            initialBenchmarkModel={Model.DeepSeek_V4_Pro}
           >
             <Probe />
           </InferenceProvider>
@@ -300,6 +306,7 @@ describe('a page about its own model and chips', () => {
 
   afterEach(() => {
     pathname = '/infx/inference';
+    extraConfigs = [];
   });
 
   it('opens on them after another model and one of its lines were picked on the dashboard', async () => {
@@ -312,6 +319,35 @@ describe('a page about its own model and chips', () => {
     await visit(COMPARISON, ['b200', 'b300']);
     expect(selectedModel).toBe(Model.DeepSeek_V4_Pro);
     expect(active()).toEqual(['b200_vllm', 'b300_vllm']);
+  });
+
+  // Reopening the page that was open last keeps its selection, so these two use other pages.
+  it('opens a chip that ran on both engines on the one the page quotes', async () => {
+    extraConfigs = [B300_SGLANG];
+    await visit(`${COMPARISON}/8k-1k`, ['b200', 'b300'], ['b200_vllm', 'b300_sglang']);
+    expect(active()).toEqual(['b200_vllm', 'b300_sglang']);
+
+    act(() => actions!.toggleHwType('b300_vllm'));
+    expect(active()).toEqual(['b200_vllm', 'b300_vllm']);
+    act(() => actions!.selectAllHwTypes());
+    expect(active()).toEqual(['b200_vllm', 'b300_sglang', 'h200_trt']);
+  });
+
+  it('forgets the quoted engine on another model and opens on it again after coming back', async () => {
+    extraConfigs = [B300_SGLANG];
+    await visit(
+      '/compare-per-dollar/deepseek-v4-b200-vs-b300',
+      ['b200', 'b300'],
+      ['b200_vllm', 'b300_sglang'],
+    );
+
+    act(() => actions!.setSelectedModel(Model.Kimi_K3));
+    await settle(() => !loading && selectedModel === Model.Kimi_K3);
+    expect(active()).toEqual(['b200_vllm', 'b300_vllm', 'h200_trt']);
+
+    act(() => actions!.setSelectedModel(Model.DeepSeek_V4_Pro));
+    await settle(() => !loading && selectedModel === Model.DeepSeek_V4_Pro);
+    expect(active()).toEqual(['b200_vllm', 'b300_sglang', 'h200_trt']);
   });
 
   it('keeps the line the reader picked there when the language changes', async () => {
