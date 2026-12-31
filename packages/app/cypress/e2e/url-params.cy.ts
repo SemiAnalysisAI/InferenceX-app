@@ -379,20 +379,20 @@ describe('URL Parameter Persistence', () => {
 
   describe('High contrast mode', () => {
     it('e_hc=1 applies to evaluation chart', () => {
-      visitWithDismissedModal('/infx/evaluation?e_hc=1');
+      visitWithDismissedModal('/infx/evaluation?g_model=DeepSeek-V4-Pro&e_hc=1');
       cy.get('[data-testid="evaluation-chart-display"]').should('exist');
       cy.get('[data-testid="evaluation-view-toggle"]').contains('Chart').click();
       cy.get('#eval-high-contrast').first().should('have.attr', 'data-state', 'checked');
     });
 
     it('historical trends tab shares the inference high-contrast default (off)', () => {
-      visitWithDismissedModal('/infx/historical');
+      visitWithDismissedModal('/infx/historical?g_model=DeepSeek-V4-Pro');
       cy.get('[data-testid="historical-trends-display"]').should('exist');
       cy.get('#historical-high-contrast').first().should('have.attr', 'data-state', 'unchecked');
     });
 
     it('i_hc=1 enables historical trends high contrast', () => {
-      visitWithDismissedModal('/infx/historical?i_hc=1');
+      visitWithDismissedModal('/infx/historical?g_model=DeepSeek-V4-Pro&i_hc=1');
       cy.get('[data-testid="historical-trends-display"]').should('exist');
       cy.get('#historical-high-contrast').first().should('have.attr', 'data-state', 'checked');
     });
