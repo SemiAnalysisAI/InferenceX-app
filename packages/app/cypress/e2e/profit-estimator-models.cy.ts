@@ -43,19 +43,19 @@ function coverageRows(dbKey: string, target: number) {
 }
 
 describe('Earlier agentic models on profit estimators', () => {
-  for (const [slug, label, dbKey, previousTarget, target, previousBars, basis] of [
-    ['kimi-k3', 'Kimi K3', 'kimik3', 45, 60, 1, 'profit-estimator'],
-    ['deepseek-v4', 'DeepSeek V4 Pro', 'dsv4', 35, 170, 2, 'profit-estimator-per-gigawatt'],
+  for (const [slug, label, dbKey, lowTarget, target, lowTargetBars, basis] of [
+    ['kimi-k3', 'Kimi K3', 'kimik3', 45, 60, 4, 'profit-estimator'],
+    ['deepseek-v4', 'DeepSeek V4 Pro', 'dsv4', 35, 170, 5, 'profit-estimator-per-gigawatt'],
   ] as const) {
-    it(`opens ${label} on ${basis} with more interpolated SKUs than the former default`, () => {
+    it(`keeps interpolated ${label} chips on ${basis} when the target drops below their runs`, () => {
       stubOpenRouter();
       cy.intercept('GET', '/api/v1/benchmarks*', { body: coverageRows(dbKey, target) });
       cy.visit(`/${basis}/${slug}?c_tpmode=interpolated`, { onBeforeLoad: suppressNudges });
       cy.get('[data-testid="profit-target-input"]').should('have.value', String(target));
       chart().find('text.revenue-label').should('have.length', 4);
 
-      cy.get('[data-testid="profit-target-input"]').clear().type(String(previousTarget)).blur();
-      chart().find('text.revenue-label').should('have.length', previousBars);
+      cy.get('[data-testid="profit-target-input"]').clear().type(String(lowTarget)).blur();
+      chart().find('text.revenue-label').should('have.length', lowTargetBars);
     });
   }
 });

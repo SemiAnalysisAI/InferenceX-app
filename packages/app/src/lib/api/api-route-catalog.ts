@@ -1832,7 +1832,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/calculator/profit-power.ts',
-    sourceSha256: 'b9514c7ef9c14d5fc3e581d9c2ecb18ab99e1a86d5d72a19d0582e3ae1c173fd',
+    sourceSha256: '24369e447a75c0b37bc443d143468d203abb55439f290b8b33e06e3dcc988299',
     reviewArea: {
       en: 'Power-valid curve selection at fixed targets, compatible power bases, paired throughput and provisioned fallback shared by Profit UI and API.',
       zh: '利润界面与 API 共用的有效功耗曲线选择、固定目标值、功耗口径兼容性、配对吞吐量与预配估算回退。',
@@ -1936,7 +1936,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/calculator/profit-estimator.ts',
-    sourceSha256: 'e00c8dcca59963dbdbcda0e09aeddf8eda4e7f9565631b291947e767fac5e8df',
+    sourceSha256: '2f4caf4a0425a4a386c2fbdb4468ef04a39aa8c523539f4926a4d89bd87a30d2',
     reviewArea: {
       en: 'Shared profit-estimator defaults and calculation parity, including model-specific target assumptions.',
       zh: '利润估算器的共享默认值与计算一致性，包括各模型的目标假设。',

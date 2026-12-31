@@ -225,10 +225,8 @@ export interface ProfitEstimatorRow {
 }
 
 /**
- * Why a SKU has no bar. `outside-measured-range` is the common one: the
- * config was never benchmarked at the target interactivity, so its nearest
- * edge point would be a guess, not a read, and the fleet page excludes those
- * for the same reason.
+ * Why a SKU has no bar. `outside-measured-range` is the common one: every run
+ * of the config is slower than the target interactivity.
  */
 export type ProfitEstimatorSkipReason =
   | 'no-measured-power'
@@ -291,7 +289,7 @@ export function estimateSkuProfit(
     | 'value'
     | 'inputTokenShare'
     | 'cacheHitRate'
-    | 'clamped'
+    | 'clampedAbove'
     | 'measuredInteractivity'
   > & { date?: string },
   specs: ProfitEstimatorSpecs,
@@ -304,7 +302,7 @@ export function estimateSkuProfit(
     precision: result.precision,
     ...(result.date ? { date: result.date } : {}),
   };
-  if (result.clamped) return { ...base, reason: 'outside-measured-range' };
+  if (result.clampedAbove) return { ...base, reason: 'outside-measured-range' };
   // Per chip-hour the denominator is one GPU-hour, so power never enters.
   const gpuHours = assumptions.basis === 'chip-hour' ? 1 : gpuHoursPerGwYear(specs.powerKwPerGpu);
   if (gpuHours === null) return { ...base, reason: 'no-power' };

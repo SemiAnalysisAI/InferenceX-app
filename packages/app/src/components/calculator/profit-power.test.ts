@@ -163,6 +163,39 @@ describe('measured profit throughput', () => {
     ).toMatchObject({ value: 2993171, measuredInteractivity: 180.83, clamped: false });
   });
 
+  it.each(['provisioned', 'modeled'] as const)(
+    'keeps a chip whose runs all beat the target when interpolating (%s power)',
+    (basis) => {
+      const estimate = (throughputMode: 'interpolated' | 'measured', target: number) =>
+        estimateProfitByPower(
+          [
+            interpolateProfitForGPU(
+              runs,
+              target,
+              'interactivity_to_throughput',
+              'costh',
+              basis,
+              throughputMode,
+            )!,
+          ],
+          specs,
+          pricing,
+          assumptions,
+          basis,
+          target,
+          labels,
+        );
+      const { rows, skipped } = estimate('interpolated', 127);
+      expect(skipped).toEqual([]);
+      expect(rows).toMatchObject([{ throughputPerChip: 2993171, measuredInteractivity: 180.83 }]);
+      expect(rows).toEqual(estimate('measured', 127).rows);
+      expect(estimate('interpolated', 562)).toMatchObject({
+        rows: [],
+        skipped: [{ reason: 'outside-measured-range' }],
+      });
+    },
+  );
+
   it('does not extrapolate above the fastest-interactivity run', () => {
     expect(select(562)?.clampedAbove).toBe(true);
     expect(select(339, [])).toBeNull();
@@ -360,7 +393,7 @@ describe('profit power basis preview', () => {
       'costh',
       'modeled',
     )!;
-    expect(modeledPowerAtTarget(unbridged, 45)).not.toHaveProperty('kwPerGpu');
+    expect(unbridged).toMatchObject({ value: 3000, nearestPoints: [knots[1]] });
   });
 
   it.each([8])(
@@ -563,7 +596,7 @@ describe('profit power basis preview', () => {
       kwPerGpu: expect.closeTo(MODELED_KW_PER_GPU, 8),
       extrapolated: false,
     });
-    expect(modeledPowerAtTarget({ ...result, clamped: true }, 45)).toEqual({
+    expect(modeledPowerAtTarget({ ...result, clampedAbove: true }, 45)).toEqual({
       reason: 'outside-measured-range',
     });
   });
