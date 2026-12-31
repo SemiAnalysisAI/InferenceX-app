@@ -104,6 +104,33 @@ function OverviewMatrixCard({ children }: { children: ReactNode }) {
   );
 }
 
+function OverviewScope({ locale }: { locale: OverviewLocale }) {
+  const strings = OVERVIEW_STRINGS[locale];
+  return (
+    <p
+      data-testid="overview-scope"
+      aria-label={strings.scopeAria}
+      className="inline-flex flex-wrap items-baseline gap-x-2 leading-snug"
+    >
+      <span
+        data-testid="overview-scope-metric"
+        className="text-base font-medium text-balance text-foreground"
+      >
+        {strings.scopeMetric}
+      </span>{' '}
+      <span aria-hidden="true" className="text-sm text-muted-foreground max-sm:hidden">
+        ·
+      </span>{' '}
+      <span
+        data-testid="overview-scope-direction"
+        className="text-sm font-normal text-muted-foreground"
+      >
+        {strings.scopeDirection}
+      </span>
+    </p>
+  );
+}
+
 function OverviewPageBody({ locale }: { locale: OverviewLocale }) {
   const data = useOverviewData();
   const referenceHardware = useOverviewReference();
@@ -122,27 +149,7 @@ function OverviewPageBody({ locale }: { locale: OverviewLocale }) {
                 <Heading as="h1" level="title">
                   {strings.title}
                 </Heading>
-                <p
-                  data-testid="overview-scope"
-                  aria-label={strings.scopeAria}
-                  className="inline-flex flex-wrap items-baseline gap-x-2 leading-snug"
-                >
-                  <span
-                    data-testid="overview-scope-metric"
-                    className="text-base font-medium text-foreground"
-                  >
-                    {strings.scopeMetric}
-                  </span>{' '}
-                  <span aria-hidden="true" className="text-sm text-muted-foreground">
-                    ·
-                  </span>{' '}
-                  <span
-                    data-testid="overview-scope-direction"
-                    className="text-sm font-normal text-muted-foreground"
-                  >
-                    {strings.scopeDirection}
-                  </span>
-                </p>
+                <OverviewScope locale={locale} />
                 <p className="text-xs leading-snug text-muted-foreground">
                   <span>
                     {strings.sourcePrefix}
@@ -309,7 +316,10 @@ function OverviewControlRow({ locale }: { locale: OverviewLocale }) {
           strings={strings}
         />
       </div>
-      <div className="justify-self-center">{views}</div>
+      <div className="flex flex-col items-center gap-y-1 justify-self-center">
+        <OverviewScope locale={locale} />
+        {views}
+      </div>
       <div className="flex items-center gap-x-2 justify-self-end">
         <OverviewScopeToggles locale={locale} variant="toolbar" />
         <OverviewPresentToggle strings={strings} />
