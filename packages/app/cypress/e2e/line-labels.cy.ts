@@ -156,7 +156,7 @@ describe('Line Labels Toggle', () => {
   });
 
   it('URL param i_advlabel=1 renders parallelism without enabling GPU-count labels', () => {
-    cy.visit('/infx/inference?g_model=deepseek-v4-pro&i_advlabel=1', {
+    cy.visit('/infx/inference?g_model=DeepSeek-V4-Pro&i_advlabel=1', {
       onBeforeLoad(win) {
         win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
       },
