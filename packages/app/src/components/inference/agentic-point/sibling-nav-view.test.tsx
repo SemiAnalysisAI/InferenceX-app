@@ -3,7 +3,7 @@ import * as NextNavigation from 'next/navigation';
 import { beforeEach, expect, it, mock } from 'bun:test';
 
 import type { BenchmarkSibling, BenchmarkSku } from '@/hooks/api/use-benchmark-siblings';
-import { click, get, render, searchParam } from '@/test/dom';
+import { $, click, get, render, searchParam } from '@/test/dom';
 
 const actualNavigation = { ...NextNavigation };
 const go = (href: string) => window.history.replaceState(null, '', href);
@@ -42,4 +42,14 @@ it('opens the next point on the view that is open', () => {
   click(get('[aria-label="Next point"]'));
   expect(window.location.pathname).toBe('/infx/inference/agentic/2');
   expect(searchParam('view')).toBe('timeline');
+});
+
+it('explains the mark on an engine name that carries one', () => {
+  const note = '[data-testid="atom-engine-footnote"]';
+  render(<SiblingNav sku={{ ...sku, framework: 'atom' }} siblings={siblings} />);
+  expect(get('h1').textContent).toEndWith('ATOM¹');
+  expect(get(note).textContent).toStartWith('1 The ATOM engine');
+
+  render(<SiblingNav sku={sku} siblings={siblings} />);
+  expect($(note)).toBeNull();
 });

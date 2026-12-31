@@ -15,8 +15,16 @@ const STRINGS = {
   },
 } as const;
 
-export function AtomEngineFootnote({ className }: { className?: string }) {
+/** With `labels`, shown only when one of them carries the mark. */
+export function AtomEngineFootnote({
+  labels,
+  className,
+}: {
+  labels?: readonly string[];
+  className?: string;
+}) {
   const locale = useLocale();
+  if (labels && !labels.some((label) => label.includes(ATOM_FOOTNOTE_MARKER))) return null;
   return (
     <p
       data-testid="atom-engine-footnote"

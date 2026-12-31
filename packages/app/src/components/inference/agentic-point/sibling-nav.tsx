@@ -24,6 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { AtomEngineFootnote } from '@/components/ui/atom-engine-footnote';
 import { Button } from '@/components/ui/button';
 import { cn, getFrameworkLabel } from '@/lib/shared/utils';
 import { track } from '@/lib/analytics/analytics';
@@ -237,6 +238,7 @@ export function SiblingNav({ sku, siblings }: { sku: BenchmarkSku; siblings: Ben
             : sku.date}
         </span>
       </div>
+      <AtomEngineFootnote labels={[skuHeading(sku)]} className="mb-3" />
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-1.5">
           <span className="text-xs text-muted-foreground">{t.sortBy}</span>

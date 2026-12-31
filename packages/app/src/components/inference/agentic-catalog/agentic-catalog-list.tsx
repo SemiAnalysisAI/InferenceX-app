@@ -1,3 +1,4 @@
+import { AtomEngineFootnote } from '@/components/ui/atom-engine-footnote';
 import type { AgenticCatalogModelGroup } from '@/lib/agentx/agentic-catalog';
 import type { Locale } from '@/lib/i18n/i18n';
 
@@ -78,6 +79,9 @@ export function AgenticCatalogList({
           </div>
         </section>
       ))}
+      <AtomEngineFootnote
+        labels={groups.flatMap((group) => group.cards.map((card) => card.label))}
+      />
     </>
   );
 }
