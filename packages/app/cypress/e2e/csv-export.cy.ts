@@ -1,5 +1,5 @@
 import { captureCsvDownloads, exportFirstChart, readCapturedCsv } from '../support/csv-download';
-import { JOINED_POINT_LAYER, SCATTER_GRAPH } from '../support/scatter-points';
+import { JOINED_POINT_LAYER, SCATTER_GRAPH, visiblePoints } from '../support/scatter-points';
 
 interface ExportRoute {
   route: string;
@@ -9,7 +9,7 @@ interface ExportRoute {
 
 const routes: readonly ExportRoute[] = [
   {
-    route: '/infx/inference?g_model=DeepSeek-V4-Pro',
+    route: '/infx/inference?g_model=DeepSeek-V4-Pro&i_xmode=ttft',
     ready: `${SCATTER_GRAPH} ${JOINED_POINT_LAYER}`,
     headers: ['Hardware Key', 'Throughput/Chip (tok/s)', 'Mean TTFT (s)'],
   },
@@ -55,6 +55,14 @@ describe('CSV download route contract', () => {
         for (const header of headers) expect(lines[0], route).to.contain(header);
         expect(lines.slice(1).join('\n'), `${route} numeric fixture data`).to.match(/\d/u);
         expect(csv, `${route} finite values`).not.to.match(/\b(?:NaN|Infinity|undefined)\b/u);
+        if (!route.startsWith('/infx/inference')) return;
+        const optimal = lines.filter((line) => line.endsWith(',true'));
+        expect(optimal.length, 'optimal rows').to.be.within(1, lines.length - 2);
+        cy.scatterPoints().then((points) => {
+          expect(visiblePoints(points), 'points drawn with Optimal Only on').to.have.length(
+            optimal.length,
+          );
+        });
       });
     }
   });

@@ -119,7 +119,12 @@ import {
   metricCostAssumptions,
 } from '@/components/ui/chart-display-helpers';
 import { ChipBasisCaption } from '@/components/ui/chip-basis-toggle';
-import { metricChartTitle, metricLabel, xAxisLabel } from '@/lib/charts/chart-utils';
+import {
+  metricChartTitle,
+  metricLabel,
+  xAxisLabel,
+  type ParetoDirection,
+} from '@/lib/charts/chart-utils';
 import { exportToCsv } from '@/lib/export/csv-export';
 import { knownIssueCsvNote, matchKnownConfigIssues } from '@/lib/benchmarks/known-issues';
 import {
@@ -1263,6 +1268,9 @@ export default function ChartDisplay({
               yHeader: yMetricLabel(graph.chartDefinition, 'en'),
               yPath: (graph.chartDefinition as ChartDefinition)[selectedYAxisMetric] as string,
               xHeader: xAxisLabel(graph.chartDefinition, 'en'),
+              direction: (graph.chartDefinition as ChartDefinition)[
+                `${selectedYAxisMetric}_roofline`
+              ] as ParetoDirection | undefined,
             },
             powerRole,
           );
@@ -1288,6 +1296,11 @@ export default function ChartDisplay({
             [
               // Scope of this file: what the reader would need to rebuild the same view.
               `Scope: ${graph.sequence}, precisions ${selectedPrecisions.join('|') || 'all'}, ${getViewMode(graphIndex)} view, optimal only ${hideNonOptimal ? 'on' : 'off'}, ${rows.length} rows (${roleRows(visibleOverlayRowsForExport).length} unofficial)`,
+              ...(headers.includes('Optimal')
+                ? [
+                    "Optimal: true for rows on their line's Pareto frontier. With optimal only on, the chart draws only these.",
+                  ]
+                : []),
               ...issueNotes,
               chipBasisCsvNote(
                 chipBasisApplies([...visibleData, ...visibleOverlayRowsForExport])
