@@ -516,6 +516,23 @@ const currentZoomRenderContext = (svg: SVGSVGElement, ctx: RenderContext): Rende
   };
 };
 
+/** Redraws lines and labels. A line still moving to its new place keeps its current shape. */
+const renderRooflines = (
+  layers: readonly LayerConfig<InferenceData>[],
+  zoomGroup: d3.Selection<SVGGElement, unknown, any, any>,
+  ctx: RenderContext,
+): void => {
+  const layer = layers.find(({ key }) => key === 'rooflines');
+  if (layer?.type !== 'custom') return;
+  const moving = zoomGroup
+    .selectAll<SVGPathElement, unknown>('.roofline-path')
+    .nodes()
+    .filter((node) => hasNamedTransition(node, 'data-update'))
+    .map((node) => ({ node, path: node.getAttribute('d') ?? '' }));
+  layer.render?.(zoomGroup, ctx);
+  for (const { node, path } of moving) node.setAttribute('d', path);
+};
+
 const parseHwKeyToLabel = (hwKey: string, model?: string): { name: string; label: string } => {
   const config = getHardwareConfig(hwKey, model);
   return { name: config.label, label: getDisplayLabel(config) };
@@ -4385,14 +4402,7 @@ const ScatterGraph = React.memo(
         (lineLabelsChanged || gradientLabelsChanged || frameworkLabelChanged) &&
         (showLineLabels || showGradientLabels)
       ) {
-        const entranceInFlight = zoomGroup
-          .selectAll<SVGPathElement, unknown>('.roofline-path')
-          .nodes()
-          .some((node) => hasNamedTransition(node, 'data-update'));
-        const rooflineLayer = layersRef.current.find((layer) => layer.key === 'rooflines');
-        if (!entranceInFlight && rooflineLayer?.type === 'custom' && rooflineLayer.render) {
-          rooflineLayer.render(zoomGroup, currentZoomRenderContext(svg, ctx));
-        }
+        renderRooflines(layersRef.current, zoomGroup, currentZoomRenderContext(svg, ctx));
       }
       if (pointLabelsVisible) avoidPointLabelCollisions(zoomGroup);
     }, [
@@ -4411,16 +4421,8 @@ const ScatterGraph = React.memo(
       if (!display) return;
       const labelDisplay = labelDisplayRef.current;
       const { svg, ctx, zoomGroup } = display;
-      const entranceInFlight = zoomGroup
-        .selectAll<SVGPathElement, unknown>('.roofline-path')
-        .nodes()
-        .some((node) => hasNamedTransition(node, 'data-update'));
-
-      if ((labelDisplay.showGradientLabels || labelDisplay.showLineLabels) && !entranceInFlight) {
-        const rooflineLayer = layersRef.current.find((layer) => layer.key === 'rooflines');
-        if (rooflineLayer?.type === 'custom' && rooflineLayer.render) {
-          rooflineLayer.render(zoomGroup, currentZoomRenderContext(svg, ctx));
-        }
+      if (labelDisplay.showGradientLabels || labelDisplay.showLineLabels) {
+        renderRooflines(layersRef.current, zoomGroup, currentZoomRenderContext(svg, ctx));
       }
       if (labelDisplay.pointLabelsVisible) {
         avoidPointLabelCollisions(zoomGroup);

@@ -311,6 +311,37 @@ describe('ScatterGraph toggle decoration', () => {
     unmount();
   });
 
+  it('names a line that appears while another still moves to its new metric', () => {
+    const chartProps = { data: POINTS, transitionDuration: 300 };
+    inferenceState.current = {
+      ...baseInferenceState(),
+      activeHwTypes: new Set(['h100']),
+      showLineLabels: true,
+    };
+    const { container, rerender, unmount } = mountChart(chartProps);
+    const named = () =>
+      [...container.querySelectorAll<SVGGElement>('.line-label')]
+        .filter((label) => label.style.opacity === '1')
+        .map((label) => label.dataset.hwKey)
+        .toSorted();
+    const h100Path = () =>
+      container.querySelector('.roofline-path[data-hw-key="h100"]')!.getAttribute('d');
+    expect(named()).toEqual(['h100']);
+
+    const start = h100Path();
+    chartProps.data = [point('h100', 'fp8', 1, 400, 1), ...POINTS.slice(1)];
+    rerender();
+    inferenceState.current = {
+      ...inferenceState.current,
+      activeHwTypes: new Set(['h100', 'b200']),
+    };
+    rerender();
+
+    expect(named()).toEqual(['b200', 'h100']);
+    expect(h100Path()).toBe(start);
+    unmount();
+  });
+
   it('hides a toggled-off hw via opacity without rebuilding the chart', () => {
     const { container, rerender, unmount } = mountChart();
     const buildsAfterMount = rebuildCount();
