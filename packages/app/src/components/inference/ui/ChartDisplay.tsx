@@ -210,7 +210,8 @@ import WorkflowInfoDisplay from './WorkflowInfoDisplay';
 import { FocusCurveGlow } from './focus-curve-glow';
 import { useFirstChartRenderTiming } from './use-first-chart-render-timing';
 import { useCenterOnEnter } from '@/hooks/useCenterOnEnter';
-import { bestPerRun, type BenchmarkSelection } from '../benchmark/benchmark-data';
+import type { BenchmarkSelection } from '../benchmark/benchmark-data';
+import { bestPerRun } from '../benchmark/overlay-ranking';
 import { subscribeClientSearch, useClientSearch } from '@/hooks/useClientSearch';
 import { replaceClientSearch } from '@/lib/routing/client-navigation';
 import {

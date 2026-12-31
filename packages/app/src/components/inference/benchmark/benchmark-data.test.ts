@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'bun:test';
 
 import { comparisonDomain } from './benchmark-scale';
+import { bestPerRun } from './overlay-ranking';
 import { withoutMapGroupBy } from '@/test/helpers';
 import type { InferenceData } from '@/components/inference/types';
 import { EMPTY_QUICK_FILTERS } from '@/components/inference/utils/quickFilters';
 import { rankSystems } from '@/components/inference/utils/system-readings';
 import {
   benchmarkCurves,
-  bestPerRun,
   bounds,
   bracket,
   compareAt,
