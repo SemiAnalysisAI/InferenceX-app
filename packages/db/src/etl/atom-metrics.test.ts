@@ -194,4 +194,45 @@ describe('ATOM server metrics', () => {
     expect(result.prefixCacheHitsTps.map((p) => p.value)).toEqual([160, 170]);
     expect(result.promptTokensBySource['cache hit (CPU offload)']).toBeUndefined();
   });
+
+  it('charts ATOM host KV cache usage and filters out-of-range values', async () => {
+    const metrics = {
+      ...atomMetrics(),
+      'atom:host_kv_cache_usage_ratio': metric('avg', [0.25, 0.75, 1.5]),
+    };
+    const result = (await computeChartSeries(blob(metrics), { framework: 'atom' }))!;
+    expect(result.hostKvCacheUsage).toEqual([
+      { t: 0, value: 0.25 },
+      { t: 1, value: 0.75 },
+    ]);
+
+    const withoutHost = (await computeChartSeries(blob(atomMetrics()), { framework: 'atom' }))!;
+    expect(withoutHost.hostKvCacheUsage).toEqual([]);
+  });
+
+  it('averages ATOM host KV cache usage across reporting P/D prefill endpoints', async () => {
+    const PREFILL_2 = 'http://10.0.0.3:6100/metrics';
+    const avgOn = (endpointUrl: string, values: number[]) => ({
+      endpoint_url: endpointUrl,
+      timeslices: values.map((avg, index) => ({
+        start_ns: index * 1e9,
+        end_ns: (index + 1) * 1e9,
+        avg,
+      })),
+    });
+    const metrics = {
+      ...atomPdMetrics(),
+      'atom:host_kv_cache_usage_ratio': {
+        series: [avgOn(PREFILL, [0.4, 0.6]), avgOn(PREFILL_2, [0.6, 0.8])],
+      },
+    };
+    const result = (await computeChartSeries(blob(metrics), {
+      framework: 'mooncake-atom',
+      disagg: true,
+    }))!;
+    expect(result.hostKvCacheUsage).toEqual([
+      { t: 0, value: 0.5 },
+      { t: 1, value: 0.7 },
+    ]);
+  });
 });
