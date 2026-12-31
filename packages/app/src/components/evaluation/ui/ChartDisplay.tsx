@@ -10,6 +10,7 @@ import { useEvaluation } from '@/components/evaluation/EvaluationContext';
 import EvaluationTable from '@/components/evaluation/ui/EvaluationTable';
 import { InlineNudgeSlot } from '@/components/nudges/inline-nudge-slot';
 import { NUDGE_SLOTS } from '@/lib/nudges/inline-slot';
+import { AtomEngineFootnote } from '@/components/ui/atom-engine-footnote';
 import { Card } from '@/components/ui/card';
 import { ChartShareActions } from '@/components/ui/chart-display-helpers';
 import { ChartSection } from '@/components/ui/chart-section';
@@ -251,6 +252,10 @@ export default function EvaluationChartDisplay() {
                   {caption}
                   <InlineNudgeSlot slot={NUDGE_SLOTS.evaluationTable} className="mb-3" />
                   <EvaluationTable data={tableData} />
+                  <AtomEngineFootnote
+                    labels={tableData.map((row) => row.engineLabel)}
+                    className="mt-3"
+                  />
                   <div className="mt-3">{footer}</div>
                 </>
               )

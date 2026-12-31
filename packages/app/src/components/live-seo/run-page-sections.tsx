@@ -2,6 +2,7 @@ import { ArrowLeft } from 'lucide-react';
 import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
 
 import { fmtCostPerMtok, fmtGpuHour, fmtMs, fmtThroughput } from '@/components/live-seo/format';
+import { AtomEngineFootnote } from '@/components/ui/atom-engine-footnote';
 import { EmptyState } from '@/components/ui/empty-state';
 import { OfficialPreviewNotices } from '@/components/ui/official-preview-notice';
 import { Stat } from '@/components/ui/stat';
@@ -126,6 +127,7 @@ export function RunDetailContent({
                   valueClassName="whitespace-normal"
                 />
               </dl>
+              <AtomEngineFootnote labels={data.frameworks} className="mt-3" />
 
               <section
                 aria-labelledby="run-ladder"

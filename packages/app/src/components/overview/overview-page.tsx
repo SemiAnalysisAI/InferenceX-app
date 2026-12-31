@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 
 import { TCO_SOURCE_URL } from '@semianalysisai/inferencex-constants';
 
+import { AtomEngineFootnote } from '@/components/ui/atom-engine-footnote';
 import { Card } from '@/components/ui/card';
 import { ControlPanel } from '@/components/ui/control-panel';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -386,6 +387,12 @@ function OverviewMatrixSection({ locale }: { locale: OverviewLocale }) {
                 strings={strings}
                 comparisonMode={data.comparisonMode}
                 referenceHardware={referenceHardware}
+              />
+              <AtomEngineFootnote
+                labels={data.models.flatMap((model) =>
+                  model.platforms.map(({ read }) => read.config?.frameworkLabel ?? ''),
+                )}
+                className="mt-1"
               />
             </div>
           </>
