@@ -1827,7 +1827,7 @@ differing plan or case fields), or `unreadable` when the scorer could not read t
 Published pairs come from the trusted Video Quality artifact of the bundle's workload, chosen by
 its `workload_plan.plan_id` and, for Wan2.2, GPU generation (`h3-quality` for
 `h3-native-engine-release-v2`, `h3-v2-release-v2-quality` for `h3-shared-release-v2`,
-`wan22-hopper-quality` on H100/H200 or `wan22-blackwell-quality` on B200/B300 for
+`wan22-hopper-quality` on H100/H200 for
 `wan22-t2v-a14b-release-v1`. For `wan22-t2v-a14b-720p-shared-release-v1`, the families are
 `wan22-v2-hopper-quality` on H100/H200, `wan22-v2-blackwell-quality` on B200/B300 and
 `wan22-v2-rubin-quality` on VR200, none for any other plan or hardware), attached once at publication.
@@ -1856,7 +1856,7 @@ filesystem paths, raw decoder error text and reference arrays are excluded.
 
 H3 的 `h3-native-engine-release-v2` 读取 `h3-quality`，`h3-shared-release-v2` 读取 `h3-v2-release-v2-quality`。Wan2.2 还按 GPU 代际选择。
 
-- `wan22-t2v-a14b-release-v1` 在 H100/H200 上读取 `wan22-hopper-quality`，在 B200/B300 上读取 `wan22-blackwell-quality`。
+- `wan22-t2v-a14b-release-v1` 在 H100/H200 上读取 `wan22-hopper-quality`。
 - `wan22-t2v-a14b-720p-shared-release-v1` 在 H100/H200 上读取 `wan22-v2-hopper-quality`，在 B200/B300 上读取 `wan22-v2-blackwell-quality`，在 VR200 上读取 `wan22-v2-rubin-quality`。
 
 其他组合不读取质量产物。Wan2.2 参考视频由官方 Diffusers pipeline 在同代 GPU 上使用和引擎相同的 CUDA generator 噪声生成。`reference.hardware` 列出适用硬件。发布时一次性附加配对，参考视频 URL 指向公开 release MP4 的存储副本。

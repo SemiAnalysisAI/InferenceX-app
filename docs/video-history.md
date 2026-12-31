@@ -108,7 +108,7 @@ and the Wan2.2 families below. Append `-quality-<run>-<attempt>` to the descript
 
 | Wan2.2 workload | H100 and H200     | B200 and B300        | VR200            |
 | --------------- | ----------------- | -------------------- | ---------------- |
-| 480p            | `wan22-hopper`    | `wan22-blackwell`    | None             |
+| 480p            | `wan22-hopper`    | None                 | None             |
 | 720p            | `wan22-v2-hopper` | `wan22-v2-blackwell` | `wan22-v2-rubin` |
 
 Wan2.2 references are per GPU generation. The official Diffusers
@@ -190,7 +190,11 @@ Wan2.2 描述文件在 `hardware` 中列出所覆盖的硬件 key，评分器只
 
 POST 用 GitHub 仓库级产物名称筛选查找这些产物，从结果产物所属的 attempt 开始，一直查到运行的最新 attempt。后续 attempt 的质量产物也会为未重跑的早期结果包评分。
 
-查找哪个名称由 `quality-family.ts` 按 manifest 中的 `workload_plan.plan_id` 决定，Wan2.2 再按硬件决定：`h3-native-engine-release-v2` 只读取 `h3-quality`，`h3-shared-release-v2` 只读取 `h3-v2-release-v2-quality`，`wan22-t2v-a14b-release-v1`（480p）和 `wan22-t2v-a14b-720p-shared-release-v1`（720p）按上表匹配。
+`quality-family.ts` 按 manifest 中的 `workload_plan.plan_id` 选择质量产物。
+
+`h3-native-engine-release-v2` 只读取 `h3-quality`，`h3-shared-release-v2` 只读取 `h3-v2-release-v2-quality`。
+
+Wan2.2 再按硬件选择。`wan22-t2v-a14b-release-v1`（480p）和 `wan22-t2v-a14b-720p-shared-release-v1`（720p）按上表匹配。
 
 其他计划或硬件不读取任何产物。
 

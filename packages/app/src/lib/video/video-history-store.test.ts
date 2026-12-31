@@ -452,7 +452,7 @@ describe('projection versions', () => {
       // VR200 is new to video deployments. Existing snapshots and clips use other hardware.
       // Withdrawals apply only when reading results from the recorded entries.
       // Reference family selection affects the separate quality attachment, not History entries.
-      sources: '0d789a217c057e1e3b0c9a35da479cd991d8d2186be6d07cecde992f93a5d2af',
+      sources: '89f079e853b7dcd33632b35f0520a76f533c08d335091e62c4fbccab02bfbd44',
     });
   });
 
