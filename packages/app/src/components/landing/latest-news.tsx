@@ -1,23 +1,14 @@
 import { ArrowRight } from 'lucide-react';
 
 import { LandingTrackedLink } from '@/components/landing/landing-analytics';
-import { LANDING_ENTRIES, NewsDialogFeed } from '@/components/news/news-dialog-feed';
-import { NEWS_LABELS, NewsDialogFooter } from '@/components/news/news-dialog-footer';
+import { LANDING_ENTRIES } from '@/components/news/news-dialog-feed';
+import { NEWS_LABELS } from '@/components/news/news-dialog-footer';
 import { NewsFeedPromptButton } from '@/components/news/news-feed-prompt-button';
 import { NewsRow } from '@/components/news/news-row';
 import { Card } from '@/components/ui/card';
 import { analyticsPlacement } from '@/lib/analytics/placement';
 import { type Locale, localePath } from '@/lib/i18n/i18n';
 import { getAllNews } from '@/lib/news/news';
-
-export function LandingNewsFeed({ locale }: { locale: Locale }) {
-  return (
-    <>
-      <NewsDialogFeed locale={locale} />
-      <NewsDialogFooter locale={locale} />
-    </>
-  );
-}
 
 export function LatestNews({ locale = 'en' }: { locale?: Locale }) {
   const entries = getAllNews().slice(0, LANDING_ENTRIES);

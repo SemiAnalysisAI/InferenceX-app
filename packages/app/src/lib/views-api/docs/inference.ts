@@ -223,8 +223,8 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'boolean',
     description: text(
-      'Return only boundary points per hardware, precision and snapshot date. Measured-power gauges use the higher-power outer envelope, matching the chart; other metrics use their Pareto frontier. The power envelope is not an efficiency recommendation.',
-      '仅返回每个硬件在各精度、各快照日期上的边界点。实测功耗指标与图表一致，保留较高功耗侧的外包络；其他指标保留各自的帕累托前沿。功耗包络不构成能效推荐。',
+      'Return only boundary points per hardware, precision and snapshot date. In JSON, group points by curveDate when present, otherwise date. The date and runId of each measurement identify its producing run. Measured-power gauges use the higher-power outer envelope, matching the chart. Other metrics use their Pareto frontier. The power envelope is not an efficiency recommendation.',
+      '仅返回每个硬件在各精度、各快照日期上的边界点。JSON 中的测量点按 curveDate 分组，未提供该字段时按 date 分组。date 和 runId 仍对应实际测得该点的运行。实测功耗指标与图表一致，保留较高功耗侧的外包络。其他指标保留各自的帕累托前沿。功耗包络不构成能效推荐。',
     ),
     schema: { type: 'boolean', default: true },
     example: 'true',
@@ -235,8 +235,8 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'boolean',
     description: text(
-      'Defaults to true. For each SKU, score frameworks within the selected precisions by the area their measured Pareto frontiers dominate from the origin. Lower-is-better axes use reciprocals so $/M tok and tok/$ pick the same line. Unmeasured ranges earn no credit. best=false keeps all selected series. The standard official dashboard keeps vLLM and SGLang separate on the same SKU. This stateless API can return both. To reproduce the chart, pass its visible hardware keys in gpus and match its best setting. Changing the model resets manual legend choices to that model’s defaults.',
-      '默认为 true。对每个 SKU，仅在选定的精度范围内比较框架。按实测 Pareto 前沿相对原点覆盖的面积计分，未测区间不计分。对越低越好的指标先取倒数，因此 $/M tok 与 tok/$ 会选出同一条曲线。best=false 保留所有符合筛选条件的序列。官方仪表板默认不会同时显示同一 SKU 的 vLLM 和 SGLang 曲线。接口无状态，可以同时返回两者。复现图表时，请将实际显示的硬件键传给 gpus，并沿用图表的 best 设置。切换模型会将手动选择的图例项重置为新模型的默认值。',
+      'Defaults to true. For each SKU, score frameworks within the selected precisions by the area their measured Pareto frontiers dominate from the origin. Lower-is-better axes use reciprocals so $/M tok and tok/$ pick the same line. Unmeasured ranges earn no credit. Best per SKU retains each whole-curve winner and eligible TileRT curves. At a given speed, systemRank considers only returned curves covering that speed. best=false keeps all selected series. The standard official dashboard keeps vLLM and SGLang separate on the same SKU. This stateless API can return both. To reproduce the chart, pass its visible hardware keys in gpus and match its best setting. Changing the model resets manual legend choices to that model’s defaults.',
+      '默认为 true。对每个 SKU，仅在选定的精度范围内比较框架。按实测 Pareto 前沿相对原点覆盖的面积计分，未测区间不计分。对越低越好的指标先取倒数，因此 $/M tok 与 tok/$ 会选出同一条曲线。每个 SKU 选取整条曲线得分最高的配置，并保留符合条件的 TileRT 曲线。systemRank 仅对返回的曲线中覆盖目标速度的曲线排名。best=false 保留所有符合筛选条件的序列。官方仪表板默认不会同时显示同一 SKU 的 vLLM 和 SGLang 曲线。接口无状态，可以同时返回两者。复现图表时，请将实际显示的硬件键传给 gpus，并沿用图表的 best 设置。切换模型会将手动选择的图例项重置为新模型的默认值。',
     ),
     schema: { type: 'boolean', default: true },
     example: 'true',
@@ -391,8 +391,8 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'string',
     description: text(
-      'Up to 8 comma-separated positive x values in xAxis units. readings[].value follows the drawn monotone spline and is null outside the measured range. For interactivity with tokensPerDollarH, tokensPerDollarR or tpPerGpu, systemRank ranks the highest reading per GPU among the returned curves at each target and source. On mobile this includes only the curves visible after Best per SKU and engine selection. JSON only.',
-      '最多 8 个以逗号分隔的正数 x 值，单位与 xAxis 相同。readings[].value 按图表所用的单调样条插值，超出实测范围时为 null。横轴为 interactivity 且指标为 tokensPerDollarH、tokensPerDollarR 或 tpPerGpu 时，按来源和目标速度分别排名。每种 GPU 在返回的曲线中取最高读数，名次见 systemRank。移动端仅对应用「每个 SKU 仅显示最佳配置」和引擎筛选后仍可见的曲线排名。仅支持 JSON。',
+      'Up to 8 comma-separated positive x values in xAxis units. readings[].value follows the drawn monotone spline and is null outside the measured range. For interactivity with tokensPerDollarH, tokensPerDollarR or tpPerGpu, systemRank orders the best eligible reading per accelerator at each target within each source. The homepage uses official curves at a default P90 target of 300 tok/s/user. The dashboard defaults to 350 tok/s/user on direct entry. Match its visible selection and pass readAt explicitly. JSON only.',
+      '最多 8 个以逗号分隔的正数 x 值，单位与 xAxis 相同。readings[].value 按图表所用的单调样条插值，超出实测范围时为 null。横轴为 interactivity 且指标为 tokensPerDollarH、tokensPerDollarR 或 tpPerGpu 时，按来源和目标速度分别排名。每种加速器取符合条件的最高读数，名次见 systemRank。首页仅比较官方结果，默认目标为 P90 速度 300 tok/s/user。直接进入仪表板时，默认目标为 350 tok/s/user。复现时请沿用图表中可见的配置并显式指定 readAt。仅支持 JSON。',
     ),
     schema: { type: 'string' },
     example: '30,60',
@@ -475,8 +475,8 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'enum',
     description: text(
-      'The API CSV contains plotted measurements. The mobile CSV exports estimates at the chosen speed, available through readAt in JSON. For All in Measured the API CSV uses tableRows with unavailable y cells blank. Below utilization 100 every row adds utilization and hiddenByUtilization. If no point remains, one row carries just those two. readAt, breakdownAt, serviceCompare, roleShare, powerFit, powerBreakdown, headroom and sizing require JSON and return 400 with CSV.',
-      '接口的 CSV 导出图表中的实测点。移动端 CSV 导出所选速度处的估算值，可通过 readAt 获取对应的 JSON 数据。对于整体实测指标，接口 CSV 导出 tableRows，不可用的 y 留空。utilization 低于 100 时，每行另含 utilization 与 hiddenByUtilization。若无剩余数据点，则只返回含这两列的一行。readAt、breakdownAt、serviceCompare、roleShare、powerFit、powerBreakdown、headroom 和 sizing 仅支持 JSON，与 CSV 同用时返回 400。',
+      'The API CSV contains plotted measurements. The accelerator dashboard CSV exports estimates at the chosen speed, available through readAt in JSON. For All in Measured the API CSV uses tableRows with unavailable y cells blank. Below utilization 100 every row adds utilization and hiddenByUtilization. If no point remains, one row carries just those two. readAt, breakdownAt, serviceCompare, roleShare, powerFit, powerBreakdown, headroom and sizing require JSON and return 400 with CSV.',
+      '接口的 CSV 导出图表中的实测点。加速器对比视图的 CSV 导出所选速度处的估算值，可通过 readAt 获取对应的 JSON 数据。对于整体实测指标，接口 CSV 导出 tableRows，不可用的 y 留空。utilization 低于 100 时，每行另含 utilization 与 hiddenByUtilization。若无剩余数据点，则只返回含这两列的一行。readAt、breakdownAt、serviceCompare、roleShare、powerFit、powerBreakdown、headroom 和 sizing 仅支持 JSON，与 CSV 同用时返回 400。',
     ),
     schema: { type: 'string', enum: ['json', 'csv'], default: 'json' },
     example: 'csv',
@@ -492,7 +492,13 @@ const pointSchema = objectSchema(
     concurrency: numberSchema,
     topologyKey: stringSchema,
     tp: numberSchema,
-    date: { type: 'string', format: 'date' },
+    date: { type: 'string', format: 'date', description: 'Day this point was measured.' },
+    curveDate: {
+      type: 'string',
+      format: 'date',
+      description:
+        'Plotted snapshot date when different from date. Group by curveDate ?? date within a series and precision to match frontier flags and readAt.',
+    },
     runId: integerSchema,
     frontier: booleanSchema,
     bestPerSku: booleanSchema,
@@ -1011,7 +1017,7 @@ const responseSchema = objectSchema(
             precision: stringSchema,
             powerRole: { type: ['string', 'null'] },
             label: stringSchema,
-            date: stringSchema,
+            date: { ...stringSchema, description: 'Snapshot date of the plotted curve.' },
             xMin: { ...numberSchema, description: 'Start of the measured range.' },
             xMax: { ...numberSchema, description: 'End of the measured range.' },
             value: nullableNumber('Curve value at `at`; null outside xMin to xMax.'),
@@ -1019,7 +1025,7 @@ const responseSchema = objectSchema(
               ...integerSchema,
               minimum: 1,
               description:
-                'For interactivity with tokensPerDollarH, tokensPerDollarR or tpPerGpu. One-based rank by descending value at the same speed within one source. Only the highest finite reading per GPU (hwKey before the first underscore) among the returned series gets a rank. Ties use ascending hwKey, precision and date in code-unit order.',
+                'For interactivity with tokensPerDollarH, tokensPerDollarR or tpPerGpu. One-based rank by descending value at the same speed within one source. Only the highest finite reading per accelerator (hwKey before the first underscore) among the returned series gets a rank. Ties use ascending hwKey, precision and date in code-unit order.',
             },
             ratioToBaseline: nullableNumber(
               'value ÷ the baseline value at the same x; null when either is missing.',

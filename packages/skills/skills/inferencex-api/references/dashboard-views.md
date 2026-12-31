@@ -89,9 +89,8 @@ The evaluation, historical, calculator, fleet, first-token and cache-reuse pages
 DeepSeek V4.1 Flash. `defaults` in `/api/v1/views/options` keeps `DeepSeek-V4-Pro` with `8k/1k`.
 DeepSeek V4.1 Flash is first in the shared model selector and `/api/v1/views/options` model list;
 the remaining models keep their relative order.
-The homepage and comparison-page featured model lists also lead with DeepSeek V4.1 Flash,
-and their dashboard button opens its model route. This changes navigation order only,
-not comparison calculations or API model requirements.
+The homepage compares accelerators using official DeepSeek V4.1 Flash results.
+The comparison page also lists this model first and links to its dashboard.
 Locked model routes and relocked selections also fall back to DeepSeek V4.1 Flash.
 This is a UI feature gate, not an API access restriction.
 
@@ -103,13 +102,13 @@ This is a UI feature gate, not an API access restriction.
 `/api/v1/views/options` 的 `defaults` 仍为 `DeepSeek-V4-Pro` 和 `8k/1k`。
 共享模型选择器和 `/api/v1/views/options` 返回的模型列表均将 DeepSeek V4.1 Flash 排在首位，
 其余模型的相对顺序不变。
-首页和比较页的推荐模型列表也将 DeepSeek V4.1 Flash 排在首位，仪表盘按钮进入该模型页面。
-这只改变导航顺序，不影响比较计算或 API 的模型参数要求。
+首页使用 DeepSeek V4.1 Flash 的官方结果对比加速器。
+比较页也将此模型排在首位，并提供仪表板链接。
 被功能开关拦截的模型页面和重新锁定后的模型选择也回退到 DeepSeek V4.1 Flash。
 这是 UI 功能开关，不限制 API 访问。
 
-Inference places Scenario beside Cost Tier and TCO Basis below the plot on desktop
-and mobile. An empty selection keeps Scenario below the empty chart for recovery.
+In Full controls, Inference places Scenario beside Cost Tier and TCO Basis below the
+plot on desktop and mobile. An empty selection keeps Scenario below the empty chart for recovery.
 The shared Scenario control, including its label and help icon, is omitted when
 there is only one available scenario. Multiple scenarios remain selectable.
 This visibility rule is presentation-only: the selected scenario, API parameters,
@@ -457,15 +456,24 @@ to match the dashboard. For AgentX (`scenario=agentic-traces`) on Qwen3.8-Flash-
 Qwen3.5, GLM-5.2 and GLM-5.3-Flash, this selects both FP4 and FP8 when available.
 Pass `precisions=fp8` to restrict the comparison to available FP8 results.
 
-Best per SKU ranks only points in the selected precisions. For example,
-`precisions=fp8&best=true` selects the best FP8 configuration per SKU; a faster
-FP4 configuration cannot displace it. The dashboard applies the same scope to
-both official and unofficial-overlay selections.
+Best per SKU scores only points in the selected precisions. For example,
+`precisions=fp8&best=true` limits the candidates to FP8. The dashboard applies
+the same scope to both official results and unofficial overlays.
 
-Within a SKU, each candidate is scored by the area its measured Pareto frontier
-dominates (hypervolume from the origin; lower-is-better axes are taken as
-reciprocals, so `$/M tok` and `tok/$` pick the same line). A curve earns nothing
-where it has no measurement.
+Within a SKU, each candidate’s score is the area dominated by its whole measured
+Pareto frontier, measured from the origin. Lower-is-better axes use reciprocals,
+so `$/M tok` and `tok/$` pick the same line. A curve earns nothing where it has
+no measurement. The filter keeps the winner per SKU and eligible TileRT curves.
+Only then does `systemRank` select the highest reading per accelerator from the
+displayed curves covering the target speed. To compare all matching software
+configurations, explicitly choose `best=false` and report that scope.
+
+In the JSON response, `series[].points[].date` is the day of the measurement.
+The optional `curveDate` identifies its plotted snapshot when different. Group
+points by `curveDate ?? date` within the same source, series and precision.
+This keeps stitched measurements together for `frontier` and `readAt`. Preserve
+each point’s own `date` and `runId` when citing the underlying tests. A reading’s
+`date` names the snapshot, which may include earlier runs.
 
 Qwen3.5 and GLM-5.2 default to `xmode=e2e`. PowerX energy and power metrics
 include every compatible accelerator when `gpus` is omitted. For other metrics
@@ -1040,28 +1048,54 @@ when `optimal=false` returns more points, and assumes the chart's default axis s
 accepted keys. `ratioToBaseline` divides `value` by the baseline's value at the same x (the
 vertical ruler), and `xMaxRatioToBaseline` divides `xMax` by the baseline's (the horizontal ruler).
 
-The phone ranks only the visible curves after Best per SKU, engine and legend selection.
-The standard official dashboard keeps vLLM and SGLang separate on the same SKU.
-An unrestricted `best=false` API read can return both, changing the candidates.
-Match the displayed `best` setting and pass the effective `hwKey` values in `gpus`.
-Include every visible key to reproduce the full list. For a two-GPU comparison use
-`model=DeepSeek-V4.1-Flash&scenario=agentic-traces&percentile=p90&precisions=fp4&xmode=interactivity&metric=y_tokensPerDollarH&gpus=b300_dynamo-sglang,b200_dynamo-sglang&best=true&readAt=350&readBaseline=b200_dynamo-sglang`.
+The homepage (`/` and `/zh`) starts with B200 versus MI355X when both have official
+AgentX estimates at 300 tok/s/user at P90. The browser link
+`/infx/inference/deepseek-v41-flash?i_accelerators=b200%2Cmi355x&i_speed=300&i_prec=fp4&i_seq=agentic-traces`
+opens the same pair and speed with FP4 and AgentX pinned. Model links also accept
+`i_accelerators` and `i_speed` together without the precision and scenario pins.
+An explicit pair pick on the default official FP4 AgentX ranking can also create
+this link. A custom selection or a speed change on the ranking stays local.
+For the equivalent API readings, use
+`/api/v1/views/inference?model=DeepSeek-V4.1-Flash&scenario=agentic-traces&precisions=fp4&percentile=p90&xmode=interactivity&metric=y_tokensPerDollarH&tokenBasis=total&tcoBasis=external&memoryBasis=provisioned&best=true&optimal=true&readAt=300`.
+
+Linked official comparisons preserve the selected pricing. The browser omits
+the defaults `i_metric=y_tokensPerDollarH` and `i_mem=provisioned`. Only ownership
+supports `i_mem=by-use`. Rental uses `i_metric=y_tokensPerDollarR` and throughput
+uses `i_metric=y_tpPerGpu`. Map `i_metric` to `metric`, `i_mem` to `memoryBasis`
+and `i_speed` to `readAt`. Use the ordered pair in `i_accelerators` to select
+the subject and baseline from the returned rankings.
+
+In the 2026-12-23 snapshot, this `best=true` request returned 15 curves. At 300,
+the ranked readings for `b200_dynamo-sglang` (Dec 23) and `mi355x_vllm` (Dec 21)
+were 289.5M and 207.7M tok/$ respectively. The same curves reversed order at
+`readAt=400` with estimates of 95.89M and 111.9M tok/$. Recheck unpinned results.
+
+On desktop and phone, eligible AgentX visits to `/infx/inference` without a target
+default to 350 tok/s/user when covered. Links with unrelated chart filters open
+the full chart. **Full controls** opens chart settings. Match the chart’s `best` and
+pass every visible `hwKey` in `gpus` to reproduce a filtered ranking. The official
+dashboard keeps vLLM and SGLang separate on the same SKU. An unrestricted `best=false`
+API read can return both. Match the date, run, precision, percentile and target speed.
 
 Set `readAt` to the displayed speed in tok/s/user. Ownership uses `tokensPerDollarH`
 with the displayed `tcoBasis` and `memoryBasis`. Rental uses `tokensPerDollarR` and
-throughput uses `tpPerGpu`. For these metrics, group by `at` and `source`, then sort
-rows with `systemRank` ascending. Rank 1 is the highest finite value. Only one curve
-per GPU (`hwKey` before the first underscore) receives a rank. Equal values sort by
-ascending `hwKey`, `precision` and `date` in code-unit order. Check preview flags
-and keep unofficial runs separate.
+throughput uses `tpPerGpu`. For these metrics on the interactivity axis, group by
+`at` and `source`, then sort rows with `systemRank` ascending. Rank 1 is the highest
+finite value. Only one curve per accelerator (`hwKey` before the first underscore)
+receives a rank. Equal values sort by ascending `hwKey`, `precision` and `date` in
+code-unit order. Check preview flags. Compare official results, dates and unofficial
+runs in separate groups.
 
-Use the two ranked curves to compare each GPU’s best visible result. For the same
-framework, match `series[].framework` and precision among the visible curves, including
-unranked ones. Identical frameworks can use different deployments. Set `readBaseline`
-to the reference curve's key. The phone CSV reports estimates at the selected speed
-and `change_fraction` for comparisons. Reproduce that fraction as `ratioToBaseline − 1`
-using JSON, and multiply by 100 for a percentage. Leave missing comparisons unavailable.
-The API CSV contains measured points and cannot be combined with `readAt`.
+Compare the two accelerators’ best visible readings within one group. Their serving
+software may differ. For B200 versus MI355X, repeat the query with the URL-encoded
+`curve` of the ranked MI355X reading as `readBaseline`. B200’s `ratioToBaseline − 1`
+equals the dashboard’s CSV `change_fraction`. Multiply by 100 for a percentage. Omit
+the change for a missing reading or a nonpositive baseline. The accelerator CSV
+exports target estimates. `best_per_sku` records the chart filter applied before
+ranking. Use the visible hardware keys and selected precisions in the export
+notes. `curve_date` identifies the snapshot curve and `measurement_dates` the test
+days at or bracketing the target. A comparison also includes the baseline dates.
+API CSV exports measured points and cannot include `readAt`.
 
 `currentConfig` keeps one serving configuration in the current series and overlays;
 `baselineConfig` does the same for the comparison dates or runs and requires `dates`, or
@@ -1081,25 +1115,48 @@ details are withheld return 400 for both, as they do for `serviceCompare` and `p
 `ratioToBaseline` 为同一 x 处 `value` 与基准值之比（垂直标尺），`xMaxRatioToBaseline` 为 `xMax` 与基准曲线
 `xMax` 之比（水平标尺）。
 
-移动端仅对应用「每个 SKU 仅显示最佳配置」、引擎筛选和图例选择后仍可见的曲线排名。
-官方仪表板默认不会同时显示同一 SKU 的 vLLM 和 SGLang 曲线。接口无状态，
-单独设置 `best=false` 可能同时返回两者，改变候选范围。复现完整列表时，请沿用页面的
-`best` 设置，并将所有可见的 `hwKey` 传给 `gpus`。如果只比较两种 GPU，可使用
-`model=DeepSeek-V4.1-Flash&scenario=agentic-traces&percentile=p90&precisions=fp4&xmode=interactivity&metric=y_tokensPerDollarH&gpus=b300_dynamo-sglang,b200_dynamo-sglang&best=true&readAt=350&readBaseline=b200_dynamo-sglang`。
+当 B200 和 MI355X 在 P90 速度 300 tok/s/user 下都有官方 AgentX 估算值时，首页（`/` 和 `/zh`）
+默认对比这两种加速器。首页链接用 `i_prec=fp4` 和 `i_seq=agentic-traces` 固定精度和场景。
+模型页面也接受只含 `i_accelerators` 和 `i_speed` 的链接。按加速器键的顺序从排名中选取比较对象
+和基准。使用接口时，请按上例传入 DeepSeek V4.1 Flash、FP4、P90 等参数和 `readAt=300`。
+在默认的官方 FP4 AgentX 排名中选定两款加速器也可以生成这类链接。
+仅调整排名所用的速度或对比自定义配置时，网址保持不变。
+
+官方对比链接保留所选指标和内存口径，省略默认值 `i_metric=y_tokensPerDollarH` 和
+`i_mem=provisioned`。仅自有成本支持 `i_mem=by-use`。租赁成本使用 `i_metric=y_tokensPerDollarR`，
+单芯片吞吐量使用 `i_metric=y_tpPerGpu`。接口中 `i_metric`、`i_mem` 和 `i_speed` 分别对应
+`metric`、`memoryBasis` 和 `readAt`。
+
+「每个 SKU 仅显示最佳配置」（`best=true`）按整条实测帕累托前沿支配的面积计分。
+每个 SKU 选取得分最高的曲线，并保留符合条件的 TileRT 曲线。随后仅在覆盖所选 P90 速度的
+可见曲线中计算 `systemRank`。如需比较所有符合筛选条件的软件配置，明确使用 `best=false` 并注明范围。
+
+在 2026 年 12 月 23 日的快照中，上述 `best=true` 请求返回 15 条曲线。在 300 tok/s/user 时，
+`b200_dynamo-sglang`（12 月 23 日）与 `mi355x_vllm`（12 月 21 日）的估算值分别为
+289.5M 和 207.7M tok/$。改为 `readAt=400` 后两者排序反转，分别为 95.89M 和 111.9M tok/$。
+请重新核对未指定日期的结果。
+
+在桌面和移动设备上，从符合条件的 AgentX 入口 `/infx/inference` 直接进入且未指定目标速度时，
+若有数据覆盖则默认使用 350 tok/s/user。带无关图表筛选参数的链接会打开完整图表。
+可通过完整控件调整图表。复现筛选后的排名时，请沿用页面的 `best` 设置，
+将所有可见的 `hwKey` 传给 `gpus`。官方仪表板不会同时显示同一 SKU 的 vLLM 和 SGLang 曲线。
+无其他限制的 `best=false` 请求可同时返回两者。请保持日期、运行、精度、分位数和目标速度一致。
 
 将 `readAt` 设为页面当前速度，单位为 tok/s/user。自有成本使用 `tokensPerDollarH`，
 并沿用页面的 `tcoBasis` 与 `memoryBasis`。租赁成本使用 `tokensPerDollarR`，吞吐量使用 `tpPerGpu`。
-上述指标按目标速度 `at` 和来源 `source` 分组。每组取带 `systemRank` 的读数，按名次升序排列。
-第 1 名对应最高有效读数。每种 GPU（`hwKey` 中首个下划线前的部分）仅一条曲线入选。
+在交互性横轴上，上述指标按目标速度 `at` 和来源 `source` 分组。每组取带 `systemRank` 的读数，
+按名次升序排列。第 1 名对应最高有效读数。每种加速器（`hwKey` 首个下划线前的部分）仅一条曲线入选。
 读数相同时，依次按 `hwKey`、`precision`、`date` 的字符编码升序排列。
-请核对预览标记，并将非官方运行单独列出。
+请核对预览标记，分开查看官方结果、各对比日期和各非官方运行。
 
-比较两种 GPU 各自可见的最佳结果时，使用两条入选曲线。比较同一框架时，
-从可见曲线中选取 `series[].framework` 与精度均相同的两条曲线，即使它们没有名次也可比较。
-框架相同并不意味着部署配置相同。将基准曲线的键传给 `readBaseline`。
-移动端 CSV 导出所选速度处的估算值，对比时还包含相对变化量 `change_fraction`。
-用 JSON 返回的 `ratioToBaseline − 1` 可复现该值，再乘 100 即为变化百分比。
-任一读数缺失时不计算变化。接口 CSV 导出实测点，不能与 `readAt` 同用。
+在同一组内比较两种加速器各自可见的最佳读数，允许使用不同的推理软件。对比 B200 与 MI355X 时，
+将 MI355X 入选读数的 `curve` 键做 URL 编码后，作为 `readBaseline` 加入同一请求。
+B200 的 `ratioToBaseline − 1` 即仪表板 CSV 中的 `change_fraction`，乘 100 后为变化百分比。
+任一读数缺失或基准不大于零时不计算变化。加速器 CSV 导出目标速度处的估算值。
+`best_per_sku` 表示排名之前是否按 SKU 筛选最佳配置。导出说明列出可见的硬件键和所选精度。
+`curve_date` 表示曲线所属的快照日期，`measurement_dates` 表示目标速度处或两侧测量点的实测日期。
+对比结果还包含基准曲线和基准测量点的日期。
+接口 CSV 导出实测点，不能与 `readAt` 同用。
 
 `currentConfig` 让当前序列与叠加运行只保留一个服务配置；`baselineConfig` 对用于比较的日期或运行应用同样的筛选，
 须指定 `dates`，或同时指定 `start` 和 `end`。两者均传入 `/api/v1/views/overview` 中该配置完整的 `key`，并进行

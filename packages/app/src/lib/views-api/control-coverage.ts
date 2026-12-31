@@ -32,15 +32,20 @@ export const CONTROL_API_COVERAGE = {
   g_tco: inference('tcoBasis'),
   g_chips: inference('chipBasis'),
   g_engine: inference('engine'),
-  i_seq: inference('scenario'),
-  i_prec: inference('precisions'),
-  i_metric: inference('metric'),
+  // Linked comparisons keep i_accelerators and i_speed outside PARAM_DEFAULTS.
+  // Select the ordered pair from the rankings at readAt and use readBaseline for its ratio.
+  i_seq: inference('scenario', 'The landing comparison pins agentic-traces.'),
+  i_prec: inference('precisions', 'The landing comparison pins fp4.'),
+  i_metric: inference(
+    'metric',
+    'Linked comparisons default to y_tokensPerDollarH and can select y_tokensPerDollarR or y_tpPerGpu.',
+  ),
   i_costs: inference('userCosts'),
   i_revenue: inference('priceSource'),
   i_pctl: inference('percentile'),
   i_mstat: inference('xstat'),
   i_tokens: inference('tokenBasis'),
-  i_mem: inference('memoryBasis'),
+  i_mem: inference('memoryBasis', 'Only owned pricing supports by-use in linked comparisons.'),
   i_putil: inference('utilization'),
   i_pbview: {
     presentation: 'Draws the power breakdown as bars or a stacked area over the same parts.',
@@ -98,7 +103,7 @@ export const CONTROL_API_COVERAGE = {
   i_ptconc: { derived: 'Picks the timeline’s concurrency; request that point’s id from stats.' },
   i_rulers: inference(
     'readAt',
-    'Mobile speed and vertical rulers. Match the visible gpus and best setting for systemRank at each target and source. Ratios use readBaseline.',
+    'Vertical rulers. Match the visible gpus and best setting for systemRank at each target and source. Ratios use readBaseline.',
   ),
   i_hrulers: inference('readBaseline', 'Horizontal rulers: readings[].xMaxRatioToBaseline.'),
   i_pcompare: { derived: 'Overlays power boundaries; request each boundary as its own metric.' },

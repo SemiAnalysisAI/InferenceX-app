@@ -1,3 +1,5 @@
+import { landingBenchmarkFixture } from '../support/landing-benchmark-fixture';
+
 type LayoutShiftEntry = PerformanceEntry & {
   hadRecentInput: boolean;
   value: number;
@@ -12,20 +14,35 @@ type LayoutShiftWindow = Cypress.AUTWindow & {
 
 function observeLayoutShifts(win: Cypress.AUTWindow) {
   let clsScore = 0;
-  const observer = new win.PerformanceObserver((list) => {
-    for (const entry of list.getEntries() as LayoutShiftEntry[]) {
+  function record(entries: PerformanceEntry[]) {
+    for (const entry of entries as LayoutShiftEntry[]) {
       if (!entry.hadRecentInput) clsScore += entry.value;
     }
-  });
+  }
+  const observer = new win.PerformanceObserver((list) => record(list.getEntries()));
   observer.observe({ type: 'layout-shift', buffered: true });
 
   (win as LayoutShiftWindow).__landingCls = {
-    disconnect: () => observer.disconnect(),
+    disconnect: () => {
+      record(observer.takeRecords());
+      observer.disconnect();
+    },
     score: () => clsScore,
   };
 }
 
+function interceptLandingBenchmark() {
+  cy.intercept('GET', '/api/v1/views/inference*', {
+    body: landingBenchmarkFixture().view,
+  }).as('acceleratorView');
+}
+
 function expectLowCls() {
+  // Include the swap from the prerendered placeholder to the measured comparison.
+  cy.wait('@acceleratorView');
+  cy.get('[data-testid="open-accelerator-comparison"]').should('be.visible');
+  cy.get('[data-testid="landing-accelerators"] dl').should('contain.text', '18M');
+  cy.document().then((doc) => doc.fonts.ready);
   cy.window()
     .then(
       (win) =>
@@ -80,8 +97,12 @@ describe('Landing page performance', () => {
             expect(copies[index].querySelector('img')!.getAttribute('alt')).to.equal('');
           }
           const hero = root.querySelector('[data-testid="compare-agentx-primary"]')!;
-          expect(card.getBoundingClientRect().bottom).to.be.at.most(
-            hero.getBoundingClientRect().top,
+          const news = root.querySelector('[data-testid="landing-latest-news"]')!;
+          expect(hero.getBoundingClientRect().bottom, 'benchmarks above supporters').to.be.at.most(
+            card.getBoundingClientRect().top,
+          );
+          expect(card.getBoundingClientRect().bottom, 'supporters above news').to.be.at.most(
+            news.getBoundingClientRect().top,
           );
           const more = card.querySelector<HTMLAnchorElement>(supportersLink)!;
           expect(more.pathname).to.equal(path === '/' ? '/quotes' : '/zh/quotes');
@@ -115,7 +136,9 @@ describe('Landing page performance', () => {
       expect(last.right).to.be.at.most(viewport.right + 1);
     });
     cy.press(Cypress.Keyboard.Keys.TAB);
-    cy.get('[data-testid="compare-agentx-revenue-calculator-link"]').should('have.focus');
+    cy.get('[data-testid="landing-latest-news"] [data-testid="news-feed-prompt"]').should(
+      'have.focus',
+    );
   });
 
   it('opens the localized Google quote from the focused logo', () => {
@@ -135,9 +158,12 @@ describe('Landing page performance', () => {
 
   it('does not shift when client JavaScript hydrates after first paint', () => {
     cy.viewport(412, 823);
+    interceptLandingBenchmark();
     cy.request('/')
       .its('body')
       .should('contain', 'InferenceX supporters')
+      .and('contain', 'Accelerator benchmarks')
+      .and('contain', 'data-testid="landing-accelerators"')
       .and('contain', 'href="/quotes#quote-minimax"')
       .and('not.contain', 'data-testid="launch-banner"')
       .and('not.contain', 'data-banner-variant=')
@@ -171,6 +197,7 @@ describe('Landing page performance', () => {
 
   it('ignores an old banner dismissal without shifting content', () => {
     cy.viewport(412, 823);
+    interceptLandingBenchmark();
     cy.visit('/', {
       onBeforeLoad(win) {
         win.localStorage.setItem('inferencex-trainium3-glm-5-2-banner-dismissed', '1');

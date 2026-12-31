@@ -1412,7 +1412,7 @@ export interface ApiContractSourceDigest {
 export const apiContractSourceDigests = [
   {
     source: 'src/lib/api/public-pages.ts',
-    sourceSha256: '092d66bbaaa2a339382c96c2672596a0ad61298cbd85a1d6531477969d298514',
+    sourceSha256: '8b24faa61c304488a8bacb8ecaa9f476121eb7e54672c92c11e2a689c160e416',
     reviewArea: {
       en: 'Page patterns and their published GET paths.',
       zh: '页面路径模板及其对应的公开 GET 接口。',
@@ -2333,7 +2333,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/views-api/series.ts',
-    sourceSha256: '736c43d52b9dcb0c28eeb9f410345fe0d554c317b9f537aab9aa2f2b10f6b9cd',
+    sourceSha256: '39bbf0480889cb743b72b7b2784362502bed74166d373618f24908d22b80e01d',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2358,7 +2358,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: '8a5e5b89de74bdffab3caf7b9df7da2b106e59ef057df5582574c78a3eb6f9fe',
+    sourceSha256: '6d0b488a2a961140f545c239485364f7ceb552018e9f67f64230cdf0b91f48bc',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',

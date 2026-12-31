@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'bun:test';
 import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
-import { RECAP_MODAL_END, RECAP_MODAL_REPEAT_MS } from './recap-modal';
 import { NUDGE_SLOTS } from './inline-slot';
-import { isDismissed, isWithinSchedule, markDismissed, markShown } from './persistence';
+import { isDismissed, markDismissed, markShown } from './persistence';
 
 import {
   ACTIVE_NUDGES,
@@ -14,11 +13,6 @@ afterEach(() => {
   unstubAllGlobals();
   vi.restoreAllMocks();
 });
-
-const openLandingNudges = () =>
-  ACTIVE_NUDGES.filter((n) => n.scope === 'landing' && isWithinSchedule(n.schedule)).map(
-    (n) => n.id,
-  );
 
 describe('NUDGE_REGISTRY integrity', () => {
   it('has no duplicate IDs', () => {
@@ -86,7 +80,6 @@ describe('NUDGE_REGISTRY integrity', () => {
       'filter-hint',
       'gradient-label',
       'landing-news-modal',
-      'recap-2026-modal',
       'reproducibility',
       'star-nudge',
       'trainium3-glm-5-2-banner',
@@ -134,9 +127,8 @@ describe('NUDGE_REGISTRY integrity', () => {
     }
   });
 
-  it('pauses both Trainium3 arms without suppressing the landing news feed', () => {
+  it('keeps only news eligible while both Trainium3 arms are paused', () => {
     expect(ACTIVE_NUDGES.filter((n) => n.scope === 'landing').map((n) => n.id)).toEqual([
-      'recap-2026-modal',
       'landing-news-modal',
     ]);
   });
@@ -170,9 +162,10 @@ describe('NUDGE_REGISTRY integrity', () => {
     }
   });
 
-  it('centers the news feed on the landing page', () => {
+  it('centers the news feed on eligible pages', () => {
     const modal = NUDGE_REGISTRY.find((nudge) => nudge.id === 'landing-news-modal');
     expect(modal?.trigger).toEqual({ type: 'idle' });
+    expect(modal?.schedule).toBeUndefined();
     expect(modal?.content).toMatchObject({ title: 'Latest News', titleZh: '最新动态' });
     expect(modal?.scope).toBe('landing');
     expect(modal?.content.centered).toBe(true);
@@ -184,41 +177,6 @@ describe('NUDGE_REGISTRY integrity', () => {
       dismissed: 'landing_news_modal_dismissed',
       action: 'landing_news_modal_clicked',
     });
-  });
-
-  it('shows the recap instead of the news until the end instant, then only the news', () => {
-    let now = Date.parse(RECAP_MODAL_END) - 1;
-    vi.spyOn(Date, 'now').mockImplementation(() => now);
-    expect(openLandingNudges()).toEqual(['recap-2026-modal']);
-    now += 1;
-    expect(openLandingNudges()).toEqual(['landing-news-modal']);
-    const recap = NUDGE_REGISTRY.find((nudge) => nudge.id === 'recap-2026-modal')!;
-    expect(recap.storageKey).not.toBe(LAUNCH_MODAL_STORAGE_KEY);
-  });
-
-  it('shows the recap again six hours after it was closed, and to everyone who closed it before', () => {
-    const storage = new Map<string, string>();
-    stubGlobal('localStorage', {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => storage.set(key, value),
-    });
-    let now = Date.parse(RECAP_MODAL_END) - 24 * 60 * 60 * 1000;
-    vi.spyOn(Date, 'now').mockImplementation(() => now);
-    const recap = NUDGE_REGISTRY.find((nudge) => nudge.id === 'recap-2026-modal')!;
-    const dismissed = () => isDismissed(recap.storageKey, recap.dismissal);
-    expect(RECAP_MODAL_REPEAT_MS).toBe(21_600_000);
-
-    // The flag saved when closing the recap was permanent.
-    storage.set(recap.storageKey, '1');
-    expect(dismissed()).toBe(false);
-
-    markDismissed(recap.storageKey, recap.dismissal);
-    expect(dismissed()).toBe(true);
-    now += RECAP_MODAL_REPEAT_MS - 1;
-    expect(dismissed()).toBe(true);
-    now += 1;
-    expect(dismissed()).toBe(false);
-    expect(storage.has(LAUNCH_MODAL_STORAGE_KEY)).toBe(false);
   });
 
   it('ignores the old launch dismissal and waits exactly 24 hours after each new dismissal', () => {

@@ -117,6 +117,8 @@ export function NudgeEngine({ scope, onlyIds, modalBodies }: NudgeEngineProps) {
     // A PNG download can trigger a delayed star prompt while its Neon action is still open.
     // Skip this trigger before consuming the prompt's session allowance.
     if (def.type === 'toast' && document.querySelector('[data-block-nudge-toasts]')) return;
+    // A compact result can already be presenting an opening or a measurement sheet.
+    if (def.type === 'modal' && document.querySelector('[data-block-nudge-modals]')) return;
     if (
       def.type === 'inline' &&
       !isNudgeSlotMounted(def.content.slot ?? '') &&

@@ -86,7 +86,8 @@ with an `accelerator`, the filters use the selected systems on that chip.
 
 | Page family                                                                                                         | Read and selection                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Landing, news, RSS                                                                                                  | `/api/v1/news` shares stable IDs with RSS. The landing modal shows the first five unfiltered `entries` and links to each detail page. Filter by exact `tag` or `id`, and comma-separated `engine` and `vendor` keys from `options`. Unknown engine/vendor keys drop out as on the page. Within a facet any selected value matches; the two facets must both match. Snapshot facets describe only the featured system. Use the comparison and submissions views for the other landing cards. |
+| Landing comparison, `/` and `/zh`                                                                                   | `/api/v1/views/inference` supplies official AgentX curves for both accelerators.                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Landing, news, RSS                                                                                                  | `/api/v1/news` shares stable IDs with RSS. The landing page lists the first five unfiltered `entries` and links to each detail page. Filter by exact `tag` or `id`, and comma-separated `engine` and `vendor` keys from `options`. Unknown engine/vendor keys drop out as on the page. Within a facet, any selected value matches. The two facets must both match. Snapshot facets describe only the featured system. Use the comparison and submissions views for the other landing cards. |
 | News detail, `/news/[slug]` and `/zh/news/[slug]`                                                                   | `/api/v1/news/{slug}` takes a permanent list ID. Both translations and detail URLs are included. Follow `entry.savedChartApiUrl` for a snapshot or comparison.                                                                                                                                                                                                                                                                                                                              |
 | Blog, hardware results, model profiles                                                                              | `/api/v1/content?section=blog`, `hardware` or `model`. Use `tag` for exact blog tags. Pass a returned `path` instead of list filters for the full text in `detail.mdx`, without frontmatter. The English publication date controls both languages for articles and hardware results, including in development. Model pages flag English body fallback with `contentLocale`. The model-architectures view supplies architecture inputs.                                                      |
 | Glossary                                                                                                            | `section=glossary` with substring `q`, exact `category` key, and English-only `letter=A` through `Z`. Detail includes definitions and related terms. Group order is presentation only.                                                                                                                                                                                                                                                                                                      |
@@ -169,45 +170,112 @@ The inference view also returns or accepts what the chart's notices and controls
 
 `readAt` 与 `breakdownAt` 仅支持 JSON。CSV 不含上述提示。
 
-### Mobile inference
+### Accelerator comparison
 
-The phone ranks only the curves visible after Best per SKU, engine selection and legend filters.
-The standard official dashboard keeps vLLM and SGLang separate on the same SKU. The stateless
-API can return both. Match the chart’s `best` setting and pass the visible `hwKey` values in
-`gpus`. Include every visible key to reproduce the full ranking. The following example ranks
-just B300 and B200 running Dynamo SGLang at 350 tok/s/user.
+The homepage (`/` and `/zh`) compares official AgentX results for DeepSeek V4.1 Flash
+at FP4. When both curves cover 300 tok/s/user at P90, the opening pair is B200 versus
+MI355X. The browser link carries that pair and target into the dashboard. Opening the
+dashboard directly without a target defaults to 350 tok/s/user when covered.
 
-`GET /api/v1/views/inference?model=DeepSeek-V4.1-Flash&scenario=agentic-traces&precisions=fp4&percentile=p90&xmode=interactivity&metric=y_tokensPerDollarH&memoryBasis=provisioned&gpus=b300_dynamo-sglang,b200_dynamo-sglang&best=true&readAt=350&readBaseline=b200_dynamo-sglang`
+`/infx/inference/deepseek-v41-flash?i_accelerators=b200%2Cmi355x&i_speed=300&i_prec=fp4&i_seq=agentic-traces`
 
-- Match the chart’s model, scenario, precision, percentile, date or run, `tcoBasis` and
-  `memoryBasis`. Ownership, rental and throughput use `tokensPerDollarH`, `tokensPerDollarR`
-  and `tpPerGpu` respectively. Set `readAt` to the current speed. The API has no implicit target.
-- For each target and source, `readings[].systemRank` ranks the highest finite value per
-  visible GPU, starting at 1. Missing values and other curves have no rank. Check preview
-  flags and keep official results, date comparisons and unofficial runs separate.
-- Compare each GPU’s best visible result or match `series[].framework` and precision for
-  a shared framework. Use `readBaseline` for the reference curve and `ratioToBaseline` for
-  the ratio. Opening sheets, highlighting a pair and expanding the list only affect display.
-- The phone CSV exports estimates at the selected speed and includes `change_fraction`
-  for comparisons. API `format=csv` exports measured points. Request JSON for `readAt`.
+The homepage pins FP4 and AgentX with `i_prec` and `i_seq`. A model link can also
+supply just the two distinct accelerator keys in `i_accelerators` and a positive
+whole number in `i_speed`. For a linked official comparison, the browser remembers
+the selected metric and memory basis. It omits default values from the link.
+Choosing a pair on an unfiltered official FP4 AgentX ranking also updates the link
+when the whole comparison can be restored. Choosing a speed alone or comparing a
+custom selection leaves the ranking URL unchanged.
 
-### 移动端推理视图
+| Selection           | Added to the browser link     | API settings                                        |
+| ------------------- | ----------------------------- | --------------------------------------------------- |
+| Owned, provisioned  | None                          | `metric=y_tokensPerDollarH&memoryBasis=provisioned` |
+| Owned, by use       | `i_mem=by-use`                | `metric=y_tokensPerDollarH&memoryBasis=by-use`      |
+| Cloud rental        | `i_metric=y_tokensPerDollarR` | `metric=y_tokensPerDollarR&memoryBasis=provisioned` |
+| Throughput per chip | `i_metric=y_tpPerGpu`         | `metric=y_tpPerGpu&memoryBasis=provisioned`         |
 
-移动端仅对应用「每个 SKU 仅显示最佳配置」、引擎筛选和图例选择后仍可见的曲线排名。
-官方仪表板默认不会同时显示同一 SKU 的 vLLM 和 SGLang 曲线。接口无状态，可以同时返回两者。
-复现完整排名时，请沿用页面的 `best` 设置，并将所有可见的 `hwKey` 传给 `gpus`。
-上例仅比较使用 Dynamo SGLang 的 B300 和 B200，目标速度为 350 tok/s/user。
+Links with unrelated chart filters, unsupported combinations or an anchor open
+the full chart. To reproduce the comparison through the API, request the curves
+with an explicit `readAt` target.
 
-- 沿用页面的模型、场景、精度、分位数、日期或运行、`tcoBasis` 与 `memoryBasis`。
-  自有、租赁和吞吐量分别对应 `tokensPerDollarH`、`tokensPerDollarR` 和 `tpPerGpu`。
-  用 `readAt` 指定当前速度，接口没有默认目标值。
-- 每个速度下，各来源分别排名。每种可见 GPU 取最高有效读数，`readings[].systemRank`
-  从 1 开始。其他曲线及读数为空的曲线没有名次。请核对预览标记，分开查看官方结果、
-  各对比日期与各非官方运行。
-- 既可比较两种 GPU 各自可见的最佳结果，也可按 `series[].framework` 和精度匹配，
-  比较同一框架。用 `readBaseline` 指定基准曲线，`ratioToBaseline` 返回相对基准的比值。
-  打开面板、高亮对比项和展开列表仅影响显示。
-- 移动端 CSV 导出所选速度处的估算值，对比时还包含相对变化量 `change_fraction`。
+`GET /api/v1/views/inference?model=DeepSeek-V4.1-Flash&scenario=agentic-traces&precisions=fp4&percentile=p90&xmode=interactivity&metric=y_tokensPerDollarH&tokenBasis=total&tcoBasis=external&memoryBasis=provisioned&best=true&optimal=true&readAt=300`
+
+**Best per SKU** (`best=true`) scores each candidate’s entire measured Pareto
+frontier by the area it dominates. It keeps the winning curve for each SKU and
+also retains eligible TileRT curves. At the selected P90 speed, only displayed
+curves covering that speed compete for `systemRank`. Use `best=false` only when
+the intent is to include all software configurations matching the filters.
+
+For example, in the 2026-12-23 snapshot the request above returned 15 curves.
+At 300 tok/s/user, `b200_dynamo-sglang` (Dec 23) yielded an estimated 289.5M tok/$
+and `mi355x_vllm` (Dec 21) yielded 207.7M tok/$. With `readAt=400`, the order
+reversed at 95.89M and 111.9M tok/$ respectively. Unpinned results can change.
+
+- For each target and source, filter to rows with `readings[].systemRank`. Rank 1 has
+  the highest finite value. Each accelerator contributes at most one ranked reading.
+  Find B200 and MI355X by the part of `hwKey` before the first underscore. Their
+  serving software can differ. Check preview flags and keep unofficial runs and
+  comparison dates separate.
+- A snapshot can include measurements from earlier runs. Within each series and
+  precision, `curveDate ?? date` groups points for `frontier` and `readAt`. The
+  point’s `date` and `runId` retain the actual test day and producing run. The
+  homepage shows “Multiple dates” when the two neighboring tests ran on different days.
+- Pass the MI355X winner’s URL-encoded `curve` key as `readBaseline` in the same query.
+  B200’s `ratioToBaseline − 1` gives the fractional change. If either value is unavailable
+  or the baseline is nonpositive, omit the change. Estimates apply only inside each curve’s range.
+- On desktop and phone, eligible AgentX visits to `/infx/inference` open the accelerator
+  comparison. Use **Full controls** for chart settings. To match a filtered dashboard,
+  pass every visible `hwKey` in `gpus` and match the chart’s `best`, model, scenario,
+  precision, percentile, date or run, `tcoBasis` and `memoryBasis`. The official dashboard
+  keeps vLLM and SGLang separate on the same SKU. The stateless API can return both.
+- Ownership, rental and throughput use `tokensPerDollarH`, `tokensPerDollarR` and
+  `tpPerGpu` respectively. The dashboard’s accelerator CSV exports estimates at the
+  selected speed and includes `change_fraction` for comparisons. Its `best_per_sku`
+  flag describes the initial chart filter. The export identifies the visible
+  configurations, snapshot, curve dates and test days used for each estimate.
+  API `format=csv`
+  exports measured points. Request JSON for `readAt`.
+
+### 加速器对比
+
+首页（`/` 和 `/zh`）使用 DeepSeek V4.1 Flash 的 FP4 官方 AgentX 结果。
+当两条曲线都覆盖 P90 交互速度 300 tok/s/user 时，默认对比 B200 与 MI355X。
+不指定目标速度直接进入仪表板时，若有数据覆盖则默认使用 350 tok/s/user。
+首页链接通过 `i_prec=fp4` 和 `i_seq=agentic-traces` 固定精度和场景。模型页面也接受只含
+`i_accelerators` 和 `i_speed` 的链接，分别指定两个不同的加速器键和正整数速度。
+官方对比链接会保留当前指标及内存口径，默认自有成本和预配内存参数省略。仅自有成本支持
+`i_mem=by-use`。租赁成本使用 `i_metric=y_tokensPerDollarR`，单芯片吞吐量使用
+`i_metric=y_tpPerGpu`。带无关图表筛选参数、不支持的组合或锚点的链接会打开完整图表。
+用接口复现时，按上例用 `readAt` 显式指定目标速度。
+在未筛选的官方 FP4 AgentX 排名中选定两款加速器后，若能完整还原对比条件，页面会更新链接。
+仅调整排名所用的速度或对比自定义配置时，排名页面的网址保持不变。
+
+「每个 SKU 仅显示最佳配置」（`best=true`）按整条实测帕累托前沿支配的面积计分。
+每个 SKU 选取得分最高的曲线，并保留符合条件的 TileRT 曲线。仅在覆盖所选 P90 速度的
+可见曲线中计算 `systemRank`。需要纳入所有符合筛选条件的软件配置时，才使用 `best=false`。
+
+以 2026 年 12 月 23 日的快照为例，上述请求返回 15 条曲线。速度为 300 tok/s/user 时，
+`b200_dynamo-sglang`（12 月 23 日）和 `mi355x_vllm`（12 月 21 日）的估算值分别为
+289.5M 和 207.7M tok/$。改为 `readAt=400` 后，排序反转，分别为 95.89M 和 111.9M tok/$。
+未指定日期的结果会随数据更新而变化。
+
+- 对每个目标速度和来源，选出带 `readings[].systemRank` 的读数。每种加速器取最高有效读数，
+  第 1 名数值最高。根据 `hwKey` 首个下划线之前的部分识别 B200 和 MI355X。
+  两者可使用不同的推理软件。请核对预览标记，分开查看各非官方运行和各对比日期。
+- 同一快照可包含早先运行的测量点。在相同序列和精度下，按 `curveDate ?? date` 对测量点分组，
+  用于计算 `frontier` 和 `readAt`。测量点的 `date` 和 `runId` 仍表示实际测试日期和来源运行。
+  若估算所依据的两个测量点来自不同日期，首页会注明涉及多个测试日期。
+- 将 MI355X 入选曲线的 `curve` 键做 URL 编码后，作为 `readBaseline` 加入同一请求。
+  B200 的相对变化量为 `ratioToBaseline − 1`。任一读数缺失或基准不大于零时不计算变化。
+  仅在各曲线的实测范围内估算。
+- 在桌面和移动设备上，满足条件的 AgentX 入口 `/infx/inference` 默认显示加速器对比。
+  可通过完整控件调整图表。复现筛选后的排名时，请将所有可见的 `hwKey` 传给 `gpus`，
+  并沿用页面的 `best`、模型、场景、精度、分位数、日期或运行、`tcoBasis` 和 `memoryBasis`。
+  官方仪表板不会同时显示同一 SKU 的 vLLM 和 SGLang 曲线。无状态接口可以同时返回两者。
+- 自有成本、租赁成本和吞吐量分别对应 `tokensPerDollarH`、`tokensPerDollarR` 和 `tpPerGpu`。
+  仪表板的加速器 CSV 导出所选速度处的估算值，对比时还包含相对变化量 `change_fraction`。
+  `best_per_sku` 表示图表是否先按 SKU 筛选最佳配置。导出文件还会注明可见配置、快照、
+  曲线日期和每个估算值所依据的实测日期。
   接口的 `format=csv` 导出实测点。查询 `readAt` 时请使用 JSON。
 
 News returns the displayed `logo` and optional corner `badge` as absolute URLs.

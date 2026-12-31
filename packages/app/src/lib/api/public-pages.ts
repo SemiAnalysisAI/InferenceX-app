@@ -19,7 +19,7 @@ const page = (pattern: string, ...reads: string[]) => ({ pattern, reads });
 
 // Page patterns use the English App Router segments. Their /zh siblings use the same reads.
 export const publicPages = [
-  page('/', api('news'), view('compare'), view('submissions')),
+  page('/', api('news'), view('compare'), view('submissions'), inference),
   page('/api', '/api/openapi.json', api('site')),
   page('/news', api('news')),
   page('/news/[slug]', api('news/{slug}'), inference),

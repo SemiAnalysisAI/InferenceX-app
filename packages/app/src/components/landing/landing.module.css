@@ -1,0 +1,570 @@
+.landing {
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-optical-sizing: auto;
+}
+.landing > div {
+  max-width: 90rem;
+}
+.feature {
+  display: grid;
+  grid-template-areas: 'heading' 'comparison' 'graph' 'footnote' 'actions';
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  padding: 14px clamp(0px, calc(5.6vw - 16px), 12px) 32px;
+}
+.heading {
+  grid-area: heading;
+  min-width: 0;
+}
+.heading h1 {
+  font-size: var(--text-base);
+  color: var(--ix-muted);
+  font-weight: 500;
+  line-height: 1.32;
+}
+.headPair {
+  margin-top: 8px;
+  font-size: var(--text-4xl);
+  line-height: 1.12;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.headPair span {
+  color: var(--ix-muted);
+  font-weight: 400;
+  font-size: var(--text-title);
+  margin-inline: 0.33em;
+}
+.heading p {
+  margin-top: 9px;
+  color: var(--ix-muted);
+  font-size: var(--text-sm);
+}
+.comparison {
+  grid-area: comparison;
+  margin-top: 26px;
+}
+.metric,
+.footnote,
+.explore {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.metric h2 {
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+.metric span {
+  font-size: var(--text-sm);
+  color: var(--ix-muted);
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--ix-rule);
+  padding-top: 18px;
+  margin: 10px 0 16px;
+  align-items: last baseline;
+  gap: 12px;
+}
+.pair dt,
+.pendingName {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.pair dt span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.pair dt svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.pair dt svg[data-vendor='AMD'] {
+  width: 14px;
+  height: 14px;
+}
+.pair small {
+  font-size: var(--text-xs);
+  color: var(--ix-muted);
+  display: block;
+}
+.pair dd,
+.pendingValue {
+  font-size: var(--text-4xl);
+  color: var(--ix-gold);
+  font-weight: 550;
+  line-height: 1.15;
+  margin-top: 6px;
+}
+.pair div + div dd {
+  color: var(--ix-blue);
+}
+.testDay,
+.pendingDate {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: 400;
+  line-height: 1.15;
+  color: var(--ix-muted);
+  margin-top: 6px;
+}
+.outcome {
+  font-size: var(--text-base);
+  line-height: 1.38;
+  font-weight: 500;
+  text-wrap: pretty;
+}
+.warning {
+  margin-top: 12px;
+  border-inline-start: 2px solid var(--ix-gold);
+  padding-inline-start: 10px;
+  color: var(--ix-muted);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+.warning a {
+  color: var(--ix-blue);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.graph {
+  grid-area: graph;
+  min-width: 0;
+  margin-top: 22px;
+}
+.axis {
+  margin-top: 12px;
+  color: var(--ix-muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+.footnote {
+  grid-area: footnote;
+  margin: 10px 0 13px;
+  min-height: 44px;
+  font-size: var(--text-sm);
+  color: var(--ix-muted);
+}
+.footnote button,
+.all,
+.open,
+.calculator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  cursor: pointer;
+  font-weight: 500;
+  touch-action: manipulation;
+}
+.footnote button {
+  color: var(--ix-blue);
+  max-width: 58%;
+  text-align: right;
+}
+.footnote button svg,
+.actions svg,
+.result > svg {
+  flex-shrink: 0;
+}
+.actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  gap: 10px 22px;
+  flex-wrap: wrap;
+}
+.open {
+  background: var(--ix-fg);
+  color: var(--ix-bg);
+  padding: 10px 18px;
+  gap: 10px;
+  border-radius: 26px;
+  font-size: var(--text-base);
+  min-height: 48px;
+  font-weight: 600;
+}
+.all {
+  font-size: var(--text-sm);
+  color: var(--ix-fg);
+}
+.open:hover {
+  opacity: 0.88;
+}
+.open[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: default;
+}
+:is(.all, .calculator, .footnote button):hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.notice {
+  grid-area: comparison;
+  margin-block: 24px;
+  font-size: var(--text-base);
+  text-wrap: pretty;
+}
+.more {
+  border-block-start: 1px solid var(--border);
+  padding: 16px clamp(0px, calc(5.6vw - 16px), 12px) 8px;
+}
+.explore h2 {
+  font-size: var(--text-xl);
+  font-weight: 600;
+}
+.explore {
+  margin-bottom: 10px;
+}
+.calculator {
+  font-size: var(--text-sm);
+  color: var(--muted-foreground);
+  gap: 6px;
+}
+.results {
+  display: grid;
+  gap: 0 36px;
+}
+.result {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
+  min-height: 80px;
+  padding: 12px 0;
+}
+.resultLabel {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  min-width: 0;
+}
+.symbol {
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+.resultTitle {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: var(--text-base);
+  font-weight: 550;
+}
+.resultTitle [data-new-badge] {
+  color: var(--muted-foreground);
+  font-size: var(--text-2xs);
+  background: none;
+  box-shadow: none;
+  font-weight: 500;
+  text-transform: none;
+  min-width: 0;
+}
+.resultSub,
+.result > svg {
+  color: var(--muted-foreground);
+}
+.resultSub {
+  display: block;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  margin-top: 3px;
+}
+.result:hover .resultTitle {
+  color: var(--brand);
+}
+.landing [data-testid='landing-latest-news'] {
+  border: none;
+  box-shadow: none;
+  background: transparent;
+}
+
+/* Keep text and chart baselines steady while the landing view resolves. */
+.pendingTitle,
+.pendingName,
+.pendingValue,
+.pendingDate,
+.pendingOutcome {
+  height: 1lh;
+  display: flex;
+  align-items: center;
+}
+:is(.pendingTitle, .pendingName, .pendingValue, .pendingDate, .pendingOutcome)::before {
+  content: '';
+  width: min(80%, 7em);
+  height: 0.78em;
+  background: var(--ix-active);
+  border-radius: 4px;
+}
+.pendingValue::before {
+  width: min(90%, 3.8em);
+}
+.pendingDate::before {
+  width: 5.6em;
+}
+.pendingOutcome::before {
+  width: min(80%, 18em);
+}
+.actions span.open {
+  background: var(--ix-active);
+  color: transparent;
+  cursor: default;
+}
+.graph {
+  container-type: inline-size;
+}
+.pendingPlot {
+  height: clamp(218px, 73.5cqi, 300px);
+  background: linear-gradient(var(--ix-rule), var(--ix-rule)) left bottom/100% 1px no-repeat;
+}
+@container (min-width:541px) {
+  .pendingPlot {
+    height: clamp(218px, 55cqi, 408px);
+  }
+}
+
+@media (max-width: 414px) {
+  .headPair {
+    font-size: var(--text-3xl);
+  }
+  .headPair span {
+    font-size: var(--text-2xl);
+  }
+  .heading h1 {
+    font-size: var(--text-sm);
+  }
+  .outcome {
+    font-size: var(--text-sm);
+  }
+  .pair dd,
+  .pendingValue {
+    font-size: var(--text-3xl);
+  }
+  .testDay,
+  .pendingDate {
+    font-size: var(--text-xs);
+  }
+  .open {
+    font-size: var(--text-sm);
+    padding-inline: 16px;
+    gap: 8px;
+  }
+  .actions {
+    gap: 8px 16px;
+  }
+  .footnote {
+    font-size: var(--text-xs);
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .explore h2 {
+    font-size: var(--text-lg);
+  }
+  .calculator {
+    font-size: var(--text-xs);
+  }
+}
+@media (max-width: 365px) {
+  .heading p,
+  .metric span,
+  .pair dt,
+  .pendingName {
+    font-size: var(--text-xs);
+  }
+  .headPair {
+    font-size: var(--text-title);
+  }
+  .open {
+    padding-inline: 13px;
+  }
+  .open svg {
+    display: none;
+  }
+  .actions {
+    gap: 6px;
+    justify-content: space-between;
+  }
+  .all {
+    font-size: var(--text-xs);
+  }
+  .footnote button {
+    gap: 1px;
+  }
+  .pair dt svg {
+    height: 15px;
+  }
+}
+@media (min-width: 620px) {
+  .results {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 768px) {
+  .feature,
+  .more {
+    padding-inline: 0;
+  }
+  .headPair {
+    font-size: var(--text-5xl);
+  }
+  .headPair span {
+    font-size: var(--text-4xl);
+  }
+  .heading h1 {
+    font-size: var(--text-lg);
+  }
+  .heading p {
+    margin-top: 12px;
+  }
+  .heading p,
+  .pair dt,
+  .pendingName {
+    font-size: var(--text-base);
+  }
+  .comparison {
+    margin-top: 32px;
+  }
+  .pair {
+    margin: 16px 0 22px;
+    padding-top: 20px;
+  }
+  .pair dd,
+  .pendingValue {
+    margin-top: 10px;
+  }
+  .pair dt svg[data-vendor='NVIDIA'] {
+    width: 23px;
+    height: 23px;
+  }
+  .pair dt svg[data-vendor='AMD'] {
+    width: 17px;
+    height: 17px;
+  }
+  .testDay,
+  .pendingDate {
+    margin-top: 9px;
+  }
+  .outcome,
+  .metric h2 {
+    font-size: var(--text-lg);
+  }
+  .actions {
+    margin-top: 16px;
+  }
+  .open {
+    padding-inline: 22px;
+  }
+  .all {
+    font-size: var(--text-base);
+  }
+  .more {
+    padding-top: 24px;
+  }
+  .explore h2 {
+    font-size: var(--text-2xl);
+  }
+  .result {
+    min-height: 94px;
+  }
+  .symbol {
+    width: 32px;
+    height: 32px;
+  }
+}
+@media (min-width: 1024px) {
+  .feature {
+    grid-template-areas: 'heading graph' 'comparison graph' 'actions footnote';
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.38fr);
+    grid-template-rows: auto 1fr auto;
+    align-items: center;
+    column-gap: clamp(48px, 6vw, 108px);
+    padding: 38px 0 44px;
+  }
+  .graph {
+    margin: 0;
+  }
+  .footnote {
+    margin: 16px 0 0;
+  }
+  .comparison {
+    margin: 32px 0 18px;
+  }
+  .notice {
+    grid-area: graph;
+    max-width: 34em;
+    font-size: var(--text-lg);
+  }
+  .results {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 44px;
+  }
+}
+@media (min-width: 1280px) {
+  .feature {
+    padding: 46px 0 56px;
+  }
+  .headPair {
+    font-size: var(--text-6xl);
+  }
+  .heading p,
+  .pair dt,
+  .pendingName {
+    font-size: var(--text-lg);
+  }
+  .pair dd,
+  .pendingValue {
+    font-size: var(--text-5xl);
+  }
+  .metric h2 {
+    font-size: var(--text-xl);
+  }
+  .metric span,
+  .axis,
+  .calculator {
+    font-size: var(--text-base);
+  }
+  .comparison {
+    margin: 42px 0 20px;
+  }
+  .actions {
+    gap: 32px;
+  }
+  .open {
+    gap: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .open,
+  .calculator svg,
+  .result > svg {
+    transition:
+      opacity 0.17s ease,
+      transform 0.17s ease;
+  }
+  .calculator:hover svg,
+  .result:hover > svg {
+    transform: translateX(3px);
+  }
+  .open:active {
+    transform: scale(0.98);
+  }
+}
+@media (forced-colors: active) {
+  .open {
+    border: 1px solid ButtonText;
+  }
+  .actions span.open {
+    visibility: hidden;
+  }
+}

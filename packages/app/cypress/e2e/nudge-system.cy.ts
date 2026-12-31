@@ -1,6 +1,3 @@
-import { RECAP_MODAL_REPEAT_MS } from '@/lib/nudges/recap-modal';
-import { setRecapWindow } from '../support/recap-clock';
-
 function clearAllNudgeStorage(win: Cypress.AUTWindow) {
   const keys = [
     'inferencex-starred',
@@ -23,115 +20,6 @@ function clearAllNudgeStorage(win: Cypress.AUTWindow) {
 beforeEach(() => {
   cy.clearAllLocalStorage();
   cy.clearAllSessionStorage();
-});
-
-const RECAP_KEY = 'inferencex-recap-2026-modal-dismissed';
-const NEWS_KEY = 'inferencex-landing-news-modal-dismissed';
-
-const showRecap = (win: Cypress.AUTWindow) => win.localStorage.removeItem(RECAP_KEY);
-
-describe('2026 recap dialog', { testIsolation: true }, () => {
-  const dialog = '[data-testid="recap-modal"]';
-
-  beforeEach(() => setRecapWindow('open'));
-
-  for (const [path, title, play, close, width, height] of [
-    ['/', 'InferenceX 2026 Recap', 'Play video', 'Close', 1440, 900],
-    ['/infx/gpu-specs', 'InferenceX 2026 Recap', 'Play video', 'Close', 844, 390],
-    ['/zh', 'InferenceX 2026 年度回顾', '播放视频', '关闭', 360, 568],
-    ['/zh/infx/gpu-specs', 'InferenceX 2026 年度回顾', '播放视频', '关闭', 1440, 900],
-  ] as const) {
-    it(`replaces the news dialog on ${path}, plays on request and stays closed`, () => {
-      cy.viewport(width, height);
-      cy.visit(path, {
-        onBeforeLoad(win) {
-          showRecap(win);
-          win.localStorage.removeItem(NEWS_KEY);
-          cy.stub(win.HTMLMediaElement.prototype, 'play').as('play').resolves();
-        },
-      });
-      cy.get(`${dialog} h2`).should('have.text', title);
-      cy.get('[data-testid="launch-modal"]').should('not.exist');
-      cy.get('[data-testid="recap-video"]').should('have.attr', 'preload', 'none');
-      cy.get('@play').should('not.have.been.called');
-      cy.get(dialog).should(($dialog) => {
-        const rect = $dialog[0].getBoundingClientRect();
-        expect(rect.top).to.be.at.least(0);
-        expect(rect.left).to.be.at.least(0);
-        expect(rect.bottom).to.be.at.most(height);
-        expect(rect.right).to.be.at.most(width);
-        const video = $dialog.find('video')[0].getBoundingClientRect();
-        expect(video.width / video.height).to.be.closeTo(16 / 9, 0.02);
-        expect(video.bottom).to.be.at.most(rect.bottom);
-      });
-      cy.get(`${dialog} button[aria-label="${play}"]`).click();
-      cy.get('@play').should('have.been.calledOnce');
-      cy.get('[data-testid="recap-video"]').should('have.attr', 'controls');
-      cy.get('[data-testid="recap-video"]').should('be.focused');
-      cy.get(`${dialog} button[aria-label="${close}"]`).click();
-      cy.get(dialog).should('not.exist');
-      cy.window().then((win) => {
-        expect(Number(win.localStorage.getItem(RECAP_KEY))).to.be.closeTo(win.Date.now(), 60_000);
-        expect(win.localStorage.getItem(NEWS_KEY)).to.equal(null);
-      });
-    });
-  }
-
-  it('shows neither dialog after the recap is closed, even with news never dismissed', () => {
-    cy.visit('/', { onBeforeLoad: (win) => win.localStorage.removeItem(NEWS_KEY) });
-    waitForNewsIdle();
-    cy.get(dialog).should('not.exist');
-    cy.get('[data-testid="launch-modal"]').should('not.exist');
-  });
-
-  for (const [name, saved, shown] of [
-    [
-      'closed just under six hours ago',
-      (now: number) => now - RECAP_MODAL_REPEAT_MS + 60_000,
-      false,
-    ],
-    ['closed six hours ago', (now: number) => now - RECAP_MODAL_REPEAT_MS, true],
-    ['closed when dismissal was permanent', () => 1, true],
-  ] as const) {
-    it(`${shown ? 'shows' : 'does not show'} the recap to a visitor who ${name}`, () => {
-      cy.visit('/', {
-        onBeforeLoad(win) {
-          win.localStorage.setItem(RECAP_KEY, String(saved(win.Date.now())));
-          win.localStorage.removeItem(NEWS_KEY);
-        },
-      });
-      if (shown) cy.get(dialog).should('be.visible');
-      else {
-        waitForNewsIdle();
-        cy.get(dialog).should('not.exist');
-      }
-      cy.get('[data-testid="launch-modal"]').should('not.exist');
-    });
-  }
-
-  it('does not reopen during a visit that outlasts the six hours', () => {
-    cy.visit('/', { onBeforeLoad: showRecap });
-    cy.get(`${dialog} button[aria-label="Close"]`).click();
-    cy.get(dialog).should('not.exist');
-    cy.window().then((win) => {
-      const later = win.Date.now() + RECAP_MODAL_REPEAT_MS;
-      win.Date.now = () => later;
-    });
-    waitForNewsIdle();
-    cy.get(dialog).should('not.exist');
-  });
-
-  it('gives way to the news dialog once the window ends', () => {
-    setRecapWindow('over');
-    cy.visit('/', {
-      onBeforeLoad(win) {
-        showRecap(win);
-        win.localStorage.removeItem(NEWS_KEY);
-      },
-    });
-    cy.get('[data-testid="launch-modal"]').should('be.visible');
-    cy.get(dialog).should('not.exist');
-  });
 });
 
 /**
@@ -163,56 +51,7 @@ function waitForRender() {
   );
 }
 
-describe('Landing nudges — modals', { testIsolation: true }, () => {
-  it('keeps the new hardware badges aligned without a launch banner', () => {
-    cy.visit('/', {
-      onBeforeLoad: clearAllNudgeStorage,
-    });
-    cy.get('[data-testid="launch-banner"]').should('not.exist');
-    cy.get('[data-new-badge]:visible')
-      .should('have.length', 5)
-      .then(($badges) => {
-        const sizes = [...$badges].map((badge) => {
-          const rect = badge.getBoundingClientRect();
-          return { width: rect.width, height: rect.height };
-        });
-        for (const size of sizes) {
-          expect(size.width).to.eq(sizes[0].width);
-          expect(size.height).to.eq(sizes[0].height);
-        }
-
-        for (const badge of $badges) {
-          const label = badge.querySelector('[data-new-badge-label]');
-          expect(label, 'badge label').not.to.eq(null);
-
-          const badgeRect = badge.getBoundingClientRect();
-          const labelRect = label!.getBoundingClientRect();
-          const horizontalOffset =
-            labelRect.left + labelRect.width / 2 - (badgeRect.left + badgeRect.width / 2);
-          const verticalOffset =
-            labelRect.top + labelRect.height / 2 - (badgeRect.top + badgeRect.height / 2);
-
-          expect(horizontalOffset).to.be.closeTo(0, 0.1);
-          expect(verticalOffset).to.eq(0);
-
-          const range = badge.ownerDocument.createRange();
-          range.selectNodeContents(label!);
-          const inkRect = range.getBoundingClientRect();
-          const inkOffset =
-            inkRect.left + inkRect.width / 2 - (badgeRect.left + badgeRect.width / 2);
-
-          expect(inkRect.left, 'label ink stays inside the pill').to.be.at.least(badgeRect.left);
-          expect(inkRect.right, 'label ink stays inside the pill').to.be.at.most(badgeRect.right);
-          expect(inkOffset, 'label ink is centred').to.be.closeTo(0, 0.5);
-        }
-      });
-
-    cy.get('[data-testid="github-star-modal"]').should('not.exist');
-    cy.get('[data-testid="footer-star-cta"]').should('exist');
-  });
-});
-
-const LAUNCH_MODAL_KEY = NEWS_KEY;
+const LAUNCH_MODAL_KEY = 'inferencex-landing-news-modal-dismissed';
 
 function showLaunchModal(win: Cypress.AUTWindow) {
   clearAllNudgeStorage(win);
@@ -241,11 +80,37 @@ function changeRun(search: string) {
   });
 }
 
-describe('Shared news dialog', { testIsolation: true }, () => {
-  beforeEach(() => setRecapWindow('over'));
+describe('First visit to benchmarks', { testIsolation: true }, () => {
+  for (const [prefix, width, height] of [
+    ['', 1440, 900],
+    ['', 390, 844],
+    ['/zh', 360, 568],
+    ['/zh', 1440, 900],
+  ] as const) {
+    it(`opens the landing and inference pages directly at ${width}px in ${prefix || 'en'}`, () => {
+      cy.viewport(width, height);
+      cy.intercept('GET', /\/(?:videos|intro)\/[^?]*\.(?:mp4|webp|jpg)(?:\?|$)/u).as(
+        'openingMedia',
+      );
+      cy.visit(prefix || '/', { onBeforeLoad: showLaunchModal });
+      const link = `main a[href^="${prefix}/infx/inference"]:visible`;
+      cy.get(link).should('exist');
+      waitForNewsIdle();
+      cy.get('dialog[open], video, [data-testid="launch-banner"]').should('not.exist');
+      cy.get('[data-testid="github-star-modal"]').should('not.exist');
+      cy.get('[data-testid="footer-star-cta"]').should('exist');
+      cy.visit(`${prefix}/infx/inference`, { onBeforeLoad: showLaunchModal });
+      cy.get('main').should('be.visible');
+      waitForNewsIdle();
+      cy.get('[data-testid="launch-modal"], video').should('not.exist');
+      cy.get('@openingMedia.all').should('have.length', 0);
+    });
+  }
+});
 
+describe('Shared news dialog', { testIsolation: true }, () => {
   it('keeps the closed submission block in front of the dashboard', () => {
-    cy.visit('/infx/inference?unofficialRun=46496439253', { onBeforeLoad: showLaunchModal });
+    cy.visit('/infx/evaluation?unofficialRun=46496439253', { onBeforeLoad: showLaunchModal });
     cy.get('[data-testid="closed-submission-modal"]').should('be.visible').and('be.focused');
     waitForNewsIdle();
     cy.get('[data-testid="launch-modal"]').should('not.exist');
@@ -259,8 +124,8 @@ describe('Shared news dialog', { testIsolation: true }, () => {
   });
 
   for (const [first, next, title] of [
-    ['/', '/infx/gpu-specs', 'Latest News'],
-    ['/infx/gpu-specs', '/', 'Latest News'],
+    ['/infx/agentx/quickstart', '/infx/gpu-specs', 'Latest News'],
+    ['/infx/gpu-specs', '/infx/agentx/quickstart', 'Latest News'],
     ['/zh/infx/agentx/quickstart', '/zh/infx/gpu-specs', '最新动态'],
   ]) {
     it(`shares dismissal from ${first} to ${next} for 24 hours`, () => {
@@ -296,9 +161,7 @@ describe('Shared news dialog', { testIsolation: true }, () => {
   }
 });
 
-describe('Landing nudges — news feed', { testIsolation: true }, () => {
-  beforeEach(() => setRecapWindow('over'));
-
+describe('News dialog and inline headlines', { testIsolation: true }, () => {
   for (const [path, label, copied, prompt, close] of [
     ['/', 'Copy AI agent prompt', 'Prompt copied', 'Subscribe me to InferenceX news.', 'Close'],
     ['/zh', '复制 AI Agent 提示词', '提示词已复制', '帮我订阅 InferenceX 动态。', '关闭'],
@@ -306,15 +169,14 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
     it(`copies the same localized RSS prompt from both news surfaces on ${path}`, () => {
       cy.viewport(360, 568);
       const writes: string[] = [];
-      cy.visit(path, {
-        onBeforeLoad(win) {
-          showLaunchModal(win);
-          cy.stub(win.navigator.clipboard, 'writeText').callsFake((value: string) => {
-            writes.push(value);
-            return Promise.resolve();
-          });
-        },
-      });
+      const onBeforeLoad = (win: Cypress.AUTWindow) => {
+        showLaunchModal(win);
+        cy.stub(win.navigator.clipboard, 'writeText').callsFake((value: string) => {
+          writes.push(value);
+          return Promise.resolve();
+        });
+      };
+      cy.visit(path === '/' ? '/infx/gpu-specs' : '/zh/infx/gpu-specs', { onBeforeLoad });
       const dialog = '[data-testid="launch-modal"]';
       const button = '[data-testid="news-feed-prompt"]';
       cy.get(`${dialog} ${button}`)
@@ -333,6 +195,7 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
       });
       cy.get(`${dialog} button[aria-label="${close}"]`).click();
       cy.get(dialog).should('not.exist');
+      cy.visit(path, { onBeforeLoad });
       cy.get(`[data-testid="landing-latest-news"] ${button}`)
         .should('contain', label)
         .click()
@@ -351,7 +214,7 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
   }
 
   it('shows the feed despite dismissal of the old Trainium3 announcement', () => {
-    cy.visit('/', {
+    cy.visit('/infx/gpu-specs', {
       onBeforeLoad(win) {
         showLaunchModal(win);
         win.localStorage.setItem(
@@ -369,7 +232,7 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
 
   it('keeps headlines inside a phone viewport and links to the selected entry', () => {
     cy.viewport(360, 568);
-    cy.visit('/', { onBeforeLoad: showLaunchModal });
+    cy.visit('/infx/gpu-specs', { onBeforeLoad: showLaunchModal });
     cy.get('[data-testid="launch-modal"]')
       .should('be.visible')
       .and('have.attr', 'aria-modal', 'true');
@@ -389,7 +252,7 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
   });
 
   it('rejects background focus and wraps Tab both ways inside the news dialog', () => {
-    cy.visit('/', { onBeforeLoad: showLaunchModal });
+    cy.visit('/infx/gpu-specs', { onBeforeLoad: showLaunchModal });
     cy.get('[data-testid="launch-modal"]')
       .should('be.visible')
       .should(($dialog) => {
@@ -409,7 +272,7 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
   });
 
   it('restores idle focus on a native close request', () => {
-    cy.visit('/', { onBeforeLoad: showLaunchModal });
+    cy.visit('/infx/gpu-specs', { onBeforeLoad: showLaunchModal });
     cy.get('[data-testid="launch-modal"] button[aria-label="Close"]').should('be.focused');
     // Escape in the Cypress runner targets the top-level window. Request the same
     // native cancel event directly from the dialog inside the application iframe.
@@ -429,7 +292,7 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
   });
 
   it('blocks search shortcuts only while news is modal and dismisses on the backdrop', () => {
-    cy.visit('/', { onBeforeLoad: showLaunchModal });
+    cy.visit('/infx/gpu-specs', { onBeforeLoad: showLaunchModal });
     cy.get('[data-testid="launch-modal"]').should('be.visible');
     const shortcuts = [{ key: 'k', ctrlKey: true }, { key: 'k', metaKey: true }, { key: '/' }];
     for (const shortcut of shortcuts) {
@@ -475,7 +338,7 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
   });
 
   it('persists close-button dismissal', () => {
-    cy.visit('/', { onBeforeLoad: showLaunchModal });
+    cy.visit('/infx/gpu-specs', { onBeforeLoad: showLaunchModal });
     cy.get('[data-testid="launch-modal"] button[aria-label="Close"]').click();
     cy.get('[data-testid="launch-modal"]').should('not.exist');
     cy.window().then((win) => {
@@ -486,8 +349,8 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
   });
 
   for (const prefix of ['', '/zh']) {
-    it(`shows the latest headlines and opens all news from ${prefix || '/'}`, () => {
-      cy.visit(prefix || '/', { onBeforeLoad: showLaunchModal });
+    it(`opens the matching news archive from ${prefix}/infx/gpu-specs`, () => {
+      cy.visit(`${prefix}/infx/gpu-specs`, { onBeforeLoad: showLaunchModal });
       cy.get('[data-testid="launch-modal"] h2').should(
         'have.text',
         prefix ? '最新动态' : 'Latest News',
@@ -499,13 +362,8 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
           .each(($link, index) => {
             const entry = body.entries[index];
             expect($link.text()).to.include(entry.title);
-            expect($link.attr('href')).to.eq(`${prefix}/news/${entry.id}`);
-          });
-        cy.get('[data-testid="landing-latest-news"] li h3 a')
-          .should('have.length', 5)
-          .each(($link, index) => {
-            const entry = body.entries[index];
-            expect($link.text()).to.eq(entry.title);
+            expect($link.text()).to.include(entry.tagLabel);
+            expect($link.find('time').attr('datetime')).to.eq(entry.date);
             expect($link.attr('href')).to.eq(`${prefix}/news/${entry.id}`);
           });
       });
@@ -520,12 +378,10 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
 });
 
 describe('Paused landing banner', { testIsolation: true }, () => {
-  beforeEach(() => setRecapWindow('over'));
-
-  it('stays absent after closing the news feed and reloading on mobile', () => {
+  it('stays absent after reloading on mobile', () => {
     cy.viewport(375, 812);
     cy.visit('/', { onBeforeLoad: showLaunchModal });
-    cy.get('[data-testid="launch-modal"] button[aria-label="Close"]').click();
+    cy.get('main a[href^="/infx/inference"]:visible').should('exist');
     cy.get('[data-testid="launch-modal"]').should('not.exist');
     cy.get('[data-testid="launch-banner"]').should('not.exist');
     cy.window().then((win) => {
@@ -533,7 +389,7 @@ describe('Paused landing banner', { testIsolation: true }, () => {
       expect(win.localStorage.getItem('inferencex-landing-banner-variant')).to.eq(null);
     });
     cy.reload();
-    cy.get('[data-testid="intro-section"]').should('be.visible');
+    cy.get('main a[href^="/infx/inference"]:visible').should('exist');
     cy.get('[data-testid="launch-banner"]').should('not.exist');
   });
 });
@@ -680,7 +536,6 @@ describe('Nudge scope isolation', () => {
   });
 
   it('dashboard nudges do not appear on landing page', () => {
-    setRecapWindow('over');
     cy.clock(Date.now(), ['setTimeout', 'clearTimeout']);
     cy.visit('/', {
       onBeforeLoad(win) {
@@ -689,11 +544,11 @@ describe('Nudge scope isolation', () => {
         win.localStorage.setItem('inferencex-starred', '1');
       },
     });
-    // The launch modal opens from an idle callback queued after the hydrated engines armed their
-    // timers, so the faked 2.5s that follows covers every dashboard nudge timer.
-    cy.get('[data-testid="launch-modal"]').should('be.visible');
+    cy.get('main a[href^="/infx/inference"]:visible').should('exist');
+    waitForRender();
     cy.tick(2500);
     waitForRender();
+    cy.get('[data-testid="launch-modal"]').should('not.exist');
     cy.get('[data-testid="reproducibility-nudge"]').should('not.exist');
     cy.get('[data-testid="star-nudge"]').should('not.exist');
     cy.get('[data-testid="export-nudge"]').should('not.exist');

@@ -1,6 +1,7 @@
 import type { AvailabilityRow } from '@/lib/api/api';
 
 import { availabilityBody } from '../support/e2e';
+import { landingBenchmarkFixture } from '../support/landing-benchmark-fixture';
 import { vrPublicationRows } from '../support/vr-publication-fixtures';
 import { modelSelectionBenchmarks } from '../support/model-selection-fixtures';
 import { expectHwKeyOpacity } from '../support/scatter-points';
@@ -58,6 +59,13 @@ function interceptMinimaxM3RubinData(
 }
 
 const TARGET = '/infx/inference/deepseek-v41-flash';
+
+function openFullControls(prefix: string) {
+  cy.contains(
+    '[data-testid="benchmark-full-controls"]',
+    prefix ? '全部设置' : 'Full controls',
+  ).click({ scrollBehavior: 'center' });
+}
 
 describe('Muse Spark Open results', () => {
   beforeEach(() => {
@@ -180,11 +188,24 @@ function assertKimiTpuView() {
 
 describe('landing model curation', () => {
   for (const prefix of ['', '/zh']) {
-    it(`shows the curated ledger on ${prefix || '/'} without changing compare coverage`, () => {
-      const heading = prefix ? '加速器系统性能' : 'Accelerator System Performance';
+    it(`shows accelerator results on ${prefix || '/'} without changing compare coverage`, () => {
       cy.visit(prefix || '/');
       cy.get('[data-testid="compare-agentx-primary"]').within(() => {
-        cy.get('h1').should('have.text', heading);
+        cy.get('h1').should('have.text', prefix ? '加速器基准测试' : 'Accelerator benchmarks');
+        cy.get('[data-testid="landing-accelerators"]').should('be.visible');
+        cy.contains(
+          prefix ? '全球几乎所有主要算力买家' : 'endorsed by almost all major buyers',
+        ).should('not.exist');
+        cy.get('[data-testid="compare-agentx-dashboard-link"]').should(
+          'have.attr',
+          'href',
+          `${prefix}${TARGET}`,
+        );
+        cy.get('[data-testid="compare-agentx-revenue-calculator-link"]').should(
+          'have.attr',
+          'href',
+          `${prefix}/infx/profit-estimator-per-gigawatt`,
+        );
         cy.get('[data-testid^="compare-agentx-model-"]').should('not.exist');
         cy.get('[data-testid="compare-agentx-model-kimi-k31-pro"]').should('not.exist');
         cy.get('[data-new-badge="agentx-ledger"]').should('not.exist');
@@ -206,8 +227,7 @@ describe('landing model curation', () => {
           ]);
         });
         cy.get('[data-testid="landing-mi355x-ergo-results-link"]')
-          .should('match', ':last-child')
-          .and('have.attr', 'href', `${prefix}/infx/inference/amazon-ergo`)
+          .should('have.attr', 'href', `${prefix}/infx/inference/amazon-ergo`)
           .and('contain.text', 'AMD MI355X')
           .and(
             'contain.text',
@@ -223,15 +243,12 @@ describe('landing model curation', () => {
           );
         cy.get('[data-new-badge="landing-trainium-glm-5-2"]')
           .should('contain.text', prefix ? '新' : 'New')
-          .and('have.class', 'new-badge-glimmer')
+          .and('not.have.class', 'new-badge-glimmer')
           .should(($badge) => {
             const badge = $badge[0];
             const win = badge.ownerDocument.defaultView!;
-            const reduced = win.matchMedia('(prefers-reduced-motion: reduce)').matches;
             expect(win.getComputedStyle(badge).animationName).to.equal('none');
-            expect(win.getComputedStyle(badge, '::before').animationName).to.equal(
-              reduced ? 'none' : 'new-badge-glimmer',
-            );
+            expect(win.getComputedStyle(badge, '::before').animationName).to.equal('none');
           });
         cy.get('[data-testid="landing-trainium-glm-5-2-amazon-logo"] path').should(
           'have.length',
@@ -239,14 +256,17 @@ describe('landing model curation', () => {
         );
         cy.get('[data-testid="landing-huawei-results-link"]')
           .should('have.attr', 'href', `${prefix}/ubx/huawei/core-memory-profile`)
-          .parent()
-          .next('nav')
-          .should('not.exist');
+          .and('contain.text', prefix ? '华为 Ascend 950PR' : 'Huawei Ascend 950PR')
+          .and(
+            'contain.text',
+            prefix ? '核心与内存性能剖析 · uBenchX' : 'Core and Memory Profiles · uBenchX',
+          );
+        cy.get('nav').should('not.exist');
         cy.get('[data-testid="landing-minimax-m31-flash-results-link"]').should('not.exist');
         cy.get('[data-testid="landing-huawei-results-link"]')
           .find('[data-new-badge="landing-huawei"]')
           .should('contain.text', prefix ? '新' : 'New')
-          .and('have.class', 'new-badge-glimmer');
+          .and('not.have.class', 'new-badge-glimmer');
         cy.get('[data-testid="landing-tpu-kimi-k31-pro-results-link"]')
           .should('have.attr', 'href', `${prefix}${TPU_KIMI_RESULTS_HREF}`)
           .and('contain.text', 'Google TPU')
@@ -262,7 +282,7 @@ describe('landing model curation', () => {
         );
         cy.get('[data-new-badge="landing-tpu-kimi-k31-pro"]')
           .should('contain.text', prefix ? '新' : 'New')
-          .and('have.class', 'new-badge-glimmer');
+          .and('not.have.class', 'new-badge-glimmer');
         cy.get('[data-testid="landing-rubin-mma-best-k-results-link"]')
           .should('have.attr', 'href', `${prefix}/ubx/rubin/mma-best-k`)
           .and('contain.text', 'Vera Rubin NVL72')
@@ -277,8 +297,7 @@ describe('landing model curation', () => {
         );
         cy.get('[data-testid="landing-rubin-results-link"]').should('not.exist');
         cy.get('[data-testid="landing-jalapeno-results-link"]')
-          .should('match', ':first-child')
-          .and(
+          .should(
             'have.attr',
             'href',
             `${prefix}/infx/inference/muse-spark-open?i_seq=agentic-traces&i_prec=fp4&i_xmode=e2e`,
@@ -293,20 +312,21 @@ describe('landing model curation', () => {
         cy.get('[data-testid="landing-jalapeno-results-link"]')
           .find('[data-new-badge="landing-jalapeno"]')
           .should('contain.text', prefix ? '新' : 'New')
-          .and('have.class', 'new-badge-glimmer');
+          .and('not.have.class', 'new-badge-glimmer');
         cy.get('[data-testid="landing-jalapeno-openai-logo"] path').should(
           'have.attr',
           'fill',
           'currentColor',
         );
-        cy.get('[data-testid="landing-mi355x-ergo-results-link"]')
-          .parent()
-          .should('match', ':last-child');
       });
 
       cy.visit(`${prefix}/compare`);
       cy.get('[data-testid="compare-agentx-primary"]').within(() => {
-        cy.get('h1').should('have.text', heading);
+        cy.get('h1').should(
+          'have.text',
+          prefix ? '加速器系统性能' : 'Accelerator System Performance',
+        );
+        cy.get('[data-testid="landing-accelerators"]').should('not.exist');
         cy.get('[data-testid="landing-trainium-glm-5-2-results-link"]').should('not.exist');
         cy.get('[data-testid="landing-tpu-kimi-k31-pro-results-link"]').should('not.exist');
         cy.get('[data-testid="landing-rubin-mma-best-k-results-link"]').should('not.exist');
@@ -377,10 +397,12 @@ describe('landing model curation', () => {
       cy.get('[data-testid="compare-agentx-model-minimax-m3"]').click();
       cy.location('pathname').should('eq', `${prefix}/infx/inference/minimax-m3`);
       cy.location('search').should('not.contain', 'i_spec=');
+      openFullControls(prefix);
       cy.get('[data-testid^="remove-filter-spec-"]').should('not.exist');
       cy.get('[data-testid="scenario-selector"]').should('not.exist');
       cy.get('[data-testid="chart-legend"]').should('contain.text', 'Vera Rubin NVL72');
       cy.reload();
+      openFullControls(prefix);
       cy.get('[data-testid="chart-legend"]').should('contain.text', 'Vera Rubin NVL72');
       cy.location('search').should('not.contain', 'i_spec=');
       cy.get('[data-testid^="remove-filter-spec-"]').should('not.exist');
@@ -441,11 +463,13 @@ describe('landing model curation', () => {
     cy.go('back');
     cy.location('pathname').should('eq', '/compare');
     cy.get('[data-testid="compare-agentx-model-minimax-m3"]').click();
+    openFullControls('');
     cy.get('[data-testid="precision-multiselect"]')
       .should('contain.text', 'FP4')
       .and('contain.text', 'FP8');
     cy.get('[data-testid="chart-legend"]').should('contain.text', 'Vera Rubin NVL72');
     cy.reload();
+    openFullControls('');
     cy.get('[data-testid="chart-legend"]').should('contain.text', 'Vera Rubin NVL72');
     cy.go('back');
     cy.location('pathname').should('eq', '/compare');
@@ -457,7 +481,156 @@ describe('landing model curation', () => {
   });
 });
 
-describe('landing → full dashboard navigation', () => {
+function expectReadings(testId: string, speed: 300 | 301) {
+  const results = `[data-testid="${testId}"] dl`;
+  cy.get(`${results} dt`).first().should('contain.text', 'B200');
+  cy.get(`${results} dt`).last().should('contain.text', 'MI355X');
+  cy.get(`${results} dd`)
+    .first()
+    .should('contain.text', speed === 300 ? '18M' : '17.95M');
+  cy.get(`${results} dd`)
+    .last()
+    .should('contain.text', speed === 300 ? '14.4M' : '14.35M');
+}
+
+describe('landing → accelerator comparison', () => {
+  const open = '[data-testid="open-accelerator-comparison"]';
+  const dashboard = '[data-testid="compare-agentx-dashboard-link"]';
+  const viewUrl = '/api/v1/views/inference*';
+
+  function interceptComparison() {
+    const { rows, view } = landingBenchmarkFixture();
+    cy.intercept('GET', viewUrl, { body: view }).as('acceleratorView');
+    cy.intercept('GET', '/api/v1/availability/compact', { body: availabilityBody(rows) });
+    cy.intercept('GET', '/api/v1/benchmarks*', { body: rows });
+  }
+
+  it('keeps the Chinese dashboard reachable when there are no results to compare', () => {
+    const { params } = landingBenchmarkFixture().view;
+    cy.intercept('GET', viewUrl, { body: { params, series: [] } });
+    cy.viewport(375, 812);
+    cy.visit('/zh');
+    cy.get('[data-testid="landing-accelerators"] [role="status"]').should(
+      'have.text',
+      '该工作负载下暂无两款加速器可供对比。',
+    );
+    cy.get(open).should('not.exist');
+    cy.contains('[data-testid="landing-accelerators"] button', '重试').should('not.exist');
+    cy.get(dashboard).should('contain.text', '全部加速器').and('have.attr', 'href', `/zh${TARGET}`);
+  });
+
+  it('recovers the actual pair on retry after a failed comparison request', () => {
+    cy.intercept('GET', viewUrl, { statusCode: 503, body: {} });
+    cy.viewport(390, 844);
+    cy.visit('/');
+    const hero = '[data-testid="landing-accelerators"]';
+    cy.get(`${hero} [role="status"]`).should('contain.text', 'The comparison couldn’t load');
+    cy.get(open).should('not.exist');
+    cy.get(dashboard).should('have.attr', 'href', TARGET);
+    cy.intercept('GET', viewUrl, { body: landingBenchmarkFixture().view }).as('retry');
+    cy.contains(`${hero} button`, 'Try again').click({ scrollBehavior: 'center' });
+    cy.wait('@retry');
+    expectReadings('landing-accelerators', 300);
+    cy.get(open).should('have.attr', 'href').and('include', 'i_accelerators=b200%2Cmi355x');
+    cy.contains(`${hero} button`, 'Try again').should('not.exist');
+  });
+
+  it('opens every vendor in one history step after leaving a filtered dashboard', () => {
+    interceptComparison();
+    cy.viewport(390, 844);
+    cy.visit(`/zh${TARGET}?i_vendor=NVIDIA`);
+    cy.get('[data-testid="remove-filter-vendors-NVIDIA"]').should('be.visible');
+    cy.get('[data-testid="header-brand"]').click();
+    cy.location('pathname').should('eq', '/zh');
+    cy.get(dashboard).should('contain.text', '全部加速器');
+    cy.window().then((win) => {
+      const before = win.history.length;
+      cy.get(dashboard).click({ scrollBehavior: 'center' });
+      cy.location('pathname').should('eq', `/zh${TARGET}`);
+      cy.location('search').should('eq', '');
+      cy.get('[data-testid="system-ranking"] li')
+        .should('have.length', 2)
+        .and('contain.text', 'B200')
+        .and('contain.text', 'MI355X');
+      cy.get('[data-testid="active-quick-filters"]').should('not.exist');
+      cy.window()
+        .its('history.length')
+        .should('eq', before + 1);
+    });
+    cy.go('back');
+    cy.location('pathname').should('eq', '/zh');
+    cy.get(dashboard).should('be.visible');
+    cy.go('forward');
+    cy.location('pathname').should('eq', `/zh${TARGET}`);
+    cy.get('[data-testid="system-ranking"] li').should('have.length', 2);
+  });
+
+  it('carries the selected speed and pair into the phone benchmark in one history step', () => {
+    interceptComparison();
+    cy.viewport(390, 844);
+    cy.visit('/');
+    cy.wait('@acceleratorView');
+    const speed = '[data-testid="landing-accelerators"] input[type="range"]';
+    cy.get(speed).should('have.value', '300').focus();
+    cy.press(Cypress.Keyboard.Keys.RIGHT);
+    cy.get(speed).should('have.value', '301');
+    expectReadings('landing-accelerators', 301);
+    cy.get<HTMLAnchorElement>(open)
+      .should(($link) => {
+        const url = new URL($link[0].href);
+        expect(url.pathname).to.eq(TARGET);
+        expect(url.searchParams.get('i_accelerators')).to.eq('b200,mi355x');
+        expect(url.searchParams.get('i_speed')).to.eq('301');
+        expect(url.searchParams.get('i_prec')).to.eq('fp4');
+        expect(url.searchParams.get('i_seq')).to.eq('agentic-traces');
+      })
+      .click({ scrollBehavior: 'center' });
+    cy.location('pathname').should('eq', TARGET);
+    cy.get('[data-testid="accelerator-benchmark"] input[type="range"]').should('have.value', '301');
+    expectReadings('accelerator-benchmark', 301);
+    cy.get('[data-testid="benchmark-sheet"]').should('not.exist');
+    cy.go('back');
+    cy.location('pathname').should('eq', '/');
+    cy.get('[data-testid="landing-accelerators"]').should('be.visible');
+  });
+
+  it('opens the exact landing comparison after using a different metric on desktop', () => {
+    interceptComparison();
+    cy.viewport(1440, 900);
+    cy.visit(`${TARGET}?i_accelerators=mi355x%2Cb200&i_speed=400&i_prec=fp4&i_seq=agentic-traces`);
+    const price = '[data-testid="accelerator-benchmark"] button[aria-label^="Pricing & metric"]';
+    const sheet = '[data-testid="benchmark-sheet"]';
+    cy.get('[data-testid="accelerator-benchmark"] dl dt').first().should('contain.text', 'MI355X');
+    cy.get(price).click({ scrollBehavior: 'center' });
+    cy.contains(`${sheet} button`, 'Throughput per chip').click();
+    cy.get(`${sheet} button[aria-label="Done"]`).click();
+    cy.get(price).should('contain.text', 'Total tok/s/chip');
+    cy.location('search').should('include', 'i_metric=y_tpPerGpu');
+
+    // Use the site's Home link so the shared layout is still mounted before the handoff.
+    cy.get('[data-testid="header-brand"]').click();
+    cy.location('pathname').should('eq', '/');
+    expectReadings('landing-accelerators', 300);
+    cy.document().then((landing) => {
+      cy.get(open).click({ scrollBehavior: 'center' });
+      cy.location('pathname').should('eq', TARGET);
+      cy.document().should((doc) => expect(doc, 'comparison document').not.to.equal(landing));
+    });
+    cy.get(price).should('contain.text', 'Owned · Provisioned');
+    cy.get('[data-testid="accelerator-benchmark"] input[type="range"]').should('have.value', '300');
+    expectReadings('accelerator-benchmark', 300);
+    cy.location('search').should((search) => {
+      expect(Object.fromEntries(new URLSearchParams(search))).to.deep.equal({
+        i_accelerators: 'b200,mi355x',
+        i_speed: '300',
+        i_prec: 'fp4',
+        i_seq: 'agentic-traces',
+      });
+    });
+  });
+});
+
+describe('landing → dashboard navigation', () => {
   const isChromium = Cypress.browser.family === 'chromium';
 
   const setReducedMotion = (value: string) =>
@@ -476,7 +649,8 @@ describe('landing → full dashboard navigation', () => {
     cy.wrap(null).then(() => setReducedMotion(''));
   });
 
-  it('commits exactly one navigation and one history entry on a cold dashboard load', () => {
+  it('commits exactly one client navigation from the header on a cold dashboard load', () => {
+    cy.viewport(1440, 900);
     const writes: HistoryWrite[] = [];
 
     cy.intercept({ url: /\/infx\/inference\/deepseek-v41-flash/ }, (req) => {
@@ -518,7 +692,7 @@ describe('landing → full dashboard navigation', () => {
       cy.wrap(win.history.length).as('historyLenBefore');
     });
 
-    cy.get('[data-testid="compare-agentx-dashboard-link"]').click();
+    cy.get('[data-testid="nav-link-dashboard"]').click();
     cy.location('pathname').should('eq', TARGET);
 
     // eslint-disable-next-line cypress/no-unnecessary-waiting
@@ -544,7 +718,7 @@ describe('landing → full dashboard navigation', () => {
 
     cy.go('back');
     cy.location('pathname').should('eq', '/');
-    cy.get('[data-testid="compare-agentx-dashboard-link"]').should('be.visible');
+    cy.get('[data-testid="nav-link-dashboard"]').should('be.visible');
     cy.go('forward');
     cy.location('pathname').should('eq', TARGET);
   });
