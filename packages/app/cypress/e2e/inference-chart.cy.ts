@@ -1043,10 +1043,15 @@ it('shows Qwen3.8 Flash Next FP4 and FP8 by default and preserves FP4-only links
   const path = '/infx/inference/qwen-3-8-flash-next';
   const picker = '[data-testid="precision-multiselect"]';
   cy.visit(path, { onBeforeLoad: unlockAgenticGate });
+  cy.get('[data-testid="accelerator-benchmark"]')
+    .should('contain.text', 'FP4')
+    .and('contain.text', 'FP8');
+  cy.get('[data-testid="benchmark-full-controls"]').click({ scrollBehavior: 'center' });
   cy.get(picker).should('contain.text', 'FP4').and('contain.text', 'FP8');
   expectGpuSelection(['tpuv7'], true);
   cy.visit(`${path}?i_prec=fp4`, { onBeforeLoad: unlockAgenticGate });
   cy.get(picker).should('contain.text', 'FP4').and('not.contain.text', 'FP8');
+  cy.get('[data-testid="system-ranking"]').should('not.exist');
   cy.get('[data-testid="chart-legend"]').should('not.contain.text', 'TPU7x');
 });
 

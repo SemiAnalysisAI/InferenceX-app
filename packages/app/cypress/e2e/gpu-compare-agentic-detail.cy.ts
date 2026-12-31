@@ -1,5 +1,11 @@
-import { availabilityBody, interceptBenchmarkPresence, unlockAgenticGate } from '../support/e2e';
+import {
+  availabilityBody,
+  expectNoPageOverflow,
+  interceptBenchmarkPresence,
+  unlockAgenticGate,
+} from '../support/e2e';
 import { agenticMetrics } from '../support/agentic-fixtures';
+import { b300Rows, interceptOverlayRun, OVERLAY_RUN_ID } from '../support/overlay-fixtures';
 
 const DEFAULT_MODEL_DB_KEY = 'dsv4';
 const AGENTIC_DATE = '2026-06-12';
@@ -96,6 +102,101 @@ const neverBothEngines = ($inputs: JQuery<HTMLElement>) => {
   const ids = [...$inputs].map((input) => input.id).join(',');
   expect(ids.includes('b200_sglang') && ids.includes('b200_vllm')).to.equal(false);
 };
+
+describe('Phone AgentX comparison', () => {
+  const ranking = '[data-testid="system-ranking"]';
+  const sheet = '[data-testid="benchmark-sheet"]';
+  const benchmark = '[data-testid="accelerator-benchmark"]';
+
+  it('ranks at one speed, recomputes a swapped comparison and keeps the chosen metric in Full controls', () => {
+    // The two straight lines give 12k and 8k tok/s/chip halfway between their measurements.
+    const rows = [
+      ...b300Rows(null, 'b300', [
+        [8, 300, 14000, 24],
+        [4, 400, 10000, 18],
+      ]),
+      ...b300Rows(null, 'b200', [
+        [8, 300, 10000, 24],
+        [4, 400, 6000, 18],
+      ]),
+    ].map((row) => ({ ...row, model: 'dsv41flash', date: '2026-09-12' }));
+    cy.intercept('GET', '/api/v1/availability/compact', { body: availabilityBody(rows) });
+    cy.intercept('GET', '/api/v1/benchmarks*', { body: rows });
+    interceptBenchmarkPresence();
+    cy.viewport(390, 844);
+    cy.visit('/infx/inference/deepseek-v41-flash', {
+      onBeforeLoad: dismissPromptsWithGateLocked,
+    });
+    cy.get(`${ranking} li`).should('have.length', 2);
+    cy.get(`${benchmark} input[type="range"]`).should('have.value', '350');
+
+    const price = `${benchmark} button[aria-label^="Pricing & metric"]`;
+    cy.get(price).click({ scrollBehavior: 'center' });
+    cy.contains(`${sheet} button`, 'Cloud rental').click();
+    cy.contains(`${sheet} button`, 'Cloud rental').should('have.attr', 'aria-pressed', 'true');
+    cy.get(`${sheet} button[aria-label="Cancel"]`).click();
+    cy.get(price).should('contain.text', 'Owned · Provisioned').click({ scrollBehavior: 'center' });
+    cy.contains(`${sheet} button`, 'Throughput per chip').click();
+    cy.get(`${sheet} [aria-live="polite"]`).should('contain.text', '12k tok/s/chip');
+    cy.get(`${sheet} button[aria-label="Done"]`).click();
+    cy.get(`${ranking} li`).first().should('contain.text', 'B300').and('contain.text', '12k');
+    cy.get(`${ranking} li`).last().should('contain.text', 'B200').and('contain.text', '8k');
+    expectNoPageOverflow();
+
+    cy.contains('button', /^Compare$/u).click();
+    cy.get(sheet).should('contain.text', '+50.0%');
+    cy.get(`${sheet} button[aria-label="Swap accelerators"]`).click();
+    cy.get(sheet).should('contain.text', '−33.3%');
+    cy.contains(`${sheet} button`, 'View comparison').click();
+    cy.get(benchmark)
+      .should('contain.text', 'B200 vs B300')
+      .and('contain.text', 'Compared with B300');
+    cy.get(`${benchmark} dl`)
+      .should('contain.text', 'B300')
+      .and('contain.text', 'B200')
+      .and('not.contain.text', 'SGLang')
+      .and('not.contain.text', 'vLLM');
+    cy.contains(`${benchmark} button`, 'View measurements').click({ scrollBehavior: 'center' });
+    cy.get(`${sheet} section`).should('have.length', 2);
+    cy.get(`${sheet} section`)
+      .first()
+      .should('contain.text', 'B200')
+      .and('contain.text', '8k tok/s/chip');
+    cy.get(`${sheet} section`)
+      .last()
+      .should('contain.text', 'B300')
+      .and('contain.text', '12k tok/s/chip');
+    cy.get(`${sheet} button[aria-label="Close"]`).click();
+    expectNoPageOverflow();
+
+    cy.get(`${benchmark} button[aria-label="Full controls"]`).click({ scrollBehavior: 'center' });
+    cy.get(benchmark).should('not.exist');
+    cy.get('[data-testid="chart-figure"] h2').should('contain.text', 'Token Throughput per Chip');
+    cy.contains('button', 'Back to comparison').click({ scrollBehavior: 'center' });
+    cy.get(price).should('contain.text', 'Total tok/s/chip');
+    cy.get(benchmark)
+      .should('contain.text', 'B200 vs B300')
+      .and('contain.text', 'B200 trails by 33.3%');
+    cy.get('button[aria-label="Rankings"]').click();
+    cy.get(`${ranking} li`).should('have.length', 2);
+  });
+
+  it('keeps official and unofficial rankings separate on a narrow Chinese page', () => {
+    interceptOverlayRun({ overlayHardware: 'b200' });
+    cy.viewport(375, 812);
+    cy.visit(`/zh/infx/inference/deepseek-v4?unofficialrun=${OVERLAY_RUN_ID}`, {
+      onBeforeLoad: dismissPromptsWithGateLocked,
+    });
+    cy.wait('@unofficialRun');
+    cy.get(ranking).should('contain.text', 'B300').and('not.contain.text', 'B200');
+    cy.contains(`${benchmark} button`, '非官方 1').click({ scrollBehavior: 'center' });
+    cy.get(ranking).should('contain.text', 'B200').and('not.contain.text', 'B300');
+    cy.contains('button', /^对比$/u).should('be.disabled');
+    cy.contains(`${benchmark} button`, /^官方$/u).click({ scrollBehavior: 'center' });
+    cy.get(ranking).should('contain.text', 'B300').and('not.contain.text', 'B200');
+    expectNoPageOverflow();
+  });
+});
 
 describe('GPU comparison agentic point detail', () => {
   it('exposes the per-point charts as a normal browser link', () => {

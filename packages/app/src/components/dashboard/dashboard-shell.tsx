@@ -2,11 +2,17 @@
 
 import { GlobalFilterProvider } from '@/providers/GlobalFilterContext';
 import { TabNav } from '@/components/dashboard/tab-nav';
-import { UnofficialRunBanner, UnofficialRunProvider } from '@/providers/unofficial-run-provider';
+import {
+  UnofficialRunBanner,
+  UnofficialRunContext,
+  UnofficialRunProvider,
+} from '@/providers/unofficial-run-provider';
 import { dashboardShellCapabilitiesForPathname } from '@/lib/routing/dashboard-routes';
 import { inferenceModelForPathname } from '@/lib/routing/inference-model-slug';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
+import { useContext, useState, type ReactNode } from 'react';
+import { ResultsFirstContext } from './navigation-order';
 
 // No dashboard nudge renders on first load. Each waits for a timer, a scroll or an app event, so
 // the engine and its registry load after hydration. Nudges are optional, so a chunk that fails
@@ -30,7 +36,23 @@ const ClosedSubmissionModal = dynamic(
   { ssr: false },
 );
 
-export function DashboardShell({ children }: { children: React.ReactNode }) {
+function DashboardSections({ children }: { children: ReactNode }) {
+  const [resultsFirst, setResultsFirst] = useState(false);
+  const runs = useContext(UnofficialRunContext);
+  const tabs = <TabNav key="tabs" footer={runs && <UnofficialRunBanner attached />} />;
+  const results = (
+    <ResultsFirstContext.Provider key="results" value={setResultsFirst}>
+      {children}
+    </ResultsFirstContext.Provider>
+  );
+  // Keep keyboard and reading order aligned with the layout. Keys preserve
+  // the chart and tab state across changes. A run notice always comes first.
+  return resultsFirst && !runs?.isUnofficialRun && !runs?.unavailable
+    ? [results, tabs]
+    : [tabs, results];
+}
+
+export function DashboardShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const {
     providers: providerCapabilities,
@@ -46,18 +68,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       </GlobalFilterProvider>
     );
   }
-  if (tabNav) {
-    content = (
-      <>
-        <TabNav
-          footer={
-            providerCapabilities.unofficialRuns ? <UnofficialRunBanner attached /> : undefined
-          }
-        />
-        {content}
-      </>
-    );
-  }
+  if (tabNav) content = <DashboardSections>{content}</DashboardSections>;
   if (providerCapabilities.unofficialRuns) {
     content = <UnofficialRunProvider showBanner={false}>{content}</UnofficialRunProvider>;
   }

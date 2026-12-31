@@ -528,6 +528,8 @@ export interface InferenceFiltersContextType {
   userCosts: Record<string, number | undefined> | null;
   selectedRunDate: string;
   selectedRunId: string;
+  /** True for a requested date or run, not the latest run resolved from workflow data. */
+  runPinned: boolean;
   userPowers: Record<string, number | undefined> | null;
   activePresetId: string | null;
   presetGuardRef: React.RefObject<boolean>;
@@ -593,6 +595,11 @@ export interface InferenceDisplayContextType {
   paretoFrontierPlayful: boolean;
 }
 
+export interface InferencePricing {
+  metric: string;
+  memoryBasis: MemoryBasis;
+}
+
 export interface InferenceActionsContextType {
   toggleActiveDate: (date: string) => void;
   removeActiveDate: (date: string) => void;
@@ -618,6 +625,8 @@ export interface InferenceActionsContextType {
   setFixedSequenceStatistic: (statistic: FixedSequenceStatistic) => void;
   setTokenBasis: (basis: TokenBasis) => void;
   setMemoryBasis: (basis: MemoryBasis) => void;
+  /** Recalculate visible results while keeping the saved chart settings intact. */
+  setPricingPreview: (preview: InferencePricing | null) => void;
   setUtilization: (utilization: number) => void;
   setSelectedXAxisMetric: (metric: string | null) => void;
   setSelectedXAxisMode: (mode: XAxisMode) => void;

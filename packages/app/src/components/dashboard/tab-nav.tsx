@@ -242,7 +242,7 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
   };
 
   return (
-    <div className="mb-1 lg:mb-2">
+    <div className="mb-1 lg:mb-2" data-slot="dashboard-sections">
       {isInferenceDashboardPath(pathname) && (
         <SupportersBar locale={locale} placement="inference_dashboard" />
       )}

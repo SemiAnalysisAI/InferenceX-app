@@ -335,21 +335,22 @@ describe('Default scenario', () => {
   for (const width of [1280, 375]) {
     it(`keeps the labeled scenario field discoverable at ${width}px and recovers from empty data`, () => {
       interceptAgenticData();
-      // The bare route opens Kimi K3.1 Pro, whose default graph is SGLang; the fixture rows run
-      // vLLM, so open the vLLM graph.
-      cy.visit('/infx/inference?g_engine=vllm', {
+      cy.viewport(width, 800);
+      cy.visit('/infx/inference/deepseek-v4', {
         onBeforeLoad(win) {
           win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
         },
+      });
+      cy.contains('[data-testid="benchmark-full-controls"]', 'Full controls').click({
+        scrollBehavior: 'center',
       });
       cy.get('[data-testid="scenario-selector"]').should('contain.text', 'Agentic');
       cy.get('[data-testid="selected-option-help-agentic-traces"]').should('exist');
       cy.get('[data-testid="chart-figure"]').should('have.length.at.least', 1);
       cy.get('[data-testid="chart-figure"] h2').should('contain.text', 'P90');
 
-      cy.viewport(width, 800);
       interceptAgenticData();
-      cy.visit('/infx/inference?g_engine=vllm');
+      cy.visit('/infx/inference/deepseek-v4?g_engine=vllm');
       cy.get('fieldset [data-testid="scenario-selector"]').should('not.exist');
       cy.get('#chart-0').should(($chart) => {
         const plot = $chart[0]!.querySelector('[data-testid="d3-chart-svg"]')!;
@@ -392,7 +393,10 @@ describe('Default scenario', () => {
 
   it('keeps 8K / 1K when the link asks for it explicitly', () => {
     interceptAgenticData();
-    cy.visit('/zh/infx/inference');
+    cy.visit('/zh/infx/inference/deepseek-v4?utm_source=research');
+    cy.contains('[data-testid="benchmark-full-controls"]', '全部设置').click({
+      scrollBehavior: 'center',
+    });
     cy.get('label[for="scenario-select"]').should('have.class', 'sr-only').and('have.text', '场景');
     cy.get('[data-testid="result-context"] [data-testid="scenario-selector"]').should('be.visible');
     cy.get('h2 [data-testid="scenario-selector"]').should('not.exist');

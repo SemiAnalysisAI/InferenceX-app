@@ -1,9 +1,13 @@
 // @test-environment jsdom
 import { describe, expect, it, mock } from 'bun:test';
-import { act, createElement, type ReactNode } from 'react';
+import { act, createContext, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { useResultsBeforeNavigation } from './navigation-order';
 
 const passthrough = ({ children }: { children?: ReactNode }) => children;
+const Runs = createContext<{ isUnofficialRun: boolean; unavailable: boolean } | undefined>(
+  undefined,
+);
 
 // The app bundles next/dynamic as the App Router build, which throws a failed chunk to the
 // nearest error boundary. Plain module resolution would load the Pages Router build instead.
@@ -11,9 +15,12 @@ const appDynamic = await import('next/dist/shared/lib/app-dynamic');
 mock.module('next/dynamic', () => appDynamic);
 mock.module('next/navigation', () => ({ usePathname: () => '/infx/inference' }));
 mock.module('@/providers/GlobalFilterContext', () => ({ GlobalFilterProvider: passthrough }));
-mock.module('@/components/dashboard/tab-nav', () => ({ TabNav: () => null }));
+mock.module('@/components/dashboard/tab-nav', () => ({
+  TabNav: ({ footer }: { footer?: ReactNode }) => <nav>{footer}</nav>,
+}));
 mock.module('@/providers/unofficial-run-provider', () => ({
-  UnofficialRunBanner: () => null,
+  UnofficialRunContext: Runs,
+  UnofficialRunBanner: () => <span role="status" />,
   UnofficialRunProvider: passthrough,
 }));
 // The nudge engine's chunk fails to load, as a ChunkLoadError after a deploy does.
@@ -28,6 +35,11 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
+function CompactResult() {
+  useResultsBeforeNavigation();
+  return null;
+}
+
 describe('DashboardShell', () => {
   it('keeps the dashboard when the nudge engine chunk fails to load', async () => {
     const container = document.createElement('div');
@@ -41,5 +53,48 @@ describe('DashboardShell', () => {
     });
     expect(container.querySelector('main')?.textContent).toBe('chart');
     act(() => root.unmount());
+  });
+
+  it('keeps one navigation in reading order as the summary, notices and full chart alternate', async () => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const render = (compact: boolean, run?: 'active' | 'unavailable') =>
+      act(() => {
+        root.render(
+          <Runs.Provider
+            value={run && { isUnofficialRun: run === 'active', unavailable: run === 'unavailable' }}
+          >
+            <DashboardShell>
+              {compact && <CompactResult />}
+              <input aria-label="Model" />
+            </DashboardShell>
+          </Runs.Provider>,
+        );
+      });
+    const checkOrder = (first: Element | null, second: Element | null) => {
+      const controls = container.querySelectorAll('main nav, main input');
+      expect(controls).toHaveLength(2);
+      expect(controls[0]).toBe(first);
+      expect(controls[1]).toBe(second);
+    };
+    try {
+      await render(false);
+      const tabs = container.querySelector('nav');
+      const model = container.querySelector('input');
+      checkOrder(tabs, model);
+      await render(true);
+      checkOrder(model, tabs);
+      for (const notice of ['active', 'unavailable'] as const) {
+        await render(true, notice);
+        checkOrder(tabs, model);
+        expect(tabs?.querySelector('[role="status"]')).not.toBeNull();
+      }
+      await render(true);
+      checkOrder(model, tabs);
+      await render(false);
+      checkOrder(tabs, model);
+    } finally {
+      act(() => root.unmount());
+    }
   });
 });

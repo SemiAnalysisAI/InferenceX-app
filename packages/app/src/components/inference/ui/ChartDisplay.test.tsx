@@ -1,5 +1,5 @@
 // @test-environment jsdom
-import { isValidElement, type ReactElement, type ReactNode } from 'react';
+import { act, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
 import { queryEnergyOmittedRows } from '@/components/inference/measured-metric-config';
@@ -11,8 +11,15 @@ import { bestSeriesPerSku, skuColumns } from '@/components/inference/utils/best-
 import type { BenchmarkRow } from '@/lib/api/api';
 import { transformBenchmarkRows } from '@/lib/benchmarks/benchmark-transform';
 import type { ParetoDirection } from '@/lib/charts/chart-utils';
-import { render } from '@/test/dom';
-import { createMockInferenceContextValues, withProviders } from '@/test/mock-providers';
+import { Model, Precision, Scenario } from '@/lib/catalog/data-mappings';
+import { click, contains, eventually, get, hydrate, render } from '@/test/dom';
+import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
+import {
+  createMockInferenceContextValues,
+  createMockInferenceData,
+  withProviders,
+  type ProviderOverrides,
+} from '@/test/mock-providers';
 
 import ChartDisplay from './ChartDisplay';
 
@@ -212,5 +219,306 @@ describe('hidden chart heading', () => {
     const { heading, model } = mountHeading(false);
     expect(heading.classList.contains('sr-only')).toBe(false);
     expect(model).toBeUndefined();
+  });
+});
+
+const dashboard = (
+  selectedModel = Model.DeepSeek_V4_1_Flash,
+  inference: ProviderOverrides['inference'] = {},
+  scenarioResolved = true,
+) =>
+  withProviders(<ChartDisplay centerOnEnter />, {
+    inference: {
+      selectedModel,
+      selectedScenario: Scenario.AgenticTraces,
+      graphs: [],
+      selectedDates: [],
+      loading: true,
+      selectedYAxisMetric: 'y_tokensPerDollarH',
+      ...inference,
+    },
+    globalFilters: { selectedModel, effectiveScenario: Scenario.AgenticTraces, scenarioResolved },
+    unofficial: {},
+  });
+
+function pairDashboard(overrides: ProviderOverrides['inference'] = {}) {
+  const model = Model.DeepSeek_V4_1_Flash;
+  const hardware = ['b200_trt', 'mi355x_trt'];
+  const data = hardware.flatMap((hwKey, index) =>
+    [300, 400].map((x) => createMockInferenceData({ model, hwKey, x, y: 500 - x + index * 10 })),
+  );
+  return dashboard(model, {
+    loading: false,
+    hideNonOptimal: true,
+    selectedDateRange: { startDate: '', endDate: '' },
+    activeHwTypes: new Set(hardware),
+    hwTypesWithData: new Set(hardware),
+    graphs: [{ model, sequence: Scenario.AgenticTraces, chartDefinition: definition, data }],
+    ...overrides,
+  });
+}
+
+const openPricing = () => click(get('button[aria-label^="Pricing & metric"]'));
+const confirmPricing = () => click(get('button[aria-label="Done"]'));
+
+describe('dashboard summary navigation', () => {
+  const linked =
+    '/infx/inference/deepseek-v41-flash?i_accelerators=b200%2Cmi355x&i_speed=350&i_prec=fp4&i_seq=agentic-traces&utm_source=example';
+  const controls = '[data-testid="benchmark-full-controls"]';
+  const back = '[data-testid="benchmark-back"]';
+
+  beforeEach(() => {
+    stubGlobal('fetch', () => Promise.resolve(Response.json([])));
+    window.history.replaceState({ marker: 1 }, '', linked);
+  });
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    unstubAllGlobals();
+  });
+
+  it('moves focus to the corresponding action and keeps the linked comparison through Full controls', async () => {
+    const before = window.history.length;
+    hydrate(dashboard());
+    await eventually(() => expect(get(controls).textContent).toBe('Full controls'));
+    click(get(controls));
+    expect(document.activeElement).toBe(get(back));
+    expect(get(back).textContent).toBe('Back to comparison');
+    click(get(back));
+    await eventually(() => expect(document.activeElement).toBe(get(controls)));
+    expect(window.location.search).toContain('i_speed=350');
+    click(contains('button', 'Back to accelerators'));
+    expect(window.location.search).toBe('?utm_source=example');
+    expect(window.history.state).toEqual({ marker: 1 });
+    expect(window.history.length).toBe(before);
+    click(get(controls));
+    expect(get(back).textContent).toBe('Back to accelerators');
+  });
+
+  it('opens the model selector on clean desktop visits and the original controls on a linked filter', async () => {
+    const path = '/infx/inference/deepseek-v41-flash';
+    window.history.replaceState(null, '', path);
+    const summary = render(dashboard());
+    await eventually(() => get(controls));
+    expect(get('[data-testid="model-selector"]').textContent).toContain('DeepSeek V4.1 Flash');
+    expect(document.querySelector('[data-testid="precision-multiselect"]')).toBeNull();
+    summary.unmount();
+    window.history.replaceState(null, '', `${path}?i_prec=fp4`);
+    render(dashboard());
+    expect(document.querySelector(controls)).toBeNull();
+    expect(get('[data-testid="precision-multiselect"]').textContent).toContain('FP4');
+  });
+
+  it('opens a chart fragment without reloading and returns to the linked pair on Back', async () => {
+    render(dashboard());
+    await eventually(() => get(controls));
+    const original = window.location.search;
+    await act(async () => {
+      const changed = new Promise<void>((resolve) => {
+        window.addEventListener('hashchange', () => resolve(), { once: true });
+      });
+      window.location.hash = '#chart-0';
+      await changed;
+    });
+    expect(window.location.hash).toBe('#chart-0');
+    expect(window.location.search).toBe(original);
+    expect(document.querySelector(controls)).toBeNull();
+    expect(get('[data-testid="precision-multiselect"]').textContent).toContain('FP4');
+    await act(async () => {
+      const navigated = new Promise<void>((resolve) => {
+        window.addEventListener('popstate', () => resolve(), { once: true });
+      });
+      window.history.back();
+      await navigated;
+    });
+    expect(window.location.hash).toBe('');
+    expect(window.location.search).toBe(original);
+    await eventually(() => get(controls));
+    click(get(controls));
+    expect(get(back).textContent).toBe('Back to comparison');
+  });
+
+  it('keeps a cold default scenario behind a skeleton and exposes failure recovery', async () => {
+    const pending = dashboard(undefined, { selectedScenario: Scenario.EightK_OneK }, false);
+    const view = render(pending);
+    expect(get('[data-testid="inference-chart-display"]').getAttribute('aria-busy')).toBe('true');
+    expect(document.querySelector('[data-testid="model-selector"]')).toBeNull();
+    view.rerender(dashboard(undefined, { loading: false, error: 'unavailable' }, false));
+    expect(get('[data-testid="inference-query-error"]').textContent).toContain('Retry');
+    view.rerender(dashboard());
+    await eventually(() => get(controls));
+    expect(document.querySelector('[data-testid="inference-query-error"]')).toBeNull();
+  });
+
+  it('does not silently compare a fallback precision in place of FP4', () => {
+    render(dashboard(undefined, { selectedPrecisions: [Precision.FP8], loading: false }));
+    expect(document.querySelector(controls)).toBeNull();
+    expect(get('[role="status"]').textContent).toContain('FP4 comparison is unavailable');
+  });
+
+  it('explains a missing AgentX workload instead of relabelling a fixed scenario', () => {
+    render(dashboard(undefined, { selectedScenario: Scenario.EightK_OneK, loading: false }));
+    expect(document.querySelector(controls)).toBeNull();
+    expect(get('[role="status"]').textContent).toContain('AgentX comparison is unavailable');
+  });
+
+  it('keeps the comparison when workflow data arrives and offers Restore for an explicit run', async () => {
+    const view = render(dashboard(undefined, { selectedRunId: '' }));
+    await eventually(() => get(controls));
+    click(get(controls));
+    view.rerender(dashboard(undefined, { selectedRunId: '456' }));
+    expect(window.location.pathname + window.location.search).toBe(linked);
+    expect(get(back).textContent).toBe('Back to comparison');
+    view.rerender(dashboard(undefined, { selectedRunId: '123', runPinned: true }));
+    expect(window.location.search).toBe('?utm_source=example');
+    expect(get('a[data-testid="benchmark-restore"]').getAttribute('href')).toBe(linked);
+  });
+
+  it('tracks supported pricing in Full controls but never publishes customized comparisons', async () => {
+    const view = render(dashboard());
+    await eventually(() => get(controls));
+    click(get(controls));
+    view.rerender(dashboard(undefined, { selectedYAxisMetric: 'y_tpPerGpu' }));
+    expect(window.location.search).toContain('i_metric=y_tpPerGpu');
+    expect(get(back).textContent).toBe('Back to comparison');
+    view.rerender(dashboard(undefined, { selectedYAxisMetric: 'y_tpPerGpu', bestPerSku: false }));
+    expect(window.location.search).toBe('?utm_source=example');
+    expect(get('a[data-testid="benchmark-restore"]').getAttribute('href')).toBe(linked);
+  });
+
+  it('retains the original comparison as a native link after incompatible chart changes', async () => {
+    const view = render(dashboard());
+    await eventually(() => get(controls));
+    click(get(controls));
+    view.rerender(dashboard(undefined, { logScale: true }));
+    expect(get('a[data-testid="benchmark-restore"]').getAttribute('href')).toBe(linked);
+    expect(window.location.search).toBe('?utm_source=example');
+    expect(document.querySelector(back)).toBeNull();
+    view.rerender(dashboard(Model.DeepSeek_V4_Pro));
+    expect(document.querySelector('[data-testid="benchmark-restore"]')).toBeNull();
+  });
+
+  it('writes only confirmed pricing, cancels a preview and returns to default ownership', async () => {
+    const view = render(dashboard(undefined, { loading: false }));
+    await eventually(() => get(controls));
+    openPricing();
+    click(contains('button', 'Ownership · By use'));
+    view.rerender(dashboard(undefined, { loading: false, memoryBasis: 'by-use' }));
+    expect(window.location.search).not.toContain('i_mem');
+    confirmPricing();
+    expect(window.location.search).toContain('i_mem=by-use');
+    openPricing();
+    click(contains('button', 'Cloud rental'));
+    view.rerender(
+      dashboard(undefined, { loading: false, selectedYAxisMetric: 'y_tokensPerDollarR' }),
+    );
+    click(get('button[aria-label="Cancel"]'));
+    expect(window.location.search).toContain('i_mem=by-use');
+    expect(window.location.search).not.toContain('i_metric');
+    view.rerender(dashboard(undefined, { loading: false, memoryBasis: 'by-use' }));
+    openPricing();
+    click(contains('button', 'Ownership · Provisioned'));
+    view.rerender(dashboard(undefined, { loading: false }));
+    confirmPricing();
+    expect(window.location.pathname + window.location.search).toBe(linked);
+  });
+
+  it('links an explicit pair without adding history and restores the order on a fresh mount', async () => {
+    const path = '/infx/inference/deepseek-v41-flash';
+    window.history.replaceState({ marker: 1 }, '', `${path}?utm_source=example`);
+    const before = window.history.length;
+    const view = render(pairDashboard());
+    await eventually(() => get(controls));
+    click(contains('button', /^Compare$/u));
+    expect(window.location.search).toBe('?utm_source=example');
+    click(contains('button', 'View comparison'));
+    const params = new URLSearchParams(window.location.search);
+    expect(params.get('i_accelerators')).toBe('mi355x,b200');
+    expect(params.get('i_speed')).toBe('350');
+    expect(params.get('utm_source')).toBe('example');
+    expect(window.history.length).toBe(before);
+    expect(window.history.state).toEqual({ marker: 1 });
+    view.unmount();
+    render(pairDashboard());
+    await eventually(() => contains('button', 'MI355X vs B200'));
+    click(contains('button', 'Back to accelerators'));
+    expect(window.location.search).toBe('?utm_source=example');
+  });
+
+  it('keeps a comparison of manually selected lines local', async () => {
+    window.history.replaceState(null, '', '/infx/inference/deepseek-v41-flash');
+    render(pairDashboard({ bestPerSku: false }));
+    await eventually(() => get(controls));
+    expect(get('[data-testid="accelerator-benchmark"]').textContent).toContain(
+      'Only configurations selected in Full controls are included.',
+    );
+    click(contains('button', /^Compare$/u));
+    click(contains('button', 'View comparison'));
+    expect(contains('button', 'MI355X vs B200')).toBeTruthy();
+    expect(window.location.search).toBe('');
+  });
+
+  it('undoes a confirmed price that loses a comparison, including in the URL', async () => {
+    const view = render(pairDashboard());
+    await eventually(() => get(controls));
+    openPricing();
+    click(contains('button', 'Cloud rental'));
+    view.rerender(
+      dashboard(undefined, { loading: false, selectedYAxisMetric: 'y_tokensPerDollarR' }),
+    );
+    confirmPricing();
+    expect(window.location.search).toContain('i_metric=y_tokensPerDollarR');
+    click(contains('button', 'Undo'));
+    expect(window.location.pathname + window.location.search).toBe(linked);
+  });
+
+  it('keeps the price sheet open when the latest date and run finish loading', async () => {
+    const view = render(pairDashboard({ selectedRunDate: '', selectedRunId: '' }));
+    await eventually(() => get(controls));
+    openPricing();
+    view.rerender(pairDashboard({ selectedRunDate: '2026-12-23', selectedRunId: '456' }));
+    expect(get('button[aria-label="Cancel"]')).toBeTruthy();
+    expect(window.location.pathname + window.location.search).toBe(linked);
+    view.rerender(
+      pairDashboard({ selectedRunDate: '2026-12-22', selectedRunId: '123', runPinned: true }),
+    );
+    expect(document.querySelector('button[aria-label="Cancel"]')).toBeNull();
+  });
+
+  it('drops stale pricing Undo after the filters change', async () => {
+    const view = render(pairDashboard());
+    await eventually(() => get(controls));
+    openPricing();
+    click(contains('button', 'Cloud rental'));
+    const rental = { loading: false, selectedYAxisMetric: 'y_tokensPerDollarR' };
+    view.rerender(dashboard(undefined, rental));
+    confirmPricing();
+    expect(contains('button', 'Undo')).toBeTruthy();
+    const quickFilters = {
+      ...createMockInferenceContextValues().quickFilters,
+      vendors: ['NVIDIA'],
+    };
+    view.rerender(dashboard(undefined, { ...rental, quickFilters }));
+    expect(get('[data-testid="accelerator-benchmark"]').textContent).not.toContain('Undo');
+  });
+
+  it('keeps the address bar unchanged when pricing edits are made on the plain ranking', async () => {
+    window.history.replaceState(null, '', '/infx/inference/deepseek-v41-flash');
+    const view = render(dashboard(undefined, { loading: false }));
+    await eventually(() => get(controls));
+    openPricing();
+    click(contains('button', 'Throughput per chip'));
+    view.rerender(dashboard(undefined, { loading: false, selectedYAxisMetric: 'y_tpPerGpu' }));
+    confirmPricing();
+    expect(window.location.search).toBe('');
+  });
+
+  it('forgets the handoff when switching models and does not replay it on return', async () => {
+    const view = render(dashboard());
+    await eventually(() => get(controls));
+    click(get(controls));
+    view.rerender(dashboard(Model.DeepSeek_V4_Pro));
+    expect(window.location.search).toBe('?utm_source=example');
+    view.rerender(dashboard());
+    expect(get(back).textContent).toBe('Back to accelerators');
   });
 });

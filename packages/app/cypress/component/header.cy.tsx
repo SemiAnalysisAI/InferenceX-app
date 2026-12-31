@@ -3,6 +3,7 @@ import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 
 import { Header } from '@/components/header/header';
+import benchmarkStyles from '@/components/inference/benchmark/benchmark.module.css';
 import { ThemeProvider } from '@/components/ui/theme-provider';
 import { registerAnalyticsClient } from '@/lib/analytics/analytics';
 import { APP_THEMES } from '@/lib/themes/themes';
@@ -233,6 +234,45 @@ describe('Header', () => {
       .and('have.attr', 'aria-expanded', 'false');
   });
 
+  function mountCompactHeader() {
+    cy.viewport(390, 844);
+    mountHeader(DASHBOARD_PATH);
+    cy.get('#mobile-benchmark-actions').then(($slot) => {
+      const bar = $slot[0].ownerDocument.createElement('div');
+      bar.className = benchmarkStyles.bar;
+      $slot[0].append(bar);
+    });
+  }
+
+  it('restores visible focus after interacting with search from the compact menu', () => {
+    mountCompactHeader();
+    const toggle = '[data-testid="mobile-menu-toggle"]';
+    cy.get(toggle).click();
+    cy.get('[data-testid="site-search-toggle"]').click();
+    cy.get('[data-testid="site-search-dialog"] input').click().type('{esc}');
+    cy.get('[data-testid="site-search-dialog"]').should('not.exist');
+    cy.get(toggle)
+      .should('be.visible')
+      .and('be.focused')
+      .and('have.attr', 'aria-expanded', 'false');
+  });
+
+  it('keeps one set of tools ahead of the links inside the compact benchmark menu', () => {
+    mountCompactHeader();
+    const toggle = '[data-testid="mobile-menu-toggle"]';
+    cy.get('[data-testid="theme-toggle"]').should('not.be.visible');
+    cy.get(toggle).click().should('be.focused');
+    for (const control of ['site-search-toggle', 'language-toggle', 'theme-toggle']) {
+      cy.press(Cypress.Keyboard.Keys.TAB);
+      cy.get(`[data-testid="${control}"]`).should('have.length', 1).and('be.focused');
+    }
+    cy.press(Cypress.Keyboard.Keys.TAB);
+    cy.get('[data-testid="mobile-menu"] a').first().should('be.focused');
+    cy.get('[data-testid="language-toggle"]').focus().type('{esc}');
+    cy.get(toggle).should('be.focused').and('have.attr', 'aria-expanded', 'false');
+    cy.get('[data-testid="theme-toggle"]').should('not.be.visible');
+  });
+
   for (const width of [390, 1440]) {
     it(`shows a focus outline as Tab moves across the header actions at ${width}px`, () => {
       cy.viewport(width, 844);
@@ -325,6 +365,11 @@ describe('Header', () => {
 
   it('keeps every primary link inside the header at the desktop nav breakpoint', () => {
     cy.viewport(1120, 720);
+    cy.get('[data-testid="nav-link-about"]')
+      .closest('nav')
+      .should(($nav) => {
+        expect($nav[0].scrollWidth, 'uncropped links').to.be.at.most($nav[0].clientWidth);
+      });
     cy.get('[data-testid="header"]').then(($header) => {
       const header = $header[0];
       const bounds = header.getBoundingClientRect();

@@ -223,6 +223,8 @@ export function ChartConfigPanel({
 }
 
 interface ChartControlsProps {
+  /** Keep model routing, engine selection and prefetch identical in the phone heading. */
+  modelOnly?: boolean;
   scenarioInFooter?: boolean;
   hideGpuComparison?: boolean;
   tcoSource?: 'inference' | 'historical';
@@ -237,6 +239,7 @@ interface ChartControlsProps {
 }
 
 export default function ChartControls({
+  modelOnly = false,
   scenarioInFooter = false,
   hideGpuComparison = false,
   tcoSource = 'inference',
@@ -483,7 +486,7 @@ export default function ChartControls({
     </div>
   );
 
-  const phoneModel = powerXSurface && isMobile;
+  const phoneModel = modelOnly || (powerXSurface && isMobile);
   const workload = video
     ? video.workloads.length > 1 && <VideoWorkloadSelector />
     : availableScenarios.length > 1 && scenarioSelector;
@@ -500,10 +503,12 @@ export default function ChartControls({
       data-testid="model-selector"
       heading={phoneModel}
       trailing={
-        <>
-          {phoneModel && drafterHelp}
-          <ModelArchitectureInfoLink model={selectedModel} locale={locale} />
-        </>
+        !modelOnly && (
+          <>
+            {phoneModel && drafterHelp}
+            <ModelArchitectureInfoLink model={selectedModel} locale={locale} />
+          </>
+        )
       }
       newModels={AGENTX_NEW_MODEL_DISPLAY_NAMES}
       modelDetails={modelDetails}
@@ -614,6 +619,8 @@ export default function ChartControls({
       )}
     </>
   );
+
+  if (modelOnly) return <TooltipProvider>{modelSelector}</TooltipProvider>;
 
   if (powerXSurface) {
     return (
