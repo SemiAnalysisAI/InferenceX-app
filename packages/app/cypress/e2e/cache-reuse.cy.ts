@@ -45,14 +45,16 @@ const labelsInsideSegments = () =>
   });
 
 describe('Prefix Cache Reuse', () => {
-  for (const query of ['', `?g_rundate=${AGENTIC_DATE}&i_seq=agentic-traces`]) {
+  for (const query of ['', `&g_rundate=${AGENTIC_DATE}&i_seq=agentic-traces`]) {
     it(`waits for the resolved scenario on a ${query ? 'dated' : 'default'} load`, () => {
       const held = Promise.withResolvers<void>();
       cy.intercept('GET', '/api/v1/availability/compact', (req) =>
         held.promise.then(() => req.reply({ body: availabilityBody(availability) })),
       );
       cy.intercept('GET', '/api/v1/benchmarks?*', { body: b300Rows(null) }).as('rows');
-      cy.visit(`/infx/cache-reuse${query}`, { onBeforeLoad: dismissNudges });
+      cy.visit(`/infx/cache-reuse?g_model=DeepSeek-V4-Pro${query}`, {
+        onBeforeLoad: dismissNudges,
+      });
       cy.get('[data-testid="cache-reuse-controls"]').should('be.visible');
       const status = '[role="status"][aria-live="polite"]';
       cy.contains(status, 'Loading cache reuse data…')
@@ -85,7 +87,9 @@ describe('Prefix Cache Reuse', () => {
       statusCode: 503,
       body: { error: 'temporarily unavailable' },
     }).as('unavailable');
-    cy.visit(`/infx/cache-reuse?unofficialrun=${OVERLAY_RUN_ID}`, { onBeforeLoad: dismissNudges });
+    cy.visit(`/infx/cache-reuse?g_model=DeepSeek-V4-Pro&unofficialrun=${OVERLAY_RUN_ID}`, {
+      onBeforeLoad: dismissNudges,
+    });
     cy.wait('@unavailable');
     cy.wait('@unavailable');
     cy.get('@benchmarks.all').should('have.length', 0);

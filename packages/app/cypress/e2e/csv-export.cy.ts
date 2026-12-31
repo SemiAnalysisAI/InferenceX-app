@@ -19,18 +19,18 @@ const routes: readonly ExportRoute[] = [
     notes: [OWNED],
   },
   {
-    route: '/infx/evaluation',
+    route: '/infx/evaluation?g_model=DeepSeek-V4-Pro',
     ready: '[data-testid="evaluation-chart-display"]',
     headers: ['Benchmark', 'Mean Score', 'Hardware Key'],
   },
   {
-    route: '/infx/calculator',
+    route: '/infx/calculator?g_model=DeepSeek-V4-Pro',
     ready: '[data-testid="calculator-bar-chart"] svg .bar',
     headers: ['Hardware Key', 'Total Throughput (tok/s/chip)', 'Target Interactivity (tok/s/user)'],
     notes: [' • ', OWNED],
   },
   {
-    route: '/infx/historical',
+    route: '/infx/historical?g_model=DeepSeek-V4-Pro',
     ready: '[data-testid="historical-trend-figure"] svg circle',
     headers: ['Hardware Key', 'Date', 'Synthetic', 'Target Interactivity (tok/s/user)'],
     notes: [' • Total Tokens per $1 TCO (tok/$)', OWNED],
@@ -59,7 +59,7 @@ describe('CSV download route contract', () => {
         },
       });
       cy.get(ready).should('be.visible');
-      if (route === '/infx/evaluation') {
+      if (route.startsWith('/infx/evaluation')) {
         cy.get('[data-testid="evaluation-chart-view-btn"]').click();
         cy.get('#evaluation-chart svg circle').should('have.length.greaterThan', 0);
       }

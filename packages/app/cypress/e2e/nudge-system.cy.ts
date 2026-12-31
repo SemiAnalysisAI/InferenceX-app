@@ -583,7 +583,9 @@ describe('Dashboard nudges — inline filter hint', () => {
 
   it('arms the filter hint before a client transition into inference', () => {
     cy.clock(Date.now(), ['setTimeout', 'clearTimeout']).then((clock) => {
-      cy.visit('/infx/evaluation', { onBeforeLoad: suppressCompetingDashboardToasts });
+      cy.visit('/infx/evaluation?g_model=DeepSeek-V4-Pro', {
+        onBeforeLoad: suppressCompetingDashboardToasts,
+      });
       cy.get('[data-testid="filter-hint-nudge"]').should('not.exist');
 
       cy.get('[data-testid="tab-trigger-inference"]').click();
@@ -594,7 +596,9 @@ describe('Dashboard nudges — inline filter hint', () => {
 
   it('re-evaluates the localized filter hint after a Chinese tab transition', () => {
     cy.clock(Date.now(), ['setTimeout', 'clearTimeout']).then((clock) => {
-      cy.visit('/zh/infx/evaluation', { onBeforeLoad: suppressCompetingDashboardToasts });
+      cy.visit('/zh/infx/evaluation?g_model=DeepSeek-V4-Pro', {
+        onBeforeLoad: suppressCompetingDashboardToasts,
+      });
       cy.get('[data-testid="tab-trigger-inference"]').click();
       cy.location('pathname').should('eq', '/zh/infx/inference');
       tickUntilVisible(clock, '[data-testid="filter-hint-nudge"]');

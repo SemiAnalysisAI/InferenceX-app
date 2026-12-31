@@ -38,7 +38,7 @@ describe('TCO Calculator', () => {
       cy.window().then((win) => {
         win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
       });
-      cy.visit('/infx/calculator');
+      cy.visit('/infx/calculator?g_model=DeepSeek-V4-Pro');
       cy.get('[data-testid="calculator-bar-chart"] svg .bar').should('have.length.greaterThan', 0);
     });
 
@@ -358,7 +358,7 @@ describe('TCO Calculator', () => {
     });
 
     it('clicking one bar shows a comparison banner with "selected" text', () => {
-      cy.visit('/infx/calculator');
+      cy.visit('/infx/calculator?g_model=DeepSeek-V4-Pro');
       cy.get('[data-testid="calculator-bar-chart"] svg .bar').should('have.length.greaterThan', 1);
       cy.get('[data-testid="calculator-bar-chart"] svg .bar').first().click();
       cy.get('[data-testid="calculator-comparison-banner"]').should('be.visible');
@@ -391,7 +391,7 @@ describe('TCO Calculator', () => {
     });
 
     it('shows the disaggregated cost disclaimer only for per-token-type cost', () => {
-      cy.visit('/infx/calculator');
+      cy.visit('/infx/calculator?g_model=DeepSeek-V4-Pro');
       cy.get('[data-testid="calculator-bar-chart"] svg .bar').should('have.length.greaterThan', 0);
       cy.get('[data-testid="calculator-metric-cost"]').click();
 
@@ -427,13 +427,6 @@ describe('TCO Calculator', () => {
       });
       cy.get('[data-testid="calculator-bar-chart"] svg .bar').should('have.length.greaterThan', 0);
       cy.get('@rows.all').should('have.length', 1);
-    });
-
-    it('?g_model= seeds the model selector before client hydration', () => {
-      cy.request('/infx/calculator?g_model=DeepSeek-V4-Pro').then((response) => {
-        expect(response.body).to.contain('DeepSeek V4 Pro 0813 1.6T');
-        expect(response.body).not.to.contain('DeepSeek R1 0528 671B');
-      });
     });
 
     it('renders the URL-supplied model in the dropdown after navigating', () => {
@@ -566,7 +559,7 @@ describe('TCO Calculator', () => {
       cy.window().then((win) => {
         win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
       });
-      cy.visit('/infx/calculator');
+      cy.visit('/infx/calculator?g_model=DeepSeek-V4-Pro');
       cy.get('[data-testid="calculator-bar-chart"] svg .bar').should('have.length.greaterThan', 0);
     });
 
@@ -642,7 +635,7 @@ describe('TCO Calculator', () => {
 describe('TCO Calculator Chinese route', () => {
   beforeEach(() => {
     cy.viewport(390, 844);
-    cy.visit('/zh/infx/calculator', {
+    cy.visit('/zh/infx/calculator?g_model=DeepSeek-V4-Pro', {
       onBeforeLoad(win) {
         win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
       },

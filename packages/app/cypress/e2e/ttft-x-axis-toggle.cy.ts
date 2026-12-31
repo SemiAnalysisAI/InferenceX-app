@@ -110,7 +110,7 @@ describe('Parallelism labels in standard controls', () => {
     it(`toggles agentic parallelism labels with Advanced closed at ${width}px`, () => {
       cy.viewport(width, 900);
       interceptAgenticData();
-      cy.visit('/infx/inference?g_model=deepseek-v4-pro&i_seq=agentic-traces', {
+      cy.visit('/infx/inference?g_model=DeepSeek-V4-Pro&i_seq=agentic-traces', {
         onBeforeLoad(win) {
           unlockAgenticGate(win);
           win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
@@ -162,7 +162,7 @@ describe('Parallelism labels in standard controls', () => {
     it(`loads independent shared-link settings: GPUs=true, parallelism=${parallelism}`, () => {
       interceptAgenticData();
       cy.visit(
-        `/infx/inference?g_model=deepseek-v4-pro&i_seq=agentic-traces&i_label=1&i_advlabel=${Number(parallelism)}`,
+        `/infx/inference?g_model=DeepSeek-V4-Pro&i_seq=agentic-traces&i_label=1&i_advlabel=${Number(parallelism)}`,
         {
           onBeforeLoad(win) {
             unlockAgenticGate(win);
@@ -183,7 +183,7 @@ describe('Parallelism labels in standard controls', () => {
 describe('X-Axis Mode Toggle (inference chart)', () => {
   before(() => {
     interceptAgenticData();
-    cy.visit('/infx/inference?g_model=deepseek-v4-pro&i_seq=agentic-traces', {
+    cy.visit('/infx/inference?g_model=DeepSeek-V4-Pro&i_seq=agentic-traces', {
       onBeforeLoad(win) {
         win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
         unlockAgenticGate(win);
@@ -317,7 +317,7 @@ describe('X-Axis Mode Toggle (inference chart)', () => {
 describe('X-axis mode URL param', () => {
   it('keeps a URL-restored mode through the agentic sequence resolving', () => {
     interceptAgenticData();
-    cy.visit('/infx/inference?g_model=deepseek-v4-pro&i_seq=agentic-traces&i_xmode=ttft', {
+    cy.visit('/infx/inference?g_model=DeepSeek-V4-Pro&i_seq=agentic-traces&i_xmode=ttft', {
       onBeforeLoad(win) {
         win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
         unlockAgenticGate(win);
@@ -398,7 +398,7 @@ describe('Default scenario', () => {
     cy.get('h2 [data-testid="scenario-selector"]').should('not.exist');
 
     interceptFixedSequenceData();
-    cy.visit('/infx/inference?g_model=deepseek-v4-pro&i_seq=8k%2F1k', {
+    cy.visit('/infx/inference?g_model=DeepSeek-V4-Pro&i_seq=8k%2F1k', {
       onBeforeLoad(win) {
         win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
       },
@@ -410,7 +410,7 @@ describe('Default scenario', () => {
     cy.get('[data-testid="chart-figure"] svg').should('not.contain.text', 'P90 Interactivity');
 
     interceptFixedSequenceData();
-    cy.visit('/infx/inference?g_model=deepseek-v4-pro&i_seq=8k%2F1k', {
+    cy.visit('/infx/inference?g_model=DeepSeek-V4-Pro&i_seq=8k%2F1k', {
       onBeforeLoad(win) {
         win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
       },
@@ -440,7 +440,7 @@ describe('Default scenario', () => {
 describe('Label defaults for fixed-sequence scenarios', () => {
   it('offers only the three supported axes for fixed sequences', () => {
     interceptFixedSequenceData();
-    cy.visit('/infx/inference?g_model=deepseek-v4-pro&i_seq=8k%2F1k');
+    cy.visit('/infx/inference?g_model=DeepSeek-V4-Pro&i_seq=8k%2F1k');
     openXAxisMenu();
     cy.get('[role="grid"] [data-select-option]').should('have.length', 3);
     cy.get('[data-testid="x-axis-mode-interactivity"]').should('be.visible');

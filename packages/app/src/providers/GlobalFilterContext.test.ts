@@ -361,7 +361,7 @@ describe('PowerX default model', () => {
   });
 
   it('keeps the global default on tabs without their own', () => {
-    expect(powerx('/infx/historical')).toBe(Model.DeepSeek_V4_Pro);
+    expect(powerx('/infx/historical')).toBe(Model.DeepSeek_V4_1_Flash);
   });
 });
 

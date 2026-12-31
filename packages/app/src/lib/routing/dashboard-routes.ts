@@ -344,6 +344,17 @@ export const DEFAULT_INFERENCE_MODEL_SLUG = 'deepseek-v41-flash';
 export type DashboardRoute = (typeof DASHBOARD_ROUTES)[number];
 export type DashboardRouteKey = DashboardRoute['key'];
 
+/** Dashboards that open on the featured model when their URL names none. */
+export const FEATURED_MODEL_PAGES = [
+  'inference',
+  'evaluation',
+  'historical',
+  'calculator',
+  'fleet',
+  'first-token',
+  'cache-reuse',
+] as const satisfies readonly DashboardRouteKey[];
+
 export const DASHBOARD_ROUTE_KEYS: readonly DashboardRouteKey[] = DASHBOARD_ROUTES.map(
   (route) => route.key,
 );

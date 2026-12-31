@@ -229,11 +229,12 @@ describe('Per-model dashboard routes', () => {
       );
     });
 
-    it(`retains the current model when navigating from ${locale}/infx/evaluation`, () => {
+    it(`opens bare ${locale}/infx/evaluation on DeepSeek V4.1 Flash and keeps it on Inference`, () => {
       cy.visit(`${locale}/infx/evaluation`, visitOptions);
+      cy.get('#model-select').should('contain.text', 'DeepSeek V4.1 Flash');
       cy.get('[data-testid="tab-trigger-inference"]').click();
       cy.location('pathname').should('eq', `${locale}/infx/inference`);
-      cy.get('[data-testid="model-selector"]').should('contain.text', 'DeepSeek V4 Pro');
+      cy.get('[data-testid="model-selector"]').should('contain.text', 'DeepSeek V4.1 Flash');
     });
   }
 

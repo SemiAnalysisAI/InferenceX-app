@@ -118,7 +118,7 @@ describe('TCO calculator — unofficial run overlay', () => {
     it('keeps a GPU filter the user set before the run landed', () => {
       const releaseRun = interceptCalculatorOverlayRun({ holdRun: true });
       cy.visit(
-        `/infx/calculator?unofficialrun=${OVERLAY_RUN_ID}&i_seq=${encodeURIComponent(SEQUENCE)}`,
+        `/infx/calculator?g_model=DeepSeek-V4-Pro&unofficialrun=${OVERLAY_RUN_ID}&i_seq=${encodeURIComponent(SEQUENCE)}`,
         {
           onBeforeLoad(win) {
             win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));

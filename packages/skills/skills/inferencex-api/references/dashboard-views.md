@@ -85,6 +85,8 @@ their `/deepseek-v41-flash` pages unless `g_model` explicitly selects a model. O
 parameters are preserved. This is a navigation default, not an API default:
 `/api/v1/views/inference` still requires `model`; pass `model=DeepSeek-V4.1-Flash&scenario=agentic-traces` to match
 the landing page. Existing model-specific links and historical results remain available.
+The evaluation, historical, calculator, fleet, first-token and cache-reuse pages also open on
+DeepSeek V4.1 Flash. `defaults` in `/api/v1/views/options` keeps `DeepSeek-V4-Pro` with `8k/1k`.
 DeepSeek V4.1 Flash is first in the shared model selector and `/api/v1/views/options` model list;
 the remaining models keep their relative order.
 The homepage and comparison-page featured model lists also lead with DeepSeek V4.1 Flash,
@@ -97,6 +99,8 @@ This is a UI feature gate, not an API access restriction.
 各自的 `/deepseek-v41-flash` 页面，并保留其他查询参数。这只改变页面入口；
 `/api/v1/views/inference` 仍要求显式传入 `model`，使用 `model=DeepSeek-V4.1-Flash&scenario=agentic-traces`
 可查询入口页面对应的模型。已有模型链接和历史结果不受影响。
+准确率评估、历史趋势、TCO 计算器、集群生命周期、首 token 延迟约束和前缀缓存复用页面同样默认打开 DeepSeek V4.1 Flash。
+`/api/v1/views/options` 的 `defaults` 仍为 `DeepSeek-V4-Pro` 和 `8k/1k`。
 共享模型选择器和 `/api/v1/views/options` 返回的模型列表均将 DeepSeek V4.1 Flash 排在首位，
 其余模型的相对顺序不变。
 首页和比较页的推荐模型列表也将 DeepSeek V4.1 Flash 排在首位，仪表盘按钮进入该模型页面。

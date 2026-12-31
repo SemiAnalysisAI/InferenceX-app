@@ -31,7 +31,9 @@ describe('per-model profit estimator metadata', () => {
     expect(modelTabCanonicalPath('profit-estimator', deepseek)).toBe(
       `/infx/profit-estimator/${deepseek.slug}`,
     );
-    expect(modelTabCanonicalPath('calculator', deepseek)).toBe('/infx/calculator');
+    expect(modelTabCanonicalPath('calculator', deepseek)).toBe(`/infx/calculator/${deepseek.slug}`);
+    const flash = MODEL_ROUTES.find((route) => route.model === Model.DeepSeek_V4_1_Flash)!;
+    expect(modelTabCanonicalPath('calculator', flash)).toBe('/infx/calculator');
   });
 
   it('gives the per-gigawatt view its own Kimi-defaulted route and GW wording', () => {

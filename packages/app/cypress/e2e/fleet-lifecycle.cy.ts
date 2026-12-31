@@ -167,7 +167,7 @@ describe('Fleet — Fleet Lifecycle', () => {
       win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
       win.localStorage.setItem('inferencex-reproducibility-nudge-dismissed', '1');
     });
-    cy.visit('/infx/fleet');
+    cy.visit('/infx/fleet?g_model=DeepSeek-V4-Pro');
     cy.get('[data-testid="calculator-lifecycle-section"]').should('exist');
   });
 
@@ -771,7 +771,7 @@ describe('Fleet — Fleet Lifecycle with agentic traces', () => {
 
 describe('Fleet — Fleet Lifecycle in Chinese', () => {
   before(() => {
-    cy.visit('/zh/infx/fleet', {
+    cy.visit('/zh/infx/fleet?g_model=DeepSeek-V4-Pro', {
       onBeforeLoad(win) {
         win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
         win.localStorage.setItem('inferencex-reproducibility-nudge-dismissed', '1');

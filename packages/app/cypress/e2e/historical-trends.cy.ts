@@ -125,7 +125,7 @@ describe('Historical improvement waterfall', () => {
 });
 
 const visitHistoricalWithSetup = () => {
-  cy.visit('/infx/historical', {
+  cy.visit('/infx/historical?g_model=DeepSeek-V4-Pro', {
     onBeforeLoad(win) {
       win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
     },
@@ -287,7 +287,7 @@ describe('Historical Trends — Content & Interactions', () => {
 
 describe('Historical Trends — Chinese route', () => {
   beforeEach(() => {
-    cy.visit('/zh/infx/historical', {
+    cy.visit('/zh/infx/historical?g_model=DeepSeek-V4-Pro', {
       onBeforeLoad(win) {
         win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
       },

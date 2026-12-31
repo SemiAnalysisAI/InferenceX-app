@@ -3,10 +3,15 @@ import { switchLocalePath } from '@/lib/i18n/i18n';
 import { OVERVIEW_SEARCH_ORDER } from '@/lib/overview/overview-search-keys';
 import {
   dashboardRouteForPathname,
+  FEATURED_MODEL_PAGES,
   getDashboardRoute,
   shareLiveParamsFor,
 } from '@/lib/routing/dashboard-routes';
-import { routeModelForPathname, tabDefaultModelForPathname } from '@/lib/routing/model-routes';
+import {
+  DEFAULT_ROUTE_MODEL,
+  routeModelForPathname,
+  tabDefaultModelForPathname,
+} from '@/lib/routing/model-routes';
 import { replaceClientPathname } from '@/lib/routing/client-navigation';
 import { getInferenceNavigationModel } from '@/lib/routing/inference-navigation-state';
 import {
@@ -135,7 +140,7 @@ export const DEFAULT_FLEET_MW = '10';
 export const DEFAULT_LIFECYCLE_RAMP_MONTHS = String(LIFECYCLE_DEFAULTS.rampMonths);
 
 export const PARAM_DEFAULTS: Record<UrlStateKey, string> = {
-  g_model: 'DeepSeek-V4-Pro',
+  g_model: DEFAULT_ROUTE_MODEL,
   g_rundate: '',
   g_runid: '',
   g_tco: 'external',
@@ -698,9 +703,9 @@ function collectTabParams(): URLSearchParams {
     }
   }
 
-  // Bare inference now has a different entry default than the retained legacy model.
+  // Named even at its default, so that a link keeps its model when the default changes.
   const enPathname = window.location.pathname.replace(/^\/zh(?=\/)/u, '').replace(/\/$/u, '');
-  if (enPathname === getDashboardRoute('inference').path) {
+  if (FEATURED_MODEL_PAGES.some((page) => enPathname === getDashboardRoute(page).path)) {
     const model = getInferenceNavigationModel();
     if (model) filtered.set('g_model', model);
   }

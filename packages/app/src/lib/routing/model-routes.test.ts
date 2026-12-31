@@ -17,7 +17,6 @@ import {
   resolveModelRouteSlug,
   routeModelForPathname,
 } from './model-routes';
-import { PARAM_DEFAULTS } from './url-state';
 
 describe('MODEL_ROUTES registry', () => {
   it('covers every visible model with results under a unique canonical slug', () => {
@@ -32,10 +31,6 @@ describe('MODEL_ROUTES registry', () => {
     for (const route of MODEL_ROUTES) {
       expect(route.slug).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u);
     }
-  });
-
-  it('keeps the default route model in lockstep with the g_model URL default', () => {
-    expect(PARAM_DEFAULTS.g_model).toBe(DEFAULT_ROUTE_MODEL);
   });
 
   it('gives every tab a default model, with the profit estimator pinned to Kimi K3', () => {
