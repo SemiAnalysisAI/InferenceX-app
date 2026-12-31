@@ -14,6 +14,7 @@ import { SegmentedToggle, type SegmentedToggleOption } from '@/components/ui/seg
 import { track } from '@/lib/analytics/analytics';
 import type { MemoryBasis } from '@/lib/benchmarks/memory-basis';
 import { Scenario } from '@/lib/catalog/data-mappings';
+import type { Locale } from '@/lib/i18n/i18n';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 const STRINGS = {
@@ -32,6 +33,9 @@ const STRINGS = {
       '“按配置”以该 SKU 公布的自有 TCO 计价，其中包含服务器全部主机 DRAM。“按使用”退回该点未使用的主机 DRAM 成本，并计入其使用的 NVMe，单价取 SemiAnalysis AI Cloud TCO 模型中超大规模云厂商每 GB·小时的资本成本。使用量为每 GPU 16 GB 服务进程 DRAM，加上配方声明的 KV offload 池。未声明 offload 池的点，以及没有主机 DRAM 建模数据的硬件，不会显示。',
   },
 } as const;
+
+export const memoryBasisCsvNote = (basis: MemoryBasis, locale: Locale): string =>
+  `${STRINGS[locale].label}${locale === 'zh' ? '：' : ': '}${STRINGS[locale][basis]}`;
 
 export function MemoryBasisCaption({ interactive = true }: { interactive?: boolean }) {
   const t = STRINGS[useLocale()];

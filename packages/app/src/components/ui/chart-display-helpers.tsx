@@ -9,8 +9,14 @@ import {
   TCO_SOURCE_URL,
 } from '@semianalysisai/inferencex-constants';
 
-import { isMetricKey, metricCostTier } from '@/components/inference/metric-registry';
+import {
+  costTierOptionLabel,
+  isMetricKey,
+  metricCostTier,
+  type CostTier,
+} from '@/components/inference/metric-registry';
 import { publishedCostsForTier } from '@/components/inference/published-costs';
+import { plottedChipBases } from '@/components/ui/editable-tco-badges';
 import { ExternalLinkIcon } from '@/components/ui/external-link-icon';
 import { sourceLinkClassName } from '@/components/ui/result-context';
 import { ShareButton } from '@/components/ui/share-button';
@@ -97,11 +103,13 @@ export function SourceLink({
   );
 }
 
+const PRICES_LABEL = { en: 'Prices: ', zh: '价格来源：' } as const;
+
 export function PricesSourceLink() {
   const locale = useLocale();
   return (
     <span data-testid="tco-prices-source">
-      {locale === 'zh' ? '价格来源：' : 'Prices: '}
+      {PRICES_LABEL[locale]}
       <Link target="_blank" className={sourceLinkClassName} href={TCO_SOURCE_URL}>
         {TCO_SOURCE_TITLE}
         <ExternalLinkIcon />
@@ -216,6 +224,7 @@ function DisaggCaveat({
 }
 
 export interface MetricCostAssumptions {
+  tier: CostTier;
   values: Record<string, number>;
   blankedBases: string[];
   editable: boolean;
@@ -230,7 +239,7 @@ export function metricCostAssumptions(
   const custom = CUSTOM_COST_METRICS.has(selectedYAxisMetric);
   if (!custom && !isCostMetric(selectedYAxisMetric)) return null;
   const key = selectedYAxisMetric.replace(/^y_/u, '');
-  const tier = isMetricKey(key) ? metricCostTier(key) : undefined;
+  const tier = (isMetricKey(key) && metricCostTier(key)) || 'rental';
   const values =
     tier === 'custom' && userCosts
       ? Object.fromEntries(
@@ -238,8 +247,9 @@ export function metricCostAssumptions(
             (entry): entry is [string, number] => typeof entry[1] === 'number',
           ),
         )
-      : publishedCostsForTier(tier ?? 'rental', tcoBasis);
+      : publishedCostsForTier(tier, tcoBasis);
   return {
+    tier,
     values,
     blankedBases:
       custom && userCosts
@@ -250,6 +260,30 @@ export function metricCostAssumptions(
     editable: custom || TOTAL_COST_METRICS.has(selectedYAxisMetric),
     custom,
   };
+}
+
+const COST_CSV_NOTE = {
+  en: (tier: string, rates: string) => `Cost Tier: ${tier}. $/chip/hr: ${rates}.`,
+  zh: (tier: string, rates: string) => `成本层级：${tier}。$/chip/hr：${rates}。`,
+} as const;
+
+/** CSV note naming the tier and hourly rates behind an export's cost figures. */
+export function costCsvNotes(
+  selectedYAxisMetric: string,
+  tcoBasis: TcoBasis,
+  userCosts: Record<string, number | undefined> | null | undefined,
+  hwKeys: Iterable<string>,
+  locale: Locale,
+): string[] {
+  const costs = metricCostAssumptions(selectedYAxisMetric, tcoBasis, userCosts);
+  if (!costs) return [];
+  const rates = plottedChipBases(hwKeys, (base) => base in costs.values).map(
+    (base) => `${HW_REGISTRY[base]?.badgeLabel ?? base.toUpperCase()} ${costs.values[base]}`,
+  );
+  return [
+    COST_CSV_NOTE[locale](costTierOptionLabel(costs.tier, locale), rates.join(', ')),
+    ...(costs.custom ? [] : [`${PRICES_LABEL[locale]}${TCO_SOURCE_TITLE}`]),
+  ];
 }
 
 export function ChartShareActions() {

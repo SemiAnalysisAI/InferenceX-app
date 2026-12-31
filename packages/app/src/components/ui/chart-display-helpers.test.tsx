@@ -16,6 +16,7 @@ mock.module('@/lib/analytics/analytics', () => ({
 import {
   ChartShareActions,
   MetricAssumptionNotes,
+  costCsvNotes,
   metricCostAssumptions,
 } from '@/components/ui/chart-display-helpers';
 import { getGpuSpecs } from '@/lib/catalog/constants';
@@ -48,6 +49,37 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+});
+
+const owned = (base: string) => getGpuSpecs(base, 'external').costh;
+const rented = (base: string) => getGpuSpecs(base, 'external').costr;
+
+describe('costCsvNotes', () => {
+  const keys = ['mi355x_vllm', 'b200_sglang', 'b200_vllm'];
+
+  it('tells an owned-cost export from a rented one, with the rate of each chip', () => {
+    expect(costCsvNotes('y_tokensPerDollarH', 'external', null, keys, 'en')).toEqual([
+      `Cost Tier: Owning at Large Hyperscaler Volume. $/chip/hr: B200 ${owned('b200')}, MI355X ${owned('mi355x')}.`,
+      `Prices: ${TCO_SOURCE_TITLE}`,
+    ]);
+    expect(costCsvNotes('y_costr', 'external', null, keys, 'zh')).toEqual([
+      `成本层级：租赁 - 3 年承诺。$/chip/hr：B200 ${rented('b200')}, MI355X ${rented('mi355x')}。`,
+      `价格来源：${TCO_SOURCE_TITLE}`,
+    ]);
+    expect(costCsvNotes('y_tpPerGpu', 'external', null, keys, 'en')).toEqual([]);
+  });
+
+  it('lists the reader’s own rates without the published source', () => {
+    expect(
+      costCsvNotes('y_costUser', 'external', { b200: 2.1, mi355x: undefined }, keys, 'en'),
+    ).toEqual(['Cost Tier: Custom User Values. $/chip/hr: B200 2.1.']);
+  });
+
+  it('follows the TCO basis', () => {
+    const [internal] = costCsvNotes('y_costh', 'internal', null, ['tpuv7_vllm'], 'en');
+    expect(internal).toContain(` ${getGpuSpecs('tpuv7', 'internal').costh}.`);
+    expect(internal).not.toContain(` ${owned('tpuv7')}.`);
+  });
 });
 
 describe('ChartShareActions', () => {
@@ -248,6 +280,7 @@ describe('MetricAssumptionNotes', () => {
         b200: undefined,
       }),
     ).toEqual({
+      tier: 'custom',
       values: { mi355x: 0.75 },
       blankedBases: ['gb300', 'b200'],
       editable: true,
