@@ -1462,11 +1462,18 @@ describe('VideoGenX Results', () => {
     await mount({
       search: `?unofficialrun=${NAMED_RUN}&r_y=videosPerGpuHour`,
       editPage: (page) => {
-        b200Frontier(page);
+        const { saved } = b200Frontier(page);
         addNamedRun(page);
         // Without its lead's deployment the named run opens on another of its GPU counts.
         const named = page.entries.find((entry) => entry.runId === NAMED_RUN)!.sources[0];
         named.observations = named.observations.filter((item) => /-g\d+$/u.test(item.id));
+        // Toggle needs the re-export's media as well as its chart points.
+        const clips = artifactClips(saved);
+        const side = Object.values(clips.sides)[0];
+        for (const item of named.observations) clips.sides[item.id] = side;
+        intercept('GET', `/api/video-runs?run=${NAMED_RUN}&artifact=99993&format=clips`, {
+          body: { ...clips, runId: NAMED_RUN, artifactId: 99993 },
+        });
       },
     });
     await eventually(() => expect(playing()[0]?.dataset.overlay).toBe('true'));

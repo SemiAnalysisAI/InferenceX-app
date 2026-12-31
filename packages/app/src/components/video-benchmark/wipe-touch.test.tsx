@@ -60,7 +60,7 @@ function mount() {
         selection="pair"
         fps={24}
         frames={48}
-        onPreviewError={() => {}}
+        onMediaError={() => {}}
         loadedFrames={new Set(['/a.jpg', '/b.jpg'])}
         swapped={false}
         onSwappedChange={() => {}}

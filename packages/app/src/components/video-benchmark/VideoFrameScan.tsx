@@ -52,7 +52,7 @@ export default function VideoFrameScan({
   point: VideoPoint;
   label: string;
   locale: 'en' | 'zh';
-  onSeek: (seconds: number) => void;
+  onSeek?: (seconds: number) => void;
 }) {
   // The publication is immutable, but its checks can arrive late or be withdrawn.
   // Share one read across slots and leave the media and PSNR caches alone.
@@ -80,6 +80,7 @@ export default function VideoFrameScan({
     );
   function seekButton(name: string, seconds: number) {
     const time = `${seconds.toFixed(2)} ${s.unit}`;
+    if (!onSeek) return time;
     return (
       <button
         type="button"

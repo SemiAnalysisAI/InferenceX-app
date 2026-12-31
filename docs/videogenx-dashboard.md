@@ -313,6 +313,8 @@ The address bar names each selection the way the rest of the site does; the API 
 ### Stage controls
 
 - Four views, in `v_view`: Wipe (default, omitted), `side`, `toggle`, `diff`.
+- One playable clip fills the stage. The selected view returns with the next complete pair.
+- With no playable clips, the stage shows the reasons beside the deployment names.
 - Keys act only on the focused stage, never the document. Space and Enter on an inner button still press it.
   - Space plays or pauses; in Toggle, holding it peeks at the other side.
   - `T` flips Toggle.
@@ -327,8 +329,7 @@ The address bar names each selection the way the rest of the site does; the API 
 - Speed (0.25×, 0.5×, 1×) is the base `playbackRate`; nudges, scrubs and reloads return to it, not 1×.
 - Zoom (1×, 2×, 4×) applies one transform to both sides and the Difference canvas, so they stay aligned while panning.
 - Difference shows the two sides' RGB difference ×4, whatever the pairing, only for times within 0.12 s.
-  - It shows "Both sides need a clip" when a side has no playable media.
-  - It fails closed on unequal frame geometry or blocked cross-origin pixel reads.
+  - Unequal frame sizes or blocked pixel reads show the clips side by side with an explanation.
   - Pixel reads work only because Blob media sends `access-control-allow-origin: *` and every video sets `crossOrigin="anonymous"`. Dropping either breaks Difference.
   - It is a preview, never a sealed PSNR result.
 
@@ -807,6 +808,8 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 #### 对比区控件
 
 - 四种视图，记录在 `v_view` 中：卷帘（默认，省略）、`side`（并排）、`toggle`（切换）、`diff`（差异）。
+- 只有一段视频能播放时，画面占满播放器。两段视频都能播放时，恢复所选的对比视图。
+- 两段视频都无法播放时，播放器会在各配置名称旁标明原因。
 - 快捷键只作用于获得焦点的对比区，不监听整个页面。对比区内按钮上的空格键和回车键仍触发按钮本身。
   - 空格键播放或暂停；切换视图中按住空格键可临时查看另一侧。
   - `T` 在切换视图中换到另一侧。
@@ -821,8 +824,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - 播放速度（0.25×、0.5×、1×）是基准 `playbackRate`；微调、拖动进度条和重新加载后都回到该速度，而不是 1×。
 - 缩放（1×、2×、4×）对两侧和差异画布施加同一个变换，因此平移时两侧始终对齐。
 - “差异”视图显示两侧的 RGB 差异 ×4，与配对类型无关，只在两侧时间相差不超过 0.12 s 时显示。
-  - 任一侧没有可播放媒体时显示“两侧都需要有视频”。
-  - 帧尺寸不一致或跨域像素读取被阻止时，直接显示不可用。
+  - 帧尺寸不一致或浏览器禁止跨域读取像素时，播放器会说明原因并改为并排显示。
   - 像素读取依赖两点：Blob 媒体返回 `access-control-allow-origin: *`，每个视频都设置 `crossOrigin="anonymous"`。去掉任一项，“差异”视图就会失效。
   - 它只是预览，不是封存的 PSNR 结果。
 

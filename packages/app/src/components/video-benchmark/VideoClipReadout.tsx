@@ -845,7 +845,7 @@ export default function VideoClipReadout({
                   clip={clip}
                   label={short}
                   locale={locale}
-                  onSeek={(seconds) => onEvidence(id, seconds)}
+                  onSeek={pill.url ? (seconds) => onEvidence(id, seconds) : undefined}
                 />
               </Suspense>
             )}
