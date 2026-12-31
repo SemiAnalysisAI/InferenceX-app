@@ -186,7 +186,7 @@ export const AGENTX_TELEMETRY_GUIDE: TelemetryGuide = {
       id: 'flamegraph',
       heading: 'The Per-Conversation Flamegraph',
       paragraphs: [
-        'The AgentX page also includes a flamegraph for visualizing the structure of an individual conversation. Each bar represents one turn and is scaled relative to the largest turn in that conversation. The bar is divided into cached prefix tokens, uncached input tokens, and generated output tokens.',
+        'The AgentX page also includes a flamegraph for visualizing the structure of an individual conversation. Each bar represents one turn and is scaled relative to the largest turn in that conversation. A subagent group has a thinner bar that adds up all its turns and is scaled relative to the largest group. Each bar is divided into cached prefix tokens, uncached input tokens, and generated output tokens.',
         'This gives a visual representation of how the context grows throughout a conversation and how much of each request can be reused from KV cache. Subagent groups are collapsed by default and expand on click; a colored bracket on the left groups requests in the same main-agent or subagent scope whose original execution intervals overlapped, so parallel work reads as parallel.',
       ],
       figure: {

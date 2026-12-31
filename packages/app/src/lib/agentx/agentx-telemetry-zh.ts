@@ -99,7 +99,7 @@ const GUIDE_ZH = {
     flamegraph: {
       heading: '单会话火焰图',
       paragraphs: [
-        'AgentX 页面还提供了用于展示单个会话结构的火焰图。每个柱条代表一个轮次，并按该会话中最长轮次进行归一化缩放。柱条内部划分为 cached prefix token、uncached input token 和生成的 output token 三段。',
+        'AgentX 页面还提供了用于展示单个会话结构的火焰图。每个柱条代表一个轮次，并按该会话中最长轮次进行归一化缩放。Subagent 分组的柱条较细，汇总组内所有轮次，并按最大的分组缩放。柱条内部划分为 cached prefix token、uncached input token 和生成的 output token 三段。',
         '这直观呈现了上下文如何在一段会话中逐步增长，以及每个请求中有多大比例可以从 KV cache 复用。Subagent 分组默认折叠，点击即可展开；左侧的彩色括号会把同一主 agent 或 subagent 作用域内、原始执行区间存在重叠的请求归为一组，让并行的工作在视觉上也呈现为并行。',
       ],
       figure: {

@@ -29,7 +29,7 @@ const STRINGS = {
     cachedPct: 'Cached %',
     flamegraph: 'Flamegraph',
     flamegraphDesc:
-      'One bar per turn, scaled to the largest turn. Subagent groups are collapsed by default — click a group to expand it. Each bar splits input into cached prefix and uncached suffix, plus generated output. Timestamps are elapsed from conversation start; subagent headers show their full active range. A colored bracket on the left groups requests in the same main-agent or subagent scope whose original execution intervals overlapped (ran in parallel).',
+      'One bar per turn, scaled to the largest turn. Subagent groups are collapsed by default — click a group to expand it. The thinner bar of a group adds up all its turns and is scaled to the largest group. Each bar splits input into cached prefix and uncached suffix, plus generated output. Timestamps are elapsed from conversation start; subagent headers show their full active range. A colored bracket on the left groups requests in the same main-agent or subagent scope whose original execution intervals overlapped (ran in parallel).',
   },
   zh: {
     loading: '正在加载对话…',
@@ -47,7 +47,7 @@ const STRINGS = {
     cachedPct: '缓存 %',
     flamegraph: '火焰图',
     flamegraphDesc:
-      '每轮一条柱状图，按最大轮次缩放。Subagent 组默认折叠——点击组标题可展开。每条柱将输入拆分为缓存前缀和未缓存后缀，加上生成的输出。时间戳为从对话开始的经过时间；subagent 标题显示其完整活动范围。左侧彩色括号将同一主 agent 或 subagent 作用域内原始执行区间重叠（并行运行）的请求分组。',
+      '每个轮次对应一个柱条，按最大轮次缩放。Subagent 组默认折叠——点击组标题可展开；组的柱条较细，汇总组内所有轮次，并按最大的组缩放。每个柱条将输入拆分为缓存前缀和未缓存后缀，加上生成的输出。时间戳为从对话开始的经过时间；subagent 标题显示其完整活动范围。左侧彩色括号将同一主 agent 或 subagent 作用域内原始执行区间重叠（并行运行）的请求分组。',
   },
 } as const;
 
