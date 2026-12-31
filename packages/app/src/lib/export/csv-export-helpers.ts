@@ -12,6 +12,8 @@ import {
 import type { InferenceData, TrendDataPoint } from '@/components/inference/types';
 import { mixedPoolHardware } from '@/lib/catalog/pool-specs';
 import { inferPowerCompare, powerSeriesLabel } from '@/components/inference/utils/power-compare';
+import { scatterSeriesKey } from '@/components/inference/utils/point-identity';
+import { chartFrontier, isPowerCurveMetric } from '@/components/inference/utils/powerCurves';
 import type { PowerXRole } from '@/components/inference/powerx/powerx-role';
 import {
   roleGpuCountLabel,
@@ -23,6 +25,7 @@ import type { SubmissionVolumeRow } from '@/lib/submissions/submissions-types';
 import { scenarioToIslOsl } from '@semianalysisai/inferencex-constants';
 import { canonicalLatencyHeader } from '@/lib/export/latency-headers';
 import { getInferenceHardwareConfig } from '@/lib/benchmarks/inference-labels';
+import type { ParetoDirection } from '@/lib/charts/chart-utils';
 import { getDisplayLabel } from '@/lib/shared/utils';
 import { pointParallelismLabel } from '@/components/inference/utils/parallelism-label';
 import { pointTopologyKey, topologyLabel } from '@/components/inference/utils/topology-filter';
@@ -36,6 +39,8 @@ export interface InferenceCsvDisplayedMetrics {
   yHeader: string;
   yPath: string;
   xHeader: string;
+  /** The plotted metric's frontier direction. Adds the Optimal column. */
+  direction?: ParetoDirection;
 }
 
 function nestedMetric(point: InferenceData, path: string): number | '' {
@@ -52,6 +57,26 @@ function benchmarkMetric(point: InferenceData, key: string): number | '' {
   if (point.rawMetricKeys && !point.rawMetricKeys.includes(key)) return '';
   const value = point[key as keyof InferenceData];
   return typeof value === 'number' && Number.isFinite(value) ? value : '';
+}
+
+/** The rows on their line's frontier: all the chart draws while Optimal Only is on. */
+function optimalRows(
+  official: InferenceData[],
+  overlay: InferenceData[],
+  direction: ParetoDirection,
+): Set<InferenceData> {
+  const lines: Record<string, InferenceData[]> = {};
+  const add = (point: InferenceData, line: string | undefined) => {
+    (lines[`${scatterSeriesKey(point)}|${line}`] ??= []).push(point);
+  };
+  for (const point of official) add(point, point.date);
+  for (const point of overlay) add(point, point.run_url);
+  return new Set(
+    Object.values(lines).flatMap((points) => {
+      const frontier = new Set(chartFrontier(points, direction).map(({ x, y }) => `${x}|${y}`));
+      return points.filter(({ x, y }) => frontier.has(`${x}|${y}`));
+    }),
+  );
 }
 
 function roleGpuCsvValue(point: InferenceData, pool: 'prefill' | 'decode'): number | string {
@@ -112,6 +137,10 @@ export function inferenceChartToCsv(
   const showAllInMeasured = isAllInMeasuredConfigKey(plottedMetric);
   const showActiveToken = plottedMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY;
   const showQuerySplit = isQueryPercentileConfigKey(plottedMetric);
+  const optimal =
+    displayedMetrics?.direction && !isPowerCurveMetric(plottedMetric)
+      ? optimalRows(data, overlayData, displayedMetrics.direction)
+      : null;
   // Only an export holding a row whose pools run on different chips names each pool's chip.
   const showPoolHardware = allPoints.some((d) => !d.hidden && mixedPoolHardware(d));
   const headers = [
@@ -179,6 +208,7 @@ export function inferenceChartToCsv(
       : []),
     ...(showQuerySplit ? ['Per-Query Split', 'Per-Query Requests'] : []),
     ...(showPoolHardware ? ['Prefill Hardware Key', 'Decode Hardware Key'] : []),
+    ...(optimal ? ['Optimal'] : []),
   ];
 
   const displayedColumns = displayedMetrics
@@ -274,6 +304,7 @@ export function inferenceChartToCsv(
             ? [d.prefill_hw ?? '', d.decode_hw ?? '']
             : ['', '']
           : []),
+        ...(optimal ? [optimal.has(d)] : []),
       ];
       row.splice(DISPLAYED_COLUMN_INDEX, 0, ...displayedColumns.map((column) => column.value(d)));
       return row;

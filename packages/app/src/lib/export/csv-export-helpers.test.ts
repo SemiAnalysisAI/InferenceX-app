@@ -7,6 +7,7 @@ import {
   historicalTrendToCsv,
 } from './csv-export-helpers';
 import type { InferenceData } from '@/components/inference/types';
+import type { ParetoDirection } from '@/lib/charts/chart-utils';
 import { expandPowerCompareSeries } from '@/components/inference/utils/power-compare';
 import { MIXED_POOLS } from '@/lib/testing/mixed-pools';
 
@@ -190,6 +191,41 @@ describe('inferenceChartToCsv', () => {
     expect(rows[1][headers.indexOf('Cost per Million Total Tokens ($)')]).toBe(0.431);
     expect(rows[1][headers.indexOf('Interactivity (tok/s/user)')]).toBe(37);
     expect(rows.every((row) => row.length === headers.length)).toBe(true);
+  });
+
+  it('marks the rows on the frontier of their own line, date and unofficial run', () => {
+    const run_url = 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/37181045340';
+    const official = [
+      makePoint({ x: 20, y: 900 }),
+      makePoint({ x: 40, y: 500 }),
+      makePoint({ x: 45, y: 700 }),
+      makePoint({ x: 45, y: 700, conc: 16 }),
+      makePoint({ x: 30, y: 300, date: '2025-01-01' }),
+      makePoint({ x: 10, y: 100, hwKey: 'b200_vllm' }),
+    ];
+    const overlay = [makePoint({ x: 15, y: 50, run_url }), makePoint({ x: 5, y: 40, run_url })];
+    const csv = (yPath: string, direction?: ParetoDirection) =>
+      inferenceChartToCsv(official, 'dsr1', '8k/1k', overlay, {
+        yHeader: 'Y',
+        yPath,
+        xHeader: 'Interactivity (tok/s/user)',
+        direction,
+      });
+    const { headers, rows } = csv('tpPerGpu.y', 'upper_left');
+    expect(headers.at(-1)).toBe('Optimal');
+    expect(rows.map((row) => row.at(-1))).toEqual([
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+    ]);
+    expect(csv('tpPerGpu.y').headers).not.toContain('Optimal');
+    // The chart draws an envelope for power, not the frontier.
+    expect(csv('measuredAvgPower.y', 'upper_left').headers).not.toContain('Optimal');
   });
 
   it('exports J per active token beside J per total token and the cached share source', () => {
