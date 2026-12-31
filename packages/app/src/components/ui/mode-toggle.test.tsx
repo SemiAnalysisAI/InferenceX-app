@@ -41,6 +41,13 @@ describe('ModeToggle', () => {
     expect(get('svg', toggle).classList.contains('lucide-moon')).toBe(true);
     expect(localStorage.getItem('theme')).toBe('dark');
     expect(capture).toHaveBeenCalledWith('theme_toggled', { theme: 'dark' });
+
+    click(toggle);
+    await eventually(() => expect(document.documentElement.classList.contains('light')).toBe(true));
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(toggle.getAttribute('aria-label')).toBe('Switch theme (currently light mode)');
+    expect(localStorage.getItem('theme')).toBe('light');
+    expect(capture).toHaveBeenCalledWith('theme_toggled', { theme: 'light' });
   });
 
   it('keeps a native button and retains focus after activation', async () => {

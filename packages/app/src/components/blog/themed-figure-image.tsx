@@ -3,11 +3,10 @@
 import { useSyncExternalStore } from 'react';
 import { useTheme } from 'next-themes';
 import { FullSizeLink } from '@/components/blog/full-size-link';
-import { isDarkTheme, LIGHT_THEMES } from '@/lib/themes/themes';
+import { isDarkTheme } from '@/lib/themes/themes';
 
-// Pre-hydration copy of LIGHT_THEMES; a static literal so no value is spliced into script source.
 // srcset goes on first so the browser never starts a request for the plain src.
-const THEMED_FIGURE_BOOTSTRAP = `(()=>{const s=document.currentScript,i=s&&s.previousElementSibling;if(!(i instanceof HTMLImageElement))return;const l=['light','excalidraw','lego','ghibli','simpsons','south-park'].some((c)=>document.documentElement.classList.contains(c)),d=i.dataset,w=l?d.srcsetLight:d.srcsetDark,v=l?d.srcLight:d.srcDark;if(w)i.setAttribute('srcset',w);if(v)i.setAttribute('src',v)})()`;
+const THEMED_FIGURE_BOOTSTRAP = `(()=>{const s=document.currentScript,i=s&&s.previousElementSibling;if(!(i instanceof HTMLImageElement))return;const l=document.documentElement.classList.contains('light'),d=i.dataset,w=l?d.srcsetLight:d.srcsetDark,v=l?d.srcLight:d.srcDark;if(w)i.setAttribute('srcset',w);if(v)i.setAttribute('src',v)})()`;
 
 const subscribeClient = () => () => {};
 const getClientSnapshot = () => true;
@@ -52,9 +51,7 @@ export function ThemedFigureImage({
   const isClient = useSyncExternalStore(subscribeClient, getClientSnapshot, getServerSnapshot);
   const clientTheme =
     resolvedTheme ??
-    (isClient && LIGHT_THEMES.some((theme) => document.documentElement.classList.contains(theme))
-      ? 'light'
-      : 'dark');
+    (isClient && document.documentElement.classList.contains('light') ? 'light' : 'dark');
   const dark = isDarkTheme(clientTheme);
   const src = isClient ? (dark ? srcDark : srcLight) : undefined;
   const srcSet = isClient ? (dark ? srcSetDark : srcSetLight) : undefined;

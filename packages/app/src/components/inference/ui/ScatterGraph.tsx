@@ -4611,9 +4611,6 @@ const ScatterGraph = React.memo(
           (compactPowerX || powerXEnergy) &&
             '[&_.sidebar-legend_label>.truncate]:whitespace-normal [&_.sidebar-legend_label>.truncate]:wrap-anywhere',
         )}
-        data-orange-chicken-eligible={
-          selectedScenario === Scenario.AgenticTraces ? 'true' : undefined
-        }
       >
         {powerXSurface && <PowerXChartPinSync chartRef={chartRef} />}
         <D3Chart<InferenceData>

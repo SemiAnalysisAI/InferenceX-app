@@ -5,7 +5,7 @@ import { Y_AXIS_METRICS } from '@/lib/charts/chart-utils';
 import { toScenario } from '@/lib/compare/compare-enum-coerce';
 import { scenarioForSegment } from '@/lib/compare/compare-scenario-route';
 import type { Scenario } from '@/lib/catalog/data-mappings';
-import { APP_THEMES } from '@/lib/themes/themes';
+import { APP_THEMES, RETIRED_THEME_COLORS } from '@/lib/themes/themes';
 
 export {
   EMBED_PATH_PREFIX,
@@ -122,7 +122,7 @@ export function embedBootScript(theme: EmbedTheme, skin: EmbedSkin | undefined):
   return (
     `(function(){var h=document.documentElement;h.dataset.inferencexEmbed='';` +
     `var s=${skinJs};if(s){h.dataset.inferencexSkin=s;}` +
-    `h.classList.remove(...${JSON.stringify(APP_THEMES)});h.classList.add(${JSON.stringify(theme)});` +
+    `h.classList.remove(...${JSON.stringify([...APP_THEMES, ...Object.keys(RETIRED_THEME_COLORS)])});h.classList.add(${JSON.stringify(theme)});` +
     `h.style.colorScheme=${JSON.stringify(theme)};})();`
   );
 }

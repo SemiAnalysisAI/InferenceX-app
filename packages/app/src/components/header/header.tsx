@@ -9,7 +9,6 @@ import { analyticsPlacement, placementFor } from '@/lib/analytics/placement';
 import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
 import { ModeToggle } from '@/components/ui/mode-toggle';
 import { HEADER_ACTION_STYLE } from '@/components/ui/control-styles';
-import { MinecraftTogglesLazy } from '@/components/minecraft/minecraft-toggles-lazy';
 import {
   AGENTX_ROUTE,
   DASHBOARD_ROUTES,
@@ -187,7 +186,7 @@ export const Header = () => {
             data-testid="header-brand"
             className="flex items-center min-h-11 gap-2 shrink-0"
           >
-            <InferenceXWordmark christmas />
+            <InferenceXWordmark />
             <span className="hidden sm:flex items-center gap-1.5 text-xs text-muted-foreground">
               {isZh ? '来自' : 'by'}
               <Image
@@ -232,9 +231,6 @@ export const Header = () => {
             </span>
             <SiteSearchButton />
             <LanguageToggle pathname={pathname} router={router} />
-            <span data-theme-toggles className="hidden items-center gap-2 sm:flex">
-              <MinecraftTogglesLazy />
-            </span>
             <ModeToggle />
 
             <div ref={menuRef} className="relative min-[1120px]:hidden">
@@ -343,12 +339,6 @@ export const Header = () => {
                       <span>{label}</span>
                     </IntentPrefetchLink>
                   ))}
-                  <span
-                    data-theme-toggles
-                    className="mt-1 flex items-center gap-2 border-t border-border/30 px-3 pt-2 pb-1 empty:hidden sm:hidden"
-                  >
-                    <MinecraftTogglesLazy />
-                  </span>
                 </nav>
               )}
             </div>

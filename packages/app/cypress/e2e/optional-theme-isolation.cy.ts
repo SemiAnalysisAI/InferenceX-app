@@ -1,7 +1,7 @@
-import { APP_THEMES } from '../../src/lib/themes/themes';
+import { RETIRED_THEME_COLORS } from '../../src/lib/themes/themes';
 import { cycleToTheme } from '../support/theme';
 
-const optionalThemes = APP_THEMES.filter((theme) => !['light', 'dark', 'system'].includes(theme));
+const optionalThemes = Object.keys(RETIRED_THEME_COLORS);
 const featureCode =
   /THREE\.WebGLRenderer|WebGLRenderer:|LOS SANTOS 3D|minecraft-click\.mp3|ender-dragon\.mp3|Loading Luigi Circuit|inferencex-minecraft-worlds|mc-panorama-cube|\.mc-hotbar-wrap|\.mc-boss|\.mc-endgame-guide|\.csgo-scene|\.gta-scene|\.mc-dragon-flyacross|\.kart-scene|\.excalidraw-(?:scene|relay|board-toggles|ip-workbench)|excalidraw-theme\.css|orange-chicken-theme\.css|lego-theme\.css|\.lego-scene|ghibli-theme\.css|\.ghibli-scene|simpsons-theme\.css|\.simpsons-scene|south-park-theme\.css|\.south-park-scene|\.orange-chicken-marker|\.orange-chicken-theme-banner|font-family:\s*["']?(?:Monocraft|Pricedown|ChaletComprime|Excalifont|Lego|Ghibli|Simpsons|Springfield|SouthPark|Virgil|Csgo|OrangeChicken)/i;
 const featureAsset = new RegExp(
@@ -61,16 +61,21 @@ const seo = (doc: Document) => [
 ];
 
 describe('optional themes stay off the default page', () => {
-  for (const retired of ['doom', 'halo']) {
-    it(`migrates a retired ${retired} preference to dark`, () => {
+  for (const [retired, mode] of [
+    ['doom', 'dark'],
+    ['halo', 'dark'],
+    ['minecraft', 'dark'],
+    ['orange-chicken', 'light'],
+  ]) {
+    it(`migrates a retired ${retired} preference to ${mode}`, () => {
       cy.visit('/', {
         onBeforeLoad(win) {
           win.localStorage.setItem('theme', retired);
           saveMediaOptIns(win, false);
         },
       });
-      cy.get('html').should('have.class', 'dark').and('not.have.class', retired);
-      cy.window().should((win) => expect(win.localStorage.getItem('theme')).to.equal('dark'));
+      cy.get('html').should('have.class', mode).and('not.have.class', retired);
+      cy.window().should((win) => expect(win.localStorage.getItem('theme')).to.equal(mode));
     });
   }
 
@@ -132,10 +137,7 @@ describe('optional themes stay off the default page', () => {
       cy.get('[data-testid="theme-toggle"]')
         .should('have.attr', 'aria-label')
         .and('contain', route === '/zh' ? '当前为' : 'currently');
-      cy.window().then((win) => {
-        const splash = win.document.querySelector('.splash-text');
-        if (splash) expect(win.getComputedStyle(splash).animationName).to.equal('none');
-      });
+      cy.get('.splash-text, [data-theme-toggles]').should('not.exist');
       cy.get('[data-testid="theme-toggle"]').focus();
       cy.get('[data-testid="theme-menu"]').should('not.exist');
       cy.scrollTo('bottom');
@@ -167,7 +169,10 @@ describe('optional themes stay off the default page', () => {
             saveMediaOptIns(win, true);
           },
         });
-        cy.get('html').should('have.class', 'light').and('have.attr', 'data-inferencex-embed');
+        cy.get('html')
+          .should('have.class', 'light')
+          .and('not.have.class', theme)
+          .and('have.attr', 'data-inferencex-embed');
         cy.get('[data-testid="embed-frame"]').should('be.visible');
         cy.window().should((win) => expect(win.localStorage.getItem('theme')).to.equal('light'));
         cy.get('[data-testid="theme-toggle"]').should('not.exist');
@@ -206,38 +211,16 @@ describe('optional themes stay off the default page', () => {
     }
   });
 
-  it('reaches optional themes with ordinary clicks and preserves default-page cleanup and metadata', () => {
-    cy.visit('/about', {
-      onBeforeLoad(win) {
-        win.localStorage.setItem('theme', 'light');
-        saveMediaOptIns(win, false);
-      },
-    });
-    cy.get('[data-testid="theme-toggle"]')
-      .should('have.attr', 'aria-label')
-      .and('contain', 'currently');
-    cy.document().then((doc) => {
-      const baseline = seo(doc);
-      for (const theme of optionalThemes) {
-        cycleToTheme(theme);
-        if (theme === 'minecraft') cy.get('canvas').should('exist');
-        else cy.get(`[data-testid="${theme}-theme-banner"]`).should('be.visible');
-        cy.document().should((current) => expect(seo(current)).to.deep.equal(baseline));
-        cycleToTheme('dark');
-        cy.get(`canvas, audio, iframe, ${featureElements}`).should('not.exist');
-        cy.document().should((current) => expect(seo(current)).to.deep.equal(baseline));
-      }
-    });
-  });
-
   for (const route of ['/about', '/zh/about']) {
-    it(`${route} keeps the page and default toggle working when optional chunks fail`, () => {
-      cy.viewport(1440, 900);
+    it(`${route} cycles only between light and dark and preserves the page metadata`, () => {
+      const requests: string[] = [];
+      cy.intercept('GET', '**', (request) => {
+        requests.push(request.url);
+      });
       cy.visit(route, {
         onBeforeLoad(win) {
           win.localStorage.setItem('theme', 'dark');
-          saveMediaOptIns(win, false);
-          cy.spy(win.console, 'error').as('caughtThemeError');
+          saveMediaOptIns(win, true);
         },
       });
       cy.get('[data-testid="theme-toggle"]')
@@ -245,31 +228,13 @@ describe('optional themes stay off the default page', () => {
         .and('contain', route === '/zh/about' ? '当前为深色' : 'currently dark');
       cy.document().then((doc) => {
         const baseline = seo(doc);
-        cy.window().then((win) => {
-          const append = win.document.head.appendChild.bind(win.document.head);
-          cy.stub(win.document.head, 'appendChild').callsFake((node: Node) => {
-            if (node instanceof win.HTMLScriptElement && node.src.includes('/_next/static/')) {
-              const url = new URL(node.src);
-              url.searchParams.set('optional-theme-failure', '1');
-              node.src = url.href;
-            }
-            return append(node);
-          });
-        });
-        cy.intercept('GET', '**/_next/static/chunks/*.js*', { forceNetworkError: true }).as(
-          'optionalChunk',
-        );
-        cycleToTheme('minecraft');
-        cy.wait('@optionalChunk');
-        cy.get('@caughtThemeError').should(
-          'have.been.calledWithMatch',
-          Cypress.sinon.match((error: unknown) => /Failed to load chunk/.test(String(error))),
-        );
-        cy.document().should((current) => expect(seo(current)).to.deep.equal(baseline));
-        cycleToTheme('light');
-        cycleToTheme('dark');
-        cy.get(`canvas, audio, iframe, ${featureElements}`).should('not.exist');
-        cy.document().should((current) => expect(seo(current)).to.deep.equal(baseline));
+        for (const mode of ['light', 'dark']) {
+          cy.get('[data-testid="theme-toggle"]').click();
+          cy.get('html').should('have.class', mode);
+          cy.window().should((win) => expect(win.localStorage.getItem('theme')).to.equal(mode));
+          cy.document().should((current) => expect(seo(current)).to.deep.equal(baseline));
+          expectNoOptionalResources(requests);
+        }
       });
     });
   }

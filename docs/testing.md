@@ -23,7 +23,9 @@ Enforced by `@pr-claude` — missing/low-quality tests are flagged 🔴 BLOCKING
 
 ## Easter egg themes and games
 
-Easter egg themes (Minecraft, CS:GO, GTA, Excalidraw, LEGO, Studio Ghibli, Simpsons, South Park, and any future optional theme) and every game launched from them are just for fun. They do not need stable infrastructure, have no compatibility or uptime guarantees, and may be deleted at any point without notice or migration.
+The site uses a single interface with light and dark appearances. A saved system preference follows the device. The old novelty themes and games have been retired. Their saved preferences resolve to the closest standard appearance before paint, and embeds retain their requested appearance. These preferences only affect presentation.
+
+Easter eggs have no compatibility or uptime guarantees and may be deleted at any point without notice or migration.
 
 - Do not add unit, Cypress component, Cypress E2E, or CI checks for easter egg features. The only exceptions are the two main-site isolation checks listed below.
 - The mandatory test requirements above do not apply to them. Reviewers, including `@pr-claude`, must not flag missing tests on easter egg code as blocking or request them.
@@ -33,7 +35,7 @@ Easter egg themes (Minecraft, CS:GO, GTA, Excalidraw, LEGO, Studio Ghibli, Simps
 Retain and maintain exactly these two checks:
 
 - `packages/app/src/lib/optional-theme-imports.test.ts`: prevents eager optional code, engine, asset, and font imports into normal pages.
-- `packages/app/cypress/e2e/optional-theme-isolation.cy.ts`: checks normal light/dark pages, embeds, resource loading, and SEO, including theme activation/cleanup needed to verify isolation.
+- `packages/app/cypress/e2e/optional-theme-isolation.cy.ts`: checks normal light/dark pages, embeds, resource loading, and SEO, including recovery from retired preferences and switching between light and dark.
 
 Keep their existing support helper and E2E browser setup. Do not expand these checks into gameplay, decorative styling, or visual-fidelity tests. Ordinary light/dark UI, dashboard, export, and announcement tests remain required; those are not easter egg tests.
 

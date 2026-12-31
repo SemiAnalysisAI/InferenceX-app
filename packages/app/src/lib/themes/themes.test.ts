@@ -5,6 +5,7 @@ import { chartPaletteTheme, hasDarkTheme, isDarkTheme, nextTheme } from './theme
 describe('standard themes', () => {
   it.each([
     ['light', 'dark'],
+    ['dark', 'light'],
     ['system', 'light'],
     ['unknown', 'light'],
     [undefined, 'light'],

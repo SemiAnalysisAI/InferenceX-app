@@ -7,14 +7,20 @@ import {
 } from 'next-themes';
 import * as React from 'react';
 
-const RETIRED_THEMES = ['kart', 'doom', 'halo'];
+import { isEmbedPathname } from '@/lib/embed/embed-route';
+import { RETIRED_THEME_COLORS } from '@/lib/themes/themes';
+
+const RETIRED_THEMES = Object.keys(RETIRED_THEME_COLORS);
 
 function RetiredThemeMigration() {
   const { theme, setTheme } = useTheme();
 
   React.useEffect(() => {
     document.documentElement.classList.remove(...RETIRED_THEMES);
-    if (theme && RETIRED_THEMES.includes(theme)) setTheme('dark');
+    // Another tab may still be running an older release.
+    if (theme && RETIRED_THEMES.includes(theme) && !isEmbedPathname(window.location.pathname)) {
+      setTheme(RETIRED_THEME_COLORS[theme]);
+    }
   }, [theme, setTheme]);
 
   return null;

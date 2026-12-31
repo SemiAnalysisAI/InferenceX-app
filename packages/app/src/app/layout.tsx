@@ -10,9 +10,7 @@ import { Header } from '@/components/header/header';
 import { RouteTransition } from '@/components/motion/route-transition';
 import { ModelFeatureBoundary } from '@/components/model-feature-boundary';
 import { JsonLd } from '@/components/seo/json-ld';
-import { AutumnLeaves } from '@/components/effects/autumn-leaves';
 import { UnofficialDomainNotice } from '@/components/ui/unofficial-domain-notice';
-import { EasterEggThemeLazy } from '@/components/effects/easter-egg-theme-lazy';
 import { APP_THEMES } from '@/lib/themes/themes';
 import { ThemeProvider } from '@/components/ui/theme-provider';
 import {
@@ -172,9 +170,7 @@ const jsonLd = {
 const landingBannerPrepaintScript = buildLandingBannerPrepaintScript();
 const landingBannerPrepaintStyle = buildLandingBannerPrepaintStyle();
 const unofficialDomainPrepaintScript = buildUnofficialDomainPrepaintScript();
-const themePrepaintScript = buildThemePrepaintScript(
-  (process.env.VERCEL_GIT_COMMIT_SHA ?? '').slice(0, 12),
-);
+const themePrepaintScript = buildThemePrepaintScript();
 
 export default function RootLayout({
   children,
@@ -207,7 +203,6 @@ export default function RootLayout({
           suppressHydrationWarning
           dangerouslySetInnerHTML={{ __html: themePrepaintScript }}
         />
-        <AutumnLeaves shape="snowflake" />
         <PostHogProvider>
           <JsonLd data={jsonLd} />
           <QueryProvider>
@@ -221,7 +216,6 @@ export default function RootLayout({
               <PostHogPageView />
               <Header />
               <UnofficialDomainNotice />
-              <EasterEggThemeLazy />
               <div className="grow flex flex-col">
                 <ModelFeatureBoundary>
                   <RouteTransition>{children}</RouteTransition>

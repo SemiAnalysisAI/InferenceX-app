@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'bun:test';
 
+import { APP_THEMES } from '@/lib/themes/themes';
 import { ENGINE_LOGO_LIST } from './engine-logo-marks';
 import {
   drawEngineLogos,
@@ -169,7 +170,8 @@ describe('drawEngineLogos', () => {
     expect(fills.has(SGLANG_LIGHT_FILL)).toBe(true);
     const [outline] = [...fills].filter((fill) => fill !== SGLANG_LIGHT_FILL) as string[];
     const backgrounds = themeBackgrounds();
-    expect(backgrounds.length).toBeGreaterThan(5);
+    expect(backgrounds).toHaveLength(APP_THEMES.length);
+    expect(new Set(backgrounds).size).toBe(APP_THEMES.length);
     for (const background of [...backgrounds, SGLANG_LIGHT_FILL]) {
       expect(contrast(outline, background)).toBeGreaterThanOrEqual(3);
     }

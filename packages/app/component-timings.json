@@ -10,27 +10,6 @@
   },
   "durations": [
     {
-      "spec": "cypress/component/autumn-leaves-gutter.cy.tsx",
-      "duration": 284,
-      "tests": [
-        {
-          "title": ["Autumn leaf gutter regression", "still hides the decoration in embeds"],
-          "duration": 44,
-          "attempts": 1
-        },
-        {
-          "title": ["Autumn leaf gutter regression", "does not paint over content at 320px"],
-          "duration": 112,
-          "attempts": 1
-        },
-        {
-          "title": ["Autumn leaf gutter regression", "does not paint over content at 1536px"],
-          "duration": 120,
-          "attempts": 1
-        }
-      ]
-    },
-    {
       "spec": "cypress/component/bottom-toast.cy.tsx",
       "duration": 1146,
       "tests": [
