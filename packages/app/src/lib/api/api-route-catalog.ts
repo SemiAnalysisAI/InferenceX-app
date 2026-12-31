@@ -211,7 +211,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-inference-view',
-    sourceSha256: 'fb20aefa62d6bcd7d6fc9c77cedb5b06bb5d8beb46e5e146e51bd7f4f706df1a',
+    sourceSha256: 'f1dc8160f50a3eb42711f8796d7bd27fe252cd2f921e86d86d2f80bd3e8af972',
   },
   {
     source: 'src/app/api/v1/views/options/route.ts',
@@ -2316,6 +2316,22 @@ export const apiContractSourceDigests = [
   },
 
   {
+    source: 'src/components/inference/utils/system-readings.ts',
+    sourceSha256: '89847a90da681c91d6df601639fd549bf9a51da721e3f71ea200d2065cea59bf',
+    reviewArea: {
+      en: 'Chart interpolation and per-source GPU ranking at a selected speed.',
+      zh: '图表插值及指定速度下各数据来源的 GPU 排名。',
+    },
+  },
+  {
+    source: 'src/lib/views-api/curve-readings.ts',
+    sourceSha256: '165b745af4ea67e4a1e000707a627a32e31006060433fec76c2339939d4b0e5b',
+    reviewArea: {
+      en: 'Curve readings, baseline ratios and ranks returned by the inference view.',
+      zh: '推理视图返回的曲线读数、相对基准的比值和名次。',
+    },
+  },
+  {
     source: 'src/lib/views-api/series.ts',
     sourceSha256: '736c43d52b9dcb0c28eeb9f410345fe0d554c317b9f537aab9aa2f2b10f6b9cd',
     reviewArea: {
@@ -2342,7 +2358,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: 'bbfe4ed66197baf24c35f4e857ed8ec826751af08bc0520d55be4821bfd9a150',
+    sourceSha256: '8a5e5b89de74bdffab3caf7b9df7da2b106e59ef057df5582574c78a3eb6f9fe',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',

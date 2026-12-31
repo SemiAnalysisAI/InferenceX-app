@@ -14,6 +14,12 @@ import {
   getEqualServiceSources,
 } from '@/components/inference/utils/equal-service-comparison';
 import { expandPowerCompareSeries } from '@/components/inference/utils/power-compare';
+import {
+  rankSystems,
+  readCurveAt,
+  relativeChange,
+} from '@/components/inference/utils/system-readings';
+import type { CurveReading } from '@/lib/views-api/curve-readings';
 import { buildOpenApiDocument } from '@/lib/api/api-documentation';
 import { transformBenchmarkRows } from '@/lib/benchmarks/benchmark-transform';
 import { applyByUseMemoryCost } from '@/lib/benchmarks/memory-basis';
@@ -1621,6 +1627,13 @@ const pointAt = (hardware: string, conc: number, x: number, tput: number, extra 
     metrics: { ...makeRow().metrics, median_intvty: x, tput_per_gpu: tput },
     ...extra,
   });
+const agenticCurve = (hardware: string, framework: string, slow: number, fast: number) =>
+  [slow, fast].map((tput, i) => ({
+    ...agenticRow({ tput_per_gpu: tput, p90_full_response_itl: 1 / (300 + 100 * i) }),
+    hardware,
+    framework,
+    conc: i === 0 ? 64 : 16,
+  }));
 const lowPower = { ...power, median_intvty: 60, avg_power_w: 400, avg_total_gpu_power_w: 3200 };
 const errorParam = async (path: string) => {
   const response = await GET(request(path));
@@ -1714,6 +1727,110 @@ describe('chart annotations, readings and configuration filters', () => {
     expect(plain.params).not.toHaveProperty('readAt');
   });
 
+  it('ranks one framework per GPU at each speed, independently for an unofficial run', async () => {
+    const source = 'https://github.com/org/repo/actions/runs/888';
+    const official = [
+      pointAt('b200', 64, 20, 4000),
+      pointAt('b200', 16, 60, 2000),
+      pointAt('b200', 64, 20, 3500, { framework: 'vllm' }),
+      pointAt('b200', 16, 60, 2900, { framework: 'vllm' }),
+      pointAt('h200', 64, 20, 2400),
+      pointAt('h200', 16, 40, 1000),
+    ];
+    mockGetLatestBenchmarks.mockResolvedValue(official);
+    mockUnofficialRun.mockResolvedValue(
+      Response.json({
+        benchmarks: [
+          pointAt('b200', 64, 20, 5000, { run_url: source }),
+          pointAt('b200', 16, 60, 4000, { run_url: source }),
+        ],
+      }),
+    );
+    const body = await getResponse(
+      viewsUrl('xmode=interactivity&metric=tpPerGpu&best=false&readAt=20,40,60&unofficialrun=888'),
+    );
+    const rows: CurveReading[] = body.readings;
+    const positions = (at: number, name: string) =>
+      rows
+        .filter((row) => row.at === at && row.source === name && row.systemRank !== undefined)
+        .toSorted((a, b) => a.systemRank! - b.systemRank!)
+        .map(({ hwKey, systemRank }) => [hwKey, systemRank]);
+    expect(positions(20, 'official')).toEqual([
+      ['b200_trt', 1],
+      ['h200_trt', 2],
+    ]);
+    expect(positions(40, 'official')).toEqual([
+      ['b200_vllm', 1],
+      ['h200_trt', 2],
+    ]);
+    expect(positions(60, 'official')).toEqual([['b200_vllm', 1]]);
+    expect(positions(40, source)).toEqual([['b200_trt', 1]]);
+    expect(rows.find((row) => row.at === 60 && row.hwKey === 'h200_trt')).toMatchObject({
+      value: null,
+    });
+    expect(rows).toHaveLength(12);
+    const filtered = await getResponse(
+      viewsUrl('xmode=interactivity&metric=tpPerGpu&best=false&readAt=40&gpus=h200_trt'),
+    );
+    expect(filtered.readings).toHaveLength(1);
+    expect(filtered.readings[0]).toMatchObject({ hwKey: 'h200_trt', systemRank: 1 });
+    const validate = new Ajv2020({
+      strict: false,
+      allErrors: true,
+      validateFormats: false,
+    }).compile(buildOpenApiDocument().components.schemas.InferenceView);
+    validate(body);
+    expect(validate.errors).toBeNull();
+  });
+
+  it('ranks both engines in an API-only best=false query across prices and throughput', async () => {
+    const curves = [
+      agenticCurve('b200', 'sglang', 4000, 2000),
+      agenticCurve('b200', 'vllm', 3500, 2900),
+      agenticCurve('h200', 'sglang', 1400, 1000),
+    ];
+    mockGetLatestBenchmarks.mockResolvedValue(curves.flat());
+    const cases = [
+      ['tokensPerDollarH', 'provisioned'],
+      ['tokensPerDollarH', 'by-use'],
+      ['tokensPerDollarR', 'provisioned'],
+      ['tpPerGpu', 'provisioned'],
+    ] as const;
+    for (const [metric, basis] of cases) {
+      const query = `xmode=interactivity&precisions=fp4&percentile=p90&best=false&metric=y_${metric}&memoryBasis=${basis}&readAt=350&readBaseline=h200_sglang`;
+      const body = await getResponse(
+        `/api/v1/views/inference?model=DeepSeek-V4.1-Flash&scenario=agentic-traces&${query}`,
+      );
+      const rows: CurveReading[] = body.readings;
+      const candidates = curves.map((input) => {
+        const points = pagePoint(input, 'total', basis);
+        const samples = points
+          .map((point) => ({ x: point.p90_intvty!, y: point[metric]!.y }))
+          .toSorted((a, b) => a.x - b.x);
+        return {
+          source: 'official',
+          hwKey: String(points[0].hwKey),
+          precision: 'fp4',
+          date: input[0].date,
+          value: readCurveAt(samples, 350),
+        };
+      });
+      const ranked = rankSystems(candidates);
+      expect(ranked.map((row) => row.hwKey)).toEqual(['b200_vllm', 'h200_sglang']);
+      for (const [index, winner] of ranked.entries()) {
+        const row = rows.find((item) => item.hwKey === winner.hwKey)!;
+        expect(row.systemRank).toBe(index + 1);
+        expect(row.value!).toBeCloseTo(winner.value!, 6);
+      }
+      const common = rows.find((row) => row.hwKey === 'b200_sglang')!;
+      expect(common).not.toHaveProperty('systemRank');
+      expect(common.ratioToBaseline! - 1).toBeCloseTo(
+        relativeChange(candidates[0].value, candidates[2].value)!,
+        9,
+      );
+    }
+  });
+
   it('compares power parts at an interactivity with the function the Breakdown tab uses', async () => {
     const rows = [
       makeRow({ id: 81, conc: 64, metrics: { ...power, median_intvty: 20 } }),
@@ -1772,6 +1889,7 @@ describe('chart annotations, readings and configuration filters', () => {
       'official',
       runUrl,
     ]);
+    expect(body.readings[0]).not.toHaveProperty('systemRank');
     const rows = body.breakdownComparison.rows
       .filter((row: { hwKey: string }) => row.hwKey === 'h200_trt')
       .map((row: { key: string; runUrl: string | null }) => [row.key, row.runUrl]);

@@ -1,8 +1,14 @@
-import { hermiteInterpolate, monotoneSlopes } from '@/components/calculator/interpolation';
+import {
+  rankSystems,
+  readCurveAt,
+  type ReadingScale,
+} from '@/components/inference/utils/system-readings';
 import { resolveScatterXAxisScale } from '@/components/inference/utils/x-axis-scale';
 
 import { ViewsApiParamError } from './errors';
 import type { InferenceCurve, InferenceSeriesResult } from './series';
+
+export { readCurveAt, type ReadingScale };
 
 /** `official`, a comparison entry, or an unofficial run URL: the CSV `source` column. */
 export interface CurveScope {
@@ -25,30 +31,10 @@ export interface CurveReading {
   readonly xMax: number;
   /** The curve's y at `at`; null outside its measured range. */
   readonly value: number | null;
+  /** One-based position of a GPU's winning curve within its source at this x. */
+  readonly systemRank?: number;
   readonly ratioToBaseline: number | null;
   readonly xMaxRatioToBaseline: number | null;
-}
-
-export type ReadingScale = 'linear' | 'log';
-
-/**
- * A drawn curve's y at `x`, or null outside its measured points. The chart draws the monotone
- * spline in pixels, so on a log x axis the spline runs over log x. Like `d3.curveMonotoneX`,
- * two points are joined by a straight segment instead of the spline's one-sided end slopes.
- */
-export function readCurveAt(
-  points: InferenceCurve['points'],
-  x: number,
-  scale: ReadingScale = 'linear',
-): number | null {
-  if (points.length < 2 || x < points[0].x || x > points.at(-1)!.x) return null;
-  const project = scale === 'log' ? Math.log : (value: number) => value;
-  const xs = points.map((point) => project(point.x));
-  const ys = points.map((point) => point.y);
-  const slopes =
-    points.length === 2 ? xs.map(() => (ys[1] - ys[0]) / (xs[1] - xs[0])) : monotoneSlopes(xs, ys);
-  const value = hermiteInterpolate(xs, ys, slopes, project(x));
-  return Number.isFinite(value) ? value : null;
 }
 
 /** The x scale the chart draws by default over the points of these scopes. */
@@ -75,12 +61,25 @@ const curveKey = (source: string, curve: InferenceCurve) =>
 const ratio = (value: number | null, baseline: number | null) =>
   value !== null && baseline !== null && value > 0 && baseline > 0 ? value / baseline : null;
 
+function withSystemRanks(rows: CurveReading[]): CurveReading[] {
+  const ranks = new Map<CurveReading, number>();
+  const positions = new Map<string, number>();
+  for (const row of rankSystems(rows)) {
+    const rank = (positions.get(row.source) ?? 0) + 1;
+    positions.set(row.source, rank);
+    ranks.set(row, rank);
+  }
+  // Preserve the order of readings and keep every other curve available for comparison.
+  return rows.map((row) => (ranks.has(row) ? { ...row, systemRank: ranks.get(row)! } : row));
+}
+
 /** Read every drawn curve at each x, with the ratio to one curve when a baseline is given. */
 export function buildCurveReadings(
   scopes: readonly CurveScope[],
   at: readonly number[],
   baselineParam: string | null,
   scale: ReadingScale,
+  rankBySystem = false,
 ): { readings: CurveReading[]; baseline: string | null } {
   // The chart draws no line for a single point, so its ruler has nothing to read there.
   const curves = scopes.flatMap(({ source, curves: scoped }) =>
@@ -91,7 +90,7 @@ export function buildCurveReadings(
   const baseline = baselineParam === null ? null : resolveBaseline(curves, baselineParam);
   const readings = at.flatMap((x) => {
     const base = baseline && readCurveAt(baseline.curve.points, x, scale);
-    return curves.map(({ key, source, curve }): CurveReading => {
+    const rows = curves.map(({ key, source, curve }): CurveReading => {
       const value = readCurveAt(curve.points, x, scale);
       const xMax = curve.points.at(-1)!.x;
       return {
@@ -110,6 +109,7 @@ export function buildCurveReadings(
         xMaxRatioToBaseline: baseline ? ratio(xMax, baseline.curve.points.at(-1)!.x) : null,
       };
     });
+    return rankBySystem ? withSystemRanks(rows) : rows;
   });
   return { readings, baseline: baseline?.key ?? null };
 }

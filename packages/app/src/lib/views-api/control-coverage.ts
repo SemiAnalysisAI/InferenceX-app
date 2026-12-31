@@ -96,7 +96,10 @@ export const CONTROL_API_COVERAGE = {
   },
   i_ptraw: { presentation: 'Smooths the drawn line; stats series=1 returns unsmoothed buckets.' },
   i_ptconc: { derived: 'Picks the timeline’s concurrency; request that point’s id from stats.' },
-  i_rulers: inference('readAt', 'Vertical rulers: the ratio needs readBaseline.'),
+  i_rulers: inference(
+    'readAt',
+    'Mobile speed and vertical rulers. Match the visible gpus and best setting for systemRank at each target and source. Ratios use readBaseline.',
+  ),
   i_hrulers: inference('readBaseline', 'Horizontal rulers: readings[].xMaxRatioToBaseline.'),
   i_pcompare: { derived: 'Overlays power boundaries; request each boundary as its own metric.' },
   i_role: inference('role'),

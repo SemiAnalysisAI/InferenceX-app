@@ -76,13 +76,12 @@ Before an AgentX iso-interactivity comparison, history, waterfall, or efficiency
 chart, read [AgentX P90 interactivity](references/agentic-interactivity.md).
 Use its raw-data helper when needed; do not substitute median interactivity.
 
-The inference view defaults to `best=true`, including Qwen3.5 on 8K/1K and
-Agentic. It ranks candidate frameworks per SKU with the dashboard's existing
-shared-range scoring for the selected axes; this is not a universal engine ranking.
-Use `best=false` to retrieve both vLLM and SGLang series on the same SKU.
-The dashboard requires an explicit no-drama acknowledgement before displaying
-both in guarded official views. That acknowledgement is local UI state, not an
-API parameter, authorization check, or a value carried by shared URLs.
+The inference view defaults to `best=true`, scoring each framework’s Pareto
+frontier per SKU on the selected axes. To reproduce a phone ranking, match the
+dashboard’s `best` setting and pass the visible hardware keys in `gpus` before
+reading `systemRank` at `readAt`. The standard official dashboard keeps vLLM and
+SGLang separate on the same SKU. A stateless `best=false` request can return both.
+The phone CSV contains target estimates. API CSV contains measured points.
 
 Use the formal result and its metadata for values already computed by the CLI.
 Calculate only the additional quantities needed for the user's question. Preserve

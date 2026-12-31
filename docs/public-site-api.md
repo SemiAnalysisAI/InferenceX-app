@@ -169,6 +169,47 @@ The inference view also returns or accepts what the chart's notices and controls
 
 `readAt` 与 `breakdownAt` 仅支持 JSON。CSV 不含上述提示。
 
+### Mobile inference
+
+The phone ranks only the curves visible after Best per SKU, engine selection and legend filters.
+The standard official dashboard keeps vLLM and SGLang separate on the same SKU. The stateless
+API can return both. Match the chart’s `best` setting and pass the visible `hwKey` values in
+`gpus`. Include every visible key to reproduce the full ranking. The following example ranks
+just B300 and B200 running Dynamo SGLang at 350 tok/s/user.
+
+`GET /api/v1/views/inference?model=DeepSeek-V4.1-Flash&scenario=agentic-traces&precisions=fp4&percentile=p90&xmode=interactivity&metric=y_tokensPerDollarH&memoryBasis=provisioned&gpus=b300_dynamo-sglang,b200_dynamo-sglang&best=true&readAt=350&readBaseline=b200_dynamo-sglang`
+
+- Match the chart’s model, scenario, precision, percentile, date or run, `tcoBasis` and
+  `memoryBasis`. Ownership, rental and throughput use `tokensPerDollarH`, `tokensPerDollarR`
+  and `tpPerGpu` respectively. Set `readAt` to the current speed. The API has no implicit target.
+- For each target and source, `readings[].systemRank` ranks the highest finite value per
+  visible GPU, starting at 1. Missing values and other curves have no rank. Check preview
+  flags and keep official results, date comparisons and unofficial runs separate.
+- Compare each GPU’s best visible result or match `series[].framework` and precision for
+  a shared framework. Use `readBaseline` for the reference curve and `ratioToBaseline` for
+  the ratio. Opening sheets, highlighting a pair and expanding the list only affect display.
+- The phone CSV exports estimates at the selected speed and includes `change_fraction`
+  for comparisons. API `format=csv` exports measured points. Request JSON for `readAt`.
+
+### 移动端推理视图
+
+移动端仅对应用「每个 SKU 仅显示最佳配置」、引擎筛选和图例选择后仍可见的曲线排名。
+官方仪表板默认不会同时显示同一 SKU 的 vLLM 和 SGLang 曲线。接口无状态，可以同时返回两者。
+复现完整排名时，请沿用页面的 `best` 设置，并将所有可见的 `hwKey` 传给 `gpus`。
+上例仅比较使用 Dynamo SGLang 的 B300 和 B200，目标速度为 350 tok/s/user。
+
+- 沿用页面的模型、场景、精度、分位数、日期或运行、`tcoBasis` 与 `memoryBasis`。
+  自有、租赁和吞吐量分别对应 `tokensPerDollarH`、`tokensPerDollarR` 和 `tpPerGpu`。
+  用 `readAt` 指定当前速度，接口没有默认目标值。
+- 每个速度下，各来源分别排名。每种可见 GPU 取最高有效读数，`readings[].systemRank`
+  从 1 开始。其他曲线及读数为空的曲线没有名次。请核对预览标记，分开查看官方结果、
+  各对比日期与各非官方运行。
+- 既可比较两种 GPU 各自可见的最佳结果，也可按 `series[].framework` 和精度匹配，
+  比较同一框架。用 `readBaseline` 指定基准曲线，`ratioToBaseline` 返回相对基准的比值。
+  打开面板、高亮对比项和展开列表仅影响显示。
+- 移动端 CSV 导出所选速度处的估算值，对比时还包含相对变化量 `change_fraction`。
+  接口的 `format=csv` 导出实测点。查询 `readAt` 时请使用 JSON。
+
 News returns the displayed `logo` and optional corner `badge` as absolute URLs.
 For `new-model` entries, `logo` is the announcement's own logo and `badge` is always null.
 The nullable `accelerator` key identifies a new model's first chip when recorded.
@@ -188,6 +229,11 @@ The PowerX tutorial redirects locked visitors and is not a publicly released
 guide. The directory does not enumerate internal handlers, notifications,
 unofficial artifacts, uploads or cache administration. Site search, layout,
 navigation and share buttons do not add measurements.
+
+Retiring the nine optional themes only changes presentation. Light and dark
+mode use the same data, filters and API parameters.
+
+移除九种可选主题仅影响界面显示。浅色与深色模式使用相同的数据、筛选条件和 API 参数。
 
 On the inference dashboard, Advanced → Neon is a visual annotation. The link
 stores the switch in `i_neon=1` and the highlighted legend keys in

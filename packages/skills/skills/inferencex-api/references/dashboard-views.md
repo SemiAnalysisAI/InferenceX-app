@@ -1040,6 +1040,29 @@ when `optimal=false` returns more points, and assumes the chart's default axis s
 accepted keys. `ratioToBaseline` divides `value` by the baseline's value at the same x (the
 vertical ruler), and `xMaxRatioToBaseline` divides `xMax` by the baseline's (the horizontal ruler).
 
+The phone ranks only the visible curves after Best per SKU, engine and legend selection.
+The standard official dashboard keeps vLLM and SGLang separate on the same SKU.
+An unrestricted `best=false` API read can return both, changing the candidates.
+Match the displayed `best` setting and pass the effective `hwKey` values in `gpus`.
+Include every visible key to reproduce the full list. For a two-GPU comparison use
+`model=DeepSeek-V4.1-Flash&scenario=agentic-traces&percentile=p90&precisions=fp4&xmode=interactivity&metric=y_tokensPerDollarH&gpus=b300_dynamo-sglang,b200_dynamo-sglang&best=true&readAt=350&readBaseline=b200_dynamo-sglang`.
+
+Set `readAt` to the displayed speed in tok/s/user. Ownership uses `tokensPerDollarH`
+with the displayed `tcoBasis` and `memoryBasis`. Rental uses `tokensPerDollarR` and
+throughput uses `tpPerGpu`. For these metrics, group by `at` and `source`, then sort
+rows with `systemRank` ascending. Rank 1 is the highest finite value. Only one curve
+per GPU (`hwKey` before the first underscore) receives a rank. Equal values sort by
+ascending `hwKey`, `precision` and `date` in code-unit order. Check preview flags
+and keep unofficial runs separate.
+
+Use the two ranked curves to compare each GPU’s best visible result. For the same
+framework, match `series[].framework` and precision among the visible curves, including
+unranked ones. Identical frameworks can use different deployments. Set `readBaseline`
+to the reference curve's key. The phone CSV reports estimates at the selected speed
+and `change_fraction` for comparisons. Reproduce that fraction as `ratioToBaseline − 1`
+using JSON, and multiply by 100 for a percentage. Leave missing comparisons unavailable.
+The API CSV contains measured points and cannot be combined with `readAt`.
+
 `currentConfig` keeps one serving configuration in the current series and overlays;
 `baselineConfig` does the same for the comparison dates or runs and requires `dates`, or
 `start` and `end`. Pass a configuration's exact `key` from `/api/v1/views/overview`,
@@ -1057,6 +1080,26 @@ details are withheld return 400 for both, as they do for `serviceCompare` and `p
 若 `hwKey` 或 `hwKey|precision` 只对应一条官方曲线，也可直接使用，其他值返回 400 并列出可用的键。
 `ratioToBaseline` 为同一 x 处 `value` 与基准值之比（垂直标尺），`xMaxRatioToBaseline` 为 `xMax` 与基准曲线
 `xMax` 之比（水平标尺）。
+
+移动端仅对应用「每个 SKU 仅显示最佳配置」、引擎筛选和图例选择后仍可见的曲线排名。
+官方仪表板默认不会同时显示同一 SKU 的 vLLM 和 SGLang 曲线。接口无状态，
+单独设置 `best=false` 可能同时返回两者，改变候选范围。复现完整列表时，请沿用页面的
+`best` 设置，并将所有可见的 `hwKey` 传给 `gpus`。如果只比较两种 GPU，可使用
+`model=DeepSeek-V4.1-Flash&scenario=agentic-traces&percentile=p90&precisions=fp4&xmode=interactivity&metric=y_tokensPerDollarH&gpus=b300_dynamo-sglang,b200_dynamo-sglang&best=true&readAt=350&readBaseline=b200_dynamo-sglang`。
+
+将 `readAt` 设为页面当前速度，单位为 tok/s/user。自有成本使用 `tokensPerDollarH`，
+并沿用页面的 `tcoBasis` 与 `memoryBasis`。租赁成本使用 `tokensPerDollarR`，吞吐量使用 `tpPerGpu`。
+上述指标按目标速度 `at` 和来源 `source` 分组。每组取带 `systemRank` 的读数，按名次升序排列。
+第 1 名对应最高有效读数。每种 GPU（`hwKey` 中首个下划线前的部分）仅一条曲线入选。
+读数相同时，依次按 `hwKey`、`precision`、`date` 的字符编码升序排列。
+请核对预览标记，并将非官方运行单独列出。
+
+比较两种 GPU 各自可见的最佳结果时，使用两条入选曲线。比较同一框架时，
+从可见曲线中选取 `series[].framework` 与精度均相同的两条曲线，即使它们没有名次也可比较。
+框架相同并不意味着部署配置相同。将基准曲线的键传给 `readBaseline`。
+移动端 CSV 导出所选速度处的估算值，对比时还包含相对变化量 `change_fraction`。
+用 JSON 返回的 `ratioToBaseline − 1` 可复现该值，再乘 100 即为变化百分比。
+任一读数缺失时不计算变化。接口 CSV 导出实测点，不能与 `readAt` 同用。
 
 `currentConfig` 让当前序列与叠加运行只保留一个服务配置；`baselineConfig` 对用于比较的日期或运行应用同样的筛选，
 须指定 `dates`，或同时指定 `start` 和 `end`。两者均传入 `/api/v1/views/overview` 中该配置完整的 `key`，并进行
