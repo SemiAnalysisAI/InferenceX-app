@@ -61,6 +61,17 @@ function onEndpoint(endpointUrl: string, values: number[], extra = {}) {
   };
 }
 
+function avgOn(endpointUrl: string, values: number[]) {
+  return {
+    endpoint_url: endpointUrl,
+    timeslices: values.map((avg, index) => ({
+      start_ns: index * 1e9,
+      end_ns: (index + 1) * 1e9,
+      avg,
+    })),
+  };
+}
+
 function atomPdMetrics(): MetricsMap {
   const counter = (prefill: number[], decode: number[]) => ({
     series: [onEndpoint(PREFILL, prefill), onEndpoint(DECODE, decode)],
@@ -212,14 +223,6 @@ describe('ATOM server metrics', () => {
 
   it('averages ATOM host KV cache usage across reporting P/D prefill endpoints', async () => {
     const PREFILL_2 = 'http://10.0.0.3:6100/metrics';
-    const avgOn = (endpointUrl: string, values: number[]) => ({
-      endpoint_url: endpointUrl,
-      timeslices: values.map((avg, index) => ({
-        start_ns: index * 1e9,
-        end_ns: (index + 1) * 1e9,
-        avg,
-      })),
-    });
     const metrics = {
       ...atomPdMetrics(),
       'atom:host_kv_cache_usage_ratio': {
