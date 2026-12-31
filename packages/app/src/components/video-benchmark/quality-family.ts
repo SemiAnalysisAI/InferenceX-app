@@ -8,8 +8,10 @@ export const QUALITY_ARTIFACTS = [
   'h3-quality',
   'h3-v2-release-v2-quality',
   'wan22-hopper-quality',
+  'wan22-blackwell-quality',
   'wan22-v2-hopper-quality',
   'wan22-v2-blackwell-quality',
+  'wan22-v2-rubin-quality',
 ] as const;
 export type QualityArtifact = (typeof QUALITY_ARTIFACTS)[number];
 
@@ -22,12 +24,13 @@ interface Reference {
 /**
  * The workload each descriptor in video-quality.yml's matrix scores. Wan2.2 references are per
  * GPU generation: the engines draw initial noise with a CUDA generator whose output differs
- * between Hopper and Blackwell.
+ * across GPU generations.
  */
 const REFERENCES: Record<QualityArtifact, Reference> = {
   'h3-quality': { planId: 'h3-native-engine-release-v2' },
   'h3-v2-release-v2-quality': { planId: 'h3-shared-release-v2' },
   'wan22-hopper-quality': { planId: 'wan22-t2v-a14b-release-v1', hardware: ['h100', 'h200'] },
+  'wan22-blackwell-quality': { planId: 'wan22-t2v-a14b-release-v1', hardware: ['b200', 'b300'] },
   'wan22-v2-hopper-quality': {
     planId: 'wan22-t2v-a14b-720p-shared-release-v1',
     hardware: ['h100', 'h200'],
@@ -35,6 +38,10 @@ const REFERENCES: Record<QualityArtifact, Reference> = {
   'wan22-v2-blackwell-quality': {
     planId: 'wan22-t2v-a14b-720p-shared-release-v1',
     hardware: ['b200', 'b300'],
+  },
+  'wan22-v2-rubin-quality': {
+    planId: 'wan22-t2v-a14b-720p-shared-release-v1',
+    hardware: ['vr200'],
   },
 };
 

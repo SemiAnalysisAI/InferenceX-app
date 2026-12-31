@@ -137,7 +137,12 @@ describe('quality family', () => {
       'an H100 480p Wan2.2 bundle',
       () => wan22QualityFixture('NVIDIA H100 80GB HBM3').stored,
     ],
-    [null, 'a B200 480p Wan2.2 bundle', () => wan22QualityFixture('NVIDIA B200').stored],
+    [
+      'wan22-blackwell-quality',
+      'a B200 480p Wan2.2 bundle',
+      () => wan22QualityFixture('NVIDIA B200').stored,
+    ],
+    [null, 'a Rubin 480p Wan2.2 bundle', () => wan22QualityFixture('Vera Rubin NVL72').stored],
     [
       'wan22-v2-hopper-quality',
       'an H200 720p Wan2.2 bundle',
@@ -147,6 +152,11 @@ describe('quality family', () => {
       'wan22-v2-blackwell-quality',
       'a B300 720p Wan2.2 bundle',
       () => wan22QualityFixture('NVIDIA B300', 'wan22-v2').stored,
+    ],
+    [
+      'wan22-v2-rubin-quality',
+      'a Rubin 720p Wan2.2 bundle',
+      () => wan22QualityFixture('Vera Rubin NVL72', 'wan22-v2').stored,
     ],
     [
       null,

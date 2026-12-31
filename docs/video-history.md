@@ -104,21 +104,32 @@ reference descriptor to its own run, each holding `quality.json`, the descriptor
 `SHA256SUMS`, and only when it lists a bundle. Each descriptor scores one workload plan:
 `h3-quality-<run>-<attempt>` (`h3-v2.json`, MiniMax-H3 `release-v1`),
 `h3-v2-release-v2-quality-<run>-<attempt>` (`h3-v2-release-v2.json`, MiniMax-H3 `release-v2`),
-`wan22-hopper-quality-<run>-<attempt>` (`wan22-hopper.json`, Wan2.2 480p on H100 and H200), and
-`wan22-v2-hopper-quality-<run>-<attempt>` and `wan22-v2-blackwell-quality-<run>-<attempt>`
-(`wan22-v2-hopper.json` and `wan22-v2-blackwell.json`, Wan2.2 720p on H100 and H200, and on B200
-and B300). Wan2.2 references are per GPU generation: the official Diffusers
+and the Wan2.2 families below. Append `-quality-<run>-<attempt>` to the descriptor stem for the artifact name.
+
+| Wan2.2 workload | H100 and H200     | B200 and B300        | VR200            |
+| --------------- | ----------------- | -------------------- | ---------------- |
+| 480p            | `wan22-hopper`    | `wan22-blackwell`    | None             |
+| 720p            | `wan22-v2-hopper` | `wan22-v2-blackwell` | `wan22-v2-rubin` |
+
+Wan2.2 references are per GPU generation. The official Diffusers
 pipeline runs on that generation with the engines' CUDA-generator noise, which differs between
-Hopper and Blackwell. A Wan2.2 descriptor lists the hardware keys it covers in `hardware`, and its
-scorer lists only bundles whose runner SKU is among them. The POST looks up
+Hopper, Blackwell and Rubin.
+
+A Wan2.2 descriptor lists the hardware keys it covers in `hardware`, and its
+scorer lists only bundles whose runner SKU is among them.
+
+The POST looks up
 those names with GitHub's repository-wide artifact filter, starting at the result artifact's
 attempt and continuing to the run's latest attempt, because a later attempt's artifact also
-scores earlier bundles that were not rerun. `quality-family.ts` picks the one name from the
+scores earlier bundles that were not rerun.
+
+`quality-family.ts` picks the one name from the
 manifest's `workload_plan.plan_id` and, for Wan2.2, the hardware: `h3-native-engine-release-v2`
 reads only `h3-quality`, `h3-shared-release-v2` only `h3-v2-release-v2-quality`,
-`wan22-t2v-a14b-release-v1` only `wan22-hopper-quality` on `h100` or `h200`, and
-`wan22-t2v-a14b-720p-shared-release-v1` only `wan22-v2-hopper-quality` on `h100` or `h200` or
-`wan22-v2-blackwell-quality` on `b200` or `b300`. Any other plan or hardware reads nothing. The
+and the Wan2.2 plans `wan22-t2v-a14b-release-v1` (480p) and
+`wan22-t2v-a14b-720p-shared-release-v1` (720p) use the table above.
+
+Any other plan or hardware reads nothing. The
 hardware key is
 the one its observations project; a GPU name that maps to no key is ignored. It trusts the newest
 unexpired copy whose workflow run is `.github/workflows/video-quality.yml`, started by
@@ -167,7 +178,67 @@ documents plus the same verified pairs and unscored clips, without media URLs. I
 PSNR or the unscored reason over an empty media tile. Each artifact's live quality lookup, found or
 not, is reused for 5 minutes.
 
-中文：授权 POST 在批准和写入 History 之后，从 InferenceX 的 Video Quality 工作流附加逐条视频 PSNR。该工作流在每次 Run Sweep 完成后运行，按参考描述文件各上传一个产物到自己的运行中，内含 `quality.json`、描述文件和 `SHA256SUMS`，且只在列出了结果包时上传。每个描述文件只为一个工作负载计划评分：`h3-quality-<run>-<attempt>`（`h3-v2.json`，MiniMax-H3 `release-v1`）、`h3-v2-release-v2-quality-<run>-<attempt>`（`h3-v2-release-v2.json`，MiniMax-H3 `release-v2`）、`wan22-hopper-quality-<run>-<attempt>`（`wan22-hopper.json`，H100 和 H200 上的 Wan2.2 480p），以及 `wan22-v2-hopper-quality-<run>-<attempt>` 和 `wan22-v2-blackwell-quality-<run>-<attempt>`（`wan22-v2-hopper.json` 和 `wan22-v2-blackwell.json`，分别对应 H100/H200 与 B200/B300 上的 Wan2.2 720p）。Wan2.2 参考视频按 GPU 代际区分：官方 Diffusers pipeline 在该代 GPU 上运行，使用与引擎相同的 CUDA generator 噪声，而这一噪声在 Hopper 与 Blackwell 上不同。Wan2.2 描述文件在 `hardware` 中列出所覆盖的硬件 key，评分器只列出 runner SKU 在其中的结果包。POST 用 GitHub 仓库级产物名称筛选查找这些产物，从结果产物所属的 attempt 开始，一直查到运行的最新 attempt，因为后续 attempt 的质量产物也会为未重跑的早期结果包评分；查找哪个名称由 `quality-family.ts` 按 manifest 中的 `workload_plan.plan_id` 决定，Wan2.2 再按硬件决定：`h3-native-engine-release-v2` 只读取 `h3-quality`，`h3-shared-release-v2` 只读取 `h3-v2-release-v2-quality`，`wan22-t2v-a14b-release-v1` 在 `h100` 或 `h200` 上只读取 `wan22-hopper-quality`，`wan22-t2v-a14b-720p-shared-release-v1` 在 `h100` 或 `h200` 上只读取 `wan22-v2-hopper-quality`，在 `b200` 或 `b300` 上只读取 `wan22-v2-blackwell-quality`。其他计划或硬件不读取任何产物。硬件 key 取自其观测点投影出的硬件，无法映射到任何 key 的 GPU 名称不计入。它只信任最新且未过期、由 `.github/workflows/video-quality.yml` 以 `workflow_run` 或 `workflow_dispatch` 方式在 `main` 分支上、且基于 `main` 已有提交运行后上传的副本（仓库和 head 仓库都必须是 SemiAnalysisAI/InferenceX，因此 fork PR 或其他分支不会被采信）。`quality.json` 中的评分器 revision 只作溯源，不作为信任依据。`SHA256SUMS` 必须封存 `quality.json` 与描述文件，`references.descriptor_sha256` 必须与描述文件一致。每个配对须按运行、产物、来源、manifest SHA、测量单元、slot、用例、prompt、seed、媒体路径和媒体 SHA 绑定到已存产物；参考视频必须是描述文件中 prompt、seed 和配置都一致的用例，路径为 `<case_id>.mp4`，SHA256 与描述文件一致。任一检查失败即拒绝整个附件。H3 描述文件在 `fairness` 块中固定参考实现（`official-diffusers-t2va`）和调度；Wan2.2 描述文件在顶层 `reference` 块中固定 `official-diffusers-t2v` 和调度。480p spec 没有 fairness（schema 1），因此其描述文件和计划的 `fairness` 均为 null；720p spec 保留不含参考身份的 fairness 块，该块仍须与计划一致。附件列出该产物、而描述文件的 `hardware` 不含该产物的硬件 key 时，整个附件被拒绝；配对中的参考信息以 `hardware` 记录这些 key。参考 MP4 从描述文件指定的 release 下载（只接受 SemiAnalysisAI/InferenceX），核对 SHA256 和大小后存入 `objects/<sha256>/<case_id>.mp4`，与候选视频使用相同的内容寻址路径，因此播放和“差异”画布都读取允许跨域像素访问的 Blob 媒体。随后把附件一次性写入 `quality/<run>/<产物名>_<产物 ID>.json`，与不可变索引分开存放；附件包含配对，以及未评分视频及其原因。附件按产物类别分别存放：例如 `wan22-hopper-quality` 附件写入 `quality/<run>/<产物名>_<产物 ID>.wan22-hopper-quality.json`，每个产物只读取自己类别的路径。因此其他工作负载的结果不会读取 `h3-quality` 附件。读取已发布媒体时会把它合并到产物中。只标记该产物无法读取的结果不会存储，因此之后评分成功时仍可附加。质量产物缺失、不可信或校验失败时发布结果不变，POST 照常成功，响应中的 `quality` 为已附加的配对数量；暂无结果时为 null，附加失败时为 `failed`。质量评分通常晚于发布。在清单和源产物仍可用期间重新运行 App 原来的 **Publish H3 media** 工作流，或以相同 `run_id` 手动触发 h3-media，都会沿用已有的批准回执，为同一批已批准结果补附质量数据，并为参考视频生成网页转码版本。手动触发不需要清单，因为它不能批准：被替换的旧 attempt 和未经校验的运行仍是未批准状态。它读取已存索引和回执，不读取 GitHub 的产物元数据，因此已批准的产物在 GitHub 副本过期后仍可重新发布。已发布但缺少对应工作负载质量产物的运行，需先在 `main` 上以该 `run_id` 和最新 `run_attempt` 手动触发 InferenceX 的 Video Quality 工作流，再手动触发 h3-media。未存储的 `?unofficialrun=` 产物通过 `format=live&run=<run>&artifact=<id>` 读取，返回其文档以及同样校验过的配对和未评分视频，不含媒体 URL；这些视频显示 PSNR 或未评分原因，媒体位置留空。每个产物的 live 质量查找结果无论有无都复用 5 分钟。
+中文：授权 POST 在批准和写入 History 之后，从 InferenceX 的 Video Quality 工作流附加逐条视频 PSNR。
+
+该工作流在每次 Run Sweep 完成后运行，按参考描述文件各上传一个产物到自己的运行中，内含 `quality.json`、描述文件和 `SHA256SUMS`，且只在列出了结果包时上传。
+
+每个描述文件只为一个工作负载计划评分：`h3-quality-<run>-<attempt>`（`h3-v2.json`，MiniMax-H3 `release-v1`）、`h3-v2-release-v2-quality-<run>-<attempt>`（`h3-v2-release-v2.json`，MiniMax-H3 `release-v2`）以及上表中对应的 Wan2.2 描述文件名加上 `-quality-<run>-<attempt>`。
+
+Wan2.2 按 GPU 代际选择参考视频，因为 Hopper、Blackwell 和 Rubin 的 CUDA 随机数生成器在相同种子下会产生不同的初始噪声。
+
+Wan2.2 描述文件在 `hardware` 中列出所覆盖的硬件 key，评分器只列出 runner SKU 在其中的结果包。
+
+POST 用 GitHub 仓库级产物名称筛选查找这些产物，从结果产物所属的 attempt 开始，一直查到运行的最新 attempt。后续 attempt 的质量产物也会为未重跑的早期结果包评分。
+
+查找哪个名称由 `quality-family.ts` 按 manifest 中的 `workload_plan.plan_id` 决定，Wan2.2 再按硬件决定：`h3-native-engine-release-v2` 只读取 `h3-quality`，`h3-shared-release-v2` 只读取 `h3-v2-release-v2-quality`，`wan22-t2v-a14b-release-v1`（480p）和 `wan22-t2v-a14b-720p-shared-release-v1`（720p）按上表匹配。
+
+其他计划或硬件不读取任何产物。
+
+硬件 key 取自其观测点投影出的硬件，无法映射到任何 key 的 GPU 名称不计入。
+
+它只信任最新且未过期、由 `.github/workflows/video-quality.yml` 以 `workflow_run` 或 `workflow_dispatch` 方式在 `main` 分支上、且基于 `main` 已有提交运行后上传的副本（仓库和 head 仓库都必须是 SemiAnalysisAI/InferenceX，因此 fork PR 或其他分支不会被采信）。
+
+`quality.json` 中的评分器 revision 只作溯源，不作为信任依据。
+
+`SHA256SUMS` 必须封存 `quality.json` 与描述文件，`references.descriptor_sha256` 必须与描述文件一致。
+
+每个配对须按运行、产物、来源、manifest SHA、测量单元、slot、用例、prompt、seed、媒体路径和媒体 SHA 绑定到已存产物。参考视频必须是描述文件中 prompt、seed 和配置都一致的用例，路径为 `<case_id>.mp4`，SHA256 与描述文件一致。
+
+任一检查失败即拒绝整个附件。
+
+H3 描述文件在 `fairness` 块中固定参考实现（`official-diffusers-t2va`）和调度；Wan2.2 描述文件在顶层 `reference` 块中固定 `official-diffusers-t2v` 和调度。
+
+480p spec 没有 fairness（schema 1），因此其描述文件和计划的 `fairness` 均为 null；720p spec 保留不含参考身份的 fairness 块，该块仍须与计划一致。
+
+附件列出该产物、而描述文件的 `hardware` 不含该产物的硬件 key 时，整个附件被拒绝；配对中的参考信息以 `hardware` 记录这些 key。
+
+参考 MP4 从描述文件指定的 release 下载（只接受 SemiAnalysisAI/InferenceX），核对 SHA256 和大小后存入 `objects/<sha256>/<case_id>.mp4`。该路径与候选视频使用相同的内容寻址方式，因此播放和“差异”画布都读取允许跨域像素访问的 Blob 媒体。
+
+随后把附件一次性写入 `quality/<run>/<产物名>_<产物 ID>.json`，与不可变索引分开存放；附件包含配对，以及未评分视频及其原因。
+
+附件按产物类别分别存放：例如 `wan22-hopper-quality` 附件写入 `quality/<run>/<产物名>_<产物 ID>.wan22-hopper-quality.json`，每个产物只读取自己类别的路径。
+
+因此其他工作负载的结果不会读取 `h3-quality` 附件。
+
+读取已发布媒体时会把它合并到产物中。
+
+只标记该产物无法读取的结果不会存储，因此之后评分成功时仍可附加。
+
+质量产物缺失、不可信或校验失败时发布结果不变，POST 照常成功，响应中的 `quality` 为已附加的配对数量；暂无结果时为 null，附加失败时为 `failed`。
+
+质量评分通常晚于发布。
+
+在清单和源产物仍可用期间重新运行 App 原来的 **Publish H3 media** 工作流，或以相同 `run_id` 手动触发 h3-media。两种方式都沿用已有的批准回执，为同一批已批准结果补附质量数据，并为参考视频生成网页转码版本。
+
+手动触发不需要清单，因为它不能批准：被替换的旧 attempt 和未经校验的运行仍是未批准状态。
+
+它读取已存索引和回执，不读取 GitHub 的产物元数据，因此已批准的产物在 GitHub 副本过期后仍可重新发布。
+
+已发布但缺少对应工作负载质量产物的运行，需先在 `main` 上以该 `run_id` 和最新 `run_attempt` 手动触发 InferenceX 的 Video Quality 工作流，再手动触发 h3-media。
+
+未存储的 `?unofficialrun=` 产物通过 `format=live&run=<run>&artifact=<id>` 读取，返回其文档以及同样校验过的配对和未评分视频，不含媒体 URL；这些视频显示 PSNR 或未评分原因，媒体位置留空。
+
+每个产物的 live 质量查找结果无论有无都复用 5 分钟。
 
 ### Web playback renditions
 
