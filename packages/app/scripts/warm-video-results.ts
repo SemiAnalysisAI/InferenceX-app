@@ -42,6 +42,7 @@ await publishVideoResults({
   get,
   post,
   runId: env.H3_RUN_ID,
+  artifactIds: env.H3_ARTIFACT_IDS,
   // A manual run names no merge run, so the App only republishes what it already approved.
   merge: env.H3_MERGE_RUN_ID
     ? { mergeRunId: env.H3_MERGE_RUN_ID, selectionArtifactId: env.H3_SELECTION_ARTIFACT_ID! }

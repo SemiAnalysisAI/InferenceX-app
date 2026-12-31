@@ -173,6 +173,12 @@ approved artifact can still be republished after its GitHub copy expired. A publ
 a quality artifact for its workload first needs a manual InferenceX Video Quality dispatch on `main`
 with its `run_id` and latest `run_attempt`; then start the manual h3-media dispatch.
 
+For mixed runs, set `artifact_ids` to comma-separated source artifact IDs.
+Publication and encoding use only those results from `run_id`.
+Each must have approval and reference pairs.
+
+Leave `artifact_ids` empty for whole runs or `backfill_renditions`.
+
 An unstored `?unofficialrun=` artifact is read with `format=live&run=<run>&artifact=<id>`: its
 documents plus the same verified pairs and unscored clips, without media URLs. Its clips show
 PSNR or the unscored reason over an empty media tile. Each artifact's live quality lookup, found or
@@ -239,6 +245,10 @@ H3 描述文件在 `fairness` 块中固定参考实现（`official-diffusers-t2v
 它读取已存索引和回执，不读取 GitHub 的产物元数据，因此已批准的产物在 GitHub 副本过期后仍可重新发布。
 
 已发布但缺少对应工作负载质量产物的运行，需先在 `main` 上以该 `run_id` 和最新 `run_attempt` 手动触发 InferenceX 的 Video Quality 工作流，再手动触发 h3-media。
+
+若只补部分结果，在 `artifact_ids` 中填写源产物 ID，用逗号分隔。发布和转码只处理该 `run_id` 中选定的产物。
+
+每个产物都须已获批准且有参考片配对。整次补发或启用 `backfill_renditions` 时，请将 `artifact_ids` 留空。
 
 未存储的 `?unofficialrun=` 产物通过 `format=live&run=<run>&artifact=<id>` 读取，返回其文档以及同样校验过的配对和未评分视频，不含媒体 URL；这些视频显示 PSNR 或未评分原因，媒体位置留空。
 

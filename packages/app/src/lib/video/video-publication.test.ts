@@ -103,4 +103,42 @@ describe('explicit video publication job', () => {
     ).rejects.toThrow('No H3 artifact');
     expect(post).not.toHaveBeenCalled();
   });
+
+  it('republishes just the requested results in a mixed run and requires every approval', async () => {
+    const get = vi.fn().mockResolvedValue({ artifacts: [{ id: 10 }, { id: 11 }, { id: 12 }] });
+    const post = vi.fn((body: VideoPublicationRequest) =>
+      Promise.resolve(body.artifactId === '12' ? null : { sources: [{}], quality: 20 }),
+    );
+    const input = { get, post, runId: '9', merge: republish, onStored: vi.fn() };
+    await expect(publishVideoResults({ ...input, artifactIds: '11, 12' })).rejects.toThrow(
+      'did not publish selected H3 artifact 12',
+    );
+    expect(post.mock.calls.map(([body]) => body)).toEqual([
+      { runId: '9', artifactId: '11', ...republish },
+      { runId: '9', artifactId: '12', ...republish },
+    ]);
+  });
+
+  it('checks the full selection before writing and never narrows a merge', async () => {
+    const get = vi.fn().mockResolvedValue({ artifacts: [{ id: 10 }, { id: 11, expired: true }] });
+    const post = vi.fn();
+    const input = { get, post, runId: '9', merge: republish, onStored: vi.fn() };
+    for (const artifactIds of ['10,11', '10,', ' ']) {
+      await expect(publishVideoResults({ ...input, artifactIds })).rejects.toThrow('artifact ID');
+    }
+    const merge = { mergeRunId: '8', selectionArtifactId: '7' };
+    await expect(publishVideoResults({ ...input, merge, artifactIds: '10' })).rejects.toThrow(
+      'manual',
+    );
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('does not count an HTTP success without scores as a completed quality backfill', async () => {
+    const get = vi.fn().mockResolvedValue({ artifacts: [{ id: 10 }] });
+    const post = vi.fn().mockResolvedValue({ sources: [{}], quality: null });
+    const input = { get, post, runId: '9', merge: republish, onStored: vi.fn() };
+    await expect(publishVideoResults({ ...input, artifactIds: '10' })).rejects.toThrow(
+      '1 video publications failed',
+    );
+  });
 });
