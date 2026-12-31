@@ -47,11 +47,6 @@ describe('PARAM_DEFAULTS', () => {
     unstubAllGlobals();
   });
 
-  it('has expected default for g_model', async () => {
-    const { PARAM_DEFAULTS } = await importUrlState();
-    expect(PARAM_DEFAULTS.g_model).toBe('DeepSeek-V4-Pro');
-  });
-
   it('defaults TCO to External so only Internal is share-link state', async () => {
     const { PARAM_DEFAULTS } = await importUrlState();
     expect(PARAM_DEFAULTS.g_tco).toBe('external');
@@ -365,6 +360,24 @@ describe('writeUrlParams + buildShareUrl', () => {
     },
   );
 
+  it.each([
+    '/infx/evaluation',
+    '/zh/infx/historical',
+    '/infx/calculator',
+    '/infx/fleet',
+    '/infx/first-token',
+    '/zh/infx/cache-reuse',
+  ])('names the default model in share links from %s', async (pathname) => {
+    setupWindow('', pathname);
+    const { writeUrlParams, buildShareUrl } = await importUrlState();
+    setInferenceNavigationModel('DeepSeek-V4.1-Flash');
+    writeUrlParams({ g_model: 'DeepSeek-V4.1-Flash' });
+    await advanceTimersByTimeAsync(200);
+    const url = new URL(buildShareUrl());
+    expect(url.pathname).toBe(pathname);
+    expect(url.search).toBe('?g_model=DeepSeek-V4.1-Flash');
+  });
+
   it.each(['/pwx', '/zh/pwx'])(
     'keeps a pick of the global default model in PowerX share links from %s',
     async (pathname) => {
@@ -515,8 +528,8 @@ describe('writeUrlParams + buildShareUrl', () => {
     expect(params.has('hardware')).toBe(false);
   });
 
-  it('does not add the inference navigation default to other tabs', async () => {
-    setupWindow('', '/infx/historical');
+  it('does not add the selected model to links from pages without one', async () => {
+    setupWindow('', '/infx/submissions');
     const { buildShareUrl } = await importUrlState();
     setInferenceNavigationModel('DeepSeek-V4-Pro');
     expect(new URL(buildShareUrl()).searchParams.has('g_model')).toBe(false);
@@ -549,11 +562,11 @@ describe('writeUrlParams + buildShareUrl', () => {
     setupWindow('', '/infx/inference');
     const { writeUrlParams, buildShareUrl } = await importUrlState();
 
-    writeUrlParams({ g_model: 'DeepSeek-V4-Pro' });
+    writeUrlParams({ i_pctl: 'p90' });
     await advanceTimersByTimeAsync(200);
 
     const url = buildShareUrl();
-    expect(url).not.toContain('g_model');
+    expect(url).not.toContain('i_pctl');
   });
 
   it('removes the revenue source instead of emitting an empty query param off-metric', async () => {
@@ -635,7 +648,7 @@ describe('writeUrlParams + buildShareUrl', () => {
     setupWindow('?g_model=Kimi-K3', '/infx/inference');
     const { readUrlParams, writeUrlParams } = await importUrlState();
 
-    writeUrlParams({ g_model: 'DeepSeek-V4-Pro' });
+    writeUrlParams({ g_model: 'DeepSeek-V4.1-Flash' });
 
     expect(readUrlParams().g_model).toBeUndefined();
   });
@@ -1042,7 +1055,7 @@ describe('currentChartSearch', () => {
     setupWindow('', '/infx/inference');
     const { currentChartSearch, writeUrlParams } = await importUrlState();
 
-    writeUrlParams({ g_model: 'DeepSeek-V4-Pro', r_range: 'last-3-months' });
+    writeUrlParams({ g_model: 'DeepSeek-V4.1-Flash', r_range: 'last-3-months' });
     await advanceTimersByTimeAsync(200);
 
     expect(currentChartSearch()).toBe('');
@@ -1656,7 +1669,7 @@ describe('URL state ordering, debounce and route sync', () => {
     const { history } = setupWindow('?g_model=Kimi-K3&utm_source=x', '/infx/inference');
     const { rememberChartStateInUrl, writeUrlParams } = await importUrlState();
 
-    writeUrlParams({ g_model: 'DeepSeek-V4-Pro' });
+    writeUrlParams({ g_model: 'DeepSeek-V4.1-Flash' });
     rememberChartStateInUrl();
 
     expect(history.replaceState).toHaveBeenLastCalledWith(

@@ -76,6 +76,36 @@ describe('next.config custom routes', () => {
     },
   );
 
+  it.each([
+    '/infx/first-token?c_ivmin=80&c_ttft=2',
+    '/zh/infx/cache-reuse?g_rundate=2026-09-01&i_prec=fp4&i_seq=agentic-traces',
+    '/infx/evaluation?g_rundate=2026-07-27&g_runid=30248106614&e_bench=gsm8k',
+    '/infx/calculator?g_rundate=2026-11-05',
+    '/infx/historical?i_seq=8k%2F1k',
+    '/zh/infx/fleet?i_prec=fp8',
+  ])('opens %s on the model it was shared with', async (path) => {
+    const response = await respond(path);
+    expect(response.status).toBe(307);
+    const target = new URL(getRedirectUrl(response)!);
+    const link = new URL(path, target);
+    link.searchParams.set('g_model', 'DeepSeek-V4-Pro');
+    expect(target.pathname).toBe(link.pathname);
+    expect(Object.fromEntries(target.searchParams)).toEqual(Object.fromEntries(link.searchParams));
+    expect(getRedirectUrl(await respond(`${target.pathname}${target.search}`))).toBeNull();
+  });
+
+  it.each([
+    '/infx/evaluation',
+    '/zh/infx/fleet?utm_source=x',
+    '/infx/cache-reuse?g_model=GLM-5&i_seq=agentic-traces',
+    '/infx/cache-reuse?i_seq=agentic-traces&unofficialruns=25242851751',
+    '/infx/calculator/kimi-k3?i_seq=agentic-traces',
+    // The proxy names the default of that date.
+    '/infx/calculator?g_rundate=2026-05-22',
+  ])('leaves the model of %s open', async (path) => {
+    expect(getRedirectUrl(await respond(path))).toBeNull();
+  });
+
   it('temporarily sends the result pages of a model without results to its article', async () => {
     for (const name of MODELS_WITHOUT_RESULTS) {
       const { slug } = MODEL_REGISTRY[name as ModelName];

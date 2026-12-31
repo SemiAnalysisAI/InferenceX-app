@@ -28,6 +28,7 @@ import {
   inferenceModelSlugForModel,
 } from '@/lib/routing/inference-model-slug';
 import { setInferenceNavigationModel } from '@/lib/routing/inference-navigation-state';
+import { DEFAULT_ROUTE_MODEL } from '@/lib/routing/model-routes';
 import { readUrlParams, writeUrlParams } from '@/lib/routing/url-state';
 import {
   GlobalFilterProvider,
@@ -51,7 +52,8 @@ mock.module('@/providers/unofficial-run-provider', () => ({
   useUnofficialRun: () => ({ availableModelsAndScenarios: [] }),
 }));
 
-// In the fixture, DeepSeek-V4-Pro runs 8k/1k on two dates and Kimi-K3 runs agentic traces.
+// In the fixture, DeepSeek-V4-Pro runs 8k/1k on two dates, the default model on the later one, and
+// Kimi-K3 runs agentic traces.
 const EARLIER_DATE = '2026-06-10';
 const LATEST_DATE = '2026-06-12';
 const AGENTIC_DATE = '2026-10-23';
@@ -77,6 +79,7 @@ function availabilityRow(
 const AVAILABILITY = compactAvailability([
   availabilityRow(Model.DeepSeek_V4_Pro, EARLIER_DATE, { ...FIXED, benchmark_type: 'fixed' }),
   availabilityRow(Model.DeepSeek_V4_Pro, LATEST_DATE, { ...FIXED, benchmark_type: 'fixed' }),
+  availabilityRow(DEFAULT_ROUTE_MODEL, LATEST_DATE, { ...FIXED, benchmark_type: 'fixed' }),
   availabilityRow(Model.Kimi_K3, AGENTIC_DATE, {
     isl: null,
     osl: null,
@@ -301,7 +304,7 @@ describe('warmInferenceRoute on a fresh dashboard mount', () => {
     expect(cachedHashes(warmed)).toEqual(
       hashes(
         availabilityKey,
-        throughputQueryOptions(Model.DeepSeek_V4_Pro, Scenario.EightK_OneK, LATEST_DATE).queryKey,
+        throughputQueryOptions(DEFAULT_ROUTE_MODEL, Scenario.EightK_OneK, LATEST_DATE).queryKey,
         workflowInfoQueryOptions(LATEST_DATE).queryKey,
       ),
     );
@@ -322,8 +325,13 @@ describe('warmInferenceRoute on a fresh dashboard mount', () => {
   it('warms bare /infx/inference for the model its redirect lands on', async () => {
     const model = getInferenceModelBySlug(DEFAULT_INFERENCE_MODEL_SLUG)!.model;
     const warmed = await warm('/infx/inference');
-    // The featured model has no fixture runs, so there is no run date to load workflow info for.
-    expect(cachedHashes(warmed)).toEqual(hashes(availabilityKey, inferenceChartKey(model, '')));
+    expect(cachedHashes(warmed)).toEqual(
+      hashes(
+        availabilityKey,
+        inferenceChartKey(model, ''),
+        workflowInfoQueryOptions(LATEST_DATE).queryKey,
+      ),
+    );
   });
 
   it('warms the dated chart rows for a pinned earlier run instead of the latest rows', async () => {
@@ -343,9 +351,9 @@ describe('warmInferenceRoute on a fresh dashboard mount', () => {
     expect(cachedHashes(warmed)).toEqual(
       hashes(
         availabilityKey,
-        inferenceChartKey(Model.DeepSeek_V4_Pro, ''),
+        inferenceChartKey(DEFAULT_ROUTE_MODEL, ''),
         workflowInfoQueryOptions(LATEST_DATE).queryKey,
-        trendHistoryQueryOptions(Model.DeepSeek_V4_Pro, FIXED.isl, FIXED.osl).queryKey,
+        trendHistoryQueryOptions(DEFAULT_ROUTE_MODEL, FIXED.isl, FIXED.osl).queryKey,
       ),
     );
   });
@@ -355,9 +363,9 @@ describe('warmInferenceRoute on a fresh dashboard mount', () => {
     expect(cachedHashes(warmed)).toEqual(
       hashes(
         availabilityKey,
-        throughputQueryOptions(Model.DeepSeek_V4_Pro, Scenario.EightK_OneK, LATEST_DATE).queryKey,
+        throughputQueryOptions(DEFAULT_ROUTE_MODEL, Scenario.EightK_OneK, LATEST_DATE).queryKey,
         workflowInfoQueryOptions(LATEST_DATE).queryKey,
-        benchmarkHistoryQueryOptions(Model.DeepSeek_V4_Pro, FIXED.isl, FIXED.osl, {
+        benchmarkHistoryQueryOptions(DEFAULT_ROUTE_MODEL, FIXED.isl, FIXED.osl, {
           view: 'calculator',
         }).queryKey,
       ),

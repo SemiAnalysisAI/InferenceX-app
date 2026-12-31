@@ -5,15 +5,17 @@ Reference for agents modifying filter behavior. Explains which context to touch 
 ## Provider State Map
 
 The bare `/infx/inference` and `/zh/infx/inference` routes use a temporary redirect to
-Kimi K3 in `next.config.ts`. Explicit `g_model` share links bypass that redirect,
-and all other query parameters are carried forward. Model-specific paths and
-other dashboard defaults are unchanged. The read-only inference API still
-requires an explicit `model`; its example and the skills guide use `Kimi-K3`
-for parity with this navigation default.
+DeepSeek V4.1 Flash in `next.config.ts`. Explicit `g_model` share links bypass that redirect,
+and all other query parameters are carried forward. The evaluation, historical, calculator,
+fleet, first-token and cache-reuse pages open on the same model (`DEFAULT_ROUTE_MODEL`). The
+profit estimators and PowerX have their own. The read-only inference API still requires an
+explicit `model`.
 Share links leave out options at their default, so changing a default changes what older links
 open. `past-defaults-redirect.ts` lists the former defaults with the date each one changed, and
 the proxy writes them out for links on the bare Inference and calculator routes whose run date is
-older. Add a row there when a default changes.
+older. Add a row there when a default changes. The model is the exception: links from the pages in
+`FEATURED_MODEL_PAGES` always name it, and `unnamed-model-redirects.ts` opens older links that do
+not on DeepSeek V4 Pro.
 Tab navigation includes the retained model when returning to inference, so the
 entry redirect does not reset a user's selection.
 `GlobalFilterProvider` publishes the selected model to the client-only
@@ -34,8 +36,6 @@ the model, precision and legend picks the reader made there. Profit legend
 visibility has no URL parameter, so the hardware travels as a client-only seed
 that applies only to the same model. This is navigation state only: no URL
 parameter, API contract or `inferencex-skills` behavior changes.
-Share links from the bare inference route explicitly include this model, even
-when it matches the legacy URL-state default.
 
 ### GlobalFilterProvider
 

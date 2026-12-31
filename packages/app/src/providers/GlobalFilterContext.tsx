@@ -47,6 +47,7 @@ import {
   type UrlStateParams,
 } from '@/lib/routing/url-state';
 import {
+  DEFAULT_ROUTE_MODEL,
   modelRoutePathnameRewrite,
   routeModelForPathname,
   tabDefaultModelForPathname,
@@ -265,7 +266,7 @@ export function initialRequestedModel(
     initialModel ??
     routeModelForPathname(pathname) ??
     tabDefaultModelForPathname(pathname) ??
-    Model.DeepSeek_V4_Pro
+    DEFAULT_ROUTE_MODEL
   );
 }
 

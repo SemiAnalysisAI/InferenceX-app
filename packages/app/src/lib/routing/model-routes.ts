@@ -2,7 +2,7 @@ import { MODELS_WITHOUT_RESULTS } from '@semianalysisai/inferencex-constants';
 
 import { COMPARE_MODEL_SLUGS, type CompareModelSlug } from '@/lib/compare/compare-slug';
 import { isModelVisible, Model, MODEL_OPTIONS } from '@/lib/catalog/data-mappings';
-import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
+import { DEFAULT_INFERENCE_MODEL_SLUG, getDashboardRoute } from '@/lib/routing/dashboard-routes';
 import { getInferenceModelBySlug } from '@/lib/routing/inference-model-slug';
 
 export const MODEL_ROUTE_TABS = [
@@ -13,7 +13,8 @@ export const MODEL_ROUTE_TABS = [
 ] as const;
 export type ModelRouteTab = (typeof MODEL_ROUTE_TABS)[number];
 
-export const DEFAULT_ROUTE_MODEL: Model = Model.DeepSeek_V4_Pro;
+/** The featured model, so that every dashboard opens on the same one. */
+export const DEFAULT_ROUTE_MODEL = getInferenceModelBySlug(DEFAULT_INFERENCE_MODEL_SLUG)!.model;
 
 const MODEL_ROUTE_TAB_DEFAULT_MODEL: Record<ModelRouteTab, Model> = {
   calculator: DEFAULT_ROUTE_MODEL,
