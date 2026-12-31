@@ -169,6 +169,11 @@ export function compareTableDataFromPoints(
   return { defaultTargets, ssrRows, interactivityRange };
 }
 
+/** The chart lines behind the table's default columns. */
+export function tableHwKeys({ ssrRows }: CompareTableData): string[] {
+  return ssrRows.flatMap(({ a, b }) => [a, b]).flatMap((result) => (result ? [result.hwKey] : []));
+}
+
 export interface CompareTableViewInput {
   /** Table the server rendered for `ssrScenario`. */
   ssrTableData: CompareTableData;

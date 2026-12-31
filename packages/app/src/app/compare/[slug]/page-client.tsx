@@ -19,7 +19,11 @@ import { toCalculatorBenchmarkRows } from '@/lib/benchmarks/benchmark-api-view';
 import { toModel, toPrecisions, toScenario } from '@/lib/compare/compare-enum-coerce';
 import type { CompareChipPageLink } from '@/lib/compare/compare-chip-link';
 import type { AgenticScenarioIntro } from '@/lib/compare/compare-ssr';
-import { splitPointsByGpu, type CompareTableData } from '@/lib/compare/compare-table-view';
+import {
+  splitPointsByGpu,
+  tableHwKeys,
+  type CompareTableData,
+} from '@/lib/compare/compare-table-view';
 import { localePath } from '@/lib/i18n/i18n';
 import { inferenceChartPath } from '@/lib/routing/inference-model-slug';
 
@@ -94,6 +98,7 @@ export default function ComparePageClient({
   }, [slug, a, b, defaultModel]);
 
   const compareGpuPair = useMemo(() => [a, b] as const, [a, b]);
+  const quotedHwTypes = useMemo(() => tableHwKeys(ssrTableData), [ssrTableData]);
   const initialModel = toModel(defaultModel);
   const initialScenario = toScenario(defaultScenario);
   const benchmarkQueryScope = `compare-pair:${a}:${b}`;
@@ -227,6 +232,7 @@ export default function ComparePageClient({
         <LazyCompareInferenceChart
           activeTab="compare"
           initialActiveHwTypes={[a, b]}
+          quotedHwTypes={quotedHwTypes}
           compareGpuPair={compareGpuPair}
           benchmarkQueryScope={benchmarkQueryScope}
           initialBenchmarkModel={initialModel}
