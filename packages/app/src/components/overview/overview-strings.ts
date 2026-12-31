@@ -5,7 +5,7 @@ export type OverviewLocale = 'en' | 'zh';
 export const OVERVIEW_STRINGS = {
   en: {
     title: 'Agentic Inference Costs',
-    scopeMetric: 'Hyperscaler cost',
+    scopeMetric: 'Hyperscaler cost per million total tokens',
     scopeDirection: '↓ Lower is better',
     scopeAria: 'Hyperscaler cost per one million total tokens. Lower is better.',
     sourcePrefix: 'Source: InferenceX & ',
@@ -174,7 +174,7 @@ export const OVERVIEW_STRINGS = {
   },
   zh: {
     title: '智能体推理成本',
-    scopeMetric: '超大规模云厂商成本',
+    scopeMetric: '每百万总 token 的超大规模云厂商成本',
     scopeDirection: '↓ 越低越好',
     scopeAria: '每百万总 token 的超大规模云厂商（hyperscaler）成本，越低越好。',
     sourcePrefix: '来源：InferenceX 与 ',
