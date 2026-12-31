@@ -87,7 +87,9 @@ describe('Prefix Cache Reuse', () => {
       statusCode: 503,
       body: { error: 'temporarily unavailable' },
     }).as('unavailable');
-    cy.visit(`/infx/cache-reuse?unofficialrun=${OVERLAY_RUN_ID}`, { onBeforeLoad: dismissNudges });
+    cy.visit(`/infx/cache-reuse?g_model=DeepSeek-V4-Pro&unofficialrun=${OVERLAY_RUN_ID}`, {
+      onBeforeLoad: dismissNudges,
+    });
     cy.wait('@unavailable');
     cy.wait('@unavailable');
     cy.get('@benchmarks.all').should('have.length', 0);
