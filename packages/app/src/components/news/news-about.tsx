@@ -3,7 +3,9 @@ import { ArrowUpRight } from 'lucide-react';
 import Link from 'next/link';
 
 import { GENERATED_FAQ_DATA } from '@/components/about/faq-shared';
-import { buttonVariants } from '@/components/ui/button';
+import { Heading } from '@/components/ui/heading';
+import { READING_LINK_CLASS, READING_TEXT_CLASS } from '@/components/ui/reading-layout';
+import { Stat } from '@/components/ui/stat';
 import { localePath, type Locale } from '@/lib/i18n/i18n';
 import { AGENTX_ROUTE } from '@/lib/routing/dashboard-routes';
 import { cn } from '@/lib/shared/utils';
@@ -30,23 +32,23 @@ export const NEWS_ABOUT_ENDORSERS = [
 
 const copy = {
   en: {
-    title: 'The Industry Standard for Accelerator System Benchmarking',
+    title: 'About InferenceX',
     intro:
-      'InferenceX is the open standard for accelerator system benchmarking that is universally endorsed by almost all major buyers & renters of compute globally. We compare accelerator systems through the entire speed curve while also normalizing by power & total cost of ownership (TCO).',
-    chips: 'accelerators tested',
-    models: 'models benchmarked',
-    datapoints: 'data points published',
+      'InferenceX compares accelerator systems across the full speed curve and normalizes results by power and total cost of ownership (TCO).',
+    chips: 'Accelerators tested',
+    models: 'Models benchmarked',
+    datapoints: 'Data points published',
     endorsed:
       'Endorsed by compute capacity planning teams at OpenAI, Microsoft, Oracle, Meta, Amazon and more.',
     methodology: 'AgentX methodology',
   },
   zh: {
-    title: '加速器系统基准测试的行业标准',
+    title: '关于 InferenceX',
     intro:
-      'InferenceX 是加速器系统基准测试的开放标准，获得全球几乎所有主要算力买家和租用方的认可。我们在完整的速度曲线上比较加速器系统，并按功耗和总拥有成本（TCO）进行归一化。',
-    chips: '款已测加速器',
-    models: '个已测模型',
-    datapoints: '个已发布数据点',
+      'InferenceX 对比加速器系统在整个速度区间内的表现，并按功耗和总拥有成本（TCO）进行归一化。',
+    chips: '已测加速器',
+    models: '已测模型',
+    datapoints: '已发布数据点',
     endorsed: '获得 OpenAI、Microsoft、Oracle、Meta、Amazon 等公司算力容量规划团队的认可。',
     methodology: 'AgentX 测试方法',
   },
@@ -55,7 +57,7 @@ const copy = {
 const fmt = (value: number, locale: Locale) =>
   value.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US');
 
-/** The banner under each news chart that explains InferenceX and who relies on it. */
+/** The benchmark's scope and sources, below the result. */
 export function NewsAbout({ locale }: { locale: Locale }) {
   const t = copy[locale];
   const stats = [
@@ -65,59 +67,54 @@ export function NewsAbout({ locale }: { locale: Locale }) {
   ];
   return (
     <section
-      className="relative isolate overflow-hidden rounded-xl bg-[#0b1014] text-white sm:mt-2"
+      className="mt-2 grid gap-x-12 gap-y-4 border-t border-border pt-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:pt-8"
       data-testid="news-about"
     >
-      <img
-        src="/brand/social/home.jpg"
-        alt=""
-        width={1200}
-        height={630}
-        className="absolute inset-0 -z-10 h-full w-full object-cover object-right opacity-60 sm:opacity-100"
-      />
-      <div className="flex flex-col gap-4 bg-gradient-to-r from-[#0b1014] via-[#0b1014]/90 to-transparent p-5 sm:max-w-[70%] sm:p-7">
-        <h2 className="text-2xl font-semibold text-balance">{t.title}</h2>
-        <p className="text-base leading-7 text-white/85">{t.intro}</p>
-        <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-          {stats.map(([value, label]) => (
-            <div key={label} className="flex items-baseline gap-1.5">
-              <dt className="text-xl font-semibold tabular-nums">{value}</dt>
-              <dd className="text-white/75">{label}</dd>
-            </div>
+      <div className="space-y-2">
+        <Heading as="h2" level="section" className="font-semibold">
+          {t.title}
+        </Heading>
+        <p className={READING_TEXT_CLASS}>{t.intro}</p>
+      </div>
+      <dl className="divide-y divide-border lg:row-span-2 lg:self-start">
+        {stats.map(([value, label]) => (
+          <Stat
+            key={label}
+            label={label}
+            value={value}
+            className="flex items-baseline justify-between gap-2 py-2 [&>dt]:text-sm"
+            valueClassName="mt-0"
+          />
+        ))}
+      </dl>
+      <div className="flex flex-wrap items-center gap-x-6 text-sm">
+        <Link
+          href={localePath(`${AGENTX_ROUTE.path}/methodology`, locale)}
+          data-news-event="news_methodology_clicked"
+          className={cn(READING_LINK_CLASS, 'inline-flex min-h-11 items-center')}
+        >
+          {t.methodology}
+        </Link>
+        <a
+          href={REPO_URL}
+          className="inline-flex min-h-11 items-center gap-2 text-brand hover:underline"
+        >
+          GitHub <NewsAboutStars locale={locale} />
+          <ArrowUpRight aria-hidden className="size-4" />
+        </a>
+      </div>
+      <div
+        className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6 lg:col-span-full"
+        data-testid="news-about-endorsers"
+      >
+        <ul className="flex shrink-0 gap-3" aria-hidden>
+          {NEWS_ABOUT_ENDORSERS.map((company) => (
+            <li key={company.name} className="size-5">
+              <img src={`/logos/${company.logo}`} alt="" className="size-full object-contain" />
+            </li>
           ))}
-        </dl>
-        <div className="flex items-center gap-3" data-testid="news-about-endorsers">
-          <ul className="flex shrink-0 -space-x-1.5" aria-hidden>
-            {NEWS_ABOUT_ENDORSERS.map((company) => (
-              <li
-                key={company.name}
-                className="flex size-8 items-center justify-center rounded-full bg-white p-1.5 ring-2 ring-[#0b1014]"
-              >
-                <img src={`/logos/${company.logo}`} alt="" className="max-h-full w-auto" />
-              </li>
-            ))}
-          </ul>
-          <p className="text-sm leading-6 text-white/85">{t.endorsed}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link
-            href={localePath(`${AGENTX_ROUTE.path}/methodology`, locale)}
-            data-news-event="news_methodology_clicked"
-            className={buttonVariants({ variant: 'brand', size: 'sm' })}
-          >
-            {t.methodology}
-          </Link>
-          <a
-            href={REPO_URL}
-            className={cn(
-              buttonVariants({ variant: 'outline', size: 'sm' }),
-              'border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white',
-            )}
-          >
-            GitHub <NewsAboutStars locale={locale} />
-            <ArrowUpRight aria-hidden />
-          </a>
-        </div>
+        </ul>
+        <p className="text-sm leading-6 text-muted-foreground">{t.endorsed}</p>
       </div>
     </section>
   );

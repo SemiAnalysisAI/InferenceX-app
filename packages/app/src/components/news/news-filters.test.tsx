@@ -5,11 +5,57 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { useLanguageHref } from '@/components/header/use-language-href';
+import { get, render } from '@/test/dom';
 import { NewsFilters } from './news-filters';
 
 function LanguageLink() {
   return <a href={useLanguageHref('/news')}>中文</a>;
 }
+
+it('keeps the browsed month and URL filters when switching archive tools', () => {
+  const original = window.location.href;
+  window.history.replaceState(null, '', '/news?engine=vllm');
+  try {
+    render(
+      <NewsFilters
+        listId="news-list"
+        locale="en"
+        engines={[{ value: 'vllm', label: 'vLLM' }]}
+        vendors={[]}
+        calendar={{
+          first: '2026-10',
+          last: '2026-12',
+          byDate: {
+            '2026-10-02': [{ id: 'a', tag: 'results', title: 'A' }],
+            '2026-12-03': [
+              { id: 'b', tag: 'results', title: 'B' },
+              { id: 'c', tag: 'results', title: 'C' },
+            ],
+          },
+        }}
+      />,
+    );
+    const dates = get('[data-testid="news-calendar-trigger"]');
+    const filters = get('[data-testid="news-filters-trigger"]');
+    expect(dates.getAttribute('aria-expanded')).toBe('false');
+    expect(filters.getAttribute('aria-expanded')).toBe('false');
+    const activity = get('[data-testid="news-monthly-activity"]', dates);
+    expect([...activity.querySelectorAll('rect')].map((bar) => bar.getAttribute('height'))).toEqual(
+      ['12', '0', '24'],
+    );
+    act(() => dates.click());
+    act(() => get('[data-testid="news-calendar-previous"]').click());
+    act(() => filters.click());
+    expect(dates.getAttribute('aria-expanded')).toBe('false');
+    expect(filters.getAttribute('aria-expanded')).toBe('true');
+    expect(get('[aria-label="Engine"]').textContent).toBe('vLLM');
+    act(() => dates.click());
+    expect(get('[aria-live="polite"] h2').textContent).toBe('November 2026');
+    expect(window.location.search).toBe('?engine=vllm');
+  } finally {
+    window.history.replaceState(null, '', original);
+  }
+});
 
 /** Waits for jsdom to finish `action`, which fires `event` on window in a later task. */
 async function settleOn(event: 'hashchange' | 'popstate', action: () => void): Promise<void> {

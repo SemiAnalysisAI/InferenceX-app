@@ -56,19 +56,19 @@ export function FaqQuestionLink({ id, question }: { id: string; question: string
       <a
         href={`#${id}`}
         onClick={() => track('about_faq_link_clicked', { id })}
-        className="min-w-0 flex-1 rounded-sm transition-colors hover:text-brand focus-visible:outline-none"
+        className="min-h-11 min-w-0 flex-1 rounded-sm py-2.5 text-pretty hover:text-brand-fill hover:underline md:min-h-8 md:py-1"
       >
         {question}
       </a>
       <Button
         type="button"
         variant="ghost"
-        size="icon-2xs"
+        size="icon-xs"
         data-testid={`faq-copy-link-${id}`}
         aria-label={`${copied ? strings.copied : strings.copyLink}: ${question}`}
         title={copied ? strings.copied : strings.copyLink}
         onClick={() => void handleCopy()}
-        className="-my-0.5 text-muted-foreground hover:text-foreground"
+        className="text-muted-foreground hover:text-foreground"
       >
         {copied ? (
           <Check aria-hidden="true" className="size-4" />

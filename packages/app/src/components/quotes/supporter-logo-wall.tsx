@@ -1,6 +1,7 @@
 'use client';
 
-import type { CSSProperties } from 'react';
+import { ArrowDown, ArrowUp } from 'lucide-react';
+import type { CSSProperties, ReactNode } from 'react';
 
 import { track } from '@/lib/analytics/analytics';
 import type { Locale } from '@/lib/i18n/i18n';
@@ -29,33 +30,67 @@ const STRINGS = {
 // geometry (see logo-metrics.ts). Logos sit bare on the page in full color;
 // mostly-black artwork flips to light in dark mode with a hue-preserving
 // filter so brand accents keep their color family.
-const IMG = 'h-[calc(var(--logo-h)*0.85)] w-auto max-w-full object-contain xl:h-(--logo-h)';
+const IMG = 'h-[calc(var(--logo-h)*0.8)] w-auto max-w-full object-contain xl:h-(--logo-h)';
 const IMG_DARK_INVERT = 'dark:invert dark:hue-rotate-180';
+const LOGO_ITEM =
+  'flex min-h-11 w-full min-w-0 flex-col items-center gap-1 px-1 py-1 text-center text-xs leading-snug text-pretty wrap-anywhere lg:py-1.5';
 /** Desktop rows never get more columns than this; longer groups wrap. */
 const MAX_COLUMNS = 10;
 
 function scrollToOrg(org: string) {
-  document
-    .querySelector(`#${orgAnchorId(org)}`)
-    ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const target = document.querySelector<HTMLElement>(`#${orgAnchorId(org)}`);
+  if (!target) return;
+  const hash = `#${target.id}`;
+  if (window.location.hash !== hash) window.history.pushState(null, '', hash);
+  target.focus({ preventScroll: true });
+  target.scrollIntoView({ behavior: 'instant', block: 'start' });
+}
+
+export function SupporterIndexLink({
+  target,
+  up = false,
+  children,
+}: {
+  target: 'supporter-wall' | 'supporter-statements';
+  up?: boolean;
+  children: ReactNode;
+}) {
+  const Icon = up ? ArrowUp : ArrowDown;
+  return (
+    <a
+      href={`#${target}`}
+      onClick={() => track('quotes_section_clicked', { id: target })}
+      className="inline-flex min-h-11 w-fit items-center gap-1.5 text-sm font-medium text-brand-fill tabular-nums underline-offset-4 hover:underline focus-visible:underline"
+    >
+      {children}
+      <Icon aria-hidden className="size-4" />
+    </a>
+  );
 }
 
 function LogoTile({ item, jumpTo }: { item: WallLogo; jumpTo: (org: string) => string }) {
   const size = logoSize(item.logo);
-  const img = (
-    <SupporterLogoImage
-      logo={item.logo}
-      alt={item.label}
-      width={size.width}
-      height={size.height}
-      style={{ '--logo-h': `${size.height}px` } as CSSProperties}
-      className={IMG}
-      darkClassName={size.invertInDark ? IMG_DARK_INVERT : undefined}
-    />
+  const contents = (
+    <>
+      <span className="flex h-11 w-full items-center justify-center lg:h-14">
+        <SupporterLogoImage
+          logo={item.logo}
+          alt={item.label}
+          width={size.width}
+          height={size.height}
+          style={{ '--logo-h': `${size.height}px` } as CSSProperties}
+          className={IMG}
+          darkClassName={size.invertInDark ? IMG_DARK_INVERT : undefined}
+        />
+      </span>
+      <span aria-hidden className="max-w-full">
+        {item.label}
+      </span>
+    </>
   );
   const { quoteOrg } = item;
   return (
-    <li className="flex h-12 w-1/3 min-w-0 items-center justify-center px-1 sm:w-1/5 lg:h-16 lg:w-[calc(100%/var(--cols)_-_0.1px)] lg:px-1.5">
+    <li className="flex w-1/3 min-w-0 px-1 sm:w-1/5 lg:w-[calc(100%/var(--cols)_-_0.1px)]">
       {quoteOrg ? (
         <button
           type="button"
@@ -63,18 +98,18 @@ function LogoTile({ item, jumpTo }: { item: WallLogo; jumpTo: (org: string) => s
             track('quotes_logo_clicked', { org: quoteOrg });
             scrollToOrg(quoteOrg);
           }}
-          className="flex h-full max-w-full cursor-pointer items-center justify-center rounded-sm px-1 transition-opacity hover:opacity-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+          className={`${LOGO_ITEM} cursor-pointer rounded-lg font-medium text-foreground underline decoration-border-alt underline-offset-2 hover:bg-muted hover:text-brand-fill hover:underline hover:decoration-brand-fill focus-visible:text-brand-fill focus-visible:underline focus-visible:ring-2 focus-visible:ring-brand active:bg-muted lg:no-underline`}
+          aria-controls={orgAnchorId(quoteOrg)}
           title={jumpTo(quoteOrg)}
-          aria-label={jumpTo(quoteOrg)}
+          aria-label={
+            item.label === quoteOrg ? jumpTo(quoteOrg) : `${item.label} · ${jumpTo(quoteOrg)}`
+          }
         >
-          {img}
+          {contents}
         </button>
       ) : (
-        <span
-          className="flex h-full max-w-full items-center justify-center px-1"
-          title={item.label}
-        >
-          {img}
+        <span className={`${LOGO_ITEM} text-muted-foreground`} title={item.label}>
+          {contents}
         </span>
       )}
     </li>
@@ -90,22 +125,30 @@ export function SupporterLogoWall({
 }) {
   const t = STRINGS[locale];
   return (
-    <section aria-labelledby="supporter-wall-heading" data-testid="supporter-logo-wall">
-      <h2 id="supporter-wall-heading" className="text-xl font-semibold text-balance break-keep">
+    <section
+      id="supporter-wall"
+      aria-labelledby="supporter-wall-heading"
+      data-testid="supporter-logo-wall"
+      className="mb-5 scroll-mt-20 border-b border-border pt-5 md:mb-8 md:pt-8"
+    >
+      <h2
+        id="supporter-wall-heading"
+        className="text-lg font-semibold text-balance md:pb-2 md:text-2xl"
+      >
         {t.heading}
       </h2>
-      <div className="mt-6 flex flex-col gap-6 lg:gap-5">
+      <div className="divide-y divide-border">
         {groups.map((group) => {
           const labelId = `supporter-group-${group.id}`;
           return (
             <div
               key={group.id}
               data-testid={labelId}
-              className="flex flex-col gap-2 lg:grid lg:grid-cols-[12rem_1fr] lg:items-center lg:gap-6"
+              className="flex flex-col gap-2 py-4 lg:grid lg:grid-cols-[12rem_minmax(0,1fr)] lg:items-start lg:gap-6"
             >
               <h3
                 id={labelId}
-                className="text-sm font-bold leading-snug text-brand-fill lg:text-base"
+                className="text-sm leading-snug font-semibold text-brand-fill lg:mt-1.5 lg:flex lg:min-h-14 lg:items-center lg:text-base"
               >
                 {group.label[locale]}
               </h3>
@@ -119,7 +162,7 @@ export function SupporterLogoWall({
                     ),
                   } as CSSProperties
                 }
-                className="flex flex-wrap items-center justify-center gap-y-3 lg:gap-y-2"
+                className="flex flex-wrap justify-center gap-y-2"
               >
                 {group.logos.map((item) => (
                   <LogoTile key={`${item.label}-${item.logo}`} item={item} jumpTo={t.jumpTo} />

@@ -5,7 +5,6 @@ import {
   ARTICLE_H2_CLASS,
   ARTICLE_H3_CLASS,
   READING_LINK_CLASS,
-  READING_SECTION_CLASS,
   READING_TEXT_CLASS,
 } from '@/components/ui/reading-layout';
 import { AgentXQuickstartCallout } from '@/components/datasets/agentx-quickstart';
@@ -17,8 +16,14 @@ export function AgentXFaq({ locale }: { locale: Locale }) {
   const content = AGENTX_FAQ[locale];
 
   return (
-    <section id="agentx" className={READING_SECTION_CLASS}>
-      <h2 className={ARTICLE_H2_CLASS}>{content.title}</h2>
+    <section
+      id="agentx"
+      aria-labelledby="agentx-title"
+      className="scroll-mt-24 border-t border-border pt-6 md:pt-8"
+    >
+      <h2 id="agentx-title" className={ARTICLE_H2_CLASS}>
+        {content.title}
+      </h2>
       <div className="mt-4 flex flex-col gap-4">
         {content.intro.map((paragraph) => (
           <p key={paragraph} className={READING_TEXT_CLASS}>
@@ -27,12 +32,16 @@ export function AgentXFaq({ locale }: { locale: Locale }) {
         ))}
       </div>
 
-      <div className="mt-10">
+      <div className="mt-7 md:mt-10">
         <AgentXQuickstartCallout locale={locale} />
       </div>
 
       {content.sections.map((section) => (
-        <div key={section.title} data-testid="agentx-faq-section" className="mt-10 space-y-4">
+        <div
+          key={section.title}
+          data-testid="agentx-faq-section"
+          className="mt-7 space-y-3 md:mt-10 md:space-y-4"
+        >
           <h3 className={ARTICLE_H3_CLASS}>{section.title}</h3>
           {section.paragraphs?.map((paragraph) => (
             <p key={paragraph} className={READING_TEXT_CLASS}>
@@ -54,7 +63,7 @@ export function AgentXFaq({ locale }: { locale: Locale }) {
         </div>
       ))}
 
-      <div className="mt-10 space-y-4">
+      <div className="mt-7 space-y-3 md:mt-10 md:space-y-4">
         <h3 className={ARTICLE_H3_CLASS}>{content.creditsTitle}</h3>
         <div className={cn(READING_TEXT_CLASS, 'space-y-4')}>
           <p>{content.adapted}</p>

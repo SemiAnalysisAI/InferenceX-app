@@ -1,6 +1,6 @@
 'use client';
 
-import { Bot, Check, Rss } from 'lucide-react';
+import { Bot, Check, Copy, Rss } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,7 @@ const STRINGS = {
   en: {
     copy: 'Copy setup prompt for AI agent',
     compact: 'Copy AI agent prompt',
+    archive: 'Copy prompt',
     label: 'Copy AI agent prompt to subscribe to the InferenceX RSS feed',
     copied: 'Prompt copied',
     failed: 'Copy failed',
@@ -22,6 +23,7 @@ const STRINGS = {
   zh: {
     copy: '复制 AI Agent 订阅提示词',
     compact: '复制 AI Agent 提示词',
+    archive: '复制提示词',
     label: '复制 AI Agent 提示词：订阅 InferenceX 动态 RSS 订阅源',
     copied: '提示词已复制',
     failed: '复制失败',
@@ -33,22 +35,27 @@ const STRINGS = {
 export function NewsFeedPromptButton({
   locale,
   compact = false,
+  archive = false,
 }: {
   locale: Locale;
   compact?: boolean;
+  archive?: boolean;
 }) {
   const t = STRINGS[locale];
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
-  const Icon = status === 'copied' ? Check : compact ? Rss : Bot;
-  const copy = compact ? t.compact : t.copy;
+  const Icon = status === 'copied' ? Check : archive ? Copy : compact ? Rss : Bot;
+  const copy = archive ? t.archive : compact ? t.compact : t.copy;
   return (
     <Button
       type="button"
-      variant="outline"
+      variant={archive ? 'ghost' : 'outline'}
       size="xs"
       title={compact ? t.label : t.hint}
-      aria-label={compact && status === 'idle' ? t.label : undefined}
-      className={compact ? 'self-center' : 'self-start'}
+      aria-label={compact && !archive && status === 'idle' ? t.label : undefined}
+      aria-description={archive && status === 'idle' ? t.hint : undefined}
+      className={
+        archive ? 'text-muted-foreground has-[>svg]:px-0' : compact ? 'self-center' : 'self-start'
+      }
       data-testid="news-feed-prompt"
       onClick={(event) => {
         const placement = placementFor(event.currentTarget);

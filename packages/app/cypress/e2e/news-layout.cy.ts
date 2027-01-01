@@ -3,7 +3,7 @@ describe('News layout', () => {
     ['', 1440],
     ['/zh', 390],
   ] as const) {
-    it(`puts one localized supporter strip above news and inference navigation at ${width}px`, () => {
+    it(`places one localized supporter strip on news and inference at ${width}px`, () => {
       cy.viewport(width, 900);
       for (const [path, target] of [
         ['/news', '[data-testid="news-index-page"] h1'],
@@ -16,7 +16,15 @@ describe('News layout', () => {
           const next = bar.ownerDocument.querySelector(target)!;
           const bounds = bar.getBoundingClientRect();
           expect(bounds.height).to.be.greaterThan(0);
-          expect(bounds.bottom).to.be.at.most(next.getBoundingClientRect().top);
+          if (path === '/news' && width < 1024) {
+            const rows = bar.ownerDocument.querySelectorAll('#news-list > li');
+            expect(bounds.top).to.be.at.least(rows[0].getBoundingClientRect().bottom);
+            expect(bounds.bottom).to.be.at.most(rows[1].getBoundingClientRect().top);
+          } else if (path === '/news') {
+            expect(bounds.bottom).to.be.at.most(next.getBoundingClientRect().top);
+          } else {
+            expect(bounds.top).to.be.at.least(next.getBoundingClientRect().bottom);
+          }
           expect(bar.querySelector('a')?.getAttribute('href')).to.equal(`${prefix}/quotes`);
           expect(
             bar.querySelectorAll('ul:first-child a[href*="#quote-"]').length,
@@ -195,17 +203,38 @@ describe('News layout', () => {
     }
   });
 
-  it('keeps one calendar and touch-sized date links on phones', () => {
-    cy.viewport(390, 844);
-    cy.visit('/news');
-    cy.get('[data-testid^="news-calendar-month-"]:visible').should('have.length', 1);
-    cy.get('[data-testid^="news-calendar-day-"]:visible')
-      .first()
-      .should(($day) => {
-        expect($day[0].getBoundingClientRect().height).to.be.at.least(44);
+  for (const prefix of ['', '/zh']) {
+    it(`leads with news and reveals one touch-sized calendar on ${prefix}/news`, () => {
+      cy.viewport(390, 844);
+      cy.visit(`${prefix}/news`);
+      const calendar = '[data-testid="news-calendar-trigger"]';
+      const filters = '[data-testid="news-filters-trigger"]';
+      cy.get('[data-testid="news-calendar"]').should('not.be.visible');
+      cy.get('[data-testid="news-filters"]').should('not.be.visible');
+      cy.get('#news-list > li h2')
+        .first()
+        .should(($headline) => {
+          expect($headline[0].getBoundingClientRect().bottom).to.be.lessThan(500);
+        });
+      cy.get(filters).click().should('have.attr', 'aria-expanded', 'true');
+      cy.get('[data-testid="news-filters"] [role="combobox"]:visible').should('have.length', 2);
+      cy.get(calendar).click().should('have.attr', 'aria-expanded', 'true');
+      cy.get(filters).should('have.attr', 'aria-expanded', 'false');
+      cy.get('[data-testid^="news-calendar-month-"]:visible').should('have.length', 1);
+      cy.get('[data-testid^="news-calendar-day-"]:visible')
+        .first()
+        .should(($day) => {
+          const { width, height } = $day[0].getBoundingClientRect();
+          expect(height).to.be.at.least(44);
+          expect(width).to.be.at.least(44);
+        });
+      cy.document().should((doc) => {
+        expect(doc.documentElement.scrollWidth).to.equal(doc.documentElement.clientWidth);
       });
-    cy.document().should((doc) => {
-      expect(doc.documentElement.scrollWidth).to.equal(doc.documentElement.clientWidth);
+      cy.get('[data-testid^="news-calendar-day-"]:visible').first().focus();
+      cy.press(Cypress.Keyboard.Keys.ESC);
+      cy.get(calendar).should('have.focus');
+      cy.get('[data-testid="news-calendar"]').should('not.be.visible');
     });
-  });
+  }
 });

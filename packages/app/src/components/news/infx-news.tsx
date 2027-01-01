@@ -7,16 +7,16 @@ import { hasClosedSubmissionRun } from '@/components/ui/closed-submission-modal'
 import { useClientPathname } from '@/hooks/useClientPathname';
 import { useClientRouteSearch } from '@/hooks/useClientSearch';
 import type { Locale } from '@/lib/i18n/i18n';
-import { isInferenceDashboardPath } from '@/lib/routing/inference-model-slug';
+import { usesInlineHelpOnly } from '@/lib/nudges/inline-help';
 import { NewsDialogFooter } from './news-dialog-footer';
 
 const DIALOG_IDS = ['landing-news-modal'];
 
 export function InfxNews({ children, locale }: { children: React.ReactNode; locale: Locale }) {
-  // The benchmark opens directly. Elsewhere a native dialog would cover a closed submission.
+  // Open the interactive views directly. Elsewhere a native dialog would cover a closed submission.
   const pathname = useClientPathname(usePathname());
   const search = useClientRouteSearch();
-  if (isInferenceDashboardPath(pathname) || hasClosedSubmissionRun(search)) return null;
+  if (usesInlineHelpOnly(pathname) || hasClosedSubmissionRun(search)) return null;
 
   return (
     <NudgeEngine
