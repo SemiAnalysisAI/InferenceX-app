@@ -21,6 +21,65 @@ const CSI_INTRO = String.raw`(?:\x1b|\\x1b|\\u001b|\\033)\[`;
 const AFTER_ESCAPE = String.raw`(?<=${CSI_INTRO}[0-9;?]{0,16}[A-Za-z]|\\[nrt])`;
 const START = String.raw`(?:(?<![A-Za-z0-9_])|${AFTER_ESCAPE})`;
 const startingToken = (body: string, flags = 'gu') => new RegExp(START + body, flags);
+/** A token whose prefix may open with `n`, `r` or `t`, so an escape before it is never cut. */
+const prefixedToken = (body: string) =>
+  startingToken(String.raw`(?<!-|${CSI_INTRO}[0-9;?]{0,16})(?!(?<=\\)[nrt])` + body);
+
+const KEY_BEGIN = String.raw`-----BEGIN (?:[A-Z0-9]{1,16} ){0,4}PRIVATE KEY-----`;
+const KEY_HEADER = '(?:Proc-Type|DEK-Info): ';
+const KEY_BREAK = String.raw`(?:[ \t]|\\{1,4}[nrt])`;
+const KEY_CHAR = String.raw`(?:[A-Za-z0-9+\/=]|\\\/)`;
+/** A PEM private key on one line, with escaped line breaks, spaces or none. */
+const INLINE_PRIVATE_KEY = new RegExp(
+  String.raw`(?<name>${KEY_BEGIN}${KEY_BREAK}{0,8}(?:${KEY_HEADER}[^\n"'\\]{1,128}${KEY_BREAK}{1,8}){0,2})` +
+    String.raw`${KEY_CHAR}{16,}(?:${KEY_BREAK}{1,8}(?:${KEY_CHAR}{16,}|${KEY_CHAR}{1,15}(?=${KEY_BREAK}{0,8}-----END )))*`,
+  'gu',
+);
+/**
+ * The lines after a PEM private key marker: base64, blank and header lines, up to any other line.
+ * The Python port reads line by line, so this never looks for the END marker.
+ */
+const PRIVATE_KEY_LINES = new RegExp(
+  String.raw`(?<=${KEY_BEGIN}[ \t]{0,64}\r?)(?:\n(?:[ \t]{0,64}[A-Za-z0-9+\/=]*[ \t]{0,64}\r?|${KEY_HEADER}[^\n]*)(?![^\n]))+`,
+  'gu',
+);
+const PRIVATE_KEY_LINE = /(?<indent>\n[ \t]{0,64})[A-Za-z0-9+/=]+(?=[ \t]{0,64}\r?(?![^\n]))/gu;
+const SLASH = String.raw`(?:\/|\\\/)`;
+/** Secrets whose surroundings identify them: the `name` group stays and the rest is replaced. */
+const NAMED_SECRETS = [
+  // Webhook URLs whose path is the secret.
+  startingToken(
+    String.raw`(?<name>hooks\.[A-Za-z0-9.-]{1,100}${SLASH}services${SLASH})(?:[A-Za-z0-9_-]|${SLASH}){16,}`,
+  ),
+  new RegExp(
+    String.raw`(?<name>${SLASH}api(?:${SLASH}v[0-9]{1,2})?${SLASH}webhooks${SLASH}[0-9]{5,25}${SLASH})[A-Za-z0-9_-]{20,}`,
+    'gu',
+  ),
+  // Signed URL parameters.
+  new RegExp(
+    String.raw`(?<name>(?:X-Amz-(?:Signature|Security-Token|Credential)|X-Goog-(?:Signature|Credential)` +
+      String.raw`|(?:[?&]|\\u0026|&amp;)(?:sig|Signature))=)[A-Za-z0-9%._~+\/=-]{20,}`,
+    'gu',
+  ),
+  // Storage connection strings.
+  /(?<name>(?:AccountKey|SharedAccessKey)=)[A-Za-z0-9+/=%]{20,}/gu,
+  // Package registry config.
+  startingToken(
+    String.raw`(?<name>_(?:authToken|password)[ \t]{0,4}=[ \t]{0,4}["']?)(?![$<{%*[])[^\s"',;}\\]{8,}`,
+  ),
+  // A netrc line.
+  startingToken(
+    String.raw`(?<name>machine[ \t]{1,8}[!-~]{1,253}[ \t]{1,8}login[ \t]{1,8}[!-~]{1,253}[ \t]{1,8}password[ \t]{1,8})(?![$<{%*[])[^\s"'\\]{4,}`,
+  ),
+  // `Cookie` and `Set-Cookie` headers, up to a quote, an escape or the end of the line.
+  startingToken(
+    String.raw`(?<name>(?:[Ss]et-)?[Cc]ookie\\?["']?[ \t]{0,4}:[ \t]{0,4}\\?["']?)` +
+      String.raw`[A-Za-z0-9_.$%-]{1,128}=[\t !#-&(-\[\]-~]{4,4096}`,
+  ),
+];
+/** `"auth": "<base64>"` of a container registry login; `sanitizeRegistryAuth` checks the value. */
+const REGISTRY_AUTH =
+  /(?<name>\\?["']auth\\?["'][ \t]{0,4}:[ \t]{0,4}\\?["'])(?<value>[A-Za-z0-9+/]{6,}={0,2})(?=\\?["'])/gu;
 
 const SECRET_PATTERNS = [
   startingToken(String.raw`hf_[A-Za-z0-9]{30,}\b`),
@@ -30,6 +89,29 @@ const SECRET_PATTERNS = [
   startingToken(String.raw`xox[abprs]-[A-Za-z0-9-]{10,}`),
   startingToken(String.raw`sk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}`),
   startingToken(String.raw`nvapi-[A-Za-z0-9_-]{20,}`),
+  prefixedToken(
+    String.raw`(?:pypi-|tskey-|xapp-|sk-or-v1-|[rs]k_live_|sk_test_|dckr_pat_|dop_v1_|tgp_v1_|glsa_|lin_api_|shpat_|hvs\.)` +
+      String.raw`(?=[a-z_-]*[A-Z0-9])[A-Za-z0-9_-]{20,}`,
+  ),
+  prefixedToken(
+    String.raw`(?:glpat-|ya29\.(?:[a-z]\.)?)(?=[a-z_-]*[A-Z0-9])[A-Za-z0-9_-]{20,}(?:\.[A-Za-z0-9_-]+)*`,
+  ),
+  prefixedToken(
+    String.raw`(?:whsec_|sntrys_|ops_eyJ)(?=[a-z_+\/=-]{0,255}[A-Z0-9])[A-Za-z0-9_+\/=-]{20,}`,
+  ),
+  // These prefixes also start identifiers and model names, so the body opens with 20 letters or digits.
+  prefixedToken(
+    String.raw`(?:pplx-|xai-|csk-|npm_|e2b_|dtn_|r8_|rpa_|gsk_|fw_|napi_|sbp_|phx_|ntn_)` +
+      String.raw`(?=[A-Za-z]*[0-9])[A-Za-z0-9]{20,}[A-Za-z0-9_-]*`,
+  ),
+  prefixedToken(String.raw`AIza[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])`),
+  prefixedToken(String.raw`SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}`),
+  prefixedToken(
+    String.raw`(?!(?:req|msg|run|job)[-_])[a-z]{2,3}[-_]` +
+      String.raw`(?=[A-Z0-9]{0,63}[a-z])(?=[a-z0-9]{0,63}[A-Z])` +
+      String.raw`(?=[A-Za-z]{0,63}[0-9]|(?:[a-z0-9]{0,63}[A-Z]){4})` +
+      String.raw`[A-Za-z0-9]{20,64}(?![A-Za-z0-9_-])`,
+  ),
   // A JWT: base64url `{"…` header and payload, then a signature (e.g. HF Xet access tokens).
   startingToken(String.raw`eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`),
 ];
@@ -56,10 +138,26 @@ const SECRET_ASSIGNMENT = new RegExp(
     String.raw`\\?["']?[ \t]{0,4}[=:][ \t]{0,4}\\?["']?(?<value>[^\s"',;}\\]{8,})`,
   'gu',
 );
+const assignmentTo = (key: string, minLength: number) =>
+  new RegExp(
+    String.raw`${key}(?<=${START}(?:[A-Z][A-Z0-9_]{0,63}_)?${key})` +
+      String.raw`\\?["']?[ \t]{0,4}[=:][ \t]{0,4}\\?["']?(?<value>[^\s"',;}\\]{${minLength},})`,
+    'gu',
+  );
+/** `MY_TOKEN_ID=…`, `MY_AUTH_KEY: …`; `sanitizeCheckedValue` keeps values that are no secret. */
+const CHECKED_SECRET_ASSIGNMENTS = [
+  assignmentTo(
+    String.raw`(?:(?:TOKEN|SECRET(?:_KEY)?|PASSWORD|PASSWD|PASSPHRASE|CREDENTIAL|PRIVATE_KEY|API_?KEY|ACCESS_KEY|AUTH_KEY)` +
+      String.raw`_(?:ID|VALUE|B64|BASE64|JSON|[0-9]{1,4})|AUTH_KEY|PRIVATE_KEY|CREDENTIALS?)`,
+    16,
+  ),
+  assignmentTo('PASSPHRASE', 8),
+];
 /** `--hf-token <value>`, `--api-key=<value>` and other command-line secrets. */
 const SECRET_FLAG = startingToken(
   String.raw`--(?:[a-z0-9]{1,32}-){0,4}(?:token|api-key|secret|password)(?:=|[ \t]{1,4})["']?(?<value>[^\s"',;}\\]{8,})`,
 );
+const UUID = /^[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$/u;
 const PLACEHOLDER_VALUE = /^(?:[$<{%*[]|(?:none|null|true|false|unset|changeme|x+|[\d.]+)$)/iu;
 /**
  * `scheme://user:password@`, also JSON-escaped as `https:\/\/user:password@`. The match starts at
@@ -198,13 +296,38 @@ function sanitizeSecretValue(match: string, value: string): string {
   return match.slice(0, match.length - value.length) + REDACTED;
 }
 
+/** Keep placeholders, paths, URLs, UUIDs and values that do not mix letters and digits. */
+function sanitizeCheckedValue(match: string, value: string): string {
+  const kept =
+    PLACEHOLDER_VALUE.test(value) ||
+    !(/[A-Za-z]/u.test(value) && /\d/u.test(value)) ||
+    /^[~./]|:\/\//u.test(value) ||
+    (value.includes('/') && value.includes('.')) ||
+    UUID.test(value);
+  return kept ? match : match.slice(0, match.length - value.length) + REDACTED;
+}
+
+/** A registry login is base64 of printable `user:password`. */
+function sanitizeRegistryAuth(match: string, name: string, value: string): string {
+  if (value.length % 4 !== 0) return match;
+  return /^[ -9;-~]+:[ -~]+$/u.test(atob(value)) ? name + REDACTED : match;
+}
+
 /** Sanitize `text`. The output is a fixed point: sanitizing it again changes nothing. */
 export function redactText(text: string): string {
-  let out = text;
+  let out = text.replaceAll(INLINE_PRIVATE_KEY, `$<name>${REDACTED}`);
+  out = out.replaceAll(PRIVATE_KEY_LINES, (lines: string) =>
+    lines.replaceAll(PRIVATE_KEY_LINE, `$<indent>${REDACTED}`),
+  );
+  for (const pattern of NAMED_SECRETS) out = out.replaceAll(pattern, `$<name>${REDACTED}`);
+  out = out.replaceAll(REGISTRY_AUTH, sanitizeRegistryAuth);
   for (const pattern of SECRET_PATTERNS) out = out.replaceAll(pattern, REDACTED);
   out = out.replaceAll(AUTHORIZATION, `$<prefix>${REDACTED}`);
   out = out.replaceAll(BEARER, sanitizeBearer);
   out = out.replaceAll(SECRET_ASSIGNMENT, sanitizeSecretValue);
+  for (const pattern of CHECKED_SECRET_ASSIGNMENTS) {
+    out = out.replaceAll(pattern, sanitizeCheckedValue);
+  }
   out = out.replaceAll(SECRET_FLAG, sanitizeSecretValue);
   out = out.replaceAll(URL_PASSWORD, `$<userinfo>${REDACTED}@`);
   if (EMAIL_HINT.test(out)) {
