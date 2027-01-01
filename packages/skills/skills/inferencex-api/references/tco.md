@@ -216,7 +216,8 @@ Convert it to milliseconds with `p99_itl * 1000`. `p99_tpot` measures a differen
 statistic (per-request time per output token). The reciprocal `1000 / p99_intvty`
 is not P99 ITL. A median frontier target cannot certify a tail SLA.
 
-Capture the complete benchmark/history response using the bounded raw-API recipe.
+Capture the complete benchmark/history response using the bounded raw-API recipe. Use the
+full history, because the latest data leaves out configurations that were measured earlier.
 Then set `scope` to the workload and `usd_per_gpu_hour` to the user's rates, or to `{}`
 without rates. Obtain `scope.model` from `inferencex discover models` or the captured
 rows' actual `model` value; `dsv4` below is an example raw key, not a display-name
@@ -292,13 +293,13 @@ JS
 
 Take the facts of the reply from `summary`. It covers every row of the scope:
 
-| Field                                 | Meaning                                                                                                                                                              |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rows`, `passed`, `failed`, `unknown` | All rows of this hardware. A row without a published `disagg` counts here and in neither group below.                                                                |
-| `one_pool`                            | Rows with `disagg=false`. Their cost counts every GPU of the row, so compare hardware only here.                                                                     |
-| `disaggregated`                       | Rows with separate prefill and decode GPUs. Their cost counts the decode GPUs only. List it separately. Do not rank it, and do not use it to support the comparison. |
-| `by_concurrency`                      | The same counts at each measured concurrency. A failed row is a measurement at this load, not missing evidence. Only a concurrency without rows is unmeasured.       |
-| `cheapest_passing`                    | The five lowest costs with their configuration.                                                                                                                      |
+| Field                                 | Meaning                                                                                                                                                                                                                   |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rows`, `passed`, `failed`, `unknown` | All rows of this hardware. A row without a published `disagg` counts here and in neither group below.                                                                                                                     |
+| `one_pool`                            | Rows with `disagg=false`. Their cost counts every GPU of the row, so compare hardware only here.                                                                                                                          |
+| `disaggregated`                       | Rows with separate prefill and decode GPUs. Their cost counts the decode GPUs only. List it separately. Do not rank it, and do not use it to support the comparison.                                                      |
+| `by_concurrency`                      | The same counts at each measured concurrency. A failed row is a measurement at this load, not missing evidence. A concurrency without rows has no data in this response, which does not prove that it was never measured. |
+| `cheapest_passing`                    | The five lowest costs with their configuration.                                                                                                                                                                           |
 
 In the reply:
 

@@ -511,7 +511,9 @@ Report the selected runs and attempts, discovery coverage, matched/unmatched/
 ambiguous/incomparable counts, the specific metric/percentile and units, and
 relevant unmeasured coverage. An incomparable group did not match, so give the matched
 count together with the number of all groups. Summarize numerical differences only from
-the complete requested set of `matched` groups. Derive shared and differing runtime
+the complete requested set of `matched` groups. A series can have its own `source_sha`.
+If it differs between the runs, name that beside the changed values, without calling it
+the cause. Derive shared and differing runtime
 fields from each saved left/right value pair, including equal software versions.
 With no matches, distinguish empty candidate arrays from actual identity differences
 and unavailable fields. Do not invent relaxed counterpart
