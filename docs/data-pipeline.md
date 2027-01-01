@@ -1024,8 +1024,8 @@ Ingest and `sync-public-db` sanitize server-log text with `etl/log-redaction.ts`
 `sync-public-db` also sanitizes runs from repositories that are not public. The rules replace
 these with `***REDACTED***`:
 
-- access tokens: `hf_`, GitHub, AWS `AKIA`/`ASIA` key IDs, Slack, `sk-` and `nvapi-` API keys, and
-  JWTs;
+- access tokens: `hf_`, GitHub, AWS `AKIA`/`ASIA` key IDs, Slack, `sk-` and `nvapi-` API keys,
+  JWTs, and other prefixed access tokens;
 - `Authorization: Bearer|Basic|Token` values, and a bare `Bearer` with a long token unless it is a
   slash path without digits (`bearer src/auth/…`);
 - values of upper-case `*_TOKEN`, `*_API_KEY`, `*_SECRET`, `*_ACCESS_KEY` and `*_PASSWORD`
@@ -1034,6 +1034,14 @@ these with `***REDACTED***`:
 - values of lower-case `*_token`, `*api_key`, `*_secret` and `*_password` assignments and of
   `--*-token`, `--api-key`, `--*-secret` and `--*-password` flags, when the value mixes letters
   and digits (so `initial-cluster-token: etcd-cluster` and `bytes_per_full_token=13125.54` stay);
+- values of upper-case assignments whose credential word has an `_ID`, `_VALUE`, `_B64`, `_BASE64`,
+  `_JSON` or numeric suffix, and of `*_AUTH_KEY`, `*_PRIVATE_KEY`, `*_CREDENTIAL(S)` and
+  `*_PASSPHRASE`, when the value has 16 or more characters (8 for a passphrase), mixes letters and
+  digits and is not a path, URL or UUID;
+- PEM private key bodies, on one line or on the lines after the marker (the markers stay);
+- webhook URL paths, signed URL signatures and credentials, and storage connection string keys;
+- `_authToken` and `_password` in package registry config, netrc passwords, base64 `user:password`
+  values of a registry `auth` key, and `Cookie` and `Set-Cookie` values;
 - URL passwords, with any scheme case and JSON-escaped `:\/\/`;
 - email addresses with a public TLD;
 - public IPv4 and IPv6 addresses and `*.oraclevcn.com` host suffixes.
