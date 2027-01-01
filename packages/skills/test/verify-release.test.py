@@ -16,6 +16,7 @@ import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 spec = importlib.util.spec_from_file_location(
     'release_check', Path(__file__).resolve().parents[1] / 'scripts/verify-release.py')
@@ -237,6 +238,30 @@ class RetryTests(unittest.TestCase):
         self.assertEqual(report['requests'][0]['status'], 'failed')
         self.assertFalse((self.root / 'response.json').exists())
 
+    def fetch_published(self, outcomes, deadline=300):
+        url = check.REGISTRY + '/metadata'
+        answers = [HTTPError(url, outcome, 'status', {}, None) if type(outcome) is int else outcome
+                   for outcome in outcomes]
+        with patch.object(check, 'fetch_public', side_effect=answers) as self.fetch:
+            return check.fetch_published(url, self.root / 'registry.json', self.report, deadline)
+
+    def test_registry_404_is_asked_again_until_the_version_is_served(self):
+        self.assertEqual(self.fetch_published([404, 404, b'served']), b'served')
+        self.assertEqual(self.fetch.call_count, 3)
+        self.assertEqual(self.clock.value, 10)
+
+    def test_other_registry_errors_fail_at_once(self):
+        for code in (401, 403, 429, 500):
+            with self.subTest(code=code), self.assertRaises(HTTPError):
+                self.fetch_published([code, b'served'])
+            self.assertEqual(self.fetch.call_count, 1)
+        self.sleep.assert_not_called()
+
+    def test_registry_404_stops_at_the_deadline(self):
+        with self.assertRaisesRegex(TimeoutError, 'deadline exceeded'):
+            self.fetch_published([404] * 9, deadline=12)
+        self.assertEqual(self.clock.value, 12)
+
     def test_public_integrity_mismatch_fails_before_install(self):
         stream = io.BytesIO()
         with tarfile.open(fileobj=stream, mode='w:gz') as packed:
@@ -286,7 +311,7 @@ class InstalledEntryTests(unittest.TestCase):
             'agents/openai.yaml': b'interface: {}',
         })
 
-    def install(self, target, version='1.2.0'):
+    def install(self, target, version='1.3.0'):
         root = self.root / target / ('.agents' if target == 'codex' else '.claude') / 'skills'
         if root.exists():
             shutil.rmtree(root)
@@ -308,14 +333,14 @@ class InstalledEntryTests(unittest.TestCase):
     def test_new_releases_require_every_complete_archived_entry(self):
         for target in ('codex', 'claude'):
             runtime = self.install(target)
-            check.check_installed_package(runtime, self.files, self.entries, '1.2.0')
+            check.check_installed_package(runtime, self.files, self.entries, '1.3.0')
             for name in self.ENTRY_NAMES:
                 for missing in self.entries[name]:
                     with self.subTest(target=target, entry=name, missing=missing):
                         entries = {key: dict(value) for key, value in self.entries.items()}
                         del entries[name][missing]
                         with self.assertRaisesRegex(ValueError, f'missing the {name} task entry'):
-                            check.check_installed_package(runtime, self.files, entries, '1.2.0')
+                            check.check_installed_package(runtime, self.files, entries, '1.3.0')
 
     def test_shortcuts_reject_missing_or_changed_files_receipts_and_layout(self):
         for target in ('codex', 'claude'):
@@ -336,7 +361,7 @@ class InstalledEntryTests(unittest.TestCase):
                         else:
                             (entry / 'unexpected.txt').write_text('unexpected')
                         with self.assertRaises(ValueError):
-                            check.check_installed_package(runtime, self.files, self.entries, '1.2.0')
+                            check.check_installed_package(runtime, self.files, self.entries, '1.3.0')
 
     def test_11_releases_keep_the_original_task_entries(self):
         for target in ('codex', 'claude'):
@@ -362,7 +387,7 @@ class InstalledEntryTests(unittest.TestCase):
                     member.size = len(body)
                     packed.addfile(member, io.BytesIO(body))
         body = archive.read_bytes()
-        record = {'name': check.PACKAGE, 'version': '1.2.0', 'filename': archive.name,
+        record = {'name': check.PACKAGE, 'version': '1.3.0', 'filename': archive.name,
                   'sha256': hashlib.sha256(body).hexdigest(),
                   'integrity': 'sha512-' + base64.b64encode(hashlib.sha512(body).digest()).decode()}
         check.save(self.root / 'release.json', record)
