@@ -62,7 +62,7 @@ export const TRACE_SERVER_METRICS_VERSION = CHART_SERIES_VERSION * 100 + POINT_M
 
 const INLINE_SUMMARY_BYTES = 32 * 1024 * 1024;
 // Known production shapes only. Reading a snapshot does not upgrade evidence.
-const READABLE_CHART_VERSIONS = [CHART_SERIES_VERSION, 27, 25, 24, 23, 20];
+const READABLE_CHART_VERSIONS = [CHART_SERIES_VERSION, 28, 27, 25, 24, 23, 20];
 const readableChart = (version: number | null) =>
   version !== null && READABLE_CHART_VERSIONS.includes(version);
 

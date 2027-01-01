@@ -10,7 +10,7 @@ import {
 } from './server-metrics-adapters';
 
 // Charts stored under a version missing from READABLE_CHART_VERSIONS rebuild from raw metrics, up to minutes each.
-export const CHART_SERIES_VERSION = 28;
+export const CHART_SERIES_VERSION = 29;
 
 export interface TimeSeriesPoint {
   t: number;
@@ -171,6 +171,7 @@ export const CHART_METRIC_KEYS = new Set([
   'sglang:hicache_host_used_tokens',
   'sglang:hicache_host_total_tokens',
   'atom:kv_cache_usage_ratio',
+  'atom:host_kv_cache_usage_ratio',
   'atom:prefix_cache_cached_tokens',
   'atom:prefix_cache_full_tokens',
   'atom:prefix_cache_offload_tokens',
@@ -1383,11 +1384,14 @@ function buildChartData(
     }
   }
   if (hostKvCacheUsage.length === 0) {
+    const directHostUsage =
+      metrics['trtllm_kv_cache_host_utilization']?.series ??
+      metrics['atom:host_kv_cache_usage_ratio']?.series;
     hostKvCacheUsage.push(
       ...averageAcrossEngines(
-        resolveLogicalEngines(metrics['trtllm_kv_cache_host_utilization']?.series, tOf).map(
-          ({ points }) => ({ points: points.filter(({ value }) => value >= 0 && value <= 1) }),
-        ),
+        resolveLogicalEngines(directHostUsage, tOf).map(({ points }) => ({
+          points: points.filter(({ value }) => value >= 0 && value <= 1),
+        })),
       ),
     );
   }

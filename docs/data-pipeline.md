@@ -595,6 +595,8 @@ hit" (`disk`) and "External KV transfer" (the rest) only when the tiers sum to
 the reported external transfer within 1% and no hit is `external_unspecified`.
 Version 27 leaves tiers with no hits out of the chart. Version 28 adds
 TokenSpeed Host KV usage; version 27 charts stay readable without a rebuild.
+Version 29 adds ATOM Host KV usage (`atom:host_kv_cache_usage_ratio`); version
+28 charts stay readable without a rebuild.
 
 Chart series version 25 and aggregate stats version 11 use the new scope rules.
 Version 24 can contain older pooled measurements. The response
@@ -846,8 +848,10 @@ ATOM exports aggregate `atom:` gauges and counters. KV usage and request queues
 map directly to the existing charts; token throughput uses its completed-request
 counters. Prefix-cache hit rates and token-source breakdowns use admitted cached
 tokens and `prefix_cache_full_tokens`, not compressed-index matches,
-checkpoint-eligible tokens, or completion-time prompt counts. The exporter does
-not provide per-rank KV usage or CPU-pool utilization, so those remain absent.
+checkpoint-eligible tokens, or completion-time prompt counts. When ATOM exports
+`atom:host_kv_cache_usage_ratio` (a 0–1 fraction of the host offload pool),
+`hostKvCacheUsage` averages reporting endpoints; per-rank KV usage remains
+absent.
 
 ATOM's nominal KV token capacity is `allocated blocks × resolved block_size × DCP`.
 Startup `Concurrent capacity vs context length` lines supply the resolved block size
