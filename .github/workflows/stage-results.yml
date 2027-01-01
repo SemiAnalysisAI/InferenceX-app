@@ -1,6 +1,6 @@
 name: Stage InferenceX Results
 
-run-name: Stage InferenceX PR #${{ github.event.client_payload.pr-number || inputs.pr-number }} run ${{ github.event.client_payload.run-id || inputs.run-id }}
+run-name: 'Stage InferenceX PR #${{ github.event.client_payload.pr-number || inputs.pr-number }} run ${{ github.event.client_payload.run-id || inputs.run-id }}'
 
 on:
   repository_dispatch:
@@ -55,6 +55,7 @@ jobs:
       pr-number: ${{ steps.request.outputs.pr-number }}
       requested-by: ${{ steps.request.outputs.requested-by }}
       comment-id: ${{ steps.request.outputs.comment-id }}
+      report-name: ${{ steps.request.outputs.report-name }}
       reset-staging-database: ${{ steps.request.outputs.reset-staging-database }}
     steps:
       - name: Validate request payload
@@ -66,6 +67,7 @@ jobs:
           PR_NUMBER: ${{ github.event.client_payload.pr-number || inputs.pr-number }}
           REQUESTED_BY: ${{ github.event.client_payload.requested-by || inputs.requested-by }}
           COMMENT_ID: ${{ github.event.client_payload.comment-id || inputs.comment-id }}
+          REQUEST_ID: ${{ github.event.client_payload.request-id }}
           RESET_STAGING_DATABASE: ${{ inputs.reset-staging-database || false }}
           BENCHMARK_REPO: ${{ vars.BENCHMARK_REPO }}
           SOURCE_REPOSITORY: ${{ github.event.client_payload.source-repository || vars.BENCHMARK_REPO }}
@@ -109,6 +111,16 @@ jobs:
           if [ "$SOURCE_REPOSITORY" != "$BENCHMARK_REPO" ]; then
             echo "::error::Unsupported source repository: $SOURCE_REPOSITORY"
             exit 1
+          fi
+          if [ -n "$REQUEST_ID" ]; then
+            for id in "$PR_NUMBER" "$RUN_ID" "$RUN_ATTEMPT" "$REQUEST_ID" "$COMMENT_ID"; do
+              [[ "$id" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Expected positive staging IDs"; exit 1; }
+            done
+            # A reusable ingest also sees the original dispatch payload.
+            jq -e '.client_payload | keys - ["source-repository", "pr-number", "run-id", "run-attempt",
+              "run-date", "requested-by", "comment-id", "request-id"] == []' "$GITHUB_EVENT_PATH" >/dev/null ||
+              { echo "::error::Unexpected staging request fields"; exit 1; }
+            echo "report-name=Staged PR $PR_NUMBER run $RUN_ID/$RUN_ATTEMPT request $REQUEST_ID ack $COMMENT_ID" >> "$GITHUB_OUTPUT"
           fi
 
           {
@@ -317,7 +329,12 @@ jobs:
         run: bun run --cwd packages/app scripts/staged-chart-links.ts
 
   report:
-    name: Report staging result
+    name: >-
+      ${{ github.event_name == 'repository_dispatch' &&
+          needs['sync-staging-branch'].result == 'success' && needs['prepare-staging-database'].result == 'success' &&
+          needs.ingest.result == 'success' && needs['refresh-chart-series'].result == 'success' &&
+          needs.ingest.outputs.staged-source == format('{0}/{1}', needs.validate.outputs.run-id, needs.validate.outputs.run-attempt) &&
+          needs.validate.outputs.report-name || 'Report staging result' }}
     if: ${{ always() && needs.validate.result == 'success' }}
     needs: [validate, sync-staging-branch, prepare-staging-database, ingest, refresh-chart-series]
     runs-on: ubuntu-latest
