@@ -249,7 +249,7 @@ total unknown** and keep the raw values; do not add a derived total column or ra
 
 Validated power data (`power_valid: 1`) is such evidence. `power_audit.observed_gpu_count`
 is the number of GPUs measured during the run, and `observed_gpu_ids` lists them.
-Without an audit, `avg_total_gpu_power_w` divided by `avg_power_w` gives that number.
+If that count is missing, `avg_total_gpu_power_w` divided by `avg_power_w` gives it.
 Report it as the measured GPU count. `physical_chips` is not a measurement: the API
 computes it from the role counts and `disagg`. Quote it under that name.
 
