@@ -211,10 +211,12 @@ $/GPU-hr = costh
 ```
 
 - Pool sizes come from the result fields `kv_offload_dram_gb` and `kv_offload_nvme_gb`, in
-  decimal GB. InferenceX converts them from the recipe's `KV_OFFLOAD_DRAM_SIZE` and
-  `KV_OFFLOAD_NVME_SIZE`, which carry their unit (`'64GB'`, `'160GiB'`).
-  A point without offload uses no pool. An offloading point without a declared pool
-  cannot be priced.
+  decimal GB. They are the pools the engine reserved for KV offload, whether or not the run
+  filled them. Ingest reads them from the point's server logs
+  (`packages/db/src/etl/kv-offload-pools`). When the logs do not settle a size, the recipe's
+  `KV_OFFLOAD_DRAM_SIZE` and `KV_OFFLOAD_NVME_SIZE` stand.
+  A point without offload uses no pool. An offloading point without a pool size cannot be
+  priced.
 - The 16 GB per GPU floor covers server processes, so a point without offload is not
   priced as if it used no host memory.
 - Per-GB rates are hyperscaler capital cost from the AI Cloud TCO model: the 3Q26 bulk
