@@ -11,7 +11,9 @@ installed helper path. Resolve helpers from the `inferencex-api` skill directory
 `createResponseCapture()` returns `{ read, requests, captureDir }`. Each call creates
 a fresh `api-evidence-*` directory. `read(pathOrUrl)` accepts only the public
 InferenceX HTTPS origin without credentials or fragments, rejects redirects, and
-does not retry. The helper has a 30-second deadline across its requests, a 32 MiB
+does not retry. Add `redirect=0` to `/api/v1/request-timeline` and
+`/api/v1/trace-histograms`, which otherwise can redirect to a gzip copy.
+The helper has a 30-second deadline across its requests, a 32 MiB
 decoded-byte limit per response, and a 128 MiB total limit. Optional `timeoutMs`,
 `responseBytes`, and `totalBytes` settings may lower those limits. It applies the
 shared request-header helper for version attribution; set `INFERENCEX_TELEMETRY=0`
@@ -50,7 +52,9 @@ a DB model key (`dsv4`), a dashboard slug (`kimi-k31-pro`) or a retired name
 (`Qwen3.5-397B-A17B`, `DeepSeek-V4-Pro-0813`, `Kimi-K2.6`), and resolve each to the
 display model that contains it. A DB key returns that whole display model, not only its
 own rows (`kimik2.6` also returns `kimik2.5` rows); each row keeps its `model` key, so
-filter on it to keep one release. Family names such as `deepseek` or `qwen` are
+filter on it to keep one release. A retired name can be the newer release, such as
+GLM-5.1 under GLM-5. If a result pools several keys, give the row count of each.
+Family names such as `deepseek` or `qwen` are
 ambiguous and return 400 on the benchmark reads. An unknown model returns 400 with
 `"param": "model"` and `allowed`, the display names; record the resolved display
 name, not the alias, in reports.

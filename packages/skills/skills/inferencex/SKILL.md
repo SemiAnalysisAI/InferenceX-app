@@ -48,3 +48,9 @@ If the shared guide or executable is missing, report an incomplete installation
 and recommend rerunning `inferencex-skills install` for the same target and scope.
 Preserve the user's existing files; repairing modified package files requires the
 installer's explicit `--force` option.
+
+## Final reply
+
+Write the complete reply to `handoff.md` first. Check each of its sentences against the
+saved data and correct them there. Then print the file and send exactly its text. Many
+wrong statements come from a new summary that is written after the check.

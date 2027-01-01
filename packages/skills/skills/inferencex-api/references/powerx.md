@@ -377,21 +377,24 @@ empty strict result intact and the underlying availability undetermined.
 
 All fields below are inside `row.metrics` and may be absent on individual rows.
 
-| Fields                                      | Meaning and units                                                            |
-| ------------------------------------------- | ---------------------------------------------------------------------------- |
-| `avg_power_w`                               | Mean measured power per GPU during the load window, in W.                    |
-| `prefill_avg_power_w`, `decode_avg_power_w` | Mean measured W per GPU in the named role.                                   |
-| `joules_per_successful_query`               | Whole-deployment GPU energy divided by successful requests, in J/query.      |
-| `active_token_joules_per_query_p50`         | Median request share of that energy, split by active tokens, in J/query.     |
-| `active_token_joules_per_query_p90`         | P90 request share of that energy, split by active tokens, in J/query.        |
-| `active_token_request_count`                | Successful requests behind that median and P90.                              |
-| `joules_per_output_token`                   | Whole-deployment GPU energy divided by generated output tokens, in J/token.  |
-| `joules_per_total_token`                    | Whole-deployment GPU energy divided by input plus output tokens, in J/token. |
-| `joules_per_input_token`                    | Whole-deployment GPU energy divided by input tokens, in J/token.             |
-| `prefill_joules_per_input_token`            | Prefill-role GPU energy per input token, in J/token.                         |
-| `decode_joules_per_output_token`            | Decode-role GPU energy per generated output token, in J/token.               |
-| `avg_temp_c`, `peak_temp_c`                 | Mean and peak per-GPU temperature, in °C.                                    |
-| `avg_util_pct`, `avg_mem_used_mb`           | Mean per-GPU utilization (%) and memory use (MB).                            |
+| Fields                                        | Meaning and units                                                            |
+| --------------------------------------------- | ---------------------------------------------------------------------------- |
+| `avg_power_w`                                 | Mean measured power per GPU during the load window, in W.                    |
+| `prefill_avg_power_w`, `decode_avg_power_w`   | Mean measured W per GPU in the named role.                                   |
+| `avg_total_gpu_power_w`                       | Mean measured power of all GPUs together, in W.                              |
+| `total_gpu_energy_j`                          | GPU energy of the whole deployment during the load window, in J.             |
+| `prefill_gpu_energy_j`, `decode_gpu_energy_j` | GPU energy of the named role during the load window, in J.                   |
+| `joules_per_successful_query`                 | Whole-deployment GPU energy divided by successful requests, in J/query.      |
+| `active_token_joules_per_query_p50`           | Median request share of that energy, split by active tokens, in J/query.     |
+| `active_token_joules_per_query_p90`           | P90 request share of that energy, split by active tokens, in J/query.        |
+| `active_token_request_count`                  | Successful requests behind that median and P90.                              |
+| `joules_per_output_token`                     | Whole-deployment GPU energy divided by generated output tokens, in J/token.  |
+| `joules_per_total_token`                      | Whole-deployment GPU energy divided by input plus output tokens, in J/token. |
+| `joules_per_input_token`                      | Whole-deployment GPU energy divided by input tokens, in J/token.             |
+| `prefill_joules_per_input_token`              | Prefill-role GPU energy per input token, in J/token.                         |
+| `decode_joules_per_output_token`              | Decode-role GPU energy per generated output token, in J/token.               |
+| `avg_temp_c`, `peak_temp_c`                   | Mean and peak per-GPU temperature, in °C.                                    |
+| `avg_util_pct`, `avg_mem_used_mb`             | Mean per-GPU utilization (%) and memory use (MB).                            |
 
 J per active token is not a row field. The `inference` view derives it for AgentX rows as
 `1 ÷ ((1 − s) ÷ joules_per_total_token + s ÷ joules_per_output_token)` under
@@ -440,7 +443,8 @@ JSON contains `metadata` and the selected `rows`. Metadata records package versi
 query URL, retrieval time, requested display model/date, date-selection mode,
 workload, optional raw-model filter, coverage counts, model keys, and non-finite
 value count. Selected rows retain optional nested data and additional raw metrics,
-subject to the numeric sanitation described above.
+subject to the numeric sanitation described above. `outside_requested_scope` counts
+every other row of the response, AgentX rows included. It gives no reason per row.
 
 Each artifact's request URL and retrieval time must come from its own metadata or
 manifest; never reuse either value from another artifact.
@@ -457,6 +461,9 @@ the following original fields, plus the documented power/energy/telemetry metric
 | Observation and producer   | `date`, `run_url`, optional `workflow_run_id`, `run_started_at`                                                                                  |
 | Logical snapshot           | `curve_date`, `curve_workflow_run_id`, `curve_run_started_at`                                                                                    |
 
+The CSV has no columns for `avg_total_gpu_power_w`, `total_gpu_energy_j`,
+`prefill_gpu_energy_j` and `decode_gpu_energy_j`. Read them from `result.json`.
+
 IDs can arrive as strings, including values beyond JavaScript's safe integer range;
 preserve them exactly. Retain the complete run URL, including any `/attempts/` path.
 Single-turn rows commonly omit producer workflow IDs/start times, while snapshot
@@ -467,8 +474,9 @@ are absent. Preserve source timestamps as supplied.
 
 Apply the [shared GPU topology rule](../SKILL.md#evidence-and-interpretation) to
 CSV additions and prose. For example, raw role counts `64/64`, `disagg=false` and
-TP8/EP8 establish neither 64 nor 8 physical GPUs. Keep those configuration values
-and an unknown physical total until producer allocation evidence resolves it.
+TP8/EP8 establish neither 64 nor 8 physical GPUs. The measured GPU count does, and every
+row with `power_valid: 1` has one. Without it and without producer allocation evidence,
+keep those configuration values and an unknown physical total.
 Equal roles can overlap; verified disaggregated pools can be distinct.
 
 Optional `workers`, `power_audit`, and `power_invalid_reasons` are top-level row
