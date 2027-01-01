@@ -3,21 +3,21 @@
 import * as d3 from 'd3';
 import { type ReactNode, useMemo, useState } from 'react';
 
-import { UbenchxDataTable, useUbenchxChartView } from '@/components/ubenchx/chart-view';
+import {
+  linePlotHeight,
+  UbenchxChartFrame,
+  type UbenchxCsv,
+} from '@/components/ubenchx/chart-view';
 import { useSeriesLegend } from '@/components/ubenchx/use-series-legend';
 import ChartLegend from '@/components/ui/chart-legend';
-import { ChartSection } from '@/components/ui/chart-section';
-import { track } from '@/lib/analytics/analytics';
 import { D3Chart } from '@/lib/d3-chart/D3Chart';
 import type { CustomLayerConfig, RenderContext } from '@/lib/d3-chart/D3Chart/types';
 import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
-import { exportToCsv } from '@/lib/export/csv-export';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import {
   formatTrainium3Tick,
-  type Trn3Csv,
   type Trn3Point,
   type Trn3Series,
   type Trn3TooltipContent,
@@ -89,12 +89,11 @@ export function MatmulChart({
   caption: ReactNode;
   footer?: ReactNode;
   /** Builds the table behind the chart for the CSV export. */
-  csv: () => Trn3Csv;
+  csv: () => UbenchxCsv;
 }) {
   const locale = useLocale();
   const theme = useTrainium3Theme();
   const [legendExpanded, setLegendExpanded] = useState(true);
-  const { view, toggle } = useUbenchxChartView(chartId, test);
   const keys = useMemo(() => series.map((entry) => entry.key), [series]);
   const { hidden, select, remove, reset, onItemHover, onItemHoverEnd } = useSeriesLegend(
     keys,
@@ -260,138 +259,122 @@ export function MatmulChart({
   }, [visiblePoints, chartId]);
 
   return (
-    <ChartSection
+    <UbenchxChartFrame
       chartId={chartId}
-      analyticsPrefix="ubenchx"
-      zoomResetEvent={`ubenchx_zoom_reset_${chartId}`}
+      test={test}
+      caption={caption}
+      footer={footer}
+      csv={csv}
       setIsLegendExpanded={setLegendExpanded}
-      exportFileName={`InferenceX_${chartId}`}
-      hideImageExport={view === 'table'}
-      leadingControls={toggle}
-      onExportCsv={() => {
-        const table = csv();
-        exportToCsv(`InferenceX_${chartId}`, table.headers, table.rows, table.notes);
-        track('ubenchx_csv_exported', { test });
-      }}
     >
-      {view === 'table' ? (
-        <>
-          <figcaption>{caption}</figcaption>
-          <div className="mt-3">
-            <UbenchxDataTable table={csv()} testId={`${chartId}-table`} />
-          </div>
-          {footer && <div data-slot="chart-footer">{footer}</div>}
-        </>
-      ) : (
-        <D3Chart<Trn3Point>
-          chartId={chartId}
-          caption={caption}
-          footer={footer}
-          displayIdentity={theme}
-          data={visiblePoints}
-          height={460}
-          margin={{ top: 24, right: 20, bottom: 62, left: 78 }}
-          watermark="logo"
-          grabCursor
-          xScale={{ type: x.scale, domain: xDomain, nice: false }}
-          yScale={{
-            type: y.scale === 'linear' ? 'linear' : 'log',
-            domain: yDomain,
-            nice: y.scale === 'linear',
-          }}
-          xAxis={{
-            label: x.label,
-            // On a narrow plot every other tick is dropped, so the labels do not run together.
-            tickValues: (scale) => {
-              const [start, end] = scale.range() as [number, number];
-              const crowded = Math.abs(end - start) / x.tickValues.length < MIN_TICK_SPACING;
-              return x.tickValues.filter((_, index) => !crowded || index % 2 === 0);
+      <D3Chart<Trn3Point>
+        chartId={chartId}
+        caption={caption}
+        footer={footer}
+        displayIdentity={theme}
+        data={visiblePoints}
+        height={linePlotHeight}
+        margin={{ top: 24, right: 20, bottom: 62, left: 78 }}
+        watermark="logo"
+        grabCursor
+        xScale={{ type: x.scale, domain: xDomain, nice: false }}
+        yScale={{
+          type: y.scale === 'linear' ? 'linear' : 'log',
+          domain: yDomain,
+          nice: y.scale === 'linear',
+        }}
+        xAxis={{
+          label: x.label,
+          // On a narrow plot every other tick is dropped, so the labels do not run together.
+          tickValues: (scale) => {
+            const [start, end] = scale.range() as [number, number];
+            const crowded = Math.abs(end - start) / x.tickValues.length < MIN_TICK_SPACING;
+            return x.tickValues.filter((_, index) => !crowded || index % 2 === 0);
+          },
+          tickFormat: (value) => x.tickFormat(Number(value)),
+        }}
+        yAxis={{
+          label: y.label,
+          tickCount: 6,
+          tickValues: yTickValues,
+          tickFormat: (value) => (y.tickFormat ?? formatTrainium3Tick)(Number(value)),
+        }}
+        layers={[
+          referenceLayer,
+          {
+            type: 'line',
+            key: `trn3-line-${chartId}`,
+            lines,
+            config: {
+              getColor: (key) => seriesByKey.get(key)?.color ?? '#888',
+              getStrokeDasharray: (key) => seriesByKey.get(key)?.dash ?? 'none',
+              strokeWidth: 2,
+              // Straight segments: nothing is implied between two measured widths.
+              curve: d3.curveLinear,
             },
-            tickFormat: (value) => x.tickFormat(Number(value)),
-          }}
-          yAxis={{
-            label: y.label,
-            tickCount: 6,
-            tickValues: yTickValues,
-            tickFormat: (value) => (y.tickFormat ?? formatTrainium3Tick)(Number(value)),
-          }}
-          layers={[
-            referenceLayer,
-            {
-              type: 'line',
-              key: `trn3-line-${chartId}`,
-              lines,
-              config: {
-                getColor: (key) => seriesByKey.get(key)?.color ?? '#888',
-                getStrokeDasharray: (key) => seriesByKey.get(key)?.dash ?? 'none',
-                strokeWidth: 2,
-                // Straight segments: nothing is implied between two measured widths.
-                curve: d3.curveLinear,
-              },
+          },
+          {
+            type: 'point',
+            key: `trn3-points-${chartId}`,
+            data: visiblePoints,
+            config: {
+              getCx: () => 0,
+              getCy: () => 0,
+              getX: (point) => point.x,
+              getY: (point) => point.y,
+              getColor: (point) => seriesByKey.get(point.seriesKey)?.color ?? '#888',
+              getRadius: () => 4,
+              stroke: 'var(--card)',
+              getStrokeWidth: () => 1.5,
+              keyFn: (point) => `${point.seriesKey}-${point.x}`,
+              maxPoints: Infinity,
             },
-            {
-              type: 'point',
-              key: `trn3-points-${chartId}`,
-              data: visiblePoints,
-              config: {
-                getCx: () => 0,
-                getCy: () => 0,
-                getX: (point) => point.x,
-                getY: (point) => point.y,
-                getColor: (point) => seriesByKey.get(point.seriesKey)?.color ?? '#888',
-                getRadius: () => 4,
-                stroke: 'var(--card)',
-                getStrokeWidth: () => 1.5,
-                keyFn: (point) => `${point.seriesKey}-${point.x}`,
-                maxPoints: Infinity,
-              },
-            },
-            flagLayer,
-          ]}
-          zoom={{ enabled: true, resetEventName: `ubenchx_zoom_reset_${chartId}` }}
-          tooltip={{
-            rulerType: 'crosshair',
-            getRulerX: (point, scale) => (scale as Scale)(point.x),
-            getRulerY: (point, scale) => scale(point.y),
-            attachToLayer: 2,
-            content: (point, isPinned) => {
-              const entry = seriesByKey.get(point.seriesKey);
-              if (!entry) return '';
-              return chartHoverCard(
-                { ...tooltip(point, entry), color: entry.color },
-                { pinned: isPinned },
-              );
-            },
-          }}
-          legendElement={
-            <ChartLegend
-              variant="sidebar"
-              disableActiveSort
-              isLegendExpanded={legendExpanded}
-              onExpandedChange={setLegendExpanded}
-              legendItems={series.map((entry) => ({
-                name: entry.key,
-                label: entry.label,
-                accessibleLabel: trainium3LegendName(locale, entry.label, entry.section),
-                section: entry.section,
-                color: entry.color,
-                lineDasharray: entry.dash ?? 'none',
-                forceLineSwatch: true,
-                isActive: !hidden.has(entry.key),
-                onClick: select,
-              }))}
-              onItemRemove={remove}
-              onItemHover={onItemHover}
-              onItemHoverEnd={onItemHoverEnd}
-              reset={{
-                id: `${chartId}-reset-filter`,
-                disabled: hidden.size === 0,
-                onClick: reset,
-              }}
-            />
-          }
-        />
-      )}
-    </ChartSection>
+          },
+          flagLayer,
+        ]}
+        zoom={{ enabled: true, resetEventName: `ubenchx_zoom_reset_${chartId}` }}
+        tooltip={{
+          rulerType: 'crosshair',
+          getRulerX: (point, scale) => (scale as Scale)(point.x),
+          getRulerY: (point, scale) => scale(point.y),
+          attachToLayer: 2,
+          content: (point, isPinned) => {
+            const entry = seriesByKey.get(point.seriesKey);
+            if (!entry) return '';
+            return chartHoverCard(
+              { ...tooltip(point, entry), color: entry.color },
+              { pinned: isPinned },
+            );
+          },
+        }}
+        legendElement={
+          <ChartLegend
+            variant="sidebar"
+            disableActiveSort
+            isLegendExpanded={legendExpanded}
+            onExpandedChange={setLegendExpanded}
+            legendItems={series.map((entry) => ({
+              name: entry.key,
+              label: entry.label,
+              accessibleLabel: trainium3LegendName(locale, entry.label, entry.section),
+              section: entry.section,
+              color: entry.color,
+              lineDasharray: entry.dash ?? 'none',
+              forceLineSwatch: true,
+              isActive: !hidden.has(entry.key),
+              onClick: select,
+            }))}
+            onItemRemove={remove}
+            onItemHover={onItemHover}
+            onItemHoverEnd={onItemHoverEnd}
+            reset={{
+              id: `${chartId}-reset-filter`,
+              disabled: hidden.size === 0,
+              onClick: reset,
+            }}
+          />
+        }
+      />
+    </UbenchxChartFrame>
   );
 }

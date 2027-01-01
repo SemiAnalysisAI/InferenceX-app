@@ -79,7 +79,7 @@ export function aicpuOffloadTests() {
         // The values are read from a figure, and the caption says so on the page.
         .and('contain', 'digitized from the article’s figure');
       // One graph, no selector.
-      cy.contains('legend', 'Chart config').should('not.exist');
+      cy.get('#ubenchx-controls').should('not.exist');
 
       cy.get(POINTS).should('have.length', 12);
       withSeries((series, body) => {

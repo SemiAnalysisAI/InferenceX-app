@@ -102,7 +102,7 @@ export function TopologyMenu({
   return (
     <div
       id={`${ID}-menu`}
-      className="no-export flex flex-col gap-3 overflow-y-auto border-t border-border/60 bg-card p-3 text-card-foreground lg:absolute lg:bottom-3 lg:left-3 lg:top-14 lg:w-[21rem] lg:rounded-lg lg:border lg:shadow-lg"
+      className="no-export flex flex-col gap-3 overflow-y-auto border-t border-border/60 bg-card p-3 text-card-foreground lg:absolute lg:bottom-3 lg:left-3 lg:top-14 lg:w-[21rem] lg:rounded-lg lg:border"
       data-testid={`${ID}-menu`}
     >
       {/* The camera buttons stay at the top of the menu however far its contents are scrolled. */}
@@ -137,11 +137,11 @@ export function TopologyMenu({
           {t.resetView}
         </Button>
       </div>
-      <section className="shrink-0 rounded-lg border border-border/60">
+      <section className="shrink-0 border-y border-border">
         <h3>
           <button
             type="button"
-            className="flex w-full items-center gap-1.5 rounded-lg px-3 py-2 text-left text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex min-h-11 w-full items-center gap-1.5 rounded-lg py-2 text-left text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-9"
             aria-expanded={settingsOpen}
             aria-controls={`${ID}-menu-settings`}
             data-testid={`${ID}-menu-settings-toggle`}
@@ -155,7 +155,7 @@ export function TopologyMenu({
           </button>
         </h3>
         {settingsOpen && (
-          <div id={`${ID}-menu-settings`} className="space-y-3 px-3 pb-3">
+          <div id={`${ID}-menu-settings`} className="space-y-3 pb-3">
             <div className="grid min-w-0 gap-3 sm:grid-cols-3 lg:grid-cols-1">
               <Trn3Select
                 id={`${ID}-color`}
@@ -192,7 +192,7 @@ export function TopologyMenu({
             </div>
             <div className="flex flex-wrap gap-x-6 gap-y-2">
               {toggles.map((toggle) => (
-                <div key={toggle.id} className="flex items-center gap-2">
+                <div key={toggle.id} className="flex min-h-11 items-center gap-2 md:min-h-8">
                   <Switch
                     id={toggle.id}
                     data-testid={toggle.id}

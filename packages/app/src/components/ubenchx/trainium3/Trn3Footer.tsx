@@ -27,9 +27,12 @@ export function Trn3Footer({
   const locale = useLocale();
   const t = STRINGS[locale];
   return (
-    <div className="mt-3">
+    <div className="mt-4 min-w-0 space-y-1">
       <ResultContext locale={locale} layout="footer" source="SemiAnalysis InferenceX™" />
-      <p className="text-xs text-muted-foreground" data-testid={`${set}-${result.test}-sources`}>
+      <p
+        className="text-xs leading-5 text-muted-foreground"
+        data-testid={`${set}-${result.test}-sources`}
+      >
         {t.sources}
         {result.metadata.sources.map((source, index) => (
           <span key={source.path}>
@@ -38,7 +41,7 @@ export function Trn3Footer({
               href={source.url}
               target="_blank"
               rel="noopener noreferrer"
-              className={`${sourceLinkClassName} break-all`}
+              className={`${sourceLinkClassName} wrap-anywhere`}
             >
               {source.path.slice(source.path.lastIndexOf('/') + 1)}
             </a>

@@ -168,6 +168,7 @@ export function AsyncCopyVsTmaContent() {
       // from one envelope point to the next.
       xScale="log"
       xTicks={sizes}
+      xAxis={{ tickThinning: 'power-of-two' }}
       curve="linear"
       series={series}
       references={blackwellLoadReferenceLines(ASYNC_COPY_VS_TMA_RESULT, chart, metric, shared)}

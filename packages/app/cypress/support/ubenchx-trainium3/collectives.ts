@@ -590,9 +590,24 @@ export function collectivesTests() {
       cy.viewport(390, 760);
       cy.visit(trainium3Path(SLUG), dismissStarModal);
       chartPoints(CHART).should('have.length', 118);
+      const disclosure = '[data-testid="ubenchx-chart-controls"]';
+      cy.get(disclosure)
+        .should('have.attr', 'aria-expanded', 'false')
+        .and('contain', 'All-gather')
+        .and('contain', 'World size')
+        .and('contain', 'Trainium3 (dual switch plane)')
+        .and('contain', 'Bus bandwidth (GB/s)');
+      cy.get(`#${CHART} [data-testid="d3-chart-svg"]`).should(($plot) => {
+        expect($plot[0].getBoundingClientRect().top).to.be.lessThan(760);
+      });
+      cy.get(disclosure).click();
       cy.get(`[data-testid="${ID}-tray"]`).scrollIntoView().should('be.visible');
       toggleTray('trainium3n');
       chartPoints(CHART).should('have.length', 150);
+      cy.get(disclosure).click();
+      cy.get(disclosure).should('contain', 'Trainium3n (single switch plane)');
+      cy.get(disclosure).click();
+      expectTrays(['trainium3', 'trainium3n']);
       cy.document().then((document) => {
         // Nothing makes the page scroll sideways.
         expect(document.documentElement.scrollWidth).to.be.at.most(

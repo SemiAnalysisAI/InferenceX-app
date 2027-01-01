@@ -1,14 +1,12 @@
 'use client';
 
 import * as d3 from 'd3';
-import { type ReactNode, useMemo, useState, useSyncExternalStore } from 'react';
-import { useTheme } from 'next-themes';
-import { isDarkTheme } from '@/lib/themes/themes';
+import { type ReactNode, useMemo, useState } from 'react';
 import { generateVendorColors, getVendor } from '@/lib/charts/dynamic-colors';
 
 import ChartLegend, { type LegendSwitchConfig } from '@/components/ui/chart-legend';
-import { ChartSection } from '@/components/ui/chart-section';
 import { TABLE_HEAD_CELL_STYLE, TABLE_HEAD_ROW_STYLE } from '@/components/ui/control-styles';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import { ResultContext, sourceLinkClassName } from '@/components/ui/result-context';
@@ -21,7 +19,6 @@ import {
 } from '@/components/ui/select';
 import { track } from '@/lib/analytics/analytics';
 import { D3Chart } from '@/lib/d3-chart/D3Chart';
-import { exportToCsv } from '@/lib/export/csv-export';
 import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { useLocale } from '@/lib/i18n/use-locale';
 import type { Locale } from '@/lib/i18n/i18n';
@@ -29,8 +26,9 @@ import { useChartChoice } from '@/hooks/useChartChoice';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useScrollFade } from '@/hooks/useScrollFade';
 
+import styles from './ubenchx.module.css';
 import { UbenchxHub } from './UbenchxHub';
-import { UbenchxDataTable, useUbenchxChartView } from './chart-view';
+import { linePlotHeight, UbenchxChartFrame } from './chart-view';
 import { useHighContrastColors } from './use-high-contrast-colors';
 import { deviceSpecs } from './device-specs';
 import trainium3 from './data/trainium3-bandwidth.json';
@@ -43,8 +41,7 @@ import {
 } from './ubenchx-transform';
 import { MethodologyFold } from './MethodologyFold';
 import { useSeriesLegend } from './use-series-legend';
-
-const subscribeNoop = () => () => {};
+import { useTrainium3Theme } from './trainium3/use-trainium3-theme';
 
 const GPU_COLORS: Record<string, string> = {
   'B300 SXM': 'oklch(0.62 0.15 128)',
@@ -107,6 +104,7 @@ const STRINGS = {
     bwTitle: 'Bandwidth vs Message Size',
     bwY: 'Bandwidth (TB/s)',
     xAxis: 'Message Size',
+    noData: 'No bandwidth measurements available.',
     yMetric: 'Y-axis',
     yMetricTooltip:
       'The measurement plotted on the Y-axis, either memory bandwidth utilization, copy bandwidth or latency.',
@@ -152,6 +150,7 @@ const STRINGS = {
     bwTitle: '带宽 vs 消息大小',
     bwY: '带宽（TB/s）',
     xAxis: '消息大小',
+    noData: '暂无带宽测量数据。',
     yMetric: 'Y 轴',
     yMetricTooltip: '图表 Y 轴显示的测量值，可选显存带宽利用率、拷贝带宽或延迟。',
     peakNote: 'MBU 按各设备的峰值带宽计算',
@@ -322,7 +321,6 @@ function UbenchxChart({
 }) {
   const t = STRINGS[locale];
   const [legendExpanded, setLegendExpanded] = useState(true);
-  const { view, toggle } = useUbenchxChartView(chartId, 'mem-bw');
   const { hidden } = legend;
   const visiblePoints = useMemo(
     () => allPoints.filter((p) => !hidden.has(p.gpuKey)),
@@ -380,130 +378,114 @@ function UbenchxChart({
   );
 
   return (
-    <ChartSection
+    <UbenchxChartFrame
       chartId={chartId}
-      analyticsPrefix="ubenchx"
-      zoomResetEvent={`ubenchx_zoom_reset_${chartId}`}
+      test="mem-bw"
+      caption={caption}
+      footer={footer}
+      csv={() => memBwCsvTable(visiblePoints)}
       setIsLegendExpanded={setLegendExpanded}
-      exportFileName={`InferenceX_${chartId}`}
-      hideImageExport={view === 'table'}
-      leadingControls={toggle}
-      onExportCsv={() => {
-        const { headers, rows } = memBwCsvTable(visiblePoints);
-        exportToCsv(`InferenceX_${chartId}`, headers, rows);
-        track('ubenchx_csv_exported', { test: 'mem-bw' });
-      }}
     >
-      {view === 'table' ? (
-        <>
-          <figcaption>{caption}</figcaption>
-          <div className="mt-3">
-            <UbenchxDataTable table={memBwCsvTable(visiblePoints)} testId={`${chartId}-table`} />
-          </div>
-          <div data-slot="chart-footer">{footer}</div>
-        </>
-      ) : (
-        <D3Chart<ChartPoint>
-          chartId={chartId}
-          caption={caption}
-          footer={footer}
-          displayIdentity={theme}
-          data={visiblePoints}
-          height={440}
-          margin={{ top: 24, right: 20, bottom: 62, left: 78 }}
-          watermark="logo"
-          grabCursor
-          xScale={{ type: 'log', domain: xDomain, nice: false }}
-          yScale={{
-            type: yScaleType,
-            domain: yDomain,
-            nice: yScaleType === 'linear' && !percent,
-          }}
-          xAxis={{
-            label: t.xAxis,
-            tickCount: 8,
-            tickValues: xTickValues,
-            tickFormat: (value) => formatBytes(Number(value)),
-          }}
-          yAxis={{
-            label: yLabel,
-            tickCount: 6,
-            tickValues: yTickValues,
-            tickFormat: (value) => {
-              const v = Number(value);
-              if (v === 0) return '0';
-              if (v >= 1000) return `${Number((v / 1000).toFixed(v >= 10000 ? 0 : 1))}k`;
-              if (v >= 1) return String(Number(v.toFixed(v >= 100 ? 0 : v >= 10 ? 1 : 2)));
-              return String(Number(v.toPrecision(2)));
+      <D3Chart<ChartPoint>
+        chartId={chartId}
+        caption={caption}
+        footer={footer}
+        displayIdentity={theme}
+        data={visiblePoints}
+        height={linePlotHeight}
+        margin={{ top: 24, right: 20, bottom: 62, left: 78 }}
+        watermark="logo"
+        grabCursor
+        xScale={{ type: 'log', domain: xDomain, nice: false }}
+        yScale={{
+          type: yScaleType,
+          domain: yDomain,
+          nice: yScaleType === 'linear' && !percent,
+        }}
+        xAxis={{
+          label: t.xAxis,
+          tickCount: 8,
+          tickValues: xTickValues,
+          tickFormat: (value) => formatBytes(Number(value)),
+        }}
+        yAxis={{
+          label: yLabel,
+          tickCount: 6,
+          tickValues: yTickValues,
+          tickFormat: (value) => {
+            const v = Number(value);
+            if (v === 0) return '0';
+            if (v >= 1000) return `${Number((v / 1000).toFixed(v >= 10000 ? 0 : 1))}k`;
+            if (v >= 1) return String(Number(v.toFixed(v >= 100 ? 0 : v >= 10 ? 1 : 2)));
+            return String(Number(v.toPrecision(2)));
+          },
+        }}
+        layers={[
+          {
+            type: 'line',
+            key: `ubenchx-line-${chartId}`,
+            lines,
+            config: {
+              getColor: (key) => colors[key] ?? '#888',
+              strokeWidth: 2.25,
+              curve: d3.curveMonotoneX,
             },
-          }}
-          layers={[
-            {
-              type: 'line',
-              key: `ubenchx-line-${chartId}`,
-              lines,
-              config: {
-                getColor: (key) => colors[key] ?? '#888',
-                strokeWidth: 2.25,
-                curve: d3.curveMonotoneX,
-              },
+          },
+          {
+            type: 'point',
+            key: `ubenchx-points-${chartId}`,
+            data: drawnPoints,
+            config: {
+              getCx: () => 0,
+              getCy: () => 0,
+              getX: (point) => point.x,
+              getY: (point) => point.y,
+              getColor: (point) => colors[point.gpuKey] ?? '#888',
+              getRadius: (point) => (denseKeys.has(point.gpuKey) ? 1.75 : 3.5),
+              stroke: 'var(--background)',
+              getStrokeWidth: (point) => (denseKeys.has(point.gpuKey) ? 0 : 1),
+              keyFn: (point) => `${point.gpuKey}-${point.bytes}`,
+              maxPoints: Infinity,
             },
-            {
-              type: 'point',
-              key: `ubenchx-points-${chartId}`,
-              data: drawnPoints,
-              config: {
-                getCx: () => 0,
-                getCy: () => 0,
-                getX: (point) => point.x,
-                getY: (point) => point.y,
-                getColor: (point) => colors[point.gpuKey] ?? '#888',
-                getRadius: (point) => (denseKeys.has(point.gpuKey) ? 1.75 : 3.5),
-                stroke: 'var(--background)',
-                getStrokeWidth: (point) => (denseKeys.has(point.gpuKey) ? 0 : 1),
-                keyFn: (point) => `${point.gpuKey}-${point.bytes}`,
-                maxPoints: Infinity,
-              },
-            },
-          ]}
-          zoom={{
-            enabled: true,
-            resetEventName: `ubenchx_zoom_reset_${chartId}`,
-          }}
-          tooltip={{
-            rulerType: 'crosshair',
-            getRulerX: (point, scale) => (scale as d3.ScaleLogarithmic<number, number>)(point.x),
-            getRulerY: (point, scale) => scale(point.y),
-            attachToLayer: 1,
-            content: (point, isPinned) => formatTooltip(point, isPinned, STRINGS[locale], colors),
-          }}
-          legendElement={
-            <ChartLegend
-              variant="sidebar"
-              isLegendExpanded={legendExpanded}
-              onExpandedChange={setLegendExpanded}
-              legendItems={gpuKeys.map((key) => ({
-                name: key,
-                label: key,
-                color: colors[key] ?? '#888',
-                lineDasharray: 'none',
-                isActive: !hidden.has(key),
-                onClick: legend.select,
-              }))}
-              onItemRemove={legend.remove}
-              onItemHover={legend.onItemHover}
-              onItemHoverEnd={legend.onItemHoverEnd}
-              switches={legendSwitches}
-              reset={{
-                id: 'ubenchx-reset-filter',
-                disabled: hidden.size === 0,
-                onClick: legend.reset,
-              }}
-            />
-          }
-        />
-      )}
-    </ChartSection>
+          },
+        ]}
+        zoom={{
+          enabled: true,
+          resetEventName: `ubenchx_zoom_reset_${chartId}`,
+        }}
+        tooltip={{
+          rulerType: 'crosshair',
+          getRulerX: (point, scale) => (scale as d3.ScaleLogarithmic<number, number>)(point.x),
+          getRulerY: (point, scale) => scale(point.y),
+          attachToLayer: 1,
+          content: (point, isPinned) => formatTooltip(point, isPinned, STRINGS[locale], colors),
+        }}
+        legendElement={
+          <ChartLegend
+            variant="sidebar"
+            isLegendExpanded={legendExpanded}
+            onExpandedChange={setLegendExpanded}
+            legendItems={gpuKeys.map((key) => ({
+              name: key,
+              label: key,
+              color: colors[key] ?? '#888',
+              lineDasharray: 'none',
+              isActive: !hidden.has(key),
+              onClick: legend.select,
+            }))}
+            onItemRemove={legend.remove}
+            onItemHover={legend.onItemHover}
+            onItemHoverEnd={legend.onItemHoverEnd}
+            switches={legendSwitches}
+            reset={{
+              id: 'ubenchx-reset-filter',
+              disabled: hidden.size === 0,
+              onClick: legend.reset,
+            }}
+          />
+        }
+      />
+    </UbenchxChartFrame>
   );
 }
 
@@ -534,24 +516,12 @@ function DeviceSpecs({ children }: { children: ReactNode }) {
       >
         {children}
       </div>
-      {fade && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute right-0 top-5 bottom-0 w-4 bg-linear-to-l from-card to-transparent md:hidden"
-        />
-      )}
     </div>
   );
 }
 
 export function UbenchxContent() {
-  const { resolvedTheme } = useTheme();
-  const hydrated = useSyncExternalStore(
-    subscribeNoop,
-    () => true,
-    () => false,
-  );
-  const theme = hydrated && isDarkTheme(resolvedTheme) ? 'dark' : 'light';
+  const theme = useTrainium3Theme();
   const [highContrast, setHighContrast] = useChartChoice('u_hc', ['0', '1']);
   const locale = useLocale();
   const t = STRINGS[locale];
@@ -581,11 +551,19 @@ export function UbenchxContent() {
     [viewResults, metric.key],
   );
 
+  const sizeRange = useMemo(() => {
+    const [low, high] = d3.extent(points, (point) => point.bytes);
+    return low === undefined || high === undefined
+      ? ''
+      : `${formatBytes(low)} – ${formatBytes(high)}`;
+  }, [points]);
+
   const hub = (
     <UbenchxHub
       current="mem-bw"
+      comparison={{ count: viewResults.length, device: sizeRange }}
       chartControls={
-        <div className="flex min-w-0 flex-col space-y-1.5">
+        <div className="flex min-w-0 flex-col gap-1">
           <LabelWithTooltip
             htmlFor="ubenchx-metric-select"
             label={t.yMetric}
@@ -605,7 +583,7 @@ export function UbenchxContent() {
             >
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent className={styles.options} collisionPadding={12}>
               {Y_METRICS.map((m) => (
                 <SelectItem key={m.key} value={m.key}>
                   {t[m.label]}
@@ -622,7 +600,7 @@ export function UbenchxContent() {
     return (
       <div className="flex flex-col gap-4">
         {hub}
-        <p className="text-sm text-muted-foreground">No data available</p>
+        <EmptyState bare>{t.noData}</EmptyState>
       </div>
     );
   }
@@ -669,7 +647,7 @@ export function UbenchxContent() {
         footer={
           <div className="mt-3">
             <ResultContext locale={locale} layout="footer" source="SemiAnalysis InferenceX™" />
-            <div className="mt-3 max-w-[80ch] space-y-1.5 text-xs leading-5 text-muted-foreground">
+            <div className="mt-3 max-w-[80ch] space-y-2 text-sm leading-6 text-muted-foreground">
               <MethodologyFold title={t.methodology} testId="ubenchx">
                 <p>{t.protocolNote}</p>
                 <p data-testid="ubenchx-trainium3-bins">{t.trainiumBins(TRAINIUM3_BINS)}</p>
@@ -681,7 +659,7 @@ export function UbenchxContent() {
               </MethodologyFold>
             </div>
             <DeviceSpecs>
-              <table className="text-left text-xs text-muted-foreground tabular-nums max-md:[&_td]:pl-3">
+              <table className="w-full text-left text-sm tabular-nums max-md:[&_td]:pl-3">
                 <thead>
                   <tr className={TABLE_HEAD_ROW_STYLE}>
                     {specHeaders.map((header, index) => (
@@ -718,7 +696,7 @@ export function UbenchxContent() {
                 </tbody>
               </table>
             </DeviceSpecs>
-            <p className="mt-3 text-xs text-muted-foreground">
+            <p className="mt-3 text-xs leading-5 text-muted-foreground wrap-anywhere">
               {t.sources}
               {sourceUrls.map((url, index) => {
                 const name = url.slice(url.lastIndexOf('/') + 1);

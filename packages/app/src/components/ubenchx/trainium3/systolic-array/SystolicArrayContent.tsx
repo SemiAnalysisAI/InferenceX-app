@@ -20,6 +20,7 @@ import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import { UbenchxHub } from '../../UbenchxHub';
+import styles from '../../ubenchx.module.css';
 import { useTrainium3Theme } from '../use-trainium3-theme';
 import { Trn3Select } from '../Trn3Select';
 import {
@@ -243,7 +244,7 @@ export function SystolicArrayContent() {
         }
       />
 
-      <section>
+      <section className={styles.result}>
         <figure className="relative min-w-0">
           <Card
             className={`relative ${SYSTOLIC_ROLE_CLASSES}`}
@@ -255,7 +256,7 @@ export function SystolicArrayContent() {
               hideZoomReset
               hidePngAspectRatio
               exportFileName={`InferenceX_${ID}_n${model.n}`}
-              className="md:absolute md:right-6 md:top-6 md:z-10 md:mb-0"
+              className="md:absolute md:z-10 md:mb-0"
             />
             <div id={ID} data-export-width="live" className="min-w-0">
               <figcaption className="md:pr-24">
@@ -293,7 +294,7 @@ export function SystolicArrayContent() {
                 </p>
               )}
 
-              <div className="mt-4 flex flex-wrap items-center gap-2">
+              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-3 [&_button]:shadow-none">
                 {/* A PNG export leaves out the playback buttons and keeps the cycle counter. */}
                 <div className="no-export contents">
                   <Button
@@ -327,7 +328,7 @@ export function SystolicArrayContent() {
                     <ChevronRight aria-hidden="true" />
                   </Button>
                   <Button
-                    variant="outline"
+                    variant="brand"
                     size="sm"
                     className={FOCUS_RING}
                     data-testid="systolic-play"
@@ -362,7 +363,7 @@ export function SystolicArrayContent() {
                 <span
                   role="status"
                   aria-live="polite"
-                  className="ml-1 text-sm text-muted-foreground tabular-nums"
+                  className="ml-auto text-sm font-medium tabular-nums"
                   data-testid="systolic-status"
                 >
                   {frame.phase !== 'empty' && (

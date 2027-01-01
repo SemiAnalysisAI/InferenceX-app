@@ -8,12 +8,15 @@ export function spacedTrainium3Ticks(
   ticks: readonly number[],
   position: (value: number) => number,
   spacing: number,
+  stride: 'nth' | 'power-of-two' = 'nth',
 ): number[] {
   const gaps = ticks
     .slice(1)
     .map((tick, index) => Math.abs(position(tick) - position(ticks[index])));
   const tightest = Math.min(...gaps.filter((gap) => gap > 0));
-  const step = Number.isFinite(tightest) ? Math.max(1, Math.ceil(spacing / tightest)) : 1;
+  const minimum = Number.isFinite(tightest) ? Math.max(1, Math.ceil(spacing / tightest)) : 1;
+  // With 2^n intervals, doubling the stride keeps both ends labeled as the plot narrows.
+  const step = stride === 'power-of-two' ? 2 ** Math.ceil(Math.log2(minimum)) : minimum;
   return ticks.filter((_, index) => index % step === 0);
 }
 

@@ -9,6 +9,7 @@ import { useLocale } from '@/lib/i18n/use-locale';
 import { track } from '@/lib/analytics/analytics';
 import { huaweiTestPath } from './huawei/tests';
 import { huaweiSkuConfigurations } from './huawei-sku-configurations';
+import styles from './ubenchx.module.css';
 
 const STRINGS = {
   en: {
@@ -63,20 +64,20 @@ export function HuaweiSkuConfigurations() {
   const locale = useLocale();
   const t = STRINGS[locale];
   return (
-    <section data-testid="huawei-sku-configurations">
+    <section className={styles.result} data-testid="huawei-sku-configurations">
       <figure className="relative min-w-0">
         <Card>
           <figcaption>
             <Heading as="h2" level="card">
               {t.title}
             </Heading>
-            <p className="mt-1 max-w-4xl text-sm text-muted-foreground">{t.intro}</p>
+            <p className="mt-1 max-w-4xl text-sm leading-6 text-muted-foreground">{t.intro}</p>
           </figcaption>
           <p className="mt-3 text-xs text-muted-foreground lg:hidden">{t.scroll}</p>
           <div className="mt-3 overflow-x-auto" tabIndex={0} role="region" aria-label={t.title}>
-            <table className="w-full text-sm" data-testid="huawei-sku-table">
+            <table className={styles.skus} data-testid="huawei-sku-table">
               <thead>
-                <tr className={TABLE_HEAD_ROW_STYLE}>
+                <tr className={`${TABLE_HEAD_ROW_STYLE} bg-muted`}>
                   {t.columns.map((label, index) => (
                     <th
                       key={label}
@@ -95,8 +96,8 @@ export function HuaweiSkuConfigurations() {
                     data-sku={row.sku}
                     className={
                       row.hasCoreProfileMeasurements
-                        ? 'border-t border-border/30 bg-muted/20'
-                        : 'border-t border-border/30'
+                        ? 'border-t border-border bg-accent'
+                        : 'border-t border-border/30 bg-card'
                     }
                   >
                     <th scope="row" className="px-4 py-2.5 text-left whitespace-nowrap font-medium">
@@ -129,11 +130,11 @@ export function HuaweiSkuConfigurations() {
               </tbody>
             </table>
           </div>
-          <div className="mt-3 space-y-2 rounded-lg bg-muted/30 px-4 py-3">
+          <div className="mt-4 rounded-lg bg-muted px-4 py-3">
             <p className="text-sm max-w-4xl">{t.measured}</p>
             <IntentPrefetchLink
               href={`${locale === 'zh' ? '/zh' : ''}${huaweiTestPath('core-memory-profile')}`}
-              className="text-sm underline underline-offset-4"
+              className="inline-flex min-h-11 items-center text-sm font-medium text-brand underline underline-offset-4"
               onClick={() => track('ubenchx_sku_profiles_opened', { gpu: 'PR_9579' })}
             >
               {t.profiles}
@@ -141,7 +142,7 @@ export function HuaweiSkuConfigurations() {
           </div>
           <div className="mt-3">
             <ResultContext locale={locale} layout="footer" source="SemiAnalysis InferenceX™" />
-            <p className="mt-2 text-xs leading-5 text-muted-foreground/70">{t.notes}</p>
+            <p className="mt-2 max-w-4xl text-xs leading-5 text-muted-foreground">{t.notes}</p>
           </div>
         </Card>
       </figure>

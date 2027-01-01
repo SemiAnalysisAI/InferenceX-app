@@ -3,7 +3,14 @@
 import type * as d3 from 'd3';
 import { useCallback, useMemo } from 'react';
 
-import { Heading } from '@/components/ui/heading';
+import { Heading, HeadingQualifier } from '@/components/ui/heading';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { contrastColors } from '@/lib/d3-chart/contrast-colors';
 import { useLocale } from '@/lib/i18n/use-locale';
 
@@ -18,6 +25,7 @@ import {
   type RubinColumnGroup,
   type RubinColumnValueScale,
 } from '../RubinColumnChart';
+import styles from './MmaBestK.module.css';
 import { MMA_BEST_K_RESULT, type MmaBestKEntry } from './result';
 
 const TEST = 'mma-best-k';
@@ -31,8 +39,11 @@ const LABEL_INSET = 6;
 
 const EN = {
   aria: 'Rubin tcgen05.mma chart: the best FLOPs per cycle per SM at each K, grouped by format',
-  title: 'FLOP per K dim on SM107 Rubin tcgen05 MMA',
+  title: 'Best MMA throughput by K',
   yLabel: 'Best FLOPs per cycle per SM',
+  inspect: 'Inspect format and K',
+  measured: 'Measured',
+  unit: 'FLOPs / cycle / SM',
   formats: {
     bf16: 'BF16',
     fp8: 'FP8 E4M3',
@@ -62,8 +73,11 @@ const EN = {
 
 const ZH: typeof EN = {
   aria: 'Rubin tcgen05.mma 图表：各 K 下的最佳每周期每 SM FLOPs，按格式分组',
-  title: 'SM107 Rubin tcgen05 MMA 各 K 维度的 FLOP',
+  title: '各 K 值下的最佳 MMA 吞吐量',
   yLabel: '最佳每周期每 SM 的 FLOPs',
+  inspect: '查看格式和 K 值',
+  measured: '实测',
+  unit: '每周期每 SM 的 FLOPs',
   formats: {
     bf16: 'BF16',
     fp8: 'FP8 E4M3',
@@ -95,8 +109,14 @@ const STRINGS = { en: EN, zh: ZH } as const;
 
 const count = (value: number) => value.toLocaleString('en-US');
 const kKey = (k: number) => `k-${k}`;
+const barKey = (entry: MmaBestKEntry) => `${entry.format}-${entry.k}`;
 
 const { smClockMhz, sms, mmaBestPerK, marketedFlopPerCycleSm } = MMA_BEST_K_RESULT;
+/** The selected bar and its hover card both use the unrounded rate and the format's reference. */
+const marketedShare = (entry: MmaBestKEntry) =>
+  (100 * entry.flopPerCycleSm) / marketedFlopPerCycleSm[entry.format];
+const shareLabel = (entry: MmaBestKEntry) => `${marketedShare(entry).toFixed(1)}%`;
+
 /** PFLOP/s of one GPU at a rate per SM and cycle. */
 const perGpu = (flopPerCycleSm: number) => (flopPerCycleSm * sms * smClockMhz * 1e6) / 1e15;
 const KS = [...new Set(mmaBestPerK.map((entry) => entry.k))].toSorted((a, b) => a - b);
@@ -174,6 +194,7 @@ export function MmaBestKContent() {
       { x, y }: { x: RubinColumnBandScale; y: RubinColumnValueScale },
       data: MmaBestKEntry[],
       shown: ReadonlySet<string>,
+      reading?: MmaBestKEntry,
     ) => {
       const barsOf = (format: MmaFormat) => data.filter((entry) => entry.format === format);
       const base = y(0);
@@ -193,6 +214,7 @@ export function MmaBestKContent() {
             .style('pointer-events', 'none');
           return line;
         })
+        .attr('data-line-key', MARKETED)
         .attr('data-format', (format) => format)
         .attr('data-value', (format) => marketedFlopPerCycleSm[format]);
       lines
@@ -212,12 +234,30 @@ export function MmaBestKContent() {
       if (marketed.nodes().some((label) => label.getComputedTextLength() + BAR_GAP > x.step()))
         marketed.text((format) => count(marketedFlopPerCycleSm[format]));
 
+      // Identical reference values share a baseline. Stagger just the close pairs on narrow screens.
+      marketed.attr('dy', (format, index, labels) => {
+        const previous = MMA_FORMATS[index - 1];
+        if (
+          previous === undefined ||
+          marketedFlopPerCycleSm[format] !== marketedFlopPerCycleSm[previous]
+        )
+          return null;
+        return labels[index].getComputedTextLength() + BAR_GAP > x.step()
+          ? -LABEL_PX - BAR_GAP
+          : null;
+      });
+
       const bars = group
         .selectAll<SVGGElement, MmaBestKEntry>('g.rubin-mma-bar')
-        .data(data, (entry) => `${entry.format}-${entry.k}`)
+        .data(data, barKey)
         .join((enter) => {
           const bar = enter.append('g').attr('class', 'rubin-mma-bar');
-          bar.append('rect').attr('class', 'rubin-mma-bar-fill');
+          // The gap between adjacent bars accepts a tap without changing the painted width.
+          bar
+            .append('rect')
+            .attr('class', 'rubin-mma-bar-fill')
+            .attr('stroke', 'transparent')
+            .attr('stroke-width', BAR_GAP);
           for (const label of ['rubin-mma-bar-value', 'rubin-mma-bar-k'])
             bar
               .append('text')
@@ -232,8 +272,9 @@ export function MmaBestKContent() {
         .attr(
           'aria-label',
           (entry) =>
-            `${t.formats[entry.format]}, ${t.kLabel(entry.k)}: ${count(Math.round(entry.flopPerCycleSm))}`,
+            `${t.formats[entry.format]}, ${t.kLabel(entry.k)}: ${count(entry.flopPerCycleSm)} ${t.unit}`,
         )
+        .attr('data-line-key', (entry) => kKey(entry.k))
         .attr('data-format', (entry) => entry.format)
         .attr('data-k', (entry) => entry.k)
         .attr('data-value', (entry) => entry.flopPerCycleSm);
@@ -246,6 +287,31 @@ export function MmaBestKContent() {
         .attr('y', (entry) => y(entry.flopPerCycleSm))
         .attr('height', (entry) => Math.max(0, base - y(entry.flopPerCycleSm)))
         .attr('fill', fill);
+
+      // Bracket the inspected bar in the gap. Leave the top open so even a near-peak
+      // measurement keeps its true height and the red marketed line stays legible.
+      bars
+        .selectAll<SVGGElement, MmaBestKEntry>('g.rubin-mma-selection')
+        .data((entry) => (entry === reading ? [entry] : []))
+        .join((enter) => {
+          const bracket = enter
+            .append('g')
+            .attr('class', 'rubin-mma-selection')
+            .attr('aria-hidden', 'true')
+            .attr('pointer-events', 'none')
+            .attr('fill', 'none')
+            .attr('stroke-linejoin', 'round');
+          bracket.append('path').attr('stroke', 'white').attr('stroke-width', 3);
+          bracket.append('path').attr('stroke', 'var(--foreground)').attr('stroke-width', 1.5);
+          return bracket;
+        })
+        .selectAll<SVGPathElement, MmaBestKEntry>('path')
+        .attr('d', (entry) => {
+          const { x: left, width } = geometry(entry);
+          const top = y(entry.flopPerCycleSm) + 1;
+          return `M${left - 1.5},${top}V${base + 1.5}H${left + width + 1.5}V${top}`;
+        });
+
       const centre = (entry: MmaBestKEntry) => geometry(entry).x + geometry(entry).width / 2;
       const room = (entry: MmaBestKEntry) => geometry(entry).width - 4;
       const value = bars
@@ -270,17 +336,19 @@ export function MmaBestKContent() {
     [colors, marketedColor, t],
   );
 
+  const barLabel = (entry: MmaBestKEntry) => `${t.formats[entry.format]} · ${t.kLabel(entry.k)}`;
+
   const tooltip = (entry: MmaBestKEntry) => {
     const marketed = marketedFlopPerCycleSm[entry.format];
     return {
-      title: `${t.formats[entry.format]} · ${t.kLabel(entry.k)}`,
+      title: barLabel(entry),
       color: colors.get(entry.k)!,
       metrics: [
-        { label: t.tooltip.rate, value: count(Math.round(entry.flopPerCycleSm)) },
+        { label: t.tooltip.rate, value: count(entry.flopPerCycleSm) },
         { label: t.tooltip.marketed, value: count(marketed) },
         {
           label: t.tooltip.ofMarketed,
-          value: `${((100 * entry.flopPerCycleSm) / marketed).toFixed(1)}%`,
+          value: shareLabel(entry),
         },
         { label: t.tooltip.perGpu, value: `${perGpu(entry.flopPerCycleSm).toFixed(2)} PFLOP/s` },
         {
@@ -310,6 +378,82 @@ export function MmaBestKContent() {
         y={{ label: t.yLabel, domain: [0, 110_000], tickValues: Y_TICKS, tickFormat: count }}
         draw={draw}
         tooltip={tooltip}
+        readout={(entry, shown, visible, inspect) => (
+          <div className={styles.reading} role="status">
+            <div className={styles.context}>
+              <Select
+                value={barKey(entry)}
+                onValueChange={(key) => {
+                  const selected = visible.find((bar) => barKey(bar) === key);
+                  if (selected) inspect(selected);
+                }}
+              >
+                <SelectTrigger
+                  aria-label={`${t.inspect}, ${barLabel(entry)}`}
+                  data-testid={`${CHART}-inspect`}
+                  className="no-export max-w-full font-semibold"
+                >
+                  <SelectValue>{barLabel(entry)}</SelectValue>
+                </SelectTrigger>
+                <SelectContent collisionPadding={12} className={styles.choices}>
+                  {visible.map((bar) => (
+                    <SelectItem key={barKey(bar)} value={barKey(bar)}>
+                      {barLabel(bar)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <span className="export-only hidden text-sm font-semibold">{barLabel(entry)}</span>
+              <span className="text-muted-foreground">{t.unit}</span>
+            </div>
+            <div className={styles.rate}>
+              <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                <span
+                  aria-hidden="true"
+                  className="h-2.5 w-2 rounded-xs"
+                  style={{ background: colors.get(entry.k) }}
+                />
+                {t.measured}
+              </span>{' '}
+              <strong>{count(Math.round(entry.flopPerCycleSm))}</strong>
+            </div>
+            {shown.has(MARKETED) && (
+              <>
+                <div className={styles.rate}>
+                  <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                    <span
+                      aria-hidden="true"
+                      className="w-3.5 border-t-2 border-dashed"
+                      style={{ borderColor: marketedColor }}
+                    />
+                    {t.tooltip.marketed}
+                  </span>{' '}
+                  <strong>{count(marketedFlopPerCycleSm[entry.format])}</strong>
+                </div>
+                <div className={`${styles.rate} ${styles.share}`}>
+                  <span className="text-muted-foreground">{t.tooltip.ofMarketed}</span>{' '}
+                  <strong className="text-brand">{shareLabel(entry)}</strong>
+                  <div aria-hidden="true" className={styles.scale}>
+                    <span style={{ width: `${marketedShare(entry)}%` }} />
+                  </div>
+                </div>
+              </>
+            )}
+            {entry.format === 'nvfp4-sparse' && (
+              <p className="col-span-full mt-2 text-xs leading-5 text-muted-foreground">
+                {t.tooltip.sparseSummary}
+              </p>
+            )}
+            <div className={`no-export ${styles.keys}`} aria-hidden="true">
+              {KS.filter((k) => shown.has(kKey(k))).map((k) => (
+                <span key={k} className={entry.k === k ? 'font-semibold' : undefined}>
+                  <span className="size-2 rounded-full" style={{ background: colors.get(k) }} />
+                  {t.kLabel(k)}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
         csv={() => ({
           headers: [
             'format',
@@ -341,6 +485,7 @@ export function MmaBestKContent() {
           <div className="md:pr-64">
             <Heading as="h2" level="card">
               {t.title}
+              <HeadingQualifier>Rubin SM107 · tcgen05.mma</HeadingQualifier>
             </Heading>
           </div>
         }

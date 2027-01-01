@@ -3,16 +3,18 @@
 import * as d3 from 'd3';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
-import { UbenchxDataTable, useUbenchxChartView } from '@/components/ubenchx/chart-view';
+import {
+  linePlotHeight,
+  UbenchxChartFrame,
+  type UbenchxCsv,
+} from '@/components/ubenchx/chart-view';
 import { useSeriesLegend } from '@/components/ubenchx/use-series-legend';
 import ChartLegend from '@/components/ui/chart-legend';
-import { ChartSection } from '@/components/ui/chart-section';
-import { track } from '@/lib/analytics/analytics';
+import type { ChartHeight } from '@/hooks/useResponsiveChartDimensions';
 import { D3Chart } from '@/lib/d3-chart/D3Chart';
 import type { CustomLayerConfig, LayerConfig, RenderContext } from '@/lib/d3-chart/D3Chart/types';
 import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
-import { exportToCsv } from '@/lib/export/csv-export';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import type { Trainium3Row } from './dataset';
@@ -121,12 +123,6 @@ export interface Trn3TooltipContent {
   summary?: string;
 }
 
-export interface Trn3Csv {
-  headers: string[];
-  rows: (string | number | boolean | null)[][];
-  notes?: string[];
-}
-
 /** Axis tick text: whole numbers above 100, three significant digits below 1. */
 export function formatTrainium3Tick(value: number): string {
   if (value === 0) return '0';
@@ -192,7 +188,7 @@ export function Trn3LineChart({
   caption,
   footer,
   csv,
-  height = 440,
+  height = linePlotHeight,
   curve = 'monotone',
   legendKey,
   legend = true,
@@ -218,9 +214,10 @@ export function Trn3LineChart({
     /**
      * How `minTickSpacing` thins the ticks. `nth` (default) keeps every second (third, …) one,
      * for evenly spaced ticks. `gap` keeps each tick that is drawn far enough after the last one
-     * kept, for ticks that are not evenly spaced.
+     * kept, for ticks that are not evenly spaced. `power-of-two` doubles the stride on
+     * sweeps with 2^n intervals so both endpoints stay labeled.
      */
-    tickThinning?: 'nth' | 'gap';
+    tickThinning?: 'nth' | 'gap' | 'power-of-two';
     tickFormat: (value: number) => string;
   };
   y: {
@@ -243,8 +240,8 @@ export function Trn3LineChart({
   caption: ReactNode;
   footer?: ReactNode;
   /** Builds the table behind the chart for the CSV export. */
-  csv?: () => Trn3Csv;
-  height?: number;
+  csv?: () => UbenchxCsv;
+  height?: ChartHeight;
   /** How a line joins its points: a smooth monotone curve, straight segments, or steps. */
   curve?: keyof typeof CURVES;
   /** What the marks mean, under the legend's entries. */
@@ -265,7 +262,6 @@ export function Trn3LineChart({
   const locale = useLocale();
   const theme = useTrainium3Theme();
   const [legendExpanded, setLegendExpanded] = useState(true);
-  const { view, toggle } = useUbenchxChartView(chartId, test);
   const keys = useMemo(() => series.map((entry) => entry.key), [series]);
   const { hidden, select, remove, reset, onItemHover, onItemHoverEnd } = useSeriesLegend(
     keys,
@@ -352,8 +348,12 @@ export function Trn3LineChart({
     // A function places its own ticks on the drawn scale.
     if (typeof tickValues === 'function') return (scale: unknown) => tickValues(scale as Scale);
     if (minTickSpacing === undefined) return [...tickValues];
-    const thin = tickThinning === 'gap' ? gapSpacedTrainium3Ticks : spacedTrainium3Ticks;
-    return (scale: unknown) => thin(tickValues, (value) => (scale as Scale)(value), minTickSpacing);
+    return (scale: unknown) => {
+      const position = (value: number) => (scale as Scale)(value);
+      return tickThinning === 'gap'
+        ? gapSpacedTrainium3Ticks(tickValues, position, minTickSpacing)
+        : spacedTrainium3Ticks(tickValues, position, minTickSpacing, tickThinning);
+    };
   }, [x.tickValues, x.minTickSpacing, x.tickThinning]);
 
   const denseKeys = useMemo(
@@ -1003,35 +1003,15 @@ export function Trn3LineChart({
   );
 
   return (
-    <ChartSection
+    <UbenchxChartFrame
       chartId={chartId}
-      analyticsPrefix="ubenchx"
-      zoomResetEvent={`ubenchx_zoom_reset_${chartId}`}
+      test={test}
+      caption={caption}
+      footer={footer}
+      csv={csv}
       setIsLegendExpanded={setLegendExpanded}
-      exportFileName={`InferenceX_${chartId}`}
-      hideImageExport={view === 'table'}
-      leadingControls={csv ? toggle : undefined}
-      onExportCsv={
-        csv
-          ? () => {
-              const table = csv();
-              exportToCsv(`InferenceX_${chartId}`, table.headers, table.rows, table.notes);
-              track('ubenchx_csv_exported', { test });
-            }
-          : undefined
-      }
     >
-      {view === 'table' && csv ? (
-        <>
-          <figcaption>{caption}</figcaption>
-          <div className="mt-3">
-            <UbenchxDataTable table={csv()} testId={`${chartId}-table`} />
-          </div>
-          {footer && <div data-slot="chart-footer">{footer}</div>}
-        </>
-      ) : (
-        chart
-      )}
-    </ChartSection>
+      {chart}
+    </UbenchxChartFrame>
   );
 }

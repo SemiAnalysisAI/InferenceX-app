@@ -255,6 +255,12 @@ export function MmaContent() {
       <UbenchxHub
         hardware="blackwell"
         current={TEST}
+        chartSummary={[
+          t.metrics[metric],
+          modes.join(', '),
+          layouts.join(', '),
+          `M ${sizes.join(', ')}`,
+        ]}
         chartControls={
           <>
             <Trn3Select

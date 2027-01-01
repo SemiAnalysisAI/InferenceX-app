@@ -245,7 +245,7 @@ export function topologySelectionTests() {
       cy.get(SCHEMATIC).should('contain', 'switch trays (not drawn)');
 
       // The controls of the view are in the scene's menu, not in the hub's chart config.
-      cy.contains('legend', 'Chart config').should('not.exist');
+      cy.get('#ubenchx-controls').should('not.exist');
       cy.get(MENU).should('not.exist');
       cy.get(MENU_TOGGLE).should('have.attr', 'aria-expanded', 'false').and('contain', 'Menu');
       openSettings();

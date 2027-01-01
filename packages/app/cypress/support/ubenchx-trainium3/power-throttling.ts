@@ -1,3 +1,4 @@
+import { expectObservedChartWidth } from '../chart-width';
 import {
   chartPoint,
   chartPoints,
@@ -440,6 +441,7 @@ export function powerThrottlingDetailTests() {
       emulateReducedMotion('no-preference');
       cy.visit(trainium3Path(SLUG), dismissStarModal);
       ready();
+      expectObservedChartWidth(CHART);
       cy.get(MOTION).should('have.attr', 'data-trn3-motion-runs', '0');
       paths().then((defaultPaths) => {
         // The switch starts one motion of the drawn series; at rest they are the other profile's.
@@ -506,6 +508,9 @@ export function powerThrottlingDetailTests() {
       ready();
       cy.get(`#${CHART} path[data-line-key]`).should('have.length', 4);
       cy.get(`#${CHART} g.trn3-band`).should('have.length', 4);
+      cy.get('[data-testid="ubenchx-chart-controls"]').focus();
+      cy.press(Cypress.Keyboard.Keys.SPACE);
+      cy.get('[data-testid="ubenchx-chart-controls"]').should('have.attr', 'aria-expanded', 'true');
       for (const selector of [PROFILE, METRIC, SCOPE])
         cy.get(`[data-testid="${selector}"]`).should('be.visible');
       // One profile at a time fits the screen: nothing scrolls sideways.

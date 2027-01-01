@@ -432,7 +432,7 @@ export function HeatmapMatrix({
       </svg>
       {shown && entry && (
         <div
-          className="pointer-events-none absolute z-20 w-max max-w-64 -translate-x-1/2 rounded-md border border-border bg-popover p-2.5 text-xs leading-4 text-popover-foreground shadow-md"
+          className="pointer-events-none absolute z-20 w-max max-w-64 -translate-x-1/2 rounded-lg border border-foreground/30 bg-popover p-3 text-sm leading-5 text-popover-foreground"
           style={{
             left: `clamp(8rem, ${tooltipLeft}%, calc(100% - 8rem))`,
             top: `calc(${tooltipTop}% + 6px)`,

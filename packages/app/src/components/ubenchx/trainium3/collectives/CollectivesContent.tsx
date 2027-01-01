@@ -7,6 +7,7 @@ import { useChartChoice, useChartChoices } from '@/hooks/useChartChoice';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useLocale } from '@/lib/i18n/use-locale';
 
+import { MethodologyFold } from '../../MethodologyFold';
 import { UbenchxHub } from '../../UbenchxHub';
 import { formatBytes } from '../../ubenchx-transform';
 import { trainium3Number } from '../dataset';
@@ -163,11 +164,12 @@ const STRINGS = {
     list: (items: readonly string[]) =>
       items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`,
     titles: {
-      'world-size': (subject: string, generations: string, build: string) =>
-        `${subject} by world size on ${generations}: ${build}`,
-      'two-node-connection': (subject: string, generations: string, build: string) =>
-        `${subject} by 2-node connection on ${generations}: ${build}`,
+      'world-size': (subject: string) => `${subject} by world size`,
+      'two-node-connection': (subject: string) => `${subject} by 2-node connection`,
     },
+    buildLine: (generations: string, build: string) => `on ${generations}: ${build}`,
+    runDetails: 'Run details',
+    runDetailsLnc: 'Run details and Intra-LNC setup',
     builds: {
       trainium3: 'pre-release build, Neuron runtime 2.35+',
       trainium3n: 'pre-release build',
@@ -177,11 +179,9 @@ const STRINGS = {
     stack: (software: CollectiveSoftware) =>
       `driver ${software.driver}, runtime-lib ${software.runtime_lib}, collectives ${software.collectives}, tools ${software.tools}`,
     dateSeparator: ', ',
-    qualifiers: {
-      trainium3: (instance: string, stack: string, setup: string, dates: string) =>
-        `${instance} UltraServer (4 nodes), silicon revision v2 · ${stack} · ${setup} · ${dates}`,
-      trainium3n: (instance: string, stack: string, setup: string, dates: string) =>
-        `${instance} UltraServer (4 nodes) · ${stack} · ${setup} · ${dates}`,
+    systems: {
+      trainium3: (instance: string) => `${instance} UltraServer (4 nodes), silicon revision v2`,
+      trainium3n: (instance: string) => `${instance} UltraServer (4 nodes)`,
     },
     comparedStack: (name: string, instance: string, stack: string, dates: string) =>
       `${name} (${instance}): ${stack}, ${dates}`,
@@ -329,25 +329,24 @@ const STRINGS = {
     list: (items: readonly string[]) =>
       items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`,
     titles: {
-      'world-size': (subject: string, generations: string, build: string) =>
-        `${subject} by world size on ${generations}: ${build}`,
-      'two-node-connection': (subject: string, generations: string, build: string) =>
-        `${subject} by 2-node connection on ${generations}: ${build}`,
+      'world-size': (subject: string) => `${subject}（按通信组规模）`,
+      'two-node-connection': (subject: string) => `${subject}（按双节点连接方式）`,
     },
+    buildLine: (generations: string, build: string) => `${generations} · ${build}`,
+    runDetails: '测试详情',
+    runDetailsLnc: '测试详情与 Intra-LNC 配置',
     builds: {
-      trainium3: 'pre-release build, Neuron runtime 2.35+',
-      trainium3n: 'pre-release build',
-      both: 'pre-release builds',
+      trainium3: '预发布版本，Neuron runtime 2.35+',
+      trainium3n: '预发布版本',
+      both: '预发布版本',
     },
     setup: 'nccom-test，bf16，LNC=2，HBM 缓冲区',
     stack: (software: CollectiveSoftware) =>
       `driver ${software.driver}，runtime-lib ${software.runtime_lib}，collectives ${software.collectives}，tools ${software.tools}`,
     dateSeparator: '、',
-    qualifiers: {
-      trainium3: (instance: string, stack: string, setup: string, dates: string) =>
-        `${instance} UltraServer（4 个节点），硅片修订版 v2 · ${stack} · ${setup} · ${dates}`,
-      trainium3n: (instance: string, stack: string, setup: string, dates: string) =>
-        `${instance} UltraServer（4 个节点） · ${stack} · ${setup} · ${dates}`,
+    systems: {
+      trainium3: (instance: string) => `${instance} UltraServer（4 个节点），硅片修订版 v2`,
+      trainium3n: (instance: string) => `${instance} UltraServer（4 个节点）`,
     },
     comparedStack: (name: string, instance: string, stack: string, dates: string) =>
       `${name}（${instance}）：${stack}，${dates}`,
@@ -543,8 +542,8 @@ export function CollectivesContent() {
   );
   const generationList = t.list(drawnGenerations.map((generation) => t.generations[generation]));
   const subject = t.subjects[metric](t.collectives[collective]);
-  const title = t.titles[comparison](
-    subject,
+  const title = t.titles[comparison](subject);
+  const buildLine = t.buildLine(
     generationList,
     t.builds[drawnGenerations.length > 1 ? 'both' : (drawnGenerations[0] ?? 'trainium3')],
   );
@@ -552,7 +551,7 @@ export function CollectivesContent() {
   // The intra-LNC exchange, when it is one of the lines: another benchmark on another build.
   const intraLnc = model.find((entry) => entry.run.benchmark === 'nki-sendrecv');
 
-  const qualifier = useMemo(() => {
+  const runDetails = useMemo(() => {
     // The stacks below are those of the nccom-test runs.
     const tool = model.filter((entry) => entry.run.benchmark === 'nccom-test');
     const dates = (generation: CollectiveGeneration) =>
@@ -573,7 +572,7 @@ export function CollectivesContent() {
     );
     const parts =
       drawn.length === 1
-        ? [t.qualifiers[drawn[0]](instance(drawn[0]), stack(drawn[0]), t.setup, dates(drawn[0]))]
+        ? [t.systems[drawn[0]](instance(drawn[0])), stack(drawn[0]), t.setup, dates(drawn[0])]
         : [
             ...drawn.map((generation) =>
               t.comparedStack(
@@ -596,7 +595,7 @@ export function CollectivesContent() {
               intraLnc.run.run_date!,
             ),
           ]),
-    ].join(' · ');
+    ];
   }, [model, intraLnc, t]);
 
   // The jobs both selected trays ran, as the hint under the control names them.
@@ -694,6 +693,12 @@ export function CollectivesContent() {
       <UbenchxHub
         hardware="trainium3"
         current={TEST}
+        chartSummary={[
+          t.collectives[collective],
+          t.comparisons[comparison],
+          generations.map((value) => t.trays[value]).join(', '),
+          t.metrics[metric],
+        ]}
         chartControls={
           <>
             <Trn3Select
@@ -730,13 +735,13 @@ export function CollectivesContent() {
                     ? t.trayHints[comparison]
                     : undefined
               }
-              // Both chips with their full names on one line.
-              className="sm:col-span-2"
+              className="col-span-2 xl:col-span-1"
               test={TEST}
               control="switch_tray"
             />
             <Trn3Select
               id="trainium3-collectives-metric"
+              className="col-span-2 xl:col-span-1"
               label={t.metric}
               tooltip={t.metricTooltip}
               value={metric}
@@ -778,8 +783,27 @@ export function CollectivesContent() {
           <div className="md:pr-64">
             <Heading as="h2" level="card">
               {title}
-              <HeadingQualifier>{unbroken(qualifier)}</HeadingQualifier>
+              <HeadingQualifier>
+                {buildLine}
+                {/* The PNG keeps all run conditions, independent of the disclosure state. */}
+                <span className="export-only hidden">
+                  <span className="mt-1 block whitespace-normal">
+                    {unbroken(runDetails.join(' · '))}
+                  </span>
+                </span>
+              </HeadingQualifier>
             </Heading>
+            <div className="no-export">
+              <MethodologyFold title={intraLnc ? t.runDetailsLnc : t.runDetails} testId={CHART}>
+                <ul className="divide-y divide-border border-y border-border text-sm leading-5">
+                  {runDetails.map((part) => (
+                    <li key={part} className="py-2">
+                      {unbroken(part)}
+                    </li>
+                  ))}
+                </ul>
+              </MethodologyFold>
+            </div>
           </div>
         }
         footer={<Trn3Footer result={COLLECTIVES_RESULT} />}

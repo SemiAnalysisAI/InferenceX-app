@@ -18,7 +18,7 @@ const RESULTS = Object.entries(TPC_SKYLINE_RUNS).map(([key, run]) =>
 export function TpcSkylineContent() {
   return (
     <div className="flex flex-col gap-4">
-      <UbenchxHub current="tpc-skyline" />
+      <UbenchxHub current="tpc-skyline" comparison={{ count: RESULTS.length, device: 'NVIDIA' }} />
       <TpcGroupings results={RESULTS} />
       <HuaweiSkuConfigurations />
     </div>

@@ -60,6 +60,9 @@ describe('uBenchX Rubin set', () => {
     it(`draws the SM-to-SM heatmap with its block means${prefix && ' in Chinese'}`, () => {
       cy.visit(`${prefix}/ubx/rubin/sm-l2-latency`);
       if (!prefix) assertSelectedSet('rubin');
+      cy.get('[data-testid="ubenchx-hardware-profile"]')
+        .should('be.visible')
+        .and('have.attr', 'href', `${prefix}/ubx/tpc-skyline`);
       cy.get('[data-testid="sm-l2-heatmap"] svg image').should('have.attr', 'href');
       cy.get('[data-testid="sm-l2-block-mean"]').should('have.length', 4);
       cy.get('[data-testid="sm-l2-block-mean"]').first().should('contain', '29.3');
@@ -68,6 +71,28 @@ describe('uBenchX Rubin set', () => {
         .should('contain', 'die 0 [14, 12, 12, 8, 1, 1, 1, 1, 1]')
         .and('contain', 'die 1 [14, 12, 12, 8, 1, 1, 1, 1, 1, 1, 1, 1, 1]');
     });
+
+  it('inspects SM pairs from the keyboard and keeps the far edge in view on a phone', () => {
+    cy.viewport(390, 844);
+    cy.visit('/ubx/rubin/sm-l2-latency');
+    const matrix = '[data-testid="sm-l2-heatmap"]';
+    const tooltip = '[data-testid="sm-l2-tooltip"]';
+    cy.get(`${matrix} svg image`).should('have.attr', 'href');
+    cy.get(matrix).scrollIntoView().focus();
+    cy.press(Cypress.Keyboard.Keys.RIGHT);
+    cy.get(tooltip).should('be.visible').and('contain', 'cycles');
+    cy.get(`${matrix} output`).should('contain', 'cycles');
+    cy.get(`${matrix} svg g.crosshair rect`).should('have.length', 2);
+    cy.press(Cypress.Keyboard.Keys.END);
+    cy.get(matrix).should(($matrix) => {
+      const box = $matrix[0];
+      expect(box.scrollLeft).to.be.greaterThan(0);
+      expect(box.scrollWidth).to.be.greaterThan(box.clientWidth);
+    });
+    cy.press(Cypress.Keyboard.Keys.ESC);
+    cy.get(tooltip).should('not.be.visible');
+    cy.get(`${matrix} svg g.crosshair rect`).should('not.exist');
+  });
 
   it('draws the latency sweep: a line per placement, the remote-L2 mark and both cross-die gaps', () => {
     cy.visit('/ubx/rubin/latency-sweep');
@@ -184,6 +209,43 @@ describe('uBenchX Rubin set', () => {
         'nvfp4-sparse': 98304,
       });
     });
+  });
+
+  it('separates identical reference labels on the narrowest phone', () => {
+    cy.viewport(320, 720);
+    cy.visit('/zh/ubx/rubin/mma-best-k');
+    cy.get(`#${BEST_K} .rubin-mma-marketed[data-value="32768"] text`).should(($labels) => {
+      expect($labels).to.have.length(2);
+      const [left, right] = [...$labels].map((label) => label.getBoundingClientRect());
+      const horizontal = right.left - left.right;
+      const vertical = left.top - right.bottom;
+      expect(Math.max(horizontal, vertical)).to.be.greaterThan(0);
+    });
+  });
+
+  it('shows the tapped bar measurement on a phone, and keeps it in sync with the legend', () => {
+    cy.viewport(390, 844);
+    cy.visit('/ubx/rubin/mma-best-k');
+    cy.get('[data-testid="ubenchx-hardware-profile"]')
+      .should('be.visible')
+      .and('contain', 'VR NVL72')
+      .and('contain', '212 SMs')
+      .and('have.attr', 'href', '/ubx/rubin/sm-l2-latency');
+    const readout = `#${BEST_K} figcaption [role="status"]`;
+    cy.get(readout).should('contain', 'BF16 · K 16').and('contain', 'Marketed 8,192');
+    cy.get(`#${BEST_K} .rubin-mma-bar[data-format="nvfp4"][data-k="128"]`).then(($bar) => {
+      const value = Math.round(Number($bar.attr('data-value'))).toLocaleString('en-US');
+      cy.wrap($bar).find('rect').click();
+      cy.get(readout).should('contain', 'NVFP4 dense · K 128').and('contain', value);
+    });
+    // Tap the header margin without scrolling the heading underneath the pinned tooltip.
+    const tooltip = `[data-chart-tooltip="${BEST_K}"]`;
+    cy.get(tooltip).should('be.visible');
+    cy.get('[data-testid="header"]').click(5, 28, { scrollBehavior: false });
+    cy.get(tooltip).should('not.be.visible');
+    cy.get(readout).should('contain', 'NVFP4 dense · K 128');
+    cy.get(legendLabel('k-64')).click({ scrollBehavior: 'center' });
+    cy.get(readout).should('contain', 'FP8 E4M3 · K 64').and('not.contain', 'Marketed');
   });
 
   it('draws tensor core throughput over time, a line per element format, with 0.1 s at the middle of a log time axis', () => {

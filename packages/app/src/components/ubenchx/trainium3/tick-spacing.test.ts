@@ -21,6 +21,11 @@ describe('spacedTrainium3Ticks', () => {
     expect(spacedTrainium3Ticks(SIZES, log(150), 44)).toEqual([256, 2048, 16384]);
   });
 
+  it('keeps both endpoints of a log sweep when every third label would drop the last', () => {
+    expect(spacedTrainium3Ticks(SIZES, log(150), 44, 'power-of-two')).toEqual([256, 4096, 65536]);
+    expect(spacedTrainium3Ticks(SIZES, log(1000), 44, 'power-of-two')).toEqual(SIZES);
+  });
+
   it('follows the tightest pair of unevenly placed ticks', () => {
     expect(spacedTrainium3Ticks([0, 100, 110, 300], linear, 20)).toEqual([0, 110]);
     expect(spacedTrainium3Ticks([0, 100, 110, 300], linear, 10)).toEqual([0, 100, 110, 300]);

@@ -28,6 +28,11 @@ describe('ubenchxTableColumns', () => {
   };
   const [series, bytes, note] = ubenchxTableColumns(table);
 
+  it('keeps just the row identity pinned when the measurement columns scroll', () => {
+    expect(ubenchxTableColumns(table).map((column) => column.pinned)).toEqual([true, false, false]);
+    expect(ubenchxTableColumns({ headers: ['cycles'], rows: [[32]] })[0].pinned).toBe(false);
+  });
+
   it('right-aligns a column whose filled cells are all numbers', () => {
     expect(series.align).toBe('left');
     expect(bytes.align).toBe('right');

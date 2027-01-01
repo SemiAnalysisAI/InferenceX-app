@@ -257,9 +257,9 @@ export function coreMemoryProfileTests() {
     it('keeps its Chinese copy on the /zh page and fits a phone screen', () => {
       cy.viewport(390, 844);
       cy.visit(huaweiPath(SLUG, 'zh'), dismissStarModal);
-      cy.get('[data-testid="ubenchx-set-huawei"]')
-        .should('have.attr', 'aria-pressed', 'true')
-        .and('have.text', 'Ascend 950PR');
+      cy.get('[data-testid="ubenchx-set-toggle"]')
+        .should('have.attr', 'data-hardware', 'huawei')
+        .and('contain', 'Ascend 950PR');
       cy.get('[data-testid="ubenchx-test-select"]').should('contain', '核心访存特征');
       cy.get('[data-testid="core-profile-hardware"]').should('not.exist');
       cy.get('[data-testid="sm-l2-heatmap"]').should('not.exist');

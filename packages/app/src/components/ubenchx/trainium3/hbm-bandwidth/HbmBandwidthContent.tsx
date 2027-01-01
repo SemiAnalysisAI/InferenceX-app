@@ -275,6 +275,11 @@ export function HbmBandwidthContent() {
       <UbenchxHub
         hardware="trainium3"
         current={TEST}
+        chartSummary={[
+          t.directions[direction],
+          scopes.map((value) => t.scopeOptions[value]).join(', '),
+          t.metrics[metric],
+        ]}
         chartControls={
           <>
             <Trn3Select

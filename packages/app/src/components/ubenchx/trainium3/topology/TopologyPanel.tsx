@@ -501,7 +501,7 @@ export function TopologyPanel({
 
   return (
     <aside
-      className="shrink-0 rounded-lg border border-border/60 bg-muted/30"
+      className="shrink-0 rounded-lg bg-muted"
       aria-labelledby={`${PANEL}-title`}
       data-testid={PANEL}
       data-selection={selectionKey(selection)}

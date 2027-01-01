@@ -57,7 +57,7 @@ export function Trn3MultiSelect<TValue extends string>({
 }) {
   const order = options.map((option) => option.value);
   return (
-    <div className={cn('flex min-w-0 flex-col space-y-1.5', className)}>
+    <div className={cn('flex min-w-0 flex-col gap-1', className)}>
       <LabelWithTooltip htmlFor={id} label={label} tooltip={tooltip} />
       <MultiSelect
         triggerId={id}

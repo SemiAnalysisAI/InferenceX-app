@@ -38,6 +38,7 @@ export function BytesInFlightView<TMetric extends string>({
   chartId,
   aria,
   metric,
+  chartSummary,
   leadingControls,
   controls,
   chartKey,
@@ -67,6 +68,7 @@ export function BytesInFlightView<TMetric extends string>({
     tooltip: string;
     onChange: (value: TMetric) => void;
   };
+  chartSummary?: readonly string[];
   /** A select the Y-axis choice sits under, such as which sweep is drawn: before the Y-axis. */
   leadingControls?: ReactNode;
   /** The view's own selects, after the Y-axis select. */
@@ -91,8 +93,8 @@ export function BytesInFlightView<TMetric extends string>({
     label?: string;
     tickFormat?: (value: number) => string;
     minTickSpacing?: number;
-    /** `gap` thins ticks that are not evenly spaced one by one; every nth is kept by default. */
-    tickThinning?: 'nth' | 'gap';
+    /** Use `power-of-two` for 2^n intervals or `gap` for individually spaced ticks. */
+    tickThinning?: 'nth' | 'gap' | 'power-of-two';
   };
   /** The range and ticks of the y axis, in place of zero to the largest value. */
   yAxis?: {
@@ -126,6 +128,7 @@ export function BytesInFlightView<TMetric extends string>({
       <UbenchxHub
         hardware="blackwell"
         current={test}
+        chartSummary={chartSummary}
         chartControls={
           <>
             {leadingControls}

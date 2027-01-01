@@ -11,6 +11,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { track } from '@/lib/analytics/analytics';
+import { cn } from '@/lib/shared/utils';
+
+import styles from '../ubenchx.module.css';
 
 /** One labelled select cell of a Trainium3 view's "Chart config" panel. */
 export function Trn3Select<TValue extends string>({
@@ -22,6 +25,7 @@ export function Trn3Select<TValue extends string>({
   onChange,
   test,
   control,
+  className,
 }: {
   /** Element id and test id. */
   id: string;
@@ -34,9 +38,10 @@ export function Trn3Select<TValue extends string>({
   test: string;
   /** Which control this is, for analytics (snake_case). */
   control: string;
+  className?: string;
 }) {
   return (
-    <div className="flex min-w-0 flex-col space-y-1.5">
+    <div className={cn('flex min-w-0 flex-col gap-1', className)}>
       <LabelWithTooltip htmlFor={id} label={label} tooltip={tooltip} />
       <Select
         value={value}
@@ -49,7 +54,7 @@ export function Trn3Select<TValue extends string>({
         <SelectTrigger id={id} data-testid={id} className="w-full">
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent className={styles.options} collisionPadding={12}>
           {options.map((option) => (
             <SelectItem key={option.value} value={option.value}>
               {option.label}

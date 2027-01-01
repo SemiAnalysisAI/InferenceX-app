@@ -26,6 +26,7 @@ import { useLocale } from '@/lib/i18n/use-locale';
 import { replaceClientSearch } from '@/lib/routing/client-navigation';
 
 import { UbenchxHub } from '../../UbenchxHub';
+import styles from '../../ubenchx.module.css';
 import { Trn3Footer } from '../Trn3Footer';
 import { SCENE_COLORS } from './colors';
 import { chipLabel, coreLabel, linkEnds } from './labels';
@@ -138,7 +139,7 @@ function SceneTooltip({ t, ref }: { t: TopologyStrings; ref: Ref<TooltipHandle> 
     <>
       {hover && (
         <div
-          className="no-export pointer-events-none absolute z-20 w-max max-w-64 rounded-md border border-border bg-popover p-2.5 text-xs leading-4 text-popover-foreground shadow-md"
+          className="no-export pointer-events-none absolute z-20 w-max max-w-64 rounded-lg border border-border bg-popover p-3 text-xs leading-5 text-popover-foreground"
           style={{
             left: hover.x,
             top: hover.y,
@@ -329,7 +330,7 @@ export function TopologyContent() {
       {/* The view's own controls are in the menu of the scene. */}
       <UbenchxHub hardware="trainium3" current={TEST} />
 
-      <section>
+      <section className={styles.result}>
         <figure className="relative min-w-0" data-testid={`${ID}-figure`}>
           <Card className="relative">
             <ChartButtons
@@ -340,7 +341,7 @@ export function TopologyContent() {
               onExportPng={() => captureRef.current?.()}
               onExportCsv={csv}
               exportFileName={`InferenceX_${ID}`}
-              className="md:absolute md:right-6 md:top-6 md:z-10 md:mb-0"
+              className="md:absolute md:z-10 md:mb-0"
             />
             <div id={ID} data-export-width="live" className="min-w-0">
               <figcaption className="md:pr-24">
@@ -350,16 +351,19 @@ export function TopologyContent() {
                 </Heading>
               </figcaption>
 
-              <div className="mt-4 min-w-0">
+              <div className="mt-3 min-w-0">
                 <div
-                  className="overflow-hidden rounded-lg"
-                  style={{ background: SCENE_COLORS.background }}
+                  className="overflow-hidden rounded-xl border border-border bg-card"
                   data-testid={`${ID}-scene`}
                   data-view={modelShown ? '3d' : '2d'}
                   data-color-mode={colorMode}
                 >
                   <div className="relative">
-                    <div ref={viewportRef} className="relative h-80 sm:h-[34rem] lg:h-[38rem]">
+                    <div
+                      ref={viewportRef}
+                      className="relative h-80 sm:h-[34rem] lg:h-[38rem]"
+                      style={{ background: SCENE_COLORS.background }}
+                    >
                       {modelMounted && (
                         <div className="absolute inset-0">
                           <Model
@@ -387,7 +391,7 @@ export function TopologyContent() {
                         type="button"
                         variant="outline"
                         size="xs"
-                        className="no-export absolute left-3 top-3 z-10"
+                        className="no-export absolute left-3 top-3 z-10 rounded-lg shadow-none"
                         aria-expanded={menuOpen}
                         aria-controls={`${ID}-menu`}
                         data-testid={`${ID}-menu-toggle`}
@@ -433,11 +437,7 @@ export function TopologyContent() {
                   </div>
                   {notice && (
                     <p
-                      className="no-export px-3 py-2 text-xs leading-4"
-                      style={{
-                        color: SCENE_COLORS.label,
-                        borderTop: `1px solid ${SCENE_COLORS.chip}`,
-                      }}
+                      className="no-export bg-muted px-3 py-2 text-xs leading-4 text-muted-foreground"
                       role="status"
                       data-testid={`${ID}-notice`}
                     >

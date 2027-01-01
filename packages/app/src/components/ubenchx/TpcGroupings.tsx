@@ -8,6 +8,7 @@ import { useLocale } from '@/lib/i18n/use-locale';
 
 import type { TpcSkylineViewResult } from './tpc-skyline-transform';
 import { MethodologyFold } from './MethodologyFold';
+import styles from './ubenchx.module.css';
 
 const STRINGS = {
   en: {
@@ -51,6 +52,24 @@ const STRINGS = {
 /** Environment fields under Methodology, in display order. */
 const SPEC_FIELDS = ['gpu', 'driver', 'cuda', 'container'] as const;
 
+/** Use one scale across GPUs and dies. The exact list remains available as table text. */
+function Skyline({ groups, peak }: { groups: readonly number[]; peak: number }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width={groups.length * 6}
+      height="24"
+      viewBox={`0 0 ${groups.length * 6} ${peak}`}
+      preserveAspectRatio="none"
+      className="shrink-0 fill-brand"
+    >
+      {groups.map((count, index) => (
+        <rect key={index} x={index * 6} y={peak - count} width="4" height={count} />
+      ))}
+    </svg>
+  );
+}
+
 /**
  * The measured TPC groupings of NVIDIA GPUs as one table: the TPCs of every GPC, and the GPC and
  * SM counts they add up to, with the method and the environment of the runs in the Methodology
@@ -63,6 +82,7 @@ export function TpcGroupings({ results }: { results: readonly TpcSkylineViewResu
   const sourceUrls = [
     ...new Set(results.map((r) => r.metadata.sourceUrl).filter((url) => url !== undefined)),
   ];
+  const peak = Math.max(1, ...results.flatMap((result) => result.tpcsPerGpc));
   const specLabels = { gpu: t.hardware, driver: t.driver, cuda: 'CUDA', container: t.container };
   // A field every run agrees on is stated once; a field that differs gets a table column.
   const sharedSpecs = new Map(
@@ -74,7 +94,7 @@ export function TpcGroupings({ results }: { results: readonly TpcSkylineViewResu
   const specColumns = SPEC_FIELDS.filter((field) => !sharedSpecs.has(field));
 
   return (
-    <section className="space-y-4" data-testid="tpc-groupings">
+    <section className={styles.result} data-testid="tpc-groupings">
       <figure className="relative min-w-0">
         <Card>
           <figcaption>
@@ -83,12 +103,16 @@ export function TpcGroupings({ results }: { results: readonly TpcSkylineViewResu
             </Heading>
           </figcaption>
           <div className="mt-3 flex flex-wrap items-start gap-x-10 gap-y-3">
-            <div className="max-w-full min-w-0">
+            <div className="max-w-full min-w-0 max-md:w-full">
               <div className="overflow-x-auto">
-                <table className="text-sm" aria-label={t.aria} data-testid="tpc-skyline-table">
+                <table
+                  className={styles.groupings}
+                  aria-label={t.aria}
+                  data-testid="tpc-skyline-table"
+                >
                   <thead>
                     <tr className={TABLE_HEAD_ROW_STYLE}>
-                      <th scope="col" className={`${TABLE_HEAD_CELL_STYLE} px-3 py-2.5 text-left`}>
+                      <th scope="col" className={`${TABLE_HEAD_CELL_STYLE} py-2.5 pr-3 text-left`}>
                         {t.product}
                       </th>
                       <th scope="col" className={`${TABLE_HEAD_CELL_STYLE} px-3 py-2.5 text-right`}>
@@ -105,24 +129,21 @@ export function TpcGroupings({ results }: { results: readonly TpcSkylineViewResu
                   <tbody>
                     {results.map((r) => (
                       <tr key={r.gpu} className="border-t border-border/30">
-                        <td className="px-3 py-2.5 whitespace-nowrap">{r.gpu}</td>
+                        <td className="py-2.5 pr-3 font-medium whitespace-nowrap">{r.gpu}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{r.gpcCount}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{r.smCount}</td>
-                        <td className="px-3 py-2.5 font-mono whitespace-nowrap">
-                          {r.tpcsPerGpcByDie ? (
-                            <span className="flex flex-col gap-0.5">
-                              {r.tpcsPerGpcByDie.map((tpcs, die) => (
-                                <span key={die}>
-                                  <span className="pr-1.5 font-sans text-muted-foreground">
-                                    {t.die(die)}
-                                  </span>
-                                  [{tpcs.join(', ')}]
-                                </span>
-                              ))}
+                        <td className="py-2.5 pl-3 tabular-nums">
+                          {(r.tpcsPerGpcByDie ?? [r.tpcsPerGpc]).map((groups, die) => (
+                            <span key={die} className={styles.skyline}>
+                              <Skyline groups={groups} peak={peak} />
+                              <span>
+                                {r.tpcsPerGpcByDie && (
+                                  <span className="pr-1.5 text-muted-foreground">{t.die(die)}</span>
+                                )}
+                                [{groups.join(', ')}]
+                              </span>
                             </span>
-                          ) : (
-                            `[${r.tpcsPerGpc.join(', ')}]`
-                          )}
+                          ))}
                         </td>
                       </tr>
                     ))}
@@ -163,8 +184,14 @@ export function TpcGroupings({ results }: { results: readonly TpcSkylineViewResu
                   </p>
                 )}
                 {specColumns.length > 0 && (
-                  <div className="overflow-x-auto" data-testid="tpc-skyline-device-specs">
-                    <table className="text-left tabular-nums">
+                  <div
+                    className="overflow-x-auto"
+                    role="region"
+                    tabIndex={0}
+                    aria-label={t.hardware}
+                    data-testid="tpc-skyline-device-specs"
+                  >
+                    <table className={styles.specs}>
                       <thead>
                         <tr className={TABLE_HEAD_ROW_STYLE}>
                           <th scope="col" className={`${TABLE_HEAD_CELL_STYLE} py-1.5 pr-6`}>

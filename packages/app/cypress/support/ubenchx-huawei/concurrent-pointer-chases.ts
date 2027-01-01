@@ -161,7 +161,7 @@ export function concurrentPointerChasesTests() {
       cy.viewport(390, 844);
       cy.visit(huaweiPath(SLUG, 'zh'), dismissStarModal);
       cy.get('html').should('have.attr', 'lang', 'zh-CN');
-      cy.get('[data-testid="ubenchx-set-huawei"]').should('have.attr', 'aria-pressed', 'true');
+      cy.get('[data-testid="ubenchx-set-toggle"]').should('have.attr', 'data-hardware', 'huawei');
       chartPoints(CHART).should('have.length', 24);
       referenceLines(CHART).should('have.length', 1);
       expectNoSidewaysScroll();

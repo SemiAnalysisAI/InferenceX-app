@@ -16,6 +16,7 @@ import {
   inExport,
   type PngExport,
 } from '../png-download';
+import { assertLightSite } from '../theme';
 import { chooseOption, dismissStarModal, trainium3Path } from './common';
 
 const id = (name: string) => `[data-testid="${name}"]`;
@@ -164,7 +165,7 @@ export function systolicArrayTests() {
           win.localStorage.setItem('theme', 'light');
         },
       });
-      cy.get('html').should('not.have.class', 'dark');
+      assertLightSite('light');
       cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
       cy.get('link[rel="alternate"][hreflang="zh-CN"]')
         .invoke('attr', 'href')
@@ -334,7 +335,7 @@ export function systolicArrayTests() {
         .and('contain', 'Play');
     });
 
-    it('steps with the arrow keys and redraws for another N, in the dark theme', () => {
+    it('steps with the arrow keys and redraws for another N with a saved dark preference', () => {
       cy.visit(trainium3Path('systolic-array'), {
         onBeforeLoad(win) {
           dismissStarModal.onBeforeLoad(win);
@@ -342,13 +343,12 @@ export function systolicArrayTests() {
         },
       });
       assertFrame(5, 0);
-      // The same roles in the dark theme's colours.
-      cy.get('html').should('have.class', 'dark');
-      cy.get(id('systolic-x-2-1')).find('rect').should('have.css', 'fill', 'rgb(4, 52, 44)');
+      assertLightSite('dark');
+      cy.get(id('systolic-x-2-1')).find('rect').should('have.css', 'fill', 'rgb(225, 245, 238)');
       cy.get(id('systolic-queue-0-0'))
         .find('rect')
-        .should('have.css', 'stroke', 'rgb(240, 153, 123)');
-      output(0, 0).find('text').first().should('have.css', 'fill', 'rgb(206, 203, 246)');
+        .should('have.css', 'stroke', 'rgb(216, 90, 48)');
+      output(0, 0).find('text').first().should('have.css', 'fill', 'rgb(60, 52, 137)');
       cy.get('body').type('{rightarrow}{rightarrow}{rightarrow}');
       assertFrame(5, 3);
       cy.get('body').type('{leftarrow}');
@@ -468,7 +468,7 @@ export function systolicArrayTests() {
       assertFrame(5, 4);
     });
 
-    it('downloads an isolated output in the dark theme in its colours', () => {
+    it('downloads an isolated output in the light palette despite a saved dark preference', () => {
       cy.visit(trainium3Path('systolic-array'), {
         onBeforeLoad(win) {
           dismissStarModal.onBeforeLoad(win);
@@ -476,13 +476,13 @@ export function systolicArrayTests() {
           capturePngDownloads(win);
         },
       });
-      cy.get('html').should('have.class', 'dark');
+      assertLightSite('dark');
       press('next', 2);
       output(0, 0).click();
       press('next', 3);
       assertFrame(5, 5, { i: 0, j: 0 });
       downloadPng(CHART, (exported) => {
-        expectExportedFrame(exported, 5, 5, 'dark');
+        expectExportedFrame(exported, 5, 5, 'light');
         const outline = exported.clone.querySelector(
           '[data-testid="systolic-z-0-0"] [data-testid="systolic-selected-outline"]',
         );
