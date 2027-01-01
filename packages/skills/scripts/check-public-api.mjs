@@ -68,7 +68,7 @@ function availabilityRow(row) {
       (key) => typeof row[key] === 'string',
     ) &&
     ['isl', 'osl'].every((key) => row[key] === null || Number.isFinite(row[key])) &&
-    typeof row.disagg === 'boolean' &&
+    (row.disagg === undefined || typeof row.disagg === 'boolean') &&
     date(row.date)
   );
 }
@@ -89,38 +89,49 @@ function datasetRow(row) {
   );
 }
 
+const DEPLOYMENT_BOOLEANS = [
+  'disagg',
+  'is_multinode',
+  'prefill_dp_attention',
+  'decode_dp_attention',
+];
+const DEPLOYMENT_INTEGERS = [
+  'prefill_tp',
+  'prefill_ep',
+  'prefill_num_workers',
+  'decode_tp',
+  'decode_ep',
+  'decode_num_workers',
+  'num_prefill_gpu',
+  'num_decode_gpu',
+];
+const DEPLOYMENT_TEXTS = ['image', 'recipe_fingerprint'];
+
+// The API leaves all of these out for a preview that does not publish its deployment.
+function deployment(row) {
+  return (
+    [...DEPLOYMENT_BOOLEANS, ...DEPLOYMENT_INTEGERS, ...DEPLOYMENT_TEXTS, 'offload_mode'].every(
+      (key) => row[key] === undefined,
+    ) ||
+    (DEPLOYMENT_BOOLEANS.every((key) => typeof row[key] === 'boolean') &&
+      DEPLOYMENT_INTEGERS.every((key) => Number.isInteger(row[key])) &&
+      DEPLOYMENT_TEXTS.every((key) => row[key] === null || typeof row[key] === 'string') &&
+      typeof row.offload_mode === 'string')
+  );
+}
+
 function benchmarkRow(row) {
   return (
     object(row) &&
     ((typeof row.id === 'string' && /^[1-9]\d*$/u.test(row.id)) ||
       (Number.isSafeInteger(row.id) && row.id > 0)) &&
-    [
-      'model',
-      'hardware',
-      'framework',
-      'precision',
-      'spec_method',
-      'benchmark_type',
-      'offload_mode',
-    ].every((key) => typeof row[key] === 'string') &&
-    ['disagg', 'is_multinode', 'prefill_dp_attention', 'decode_dp_attention'].every(
-      (key) => typeof row[key] === 'boolean',
+    ['model', 'hardware', 'framework', 'precision', 'spec_method', 'benchmark_type'].every(
+      (key) => typeof row[key] === 'string',
     ) &&
-    [
-      'prefill_tp',
-      'prefill_ep',
-      'prefill_num_workers',
-      'decode_tp',
-      'decode_ep',
-      'decode_num_workers',
-      'num_prefill_gpu',
-      'num_decode_gpu',
-      'conc',
-    ].every((key) => Number.isInteger(row[key])) &&
+    deployment(row) &&
+    Number.isInteger(row.conc) &&
     ['isl', 'osl'].every((key) => row[key] === null || Number.isFinite(row[key])) &&
-    ['image', 'recipe_fingerprint', 'run_url'].every(
-      (key) => row[key] === null || typeof row[key] === 'string',
-    ) &&
+    (row.run_url === null || typeof row.run_url === 'string') &&
     object(row.metrics) &&
     date(row.date)
   );
