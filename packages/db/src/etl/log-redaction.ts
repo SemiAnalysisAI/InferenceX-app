@@ -159,12 +159,16 @@ const SECRET_FLAG = startingToken(
 );
 const UUID = /^[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$/u;
 const PLACEHOLDER_VALUE = /^(?:[$<{%*[]|(?:none|null|true|false|unset|changeme|x+|[\d.]+)$)/iu;
+/** A router's `private-ip:port@rank` worker address, which is not a login. */
+const WORKER_RANK =
+  String.raw`(?:10|127|192\.168|172\.(?:1[6-9]|2[0-9]|3[01])|100\.(?:6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7]))` +
+  String.raw`(?:\.[0-9]{1,3}){2,3}:[0-9]{1,5}@[0-9]{1,4}(?![A-Za-z0-9_.:\-])`;
 /**
  * `scheme://user:password@`, also JSON-escaped as `https:\/\/user:password@`. The match starts at
  * the `:` and checks the scheme with a lookbehind, so long runs without `://` cost nothing.
  */
 const URL_PASSWORD = new RegExp(
-  String.raw`(?<=${START}[A-Za-z][A-Za-z0-9+.-]{0,31})(?<userinfo>:(?:\/\/|\\\/\\\/)[^\s:/@"',;<>\\]*:)[^\s@/"',;<>]+@`,
+  String.raw`(?<=${START}[A-Za-z][A-Za-z0-9+.-]{0,31})(?<userinfo>:(?:\/\/|\\\/\\\/)(?!${WORKER_RANK})[^\s:/@"',;<>\\]*:)[^\s@/"',;<>]+@`,
   'gu',
 );
 const LABEL = String.raw`[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?`;

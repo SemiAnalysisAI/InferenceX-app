@@ -1050,7 +1050,8 @@ Tokens are found after ANSI CSI sequences (colour `\x1b[0m`, erase `\x1b[2K`, cu
 their escaped spellings (`\x1b[`, `\u001b[`, `\033[`) and escaped `\n`, `\r` or `\t` too. Private,
 loopback, link-local and CGNAT addresses, internal node names, short usernames such as `/home/cam`,
 `user@host` without a TLD or with an internal one (`.internal`, `.local`, `.lan`), scp-style
-remotes (`git@github.com:org/repo`), URL userinfo without a password, `q@k.transpose(…)`,
+remotes (`git@github.com:org/repo`), URL userinfo without a password, a router's worker address on a
+private IP with a rank (`http://10.0.0.5:8010@1`), `q@k.transpose(…)`,
 `pkg@1.2.3`, image digests, and package versions (`==9.19.0.56`, pip's `(9.19.0.56)`, and the
 version column of `pip list`, `conda list` and torch's `[conda]` dump, when the package name has a
 lower-case letter and no address-like word such as `addr`, `ip` or `node`) stay. For runs from a
