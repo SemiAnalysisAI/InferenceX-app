@@ -79,6 +79,13 @@ bars are totals rather than incremental gains. Source links establish provenance
 not an isolated causal effect of a PR. Output-only metrics omit dates without
 recorded output throughput.
 
+A date whose curve does not reach the target has no value there. The response omits
+it, and its excluded count does not include it. Describe the history as the dates with
+a value at this target. It does not prove that no other or later runs exist.
+
+Write the complete reply to a file next to the output, check each sentence against the
+saved response, then send exactly the text of that file.
+
 Use the generated chart and CSV as the reproducible output. A dashboard link is
 supplementary: verify that it retains waterfall mode, target and series before
 describing it as the same view.

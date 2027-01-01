@@ -74,11 +74,6 @@ hardware's measured curve. It does not mean that a request failed.
 
 ## Deliver the requested result
 
-**Final reply:** use only numbers, ranges, counts, causes and explanations that the
-saved report contains. To add one, add it to the report first and check it there.
-Name every default that limits the result, such as the model that the CLI selected.
-Claim a check only for the values that it covered.
-
 Before an AgentX iso-interactivity comparison, history, waterfall, or efficiency-gain
 chart, read [AgentX P90 interactivity](references/agentic-interactivity.md).
 Use its raw-data helper when needed; do not substitute median interactivity.
@@ -116,23 +111,27 @@ the user's selectors and acceptance criteria throughout classification and costi
    "complete" from explicit counts or field checks. Reuse existing valid
    calculations for that scope; compute missing quantities in this script.
 3. Write the report as a direct answer, the requested table or measures with scope
-   and units, source-specific limitations, and evidence links. Include one supported
-   conclusion sentence to reuse in the handoff. Keep request metadata and file
-   inventories in the linked evidence; derive only quantities needed for the question.
+   and units, source-specific limitations, and evidence links. Keep request metadata and
+   file inventories in the linked evidence; derive only quantities needed for the question.
    Downloaded records, selected rows and individually investigated points remain
    separate populations.
 4. Read the generated report against the saved responses. Check every factual
    sentence, including limitations and recommendations: its records, field paths
    and calculation must support the wording. Correct unsupported claims in the
-   generator and regenerate, then perform the applicable verification. Save a
-   `handoff.md` containing only the checked conclusion sentence verbatim, artifact
-   links and the verification outcome. If the user explicitly requests inline
-   analysis, include the corresponding checked report text verbatim. Read this
-   handoff once against the report, then copy it as the final reply without
-   another summary, fact inventory or table. Rewriting the handoff can change
-   source attribution, populations or units after they were checked. `verify`
-   checks the formal bundle; supplemental reports and the handoff need this
-   separate review.
+   generator and regenerate, then perform the applicable verification. `verify`
+   checks the formal bundle; supplemental reports and the reply need this separate
+   review.
+5. Write the complete final reply to `handoff.md` beside the report: the direct answer
+   first, then what the user needs to read it, the artifact links and the verification
+   outcome. Name every default that limits the result, such as the model that the CLI
+   selected. Claim a check only for the values that it covered. Link files instead of
+   quoting hashes. Keep it short, because the report has the details.
+6. Check `handoff.md` against the saved rows, one sentence at a time. Recompute each
+   count, range and share over all its rows, also those that the reply does not show.
+   Look twice at `all`, `only`, `none`, `different` and `because`, and at every list of
+   names. Delete a sentence that no saved value proves.
+7. Print `handoff.md` and send exactly this text as the final reply. Do not write
+   another summary: whatever you add, shorten or rephrase now is unchecked.
 
 For benchmark lookup and history, start from the saved `selection_summary` and
 `sample_summary`; regenerate the sample summary when its rows change. Distinct
@@ -235,7 +234,10 @@ bottleneck. Report observed values and unresolved causes.
 Match comparisons on workload and configuration. Name the actual grouping keys,
 such as hardware, framework and concurrency. Full configuration equivalence
 requires comparing every recorded configuration field, including recipe identity;
-report differing or unknown values alongside the shared fields.
+report differing or unknown values alongside the shared fields. Rows with the same
+hardware, framework and concurrency can still differ in `spec_method`, `disagg`,
+parallelism, image or date. Look up which field differs before you explain or compare
+them, and name it.
 Keep per-GPU watts, deployment GPU joules, token units, and TCO assumptions distinct.
 Preserve numeric-looking IDs as strings. The benchmark API array is not chronological; sort by each row's
 `date` before taking a latest-observation sample.
@@ -253,11 +255,13 @@ If that count is missing, `avg_total_gpu_power_w` divided by `avg_power_w` gives
 Report it as the measured GPU count. `physical_chips` is not a measurement: the API
 computes it from the role counts and `disagg`. Quote it under that name.
 
-**Per-GPU throughput:** with `disagg=true`, `output_tput_per_gpu` is divided by the
-decode GPUs and `input_tput_per_gpu` by the prefill GPUs. `tput_per_gpu`, and every
-rate of a row with `disagg=false`, is divided by all GPUs. State the divisor wherever
-a table or comparison contains both kinds of rows. For one common basis, use a view
-with [`chipBasis=total`](references/dashboard-views.md#disaggregated-chip-basis).
+**Per-GPU throughput:** with `disagg=true`, `output_tput_per_gpu` is divided by
+`num_decode_gpu` and `input_tput_per_gpu` by `num_prefill_gpu`. `tput_per_gpu`, and
+every rate of a row with `disagg=false`, is divided by `physical_chips`. With
+`disagg=false` both role fields repeat one pool, so `4/4` means a divisor of 4, not 8.
+State the divisor wherever a table or comparison contains both kinds of rows. For one
+common basis, use a view with
+[`chipBasis=total`](references/dashboard-views.md#disaggregated-chip-basis).
 
 **Power verdict:** read `row.metrics.power_valid`; numeric `0` means failed validation.
 An absent nested field means no verdict is available in that response.

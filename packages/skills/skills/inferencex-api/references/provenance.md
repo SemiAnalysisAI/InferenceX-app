@@ -117,6 +117,10 @@ false values retain their meaning. In particular:
 | `image`, `recipe_fingerprint`                                                                                          | Returned producer config identity. A tag alone does not prove an immutable image digest; null remains unknown. |
 | Hardware, framework, model, precision, `spec_method`, topology, `conc`, `isl`, `osl`, `benchmark_type`, `offload_mode` | Original config and workload, preserved in the selected row.                                                   |
 
+A null config field means that the row does not record this setting. The saved log
+window can still state it. Search the window before you call a setting unknown, and
+cite the log line.
+
 The collector parses the GitHub run ID and attempt from the selected row's
 `run_url`, then requests `/api/v1/workflow-info?date=<selected_result.date>`.
 For AgentX it also sends `benchmarkType=agentic_traces`. Matching `runs` and

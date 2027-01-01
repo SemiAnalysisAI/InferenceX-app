@@ -11,7 +11,9 @@ installed helper path. Resolve helpers from the `inferencex-api` skill directory
 `createResponseCapture()` returns `{ read, requests, captureDir }`. Each call creates
 a fresh `api-evidence-*` directory. `read(pathOrUrl)` accepts only the public
 InferenceX HTTPS origin without credentials or fragments, rejects redirects, and
-does not retry. The helper has a 30-second deadline across its requests, a 32 MiB
+does not retry. Add `redirect=0` to `/api/v1/request-timeline` and
+`/api/v1/trace-histograms`, which otherwise can redirect to a gzip copy.
+The helper has a 30-second deadline across its requests, a 32 MiB
 decoded-byte limit per response, and a 128 MiB total limit. Optional `timeoutMs`,
 `responseBytes`, and `totalBytes` settings may lower those limits. It applies the
 shared request-header helper for version attribution; set `INFERENCEX_TELEMETRY=0`

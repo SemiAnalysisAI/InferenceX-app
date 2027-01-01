@@ -530,10 +530,10 @@ if (!traceAvailable) {
   });
 } else {
   try {
-    const timeline = await read(`/api/v1/request-timeline?id=${id}`);
+    const timeline = await read(`/api/v1/request-timeline?id=${id}&redirect=0`);
     validateTimeline(timeline);
 
-    const histograms = await read(`/api/v1/trace-histograms?ids=${id}`);
+    const histograms = await read(`/api/v1/trace-histograms?ids=${id}&redirect=0`);
     const histogram = object(histograms) ? histograms[id] : null;
     if (!object(histogram) || Object.keys(histograms).length !== 1 ||
         histogram.id !== diagnosticId ||
@@ -560,6 +560,9 @@ if (!traceAvailable) {
 }
 JS
 ```
+
+`redirect=0` makes both operations answer with JSON. Without it they can redirect to a
+gzip copy on another host, and the capture helper rejects redirects.
 
 The recipe calls the installed offline helper and emits `trace_summary` plus
 `trace_report_markdown`. Save the JSON output with the analysis. Reuse the generated

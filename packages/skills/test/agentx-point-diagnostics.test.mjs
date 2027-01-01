@@ -223,8 +223,8 @@ const lightResponses = {
 const heavyResponses = {
   '/api/v1/benchmark-siblings?id=421': response(siblingResponse),
   '/api/v1/trace-availability?ids=421': response({ 421: true }),
-  '/api/v1/request-timeline?id=421': response(timeline),
-  '/api/v1/trace-histograms?ids=421': response(histograms),
+  '/api/v1/request-timeline?id=421&redirect=0': response(timeline),
+  '/api/v1/trace-histograms?ids=421&redirect=0': response(histograms),
   '/api/v1/trace-server-metrics?id=421': response(serverMetrics),
 };
 
@@ -286,8 +286,8 @@ test('installed recipe reads one selected point and preserves every request phas
     `${base}/api/openapi.json`,
     `${base}/api/v1/benchmark-siblings?id=421`,
     `${base}/api/v1/trace-availability?ids=421`,
-    `${base}/api/v1/request-timeline?id=421`,
-    `${base}/api/v1/trace-histograms?ids=421`,
+    `${base}/api/v1/request-timeline?id=421&redirect=0`,
+    `${base}/api/v1/trace-histograms?ids=421&redirect=0`,
     `${base}/api/v1/trace-server-metrics?id=421`,
   ]);
   assert.ok(result.requests.every((url) => !url.includes('request-chart-data')));
@@ -302,7 +302,7 @@ test('installed recipe reads one selected point and preserves every request phas
 });
 
 test('installed recipe retains original timestamp digits beyond JavaScript safe integers', () => {
-  const path = '/api/v1/request-timeline?id=421';
+  const path = '/api/v1/request-timeline?id=421&redirect=0';
   const body = JSON.stringify({ ...timeline, startNs: 'EXACT_START', endNs: 'EXACT_END' }, null, 2)
     .replace('"EXACT_START"', '1700000000000000001')
     .replace('"EXACT_END"', '1700000001400000001');
@@ -320,7 +320,7 @@ test('installed recipe retains original timestamp digits beyond JavaScript safe 
 test('trace summaries keep each series denominator and distinguish cumulative from inflight time', () => {
   const result = run({
     ...heavyResponses,
-    '/api/v1/request-timeline?id=421': response({
+    '/api/v1/request-timeline?id=421&redirect=0': response({
       ...timeline,
       endNs: 6e9,
       durationS: 5,
@@ -381,7 +381,7 @@ test('trace summaries keep each series denominator and distinguish cumulative fr
 test('an empty timeline has zero requests and durations without inventing server samples', () => {
   const result = run({
     ...heavyResponses,
-    '/api/v1/request-timeline?id=421': response({ ...timeline, requests: [] }),
+    '/api/v1/request-timeline?id=421&redirect=0': response({ ...timeline, requests: [] }),
   });
   assert.equal(result.status, 0, result.stderr);
   const summary = JSON.parse(result.stdout).trace_summary;
@@ -416,7 +416,7 @@ test('the installed recipe labels global and per-phase longest requests with the
   ];
   const result = run({
     ...heavyResponses,
-    '/api/v1/request-timeline?id=421': response({
+    '/api/v1/request-timeline?id=421&redirect=0': response({
       ...timeline,
       requests: records,
       durationS: 170,
@@ -572,7 +572,7 @@ test('requested queue windows count overlapping samples once for the exact selec
   ];
   const result = run({
     ...heavyResponses,
-    '/api/v1/request-timeline?id=421': {
+    '/api/v1/request-timeline?id=421&redirect=0': {
       body: JSON.stringify({ ...timeline, requests: rows, startNs: 'EXACT_START' }).replace(
         '"EXACT_START"',
         '1700000000000000001',
@@ -649,16 +649,16 @@ test('advertised traces fail as inconsistencies on HTTP and malformed heavy resp
     {
       responses: {
         ...heavyResponses,
-        '/api/v1/request-timeline?id=421': response({ error: 'Not found' }, 404),
+        '/api/v1/request-timeline?id=421&redirect=0': response({ error: 'Not found' }, 404),
       },
     },
     {
-      responses: { ...heavyResponses, '/api/v1/request-timeline?id=421': { body: '{' } },
+      responses: { ...heavyResponses, '/api/v1/request-timeline?id=421&redirect=0': { body: '{' } },
     },
     {
       responses: {
         ...heavyResponses,
-        '/api/v1/request-timeline?id=421': response({ ...timeline, requests: [{}] }),
+        '/api/v1/request-timeline?id=421&redirect=0': response({ ...timeline, requests: [{}] }),
       },
     },
     ...[
@@ -671,14 +671,14 @@ test('advertised traces fail as inconsistencies on HTTP and malformed heavy resp
     ].map((overrides) => ({
       responses: {
         ...heavyResponses,
-        '/api/v1/request-timeline?id=421': response({
+        '/api/v1/request-timeline?id=421&redirect=0': response({
           ...timeline,
           requests: [request('main-agent', overrides)],
         }),
       },
     })),
     {
-      responses: { ...heavyResponses, '/api/v1/trace-histograms?ids=421': response({}) },
+      responses: { ...heavyResponses, '/api/v1/trace-histograms?ids=421&redirect=0': response({}) },
     },
     {
       responses: {

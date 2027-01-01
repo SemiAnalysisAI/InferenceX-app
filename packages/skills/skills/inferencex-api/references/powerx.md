@@ -443,7 +443,8 @@ JSON contains `metadata` and the selected `rows`. Metadata records package versi
 query URL, retrieval time, requested display model/date, date-selection mode,
 workload, optional raw-model filter, coverage counts, model keys, and non-finite
 value count. Selected rows retain optional nested data and additional raw metrics,
-subject to the numeric sanitation described above.
+subject to the numeric sanitation described above. `outside_requested_scope` counts
+every other row of the response, AgentX rows included. It gives no reason per row.
 
 Each artifact's request URL and retrieval time must come from its own metadata or
 manifest; never reuse either value from another artifact.
@@ -459,6 +460,9 @@ the following original fields, plus the documented power/energy/telemetry metric
 | Parallelism                | `prefill_tp`, `prefill_ep`, `prefill_dp_attention`, `prefill_num_workers`, `decode_tp`, `decode_ep`, `decode_dp_attention`, `decode_num_workers` |
 | Observation and producer   | `date`, `run_url`, optional `workflow_run_id`, `run_started_at`                                                                                  |
 | Logical snapshot           | `curve_date`, `curve_workflow_run_id`, `curve_run_started_at`                                                                                    |
+
+The CSV has no columns for `avg_total_gpu_power_w`, `total_gpu_energy_j`,
+`prefill_gpu_energy_j` and `decode_gpu_energy_j`. Read them from `result.json`.
 
 IDs can arrive as strings, including values beyond JavaScript's safe integer range;
 preserve them exactly. Retain the complete run URL, including any `/attempts/` path.
