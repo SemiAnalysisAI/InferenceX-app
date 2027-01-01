@@ -366,8 +366,8 @@ The address bar names each selection the way the rest of the site does; the API 
   - Each reference descriptor has its own `<family>-<run>-<attempt>` artifact. `quality-family.ts` picks it by `workload_plan.plan_id` in the sealed manifest and, for Wan2.2, the GPU generation:
     - `h3-quality` for `h3-native-engine-release-v2` (H3 `release-v1`) on every GPU;
     - `h3-v2-release-v2-quality` for `h3-shared-release-v2` (H3 `release-v2`) on every GPU;
-    - `wan22-hopper-quality` for `wan22-t2v-a14b-release-v1` (Wan2.2 480p) on H100 and H200;
-    - `wan22-v2-hopper-quality` on H100 and H200 and `wan22-v2-blackwell-quality` on B200 and B300 for `wan22-t2v-a14b-720p-shared-release-v1` (Wan2.2 720p).
+    - `wan22-hopper-quality` on H100 and H200 for `wan22-t2v-a14b-release-v1` (Wan2.2 480p).
+    - `wan22-v2-hopper-quality` on H100 and H200, `wan22-v2-blackwell-quality` on B200 and B300 or `wan22-v2-rubin-quality` on VR200 for `wan22-t2v-a14b-720p-shared-release-v1` (Wan2.2 720p).
   - Any other plan or hardware reads none, so its clips show no PSNR.
   - A Wan2.2 reference is the official Diffusers pipeline run on the same GPU generation with the engines' CUDA-generator noise; the reference help note names that generation.
 - The plan's `model_id`, `model_revision`, `generation` and `fairness` must equal the descriptor's. The reference is the descriptor case with the same prompt, seed and case settings.
@@ -862,7 +862,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
     - `h3-native-engine-release-v2`（H3 `release-v1`）在所有 GPU 上读取 `h3-quality`；
     - `h3-shared-release-v2`（H3 `release-v2`）在所有 GPU 上读取 `h3-v2-release-v2-quality`；
     - `wan22-t2v-a14b-release-v1`（Wan2.2 480p）在 H100 和 H200 上读取 `wan22-hopper-quality`；
-    - `wan22-t2v-a14b-720p-shared-release-v1`（Wan2.2 720p）在 H100 和 H200 上读取 `wan22-v2-hopper-quality`，在 B200 和 B300 上读取 `wan22-v2-blackwell-quality`。
+    - `wan22-t2v-a14b-720p-shared-release-v1`（Wan2.2 720p）在 H100 和 H200 上读取 `wan22-v2-hopper-quality`，在 B200 和 B300 上读取 `wan22-v2-blackwell-quality`，在 VR200 上读取 `wan22-v2-rubin-quality`。
   - 其他计划或硬件不读取任何产物，其视频不显示 PSNR。
   - Wan2.2 参考视频由官方 Diffusers pipeline 在同一代 GPU 上、使用与引擎相同的 CUDA generator 噪声生成；参考说明会注明该 GPU 代际。
 - 计划中的 `model_id`、`model_revision`、`generation` 和 `fairness` 必须与描述文件一致。参考是描述文件中 prompt、seed 和用例配置都相同的用例。

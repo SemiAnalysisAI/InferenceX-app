@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { publicationArtifactIds } from '@/lib/video/video-publication';
 import {
   derivedMedia,
   derivedMediaPath,
@@ -114,9 +115,18 @@ function decodeError(file: string) {
 }
 
 const run = values.run;
-const indexes = run
+const artifactIds = process.env.H3_ARTIFACT_IDS;
+if (artifactIds && !run) throw new Error('Source artifact IDs require --run');
+let indexes = run
   ? await storedArtifacts(run).then((items) => items.map((artifact) => ({ runId: run, artifact })))
   : await storedIndexes();
+if (artifactIds) {
+  const ids = publicationArtifactIds(
+    artifactIds,
+    indexes.map(({ artifact }) => String(artifact.id)),
+  );
+  indexes = indexes.filter(({ artifact }) => ids.has(String(artifact.id)));
+}
 // One unreadable artifact must not stop a backfill of the others; it fails the job at the end.
 let unreadable = 0;
 const saved = await Promise.all(
