@@ -178,11 +178,15 @@ async function prepare(version, output, reviewedSha256) {
   const destination = resolve(output);
   // A new directory preserves earlier attempts, including failures.
   mkdirSync(destination);
-  const packed = JSON.parse(
-    execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', destination], {
-      cwd: packageRoot,
-      encoding: 'utf8',
-    }),
+  // npm 11 returns a list of archives, npm 12 an object keyed by package name.
+  const packed = Object.values(
+    JSON.parse(
+      execFileSync(
+        'npm',
+        ['pack', '--json', '--ignore-scripts', '--pack-destination', destination],
+        { cwd: packageRoot, encoding: 'utf8' },
+      ),
+    ),
   );
   assert.equal(packed.length, 1, 'Expected exactly one archive');
   const [archive] = packed;

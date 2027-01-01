@@ -240,7 +240,7 @@ jq -n --rawfile qualification qualification.json \
   '{version: env.SKILLS_RELEASE_VERSION,
     reviewed_sha256: env.SKILLS_REVIEWED_SHA256,
     qualification_json: $qualification}' > publish-inputs.json
-gh workflow run publish-skills.yml --ref master --json < publish-inputs.json
+gh workflow run publish-skills.yml --ref main --json < publish-inputs.json
 ```
 
 Inspect and retain `publish-inputs.json` before dispatch. A different branch is
@@ -253,7 +253,12 @@ and publishes that same tarball using OIDC. It then verifies public metadata and
 tarball identity and performs anonymous pinned installations/exports with fresh
 caches for both targets. Evidence is uploaded even when a check fails.
 
-Public verification retries only an npm install failure containing `ETARGET` and
+`npm publish` returns before the registry serves the new version. While the registry
+answers HTTP 404 for the metadata or tarball of exactly this version, public
+verification asks again every 5 seconds within the deadline below. Each answer stays
+in the evidence.
+
+The only other retry is for an npm install failure containing `ETARGET` and
 `No matching version found for @semianalysisai/inferencex-skills@<exact-version>.`
 Both must identify the requested package/version. It allows **three attempts per
 target**, with **5- and 10-second delays**, within **one 300-second deadline** for
@@ -261,7 +266,7 @@ public verification. Each attempt uses a fresh project/cache and retains command
 stdout/stderr, npm debug logs, timing and error classification. The deadline bounds
 subprocess groups and the complete HTTP response read, including slow bodies.
 
-HTTP errors, authentication/authorization failures, timeouts, integrity mismatches,
+Other HTTP errors, authentication/authorization failures, timeouts, integrity mismatches,
 wrong versions, malformed API data and incorrect exports fail immediately. This is
 not a general retry loop. Candidate verification and `npm publish` never retry.
 The 0.2.0 ETARGET failure followed successful publication and later passed read-only
