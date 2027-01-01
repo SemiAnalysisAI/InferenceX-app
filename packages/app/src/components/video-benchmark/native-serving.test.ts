@@ -146,6 +146,8 @@ describe('native srt-slurm H3 bundle', () => {
     expect(nativeHardware({ ci: { runner_name: 'runner-07' } }, 'b200-nscale')).toBe('B200');
     expect(nativeHardware({ ci: { runner_name: 'h200-dgxc-gha-01' } }, 'b200-nscale')).toBe('B200');
     expect(nativeHardware(null, 'vr200-nv')).toBe('Vera Rubin NVL72');
+    expect(nativeHardware(null, 'gb300-nv')).toBe('GB300 NVL72');
+    expect(nativeHardware(null, 'rtx6000pro-cw')).toBe('RTX PRO 6000');
     expect(nativeHardware({ ci: { runner_name: 'gb200-nvl72-02' } })).toBe('GB200 NVL72');
     expect(nativeHardware({ ci: { runner_name: 'a100-cw_00' } }, 'a100-cw')).toBe('A100');
     expect(nativeHardware({ ci: { runner_name: 'rtx5090-exo8_00' } }, 'rtx5090-exo8')).toBe(

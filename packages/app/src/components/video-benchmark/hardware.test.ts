@@ -6,6 +6,8 @@ describe('video hardware mapping', () => {
     expect(hardwareKey('NVIDIA H1000')).toBeNull();
     expect(hardwareKey('AMD Instinct MI300X')).toBe('mi300x');
     expect(hardwareKey('Ascend 950PR')).toBe('ascend950pr');
+    expect(hardwareKey('RTX PRO 6000')).toBe('rtx6000pro');
+    expect(hardwareKey('GB300 NVL72')).toBe('gb300');
   });
   it('exposes label, sort and TCO tiers from HW_REGISTRY', () => {
     expect(hardwareLabel('h200')).toBe('H200');

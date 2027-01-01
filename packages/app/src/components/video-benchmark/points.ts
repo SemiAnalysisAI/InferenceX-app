@@ -154,6 +154,7 @@ export function latestVideoCells(points: VideoPoint[]): VideoPoint[] {
 
 export const RESULTS_HARDWARE = [
   'vr200',
+  'gb300',
   'gb200',
   'b300',
   'b200',
@@ -161,6 +162,7 @@ export const RESULTS_HARDWARE = [
   'h200',
   'h100',
   'a100',
+  'rtx6000pro',
   'rtx5090',
   'rtx4090',
   'ascend950pr',

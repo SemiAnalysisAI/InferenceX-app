@@ -1651,7 +1651,8 @@ approved runs, the exact named run or official previews. A native `vr200-nv`
 cluster maps to Vera Rubin NVL72 (`vr200`). Use `r_hidden=vr200` to hide its
 results and clips. Dismissing an unapproved Rubin run removes its slot unless
 another qualifying source remains. The same workload and sample requirements
-apply to every hardware key.
+apply to every hardware key. A native `gb300-nv` cluster maps to GB300 NVL72
+(`gb300`) and `rtx6000pro-cw` to RTX PRO 6000 (`rtx6000pro`).
 
 RTX 5090 and RTX 4090 have no published ownership or rental rate, so their cost
 metrics are null and they plot only on non-cost metrics.

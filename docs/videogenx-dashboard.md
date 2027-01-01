@@ -18,6 +18,7 @@
 - The identity holds model revision, generation settings, prompts, seeds and measurement semantics, so cells differing in any never compare.
 - MI355X is listed before its first matched run; other hardware appears only with qualified data.
 - A native `vr200-nv` run maps to Vera Rubin NVL72 (`vr200`). Use `/vgx?i_active=vr200` to show only Rubin on the dashboard. The API accepts `r_hidden=vr200` to hide it.
+- A native `gb300-nv` run maps to GB300 NVL72 (`gb300`) and a native `rtx6000pro-cw` run to RTX PRO 6000 (`rtx6000pro`).
 - Missing metadata is never filled from a runtime SHA or hardware name.
 - `latest` (`results.ts`) groups cells by workload, then `latestVideoCells` keeps the newest per hardware, deployment and concurrency.
   - Deployment = runtime (engine, declared optimizations, precision) plus GPU count, TP and Ulysses.
@@ -515,6 +516,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - `qualifies` 要求完整运行、并发 1、恰好 20 条计划视频、至少 10 条有效视频、已记录的工作负载 key，且硬件属于 `RESULTS_HARDWARE`。
 - 身份包含模型版本、生成参数、prompt、seed 和测量语义，任一项不同的测量单元都不会互相比较。
 - MI355X 在首次匹配运行之前就会列出；其他硬件只有在有合格数据时才出现。
+- 原生 `gb300-nv` 运行对应 GB300 NVL72（`gb300`），原生 `rtx6000pro-cw` 运行对应 RTX PRO 6000（`rtx6000pro`）。
 - 缺失的元数据不会用 runtime SHA 或硬件名称补齐。
 - `latest`（`results.ts`）先按工作负载分组，再由 `latestVideoCells` 为每个硬件、部署和并发数保留最新的测量单元。
   - 部署 = runtime（引擎、声明的优化项、精度）加 GPU 数量、TP 和 Ulysses。
