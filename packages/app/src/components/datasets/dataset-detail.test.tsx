@@ -10,6 +10,7 @@ import {
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi, mock } from 'bun:test';
 import { advanceTimersByTime, mocked, useFakeTimers, useRealTimers } from '@/test/helpers';
+import type { DatasetSummary } from '@/hooks/api/use-datasets';
 
 const { conversationQueries, testState } = {
   conversationQueries: [] as {
@@ -36,7 +37,7 @@ const { conversationQueries, testState } = {
         variant: string;
         description: string | null;
         conversation_count: number;
-        summary: Record<string, never>;
+        summary: DatasetSummary;
         chart_data: Record<string, never>;
       } | null,
       isLoading: false,
@@ -120,6 +121,39 @@ afterEach(() => {
 });
 
 describe('DatasetDetail descriptions', () => {
+  it('does not repeat the context limit when the full dataset label already includes it', () => {
+    testState.dataset.data!.label = 'CC Traces Weka 062126 256K';
+    testState.dataset.data!.variant = '256k';
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    act(() => root.render(withQueryClient(createElement(DatasetDetail, { slug: 'trace' }))));
+    expect(
+      container.querySelector('h1')?.parentElement?.textContent?.match(/256k/giu),
+    ).toHaveLength(1);
+    act(() => root.unmount());
+  });
+
+  it('exposes exact turn counts in descending order without pushing plots below the complete model list', () => {
+    testState.dataset.data!.summary = { modelMix: { smaller: 625, larger: 1250 } };
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    act(() => root.render(withQueryClient(createElement(DatasetDetail, { slug: 'trace' }))));
+    const details = container.querySelector('details')!;
+    expect(details.open).toBe(false);
+    expect(details.querySelector('summary')?.textContent).toContain('2 models');
+    act(() => details.querySelector('summary')?.click());
+    expect(details.open).toBe(true);
+    expect([...details.querySelectorAll('dt')].map((node) => node.textContent)).toEqual([
+      'larger',
+      'smaller',
+    ]);
+    expect([...details.querySelectorAll('dd')].map((node) => node.textContent)).toEqual([
+      '1,250',
+      '625',
+    ]);
+    act(() => root.unmount());
+  });
+
   const fallbackEn =
     'AgentX conversation traces with requests over 256,000 input + output tokens removed, preserving relative timing and subagent overlap.';
   const fallbackZh =

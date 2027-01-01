@@ -10,6 +10,7 @@ interface AgentXMethodologyLinkProps extends Omit<
 > {
   href: string;
   analyticsEvent:
+    | 'agentx_section_opened'
     | 'agentx_quickstart_opened'
     | 'agentx_methodology_opened'
     | 'agentx_methodology_returned'

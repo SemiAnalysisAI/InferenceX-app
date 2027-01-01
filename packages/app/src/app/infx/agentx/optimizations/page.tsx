@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 
 import { AgentXOptimizationsIndex } from '@/components/datasets/agentx-optimizations-article';
 import { JsonLd } from '@/components/seo/json-ld';
-import { ARTICLE_PAGE_CLASS } from '@/components/ui/reading-layout';
+import { READING_PAGE_CLASS } from '@/components/ui/reading-layout';
 import { OPTIMIZATIONS_OVERVIEW } from '@/lib/agentx/agentx-optimizations';
 import { enAlternates } from '@/lib/i18n/i18n';
 import { cn } from '@/lib/shared/utils';
@@ -41,7 +41,7 @@ export default function AgentXOptimizationsPage() {
   return (
     <main className="relative">
       <JsonLd data={jsonLd} />
-      <div className={cn(ARTICLE_PAGE_CLASS, 'pt-4 lg:pt-8')}>
+      <div className={cn(READING_PAGE_CLASS, 'pt-2 lg:pt-6')}>
         <AgentXOptimizationsIndex locale="en" />
       </div>
     </main>

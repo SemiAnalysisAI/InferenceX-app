@@ -1,10 +1,11 @@
 'use client';
 
-import { ArrowRight, RotateCcw } from 'lucide-react';
+import { ArrowRight, RotateCcw, SkipForward } from 'lucide-react';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 
 import { useReducedMotion } from '@/components/inference/replay/useReducedMotion';
 import { Button } from '@/components/ui/button';
+import { rangeProgressStyle } from '@/components/ui/control-styles';
 import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
 import { rangeTickAnchorClass } from '@/components/ui/range-ticks';
 import { Stat } from '@/components/ui/stat';
@@ -23,11 +24,14 @@ import {
   type Replay,
   REPLAYS,
 } from './agentx-session-replay-model';
-import { SEG } from './trace-flamegraph';
+import { localeNumber } from './format';
+import { SEG } from './trace-palette';
+import styles from './trace.module.css';
 
 type Locale = 'en' | 'zh';
 
 const TICKS = [64_000, 128_000, 192_000, 256_000];
+const AXIS_DIVISIONS = CONTEXT_CAP / 8_000;
 
 function tokens(n: number): string {
   return n >= 1000 ? `${Number((n / 1000).toFixed(1))}k` : String(n);
@@ -35,6 +39,34 @@ function tokens(n: number): string {
 
 function requestNumber(n: number): string {
   return String(n).padStart(2, '0');
+}
+
+/** Each stop is a replay step. A heavier tick indicates concurrent requests. */
+function RequestScale({ replay, step }: { replay: Replay; step: number }) {
+  const last = replay.timeline.length - 1;
+  return (
+    <span aria-hidden="true" className="absolute inset-x-[10px] top-1/2 h-4 -translate-y-1/2">
+      <span className="absolute inset-x-0 top-1/2 h-px bg-border" />
+      <span className="absolute top-1/2 left-0 h-px w-(--range-progress) bg-brand" />
+      <svg width="100%" height="16" className="overflow-visible" data-testid="agentx-request-scale">
+        {replay.data.steps.map((requests, index) => {
+          const x = `${last > 0 ? (index / last) * 100 : 0}%`;
+          const inset = index === 0 || index === last || (index + 1) % 5 === 0 ? 0 : 4;
+          return (
+            <line
+              key={index}
+              x1={x}
+              x2={x}
+              y1={inset}
+              y2={16 - inset}
+              stroke={index <= step ? 'var(--brand)' : 'var(--muted-foreground)'}
+              strokeWidth={requests.length > 1 ? 3 : 1}
+            />
+          );
+        })}
+      </svg>
+    </span>
+  );
 }
 
 interface CaseCopy {
@@ -50,8 +82,9 @@ interface CaseCopy {
 
 const STRINGS = {
   en: {
-    eyebrow: 'Session Replay',
+    eyebrow: 'Session replay',
     replay: 'Replay',
+    finish: 'Show final request',
     cases: 'Workload patterns',
     request: (range: string, total: number) => `Request ${range} / ${total}`,
     main: 'main',
@@ -62,10 +95,14 @@ const STRINGS = {
       output: 'Decoded',
       hit: 'Window cache hit',
     },
+    window: 'Window',
+    stepTokens: (range: string) =>
+      `Tokens · ${range.includes('–') ? 'Requests' : 'Request'} ${range}`,
+    readout: { cached: 'Cached', fresh: 'Prefill', output: 'Decode', hit: 'Cache hit' },
     axis: 'Context tokens per request',
     footnote: (first: number, last: number, total: number) =>
       `Requests ${first}–${last} of ${total} from one real session in the AgentX v1.0 256k dataset, with prompt content removed.`,
-    open: 'Open this session',
+    open: 'Open trace',
     case: {
       steady: {
         name: 'Steady loop',
@@ -129,6 +166,7 @@ const STRINGS = {
   zh: {
     eyebrow: '会话回放',
     replay: '重新播放',
+    finish: '查看最后一个请求',
     cases: '负载模式',
     request: (range: string, total: number) => `请求 ${range} / ${total}`,
     main: '主',
@@ -139,6 +177,9 @@ const STRINGS = {
       output: '已 decode',
       hit: '窗口 cache 命中率',
     },
+    window: '窗口累计',
+    stepTokens: (range: string) => `请求 ${range} 的 token 数`,
+    readout: { cached: '缓存', fresh: '预填充', output: '解码', hit: '命中率' },
     axis: '单请求 context token 数',
     footnote: (first: number, last: number, total: number) =>
       `AgentX v1.0 256k 数据集中一个真实会话的第 ${first}–${last} 个请求（共 ${total} 个），prompt 内容已移除。`,
@@ -206,6 +247,34 @@ function pct(n: number): string {
   return `${(n / CONTEXT_CAP) * 100}%`;
 }
 
+/** Each column is a request in chronological order, on the same 256k scale as the replay. */
+function Pattern({ replay }: { replay: Replay }) {
+  const spans = (part: keyof typeof SEG) =>
+    replay.rows
+      .map(({ cached, fresh, output }, i) => {
+        const input = cached + fresh;
+        const start = part === 'cached' ? 0 : part === 'uncached' ? cached : input;
+        const end = part === 'cached' ? cached : part === 'uncached' ? input : input + output;
+        return `M${3 * i + 1.5} ${CONTEXT_CAP - start}V${CONTEXT_CAP - end}`;
+      })
+      .join('');
+
+  return (
+    <svg
+      viewBox={`0 0 ${replay.rows.length * 3} ${CONTEXT_CAP}`}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      className="h-5 w-6 min-w-5 @min-[20rem]:w-7 @min-[22rem]:w-9 @min-[25rem]:h-6 @min-[25rem]:w-16"
+      fill="none"
+      strokeWidth="2"
+    >
+      <path stroke={SEG.cached} d={spans('cached')} />
+      <path stroke={SEG.uncached} d={spans('uncached')} />
+      <path stroke={SEG.output} d={spans('output')} />
+    </svg>
+  );
+}
+
 /** When a segment's animation starts and how long it runs, read by the rules in `motion.css`. */
 function timing(at: number, ms: number, carry = 0): CSSProperties {
   return { '--at': `${at - LEAD_OUT_MS}ms`, '--ms': `${ms}ms`, '--carry': carry } as CSSProperties;
@@ -215,24 +284,18 @@ function Segment({
   value,
   color,
   className,
-  minPx = 0,
   motion,
 }: {
   value: number;
   color: string;
   className?: string;
-  minPx?: number;
   motion: CSSProperties;
 }) {
+  if (!value) return null;
   return (
     <span
       className={cn('relative h-full shrink-0', className)}
-      style={{
-        ...motion,
-        width: pct(value),
-        minWidth: value > 0 ? minPx : 0,
-        backgroundColor: color,
-      }}
+      style={{ ...motion, width: pct(value), backgroundColor: color }}
     />
   );
 }
@@ -247,14 +310,21 @@ function Callout({ row, text, motion }: { row: DisplayRow; text: string; motion:
       data-testid="agentx-session-replay-callout"
       className={cn(
         'replay-callout absolute top-1/2 -translate-y-1/2 whitespace-nowrap text-2xs leading-none font-medium',
-        inside ? 'pl-1.5 text-black/75' : 'pl-1.5 text-foreground',
+        inside ? 'ml-1 bg-(--ix-series-b) text-white' : 'pl-1.5 text-foreground',
       )}
       style={{
         ...motion,
         left: inside ? pct(row.cached) : pct(row.cached + row.fresh + row.output),
       }}
     >
-      {text}
+      {inside ? (
+        <>
+          <span className="@min-[32rem]:hidden">+{tokens(row.fresh)}</span>
+          <span className="hidden @min-[32rem]:inline">{text}</span>
+        </>
+      ) : (
+        text
+      )}
     </span>
   );
 }
@@ -264,27 +334,40 @@ function Row({
   replay,
   frame,
   label,
+  onPick,
   callout,
 }: {
   row: DisplayRow;
   replay: Replay;
   frame: Frame;
   label: string;
+  onPick: (step: number) => void;
   callout?: string;
 }) {
   const { start, prefill, decode, drawn } = replay.timeline[row.step];
   const playing = frame.phase === 'play';
-  const active = playing && row.step === frame.step;
+  const active = row.step === frame.step;
   return (
-    <li className="flex h-(--row) items-center gap-2" data-testid="agentx-session-replay-row">
+    <li
+      className={cn(
+        'flex h-(--row) cursor-pointer items-center gap-2 select-none hover:bg-accent/80',
+        active && styles.cursor,
+      )}
+      data-testid="agentx-session-replay-row"
+      data-current={active || undefined}
+      onPointerUp={(event) => {
+        if (event.button === 0) onPick(row.step);
+      }}
+    >
       <span
         className={cn(
-          'min-w-12 shrink-0 whitespace-nowrap text-right text-xs leading-(--row) tabular-nums short:text-2xs',
+          'flex w-12 shrink-0 items-center justify-between whitespace-nowrap text-xs leading-(--row) tabular-nums short:text-2xs',
           active ? 'font-semibold text-foreground' : 'text-muted-foreground',
           playing && row.step > frame.step ? 'opacity-60' : 'opacity-100',
         )}
       >
-        {label}
+        <span className="pl-0.5 text-2xs">{label}</span>
+        {requestNumber(row.ordinal)}
       </span>
       <div className="relative flex h-[calc(var(--row)-0.25rem)] flex-1">
         <span
@@ -294,21 +377,19 @@ function Row({
         <Segment
           value={row.cached}
           color={SEG.cached}
-          className="replay-carry opacity-40"
+          className={cn('replay-carry', styles.cache)}
           motion={timing(start, prefill - start, row.carry)}
         />
         <Segment
           value={row.fresh}
           color={SEG.uncached}
-          minPx={2}
-          className="replay-grow"
+          className={cn('replay-grow', styles.prefill)}
           motion={timing(prefill, decode - prefill)}
         />
         <Segment
           value={row.output}
           color={SEG.output}
-          minPx={3}
-          className="replay-grow"
+          className={cn('replay-grow', styles.decode)}
           motion={timing(decode, drawn - decode)}
         />
         {callout ? <Callout row={row} text={callout} motion={timing(drawn, 300)} /> : null}
@@ -321,7 +402,7 @@ export function AgentXSessionReplay({ locale }: { locale: Locale }) {
   const t = STRINGS[locale];
   const reducedMotion = useReducedMotion();
   const ref = useRef<HTMLOListElement>(null);
-  const start = useRef<(index: number) => void>(undefined);
+  const start = useRef<(index: number | null) => void>(undefined);
   const [caseIndex, setCaseIndex] = useState(0);
   const [frame, setFrame] = useState<Frame>(REPLAYS[0].restFrame);
   const [paused, setPaused] = useState(false);
@@ -330,27 +411,24 @@ export function AgentXSessionReplay({ locale }: { locale: Locale }) {
 
   useEffect(() => {
     const node = ref.current;
-    if (reducedMotion || !node || typeof IntersectionObserver === 'undefined') return undefined;
-    // One clock for the case on screen: `elapsed` is how much of its loop has been shown and
-    // `since` is when the clock last started running (null while it is stopped). A loop is the
-    // drawing plus the finished chart's hold; then the next case starts.
+    if (reducedMotion || !node) return undefined;
+    // Only play on request. Keep the chosen session and its source link stable at the end.
     let current = 0;
     let elapsed = 0;
     let since: number | null = null;
     let active = false;
-    let played = false;
     let offscreen = false;
     let timer: number | undefined;
     const now = () => (since === null ? elapsed : elapsed + performance.now() - since);
     function tick() {
       const time = now();
-      if (time >= REPLAYS[current].loop) {
-        begin((current + 1) % REPLAYS.length);
+      if (time >= REPLAYS[current].duration) {
+        finish();
         return;
       }
       const replay = REPLAYS[current];
       setFrame(frameAt(replay, time));
-      const next = nextChange(replay, time) ?? replay.loop;
+      const next = nextChange(replay, time) ?? replay.duration;
       timer = window.setTimeout(tick, next - time);
     }
     // Runs the clock only while the reader can see it.
@@ -366,8 +444,20 @@ export function AgentXSessionReplay({ locale }: { locale: Locale }) {
       }
       setPaused(active && !running);
     }
-    function begin(index: number) {
+    function finish() {
       clearTimeout(timer);
+      active = false;
+      since = null;
+      setFrame(REPLAYS[current].restFrame);
+      setPaused(false);
+    }
+    start.current = (index) => {
+      if (index === null) {
+        finish();
+        return;
+      }
+      clearTimeout(timer);
+      active = true;
       current = index;
       elapsed = 0;
       since = null;
@@ -375,39 +465,30 @@ export function AgentXSessionReplay({ locale }: { locale: Locale }) {
       setFrame(REPLAYS[index].restFrame);
       setRun((count) => count + 1);
       update();
-    }
-    start.current = (index) => {
-      played = true;
-      active = true;
-      begin(index);
     };
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries.at(-1);
-        if (!entry) return;
-        offscreen = !entry.isIntersecting;
-        // First plays once half of the rows are on screen.
-        if (!played && entry.intersectionRatio >= 0.5) start.current?.(current);
-        else update();
-      },
-      { threshold: [0, 0.5] },
-    );
-    observer.observe(node);
+    const observer =
+      typeof IntersectionObserver === 'undefined'
+        ? null
+        : new IntersectionObserver((entries) => {
+            const entry = entries.at(-1);
+            if (!entry) return;
+            offscreen = !entry.isIntersecting;
+            update();
+          });
+    observer?.observe(node);
     document.addEventListener('visibilitychange', update);
     return () => {
-      observer.disconnect();
+      observer?.disconnect();
       document.removeEventListener('visibilitychange', update);
-      clearTimeout(timer);
       start.current = undefined;
-      setFrame(REPLAYS[current].restFrame);
-      setPaused(false);
+      if (active) finish();
       setRun(0);
     };
   }, [reducedMotion]);
 
   const replay = REPLAYS[caseIndex];
   const copy = t.case[replay.key];
-  const playing = run > 0;
+  const playing = frame.phase !== 'rest';
   const select = (index: number) => {
     track('agentx_replay_case_selected', { case: REPLAYS[index].key });
     if (start.current) start.current(index);
@@ -424,174 +505,273 @@ export function AgentXSessionReplay({ locale }: { locale: Locale }) {
     firstIndex === lastIndex
       ? requestNumber(firstIndex)
       : `${requestNumber(firstIndex)}–${requestNumber(lastIndex)}`;
-  const shown = (n: number | null) => (n === null ? '–' : tokens(n));
+  const shown = (n: number | null) => (n === null ? '–' : localeNumber(n, locale));
   const first = replay.data.firstRequest;
   const prefix = locale === 'zh' ? '/zh' : '';
 
   const stats = [
-    { key: 'cached', label: t.stats.cached, value: tokens(frame.cached), color: SEG.cached },
-    { key: 'fresh', label: t.stats.fresh, value: shown(frame.fresh), color: SEG.uncached },
-    { key: 'output', label: t.stats.output, value: shown(frame.output), color: SEG.output },
     {
       key: 'hit',
       label: t.stats.hit,
       value: frame.hit === null ? '–' : `${(frame.hit * 100).toFixed(1)}%`,
       color: null,
     },
-  ];
+    { key: 'cached', label: t.stats.cached, value: shown(frame.cached), color: SEG.cached },
+    { key: 'fresh', label: t.stats.fresh, value: shown(frame.fresh), color: SEG.uncached },
+    { key: 'output', label: t.stats.output, value: shown(frame.output), color: SEG.output },
+  ] as const;
+
+  const requestLabel = t.request(range, replay.rows.length);
+  function seek(index: number) {
+    start.current?.(null);
+    // A step can contain multiple parallel requests. Use the same completed frame as playback.
+    const complete = frameAt(replay, replay.timeline[index].end - 1);
+    setFrame({ ...complete, phase: 'rest' });
+  }
+
+  function trackSeek(nextStep: number) {
+    track('agentx_replay_request_selected', { case: replay.key, step: nextStep });
+  }
+
+  // A direct shortcut to the same selection as the larger, keyboard-accessible range input.
+  function pickRow(nextStep: number) {
+    seek(nextStep);
+    trackSeek(nextStep);
+  }
 
   return (
     <figure
-      className="border-b border-border/20 px-5 py-5 sm:px-6"
+      className="@container min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1"
       data-testid="agentx-session-replay"
       data-replay={frame.phase}
       data-replay-case={replay.key}
       data-replay-paused={paused ? '' : undefined}
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <p className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
-          {t.eyebrow}
-          {reducedMotion ? null : (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={t.replay}
-              data-testid="agentx-session-replay-restart"
-              className={cn('-my-3.5 md:-my-2', frame.phase !== 'rest' && 'invisible')}
-              onClick={() => {
-                track('agentx_replay_restarted', { case: replay.key });
-                start.current?.(caseIndex);
-              }}
+      <div className={cn(styles.instrument, 'px-3 pt-3 pb-1 sm:px-5 sm:pt-4')}>
+        <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-2">
+          <h2 className="text-base font-semibold tracking-heading sm:text-xl">
+            <span className="block text-xs font-medium tracking-normal text-muted-foreground">
+              {t.eyebrow}
+            </span>
+            {copy.name}
+          </h2>
+          <div className="flex items-center gap-1 text-xs font-medium tabular-nums text-muted-foreground">
+            <IntentPrefetchLink
+              href={`${prefix}${AGENTX_ROUTE.path}/${REPLAY_DATASET}/conversations/${replay.data.convId}`}
+              onClick={() => track('agentx_replay_session_opened', { case: replay.key })}
+              className="inline-flex min-h-11 items-center gap-1 text-brand hover:underline"
+              data-testid="agentx-session-replay-open"
             >
-              <RotateCcw aria-hidden="true" />
-            </Button>
-          )}
+              {t.open}
+              <ArrowRight aria-hidden="true" className="size-4" />
+            </IntentPrefetchLink>
+            {reducedMotion ? null : (
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={playing ? t.finish : t.replay}
+                title={playing ? t.finish : t.replay}
+                data-testid="agentx-session-replay-restart"
+                className="rounded-full text-foreground hover:bg-muted"
+                onClick={() => {
+                  track(playing ? 'agentx_replay_finished' : 'agentx_replay_restarted', {
+                    case: replay.key,
+                  });
+                  start.current?.(playing ? null : caseIndex);
+                }}
+              >
+                {playing ? <SkipForward aria-hidden="true" /> : <RotateCcw aria-hidden="true" />}
+              </Button>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-3 grid grid-cols-[1.2fr_1.1fr_1fr_1fr] gap-x-1 border-t border-border pt-2 text-xs font-medium text-muted-foreground sm:grid-cols-4">
+          <span>{t.window}</span>
+          <span className="col-span-3 flex items-center gap-2 text-right tabular-nums before:h-px before:flex-1 before:bg-border">
+            {t.stepTokens(range)}
+          </span>
+        </div>
+        <dl className="mt-1 grid grid-cols-[1.2fr_1.1fr_1fr_1fr] items-end gap-x-1 sm:grid-cols-4">
+          {stats.map((stat) => (
+            <Stat
+              key={stat.key}
+              valueFirst
+              valueClassName={cn(
+                'font-semibold tracking-heading',
+                stat.key === 'hit'
+                  ? 'text-xl text-brand @min-[20rem]:text-2xl sm:text-4xl'
+                  : 'text-right text-sm @min-[20rem]:text-base sm:text-xl',
+              )}
+              value={stat.value}
+              label={
+                <span
+                  className={cn('flex items-center gap-1 text-xs', stat.color && 'justify-end')}
+                  title={stat.label}
+                >
+                  {stat.color && (
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'size-2 shrink-0',
+                        stat.key === 'cached' && styles.cache,
+                        stat.key === 'output' && 'rounded-full',
+                      )}
+                      style={{ backgroundColor: stat.color }}
+                    />
+                  )}
+                  {t.readout[stat.key]}
+                </span>
+              }
+            />
+          ))}
+        </dl>
+
+        <p className="mt-4 ml-14 text-xs text-muted-foreground short:mt-1.5" aria-hidden="true">
+          {t.axis}
         </p>
-        <p className="text-xs text-muted-foreground tabular-nums font-medium">
-          {t.request(range, replay.rows.length)}
-        </p>
+        <div className="relative mt-0.5" aria-hidden="true">
+          <div className="pointer-events-none absolute top-6 right-0 bottom-0 left-14">
+            {[0, ...TICKS].map((tick) => (
+              <span
+                key={tick}
+                className="absolute inset-y-0 border-l border-foreground/15"
+                style={{ left: pct(tick) }}
+              />
+            ))}
+          </div>
+          <div className="relative ml-14 h-4 text-xs text-muted-foreground tabular-nums">
+            {[0, ...TICKS].map((tick, index) => (
+              <span
+                key={tick}
+                className={`absolute top-0 ${rangeTickAnchorClass(index, TICKS.length + 1)}`}
+                style={{ left: pct(tick) }}
+              >
+                {tokens(tick)}
+              </span>
+            ))}
+          </div>
+          <div className="mb-1 ml-14 text-muted-foreground">
+            <svg width="100%" height="8" className="overflow-visible">
+              {Array.from({ length: AXIS_DIVISIONS + 1 }, (_, i) => {
+                const x = `${(i / AXIS_DIVISIONS) * 100}%`;
+                const major = i % 8 === 0;
+                return (
+                  <line
+                    key={i}
+                    x1={x}
+                    x2={x}
+                    y1={major ? 0 : i % 4 === 0 ? 2 : 5}
+                    y2={8}
+                    stroke="currentColor"
+                    strokeOpacity={major ? 1 : 0.5}
+                  />
+                );
+              })}
+            </svg>
+          </div>
+          <ol
+            ref={ref}
+            className="replay-rows relative [--row:0.875rem] short:[--row:0.625rem] lg:[--row:1rem]"
+          >
+            {replay.displayRows.map((row, index) => (
+              <Row
+                key={`${replay.key}-${index}`}
+                row={row}
+                replay={replay}
+                frame={frame}
+                onPick={pickRow}
+                // Group requests by agent but keep their chronological numbers for the slider.
+                label={
+                  replay.displayRows[index - 1]?.lane === row.lane
+                    ? ''
+                    : row.lane === null
+                      ? t.main
+                      : t.sub(row.lane + 1)
+                }
+                callout={row.step === replay.data.callout ? copy.callout : undefined}
+              />
+            ))}
+          </ol>
+        </div>
+
+        <label className="mt-1 flex items-center gap-3 text-xs font-medium tabular-nums">
+          {/* Reserve the parallel range so the ruler stays under the finger as groups change. */}
+          <span
+            className={cn('shrink-0', replay.rows.length !== replay.timeline.length && 'min-w-32')}
+          >
+            {requestLabel}
+          </span>
+          <span
+            className="relative h-11 min-w-0 flex-1"
+            style={rangeProgressStyle(frame.step, 0, replay.timeline.length - 1)}
+          >
+            <RequestScale replay={replay} step={frame.step} />
+            <input
+              className={styles.seek}
+              type="range"
+              min={1}
+              max={replay.timeline.length}
+              value={frame.step + 1}
+              aria-label={`${t.eyebrow} · ${requestLabel}`}
+              aria-valuetext={`${requestLabel}. ${stats.map(({ label, value }) => `${label} ${value}`).join(', ')}`}
+              onChange={(event) => seek(event.currentTarget.valueAsNumber - 1)}
+              onPointerUp={(event) => trackSeek(event.currentTarget.valueAsNumber - 1)}
+              onKeyUp={(event) => {
+                if (
+                  event.key.startsWith('Arrow') ||
+                  ['Home', 'End', 'PageUp', 'PageDown'].includes(event.key)
+                )
+                  trackSeek(event.currentTarget.valueAsNumber - 1);
+              }}
+            />
+          </span>
+        </label>
       </div>
 
       <div
         role="group"
         aria-label={t.cases}
-        className="-mx-5 mt-3 flex snap-x gap-1.5 overflow-x-auto px-5 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-5 sm:overflow-visible sm:px-0"
+        className="mt-3 grid grid-cols-6 gap-1 @min-[25rem]:grid-cols-5"
       >
         {REPLAYS.map((item, index) => {
           const selected = index === caseIndex;
+          const pattern = t.case[item.key];
           return (
             <button
               key={item.key}
               type="button"
               aria-pressed={selected}
+              title={pattern.share}
               data-testid="agentx-session-replay-case"
               onClick={() => select(index)}
               className={cn(
-                'relative min-w-28 shrink-0 snap-start overflow-hidden rounded-md border px-2.5 pt-1.5 pb-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-w-0',
-                selected
-                  ? 'border-border/60 bg-foreground/5'
-                  : 'border-border/20 hover:border-border/50 hover:bg-foreground/[0.03]',
+                styles.pattern,
+                'relative col-span-2 flex min-h-11 items-center justify-center gap-1 rounded-lg px-0.5 py-2 text-xs font-medium text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring @min-[25rem]:col-span-1 @min-[25rem]:flex-col',
+                index >= 3 && '@max-[25rem]:col-span-3',
               )}
             >
-              <span
-                className={cn(
-                  'block truncate text-xs font-medium',
-                  selected ? 'text-foreground' : 'text-muted-foreground',
-                )}
-              >
-                {t.case[item.key].name}
-              </span>
-              <span className="block truncate text-2xs text-muted-foreground tabular-nums">
-                {t.case[item.key].share}
-              </span>
-              {selected && playing ? (
+              <Pattern replay={item} />
+              <span className="text-balance">{pattern.name}</span>
+              <span className="sr-only @min-[33rem]:not-sr-only">{pattern.share}</span>
+              {selected && playing && (
                 <span
                   key={run}
                   aria-hidden="true"
-                  className="replay-progress absolute inset-x-0 bottom-0 h-0.5 origin-left bg-brand"
-                  style={{ '--ms': `${item.loop}ms` } as CSSProperties}
+                  className="replay-progress absolute inset-x-2 bottom-0 h-0.5 origin-left bg-brand"
+                  style={{ '--ms': `${item.duration}ms` } as CSSProperties}
                 />
-              ) : null}
+              )}
             </button>
           );
         })}
       </div>
-
-      <p className="mt-3 min-h-10 lg:min-h-5 text-sm leading-5 text-foreground short:mt-2">
+      <p className="mt-3 min-h-15 text-sm leading-5 text-foreground sm:min-h-10">
         {copy.notes[replay.noteAt[frame.step]]}
       </p>
 
-      <p className="mt-3 ml-14 text-xs text-muted-foreground short:mt-1.5" aria-hidden="true">
-        {t.axis}
-      </p>
-      <div className="relative mt-0.5" aria-hidden="true">
-        <div className="pointer-events-none absolute inset-y-0 right-0 left-14">
-          {TICKS.map((tick) => (
-            <span
-              key={tick}
-              className="absolute inset-y-0 border-l border-border/20"
-              style={{ left: pct(tick) }}
-            />
-          ))}
-        </div>
-        <div className="relative mb-1 ml-14 h-4 text-xs text-muted-foreground tabular-nums">
-          {[0, ...TICKS].map((tick, index) => (
-            <span
-              key={tick}
-              className={`absolute top-0 ${rangeTickAnchorClass(index, TICKS.length + 1)}`}
-              style={{ left: pct(tick) }}
-            >
-              {tokens(tick)}
-            </span>
-          ))}
-        </div>
-        <ol ref={ref} className="replay-rows relative [--row:0.875rem] short:[--row:0.625rem]">
-          {replay.displayRows.map((row, index) => (
-            <Row
-              key={`${replay.key}-${index}`}
-              row={row}
-              replay={replay}
-              frame={frame}
-              // A subagent's later requests sit under its first, without repeating the label.
-              label={row.lane === null ? t.main : row.carry ? '' : t.sub(row.lane + 1)}
-              callout={row.step === replay.data.callout ? copy.callout : undefined}
-            />
-          ))}
-        </ol>
-      </div>
-
-      <dl className="mt-4 grid grid-cols-2 gap-x-5 gap-y-3 border-t border-border/20 pt-4 sm:grid-cols-4">
-        {stats.map((stat) => (
-          <Stat
-            key={stat.key}
-            valueFirst
-            valueClassName="pl-3.5"
-            value={stat.value}
-            label={
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  aria-hidden="true"
-                  className={cn('size-2 shrink-0', stat.key === 'cached' && 'opacity-40')}
-                  style={stat.color ? { backgroundColor: stat.color } : undefined}
-                />
-                {stat.label}
-              </span>
-            }
-          />
-        ))}
-      </dl>
-
       <figcaption className="mt-3 text-xs leading-5 text-muted-foreground">
-        {t.footnote(first, first + replay.rows.length - 1, replay.data.totalRequests)} {copy.detail}{' '}
-        <IntentPrefetchLink
-          href={`${prefix}${AGENTX_ROUTE.path}/${REPLAY_DATASET}/conversations/${replay.data.convId}`}
-          onClick={() => track('agentx_replay_session_opened', { case: replay.key })}
-          className="inline-flex items-center gap-0.5 whitespace-nowrap text-brand hover:underline"
-          data-testid="agentx-session-replay-open"
-        >
-          {t.open}
-          <ArrowRight aria-hidden="true" className="size-3" />
-        </IntentPrefetchLink>
+        {t.footnote(first, first + replay.rows.length - 1, replay.data.totalRequests)} {copy.detail}
       </figcaption>
     </figure>
   );

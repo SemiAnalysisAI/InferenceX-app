@@ -95,6 +95,7 @@ describe('replay timeline', () => {
   it("draws a subagent's next request under its first and carries each bar from its agent", () => {
     const replay = replayOf('subagents');
     expect(replay.displayRows.slice(3, 9).map((row) => row.lane)).toEqual([0, 0, 1, 1, 2, 2]);
+    expect(replay.displayRows.slice(3, 9).map((row) => row.ordinal)).toEqual([4, 7, 5, 8, 6, 9]);
     // Subagents start cold, and the main agent resumes 7 rows under its previous request.
     expect(replay.displayRows.slice(0, 10).map((row) => row.carry)).toEqual([
       0, 1, 1, 0, 1, 0, 1, 0, 1, 7,

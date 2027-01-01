@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 
 import { AgentXQuickstartArticle } from '@/components/datasets/agentx-quickstart';
-import { ARTICLE_PAGE_CLASS } from '@/components/ui/reading-layout';
+import { READING_PAGE_CLASS } from '@/components/ui/reading-layout';
 import { AGENTX_QUICKSTART } from '@/lib/agentx/quickstart';
 import { enAlternates } from '@/lib/i18n/i18n';
 import { cn } from '@/lib/shared/utils';
@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 
 export default function AgentXQuickstartPage() {
   return (
-    <main className={cn(ARTICLE_PAGE_CLASS, 'pt-4 lg:pt-8')}>
+    <main className={cn(READING_PAGE_CLASS, 'pt-2 lg:pt-6')}>
       <AgentXQuickstartArticle locale="en" />
     </main>
   );

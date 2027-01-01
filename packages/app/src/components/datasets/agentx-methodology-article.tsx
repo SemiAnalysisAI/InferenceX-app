@@ -4,7 +4,7 @@ import Image from 'next/image';
 import { ExternalLinkIcon } from '@/components/ui/external-link-icon';
 
 import { AgentXMethodologyLink } from './agentx-methodology-link';
-import { FactGrid } from './fact-grid';
+import { AgentXGuide } from './agentx-guide';
 import {
   ARTICLE_H2_CLASS,
   ARTICLE_H3_CLASS,
@@ -102,26 +102,35 @@ export function AgentXMethodologyArticle({ locale }: { locale: Locale }) {
   const prefix = locale === 'zh' ? '/zh' : '';
 
   return (
-    <article data-testid="agentx-methodology-article">
-      <header className="border-b border-border/20 pb-8">
+    <AgentXGuide
+      data-testid="agentx-methodology-article"
+      locale={locale}
+      title={t.title}
+      lead={t.lead}
+      facts={t.facts}
+      back={
         <AgentXMethodologyLink
           href={`${prefix}${AGENTX_ROUTE.path}`}
           analyticsEvent="agentx_methodology_returned"
           analyticsTarget="overview"
-          className="inline-flex min-h-8 items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft aria-hidden="true" className="size-4" />
           {locale === 'zh' ? '返回 AgentX' : 'Back to AgentX'}
         </AgentXMethodologyLink>
-        <p className="mt-8 text-xs font-medium text-muted-foreground">{t.eyebrow}</p>
-        <h1 className="mt-3 text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
-          {t.title}
-        </h1>
-        <p className="mt-5 text-lg leading-8 text-muted-foreground">{t.lead}</p>
-        <FactGrid items={t.facts} />
-      </header>
-
-      <div className="py-10">
+      }
+      sections={[
+        { id: 'collection', heading: t.collectionTitle },
+        { id: 'dataset', heading: t.datasetTitle },
+        { id: 'replay', heading: t.replayTitle },
+        { id: 'measurement', heading: t.measurementTitle },
+        { id: 'warmup', heading: t.warmupTitle },
+        { id: 'acceptance', heading: t.acceptanceTitle },
+        { id: 'dram', heading: t.dramTitle },
+        { id: 'scope', heading: t.limitsTitle },
+      ]}
+    >
+      <div className="space-y-10 lg:space-y-14">
         <section aria-labelledby="collection">
           <SectionHeading id="collection">{t.collectionTitle}</SectionHeading>
           <Paragraphs items={t.collectionParagraphs} />
@@ -129,7 +138,7 @@ export function AgentXMethodologyArticle({ locale }: { locale: Locale }) {
           <MethodFigure figure="hashRatio" copy={t.figures.hashRatio} locale={locale} />
         </section>
 
-        <section aria-labelledby="dataset" className="mt-14">
+        <section aria-labelledby="dataset">
           <SectionHeading id="dataset">{t.datasetTitle}</SectionHeading>
           <Paragraphs items={t.datasetParagraphs} />
           <MethodFigure figure="traceRecord" copy={t.figures.traceRecord} locale={locale} />
@@ -155,7 +164,7 @@ export function AgentXMethodologyArticle({ locale }: { locale: Locale }) {
           />
         </section>
 
-        <section aria-labelledby="replay" className="mt-14">
+        <section aria-labelledby="replay">
           <SectionHeading id="replay">{t.replayTitle}</SectionHeading>
           <Paragraphs items={t.replayParagraphs} />
           <MethodFigure figure="replayLinear" copy={t.figures.replayLinear} locale={locale} />
@@ -167,14 +176,14 @@ export function AgentXMethodologyArticle({ locale }: { locale: Locale }) {
           <MethodFigure figure="replayMulti" copy={t.figures.replayMulti} locale={locale} />
         </section>
 
-        <section aria-labelledby="measurement" className="mt-14">
+        <section aria-labelledby="measurement">
           <SectionHeading id="measurement">{t.measurementTitle}</SectionHeading>
           <Paragraphs items={t.measurementParagraphs} />
           <MethodFigure figure="queueDepth" copy={t.figures.queueDepth} locale={locale} />
           <MethodFigure figure="pareto" copy={t.figures.pareto} locale={locale} />
         </section>
 
-        <section aria-labelledby="warmup" className="mt-14">
+        <section aria-labelledby="warmup">
           <SectionHeading id="warmup">{t.warmupTitle}</SectionHeading>
           <Paragraphs items={t.warmupParagraphs} />
           <MethodFigure figure="warmup" copy={t.figures.warmup} locale={locale} />
@@ -184,7 +193,7 @@ export function AgentXMethodologyArticle({ locale }: { locale: Locale }) {
           </div>
         </section>
 
-        <section aria-labelledby="acceptance" className="mt-14">
+        <section aria-labelledby="acceptance">
           <SectionHeading id="acceptance">{t.acceptanceTitle}</SectionHeading>
           <Paragraphs items={t.acceptanceParagraphs} />
           <MethodFigure
@@ -197,12 +206,12 @@ export function AgentXMethodologyArticle({ locale }: { locale: Locale }) {
           </div>
         </section>
 
-        <section aria-labelledby="dram" className="mt-14">
+        <section aria-labelledby="dram">
           <SectionHeading id="dram">{t.dramTitle}</SectionHeading>
           <Paragraphs items={t.dramParagraphs} />
         </section>
 
-        <section aria-labelledby="scope" className="mt-14 border-t border-border/20 pt-10">
+        <section aria-labelledby="scope" className="border-t border-border pt-10">
           <SectionHeading id="scope">{t.limitsTitle}</SectionHeading>
           <p className="text-base leading-reading text-foreground">{t.limits}</p>
           <h3 className={cn(ARTICLE_H3_CLASS, 'mt-8')}>{t.sourcesTitle}</h3>
@@ -225,6 +234,6 @@ export function AgentXMethodologyArticle({ locale }: { locale: Locale }) {
           </ul>
         </section>
       </div>
-    </article>
+    </AgentXGuide>
   );
 }

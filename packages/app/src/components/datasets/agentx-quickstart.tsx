@@ -22,6 +22,7 @@ import {
 import { localePath, type Locale } from '@/lib/i18n/i18n';
 import { cn } from '@/lib/shared/utils';
 
+import { AgentXGuide } from './agentx-guide';
 import { AgentXMethodologyLink } from './agentx-methodology-link';
 import { AGENTX_ROUTE } from '@/lib/routing/dashboard-routes';
 
@@ -45,10 +46,14 @@ export function AgentXQuickstartCallout({ locale, wide }: { locale: Locale; wide
         href={localePath(`${AGENTX_ROUTE.path}/quickstart`, locale)}
         analyticsEvent="agentx_quickstart_opened"
         analyticsTarget="quickstart-callout"
-        className={buttonVariants({ variant: 'outline' })}
+        className={
+          wide
+            ? 'inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand hover:underline'
+            : buttonVariants({ variant: 'outline' })
+        }
       >
         {t.guide}
-        <ArrowRight aria-hidden="true" />
+        <ArrowRight className="size-4" aria-hidden="true" />
       </AgentXMethodologyLink>
     </section>
   );
@@ -57,22 +62,28 @@ export function AgentXQuickstartCallout({ locale, wide }: { locale: Locale; wide
 export function AgentXQuickstartArticle({ locale }: { locale: Locale }) {
   const t = AGENTX_QUICKSTART[locale];
   return (
-    <article data-testid="agentx-quickstart-article" className="min-w-0">
-      <header className="border-b border-border/20 pb-6">
+    <AgentXGuide
+      data-testid="agentx-quickstart-article"
+      locale={locale}
+      title={t.title}
+      lead={t.description}
+      meta={`agentx-harness · ${AGENTX_HARNESS_VERSION}`}
+      back={
         <IntentPrefetchLink
           href={localePath(AGENTX_ROUTE.path, locale)}
-          className="inline-flex min-h-8 items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft aria-hidden="true" className="size-4" />
           {t.back}
         </IntentPrefetchLink>
-        <p className="mt-6 font-mono text-xs text-muted-foreground">
-          agentx-harness · {AGENTX_HARNESS_VERSION}
-        </p>
-        <h1 className="mt-2 text-3xl font-semibold text-balance md:text-4xl">{t.title}</h1>
-        <p className="mt-4 leading-reading text-muted-foreground">{t.description}</p>
-      </header>
-      <div className="space-y-10 py-10">
+      }
+      sections={[
+        { id: 'run', heading: t.run },
+        { id: 'routing', heading: t.routing },
+        { id: 'golden-al', heading: t.goldenAl },
+      ]}
+    >
+      <div className="space-y-10">
         <section id="run" className="scroll-mt-24 space-y-3">
           <h2 className={ARTICLE_H2_CLASS}>{t.run}</h2>
           <p className={READING_TEXT_CLASS}>{t.runHelp}</p>
@@ -125,6 +136,6 @@ export function AgentXQuickstartArticle({ locale }: { locale: Locale }) {
           </div>
         </footer>
       </div>
-    </article>
+    </AgentXGuide>
   );
 }

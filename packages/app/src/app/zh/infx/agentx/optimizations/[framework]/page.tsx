@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 
 import { AgentXOptimizationsArticle } from '@/components/datasets/agentx-optimizations-article';
 import { JsonLd } from '@/components/seo/json-ld';
-import { ARTICLE_PAGE_CLASS } from '@/components/ui/reading-layout';
+import { READING_PAGE_CLASS } from '@/components/ui/reading-layout';
 import {
   AGENTX_OPTIMIZATION_FRAMEWORKS,
   getOptimizationFramework,
@@ -63,7 +63,7 @@ export default async function AgentXOptimizationsFrameworkPageZh({ params }: Pro
   return (
     <main className="relative">
       <JsonLd data={jsonLd} />
-      <div className={cn(ARTICLE_PAGE_CLASS, 'pt-4 lg:pt-8')}>
+      <div className={cn(READING_PAGE_CLASS, 'pt-2 lg:pt-6')}>
         <AgentXOptimizationsArticle slug={slug} locale="zh" />
       </div>
     </main>

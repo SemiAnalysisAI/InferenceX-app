@@ -1,15 +1,17 @@
 'use client';
 
-import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
+import { ChevronDown } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 
-import { Card } from '@/components/ui/card';
+import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
+import { Heading } from '@/components/ui/heading';
 import { Stat } from '@/components/ui/stat';
 import { TraceFlamegraph } from '@/components/datasets/trace-flamegraph';
 import { useDatasetConversation } from '@/hooks/api/use-datasets';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
-import { compact, formatShare } from './format';
+import { CacheMeter } from './cache-meter';
+import { formatShare, localeNumber } from './format';
 import { AGENTX_ROUTE } from '@/lib/routing/dashboard-routes';
 
 const STRINGS = {
@@ -20,7 +22,7 @@ const STRINGS = {
     retry: 'Retry',
     backToDataset: 'Back to AgentX Dataset',
     breadcrumbDatasets: 'AgentX',
-    breadcrumbConversation: 'conversation',
+    breadcrumbConversation: 'Conversation trace',
     mainTurns: 'Main turns',
     subagentGroups: 'Subagent groups',
     input: 'Input',
@@ -28,6 +30,7 @@ const STRINGS = {
     cached: 'Cached',
     cachedPct: 'Cached %',
     flamegraph: 'Flamegraph',
+    reading: 'How to read the bars',
     flamegraphDesc:
       'One bar per turn, scaled to the largest turn. Subagent groups are collapsed by default — click a group to expand it. The thinner bar of a group adds up all its turns and is scaled to the largest group. Each bar splits input into cached prefix and uncached suffix, plus generated output. Timestamps are elapsed from conversation start; subagent headers show their full active range. A colored bracket on the left groups requests in the same main-agent or subagent scope whose original execution intervals overlapped (ran in parallel).',
   },
@@ -38,7 +41,7 @@ const STRINGS = {
     retry: '重试',
     backToDataset: '返回 AgentX 数据集',
     breadcrumbDatasets: 'AgentX',
-    breadcrumbConversation: '对话',
+    breadcrumbConversation: '对话轨迹',
     mainTurns: '主轮次',
     subagentGroups: 'Subagent 组',
     input: '输入',
@@ -46,6 +49,7 @@ const STRINGS = {
     cached: '缓存',
     cachedPct: '缓存 %',
     flamegraph: '火焰图',
+    reading: '如何解读柱条',
     flamegraphDesc:
       '每个轮次对应一个柱条，按最大轮次缩放。Subagent 组默认折叠——点击组标题可展开；组的柱条较细，汇总组内所有轮次，并按最大的组缩放。每个柱条将输入拆分为缓存前缀和未缓存后缀，加上生成的输出。时间戳为从对话开始的经过时间；subagent 标题显示其完整活动范围。左侧彩色括号将同一主 agent 或 subagent 作用域内原始执行区间重叠（并行运行）的请求分组。',
   },
@@ -120,56 +124,89 @@ export function ConversationView({ slug, convId }: { slug: string; convId: strin
   const cachedPct = formatShare(data.total_cached, data.total_in);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="mx-auto flex max-w-6xl flex-col gap-5 pt-2 pb-10">
       <div>
-        <div className="mb-1 flex min-h-8 flex-wrap items-center gap-2 text-sm text-muted-foreground">
+        <nav
+          aria-label={t.breadcrumbConversation}
+          className="mb-2 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground"
+        >
           <IntentPrefetchLink
             href={`${prefix}${AGENTX_ROUTE.path}`}
-            className="hover:text-foreground"
+            className="inline-flex min-h-11 items-center hover:text-foreground"
           >
             {t.breadcrumbDatasets}
           </IntentPrefetchLink>
           <span>/</span>
           <IntentPrefetchLink
             href={`${prefix}${AGENTX_ROUTE.path}/${slug}`}
-            className="hover:text-foreground"
+            className="inline-flex min-h-11 items-center wrap-anywhere hover:text-foreground"
           >
             {slug}
           </IntentPrefetchLink>
-          <span>/</span>
-          <span className="text-foreground">{t.breadcrumbConversation}</span>
-        </div>
-        <h1 className="break-all text-lg font-semibold text-foreground tabular-nums">
+        </nav>
+        <Heading as="h1" level="page">
+          {t.breadcrumbConversation}
+        </Heading>
+        <code className="mt-1.5 block select-all break-all text-sm tabular-nums text-muted-foreground max-[22.5rem]:text-xs">
           {data.conv_id}
-        </h1>
+        </code>
         {data.models.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-2">
-            {data.models.map((m) => (
-              <span
-                key={m}
-                className="rounded-md border border-border/30 px-2 py-0.5 text-xs text-foreground"
-              >
-                {m}
-              </span>
-            ))}
-          </div>
+          <p className="mt-2 text-sm wrap-anywhere text-muted-foreground">
+            {data.models.join(' · ')}
+          </p>
         )}
       </div>
 
-      <Card className="p-4">
-        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-          <Stat label={t.mainTurns} value={String(data.num_turns)} />
-          <Stat label={t.subagentGroups} value={String(data.num_subagent_groups)} />
-          <Stat label={t.input} value={`${compact(data.total_in)} tok`} />
-          <Stat label={t.output} value={`${compact(data.total_out)} tok`} />
-          <Stat label={t.cached} value={`${compact(data.total_cached)} tok`} />
-          <Stat label={t.cachedPct} value={cachedPct} />
-        </dl>
-      </Card>
+      <dl className="grid grid-cols-2 gap-3 border-y border-border py-4 sm:grid-cols-3 lg:grid-cols-6">
+        <Stat label={t.mainTurns} value={String(data.num_turns)} />
+        <Stat label={t.subagentGroups} value={String(data.num_subagent_groups)} />
+        <Stat
+          label={t.input}
+          value={`${localeNumber(data.total_in, locale)} tok`}
+          valueClassName="text-base whitespace-normal"
+        />
+        <Stat
+          label={t.output}
+          value={`${localeNumber(data.total_out, locale)} tok`}
+          valueClassName="text-base whitespace-normal"
+        />
+        <Stat
+          label={t.cached}
+          value={`${localeNumber(data.total_cached, locale)} tok`}
+          valueClassName="text-base whitespace-normal"
+        />
+        <Stat
+          label={t.cachedPct}
+          value={cachedPct}
+          valueClassName="font-semibold tracking-heading text-(--ix-series-a)"
+          detail={
+            <CacheMeter
+              fraction={data.total_in > 0 ? data.total_cached / data.total_in : undefined}
+            />
+          }
+        />
+      </dl>
 
-      <Card className="p-4">
-        <h2 className="mb-3 text-lg font-semibold text-foreground">{t.flamegraph}</h2>
-        <p className="mb-4 max-w-4xl text-sm leading-6 text-muted-foreground">{t.flamegraphDesc}</p>
+      <section aria-labelledby="flamegraph">
+        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
+          <h2 id="flamegraph" className="scroll-mt-24 text-lg font-semibold text-foreground">
+            {t.flamegraph}
+          </h2>
+          <details
+            className="group open:w-full"
+            onToggle={(event) =>
+              track('datasets_flamegraph_guide_toggled', { enabled: event.currentTarget.open })
+            }
+          >
+            <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1 text-sm font-medium text-brand hover:underline [&::-webkit-details-marker]:hidden">
+              {t.reading}
+              <ChevronDown aria-hidden="true" className="size-4 group-open:rotate-180" />
+            </summary>
+            <p className="mb-3 max-w-measure text-sm leading-6 text-muted-foreground">
+              {t.flamegraphDesc}
+            </p>
+          </details>
+        </div>
         <TraceFlamegraph
           structure={data.structure}
           highlightTurn={highlight.turn}
@@ -177,7 +214,7 @@ export function ConversationView({ slug, convId }: { slug: string; convId: strin
           highlightInnerIndex={highlight.inner}
           highlightAgentId={highlight.agent}
         />
-      </Card>
+      </section>
     </div>
   );
 }

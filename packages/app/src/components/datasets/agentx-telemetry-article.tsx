@@ -13,7 +13,7 @@ import type { Locale } from '@/lib/i18n/i18n';
 import { cn } from '@/lib/shared/utils';
 
 import { AgentXTelemetryLink } from './agentx-telemetry-link';
-import { FactGrid } from './fact-grid';
+import { AgentXGuide } from './agentx-guide';
 import { ARTICLE_H2_CLASS } from '@/components/ui/reading-layout';
 import { AGENTX_ROUTE, DEFAULT_INFERENCE_PATH } from '@/lib/routing/dashboard-routes';
 
@@ -37,7 +37,7 @@ function SectionFigure({
       target="_blank"
       rel="noopener noreferrer"
       prefetch={false}
-      className="group my-7 block rounded-xl focus-visible:outline-none"
+      className="group my-7 block rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
     >
       <figure
         className="overflow-hidden rounded-xl border border-border/30 bg-card transition-colors group-hover:border-border"
@@ -96,7 +96,7 @@ function SectionBlock({
       )}
       {section.figure && <SectionFigure figure={section.figure} ui={ui} />}
       {section.links && section.links.length > 0 && (
-        <ul className="mt-5 flex flex-wrap gap-2">
+        <ul className="mt-4 flex flex-wrap gap-x-5">
           {section.links.map((link) => (
             <li key={link.href}>
               <AgentXTelemetryLink
@@ -106,10 +106,7 @@ function SectionBlock({
                 target="_blank"
                 rel="noopener noreferrer"
                 prefetch={false}
-                className={cn(
-                  buttonVariants({ variant: 'outline', size: 'sm' }),
-                  'font-normal text-muted-foreground hover:text-foreground',
-                )}
+                className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand hover:underline"
               >
                 {link.label}
                 <ExternalLinkIcon aria-hidden="true" className="ml-0" />
@@ -127,67 +124,51 @@ export function AgentXTelemetryArticle({ locale }: { locale: Locale }) {
   const prefix = localePrefix(locale);
 
   return (
-    <article data-testid="agentx-telemetry-article">
-      <header className="border-b border-border/20 pb-8">
+    <AgentXGuide
+      data-testid="agentx-telemetry-article"
+      locale={locale}
+      title={guide.title}
+      lead={guide.lead}
+      facts={guide.highlights}
+      sections={guide.sections}
+      back={
         <AgentXTelemetryLink
           href={`${prefix}${AGENTX_ROUTE.path}`}
           analyticsEvent="agentx_telemetry_returned"
           analyticsTarget="agentx"
-          className="inline-flex min-h-8 items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft aria-hidden="true" className="size-4" />
           {guide.ui.backToAgentX}
         </AgentXTelemetryLink>
-        <p className="mt-8 text-xs font-medium text-muted-foreground">{guide.eyebrow}</p>
-        <h1 className="mt-3 text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
-          {guide.title}
-        </h1>
-        <p className="mt-5 text-lg leading-8 text-muted-foreground">{guide.lead}</p>
-        <FactGrid items={guide.highlights} />
+      }
+      action={
         <AgentXTelemetryLink
           href={`${prefix}${DEFAULT_INFERENCE_PATH}?i_seq=agentic-traces`}
           analyticsEvent="agentx_telemetry_results_opened"
           analyticsTarget="telemetry-header"
           data-testid="agentx-telemetry-results-cta"
-          className={cn(buttonVariants({ variant: 'brand' }), 'mt-6')}
+          className={cn(buttonVariants({ variant: 'brand' }), 'mt-5 max-w-full whitespace-normal')}
         >
           {guide.ui.openResults}
           <ArrowRight aria-hidden="true" />
         </AgentXTelemetryLink>
-      </header>
-
-      <div className="py-10">
-        <div className="space-y-4 text-base leading-reading text-foreground">
-          {guide.intro.map((paragraph) => (
-            <p key={paragraph}>{paragraph}</p>
-          ))}
-        </div>
-
-        <nav aria-label={guide.ui.onThisPage} className="mt-10">
-          <p className="text-xs font-medium text-muted-foreground">{guide.ui.onThisPage}</p>
-          <ul className="mt-2 grid gap-x-8 gap-y-1 sm:grid-cols-2">
-            {guide.sections.map((section) => (
-              <li key={section.id}>
-                <a
-                  href={`#${section.id}`}
-                  className="text-sm leading-6 text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-foreground"
-                >
-                  {section.heading}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-
-        {guide.sections.map((section, index) => (
-          <SectionBlock
-            key={section.id}
-            section={section}
-            ui={guide.ui}
-            className={index === 0 ? 'mt-12' : 'mt-14 border-t border-border/20 pt-10'}
-          />
+      }
+    >
+      <div className="space-y-4 text-base leading-reading text-foreground">
+        {guide.intro.map((paragraph) => (
+          <p key={paragraph}>{paragraph}</p>
         ))}
       </div>
-    </article>
+
+      {guide.sections.map((section, index) => (
+        <SectionBlock
+          key={section.id}
+          section={section}
+          ui={guide.ui}
+          className={index === 0 ? 'mt-12' : 'mt-14 border-t border-border/20 pt-10'}
+        />
+      ))}
+    </AgentXGuide>
   );
 }

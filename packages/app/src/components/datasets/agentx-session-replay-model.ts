@@ -11,6 +11,8 @@ export interface ReplayRow {
 }
 
 export interface DisplayRow extends ReplayRow {
+  /** Position in request order, before grouping by agent. */
+  ordinal: number;
   /** How many rows up the same agent's previous request sits (0 for none or a cold start). */
   carry: number;
 }
@@ -67,12 +69,14 @@ export function buildReplay(data: CaseData): Replay {
   );
   const fanOut = rows.find((row) => row.lane !== null)?.step ?? Infinity;
   // Rows in drawing order, each subagent's requests stacked under its first.
-  const ordered = rows.toSorted(
-    (a, b) =>
-      (a.lane === null ? a.step : fanOut) - (b.lane === null ? b.step : fanOut) ||
-      (a.lane ?? 0) - (b.lane ?? 0) ||
-      a.step - b.step,
-  );
+  const ordered = rows
+    .map((row, index) => ({ ...row, ordinal: index + 1 }))
+    .sort(
+      (a, b) =>
+        (a.lane === null ? a.step : fanOut) - (b.lane === null ? b.step : fanOut) ||
+        (a.lane ?? 0) - (b.lane ?? 0) ||
+        a.step - b.step,
+    );
   const displayRows = ordered.map((row, index) => {
     const from = ordered.findLastIndex((other, at) => at < index && other.lane === row.lane);
     return { ...row, carry: from === -1 || row.cached === 0 ? 0 : index - from };

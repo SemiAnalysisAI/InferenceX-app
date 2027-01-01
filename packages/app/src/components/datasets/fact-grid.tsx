@@ -1,23 +1,20 @@
 import { Stat } from '@/components/ui/stat';
 
-/**
- * Headline numbers under an AgentX article title. Cells draw their own top/left hairlines and the
- * frame clips the outer ones, so a short last row leaves blank card instead of a filled gap.
- */
+/** Size the row to the available column, including the narrower replay introduction. */
 export function FactGrid({ items }: { items: readonly { label: string; value: string }[] }) {
   return (
-    <div className="mt-8 overflow-hidden rounded-xl border border-border/30 bg-card">
+    <div className="@container mt-4">
       <dl
-        className={`-mt-px -ml-px grid grid-cols-2 ${items.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`}
+        className={`grid grid-cols-2 gap-x-4 gap-y-3 ${items.length === 3 ? '@md:grid-cols-3' : '@2xl:grid-cols-4'}`}
       >
-        {items.map((item) => (
+        {items.map((item, index) => (
           <Stat
             key={item.label}
             valueFirst
             label={item.label}
             value={item.value}
-            valueClassName="text-xl"
-            className="border-t border-l border-border/30 px-4 py-5"
+            valueClassName={`text-xl font-semibold tracking-heading whitespace-normal wrap-anywhere sm:text-2xl ${index === 0 ? 'text-brand' : 'text-foreground'}`}
+            className="last:odd:col-span-2 @md:last:odd:col-span-1"
           />
         ))}
       </dl>

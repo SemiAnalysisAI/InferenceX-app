@@ -1,26 +1,26 @@
-import { ArrowRight } from 'lucide-react';
+import { ArrowDown, ArrowRight } from 'lucide-react';
 
-import { buttonVariants } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Heading } from '@/components/ui/heading';
-import { Stat } from '@/components/ui/stat';
-import { cn } from '@/lib/shared/utils';
 
 import { AgentXMethodologyLink } from './agentx-methodology-link';
 import { AgentXSessionReplay } from './agentx-session-replay';
 import { AgentXOptimizationsCallout } from './agentx-optimizations-callout';
 import { AgentXTelemetryCallout } from './agentx-telemetry-callout';
 import { AgentXQuickstartCallout } from './agentx-quickstart';
+import { DatasetList } from './dataset-list';
+import { FactGrid } from './fact-grid';
 import { AGENTX_ROUTE, DEFAULT_INFERENCE_PATH } from '@/lib/routing/dashboard-routes';
 
 type Locale = 'en' | 'zh';
 
 const CONTENT = {
   en: {
-    eyebrow: 'AgentX v1.0 Methodology',
-    title: 'AgentX Benchmark Datasets',
+    title: 'AgentX',
+    summary: 'Replay data from 393 opt‑in Claude Code sessions.',
+    datasets: 'Datasets',
+    guides: 'Guides',
     intro:
-      'AgentX derives replay workloads from opt-in Claude Code sessions. The published traces remove prompt, code, and tool payloads while retaining request lengths, prefix reuse, subagent branches, and timing.',
+      'The published traces remove prompts, code, and tool payloads while retaining request lengths, prefix reuse, subagent branches, and timing.',
     processTitle: 'How an AgentX Run Is Built',
     steps: [
       {
@@ -97,13 +97,15 @@ const CONTENT = {
       },
     ],
     methodologyCta: 'Read the full methodology',
-    resultsCta: 'View AgentX Performance Results',
+    resultsCta: 'Results',
   },
   zh: {
-    eyebrow: 'AgentX v1.0 测试方法',
-    title: 'AgentX 基准测试数据集',
+    title: 'AgentX',
+    summary: '回放数据源自 393 个自愿共享的 Claude Code 会话。',
+    datasets: '数据集',
+    guides: '使用指南',
     intro:
-      'AgentX 根据参与者自愿提供的 Claude Code 会话构建回放工作负载。公开 trace 会移除 prompt、源代码和 tool payload，仅保留请求长度、prefix 复用关系、subagent 分支和时间信息。',
+      '公开的 trace 已移除 prompt、源代码和工具调用的参数与返回内容，保留了请求长度、前缀复用关系、subagent 分支和时间信息。',
     processTitle: 'AgentX 如何构建一次回放',
     steps: [
       {
@@ -178,7 +180,7 @@ const CONTENT = {
       },
     ],
     methodologyCta: '查看完整测试方法',
-    resultsCta: '查看 AgentX 性能结果',
+    resultsCta: '性能结果',
   },
 } as const;
 
@@ -186,48 +188,107 @@ export function AgentXMethodology({ locale }: { locale: Locale }) {
   const t = CONTENT[locale];
 
   return (
-    <Card className="overflow-hidden p-0 md:p-0" data-testid="agentx-methodology">
-      <header className="border-b border-border/20 px-5 py-5 sm:px-6">
-        <p className="mb-2 text-xs font-medium text-muted-foreground">{t.eyebrow}</p>
-        <Heading as="h1" level="title">
-          {t.title}
-        </Heading>
-        <p className="mt-3 max-w-4xl text-sm leading-6 text-muted-foreground">{t.intro}</p>
+    <div
+      className="mx-auto max-w-7xl space-y-8 px-4 pt-1 pb-10 lg:px-8 lg:pt-6"
+      data-testid="agentx-methodology"
+    >
+      <div className="grid gap-4 lg:grid-cols-[2fr_3fr] lg:grid-rows-[auto_1fr] lg:gap-x-12">
+        <header className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 lg:block lg:pt-4">
+          <Heading as="h1" level="page" className="text-title tracking-heading lg:text-5xl">
+            {t.title}
+          </Heading>
+          <p className="mt-1 basis-full text-sm leading-5 text-balance text-muted-foreground max-lg:order-last lg:mt-4 lg:max-w-[28ch] lg:text-xl lg:leading-7">
+            {t.summary}
+          </p>
+          <nav
+            aria-label={t.title}
+            className="flex flex-wrap gap-x-3 text-xs font-medium sm:gap-x-5 sm:text-sm lg:mt-4"
+          >
+            <AgentXMethodologyLink
+              href="#datasets"
+              prefetch={false}
+              analyticsEvent="agentx_section_opened"
+              analyticsTarget="datasets"
+              className="inline-flex min-h-11 items-center gap-1 text-brand hover:underline"
+            >
+              {t.datasets}
+              <ArrowDown aria-hidden="true" className="hidden size-4 sm:block" />
+            </AgentXMethodologyLink>
+            <AgentXMethodologyLink
+              href="#guides"
+              prefetch={false}
+              analyticsEvent="agentx_section_opened"
+              analyticsTarget="guides"
+              className="inline-flex min-h-11 items-center gap-1 text-brand hover:underline"
+            >
+              {t.guides}
+              <ArrowDown aria-hidden="true" className="hidden size-4 sm:block" />
+            </AgentXMethodologyLink>
+            <AgentXMethodologyLink
+              href={locale === 'zh' ? `/zh${DEFAULT_INFERENCE_PATH}` : DEFAULT_INFERENCE_PATH}
+              analyticsEvent="agentx_results_opened"
+              analyticsTarget="methodology-header"
+              data-testid="agentx-results-cta"
+              className="inline-flex min-h-11 items-center gap-1 text-brand hover:underline"
+            >
+              {t.resultsCta}
+              <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+            </AgentXMethodologyLink>
+          </nav>
+        </header>
+        <AgentXSessionReplay locale={locale} />
+        <section className="border-t border-border pt-4 lg:col-start-1 lg:mt-2">
+          <h2 className="text-sm font-medium">{t.profileLabel}</h2>
+          <FactGrid items={t.stats} />
+          <p className="mt-5 max-w-measure text-sm leading-6 text-muted-foreground">{t.intro}</p>
+        </section>
+      </div>
+
+      <section id="datasets" className="scroll-mt-24 border-t border-border pt-5">
+        <Heading className="mb-4">{t.datasets}</Heading>
+        <DatasetList />
+      </section>
+
+      <section id="guides" className="scroll-mt-24 border-t border-border pt-5">
+        <Heading>{t.guides}</Heading>
         <AgentXMethodologyLink
-          href={locale === 'zh' ? `/zh${DEFAULT_INFERENCE_PATH}` : DEFAULT_INFERENCE_PATH}
-          analyticsEvent="agentx_results_opened"
-          analyticsTarget="methodology-header"
-          data-testid="agentx-results-cta"
-          className={cn(buttonVariants({ variant: 'brand' }), 'mt-4')}
+          href={`${locale === 'zh' ? '/zh' : ''}${AGENTX_ROUTE.path}/methodology`}
+          analyticsEvent="agentx_methodology_opened"
+          analyticsTarget="compact-overview"
+          data-testid="agentx-methodology-cta"
+          className="mb-4 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand hover:underline"
         >
-          {t.resultsCta}
-          <ArrowRight aria-hidden="true" />
+          {t.methodologyCta}
+          <ArrowRight aria-hidden="true" className="size-4" />
         </AgentXMethodologyLink>
-      </header>
+        <div className="grid gap-6 lg:grid-cols-2 lg:gap-12">
+          <AgentXQuickstartCallout locale={locale} wide />
+          <div className="space-y-6">
+            <AgentXTelemetryCallout locale={locale} />
+            <AgentXOptimizationsCallout locale={locale} />
+          </div>
+        </div>
+      </section>
 
-      <AgentXSessionReplay locale={locale} />
-
-      <div className="space-y-8 px-5 py-6 sm:px-6">
-        <AgentXQuickstartCallout locale={locale} wide />
-
-        <AgentXOptimizationsCallout locale={locale} />
-
-        <AgentXTelemetryCallout locale={locale} />
-
+      <div className="grid gap-8 border-t border-border pt-6 lg:grid-cols-2 lg:gap-x-12">
         <section aria-labelledby="agentx-process-title">
           <h2 id="agentx-process-title" className="mb-3 text-base font-semibold text-foreground">
             {t.processTitle}
           </h2>
-          <ol className="grid gap-px overflow-hidden rounded-lg border border-border/30 bg-border/70 sm:grid-cols-2">
+          <ol className="space-y-4">
             {t.steps.map((step, index) => (
-              <li key={step.title} className="bg-card p-4" data-testid="agentx-methodology-step">
-                <div className="mb-2 flex items-baseline gap-2">
-                  <span className="font-mono text-2xs text-muted-foreground">
-                    {String(index + 1).padStart(2, '0')}
-                  </span>
-                  <h3 className="text-sm font-semibold text-foreground">{step.title}</h3>
-                </div>
-                <p className="text-sm leading-6 text-muted-foreground">{step.description}</p>
+              <li
+                key={step.title}
+                className="grid grid-cols-[2rem_1fr]"
+                data-testid="agentx-methodology-step"
+              >
+                <span className="text-sm tabular-nums text-brand">
+                  {String(index + 1).padStart(2, '0')}
+                </span>
+                <h3 className="text-sm font-semibold text-foreground">{step.title}</h3>
+                <p className="col-start-2 mt-1 text-sm leading-6 text-muted-foreground">
+                  {step.description}
+                </p>
               </li>
             ))}
           </ol>
@@ -238,14 +299,6 @@ export function AgentXMethodology({ locale }: { locale: Locale }) {
             {t.datasetTitle}
           </h2>
           <p className="text-sm leading-6 text-muted-foreground">{t.datasetIntro}</p>
-          <div className="mt-4 border-y border-border/20 py-4">
-            <p className="mb-3 text-xs font-medium text-muted-foreground">{t.profileLabel}</p>
-            <dl className="grid grid-cols-2 gap-x-5 gap-y-4 lg:grid-cols-4">
-              {t.stats.map((stat) => (
-                <Stat key={stat.label} valueFirst label={stat.label} value={stat.value} />
-              ))}
-            </dl>
-          </div>
           <ul
             aria-label={t.variantsLabel}
             className="mt-4 space-y-1.5 text-sm leading-6 text-muted-foreground"
@@ -263,7 +316,7 @@ export function AgentXMethodology({ locale }: { locale: Locale }) {
           <h2 id="agentx-controls-title" className="mb-3 text-base font-semibold text-foreground">
             {t.controlsTitle}
           </h2>
-          <dl className="grid gap-x-8 gap-y-4 md:grid-cols-2">
+          <dl className="grid gap-4">
             {t.controls.map((control) => (
               <div key={control.title}>
                 <dt className="text-sm font-semibold text-foreground">{control.title}</dt>
@@ -284,22 +337,8 @@ export function AgentXMethodology({ locale }: { locale: Locale }) {
             {t.qualityNote}
           </p>
           <p className="mt-3 text-sm leading-6 text-muted-foreground">{t.limits}</p>
-          <AgentXMethodologyLink
-            href={
-              locale === 'zh'
-                ? `/zh${AGENTX_ROUTE.path}/methodology`
-                : `${AGENTX_ROUTE.path}/methodology`
-            }
-            analyticsEvent="agentx_methodology_opened"
-            analyticsTarget="compact-overview"
-            data-testid="agentx-methodology-cta"
-            className={cn(buttonVariants({ variant: 'outline' }), 'mt-4')}
-          >
-            {t.methodologyCta}
-            <ArrowRight aria-hidden="true" />
-          </AgentXMethodologyLink>
         </section>
       </div>
-    </Card>
+    </div>
   );
 }

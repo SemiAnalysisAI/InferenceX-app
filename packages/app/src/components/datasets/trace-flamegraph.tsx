@@ -7,8 +7,12 @@ import { Button } from '@/components/ui/button';
 import type { ConversationStructure } from '@/hooks/api/use-datasets';
 import { track } from '@/lib/analytics/analytics';
 import { FloatingTooltip } from '@/lib/d3-chart/floating-tooltip';
+import { localeTag } from '@/lib/i18n/i18n';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { cn } from '@/lib/shared/utils';
 import { compact, formatShare } from './format';
+import { SEG } from './trace-palette';
+import styles from './trace.module.css';
 import {
   buildRowOverlaps,
   buildVisibleRows,
@@ -31,12 +35,6 @@ export type {
   RequestOverlapGroup,
   TimedRequest,
 } from './trace-flamegraph-model';
-
-export const SEG = {
-  cached: '#10b981',
-  uncached: '#f59e0b',
-  output: '#8b5cf6',
-} as const;
 
 const STRINGS = {
   en: {
@@ -67,7 +65,7 @@ const STRINGS = {
   },
 } as const;
 
-const LANE_W = 14;
+const LANE_W = 10;
 
 interface TooltipState {
   x: number;
@@ -127,7 +125,12 @@ export function TraceFlamegraph({
     const raf = requestAnimationFrame(() => {
       scrollRef.current
         ?.querySelector<HTMLElement>(`[data-rowkey="${target.rowKey}"]`)
-        ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        ?.scrollIntoView({
+          block: 'center',
+          behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+            ? 'instant'
+            : 'smooth',
+        });
     });
     const tm = setTimeout(() => setHighlightKey(null), 2200);
     return () => {
@@ -173,29 +176,92 @@ export function TraceFlamegraph({
   );
 
   const braces = useMemo(() => computeBraceLayout(rows), [rows]);
+  // A single trace can have thousands of turns. Keep locale formatting off the pointer path.
+  const exact = useMemo(() => new Intl.NumberFormat(localeTag(locale)).format, [locale]);
+  const meterValues = useMemo(
+    () =>
+      rows.map((row) =>
+        locale === 'zh'
+          ? `${t.cachedPrefix}：${exact(row.cached)}；${t.uncachedInput}：${exact(row.uncached)}；${t.output}：${exact(row.output)}`
+          : `${t.cachedPrefix}: ${exact(row.cached)}; ${t.uncachedInput}: ${exact(row.uncached)}; ${t.output}: ${exact(row.output)}`,
+      ),
+    [rows, t, locale, exact],
+  );
 
   const onMove = (e: React.MouseEvent, row: VisibleRow) => {
+    // The values describe the whole request. Keep the readout fixed while crossing its segments.
+    if (tooltip?.row === row) return;
     setTooltip({ x: e.clientX, y: e.clientY, row });
   };
 
-  const onFocus = (e: React.FocusEvent<HTMLDivElement>, row: VisibleRow) => {
-    const rect = e.currentTarget.getBoundingClientRect();
+  const inspect = (meter: HTMLDivElement, row: VisibleRow) => {
+    const rect = meter.getBoundingClientRect();
     setTooltip({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, row });
   };
 
-  const ariaValueText = (row: VisibleRow) =>
-    locale === 'zh'
-      ? `${t.cachedPrefix}：${compact(row.cached)}；${t.uncachedInput}：${compact(row.uncached)}；${t.output}：${compact(row.output)}`
-      : `${t.cachedPrefix}: ${compact(row.cached)}; ${t.uncachedInput}: ${compact(row.uncached)}; ${t.output}: ${compact(row.output)}`;
+  const onMeterKeyDown = (
+    event: React.KeyboardEvent<HTMLDivElement>,
+    index: number,
+    row: VisibleRow,
+  ) => {
+    if (event.key === 'Escape') {
+      setTooltip(null);
+      return;
+    }
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      inspect(event.currentTarget, row);
+      return;
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    const next = rows[index + (event.key === 'ArrowDown' ? 1 : -1)];
+    if (!next) return;
+    event.preventDefault();
+    const meter = scrollRef.current?.querySelector<HTMLElement>(
+      `[data-rowkey="${next.key}"] [role="meter"]`,
+    );
+    meter?.scrollIntoView({ block: 'nearest' });
+    meter?.focus({ preventScroll: true });
+  };
+
+  useEffect(() => {
+    // Keep a keyboard readout with its focused row. Dismiss pointer readouts on scroll.
+    const onScroll = () => {
+      const focused = document.activeElement;
+      const rect =
+        focused?.matches('[role="meter"][aria-describedby]:focus-visible') &&
+        scrollRef.current?.contains(focused)
+          ? focused.getBoundingClientRect()
+          : null;
+      if (!rect || rect.bottom <= 0 || rect.top >= window.innerHeight) {
+        setTooltip(null);
+        return;
+      }
+      setTooltip(
+        (current) =>
+          current && {
+            ...current,
+            x: rect.left + rect.width / 2,
+            y: rect.top + rect.height / 2,
+          },
+      );
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   return (
     <div className="relative">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="sticky top-14 z-10 flex flex-wrap items-center justify-between gap-3 bg-background py-2 short:static md:top-16">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
           {LEGEND.map((l) => (
             <span key={l.key} className="inline-flex items-center gap-1.5">
               <span
-                className="inline-block size-3 rounded-sm"
+                className={cn(
+                  'inline-block size-2.5',
+                  l.key === 'cached' && styles.cache,
+                  l.key === 'output' && 'rounded-full',
+                )}
                 style={{ backgroundColor: l.color }}
               />
               <span className="text-muted-foreground">{l.label}</span>
@@ -210,11 +276,12 @@ export function TraceFlamegraph({
           </span>
         </div>
         {groupIndexes.length > 0 && (
-          <div className="ml-auto flex items-center gap-2">
+          <div className="flex items-center gap-2 md:ml-auto">
             <Button
               type="button"
               variant="outline"
               size="xs"
+              disabled={expanded.size === groupIndexes.length}
               onClick={() => {
                 track('datasets_flamegraph_expand_all');
                 expandAll();
@@ -226,6 +293,7 @@ export function TraceFlamegraph({
               type="button"
               variant="outline"
               size="xs"
+              disabled={expanded.size === 0}
               onClick={() => {
                 track('datasets_flamegraph_collapse_all');
                 collapseAll();
@@ -243,12 +311,8 @@ export function TraceFlamegraph({
         </p>
       )}
 
-      <div
-        ref={scrollRef}
-        className="max-h-[520px] overflow-auto rounded-md border border-border/30 bg-muted/10 p-2"
-        data-testid="flamegraph-scroll"
-      >
-        <div className="flex flex-col md:min-w-[36rem]">
+      <div ref={scrollRef} className="border-y border-border py-1" data-testid="flamegraph-scroll">
+        <div className="flex flex-col">
           {rows.map((row, idx) => {
             const denom = row.isGroup ? maxGroupTotal : maxTotal;
             const widthPct = Math.min(100, Math.max(0.5, (row.total / denom) * 100));
@@ -261,8 +325,8 @@ export function TraceFlamegraph({
               <div
                 key={row.key}
                 data-rowkey={row.key}
-                className={`flex items-stretch rounded-sm transition-colors duration-700 ${
-                  isHighlighted ? 'bg-primary/20 ring-2 ring-primary' : 'ring-0'
+                className={`flex scroll-mt-24 items-stretch rounded-sm focus-within:bg-accent hover:bg-muted motion-safe:transition-colors ${
+                  isHighlighted ? 'bg-accent ring-2 ring-primary' : 'ring-0'
                 }`}
               >
                 {braces.laneCount > 0 && (
@@ -293,7 +357,7 @@ export function TraceFlamegraph({
                           <div
                             className="absolute"
                             style={{
-                              left: 5,
+                              left: 2,
                               width: 2,
                               top,
                               bottom,
@@ -307,10 +371,10 @@ export function TraceFlamegraph({
                             <div
                               className="absolute"
                               style={{
-                                left: 5,
+                                left: 2,
                                 top: '50%',
                                 height: 2,
-                                width: LANE_W - 7,
+                                width: LANE_W - 4,
                                 transform: 'translateY(-1px)',
                                 backgroundColor: seg.color,
                               }}
@@ -323,11 +387,11 @@ export function TraceFlamegraph({
                 )}
 
                 <div
-                  className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 py-1.5 md:flex-nowrap md:py-0.5 md:pl-(--row-indent)"
+                  className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 pt-1 md:flex-nowrap md:pt-0 md:pl-(--row-indent)"
                   style={{ '--row-indent': `${row.indent * 20}px` } as CSSProperties}
                 >
                   {/* Indent just the label on phones so every meter uses the same width. */}
-                  <div className="flex min-w-0 items-center overflow-hidden max-md:flex-[1_1_5rem] max-md:pl-(--row-indent) md:w-52 md:shrink-0">
+                  <div className="flex min-w-0 items-center wrap-anywhere max-md:flex-[1_1_5rem] max-md:pl-(--row-indent) md:w-44 md:shrink-0">
                     {row.isGroup ? (
                       <button
                         type="button"
@@ -338,7 +402,7 @@ export function TraceFlamegraph({
                           });
                           if (row.groupIndex !== undefined) toggle(row.groupIndex);
                         }}
-                        className="flex items-center gap-1 truncate text-left text-xs font-medium text-foreground hover:text-brand"
+                        className="flex min-h-11 items-center gap-1 text-left text-xs font-medium text-brand hover:underline md:min-h-8"
                       >
                         {row.isExpanded ? (
                           <ChevronDown
@@ -351,15 +415,15 @@ export function TraceFlamegraph({
                             className="size-3 shrink-0 text-muted-foreground"
                           />
                         )}
-                        <span className="truncate">{row.label}</span>
+                        <span>{row.label}</span>
                       </button>
                     ) : (
-                      <span className="truncate text-xs text-foreground md:pl-4">{row.label}</span>
+                      <span className="text-xs text-foreground md:pl-4">{row.label}</span>
                     )}
                   </div>
 
                   <div
-                    className="text-2xs tabular-nums text-muted-foreground max-md:wrap-anywhere md:min-w-36 md:shrink-0 md:whitespace-nowrap"
+                    className="text-xs tabular-nums text-muted-foreground max-md:wrap-anywhere md:min-w-36 md:shrink-0 md:whitespace-nowrap"
                     data-testid={`flamegraph-time-${row.key}`}
                   >
                     {row.timeLabel ?? '—'}
@@ -367,14 +431,14 @@ export function TraceFlamegraph({
 
                   <div
                     data-testid={`flamegraph-bar-${row.key}`}
-                    className="relative flex h-5 items-center max-md:order-last max-md:basis-full md:flex-1"
+                    className="relative flex h-10 scroll-mt-48 cursor-crosshair items-center focus-visible:outline-2 focus-visible:outline-ring max-md:order-last max-md:basis-full md:h-7 md:flex-1"
                     role="meter"
                     tabIndex={0}
                     aria-label={row.label}
                     aria-valuemin={0}
                     aria-valuemax={denom}
                     aria-valuenow={row.total}
-                    aria-valuetext={ariaValueText(row)}
+                    aria-valuetext={meterValues[idx]}
                     aria-describedby={
                       tooltip?.row.key === row.key ? 'flamegraph-tooltip' : undefined
                     }
@@ -384,22 +448,34 @@ export function TraceFlamegraph({
                         setTooltip(null);
                       }
                     }}
-                    onFocus={(e) => onFocus(e, row)}
+                    onPointerUp={(e) => {
+                      if (e.pointerType === 'mouse') return;
+                      e.currentTarget.focus({ preventScroll: true });
+                      inspect(e.currentTarget, row);
+                    }}
+                    onKeyDown={(e) => onMeterKeyDown(e, idx, row)}
+                    onFocus={(e) => inspect(e.currentTarget, row)}
                     onBlur={() => setTooltip(null)}
                   >
                     <div
                       className={`flex overflow-hidden rounded-sm ${
-                        row.isGroup ? 'h-2.5 opacity-80' : 'h-5'
+                        row.isGroup ? 'h-2 opacity-80' : 'h-4'
                       }`}
                       style={{ width: `${widthPct}%` }}
                     >
-                      <div style={{ width: `${cw}%`, backgroundColor: SEG.cached }} />
-                      <div style={{ width: `${uw}%`, backgroundColor: SEG.uncached }} />
+                      <div
+                        className={styles.cache}
+                        style={{ width: `${cw}%`, backgroundColor: SEG.cached }}
+                      />
+                      <div
+                        className={styles.prefill}
+                        style={{ width: `${uw}%`, backgroundColor: SEG.uncached }}
+                      />
                       <div style={{ width: `${ow}%`, backgroundColor: SEG.output }} />
                     </div>
                   </div>
 
-                  <div className="shrink-0 text-right text-2xs whitespace-nowrap text-muted-foreground tabular-nums max-md:ml-auto md:min-w-16">
+                  <div className="shrink-0 text-right text-xs whitespace-nowrap text-muted-foreground tabular-nums max-md:ml-auto md:min-w-16">
                     {compact(row.total)}
                   </div>
                 </div>
@@ -416,7 +492,7 @@ export function TraceFlamegraph({
           id="flamegraph-tooltip"
           role="tooltip"
           data-testid="flamegraph-tooltip"
-          className="text-xs"
+          className="max-w-[calc(100vw-2rem)] text-xs wrap-anywhere shadow-none"
         >
           <div className="mb-1 font-medium text-foreground">
             {tooltip.row.label}
@@ -427,15 +503,15 @@ export function TraceFlamegraph({
           <div className="grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 text-muted-foreground">
             <span style={{ color: SEG.cached }}>{t.cachedPrefix}</span>
             <span className="text-right tabular-nums text-foreground">
-              {compact(tooltip.row.cached)}
+              {exact(tooltip.row.cached)}
             </span>
             <span style={{ color: SEG.uncached }}>{t.uncachedInput}</span>
             <span className="text-right tabular-nums text-foreground">
-              {compact(tooltip.row.uncached)}
+              {exact(tooltip.row.uncached)}
             </span>
             <span style={{ color: SEG.output }}>{t.output}</span>
             <span className="text-right tabular-nums text-foreground">
-              {compact(tooltip.row.output)}
+              {exact(tooltip.row.output)}
             </span>
             <span>{t.cachedPct}</span>
             <span className="text-right tabular-nums text-foreground">
@@ -446,6 +522,12 @@ export function TraceFlamegraph({
               {tooltip.row.timeLabel ?? '—'}
             </span>
           </div>
+          {tooltip.row.overlaps.map((overlap) => (
+            <p key={overlap.id} className="mt-1 text-muted-foreground">
+              {t.parallelWith(overlap.peerCount)} (+{formatElapsedTime(overlap.startS)}–
+              {formatElapsedTime(overlap.endS)})
+            </p>
+          ))}
         </FloatingTooltip>
       )}
     </div>
