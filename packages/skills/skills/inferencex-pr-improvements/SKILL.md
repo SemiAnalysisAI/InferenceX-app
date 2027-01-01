@@ -23,6 +23,8 @@ For a fresh query, preserve the requested model, hardware/engine, precision,
 workload, metric, target and date range. Resolve ambiguous model or hardware names
 from `https://inferencex.semianalysis.com/api/v1/views/options` and the public
 availability/configuration data, using the [shared discovery workflow](../inferencex-api/SKILL.md).
+Save these responses next to the output as well, and count them when you state how
+many requests were made.
 A broad GPU family can return multiple engine/precision
 series; keep them separate. Use `--framework` and `--precision` when specified.
 

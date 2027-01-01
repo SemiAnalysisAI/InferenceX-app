@@ -303,6 +303,11 @@ Trace availability is recorded separately. Keep each distribution's `n` with its
 statistics. A row can have both enrichment entries while only some metric groups
 contain samples.
 
+A null group means that this distribution is missing. It says nothing about
+`benchmark.metrics` in the same row, which can still hold latency percentiles, token
+means, `gpu_kv_cache_usage_pct` and `server_gpu_cache_hit_rate`. Read those fields
+before you call a value unavailable or unpublished.
+
 For `agentx.status = complete`, report “rows with both aggregate and derived-metric
 entries.” Use the existing per-group counts in `metadata.enrichment_coverage` to
 describe which optional groups have values, are null, or have missing entries.
@@ -563,6 +568,10 @@ request identity, phase, units, and value; do not relabel a phase maximum as the
 longest request in the entire trace. The summary includes cancelled requests and
 uses the first request in original timeline order to break equal-duration ties.
 For Claude Code, replace `.agents/skills` with `.claude/skills` in the import.
+
+To count conversations, group requests by the part of `cid` before the first `::`.
+`::sa:` marks a subagent and `::aux:` an auxiliary request of the same conversation.
+Requests in flight together can all be subagents, or belong to different conversations.
 
 To recompute the same report offline from saved recipe output:
 

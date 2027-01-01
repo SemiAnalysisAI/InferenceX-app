@@ -69,8 +69,15 @@ Branch on the exit code before parsing output:
 Keep `coverage.reasons` separate from `policy.reasons`. A valid empty or partial
 bundle is scoped evidence. A required hardware key passes only with a usable record;
 a matching label is insufficient. Missing values remain missing, never zero.
+In a TCO bundle the reason `unreachable` means that the target lies beyond the
+hardware's measured curve. It does not mean that a request failed.
 
 ## Deliver the requested result
+
+**Final reply:** use only numbers, ranges, counts, causes and explanations that the
+saved report contains. To add one, add it to the report first and check it there.
+Name every default that limits the result, such as the model that the CLI selected.
+Claim a check only for the values that it covered.
 
 Before an AgentX iso-interactivity comparison, history, waterfall, or efficiency-gain
 chart, read [AgentX P90 interactivity](references/agentic-interactivity.md).
@@ -187,7 +194,8 @@ when a duration is requested, compute and label elapsed or inclusive days.
   differences and confounders without a causal or statistical verdict.
 - **Two CollectiveX runs:** read [CollectiveX](references/collectivex.md), then use
   `inferencex collectivex compare`. Select one EP model with `--workload` (Kimi K3.1 Pro by default when present). Match exact EP/KV identities and preserve
-  attempts, revisions, units, source pointers, and unmatched coverage.
+  attempts, revisions, units, source pointers, and unmatched coverage. EP counts
+  cover the selected model only: name it in the reply, and the EP models left out.
 - **Which models, hardware, frameworks, precisions, or dates have observations:**
   use `inferencex discover models` and
   `inferencex discover configs --model <selector> [--date YYYY-MM-DD]`. Before
@@ -238,6 +246,18 @@ cited allocation or full producer-recipe evidence establishing pool membership a
 overlap. Equal role counts, `disagg=false`, TP/EP arithmetic, or zero workers alone
 cannot establish that total. If this evidence is missing, write **physical GPU
 total unknown** and keep the raw values; do not add a derived total column or range.
+
+Validated power data (`power_valid: 1`) is such evidence. `power_audit.observed_gpu_count`
+is the number of GPUs measured during the run, and `observed_gpu_ids` lists them.
+Without an audit, `avg_total_gpu_power_w` divided by `avg_power_w` gives that number.
+Report it as the measured GPU count. `physical_chips` is not a measurement: the API
+computes it from the role counts and `disagg`. Quote it under that name.
+
+**Per-GPU throughput:** with `disagg=true`, `output_tput_per_gpu` is divided by the
+decode GPUs and `input_tput_per_gpu` by the prefill GPUs. `tput_per_gpu`, and every
+rate of a row with `disagg=false`, is divided by all GPUs. State the divisor wherever
+a table or comparison contains both kinds of rows. For one common basis, use a view
+with [`chipBasis=total`](references/dashboard-views.md#disaggregated-chip-basis).
 
 **Power verdict:** read `row.metrics.power_valid`; numeric `0` means failed validation.
 An absent nested field means no verdict is available in that response.
