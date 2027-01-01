@@ -303,6 +303,11 @@ Trace availability is recorded separately. Keep each distribution's `n` with its
 statistics. A row can have both enrichment entries while only some metric groups
 contain samples.
 
+`aggregate_unavailable` in `manifest.coverage.reasons` counts only the rows in which no
+group is usable. Rows that lack some of the groups are not in this number. Take the
+number of rows without one distribution from `metadata.enrichment_coverage`, and give it
+for each group.
+
 A null group means that this distribution is missing. It says nothing about
 `benchmark.metrics` in the same row, which can still hold latency percentiles, token
 means, `gpu_kv_cache_usage_pct` and `server_gpu_cache_hit_rate`. Read those fields

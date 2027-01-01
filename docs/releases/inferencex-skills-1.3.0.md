@@ -17,6 +17,11 @@ The recipe that inspects one AgentX trace works again. Since November 4, 2026 it
 stopped with `fetch failed` whenever the API answered with a redirect to a stored copy
 of the trace.
 
+The recipe for a P99 inter-token latency limit now prints, for each GPU, how many results
+pass and fail at each concurrency and the lowest costs with their configuration.
+Disaggregated results stay separate, because their throughput counts only the decode
+GPUs. This `summary` replaces `passing_summary` in the output of the recipe.
+
 The packaged references now cover public site pages and news, model architectures,
 the charts of a single AgentX point, and how a result was launched. The examples of
 `powerx export`, `result inspect` and `releases compare` use published results and run
@@ -46,6 +51,10 @@ API 开始返回未公开部署信息的预览结果后，这两条命令在 1.2
 
 查看单条 AgentX trace 的示例已恢复可用。自 2026 年 11 月 4 日起，只要 API 返回重定向，
 指向已存储的 trace 副本，该示例就会报错 `fetch failed` 并中止。
+
+检查 P99 token 间延迟上限的示例，现在会针对每种 GPU 列出各并发数下达标和未达标的结果
+数量，以及成本最低的若干结果及其配置。分离式部署的结果单独列出，因为其吞吐量只按 decode
+GPU 数折算。示例输出中的 `passing_summary` 由此改为 `summary`。
 
 随包参考文档新增以下内容：公开站点页面与动态、模型架构、单个 AgentX 数据点的图表，
 以及测试结果的启动方式。`powerx export`、`result inspect` 和 `releases compare`

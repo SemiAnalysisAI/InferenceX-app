@@ -215,90 +215,110 @@ Use the raw benchmark observation's `metrics.p99_itl`, measured in **seconds**.
 Convert it to milliseconds with `p99_itl * 1000`. `p99_tpot` measures a different
 statistic (per-request time per output token). The reciprocal `1000 / p99_intvty`
 is not P99 ITL. A median frontier target cannot certify a tail SLA.
-Use only the user's requested predicate for classification and costing. Retain a
-finite `p99_itl < 0.020` pass and its cost on the API-reported basis. Build the priced
-table from those passing rows. Derive best-cost points, price boundaries, their
-dates, and throughput/concurrency extrema from that same named population; reuse
-those values in the report and final answer. Count known, null, and missing
-`recipe_fingerprint` values in that population before describing availability.
-A narrower comparison names its additional selectors or exclusions wherever its
-results appear, and retains the full passing population's counts and extrema. This
-includes the first sentence of the reply: say whether the costs cover the latest data or
-the full history, and how many passing rows they leave out.
-Compare costs only between rows with the same divisor. The cost of a disaggregated row
-counts its decode GPUs only, and prefill pools differ in size. List these rows
-separately. Do not rank them, and do not use them to support another comparison.
-Report passing concurrency values as observed coverage. A necessary concurrency
-limit requires evidence beyond a selected subset or an observed range; keep every
-eligible observation, including flagged outliers, in that population.
-If another statistic helps explain a limitation, report its recorded value separately.
-Different percentiles can differ greatly without internal inconsistency; TPOT and
-ITL also measure different statistics. Aggregate ratios alone establish neither
-invalid data nor a delivery pattern. Additional screening thresholds require the
-user's criterion.
 
-Capture the complete benchmark/history response using the bounded raw-API recipe,
-then set the workload scope to the user's request. Obtain `scope.model` from
-`inferencex discover models` or the captured rows' actual `model` value; `dsv4`
-below is an example raw key, not a display-name conversion rule. This offline
-example keeps every selected observation and checks **strictly below 20 ms**
-(`p99_itl < 0.020` seconds). Missing, nonnumeric, nonfinite, and negative values
-remain `unknown`; preserve the source capture alongside this derived report.
-Raw request concurrency is `conc`. The recipe maps it to `concurrency`, retaining
-the raw field and using `null` for missing or invalid values. `passing_summary`
-counts all passing rows per hardware, including recorded power fields separately
-from `power_valid` verdicts. Finite-field counts describe availability; measured
-power comparisons still use the [PowerX eligibility rules](powerx.md#selection-and-coverage).
+Capture the complete benchmark/history response using the bounded raw-API recipe.
+Then set `scope` to the workload and `usd_per_gpu_hour` to the user's rates, or to `{}`
+without rates. Obtain `scope.model` from `inferencex discover models` or the captured
+rows' actual `model` value; `dsv4` below is an example raw key, not a display-name
+conversion rule. This offline example keeps every selected observation and checks
+**strictly below 20 ms** (`p99_itl < 0.020` seconds). Missing, nonnumeric, nonfinite, and
+negative values remain `unknown`; preserve the source capture alongside this derived
+report.
 
 ```bash
 node --input-type=module - evidence/benchmark-history.body <<'JS'
 import { readFileSync } from 'node:fs';
 const scope = { model: 'dsv4', benchmark_type: 'single_turn', isl: 8192, osl: 1024 };
+const usd_per_gpu_hour = { b200: 3.6, mi355x: 1.8 };
 const source_path = process.argv[2];
 const rows = JSON.parse(readFileSync(source_path, 'utf8'));
 if (!Array.isArray(rows)) throw new Error('Expected a captured benchmark row array');
-const selected = rows.filter((row) =>
-  Object.entries(scope).every(([key, value]) => row[key] === value));
-const checked = selected.map((row) => {
-  const seconds = row.metrics?.p99_itl;
-  const known = Number.isFinite(seconds) && seconds >= 0;
+const positive = (value) => Number.isFinite(value) && value > 0;
+const checked = rows
+  .filter((row) => Object.entries(scope).every(([key, value]) => row[key] === value))
+  .map((row) => {
+    const seconds = row.metrics?.p99_itl;
+    const known = Number.isFinite(seconds) && seconds >= 0;
+    const rate = usd_per_gpu_hour[row.hardware];
+    const throughput = row.metrics?.output_tput_per_gpu;
+    return {
+      ...row,
+      concurrency: Number.isSafeInteger(row.conc) && row.conc > 0 ? row.conc : null,
+      p99_itl_ms: known ? seconds * 1000 : null,
+      p99_itl_under_20ms: known ? (seconds < 0.020 ? 'pass' : 'fail') : 'unknown',
+      usd_per_million_output_tokens:
+        positive(rate) && positive(throughput) ? (rate * 1e6) / (throughput * 3600) : null,
+    };
+  });
+const count = (population) => {
+  const having = (result) =>
+    population.filter((row) => row.p99_itl_under_20ms === result).length;
   return {
-    ...row,
-    concurrency: Number.isSafeInteger(row.conc) && row.conc > 0 ? row.conc : null,
-    p99_itl_ms: known ? seconds * 1000 : null,
-    p99_itl_under_20ms: known ? (seconds < 0.020 ? 'pass' : 'fail') : 'unknown',
+    rows: population.length,
+    passed: having('pass'),
+    failed: having('fail'),
+    unknown: having('unknown'),
   };
+};
+const shown = ['id', 'date', 'framework', 'precision', 'spec_method', 'concurrency',
+  'num_prefill_gpu', 'num_decode_gpu', 'physical_chips', 'p99_itl_ms',
+  'usd_per_million_output_tokens', 'image', 'recipe_fingerprint', 'run_url'];
+const facts = (population) => ({
+  ...count(population),
+  by_concurrency: [...new Set(population.map((row) => row.concurrency))]
+    .sort((a, b) => a - b)
+    .map((concurrency) => ({
+      concurrency,
+      ...count(population.filter((row) => row.concurrency === concurrency)),
+    })),
+  cheapest_passing: population
+    .filter((row) => row.p99_itl_under_20ms === 'pass' && row.usd_per_million_output_tokens !== null)
+    .sort((a, b) => a.usd_per_million_output_tokens - b.usd_per_million_output_tokens)
+    .slice(0, 5)
+    .map((row) => Object.fromEntries(shown.map((key) => [key, row[key] ?? null]))),
 });
-const passing = checked.filter((row) => row.p99_itl_under_20ms === 'pass');
-const passing_summary = [...new Set(passing.map((row) => row.hardware))].sort().map((hardware) => {
-  const population = passing.filter((row) => row.hardware === hardware);
-  const concurrency = population.map((row) => row.concurrency).filter((value) => value !== null);
-  const passed = population.filter((row) => row.metrics.power_valid === 1).length;
-  const failed = population.filter((row) => row.metrics.power_valid === 0).length;
+const summary = [...new Set(checked.map((row) => row.hardware))].sort().map((hardware) => {
+  const population = checked.filter((row) => row.hardware === hardware);
   return {
     hardware,
-    rows: population.length,
-    concurrency: {
-      values: [...new Set(concurrency)].sort((a, b) => a - b),
-      unknown_rows: population.length - concurrency.length,
-    },
-    power: {
-      avg_power_w_finite_rows: population.filter((row) => Number.isFinite(row.metrics.avg_power_w)).length,
-      joules_per_output_token_finite_rows: population.filter((row) => Number.isFinite(row.metrics.joules_per_output_token)).length,
-      validation: { passed, failed, unavailable: population.length - passed - failed },
-    },
+    ...count(population),
+    one_pool: facts(population.filter((row) => row.disagg === false)),
+    disaggregated: facts(population.filter((row) => row.disagg === true)),
   };
 });
-console.log(JSON.stringify({ source_path, scope, matching_rows: checked.length, passing_summary, rows: checked }, null, 2));
+console.log(JSON.stringify({ source_path, scope, usd_per_gpu_hour, matching_rows: checked.length, summary, rows: checked }, null, 2));
 JS
 ```
 
+Take the facts of the reply from `summary`. It covers every row of the scope:
+
+| Field                                 | Meaning                                                                                                                                                              |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rows`, `passed`, `failed`, `unknown` | All rows of this hardware. A row without a published `disagg` counts here and in neither group below.                                                                |
+| `one_pool`                            | Rows with `disagg=false`. Their cost counts every GPU of the row, so compare hardware only here.                                                                     |
+| `disaggregated`                       | Rows with separate prefill and decode GPUs. Their cost counts the decode GPUs only. List it separately. Do not rank it, and do not use it to support the comparison. |
+| `by_concurrency`                      | The same counts at each measured concurrency. A failed row is a measurement at this load, not missing evidence. Only a concurrency without rows is unmeasured.       |
+| `cheapest_passing`                    | The five lowest costs with their configuration.                                                                                                                      |
+
+In the reply:
+
+- Begin with the answer and its scope: the latest data or the full history, `disagg=false`
+  rows only, and how many passing rows this leaves out.
+- Name each configuration field that differs between two rows that you compare, first of
+  all `spec_method`, `framework`, GPU counts and `concurrency`. A null
+  `recipe_fingerprint` is unknown, not different.
+- Keep every eligible row, including outliers. If you also give a result without one, name
+  its ID, its values and the reason. Other thresholds require the user's criterion.
+- Give a second statistic, such as TPOT, as its own recorded value. It measures something
+  else and proves neither invalid data nor a delivery pattern.
+- A recorded pass belongs to that observation. It is not a production SLA, and a failure
+  says nothing about configurations that were not measured.
+
 Report passing, failing, and unknown **result IDs** with their configuration,
-measurement date, and source. A sampled row's failure says nothing about unexamined
-configurations; a recorded pass is scoped to that observation, not a production SLA.
-For costs under this constraint, apply the [rate formula and denominator limits](#cost-on-the-reported-throughput-basis)
-to eligible observations with comparable throughput scope. The median-only feed
-does not perform P99 filtering.
+measurement date, and source. Costs follow the
+[rate formula and denominator limits](#cost-on-the-reported-throughput-basis). Recorded
+power fields need the [PowerX eligibility rules](powerx.md#selection-and-coverage) before a
+measured-power comparison. The median-only feed does not perform P99 filtering.
 
 ## Deliver or stop
 
