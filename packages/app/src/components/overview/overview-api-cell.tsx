@@ -158,7 +158,7 @@ export function OverviewApiCell({
       >
         {value}
       </a>
-      <div className="text-2xs leading-tight text-muted-foreground/80">
+      <div className="text-2xs leading-tight text-muted-foreground">
         {read.pricing.providerShort ?? read.pricing.provider}
       </div>
     </div>

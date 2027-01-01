@@ -83,21 +83,29 @@ describe('QuotesContent', () => {
     });
   });
 
-  it('scrolls to the matching quote when a logo is clicked', () => {
-    const targetOrg = uniqueOrgsWithLogo[0];
+  for (const [width, height] of [
+    [393, 852],
+    [1280, 720],
+  ] as const) {
+    it(`focuses and scrolls to the matching quote from the logo wall at ${width}px`, () => {
+      cy.viewport(width, height);
+      const org = uniqueOrgsWithLogo[0];
+      const anchor = `#${orgAnchorId(org)}`;
+      // Keep native scrolling enabled so Cypress can also reach logos below the fold.
+      cy.get(`button[aria-label="Jump to ${org}’s quote"]`).click();
 
-    cy.window().then((win) => {
-      cy.stub(win.Element.prototype, 'scrollIntoView').as('scrollIntoView');
+      cy.get(anchor)
+        .should('be.focused')
+        .and(($quote) => {
+          const article = $quote[0];
+          expect(article.ownerDocument.location.hash).to.equal(anchor);
+          expect(article.getBoundingClientRect().top, 'quote begins in view').to.be.within(
+            0,
+            height - 1,
+          );
+        });
     });
-
-    cy.get(`button[aria-label="Jump to ${targetOrg}’s quote"]`).click();
-
-    cy.get('@scrollIntoView').should((stub) => {
-      const calls = (stub as unknown as { getCalls: () => { thisValue: Element }[] }).getCalls();
-      const scrolledToAnchor = calls.some((c) => c.thisValue.id === orgAnchorId(targetOrg));
-      expect(scrolledToAnchor, 'scrolled to the org anchor element').to.equal(true);
-    });
-  });
+  }
 });
 
 describe('QuotesContent supporter logo wall', () => {

@@ -152,6 +152,12 @@ describe('hideLegend', () => {
     ].map((label) => label.textContent);
     // H100 draws one curve per precision.
     expect(labels).toEqual(['B200 FP8', 'H100 FP4', 'H100 FP8']);
+    const visible = hidden.container.querySelectorAll('.line-label[data-visible="1"]');
+    for (const label of visible) {
+      expect(label.querySelector('.ll-text')?.getAttribute('fill')).toBe('var(--foreground)');
+      expect(label.querySelector('.ll-bg')?.getAttribute('fill')).toBe('var(--background)');
+      expect(label.querySelector('.ll-series')?.getAttribute('fill')).toBeTruthy();
+    }
     hidden.unmount();
   });
 

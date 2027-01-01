@@ -5,19 +5,23 @@ describe('Dropdown one-click switching', () => {
     });
     cy.visit('/infx/inference?g_model=DeepSeek-V4-Pro');
     cy.get('[data-testid="inference-chart-display"]').should('exist');
-    cy.get('#chart-0 [data-testid="scenario-selector"]').should('be.visible');
+    cy.get('[data-testid="inference-workload"] [data-testid="scenario-selector"]').should(
+      'be.visible',
+    );
   });
 
   it('clicking another selector closes the first and opens the second in one click', () => {
-    cy.get('[data-testid="model-selector"]').click();
-    cy.get('[data-testid="model-selector"]').should('have.attr', 'aria-expanded', 'true');
-    cy.get('[role="option"]').should('have.length.greaterThan', 0);
-
-    cy.get('[data-testid="scenario-selector"]').click();
-
-    cy.get('[data-testid="model-selector"]').should('have.attr', 'aria-expanded', 'false');
+    // The model menu opens down over the primary row. Start below it to keep both targets visible.
+    cy.get('[data-testid="scenario-selector"]').click({ scrollBehavior: 'center' });
     cy.get('[data-testid="scenario-selector"]').should('have.attr', 'aria-expanded', 'true');
     cy.get('[data-select-option]').should('have.length.greaterThan', 0);
+
+    cy.get('[data-testid="model-selector"]').click({ scrollBehavior: false });
+
+    cy.get('[data-testid="scenario-selector"]').should('have.attr', 'aria-expanded', 'false');
+    cy.get('[data-testid="model-selector"]').should('have.attr', 'aria-expanded', 'true');
+    cy.get('[data-slot="select-content"]').should('have.length', 1);
+    cy.get('[role="option"]').should('have.length.greaterThan', 0);
   });
 
   it('only one MultiSelect content panel is open at a time when switching dropdowns', () => {

@@ -55,7 +55,8 @@ export function ThemedFigureImage({
   const dark = isDarkTheme(clientTheme);
   const src = isClient ? (dark ? srcDark : srcLight) : undefined;
   const srcSet = isClient ? (dark ? srcSetDark : srcSetLight) : undefined;
-  const noscriptDark = Boolean(srcDark);
+  // The server-rendered link and noscript image must agree before hydration.
+  const noscriptDark = !srcLight && Boolean(srcDark);
   const shared = {
     alt,
     sizes,

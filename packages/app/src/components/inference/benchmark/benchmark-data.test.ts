@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
-import { comparisonDomain } from './benchmark-scale';
+import { comparisonDomain, seriesSlots } from './benchmark-scale';
 import { bestPerRun } from './overlay-ranking';
 import { withoutMapGroupBy } from '@/test/helpers';
 import type { InferenceData } from '@/components/inference/types';
@@ -29,6 +29,22 @@ const model = 'DeepSeek-V4.1-Flash';
 const date = '2026-12-23';
 const pair = { subject: 'b300', baseline: 'b200' };
 const run = 'https://github.com/org/repo/actions/runs/101';
+
+it('keeps the colors of the leaders through a change of rank and reuses vacated slots', () => {
+  const reference = seriesSlots(['vr200', 'gb300', 'gb200']);
+  expect(seriesSlots(['gb300', 'vr200', 'gb200'], reference)).toBe(reference);
+  expect(seriesSlots(['b300', 'vr200', 'gb200'], reference)).toEqual(['vr200', 'b300', 'gb200']);
+  const remaining = seriesSlots(['gb200'], reference);
+  expect(remaining).toEqual([null, null, 'gb200']);
+  expect(seriesSlots(['h100', 'gb200'], remaining)).toEqual(['h100', null, 'gb200']);
+});
+
+it('preserves both new leaders through a crossing after the original three have left', () => {
+  const initial = seriesSlots(['vr200', 'gb300', 'gb200']);
+  const displaced = seriesSlots(['b300', 'mi355x', 'tpuv7'], initial);
+  expect(displaced).toEqual(['b300', 'mi355x', 'tpuv7']);
+  expect(seriesSlots(['b300', 'tpuv7', 'mi355x'], displaced)).toBe(displaced);
+});
 
 function point(x: number, y: number, fields: Partial<InferenceData> = {}): InferenceData {
   const metric = { y, roof: false };

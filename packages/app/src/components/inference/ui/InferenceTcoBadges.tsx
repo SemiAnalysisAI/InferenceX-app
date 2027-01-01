@@ -33,11 +33,13 @@ export function InferenceTcoBadges({
   bases,
   values,
   editable = true,
+  showEditHint = false,
   className,
 }: {
   bases: readonly string[];
   values: Record<string, number>;
   editable?: boolean;
+  showEditHint?: boolean;
   className?: string;
 }) {
   const inputIdPrefix = useId();
@@ -149,6 +151,7 @@ export function InferenceTcoBadges({
     <TcoPriceTable
       items={items}
       editable={editable}
+      showEditHint={showEditHint}
       onChange={handleChange}
       onCommit={handleCommit}
       onReset={overriddenBases.size > 0 ? handleReset : undefined}

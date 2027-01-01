@@ -103,6 +103,21 @@ const neverBothEngines = ($inputs: JQuery<HTMLElement>) => {
   expect(ids.includes('b200_sglang') && ids.includes('b200_vllm')).to.equal(false);
 };
 
+// Narrow axes may not label 350. Interpolate its position from the visible ticks.
+function checkSpeedGuide(svg: Element) {
+  const ticks = [...svg.querySelectorAll<SVGGElement>('.x-axis .tick')];
+  expect(ticks.length).to.be.at.least(2);
+  const first = ticks[0]!;
+  const last = ticks.at(-1)!;
+  const pixelsPerToken =
+    (last.getCTM()!.e - first.getCTM()!.e) / (Number(last.textContent) - Number(first.textContent));
+  const x = first.getCTM()!.e + (350 - Number(first.textContent)) * pixelsPerToken;
+  const guide = svg.querySelector<SVGGElement>('g.comparison-guide')!;
+  expect(guide.textContent).to.eq('350');
+  expect(guide.getCTM()!.e, 'guide at 350 tok/s/user').to.be.closeTo(x, 1);
+  return pixelsPerToken;
+}
+
 describe('Phone AgentX comparison', () => {
   const ranking = '[data-testid="system-ranking"]';
   const sheet = '[data-testid="benchmark-sheet"]';
@@ -171,8 +186,59 @@ describe('Phone AgentX comparison', () => {
 
     cy.get(`${benchmark} button[aria-label="Full controls"]`).click({ scrollBehavior: 'center' });
     cy.get(benchmark).should('not.exist');
+    cy.get('[data-testid="benchmark-back"]').should('have.focus');
+    cy.get('[data-testid="model-selector"]').should('be.visible');
+    cy.get('[data-testid="precision-multiselect"]').should('be.visible');
+    cy.get('[data-testid="inference-secondary-controls"] > button').should(
+      'have.attr',
+      'aria-expanded',
+      'false',
+    );
+    cy.get('[data-testid="inference-run-context"]').should('not.be.visible');
+    cy.get('#chart-0 [data-testid="d3-chart-svg"]').should(($svg) => {
+      const rect = $svg[0].getBoundingClientRect();
+      const viewportHeight = $svg[0].ownerDocument.documentElement.clientHeight;
+      const visible = Math.min(rect.bottom, viewportHeight) - Math.max(rect.top, 0);
+      expect(visible, 'visible plot height without scrolling').to.be.greaterThan(200);
+    });
+    cy.get('#chart-0 [data-testid="inference-secondary-controls"]').should('not.exist');
+    cy.get('#chart-0 h2 .export-only').should('contain.text', 'DeepSeek V4.1 Flash');
     cy.get('[data-testid="chart-figure"] h2').should('contain.text', 'Token Throughput per Chip');
+    const readout = '[data-testid="benchmark-readout"]';
+    cy.get(readout)
+      .should('contain.text', 'B200 8k')
+      .and('contain.text', 'B300 12k')
+      .and('contain.text', 'Est. tok/s/chip');
+    cy.get('#chart-0 [data-series-state="active"] input').should(($series) => {
+      expect([...$series].map((row) => row.id)).to.deep.equal([
+        'checkbox-b200_sglang',
+        'checkbox-b300_sglang',
+      ]);
+    });
+    const chart = '#chart-0 [data-testid="d3-chart-svg"]';
+    const reset = '[data-testid="zoom-reset-button"]';
+    cy.get(chart)
+      .should(($svg) => {
+        checkSpeedGuide($svg[0]!);
+      })
+      .then(($svg) => {
+        const initial = checkSpeedGuide($svg[0]!);
+        cy.get(`${readout} button[aria-label="Zoom to 350 tok/s/user"]`).click({
+          scrollBehavior: 'center',
+        });
+        cy.get(reset).should('be.enabled');
+        cy.get(chart).should(($zoomed) => {
+          expect(checkSpeedGuide($zoomed[0]!)).to.be.greaterThan(initial);
+        });
+        cy.get(reset).click({ scrollBehavior: 'center' });
+        cy.get(reset).should('be.disabled');
+        cy.get(chart).should(($reset) => {
+          expect(checkSpeedGuide($reset[0]!)).to.be.closeTo(initial, 0.001);
+        });
+      });
+    expectNoPageOverflow();
     cy.contains('button', 'Back to comparison').click({ scrollBehavior: 'center' });
+    cy.get('[data-testid="benchmark-full-controls"]').should('have.focus');
     cy.get(price).should('contain.text', 'Total tok/s/chip');
     cy.get(benchmark)
       .should('contain.text', 'B200 vs B300')
@@ -214,6 +280,9 @@ describe('GPU comparison agentic point detail', () => {
     });
 
     cy.wait('@agenticAvailability');
+    cy.get('[data-testid="inference-secondary-controls"] > button')
+      .should(($toggle) => expect($toggle).to.have.attr('aria-expanded', 'false'))
+      .click({ scrollBehavior: 'center' });
     cy.get('[data-testid="gpu-multiselect"] [role="combobox"]').click({ scrollBehavior: 'center' });
     cy.get('[role="option"]').first().click();
     cy.get('body').type('{esc}');

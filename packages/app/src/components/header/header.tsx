@@ -1,13 +1,11 @@
 'use client';
 
-import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { track } from '@/lib/analytics/analytics';
 import { analyticsPlacement, placementFor } from '@/lib/analytics/placement';
 
 import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
-import { ModeToggle } from '@/components/ui/mode-toggle';
 import { HEADER_ACTION_STYLE } from '@/components/ui/control-styles';
 import {
   AGENTX_ROUTE,
@@ -20,7 +18,7 @@ import { MOBILE_VIEWPORT_QUERY } from '@/hooks/useMediaQuery';
 import { isEmbedPathname } from '@/lib/embed/embed-route';
 import { hasZhSibling, isZhPathname, ZH_PREFIX, zhPath } from '@/lib/i18n/i18n';
 import { stayOnPage } from '@/lib/routing/client-navigation';
-import { NAV_LABELS_ZH, type HeaderNavHref } from '@/lib/routing/tab-meta-zh';
+import { NAV_LABELS_ZH, type HeaderNavHref } from '@/lib/routing/dashboard-labels';
 import { cn } from '@/lib/shared/utils';
 
 import { GitHubStars } from './GithubStars';
@@ -63,7 +61,14 @@ const NAV_LINKS: readonly NavLink[] = [
     testId: 'nav-link-agentx',
     event: 'header_agentx_clicked',
   },
+  { href: '/news', label: 'News', testId: 'nav-link-news', event: 'header_news_clicked' },
   { href: '/about', label: 'About', testId: 'nav-link-about', event: 'header_about_clicked' },
+  {
+    href: '/quotes',
+    label: 'Supporters',
+    testId: 'nav-link-supporters',
+    event: 'header_supporters_clicked',
+  },
 ] as const;
 
 function isActive(pathname: string, href: string): boolean {
@@ -133,8 +138,8 @@ export const Header = () => {
       displayHref: isZh && hasZhSibling(link.href) ? zhPath(path) : path,
       active,
       colors: active
-        ? 'text-foreground bg-muted/60'
-        : 'text-muted-foreground hover:text-foreground hover:bg-muted/40',
+        ? 'text-brand bg-accent'
+        : 'text-muted-foreground hover:text-foreground hover:bg-muted',
     };
   });
 
@@ -217,7 +222,6 @@ export const Header = () => {
       <div data-slot="header-tools" className="contents">
         <SiteSearchButton fallbackFocus={toggleRef} />
         <LanguageToggle pathname={pathname} router={router} />
-        <ModeToggle />
       </div>
       {benchmarkMenu && links}
     </div>
@@ -227,10 +231,10 @@ export const Header = () => {
     <header
       data-testid="header"
       {...analyticsPlacement('header')}
-      className="vt-site-header sticky top-0 z-50 border-b border-border/30 mb-4 bg-background/95 backdrop-blur-md"
+      className="vt-site-header sticky top-0 z-50 border-b border-border mb-4 bg-background"
     >
       <div className="container mx-auto px-4 max-[320px]:px-2 lg:px-8">
-        <div className="flex h-14 items-center gap-2 max-[375px]:gap-1 sm:gap-4 xl:gap-6">
+        <div className="flex h-14 items-center gap-2 max-[375px]:gap-1 sm:gap-4 lg:h-16 xl:gap-6">
           <IntentPrefetchLink
             href={isZh ? '/zh' : '/'}
             prefetch={false}
@@ -238,23 +242,13 @@ export const Header = () => {
             className="flex items-center min-h-11 gap-2 shrink-0"
           >
             <InferenceXWordmark />
-            <span className="hidden sm:flex items-center gap-1.5 text-xs text-muted-foreground">
-              {isZh ? '来自' : 'by'}
-              <Image
-                src="/brand/logo-color.webp"
-                alt={isZh ? 'SemiAnalysis 标志' : 'SemiAnalysis logo'}
-                width={90}
-                height={27}
-                className="inline h-auto lg:w-28"
-              />
-            </span>
           </IntentPrefetchLink>
 
           <nav
-            className="hidden min-w-0 items-center gap-1 overflow-hidden min-[1120px]:flex"
+            className="hidden h-full min-w-0 items-stretch gap-1 overflow-hidden min-[1120px]:flex xl:ml-4"
             {...analyticsPlacement('header_desktop')}
           >
-            {navLinks.map(({ href, displayHref, label, testId, event, active, colors }) => (
+            {navLinks.map(({ href, displayHref, label, testId, event, active }) => (
               <IntentPrefetchLink
                 key={href}
                 data-testid={testId}
@@ -263,8 +257,10 @@ export const Header = () => {
                 prefetch={active ? false : undefined}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'inline-flex items-center gap-1.5 px-2 xl:px-3 py-1.5 rounded-md text-sm font-medium transition-colors',
-                  colors,
+                  'relative inline-flex items-center px-2 xl:px-3 text-sm font-medium transition-colors focus-visible:outline-offset-[-3px]',
+                  active
+                    ? 'text-brand after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:bg-current'
+                    : 'text-muted-foreground hover:text-foreground',
                 )}
                 onClick={(e) => {
                   track(event, { placement: placementFor(e.currentTarget) });

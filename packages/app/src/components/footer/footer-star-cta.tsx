@@ -33,7 +33,6 @@ export function StarButton() {
     <Button
       variant="outline"
       size="xs"
-      className={hasStarred ? undefined : 'star-button-glow'}
       title={STAR_TITLE[locale]}
       data-testid="footer-star-cta"
       onClick={(event) => {
@@ -43,7 +42,7 @@ export function StarButton() {
         window.open(GITHUB_REPO_URL, '_blank', 'noopener,noreferrer');
       }}
     >
-      <Star className="size-3.5 fill-yellow-500 text-yellow-500" />
+      <Star className={hasStarred ? 'size-3.5 fill-brand text-brand' : 'size-3.5'} />
       <span>Star</span>
       {stars !== null && (
         <span className="font-semibold tabular-nums text-muted-foreground">

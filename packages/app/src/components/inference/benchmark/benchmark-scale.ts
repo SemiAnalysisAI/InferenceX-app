@@ -15,7 +15,87 @@ export interface Pair {
   baseline: string;
 }
 
+export function coversWholeSpeed(curve: ComparableCurve) {
+  return (
+    curve.points.length > 1 && Math.max(1, Math.ceil(curve.points[0].x)) <= curve.points.at(-1)!.x
+  );
+}
+
+/** Whole target speeds, excluding gaps. A comparison needs both systems in the same source. */
+export function speedRanges(curves: readonly ComparableCurve[], pair: Pair | null) {
+  if (pair && pair.subject === pair.baseline) return [];
+  const eligible = curves.filter(coversWholeSpeed);
+  const ranges: { min: number; max: number }[] = [];
+  for (const first of eligible) {
+    if (pair && first.gpu !== pair.subject) continue;
+    for (const second of pair ? eligible : [first]) {
+      if (pair && (second.gpu !== pair.baseline || second.source !== first.source)) continue;
+      const min = Math.max(1, Math.ceil(first.points[0].x), Math.ceil(second.points[0].x));
+      const max = Math.min(Math.floor(first.points.at(-1)!.x), Math.floor(second.points.at(-1)!.x));
+      if (min <= max) ranges.push({ min, max });
+    }
+  }
+  const merged: typeof ranges = [];
+  for (const range of ranges.sort((a, b) => a.min - b.min)) {
+    const last = merged.at(-1);
+    if (last && range.min <= last.max + 1) last.max = Math.max(last.max, range.max);
+    else merged.push(range);
+  }
+  return merged;
+}
+
+/**
+ * Native keyboard and assistive changes arrive one increment at a time. If
+ * the next increment is in a gap, continue in the requested direction to the
+ * next covered speed inside this plot. Pointer drags can still preview gaps.
+ */
+export function coveredStep(
+  next: number,
+  current: number,
+  from: number,
+  to: number,
+  ranges: readonly { min: number; max: number }[],
+) {
+  if (current === next) return next;
+  let before = current;
+  let after = current;
+  for (const range of ranges) {
+    const lo = Math.max(from, range.min);
+    const hi = Math.min(to, range.max);
+    if (lo > hi) continue;
+    if (lo <= next && next <= hi) return next;
+    if (hi < next) before = hi;
+    if (lo > next) {
+      after = lo;
+      break;
+    }
+  }
+  // Home and End can land outside the outermost supported interval.
+  return next > current
+    ? after > current
+      ? after
+      : Math.max(before, current)
+    : before < current
+      ? before
+      : Math.min(after, current);
+}
+
 export const DEFAULT_SPEED = 350;
+
+type Slot = string | null;
+type SeriesSlots = readonly [Slot, Slot, Slot];
+
+// Index by color, not rank. Only a change of membership can free a slot.
+export function seriesSlots(
+  visible: readonly string[],
+  previous: SeriesSlots = [null, null, null],
+): SeriesSlots {
+  const entering = visible.filter((gpu) => !previous.includes(gpu));
+  const keep = (gpu: Slot) =>
+    gpu !== null && visible.includes(gpu) ? gpu : (entering.shift() ?? null);
+  const next: SeriesSlots = [keep(previous[0]), keep(previous[1]), keep(previous[2])];
+  return next.every((gpu, i) => gpu === previous[i]) ? previous : next;
+}
 
 export function formatValue(n: number, significant = n >= 1e9 ? 3 : 4) {
   const rounded = Number(n.toPrecision(significant));

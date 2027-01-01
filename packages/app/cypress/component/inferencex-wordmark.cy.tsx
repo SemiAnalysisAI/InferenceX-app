@@ -37,9 +37,13 @@ describe('InferenceX wordmark', () => {
           expect(bounds.right).to.be.at.most(width);
           expect(bounds.top).to.be.at.least(0);
           expect(element.getAnimations({ subtree: true })).to.have.length(0);
-          const accent = element.querySelector('span')!;
-          expect(accent.textContent).to.equal('X');
-          expect(getComputedStyle(accent).color).not.to.equal(getComputedStyle(element).color);
+          const mark = element.querySelector('svg[aria-hidden="true"]')!;
+          expect(mark.getBoundingClientRect().width).to.be.greaterThan(0);
+          const paths = mark.querySelectorAll('path');
+          expect(paths).to.have.length(2);
+          const strokes = [...paths].map((path) => getComputedStyle(path).stroke);
+          expect(strokes).not.to.include('none');
+          expect(strokes[0]).not.to.equal(strokes[1]);
         });
       cy.get('a').should('contain.text', 'InferenceX').click();
       cy.location('hash').should('eq', '#home');

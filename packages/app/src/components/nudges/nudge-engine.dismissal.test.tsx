@@ -2,6 +2,7 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, mock, vi } from 'bun:test';
+import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 
 import { advanceTimersByTime, useFakeTimers, useRealTimers } from '@/test/helpers';
 
@@ -91,6 +92,52 @@ describe('NudgeEngine toast dismissal', () => {
     expect(localStorage.getItem(REPRO_KEY)).toBe('1');
     expect(trackCount('reproducibility_nudge_dismissed')).toBe(1);
     expect(trackCount('toast_dismissed')).toBe(1);
+  });
+});
+
+function dashboard(pathname: string) {
+  window.history.replaceState(null, '', pathname);
+  return (
+    <PathnameContext.Provider value={pathname}>
+      <NudgeEngine scope="dashboard" />
+    </PathnameContext.Provider>
+  );
+}
+
+describe('Dashboard navigation', () => {
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  it('keeps inline help when moving from a toast to full chart controls', () => {
+    mount(dashboard('/infx/evaluation'));
+    const { root } = roots[0];
+    act(() => advanceTimersByTime(1600));
+    expect(repro()).not.toBeNull();
+    act(() => root.render(dashboard('/zh/infx/inference/deepseek-v41-flash')));
+    mount(<InlineNudgeSlot slot={NUDGE_SLOTS.inferenceLegend} />);
+    expect(filterHint()).not.toBeNull();
+    expect(repro()).toBeNull();
+    expect(trackCount('reproducibility_nudge_dismissed')).toBe(0);
+    expect(localStorage.getItem(REPRO_KEY)).toBeNull();
+    act(() => advanceTimersByTime(2000));
+    expect(trackCount('reproducibility_nudge_shown')).toBe(1);
+  });
+
+  it('cancels a scheduled star prompt before entering a calculator without consuming it', () => {
+    mount(dashboard('/infx/evaluation'));
+    const { root } = roots[0];
+    act(() => {
+      window.dispatchEvent(new CustomEvent('inferencex:action'));
+      advanceTimersByTime(500);
+    });
+    act(() => root.render(dashboard('/infx/profit-estimator-per-gigawatt/kimi-k3/target/45')));
+    act(() => advanceTimersByTime(2000));
+    expect(repro()).toBeNull();
+    expect(star()).toBeNull();
+    expect(trackCount('star_nudge_shown')).toBe(0);
+    expect(sessionStorage.getItem('inferencex-star-nudge-shown')).toBeNull();
+    act(() => root.render(dashboard('/infx/gpu-specs')));
+    act(() => advanceTimersByTime(1600));
+    expect(repro()).not.toBeNull();
   });
 });
 

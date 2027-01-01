@@ -135,6 +135,8 @@ export interface AxisConfig {
 export interface ZoomConfig {
   enabled: boolean;
   axes?: 'x' | 'y' | 'both';
+  /** Preserve the visible domain fractions as the inner plot changes size. */
+  preserveViewOnResize?: boolean;
   scaleExtent?: [number, number];
   resetEventName?: string;
   defaultZoomK?: number;
@@ -195,6 +197,8 @@ export interface RenderContext {
   transitionDuration?: number;
   /** `export` when drawing the PNG clone; absent on screen. */
   surface?: LayerSurface;
+  /** SVG clones retain the visible scales but lose the source element's D3 zoom. */
+  sourceZoom?: number;
 }
 
 export interface ZoomContext extends RenderContext {
@@ -213,6 +217,8 @@ export interface D3ChartHandle {
   getSvgElement: () => SVGSVGElement | null;
   getTooltipElement: () => HTMLDivElement | null;
   getScales: () => { xScale: BuiltScale; yScale: BuiltScale } | null;
+  /** Use the same transform and reset state as the chart's pointer gestures. */
+  zoomTo?: (transform: d3.ZoomTransform) => void;
 }
 
 export interface D3ChartProps<T = any> {

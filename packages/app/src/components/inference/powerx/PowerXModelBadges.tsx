@@ -24,7 +24,9 @@ export function usePowerXModelBadges(
 ): ReadonlyMap<string, ReactNode> | undefined {
   const t = STRINGS[useLocale()];
   const { selectedScenario, selectedPrecisions } = useInferenceFilters();
-  const { data: availability } = useAvailability();
+  // Outside PowerX the controls can mount to show a failed availability query.
+  // A second active observer would start that same request again before Retry.
+  const { data: availability } = useAvailability(enabled);
   return useMemo(() => {
     if (!enabled) return undefined;
     const withRoles = modelsWithRoleData(

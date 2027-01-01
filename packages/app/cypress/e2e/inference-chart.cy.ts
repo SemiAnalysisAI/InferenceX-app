@@ -267,6 +267,18 @@ describe('Inference Chart', () => {
     cy.visit('/infx/inference?g_model=DeepSeek-V4-Pro&i_metric=tokensPerDollarH');
     cy.scatterPoints('#chart-0').should('have.length.greaterThan', 0);
     cy.get('#chart-0').should(($chart) => assertContextBelowPlot($chart[0]!));
+    cy.get('#chart-0 [data-slot="chip-price-edit-hint"]')
+      .should('be.visible')
+      .and('contain.text', 'Edit chip prices')
+      .and('have.class', 'no-export')
+      .parent()
+      .should('contain.text', '$/chip/hr');
+    cy.get('#chart-0 [data-testid="inference-tco-badges"]').should(($table) => {
+      const trigger = $table[0]!.querySelector('[data-testid="cost-tier-selector"]')!;
+      expect(trigger.getBoundingClientRect().width, 'tier fills row beside help').to.be.at.least(
+        $table[0]!.getBoundingClientRect().width - 48,
+      );
+    });
     cy.get('#chart-0 [data-testid="cost-tier-selector"]').click();
     cy.get('[data-testid="cost-tier-rental"]').click();
     cy.get('#chart-0 input[aria-label="B200 $/chip/hr"]').should('have.value', '3.70');
@@ -333,9 +345,14 @@ describe('Inference Chart', () => {
       .should('be.visible')
       .and('contain.text', 'Failed to load benchmark data');
     cy.contains('h2', /something went wrong/i).should('not.exist');
-    cy.intercept('GET', '/api/v1/availability/compact').as('availabilityRetry');
+    cy.intercept('GET', '/api/v1/availability/compact', (req) => req.continue()).as(
+      'availabilityRetry',
+    );
     cy.get('[data-testid="inference-query-error"]').contains('button', 'Retry').click();
-    cy.wait('@availabilityRetry');
+    cy.wait('@availabilityRetry').its('response.statusCode').should('eq', 200);
+    cy.get('[data-testid="accelerator-benchmark"], [data-testid="chart-figure"]').should(
+      'be.visible',
+    );
     cy.get('[data-testid="inference-query-error"]').should('not.exist');
   });
 });
@@ -472,12 +489,16 @@ describe('Inference Chart — Simplified Chinese mobile path', () => {
   });
 
   it('keeps chart controls reachable and localizes the complete table click path', () => {
-    cy.contains('h2', '推理性能').should('be.visible');
-    cy.get('[data-testid="inference-run-context"]').should('have.length', 1).and('not.be.visible');
-    cy.get('#chart-0 [data-testid="result-context"] #scenario-select')
+    cy.contains('[data-inference-workspace] header h2', '推理性能').should('have.class', 'sr-only');
+    cy.get('[data-inference-workspace] header [data-testid="model-selector"]')
       .should('be.visible')
-      .closest('[data-testid="result-context"]')
-      .should('contain.text', '场景:');
+      .and('contain.text', 'DeepSeek R1 0528 671B');
+    cy.get('[data-testid="inference-run-context"]').should('have.length', 1).and('not.be.visible');
+    cy.get('[data-testid="inference-workload"] #scenario-select')
+      .should('be.visible')
+      .and('have.attr', 'aria-label')
+      .and('contain', '场景');
+    cy.get('#chart-0 #scenario-select').should('not.exist');
     cy.get('#precision-select').should('have.length', 1).and('be.visible');
     cy.get('[data-testid="inference-secondary-controls"] > button').click();
     cy.get('[data-testid="inference-secondary-controls"]').within(() => {
@@ -857,6 +878,8 @@ describe('VR default date preference', () => {
     interceptVrPublicationData(true);
     cy.visit('/infx/inference/deepseek-v4?i_metric=y_tpPerGpu');
     assertVrDate(VR_FIXTURE_DATE);
+    cy.get('[data-testid="inference-secondary-controls"] > button[aria-expanded="false"]').click();
+    cy.get('[data-testid="inference-run-context"]').should('be.visible');
     cy.contains('[data-slot="date-field"]', 'Run date').find('button[aria-labelledby]').click();
     cy.get('[role="dialog"]').contains('button', 'Apply').click();
     assertVrDate(VR_LATEST_FIXTURE_DATE);

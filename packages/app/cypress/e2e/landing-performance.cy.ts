@@ -211,6 +211,28 @@ describe('Landing page performance', () => {
     expectLowCls();
   });
 
+  it('reserves the desktop comparison and its localized notes while data loads', () => {
+    const hero = '[data-testid="landing-accelerators"]';
+    const response = Promise.withResolvers<void>();
+    cy.viewport(1440, 1080);
+    cy.intercept('GET', '/api/v1/views/inference*', async (request) => {
+      await response.promise;
+      request.reply({ body: landingBenchmarkFixture().view });
+    }).as('acceleratorView');
+    cy.visit('/zh', { onBeforeLoad: observeLayoutShifts });
+    cy.get(`${hero} [role="status"]`).should('be.visible').and('contain.text', '正在加载基准测试');
+    cy.get(hero)
+      .should('contain.text', '主机内存按配置计费')
+      .then(($hero) => {
+        const pendingHeight = $hero[0].getBoundingClientRect().height;
+        response.resolve();
+        expectLowCls();
+        cy.get(hero).should(($loaded) => {
+          expect($loaded[0].getBoundingClientRect().height).to.be.closeTo(pendingHeight, 3);
+        });
+      });
+  });
+
   it('loads the supporter images without extra logo variants on mobile', () => {
     cy.viewport(412, 823);
     cy.visit('/');
@@ -246,7 +268,7 @@ describe('Landing page performance', () => {
     });
   });
 
-  it('preloads only the default font and no supporter logos', () => {
+  it('uses system fonts and preloads neither fonts nor supporter logos', () => {
     cy.request('/').then((response) => {
       const linkHeader = String(response.headers.link ?? '');
       const body = String(response.body ?? '');
@@ -260,9 +282,9 @@ describe('Landing page performance', () => {
       };
 
       for (const entry of linkHeader.split(',')) {
-        if (!/\brel=preload\b/u.test(entry)) continue;
+        if (!/\brel="?preload\b/u.test(entry)) continue;
         add(
-          entry.match(/\bas="(?<as>[^"]+)"/u)?.groups?.as,
+          entry.match(/\bas="?(?<as>[^";\s]+)/u)?.groups?.as,
           entry.match(/<(?<url>[^>]+)>/u)?.groups?.url,
         );
       }
@@ -274,7 +296,7 @@ describe('Landing page performance', () => {
         );
       }
 
-      expect([...fonts]).to.have.length(1);
+      expect([...fonts]).to.have.length(0);
       expect([...logos]).to.have.length(0);
     });
   });

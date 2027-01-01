@@ -215,6 +215,199 @@ describe('clamped pills do not stack on their neighbours', () => {
     expect(visibleKeys({ width: 400, height: 400 })).toEqual(['a', 'b', 'c', 'd', 'e']);
   });
 
+  it('keeps the series key and its router name inside narrow direct labels through zoom and resize', () => {
+    const { zoomGroup } = renderChart();
+    const label = placement('b200', 228, 8, 'B200 (SMG SGLang)');
+    const bounds = { left: 0, top: 0, right: 230, bottom: 240 };
+    const render = (direct: boolean, right: number) =>
+      renderLineLabels(zoomGroup, [label], {
+        seriesAttribute: 'data-hw-key',
+        direct,
+        bounds: { ...bounds, right },
+        configureText: (text) => {
+          text.text('');
+          text.append('tspan').attr('class', 'll-gpu').text('B200');
+          text.append('tspan').attr('class', 'll-engine').text(' (SMG SGLang)');
+        },
+      });
+
+    render(true, 400);
+    expect(zoomGroup.select('.engine-logo-slot').empty()).toBe(false);
+    render(true, bounds.right);
+    expect(zoomGroup.select('.engine-logo-slot').empty()).toBe(true);
+    expect(zoomGroup.select('.ll-text').text()).toBe(label.label);
+    expect(zoomGroup.select('.ll-gpu').attr('fill')).toBe('var(--foreground)');
+    expect(zoomGroup.select('.ll-engine').attr('fill')).toBe('var(--muted-foreground)');
+    expect(zoomGroup.select('.ll-series').attr('fill')).toBe(label.color);
+    const box = pillBox(zoomGroup, 'b200');
+    const keyLeft = box.tx + Number(zoomGroup.select('.ll-series').attr('x'));
+    expect(keyLeft).toBeGreaterThanOrEqual(box.left);
+    expect(keyLeft + Number(zoomGroup.select('.ll-series').attr('width'))).toBeLessThan(box.tx);
+    expect(box.right).toBeLessThanOrEqual(bounds.right);
+    updateRenderedLineLabels(zoomGroup, [{ ...label, x: 2, y: 238 }], { bounds });
+    const after = pillBox(zoomGroup, 'b200');
+    expect(after.left).toBeGreaterThanOrEqual(0);
+    expect(after.bottom).toBeLessThanOrEqual(bounds.bottom);
+
+    render(false, bounds.right);
+    expect(zoomGroup.select('.ll-series').empty()).toBe(true);
+    expect(zoomGroup.select('.engine-logo-slot').empty()).toBe(false);
+    expect(zoomGroup.select('.ll-text').attr('fill')).toBe('white');
+  });
+
+  it('names distinct accelerators on a dense dashboard and restores engines after filtering', () => {
+    const { zoomGroup } = renderChart();
+    const names = ['B200', 'B200', 'GB300', 'GB200', 'MI355X', 'TPU7x', 'H100'];
+    const labels = names.map((name, i) => placement(String(i), 28, 24 + i * 41, name));
+    const options = {
+      seriesAttribute: 'data-hw-key',
+      labelEverySeries: true,
+      direct: true,
+      acceleratorFor: (id: string) => names[Number(id)],
+    };
+    const visible = () =>
+      zoomGroup
+        .selectAll<SVGGElement, unknown>('.line-label')
+        .nodes()
+        .filter((node) => node.style.opacity !== '0')
+        .map((node) => node.dataset.lineKey);
+
+    renderLineLabels(zoomGroup, labels, options);
+    expect(visible()).toEqual(['0', '2', '3', '4', '5']);
+    const reserved = () =>
+      zoomGroup
+        .selectAll<SVGGElement, unknown>('.line-label[data-focus-label="1"]')
+        .nodes()
+        .map((node) => node.dataset.lineKey);
+    expect(reserved()).toEqual(['1', '6']);
+    // Zoom the first B200 engine out of frame. Its neighbor can now carry the name.
+    updateRenderedLineLabels(zoomGroup, [{ ...labels[0], x: -50 }, ...labels.slice(1)], {
+      ...options,
+      zoom: 2,
+    });
+    expect(visible()).toEqual(['1', '2', '3', '4', '5']);
+    expect(reserved()).toEqual(['6']);
+    renderLineLabels(zoomGroup, labels, options);
+    expect(visible()).toEqual(['0', '2', '3', '4', '5']);
+    renderLineLabels(
+      zoomGroup,
+      labels.map((label, i) => ({ ...label, visible: i < 6 })),
+      options,
+    );
+    expect(visible()).toEqual(['0', '1', '2', '3', '4', '5']);
+    expect(reserved()).toEqual([]);
+    renderLineLabels(zoomGroup, labels, {
+      ...options,
+      bounds: { left: 0, top: 0, right: 280, bottom: 300 },
+    });
+    expect(visible()).toEqual(['0', '2', '3']);
+  });
+
+  it('does not substitute a different engine when the selected curve has no room for its label', () => {
+    const { zoomGroup } = renderChart();
+    const labels = ['gb300-alt', 'gb300-selected', 'a', 'b', 'c', 'd', 'e'].map((key, i) =>
+      key === 'gb300-selected' ? placement(key, 6, 280) : placement(key, 140, 24 + i * 40),
+    );
+    const options = {
+      seriesAttribute: 'data-hw-key',
+      labelEverySeries: true,
+      direct: true,
+      acceleratorFor: (id: string) => id.split('-')[0],
+      obstacles: [{ left: 0, right: 112, top: 200, bottom: 300 }],
+      occluders: [{ key: 'gb300-selected', preferred: true, points: [labels[1]] }],
+    };
+    const shown = (key: string) =>
+      zoomGroup.select(`.line-label[data-line-key="${key}"]`).style('opacity') !== '0';
+    renderLineLabels(zoomGroup, labels, options);
+    expect(shown('gb300-selected')).toBe(false);
+    expect(shown('gb300-alt')).toBe(false);
+    expect(
+      zoomGroup.select('.line-label[data-line-key="gb300-alt"]').attr('data-focus-label'),
+    ).toBe('1');
+    renderLineLabels(zoomGroup, labels, { ...options, occluders: [] });
+    expect(shown('gb300-alt')).toBe(true);
+  });
+
+  it.each([280, 400])('keeps dense labels close to their curves at %i px', (width) => {
+    const { zoomGroup } = renderChart(true, { width, height: 300 });
+    const labels = ['GB300', 'GB200', 'B200', 'H100', 'MI355X', 'TPU7x'].map((name, i) =>
+      i === 0 ? placement(name, 6, 280) : placement(name, 170, Math.max(2, i) * 50),
+    );
+    renderLineLabels(zoomGroup, labels, {
+      seriesAttribute: 'data-hw-key',
+      labelEverySeries: true,
+      direct: true,
+      acceleratorFor: (id) => id,
+      obstacles: [{ left: 0, right: 85, top: 200, bottom: 300 }],
+    });
+    const shown = zoomGroup
+      .selectAll<SVGGElement, unknown>('.line-label')
+      .nodes()
+      .filter((node) => node.style.opacity !== '0');
+    const keys = shown.map((node) => node.dataset.lineKey!);
+    expect(keys).toEqual(
+      width === 280 ? ['GB200', 'B200', 'H100'] : ['GB200', 'B200', 'H100', 'MI355X', 'TPU7x'],
+    );
+    expect(overlaps(pillBox(zoomGroup, 'GB200'), pillBox(zoomGroup, 'B200'))).toBe(false);
+    let leaders = 0;
+    for (const node of shown) {
+      const line = node.querySelector('.ll-leader')!;
+      if (line.getAttribute('display') === 'none') continue;
+      leaders++;
+      const dx = Number(line.getAttribute('x1')) - Number(line.getAttribute('x2'));
+      const dy = Number(line.getAttribute('y1')) - Number(line.getAttribute('y2'));
+      expect(Math.hypot(dx, dy)).toBeLessThanOrEqual(width === 280 ? 32 : 40);
+    }
+    expect(leaders).toBeGreaterThan(0);
+  });
+
+  it.each([280, 400])('retains the zoomed comparison in a fresh layout at %i px', (width) => {
+    const plot = { width, height: 300 };
+    const live = renderChart(true, plot).zoomGroup;
+    const fresh = renderChart(true, plot).zoomGroup;
+    const pair = ['B200', 'MI355X'];
+    const labels = ['GB300', 'GB200', 'H100', 'TPU7x', ...pair].map((name, i) =>
+      name === 'B200' ? placement(name, 6, 280) : placement(name, 170, 20 + i * 45),
+    );
+    // B200 needs a longer leader than the overview allows. Only the selected
+    // curves can use more space when the displayed axes are zoomed.
+    const options = {
+      seriesAttribute: 'data-hw-key',
+      labelEverySeries: true,
+      direct: true,
+      acceleratorFor: (id: string) => id,
+      obstacles: [{ left: 0, right: 85, top: 200, bottom: 300 }],
+      occluders: pair.map((key) => ({
+        key,
+        preferred: true,
+        points: labels.filter((label) => label.key === key),
+      })),
+    };
+    const visible = (group: typeof live) =>
+      group
+        .selectAll<SVGGElement, unknown>('.line-label')
+        .nodes()
+        .filter((node) => node.style.opacity !== '0')
+        .map((node) => node.dataset.lineKey);
+
+    renderLineLabels(live, labels, options);
+    const overview = visible(live);
+    expect(overview).not.toContain('B200');
+    updateRenderedLineLabels(live, labels, { ...options, zoom: 8 });
+    renderLineLabels(fresh, labels, { ...options, zoom: 8 });
+    expect(visible(fresh)).toEqual(visible(live));
+    for (const key of pair) {
+      expect(visible(fresh)).toContain(key);
+      const box = pillBox(fresh, key);
+      expectInsidePlot(box);
+      expect(box.right).toBeLessThanOrEqual(width);
+      expect(overlaps(box, options.obstacles[0])).toBe(false);
+    }
+    expect(overlaps(pillBox(fresh, 'B200'), pillBox(fresh, 'MI355X'))).toBe(false);
+    updateRenderedLineLabels(live, labels, { ...options, zoom: 1 });
+    expect(visible(live)).toEqual(overview);
+  });
+
   it('renders larger text and measures its pill before clamping on render and zoom', () => {
     Object.defineProperty(SVGElement.prototype, 'getBBox', {
       configurable: true,
@@ -907,6 +1100,12 @@ const plain = (text: string) => text.length * CHAR_WIDTH;
 const measure = (text: string) => plain(text) + engineLogoWidthDelta(text, 13, plain);
 
 describe('phone pill width budget', () => {
+  it('reserves horizontal room for other series without shrinking a focused desktop comparison', () => {
+    expect(pillWidthBudget(980, 15)).toBe(124);
+    expect(pillWidthBudget(980, 2)).toBe(Infinity);
+    expect(pillWidthBudget(280, 15)).toBeCloseTo(126);
+  });
+
   const segments = [
     { className: 'll-gpu', text: 'GB300 NVL72', weight: '700' },
     { className: 'll-engine', text: ' (Dynamo vLLM)', weight: '400' },
@@ -991,12 +1190,12 @@ describe('phone pill width budget', () => {
   });
 });
 
-const labelLines = (label: string, plotWidth: number, fontSize = 11) => {
+const labelLines = (label: string, plotWidth: number, fontSize = 11, withLogos = true) => {
   const text = d3
     .select(document.createElementNS(SVG_NS, 'text'))
     .attr('font-size', `${fontSize}px`)
     .datum(placement('a', 0, 0, label)) as unknown as Parameters<typeof wrapDateLabel>[0];
-  wrapDateLabel(text, label, plotWidth);
+  wrapDateLabel(text, label, plotWidth, withLogos);
   const spans = [...text.node()!.querySelectorAll('tspan')];
   if (spans.length === 0) return [text.text()];
   const out: string[] = [];
@@ -1043,5 +1242,11 @@ describe('wrapDateLabel', () => {
   it('keeps one line on a wide plot', () => {
     const label = 'GB300 NVL72 (Dynamo) · 2026-10-20';
     expect(labelLines(label, 900)).toEqual([label]);
+  });
+
+  it('reclaims the engine icon width when rendering a direct phone label', () => {
+    const label = 'B300 (SGLang) · 2026-10-20';
+    expect(labelLines(label, 180)).toEqual(['B300', '(SGLang)', '2026-10-20']);
+    expect(labelLines(label, 180, 11, false)).toEqual(['B300 (SGLang)', '2026-10-20']);
   });
 });

@@ -135,12 +135,14 @@ describe('ChartLegend blocked items', () => {
 function ChartLegendWrapper({
   items = MOCK_ITEMS,
   inChart = false,
+  workspace = false,
   grouped = false,
   extraAdvancedSwitches = 0,
   onQuickFilters = () => {},
 }: {
   items?: CommonLegendItemProps[];
   inChart?: boolean;
+  workspace?: boolean;
   grouped?: boolean;
   extraAdvancedSwitches?: number;
   onQuickFilters?: () => void;
@@ -172,7 +174,8 @@ function ChartLegendWrapper({
       legendItems={itemsWithHandler}
       isLegendExpanded={expanded}
       onExpandedChange={setExpanded}
-      variant="sidebar"
+      variant={workspace ? 'workspace' : 'sidebar'}
+      onItemRemove={workspace ? handleItemClick : undefined}
       grouped={grouped}
       switches={
         inChart
@@ -236,6 +239,141 @@ function ChartLegendWrapper({
     legend
   );
 }
+
+describe('Inference series and display controls', () => {
+  it('keeps the plot and a short preview in page flow with every selected row available for export', () => {
+    cy.viewport(320, 720);
+    const overlayPoints = cy.stub().as('overlayPoints');
+    const quickFilters = cy.stub().as('quickFilters');
+    const overlay = {
+      ...MOCK_ITEMS[0],
+      name: 'unofficial-run-101',
+      hw: 'overlay-run-101',
+      label: '✕ long-unofficial-branch-with-a-hardware-and-framework-name',
+      color: '#a53765',
+      pointCount: 32,
+      onShowPoints: overlayPoints,
+    };
+    cy.mount(
+      <ChartLegendWrapper
+        inChart
+        workspace
+        items={[overlay, ...MOCK_ITEMS]}
+        onQuickFilters={quickFilters}
+      />,
+    );
+    cy.get('[data-testid="chart-legend"] li:visible').should('have.length', 3);
+    cy.get('[data-testid="legend-display-toggle"]').should('have.attr', 'aria-expanded', 'false');
+    cy.get('[data-testid="legend-points-overlay-run-101"]').should(([points]) => {
+      const row = points.closest('li')!;
+      const hide = row.querySelector('[data-legend-remove]')!.getBoundingClientRect();
+      const name = row.querySelector('label')!.getBoundingClientRect();
+      const count = points.getBoundingClientRect();
+      for (const target of [hide, name, count]) {
+        expect(target.width).to.be.at.least(44);
+        expect(target.height).to.be.at.least(44);
+      }
+      expect(name.left).to.be.at.least(hide.right);
+      expect(count.left).to.be.at.least(name.right);
+    });
+    cy.get('#optimal').should('not.be.visible');
+    cy.get('[data-testid="quick-filters"]').click();
+    cy.get('@quickFilters').should('have.been.calledOnce');
+    cy.get('[data-testid="legend-measurements-help"]').click();
+    cy.contains('Select a count to inspect the measurements').should('be.visible');
+    cy.get('body').type('{esc}');
+    cy.contains('Select a count to inspect the measurements').should('not.exist');
+    cy.get('[data-testid="legend-points-overlay-run-101"]').should('have.text', '32').click();
+    cy.get('@overlayPoints').should('have.been.calledWith', 'overlay-run-101');
+    cy.get('[data-testid="chart-legend"]').then(([panel]) => {
+      const copy = panel.cloneNode(true) as HTMLElement;
+      const host = panel.ownerDocument.createElement('div');
+      host.id = 'preview-export';
+      host.append(copy);
+      panel.ownerDocument.body.append(host);
+      try {
+        expect([...copy.querySelectorAll('li')].every((row) => row.offsetHeight > 0)).to.eq(true);
+      } finally {
+        host.remove();
+      }
+    });
+    cy.get('[data-testid="legend-series-toggle"]').click();
+    cy.get('[data-testid="chart-legend"] li:visible').should('have.length', 5);
+    cy.contains('label', 'NVIDIA B200 SXM').click();
+    cy.get('#checkbox-b200-sxm').should('not.be.checked');
+    cy.get('[data-testid="legend-hidden-heading"]')
+      .should('be.visible')
+      .and('have.text', '1 hidden series');
+    cy.get('[data-series-state="hidden"] label > span:last-child').should(
+      'have.css',
+      'opacity',
+      '1',
+    );
+    cy.get('[data-series-state="hidden"] [title="Show NVIDIA B200 SXM"]').should('be.visible');
+    cy.get('[data-testid="reset-filter"]').click();
+    cy.get('[data-testid="legend-hidden-heading"]').should('not.exist');
+    cy.get('#checkbox-b200-sxm').should('be.checked');
+    cy.get('[data-testid="legend-display-toggle"]').click();
+    cy.get('[data-testid="legend-advanced-toggle"]').click();
+    cy.get('label[for="log-scale"]').click();
+    cy.get('#log-scale').should('have.attr', 'aria-checked', 'true');
+    cy.get('[data-testid="legend-display-toggle"]').click().click();
+    cy.get('#log-scale').should('have.attr', 'aria-checked', 'true');
+    cy.get('[data-testid="chart-legend"]').should(([panel]) => {
+      expect(panel.scrollWidth).to.be.at.most(panel.clientWidth);
+      for (const el of panel.querySelectorAll<HTMLElement>(
+        '.custom-scrollbar, [data-testid="legend-display-controls"]',
+      )) {
+        expect(el.scrollHeight).to.be.at.most(el.clientHeight + 1);
+      }
+    });
+  });
+
+  it('aligns point counts with their heading when only the desktop list scrolls', () => {
+    cy.viewport(1440, 960);
+    const items = Array.from({ length: 24 }, (_, index) => ({
+      ...MOCK_ITEMS[index % MOCK_ITEMS.length],
+      name: `configuration-${index}`,
+      hw: `hw-${index}`,
+      pointCount: index + 1,
+      onShowPoints: () => {},
+    }));
+    cy.mount(<ChartLegendWrapper inChart workspace items={items} />);
+    cy.contains('[data-testid="chart-legend"] span', /^Points$/u).then(([heading]) => {
+      const bounds = () => heading.getBoundingClientRect();
+      const top = bounds().top;
+      cy.get('[data-testid="legend-points-hw-23"]')
+        .scrollIntoView()
+        .should(([count]) => {
+          const row = count.getBoundingClientRect();
+          expect(bounds().top).to.be.closeTo(top, 1);
+          expect(bounds().left + bounds().width / 2).to.be.closeTo(row.left + row.width / 2, 1);
+        });
+    });
+  });
+
+  it('keeps date groups complete on desktop and restores all date headers on phone expansion', () => {
+    cy.viewport(393, 852);
+    const items = MOCK_ITEMS.map((item, index) => ({
+      ...item,
+      title: item.label,
+      name: `${item.hw} 2026-12-0${index + 1}`,
+      label: `2026-12-0${index + 1}`,
+    }));
+    cy.mount(<ChartLegendWrapper inChart workspace grouped items={items} />);
+    cy.get('.gpu-legend-title:visible').should('have.length', 3);
+    cy.get('[data-testid="legend-series-toggle"]').click();
+    cy.get('.gpu-legend-title:visible').should('have.length', 4);
+    cy.get('[data-testid="legend-series-toggle"]').click();
+    cy.viewport(1440, 960);
+    cy.get('.gpu-legend-title:visible').should('have.length', 4);
+    cy.get('[data-testid="legend-series-toggle"]').should('not.exist');
+    cy.get('#optimal').should('be.visible');
+    cy.get('[data-testid="legend-close-button"]').click();
+    cy.get('[data-testid="legend-open-button"]').click();
+    cy.get('.gpu-legend-title:visible').should('have.length', 4);
+  });
+});
 
 describe('ChartLegend (sidebar variant)', () => {
   beforeEach(() => {
@@ -807,8 +945,12 @@ describe('ChartLegend points-table icon + dialog', () => {
     );
     const table = '[data-testid="legend-points-dialog"] [role="table"]';
     cy.get('[data-testid="legend-points-dialog"]').should(([dialog]) => {
+      const title = dialog.querySelector('h2')!.getBoundingClientRect();
       const subtitle = dialog.querySelector('p')!.getBoundingClientRect();
       const close = dialog.querySelector(':scope > button')!.getBoundingClientRect();
+      expect(close.width).to.be.at.least(44);
+      expect(close.height).to.be.at.least(44);
+      expect(title.right).to.be.at.most(close.left);
       expect(subtitle.height).to.be.greaterThan(20);
       expect(subtitle.right).to.be.at.most(close.left);
     });
@@ -821,6 +963,11 @@ describe('ChartLegend points-table icon + dialog', () => {
     cy.get(table).should(([el]) => {
       expect(el.scrollWidth).to.be.greaterThan(el.clientWidth);
       expect(el.scrollHeight).to.be.greaterThan(el.clientHeight);
+      const row = el.querySelector('[data-testid="legend-points-row"]')!;
+      for (const key of ['conc', 'p90Intvty', 'tputPerGpu']) {
+        const bounds = row.querySelector(`[data-column="${key}"]`)!.getBoundingClientRect();
+        expect(bounds.right, key).to.be.at.most(el.getBoundingClientRect().right);
+      }
     });
     cy.get(table).scrollTo('bottomRight');
     cy.get(`${table} a`).last().should('be.visible');

@@ -1,6 +1,7 @@
+// The embedded chart contract accepts both palettes. The website always uses light.
 export const APP_THEMES = ['light', 'dark'];
 
-// Match the background of older saved preferences to avoid a flash of the opposite mode.
+// Embed boot and isolation checks use these keys to exclude retired classes and assets.
 export const RETIRED_THEME_COLORS: Record<string, 'light' | 'dark'> = {
   kart: 'dark',
   doom: 'dark',
@@ -15,10 +16,6 @@ export const RETIRED_THEME_COLORS: Record<string, 'light' | 'dark'> = {
   simpsons: 'light',
   'south-park': 'light',
 };
-
-export function nextTheme(theme: string | undefined): string {
-  return theme === 'light' ? 'dark' : 'light';
-}
 
 export function isDarkTheme(theme: string | undefined): boolean {
   return theme === 'dark';

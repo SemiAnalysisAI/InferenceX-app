@@ -1,5 +1,6 @@
+import { PROMO_VIDEO_SRC } from '../../src/components/about/promo-assets';
 import { RETIRED_THEME_COLORS } from '../../src/lib/themes/themes';
-import { cycleToTheme } from '../support/theme';
+import { assertLightSite, changeSavedTheme } from '../support/theme';
 
 const optionalThemes = Object.keys(RETIRED_THEME_COLORS);
 const featureCode =
@@ -22,7 +23,7 @@ function saveMediaOptIns(win: Window, enabled: boolean) {
 /** Script and style URLs whose bodies were already checked; build assets do not change per URL. */
 const resourcesWithoutFeatureCode = new Set<string>();
 
-function expectNoOptionalResources(requests: string[]) {
+function expectNoOptionalResources(requests: string[], page: 'about' | 'other' = 'other') {
   cy.window().then((win) => {
     expect(requests.filter(isFeatureAsset), 'optional requests started').to.deep.equal([]);
     const resources = win.performance.getEntriesByType('resource');
@@ -45,7 +46,17 @@ function expectNoOptionalResources(requests: string[]) {
     }
   });
   cy.get(featureElements).should('not.exist');
-  cy.get('audio, video, iframe[src*="youtube"]').should('not.exist');
+  cy.get('audio, iframe[src*="youtube"]').should('not.exist');
+  if (page === 'about') {
+    // About has a single on-demand explainer. A theme change must never play or fetch it.
+    cy.get('video').should('have.length', 1).and('have.attr', 'preload', 'none');
+    cy.get('video').should('not.have.attr', 'autoplay');
+    cy.get('video').should('have.prop', 'paused', true);
+    cy.get('video source').should('have.length', 1).and('have.attr', 'src', PROMO_VIDEO_SRC);
+    cy.then(() => expect(requests).not.to.include(PROMO_VIDEO_SRC));
+  } else {
+    cy.get('video').should('not.exist');
+  }
 }
 const seo = (doc: Document) => [
   doc.title,
@@ -61,26 +72,21 @@ const seo = (doc: Document) => [
 ];
 
 describe('optional themes stay off the default page', () => {
-  for (const [retired, mode] of [
-    ['doom', 'dark'],
-    ['halo', 'dark'],
-    ['minecraft', 'dark'],
-    ['orange-chicken', 'light'],
-  ]) {
-    it(`migrates a retired ${retired} preference to ${mode}`, () => {
+  for (const retired of ['doom', 'halo', 'minecraft', 'orange-chicken']) {
+    it(`ignores a retired ${retired} preference without rewriting it`, () => {
       cy.visit('/', {
         onBeforeLoad(win) {
           win.localStorage.setItem('theme', retired);
           saveMediaOptIns(win, false);
         },
       });
-      cy.get('html').should('have.class', mode).and('not.have.class', retired);
-      cy.window().should((win) => expect(win.localStorage.getItem('theme')).to.equal(mode));
+      assertLightSite(retired);
+      cy.get('html').should('not.have.class', retired);
     });
   }
 
   for (const route of ['/', '/zh']) {
-    it(`${route} migrates a retired kart preference and keeps the toggle usable`, () => {
+    it(`${route} ignores a retired kart preference on first load and reload`, () => {
       const requests: string[] = [];
       cy.intercept('GET', '**', (request) => {
         requests.push(request.url);
@@ -91,16 +97,14 @@ describe('optional themes stay off the default page', () => {
           saveMediaOptIns(win, false);
         },
       });
-      cy.get('html').should('have.class', 'dark').and('not.have.class', 'kart');
-      cy.window().should((win) => expect(win.localStorage.getItem('theme')).to.equal('dark'));
-      cy.get('[data-testid="theme-toggle"]').focus();
+      assertLightSite('kart');
+      cy.get('html').should('not.have.class', 'kart');
       cy.get('[data-testid="theme-option-kart"]').should('not.exist');
-      cy.get('[data-testid="theme-menu"]').should('not.exist');
       expectNoOptionalResources(requests);
-      cycleToTheme('light');
-      cy.get('html').should('have.class', 'light').and('not.have.class', 'kart');
       cy.reload();
-      cy.get('html').should('have.class', 'light').and('not.have.class', 'kart');
+      assertLightSite('kart');
+      cy.get('html').should('not.have.class', 'kart');
+      expectNoOptionalResources(requests);
       cy.then(() => {
         expect(requests.filter((url) => url.includes('/decorative/kart/'))).to.deep.equal([]);
       });
@@ -129,29 +133,19 @@ describe('optional themes stay off the default page', () => {
           saveMediaOptIns(win, true);
         },
       });
-      if (theme === 'light' || theme === 'dark') cy.get('html').should('have.class', theme);
-      if (theme === 'default') {
-        cy.get('html').should('have.class', 'light').and('not.have.class', 'dark');
-        cy.window().should((win) => expect(win.localStorage.getItem('theme')).to.equal(null));
-      }
-      cy.get('[data-testid="theme-toggle"]')
-        .should('have.attr', 'aria-label')
-        .and('contain', route === '/zh' ? '当前为' : 'currently');
+      assertLightSite(theme === 'default' ? null : theme);
       cy.get('.splash-text, [data-theme-toggles]').should('not.exist');
-      cy.get('[data-testid="theme-toggle"]').focus();
-      cy.get('[data-testid="theme-menu"]').should('not.exist');
       cy.scrollTo('bottom');
       expectNoOptionalResources(requests);
       cy.document().then((doc) => {
         if (theme !== 'light' && theme !== 'default') return;
         const baseline = seo(doc);
-        cy.get('[data-testid="theme-toggle"]').click();
-        cy.get('html').should('have.class', 'dark');
-        cy.window().should((win) => expect(win.localStorage.getItem('theme')).to.equal('dark'));
+        changeSavedTheme('dark');
+        assertLightSite('dark');
         cy.document().should((current) => expect(seo(current)).to.deep.equal(baseline));
         expectNoOptionalResources(requests);
         cy.reload();
-        cy.get('html').should('have.class', 'dark').and('not.have.class', 'light');
+        assertLightSite('dark');
       });
     });
   }
@@ -181,10 +175,28 @@ describe('optional themes stay off the default page', () => {
     }
   }
 
+  for (const prefix of ['', '/zh']) {
+    it(`honors the host's dark skin on ${prefix}/embed without changing the site preference`, () => {
+      cy.visit(`${prefix}/embed/model/deepseek-v4?theme=vllm-dark`, {
+        onBeforeLoad(win) {
+          win.localStorage.setItem('theme', 'light');
+        },
+      });
+      cy.get('[data-testid="embed-frame"]').should('be.visible');
+      cy.get('html').should('have.class', 'dark').and('not.have.class', 'light');
+      cy.get('html').should('have.attr', 'data-inferencex-skin', 'vllm');
+      cy.window().should((win) => expect(win.localStorage.getItem('theme')).to.equal('light'));
+      cy.visit(`${prefix}/about`);
+      assertLightSite('light');
+    });
+  }
+
   it('keeps crawler metadata and content independent of the optional themes', () => {
     for (const route of ['/', '/zh']) {
       cy.request({ url: route, headers: { 'User-Agent': 'Googlebot' } }).then(({ body }) => {
         const doc = new DOMParser().parseFromString(body, 'text/html');
+        expect(doc.documentElement.classList.contains('light')).to.equal(true);
+        expect(doc.documentElement.style.colorScheme).to.equal('light');
         expect(doc.title).not.to.equal('');
         expect(doc.querySelector('meta[name="description"]')?.getAttribute('content'))
           .to.be.a('string')
@@ -204,6 +216,8 @@ describe('optional themes stay off the default page', () => {
         expect(doc.querySelector(featureElements)).to.equal(null);
         cy.request(route).then((normal) => {
           const normalDoc = new DOMParser().parseFromString(normal.body, 'text/html');
+          expect(normalDoc.documentElement.classList.contains('light')).to.equal(true);
+          expect(normalDoc.documentElement.style.colorScheme).to.equal('light');
           expect(seo(normalDoc)).to.deep.equal(seo(doc));
           expect(isFeatureAsset(String(normal.headers.link ?? ''))).to.equal(false);
         });
@@ -212,7 +226,7 @@ describe('optional themes stay off the default page', () => {
   });
 
   for (const route of ['/about', '/zh/about']) {
-    it(`${route} cycles only between light and dark and preserves the page metadata`, () => {
+    it(`${route} preserves the light palette and page metadata through storage events`, () => {
       const requests: string[] = [];
       cy.intercept('GET', '**', (request) => {
         requests.push(request.url);
@@ -223,17 +237,15 @@ describe('optional themes stay off the default page', () => {
           saveMediaOptIns(win, true);
         },
       });
-      cy.get('[data-testid="theme-toggle"]')
-        .should('have.attr', 'aria-label')
-        .and('contain', route === '/zh/about' ? '当前为深色' : 'currently dark');
+      assertLightSite('dark');
       cy.document().then((doc) => {
         const baseline = seo(doc);
-        for (const mode of ['light', 'dark']) {
-          cy.get('[data-testid="theme-toggle"]').click();
-          cy.get('html').should('have.class', mode);
-          cy.window().should((win) => expect(win.localStorage.getItem('theme')).to.equal(mode));
+        for (const mode of ['light', 'dark', 'system', 'minecraft']) {
+          changeSavedTheme(mode);
+          assertLightSite(mode);
+          cy.get('html').should('not.have.class', 'minecraft');
           cy.document().should((current) => expect(seo(current)).to.deep.equal(baseline));
-          expectNoOptionalResources(requests);
+          expectNoOptionalResources(requests, 'about');
         }
       });
     });

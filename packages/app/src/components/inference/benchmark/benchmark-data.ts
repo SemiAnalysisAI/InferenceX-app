@@ -1,5 +1,11 @@
 import { group as groupBy } from 'd3';
-import { DEFAULT_SPEED, readingsAt, compareAt, type Pair } from './benchmark-scale';
+import {
+  coversWholeSpeed,
+  DEFAULT_SPEED,
+  readingsAt,
+  compareAt,
+  type Pair,
+} from './benchmark-scale';
 import type { InferenceData } from '@/components/inference/types';
 import { overlaySource } from './overlay-ranking';
 import { scatterSeriesKey } from '@/components/inference/utils/point-identity';
@@ -11,6 +17,7 @@ import { getInferenceHardwareConfig } from '@/lib/benchmarks/inference-labels';
 import { overlayRunIndex } from '@/lib/charts/overlay-run-style';
 
 export {
+  speedRanges,
   DEFAULT_SPEED,
   bracket,
   formatValue,
@@ -109,12 +116,6 @@ export function benchmarkCurves(
   return curves;
 }
 
-function coversWholeSpeed(curve: Curve) {
-  return (
-    curve.points.length > 1 && Math.max(1, Math.ceil(curve.points[0].x)) <= curve.points.at(-1)!.x
-  );
-}
-
 export function bounds(curves: readonly Curve[]) {
   const supported = curves.filter(coversWholeSpeed);
   if (supported.length === 0) return null;
@@ -122,29 +123,6 @@ export function bounds(curves: readonly Curve[]) {
     min: Math.max(1, Math.ceil(Math.min(...supported.map((c) => c.points[0].x)))),
     max: Math.floor(Math.max(...supported.map((c) => c.points.at(-1)!.x))),
   };
-}
-
-/** Whole target speeds, excluding gaps. A comparison needs both systems in the same source. */
-export function speedRanges(curves: readonly Curve[], pair: Pair | null) {
-  if (pair && pair.subject === pair.baseline) return [];
-  const eligible = curves.filter(coversWholeSpeed);
-  const ranges: { min: number; max: number }[] = [];
-  for (const first of eligible) {
-    if (pair && first.gpu !== pair.subject) continue;
-    for (const second of pair ? eligible : [first]) {
-      if (pair && (second.gpu !== pair.baseline || second.source !== first.source)) continue;
-      const min = Math.max(1, Math.ceil(first.points[0].x), Math.ceil(second.points[0].x));
-      const max = Math.min(Math.floor(first.points.at(-1)!.x), Math.floor(second.points.at(-1)!.x));
-      if (min <= max) ranges.push({ min, max });
-    }
-  }
-  const merged: typeof ranges = [];
-  for (const range of ranges.sort((a, b) => a.min - b.min)) {
-    const last = merged.at(-1);
-    if (last && range.min <= last.max + 1) last.max = Math.max(last.max, range.max);
-    else merged.push(range);
-  }
-  return merged;
 }
 
 /** Use 350 where available. On a slower model choose the covered speed with the most systems. */

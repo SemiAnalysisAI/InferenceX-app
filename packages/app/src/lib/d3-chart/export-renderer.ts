@@ -36,7 +36,15 @@ export function renderChartForExport(
       const points = canvasPointLayerOf<(typeof layer.data)[number]>(source);
       return points ? { ...layer, data: points.orderedLike(layer.data, layer.keyFn) } : layer;
     });
-    renderExportChart(target, width, height, { ...props, layers }, scales, pinned);
+    renderExportChart(
+      target,
+      width,
+      height,
+      { ...props, layers },
+      scales,
+      pinned,
+      d3.zoomTransform(source).k,
+    );
   });
 }
 
@@ -54,6 +62,7 @@ function renderExportChart<T>(
   props: D3ChartProps<T>,
   visibleScales: ChartExportScales,
   pinned: unknown,
+  sourceZoom: number,
 ) {
   const { xAxis, yAxis, layers, clipContent = true } = props;
   namespaceExportIds(target);
@@ -108,6 +117,7 @@ function renderExportChart<T>(
     height: layout.height,
     transitionDuration: 0,
     surface: 'export',
+    sourceZoom,
     tooltipElement: document.createElement('div'),
   };
   const group = clipContent ? layout.zoomGroup : layout.g;

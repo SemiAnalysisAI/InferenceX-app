@@ -1,10 +1,16 @@
 import type { AvailabilityRow } from '@/lib/api/api';
+import { CANVAS_POINT_SURFACE_CLASS } from '@/lib/d3-chart/layers/canvas-points';
 
+import { expectObservedChartWidth } from '../support/chart-width';
 import { availabilityBody } from '../support/e2e';
 import { landingBenchmarkFixture } from '../support/landing-benchmark-fixture';
 import { vrPublicationRows } from '../support/vr-publication-fixtures';
 import { modelSelectionBenchmarks } from '../support/model-selection-fixtures';
-import { expectHwKeyOpacity } from '../support/scatter-points';
+import {
+  type ScatterPoint,
+  clickScatterPoint,
+  expectHwKeyOpacity,
+} from '../support/scatter-points';
 import {
   assertTpuGb300Selected,
   interceptTpuLaunchData,
@@ -59,6 +65,21 @@ function interceptMinimaxM3RubinData(
 }
 
 const TARGET = '/infx/inference/deepseek-v41-flash';
+const b200At400 = ({ datum }: ScatterPoint) => datum.hwKey === 'b200_sglang' && datum.x === 400;
+
+function zoomedReading(points: ScatterPoint[]) {
+  const target = points.find(b200At400)!;
+  const svg = target.hitArea.closest('svg')! as SVGSVGElement & { __zoom: { k: number } };
+  const plot = svg.parentElement!.querySelector<HTMLCanvasElement>(
+    `.${CANVAS_POINT_SURFACE_CLASS}`,
+  )!;
+  const x = target.x / plot.clientWidth;
+  const y = target.y / plot.clientHeight;
+  expect(svg.__zoom.k, 'zoom factor').to.be.greaterThan(1);
+  expect(x, 'horizontal position').to.be.within(0, 1);
+  expect(y, 'vertical position').to.be.within(0, 1);
+  return { x, y, k: svg.__zoom.k };
+}
 
 function openFullControls(prefix: string) {
   cy.contains(
@@ -189,6 +210,7 @@ function assertKimiTpuView() {
 describe('landing model curation', () => {
   for (const prefix of ['', '/zh']) {
     it(`shows accelerator results on ${prefix || '/'} without changing compare coverage`, () => {
+      cy.intercept('GET', '/api/v1/views/inference*', { body: landingBenchmarkFixture().view });
       cy.visit(prefix || '/');
       cy.get('[data-testid="compare-agentx-primary"]').within(() => {
         cy.get('h1').should('have.text', prefix ? '加速器基准测试' : 'Accelerator benchmarks');
@@ -199,7 +221,7 @@ describe('landing model curation', () => {
         cy.get('[data-testid="compare-agentx-dashboard-link"]').should(
           'have.attr',
           'href',
-          `${prefix}${TARGET}`,
+          `${prefix}${TARGET}?i_speed=300&i_prec=fp4&i_seq=agentic-traces`,
         );
         cy.get('[data-testid="compare-agentx-revenue-calculator-link"]').should(
           'have.attr',
@@ -401,8 +423,10 @@ describe('landing model curation', () => {
       cy.get('[data-testid^="remove-filter-spec-"]').should('not.exist');
       cy.get('[data-testid="scenario-selector"]').should('not.exist');
       cy.get('[data-testid="chart-legend"]').should('contain.text', 'Vera Rubin NVL72');
+      cy.location('search').should('include', 'i_full=1');
       cy.reload();
-      openFullControls(prefix);
+      cy.get('[data-testid="benchmark-back"]').should('be.visible');
+      cy.location('search').should('include', 'i_full=1');
       cy.get('[data-testid="chart-legend"]').should('contain.text', 'Vera Rubin NVL72');
       cy.location('search').should('not.contain', 'i_spec=');
       cy.get('[data-testid^="remove-filter-spec-"]').should('not.exist');
@@ -481,16 +505,18 @@ describe('landing model curation', () => {
   });
 });
 
-function expectReadings(testId: string, speed: 300 | 301) {
+function expectReadings(testId: string, speed: 300 | 301 | 400) {
   const results = `[data-testid="${testId}"] dl`;
+  const [b200, mi355x] = {
+    300: ['18M', '14.4M'],
+    301: ['17.95M', '14.35M'],
+    400: ['10.08M', '12.6M'], // The crossover fixture.
+  }[speed];
+  cy.get(`[data-testid="${testId}"] input[type="range"]`).should('have.value', String(speed));
   cy.get(`${results} dt`).first().should('contain.text', 'B200');
   cy.get(`${results} dt`).last().should('contain.text', 'MI355X');
-  cy.get(`${results} dd`)
-    .first()
-    .should('contain.text', speed === 300 ? '18M' : '17.95M');
-  cy.get(`${results} dd`)
-    .last()
-    .should('contain.text', speed === 300 ? '14.4M' : '14.35M');
+  cy.get(`${results} dd`).first().should('contain.text', `${b200} tok/$`);
+  cy.get(`${results} dd`).last().should('contain.text', `${mi355x} tok/$`);
 }
 
 describe('landing → accelerator comparison', () => {
@@ -498,8 +524,7 @@ describe('landing → accelerator comparison', () => {
   const dashboard = '[data-testid="compare-agentx-dashboard-link"]';
   const viewUrl = '/api/v1/views/inference*';
 
-  function interceptComparison() {
-    const { rows, view } = landingBenchmarkFixture();
+  function interceptComparison({ rows, view } = landingBenchmarkFixture()) {
     cy.intercept('GET', viewUrl, { body: view }).as('acceleratorView');
     cy.intercept('GET', '/api/v1/availability/compact', { body: availabilityBody(rows) });
     cy.intercept('GET', '/api/v1/benchmarks*', { body: rows });
@@ -542,12 +567,18 @@ describe('landing → accelerator comparison', () => {
     cy.get('[data-testid="remove-filter-vendors-NVIDIA"]').should('be.visible');
     cy.get('[data-testid="header-brand"]').click();
     cy.location('pathname').should('eq', '/zh');
-    cy.get(dashboard).should('contain.text', '全部加速器');
+    cy.get(dashboard)
+      .should('contain.text', '全部加速器')
+      .and('have.attr', 'href', `/zh${TARGET}?i_speed=300&i_prec=fp4&i_seq=agentic-traces`);
     cy.window().then((win) => {
       const before = win.history.length;
       cy.get(dashboard).click({ scrollBehavior: 'center' });
       cy.location('pathname').should('eq', `/zh${TARGET}`);
-      cy.location('search').should('eq', '');
+      cy.location('search').should('eq', '?i_speed=300&i_prec=fp4&i_seq=agentic-traces');
+      cy.get('[data-testid="accelerator-benchmark"] input[type="range"]').should(
+        'have.value',
+        '300',
+      );
       cy.get('[data-testid="system-ranking"] li')
         .should('have.length', 2)
         .and('contain.text', 'B200')
@@ -563,6 +594,81 @@ describe('landing → accelerator comparison', () => {
     cy.go('forward');
     cy.location('pathname').should('eq', `/zh${TARGET}`);
     cy.get('[data-testid="system-ranking"] li').should('have.length', 2);
+  });
+
+  it('restores Full controls after a refresh from a direct dashboard visit', () => {
+    interceptComparison();
+    cy.viewport(393, 852);
+    cy.visit('/infx/inference');
+    cy.location('pathname').should('eq', TARGET);
+    const speed = '[data-testid="accelerator-benchmark"] input[type="range"]';
+    cy.get(speed).should('have.value', '350');
+    cy.location('search').should('eq', '');
+    openFullControls('');
+    const ranking = '?i_speed=350&i_prec=fp4&i_seq=agentic-traces';
+    cy.location('search').should('eq', `${ranking}&i_full=1`);
+    cy.reload();
+    cy.get('[data-testid="benchmark-readout"]').should('contain.text', '350');
+    cy.get('.comparison-guide text').should('have.text', '350');
+    cy.get('[data-testid="benchmark-back"]').click();
+    cy.location('search').should('eq', ranking);
+    cy.get(speed).should('have.value', '350');
+  });
+
+  it('keeps the selected speed on All accelerators and on reload without pinning a pair', () => {
+    interceptComparison();
+    cy.viewport(1440, 900);
+    cy.visit('/');
+    cy.get('[data-testid="landing-accelerators"] input[type="range"]')
+      .should('have.value', '300')
+      .focus();
+    cy.press(Cypress.Keyboard.Keys.END);
+    cy.get(dashboard).should(
+      'have.attr',
+      'href',
+      `${TARGET}?i_speed=400&i_prec=fp4&i_seq=agentic-traces`,
+    );
+    cy.get(dashboard).click({ scrollBehavior: 'center' });
+    cy.location('pathname').should('eq', TARGET);
+    const speed = '[data-testid="accelerator-benchmark"] input[type="range"]';
+    cy.get(speed).should('have.value', '400').focus();
+    cy.press(Cypress.Keyboard.Keys.LEFT);
+    cy.get(speed).should('have.value', '399');
+    cy.location('search').should('eq', '?i_speed=399&i_prec=fp4&i_seq=agentic-traces');
+    cy.reload();
+    cy.get('[data-testid="system-ranking"] li').should('have.length', 2);
+    cy.get(speed).should('have.value', '399');
+  });
+
+  it('carries the change of leader and units into the phone comparison from Try 400', () => {
+    interceptComparison(landingBenchmarkFixture('crossover'));
+    cy.viewport(390, 844);
+    cy.visit('/');
+    const home = '[data-testid="landing-accelerators"]';
+    const benchmark = '[data-testid="accelerator-benchmark"]';
+    cy.get(`${home} p strong`).should('have.text', '+25.0%');
+    cy.contains(`${home} button`, 'Try 400').click({ scrollBehavior: 'center' });
+    cy.get(`${home} p strong`).should('have.text', '−20.0%');
+    expectReadings('landing-accelerators', 400);
+    cy.get(open).click({ scrollBehavior: 'center' });
+    expectReadings('accelerator-benchmark', 400);
+    cy.get(benchmark).should('contain.text', 'B200 trails by 20.0%');
+
+    // The speed guide crosses a real measurement here. The point must still receive the tap.
+    openFullControls('');
+    cy.get('.comparison-guide text').should('have.text', '400');
+    cy.scatterPoints('#chart-0')
+      .should((points) => {
+        const target = points.find(b200At400);
+        expect(target?.interactive, 'B200 at 400 tok/s/user').to.equal(true);
+        const { hitArea, clientX, clientY } = target!;
+        expect(hitArea.ownerDocument.elementFromPoint(clientX, clientY)).to.equal(hitArea);
+      })
+      .then((points) => clickScatterPoint(points.find(b200At400)!));
+    cy.get('[data-testid="point-details-panel"]').should('be.visible').and('contain.text', 'B200');
+    cy.get('[data-testid="point-details-close"]').click({ scrollBehavior: 'center' });
+    cy.get('[data-testid="point-details-panel"]').should('not.exist');
+    cy.get('[data-testid="benchmark-readout"]').should('contain.text', '400');
   });
 
   it('carries the selected speed and pair into the phone benchmark in one history step', () => {
@@ -592,6 +698,70 @@ describe('landing → accelerator comparison', () => {
     cy.go('back');
     cy.location('pathname').should('eq', '/');
     cy.get('[data-testid="landing-accelerators"]').should('be.visible');
+  });
+
+  it('shares a phone comparison into the desktop chart with its original speed and return path', () => {
+    interceptComparison(landingBenchmarkFixture('crossover'));
+    cy.viewport(393, 852);
+    cy.visit(`${TARGET}?i_accelerators=b200%2Cmi355x&i_speed=400&i_prec=fp4&i_seq=agentic-traces`);
+    expectReadings('accelerator-benchmark', 400);
+    cy.get('[data-testid="benchmark-full-controls"]').click({ scrollBehavior: 'center' });
+    const readout = '[data-testid="benchmark-readout"]';
+    cy.get(readout).should('contain.text', '400');
+    cy.location('search').should('include', 'i_full=1');
+    cy.reload();
+    cy.get(readout).should('contain.text', '400');
+    cy.get('[data-inference-workspace] header [data-testid="share-button"]').click();
+    cy.get('[data-testid="share-url-input"]')
+      .invoke('val')
+      .should('include', 'i_speed=400')
+      .then((value) => {
+        const url = new URL(String(value));
+        expect(url.searchParams.get('i_full')).to.eq('1');
+        expect(url.searchParams.get('i_accelerators')).to.eq('b200,mi355x');
+        expect(url.searchParams.get('i_speed')).to.eq('400');
+        cy.viewport(1440, 960);
+        cy.visit(url.pathname + url.search);
+      });
+    cy.get(readout)
+      .should('contain.text', '400')
+      .and('contain.text', 'B200')
+      .and('contain.text', 'MI355X');
+    cy.get('.comparison-guide text').should('have.text', '400');
+    cy.get('[data-testid="benchmark-back"]').click();
+    cy.location('search').should('not.include', 'i_full');
+    expectReadings('accelerator-benchmark', 400);
+  });
+
+  it('keeps the measured point in view when resizing the zoomed comparison in both directions', () => {
+    interceptComparison(landingBenchmarkFixture('crossover'));
+    cy.viewport(1440, 960);
+    cy.visit(
+      `${TARGET}?i_accelerators=b200%2Cmi355x&i_speed=400&i_prec=fp4&i_seq=agentic-traces&i_full=1`,
+    );
+    expectObservedChartWidth('chart-0');
+    cy.get('[data-testid="benchmark-readout"] button[aria-label^="Zoom to 400"]').click();
+    cy.scatterPoints('#chart-0')
+      .should((points) => {
+        zoomedReading(points);
+      })
+      .then((points) => {
+        const initial = zoomedReading(points);
+        for (const [width, height] of [
+          [393, 852],
+          [1440, 960],
+        ]) {
+          cy.viewport(width, height);
+          expectObservedChartWidth('chart-0');
+          cy.scatterPoints('#chart-0').should((resized) => {
+            const reading = zoomedReading(resized);
+            expect(reading.k).to.equal(initial.k);
+            expect(reading.x).to.be.closeTo(initial.x, 0.01);
+            expect(reading.y).to.be.closeTo(initial.y, 0.01);
+          });
+          cy.get('.comparison-guide text').should('have.text', '400');
+        }
+      });
   });
 
   it('opens the exact landing comparison after using a different metric on desktop', () => {

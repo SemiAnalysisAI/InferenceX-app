@@ -6,6 +6,11 @@ import {
   comparisonHref,
   comparisonParams,
   comparisonSearch,
+  comparisonTabSearch,
+  fullControlsSearch,
+  fullControlsShareUrl,
+  rankingHref,
+  summarySearch,
 } from './benchmark-entry';
 
 const entry = (path: string, phone = false) =>
@@ -14,10 +19,106 @@ const pair = { subject: 'b200', baseline: 'mi355x' };
 const route = '/infx/inference/deepseek-v41-flash';
 const handoff = 'i_accelerators=b200%2Cmi355x&i_speed=350';
 const pinned = `${handoff}&i_prec=fp4&i_seq=agentic-traces`;
+const ranking = 'i_speed=400&i_prec=fp4&i_seq=agentic-traces';
 
 describe('benchmark entry', () => {
+  it('pins only explicit links for refresh, leaving an ordinary or older entry alone', () => {
+    expect(fullControlsSearch('')).toBeNull();
+    expect(fullControlsSearch(handoff)).toBeNull();
+    expect(fullControlsSearch('i_prec=fp4&i_seq=agentic-traces')).toBeNull();
+    for (const q of [pinned, ranking]) {
+      expect(fullControlsSearch(q)?.toString()).toBe(`${q}&i_full=1`);
+    }
+  });
+
+  it('carries display switches only on a pinned chart, without turning them into filters', () => {
+    const base = `https://inferencex.com${route}?i_seq=agentic-traces&i_prec=fp4`;
+    const flags = 'i_frameworklabel=0&i_conclabel=1&i_legend=0&i_hc=1&i_frontier=2';
+    const selection = { source: 'official', pair, target: 400 };
+    const pricing = {
+      model: 'DeepSeek-V4.1-Flash',
+      metric: 'y_tokensPerDollarH',
+      memoryBasis: 'provisioned' as const,
+    };
+    const full = new URL(fullControlsShareUrl(`${base}&${flags}`, selection, pricing));
+    expect(entry(full.href)?.comparison?.selection).toEqual(selection);
+    expect(full.searchParams.get('i_frameworklabel')).toBe('0');
+    const summary = summarySearch(full.search);
+    for (const key of new URLSearchParams(flags).keys()) expect(summary.has(key)).toBe(false);
+    expect(entry(`${route}?${summary}`)?.comparison?.selection).toEqual(selection);
+    expect(entry(`${route}?${summary}&i_frameworklabel=0`)).toBeNull();
+    for (const extra of [
+      'i_legend=1',
+      'i_label=2',
+      'i_linelabel=',
+      'i_unknown=0',
+      'i_active=h100',
+      'i_log=1',
+    ]) {
+      expect(entry(`${full.href}&${extra}`)).toBeNull();
+    }
+  });
+
+  it('restores the guide with current display settings only on the original model and workload', () => {
+    const location = new URL(`https://inferencex.com${route}?${pinned}&i_full=1&i_legend=0`);
+    const model = 'DeepSeek-V4.1-Flash';
+    const live = new URLSearchParams('i_frameworklabel=0');
+    const saved = comparisonTabSearch(location, model, live);
+    expect(saved.has('i_legend')).toBe(false);
+    expect(saved.get('i_frameworklabel')).toBe('0');
+    expect(saved.get('i_speed')).toBe('350');
+    expect(saved.get('i_full')).toBe('1');
+    expect(saved.get('i_accelerators')).toBe('b200,mi355x');
+    expect(comparisonTabSearch(location, 'Kimi-K3', live)).toBe(live);
+    for (const key of ['i_log=1', 'i_active=b200', 'i_prec=fp8', 'g_runid=42']) {
+      const changed = new URLSearchParams(key);
+      expect(comparisonTabSearch(location, model, changed)).toBe(changed);
+    }
+  });
+
   for (const phone of [false, true]) {
     const viewport = phone ? 'phone' : 'desktop';
+    it(`preserves the workload, price basis and target in a shared ${viewport} chart`, () => {
+      for (const choice of [pair, null]) {
+        const selection = { source: 'official', pair: choice, target: 400 };
+        const pricing = {
+          model: 'DeepSeek-V4.1-Flash',
+          metric: 'y_tokensPerDollarH',
+          memoryBasis: 'by-use' as const,
+        };
+        const base = `https://inferencex.com/zh${route}?i_seq=agentic-traces&i_prec=fp4`;
+        const url = new URL(fullControlsShareUrl(base, selection, pricing));
+        expect(entry(url.href, phone)?.comparison).toEqual({
+          model: pricing.model,
+          pinnedPrecision: true,
+          selection,
+          full: true,
+        });
+        expect(url.searchParams.get('i_mem')).toBe('by-use');
+        expect(url.pathname).toBe(`/zh${route}`);
+        const back = summarySearch(url.search);
+        expect(back.has('i_full')).toBe(false);
+        expect(entry(`${route}?${back}`, phone)?.comparison?.selection).toEqual(selection);
+        expect(comparisonSearch(url.search, null).size).toBe(0);
+        for (const extra of [
+          '&i_prec=fp8',
+          '&i_log=1',
+          '&i_costs=custom',
+          '&unofficialruns=81',
+          '#chart-0',
+        ]) {
+          const view = base + extra;
+          expect(fullControlsShareUrl(view, selection, pricing)).toBe(view);
+        }
+      }
+      for (const query of [
+        'i_full=1',
+        `${handoff}&i_full=1`,
+        `${ranking}&i_full=2`,
+        `${ranking}&i_full=1&i_full=1`,
+      ])
+        expect(entry(`${route}?${query}`, phone)).toBeNull();
+    });
     it(`opens clean and campaign links in the ${viewport} summary`, () => {
       for (const path of [
         '/infx/inference',
@@ -53,6 +154,20 @@ describe('benchmark entry', () => {
       }
     });
 
+    it(`opens all accelerators at the landing target on ${viewport} without carrying a pair`, () => {
+      for (const prefix of ['', '/zh']) {
+        const path = `${prefix}${route}`;
+        const href = rankingHref(path, 400);
+        expect(href).toBe(`${path}?${ranking}`);
+        expect(entry(href, phone)?.comparison).toEqual({
+          model: 'DeepSeek-V4.1-Flash',
+          pinnedPrecision: true,
+          selection: { pair: null, target: 400, source: 'official' },
+        });
+        expect(rankingHref(comparisonHref(path, pair, 300), 400)).toBe(href);
+      }
+    });
+
     it(`keeps filtered charts, links to points and mixed handoffs in the full ${viewport} workspace`, () => {
       for (const suffix of [
         '?i_metric=y_tpPerGpu',
@@ -63,6 +178,16 @@ describe('benchmark entry', () => {
         '?i_prec=',
         '?i_mem=by-use',
         '?i_prec=fp4&i_seq=agentic-traces',
+        '?i_speed=400&i_prec=fp4',
+        '?i_speed=400&i_seq=agentic-traces',
+        '?i_speed=400&i_prec=fp8&i_seq=agentic-traces',
+        '?i_speed=400&i_prec=fp4&i_seq=8k%2F1k',
+        `?${ranking}&i_accelerators=`,
+        `?${ranking}&i_speed=300`,
+        `?${ranking}&i_seq=agentic-traces`,
+        `?${ranking}&i_vendor=NVIDIA`,
+        `?${ranking}&unofficialRun=123`,
+        `?${ranking}#point-123`,
         `?${handoff}&i_seq=8k%2F1k`,
         `?${handoff}&i_prec=fp4%2Cfp8`,
         `?${pinned}&i_prec=fp4`,
@@ -152,6 +277,28 @@ describe('benchmark entry', () => {
     expect(comparisonHref(route, pair, -10)).toBe(route);
     const filtered = `${route}?i_prec=fp8`;
     expect(comparisonHref(filtered, pair, 300)).toBe(filtered);
+    expect(rankingHref(filtered, 400)).toBe(filtered);
+    expect(rankingHref(route, 0)).toBe(route);
+    expect(rankingHref(`${route}#chart-0`, 400)).toBe(`${route}#chart-0`);
+  });
+
+  it('keeps the chosen speed, pricing and campaign when switching between a ranking and a pair', () => {
+    const selected = { source: 'official', pair: null, target: 357 };
+    const pricing = { metric: 'y_tokensPerDollarR', memoryBasis: 'provisioned' as const };
+    const first = rankingHref(`${route}?utm_source=mobile`, 400);
+    const search = comparisonSearch(
+      new URL(first, 'https://inferencex.com').search,
+      selected,
+      pricing,
+    );
+    expect(entry(`${route}?${search}`)?.comparison?.selection).toEqual(selected);
+    const compared = comparisonSearch(search.toString(), { ...selected, pair });
+    expect(entry(`${route}?${compared}`)?.comparison?.selection?.pair).toEqual(pair);
+    const restored = comparisonSearch(compared.toString(), selected);
+    expect(restored.toString()).toBe(search.toString());
+    expect(restored.get('i_metric')).toBe('y_tokensPerDollarR');
+    expect(comparisonSearch(restored.toString(), null).toString()).toBe('utm_source=mobile');
+    expect(comparisonSearch('i_speed=357', selected).toString()).toBe('i_speed=357');
   });
 
   it('round-trips the four pricing options while preserving the linked workload and campaign', () => {

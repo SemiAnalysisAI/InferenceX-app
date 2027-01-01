@@ -107,20 +107,29 @@ This is a UI feature gate, not an API access restriction.
 被功能开关拦截的模型页面和重新锁定后的模型选择也回退到 DeepSeek V4.1 Flash。
 这是 UI 功能开关，不限制 API 访问。
 
-In Full controls, Inference places Scenario beside Cost Tier and TCO Basis below the
-plot on desktop and mobile. An empty selection keeps Scenario below the empty chart for recovery.
-The shared Scenario control, including its label and help icon, is omitted when
-there is only one available scenario. Multiple scenarios remain selectable.
-This visibility rule is presentation-only: the selected scenario, API parameters,
-defaults, measurements, and unofficial overlay data are unchanged.
-PowerX keeps Scenario beside Model on desktop and inside More chart controls on
-mobile. Both surfaces put Precision and Run context (date, run selection and
-changelog) inside More chart controls on mobile; Model stays visible. Desktop keeps
-Precision beside Model and Run context below chart settings.
-Embedded charts keep their standalone run controls. This is
-presentation-only: scenario/precision/run/date parameters, defaults, returned
-measurements and unofficial overlays are unchanged; no API parameter represents
-the collapsed state.
+In the Inference dashboard’s Full controls, Model, Workload (Scenario) and Precision
+stay above the plot on desktop and mobile. When several scenarios are available,
+use the Workload menu beside Precision, even if the plot is empty. A single
+workload appears as text. On mobile, open Controls or More chart controls for
+axes, run details and history. Desktop shows the axes directly and puts run
+details under Runs & history. Cost Tier, TCO Basis and chip prices appear below
+the plot when applicable. Other comparison charts keep Scenario in the caption.
+
+PowerX keeps Model and Precision visible, with Scenario beside Model on desktop
+or under Filters or Advanced on mobile. Use Runs for run details when available.
+Embedded charts retain their own run controls. Expanding a panel has no API
+parameter. Scenario, precision, run and date parameters, defaults, measurements
+and unofficial overlays are unchanged.
+
+在推理仪表板的“全部设置”中，桌面和手机都在图表上方显示模型、工作负载（场景）和精度。
+有多个场景时，即使图表暂无数据，也可以在精度旁切换工作负载。只有一个场景时，直接显示名称。
+手机上可展开“设置”或“更多图表设置”调整坐标轴、查看运行信息和历史对比。桌面上可直接调整
+坐标轴，通过“运行记录与历史对比”查看运行信息。适用时，成本层级、TCO 口径和芯片价格
+显示在图表下方。其他对比图表仍在图注中提供场景选择。
+
+PowerX 始终显示模型和精度。桌面上的场景选择紧邻模型，手机上可展开“筛选”或“高级”。
+有运行信息时，可在“运行记录”中查看。嵌入式图表保留原有的运行控件。面板展开状态没有
+对应的 API 参数。场景、精度、运行和日期参数、默认值、测量数据及非官方叠加数据均不变。
 
 ## Router-aware labels
 
@@ -1049,21 +1058,35 @@ accepted keys. `ratioToBaseline` divides `value` by the baseline's value at the 
 vertical ruler), and `xMaxRatioToBaseline` divides `xMax` by the baseline's (the horizontal ruler).
 
 The homepage (`/` and `/zh`) starts with B200 versus MI355X when both have official
-AgentX estimates at 300 tok/s/user at P90. The browser link
-`/infx/inference/deepseek-v41-flash?i_accelerators=b200%2Cmi355x&i_speed=300&i_prec=fp4&i_seq=agentic-traces`
-opens the same pair and speed with FP4 and AgentX pinned. Model links also accept
-`i_accelerators` and `i_speed` together without the precision and scenario pins.
-An explicit pair pick on the default official FP4 AgentX ranking can also create
-this link. A custom selection or a speed change on the ranking stays local.
-For the equivalent API readings, use
+AgentX estimates at 300 tok/s/user at P90. Both actions preserve the selected
+speed in `i_speed`, a positive whole number in tok/s/user.
+
+- **All accelerators** opens the ranking. It requires both FP4 and AgentX pins.
+  `/infx/inference/deepseek-v41-flash?i_speed=300&i_prec=fp4&i_seq=agentic-traces`
+- **Open comparison** adds two distinct accelerator keys.
+  `/infx/inference/deepseek-v41-flash?i_accelerators=b200%2Cmi355x&i_speed=300&i_prec=fp4&i_seq=agentic-traces`
+
+Older pair links with `i_accelerators` and `i_speed` work without those pins.
+When both pins are present, returning to the ranking removes only `i_accelerators`.
+The selected speed and pricing survive reloads. On a direct visit without a
+target, changing the speed alone leaves the URL unchanged. On the default official
+FP4 AgentX ranking, choosing a pair or opening **Full controls** saves the speed
+and workload in the URL if the selection is reproducible. Custom comparisons stay local.
+
+`i_full=1` opens a shared FP4 AgentX ranking or comparison in **Full controls**
+with the selected speed marked on the plot. Shared charts may include display
+settings such as `i_frameworklabel=0`. Omit these browser-only flags from API
+requests and use `readAt` for the speed.
+
+For the equivalent API readings at 300 tok/s/user, use
 `/api/v1/views/inference?model=DeepSeek-V4.1-Flash&scenario=agentic-traces&precisions=fp4&percentile=p90&xmode=interactivity&metric=y_tokensPerDollarH&tokenBasis=total&tcoBasis=external&memoryBasis=provisioned&best=true&optimal=true&readAt=300`.
 
-Linked official comparisons preserve the selected pricing. The browser omits
+For linked official rankings and comparisons, the browser omits
 the defaults `i_metric=y_tokensPerDollarH` and `i_mem=provisioned`. Only ownership
 supports `i_mem=by-use`. Rental uses `i_metric=y_tokensPerDollarR` and throughput
 uses `i_metric=y_tpPerGpu`. Map `i_metric` to `metric`, `i_mem` to `memoryBasis`
-and `i_speed` to `readAt`. Use the ordered pair in `i_accelerators` to select
-the subject and baseline from the returned rankings.
+and `i_speed` to `readAt`. If `i_accelerators` is present, use the ordered pair
+to select the subject and baseline from the returned rankings.
 
 In the 2026-12-23 snapshot, this `best=true` request returned 15 curves. At 300,
 the ranked readings for `b200_dynamo-sglang` (Dec 23) and `mi355x_vllm` (Dec 21)
@@ -1116,13 +1139,22 @@ details are withheld return 400 for both, as they do for `serviceCompare` and `p
 `xMax` 之比（水平标尺）。
 
 当 B200 和 MI355X 在 P90 速度 300 tok/s/user 下都有官方 AgentX 估算值时，首页（`/` 和 `/zh`）
-默认对比这两种加速器。首页链接用 `i_prec=fp4` 和 `i_seq=agentic-traces` 固定精度和场景。
-模型页面也接受只含 `i_accelerators` 和 `i_speed` 的链接。按加速器键的顺序从排名中选取比较对象
-和基准。使用接口时，请按上例传入 DeepSeek V4.1 Flash、FP4、P90 等参数和 `readAt=300`。
-在默认的官方 FP4 AgentX 排名中选定两款加速器也可以生成这类链接。
-仅调整排名所用的速度或对比自定义配置时，网址保持不变。
+默认对比这两种加速器。「全部加速器」和「查看对比」都沿用所选速度。`i_speed` 为正整数，
+单位为 tok/s/user。排名链接须同时指定 `i_prec=fp4` 和 `i_seq=agentic-traces`。对比链接
+另用 `i_accelerators` 依次指定对比对象和基准。旧版对比链接只要指定两个不同的加速器键和速度，
+仍可省略精度和场景。使用接口复现上例时，请传入 DeepSeek V4.1 Flash、FP4、P90 等参数和
+`readAt=300`。
 
-官方对比链接保留所选指标和内存口径，省略默认值 `i_metric=y_tokensPerDollarH` 和
+已固定精度和场景时，从对比页返回排名只会移除 `i_accelerators`。重新加载页面后，
+仍保留所选速度和计价方式。直接进入未指定速度的排名页时，仅调整速度不会改写网址。
+在默认的官方 FP4 AgentX 排名中，选定两款加速器或打开「全部设置」后，若能完整还原测试条件，
+页面会将目标速度和工作负载写入网址。自定义配置的对比仅在本地生效。
+
+带 `i_full=1` 的 FP4 AgentX 排名或对比链接会打开「全部设置」，并在图中标出所选速度。
+图表分享链接还可能包含 `i_frameworklabel=0` 等显示设置。这些参数仅用于网页，
+调用 API 时仍用 `readAt` 指定目标速度。
+
+官方排名和对比链接保留所选指标和内存口径，省略默认值 `i_metric=y_tokensPerDollarH` 和
 `i_mem=provisioned`。仅自有成本支持 `i_mem=by-use`。租赁成本使用 `i_metric=y_tokensPerDollarR`，
 单芯片吞吐量使用 `i_metric=y_tpPerGpu`。接口中 `i_metric`、`i_mem` 和 `i_speed` 分别对应
 `metric`、`memoryBasis` 和 `readAt`。
@@ -1138,7 +1170,7 @@ details are withheld return 400 for both, as they do for `serviceCompare` and `p
 
 在桌面和移动设备上，从符合条件的 AgentX 入口 `/infx/inference` 直接进入且未指定目标速度时，
 若有数据覆盖则默认使用 350 tok/s/user。带无关图表筛选参数的链接会打开完整图表。
-可通过完整控件调整图表。复现筛选后的排名时，请沿用页面的 `best` 设置，
+可在「全部设置」中调整图表。复现筛选后的排名时，请沿用页面的 `best` 设置，
 将所有可见的 `hwKey` 传给 `gpus`。官方仪表板不会同时显示同一 SKU 的 vLLM 和 SGLang 曲线。
 无其他限制的 `best=false` 请求可同时返回两者。请保持日期、运行、精度、分位数和目标速度一致。
 

@@ -10,10 +10,8 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        // Dark text on the orange fill in both themes: white on orange is about 1.9:1 in light.
         default:
-          'bg-primary text-foreground shadow-xs hover:bg-primary/90 dark:text-primary-foreground disabled:bg-muted disabled:text-muted-foreground dark:disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none',
-        // The landing CTA style: blue with white text in light, orange with dark text in dark.
+          'bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground dark:disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none',
         brand:
           'bg-brand-fill text-primary-foreground shadow-xs hover:bg-brand-fill/90 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none',
         destructive:

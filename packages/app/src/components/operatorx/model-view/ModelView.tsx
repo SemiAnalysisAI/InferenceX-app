@@ -1263,7 +1263,7 @@ export function ModelView({
         <Card className="gap-3 max-md:overflow-x-auto" data-testid="operatorx-model-diagram">
           <div className="flex flex-col gap-3 max-md:min-w-[36rem]">
             <div
-              className={`max-md:static sticky top-14 z-20 -mx-2 grid ${ROW_GRID} items-end gap-x-4 rounded-md bg-card px-2 py-2`}
+              className={`max-md:static sticky top-14 z-20 -mx-2 grid ${ROW_GRID} items-end gap-x-4 rounded-md bg-card px-2 py-2 lg:top-16`}
             >
               <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
                 {available.map((hw) => (

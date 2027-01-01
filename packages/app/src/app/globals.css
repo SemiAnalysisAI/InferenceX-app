@@ -162,41 +162,47 @@
 }
 
 :root {
-  --radius: 0.625rem;
+  --radius: 0.5rem;
+  --font-dm-sans: -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', sans-serif;
 
-  --background: #eef0f2;
-  --foreground: #131416;
+  --background: #ffffff;
+  --foreground: #191a1c;
   --card: #ffffff;
-  --card-foreground: #131416;
-  --popover: #fafafa;
-  --popover-foreground: #171717;
-  --primary: #f7b041;
-  --primary-foreground: #fafafa;
-  --secondary: #0b86d1;
-  --secondary-foreground: #fafafa;
+  --card-foreground: var(--foreground);
+  --popover: #ffffff;
+  --popover-foreground: var(--foreground);
+  --primary: var(--foreground);
+  --primary-foreground: #ffffff;
+  --secondary: #a8380f;
+  --secondary-foreground: #ffffff;
   --brand: var(--secondary);
-  --brand-fill: #096aa5;
-  --muted: #b4b9bc;
-  --muted-foreground: #27272a;
-  --accent: #eef0f2;
-  --accent-foreground: #1d1f21;
+  --brand-fill: var(--brand);
+  --muted: #f5f5f3;
+  --muted-foreground: #5d6066;
+  --accent: #fcf0e9;
+  --accent-foreground: #8d2f0b;
+  /* Copper is the reference series. Reserve the brighter edge color for graphics. */
+  --ix-signal: #ed5b25;
+  --ix-series-a: #bb4018;
+  --ix-series-b: #393d45;
+  --ix-series-c: #285db3;
   --destructive: oklch(0.55 0.2 25);
   --success: oklch(0.52 0.1 155);
   --warning: oklch(0.54 0.12 65);
-  --border: #656b72;
-  --border-alt: #c2ccd7;
-  --chart-grid: color-mix(in oklab, var(--border-alt) 60%, var(--card));
-  --input: #656b72;
-  --ring: #27272a;
+  --border: #dfdfdc;
+  --border-alt: #c7c7c4;
+  --chart-grid: #e9e9e6;
+  --input: #838791;
+  --ring: var(--brand);
 
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --sidebar: var(--muted);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
 
   --overlay-run-0: oklch(0.55 0.23 25);
   --overlay-run-1: oklch(0.55 0.15 200);
@@ -725,30 +731,6 @@ html[data-inferencex-skin='vllm'] [data-slot='card'] {
     animation: none;
     opacity: 0.5;
   }
-}
-
-@keyframes star-glow {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-.star-button-glow {
-  position: relative;
-}
-
-.star-button-glow::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: 0 0 8px 2px oklch(85% 0.18 85 / 40%);
-  animation: star-glow 2s ease-in-out infinite;
-  pointer-events: none;
 }
 
 @keyframes chart-sheet-in {

@@ -178,6 +178,33 @@ describe('official preview notices', () => {
     expect(notice?.textContent).toContain('随着验证和发布工作的推进');
   });
 
+  it.each(['en', 'zh'] as const)(
+    'groups only notices sharing the validation caveat in %s calculator captions',
+    (locale) => {
+      act(() =>
+        root.render(
+          <OfficialPreviewNotices
+            series={['vr200_dynamo-vllm', 'tpuv7_vllm', 'sn50_vllm'].map((hwKey) => ({ hwKey }))}
+            model="Kimi-K3"
+            scenario="agentic-traces"
+            precisions={['fp4']}
+            locale={locale}
+            variant="inline"
+          />,
+        ),
+      );
+      const notes = container.querySelectorAll('[role="note"]');
+      expect(notes).toHaveLength(2);
+      expect(notes[0].textContent).toContain(
+        locale === 'zh' ? 'Vera Rubin NVL72、TPU7x' : 'Vera Rubin NVL72, TPU7x',
+      );
+      expect(
+        notes[0].querySelector('[data-testid="tpuv7-official-preview-notice"]')?.textContent,
+      ).toBe('TPU7x');
+      expect(notes[1].textContent).toContain(locale === 'zh' ? '数值准确性' : 'numerical accuracy');
+    },
+  );
+
   it('keeps the note semantics and full copy in the inline variant', () => {
     const notice = renderNotice('vr200_dynamo-vllm', 'vera-rubin-official-preview-notice', {
       variant: 'inline',

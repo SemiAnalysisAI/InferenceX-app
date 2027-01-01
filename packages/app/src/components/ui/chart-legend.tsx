@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronDown, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { Check, ChevronDown, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import React, {
   startTransition,
   useId,
@@ -17,6 +17,7 @@ import { cn } from '@/lib/shared/utils';
 
 import { ATOM_FOOTNOTE_MARKER, AtomEngineFootnote } from './atom-engine-footnote';
 import ChartLegendItem, { type CommonLegendItemProps } from './chart-legend-item';
+import { SERIES_PREVIEW_SIZE, WorkspaceLegend } from './chart-legend-workspace';
 import { DisclosureToggle } from './disclosure-toggle';
 import { Label } from './label';
 import { InfoHelp } from './option-info';
@@ -28,6 +29,7 @@ export type { CommonLegendItemProps } from './chart-legend-item';
 const STRINGS = {
   en: {
     advanced: 'Advanced',
+    hiddenSeries: (count: number) => `${count} hidden series`,
     resetFilter: 'Reset filter',
     moreInfo: (label: string) => `More info about ${label}`,
     hideLegend: 'Hide legend',
@@ -35,6 +37,7 @@ const STRINGS = {
   },
   zh: {
     advanced: '高级',
+    hiddenSeries: (count: number) => `已隐藏 ${count} 个系列`,
     resetFilter: '重置筛选',
     moreInfo: (label: string) => `查看${label}的更多信息`,
     hideLegend: '隐藏图例',
@@ -56,20 +59,43 @@ export interface LegendSwitchConfig {
 }
 
 /** Flips at once; the chart redraw the flip starts runs as a transition behind that paint. */
-function LegendSwitch({ config }: { config: LegendSwitchConfig }) {
+function LegendSwitch({ config, check }: { config: LegendSwitchConfig; check?: boolean }) {
   const [checked, setChecked] = useOptimistic(config.checked);
+  const change = (next: boolean) =>
+    startTransition(() => {
+      setChecked(next);
+      config.onCheckedChange(next);
+    });
+
+  if (check) {
+    return (
+      <button
+        type="button"
+        id={config.id}
+        data-testid={config.id}
+        role="checkbox"
+        aria-label={config.label}
+        aria-checked={checked}
+        data-state={checked ? 'checked' : 'unchecked'}
+        onClick={() => change(!checked)}
+        className="peer flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md lg:size-8"
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            'grid size-4.5 place-items-center rounded-sm border',
+            checked
+              ? 'border-foreground bg-foreground text-background'
+              : 'border-muted-foreground/70 bg-background',
+          )}
+        >
+          {checked && <Check size={14} strokeWidth={2.5} />}
+        </span>
+      </button>
+    );
+  }
   return (
-    <Switch
-      id={config.id}
-      data-testid={config.id}
-      checked={checked}
-      onCheckedChange={(next) =>
-        startTransition(() => {
-          setChecked(next);
-          config.onCheckedChange(next);
-        })
-      }
-    />
+    <Switch id={config.id} data-testid={config.id} checked={checked} onCheckedChange={change} />
   );
 }
 
@@ -88,6 +114,8 @@ export interface LegendResetConfig {
 
 export interface ChartLegendProps {
   legendItems: CommonLegendItemProps[];
+  /** Keep the current readout's series in view when the mobile list is collapsed. */
+  prioritySeries?: readonly string[];
   isLegendExpanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
   switches?: LegendSwitchConfig[];
@@ -98,7 +126,7 @@ export interface ChartLegendProps {
   enableTooltips?: boolean;
   maxHeight?: number;
   containerStyle?: React.CSSProperties;
-  variant?: 'overlay' | 'sidebar';
+  variant?: 'overlay' | 'sidebar' | 'workspace';
   disableActiveSort?: boolean;
   onItemHover?: (id: string) => void;
   onItemHoverEnd?: () => void;
@@ -114,6 +142,7 @@ export interface ChartLegendProps {
 
 export default function ChartLegend({
   legendItems,
+  prioritySeries,
   isLegendExpanded: expandedProp,
   onExpandedChange,
   switches,
@@ -138,7 +167,8 @@ export default function ChartLegend({
   const isLegendExpanded = collapsible ? expandedProp : true;
   const locale = useLocale();
   const t = STRINGS[locale];
-  const isSidebar = variant === 'sidebar';
+  const isWorkspace = variant === 'workspace';
+  const isSidebar = variant === 'sidebar' || isWorkspace;
   if (readOnly) {
     switches = undefined;
     reset = undefined;
@@ -176,6 +206,8 @@ export default function ChartLegend({
     item.isRemovable === false ? undefined : effectiveRemove;
 
   useLayoutEffect(() => {
+    // The workspace list flows with the page on phones. Never crop or fade its rows.
+    if (isWorkspace) return;
     const el = scrollRef.current;
     if (!el) return;
     const panel = el.parentElement;
@@ -222,12 +254,17 @@ export default function ChartLegend({
       if (frame !== undefined) cancelAnimationFrame(frame);
       el.removeEventListener('scroll', updateScroll);
     };
-  }, [items, isLegendExpanded, isSidebar]);
+  }, [items, isLegendExpanded, isSidebar, isWorkspace]);
 
   const sortedItems = useMemo(() => {
     if (!isSidebar) return items;
-    return filterAndSortLegendItems(items, '', !disableActiveSort);
-  }, [items, isSidebar, disableActiveSort]);
+    const sorted = filterAndSortLegendItems(items, '', !disableActiveSort);
+    if (!isWorkspace || grouped || disableActiveSort || !prioritySeries?.length) return sorted;
+    const priority = new Map(prioritySeries.map((key, index) => [key, index]));
+    const rank = (item: CommonLegendItemProps) =>
+      (item.isActive && item.hw ? priority.get(item.hw) : undefined) ?? priority.size;
+    return sorted.toSorted((a, b) => rank(a) - rank(b));
+  }, [items, isSidebar, isWorkspace, grouped, disableActiveSort, prioritySeries]);
 
   const rows = useMemo(() => {
     if (!grouped) return null;
@@ -353,14 +390,22 @@ export default function ChartLegend({
       <div
         className={cn(
           isSidebar || grouped ? 'w-full space-y-0' : 'w-full md:w-auto flex flex-wrap gap-2',
+          isWorkspace && 'grid min-[384px]:grid-cols-2 gap-x-2',
         )}
       >
         {list.map((sw) => (
-          <div key={sw.id} className="mt-2 flex items-center gap-2">
-            <LegendSwitch config={sw} />
+          <div
+            key={sw.id}
+            className={isWorkspace ? 'flex items-center' : 'mt-2 flex items-center gap-2'}
+          >
+            <LegendSwitch config={sw} check={isWorkspace} />
             <Label
               htmlFor={sw.id}
-              className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+              className={
+                isWorkspace
+                  ? 'min-w-0 flex-1 cursor-pointer self-stretch font-normal text-muted-foreground peer-aria-checked:font-medium peer-aria-checked:text-foreground lg:text-xs'
+                  : 'text-xs text-muted-foreground hover:text-foreground cursor-pointer'
+              }
             >
               {sw.label}
             </Label>
@@ -370,7 +415,7 @@ export default function ChartLegend({
                 value={sw.id}
                 triggerTestId={`${sw.id}-info`}
                 ariaLabel={t.moreInfo(sw.label)}
-                triggerClassName="-my-1"
+                triggerClassName={isWorkspace ? 'size-11 my-0 lg:size-8' : '-my-1'}
               >
                 {sw.infoTooltip}
               </InfoHelp>
@@ -385,7 +430,7 @@ export default function ChartLegend({
       <div className="w-full no-export">
         {renderSwitches(standardSwitches)}
         {advancedSwitches.length > 0 && (
-          <div className="mt-2">
+          <div className={isWorkspace ? 'border-t border-border' : 'mt-2'}>
             <DisclosureToggle
               open={isAdvancedExpanded}
               data-testid="legend-advanced-toggle"
@@ -395,7 +440,11 @@ export default function ChartLegend({
                 setIsAdvancedExpanded(expanded);
                 onAdvancedExpandedChange?.(expanded);
               }}
-              className="text-xs"
+              className={
+                isWorkspace
+                  ? 'min-h-11 w-full gap-2 rounded-md font-medium text-brand max-md:after:hidden lg:min-h-9'
+                  : 'text-xs'
+              }
             >
               {t.advanced}
             </DisclosureToggle>
@@ -403,7 +452,7 @@ export default function ChartLegend({
               <div
                 id={advancedControlsId}
                 data-testid="legend-advanced-controls"
-                className="ml-1 pl-3 border-l border-border/50"
+                className={isWorkspace ? undefined : 'ml-1 pl-3 border-l border-border/50'}
               >
                 {renderSwitches(advancedSwitches)}
               </div>
@@ -416,11 +465,31 @@ export default function ChartLegend({
   const itemClassName = (item: CommonLegendItemProps) =>
     cn(!item.isActive && 'no-export', itemsExpanded && 'md:w-full md:block');
 
+  const series = isWorkspace
+    ? (rows?.flat() ?? sortedItems).filter((item) => !item.section && !item.staticKey)
+    : [];
+  // Only flat, active-first lists have a single boundary between visible and hidden series.
+  const hiddenStart =
+    isWorkspace && !grouped && !disableActiveSort ? series.findIndex((item) => !item.isActive) : -1;
+  // Date comparisons keep chronological order. Pick visible dates for the phone preview
+  // without changing their order in the list or excluding any selected row from exports.
+  const preview = isWorkspace
+    ? new Set(
+        (disableActiveSort ? filterAndSortLegendItems(series, '', true) : series).slice(
+          0,
+          SERIES_PREVIEW_SIZE,
+        ),
+      )
+    : null;
+
   const renderItem = (item: CommonLegendItemProps) => {
     const legendItem = (
       <ChartLegendItem
         name={item.name}
         label={item.label}
+        workspace={isWorkspace}
+        seriesName={item.seriesName}
+        pointCount={item.pointCount}
         accessibleLabel={item.accessibleLabel}
         oneLine={item.oneLine}
         color={item.color}
@@ -447,11 +516,36 @@ export default function ChartLegend({
     );
 
     return (
-      <li key={item.name} className={itemClassName(item)}>
+      <li
+        key={item.name}
+        className={itemClassName(item)}
+        data-series-state={
+          !isWorkspace || item.staticKey
+            ? undefined
+            : item.isActive
+              ? 'active'
+              : item.blockedReason
+                ? 'blocked'
+                : 'hidden'
+        }
+        data-series-tail={
+          preview && !item.section && !item.staticKey && !preview.has(item) ? '' : undefined
+        }
+      >
+        {hiddenStart > 0 && item === series[hiddenStart] && (
+          <div
+            className="no-export border-b border-border bg-muted px-3 py-2 text-xs font-medium text-muted-foreground"
+            data-testid="legend-hidden-heading"
+          >
+            {t.hiddenSeries(series.length - hiddenStart)}
+          </div>
+        )}
         {enableTooltips ? (
           <TooltipRoot>
             <TooltipTrigger asChild>
-              <div className={item.onShowPoints ? 'w-full' : 'w-fit max-w-full'}>{legendItem}</div>
+              <div className={isWorkspace || item.onShowPoints ? 'w-full' : 'w-fit max-w-full'}>
+                {legendItem}
+              </div>
             </TooltipTrigger>
             {item.isHighlighted && item.tooltip && (
               <TooltipContent side="bottom" collisionPadding={10}>
@@ -515,9 +609,17 @@ export default function ChartLegend({
 
   const scrollContent =
     grouped && rows ? (
-      <div ref={scrollRef} style={scrollStyle} className={cn(scrollClasses, 'custom-scrollbar')}>
+      <div
+        ref={scrollRef}
+        style={isWorkspace ? undefined : scrollStyle}
+        className={cn(!isWorkspace && scrollClasses, 'custom-scrollbar')}
+      >
         {rows.map((row, i) => (
-          <div key={i} className={cn('shrink-0', i > 0 && 'mt-2', !isSidebar && 'p-1')}>
+          <div
+            key={i}
+            className={cn('shrink-0', i > 0 && 'mt-2', !isSidebar && 'p-1')}
+            data-series-tail={preview && row.every((item) => !preview.has(item)) ? '' : undefined}
+          >
             <div className="text-sm font-medium text-muted-foreground gpu-legend-title whitespace-nowrap overflow-ellipsis overflow-hidden">
               {row[0].title}
             </div>
@@ -535,8 +637,8 @@ export default function ChartLegend({
     ) : (
       <ul
         ref={scrollRef as unknown as React.RefObject<HTMLUListElement>}
-        style={scrollStyle}
-        className={cn(scrollClasses, 'custom-scrollbar')}
+        style={isWorkspace ? undefined : scrollStyle}
+        className={cn(!isWorkspace && scrollClasses, 'custom-scrollbar')}
       >
         {(isSidebar ? sortedItems : items)
           .filter((item) => !item.section)
@@ -560,7 +662,23 @@ export default function ChartLegend({
       </ul>
     );
 
-  const content = (
+  const content = isWorkspace ? (
+    <WorkspaceLegend
+      series={series}
+      expanded={isLegendExpanded}
+      onToggle={toggleLegendOpen}
+      collapsible={collapsible}
+      actions={actions}
+      reset={reset}
+      display={switchElements}
+      switches={switches}
+      busy={busy}
+    >
+      {scrollContent}
+      {keyIndicators}
+      {hasAtomFootnote && <AtomEngineFootnote className="mt-2 no-export" />}
+    </WorkspaceLegend>
+  ) : (
     <div
       className={
         isSidebar

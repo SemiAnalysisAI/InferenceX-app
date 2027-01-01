@@ -1,13 +1,12 @@
 import type { Metadata } from 'next';
+import { INFERENCE_TITLE } from '@/lib/routing/dashboard-labels';
 
 import { SITE_NAME, SITE_URL } from '@semianalysisai/inferencex-constants';
 import { zhAlternates, zhPath } from '@/lib/i18n/i18n';
 import type { ModelRoute, ModelRouteTab } from '@/lib/routing/model-routes';
 import {
-  AGENTX_ROUTE,
   getDashboardRoute,
   isDashboardRouteKey,
-  type DashboardRoute,
   type DashboardRouteKey,
 } from '@/lib/routing/dashboard-routes';
 import { socialMetadata, VIDEO_SOCIAL_IMAGE } from '@/lib/seo/social-metadata';
@@ -27,7 +26,7 @@ export const TAB_META_ZH: Record<DashboardRouteKey, { title: string; description
       '查看每个 InferenceX 基准测试点的实测 GPU 功耗、每 Token 能耗和功耗时间线，以及模型估算的服务器与数据中心开销。',
   },
   inference: {
-    title: '智能体推理基准测试',
+    title: INFERENCE_TITLE.zh,
     description:
       '跨芯片与推理框架，对比智能体推理和固定序列 AI 推理的延迟、吞吐量、成本与首 token 延迟（TTFT）。AgentX 提供长上下文多轮编码工作负载。',
   },
@@ -111,41 +110,7 @@ export const TAB_META_ZH: Record<DashboardRouteKey, { title: string; description
   },
 };
 
-export const TAB_LABELS_ZH: Record<DashboardRouteKey, string> = {
-  powerx: 'PowerX 功耗',
-  inference: '推理性能',
-  evaluation: '准确率评估',
-  historical: '历史趋势',
-  calculator: 'TCO 计算器',
-  fleet: '集群生命周期',
-  'first-token': '首 token 延迟约束',
-  'cache-reuse': '前缀缓存复用',
-  'profit-estimator': '利润估算',
-  'profit-estimator-per-gigawatt': '每吉瓦利润估算',
-  'gpu-specs': '芯片规格',
-  operatorx: 'OperatorX 算子',
-  collectivex: 'CollectiveX 通信',
-  'agentic-workload-explorer': '智能体负载',
-  submissions: '提交记录',
-  'current-inferencex-image': '镜像',
-  video: 'VideoGenX 视频',
-  feedback: '反馈',
-};
-
-export type HeaderNavHref =
-  | '/'
-  | typeof AGENTX_ROUTE.path
-  | Extract<DashboardRoute, { key: 'inference' }>['path']
-  | '/ubx'
-  | '/about';
-
-export const NAV_LABELS_ZH: Record<HeaderNavHref, string> = {
-  '/': '首页',
-  [getDashboardRoute('inference').path]: '仪表板',
-  '/ubx': 'UBenchX',
-  [AGENTX_ROUTE.path]: 'AgentX',
-  '/about': '关于',
-};
+export { TAB_LABELS_ZH, NAV_LABELS_ZH, type HeaderNavHref } from './dashboard-labels';
 
 export const MODEL_TAB_META_ZH: Record<
   ModelRouteTab,

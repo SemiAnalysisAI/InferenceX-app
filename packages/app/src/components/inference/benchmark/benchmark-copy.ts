@@ -30,12 +30,14 @@ export const STRINGS = {
     reset: 'Use a measured range',
     price: 'Pricing & metric',
     speed: 'P90 interactivity',
+    zoom: 'Zoom',
+    zoomToSpeed: (speed: number) => `Zoom to ${speed} tok/s/user`,
     target: 'Set speed',
     speedHelp: 'Enter a whole number in tok/s/user.',
     range: 'Results are available at',
     commonRange: 'Both accelerators cover',
     noOverlap: 'These accelerators have no speeds in common.',
-    metric: 'Tokens per dollar',
+    metric: 'Total tokens per dollar',
     throughput: 'Throughput per chip',
     rate: 'Base rates per chip-hour',
     basis: {
@@ -106,7 +108,7 @@ export const STRINGS = {
     method:
       'Each row shows the highest eligible estimate for one accelerator at the selected P90 speed. The chart plots up to three top-ranked accelerators, one curve per accelerator. Estimates use the same interpolation as the full chart and stay within the measured range.',
     equal:
-      'Dots mark measurements. The curve estimates values between them using nearby points to set the slope.',
+      'Filled markers show measurements. The curve estimates values between them using nearby points to set the slope.',
     definition:
       'P90 interactivity is the reciprocal of P90 inter-token latency in seconds. It measures streaming speed per user. Estimates count input and output tokens at full utilization.',
     latest: 'Latest',
@@ -147,12 +149,14 @@ export const STRINGS = {
     reset: '回到实测范围',
     price: '计价方式与指标',
     speed: 'P90 交互性',
+    zoom: '放大',
+    zoomToSpeed: (speed: number) => `放大查看 ${speed} tok/s/user 附近的数据`,
     target: '设置速度',
     speedHelp: '输入整数，单位为 tok/s/user。',
     range: '可选速度为',
     commonRange: '两款加速器均可用的速度为',
     noOverlap: '两款加速器的速度范围没有交集。',
-    metric: '每美元对应的 token 数',
+    metric: '每美元对应的 token 总数',
     throughput: '单芯片吞吐量',
     rate: '每芯片小时的基准价格',
     basis: {
@@ -222,7 +226,7 @@ export const STRINGS = {
       '用第一款加速器的估算值除以第二款的估算值，再减去 1，结果用百分比表示。第二款加速器为基准。',
     method:
       '在所选 P90 速度下，每款加速器取符合条件的最高估算值。图中最多显示排名前三的加速器，每款一条曲线。估算采用与完整图表相同的插值方法，仅限于实测范围内。',
-    equal: '圆点表示实测值。曲线在实测点之间插值，斜率由相邻测量点决定。',
+    equal: '实心标记表示实测值。曲线在实测点之间插值，斜率由相邻测量点决定。',
     definition:
       'P90 交互性表示单个用户的流式输出速度，计算时对以秒为单位的 P90 token 间延迟取倒数。估算按满负载下的输入和输出 token 总数计算。',
     latest: '最新',

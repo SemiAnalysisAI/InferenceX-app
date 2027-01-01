@@ -4,6 +4,7 @@ import { Model } from '@/lib/catalog/data-mappings';
 
 import { rankSystems, systemGpu } from '@/components/inference/utils/system-readings';
 import { bracket, readingsAt, compareAt } from '@/components/inference/benchmark/benchmark-scale';
+import type { ChipCounts } from '@/lib/benchmarks/chip-basis';
 import type { InferenceSeriesEntry } from '@/lib/views-api/series';
 
 export interface AcceleratorCurve {
@@ -16,7 +17,7 @@ export interface AcceleratorCurve {
   precision: string;
   date: string;
   preview: boolean;
-  points: { x: number; y: number; date?: string; run_url?: string }[];
+  points: (ChipCounts & { x: number; y: number; date?: string; run_url?: string })[];
 }
 
 export type AcceleratorReading = AcceleratorCurve & { value: number };
@@ -83,11 +84,22 @@ export function landingSnapshot({ params, series }: InferenceView): AcceleratorS
         // Preserve the same run identifier used by knownIssueNotices. This
         // path is only for issue matching and is never used as a link.
         points: points
-          .map(({ x, y, date, runId }) => ({
+          .map(({ x, y, date, runId, prefillHw, decodeHw, prefillGpus, decodeGpus }) => ({
             x,
             y,
             date,
             ...(runId === undefined ? {} : { run_url: `/runs/${runId}` }),
+            // The API names both chips only for a mixed deployment. The SKU alone
+            // identifies its decode chip, so retain the split on those points.
+            ...(prefillHw && decodeHw && prefillGpus && decodeGpus
+              ? {
+                  disagg: true,
+                  prefill_hw: prefillHw,
+                  decode_hw: decodeHw,
+                  num_prefill_gpu: prefillGpus,
+                  num_decode_gpu: decodeGpus,
+                }
+              : {}),
           }))
           .sort((a, b) => a.x - b.x),
       });

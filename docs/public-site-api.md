@@ -174,18 +174,33 @@ The inference view also returns or accepts what the chart's notices and controls
 
 The homepage (`/` and `/zh`) compares official AgentX results for DeepSeek V4.1 Flash
 at FP4. When both curves cover 300 tok/s/user at P90, the opening pair is B200 versus
-MI355X. The browser link carries that pair and target into the dashboard. Opening the
-dashboard directly without a target defaults to 350 tok/s/user when covered.
+MI355X. Both homepage actions carry the selected speed into the dashboard. A direct
+dashboard visit without a target defaults to 350 tok/s/user when covered.
+
+**All accelerators** opens the ranking at the selected speed.
+
+`/infx/inference/deepseek-v41-flash?i_speed=300&i_prec=fp4&i_seq=agentic-traces`
+
+**Open comparison** adds the accelerator keys in subject, baseline order.
 
 `/infx/inference/deepseek-v41-flash?i_accelerators=b200%2Cmi355x&i_speed=300&i_prec=fp4&i_seq=agentic-traces`
 
-The homepage pins FP4 and AgentX with `i_prec` and `i_seq`. A model link can also
-supply just the two distinct accelerator keys in `i_accelerators` and a positive
-whole number in `i_speed`. For a linked official comparison, the browser remembers
-the selected metric and memory basis. It omits default values from the link.
-Choosing a pair on an unfiltered official FP4 AgentX ranking also updates the link
-when the whole comparison can be restored. Choosing a speed alone or comparing a
-custom selection leaves the ranking URL unchanged.
+`i_speed` is a positive whole number in tok/s/user. A ranking link requires both
+`i_prec=fp4` and `i_seq=agentic-traces`. Older links with two distinct accelerator
+keys in `i_accelerators` and a speed still work without those pins. With both pins,
+returning to the ranking removes only `i_accelerators`. The URL keeps the selected
+speed, metric and memory basis across reloads and omits default pricing values.
+
+Opening **Full controls** on a pinned official FP4 AgentX comparison or ranking
+adds `i_full=1`. Reloading or sharing the link keeps the selected P90 target.
+**Share** also preserves display choices such as hidden framework labels.
+Returning to the comparison or ranking removes `i_full` and chart-only display flags.
+These flags apply only to the browser. The API still uses `readAt` for the target.
+
+On a direct visit without a target, changing the speed alone leaves the URL
+unchanged. On the unfiltered official FP4 AgentX ranking, choosing a pair or
+opening **Full controls** saves the speed and workload in the URL when the
+dashboard can reproduce the selection. Custom comparisons stay local.
 
 | Selection           | Added to the browser link     | API settings                                        |
 | ------------------- | ----------------------------- | --------------------------------------------------- |
@@ -224,7 +239,7 @@ reversed at 95.89M and 111.9M tok/$ respectively. Unpinned results can change.
   B200’s `ratioToBaseline − 1` gives the fractional change. If either value is unavailable
   or the baseline is nonpositive, omit the change. Estimates apply only inside each curve’s range.
 - On desktop and phone, eligible AgentX visits to `/infx/inference` open the accelerator
-  comparison. Use **Full controls** for chart settings. To match a filtered dashboard,
+  ranking. Use **Full controls** for chart settings. To match a filtered dashboard,
   pass every visible `hwKey` in `gpus` and match the chart’s `best`, model, scenario,
   precision, percentile, date or run, `tcoBasis` and `memoryBasis`. The official dashboard
   keeps vLLM and SGLang separate on the same SKU. The stateless API can return both.
@@ -241,14 +256,23 @@ reversed at 95.89M and 111.9M tok/$ respectively. Unpinned results can change.
 首页（`/` 和 `/zh`）使用 DeepSeek V4.1 Flash 的 FP4 官方 AgentX 结果。
 当两条曲线都覆盖 P90 交互速度 300 tok/s/user 时，默认对比 B200 与 MI355X。
 不指定目标速度直接进入仪表板时，若有数据覆盖则默认使用 350 tok/s/user。
-首页链接通过 `i_prec=fp4` 和 `i_seq=agentic-traces` 固定精度和场景。模型页面也接受只含
-`i_accelerators` 和 `i_speed` 的链接，分别指定两个不同的加速器键和正整数速度。
-官方对比链接会保留当前指标及内存口径，默认自有成本和预配内存参数省略。仅自有成本支持
+首页的「全部加速器」和「查看对比」都沿用所选速度。`i_speed` 为正整数，单位为 tok/s/user。
+排名链接须同时指定 `i_prec=fp4` 和 `i_seq=agentic-traces`。对比链接另用 `i_accelerators`
+依次指定对比对象和基准。旧版对比链接只要指定两个不同的加速器键和速度，仍可省略精度和场景。
+已固定精度和场景时，从对比页返回排名只会移除 `i_accelerators`。重新加载页面后，
+仍保留所选速度、指标和内存口径。链接省略默认的自有成本和预配内存参数。仅自有成本支持
 `i_mem=by-use`。租赁成本使用 `i_metric=y_tokensPerDollarR`，单芯片吞吐量使用
 `i_metric=y_tpPerGpu`。带无关图表筛选参数、不支持的组合或锚点的链接会打开完整图表。
 用接口复现时，按上例用 `readAt` 显式指定目标速度。
-在未筛选的官方 FP4 AgentX 排名中选定两款加速器后，若能完整还原对比条件，页面会更新链接。
-仅调整排名所用的速度或对比自定义配置时，排名页面的网址保持不变。
+
+如果官方 FP4 AgentX 对比或排名链接已指定目标速度，打开「全部设置」后，网址会加上 `i_full=1`。
+刷新页面或分享链接后，图表仍会标出所选的 P90 目标速度。分享链接也会保留隐藏框架名称等显示设置。
+返回对比页或排名页后，网址会移除 `i_full` 和图表专用的显示参数。
+这些参数仅用于网页，调用 API 时仍用 `readAt` 指定目标速度。
+
+直接进入未指定速度的排名页时，仅调整速度不会改写网址。在未筛选的官方 FP4 AgentX 排名中，
+选定两款加速器或打开「全部设置」后，若能完整还原测试条件，页面会将目标速度和工作负载写入网址。
+自定义配置的对比仅在本地生效。
 
 「每个 SKU 仅显示最佳配置」（`best=true`）按整条实测帕累托前沿支配的面积计分。
 每个 SKU 选取得分最高的曲线，并保留符合条件的 TileRT 曲线。仅在覆盖所选 P90 速度的
@@ -268,8 +292,8 @@ reversed at 95.89M and 111.9M tok/$ respectively. Unpinned results can change.
 - 将 MI355X 入选曲线的 `curve` 键做 URL 编码后，作为 `readBaseline` 加入同一请求。
   B200 的相对变化量为 `ratioToBaseline − 1`。任一读数缺失或基准不大于零时不计算变化。
   仅在各曲线的实测范围内估算。
-- 在桌面和移动设备上，满足条件的 AgentX 入口 `/infx/inference` 默认显示加速器对比。
-  可通过完整控件调整图表。复现筛选后的排名时，请将所有可见的 `hwKey` 传给 `gpus`，
+- 在桌面和移动设备上，满足条件的 AgentX 入口 `/infx/inference` 默认显示加速器排名。
+  可在「全部设置」中调整图表。复现筛选后的排名时，请将所有可见的 `hwKey` 传给 `gpus`，
   并沿用页面的 `best`、模型、场景、精度、分位数、日期或运行、`tcoBasis` 和 `memoryBasis`。
   官方仪表板不会同时显示同一 SKU 的 vLLM 和 SGLang 曲线。无状态接口可以同时返回两者。
 - 自有成本、租赁成本和吞吐量分别对应 `tokensPerDollarH`、`tokensPerDollarR` 和 `tpPerGpu`。
@@ -298,10 +322,12 @@ guide. The directory does not enumerate internal handlers, notifications,
 unofficial artifacts, uploads or cache administration. Site search, layout,
 navigation and share buttons do not add measurements.
 
-Retiring the nine optional themes only changes presentation. Light and dark
-mode use the same data, filters and API parameters.
+The website uses a light palette. Embedded charts still accept a host-selected
+light or dark palette and skin. These choices affect only presentation. Both
+surfaces use the same data, filters and API parameters.
 
-移除九种可选主题仅影响界面显示。浅色与深色模式使用相同的数据、筛选条件和 API 参数。
+网站统一使用浅色主题。嵌入图表的页面仍可为图表指定浅色或深色主题及界面样式。
+这些设置仅影响显示效果，网站和嵌入图表使用相同的数据、筛选条件和 API 参数。
 
 On the inference dashboard, Advanced → Neon is a visual annotation. The link
 stores the switch in `i_neon=1` and the highlighted legend keys in

@@ -39,9 +39,9 @@ export function GitHubStars({ owner, repo }: GitHubStarsProps) {
         setHasStarred(true);
         track('header_star_starred', { placement: placementFor(event.currentTarget) });
       }}
-      className={`${hasStarred ? '' : 'star-button-glow hover:border-primary/50 '}flex h-8 items-center gap-1.5 rounded-md border border-border/40 px-3 leading-none text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground`}
+      className="flex h-9 items-center gap-1.5 rounded-md px-2 leading-none text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
     >
-      <Star aria-hidden className="size-4 fill-yellow-500 text-yellow-500" />
+      <Star aria-hidden className={hasStarred ? 'size-4 fill-brand text-brand' : 'size-4'} />
       <span className="text-sm font-medium text-foreground">Star</span>
       <span className="min-w-[5ch] self-center text-xs tabular-nums">
         {stars === null ? '\u00A0' : stars.toLocaleString()}

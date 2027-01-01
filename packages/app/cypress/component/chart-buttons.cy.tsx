@@ -105,8 +105,10 @@ describe('ChartButtons', () => {
     );
     cy.get('[data-testid="export-button"]').click();
     cy.get('[data-testid="png-aspect-ratio"]').should('not.exist');
-    cy.get('[data-testid="export-png-button"]').should('have.attr', 'aria-disabled', 'true');
-    cy.get('[data-testid="export-csv-button"]').should('be.visible');
+    cy.get('[data-testid="export-png-button"]')
+      .should('be.disabled')
+      .and('have.attr', 'aria-disabled', 'true');
+    cy.get('[data-testid="export-csv-button"]').should('be.visible').and('be.enabled');
   });
 
   it('offers the PNG of a figure that is not one chart at its own size only', () => {

@@ -8,103 +8,29 @@ import {
 } from '@/lib/benchmarks/preview-results';
 import { Scenario } from '@/lib/catalog/data-mappings';
 
-export const JALAPENO_PREVIEW_STRINGS = {
-  en: {
-    title: 'InferenceX Official Preview',
-    description:
-      'OpenAI Jalapeño results are an official preview and may change as validation and publication continue.',
-    chartDetail: 'Results may change as validation and publication continue.',
-  },
-  zh: {
-    title: 'InferenceX 官方预览',
-    description: 'OpenAI Jalapeño 结果为官方预览；随着验证和发布工作的推进，数据可能会调整。',
-    chartDetail: '随着验证和发布工作的推进，结果可能会调整。',
-  },
-} as const;
+function standardPreview(name: string) {
+  return {
+    name,
+    en: {
+      title: 'InferenceX Official Preview',
+      description: `${name} results are an official preview and may change as validation and publication continue.`,
+      chartDetail: 'Results may change as validation and publication continue.',
+    },
+    zh: {
+      title: 'InferenceX 官方预览',
+      description: `${name} 结果为官方预览；随着验证和发布工作的推进，数据可能会调整。`,
+      chartDetail: '随着验证和发布工作的推进，结果可能会调整。',
+    },
+  } as const;
+}
 
-export const VERA_RUBIN_PREVIEW_STRINGS = {
-  en: {
-    title: 'InferenceX Official Preview',
-    description:
-      'Vera Rubin NVL72 results are an official preview and may change as validation and publication continue.',
-    chartDetail: 'Results may change as validation and publication continue.',
-  },
-  zh: {
-    title: 'InferenceX 官方预览',
-    description: 'Vera Rubin NVL72 结果为官方预览；随着验证和发布工作的推进，数据可能会调整。',
-    chartDetail: '随着验证和发布工作的推进，结果可能会调整。',
-  },
-} as const;
-
-export const TPUV7_PREVIEW_STRINGS = {
-  en: {
-    title: 'InferenceX Official Preview',
-    description:
-      'TPU7x results are an official preview and may change as validation and publication continue.',
-    chartDetail: 'Results may change as validation and publication continue.',
-  },
-  zh: {
-    title: 'InferenceX 官方预览',
-    description: 'TPU7x 结果为官方预览；随着验证和发布工作的推进，数据可能会调整。',
-    chartDetail: '随着验证和发布工作的推进，结果可能会调整。',
-  },
-} as const;
-
-export const TRAINIUM3_PREVIEW_STRINGS = {
-  en: {
-    title: 'InferenceX Official Preview',
-    description:
-      'Trainium3 results are an official preview and may change as validation and publication continue.',
-    chartDetail: 'Results may change as validation and publication continue.',
-  },
-  zh: {
-    title: 'InferenceX 官方预览',
-    description: 'Trainium3 结果为官方预览；随着验证和发布工作的推进，数据可能会调整。',
-    chartDetail: '随着验证和发布工作的推进，结果可能会调整。',
-  },
-} as const;
-
-export const ASCEND_950PR_PREVIEW_STRINGS = {
-  en: {
-    title: 'InferenceX Official Preview',
-    description:
-      'Ascend 950PR results are an official preview and may change as validation and publication continue.',
-    chartDetail: 'Results may change as validation and publication continue.',
-  },
-  zh: {
-    title: 'InferenceX 官方预览',
-    description: 'Ascend 950PR 结果为官方预览；随着验证和发布工作的推进，数据可能会调整。',
-    chartDetail: '随着验证和发布工作的推进，结果可能会调整。',
-  },
-} as const;
-
-export const GPT_ADA_PREVIEW_STRINGS = {
-  en: {
-    title: 'InferenceX Official Preview',
-    description:
-      'OpenAI GPT-Ada results are an official preview and may change as validation and publication continue.',
-    chartDetail: 'Results may change as validation and publication continue.',
-  },
-  zh: {
-    title: 'InferenceX 官方预览',
-    description: 'OpenAI GPT-Ada 结果为官方预览；随着验证和发布工作的推进，数据可能会调整。',
-    chartDetail: '随着验证和发布工作的推进，结果可能会调整。',
-  },
-} as const;
-
-export const MINIMAX_M4_PREVIEW_STRINGS = {
-  en: {
-    title: 'InferenceX Official Preview',
-    description:
-      'MiniMax M4 results are an official preview and may change as validation and publication continue.',
-    chartDetail: 'Results may change as validation and publication continue.',
-  },
-  zh: {
-    title: 'InferenceX 官方预览',
-    description: 'MiniMax M4 结果为官方预览；随着验证和发布工作的推进，数据可能会调整。',
-    chartDetail: '随着验证和发布工作的推进，结果可能会调整。',
-  },
-} as const;
+export const JALAPENO_PREVIEW_STRINGS = standardPreview('OpenAI Jalapeño');
+export const VERA_RUBIN_PREVIEW_STRINGS = standardPreview('Vera Rubin NVL72');
+export const TPUV7_PREVIEW_STRINGS = standardPreview('TPU7x');
+export const TRAINIUM3_PREVIEW_STRINGS = standardPreview('Trainium3');
+export const ASCEND_950PR_PREVIEW_STRINGS = standardPreview('Ascend 950PR');
+export const GPT_ADA_PREVIEW_STRINGS = standardPreview('OpenAI GPT-Ada');
+export const MINIMAX_M4_PREVIEW_STRINGS = standardPreview('MiniMax M4');
 
 /**
  * SN50 is a non-standard preview: its results do not follow the standard precision rules

@@ -1,10 +1,10 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, ChevronRight } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { ArrowRight, ArrowUpRight } from 'lucide-react';
+import { useMemo, useState } from 'react';
 
-import { BenchmarkPlot } from '@/components/inference/benchmark/BenchmarkPlot';
+import { AdvantagePlot } from './AdvantagePlot';
 import {
   compareAt,
   comparisonDomain,
@@ -14,7 +14,7 @@ import {
   reversalAtTick,
   type Pair,
 } from '@/components/inference/benchmark/benchmark-scale';
-import { comparisonHref } from '@/components/inference/benchmark/benchmark-entry';
+import { comparisonHref, rankingHref } from '@/components/inference/benchmark/benchmark-entry';
 import { benchmarkWarnings } from '@/components/inference/benchmark/benchmark-warnings';
 import shared from '@/components/inference/benchmark/benchmark.module.css';
 import { placementFor } from '@/lib/analytics/placement';
@@ -34,9 +34,10 @@ import styles from './landing.module.css';
 const STRINGS = {
   en: {
     title: 'Accelerator benchmarks',
-    metric: 'Tokens per dollar',
-    basis: 'Owned · Provisioned',
-    interaction: 'P90 interactivity (tok/s/user)',
+    interaction: 'P90 interactivity',
+    estimate:
+      'Estimated total tokens per dollar using Best per SKU. Owned hardware with provisioned host memory.',
+    next: 'Try',
     preview: 'Preview',
     open: 'Open comparison',
     all: 'All accelerators',
@@ -45,15 +46,15 @@ const STRINGS = {
     empty: 'No two accelerators have comparable results for this workload.',
     error: 'The comparison couldn’t load. You can still explore the dashboard.',
     gap: 'Outside the shared range',
-    estimate: 'Best per SKU · Estimates',
     tests: 'Test date',
     multipleDates: 'Multiple dates',
   },
   zh: {
     title: '加速器基准测试',
-    metric: '每美元对应的 token 数',
-    basis: '自有 · 按配置',
-    interaction: 'P90 交互性 (tok/s/user)',
+    interaction: 'P90 交互性',
+    estimate:
+      '按仪表板的“各芯片最优曲线”筛选结果估算每美元对应的 token 总数。硬件为自有，主机内存按配置计费。',
+    next: '试试',
     preview: '预览',
     open: '查看对比',
     all: '全部加速器',
@@ -62,7 +63,6 @@ const STRINGS = {
     empty: '该工作负载下暂无两款加速器可供对比。',
     error: '无法加载对比。你仍可前往仪表板查看其他结果。',
     gap: '超出共同实测范围',
-    estimate: '各芯片最优曲线 · 估算值',
     tests: '测试日期',
     multipleDates: '多个日期',
   },
@@ -95,23 +95,8 @@ function DashboardLink({ href, locale }: { href: string; locale: Locale }) {
         })
       }
     >
-      {STRINGS[locale].all} <ChevronRight aria-hidden="true" size={16} />
+      {STRINGS[locale].all} <ArrowUpRight aria-hidden="true" size={16} />
     </a>
-  );
-}
-
-interface LandingProps {
-  locale: Locale;
-  marks?: Record<string, ReactNode>;
-}
-
-function Metric({ locale }: LandingProps) {
-  const t = STRINGS[locale];
-  return (
-    <div className={styles.metric}>
-      <h2>{t.metric}</h2>
-      <span>{t.basis}</span>
-    </div>
   );
 }
 
@@ -123,7 +108,14 @@ function prepareComparison(snapshot: AcceleratorSnapshot) {
   const { maximum, anchor } = comparisonDomain(curves, pair, initialSpeed);
   const at = (value: number) => compareAt(readingsAt(curves, value), pair);
   const scope = `${snapshot.date}-${pair.subject}-${pair.baseline}-${initialSpeed}`;
-  return { scope, pair, curves, initialSpeed, maximum, anchor, at };
+  // These are examples, not the live cursor. Keep both stops still while scrubbing.
+  const other = reversalAtTick(curves, pair, initialSpeed, anchor, maximum);
+  const first = at(initialSpeed);
+  const targets =
+    first && other
+      ? [{ target: initialSpeed, change: first.change }, other].sort((a, b) => a.target - b.target)
+      : null;
+  return { scope, pair, curves, targets, initialSpeed, at };
 }
 
 function useComparison(snapshot: AcceleratorSnapshot | undefined) {
@@ -131,7 +123,7 @@ function useComparison(snapshot: AcceleratorSnapshot | undefined) {
   const [choice, setChoice] = useState<{ scope: string; speed: number } | null>(null);
   const [preview, setPreview] = useState<{ pair: Pair; speed: number } | null>(null);
   if (!prepared) return null;
-  const { scope, pair, curves, initialSpeed, maximum, anchor, at } = prepared;
+  const { scope, pair, curves, targets, initialSpeed, at } = prepared;
   const chosen = choice?.scope === scope ? choice.speed : initialSpeed;
   // Drop an unfinished gesture when a refresh replaces the plotted curves.
   const drag = preview?.pair === pair ? preview.speed : null;
@@ -144,7 +136,6 @@ function useComparison(snapshot: AcceleratorSnapshot | undefined) {
   const plotted = comparison ?? confirmed;
   if (!plotted) return null;
   const rows = [plotted.subject, plotted.baseline];
-  const other = drag === null ? reversalAtTick(curves, pair, committed, anchor, maximum) : null;
   function update(next: number, commit: boolean) {
     if (!commit) {
       setPreview({ pair, speed: next });
@@ -155,15 +146,59 @@ function useComparison(snapshot: AcceleratorSnapshot | undefined) {
     setChoice({ scope, speed: next });
     track('landing_interactivity_changed', { interactivity: next, model: LANDING_MODEL });
   }
-  return { rows, pair, speed, comparison, committed, anchor, maximum, other, update, drag };
+  return {
+    rows,
+    pair,
+    speed,
+    comparison,
+    committed,
+    curves,
+    initialSpeed,
+    targets,
+    update,
+    drag,
+  };
 }
 
 type Example = NonNullable<ReturnType<typeof useComparison>>;
 
-function AcceleratorExample({ locale, marks, example }: LandingProps & { example: Example }) {
+function Finding({ example, locale }: { example: Example; locale: Locale }) {
+  const { comparison, speed } = example;
+  if (!comparison) return <p className={styles.finding}>{STRINGS[locale].gap}</p>;
+  const { change, subject, baseline } = comparison;
+  let summary;
+  if (change === 0) {
+    summary =
+      locale === 'zh'
+        ? '两款加速器每美元对应的 token 总数相同。'
+        : 'Both accelerators deliver the same tokens per dollar.';
+  } else if (locale === 'zh') {
+    summary = `每美元对应的 token 总数，${subject.name} 比 ${baseline.name} ${change > 0 ? '多' : '少'} ${percent(Math.abs(change)).slice(1)}。`;
+  } else {
+    summary = (
+      <>
+        {change > 0 ? 'More' : 'Fewer'} tokens per dollar on <b>{subject.name}</b> than on{' '}
+        <b>{baseline.name}</b>.
+      </>
+    );
+  }
+  return (
+    <p className={styles.finding} data-lead={change > 0 ? 'a' : 'b'}>
+      <strong aria-hidden="true">{percent(change)}</strong>
+      <span>
+        {locale === 'en' && (
+          <span className="sr-only">{change === 0 ? '' : percent(Math.abs(change)).slice(1)} </span>
+        )}
+        {summary}
+        <span className="sr-only"> {speed} tok/s/user</span>
+      </span>
+    </p>
+  );
+}
+
+function Readings({ example, locale }: { example: Example; locale: Locale }) {
   const t = STRINGS[locale];
-  const { rows, speed, comparison, committed, anchor, maximum, other, update, drag } = example;
-  const alternateLeader = other && (other.change > 0 ? rows[0].name : rows[1].name);
+  const { rows, speed, comparison, drag } = example;
   const days = useMemo(
     () =>
       new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-GB', {
@@ -185,115 +220,101 @@ function AcceleratorExample({ locale, marks, example }: LandingProps & { example
       </time>
     );
   }
+
   return (
     <>
-      <div className={styles.comparison}>
-        <Metric locale={locale} />
-        <dl className={styles.pair}>
-          {rows.map((row) => (
-            <div key={row.gpu}>
-              <dt>
-                <span>
-                  {marks?.[row.vendor]}
-                  {row.vendor} {row.name}
-                </span>
-                {row.preview && <small>{t.preview}</small>}
-              </dt>
-              <dd>
+      <dl className={styles.pair}>
+        {rows.map((row) => (
+          <div key={row.gpu}>
+            <dt>
+              <span>
+                {row.vendor} <b>{row.name}</b>
+              </span>
+              {row.preview && <small>{t.preview}</small>}
+            </dt>
+            <dd>
+              <span>
                 {comparison ? formatValue(row.value) : '—'}
-                {testDay(comparison ? landingTestDate(row, speed) : '')}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <p className={styles.outcome}>
-          {comparison
-            ? resultText(comparison.subject.name, comparison.change, speed, locale)
-            : t.gap}
-        </p>
-        {benchmarkWarnings(rows, LANDING_MODEL, locale).map((warning) => (
-          <p className={styles.warning} key={warning.text}>
-            {warning.text}
-            {warning.href && warning.ref && (
-              <>
-                {' '}
-                <a
-                  href={warning.href}
-                  onClick={() => track('landing_warning_opened', { model: LANDING_MODEL })}
-                >
-                  {warning.ref}
-                </a>
-              </>
-            )}
-          </p>
+                {comparison && <span className={styles.unit}> tok/$</span>}
+              </span>
+              {testDay(comparison ? landingTestDate(row, speed) : '')}
+            </dd>
+          </div>
         ))}
-        <span className="sr-only" aria-live="polite">
-          {comparison &&
-            drag === null &&
-            `${resultText(comparison.subject.name, comparison.change, speed, locale)}. ${rows.map((r) => `${r.name} ${formatValue(r.value)}${r.preview ? ` ${t.preview}` : ''}`).join(', ')} ${t.metric}`}
+      </dl>
+      <span className="sr-only" aria-live="polite">
+        {comparison &&
+          drag === null &&
+          `${resultText(comparison.subject.name, comparison.change, speed, locale)}. ${rows.map((r) => `${r.name} ${formatValue(r.value)}${r.preview ? ` ${t.preview}` : ''}`).join(', ')}. ${t.estimate}`}
+      </span>
+    </>
+  );
+}
+
+function Interactivity({ example, locale }: { example: Example; locale: Locale }) {
+  const { curves, pair, initialSpeed, speed, comparison, committed, targets, update, drag } =
+    example;
+  const t = STRINGS[locale];
+  // Always offer an example on the other side of the crossover, even after dragging.
+  const offer =
+    targets?.find(({ change }) => comparison && change * comparison.change < 0) ??
+    targets?.find(({ target }) => target !== speed);
+  return (
+    <figure className={styles.graph}>
+      <AdvantagePlot
+        {...{ curves, pair, initialSpeed, speed, committed, locale }}
+        onSpeed={update}
+      />
+      <figcaption className={styles.axis}>
+        <span className={styles.readout}>
+          <span>{t.interaction}</span>
+          <span>
+            <b>{speed}</b> tok/s/user
+          </span>
         </span>
-      </div>
-      <figure className={styles.graph}>
-        <BenchmarkPlot
-          curves={rows}
-          pairMode
-          speed={speed}
-          committed={committed}
-          anchor={anchor}
-          maximum={maximum}
-          onSpeed={update}
-        />
-        <figcaption className={styles.axis}>{t.interaction}</figcaption>
-      </figure>
-      <div className={styles.footnote}>
-        <span>{t.estimate}</span>
-        {other && (
-          <button type="button" onClick={() => update(other.target, true)}>
-            {locale === 'zh'
-              ? `${other.target} 时 ${alternateLeader} 领先`
-              : `${alternateLeader} leads at ${other.target}`}
-            <ChevronRight size={15} aria-hidden="true" />
+        {offer && (
+          <button type="button" disabled={drag !== null} onClick={() => update(offer.target, true)}>
+            {t.next} {offer.target}
+            <span className="sr-only"> tok/s/user</span>
+            <ArrowRight size={16} aria-hidden="true" />
           </button>
         )}
-      </div>
-    </>
+      </figcaption>
+    </figure>
   );
 }
 
-function LoadingComparison({ locale }: LandingProps) {
-  const t = STRINGS[locale];
-  // Reserve the actual type, spacing and plot footprint before the API responds.
-  // The dashboard stays usable even when the comparison request is slow.
+function ComparisonNotes({ example, locale }: { example: Example | null; locale: Locale }) {
+  const warnings = benchmarkWarnings(
+    example?.rows ?? [],
+    LANDING_MODEL,
+    locale,
+    example?.comparison ? example.speed : undefined,
+  );
   return (
-    <>
-      <span className="sr-only" role="status">
-        {t.loading}
-      </span>
-      <div className={styles.comparison} aria-hidden="true">
-        <Metric locale={locale} />
-        <div className={styles.pair}>
-          {[0, 1].map((column) => (
-            <div key={column}>
-              <div className={styles.pendingName} />
-              <div className={styles.pendingValue} />
-              <div className={styles.pendingDate} />
-            </div>
-          ))}
-        </div>
-        <div className={styles.outcome}>
-          <div className={styles.pendingOutcome} />
-        </div>
-      </div>
-      <div className={styles.graph} aria-hidden="true">
-        <div className={styles.pendingPlot} />
-        <div className={styles.axis}>{t.interaction}</div>
-      </div>
-      <div className={styles.footnote} aria-hidden="true" />
-    </>
+    <div className={styles.notes}>
+      <p>{STRINGS[locale].estimate}</p>
+      {warnings.map((warning) => (
+        <p role="note" className={styles.warning} key={warning.text}>
+          {warning.text}
+          {warning.href && warning.ref && (
+            <>
+              {' '}
+              <a
+                href={warning.href}
+                onClick={() => track('landing_warning_opened', { model: LANDING_MODEL })}
+              >
+                {warning.ref}
+              </a>
+            </>
+          )}
+        </p>
+      ))}
+    </div>
   );
 }
 
-export function LandingAccelerators({ locale, marks }: LandingProps) {
+export function LandingAccelerators({ locale }: { locale: Locale }) {
   const t = STRINGS[locale];
   const href = localePath(inferenceChartPath(LANDING_MODEL), locale);
   const { data, isPending, isError, refetch, isFetching } = useQuery({
@@ -305,33 +326,51 @@ export function LandingAccelerators({ locale, marks }: LandingProps) {
   });
   const loading = isPending || (isError && isFetching);
   const example = useComparison(isError || loading ? undefined : data);
+
+  const [first, second] = example?.rows ?? [];
+  const compact =
+    first &&
+    second &&
+    first.name.length + second.name.length <= 12 &&
+    Math.max(first.name.length, second.name.length) <= 7;
   return (
     <div className={`${styles.feature} ${shared.shared}`} data-testid="landing-accelerators">
-      <div className={styles.heading}>
-        <h1>{t.title}</h1>
-        {loading && (
-          <div className={`${styles.headPair} ${styles.pendingTitle}`} aria-hidden="true" />
+      <div className={styles.heading} data-long={example && !compact ? '' : undefined}>
+        <div className={styles.kicker}>
+          <h1>{t.title}</h1>
+          <DashboardLink
+            href={example?.comparison ? rankingHref(href, example.speed) : href}
+            locale={locale}
+          />
+        </div>
+        {first && second ? (
+          <h2>
+            {first.name} <span>vs</span> {second.name}
+          </h2>
+        ) : (
+          <div className={styles.pendingTitle} aria-hidden="true" />
         )}
-        {example && (
-          <div className={styles.headPair}>
-            {example.rows[0].name}
-            <span>{locale === 'zh' ? '对比' : 'vs'}</span>
-            {example.rows[1].name}
+        <div className={styles.sculpture} aria-hidden="true" />
+      </div>
+      <div className={styles.comparison}>
+        <p className={styles.model}>
+          <b>{getModelLabel(LANDING_MODEL)}</b> <span>AgentX · FP4</span>
+        </p>
+        {loading ? (
+          <div className={styles.pending} role="status">
+            {t.loading}
+          </div>
+        ) : example ? (
+          <>
+            <Finding example={example} locale={locale} />
+            <Interactivity example={example} locale={locale} />
+            <Readings example={example} locale={locale} />
+          </>
+        ) : (
+          <div role="status" className={styles.notice}>
+            {isError ? t.error : t.empty}
           </div>
         )}
-        <p>{getModelLabel(LANDING_MODEL)} · AgentX · FP4</p>
-      </div>
-      {loading ? (
-        <LoadingComparison locale={locale} />
-      ) : example ? (
-        <AcceleratorExample marks={marks} locale={locale} example={example} />
-      ) : (
-        <div role="status" className={styles.notice}>
-          {isError ? t.error : t.empty}
-        </div>
-      )}
-      {/* Keep the dashboard link mounted while the neighboring action resolves. */}
-      <div className={styles.actions}>
         {loading ? (
           <span className={styles.open} aria-hidden="true">
             {t.open}
@@ -372,8 +411,8 @@ export function LandingAccelerators({ locale, marks }: LandingProps) {
             {t.retry}
           </button>
         ) : null}
-        <DashboardLink href={href} locale={locale} />
       </div>
+      {(loading || example) && <ComparisonNotes example={example} locale={locale} />}
     </div>
   );
 }

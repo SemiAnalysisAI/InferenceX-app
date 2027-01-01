@@ -1,4 +1,5 @@
 // @test-environment jsdom
+import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { act, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
@@ -12,7 +13,16 @@ import type { BenchmarkRow } from '@/lib/api/api';
 import { transformBenchmarkRows } from '@/lib/benchmarks/benchmark-transform';
 import type { ParetoDirection } from '@/lib/charts/chart-utils';
 import { Model, Precision, Scenario } from '@/lib/catalog/data-mappings';
-import { click, contains, eventually, get, hydrate, render } from '@/test/dom';
+import {
+  click,
+  contains,
+  eventually,
+  get,
+  hydrate,
+  isVisible,
+  render,
+  setViewport,
+} from '@/test/dom';
 import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
 import {
   createMockInferenceContextValues,
@@ -193,19 +203,21 @@ const mountHeading = (hideHeading: boolean) => {
   };
 };
 
-describe('hidden chart heading', () => {
-  // jsdom has no 2D canvas, and the chart measures its tick labels to size the margins.
-  const originalCanvas = globalThis.OffscreenCanvas;
-  beforeEach(() => {
-    globalThis.OffscreenCanvas = class {
+// jsdom has no 2D canvas, and the chart measures its tick labels to size the margins.
+function stubChartCanvas() {
+  stubGlobal(
+    'OffscreenCanvas',
+    class {
       getContext() {
         return { font: '', measureText: (text: string) => ({ width: text.length * 7 }) };
       }
-    } as unknown as typeof OffscreenCanvas;
-  });
-  afterEach(() => {
-    globalThis.OffscreenCanvas = originalCanvas;
-  });
+    },
+  );
+}
+
+describe('chart heading and caption', () => {
+  beforeEach(stubChartCanvas);
+  afterEach(unstubAllGlobals);
 
   it('keeps the heading for screen readers and names the model and workload in the caption', () => {
     const { heading, model, workload } = mountHeading(true);
@@ -219,6 +231,16 @@ describe('hidden chart heading', () => {
     const { heading, model } = mountHeading(false);
     expect(heading.classList.contains('sr-only')).toBe(false);
     expect(model).toBeUndefined();
+  });
+
+  it('keeps the editable caption and its export value on charts outside the workspace', () => {
+    const { container } = render(
+      withProviders(<ChartDisplay />, { inference: {}, unofficial: {}, globalFilters: {} }),
+    );
+    const caption = get('[data-testid="result-context"] [data-testid="result-context-scenario"]');
+    expect(container.querySelectorAll('#scenario-select')).toHaveLength(1);
+    expect(caption.contains(get('#scenario-select'))).toBe(true);
+    expect(caption.querySelector('.export-only')?.textContent).toContain('8K / 1K');
   });
 });
 
@@ -240,6 +262,12 @@ const dashboard = (
     globalFilters: { selectedModel, effectiveScenario: Scenario.AgenticTraces, scenarioResolved },
     unofficial: {},
   });
+
+const zhDashboard = (inference: ProviderOverrides['inference']) => (
+  <PathnameContext.Provider value="/zh/infx/inference/deepseek-v41-flash">
+    {dashboard(undefined, { loading: false, ...inference })}
+  </PathnameContext.Provider>
+);
 
 function pairDashboard(overrides: ProviderOverrides['inference'] = {}) {
   const model = Model.DeepSeek_V4_1_Flash;
@@ -264,10 +292,15 @@ const confirmPricing = () => click(get('button[aria-label="Done"]'));
 describe('dashboard summary navigation', () => {
   const linked =
     '/infx/inference/deepseek-v41-flash?i_accelerators=b200%2Cmi355x&i_speed=350&i_prec=fp4&i_seq=agentic-traces&utm_source=example';
+  const ranking =
+    '/infx/inference/deepseek-v41-flash?i_speed=400&i_prec=fp4&i_seq=agentic-traces&utm_source=example';
+  const slider = '[data-testid="accelerator-benchmark"] input[type="range"]';
   const controls = '[data-testid="benchmark-full-controls"]';
   const back = '[data-testid="benchmark-back"]';
+  const readout = '[data-testid="benchmark-readout"]';
 
   beforeEach(() => {
+    stubChartCanvas();
     stubGlobal('fetch', () => Promise.resolve(Response.json([])));
     window.history.replaceState({ marker: 1 }, '', linked);
   });
@@ -282,16 +315,186 @@ describe('dashboard summary navigation', () => {
     await eventually(() => expect(get(controls).textContent).toBe('Full controls'));
     click(get(controls));
     expect(document.activeElement).toBe(get(back));
+    expect(window.location.search).toContain('i_full=1');
     expect(get(back).textContent).toBe('Back to comparison');
     click(get(back));
     await eventually(() => expect(document.activeElement).toBe(get(controls)));
+    expect(window.location.search).not.toContain('i_full');
     expect(window.location.search).toContain('i_speed=350');
     click(contains('button', 'Back to accelerators'));
-    expect(window.location.search).toBe('?utm_source=example');
+    expect(window.location.search).toBe(
+      '?i_speed=350&i_prec=fp4&i_seq=agentic-traces&utm_source=example',
+    );
     expect(window.history.state).toEqual({ marker: 1 });
     expect(window.history.length).toBe(before);
     click(get(controls));
     expect(get(back).textContent).toBe('Back to accelerators');
+  });
+
+  it('restores a linked ranking at its original speed after incompatible chart edits', async () => {
+    window.history.replaceState(null, '', ranking);
+    const view = render(dashboard());
+    await eventually(() => get(controls));
+    click(get(controls));
+    expect(get(back).textContent).toBe('Back to accelerators');
+    view.rerender(dashboard(undefined, { logScale: true }));
+    const restore = get('a[data-testid="benchmark-restore"]');
+    expect(restore.getAttribute('href')).toBe(ranking);
+    expect(restore.textContent).toBe('Restore ranking');
+    expect(window.location.search).toBe('?utm_source=example');
+  });
+
+  it('shows the linked pair while Full controls still represent it, without stale or filtered readings', async () => {
+    const view = render(pairDashboard());
+    click(await eventually(() => get(controls)));
+    const values = await eventually(() => get(readout));
+    expect(values.textContent).toContain('350 tok/s/user');
+    expect(values.textContent).toContain('B200 150');
+    expect(values.textContent).toContain('MI355X 160');
+    view.rerender(pairDashboard({ refreshing: true }));
+    expect(document.querySelector(readout)).toBeNull();
+    view.rerender(pairDashboard({ memoryBasis: 'by-use' }));
+    expect(get(readout).textContent).toContain('Owned · By use');
+    view.rerender(pairDashboard({ bestPerSku: false }));
+    expect(document.querySelector(readout)).toBeNull();
+    expect(get('a[data-testid="benchmark-restore"]').getAttribute('href')).toBe(linked);
+  });
+
+  it('keeps a direct visit clean until Full controls and restores the ranking on reload', async () => {
+    const path = '/infx/inference/deepseek-v41-flash?utm_source=example';
+    window.history.replaceState({ marker: 1 }, '', path);
+    const before = window.history.length;
+    const view = render(pairDashboard());
+    await eventually(() => get(controls));
+    expect(window.location.search).toBe('?utm_source=example');
+    click(get(controls));
+    const values = await eventually(() => get(readout));
+    expect(values.textContent).toContain('350 tok/s/user');
+    expect(values.textContent).toContain('#1 MI355X 160');
+    const ranked = `${path}&i_speed=350&i_prec=fp4&i_seq=agentic-traces`;
+    expect(window.location.pathname + window.location.search).toBe(`${ranked}&i_full=1`);
+    expect(document.activeElement).toBe(get(back));
+    view.unmount();
+    render(pairDashboard());
+    await eventually(() => expect(get(readout).textContent).toContain('#1 MI355X 160'));
+    click(get(back));
+    await eventually(() => expect(get<HTMLInputElement>(slider).value).toBe('350'));
+    expect(document.querySelector(readout)).toBeNull();
+    expect(window.location.pathname + window.location.search).toBe(ranked);
+    expect(window.history.state).toEqual({ marker: 1 });
+    expect(window.history.length).toBe(before);
+  });
+
+  for (const [context, overrides] of [
+    ['manually selected lines', { bestPerSku: false }],
+    ['mixed precision', { selectedPrecisions: [Precision.FP4, Precision.FP8] }],
+  ] satisfies [string, ProviderOverrides['inference']][]) {
+    it(`does not create a default FP4 ranking link for ${context}`, async () => {
+      window.history.replaceState(null, '', '/infx/inference/deepseek-v41-flash');
+      render(pairDashboard(overrides));
+      click(await eventually(() => get(controls)));
+      await eventually(() => get(back));
+      expect(window.location.search).toBe('');
+    });
+  }
+
+  it('keeps the linked ranking target and committed pricing through a pair, return and reload', async () => {
+    window.history.replaceState(null, '', ranking);
+    const view = render(pairDashboard());
+    await eventually(() => get(controls));
+    expect(get<HTMLInputElement>(slider).value).toBe('400');
+    openPricing();
+    click(contains('button', 'Ownership · By use'));
+    view.rerender(pairDashboard({ memoryBasis: 'by-use' }));
+    confirmPricing();
+    const priced = `${ranking}&i_mem=by-use`;
+    expect(window.location.pathname + window.location.search).toBe(priced);
+    click(contains('button', /^Compare$/u));
+    click(contains('button', 'View comparison'));
+    expect(window.location.search).toContain('i_accelerators=mi355x%2Cb200');
+    expect(get<HTMLInputElement>(slider).value).toBe('400');
+    click(contains('button', 'Back to accelerators'));
+    expect(window.location.pathname + window.location.search).toBe(priced);
+    view.unmount();
+    render(pairDashboard({ memoryBasis: 'by-use' }));
+    await eventually(() => get('[data-testid="system-ranking"]'));
+    expect(get<HTMLInputElement>(slider).value).toBe('400');
+  });
+
+  it('leaves legacy pairs on a clean ranking while keeping their speed in memory', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/infx/inference/deepseek-v41-flash?i_accelerators=b200%2Cmi355x&i_speed=333',
+    );
+    render(pairDashboard());
+    await eventually(() => get(controls));
+    click(contains('button', 'Back to accelerators'));
+    expect(window.location.search).toBe('');
+    expect(get<HTMLInputElement>(slider).value).toBe('333');
+  });
+
+  it('keeps the speed and both results when a short phone resizes the full chart', async () => {
+    setViewport(393, 754);
+    render(pairDashboard());
+    click(await eventually(() => get(controls)));
+    const plot = '[data-testid="scatter-graph"] [data-testid="d3-chart-svg"]';
+    await eventually(() => expect(get(plot).getAttribute('height')).toBe('372'));
+    const before = get(readout).textContent;
+    expect(before).toContain('B200 150');
+    expect(before).toContain('MI355X 160');
+    setViewport(375, 667);
+    await eventually(() => expect(get(plot).getAttribute('height')).toBe('340'));
+    expect(get(readout).textContent).toBe(before);
+    expect(window.location.search).toContain('i_speed=350');
+  });
+
+  it('shares a priced pair from the phone and reopens Full controls with the same guide on desktop', async () => {
+    setViewport(393, 852);
+    const byUse = { memoryBasis: 'by-use' as const };
+    const phone = render(pairDashboard(byUse));
+    click(await eventually(() => get(controls)));
+    await eventually(() => get(readout));
+    click(get('[data-testid="share-button"]'));
+    const url = await eventually(() => {
+      const value = get<HTMLInputElement>('[data-testid="share-url-input"]').value;
+      expect(value).toContain('i_full=1');
+      return new URL(value);
+    });
+    expect(url.searchParams.get('i_accelerators')).toBe('b200,mi355x');
+    expect(url.searchParams.get('i_speed')).toBe('350');
+    expect(url.searchParams.get('i_mem')).toBe('by-use');
+    expect(url.searchParams.has('utm_source')).toBe(false);
+    phone.unmount();
+    setViewport(1440, 960);
+    window.history.replaceState(null, '', url.pathname + url.search);
+    render(pairDashboard(byUse));
+    const legend = await eventually(() => get(readout));
+    expect(legend.textContent).toContain('B200 150');
+    expect(legend.textContent).toContain('MI355X 160');
+    expect(legend.textContent).toContain('Owned · By use');
+    click(get(back));
+    await eventually(() => expect(get<HTMLInputElement>(slider).value).toBe('350'));
+    expect(window.location.search).not.toContain('i_full');
+    expect(window.location.search).toContain('i_mem=by-use');
+  });
+
+  it('keeps the phone return and share actions available while editing a linked comparison', async () => {
+    setViewport(393, 852);
+    render(dashboard());
+    click(await eventually(() => get(controls)));
+    const header = get('[data-inference-workspace] header');
+    expect(header.contains(get(back))).toBe(true);
+    expect(header.contains(get('[data-testid="share-button"]'))).toBe(true);
+    expect(header.querySelector('h2')?.textContent).toBe('Full controls');
+    const toggle = get('[data-testid="inference-secondary-controls"] > button');
+    expect(isVisible(get('[data-testid="yaxis-metric-selector"]'))).toBe(false);
+    click(toggle);
+    expect(isVisible(get('[data-testid="yaxis-metric-selector"]'))).toBe(true);
+    expect(isVisible(get(back))).toBe(true);
+    click(get(back));
+    await eventually(() => expect(document.activeElement).toBe(get(controls)));
+    expect(window.location.search).toContain('i_speed=350');
   });
 
   it('opens the model selector on clean desktop visits and the original controls on a linked filter', async () => {
@@ -303,8 +506,9 @@ describe('dashboard summary navigation', () => {
     expect(document.querySelector('[data-testid="precision-multiselect"]')).toBeNull();
     summary.unmount();
     window.history.replaceState(null, '', `${path}?i_prec=fp4`);
-    render(dashboard());
+    render(pairDashboard());
     expect(document.querySelector(controls)).toBeNull();
+    expect(document.querySelector(readout)).toBeNull();
     expect(get('[data-testid="precision-multiselect"]').textContent).toContain('FP4');
   });
 
@@ -359,6 +563,22 @@ describe('dashboard summary navigation', () => {
     render(dashboard(undefined, { selectedScenario: Scenario.EightK_OneK, loading: false }));
     expect(document.querySelector(controls)).toBeNull();
     expect(get('[role="status"]').textContent).toContain('AgentX comparison is unavailable');
+    expect(document.querySelectorAll('#scenario-select')).toHaveLength(1);
+    expect(get('[data-testid="inference-workload"] #scenario-select').textContent).toContain(
+      '8K / 1K',
+    );
+    expect(document.querySelector('[data-testid="result-context"] #scenario-select')).toBeNull();
+  });
+
+  it('limits the Chinese fallback to the linked comparison', () => {
+    const view = render(zhDashboard({ selectedPrecisions: [Precision.FP8] }));
+    expect(get('[role="status"]').textContent).toBe(
+      '当前无法进行这组 FP4 对比。下方图表显示可用的配置。',
+    );
+    view.rerender(zhDashboard({ selectedScenario: Scenario.EightK_OneK }));
+    expect(get('[role="status"]').textContent).toBe(
+      '当前无法进行这组 AgentX 对比。下方图表显示可用的工作负载。',
+    );
   });
 
   it('keeps the comparison when workflow data arrives and offers Restore for an explicit run', async () => {
@@ -366,7 +586,7 @@ describe('dashboard summary navigation', () => {
     await eventually(() => get(controls));
     click(get(controls));
     view.rerender(dashboard(undefined, { selectedRunId: '456' }));
-    expect(window.location.pathname + window.location.search).toBe(linked);
+    expect(window.location.pathname + window.location.search).toBe(`${linked}&i_full=1`);
     expect(get(back).textContent).toBe('Back to comparison');
     view.rerender(dashboard(undefined, { selectedRunId: '123', runPinned: true }));
     expect(window.location.search).toBe('?utm_source=example');
@@ -441,7 +661,9 @@ describe('dashboard summary navigation', () => {
     render(pairDashboard());
     await eventually(() => contains('button', 'MI355X vs B200'));
     click(contains('button', 'Back to accelerators'));
-    expect(window.location.search).toBe('?utm_source=example');
+    expect(window.location.search).toBe(
+      '?utm_source=example&i_speed=350&i_prec=fp4&i_seq=agentic-traces',
+    );
   });
 
   it('keeps a comparison of manually selected lines local', async () => {

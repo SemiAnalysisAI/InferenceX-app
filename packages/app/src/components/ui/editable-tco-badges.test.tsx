@@ -1,4 +1,5 @@
 // @test-environment jsdom
+import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
@@ -111,7 +112,36 @@ function renderTable(items: typeof ITEMS) {
   );
 }
 
+function renderRateHeader(path: string, editable: boolean, showEditHint: boolean) {
+  act(() =>
+    root.render(
+      <PathnameContext.Provider value={path}>
+        <TcoPriceTable
+          items={ITEMS}
+          editable={editable}
+          showEditHint={showEditHint}
+          testId="table"
+          cellTestId="cell"
+          inputIdPrefix="cost"
+        />
+      </PathnameContext.Provider>,
+    ),
+  );
+  return container.querySelector('thead th')!;
+}
+
 describe('TcoPriceTable', () => {
+  it('only invites edits on editable workspace prices and keeps the units in exports', () => {
+    const english = renderRateHeader('/infx/inference', true, true);
+    expect(english.querySelector('.no-export')?.textContent).toBe('Edit chip prices');
+    expect(english.lastChild?.textContent).toBe('$/chip/hr');
+    const chinese = renderRateHeader('/zh/infx/inference', true, true);
+    expect(chinese.querySelector('.no-export')?.textContent).toBe('编辑芯片价格');
+    expect(chinese.lastChild?.textContent).toBe('$/芯片/小时');
+    expect(renderRateHeader('/infx/inference', false, true).textContent).toBe('$/chip/hr');
+    expect(renderRateHeader('/infx/inference', true, false).textContent).toBe('$/chip/hr');
+  });
+
   it('keeps the focused cell mounted while its chip drops out of the items', () => {
     renderTable(ITEMS);
     const input = container.querySelector<HTMLInputElement>('[data-testid="cost-input-gb300"]');

@@ -23,7 +23,7 @@ Enforced by `@pr-claude` — missing/low-quality tests are flagged 🔴 BLOCKING
 
 ## Easter egg themes and games
 
-The site uses a single interface with light and dark appearances. A saved system preference follows the device. The old novelty themes and games have been retired. Their saved preferences resolve to the closest standard appearance before paint, and embeds retain their requested appearance. These preferences only affect presentation.
+The website renders light before and after hydration, regardless of the device or a saved preference. It leaves existing preferences untouched. Embedded charts retain the palette and skin requested by their host. The old novelty themes and games have been retired.
 
 Easter eggs have no compatibility or uptime guarantees and may be deleted at any point without notice or migration.
 
@@ -35,9 +35,9 @@ Easter eggs have no compatibility or uptime guarantees and may be deleted at any
 Retain and maintain exactly these two checks:
 
 - `packages/app/src/lib/optional-theme-imports.test.ts`: prevents eager optional code, engine, asset, and font imports into normal pages.
-- `packages/app/cypress/e2e/optional-theme-isolation.cy.ts`: checks normal light/dark pages, embeds, resource loading, and SEO, including recovery from retired preferences and switching between light and dark.
+- `packages/app/cypress/e2e/optional-theme-isolation.cy.ts`: checks the light site, host-controlled embeds, resource loading, and SEO with saved preferences and changes from other tabs.
 
-Keep their existing support helper and E2E browser setup. Do not expand these checks into gameplay, decorative styling, or visual-fidelity tests. Ordinary light/dark UI, dashboard, export, and announcement tests remain required; those are not easter egg tests.
+Keep their existing support helper and E2E browser setup. Do not expand these checks into gameplay, decorative styling, or visual-fidelity tests. Ordinary site UI, embed palette, dashboard, export, and announcement tests remain required.
 
 ## Pre-commit Checklist
 

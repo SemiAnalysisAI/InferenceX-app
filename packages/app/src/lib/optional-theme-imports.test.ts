@@ -2,7 +2,6 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'bun:test';
-import { themePrepaintScript } from './themes/theme-prepaint';
 import { APP_THEMES, RETIRED_THEME_COLORS } from './themes/themes';
 
 const src = path.resolve(import.meta.dirname, '..');
@@ -84,43 +83,6 @@ function routeEntries(directory: string): string[] {
 }
 
 describe('optional theme import boundary', () => {
-  it('maps legacy preferences before paint without rewriting normal or embedded preferences', () => {
-    // oxlint-disable-next-line no-new-func, unicorn/new-for-builtins -- exercise the emitted script.
-    const prepaint = Function('location', 'localStorage', themePrepaintScript());
-    for (const [saved, expected] of [
-      ['minecraft', 'dark'],
-      ['orange-chicken', 'light'],
-      ['dark', 'dark'],
-      ['light', 'light'],
-      ['system', 'system'],
-      [null, null],
-    ]) {
-      for (const pathname of ['/', '/zh', '/embed/model/example', '/zh/embed/model/example']) {
-        let value = saved;
-        prepaint(
-          { pathname },
-          {
-            getItem: (key: string) => (key === 'theme' ? value : null),
-            setItem: (key: string, next: string) => {
-              if (key === 'theme') value = next;
-            },
-          },
-        );
-        expect(value).toBe(pathname.includes('/embed/') ? saved : expected);
-      }
-    }
-    expect(() =>
-      prepaint(
-        { pathname: '/' },
-        {
-          getItem: () => {
-            throw new Error('Storage unavailable');
-          },
-        },
-      ),
-    ).not.toThrow();
-  });
-
   it('follows static imports, re-exports and require without crossing dynamic boundaries', () => {
     expect(
       imports(`
@@ -164,7 +126,9 @@ describe('optional theme import boundary', () => {
           queue.push({ file: resolved, chain: [...chain, path.relative(src, resolved)] });
       }
     }
-    expect(seen.has(path.join(src, 'components/ui/mode-toggle.tsx'))).toBe(true);
+    expect(seen.has(path.join(src, 'components/ui/theme-provider.tsx'))).toBe(true);
+    expect(seen.has(path.join(src, 'components/ui/mode-toggle.tsx'))).toBe(false);
+    expect(seen.has(path.join(src, 'lib/themes/theme-prepaint.ts'))).toBe(false);
     expect(APP_THEMES).toEqual(['light', 'dark']);
     expect(seen.has(path.join(src, 'app/globals.css'))).toBe(true);
     expect(violations, 'Keep decorative assets and engines out of the page graph').toEqual([]);

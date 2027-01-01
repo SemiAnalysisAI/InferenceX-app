@@ -57,6 +57,24 @@ describe('DataTable watermark', () => {
     expect(long).toContain('data-table-pagination-summary');
   });
 
+  it('counts the selected columns and gives wide results a named keyboard scroll region', () => {
+    const html = renderToString(
+      <DataTable
+        data={[{ name: 'B200', speed: 300, detail: 'FP4' }]}
+        columns={[
+          { header: 'Chip', cell: (row) => row.name, importance: 'key', pinned: true },
+          { header: 'Speed', cell: (row) => row.speed, importance: 'key', phoneFirst: true },
+          { header: 'Precision', cell: (row) => row.detail, importance: 'secondary' },
+        ]}
+        scrollLabel="Inference results"
+      />,
+    );
+
+    expect(html).toContain('2 columns');
+    expect(html).toContain('role="region" aria-label="Inference results" tabindex="0"');
+    expect(html).not.toContain('Precision');
+  });
+
   it('hides the column toggle when presets are turned off', () => {
     const html = renderToString(
       <DataTable

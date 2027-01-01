@@ -228,6 +228,7 @@ export function ChartButtons({
               data-ph-capture-attribute-chart={chartId}
               className={cn(MENU_ITEM_STYLE, hideImageExport && 'opacity-40 pointer-events-none')}
               onClick={handleExportPng}
+              disabled={hideImageExport}
               aria-disabled={hideImageExport}
             >
               <Image size={14} />

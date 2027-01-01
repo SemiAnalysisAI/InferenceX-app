@@ -39,6 +39,37 @@ describe('benchmark accuracy warnings', () => {
     expect(benchmarkWarnings([mixed], model, 'zh')[0].text).toContain('数值准确性可能存在问题');
   });
 
+  it('names both roles once for the selected measurements and keeps accuracy notices separate', () => {
+    const model = Model.DeepSeek_V4_1_Flash;
+    const mixed = {
+      disagg: true,
+      prefill_hw: 'b200',
+      decode_hw: 'sn50',
+      num_prefill_gpu: 192,
+      num_decode_gpu: 128,
+    };
+    const row = {
+      ...sn50,
+      points: [
+        { x: 300, y: 120, ...mixed },
+        { x: 350, y: 100, ...mixed },
+        { x: 400, y: 80 },
+      ],
+    };
+    const en = benchmarkWarnings([row], model, 'en', 325);
+    expect(en).toHaveLength(2);
+    expect(en[0].text).toContain('numerical accuracy');
+    expect(en[1].text).toContain('B200 for prefill and SN50 for decoding');
+    expect(benchmarkWarnings([row], model, 'en', 375)).toEqual(en);
+    for (const speed of [undefined, 299, 400, 401]) {
+      expect(benchmarkWarnings([row], model, 'en', speed)).toEqual([en[0]]);
+    }
+    const overlay = { ...row, source: 'unofficial' };
+    expect(benchmarkWarnings([overlay], model, 'zh', 350)).toEqual([
+      { text: '其中一组测试由 B200 负责预填充，SN50 负责解码。' },
+    ]);
+  });
+
   it('does not apply the non-standard notice to other previews or unofficial runs', () => {
     const ordinary = { ...sn50, hwKey: 'trn3_vllm', name: 'Trainium3' };
     expect(isNonstandardPreview(ordinary)).toBe(false);

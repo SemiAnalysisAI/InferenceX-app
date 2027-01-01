@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { INFERENCE_TITLE } from '@/lib/routing/dashboard-labels';
 
 import { AUTHOR_NAME, SITE_NAME, SITE_URL } from '@semianalysisai/inferencex-constants';
 import {
@@ -29,7 +30,7 @@ export const TAB_META: Record<DashboardRouteKey, { title: string; description: s
       'Measured GPU power, energy per token and power timelines for every InferenceX benchmark point, with modeled server and facility overhead.',
   },
   inference: {
-    title: 'Agentic Inference Benchmarks',
+    title: INFERENCE_TITLE.en,
     description:
       'Compare AI inference latency, throughput, cost and time to first token across chips and serving frameworks, for agentic and fixed-sequence workloads.',
   },

@@ -19,9 +19,13 @@ import styles from './benchmark.module.css';
 
 function headline({ subject, change }: Match, locale: 'en' | 'zh') {
   if (!change) return STRINGS[locale].tied;
-  const delta = percent(Math.abs(change)).slice(1);
-  if (locale === 'zh') return `${subject.name} ${change > 0 ? '领先' : '落后'} ${delta}`;
-  return `${subject.name} ${change > 0 ? 'leads' : 'trails'} by ${delta}`;
+  const direction =
+    locale === 'zh' ? (change > 0 ? '领先' : '落后') : change > 0 ? 'leads by' : 'trails by';
+  return (
+    <>
+      {subject.name} {direction} <strong>{percent(Math.abs(change)).slice(1)}</strong>
+    </>
+  );
 }
 
 export function PairSummary({ comparison, prompt }: { comparison: Match | null; prompt: string }) {
@@ -35,7 +39,10 @@ export function PairSummary({ comparison, prompt }: { comparison: Match | null; 
     );
   }
   return (
-    <div className={styles.verdict}>
+    <div
+      className={styles.verdict}
+      data-lead={comparison.change === 0 ? undefined : comparison.change > 0 ? 'a' : 'b'}
+    >
       <h2>{headline(comparison, locale)}</h2>
       <p>
         {STRINGS[locale].vsBase} {comparison.baseline.name} · {prompt}
@@ -118,7 +125,7 @@ export function PairPicker({ selected, names, curves, speed, ranked, units, onVi
             {alternate && (
               <p>
                 {locale === 'zh'
-                  ? `当前速度下无法对比。最近的可比速度为 ${target} tok/s/user。`
+                  ? `在 ${speed} tok/s/user 下无法对比。最接近的可比速度为 ${target} tok/s/user。`
                   : `No comparison at ${speed}. The closest shared speed is ${target} tok/s/user.`}
               </p>
             )}

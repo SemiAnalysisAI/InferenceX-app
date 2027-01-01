@@ -8,11 +8,20 @@ import {
   UnofficialRunProvider,
 } from '@/providers/unofficial-run-provider';
 import { dashboardShellCapabilitiesForPathname } from '@/lib/routing/dashboard-routes';
-import { inferenceModelForPathname } from '@/lib/routing/inference-model-slug';
+import {
+  inferenceModelForPathname,
+  isInferenceDashboardPath,
+} from '@/lib/routing/inference-model-slug';
+import { isZhPathname } from '@/lib/i18n/i18n';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
-import { useContext, useState, type ReactNode } from 'react';
+import { Suspense, useContext, useState, type ReactNode } from 'react';
 import { ResultsFirstContext } from './navigation-order';
+
+// Keep the quotes catalog off the other dashboards and below the active chart.
+const SupportersBar = dynamic(() =>
+  import('@/components/quotes/supporters-bar').then((module) => module.SupportersBar),
+);
 
 // No dashboard nudge renders on first load. Each waits for a timer, a scroll or an app event, so
 // the engine and its registry load after hydration. Nudges are optional, so a chunk that fails
@@ -78,7 +87,21 @@ export function DashboardShell({ children }: { children: ReactNode }) {
       {dashboardNudge && <NudgeEngine scope="dashboard" />}
       {providerCapabilities.unofficialRuns && <ClosedSubmissionModal />}
       <main className="relative">
-        <div className="container mx-auto px-4 lg:px-8 flex flex-col gap-4">{content}</div>
+        <div className="container mx-auto px-4 lg:px-8 flex flex-col gap-4">
+          {content}
+          {isInferenceDashboardPath(pathname) && (
+            // A dialog can open while this chunk is hydrating. Give the dialog
+            // a stable sibling to hide outside the pending Suspense boundary.
+            <div className="min-w-0">
+              <Suspense fallback={null}>
+                <SupportersBar
+                  locale={isZhPathname(pathname) ? 'zh' : 'en'}
+                  placement="inference_dashboard"
+                />
+              </Suspense>
+            </div>
+          )}
+        </div>
       </main>
     </>
   );

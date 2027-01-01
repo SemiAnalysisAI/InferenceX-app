@@ -102,28 +102,15 @@ const LANDING_HARDWARE_RESULTS = [
   },
 ] as const;
 
-// Pass the two catalog marks from the server. The interactive comparison
-// doesn't need to import every vendor path or fetch separate logos.
-const comparisonMarks = Object.fromEntries(
-  VENDOR_MARKS.filter((mark) => mark.name === 'NVIDIA' || mark.name === 'AMD').map((mark) => [
-    mark.name,
-    <svg key={mark.name} data-vendor={mark.name} viewBox={mark.viewBox} aria-hidden="true">
-      {mark.paths.map(({ d }) => (
-        <path key={d} d={d} fill="currentColor" />
-      ))}
-    </svg>,
-  ]),
-);
-
 export function LandingHero({ locale }: { locale: Locale }) {
   const prefix = locale === 'zh' ? '/zh' : '';
   const t =
     locale === 'zh'
-      ? { revenueCalculator: 'Token 收入计算器', newModel: '新' }
-      : { revenueCalculator: 'Token Revenue Calculator', newModel: 'New' };
+      ? { revenueCalculator: '每吉瓦利润测算', newModel: '新' }
+      : { revenueCalculator: 'Profit per GW', newModel: 'New' };
   return (
     <section data-testid="compare-agentx-primary">
-      <LandingAccelerators locale={locale} marks={comparisonMarks} />
+      <LandingAccelerators locale={locale} />
       <div className={styles.more}>
         <div className={styles.explore}>
           <h2>{locale === 'zh' ? '更多基准测试' : 'More benchmarks'}</h2>

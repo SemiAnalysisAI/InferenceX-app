@@ -1,5 +1,6 @@
 'use client';
 
+import { Pencil } from 'lucide-react';
 import {
   Suspense,
   createContext,
@@ -339,14 +340,25 @@ const TABLE_CELL =
 
 const CHIP_CELL = 'w-16';
 
+// Column headers and editable cells remain in the same table for exports,
+// focus and screen readers. A narrow dashboard can wrap the columns in threes.
+function priceRow(index: number) {
+  return {
+    '--price-row': Math.floor(index / 3),
+    '--export-price-row': Math.floor(index / 6),
+  } as React.CSSProperties;
+}
+
 const TABLE_STRINGS = {
   en: {
+    edit: 'Edit chip prices',
     header: '$/chip/hr',
     row: 'TCO',
     reset: 'Reset',
     input: (chip: string) => `${chip} $/chip/hr`,
   },
   zh: {
+    edit: '编辑芯片价格',
     header: '$/芯片/小时',
     row: 'TCO',
     reset: '重置',
@@ -396,6 +408,7 @@ export function TcoPriceTable({
   rowLabel,
   items,
   editable = false,
+  showEditHint = false,
   twoDecimals = true,
   onChange,
   onCommit,
@@ -412,6 +425,7 @@ export function TcoPriceTable({
   rowLabel?: string;
   items: readonly EditableTcoBadgeItem[];
   editable?: boolean;
+  showEditHint?: boolean;
   twoDecimals?: boolean;
   onChange?: (base: string, raw: string) => void;
   onCommit?: (base: string, raw: string) => void;
@@ -447,12 +461,22 @@ export function TcoPriceTable({
                 scope="col"
                 className={cn(TABLE_CELL, 'border-b border-border/60 text-left font-normal')}
               >
+                {editable && showEditHint && (
+                  <span
+                    data-slot="chip-price-edit-hint"
+                    className="no-export hidden items-center gap-1.5 font-semibold text-foreground max-md:inline-flex"
+                  >
+                    <Pencil aria-hidden="true" className="size-3.5 text-brand" />
+                    {t.edit}
+                  </span>
+                )}
                 {header ?? t.header}
               </th>
-              {shownItems.map(({ base, label }) => (
+              {shownItems.map(({ base, label }, index) => (
                 <th
                   key={base}
                   scope="col"
+                  style={priceRow(index)}
                   className={cn(TABLE_CELL, CHIP_CELL, 'border-b border-border/60 font-normal')}
                 >
                   {editable ? (
@@ -480,6 +504,7 @@ export function TcoPriceTable({
               {shownItems.map(({ base, label, value, overridden }, index) => (
                 <td
                   key={base}
+                  style={priceRow(index)}
                   data-testid={cellTestId}
                   data-overridden={overridden ? '' : undefined}
                   className={cn(TABLE_CELL, CHIP_CELL, 'text-xs font-semibold')}

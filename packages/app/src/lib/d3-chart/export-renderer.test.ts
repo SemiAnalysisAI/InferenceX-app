@@ -72,6 +72,7 @@ describe('isolated PNG chart rendering', () => {
     const mark = svg.querySelector('.dot-group')!;
     const radius = mark.querySelector('.visible-shape')!.getAttribute('r');
     const unregister = registerChartExportRenderer(svg, (draw) => draw(props, scales));
+    d3.select(svg).property('__zoom', d3.zoomIdentity.scale(8));
     const clone = svg.cloneNode(true) as SVGSVGElement;
     document.body.append(clone);
     renderChartForExport(svg, clone, 1200, 400);
@@ -86,6 +87,7 @@ describe('isolated PNG chart rendering', () => {
       'url(#clip-export-test-png)',
     );
     expect(onExportRender).toHaveBeenCalledOnce();
+    expect(onExportRender).toHaveBeenCalledWith(expect.objectContaining({ sourceZoom: 8 }));
     expect(onRender).not.toHaveBeenCalled();
     expect(svg.outerHTML).toBe(before);
     expect(scales.xScale.range()).toEqual([0, 730]);

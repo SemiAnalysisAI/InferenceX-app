@@ -2,7 +2,6 @@ import '@/lib/runtime/polyfills';
 import './globals.css';
 
 import type { Metadata } from 'next';
-import { DM_Sans } from 'next/font/google';
 
 import { VercelAnalytics } from '@/components/analytics/vercel-analytics';
 import { Footer } from '@/components/footer/footer';
@@ -11,7 +10,6 @@ import { RouteTransition } from '@/components/motion/route-transition';
 import { ModelFeatureBoundary } from '@/components/model-feature-boundary';
 import { JsonLd } from '@/components/seo/json-ld';
 import { UnofficialDomainNotice } from '@/components/ui/unofficial-domain-notice';
-import { APP_THEMES } from '@/lib/themes/themes';
 import { ThemeProvider } from '@/components/ui/theme-provider';
 import {
   AUTHOR_HANDLE,
@@ -31,13 +29,6 @@ import {
   LANDING_BANNER_ENABLED,
 } from '@/lib/nudges/landing-banner';
 import { unofficialDomainPrepaintScript as buildUnofficialDomainPrepaintScript } from '@/lib/runtime/unofficial-domain';
-import { themePrepaintScript as buildThemePrepaintScript } from '@/lib/themes/theme-prepaint';
-
-const dm_sans = DM_Sans({
-  subsets: ['latin'],
-  display: 'optional',
-  variable: '--font-dm-sans',
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -170,7 +161,6 @@ const jsonLd = {
 const landingBannerPrepaintScript = buildLandingBannerPrepaintScript();
 const landingBannerPrepaintStyle = buildLandingBannerPrepaintStyle();
 const unofficialDomainPrepaintScript = buildUnofficialDomainPrepaintScript();
-const themePrepaintScript = buildThemePrepaintScript();
 
 export default function RootLayout({
   children,
@@ -178,8 +168,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={`${dm_sans.variable} antialiased relative min-h-screen flex flex-col`}>
+    <html lang="en" className="light" style={{ colorScheme: 'light' }} suppressHydrationWarning>
+      <body className="antialiased relative min-h-screen flex flex-col">
         {LANDING_BANNER_ENABLED && (
           <>
             <style
@@ -198,21 +188,10 @@ export default function RootLayout({
           suppressHydrationWarning
           dangerouslySetInnerHTML={{ __html: unofficialDomainPrepaintScript }}
         />
-        <script
-          id="theme-prepaint"
-          suppressHydrationWarning
-          dangerouslySetInnerHTML={{ __html: themePrepaintScript }}
-        />
         <PostHogProvider>
           <JsonLd data={jsonLd} />
           <QueryProvider>
-            <ThemeProvider
-              attribute="class"
-              defaultTheme="light"
-              themes={APP_THEMES}
-              enableSystem
-              disableTransitionOnChange
-            >
+            <ThemeProvider>
               <PostHogPageView />
               <Header />
               <UnofficialDomainNotice />

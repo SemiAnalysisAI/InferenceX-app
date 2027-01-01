@@ -264,6 +264,7 @@ const GPUGraph = React.memo(
     overlayData,
     runNumbering: providedRunNumbering,
     hideLegend = false,
+    workspaceLegend = false,
   }: ScatterGraphProps) => {
     const { hardwareConfig } = useInferenceData();
     const {
@@ -580,7 +581,7 @@ const GPUGraph = React.memo(
         createKnownIssueLayer(
           () => ({
             chartId,
-            annotations: knownIssueAnnotations,
+            annotations: workspaceLegend ? [] : knownIssueAnnotations,
             background: getCssColor('--background'),
             foreground: getCssColor('--foreground'),
             mutedForeground: getCssColor('--muted-foreground'),
@@ -593,6 +594,7 @@ const GPUGraph = React.memo(
         betterDirection,
         chartId,
         knownIssueAnnotations,
+        workspaceLegend,
         getCssColor,
         paletteIdentity,
         noticeActions,
@@ -764,12 +766,14 @@ const GPUGraph = React.memo(
       const configureTextFor = (
         plotWidth: number,
       ): Parameters<typeof renderLineLabels>[2]['configureText'] =>
-        hideLegend ? (text, label) => wrapDateLabel(text, label.label, plotWidth) : undefined;
+        hideLegend || workspaceLegend
+          ? (text, label, withLogos) => wrapDateLabel(text, label.label, plotWidth, withLogos)
+          : undefined;
 
       return {
         type: 'custom',
         key: 'line-labels',
-        displayIdentity: `${showLineLabels ? 'visible' : 'hidden'}:${showFrameworkLabel}:${paletteIdentity}`,
+        displayIdentity: `${showLineLabels ? 'visible' : 'hidden'}:${showFrameworkLabel}:${paletteIdentity}:${workspaceLegend}`,
         render: (zoomGroup, ctx) => {
           const configureText = configureTextFor(ctx.width);
           const { labels, occluders } = placeLabels(
@@ -779,6 +783,7 @@ const GPUGraph = React.memo(
           );
           renderLineLabels(zoomGroup, labels, {
             seriesAttribute: 'data-graph-id',
+            direct: workspaceLegend,
             opacity: showLineLabels ? 0.95 : 0,
             occluders,
             labelEverySeries: true,
@@ -795,6 +800,7 @@ const GPUGraph = React.memo(
           );
           renderLineLabels(zoomGroup, labels, {
             seriesAttribute: 'data-graph-id',
+            direct: workspaceLegend,
             opacity: showLineLabels ? 0.95 : 0,
             occluders,
             labelEverySeries: true,
@@ -818,6 +824,7 @@ const GPUGraph = React.memo(
       };
     }, [
       hideLegend,
+      workspaceLegend,
       showLineLabels,
       showFrameworkLabel,
       rooflines,
@@ -1546,7 +1553,11 @@ const GPUGraph = React.memo(
         caption={
           <>
             {caption}
-            <PhoneChartNotices annotations={knownIssueAnnotations} {...noticeActions} />
+            <PhoneChartNotices
+              inlineOnDesktop={workspaceLegend}
+              annotations={knownIssueAnnotations}
+              {...noticeActions}
+            />
           </>
         }
         footer={footer}
@@ -1731,10 +1742,12 @@ const GPUGraph = React.memo(
         }
         legendElement={
           <>
-            <InlineNudgeSlot slot={NUDGE_SLOTS.inferenceLegend} className="mb-2" />
+            {!workspaceLegend && (
+              <InlineNudgeSlot slot={NUDGE_SLOTS.inferenceLegend} className="mb-2" />
+            )}
             <EngineComparisonConflictNotice />
             <ChartLegend
-              variant="sidebar"
+              variant={workspaceLegend ? 'workspace' : 'sidebar'}
               grouped={true}
               disableActiveSort={true}
               onItemHover={handleLegendHover}

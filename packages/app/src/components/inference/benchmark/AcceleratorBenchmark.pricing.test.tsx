@@ -123,7 +123,7 @@ it('waits for benchmark rows before capturing the original pricing and speed', a
   rerender(page(true, true));
   const button = get('button[aria-label^="Pricing & metric"]');
   expect(button.hasAttribute('disabled')).toBe(true);
-  expect(button.getAttribute('aria-label')).toContain('Tokens per dollar');
+  expect(button.getAttribute('aria-label')).toContain('Total tokens per dollar');
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   rerender(page());
   expect(button.hasAttribute('disabled')).toBe(false);

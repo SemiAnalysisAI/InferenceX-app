@@ -1,7 +1,6 @@
 'use client';
 
 import { ChevronDown } from 'lucide-react';
-import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   type MouseEvent,
@@ -27,13 +26,12 @@ import {
 } from '@/lib/routing/dashboard-routes';
 import { localePath } from '@/lib/i18n/i18n';
 import { modelRouteAvailableForTab } from '@/lib/routing/model-routes';
-import { TAB_LABELS_ZH } from '@/lib/routing/tab-meta-zh';
+import { TAB_LABELS_EN, TAB_LABELS_ZH } from '@/lib/routing/dashboard-labels';
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
 import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useClientRouteSearch } from '@/hooks/useClientSearch';
 import { profitRoutePathname } from '@/lib/routing/profit-estimator-routes';
-import { isInferenceDashboardPath } from '@/lib/routing/inference-model-slug';
 import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 import {
   getInferenceNavigationModel,
@@ -41,32 +39,6 @@ import {
 } from '@/lib/routing/inference-navigation-state';
 import { dropPreparedNavigation } from '@/lib/routing/url-state';
 import { cn } from '@/lib/shared/utils';
-
-// Keep the quotes catalog out of the other dashboard tabs' initial JavaScript.
-const SupportersBar = dynamic(() =>
-  import('@/components/quotes/supporters-bar').then((module) => module.SupportersBar),
-);
-
-const TAB_LABELS_EN: Record<DashboardRouteKey, string> = {
-  inference: 'Inference Performance',
-  powerx: 'PowerX',
-  evaluation: 'Accuracy Evals',
-  historical: 'Historical Trends',
-  calculator: 'TCO Calculator',
-  fleet: 'Fleet Lifecycle',
-  'first-token': 'First-Token Limits',
-  'cache-reuse': 'Prefix Cache Reuse',
-  'profit-estimator': 'Profit Estimator',
-  'profit-estimator-per-gigawatt': 'Profit Estimator per GW',
-  'gpu-specs': 'Chip Specs',
-  submissions: 'Submissions',
-  operatorx: 'OperatorX',
-  collectivex: 'CollectiveX',
-  'agentic-workload-explorer': 'Agentic Workloads',
-  'current-inferencex-image': 'Images',
-  video: 'VideoGenX',
-  feedback: 'Feedback',
-};
 
 const PRIMARY_TABS = DASHBOARD_ROUTES.filter((route) => route.navGroup === 'primary');
 const GATED_TABS = DASHBOARD_ROUTES.filter((route) => route.navGroup === 'feature-gated');
@@ -242,10 +214,7 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
   };
 
   return (
-    <div className="mb-1 lg:mb-2" data-slot="dashboard-sections">
-      {isInferenceDashboardPath(pathname) && (
-        <SupportersBar locale={locale} placement="inference_dashboard" />
-      )}
+    <div className="first:-mt-4" data-slot="dashboard-sections">
       <div className="vt-dashboard-tabs" data-slot="dashboard-navigation">
         <MobileTabStrip
           ariaLabel={locale === 'zh' ? '选择图表' : 'Select Chart'}
@@ -265,7 +234,7 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
           }}
         />
 
-        <div className="hidden overflow-x-auto border-b border-border/30 lg:block">
+        <div className="hidden overflow-x-auto border-b border-border lg:block">
           <nav
             ref={navRef}
             data-testid="chart-section-tabs"
@@ -470,7 +439,7 @@ function MobileTabStrip({
       aria-label={ariaLabel}
       data-testid="mobile-chart-select"
       onScroll={updateEdges}
-      className="no-scrollbar relative flex gap-6 overflow-x-auto overscroll-x-contain border-b border-border/30 lg:hidden"
+      className="no-scrollbar relative flex gap-5 min-[360px]:gap-7 overflow-x-auto overscroll-x-contain border-b border-border lg:hidden"
       style={{
         maskImage: `linear-gradient(to right, ${edges.start ? 'transparent' : 'black'}, black 2rem, black calc(100% - 2.5rem), ${edges.end ? 'transparent' : 'black'})`,
       }}

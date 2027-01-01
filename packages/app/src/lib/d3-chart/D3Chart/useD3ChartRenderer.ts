@@ -383,6 +383,9 @@ export function useD3ChartRenderer<T>(props: D3ChartProps<T>, deps: RendererDeps
   const dataPhaseYScale = dataIdentity ? null : yScaleConfig;
   const dataPhaseLayers = dataIdentity ? null : layers;
   const dataPhaseTooltip = dataIdentity ? null : tooltipConfig;
+  const preserveView = zoomConfig?.enabled && zoomConfig.preserveViewOnResize;
+  const insetX = preserveView ? margin.left + margin.right : 0;
+  const insetY = preserveView ? margin.top + margin.bottom : 0;
 
   useLayoutEffect(() => {
     const source = svgRef.current;
@@ -469,17 +472,41 @@ export function useD3ChartRenderer<T>(props: D3ChartProps<T>, deps: RendererDeps
     {
       if (!svgRef.current || !tooltipRef.current) return;
 
-      zoomTransformRef.current = d3.zoomTransform(svgRef.current);
-
-      const existingGroup = d3.select(svgRef.current).select<SVGGElement>('.zoom-group');
-      const previousGeometry =
-        transitionDuration && (dataChanged || scalesChanged) && !existingGroup.empty()
-          ? captureTransitionGeometry(existingGroup)
-          : null;
-
       const layout = layoutRef.current;
       if (!layout) return;
       const { width, height, zoomGroup, g } = layout;
+      const previous = renderContextRef.current;
+      const resized =
+        preserveView &&
+        previous &&
+        previous.width > 0 &&
+        previous.height > 0 &&
+        width > 0 &&
+        height > 0 &&
+        (width !== previous.width || height !== previous.height);
+      const sourceTransform = d3.zoomTransform(svgRef.current);
+      zoomTransformRef.current = sourceTransform;
+      if (resized) {
+        // D3 translates in plot pixels. Replay the same window on the new axes,
+        // or finish a running reset before its old tween can overwrite the view.
+        const resetting = d3.active(svgRef.current, 'zoom');
+        if (resetting) d3.select(svgRef.current).interrupt('zoom');
+        zoomTransformRef.current = resetting
+          ? d3.zoomIdentity.scale(zoomConfig.defaultZoomK ?? 1)
+          : d3.zoomIdentity
+              .translate(
+                sourceTransform.x * (width / previous.width),
+                sourceTransform.y * (height / previous.height),
+              )
+              .scale(sourceTransform.k);
+      }
+
+      const existingGroup = d3.select(svgRef.current).select<SVGGElement>('.zoom-group');
+      const previousGeometry =
+        !resized && transitionDuration && (dataChanged || scalesChanged) && !existingGroup.empty()
+          ? captureTransitionGeometry(existingGroup)
+          : null;
+
       const renderGroup = clipContent ? zoomGroup : g;
       const tooltip = d3.select(tooltipRef.current);
 
@@ -955,6 +982,9 @@ export function useD3ChartRenderer<T>(props: D3ChartProps<T>, deps: RendererDeps
     dataJoinIdentity,
     dimensions.width,
     dimensions.height,
+    preserveView,
+    insetX,
+    insetY,
     chartId,
     dataPhaseXScale,
     dataPhaseYScale,

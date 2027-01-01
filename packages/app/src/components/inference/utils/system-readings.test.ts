@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { curveMonotoneX, path } from 'd3';
 
 import {
   rankSystems,
@@ -68,6 +69,34 @@ describe('system readings at one interactivity', () => {
     expect(relativeChange(Infinity, 1)).toBeNull();
     expect(rankSystems([reading('b200_vllm', null)])).toEqual([]);
   });
+
+  for (const scale of ['linear', 'log'] as const) {
+    it(`matches the drawn D3 curve between unevenly spaced runs on a ${scale} axis`, () => {
+      const points = [
+        { x: 125, y: 510 },
+        { x: 215, y: 285 },
+        { x: 260, y: 270 },
+        { x: 540, y: 83 },
+      ];
+      const project = scale === 'log' ? Math.log : (x: number) => x;
+      const invert = scale === 'log' ? Math.exp : (x: number) => x;
+      const trace = path();
+      let segments = 0;
+      // Sample the midpoint of each cubic D3 draws, independently of the
+      // interpolator used for the readout. The Bezier weights are 1:3:3:1.
+      trace.bezierCurveTo = (x1, y1, x2, y2, x3, y3) => {
+        const start = points[segments++];
+        const x = invert((project(start.x) + 3 * x1 + 3 * x2 + x3) / 8);
+        const y = (start.y + 3 * y1 + 3 * y2 + y3) / 8;
+        expect(readCurveAt(points, x, scale)).toBeCloseTo(y, 9);
+      };
+      const curve = curveMonotoneX(trace);
+      curve.lineStart();
+      for (const { x, y } of points) curve.point(project(x), y);
+      curve.lineEnd();
+      expect(segments).toBe(points.length - 1);
+    });
+  }
 
   it('only ranks supported higher-is-better metrics', () => {
     for (const key of ['y_tokensPerDollarH', 'y_tokensPerDollarR', 'y_tpPerGpu'])

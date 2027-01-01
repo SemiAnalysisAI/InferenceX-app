@@ -1,5 +1,5 @@
 // @test-environment jsdom
-import { act, createElement } from 'react';
+import { act, createElement, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import * as d3 from 'd3';
 import { afterEach, beforeEach, expect, it, vi, mock } from 'bun:test';
@@ -7,7 +7,7 @@ import { settle, stubGlobal, unstubAllGlobals } from '@/test/helpers';
 
 import { isChartZoomed } from '../zoom-state';
 import { D3Chart } from './D3Chart';
-import type { CustomLayerConfig, D3ChartProps } from './types';
+import type { CustomLayerConfig, D3ChartHandle, D3ChartProps } from './types';
 
 const actual = { ...(await import('@/lib/d3-chart/dynamic-margins')) };
 mock.module('@/lib/d3-chart/dynamic-margins', () => ({
@@ -132,6 +132,22 @@ async function zoomIn() {
   flushFrames();
   await settle();
 }
+
+it('keeps programmatic zoom on the same axes and reset state as a gesture', async () => {
+  const ref = createRef<D3ChartHandle>();
+  const event = 'focus_point_reset';
+  act(() => root.render(createElement(D3Chart<Datum>, { ...props(event, 'interactivity'), ref })));
+  flushFrames();
+  await settle();
+  const scales = ref.current!.getScales();
+  const transform = d3.zoomIdentity.translate(-100, -60).scale(3);
+  act(() => ref.current!.zoomTo!(transform));
+  expect(d3.zoomTransform(ref.current!.getSvgElement()!)).toEqual(transform);
+  expect(isChartZoomed(event)).toBe(true);
+  expect(ref.current!.getScales()?.xScale.domain()).toEqual(scales!.xScale.domain());
+  act(() => ref.current!.zoomTo!(d3.zoomIdentity));
+  expect(isChartZoomed(event)).toBe(false);
+});
 
 const drawnLabels = () =>
   container.querySelector<SVGGElement>('.zoom-group')?.dataset.labels ?? null;

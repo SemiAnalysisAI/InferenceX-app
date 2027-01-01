@@ -127,19 +127,19 @@ afterEach(() => {
   unstubAllGlobals();
 });
 
-function mount() {
+function mount({ centerOnEnter = false } = {}) {
   act(() =>
     root.render(
       <QueryClientProvider client={client}>
         <UnofficialRunProvider showBanner={false}>
           <GlobalFilterProvider
             initialModel={Model.Kimi_K3_1_Pro}
-            initialScenario={Scenario.AgenticTraces}
+            initialScenario={centerOnEnter ? undefined : Scenario.AgenticTraces}
             initialPrecisions={[Precision.FP4]}
           >
             <InferenceProvider activeTab="inference">
               <Actions />
-              <ChartDisplay />
+              <ChartDisplay centerOnEnter={centerOnEnter} />
             </InferenceProvider>
           </GlobalFilterProvider>
         </UnofficialRunProvider>
@@ -159,6 +159,16 @@ async function expectRetryToRepair() {
 }
 
 describe('ChartDisplay after a failed request', () => {
+  it('keeps the entry error visible until the user retries availability', async () => {
+    failing = /\/availability\/compact/;
+    mount({ centerOnEnter: true });
+    await settled(() => expect(loadError()).not.toBeNull());
+    expect(client.getQueryState(['availability'])?.fetchStatus).toBe('idle');
+    expect(client.getQueryState(['availability'])?.errorUpdateCount).toBe(1);
+    await expectRetryToRepair();
+    expect(client.getQueryState(['availability'])?.status).toBe('success');
+  });
+
   it('offers to retry the rows instead of loading forever', async () => {
     failing = /\/benchmarks\?/;
     mount();

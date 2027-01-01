@@ -16,6 +16,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } fro
 import { createPortal } from 'react-dom';
 
 import { useResultsBeforeNavigation } from '@/components/dashboard/navigation-order';
+import { InferenceXWordmark } from '@/components/header/inferencex-wordmark';
 import { AtomEngineFootnote } from '@/components/ui/atom-engine-footnote';
 import { track } from '@/lib/analytics/analytics';
 import { analyticsPlacement } from '@/lib/analytics/placement';
@@ -70,7 +71,7 @@ import {
   type Pricing,
   type Reading,
 } from './benchmark-data';
-import { comparisonDomain } from './benchmark-scale';
+import { comparisonDomain, seriesSlots } from './benchmark-scale';
 import { benchmarkWarnings, isNonstandardPreview } from './benchmark-warnings';
 import styles from './benchmark.module.css';
 
@@ -84,7 +85,7 @@ interface Props {
   runIndexByUrl: Record<string, number>;
   loading: boolean;
   modelPicker: ReactNode;
-  onFull: () => void;
+  onFull: (committed: BenchmarkSelection | null) => void;
 }
 
 type Panel = 'price' | 'speed' | 'choose' | 'details' | 'point' | 'rates' | 'coverage' | 'method';
@@ -94,6 +95,16 @@ const OPTIONS: Pricing[] = ['own', 'use', 'rental', 'chip'];
 function pricingMetric(option: Pricing) {
   if (option === 'chip') return 'y_tpPerGpu';
   return `y_${metricForCostTier('tokensPerDollar', option === 'rental' ? 'rental' : 'hyperscaler')}`;
+}
+
+// ChartDisplay keys the benchmark by model, filters and snapshot. Within that
+// scope, remember the last visible leaders of the current run across speed edits.
+function useRankingSlots(source: string, leaders: Reading[], paused: boolean) {
+  const keys = leaders.map((row) => row.gpu);
+  const [saved, setSaved] = useState(() => ({ source, slots: seriesSlots(keys) }));
+  const slots = seriesSlots(keys, saved.source === source ? saved.slots : undefined);
+  if (!paused && slots !== saved.slots) setSaved({ source, slots });
+  return keys.map((gpu) => slots.indexOf(gpu));
 }
 
 export function AcceleratorBenchmark({
@@ -152,17 +163,16 @@ export function AcceleratorBenchmark({
   const readings = readingsAt(curves, speed);
   const ranked = rankSystems(readings);
   const names = new Map(systems(curves));
+  const name = (gpu: string) => names.get(gpu) ?? HW_REGISTRY[gpu]?.label ?? gpu.toUpperCase();
   // Keep the selected pair through a price preview, including when data disappears.
   if (pair) {
     for (const gpu of [pair.subject, pair.baseline]) {
       if (!names.has(gpu))
-        names.set(
-          gpu,
-          (last ?? previous)?.curves.find((c) => c.gpu === gpu)?.name ?? gpu.toUpperCase(),
-        );
+        names.set(gpu, (last ?? previous)?.curves.find((c) => c.gpu === gpu)?.name ?? name(gpu));
     }
   }
   const selected = pair;
+  const ranges = useMemo(() => speedRanges(curves, selected), [curves, selected]);
   const comparison = selected ? compareAt(readings, selected) : null;
   // Keep the range mounted through a gap during a drag. In the normal case,
   // the chart and table always refer to exactly the same set of systems.
@@ -177,13 +187,21 @@ export function AcceleratorBenchmark({
         ? rankSystems(fallback)
         : ranked;
   const displayed = selected ? plotted : ranked;
-  const warnings = benchmarkWarnings(displayed, selectedModel, locale);
+  const warnings = benchmarkWarnings(displayed, selectedModel, locale, gap ? undefined : speed);
   const domain = selected ? comparisonDomain(curves, selected, committed) : null;
   const viewAnchor = anchor ?? domain?.anchor ?? committed;
+  const leaders = plotted.slice(0, 3);
+  // A pair has fixed subject/baseline roles. Neither it nor a draft price
+  // should replace the ranking's colors when the reader returns.
+  const rankingSlots = useRankingSlots(
+    source,
+    selected ? [] : leaders,
+    loading || last !== null || selected !== null,
+  );
+  const slots = selected ? [0, 1] : rankingSlots;
   const maximum = domain?.maximum ?? Math.max(max, committed);
   const reversal =
     selected && drag === null ? reversalAtTick(curves, selected, speed, viewAnchor, maximum) : null;
-  const name = (gpu: string) => names.get(gpu) ?? gpu.toUpperCase();
   const pairName = (p: Pair) => `${name(p.subject)} ${t.vs} ${name(p.baseline)}`;
   const precision = selectedPrecisions
     .map((value) => getPrecisionLabel(value as Precision))
@@ -319,6 +337,7 @@ export function AcceleratorBenchmark({
   function exportRows() {
     if (loading || (selected ? !comparison : ranked.length === 0)) return;
     const body = benchmarkCsv({
+      locale,
       model: selectedModel,
       date: selectedRunDate,
       metric: selectedYAxisMetric,
@@ -360,9 +379,7 @@ export function AcceleratorBenchmark({
         className={styles.brand}
         onClick={() => track('inference_benchmark_home_clicked')}
       >
-        <span>
-          Inference<span>X</span>
-        </span>
+        <InferenceXWordmark />
       </a>
       {selected ? (
         <button
@@ -386,7 +403,6 @@ export function AcceleratorBenchmark({
   const prompt = speed > 0 ? `${speed} tok/s/user` : '';
   const inRange = /^\d+$/u.test(input) && Number(input) >= min && Number(input) <= max;
   const safeInput = panel === 'speed' && inRange && hasReading(curves, pair, Number(input));
-  const ranges = panel === 'speed' ? speedRanges(curves, selected) : [];
   const explanation = selected ? (
     comparison ? (
       <>
@@ -435,7 +451,8 @@ export function AcceleratorBenchmark({
               className={styles.pairHeading}
               onClick={() => open('choose')}
             >
-              {pairName(selected)} <ChevronDown size={20} />
+              {name(selected.subject)} <span>{t.vs}</span> {name(selected.baseline)}
+              <ChevronDown size={20} />
             </button>
           ) : (
             modelPicker
@@ -448,7 +465,7 @@ export function AcceleratorBenchmark({
             <button
               data-testid="benchmark-full-controls"
               type="button"
-              onClick={onFull}
+              onClick={() => onFull(loading || !range ? null : { source, pair, target: committed })}
               aria-label={t.full}
               title={t.fullNote}
             >
@@ -527,7 +544,8 @@ export function AcceleratorBenchmark({
               )}
               {plotted.length > 0 ? (
                 <BenchmarkPlot
-                  curves={plotted}
+                  ranges={ranges}
+                  curves={leaders.map((row, i) => ({ ...row, slot: slots[i] }))}
                   pairMode={selected !== null}
                   anchor={viewAnchor}
                   maximum={maximum}
@@ -606,11 +624,23 @@ export function AcceleratorBenchmark({
                   </button>
                   <span>{estimate}</span>
                 </div>
+                {ranked.length > 3 && (
+                  <p className={styles.plotKey}>
+                    {locale === 'zh'
+                      ? `图表显示 ${ranked.length} 款加速器中的前 3 款`
+                      : `Top 3 of ${ranked.length} accelerators plotted`}
+                  </p>
+                )}
                 <ol className={styles.ranking} data-testid="system-ranking">
                   {ranked.map((item, i) => (
                     <li key={item.gpu}>
                       <button type="button" className={styles.system} onClick={() => inspect(item)}>
-                        <span style={{ color: i < 3 ? ink(i, item.runIndex) : undefined }}>
+                        <span
+                          className={styles.place}
+                          style={
+                            i < 3 ? { backgroundColor: ink(slots[i], item.runIndex) } : undefined
+                          }
+                        >
                           {i + 1}
                         </span>
                         <span className={styles.name}>
@@ -620,7 +650,18 @@ export function AcceleratorBenchmark({
                             {selectedPrecisions.length > 1 && ` · ${item.precision.toUpperCase()}`}
                           </small>
                         </span>
-                        <span>{formatValue(item.value)}</span>
+                        <span className={styles.score}>{formatValue(item.value)}</span>
+                        <ChevronRight className={styles.inspect} size={16} aria-hidden />
+                        {current.value > 0 && item.value >= 0 && (
+                          <i aria-hidden className={styles.track}>
+                            <i
+                              style={{
+                                width: `${(100 * item.value) / current.value}%`,
+                                backgroundColor: i < 3 ? ink(slots[i], item.runIndex) : undefined,
+                              }}
+                            />
+                          </i>
+                        )}
                       </button>
                     </li>
                   ))}

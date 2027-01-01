@@ -237,20 +237,41 @@ describe('ThemedFigureImage', () => {
     );
   });
 
-  it('pairs the noscript fallback source with its own candidates', () => {
+  it('pairs the light noscript image with its own candidates and full-size link', () => {
     const markup = renderToStaticMarkup(
       <ThemedFigureImage
         srcLight="/light-1200.png"
         srcDark="/dark.png"
         srcSetLight="/light-640.png 640w, /light-1200.png 1200w"
+        srcSetDark="/dark-640.png 640w"
+        originalLight="/light-original.png"
+        originalDark="/dark-original.png"
+        fullSizeLabel="Open original"
         alt="Throughput chart"
         loading="lazy"
         className="chart"
       />,
     );
     const noscript = markup.slice(markup.indexOf('<noscript>'));
+    expect(markup).toContain('href="/light-original.png"');
+    expect(noscript).toContain('src="/light-1200.png"');
+    expect(noscript).toContain('/light-640.png 640w, /light-1200.png 1200w');
+    expect(noscript).not.toContain('/dark');
+  });
+
+  it('retains the original in noscript if only a dark file exists', () => {
+    const markup = renderToStaticMarkup(
+      <ThemedFigureImage
+        srcDark="/dark.png"
+        fullSizeLabel="Open original"
+        alt="Throughput chart"
+        loading="lazy"
+        className="chart"
+      />,
+    );
+    expect(markup).toContain('href="/dark.png"');
+    const noscript = markup.slice(markup.indexOf('<noscript>'));
     expect(noscript).toContain('src="/dark.png"');
-    expect(noscript).not.toContain('srcSet');
-    expect(noscript).not.toContain('srcset');
+    expect(noscript).not.toMatch(/srcset/i);
   });
 });

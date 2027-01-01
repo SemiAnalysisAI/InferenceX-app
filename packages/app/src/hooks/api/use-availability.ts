@@ -10,6 +10,6 @@ export function availabilityQueryOptions() {
   });
 }
 
-export function useAvailability() {
-  return useQuery(availabilityQueryOptions());
+export function useAvailability(enabled = true) {
+  return useQuery({ ...availabilityQueryOptions(), enabled });
 }

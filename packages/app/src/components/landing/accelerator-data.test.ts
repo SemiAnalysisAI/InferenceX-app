@@ -1,6 +1,7 @@
 import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
 import { afterEach, describe, expect, it } from 'bun:test';
 
+import { mixedPoolHardware } from '@/lib/catalog/pool-specs';
 import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
 import {
   type AcceleratorCurve,
@@ -140,6 +141,27 @@ describe('landing accelerator snapshot', () => {
     expect(landingTestDate(row, 375)).toBeNull();
     expect(landingTestDate(row, 400)).toBe(recent);
     expect(landingTestDate(curve('b200', 50), 300)).toBe(older);
+  });
+
+  it('keeps both chips on mixed points without inferring hardware from pool sizes alone', async () => {
+    const counts = { prefillGpus: 8, decodeGpus: 8 };
+    const points = [
+      { ...point(300, 160), ...counts, prefillHw: 'b200', decodeHw: 'sn50' },
+      { ...point(400, 100), ...counts, prefillHw: null, decodeHw: null },
+    ];
+    stubGlobal('fetch', () =>
+      reply({ params: { model, date: null }, series: [series('sn50_vllm', points)] }),
+    );
+    const { curves } = await fetchAcceleratorSnapshot(signal);
+    const [row] = landingReadings(curves, 350);
+    expect(row.value).toBe(130);
+    expect(mixedPoolHardware(row.points[0])).toEqual({
+      prefillHw: 'b200',
+      decodeHw: 'sn50',
+      prefillChips: 8,
+      decodeChips: 8,
+    });
+    expect(mixedPoolHardware(row.points[1])).toBeNull();
   });
 
   it('distinguishes an empty view from an unavailable one', async () => {

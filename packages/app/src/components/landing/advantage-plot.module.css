@@ -1,0 +1,204 @@
+.plot {
+  position: relative;
+  isolation: isolate;
+  padding-bottom: 22px;
+  height: var(--advantage-height, clamp(208px, 32vw, 300px));
+  color: var(--ix-series-b);
+  font-size: var(--text-xs);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.frame {
+  position: relative;
+  height: 100%;
+  overflow-x: clip;
+  border-bottom: 1px solid #393d4533;
+  pointer-events: none;
+}
+
+.surface,
+.range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.axis,
+.edge,
+.mesh,
+.ticks {
+  vector-effect: non-scaling-stroke;
+  fill: none;
+}
+
+.edge {
+  stroke-width: 1.6;
+}
+
+.axis {
+  stroke: #393d4582;
+}
+
+.mesh {
+  stroke: #ffffff75;
+  stroke-width: 0.55;
+}
+
+.ticks {
+  stroke: #393d4570;
+}
+
+.tick,
+.zero,
+.region {
+  position: absolute;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.tick {
+  top: calc(100% + 5px);
+  transform: translateX(-50%);
+}
+
+.region {
+  container-type: inline-size;
+  margin-block: 5px;
+}
+
+.leader {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: #fff;
+  box-shadow: 0 1px 3px #3828201c;
+}
+
+.leader strong {
+  font-weight: 650;
+}
+
+@container (width < 6.25rem) {
+  .leader[data-wide] span {
+    display: none;
+  }
+}
+
+@container (width < 5.125rem) {
+  .leader span {
+    display: none;
+  }
+}
+
+@container (width < 4.125rem) {
+  .leader[data-wide] {
+    display: none;
+  }
+}
+
+@container (width < 3rem) {
+  .leader {
+    display: none;
+  }
+}
+
+.zero {
+  margin-block: 5px;
+  padding: 0 2px;
+  border-radius: 3px;
+  background: #fff;
+}
+
+.cursor {
+  position: absolute;
+  inset-block: 0;
+  width: 1.5px;
+  transform: translateX(-50%);
+  background: linear-gradient(transparent, #23232399 20%, #232323 64%);
+  box-shadow: 1px 0 #ffffff80;
+}
+
+.pin,
+.grip {
+  position: absolute;
+  display: grid;
+  place-items: center;
+}
+
+.pin {
+  height: 22px;
+  width: 22px;
+  border: 4px solid white;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow:
+    0 2px 5px #28120952,
+    0 0 0 4px #ffffff50;
+}
+
+.plot:active .pin {
+  box-shadow:
+    0 3px 10px #28120952,
+    0 0 0 7px #ffffff80;
+}
+
+.grip {
+  bottom: 0;
+  width: 38px;
+  height: 24px;
+  border-radius: 9px;
+  transform: translateX(-50%);
+  background: #222326;
+  color: white;
+  box-shadow: 0 2px 2px #28120922;
+}
+
+.range {
+  margin: 0;
+  padding: 0;
+  appearance: none;
+  opacity: 0;
+  cursor: ew-resize;
+  touch-action: pan-y pinch-zoom;
+}
+
+/* The visible grip is drawn separately. Map the native track edge to edge. */
+.range::-webkit-slider-thumb {
+  appearance: none;
+  width: 0;
+  height: 44px;
+}
+
+.range::-moz-range-thumb {
+  width: 0;
+  height: 44px;
+  border: 0;
+}
+
+.plot:has(.range:focus-visible) {
+  outline: 2px solid var(--ix-series-a);
+  outline-offset: -2px;
+}
+
+@media (forced-colors: active) {
+  .frame {
+    visibility: hidden;
+  }
+  .range {
+    opacity: 1;
+    appearance: auto;
+  }
+  .range::-webkit-slider-thumb {
+    appearance: auto;
+    width: auto;
+  }
+  .range::-moz-range-thumb {
+    width: auto;
+  }
+}

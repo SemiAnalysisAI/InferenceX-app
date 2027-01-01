@@ -1,5 +1,6 @@
 import { CANVAS_POINT_SURFACE_CLASS } from '@/lib/d3-chart/layers/canvas-points';
 
+import { expectObservedChartWidth } from '../support/chart-width';
 import { selectXAxisMode } from '../support/e2e';
 import { expandLegendAdvanced } from '../support/legend-advanced';
 import { type ScatterPoint, triggerAtPoint, visiblePoints } from '../support/scatter-points';
@@ -19,7 +20,11 @@ const inPlot = (points: ScatterPoint[]) =>
       `.${CANVAS_POINT_SURFACE_CLASS}`,
     )!;
     return (
-      point.x >= 0 && point.x <= plot.clientWidth && point.y >= 0 && point.y <= plot.clientHeight
+      point.interactive &&
+      point.x >= 0 &&
+      point.x <= plot.clientWidth &&
+      point.y >= 0 &&
+      point.y <= plot.clientHeight
     );
   });
 
@@ -298,44 +303,50 @@ describe('URL Parameter Persistence', () => {
       expandLegendAdvanced();
       cy.get('#scatter-log-scale').first().click();
 
-      cy.get('[data-testid="scatter-graph"] [data-testid="d3-chart-svg"]')
-        .first()
-        .then(($svg) => {
-          const svg = $svg[0] as unknown as SVGSVGElement & { __zoom?: { k: number } };
-          const bounds = svg.getBoundingClientRect();
-          for (let i = 0; i < 2; i += 1) {
-            svg.dispatchEvent(
-              new WheelEvent('wheel', {
-                deltaY: -240,
-                clientX: bounds.x + bounds.width / 2,
-                clientY: bounds.y + bounds.height / 2,
-                shiftKey: true,
-                bubbles: true,
-                cancelable: true,
-              }),
-            );
-          }
-          expect(svg.__zoom?.k, 'active zoom scale').to.be.greaterThan(1);
-        });
+      const chart = '#chart-0';
+      const yAxis = `${chart} svg text[transform="rotate(-90)"]`;
+      cy.get(yAxis).should('have.text', 'Token Throughput per Chip (tok/s/chip)');
+      expectObservedChartWidth('chart-0');
+      cy.get(`${chart} [data-testid="d3-chart-svg"]`).then(($svg) => {
+        const svg = $svg[0] as unknown as SVGSVGElement & { __zoom?: { k: number } };
+        const bounds = svg.getBoundingClientRect();
+        for (let i = 0; i < 2; i += 1) {
+          svg.dispatchEvent(
+            new WheelEvent('wheel', {
+              deltaY: -240,
+              clientX: bounds.x + bounds.width / 2,
+              clientY: bounds.y + bounds.height / 2,
+              shiftKey: true,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+        }
+        expect(svg.__zoom?.k, 'active zoom scale').to.be.greaterThan(1);
+      });
 
-      cy.get('[data-testid="yaxis-metric-selector"]').click('right', { force: true });
-      cy.contains('[data-select-option]', 'Input Token Throughput per Chip').click({ force: true });
+      cy.get('[data-testid="yaxis-metric-selector"]').click('right');
+      cy.contains('[data-select-option]', 'Input Token Throughput per Chip').click({
+        scrollBehavior: 'center',
+      });
       cy.get('[data-testid="yaxis-metric-selector"]').should(
         'contain.text',
         'Input Token Throughput per Chip',
       );
 
-      cy.scatterPoints()
+      // The selector updates before the plot commits its new axes. A hover on the
+      // previous canvas can otherwise target a point that has already been replaced.
+      cy.get(yAxis).should('contain.text', 'Input Token Throughput per Chip (tok/s/chip)');
+      expectObservedChartWidth('chart-0');
+      cy.scatterPoints(chart)
         .should((points) => expect(inPlot(points)).to.not.be.empty)
         .then((points) => {
           const point = inPlot(points)[0];
           triggerAtPoint(point, 'mousemove');
-          cy.get('[data-testid="scatter-graph"] .vertical-ruler')
-            .first()
+          cy.get(`${chart} .vertical-ruler`)
             .invoke('attr', 'x1')
             .then((x) => expect(Number(x)).to.be.closeTo(point.x, 1));
-          cy.get('[data-testid="scatter-graph"] .horizontal-ruler')
-            .first()
+          cy.get(`${chart} .horizontal-ruler`)
             .invoke('attr', 'y1')
             .then((y) => expect(Number(y)).to.be.closeTo(point.y, 1));
         });

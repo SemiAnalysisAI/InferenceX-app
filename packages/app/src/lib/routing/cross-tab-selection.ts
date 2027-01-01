@@ -108,6 +108,12 @@ export function crossTabParams(
   // A reader who picked anything on another model than inference's took that model with them.
   const liveModel = profitPicks.g_model ?? live.get('g_model');
   const pickedHere = Object.keys(profitPicks).length > 0;
+  // An intentional model, precision or hardware pick supersedes the previous comparison.
+  if (pickedHere) {
+    next.delete('i_accelerators');
+    next.delete('i_speed');
+    next.delete('i_full');
+  }
   if (pickedHere && liveModel && liveModel !== next.get('g_model')) {
     next.set('g_model', liveModel);
     next.delete('i_active');

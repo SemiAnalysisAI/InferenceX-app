@@ -1,6 +1,7 @@
 import type { Result } from 'axe-core';
 
 import { checkA11y } from '../support/axe';
+import { assertLightSite } from '../support/theme';
 
 const OVERVIEW_SURFACE = '[data-testid="overview-page"]';
 
@@ -42,13 +43,13 @@ function reportViolations(violations: Result[]): void {
 describe('Overview accessibility', () => {
   for (const { name, path, comparison, tier } of OVERVIEW_ROUTES) {
     for (const theme of OVERVIEW_THEMES) {
-      it(`has no WCAG 2.0/2.1 A or AA violations in the ${name} view using the ${theme} theme`, () => {
+      it(`has no WCAG 2.0/2.1 A or AA violations in ${name} with a saved ${theme} preference`, () => {
         cy.visit(path, {
           onBeforeLoad(win) {
             win.localStorage.setItem('theme', theme);
           },
         });
-        cy.get('html').should(theme === 'dark' ? 'have.class' : 'not.have.class', 'dark');
+        assertLightSite(theme);
         cy.get(OVERVIEW_SURFACE).should('be.visible');
         // The page is prerendered with the default controls and loads a shared URL's controls
         // after hydration, dimming the matrix meanwhile. Audit the settled matrix, not the fade.

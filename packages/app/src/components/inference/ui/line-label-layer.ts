@@ -2,7 +2,7 @@ import * as d3 from 'd3';
 
 import { pointNearestX } from '@/components/inference/ui/line-label-anchor';
 import { whiteTextFill } from '@/lib/charts/dynamic-colors';
-import { setAttrIfChanged, setStyleIfChanged } from '@/lib/d3-chart/chart-update';
+import { setAttrIfChanged, setStyleIfChanged, writeAttrs } from '@/lib/d3-chart/chart-update';
 import { POINT_LABEL_ANCHOR_CLASS } from '@/lib/d3-chart/layers/canvas-point-registry';
 import { childPointLabel } from '@/lib/d3-chart/layers/scatter-points';
 import { chartFont, measureTextWidth } from '@/lib/d3-chart/dynamic-margins';
@@ -122,6 +122,8 @@ interface PillLayoutItem {
 export interface PillOccluder {
   key: string;
   points: readonly CartesianPoint[];
+  /** Give a selected curve the first choice of free label space. */
+  preferred?: boolean;
   /** A notice's arrow, which no pill can seem to name, so pills may stand right beside it. */
   isArrow?: boolean;
 }
@@ -129,11 +131,15 @@ export interface PillOccluder {
 const NARROW_PLOT_WIDTH = 360;
 /** A phone-width plot names at most this many curves. */
 export const NARROW_PILL_LIMIT = 3;
+const WIDE_ACCELERATOR_LIMIT = 5;
 const NARROW_PILL_FONT_SIZE = 11;
 const NARROW_PILL_SHARE = 0.45;
 
-export function pillWidthBudget(plotWidth: number): number {
-  return plotWidth < NARROW_PLOT_WIDTH ? plotWidth * NARROW_PILL_SHARE : Infinity;
+export function pillWidthBudget(plotWidth: number, seriesCount = 0): number {
+  if (plotWidth < NARROW_PLOT_WIDTH) return plotWidth * NARROW_PILL_SHARE;
+  // On a busy dashboard, wrap the framework beneath the chip instead of
+  // requiring a free horizontal strip the width of a long engine name.
+  return seriesCount > WIDE_ACCELERATOR_LIMIT ? 124 : Infinity;
 }
 
 const MAX_PILL_LINES = 3;
@@ -144,13 +150,16 @@ type PillText = d3.Selection<SVGTextElement, LineLabelPlacement, null, undefined
 
 const pillTextSize = (text: PillText) => Number.parseFloat(text.attr('font-size'));
 
-/** Measures text as this pill draws it, with engine names swapped for or prefixed by their logos. */
-export function pillTextMeasure(text: PillText): (value: string, weight: string) => number {
+/** Measure the same engine names or wordmarks that will be drawn. */
+export function pillTextMeasure(
+  text: PillText,
+  withLogos = true,
+): (value: string, weight: string) => number {
   const fontSize = pillTextSize(text);
   return (value, weight) => {
     const font = chartFont(fontSize, weight);
     const plain = (part: string) => measureTextWidth(part, font, { whiteSpace: 'pre-wrap' });
-    return plain(value) + engineLogoWidthDelta(value, fontSize, plain);
+    return plain(value) + (withLogos ? engineLogoWidthDelta(value, fontSize, plain) : 0);
   };
 }
 
@@ -412,6 +421,7 @@ function alternateAnchors(
   lines: readonly BoundedOccluder[],
   bounds: RectBounds,
   points = lines.filter((line) => line.key === key).flatMap((line) => line.points),
+  crowded = false,
 ): CartesianPoint[] {
   const inside = points.filter(
     (point) =>
@@ -425,6 +435,13 @@ function alternateAnchors(
   const picked: CartesianPoint[] = [];
   for (let index = step / 2; index < inside.length; index += step) {
     picked.push(inside[Math.floor(index)]);
+  }
+  // Endpoint measurements often have open space above or below a cluster.
+  // Keep the regular samples bounded and include both ends on wide plots.
+  if (crowded && bounds.right - bounds.left >= 720 && inside.length > picked.length) {
+    for (const point of [inside[0], inside.at(-1)!]) {
+      if (!picked.includes(point)) picked.push(point);
+    }
   }
   return picked.sort(
     (a, b) =>
@@ -571,6 +588,17 @@ function cheapestSpot(
   return best;
 }
 
+interface LineLabelDensity {
+  /** A redraw or PNG starts with fresh positions even when the view is zoomed. */
+  zoom?: number;
+  /** Keep every series named when space runs out on a small comparison. */
+  labelEverySeries?: boolean;
+  /** A phone chart normally shows three names. */
+  narrowPillLimit?: number;
+  /** With a full legend, dense plots can name one curve per accelerator near its line. */
+  acceleratorFor?: (seriesId: string) => string;
+}
+
 function layoutPills(
   items: readonly PillLayoutItem[],
   offsetX: number,
@@ -578,17 +606,42 @@ function layoutPills(
   bounds: RectBounds | null,
   obstacles: readonly RectBounds[],
   occluders: readonly PillOccluder[],
-  labelEverySeries: boolean,
-  narrowPillLimit = NARROW_PILL_LIMIT,
+  {
+    labelEverySeries,
+    narrowPillLimit = NARROW_PILL_LIMIT,
+    acceleratorFor,
+    zoom = 1,
+  }: LineLabelDensity,
   keepSpots = false,
 ): void {
   const placed: RectBounds[] = [...obstacles];
   const leaders: Leader[] = [];
   const narrow = bounds !== null && bounds.right - bounds.left < NARROW_PLOT_WIDTH;
-  const limit = narrow ? narrowPillLimit : Infinity;
+  const acceleratorLimit = narrow ? narrowPillLimit : WIDE_ACCELERATOR_LIMIT;
+  // A second engine on the same chip should not displace an entire accelerator.
+  // Count only visible lines. A filter or legend selection restores the full comparison.
+  const named = new Set<string>();
+  if (acceleratorFor && items.length > acceleratorLimit) {
+    for (const { label } of items) {
+      if (label.visible) named.add(acceleratorFor(label.seriesId));
+      if (named.size > acceleratorLimit) break;
+    }
+  }
+  const crowded = named.size > acceleratorLimit;
+  named.clear();
+  const limit = narrow || crowded ? acceleratorLimit : Infinity;
   const maxLeader = narrow ? NARROW_LEADER_MAX_LENGTH : LEADER_MAX_LENGTH;
   const lines = occluders.filter((occluder) => occluder.points.length > 0).map(boundOccluder);
+  const preferred = new Set(lines.filter((line) => line.preferred).map((line) => line.key));
+  const ordered =
+    preferred.size === 0
+      ? items
+      : items.toSorted(
+          (a, b) => Number(preferred.has(b.label.key)) - Number(preferred.has(a.label.key)),
+        );
   let shown = 0;
+  // Entries sharing a row (e.g. multiple precisions) must not all light up together.
+  const focusLabels = new Map<string, SVGGElement>();
 
   const sceneFor = (key: string, local: RectBounds, plot: RectBounds): PillScene => ({
     local,
@@ -604,9 +657,10 @@ function layoutPills(
   };
 
   // A pill keeps its spot through a zoom until the spot is taken or gets too costly.
-  const costLimit = keepSpots ? ZOOMED_COST_LIMIT : Infinity;
+  const zoomed = keepSpots || zoom > 1.001;
+  const costLimit = zoomed ? ZOOMED_COST_LIMIT : Infinity;
   const kept = new Map<SVGGElement, PillSpot>();
-  if (keepSpots && bounds) {
+  if (keepSpots && bounds && !crowded) {
     for (const { node, label } of items) {
       const local = label.visible ? pillLocalBox(node) : null;
       if (!local) continue;
@@ -619,7 +673,8 @@ function layoutPills(
     }
   }
 
-  for (const { node, label, anchors } of items) {
+  for (const { node, label, anchors } of ordered) {
+    delete node.dataset.focusLabel;
     const primary = { x: label.x, y: label.y };
     const tx0 = label.x + offsetX;
     const ty0 = label.y + offsetY;
@@ -637,7 +692,7 @@ function layoutPills(
       const ty = cy + shift.y;
       return { tx, ty, box: pillBoxAt(local, tx, ty) };
     };
-    const ownCurve = anchors && lines.find((line) => line.key === label.key);
+    const ownCurve = (anchors || crowded) && lines.find((line) => line.key === label.key);
     let acrossOwnCurve: ReturnType<typeof placeNear>;
     const placeNear = (anchor: CartesianPoint) => {
       const ax = anchor.x + offsetX;
@@ -691,17 +746,17 @@ function layoutPills(
           const length = Math.hypot(end.x - anchor.x, end.y - anchor.y);
           if (length > maxLeader) continue;
           if (placed.some((other) => rectsStrictlyOverlap(box, other))) continue;
+          if (crowded && leaders.some(([from, to]) => segmentHitsRect(from, to, box))) continue;
           const crossesOwn = ownCurve && coversPath(box, ownCurve);
           if (lines.some((line) => line.key !== label.key && coversPath(box, line, crossesOwn))) {
             continue;
           }
           const moved = Math.hypot(candidate.tx - ax, candidate.ty - ay) > LEADER_MIN_SHIFT;
-          if (
-            moved &&
-            length >= LEADER_MIN_GAP &&
-            leaderCrossesOtherPath(anchor, end, label.key, lines)
-          ) {
-            continue;
+          if (moved && length >= LEADER_MIN_GAP) {
+            if (leaderCrossesOtherPath(anchor, end, label.key, lines)) continue;
+            if (crowded && leaders.some(([from, to]) => segmentsCross(anchor, end, from, to)))
+              continue;
+            if (crowded && placed.some((other) => segmentHitsRect(anchor, end, other))) continue;
           }
           // A caption may cover its own curve as a last resort.
           if (crossesOwn) {
@@ -716,8 +771,16 @@ function layoutPills(
     };
 
     let chosen: PillSpot | undefined;
-    const alternates = alternateAnchors(label.key, primary, lines, bounds, anchors);
-    if (shown < limit && (labelEverySeries || label.anchorEnd)) {
+    const alternates = alternateAnchors(label.key, primary, lines, bounds, anchors, crowded);
+    const accelerator = crowded ? acceleratorFor?.(label.seriesId) : undefined;
+    const selected = preferred.has(label.key);
+    // At the overview scale, prefer an unlabelled series to a long line
+    // through unrelated curves. A zoomed comparison can use open space
+    // beside its points, still subject to the zoomed collision limit.
+    if (
+      shown < limit &&
+      ((selected && zoomed) || (!crowded && (labelEverySeries || label.anchorEnd)))
+    ) {
       // Curves with no point inside the plot (zoomed out of view) are left unlabeled.
       const primaryInside = isInside(primary, bounds);
       const scene = sceneFor(label.key, local, bounds);
@@ -730,7 +793,7 @@ function layoutPills(
           costLimit,
         );
       // Only when every spot is taken does a pill overlap another one.
-      if (!chosen && primaryInside && !keepSpots) {
+      if (!chosen && primaryInside && !zoomed) {
         chosen = { ...clampAt([tx0, ty0]), anchor: primary, moved: false };
       }
       if (chosen) {
@@ -739,20 +802,51 @@ function layoutPills(
           scene.own?.points.findIndex(({ x, y }) => x === anchor.x && y === anchor.y) ?? -1;
         lastSpots.set(node, { ...chosen, point });
       }
-    } else if (shown < limit) {
-      chosen = placeNear(primary);
+    } else if (shown < limit && (accelerator === undefined || !named.has(accelerator))) {
+      if (!crowded || isInside(primary, bounds)) chosen = placeNear(primary);
       for (const anchor of alternates) chosen ??= placeNear(anchor);
-      chosen ??= acrossOwnCurve;
+      if (!crowded || selected) chosen ??= acrossOwnCurve;
     }
+    const hw = crowded && node.dataset.hwKey;
     if (!chosen) {
+      // A crowded overview can omit a caption. Never let a different engine
+      // consume the selected chip's only caption when it didn't supply its value.
+      if (selected && accelerator !== undefined) named.add(accelerator);
       lastSpots.delete(node);
-      const fallback = clampAt([tx0, ty0]);
+      let fallback = clampAt([tx0, ty0]);
+      // The other line labels disappear during legend focus. Reserve a nearby
+      // spot for one otherwise unnamed series, clear of its curve and the guide.
+      if (hw && !focusLabels.has(hw) && isInside(primary, bounds)) {
+        const spot = [primary.x + 8 - local.left, primary.x - 8 - local.right]
+          .flatMap((x) => [
+            clampAt([x, primary.y - 8 - local.bottom]),
+            clampAt([x, primary.y + 8 - local.top]),
+          ])
+          .find(
+            ({ box }) =>
+              !(ownCurve && coversPath(box, ownCurve)) &&
+              !obstacles.some((other) => rectsStrictlyOverlap(box, other)) &&
+              !obstacles.some((other) =>
+                segmentHitsRect(primary, nearestInRect(primary, box), other),
+              ),
+          );
+        if (spot) {
+          fallback = spot;
+          node.dataset.focusLabel = '1';
+          focusLabels.set(hw, node);
+        }
+      }
       node.setAttribute('transform', `translate(${fallback.tx},${fallback.ty})`);
       node.style.opacity = '0';
       node.dataset.visible = '0';
       node.setAttribute(PLACEMENT_HIDDEN_ATTR, '');
-      syncLeader(node, primary, local, fallback.tx, fallback.ty, false);
+      syncLeader(node, primary, local, fallback.tx, fallback.ty, node.dataset.focusLabel === '1');
       continue;
+    }
+    if (hw) {
+      const prior = focusLabels.get(hw);
+      if (prior) delete prior.dataset.focusLabel;
+      focusLabels.set(hw, node);
     }
     if (node.hasAttribute(PLACEMENT_HIDDEN_ATTR)) {
       node.removeAttribute(PLACEMENT_HIDDEN_ATTR);
@@ -762,6 +856,7 @@ function layoutPills(
     node.setAttribute('transform', `translate(${chosen.tx},${chosen.ty})`);
     syncLeader(node, chosen.anchor, local, chosen.tx, chosen.ty, chosen.moved);
     if (!kept.has(node)) occupy(chosen);
+    if (accelerator !== undefined) named.add(accelerator);
     shown++;
   }
 }
@@ -811,8 +906,7 @@ export function placeGradientLabels(
     bounds,
     [...pillObstacles(group, '.line-label'), ...obstacles],
     occluders,
-    false,
-    Infinity,
+    { narrowPillLimit: Infinity },
   );
 }
 
@@ -845,12 +939,16 @@ export function pillObstacles(
   selector = '.line-label, .parallelism-label',
 ): RectBounds[] {
   const boxes: RectBounds[] = [];
-  zoomGroup.selectAll<SVGGElement, unknown>(selector).each(function () {
+  // Even when laying out just one class of labels, reserve the shared speed badge.
+  // The dashed guide can cross labels. Its text needs the full rectangle.
+  zoomGroup.selectAll<SVGGElement, unknown>(`${selector}, .comparison-guide`).each(function () {
     if (this.style.opacity === '0' || this.style.display === 'none') return;
     const match = /translate\((?<tx>[^,]+),(?<ty>[^)]+)\)/u.exec(
       this.getAttribute('transform') ?? '',
     );
-    const background = this.querySelector<SVGRectElement>('.ll-bg, .pl-bg');
+    const background = this.querySelector<SVGRectElement>(
+      '.ll-bg, .pl-bg, .comparison-guide > rect',
+    );
     if (!match?.groups || !background) return;
     const tx = Number(match.groups.tx);
     const ty = Number(match.groups.ty);
@@ -1035,7 +1133,12 @@ export function renderPillSegments<
 }
 
 /** Wraps "GPU (engine) · date" on a phone-width plot, so the date is never cut off. */
-export function wrapDateLabel(text: PillText, label: string, plotWidth: number): void {
+export function wrapDateLabel(
+  text: PillText,
+  label: string,
+  plotWidth: number,
+  withLogos = true,
+): void {
   const budget = pillWidthBudget(plotWidth) - 10;
   const parts = /^(?<gpu>.*?)(?<engine> \([^()]*\))?(?: · (?<date>[^·]*))?$/u.exec(label)?.groups;
   if (!Number.isFinite(budget) || !parts?.gpu) {
@@ -1043,7 +1146,7 @@ export function wrapDateLabel(text: PillText, label: string, plotWidth: number):
     return;
   }
   const { gpu, engine, date } = parts;
-  const measure = pillTextMeasure(text);
+  const measure = pillTextMeasure(text, withLogos);
   const head = [
     { className: 'll-gpu', text: gpu, fill: 'white', weight: '700' },
     ...(engine ? [{ className: 'll-engine', text: engine, fill: 'white', weight: '400' }] : []),
@@ -1072,8 +1175,10 @@ export function wrapDateLabel(text: PillText, label: string, plotWidth: number):
 export function renderLineLabels(
   group: d3.Selection<SVGGElement, unknown, null, undefined>,
   labels: readonly LineLabelPlacement[],
-  options: {
+  options: LineLabelDensity & {
     seriesAttribute: string;
+    /** Full controls uses ink on the plot with a short series-color rule. */
+    direct?: boolean;
     opacity?: number;
     offsetX?: number;
     offsetY?: number;
@@ -1081,19 +1186,16 @@ export function renderLineLabels(
     configureText?: (
       text: d3.Selection<SVGTextElement, LineLabelPlacement, null, undefined>,
       label: LineLabelPlacement,
+      withLogos: boolean,
     ) => void;
     configureGroup?: (
       labelGroup: d3.Selection<SVGGElement, LineLabelPlacement, null, undefined>,
       label: LineLabelPlacement,
     ) => void;
     bounds?: RectBounds | null;
-    /** Show a pill for every visible curve instead of hiding pills that find no clear spot. */
-    labelEverySeries?: boolean;
     occluders?: readonly PillOccluder[];
     /** Boxes no pill may cover, besides the parallelism labels. */
     obstacles?: readonly RectBounds[];
-    /** Pill cap for a plot under 360 px wide: three, unless the chart has few enough lines to name all. */
-    narrowPillLimit?: number;
   },
 ): void {
   const opacity = options.opacity ?? 1;
@@ -1137,22 +1239,29 @@ export function renderLineLabels(
     .style('opacity', (label) => (label.visible ? opacity : 0));
 
   // Phone-width plots get smaller pill text so the pills cover less of the curves.
-  const pillFontSize =
-    bounds !== null && bounds.right - bounds.left < NARROW_PLOT_WIDTH
-      ? NARROW_PILL_FONT_SIZE
-      : CHART_TYPE.lineLabel;
+  const narrow = bounds !== null && bounds.right - bounds.left < NARROW_PLOT_WIDTH;
+  const pillFontSize = narrow ? NARROW_PILL_FONT_SIZE : CHART_TYPE.lineLabel;
+  const direct = options.direct === true;
+  const withLogos = !direct || !narrow;
+  const ink = direct ? 'var(--foreground)' : 'white';
   selection.each(function (label) {
     const labelGroup = d3.select<SVGGElement, LineLabelPlacement>(this);
     options.configureGroup?.(labelGroup, label);
     const text = labelGroup.select<SVGTextElement>(':scope > text.ll-text');
-    text.attr('font-size', px(pillFontSize));
+    writeAttrs(text, { 'font-size': px(pillFontSize), fill: ink });
     const space = iconSpace(options.iconFor?.(label));
     if (space > 0) text.attr('x', space);
     else text.attr('x', null);
-    if (options.configureText) options.configureText(text, label);
+    if (options.configureText) options.configureText(text, label, withLogos);
     else text.text(label.label);
+    if (direct) {
+      text.selectAll<SVGTSpanElement, unknown>(':scope > tspan').each(function () {
+        const secondary = this.matches('.ll-engine, .ll-date, .ll-run, .ll-variant');
+        setAttrIfChanged(this, 'fill', secondary ? 'var(--muted-foreground)' : ink);
+      });
+    }
     const textNode = text.node();
-    if (textNode) reserveEngineLogos(textNode);
+    if (textNode && withLogos) reserveEngineLogos(textNode);
   });
 
   const measured: { node: SVGGElement; label: LineLabelPlacement; bbox: DOMRect }[] = [];
@@ -1167,11 +1276,24 @@ export function renderLineLabels(
     labelGroup.select('.ll-leader').attr('stroke', label.color);
     labelGroup
       .select('.ll-bg')
-      .attr('x', bbox.x - space - 5)
-      .attr('y', bbox.y - 3)
+      .attr('x', bbox.x - space - (direct ? 7 : 5))
+      .attr('y', bbox.y - (direct ? 2 : 3))
       .attr('width', bbox.width + space + 10)
-      .attr('height', bbox.height + 6)
-      .attr('fill', whiteTextFill(label.color));
+      .attr('height', bbox.height + (direct ? 4 : 6))
+      .attr('fill', direct ? 'var(--background)' : whiteTextFill(label.color));
+
+    // Keep the key in the measured margin, aligned with the first line even when the
+    // framework wraps. A short rule cannot be mistaken for another measured point.
+    const rule = labelGroup
+      .selectAll<SVGRectElement, LineLabelPlacement>('.ll-series')
+      .data(direct ? [label] : [])
+      .join((enter) => enter.append('rect').attr('class', 'll-series').attr('width', 2.5));
+    writeAttrs(rule, {
+      x: bbox.x - 7,
+      y: -pillFontSize / 2,
+      height: pillFontSize,
+      fill: label.color,
+    });
 
     labelGroup
       .selectAll<SVGImageElement, LineLabelIconSpec>('.ll-logo')
@@ -1185,9 +1307,11 @@ export function renderLineLabels(
       .attr('width', (d) => d.width)
       .attr('height', (d) => d.height);
 
-    const textNode = node.querySelector<SVGTextElement>(':scope > text.ll-text');
-    if (textNode)
-      drawEngineLogos(node, textNode, textNode.getAttribute('fill') ?? 'white', { onColor: true });
+    // A phone-size rerender may reuse a wide chart's SVG, including its old marks.
+    if (withLogos) {
+      const textNode = node.querySelector<SVGTextElement>(':scope > text.ll-text');
+      if (textNode) drawEngineLogos(node, textNode, ink, { onColor: true });
+    } else labelGroup.selectAll(':scope > g.engine-logo').remove();
   }
 
   layoutPills(
@@ -1197,25 +1321,20 @@ export function renderLineLabels(
     bounds,
     bounds ? [...pillObstacles(group, '.parallelism-label'), ...(options.obstacles ?? [])] : [],
     options.occluders ?? [],
-    options.labelEverySeries ?? false,
-    options.narrowPillLimit,
+    options,
   );
 }
 
 export function updateRenderedLineLabels(
   group: d3.Selection<SVGGElement, unknown, null, undefined>,
   labels: readonly LineLabelPlacement[],
-  options: {
+  options: LineLabelDensity & {
     opacity?: number;
     offsetX?: number;
     offsetY?: number;
     bounds?: RectBounds | null;
     occluders?: readonly PillOccluder[];
     obstacles?: readonly RectBounds[];
-    labelEverySeries?: boolean;
-    narrowPillLimit?: number;
-    /** The zoom factor. Back at 1, give or take rounding, the pills return to their first spots. */
-    zoom?: number;
   } = {},
 ): void {
   const byKey = new Map(labels.map((label) => [label.key, label]));
@@ -1228,6 +1347,7 @@ export function updateRenderedLineLabels(
     const element = d3.select(this);
     const label = byKey.get(element.attr('data-line-key'));
     if (!label) {
+      delete this.dataset.focusLabel;
       element.style('opacity', 0);
       return;
     }
@@ -1243,8 +1363,7 @@ export function updateRenderedLineLabels(
     bounds,
     bounds ? [...pillObstacles(group, '.parallelism-label'), ...(options.obstacles ?? [])] : [],
     options.occluders ?? [],
-    options.labelEverySeries ?? false,
-    options.narrowPillLimit,
+    options,
     (options.zoom ?? Infinity) > 1.001,
   );
 }

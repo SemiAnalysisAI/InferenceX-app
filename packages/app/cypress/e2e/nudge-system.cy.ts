@@ -51,6 +51,21 @@ function waitForRender() {
   );
 }
 
+// An absent nudge is meaningful only after the lazily loaded engine has checked its dismissal.
+function reloadAndWaitForNudgeCheck(clock: Cypress.Clock, key: string) {
+  cy.then(() => {
+    cy.on('window:before:load', (win) => {
+      cy.spy(win.Storage.prototype, 'getItem').as('nudgeStorageRead');
+    });
+  });
+  cy.reload();
+  // The fake clock remains installed on reload. Let the dashboard hydrate and mount its engine.
+  cy.get('@nudgeStorageRead').should((read) => {
+    clock.tick(100);
+    expect(read).to.have.been.calledWith(key);
+  });
+}
+
 const LAUNCH_MODAL_KEY = 'inferencex-landing-news-modal-dismissed';
 
 function showLaunchModal(win: Cypress.AUTWindow) {
@@ -81,6 +96,25 @@ function changeRun(search: string) {
 }
 
 describe('First visit to benchmarks', { testIsolation: true }, () => {
+  for (const [path, control] of [
+    ['/infx/profit-estimator', 'profit-controls'],
+    ['/zh/infx/profit-estimator-per-gigawatt', 'profit-controls'],
+    ['/infx/calculator', 'calculator-controls'],
+    ['/infx/agentx', 'agentx-methodology'],
+    ['/zh/infx/agentx/quickstart', 'agentx-quickstart-article'],
+  ]) {
+    it(`opens ${path} without taking focus for a news dialog`, () => {
+      cy.viewport(390, 844);
+      cy.visit(path, { onBeforeLoad: showLaunchModal });
+      cy.get(`[data-testid="${control}"]`).should('be.visible');
+      waitForNewsIdle();
+      cy.get('[data-testid="launch-modal"]').should('not.exist');
+      cy.window().then((win) => {
+        expect(win.localStorage.getItem(LAUNCH_MODAL_KEY)).to.equal(null);
+      });
+    });
+  }
+
   for (const [prefix, width, height] of [
     ['', 1440, 900],
     ['', 390, 844],
@@ -124,9 +158,9 @@ describe('Shared news dialog', { testIsolation: true }, () => {
   });
 
   for (const [first, next, title] of [
-    ['/infx/agentx/quickstart', '/infx/gpu-specs', 'Latest News'],
-    ['/infx/gpu-specs', '/infx/agentx/quickstart', 'Latest News'],
-    ['/zh/infx/agentx/quickstart', '/zh/infx/gpu-specs', '最新动态'],
+    ['/infx/evaluation', '/infx/gpu-specs', 'Latest News'],
+    ['/infx/gpu-specs', '/infx/evaluation', 'Latest News'],
+    ['/zh/infx/evaluation', '/zh/infx/gpu-specs', '最新动态'],
   ]) {
     it(`shares dismissal from ${first} to ${next} for 24 hours`, () => {
       const dialog = '[data-testid="launch-modal"]';
@@ -397,7 +431,7 @@ describe('Paused landing banner', { testIsolation: true }, () => {
 describe('Dashboard nudges — reproducibility toast', () => {
   it('reproducibility nudge stays dismissed across reloads', () => {
     cy.clock(Date.now(), ['setTimeout', 'clearTimeout']).then((clock) => {
-      cy.visit('/infx/inference?g_model=DeepSeek-V4-Pro', {
+      cy.visit('/infx/evaluation?g_model=DeepSeek-V4-Pro', {
         onBeforeLoad(win) {
           clearAllNudgeStorage(win);
         },
@@ -410,10 +444,7 @@ describe('Dashboard nudges — reproducibility toast', () => {
       cy.window().then((win) => {
         expect(win.localStorage.getItem('inferencex-reproducibility-nudge-dismissed')).to.eq('1');
       });
-      cy.reload();
-      // The inline filter hint proves that the reloaded engine armed its timers, so 2.5s more
-      // covers the reproducibility timer (1.5s).
-      tickUntilVisible(clock, '[data-testid="filter-hint-nudge"]');
+      reloadAndWaitForNudgeCheck(clock, 'inferencex-reproducibility-nudge-dismissed');
       cy.tick(2500);
       waitForRender();
       cy.get('[data-testid="reproducibility-nudge"]').should('not.exist');
@@ -437,16 +468,25 @@ describe('Dashboard nudges — inline filter hint', () => {
     });
   });
 
-  it('arms the filter hint before a client transition into inference', () => {
+  it('replaces an open toast with inline help on a client transition into inference', () => {
     cy.clock(Date.now(), ['setTimeout', 'clearTimeout']).then((clock) => {
       cy.visit('/infx/evaluation?g_model=DeepSeek-V4-Pro', {
-        onBeforeLoad: suppressCompetingDashboardToasts,
+        onBeforeLoad: clearAllNudgeStorage,
       });
+      tickUntilVisible(clock, '[data-testid="reproducibility-nudge"]');
       cy.get('[data-testid="filter-hint-nudge"]').should('not.exist');
 
       cy.get('[data-testid="tab-trigger-inference"]').click();
       cy.location('pathname').should('eq', '/infx/inference');
       tickUntilVisible(clock, '[data-testid="filter-hint-nudge"]');
+      cy.tick(2500);
+      waitForRender();
+      cy.get('[data-testid="reproducibility-nudge"], [data-testid="star-nudge"]').should(
+        'not.exist',
+      );
+      cy.window().then((win) => {
+        expect(win.localStorage.getItem('inferencex-reproducibility-nudge-dismissed')).to.eq(null);
+      });
     });
   });
 
@@ -460,7 +500,7 @@ describe('Dashboard nudges — inline filter hint', () => {
       tickUntilVisible(clock, '[data-testid="filter-hint-nudge"]');
       cy.get('[data-testid="filter-hint-nudge"]')
         .should('be.visible')
-        .and('contain.text', '图表太拥挤？');
+        .and('contain.text', '选择一个系列即可单独查看');
     });
   });
 
@@ -482,13 +522,7 @@ describe('Dashboard nudges — inline filter hint', () => {
         .invoke('getItem', 'inferencex-filter-hint-nudge-dismissed')
         .should('eq', '1');
 
-      // Let the reproducibility toast (1.5s) prove that the reloaded engine armed its triggers.
-      // The filter hint would then appear together with its legend slot.
-      cy.window().then((win) => {
-        win.localStorage.removeItem('inferencex-reproducibility-nudge-dismissed');
-      });
-      cy.reload();
-      tickUntilVisible(clock, '[data-testid="reproducibility-nudge"]');
+      reloadAndWaitForNudgeCheck(clock, 'inferencex-filter-hint-nudge-dismissed');
       cy.get('body').should(($body) => {
         clock.tick(100);
         expect($body.find('[data-slot="chart-legend-wrapper"]')).to.have.length.at.least(1);

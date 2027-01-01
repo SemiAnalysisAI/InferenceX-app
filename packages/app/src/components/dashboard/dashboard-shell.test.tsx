@@ -12,6 +12,9 @@ const Runs = createContext<{ isUnofficialRun: boolean; unavailable: boolean } | 
 // The app bundles next/dynamic as the App Router build, which throws a failed chunk to the
 // nearest error boundary. Plain module resolution would load the Pages Router build instead.
 const appDynamic = await import('next/dist/shared/lib/app-dynamic');
+mock.module('@/components/quotes/supporters-bar', () => ({
+  SupportersBar: () => <aside data-testid="supporter-strip" />,
+}));
 mock.module('next/dynamic', () => appDynamic);
 mock.module('next/navigation', () => ({ usePathname: () => '/infx/inference' }));
 mock.module('@/providers/GlobalFilterContext', () => ({ GlobalFilterProvider: passthrough }));
@@ -82,8 +85,13 @@ describe('DashboardShell', () => {
       const tabs = container.querySelector('nav');
       const model = container.querySelector('input');
       checkOrder(tabs, model);
+      const stripContainer = container.querySelector('main > div > :last-child');
+      expect(stripContainer?.firstElementChild?.matches('[data-testid="supporter-strip"]')).toBe(
+        true,
+      );
       await render(true);
       checkOrder(model, tabs);
+      expect(container.querySelector('main > div > :last-child')).toBe(stripContainer);
       for (const notice of ['active', 'unavailable'] as const) {
         await render(true, notice);
         checkOrder(tabs, model);

@@ -1,219 +1,319 @@
 .landing {
-  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   font-optical-sizing: auto;
 }
-.landing > div {
-  max-width: 90rem;
-}
 .feature {
+  --inset: clamp(0.875rem, 4vw, 1.625rem);
+  --advantage-height: clamp(10.75rem, 46vw, 13.5rem);
+  max-width: 39rem;
+  margin: -1rem auto 1.5rem;
   display: grid;
-  grid-template-areas: 'heading' 'comparison' 'graph' 'footnote' 'actions';
   grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  padding: 14px clamp(0px, calc(5.6vw - 16px), 12px) 32px;
 }
 .heading {
-  grid-area: heading;
+  position: relative;
+  isolation: isolate;
   min-width: 0;
+  overflow: hidden;
+  margin-inline: -1rem;
+  padding: 0.3125rem clamp(1rem, 5.6vw, 2rem) 1.25rem;
 }
-.heading h1 {
-  font-size: var(--text-base);
-  color: var(--ix-muted);
-  font-weight: 500;
-  line-height: 1.32;
-}
-.headPair {
-  margin-top: 8px;
-  font-size: var(--text-4xl);
-  line-height: 1.12;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-  text-wrap: balance;
-}
-.headPair span {
-  color: var(--ix-muted);
-  font-weight: 400;
-  font-size: var(--text-title);
-  margin-inline: 0.33em;
-}
-.heading p {
-  margin-top: 9px;
-  color: var(--ix-muted);
-  font-size: var(--text-sm);
-}
-.comparison {
-  grid-area: comparison;
-  margin-top: 26px;
-}
-.metric,
-.footnote,
+.kicker,
+.model,
+.axis,
 .explore {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: 0.25rem 0.5rem;
 }
-.metric h2 {
-  font-size: var(--text-base);
-  font-weight: 600;
-}
-.metric span {
-  font-size: var(--text-sm);
+.kicker {
+  min-height: 2.75rem;
+  font-size: var(--text-xs);
+  font-weight: 530;
   color: var(--ix-muted);
+}
+.kicker h1 {
+  font: inherit;
+}
+.heading h2,
+.pendingTitle {
+  font-size: clamp(2.375rem, 12vw, 4rem);
+  font-weight: 625;
+  line-height: 0.99;
+  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
+  font-variant-numeric: normal;
+}
+.heading h2 span {
+  display: block;
+  font-size: 0.46em;
+  font-weight: 420;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--ix-muted);
+  margin: 0.12em 0;
+}
+.sculpture {
+  position: absolute;
+  right: -14%;
+  width: 72%;
+  top: 2rem;
+  bottom: 0.4rem;
+  aspect-ratio: 1200 / 822;
+  height: auto;
+  max-height: calc(100% - 2.4rem);
+  z-index: -1;
+  background: url('/brand/inferencex.webp') center / contain no-repeat;
+  transform: rotate(-8deg);
+}
+.heading[data-long] h2 {
+  font-size: clamp(2rem, 8.4vw, 3rem);
+  max-width: 65%;
+}
+.heading[data-long] .sculpture {
+  right: -30%;
+}
+.comparison {
+  margin-inline: -0.375rem;
+  padding: 1rem var(--inset) 0.9375rem;
+  min-width: 0;
+  border-radius: 1.5rem;
+  border: 1px solid var(--ix-rule);
+  background: var(--ix-bg);
+  box-shadow:
+    0 1px 3px #29231e08,
+    0 9px 22px #29231e08;
+}
+.model b {
+  font-size: var(--text-base);
+  font-weight: 580;
+  letter-spacing: -0.02em;
+}
+.model span {
+  color: var(--ix-muted);
+  font-size: var(--text-xs);
+}
+.finding {
+  min-height: 4.25rem;
+  display: flex;
+  gap: 0.375rem 1rem;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-block: 0.75rem 0.625rem;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.finding strong {
+  font-size: clamp(2.125rem, 10.35vw, 3.1875rem);
+  line-height: 1.08;
+  letter-spacing: -0.045em;
+  font-weight: 590;
+  color: var(--ix-series-b);
+  font-variant-numeric: normal;
+}
+.finding[data-lead='a'] strong {
+  color: var(--ix-series-a);
+}
+.finding > span {
+  flex: 1 1 9rem;
+}
+.finding b,
+.pair b {
+  font-weight: 610;
+}
+.graph {
+  margin: 0;
+}
+.axis {
+  min-height: 4.125rem;
+  padding-block: 0.375rem 0.6875rem;
+  gap: 0.5rem;
+}
+.readout {
+  display: flex;
+  flex-direction: column;
+  color: var(--ix-muted);
+  font-size: var(--text-xs);
+  line-height: 1.22;
+}
+.readout b {
+  color: var(--ix-fg);
+  font-size: var(--text-title);
+  font-weight: 575;
+  letter-spacing: var(--tracking-tight);
+}
+.axis button,
+.open,
+.all,
+.calculator {
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  font-weight: 530;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.axis button {
+  font-size: var(--text-sm);
+  border-radius: 2rem;
+  padding: 0.5rem 0.9375rem;
+  background: var(--ix-surface);
+  box-shadow: inset 0 0 0 1px #24252508;
+}
+.axis button:hover {
+  background: var(--ix-active);
+  color: var(--accent-foreground);
 }
 .pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-top: 0.875rem;
+  margin-bottom: 1rem;
   border-top: 1px solid var(--ix-rule);
-  padding-top: 18px;
-  margin: 10px 0 16px;
-  align-items: last baseline;
-  gap: 12px;
 }
-.pair dt,
-.pendingName {
+.pair > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.pair > div:first-child {
+  padding-right: 0.375rem;
+}
+.pair > div + div {
+  border-inline-start: 1px solid var(--ix-rule);
+  padding-inline-start: var(--inset);
+}
+.pair dt {
+  display: flex;
+  align-items: baseline;
+  gap: 0.125rem 0.375rem;
+  flex-wrap: wrap;
   font-size: var(--text-sm);
-  font-weight: 500;
   overflow-wrap: anywhere;
 }
-.pair dt span {
-  display: flex;
-  gap: 6px;
-  align-items: center;
+.pair dt span::before {
+  content: '';
+  display: inline-block;
+  width: 0.625em;
+  height: 0.625em;
+  margin-inline-end: 0.38em;
+  vertical-align: 0.1em;
+  border-radius: 50%;
+  background: var(--ix-series-a);
 }
-.pair dt svg {
-  width: 18px;
-  height: 18px;
-  flex: none;
+.pair > div + div dt span::before {
+  background: var(--ix-series-b);
+  border-radius: 18%;
+  rotate: 45deg;
 }
-.pair dt svg[data-vendor='AMD'] {
-  width: 14px;
-  height: 14px;
+.pair small,
+.testDay {
+  color: var(--ix-muted);
+  font-size: var(--text-xs);
+  display: block;
 }
-.pair small {
+.pair dd > span:first-child {
+  display: block;
+  margin-block: 0.18em 0.1em;
+  font-size: clamp(1.5rem, 7.75vw, 2.375rem);
+  line-height: 1.08;
+  font-weight: 560;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+.pair .unit {
   font-size: var(--text-xs);
   color: var(--ix-muted);
-  display: block;
-}
-.pair dd,
-.pendingValue {
-  font-size: var(--text-4xl);
-  color: var(--ix-gold);
-  font-weight: 550;
-  line-height: 1.15;
-  margin-top: 6px;
-}
-.pair div + div dd {
-  color: var(--ix-blue);
-}
-.testDay,
-.pendingDate {
-  display: block;
-  font-size: var(--text-sm);
-  font-weight: 400;
-  line-height: 1.15;
-  color: var(--ix-muted);
-  margin-top: 6px;
-}
-.outcome {
-  font-size: var(--text-base);
-  line-height: 1.38;
-  font-weight: 500;
-  text-wrap: pretty;
-}
-.warning {
-  margin-top: 12px;
-  border-inline-start: 2px solid var(--ix-gold);
-  padding-inline-start: 10px;
-  color: var(--ix-muted);
-  font-size: var(--text-sm);
-  line-height: 1.45;
-}
-.warning a {
-  color: var(--ix-blue);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.graph {
-  grid-area: graph;
-  min-width: 0;
-  margin-top: 22px;
-}
-.axis {
-  margin-top: 12px;
-  color: var(--ix-muted);
-  font-size: var(--text-sm);
-  text-align: center;
-}
-.footnote {
-  grid-area: footnote;
-  margin: 10px 0 13px;
-  min-height: 44px;
-  font-size: var(--text-sm);
-  color: var(--ix-muted);
-}
-.footnote button,
-.all,
-.open,
-.calculator {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-height: 44px;
-  cursor: pointer;
-  font-weight: 500;
-  touch-action: manipulation;
-}
-.footnote button {
-  color: var(--ix-blue);
-  max-width: 58%;
-  text-align: right;
-}
-.footnote button svg,
-.actions svg,
-.result > svg {
-  flex-shrink: 0;
-}
-.actions {
-  grid-area: actions;
-  display: flex;
-  align-items: center;
-  gap: 10px 22px;
-  flex-wrap: wrap;
+  font-weight: 450;
+  letter-spacing: normal;
+  white-space: nowrap;
 }
 .open {
-  background: var(--ix-fg);
-  color: var(--ix-bg);
-  padding: 10px 18px;
-  gap: 10px;
-  border-radius: 26px;
+  width: 100%;
   font-size: var(--text-base);
-  min-height: 48px;
-  font-weight: 600;
+  justify-content: space-between;
+  background: var(--ix-fg);
+  color: white;
+  padding: 0.75rem 1.125rem;
+  min-height: 3.125rem;
+  border-radius: 0.875rem;
+  box-shadow:
+    inset 0 1px 1px #ffffff38,
+    0 2px 4px #1c1f261c;
 }
 .all {
-  font-size: var(--text-sm);
   color: var(--ix-fg);
+  font-weight: 550;
+}
+.all:hover,
+.calculator:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 .open:hover {
-  opacity: 0.88;
+  background: var(--ix-series-b);
 }
 .open[aria-disabled='true'] {
   opacity: 0.55;
   cursor: default;
 }
-:is(.all, .calculator, .footnote button):hover {
+.notes {
+  margin: 0.9375rem auto 0;
+  max-width: 54ch;
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  color: var(--ix-muted);
+  text-wrap: pretty;
+  padding-inline: 0.5rem;
+}
+.warning {
+  margin-top: 0.5rem;
+  color: var(--ix-fg);
+}
+.warning a {
+  color: var(--brand);
   text-decoration: underline;
-  text-underline-offset: 4px;
 }
 .notice {
-  grid-area: comparison;
-  margin-block: 24px;
-  font-size: var(--text-base);
+  margin-block: 1rem;
   text-wrap: pretty;
+}
+.pendingTitle {
+  height: 2.6em;
+}
+.pendingTitle::after {
+  content: '';
+  display: block;
+  height: 1.1em;
+  width: 3em;
+  background: var(--ix-surface);
+  border-radius: 0.16em;
+  box-shadow: 0 1.45em var(--ix-surface);
+}
+.pending {
+  /* Reserve the finding above the plot and the controls and readings below it.
+     On phones the percentage and token counts scale with viewport width. */
+  display: grid;
+  place-items: center;
+  height: var(--advantage-height);
+  margin-block-start: clamp(4.25rem, 1.375rem + 11.2vw, 4.8125rem);
+  margin-block-end: clamp(10.75rem, 8.25rem + 10.5vw, 11.375rem);
+  background: var(--ix-surface);
+  border-radius: 0.875rem;
+  color: var(--ix-muted);
+  font-size: var(--text-sm);
+}
+span.open {
+  background: var(--ix-surface);
+  box-shadow: none;
+  color: transparent;
+  pointer-events: none;
 }
 .more {
   border-block-start: 1px solid var(--border);
@@ -290,281 +390,226 @@
   background: transparent;
 }
 
-/* Keep text and chart baselines steady while the landing view resolves. */
-.pendingTitle,
-.pendingName,
-.pendingValue,
-.pendingDate,
-.pendingOutcome {
-  height: 1lh;
-  display: flex;
-  align-items: center;
-}
-:is(.pendingTitle, .pendingName, .pendingValue, .pendingDate, .pendingOutcome)::before {
-  content: '';
-  width: min(80%, 7em);
-  height: 0.78em;
-  background: var(--ix-active);
-  border-radius: 4px;
-}
-.pendingValue::before {
-  width: min(90%, 3.8em);
-}
-.pendingDate::before {
-  width: 5.6em;
-}
-.pendingOutcome::before {
-  width: min(80%, 18em);
-}
-.actions span.open {
-  background: var(--ix-active);
-  color: transparent;
-  cursor: default;
-}
-.graph {
-  container-type: inline-size;
-}
-.pendingPlot {
-  height: clamp(218px, 73.5cqi, 300px);
-  background: linear-gradient(var(--ix-rule), var(--ix-rule)) left bottom/100% 1px no-repeat;
-}
-@container (min-width:541px) {
-  .pendingPlot {
-    height: clamp(218px, 55cqi, 408px);
+@media (max-width: 23rem) {
+  .feature {
+    --inset: 0.75rem;
   }
-}
-
-@media (max-width: 414px) {
-  .headPair {
-    font-size: var(--text-3xl);
+  .kicker {
+    gap: 0.125rem 0.25rem;
   }
-  .headPair span {
-    font-size: var(--text-2xl);
-  }
-  .heading h1 {
-    font-size: var(--text-sm);
-  }
-  .outcome {
-    font-size: var(--text-sm);
-  }
-  .pair dd,
-  .pendingValue {
-    font-size: var(--text-3xl);
-  }
-  .testDay,
-  .pendingDate {
+  .kicker h1 {
     font-size: var(--text-xs);
+  }
+  .all {
+    gap: 0.125rem;
+  }
+  .finding {
+    gap: 0.25rem 0.625rem;
+    font-size: var(--text-sm);
+  }
+  .finding > span {
+    flex-basis: 7.25rem;
+  }
+  .pair dt {
+    font-size: var(--text-xs);
+  }
+  .model b {
+    font-size: var(--text-sm);
+  }
+  .model {
+    gap: 0.25rem;
   }
   .open {
     font-size: var(--text-sm);
-    padding-inline: 16px;
-    gap: 8px;
-  }
-  .actions {
-    gap: 8px 16px;
-  }
-  .footnote {
-    font-size: var(--text-xs);
-    flex-wrap: nowrap;
-    gap: 6px;
   }
   .explore h2 {
     font-size: var(--text-lg);
   }
-  .calculator {
-    font-size: var(--text-xs);
+  .resultLabel {
+    gap: 0.75rem;
   }
 }
-@media (max-width: 365px) {
-  .heading p,
-  .metric span,
-  .pair dt,
-  .pendingName {
-    font-size: var(--text-xs);
+@media (min-width: 40rem) {
+  .feature {
+    margin: 0 auto 2rem;
   }
-  .headPair {
-    font-size: var(--text-title);
-  }
-  .open {
-    padding-inline: 13px;
-  }
-  .open svg {
-    display: none;
-  }
-  .actions {
-    gap: 6px;
-    justify-content: space-between;
-  }
-  .all {
-    font-size: var(--text-xs);
-  }
-  .footnote button {
-    gap: 1px;
-  }
-  .pair dt svg {
-    height: 15px;
-  }
-}
-@media (min-width: 620px) {
-  .results {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (min-width: 768px) {
-  .feature,
-  .more {
+  .heading {
+    padding-bottom: 1.5rem;
+    margin: 0;
     padding-inline: 0;
   }
-  .headPair {
-    font-size: var(--text-5xl);
+  .sculpture {
+    inset-inline-end: 0;
+    width: 54%;
+    top: 1.75rem;
   }
-  .headPair span {
-    font-size: var(--text-4xl);
+  .kicker,
+  .model span,
+  .notes,
+  .testDay,
+  .readout {
+    font-size: var(--text-sm);
   }
-  .heading h1 {
-    font-size: var(--text-lg);
-  }
-  .heading p {
-    margin-top: 12px;
-  }
-  .heading p,
-  .pair dt,
-  .pendingName {
-    font-size: var(--text-base);
+  .kicker {
+    margin-bottom: 0.625rem;
   }
   .comparison {
-    margin-top: 32px;
+    margin: 0;
+    padding: 1.5rem var(--inset) 1.25rem;
   }
-  .pair {
-    margin: 16px 0 22px;
-    padding-top: 20px;
+  .finding {
+    min-height: 5.5rem;
+    padding-block: 1rem;
   }
-  .pair dd,
-  .pendingValue {
-    margin-top: 10px;
+  .finding > span {
+    max-width: 22em;
   }
-  .pair dt svg[data-vendor='NVIDIA'] {
-    width: 23px;
-    height: 23px;
+  .axis {
+    padding-block: 0.75rem 1rem;
   }
-  .pair dt svg[data-vendor='AMD'] {
-    width: 17px;
-    height: 17px;
+  .axis button {
+    padding-inline: 1.25rem;
   }
-  .testDay,
-  .pendingDate {
-    margin-top: 9px;
-  }
-  .outcome,
-  .metric h2 {
+  .model b {
     font-size: var(--text-lg);
   }
-  .actions {
-    margin-top: 16px;
+  .pair {
+    padding-top: 1.125rem;
+    margin-bottom: 1.375rem;
   }
-  .open {
-    padding-inline: 22px;
-  }
-  .all {
+  .pair dt,
+  .finding,
+  .axis button {
     font-size: var(--text-base);
   }
+  .pending {
+    margin-block: 5.5rem 13.25rem;
+  }
   .more {
-    padding-top: 24px;
+    padding: 1.5rem 0 0.5rem;
+  }
+  .results {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .explore h2 {
     font-size: var(--text-2xl);
   }
   .result {
-    min-height: 94px;
+    min-height: 5.875rem;
   }
   .symbol {
-    width: 32px;
-    height: 32px;
+    width: 2rem;
+    height: 2rem;
   }
 }
-@media (min-width: 1024px) {
+@media (min-width: 64rem) {
   .feature {
-    grid-template-areas: 'heading graph' 'comparison graph' 'actions footnote';
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.38fr);
-    grid-template-rows: auto 1fr auto;
+    --advantage-height: clamp(13.5rem, 16vw, 16rem);
+    max-width: 84rem;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.07fr);
+    grid-template-areas: 'heading comparison' 'heading notes';
     align-items: center;
-    column-gap: clamp(48px, 6vw, 108px);
-    padding: 38px 0 44px;
+    column-gap: clamp(2rem, 4vw, 5rem);
+    margin-block: clamp(1.5rem, 3.5vw, 4rem) 3.5rem;
   }
-  .graph {
-    margin: 0;
+  .heading {
+    grid-area: heading;
+    padding: 0;
+    overflow: visible;
   }
-  .footnote {
-    margin: 16px 0 0;
+  .kicker {
+    font-size: var(--text-base);
+    margin-bottom: 1rem;
+  }
+  .heading h2,
+  .pendingTitle {
+    font-size: clamp(2.375rem, 4.55vw, 4.125rem);
+    line-height: 1.03;
+    height: auto;
+  }
+  .pendingTitle {
+    height: 1.03em;
+  }
+  .pendingTitle::after {
+    height: 1em;
+    width: 85%;
+    box-shadow: none;
+  }
+  .heading h2 span {
+    display: inline;
+    font-size: 0.67em;
+  }
+  .heading[data-long] h2 {
+    max-width: none;
+  }
+  .sculpture,
+  .heading[data-long] .sculpture {
+    position: static;
+    width: 100%;
+    max-height: none;
+    transform: rotate(-4deg);
+    margin-top: clamp(1.625rem, 3vw, 3rem);
   }
   .comparison {
-    margin: 32px 0 18px;
+    grid-area: comparison;
   }
-  .notice {
-    grid-area: graph;
-    max-width: 34em;
-    font-size: var(--text-lg);
+  .notes {
+    grid-area: notes;
+    max-width: none;
+    padding: 0;
   }
   .results {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0 44px;
-  }
-}
-@media (min-width: 1280px) {
-  .feature {
-    padding: 46px 0 56px;
-  }
-  .headPair {
-    font-size: var(--text-6xl);
-  }
-  .heading p,
-  .pair dt,
-  .pendingName {
-    font-size: var(--text-lg);
-  }
-  .pair dd,
-  .pendingValue {
-    font-size: var(--text-5xl);
-  }
-  .metric h2 {
-    font-size: var(--text-xl);
-  }
-  .metric span,
-  .axis,
-  .calculator {
-    font-size: var(--text-base);
-  }
-  .comparison {
-    margin: 42px 0 20px;
-  }
-  .actions {
-    gap: 32px;
-  }
-  .open {
-    gap: 12px;
+    gap: 0 2.5rem;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .sculpture {
+    animation: unfold 0.72s cubic-bezier(0.22, 0.75, 0.25, 1) both;
+  }
+  @keyframes unfold {
+    from {
+      opacity: 0;
+      translate: 6% 4%;
+      rotate: 7deg;
+    }
+    to {
+      opacity: 1;
+      translate: 0;
+      rotate: 0deg;
+    }
+  }
   .open,
+  .open svg,
+  .axis button svg,
   .calculator svg,
   .result > svg {
     transition:
-      opacity 0.17s ease,
-      transform 0.17s ease;
+      transform 0.18s ease,
+      background-color 0.18s ease;
   }
   .calculator:hover svg,
-  .result:hover > svg {
+  .result:hover > svg,
+  .axis button:hover svg,
+  .open:hover svg {
     transform: translateX(3px);
   }
   .open:active {
-    transform: scale(0.98);
+    transform: scale(0.987);
   }
 }
 @media (forced-colors: active) {
-  .open {
+  .open,
+  .axis button {
     border: 1px solid ButtonText;
   }
-  .actions span.open {
+  .pair dt span::before {
+    background: CanvasText;
+  }
+  .sculpture {
+    visibility: hidden;
+  }
+  span.open {
     visibility: hidden;
   }
 }
