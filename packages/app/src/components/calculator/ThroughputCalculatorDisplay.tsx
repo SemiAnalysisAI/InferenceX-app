@@ -3,15 +3,15 @@
 import { deploymentSpecsFor } from '@/components/calculator/fleet';
 import { chipBasisCsvNote, withTotalChipQualifier } from '@/lib/benchmarks/chip-basis';
 import { ControlPanel } from '@/components/ui/control-panel';
-import { MobileControlSection } from '@/components/ui/mobile-control-section';
+import { Button } from '@/components/ui/button';
 import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
 import { track } from '@/lib/analytics/analytics';
 import { selectionAnalyticsContext } from '@/lib/analytics/selection-context';
 import Link from 'next/link';
-import { BarChart3, Table2 } from 'lucide-react';
+import { BarChart3, ChevronDown, SlidersHorizontal, Table2 } from 'lucide-react';
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
 import { useLocale } from '@/lib/i18n/use-locale';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useId, useMemo, useRef, useState } from 'react';
 import { useCalculatorLegend } from './calculator-legend';
 
 import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
@@ -27,7 +27,7 @@ import {
   useGlobalFilterSelection,
 } from '@/providers/GlobalFilterContext';
 import { Card } from '@/components/ui/card';
-import { getDisplayLabel } from '@/lib/shared/utils';
+import { cn, getDisplayLabel } from '@/lib/shared/utils';
 import { ChartButtons } from '@/components/ui/chart-buttons';
 import ChartLegend from '@/components/ui/chart-legend';
 import {
@@ -49,7 +49,7 @@ import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import { OfficialPreviewNotices } from '@/components/ui/official-preview-notice';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
-import { localePath } from '@/lib/i18n/i18n';
+import { localePath, type Locale } from '@/lib/i18n/i18n';
 import { DEFAULT_FLEET_MW, readUrlParams, writeUrlParams } from '@/lib/routing/url-state';
 import { Switch } from '@/components/ui/switch';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -204,10 +204,10 @@ const STRINGS = {
     benchmarkGroup: 'Benchmark Config',
     pricingGroup: 'Pricing Config',
     comparisonGroup: 'Comparison target',
-    secondaryControls: 'More chart controls',
+    secondaryControls: 'Settings & cost target',
+    results: 'View results',
     changed: 'changed',
-    description:
-      'Set a target interactivity (tokens/sec/user) and compare the throughput and cost across all chips. Values are interpolated from real benchmark data.',
+    description: 'Compare throughput and cost by chip. Estimates use interpolated benchmark data.',
     costProviderLabel: 'Cost Provider',
     costProviderTooltip:
       'The pricing tier used to calculate cost per million tokens. Owning at large hyperscaler purchasing volume (e.g. AWS/GCP) or renting on a 3-year commit. Locked rental terms (on demand through 2 year commit) are published in the SemiAnalysis AI Cloud TCO Model.',
@@ -269,10 +269,10 @@ const STRINGS = {
     benchmarkGroup: '基准测试配置',
     pricingGroup: '定价配置',
     comparisonGroup: '对比目标',
-    secondaryControls: '更多图表设置',
+    secondaryControls: '基准设置与成本上限',
+    results: '查看结果',
     changed: '项已更改',
-    description:
-      '设定目标交互性（tokens/sec/user），比较所有芯片的吞吐量和成本。数值基于真实基准测试数据插值计算。',
+    description: '比较各芯片的吞吐量和成本，估算值由实测数据插值得出。',
     costProviderLabel: '计价方式',
     costProviderTooltip:
       '用于计算每百万 token 成本的定价层级。按超大规模云厂商的大批量采购价格自购（如 AWS/GCP）或 3 年承诺租赁。带锁的租赁期限（按需至 2 年承诺）收录于 SemiAnalysis AI Cloud TCO 模型。',
@@ -405,6 +405,142 @@ export default function ThroughputCalculatorDisplay({ routeModel }: { routeModel
   );
 }
 
+// A cost ceiling answers the inverse question. Keep it with pricing on phones and
+// open it for a shared ceiling. Hiding the panel must not discard a typed budget.
+export function CalculatorControlLayout({
+  locale,
+  summary,
+  changed,
+  model,
+  workload,
+  pricing,
+  metric,
+  targetLabel,
+  targetField,
+  limit,
+  budget,
+}: {
+  locale: Locale;
+  summary: string;
+  changed: number;
+  model: ReactNode;
+  workload: ReactNode;
+  pricing: ReactNode;
+  metric: ReactNode;
+  targetLabel: ReactNode;
+  targetField: ReactNode;
+  limit: ReactNode;
+  budget: ReactNode;
+}) {
+  const t = STRINGS[locale];
+  const mobile = useIsMobileViewport();
+  const [open, setOpen] = useState(() => Boolean(readUrlParams().c_costcap));
+  const trigger = useRef<HTMLButtonElement>(null);
+  const configId = useId();
+  const budgetId = useId();
+  const expanded = mobile && open;
+  const toggle = () => {
+    setOpen(!open);
+    track('selector_secondary_controls_toggled', {
+      section: 'calculator-secondary-controls',
+      enabled: !open,
+    });
+  };
+  const panelStyle = 'rounded-none border-0 bg-transparent p-0 [&>legend]:sr-only';
+  const comparison = (
+    <ControlPanel
+      key="target"
+      legend={t.comparisonGroup}
+      className={cn(panelStyle, 'items-start md:grid-cols-[auto_minmax(0,1fr)] md:gap-x-5')}
+    >
+      {metric}
+      <div className="min-w-0 space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          {targetLabel}
+          {!mobile && limit}
+        </div>
+        {targetField}
+      </div>
+    </ControlPanel>
+  );
+  return (
+    <>
+      <section data-testid="calculator-controls" className="relative z-30 grid min-w-0 gap-4">
+        <ControlPanel
+          legend={t.benchmarkGroup}
+          className={cn(panelStyle, 'md:grid-cols-2 lg:flex lg:flex-wrap lg:items-start lg:gap-5')}
+        >
+          <div className="min-w-0 lg:grow [&_[data-slot=select-values]_.truncate]:whitespace-normal">
+            {model}
+          </div>
+          {!mobile && <div className="hidden md:contents">{workload}</div>}
+        </ControlPanel>
+        <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:gap-5">
+          {mobile && comparison}
+          <div className="min-w-0 md:contents" data-testid="calculator-secondary-controls">
+            <button
+              ref={trigger}
+              type="button"
+              aria-expanded={expanded}
+              aria-controls={`${configId} ${budgetId}`}
+              onClick={toggle}
+              className="flex min-h-11 w-full scroll-mt-24 items-center gap-3 rounded-lg bg-accent px-3 py-2.5 text-left text-sm md:hidden"
+            >
+              <SlidersHorizontal aria-hidden="true" className="size-4 shrink-0 text-brand" />
+              <span className="min-w-0 flex-1">
+                <span className="font-semibold text-brand">{t.secondaryControls}</span>
+                {changed > 0 && (
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    {changed} {t.changed}
+                  </span>
+                )}
+                <span className="mt-0.5 block text-xs">{summary}</span>
+              </span>
+              <ChevronDown
+                aria-hidden="true"
+                className={cn('size-4 shrink-0 text-brand', expanded && 'rotate-180')}
+              />
+            </button>
+            <div
+              id={configId}
+              className={cn('min-w-0 gap-4 pt-4 md:contents', expanded ? 'grid' : 'hidden')}
+            >
+              {mobile && workload}
+              <ControlPanel
+                legend={t.pricingGroup}
+                data-testid="calculator-pricing-panel"
+                className={cn(
+                  panelStyle,
+                  'items-start md:grid-cols-[minmax(0,1fr)_auto_auto] md:gap-x-5',
+                )}
+              >
+                {pricing}
+              </ControlPanel>
+              {mobile && limit}
+            </div>
+          </div>
+          {!mobile && comparison}
+        </div>
+      </section>
+      <div id={budgetId} className={cn('min-w-0 gap-4 md:contents', expanded ? 'grid' : 'hidden')}>
+        {budget}
+        <Button
+          type="button"
+          variant="brand"
+          className="md:hidden"
+          onClick={() => {
+            toggle();
+            trigger.current?.focus({ preventScroll: true });
+            trigger.current?.scrollIntoView({ block: 'start' });
+          }}
+        >
+          {t.results}
+        </Button>
+      </div>
+    </>
+  );
+}
+
 function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: Percentile }) {
   const locale = useLocale();
   const t = STRINGS[locale];
@@ -459,11 +595,9 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
   const [viewMode, setViewMode] = useState<CalculatorViewMode>('chart');
   const [hideSkuAboveConfigLimit, setHideSkuAboveConfigLimit] = useState(true);
   const secondaryCount =
-    (barMetric === 'throughput' ? 0 : 1) +
     (hideSkuAboveConfigLimit === true ? 0 : 1) +
     (costProvider === 'costh' ? 0 : 1) +
     (costType === 'total' ? 0 : 1);
-  const isMobile = useIsMobileViewport();
 
   const costTypeLabels: Record<CostType, string> = useMemo(
     () => ({ total: t.totalTokens, input: t.inputTokens, output: t.outputTokens }),
@@ -943,7 +1077,7 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
 
   const pricingConfig = (
     <>
-      <div className="flex flex-col space-y-1.5">
+      <div className="flex min-w-0 flex-col space-y-1.5">
         <LabelWithTooltip
           htmlFor="calc-cost"
           label={t.costProviderLabel}
@@ -952,6 +1086,7 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
         <div data-testid="calc-cost-selector">
           <MultiSelect
             triggerId="calc-cost"
+            className="h-auto min-h-11 md:min-h-9 [&_.truncate]:whitespace-normal"
             options={[
               ...COST_PROVIDER_OPTIONS.map((provider) => ({
                 value: provider.value,
@@ -1018,176 +1153,159 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     </>
   );
 
+  const targetLabel = isAgenticScenario ? t.targetAgenticLabel(percentileLabel) : t.targetLabel;
+
   return (
-    <div className="flex flex-col gap-4">
-      <section data-testid="calculator-controls">
-        <Card className="relative z-30">
-          <div className="flex flex-col gap-4">
-            <DashboardSectionHeader
-              headingAs="h1"
-              title={t.title}
-              description={t.description}
-              actions={<ChartShareActions />}
+    <div className="flex min-w-0 flex-col gap-5">
+      <DashboardSectionHeader
+        headingAs="h1"
+        title={t.title}
+        description={t.description}
+        actions={<ChartShareActions />}
+      />
+      <TooltipProvider>
+        <CalculatorControlLayout
+          locale={locale}
+          summary={[
+            getScenarioLabel(selectedScenario, locale),
+            selectedPrecisions.map((p) => getPrecisionLabel(p as Precision)).join(', '),
+            costTypeLabels[costType],
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+          changed={secondaryCount}
+          model={
+            <ModelSelector
+              drafter={selectedDrafter?.id ?? null}
+              onDrafterChange={handleModelDrafterChange}
+              id="calc-model"
+              data-testid="calc-model-selector"
+              value={selectedModel}
+              onChange={handleModelChange}
+              open={openDropdown === 'model'}
+              onOpenChange={handleDropdownOpenChange('model')}
+              onOptionIntent={(model) => warmThroughputChange({ model })}
+              availableModels={availableModels}
             />
-
-            <TooltipProvider>
-              <ControlPanel
-                legend={t.benchmarkGroup}
-                className="md:grid-cols-2 lg:flex lg:flex-wrap lg:items-start"
+          }
+          workload={secondaryConfig}
+          pricing={pricingConfig}
+          metric={
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <LabelWithTooltip label={t.metricLabel} tooltip={t.metricTooltip} />
+              <SegmentedToggle
+                role="group"
+                size="default"
+                ariaLabel={t.metricLabel}
+                value={barMetric}
+                onValueChange={handleBarMetricChange}
+                className="w-full md:w-fit"
+                buttonClassName="max-md:grow"
+                activeButtonClassName="bg-muted font-semibold text-brand ring-1 ring-inset ring-brand/40"
+                options={BAR_METRIC_OPTIONS.map((opt) => ({
+                  value: opt.value,
+                  testId: `calculator-metric-${opt.value}`,
+                  label:
+                    opt.value === 'throughput'
+                      ? t.metricThroughput
+                      : opt.value === 'cost'
+                        ? t.metricCost
+                        : 'tok/s/MW',
+                }))}
+              />
+            </div>
+          }
+          targetLabel={
+            !loading &&
+            hasAnyData && (
+              <LabelWithTooltip
+                htmlFor="calc-target"
+                label={targetLabel}
+                tooltip={
+                  isAgenticScenario ? t.targetAgenticTooltip(percentileLabel) : t.targetTooltip
+                }
+              />
+            )
+          }
+          targetField={
+            loading ? (
+              <Skeleton className="h-17 w-full" />
+            ) : (
+              hasAnyData && (
+                <RangeField
+                  label={targetLabel}
+                  min={currentRange.min}
+                  max={currentRange.max}
+                  value={targetInput.sliderValue}
+                  onSliderChange={(next) => {
+                    targetInput.discardDraft();
+                    setRequestedTargetValue(next);
+                  }}
+                  onSliderCommit={() =>
+                    track('calculator_target_slider_set', { mode, value: targetValue })
+                  }
+                  input={{
+                    id: 'calc-target',
+                    inputMode: 'decimal',
+                    className: 'tabular-nums max-md:w-20',
+                    ...targetInput.input,
+                  }}
+                />
+              )
+            )
+          }
+          limit={
+            !loading &&
+            hasAnyData && (
+              <div
+                className="flex items-center gap-2 max-md:min-h-11"
+                data-testid="calculator-hide-over-limit-control"
               >
-                <div className="min-w-0 lg:grow">
-                  <ModelSelector
-                    drafter={selectedDrafter?.id ?? null}
-                    onDrafterChange={handleModelDrafterChange}
-                    id="calc-model"
-                    data-testid="calc-model-selector"
-                    value={selectedModel}
-                    onChange={handleModelChange}
-                    open={openDropdown === 'model'}
-                    onOpenChange={handleDropdownOpenChange('model')}
-                    onOptionIntent={(model) => warmThroughputChange({ model })}
-                    availableModels={availableModels}
-                  />
-                </div>
-                {!isMobile && <div className="hidden md:contents">{secondaryConfig}</div>}
-              </ControlPanel>
-
-              <MobileControlSection
-                label={t.secondaryControls}
-                count={secondaryCount}
-                countLabel={t.changed}
-                testId="calculator-secondary-controls"
-              >
-                {isMobile && <div className="grid min-w-0 gap-3 md:hidden">{secondaryConfig}</div>}
-                <div className="contents lg:flex lg:items-stretch lg:gap-4">
-                  <ControlPanel
-                    legend={t.pricingGroup}
-                    data-testid="calculator-pricing-panel"
-                    className="md:grid-cols-2 lg:flex lg:w-fit lg:shrink-0 lg:flex-wrap lg:items-start"
-                  >
-                    {pricingConfig}
-                  </ControlPanel>
-                  <ControlPanel
-                    legend={t.comparisonGroup}
-                    className="items-start md:grid-cols-[auto_minmax(0,1fr)] md:gap-x-6 lg:flex-1 lg:gap-x-4"
-                  >
-                    <div className="flex items-end gap-3">
-                      <div className="flex flex-col space-y-1.5">
-                        <LabelWithTooltip label={t.metricLabel} tooltip={t.metricTooltip} />
-                        <SegmentedToggle
-                          role="group"
-                          size="default"
-                          ariaLabel={t.metricLabel}
-                          value={barMetric}
-                          onValueChange={handleBarMetricChange}
-                          options={BAR_METRIC_OPTIONS.map((opt) => ({
-                            value: opt.value,
-                            testId: `calculator-metric-${opt.value}`,
-                            label:
-                              opt.value === 'throughput'
-                                ? t.metricThroughput
-                                : opt.value === 'cost'
-                                  ? t.metricCost
-                                  : 'tok/s/MW',
-                          }))}
-                        />
-                      </div>
-                    </div>
-                    {loading && <div aria-hidden="true" className="h-17" />}
-                    {!loading && hasAnyData && (
-                      <div className="space-y-2">
-                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                          <LabelWithTooltip
-                            htmlFor="calc-target"
-                            label={
-                              isAgenticScenario
-                                ? t.targetAgenticLabel(percentileLabel)
-                                : t.targetLabel
-                            }
-                            tooltip={
-                              isAgenticScenario
-                                ? t.targetAgenticTooltip(percentileLabel)
-                                : t.targetTooltip
-                            }
-                          />
-                          <div
-                            className="flex items-center gap-2"
-                            data-testid="calculator-hide-over-limit-control"
-                          >
-                            <LabelWithTooltip
-                              htmlFor="calc-hide-over-limit"
-                              label={t.hideSkuAboveConfigLimitLabel}
-                              tooltip={t.hideSkuAboveConfigLimitHelp}
-                            />
-                            <Switch
-                              id="calc-hide-over-limit"
-                              checked={hideSkuAboveConfigLimit}
-                              onCheckedChange={handleHideSkuAboveLimitChange}
-                              className="shrink-0"
-                            />
-                          </div>
-                        </div>
-                        <RangeField
-                          label={
-                            isAgenticScenario
-                              ? t.targetAgenticLabel(percentileLabel)
-                              : t.targetLabel
-                          }
-                          min={currentRange.min}
-                          max={currentRange.max}
-                          value={targetInput.sliderValue}
-                          onSliderChange={(next) => {
-                            targetInput.discardDraft();
-                            setRequestedTargetValue(next);
-                          }}
-                          onSliderCommit={() =>
-                            track('calculator_target_slider_set', { mode, value: targetValue })
-                          }
-                          input={{
-                            id: 'calc-target',
-                            ...targetInput.input,
-                          }}
-                        />
-                      </div>
-                    )}
-                  </ControlPanel>
-                </div>
-              </MobileControlSection>
-            </TooltipProvider>
-          </div>
-        </Card>
-      </section>
-
-      {loading && (
-        <section aria-hidden="true">
-          <Card className="h-51.5 md:h-48.5 lg:h-43.5">
-            <Skeleton className="size-full" />
-          </Card>
-        </section>
-      )}
-      {!loading && hasData && (
-        <CostTargetPanel
-          gpuDataByGroupKey={gpuDataByGroupKey}
-          hardwareConfig={hardwareConfig}
-          costProvider={costProvider}
-          costType={costType}
-          visibleHwKeys={visibleHwKeys}
-          mw={mw}
-          mwInput={mwInput}
-          onMwInputChange={handleMwInputChange}
+                <LabelWithTooltip
+                  htmlFor="calc-hide-over-limit"
+                  label={t.hideSkuAboveConfigLimitLabel}
+                  tooltip={t.hideSkuAboveConfigLimitHelp}
+                />
+                <Switch
+                  id="calc-hide-over-limit"
+                  checked={hideSkuAboveConfigLimit}
+                  onCheckedChange={handleHideSkuAboveLimitChange}
+                  className="relative shrink-0 max-md:after:absolute max-md:after:-inset-x-1.5 max-md:after:-inset-y-3.5"
+                />
+              </div>
+            )
+          }
+          budget={
+            loading ? (
+              <Skeleton className="h-24 w-full" />
+            ) : (
+              hasData && (
+                <CostTargetPanel
+                  gpuDataByGroupKey={gpuDataByGroupKey}
+                  hardwareConfig={hardwareConfig}
+                  costProvider={costProvider}
+                  costType={costType}
+                  visibleHwKeys={visibleHwKeys}
+                  mw={mw}
+                  mwInput={mwInput}
+                  onMwInputChange={handleMwInputChange}
+                />
+              )
+            )
+          }
         />
-      )}
+      </TooltipProvider>
 
-      <section data-testid="calculator-chart-section">
+      <section data-testid="calculator-chart-section" className="min-w-0">
         <figure
           ref={figureRef}
           id="calculator-chart-body"
           data-testid="calculator-figure"
           className="relative min-w-0"
         >
-          <Card className="relative">
+          <Card className="relative rounded-none border-0 p-0 md:p-0">
             <ChartButtons
-              className="md:absolute md:right-6 md:top-6 md:z-10 md:mb-0"
+              className="justify-between md:absolute md:right-0 md:top-0 md:z-10 md:mb-0"
               chartId="calculator-chart"
               analyticsPrefix="calculator"
               analyticsContext={selectionAnalyticsContext({
@@ -1386,9 +1504,9 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
 
       {viewMode === 'chart' && selectedBars.size > 0 && (
         <section data-testid="calculator-comparison-banner">
-          <Card>
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex-1">
+          <Card className="rounded-lg border-0 bg-accent px-4 py-2 md:px-4 md:py-2">
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0 flex-1" role="status">
                 {selectedBars.size === 1 && (
                   <p className="text-sm text-muted-foreground">
                     {(() => {
@@ -1410,16 +1528,17 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                   </div>
                 )}
               </div>
-              <button
+              <Button
                 type="button"
+                variant="link"
                 onClick={() => {
                   track('calculator_selection_cleared', { cleared_count: selectedBars.size });
                   setBarSelectionIntent({ resultsKey: barResultsKey, selected: new Set() });
                 }}
-                className="text-xs text-muted-foreground hover:text-foreground underline shrink-0"
+                className="px-0"
               >
                 {t.clearSelection}
-              </button>
+              </Button>
             </div>
           </Card>
         </section>

@@ -389,6 +389,15 @@ describe('estimateTextWidth', () => {
     expect(estimateTextWidth('abcd', 10)).toBeCloseTo(22);
     expect(estimateTextWidth('', 10)).toBe(0);
   });
+
+  it('fits an unspaced Chinese power axis in the phone plot without splitting its unit', () => {
+    const title = '每吉瓦设施总功耗对应的年收入（美元）';
+    const lines = wrapWords(title, 120, 12);
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.join('')).toBe(title);
+    expect(lines.at(-1)).toContain('（美元）');
+    for (const line of lines) expect(estimateTextWidth(line, 12)).toBeLessThanOrEqual(120);
+  });
 });
 
 describe('barLabelSlotPx', () => {
@@ -563,11 +572,13 @@ describe('lossLabelStyle', () => {
 describe('operatorMarginLabel', () => {
   it('formats profit as a share of revenue with the caller-supplied word', () => {
     expect(operatorMarginLabel(row(), 'margin')).toBe('42.0% margin');
+    expect(operatorMarginLabel(row())).toBe('42.0%');
     expect(operatorMarginLabel(row({ profit: -600 }), '利润率')).toBe('-60.0% 利润率');
   });
 
   it('returns nothing when there is no revenue to divide by', () => {
     expect(operatorMarginLabel(row({ revenue: 0 }), 'margin')).toBe('');
+    expect(operatorMarginLabel(row({ revenue: Number.MIN_VALUE }))).toBe('');
   });
 
   it('keeps only the percentage when the bar is too narrow for the word', () => {

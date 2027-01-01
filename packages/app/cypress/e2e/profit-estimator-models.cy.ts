@@ -1,4 +1,10 @@
-import { chart, revenueLabels, stubOpenRouter, suppressNudges } from '../support/profit-estimator';
+import {
+  chart,
+  openProfitAssumptions,
+  revenueLabels,
+  stubOpenRouter,
+  suppressNudges,
+} from '../support/profit-estimator';
 import { profitBenchmarkRows } from '../support/profit-fixtures';
 
 describe('Muse Spark profit estimates', () => {
@@ -151,7 +157,8 @@ describe('Profit Estimator — GLM 5.2/5.3', () => {
     cy.visit('/infx/profit-estimator-per-gigawatt/glm-5-3', { onBeforeLoad: suppressNudges });
     chart().should('exist');
     cy.get('[data-testid="profit-target-input"]').should('have.value', '135');
-    cy.get('[data-testid="profit-lab-cut-input"]').should('have.value', '20');
+    openProfitAssumptions();
+    cy.get('[data-testid="profit-lab-cut-input"]').should('be.visible').and('have.value', '20');
 
     cy.get('[data-testid="profit-model-selector"]').click();
     cy.contains('[role="option"]', 'Kimi K3').click();

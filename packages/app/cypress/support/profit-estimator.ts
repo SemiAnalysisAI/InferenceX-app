@@ -34,6 +34,14 @@ export const chart = () => cy.get('[data-testid="profit-estimator-chart"]');
 export const chartSvg = () => chart().find('svg').filter(':has(.chart-root)').first();
 export const bars = () => chart().find('rect.bar');
 
+export function openProfitAssumptions() {
+  const trigger = '[data-testid="profit-secondary-controls"] > button';
+  cy.get(trigger).should('have.attr', 'aria-expanded', 'false');
+  cy.get(trigger).should('be.visible').click();
+  cy.get(trigger).should('have.attr', 'aria-expanded', 'true');
+  cy.get('[data-testid="profit-secondary-controls"] #profit-cost').should('be.visible');
+}
+
 export const openFormulaNotes = () =>
   cy.get('[data-testid="profit-formula-notes"] button').then(($btn) => {
     if ($btn.attr('aria-expanded') === 'false') cy.wrap($btn).click();

@@ -102,13 +102,28 @@ export function barLabelSlotPx(bandwidthPx: number, stepPx: number): number {
 }
 
 export function estimateTextWidth(text: string, fontPx: number): number {
-  return text.length * GLYPH_WIDTH_EM * fontPx;
+  const wide = text.match(/[\p{Script=Han}（），。]/gu)?.length ?? 0;
+  return ((text.length - wide) * GLYPH_WIDTH_EM + wide) * fontPx;
 }
 
 export function wrapWords(text: string, maxPx: number, fontPx: number): string[] {
   const lines: string[] = [];
   let line = '';
   for (const word of text.split(' ')) {
+    // Chinese value-axis titles can be one unbroken run. Keep a parenthesized unit
+    // together and leave hardware names, dates and English words intact.
+    if (/\p{Script=Han}/u.test(word) && estimateTextWidth(word, fontPx) > maxPx) {
+      if (line) lines.push(line);
+      line = '';
+      for (const unit of word.match(/（[^）]*）|./gu) ?? []) {
+        if (line && estimateTextWidth(line + unit, fontPx) > maxPx) {
+          lines.push(line);
+          line = '';
+        }
+        line += unit;
+      }
+      continue;
+    }
     const next = line ? `${line} ${word}` : word;
     if (line && estimateTextWidth(next, fontPx) > maxPx) {
       lines.push(line);
@@ -234,7 +249,9 @@ function barMarkWidth(
 }
 
 export const SEGMENT_OPACITY = { tco: 0.22, labCut: 0.5, profit: 0.9, loss: 1 } as const;
-const LOSS_FILL = 'var(--destructive)';
+export const LOSS_HATCH_BG_OPACITY = 0.18;
+// Keep a signed loss visually distinct from the copper used for positive profit.
+export const LOSS_FILL = 'color-mix(in oklch, var(--destructive) 65%, #710244)';
 const SEGMENT_TWO_LINE_MIN_PX = 34;
 const SEGMENT_ONE_LINE_MIN_PX = 17;
 
@@ -462,11 +479,12 @@ export function lossLabelStyle(
 
 export function operatorMarginLabel(
   row: ProfitEstimatorRow,
-  marginWord: string,
+  marginWord = '',
   widthPx: number = Number.POSITIVE_INFINITY,
 ): string {
   if (!(row.revenue > 0)) return '';
   const pct = formatPct(row.profit / row.revenue);
+  if (!pct || !marginWord) return pct;
   const full = `${pct} ${marginWord}`;
   return estimateTextWidth(full, CHART_TYPE.annotation) <= widthPx ? full : pct;
 }
@@ -541,7 +559,7 @@ export function rowValueRoomPx(rows: readonly ProfitEstimatorRow[], basis: Profi
           formatProfitUsd(row.revenue, basis, REVENUE_LABEL_FULL.digits),
           REVENUE_LABEL_FULL.fontPx,
         ),
-        estimateTextWidth(operatorMarginLabel(row, '', 0), CHART_TYPE.annotation),
+        estimateTextWidth(operatorMarginLabel(row), CHART_TYPE.annotation),
       ),
     ),
   );
@@ -574,7 +592,8 @@ export function rowLabel(
 }
 
 function formatPct(value: number): string {
-  return `${(value * 100).toFixed(1)}%`;
+  const percent = value * 100;
+  return Number.isFinite(percent) ? `${percent.toFixed(1)}%` : '';
 }
 
 export function profitPointDetails(
@@ -606,7 +625,7 @@ export function profitPointDetails(
     metrics: [
       { value: usd(row.profit), label: row.profit >= 0 ? t.profit : t.loss },
       {
-        value: Number.isFinite(operatorMargin) ? formatPct(operatorMargin) : '—',
+        value: formatPct(operatorMargin) || '—',
         label: t.marginPct,
       },
     ],
@@ -786,7 +805,7 @@ export default function ProfitEstimatorChart({
         patterns
           .select('.hatch-bg')
           .attr('fill', (d) => colorResolver(d))
-          .attr('fill-opacity', 0.18);
+          .attr('fill-opacity', LOSS_HATCH_BG_OPACITY);
         patterns.select('.hatch-line').attr('stroke', (d) => colorResolver(d));
 
         group
@@ -1338,10 +1357,7 @@ export default function ProfitEstimatorChart({
     return (
       <>
         {legendElement}
-        <div
-          className="flex items-center justify-center h-64 text-muted-foreground"
-          data-testid="profit-no-data"
-        >
+        <div className="py-6 text-sm text-muted-foreground" data-testid="profit-no-data">
           {t.noData}
         </div>
       </>

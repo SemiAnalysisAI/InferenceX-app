@@ -276,23 +276,23 @@ export default function CostTargetPanel({
 
   return (
     <TooltipProvider>
-      <section data-testid="calculator-costcap-section">
-        <Card>
-          <Heading as="h2" level="card" className="mb-2">
-            {t.costCapTitle}
-          </Heading>
+      <section data-testid="calculator-costcap-section" className="min-w-0">
+        <Card className="rounded-none border-0 border-y border-border px-0 py-4 md:px-0 md:py-4">
           <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-3">
-              <div className="min-w-0 text-sm text-muted-foreground">
-                <p>{t.costCapDescription}</p>
+            <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-8">
+              <div className="min-w-0 text-sm">
+                <Heading as="h2" level="card" className="mb-1">
+                  {t.costCapTitle}
+                </Heading>
+                <p className="max-w-measure text-muted-foreground">{t.costCapDescription}</p>
                 {costCap !== null && !hasRows && (
-                  <p className="mt-1" data-testid="calculator-costcap-empty">
+                  <p className="mt-1 text-muted-foreground" data-testid="calculator-costcap-empty">
                     {t.costCapNoGpus}
                   </p>
                 )}
               </div>
-              <div className="grid shrink-0 grid-cols-2 gap-4 sm:flex sm:flex-wrap">
-                <div className="flex min-w-0 flex-col space-y-1.5 sm:max-w-48">
+              <div className="grid min-w-0 grid-cols-2 gap-4 sm:grid-cols-[repeat(2,12rem)]">
+                <div className="flex min-w-0 flex-col space-y-1.5">
                   <LabelWithTooltip
                     htmlFor="calc-costcap"
                     label={t.costCapLabel}
@@ -309,10 +309,11 @@ export default function CostTargetPanel({
                     value={costCapInput}
                     onChange={handleCostCapChange}
                     onBlur={handleCostCapBlur}
-                    className="w-full sm:w-32"
+                    inputMode="decimal"
+                    className="w-full tabular-nums"
                   />
                 </div>
-                <div className="flex min-w-0 flex-col space-y-1.5 sm:max-w-48">
+                <div className="flex min-w-0 flex-col space-y-1.5">
                   <LabelWithTooltip
                     htmlFor="calc-costcap-mw"
                     label={t.mwLabel}
@@ -329,7 +330,8 @@ export default function CostTargetPanel({
                     value={mwInput}
                     onChange={(e) => onMwInputChange(e.target.value)}
                     onBlur={() => track('calculator_costcap_mw_set', { mw: mwInput })}
-                    className="w-full sm:w-32"
+                    inputMode="decimal"
+                    className="w-full tabular-nums"
                   />
                 </div>
               </div>

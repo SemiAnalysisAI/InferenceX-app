@@ -1,0 +1,492 @@
+.instrument,
+.summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.instrument {
+  min-width: 0;
+  margin-inline: -0.5rem;
+  padding: 0.875rem 0.75rem 0.75rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  box-shadow:
+    0 1px 3px rgb(43 36 29 / 4%),
+    0 7px 18px rgb(43 36 29 / 3%);
+}
+
+.amount {
+  font-size: clamp(2.75rem, 14.5vw, 3.75rem);
+  font-weight: 620;
+  line-height: 1;
+  letter-spacing: -0.045em;
+  overflow-wrap: anywhere;
+}
+
+.longAmount {
+  font-size: clamp(2rem, 10vw, 2.75rem);
+}
+
+.strip {
+  display: block;
+  width: 100%;
+  height: 2.25rem;
+  margin-block: 0.4375rem 0.5rem;
+  border-radius: 0.1875rem;
+  overflow: hidden;
+}
+
+.revenue [data-slot='stat'] {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.costs {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.1fr;
+  gap: 0.25rem;
+}
+
+.costs [data-slot='stat'] {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.costs [data-slot='stat']:last-child {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.costs [data-slot='stat']:nth-child(2) {
+  align-items: center;
+  text-align: center;
+}
+
+.revenue dt {
+  font-size: var(--text-sm);
+  color: var(--foreground);
+}
+
+.revenue dd,
+.costs dd {
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+
+.revenue dd {
+  font-size: 1.375rem;
+}
+
+.costs dd {
+  max-width: 100%;
+  font-size: 1.1875rem;
+  margin-top: 0.1875rem;
+}
+
+/* Keep the assumptions control in reach on narrow phones without taking
+   height from the slider, its number field or the model selector. */
+@media (width < 360px) {
+  .instrument {
+    padding: 0.625rem 0.5rem;
+  }
+
+  .instrument,
+  .summary {
+    gap: 0.5rem;
+  }
+
+  .strip {
+    height: 2rem;
+    margin-block: 0.25rem;
+  }
+
+  .costs dd {
+    font-size: 1.0625rem;
+  }
+
+  .costs dt > span {
+    gap: 0.25rem;
+  }
+
+  .instrument .basis > button {
+    padding-inline: 0.5rem;
+  }
+}
+
+@media (width >= 40rem) {
+  .instrument {
+    margin-inline: 0;
+    padding: 1.25rem;
+    gap: 1rem;
+  }
+}
+
+@media (width >= 48rem) {
+  .summary {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: clamp(1.25rem, 3vw, 3rem);
+  }
+
+  .revenue dd {
+    font-size: 1.625rem;
+  }
+
+  .strip {
+    height: 3rem;
+    margin-block: 0.625rem;
+  }
+}
+
+@media (width >= 64rem) {
+  .instrument {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: clamp(1.5rem, 3vw, 3rem);
+    padding: clamp(1.25rem, 1.75vw, 1.75rem);
+  }
+}
+
+@media (width >= 75rem) {
+  .summary {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  }
+
+  .amount:not(.longAmount) {
+    font-size: 4.25rem;
+  }
+
+  .costs dt {
+    font-size: var(--text-sm);
+  }
+
+  .costs dd {
+    font-size: 1.375rem;
+  }
+}
+
+/* A shared recessed surface for choosing the unit and tuning the target. */
+.basis,
+.target input[type='number'] {
+  border-radius: calc(var(--radius) + 0.125rem);
+  border: 1px solid var(--border);
+  background: var(--muted);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 5%);
+}
+
+.basis {
+  padding: 0.1875rem;
+}
+
+.basis > button {
+  border: 0;
+  border-radius: calc(var(--radius) - 0.0625rem);
+}
+
+.basis > button[aria-pressed='true'] {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
+}
+
+.target input[type='number'] {
+  appearance: textfield;
+  padding-inline: 0.5rem;
+  text-align: center;
+  font-size: 1.125rem;
+  letter-spacing: -0.025em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.target input[type='number']::-webkit-inner-spin-button,
+.target input[type='number']::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.target input[type='number']:focus-visible {
+  background: var(--background);
+  border-color: var(--ring);
+  outline: 2px solid var(--ring);
+}
+
+.target {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.375rem 1rem;
+}
+
+.target > :first-child {
+  grid-column: 1 / -1;
+}
+
+.target .range {
+  display: contents;
+}
+
+/* The scale, native control and numeric ticks occupy one grid cell. Each
+   end of RangeTicks sits 8px in from the edge, half the native grip width. */
+.scale,
+.range > div {
+  grid-area: 2 / 1;
+}
+
+.scale {
+  width: calc(100% - 16px);
+  height: 24px;
+  margin: 12px 8px 0;
+  pointer-events: none;
+  color: color-mix(in srgb, var(--ix-series-b) 50%, var(--background));
+}
+
+.range > div > div {
+  margin-top: -2px;
+}
+
+.range > div > div span::before {
+  content: '';
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  width: 1px;
+  height: 24px;
+  background: var(--foreground);
+}
+
+.target input[type='range'] {
+  position: relative;
+  z-index: 1;
+  cursor: ew-resize;
+  touch-action: pan-y pinch-zoom;
+  --range-fill: transparent;
+  --range-track: transparent;
+  --grip:
+    repeating-linear-gradient(90deg, #5e6065 0 1px, #17181a 1px 3px) center 8px / 9px 16px no-repeat,
+    linear-gradient(#484a4f, #1e2022 80%);
+  --tip: polygon(0% 0%, 100% 0%, 100% 88%, 74% 88%, 50% 100%, 26% 88%, 0 88%);
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 18%)) drop-shadow(0 3px 4px rgb(0 0 0 / 10%));
+}
+
+.target input[type='range']:focus-visible {
+  border-radius: 0.25rem;
+  outline-offset: 0;
+}
+
+.target input[type='range']::-webkit-slider-thumb {
+  width: 16px;
+  height: 37px;
+  margin-top: -15.5px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--grip);
+  clip-path: var(--tip);
+  transform: scaleX(1.18);
+  box-shadow: none;
+}
+
+.target input[type='range']::-moz-range-thumb {
+  width: 16px;
+  height: 37px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--grip);
+  clip-path: var(--tip);
+  transform: scaleX(1.18);
+  box-shadow: none;
+}
+
+@media (width >= 48rem) {
+  .scale {
+    margin-top: 8px;
+  }
+
+  .range > div > div {
+    margin-top: 2px;
+  }
+}
+
+@media (forced-colors: active) {
+  .target input[type='range'] {
+    --grip: ButtonText;
+    filter: none;
+  }
+}
+
+/* These plots have no drag-to-zoom. Let touch users scroll wider comparisons
+   horizontally while retaining vertical page scrolling. */
+.chart [data-chart-scroll][tabindex] [data-testid='d3-chart-svg'] {
+  touch-action: auto !important;
+}
+
+.model [data-slot='select-trigger']:focus-visible,
+.rates td input:focus-visible,
+:is(.model, .target) [data-slot='info-help']:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+
+/* Group the editable target with its unit above the full-width slider. */
+@media (width < 40rem) {
+  :is(.model, .target) [data-slot='info-help'][data-variant='inline'] {
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-block: -0.75rem;
+    margin-inline-start: -0.5rem;
+  }
+
+  .model > div {
+    display: grid;
+    align-items: center;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+
+  .model > div > * {
+    margin-block: 0;
+  }
+
+  .model [role='group'] {
+    grid-column: 1 / -1;
+  }
+
+  .model [data-slot='select-trigger'] {
+    border: none;
+    padding-inline: 0;
+    background: transparent;
+    box-shadow: none;
+    text-align: right;
+    font-weight: 500;
+  }
+
+  .model [data-slot='select-values'] {
+    justify-content: flex-end;
+  }
+
+  .model [data-slot='select-trigger'] > svg {
+    color: var(--brand);
+  }
+
+  .target {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+  }
+
+  .target > :first-child {
+    grid-column: auto;
+  }
+
+  .target .scale,
+  .target .range > div {
+    grid-area: 2 / 1 / 3 / -1;
+    align-self: start;
+  }
+
+  .target input[type='number'] {
+    width: 4.75rem;
+    font-size: 1.25rem;
+  }
+}
+
+/* Let each chip rate read as an editable field alongside the other prices. */
+.rates td input {
+  min-width: 4.5rem;
+  max-width: 100%;
+  height: 2.25rem;
+  padding-inline: 0.5rem;
+  font-size: var(--text-sm);
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+}
+
+.rates > :empty {
+  display: none;
+}
+
+@media (width >= 48rem) {
+  .rates [data-export-table] {
+    border: 0;
+    border-radius: 0;
+  }
+
+  .rates table {
+    font-size: var(--text-sm);
+  }
+
+  .rates :is(td, th) {
+    width: auto;
+    padding: 0.25rem 0.5rem;
+    border: 0;
+  }
+
+  .rates th:first-child {
+    padding-left: 0;
+  }
+
+  .rates th label {
+    display: block;
+    color: var(--foreground);
+    font-weight: 500;
+    text-align: center;
+  }
+}
+
+/* The editable chip table sits outside the exported figure. On narrow screens
+   turn its two rows into aligned columns, keeping the original inputs and labels. */
+@media (width < 48rem) {
+  .rates [data-export-table] {
+    width: 100%;
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+  }
+
+  .rates table {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    font-size: var(--text-sm);
+  }
+
+  .rates tr {
+    display: grid;
+    grid-auto-rows: 3rem;
+  }
+
+  .rates :is(td, th) {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    width: auto;
+    padding: 0;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .rates tbody :is(td, th) {
+    justify-content: flex-end;
+  }
+
+  .rates th label {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: 100%;
+    color: var(--foreground);
+  }
+
+  .rates td > span {
+    max-width: 100%;
+  }
+
+  .rates td input {
+    height: 2.75rem;
+    font-size: var(--text-base);
+  }
+}

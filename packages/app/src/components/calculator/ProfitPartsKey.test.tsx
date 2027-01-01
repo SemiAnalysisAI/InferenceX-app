@@ -31,7 +31,9 @@ describe('ProfitPartsKey', () => {
       'Profit',
       'Model License Fee',
       'Compute Expense',
+      'Loss',
     ]);
+    expect($$('[data-part="loss"] path')).toHaveLength(1);
   });
 
   it('leaves out the license fee when no bar has one', () => {
@@ -39,6 +41,6 @@ describe('ProfitPartsKey', () => {
   });
 
   it('leaves out the profit when every chip loses money', () => {
-    expect(partsOf(row('h100_vllm', 2, 0, -1.07))).toEqual(['Compute Expense']);
+    expect(partsOf(row('h100_vllm', 2, 0, -1.07))).toEqual(['Compute Expense', 'Loss']);
   });
 });

@@ -6,6 +6,7 @@ import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useSt
 import { useCalculatorLegend } from './calculator-legend';
 
 import { DISPLAY_MODEL_TO_DB, HW_REGISTRY } from '@semianalysisai/inferencex-constants';
+import { tickStep } from 'd3';
 import { useTheme } from 'next-themes';
 import { isDarkTheme } from '@/lib/themes/themes';
 import { profitChartQualifier, profitChartTitle } from '@/lib/calculator/profit-chart-heading';
@@ -44,15 +45,10 @@ import { dataRunsForDate } from '@/components/inference/utils/runEnumeration';
 import { Card } from '@/components/ui/card';
 import { ChartButtons } from '@/components/ui/chart-buttons';
 import ChartLegend from '@/components/ui/chart-legend';
-import {
-  ChartShareActions,
-  PricesSourceLink,
-  costCsvNotes,
-} from '@/components/ui/chart-display-helpers';
+import { PricesSourceLink, costCsvNotes } from '@/components/ui/chart-display-helpers';
 import { ModelSelector, PrecisionSelector } from '@/components/ui/chart-selectors';
 import { ControlPanel } from '@/components/ui/control-panel';
 import { DisclosureToggle } from '@/components/ui/disclosure-toggle';
-import { MobileControlSection } from '@/components/ui/mobile-control-section';
 import { DashboardSectionHeader } from '@/components/ui/dashboard-section-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { DateRangePicker } from '@/components/ui/date-range-picker';
@@ -66,8 +62,8 @@ import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import { ModelLogo } from '@/components/ui/model-logo';
 import { MultiSelect } from '@/components/ui/multi-select';
 import { InfoHelp } from '@/components/ui/option-info';
+import { ShareButton } from '@/components/ui/share-button';
 import { lockedCostProviderOptions, useLockedTierDialog } from '@/components/ui/tco-model-dialog';
-import { CaptionPercentInput } from '@/components/ui/caption-percent-input';
 import { RangeField } from '@/components/ui/range-field';
 import { ResultContext, sourceLinkClassName } from '@/components/ui/result-context';
 import { SearchableSelect } from '@/components/ui/searchable-select';
@@ -79,7 +75,6 @@ import { AIR_COOLED_SYSTEM_PUE, LIQUID_COOLED_RACK_PUE } from '@/lib/power/facil
 import { useComparisonChangelogs } from '@/hooks/api/use-comparison-changelogs';
 import { useOpenRouterPricing } from '@/hooks/api/use-openrouter-pricing';
 import { useHeldHeight } from '@/hooks/useHeldHeight';
-import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useOpenDropdown } from '@/hooks/useOpenDropdown';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import { useUrlState } from '@/hooks/useUrlState';
@@ -87,7 +82,12 @@ import { useDraftNumberInput } from '@/hooks/useDraftNumberInput';
 import { track } from '@/lib/analytics/analytics';
 import { selectionAnalyticsContext } from '@/lib/analytics/selection-context';
 import { deploymentSpecsFor } from '@/components/calculator/fleet';
-import { getGpuSpecs, getHardwareConfig, getModelSortIndex } from '@/lib/catalog/constants';
+import {
+  DEFAULT_TCO_BASIS,
+  getGpuSpecs,
+  getHardwareConfig,
+  getModelSortIndex,
+} from '@/lib/catalog/constants';
 import { exportToCsv } from '@/lib/export/csv-export';
 import {
   getModelLabel,
@@ -113,6 +113,7 @@ import {
   applyTheoreticalCacheHitRate,
   clampPercent,
   DEFAULT_UTILIZATION_PCT,
+  formatProfitUsd,
   listPricingToTokenRevenuePricing,
   parseTokenPriceInput,
   profitAgenticModels,
@@ -122,6 +123,9 @@ import {
 } from './profit-estimator';
 import { powerBasisLabel, profitEstimatorChartStrings, rowLabel } from './ProfitEstimatorChart';
 import { ProfitPartsKey } from './ProfitPartsKey';
+import { ProfitAssumptions } from './ProfitAssumptions';
+import { leadingProfitRow, ProfitSummary, ProfitSummarySkeleton } from './ProfitSummary';
+import styles from './profit-estimator.module.css';
 import { estimateProfitByPower, type ProfitPowerBasis } from './profit-power';
 import {
   buildProfitHistoryResults,
@@ -215,10 +219,16 @@ function priceSourceOptions(
 const STRINGS = {
   en: {
     title: {
-      'gw-year': 'Revenue & Profit Estimator per gigawatt',
-      'chip-hour': 'Revenue & Profit Estimator',
+      'gw-year': (
+        <>
+          Profit estimator<span className="max-sm:sr-only"> per gigawatt</span>
+        </>
+      ),
+      'chip-hour': 'Profit estimator',
     },
     betaQualifier: 'Beta',
+    shareDescription:
+      'The link keeps the model and target speed. Utilization, license fees and custom prices reset to defaults. Export CSV to share your estimate.',
     description:
       'Estimated revenue, compute cost, model license fee and operator profit for each chip at a target interactivity, per GPU-hour or per gigawatt-year',
     chartGroup: 'Chart Config',
@@ -227,11 +237,13 @@ const STRINGS = {
       'Per GPU-hour shows what one chip earns and costs in an hour. Per gigawatt counts how many of each chip one gigawatt of all-in utility power runs for a year, so chips with different power draw share one budget.',
     basisOptions: {
       'chip-hour': 'Per GPU-hour',
-      'gw-year': 'Per gigawatt',
+      'gw-year': 'Per GW-year',
     } satisfies Record<ProfitBasis, string>,
     benchmarkGroup: 'Benchmark Config',
-    secondaryControls: 'More chart controls',
-    changed: 'changed',
+    noCurrent: 'No estimate for this run at the selected target.',
+    noPrices: 'Enter a nonnegative price for each token type.',
+    invalidRate: 'Enter a rate above $0 to include a chip in the estimate.',
+    loading: 'Loading profit estimates…',
     powerLabel: 'Power Estimation',
     powerTooltip:
       'All in Measured uses the best power-valid curve at the selected target. Compare both uses that same curve for both bars when available. Pricing, utilization and unit costs stay the same.',
@@ -249,19 +261,22 @@ const STRINGS = {
     powerDetails: `GPU power uses the same run or interpolation points as throughput. Includes PUE ${AIR_COOLED_SYSTEM_PUE} (air-cooled chassis) or ${LIQUID_COOLED_RACK_PUE} (liquid-cooled NVL72) and 10% headroom. Aggregate multinode hosts use the measured deployment mean. NVL72 trays share one modeled rack equally and use measured Grace-socket power when the run has validated socket telemetry (otherwise modeled Grace power); the two are not interpolated together. A whole x86 chassis uses measured RAPL CPU package power when the run has validated CPU telemetry (otherwise modeled CPU power); between a measured and a modeled x86 point, both use modeled CPU power. Full-chassis extrapolation fills an eight-GPU server with replicas of the measured 1/2/4-GPU workload at the same per-GPU power and throughput; it does not measure a partly idle server.`,
     csvPowerHeaders: ['Power basis', 'Power model revision'],
     pricingGroup: 'Pricing Config',
-    costProviderLabel: 'Cost Provider',
+    costProviderLabel: 'Compute cost',
     costProviderTooltip:
       'The TCO tier used for the compute-expense segment: owning at large hyperscaler purchasing volume (e.g. AWS/GCP) or renting on a 3-year commit, in $/GPU/hr from the SemiAnalysis AI Cloud TCO Model. Custom lets you type your own $/GPU/hr per chip. Locked rental terms (on demand through 2 year commit) are published in the TCO model.',
     customCostLabel: (gpu: string) => `${gpu} $/GPU/hr`,
     costProviderPlaceholder: 'Cost provider',
-    priceSourceLabel: 'Token Price',
+    priceSourceLabel: 'Token selling price',
     priceSourceTooltip:
       "Where the sale price per million tokens comes from. OpenRouter reads the public catalog price for this model; the lab's list price is its published API rate, offered where third-party hosts undercut it; Custom lets you type your own input and output prices.",
     priceSourcePlaceholder: 'Token price',
     inputPriceLabel: 'Input $/M tok',
     outputPriceLabel: 'Output $/M tok',
     cachedPriceLabel: 'Cached input $/M tok',
-    targetAgenticLabel: (percentile: string) => `Target ${percentile} Interactivity (tok/s/user)`,
+    tokenRates: (input: string, cached: string, output: string) =>
+      `Input $${input} · Cached input $${cached} · Output $${output} per million tokens`,
+    targetAgenticLabel: (percentile: string) => `Target ${percentile} interactivity (tok/s/user)`,
+    targetShort: (percentile: string) => `${percentile} target`,
     targetAgenticTooltip: (percentile: string) =>
       `Uses the highest throughput from a measured run that meets or exceeds the ${percentile} target. Clear Measured runs only to interpolate between runs instead.`,
     measuredOnly: 'Measured runs only',
@@ -274,14 +289,13 @@ const STRINGS = {
     labCutTooltip:
       'Share of revenue paid to the model lab as a license fee on every token sold. It is owed even when compute alone exceeds revenue, so the operator can show a loss.',
     errorLoading: 'Error loading data. Please try a different selection.',
-    utilizationShort: 'Utilization',
-    labCutShort: 'License fee',
+    labCutShort: 'License fee (%)',
     highContrast: 'High Contrast',
     pricingLoading: 'Loading OpenRouter pricing…',
     pricingUnavailable: (modelId: string | null) =>
       modelId
-        ? `OpenRouter has no price for ${modelId}. Switch Token Price to Custom to enter one.`
-        : 'This model has no OpenRouter listing. Switch Token Price to Custom to enter a price.',
+        ? `OpenRouter has no price for ${modelId}. Choose a custom token selling price.`
+        : 'This model has no OpenRouter listing. Choose a custom token selling price.',
     sellingPriceLabel: 'Selling Price per Million Tokens',
     sellingPrices: (input: string, cached: string, output: string, source: string) =>
       `Input: $${input} · Cached Input: $${cached} · Output: $${output} (${source})`,
@@ -322,7 +336,7 @@ const STRINGS = {
       ],
     },
     compareHistory: 'Compare history',
-    gpuConfig: 'Chip Config',
+    gpuConfig: 'Compare history',
     gpuConfigTooltip: `Select up to ${PROFIT_HISTORY_MAX_GPUS} chip configurations to compare how their estimated revenue and profit have moved over time. Each config is priced again on every compared date (the ends of the date range, plus any date or run added from the Config Changelog below) using the run measured then, so software updates show up as a change in the bar.`,
     gpuConfigPlaceholder: 'Select Chip Config',
     comparisonDateRange: 'Comparison Date Range',
@@ -336,10 +350,12 @@ const STRINGS = {
   },
   zh: {
     title: {
-      'gw-year': '每吉瓦收入与利润估算器',
-      'chip-hour': '收入与利润估算器',
+      'gw-year': '每吉瓦利润估算器',
+      'chip-hour': '利润估算器',
     },
     betaQualifier: 'Beta',
+    shareDescription:
+      '分享链接会保留模型和目标速度。打开链接时，利用率、模型许可费和自定义价格会恢复为默认值。如需分享当前估算结果，请导出 CSV。',
     description:
       '按目标交互性估算各芯片每 GPU 小时或每吉瓦年的收入、算力支出、模型许可费与运营方利润',
     chartGroup: '图表配置',
@@ -348,11 +364,13 @@ const STRINGS = {
       '每 GPU 小时口径展示单颗芯片一小时的收入与成本。每吉瓦口径按一吉瓦全电源配置功率一年可运行的芯片数量折算，让功耗不同的芯片在同一功率预算下比较。',
     basisOptions: {
       'chip-hour': '每 GPU 小时',
-      'gw-year': '每吉瓦',
+      'gw-year': '每吉瓦年',
     } satisfies Record<ProfitBasis, string>,
     benchmarkGroup: '基准测试配置',
-    secondaryControls: '更多图表设置',
-    changed: '项已更改',
+    noCurrent: '当前运行在该目标交互性下没有可用估算。',
+    noPrices: '请为每类 token 输入非负的售价。',
+    invalidRate: '芯片费率需高于 $0 才能计入估算。',
+    loading: '正在加载利润估算…',
     powerLabel: '功耗估算方式',
     powerTooltip:
       '整体实测功耗在选定目标下采用功耗有效的最优曲线。对比两种估算方式时，若实测估算可用，两根柱子采用同一条曲线。价格、利用率和单位成本保持不变。',
@@ -382,7 +400,10 @@ const STRINGS = {
     inputPriceLabel: '输入 $/M tok',
     outputPriceLabel: '输出 $/M tok',
     cachedPriceLabel: '缓存输入 $/M tok',
+    tokenRates: (input: string, cached: string, output: string) =>
+      `每百万 token 售价：输入 $${input} · 缓存输入 $${cached} · 输出 $${output}`,
     targetAgenticLabel: (percentile: string) => `目标 ${percentile} 交互性 (tok/s/user)`,
+    targetShort: (percentile: string) => `${percentile} 目标`,
     targetAgenticTooltip: (percentile: string) =>
       `默认取 ${percentile} 交互性达到或超过目标值的最高实测吞吐量。取消勾选“仅用实测数据”后，改为在实测点之间插值。`,
     measuredOnly: '仅用实测数据',
@@ -395,8 +416,7 @@ const STRINGS = {
     labCutTooltip:
       '每售出一个 token 以许可费形式支付给模型实验室的收入比例。即使算力支出已超过收入也需支付，因此运营方可能亏损。',
     errorLoading: '加载数据出错，请尝试其他选择。',
-    utilizationShort: '利用率',
-    labCutShort: '许可费',
+    labCutShort: '许可费（%）',
     highContrast: '高对比度',
     pricingLoading: '正在加载 OpenRouter 价格…',
     pricingUnavailable: (modelId: string | null) =>
@@ -443,7 +463,7 @@ const STRINGS = {
       ],
     },
     compareHistory: '对比历史趋势',
-    gpuConfig: '芯片配置',
+    gpuConfig: '对比历史趋势',
     gpuConfigTooltip: `最多选择 ${PROFIT_HISTORY_MAX_GPUS} 个芯片配置，对比其收入与利润估算随时间的变化。每个配置都会用当日实测的运行结果，在每个对比日期（日期范围的起止两端，以及从下方配置变更日志中添加的日期或运行）重新估价，软件更新带来的差异会直接体现在柱形上。`,
     gpuConfigPlaceholder: '选择芯片配置',
     comparisonDateRange: '对比日期范围',
@@ -491,6 +511,30 @@ function InfoFold({
 
 function blurOnWheel(event: React.WheelEvent<HTMLInputElement>): void {
   event.currentTarget.blur();
+}
+
+// Subdivide the compact RangeField's major intervals. Start at the first
+// multiple inside the range, since minimum speed is rarely zero.
+function ProfitSpeedScale({ min, max }: { min: number; max: number }) {
+  if (!(max > min) || !Number.isFinite(max - min)) return null;
+  const unit = Math.max(1, tickStep(min, max, 3) / 20);
+  const first = Math.ceil(min / unit);
+  const count = Math.floor(max / unit) - first + 1;
+  const marks = Array.from({ length: count }, (_, index) => {
+    const tick = first + index;
+    const x = ((tick * unit - min) / (max - min)) * 100;
+    return `M${x} 24V${tick % 5 === 0 ? 6 : 14}`;
+  });
+  return (
+    <svg
+      aria-hidden="true"
+      className={styles.scale}
+      viewBox="0 0 100 24"
+      preserveAspectRatio="none"
+    >
+      <path d={marks.join('')} stroke="currentColor" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
 }
 
 function parsePositiveTarget(raw: string): number | null {
@@ -645,7 +689,6 @@ function ProfitEstimatorInner({
     profitSeed?.powerBasis ?? 'provisioned',
   );
   const powerBasis = powerControlsEnabled ? requestedPowerBasis : 'provisioned';
-  const isMobile = useIsMobileViewport();
   const utilization = usePercentField(DEFAULT_UTILIZATION_PCT, 'profit_utilization_set');
   const labCut = usePercentField(
     profitModelDefaults(selectedModel).labCutPct,
@@ -870,6 +913,7 @@ function ProfitEstimatorInner({
   const loading = throughputLoading || history.loading;
   const rootRef = useHeldHeight<HTMLDivElement>(loading);
   const controlsRef = useHeldHeight<HTMLElement>(loading);
+  const summaryRef = useRef<HTMLDivElement>(null);
 
   const [customCosts, setCustomCosts] = useState<Record<string, string>>({});
   const customCostBases = useMemo(
@@ -1231,7 +1275,7 @@ function ProfitEstimatorInner({
 
   const costTier = costProviderOptionLabel(costProvider, locale);
   const priceSourceLabel =
-    pricing?.source === 'openrouter'
+    effectivePriceSource === 'openrouter'
       ? 'OpenRouter'
       : effectivePriceSource === 'list' && listPricing
         ? locale === 'zh'
@@ -1251,7 +1295,7 @@ function ProfitEstimatorInner({
     if (costProvider === 'custom') {
       for (const key of availableHwKeys) {
         const base = baseGpuOf(key);
-        if (base in HW_REGISTRY && parseCustomCostInput(customCosts[base]) === undefined) {
+        if (base in HW_REGISTRY && !parseCustomCostInput(customCosts[base])) {
           bases.add(base);
         }
       }
@@ -1278,7 +1322,12 @@ function ProfitEstimatorInner({
   ]);
 
   const costProviderControl = (
-    <span className="inline-flex items-center gap-0.5" data-testid="profit-cost-selector">
+    <div className="flex min-w-0 flex-col gap-1.5" data-testid="profit-cost-selector">
+      <LabelWithTooltip
+        htmlFor="profit-cost"
+        label={t.costProviderLabel}
+        tooltip={t.costProviderTooltip}
+      />
       <SearchableSelect
         triggerId="profit-cost"
         triggerAriaLabel={t.costProviderLabel}
@@ -1288,9 +1337,8 @@ function ProfitEstimatorInner({
         initialLabel={costTier}
         searchable={false}
         trackPrefix="profit_cost_provider"
-        size="sm"
-        className="w-auto max-w-full text-xs"
-        contentClassName="w-80"
+        className="h-auto min-h-11 py-1 md:h-auto md:min-h-9 [&_.truncate]:whitespace-normal"
+        contentClassName="w-[min(22rem,calc(100vw-2rem))]"
         groups={[
           {
             label: '',
@@ -1305,62 +1353,53 @@ function ProfitEstimatorInner({
           },
         ]}
       />
-      <InfoHelp
-        label={t.costProviderLabel}
-        value="profit-cost"
-        analyticsEvent="selector_help_opened"
-        align="start"
-      >
-        {t.costProviderTooltip}
-      </InfoHelp>
-    </span>
+    </div>
   );
 
-  const utilizationControl = (
-    <span className="inline-flex items-center gap-1" data-testid="profit-utilization-control">
-      <label htmlFor="profit-utilization" className="font-medium text-foreground">
-        {t.utilizationShort}
-      </label>
-      <CaptionPercentInput
-        id="profit-utilization"
-        testId="profit-utilization-input"
-        ariaLabel={t.utilizationLabel}
-        value={utilization.raw}
-        onChange={utilization.onChange}
-        onBlur={utilization.onBlur}
-      />
-      <InfoHelp
-        label={t.utilizationLabel}
-        value="profit-utilization"
-        analyticsEvent="selector_help_opened"
-        align="start"
-      >
-        {t.utilizationTooltip}
-      </InfoHelp>
-    </span>
-  );
-  const labCutControl = (
-    <span className="inline-flex items-center gap-1" data-testid="profit-lab-cut-control">
-      <label htmlFor="profit-lab-cut" className="font-medium text-foreground">
-        {t.labCutShort}
-      </label>
-      <CaptionPercentInput
-        id="profit-lab-cut"
-        testId="profit-lab-cut-input"
-        ariaLabel={t.labCutLabel}
-        value={labCut.raw}
-        onChange={labCut.onChange}
-        onBlur={labCut.onBlur}
-      />
-      <InfoHelp
-        label={t.labCutLabel}
-        value="profit-lab-cut"
-        analyticsEvent="selector_help_opened"
-        align="start"
-      >
-        {t.labCutTooltip}
-      </InfoHelp>
-    </span>
+  const percentageControls = (
+    <div className="grid min-w-0 grid-cols-2 gap-3 md:gap-4">
+      <div className="flex min-w-0 flex-col gap-1.5" data-testid="profit-utilization-control">
+        <LabelWithTooltip
+          htmlFor="profit-utilization"
+          label={t.utilizationLabel}
+          tooltip={t.utilizationTooltip}
+        />
+        <Input
+          id="profit-utilization"
+          data-testid="profit-utilization-input"
+          type="number"
+          inputMode="decimal"
+          min={0}
+          max={100}
+          step={1}
+          value={utilization.raw}
+          onWheel={blurOnWheel}
+          onChange={(event) => utilization.onChange(event.target.value)}
+          onBlur={utilization.onBlur}
+        />
+      </div>
+      <div className="flex min-w-0 flex-col gap-1.5" data-testid="profit-lab-cut-control">
+        <LabelWithTooltip
+          htmlFor="profit-lab-cut"
+          label={t.labCutShort}
+          tooltip={t.labCutTooltip}
+        />
+        <Input
+          id="profit-lab-cut"
+          data-testid="profit-lab-cut-input"
+          aria-label={t.labCutLabel}
+          type="number"
+          inputMode="decimal"
+          min={0}
+          max={100}
+          step={1}
+          value={labCut.raw}
+          onWheel={blurOnWheel}
+          onChange={(event) => labCut.onChange(event.target.value)}
+          onBlur={labCut.onBlur}
+        />
+      </div>
+    </div>
   );
 
   const historyMissing = useMemo(() => {
@@ -1456,41 +1495,45 @@ function ProfitEstimatorInner({
       formatTokenPriceLabel(pricing.outputPerMillion),
       priceSourceLabel,
     );
+  // Keep the editor mounted independently of the chart. A missing final price can
+  // temporarily leave no rows, and the user must still be able to finish typing.
+  const chipRates = tcoBadges.length > 0 && (
+    <TcoPriceTable
+      className={styles.rates}
+      items={tcoBadges}
+      editable
+      onChange={handleCustomCostChange}
+      onCommit={handleCustomCostCommit}
+      inputLabel={t.customCostLabel}
+      onReset={tcoBadges.some((item) => item.overridden) ? handleCustomCostReset : undefined}
+      resetTestId="profit-tco-reset"
+      testId="profit-tco-badges"
+      cellTestId="profit-tco-badge"
+      inputIdPrefix="profit-custom-cost"
+    />
+  );
   const footer = pricing ? (
     <div className="mt-3" data-testid="profit-footer">
       <ResultContext
         locale={locale}
         layout="footer"
         costTier={costTier}
-        costTierControl={costProviderControl}
         utilization={`${assumptions.utilizationPct}%`}
-        utilizationControl={utilizationControl}
-        utilizationControlId="profit-utilization"
         licenseFee={`${assumptions.labCutPct}%`}
-        licenseFeeControl={labCutControl}
-        licenseFeeControlId="profit-lab-cut"
-        priceTable={
-          tcoBadges.length > 0 ? (
-            <TcoPriceTable
-              items={tcoBadges}
-              editable
-              onChange={handleCustomCostChange}
-              onCommit={handleCustomCostCommit}
-              inputLabel={t.customCostLabel}
-              onReset={
-                tcoBadges.some((item) => item.overridden) ? handleCustomCostReset : undefined
-              }
-              resetTestId="profit-tco-reset"
-              testId="profit-tco-badges"
-              cellTestId="profit-tco-badge"
-              inputIdPrefix="profit-custom-cost"
-            />
-          ) : undefined
-        }
         date={selectedRunDate}
         source="SemiAnalysis InferenceX™"
         metaEnd={costProvider === 'custom' ? undefined : <PricesSourceLink />}
       />
+      {tcoBadges.length > 0 && (
+        <TcoPriceTable
+          className="export-only hidden"
+          items={tcoBadges}
+          rowLabel={costTier}
+          testId="profit-export-rates"
+          cellTestId="profit-export-rate"
+          inputIdPrefix="profit-export-cost"
+        />
+      )}
       <p className="mb-2 text-xs text-muted-foreground" data-testid="profit-selling-prices">
         <span className="font-medium text-foreground">{t.sellingPriceLabel}:</span> {sellingPrices}
         {effectivePriceSource === 'list' && listPricing && (
@@ -1609,9 +1652,80 @@ function ProfitEstimatorInner({
 
   const secondaryCount =
     (powerBasis === 'provisioned' ? 0 : 1) +
+    (costProvider === DEFAULT_COST_PROVIDER[basis] ? 0 : 1) +
+    (showsTcoBasis && tcoBasis !== DEFAULT_TCO_BASIS ? 1 : 0) +
+    (utilization.value === DEFAULT_UTILIZATION_PCT ? 0 : 1) +
+    (labCut.value === profitModelDefaults(selectedModel).labCutPct ? 0 : 1) +
     (priceSource === defaultPriceSource(selectedModel) ? 0 : 1) +
     (selectedGPUs.length > 0 ? 1 : 0) +
     (selectedDateRange.startDate && selectedDateRange.endDate ? 1 : 0);
+
+  const lead = leadingProfitRow(estimate.rows);
+  const summary = (
+    <div className={styles.instrument}>
+      <div
+        ref={summaryRef}
+        tabIndex={-1}
+        className="min-w-0"
+        aria-live="polite"
+        aria-atomic="true"
+        aria-busy={loading || chartTarget !== targetValue}
+      >
+        {loading ? (
+          <>
+            <span className="sr-only">{t.loading}</span>
+            <ProfitSummarySkeleton />
+          </>
+        ) : pricingNotice ? (
+          <p className="text-sm text-muted-foreground" data-testid="profit-pricing-notice">
+            {pricingNotice}
+          </p>
+        ) : lead ? (
+          <ProfitSummary
+            row={lead}
+            basis={basis}
+            hardwareConfig={hardwareConfig}
+            precision={selectedPrecisions.length === 1 ? selectedPrecisions[0] : undefined}
+            model={selectedModel}
+            percentile={percentileLabel}
+            target={chartTarget}
+            utilization={utilization.value}
+            runDate={historyActive ? selectedRunDate : undefined}
+            locale={locale}
+          />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {pricing ? (hasData ? t.noCurrent : chartStrings.noData) : t.noPrices}
+          </p>
+        )}
+      </div>
+      <div className="flex items-center gap-2">
+        <SegmentedToggle<ProfitBasis>
+          role="group"
+          value={basis}
+          options={(['chip-hour', 'gw-year'] as const).map((value) => ({
+            value,
+            label: t.basisOptions[value],
+            testId: `profit-basis-${value}`,
+          }))}
+          onValueChange={handleBasisChange}
+          ariaLabel={t.basisLabel}
+          testId="profit-basis-toggle"
+          className={cn('flex-1 md:max-w-fit', styles.basis)}
+          buttonClassName="min-w-fit flex-1 md:min-h-8 md:px-3"
+          activeButtonClassName="bg-primary text-primary-foreground"
+        />
+        <InfoHelp
+          label={t.basisLabel}
+          value="profit-basis"
+          triggerClassName="max-md:size-11"
+          analyticsEvent="selector_help_opened"
+        >
+          {t.basisTooltip}
+        </InfoHelp>
+      </div>
+    </div>
+  );
 
   const powerControl = powerControlsEnabled && (
     <div className="flex min-w-0 flex-col space-y-1.5">
@@ -1623,6 +1737,7 @@ function ProfitEstimatorInner({
       <div data-testid="profit-power-selector">
         <MultiSelect
           triggerId="profit-power"
+          className="text-left [&_.truncate]:whitespace-normal"
           options={Object.entries(t.powerOptions).map(([value, label]) => ({
             value,
             label,
@@ -1649,32 +1764,35 @@ function ProfitEstimatorInner({
   );
 
   return (
-    <div ref={rootRef} className="flex flex-col gap-4">
+    <div ref={rootRef} className="flex min-w-0 flex-col gap-5">
       <section ref={controlsRef} data-testid="profit-controls">
-        <Card className="relative z-30">
-          <div className="flex flex-col gap-4">
+        <Card className="relative z-30 rounded-none border-0 p-0 md:p-0">
+          <div className="flex flex-col gap-3 max-[360px]:gap-2 sm:gap-4">
             <DashboardSectionHeader
               headingAs="h1"
-              title={t.title[basis]}
-              qualifier={t.betaQualifier}
+              title={
+                <>
+                  {t.title[basis]}
+                  <span className="ml-2 align-middle text-xs font-medium text-muted-foreground">
+                    {t.betaQualifier}
+                  </span>
+                </>
+              }
+              className="[&_[data-slot=button]]:border-transparent [&_[data-slot=button]]:text-brand [&_[data-slot=button]]:shadow-none"
               description={t.description}
-              actions={<ChartShareActions />}
+              descriptionClassName="sr-only"
+              actions={<ShareButton description={t.shareDescription} />}
             />
 
             <TooltipProvider>
-              <div className="grid min-w-0 items-stretch gap-x-6 gap-y-4 xl:grid-cols-12">
+              {summary}
+              <div className="grid min-w-0 items-start gap-x-8 gap-y-4 max-[360px]:gap-y-2 lg:grid-cols-[minmax(0,1fr)_clamp(17rem,25vw,23rem)]">
                 <ControlPanel
                   legend={t.benchmarkGroup}
                   data-testid="profit-benchmark-panel"
-                  className={cn(
-                    'grid-cols-1 items-start',
-                    powerControlsEnabled
-                      ? 'md:grid-cols-[minmax(0,4fr)_minmax(0,6fr)_minmax(0,3fr)]'
-                      : 'md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]',
-                    effectivePriceSource === 'custom' ? 'xl:col-span-12' : 'xl:col-span-8',
-                  )}
+                  className="grid-cols-1 items-start gap-x-5 rounded-none border-0 bg-transparent p-0 max-[360px]:gap-y-2 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] [&>legend]:sr-only"
                 >
-                  <div className="min-w-0">
+                  <div className={cn('min-w-0 [&_.truncate]:whitespace-normal', styles.model)}>
                     <ModelSelector
                       drafter={selectedDrafter?.id ?? null}
                       onDrafterChange={handleModelDrafterChange}
@@ -1688,13 +1806,19 @@ function ProfitEstimatorInner({
                       availableModels={agenticModels}
                     />
                   </div>
-                  <div className="flex min-w-0 flex-col space-y-1.5">
+                  <div className={styles.target}>
                     <LabelWithTooltip
                       htmlFor="profit-target"
                       label={t.targetAgenticLabel(percentileLabel)}
+                      shortLabel={t.targetShort(percentileLabel)}
                       tooltip={t.targetAgenticTooltip(percentileLabel)}
                     />
+                    <ProfitSpeedScale
+                      min={ranges.interactivity.min}
+                      max={ranges.interactivity.max}
+                    />
                     <RangeField
+                      className={styles.range}
                       sliderRef={watchFirstMove}
                       sliderTestId="profit-target-slider"
                       label={t.targetAgenticLabel(percentileLabel)}
@@ -1718,43 +1842,51 @@ function ProfitEstimatorInner({
                         ...targetInput.input,
                       }}
                     />
-                    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm max-md:min-h-11">
-                      <input
-                        type="checkbox"
-                        data-testid="profit-measured-only"
-                        className="size-4 accent-primary"
-                        checked={measuredOnly}
-                        onChange={(event) => {
-                          const checked = event.currentTarget.checked;
-                          setMeasuredOnly(checked);
-                          setUrlParam('c_tpmode', checked ? '' : 'interpolated');
-                          track('profit_throughput_mode_changed', {
-                            mode: checked ? 'measured' : 'interpolated',
-                          });
-                        }}
-                      />
-                      {t.measuredOnly}
-                    </label>
+                    <span aria-hidden="true" className="text-sm text-muted-foreground sm:hidden">
+                      tok/s/user
+                    </span>
                   </div>
-                  {!isMobile && powerControl}
+                  <label className="-mt-2 flex min-h-9 cursor-pointer items-center gap-2 text-sm max-md:min-h-11 md:mt-6.5">
+                    <input
+                      type="checkbox"
+                      data-testid="profit-measured-only"
+                      className="size-4 accent-primary"
+                      checked={measuredOnly}
+                      onChange={(event) => {
+                        const checked = event.currentTarget.checked;
+                        setMeasuredOnly(checked);
+                        setUrlParam('c_tpmode', checked ? '' : 'interpolated');
+                        track('profit_throughput_mode_changed', {
+                          mode: checked ? 'measured' : 'interpolated',
+                        });
+                      }}
+                    />
+                    {t.measuredOnly}
+                  </label>
                 </ControlPanel>
-                <MobileControlSection
-                  label={t.secondaryControls}
-                  count={secondaryCount}
-                  countLabel={t.changed}
-                  testId="profit-secondary-controls"
+                <ProfitAssumptions
+                  locale={locale}
+                  costTier={costTier}
+                  priceSource={priceSourceLabel}
+                  changed={secondaryCount}
+                  estimate={
+                    lead && !loading && !pricingNotice
+                      ? `${formatProfitUsd(lead.profit, basis)} · ${t.basisOptions[basis]}`
+                      : undefined
+                  }
+                  summaryRef={summaryRef}
                 >
-                  {isMobile && powerControl}
                   <ControlPanel
                     legend={t.pricingGroup}
                     data-testid="profit-pricing-panel"
                     className={cn(
-                      'grid-cols-1 items-start',
-                      effectivePriceSource === 'custom'
-                        ? 'xl:col-span-12 xl:grid-cols-4'
-                        : cn('xl:col-span-4', showsTcoBasis && 'sm:grid-cols-2'),
+                      'grid-cols-1 items-start gap-x-5 rounded-none border-0 bg-transparent p-0 sm:grid-cols-2 [&>legend]:sr-only',
+                      showsTcoBasis
+                        ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(17rem,1fr)_auto]'
+                        : 'lg:grid-cols-3',
                     )}
                   >
+                    {costProviderControl}
                     <div className="flex min-w-0 flex-col space-y-1.5">
                       <LabelWithTooltip
                         htmlFor="profit-price-source"
@@ -1764,6 +1896,7 @@ function ProfitEstimatorInner({
                       <div data-testid="profit-price-source-selector">
                         <MultiSelect
                           triggerId="profit-price-source"
+                          className="text-left [&_.truncate]:whitespace-normal"
                           options={priceSourceOptions(listPricing?.vendor ?? null).map(
                             (option) => ({
                               value: option.value,
@@ -1801,7 +1934,7 @@ function ProfitEstimatorInner({
                     {effectivePriceSource === 'custom' && (
                       <div
                         data-testid="profit-custom-prices"
-                        className="grid min-w-0 items-end gap-4 md:grid-cols-3 xl:col-span-3"
+                        className="col-span-full grid min-w-0 items-end gap-4 sm:grid-cols-3 lg:row-start-2"
                       >
                         <div className="flex min-w-0 flex-col space-y-1.5">
                           <Label htmlFor="profit-input-price">{t.inputPriceLabel}</Label>
@@ -1866,25 +1999,44 @@ function ProfitEstimatorInner({
                       </div>
                     )}
 
+                    {effectivePriceSource !== 'custom' && pricing && (
+                      <p className="col-span-full text-xs text-muted-foreground tabular-nums lg:row-start-2">
+                        {t.tokenRates(
+                          formatTokenPriceLabel(pricing.inputPerMillion),
+                          formatTokenPriceLabel(cachedInputPricePerMillion(pricing)),
+                          formatTokenPriceLabel(pricing.outputPerMillion),
+                        )}
+                      </p>
+                    )}
+
+                    {percentageControls}
                     {showsTcoBasis && (
                       <div className="flex min-w-0 max-w-48 flex-col space-y-1.5">
                         <LabelWithTooltip
                           label={locale === 'zh' ? 'TCO 口径' : 'TCO basis'}
                           tooltip={
                             locale === 'zh'
-                              ? '外部客户价格或内部持有成本；目前仅影响 TPUv7 和 Trainium3。'
-                              : 'External customer pricing or internal owner cost; currently affects only TPUv7 and Trainium3.'
+                              ? '选择外部客户价格或内部持有成本。目前仅影响 TPUv7 和 Trainium3。'
+                              : 'Choose the external customer price or the internal cost of ownership. This currently affects only TPUv7 and Trainium3.'
                           }
                         />
                         <TcoBasisToggle source="profit" className="md:h-9" />
                       </div>
                     )}
                   </ControlPanel>
-                  <div className="grid min-w-0 items-stretch gap-x-6 gap-y-4 xl:col-span-12 xl:flex">
+                  <div
+                    className={cn(
+                      'grid min-w-0 items-start gap-x-5 gap-y-4',
+                      powerControlsEnabled
+                        ? 'md:grid-cols-[minmax(0,1fr)_minmax(9rem,0.65fr)_minmax(0,1.5fr)]'
+                        : 'md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]',
+                    )}
+                  >
+                    {powerControl}
                     <ControlPanel
                       legend={t.chartGroup}
                       data-testid="profit-chart-panel"
-                      className="grid-cols-1 gap-x-4 sm:grid-cols-[minmax(10rem,auto)_auto] xl:w-fit xl:shrink-0"
+                      className="grid-cols-1 rounded-none border-0 bg-transparent p-0 [&>legend]:sr-only"
                     >
                       <PrecisionSelector
                         id="profit-precision"
@@ -1896,28 +2048,16 @@ function ProfitEstimatorInner({
                         onOptionIntent={(precisions) => warmThroughputChange({ precisions })}
                         availablePrecisions={availablePrecisions}
                       />
-                      <div className="flex min-w-0 flex-col space-y-1.5">
-                        <LabelWithTooltip label={t.basisLabel} tooltip={t.basisTooltip} />
-                        <SegmentedToggle<ProfitBasis>
-                          role="group"
-                          value={basis}
-                          options={(['chip-hour', 'gw-year'] as const).map((value) => ({
-                            value,
-                            label: t.basisOptions[value],
-                            badge: value === 'gw-year' ? t.betaQualifier : undefined,
-                            testId: `profit-basis-${value}`,
-                          }))}
-                          onValueChange={handleBasisChange}
-                          ariaLabel={t.basisLabel}
-                          testId="profit-basis-toggle"
-                          className="w-fit self-start md:h-9"
-                        />
-                      </div>
                     </ControlPanel>
                     <ControlPanel
                       legend={t.compareHistory}
                       data-testid="profit-history-panel"
-                      className="xl:flex-1"
+                      className={cn(
+                        'grid-cols-1 rounded-none border-0 bg-transparent p-0 [&>legend]:sr-only',
+                        selectedGPUs.length > 0 &&
+                          powerControlsEnabled &&
+                          'md:col-span-full lg:col-span-1',
+                      )}
                     >
                       <div
                         className={cn(
@@ -1971,7 +2111,18 @@ function ProfitEstimatorInner({
                       </div>
                     </ControlPanel>
                   </div>
-                </MobileControlSection>
+                  {chipRates && (
+                    <div className="min-w-0">
+                      {chipRates}
+                      {costProvider === 'custom' &&
+                        tcoBadges.some((chip) => !parseCustomCostInput(chip.value)) && (
+                          <p role="status" className="text-sm text-destructive">
+                            {t.invalidRate}
+                          </p>
+                        )}
+                    </div>
+                  )}
+                </ProfitAssumptions>
               </div>
             </TooltipProvider>
 
@@ -2009,31 +2160,30 @@ function ProfitEstimatorInner({
       )}
 
       {!loading && hasData && (
-        <Card>
-          {pricingNotice && (
-            <div
-              className="mb-3 rounded-md border border-border/30 bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
-              data-testid="profit-pricing-notice"
+        <Card className="rounded-none border-0 border-t p-0 pt-5 empty:hidden md:p-0 md:pt-5">
+          {pricing && (
+            <figure
+              ref={figureRef}
+              data-testid="profit-figure"
+              className={cn('relative min-w-0', styles.chart)}
             >
-              {pricingNotice}
-            </div>
-          )}
-          {pricing ? (
-            <figure ref={figureRef} data-testid="profit-figure" className="relative min-w-0">
-              <ChartButtons
-                chartId="profit-estimator-chart"
-                analyticsPrefix="profit_estimator"
-                analyticsContext={selectionAnalyticsContext({
-                  model: selectedModel,
-                  sequence: selectedScenario,
-                  precisions: selectedPrecisions,
-                  gpuCount: selectedGPUs.length,
-                })}
-                className="md:absolute md:top-0 md:right-0 md:z-10 md:mb-0"
-                hideZoomReset
-                onExportCsv={handleExportCsv}
-                exportFileName={exportFileName}
-              />
+              {estimate.rows.length > 0 && (
+                <ChartButtons
+                  chartId="profit-estimator-chart"
+                  analyticsPrefix="profit_estimator"
+                  analyticsContext={selectionAnalyticsContext({
+                    model: selectedModel,
+                    sequence: selectedScenario,
+                    precisions: selectedPrecisions,
+                    gpuCount: selectedGPUs.length,
+                  })}
+                  className="md:absolute md:top-0 md:right-0 md:z-10 md:mb-0"
+                  hideZoomReset
+                  setIsLegendExpanded={setIsLegendExpanded}
+                  onExportCsv={handleExportCsv}
+                  exportFileName={exportFileName}
+                />
+              )}
               <ProfitEstimatorChart
                 rows={estimate.rows}
                 hardwareConfig={hardwareConfig}
@@ -2088,12 +2238,6 @@ function ProfitEstimatorInner({
                 </InfoFold>
               </div>
             </figure>
-          ) : (
-            !pricingNotice && (
-              <div className="flex items-center justify-center h-64 text-muted-foreground">
-                {chartStrings.noData}
-              </div>
-            )
           )}
         </Card>
       )}

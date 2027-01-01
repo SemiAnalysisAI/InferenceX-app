@@ -1,4 +1,4 @@
-import { interceptOpenRouterPricing } from '../support/profit-estimator';
+import { interceptOpenRouterPricing, openProfitAssumptions } from '../support/profit-estimator';
 import {
   interceptProfitData,
   profitBenchmarkRows,
@@ -76,6 +76,7 @@ describe('Profit power-valid curves', { testIsolation: true }, () => {
       .and('not.contain', 'GB300')
       .and('not.contain', 'B300');
     cy.get('body').then(($body) => expect($body[0].scrollWidth).to.be.at.most(width));
+    openProfitAssumptions();
     cy.get('#profit-power').click();
     cy.get('[role="option"]').contains('Compare both').click();
     barCount(8);

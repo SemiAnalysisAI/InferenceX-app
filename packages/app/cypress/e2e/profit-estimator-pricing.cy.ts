@@ -4,6 +4,7 @@ import {
   chartSvg,
   chipTrigger,
   openFormulaNotes,
+  openProfitAssumptions,
   interceptOpenRouterPricing,
   pickChip,
   revenueLabels,
@@ -41,6 +42,7 @@ describe('Profit Estimator per GW', () => {
     stubOpenRouter();
     cy.visit('/infx/profit-estimator-per-gigawatt', { onBeforeLoad: suppressNudges });
     chart().should('exist');
+    openProfitAssumptions();
   });
 
   beforeEach(stubOpenRouter);
@@ -65,7 +67,7 @@ describe('Profit Estimator per GW', () => {
     openFormulaNotes();
     cy.get('[data-testid="profit-utilization-input"]').clear().type('30').blur();
     cy.get('[data-testid="profit-formula-notes"]').should('contain.text', '30% utilization');
-    cy.get('[data-testid="result-context-utilization"] .export-only').should('have.text', '30%');
+    cy.get('[data-testid="result-context-utilization"]').should('have.text', '30%');
     revenueLabels()
       .first()
       .invoke('text')
@@ -88,7 +90,7 @@ describe('Profit Estimator per GW', () => {
     openFormulaNotes();
     cy.get('[data-testid="profit-lab-cut-input"]').clear().type('250').blur();
     cy.get('[data-testid="profit-lab-cut-input"]').should('have.value', '100');
-    cy.get('[data-testid="result-context-license-fee"] .export-only').should('have.text', '100%');
+    cy.get('[data-testid="result-context-license-fee"]').should('have.text', '100%');
     cy.get('[data-testid="profit-formula-notes"]').should(
       'contain.text',
       'Model license fee = 100%',
@@ -119,6 +121,7 @@ describe('Profit Estimator per GW', () => {
           .should('have.length.lessThan', 4)
           .and('have.length.greaterThan', 0);
         cy.get('[data-testid="profit-tco-badge"]').should('have.length', 1);
+        cy.get('[data-testid="profit-summary"]').should('contain.text', 'GB300');
         expectTcoCost('gb300', 'GB300', '2.31');
         cy.get('[data-testid="profit-tco-badges"]').should('not.contain.text', 'MI355X');
         cy.get('[data-testid="profit-custom-cost-mi355x"]').should('not.exist');
@@ -194,8 +197,9 @@ describe('Profit Estimator per GW', () => {
     );
   });
 
-  it('switches to custom $/GPU/hr when a caption badge is edited', () => {
+  it('switches to custom $/GPU/hr when a chip rate is edited', () => {
     cy.visit('/infx/profit-estimator-per-gigawatt', { onBeforeLoad: suppressNudges });
+    openProfitAssumptions();
     cy.get('[data-testid="result-context-cost-tier"]').should(
       'contain.text',
       'Owning at Large Hyperscaler Volume',
@@ -217,6 +221,7 @@ describe('Profit Estimator per GW', () => {
     cy.visit('/infx/profit-estimator-per-gigawatt', { onBeforeLoad: suppressNudges });
     chart().should('exist');
     cy.get('[data-testid="profit-pricing-notice"]').should('not.exist');
+    openProfitAssumptions();
     cy.get('button#profit-price-source').click();
     cy.contains('[role="option"]', 'OpenRouter').click();
     cy.get('[data-testid="profit-pricing-notice"]').should(
@@ -245,7 +250,11 @@ describe('Profit Estimator per GW — compare history', () => {
     });
     waitForChart();
     chart().find('rect.bar-tco').should('have.length', 1);
+    openProfitAssumptions();
     cy.get('[data-testid="profit-tco-badges"]').should('contain.text', 'B200');
+    cy.get('[data-testid="profit-summary"]')
+      .should('contain.text', 'B200')
+      .and('contain.text', 'per GW-year');
     chipTrigger().should('contain.text', 'Select Chip Config');
     cy.location('search').should((search) => {
       expect(new URLSearchParams(search).get('p_visible')).to.equal('b200_sglang');
@@ -258,6 +267,7 @@ describe('Profit Estimator per GW — compare history', () => {
   it('offers the agentic chip configs and shows the range picker once one is chosen', () => {
     cy.visit('/infx/profit-estimator-per-gigawatt', { onBeforeLoad: suppressNudges });
     chart().should('exist');
+    openProfitAssumptions();
     historyPanel().should('contain.text', 'Compare history').and('contain.text', 'Chip Config');
     cy.get('[data-testid="profit-history-date-range"]').should('not.exist');
     bars()
@@ -283,6 +293,7 @@ describe('Profit Estimator per GW — compare history', () => {
   it('prices the chosen chips on the range endpoints next to today', () => {
     cy.visit('/infx/profit-estimator-per-gigawatt', { onBeforeLoad: suppressNudges });
     waitForChart();
+    openProfitAssumptions();
     chipTrigger().click();
     cy.get('[role="option"]').contains('GB300').click();
     cy.get('[role="option"]').contains('B200').click();
@@ -312,6 +323,7 @@ describe('Profit Estimator per GW — compare history', () => {
       { onBeforeLoad: suppressNudges },
     );
     chart().should('exist');
+    openProfitAssumptions();
     chipTrigger().should('contain.text', 'B200');
     cy.contains('button', 'Jul 15, 2026').should('be.visible');
     chart().find('rect.bar-tco').should('have.length', 2);
@@ -330,6 +342,7 @@ describe('Profit Estimator per GW — compare history', () => {
   it('lists the Config Changelog for the chosen chips and pins a date onto the chart', () => {
     cy.visit('/infx/profit-estimator-per-gigawatt', { onBeforeLoad: suppressNudges });
     waitForChart();
+    openProfitAssumptions();
     changelog().should('not.exist');
     pickChip('GB300');
     changelog()
@@ -364,6 +377,7 @@ describe('Profit Estimator per GW — compare history', () => {
   it('offers each same-day run as its own numbered bar and adds them all at once', () => {
     cy.visit('/infx/profit-estimator-per-gigawatt', { onBeforeLoad: suppressNudges });
     waitForChart();
+    openProfitAssumptions();
     pickChip('GB300');
     changelog()
       .should('contain.text', `${PROFIT_RUN_DATE} #1`)
@@ -511,7 +525,9 @@ describe('Interactivity selling price prompt', { testIsolation: true }, () => {
     }
     prompt().contains('button', 'Apply prices').click();
     prompt().should('not.exist');
-    cy.get('[data-testid="profit-input-price"]').should('have.value', '2');
+    cy.get('[data-testid="profit-secondary-controls"] > button').should('contain.text', 'custom');
+    openProfitAssumptions();
+    cy.get('[data-testid="profit-input-price"]').should('be.visible').and('have.value', '2');
     cy.get('[data-testid="profit-cached-price"]').should('have.value', '0.5');
     cy.get('[data-testid="profit-output-price"]').should('have.value', '6');
     // At target 40 the VR fixture has 97% cache hits and 60% utilization.
