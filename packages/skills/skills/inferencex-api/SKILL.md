@@ -69,6 +69,8 @@ Branch on the exit code before parsing output:
 Keep `coverage.reasons` separate from `policy.reasons`. A valid empty or partial
 bundle is scoped evidence. A required hardware key passes only with a usable record;
 a matching label is insufficient. Missing values remain missing, never zero.
+In a TCO bundle the reason `unreachable` means that the target lies beyond the
+hardware's measured curve. It does not mean that a request failed.
 
 ## Deliver the requested result
 
@@ -110,23 +112,29 @@ the user's selectors and acceptance criteria throughout classification and costi
    "complete" from explicit counts or field checks. Reuse existing valid
    calculations for that scope; compute missing quantities in this script.
 3. Write the report as a direct answer, the requested table or measures with scope
-   and units, source-specific limitations, and evidence links. Include one supported
-   conclusion sentence to reuse in the handoff. Keep request metadata and file
-   inventories in the linked evidence; derive only quantities needed for the question.
+   and units, source-specific limitations, and evidence links. Keep request metadata and
+   file inventories in the linked evidence; derive only quantities needed for the question.
    Downloaded records, selected rows and individually investigated points remain
    separate populations.
 4. Read the generated report against the saved responses. Check every factual
    sentence, including limitations and recommendations: its records, field paths
    and calculation must support the wording. Correct unsupported claims in the
-   generator and regenerate, then perform the applicable verification. Save a
-   `handoff.md` containing only the checked conclusion sentence verbatim, artifact
-   links and the verification outcome. If the user explicitly requests inline
-   analysis, include the corresponding checked report text verbatim. Read this
-   handoff once against the report, then copy it as the final reply without
-   another summary, fact inventory or table. Rewriting the handoff can change
-   source attribution, populations or units after they were checked. `verify`
-   checks the formal bundle; supplemental reports and the handoff need this
-   separate review.
+   generator and regenerate, then perform the applicable verification. `verify`
+   checks the formal bundle; supplemental reports and the reply need this separate
+   review.
+5. Write the complete final reply to `handoff.md` beside the report: the direct answer
+   first, then what the user needs to read it, and links to the files from the project
+   root. If the result covers less than the question, the first sentence says so. Name
+   every default that limits it, such as the model that the CLI selected. Report a
+   verification only if a command made it, with its outcome, and never claim a check by
+   hand. Link files instead of quoting hashes. Keep it short, because the report has the
+   details.
+6. Check `handoff.md` against the saved rows, one sentence at a time. Recompute each
+   count, range and share over all its rows, also those that the reply does not show.
+   Look twice at `all`, `only`, `none`, `different` and `because`, and at every list of
+   names. Delete a sentence that no saved value proves.
+7. Print `handoff.md` and send exactly this text as the final reply. Do not write
+   another summary: whatever you add, shorten or rephrase now is unchecked.
 
 For benchmark lookup and history, start from the saved `selection_summary` and
 `sample_summary`; regenerate the sample summary when its rows change. Distinct
@@ -188,7 +196,8 @@ when a duration is requested, compute and label elapsed or inclusive days.
   differences and confounders without a causal or statistical verdict.
 - **Two CollectiveX runs:** read [CollectiveX](references/collectivex.md), then use
   `inferencex collectivex compare`. Select one EP model with `--workload` (Kimi K3.1 Pro by default when present). Match exact EP/KV identities and preserve
-  attempts, revisions, units, source pointers, and unmatched coverage.
+  attempts, revisions, units, source pointers, and unmatched coverage. EP counts
+  cover the selected model only: name it in the reply, and the EP models left out.
 - **Which models, hardware, frameworks, precisions, or dates have observations:**
   use `inferencex discover models` and
   `inferencex discover configs --model <selector> [--date YYYY-MM-DD]`. Before
@@ -228,17 +237,37 @@ bottleneck. Report observed values and unresolved causes.
 Match comparisons on workload and configuration. Name the actual grouping keys,
 such as hardware, framework and concurrency. Full configuration equivalence
 requires comparing every recorded configuration field, including recipe identity;
-report differing or unknown values alongside the shared fields.
+report differing or unknown values alongside the shared fields. Rows with the same
+hardware, framework and concurrency can still differ in `spec_method`, `disagg`,
+parallelism, image or date. Look up which field differs before you explain or compare
+them, and name it.
 Keep per-GPU watts, deployment GPU joules, token units, and TCO assumptions distinct.
 Preserve numeric-looking IDs as strings. The benchmark API array is not chronological; sort by each row's
 `date` before taking a latest-observation sample.
 
 **GPU topology:** report `num_prefill_gpu` and `num_decode_gpu` as raw role counts,
-beside `disagg`, parallelism and worker fields. A physical deployment total needs
-cited allocation or full producer-recipe evidence establishing pool membership and
-overlap. Equal role counts, `disagg=false`, TP/EP arithmetic, or zero workers alone
-cannot establish that total. If this evidence is missing, write **physical GPU
-total unknown** and keep the raw values; do not add a derived total column or range.
+beside `disagg`, parallelism and worker fields. For the physical total, use the first
+evidence that the row has:
+
+1. Validated power data (`power_valid: 1`): report the measured GPU count, not
+   "unknown". It is `power_audit.observed_gpu_count`, and `observed_gpu_ids` lists the
+   GPUs. If that count is missing, divide `avg_total_gpu_power_w` by `avg_power_w`.
+2. Cited allocation or full producer-recipe evidence establishing pool membership and
+   overlap.
+3. Neither: write **physical GPU total unknown** and keep the raw values.
+
+Equal role counts, `disagg=false`, TP/EP arithmetic, or zero workers alone cannot
+establish a total, so do not derive a total column or range from them. `physical_chips`
+is not a measurement: the API computes it from the role counts and `disagg`. Quote it
+under that name.
+
+**Per-GPU throughput:** with `disagg=true`, `output_tput_per_gpu` is divided by
+`num_decode_gpu` and `input_tput_per_gpu` by `num_prefill_gpu`. `tput_per_gpu`, and
+every rate of a row with `disagg=false`, is divided by `physical_chips`. With
+`disagg=false` both role fields repeat one pool, so `4/4` means a divisor of 4, not 8.
+State the divisor wherever a table or comparison contains both kinds of rows. For one
+common basis, use a view with
+[`chipBasis=total`](references/dashboard-views.md#disaggregated-chip-basis).
 
 **Power verdict:** read `row.metrics.power_valid`; numeric `0` means failed validation.
 An absent nested field means no verdict is available in that response.

@@ -236,6 +236,16 @@ test('availability and datasets reject empties; all rows reject malformed shapes
     await assert.rejects(run({ [key]: malformed }), /response shape is (?:empty or )?invalid/u);
 });
 
+test('rows without a published deployment pass, rows with half of one do not', async () => {
+  const deployment = /^(?:disagg|is_multinode|prefill|decode|num|offload|image|recipe)/u;
+  const withheld = (row) =>
+    Object.fromEntries(Object.entries(row).filter(([key]) => !deployment.test(key)));
+  const row = withheld(benchmarks[0]);
+
+  await run({ availability: [withheld(availability[0])], benchmarks: [row] });
+  await assert.rejects(run({ benchmarks: [{ ...row, disagg: false }] }), /shape is invalid/u);
+});
+
 test('exact package identity, total bytes and deadline signals fail closed', async () => {
   await assert.rejects(
     checkPublicApi({

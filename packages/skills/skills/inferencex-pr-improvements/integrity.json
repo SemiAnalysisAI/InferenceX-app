@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "package_version": "1.2.0",
+  "package_version": "1.3.0",
   "files": {
-    "SKILL.md": "d1ede8516997e0ae9fc2ad4e9b0fb2646fcfd1129aee16ffbcf3198dca0c2ddf",
+    "SKILL.md": "1a23ecefddcacdfad9f7a16ca7d550d5e03cf17ea018059ac9317929d65c608f",
     "agents/openai.yaml": "02288ecf7628bd11cdea9aa1339b7310650d069b29959924600c03639928c03e",
     "scripts/waterfall.mjs": "87374eca42ae56d5e1d3ddd92c15095e785846a58dee94dc555b32330778fb5c"
   }

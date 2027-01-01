@@ -10,16 +10,16 @@ export source data, and verify saved evidence offline.
 
 Requires Node.js 24 or later. Run from your project directory.
 
-The commands below target 1.2.0. Until it is published, use the supplied candidate
+The commands below target 1.3.0. Until it is published, use the supplied candidate
 archive as described below.
 
 ```sh
 # Codex
-npm exec --yes --package @semianalysisai/inferencex-skills@1.2.0 -- \
+npm exec --yes --package @semianalysisai/inferencex-skills@1.3.0 -- \
   inferencex-skills install --target codex
 
 # Claude Code
-npm exec --yes --package @semianalysisai/inferencex-skills@1.2.0 -- \
+npm exec --yes --package @semianalysisai/inferencex-skills@1.3.0 -- \
   inferencex-skills install --target claude
 ```
 
@@ -161,7 +161,7 @@ Online requests carry package attribution for aggregate request counts. Set
 为 Codex 或 Claude Code 安装 InferenceX skills，查询已有的公开基准测试数据，
 生成 AgentX 图表与表格、查看 PR 关联的性能提升、导出源数据，并离线核验已保存的证据。
 
-需要 Node.js 24 或更高版本。上方命令指定 1.2.0；发布前请将包名和版本替换为候选 `.tgz` 的绝对路径，并加上 `--offline`。
+需要 Node.js 24 或更高版本。上方命令指定 1.3.0；发布前请将包名和版本替换为候选 `.tgz` 的绝对路径，并加上 `--offline`。
 安装、状态检查和升级使用同一份产物。没有候选包时，在 `packages/skills` 目录执行 `npm pack` 生成。
 
 默认只安装到当前项目；加上 `--scope user` 后，本机所有项目均可使用：

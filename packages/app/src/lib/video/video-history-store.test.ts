@@ -451,7 +451,9 @@ describe('projection versions', () => {
       // unchanged.
       // VR200 is new to video deployments. Existing snapshots and clips use other hardware.
       // Withdrawals apply only when reading results from the recorded entries.
-      sources: '63038d79ad700f4bbe77bddebfb24554594aa6c6881acd9e6731a8647d4128e9',
+      // Reference family selection affects the separate quality attachment, not History entries.
+      // GB300 and RTX PRO 6000 joined the dashboard list, which only filters recorded entries.
+      sources: '4ea8a129cb444a67aba62ac7cac79aa774801d69a892817286079f8e5072d7a3',
     });
   });
 

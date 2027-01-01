@@ -23,6 +23,7 @@ import tarfile
 import tempfile
 import time
 from datetime import datetime, timezone
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
 
@@ -32,8 +33,8 @@ TASK_ENTRIES = ('inferencex', 'inferencex-to-chart', 'inferencex-to-table',
 REGISTRY = 'https://registry.npmjs.org'
 COLLECTIVEX_RUN_ID_LIMIT = 10**10  # cx_runs check in 005_remove_lazy_ingest_runs.sql
 MAX_SAFE_INTEGER = 9_007_199_254_740_991
-# Only the exact-version npm ETARGET propagation symptom is retryable. No HTTP,
-# publication, data-validation, or candidate-install retries.
+# Only registry propagation of the exact version is retryable: HTTP 404 and npm ETARGET.
+# No other HTTP, publication, data-validation, or candidate-install retries.
 PUBLIC_INSTALL_ATTEMPTS = 3
 PUBLIC_RETRY_DELAYS = (5, 10)
 PUBLIC_DEADLINE_SECONDS = 300
@@ -185,6 +186,17 @@ def fetch_public(url, destination, report, deadline=None):
             signal.setitimer(signal.ITIMER_REAL, 0)
             signal.signal(signal.SIGALRM, previous_handler)
         request_record['completed_at'] = now()
+
+
+def fetch_published(url, destination, report, deadline):
+    # npm publish returns before the registry serves the new version.
+    while True:
+        try:
+            return fetch_public(url, destination, report, deadline)
+        except HTTPError as error:
+            if error.code != 404:
+                raise
+        time.sleep(remaining_seconds(deadline, PUBLIC_RETRY_DELAYS[0]))
 
 
 def run(command, project, environment, label, deadline=None):
@@ -1834,7 +1846,7 @@ def main():
             'install_attempts_per_target': PUBLIC_INSTALL_ATTEMPTS,
             'delays_seconds': PUBLIC_RETRY_DELAYS,
             'total_deadline_seconds': PUBLIC_DEADLINE_SECONDS,
-            'retryable': 'exact requested package/version npm ETARGET only'}
+            'retryable': 'exact requested package/version registry HTTP 404 or npm ETARGET only'}
     save(args.evidence / 'verification.json', report)
 
     try:
@@ -1880,14 +1892,14 @@ def main():
             return
 
         if args.mode == 'public':
-            metadata = json.loads(fetch_public(
+            metadata = json.loads(fetch_published(
                 f'{REGISTRY}/@semianalysisai%2finferencex-skills/{record["version"]}',
                 args.evidence / 'registry.json', report, deadline))
             require(metadata['name'] == PACKAGE and metadata['version'] == record['version'] and
                     metadata['dist']['integrity'] == record['integrity'],
                     'Public metadata differs from candidate')
-            public = fetch_public(metadata['dist']['tarball'],
-                                  args.evidence / 'public-package.tgz', report, deadline)
+            public = fetch_published(metadata['dist']['tarball'],
+                                     args.evidence / 'public-package.tgz', report, deadline)
             require(public == body, 'Public tarball differs from the accepted archive')
 
         clean_root = Path(tempfile.mkdtemp(prefix='inferencex-skill-acceptance-')).resolve()

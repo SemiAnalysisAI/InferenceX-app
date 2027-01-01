@@ -9,6 +9,10 @@ on:
         description: 'InferenceX CI source run ID whose already approved artifacts are republished (quality, renditions). A manual run never approves.'
         type: string
         required: false
+      artifact_ids:
+        description: 'Optional comma-separated source artifact IDs for a quality backfill within run_id. Leave empty to republish the whole run.'
+        type: string
+        required: false
       backfill_renditions:
         description: 'Encode missing web playback renditions and first-frame posters for every stored H3 MP4 instead of publishing a run'
         type: boolean
@@ -16,6 +20,9 @@ on:
 
 permissions:
   contents: read
+
+env:
+  H3_ARTIFACT_IDS: ${{ inputs.artifact_ids }}
 
 jobs:
   publish:

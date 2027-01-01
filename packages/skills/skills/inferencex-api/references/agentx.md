@@ -303,6 +303,16 @@ Trace availability is recorded separately. Keep each distribution's `n` with its
 statistics. A row can have both enrichment entries while only some metric groups
 contain samples.
 
+`aggregate_unavailable` in `manifest.coverage.reasons` counts only the rows in which no
+group is usable. Rows that lack some of the groups are not in this number. Take the
+number of rows without one distribution from `metadata.enrichment_coverage`, and give it
+for each group.
+
+A null group means that this distribution is missing. It says nothing about
+`benchmark.metrics` in the same row, which can still hold latency percentiles, token
+means, `gpu_kv_cache_usage_pct` and `server_gpu_cache_hit_rate`. Read those fields
+before you call a value unavailable or unpublished.
+
 For `agentx.status = complete`, report “rows with both aggregate and derived-metric
 entries.” Use the existing per-group counts in `metadata.enrichment_coverage` to
 describe which optional groups have values, are null, or have missing entries.
@@ -422,6 +432,9 @@ sample/request memberships. Retain exceptions and each series' own denominator.
 
 Compute phase totals per request before taking percentiles; separate phase
 percentiles are distributions, not additive components of the E2E percentile.
+For your own groups, interpolate percentiles linearly at `(n - 1) × p` over the sorted
+values, as `charts.mjs` does. The median of 40 values is then the mean of the 20th and
+the 21st. Compare groups within the same phase.
 For the slowest request in a phase, select the record with the largest `end - start`
 first, then read its IDs, ISL, OSL, and cancellation state from that record. Maxima
 of separate fields can belong to different requests.
@@ -525,10 +538,10 @@ if (!traceAvailable) {
   });
 } else {
   try {
-    const timeline = await read(`/api/v1/request-timeline?id=${id}`);
+    const timeline = await read(`/api/v1/request-timeline?id=${id}&redirect=0`);
     validateTimeline(timeline);
 
-    const histograms = await read(`/api/v1/trace-histograms?ids=${id}`);
+    const histograms = await read(`/api/v1/trace-histograms?ids=${id}&redirect=0`);
     const histogram = object(histograms) ? histograms[id] : null;
     if (!object(histogram) || Object.keys(histograms).length !== 1 ||
         histogram.id !== diagnosticId ||
@@ -556,6 +569,9 @@ if (!traceAvailable) {
 JS
 ```
 
+`redirect=0` makes both operations answer with JSON. Without it they can redirect to a
+gzip copy on another host, and the capture helper rejects redirects.
+
 The recipe calls the installed offline helper and emits `trace_summary` plus
 `trace_report_markdown`. Save the JSON output with the analysis. Reuse the generated
 Markdown conclusion in the final answer, including its exact global/per-phase scope,
@@ -563,6 +579,10 @@ request identity, phase, units, and value; do not relabel a phase maximum as the
 longest request in the entire trace. The summary includes cancelled requests and
 uses the first request in original timeline order to break equal-duration ties.
 For Claude Code, replace `.agents/skills` with `.claude/skills` in the import.
+
+To count conversations, group requests by the part of `cid` before the first `::`.
+`::sa:` marks a subagent and `::aux:` an auxiliary request of the same conversation.
+Requests in flight together can all be subagents, or belong to different conversations.
 
 To recompute the same report offline from saved recipe output:
 

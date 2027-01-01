@@ -1010,7 +1010,7 @@ pages: absent, `all`, invalid, or out-of-range versions mean no version filter.
 The Agentic Workload Explorer is also feature-gated and has no published
 `/api/v1/views/agentic-workload-explorer` contract. Its
 `/api/v1/agentic-workload-explorer/*` routes serve a frozen, anonymized
-ProxyTrace snapshot to the page and are not part of this skill's read-only view API.
+snapshot to the page and are not part of this skill's read-only view API.
 Its shared select/toggle controls retain the same model, client, time-window, and
 trace-version query semantics. Shared-D3 chart expansion, zoom/reset, tooltip,
 and PNG export are presentation-only controls; they add no API routes or writable
@@ -1751,7 +1751,8 @@ approved runs, the exact named run or official previews. A native `vr200-nv`
 cluster maps to Vera Rubin NVL72 (`vr200`). Use `r_hidden=vr200` to hide its
 results and clips. Dismissing an unapproved Rubin run removes its slot unless
 another qualifying source remains. The same workload and sample requirements
-apply to every hardware key.
+apply to every hardware key. A native `gb300-nv` cluster maps to GB300 NVL72
+(`gb300`) and `rtx6000pro-cw` to RTX PRO 6000 (`rtx6000pro`).
 
 RTX 5090 and RTX 4090 have no published ownership or rental rate, so their cost
 metrics are null and they plot only on non-cost metrics.
@@ -1927,12 +1928,16 @@ finite `psnrDb` in dB; `identical` means exact decoded equality with null PSNR;
 are null. A clip the scorer listed without comparing carries `unscored: { reason, fields }`:
 `invalid_candidate`, `checksum_mismatch`, `no_reference`, `settings_mismatch` (with the
 differing plan or case fields), or `unreadable` when the scorer could not read the artifact.
+
 Published pairs come from the trusted Video Quality artifact of the bundle's workload, chosen by
 its `workload_plan.plan_id` and, for Wan2.2, GPU generation (`h3-quality` for
 `h3-native-engine-release-v2`, `h3-v2-release-v2-quality` for `h3-shared-release-v2`,
-`wan22-hopper-quality` for `wan22-t2v-a14b-release-v1` on H100/H200, `wan22-v2-hopper-quality`
-or `wan22-v2-blackwell-quality` for `wan22-t2v-a14b-720p-shared-release-v1` on H100/H200 or
-B200/B300, none for any other plan or hardware), attached once at publication. A Wan2.2 reference
+`wan22-hopper-quality` on H100/H200 for
+`wan22-t2v-a14b-release-v1`. For `wan22-t2v-a14b-720p-shared-release-v1`, the families are
+`wan22-v2-hopper-quality` on H100/H200, `wan22-v2-blackwell-quality` on B200/B300 and
+`wan22-v2-rubin-quality` on VR200, none for any other plan or hardware), attached once at publication.
+
+A Wan2.2 reference
 is the official Diffusers pipeline run on the same GPU generation with the engines'
 CUDA-generator noise; its `reference.hardware`
 lists the covered hardware keys, and the reference `url` is the stored copy of the
@@ -1948,7 +1953,26 @@ excludes per-clip quality. Original-artifact development replay can attach local
 sealed pairs under its existing gate, without publishing or approving them. Private
 filesystem paths, raw decoder error text and reference arrays are excluded.
 
-中文：overview 的 `clipQuality` 与界面共用逐条视频匹配投影，返回全部用例组；status 仅表示产物读取覆盖情况，不是质量结论。缺失配对为 null；有证据时保留候选与参考各自的完整身份、原始计划哈希及 scorer 版本。评分器未比较的视频返回 `unscored: { reason, fields }`，原因为 invalid_candidate、checksum_mismatch、no_reference、settings_mismatch（附不一致的计划或用例字段），评分器无法读取产物时为 unreadable。已发布的配对来自 InferenceX Video Quality 工作流为结果包工作负载上传的可信质量产物，按 `workload_plan.plan_id` 选择，Wan2.2 再按 GPU 代际选择（h3-native-engine-release-v2 读取 h3-quality，h3-shared-release-v2 读取 h3-v2-release-v2-quality，wan22-t2v-a14b-release-v1 在 H100/H200 上读取 wan22-hopper-quality，wan22-t2v-a14b-720p-shared-release-v1 在 H100/H200 上读取 wan22-v2-hopper-quality、在 B200/B300 上读取 wan22-v2-blackwell-quality，其他计划或硬件不读取；Wan2.2 参考视频由官方 Diffusers pipeline 在同一代 GPU 上、使用与引擎相同的 CUDA generator 噪声生成，`reference.hardware` 列出所覆盖的硬件 key），在发布时一次性附加，参考视频 url 指向公开 release MP4 的已存副本。History 中没有的指定运行实时读取配对和未评分原因，不含媒体，因此视频 url 为 null，参考 url 为空字符串。PSNR 使用全部解码 RGB24 像素和帧。measured 返回有限 dB 值；identical 表示完全一致、PSNR 为 null；incompatible 保留安全的检查字段并隐藏数值。两段视频都没有某条流时（如无声的 Wan2.2 视频），对应检查为 not_applicable。质量仍为 unjudged、releaseQualified=false，不设合格阈值或样本组均值。参考视频独立同步播放，不冒充硬件 serving 结果。CSV 不包含逐条质量汇总；开发回放不会发布或批准附件，本机路径、原始解码错误及参考数组不对外返回。
+中文：overview 的 `clipQuality` 与界面共用逐条视频匹配投影，返回全部用例组；status 仅表示产物读取覆盖情况，不是质量结论。缺失配对为 null；有证据时保留候选与参考各自的完整身份、原始计划哈希及 scorer 版本。
+
+评分器未比较的视频返回 `unscored: { reason, fields }`，原因为 invalid_candidate、checksum_mismatch、no_reference、settings_mismatch（附不一致的计划或用例字段），评分器无法读取产物时为 unreadable。
+
+已发布的配对来自 InferenceX Video Quality 工作流为结果包工作负载上传的可信质量产物，按 `workload_plan.plan_id` 选择。
+
+H3 的 `h3-native-engine-release-v2` 读取 `h3-quality`，`h3-shared-release-v2` 读取 `h3-v2-release-v2-quality`。Wan2.2 还按 GPU 代际选择。
+
+- `wan22-t2v-a14b-release-v1` 在 H100/H200 上读取 `wan22-hopper-quality`。
+- `wan22-t2v-a14b-720p-shared-release-v1` 在 H100/H200 上读取 `wan22-v2-hopper-quality`，在 B200/B300 上读取 `wan22-v2-blackwell-quality`，在 VR200 上读取 `wan22-v2-rubin-quality`。
+
+其他组合不读取质量产物。Wan2.2 参考视频由官方 Diffusers pipeline 在同代 GPU 上使用和引擎相同的 CUDA generator 噪声生成。`reference.hardware` 列出适用硬件。发布时一次性附加配对，参考视频 URL 指向公开 release MP4 的存储副本。
+
+History 中没有的指定运行实时读取配对和未评分原因，不含媒体，因此视频 url 为 null，参考 url 为空字符串。PSNR 使用全部解码 RGB24 像素和帧。
+
+measured 返回有限 dB 值；identical 表示完全一致、PSNR 为 null；incompatible 保留安全的检查字段并隐藏数值。两段视频都没有某条流时（如无声的 Wan2.2 视频），对应检查为 not_applicable。
+
+质量仍为 unjudged、releaseQualified=false，不设合格阈值或样本组均值。参考视频独立同步播放，不冒充硬件 serving 结果。
+
+CSV 不包含逐条质量汇总；开发回放不会发布或批准附件，本机路径、原始解码错误及参考数组不对外返回。
 
 Play/pause, scrub time, clip/difference rendering, theme, and expand controls are
 presentation-only exclusions. Media is read through the existing published-only

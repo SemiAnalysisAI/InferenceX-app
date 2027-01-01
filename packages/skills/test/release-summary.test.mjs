@@ -384,7 +384,7 @@ test('the report exception requires both opt-ins and the exact release identity'
     );
   for (const changed of [
     { ...archive, version: '1.0.1', filename: 'semianalysisai-inferencex-skills-1.0.1.tgz' },
-    { ...archive, version: '1.2.0', filename: 'semianalysisai-inferencex-skills-1.2.0.tgz' },
+    { ...archive, version: '1.3.0', filename: 'semianalysisai-inferencex-skills-1.3.0.tgz' },
     { ...archive, sha256: hash },
   ]) {
     const rebound = structuredClone(record);

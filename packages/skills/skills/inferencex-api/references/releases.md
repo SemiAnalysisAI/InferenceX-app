@@ -31,6 +31,7 @@ Supported metrics, when recorded, are `median`, `p75`, `p90`, `p95`, `p99`, or
 of `ttft`, `tpot`, `itl`, `e2el`, and `intvty`, so the helper rejects those keys
 before HTTP. Other supported metrics can still be absent from a selected row;
 report that coverage rather than treating absence as a zero or an observed change.
+`ttft`, `tpot`, `itl` and `e2el` are in seconds, `intvty` is in tok/s/user.
 Power, energy, telemetry, audit fields, and unrecognized metrics are also rejected
 before HTTP. Ordinary history may retain
 legacy or invalid power values whose semantics are not comparable. Use the

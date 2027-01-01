@@ -23,6 +23,8 @@ For a fresh query, preserve the requested model, hardware/engine, precision,
 workload, metric, target and date range. Resolve ambiguous model or hardware names
 from `https://inferencex.semianalysis.com/api/v1/views/options` and the public
 availability/configuration data, using the [shared discovery workflow](../inferencex-api/SKILL.md).
+Save these responses next to the output as well, and count them when you state how
+many requests were made.
 A broad GPU family can return multiple engine/precision
 series; keep them separate. Use `--framework` and `--precision` when specified.
 
@@ -76,6 +78,13 @@ Regressions, recoveries and synthetic extensions are omitted; baseline and best
 bars are totals rather than incremental gains. Source links establish provenance,
 not an isolated causal effect of a PR. Output-only metrics omit dates without
 recorded output throughput.
+
+A date whose curve does not reach the target has no value there. The response omits
+it, and its excluded count does not include it. Describe the history as the dates with
+a value at this target. It does not prove that no other or later runs exist.
+
+Write the complete reply to a file next to the output, check each sentence against the
+saved response, then send exactly the text of that file.
 
 Use the generated chart and CSV as the reproducible output. A dashboard link is
 supplementary: verify that it retains waterfall mode, target and series before
