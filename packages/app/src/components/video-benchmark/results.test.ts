@@ -157,6 +157,13 @@ describe('VideoGenX results contract', () => {
     expect(resultProjection([official], { ...state(), mode: 'i2v' }).cells).toEqual([]);
   });
 
+  it.each(['gb300', 'rtx6000pro'])('lists qualified %s results', (hardwareKey) => {
+    const result = resultProjection([{ ...eligible, hardwareKey }], state());
+    expect(result.cells.map((cell) => cell.point.hardwareKey)).toEqual([hardwareKey]);
+    expect(result.cells[0].cost.participating).not.toBeNull();
+    expect(result.roster).toContain(hardwareKey);
+  });
+
   it('keeps an exact unapproved overlay out of official cells, options for other runs and aggregates', () => {
     const official = { ...eligible, id: 'official:c1', runId: '100', results: evidence() };
     const named = {
@@ -474,7 +481,7 @@ describe('VideoGenX results contract', () => {
       i_dstart: '2026-09-01',
       i_dend: '2026-10-18',
       // The hardware shown, as the inference legend keeps it.
-      i_active: 'vr200,gb200,b300,b200,h200,h100,a100,rtx5090,rtx4090,ascend950pr',
+      i_active: 'vr200,gb300,gb200,b300,b200,h200,h100,a100,rtx6000pro,rtx5090,rtx4090,ascend950pr',
       v_deadline: '60',
       v_tier: 'r',
       i_vx: 'gpus',
@@ -497,11 +504,13 @@ describe('VideoGenX results contract', () => {
     );
     expect(parseResultsState('i_active=b200,h200').hidden).toEqual([
       'vr200',
+      'gb300',
       'gb200',
       'b300',
       'mi355x',
       'h100',
       'a100',
+      'rtx6000pro',
       'rtx5090',
       'rtx4090',
       'ascend950pr',

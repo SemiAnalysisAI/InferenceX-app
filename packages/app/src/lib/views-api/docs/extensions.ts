@@ -1362,9 +1362,9 @@ const NEW_VIEWS = {
       roster: {
         ...strings,
         description:
-          'Legend keys for qualified results from approved runs, the selected unofficial run and official previews. MI355X is always listed. Vera Rubin NVL72 uses vr200.',
+          'Legend keys for qualified results from approved runs, the selected unofficial run and official previews. MI355X is always listed. Vera Rubin NVL72 uses vr200, GB300 NVL72 uses gb300 and RTX PRO 6000 uses rtx6000pro.',
         'x-description-zh':
-          '图例列出已批准的运行、选中的非正式运行和官方预览中达到展示门槛的硬件键。MI355X 始终列出。Vera Rubin NVL72 对应 vr200。',
+          '图例列出已批准的运行、选中的非正式运行和官方预览中达到展示门槛的硬件键。MI355X 始终列出。Vera Rubin NVL72 对应 vr200，GB300 NVL72 对应 gb300，RTX PRO 6000 对应 rtx6000pro。',
       },
       coverage: {
         type: 'object',
