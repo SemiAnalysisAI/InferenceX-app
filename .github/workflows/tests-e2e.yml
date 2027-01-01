@@ -107,6 +107,8 @@ jobs:
           echo '127.0.0.1 github.com' | sudo tee -a /etc/hosts > /dev/null
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # HEAD^1 is the base the route budgets compare with. Later steps have no credentials to fetch it.
+          fetch-depth: 2
           persist-credentials: false
       - uses: browser-actions/setup-firefox@0bc507ddf224827e3b1af68e014d5e42ab93e795 # v1.7.2
         if: matrix.browser == 'firefox'
@@ -137,9 +139,7 @@ jobs:
       - name: Check route bundle budgets
         if: ${{ matrix.browser == 'chrome' && matrix.shards == '25-32' }}
         # HEAD^1 is the commit a pull request merges into.
-        run: |
-          git fetch --deepen=1 origin "$GITHUB_SHA"
-          bun run check:route-budgets --base HEAD^1
+        run: bun run check:route-budgets --base HEAD^1
       - name: Start app server
         env:
           E2E_FIXTURES: '1'
