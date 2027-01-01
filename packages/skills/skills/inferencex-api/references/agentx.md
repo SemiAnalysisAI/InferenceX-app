@@ -427,6 +427,9 @@ sample/request memberships. Retain exceptions and each series' own denominator.
 
 Compute phase totals per request before taking percentiles; separate phase
 percentiles are distributions, not additive components of the E2E percentile.
+For your own groups, interpolate percentiles linearly at `(n - 1) × p` over the sorted
+values, as `charts.mjs` does. The median of 40 values is then the mean of the 20th and
+the 21st. Compare groups within the same phase.
 For the slowest request in a phase, select the record with the largest `end - start`
 first, then read its IDs, ISL, OSL, and cancellation state from that record. Maxima
 of separate fields can belong to different requests.

@@ -474,9 +474,9 @@ are absent. Preserve source timestamps as supplied.
 
 Apply the [shared GPU topology rule](../SKILL.md#evidence-and-interpretation) to
 CSV additions and prose. For example, raw role counts `64/64`, `disagg=false` and
-TP8/EP8 establish neither 64 nor 8 physical GPUs. Keep those configuration values
-and an unknown physical total until producer allocation evidence or the measured GPU
-count resolves it.
+TP8/EP8 establish neither 64 nor 8 physical GPUs. The measured GPU count does, and every
+row with `power_valid: 1` has one. Without it and without producer allocation evidence,
+keep those configuration values and an unknown physical total.
 Equal roles can overlap; verified disaggregated pools can be distinct.
 
 Optional `workers`, `power_audit`, and `power_invalid_reasons` are top-level row

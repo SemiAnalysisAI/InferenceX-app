@@ -122,10 +122,12 @@ the user's selectors and acceptance criteria throughout classification and costi
    checks the formal bundle; supplemental reports and the reply need this separate
    review.
 5. Write the complete final reply to `handoff.md` beside the report: the direct answer
-   first, then what the user needs to read it, the artifact links and the verification
-   outcome. Name every default that limits the result, such as the model that the CLI
-   selected. Claim a check only for the values that it covered. Link files instead of
-   quoting hashes. Keep it short, because the report has the details.
+   first, then what the user needs to read it, and links to the files from the project
+   root. If the result covers less than the question, the first sentence says so. Name
+   every default that limits it, such as the model that the CLI selected. Report a
+   verification only if a command made it, with its outcome, and never claim a check by
+   hand. Link files instead of quoting hashes. Keep it short, because the report has the
+   details.
 6. Check `handoff.md` against the saved rows, one sentence at a time. Recompute each
    count, range and share over all its rows, also those that the reply does not show.
    Look twice at `all`, `only`, `none`, `different` and `because`, and at every list of
@@ -243,17 +245,20 @@ Preserve numeric-looking IDs as strings. The benchmark API array is not chronolo
 `date` before taking a latest-observation sample.
 
 **GPU topology:** report `num_prefill_gpu` and `num_decode_gpu` as raw role counts,
-beside `disagg`, parallelism and worker fields. A physical deployment total needs
-cited allocation or full producer-recipe evidence establishing pool membership and
-overlap. Equal role counts, `disagg=false`, TP/EP arithmetic, or zero workers alone
-cannot establish that total. If this evidence is missing, write **physical GPU
-total unknown** and keep the raw values; do not add a derived total column or range.
+beside `disagg`, parallelism and worker fields. For the physical total, use the first
+evidence that the row has:
 
-Validated power data (`power_valid: 1`) is such evidence. `power_audit.observed_gpu_count`
-is the number of GPUs measured during the run, and `observed_gpu_ids` lists them.
-If that count is missing, `avg_total_gpu_power_w` divided by `avg_power_w` gives it.
-Report it as the measured GPU count. `physical_chips` is not a measurement: the API
-computes it from the role counts and `disagg`. Quote it under that name.
+1. Validated power data (`power_valid: 1`): report the measured GPU count, not
+   "unknown". It is `power_audit.observed_gpu_count`, and `observed_gpu_ids` lists the
+   GPUs. If that count is missing, divide `avg_total_gpu_power_w` by `avg_power_w`.
+2. Cited allocation or full producer-recipe evidence establishing pool membership and
+   overlap.
+3. Neither: write **physical GPU total unknown** and keep the raw values.
+
+Equal role counts, `disagg=false`, TP/EP arithmetic, or zero workers alone cannot
+establish a total, so do not derive a total column or range from them. `physical_chips`
+is not a measurement: the API computes it from the role counts and `disagg`. Quote it
+under that name.
 
 **Per-GPU throughput:** with `disagg=true`, `output_tput_per_gpu` is divided by
 `num_decode_gpu` and `input_tput_per_gpu` by `num_prefill_gpu`. `tput_per_gpu`, and

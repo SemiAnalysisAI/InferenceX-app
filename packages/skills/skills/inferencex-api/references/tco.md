@@ -222,7 +222,12 @@ dates, and throughput/concurrency extrema from that same named population; reuse
 those values in the report and final answer. Count known, null, and missing
 `recipe_fingerprint` values in that population before describing availability.
 A narrower comparison names its additional selectors or exclusions wherever its
-results appear, and retains the full passing population's counts and extrema.
+results appear, and retains the full passing population's counts and extrema. This
+includes the first sentence of the reply: say whether the costs cover the latest data or
+the full history, and how many passing rows they leave out.
+Compare costs only between rows with the same divisor. The cost of a disaggregated row
+counts its decode GPUs only, and prefill pools differ in size. List these rows
+separately. Do not rank them, and do not use them to support another comparison.
 Report passing concurrency values as observed coverage. A necessary concurrency
 limit requires evidence beyond a selected subset or an observed range; keep every
 eligible observation, including flagged outliers, in that population.
