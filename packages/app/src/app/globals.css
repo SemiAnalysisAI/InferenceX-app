@@ -166,7 +166,7 @@
   --font-dm-sans: -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', sans-serif;
 
   --background: #ffffff;
-  --foreground: #191a1c;
+  --foreground: #181b20;
   --card: #ffffff;
   --card-foreground: var(--foreground);
   --popover: #ffffff;
@@ -177,9 +177,9 @@
   --secondary-foreground: #ffffff;
   --brand: var(--secondary);
   --brand-fill: var(--brand);
-  --muted: #f5f5f3;
-  --muted-foreground: #5d6066;
-  --accent: #fcf0e9;
+  --muted: #f3f5f7;
+  --muted-foreground: #58616c;
+  --accent: #fff1e7;
   --accent-foreground: #8d2f0b;
   /* Copper is the reference series. Reserve the brighter edge color for graphics. */
   --ix-signal: #ed5b25;
@@ -189,9 +189,9 @@
   --destructive: oklch(0.55 0.2 25);
   --success: oklch(0.52 0.1 155);
   --warning: oklch(0.54 0.12 65);
-  --border: #dfdfdc;
-  --border-alt: #c7c7c4;
-  --chart-grid: #e9e9e6;
+  --border: #dfe3e7;
+  --border-alt: #c4cbd2;
+  --chart-grid: #e7ebef;
   --input: #838791;
   --ring: var(--brand);
 

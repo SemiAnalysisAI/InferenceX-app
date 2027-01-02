@@ -183,7 +183,7 @@ function Finding({ example, locale }: { example: Example; locale: Locale }) {
     );
   }
   return (
-    <p className={styles.finding} data-lead={change > 0 ? 'a' : 'b'}>
+    <p className={styles.finding} data-lead={change > 0 ? 'a' : change < 0 ? 'b' : undefined}>
       <strong aria-hidden="true">{percent(change)}</strong>
       <span>
         {locale === 'en' && (
@@ -254,6 +254,7 @@ function Readings({ example, locale }: { example: Example; locale: Locale }) {
 function Interactivity({ example, locale }: { example: Example; locale: Locale }) {
   const { curves, pair, initialSpeed, speed, comparison, committed, targets, update, drag } =
     example;
+  const [traceStart, setTraceStart] = useState<number | null>(null);
   const t = STRINGS[locale];
   // Always offer an example on the other side of the crossover, even after dragging.
   const offer =
@@ -263,7 +264,11 @@ function Interactivity({ example, locale }: { example: Example; locale: Locale }
     <figure className={styles.graph}>
       <AdvantagePlot
         {...{ curves, pair, initialSpeed, speed, committed, locale }}
-        onSpeed={update}
+        traceStart={traceStart}
+        onSpeed={(value, commit) => {
+          setTraceStart(null);
+          update(value, commit);
+        }}
       />
       <figcaption className={styles.axis}>
         <span className={styles.readout}>
@@ -273,7 +278,14 @@ function Interactivity({ example, locale }: { example: Example; locale: Locale }
           </span>
         </span>
         {offer && (
-          <button type="button" disabled={drag !== null} onClick={() => update(offer.target, true)}>
+          <button
+            type="button"
+            disabled={drag !== null}
+            onClick={() => {
+              setTraceStart(committed);
+              update(offer.target, true);
+            }}
+          >
             {t.next} {offer.target}
             <span className="sr-only"> tok/s/user</span>
             <ArrowRight size={16} aria-hidden="true" />
@@ -347,10 +359,18 @@ export function LandingAccelerators({ locale }: { locale: Locale }) {
           <h2>
             {first.name} <span>vs</span> {second.name}
           </h2>
-        ) : (
+        ) : loading ? (
           <div className={styles.pendingTitle} aria-hidden="true" />
+        ) : null}
+        {(example || loading) && (
+          <img
+            className={styles.sculpture}
+            src="/brand/inferencex.webp"
+            alt=""
+            width={1200}
+            height={822}
+          />
         )}
-        <div className={styles.sculpture} aria-hidden="true" />
       </div>
       <div className={styles.comparison}>
         <p className={styles.model}>
@@ -363,7 +383,11 @@ export function LandingAccelerators({ locale }: { locale: Locale }) {
         ) : example ? (
           <>
             <Finding example={example} locale={locale} />
-            <Interactivity example={example} locale={locale} />
+            <Interactivity
+              key={`${example.pair.subject}/${example.pair.baseline}`}
+              example={example}
+              locale={locale}
+            />
             <Readings example={example} locale={locale} />
           </>
         ) : (

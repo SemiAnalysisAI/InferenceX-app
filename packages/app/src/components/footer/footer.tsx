@@ -234,7 +234,7 @@ export const Footer = () => {
               data-testid="footer-brand-link"
               target="_blank"
               href="https://semianalysis.com/"
-              className="inline-flex min-h-11 w-36 items-center grayscale hover:grayscale-0 focus-visible:grayscale-0"
+              className="inline-flex min-h-11 w-36 items-center"
             >
               <img
                 loading="lazy"

@@ -101,6 +101,11 @@ describe('landing comparison handoff', () => {
     await eventually(() => get(open));
     expect($$('dt').map((row) => row.textContent)).toEqual(['NVIDIA B200', 'AMD MI355X']);
     expect(get('h2').textContent).toBe('B200 vs MI355X');
+    const mark = get('img[src="/brand/inferencex.webp"]');
+    expect(mark.getAttribute('alt')).toBe('');
+    expect(mark.getAttribute('width')).toBe('1200');
+    expect(mark.getAttribute('height')).toBe('822');
+    expect(get('figure figcaption').textContent).toContain('300 tok/s/user');
     expect(get('p strong + span').textContent).toContain(
       'More tokens per dollar on B200 than on MI355X.',
     );
@@ -113,6 +118,7 @@ describe('landing comparison handoff', () => {
     expectHandoff('b200', 'mi355x', 300);
     expect(get('button').textContent).toBe('Try 400 tok/s/user');
     click(contains('button', 'Try 400'));
+    expect(get('figure figcaption').textContent).toContain('400 tok/s/user');
     expect(get('[aria-live="polite"]').textContent).toContain(
       'B200 trails by 12.5% at 400 tok/s/user',
     );
@@ -139,6 +145,7 @@ describe('landing comparison handoff', () => {
     await eventually(() => get(open));
     expect(get('[aria-live="polite"]').textContent).toContain('在 311 tok/s/user 时表现相同');
     expect(get('p strong').textContent).toBe('0.0%');
+    expect(get('p strong').parentElement?.dataset.lead).toBeUndefined();
     expect($('button')).toBeNull();
     expect(get('dt small').textContent).toBe('预览');
     expectHandoff('b300', 'tpuv7', 311);

@@ -1,7 +1,8 @@
 'use client';
 
 import { ticks } from 'd3';
-import { memo, useId, useMemo, useRef } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import {
   compareAt,
@@ -12,7 +13,14 @@ import {
 } from '@/components/inference/benchmark/benchmark-scale';
 import type { Locale } from '@/lib/i18n/i18n';
 import type { AcceleratorCurve } from './accelerator-data';
-import { advantageGeometry, advantageWindow, HEIGHT, WIDTH } from './advantage-plot';
+import {
+  advantageGeometry,
+  advantageWindow,
+  crossoverOffset,
+  HEIGHT,
+  speedLabels,
+  WIDTH,
+} from './advantage-plot';
 import styles from './advantage-plot.module.css';
 
 const STRINGS = {
@@ -20,12 +28,14 @@ const STRINGS = {
     label: 'P90 interactivity',
     hint: 'Drag across the plot or use the arrow keys to change the speed.',
     leads: 'leads',
+    crossing: 'Crossover',
     gap: 'Outside the shared range',
   },
   zh: {
     label: 'P90 交互性',
     hint: '在图上横向拖动或按方向键调整速度。',
     leads: '领先',
+    crossing: '交叉点',
     gap: '超出共同实测范围',
   },
 };
@@ -36,6 +46,7 @@ interface Props {
   speed: number;
   committed: number;
   initialSpeed: number;
+  traceStart: number | null;
   locale: Locale;
   onSpeed: (value: number, commit: boolean) => void;
 }
@@ -46,10 +57,9 @@ const vertical = (value: number) => `${(value / HEIGHT) * 100}%`;
 
 function PlotSurface({ plot }: { plot: Plot }) {
   const id = useId();
-  const { from, to, x, zero, mesh, edge, area } = plot;
+  const { from, to, x, y, zero, mesh, ticks: grid, edge, area } = plot;
   const major = ticks(from, to, 6).filter(Number.isInteger);
   const minor = ticks(from, to, 60).filter(Number.isInteger);
-  const step = (major[1] - major[0]) / 2;
   return (
     <>
       <svg className={styles.surface} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none">
@@ -81,6 +91,13 @@ function PlotSurface({ plot }: { plot: Plot }) {
             <rect width={WIDTH} y={zero} height={HEIGHT - zero} />
           </clipPath>
         </defs>
+        {grid.map((n) => (
+          <path
+            key={n}
+            className={n === 0 ? styles.axis : styles.grid}
+            d={`M0 ${y(n / 100)}H${WIDTH}`}
+          />
+        ))}
         <g clipPath={`url(#${id}-above)`}>
           <path d={area} fill={`url(#${id}-copper)`} />
           <path d={edge} className={styles.edge} stroke="var(--ix-series-a)" />
@@ -89,31 +106,38 @@ function PlotSurface({ plot }: { plot: Plot }) {
           <path d={area} fill={`url(#${id}-silver)`} />
           <path d={edge} className={styles.edge} stroke="var(--ix-series-b)" />
         </g>
-        <path d={mesh} clipPath={`url(#${id}-area)`} className={styles.mesh} />
-        <path d={`M0 ${zero}H${WIDTH}`} className={styles.axis} />
+        {mesh && <path d={mesh} clipPath={`url(#${id}-area)`} className={styles.mesh} />}
         {plot.singles.map((p) => (
           <circle
             key={p.x}
             cx={p.x}
             cy={p.y}
             r="2.5"
-            fill={p.y < zero ? 'var(--ix-series-a)' : 'var(--ix-series-b)'}
+            fill={
+              p.y === zero
+                ? 'var(--foreground)'
+                : p.y < zero
+                  ? 'var(--ix-series-a)'
+                  : 'var(--ix-series-b)'
+            }
           />
         ))}
         <path
           className={styles.ticks}
-          d={minor.map((n) => `M${x(n)} ${HEIGHT}v-${n % step === 0 ? 12 : 6}`).join('')}
+          d={minor.map((n) => `M${x(n)} ${HEIGHT}v-${major.includes(n) ? 10 : 5}`).join('')}
         />
       </svg>
-      {major.map((n) => {
-        const pos = x(n);
-        if (Math.min(pos, WIDTH - pos) < 18) return null;
-        return (
-          <span key={n} className={styles.tick} style={{ left: horizontal(pos) }}>
-            {n}
-          </span>
-        );
-      })}
+      {grid.map((n) => (
+        <span
+          key={n}
+          className={styles.label}
+          style={{ top: vertical(y(n / 100)) }}
+          data-zero={!n || undefined}
+        >
+          {n > 0 ? '+' : n < 0 ? '−' : ''}
+          {Number(Math.abs(n).toPrecision(3))}%
+        </span>
+      ))}
     </>
   );
 }
@@ -126,12 +150,23 @@ export function AdvantagePlot({
   speed,
   committed,
   initialSpeed,
+  traceStart,
   locale,
   onSpeed,
 }: Props) {
   const t = STRINGS[locale];
   const hintId = useId();
   const activePointer = useRef<number | null>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(300);
+  useLayoutEffect(() => {
+    const node = frame.current!;
+    const measure = () => setWidth(node.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
   const ranges = useMemo(() => speedRanges(curves, pair), [curves, pair]);
   // A refresh can shift the window past a still-valid saved speed. Keep it
   // visible without letting the temporary cursor resize the scale during a drag.
@@ -148,11 +183,10 @@ export function AdvantagePlot({
   const reading = compareAt(readingsAt(curves, speed), pair);
   const cursor = plot.x(speed);
   const left = horizontal(cursor);
-  const origin = plot.crossing?.x ?? 0;
-  const zeroLeft = Math.max(
-    6,
-    Math.min(WIDTH - 35, origin + (plot.crossing && plot.crossing.y <= plot.zero ? -34 : 6)),
-  );
+  const { crossing } = plot;
+  const trace = traceStart === null ? '' : plot.trace(traceStart, committed);
+  const right = crossing?.descending ?? true;
+  const offset = crossing ? crossoverOffset(crossing, width, cursor) : null;
 
   function endDrag(pointer: number | null, value: number) {
     if (pointer === null || activePointer.current !== pointer) return;
@@ -194,22 +228,46 @@ export function AdvantagePlot({
 
   return (
     <div className={styles.plot}>
-      <div className={styles.frame} aria-hidden="true">
+      <div ref={frame} className={styles.frame} aria-hidden="true">
         <Surface plot={plot} />
+        {speedLabels(plot, width, speed).map((n) => (
+          <span key={n} className={styles.tick} style={{ left: horizontal(plot.x(n)) }}>
+            {n}
+          </span>
+        ))}
+        {trace && (
+          <svg
+            className={styles.surface}
+            viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+            preserveAspectRatio="none"
+          >
+            <path
+              key={committed}
+              d={trace}
+              pathLength={1}
+              className={styles.trace}
+              stroke="var(--foreground)"
+            />
+          </svg>
+        )}
         <span className={styles.cursor} style={{ left }} />
         {leader(pair.subject, true)}
         {leader(pair.baseline, false)}
-        {(cursor < zeroLeft - 16 || cursor > zeroLeft + 46) && (
+        {crossing && Math.abs(crossing.x - cursor) > 22 && (
           <span
-            className={styles.zero}
-            style={{
-              left: horizontal(zeroLeft),
-              ...(!plot.crossing && plot.positive.width
-                ? { top: vertical(plot.zero) }
-                : { bottom: vertical(HEIGHT - plot.zero) }),
-            }}
+            className={styles.crossing}
+            style={{ left: horizontal(crossing.x), top: vertical(plot.zero) }}
+            data-direction={right ? 'right' : 'left'}
           >
-            0%
+            {plot.zero > 84 && offset !== null && (
+              <span
+                style={{
+                  [right ? 'paddingLeft' : 'paddingRight']: `calc(0.625rem + ${offset}px)`,
+                }}
+              >
+                {t.crossing} <b>≈{crossing.speed}</b>
+              </span>
+            )}
           </span>
         )}
         {reading && (
@@ -218,27 +276,24 @@ export function AdvantagePlot({
             style={{
               left,
               top: vertical(plot.y(reading.change)),
-              background: reading.change > 0 ? 'var(--ix-series-a)' : 'var(--ix-series-b)',
+              background:
+                reading.change === 0
+                  ? 'var(--foreground)'
+                  : reading.change > 0
+                    ? 'var(--ix-series-a)'
+                    : 'var(--ix-series-b)',
             }}
           />
         )}
-        <span className={styles.grip} style={{ left: `clamp(20px, ${left}, calc(100% - 20px))` }}>
-          <svg
-            viewBox="0 0 32 16"
-            width="30"
-            height="16"
-            fill="none"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="1.55"
-          >
-            <path d="M9 4l-4 4 4 4M23 4l4 4-4 4M14.5 4v8m3-8v8" />
-          </svg>
+        <span className={styles.grip} style={{ left }}>
+          <ChevronLeft size={13} aria-hidden="true" />
+          {speed}
+          <ChevronRight size={13} aria-hidden="true" />
         </span>
       </div>
       <span className="sr-only" id={hintId}>
         {t.hint}
+        {crossing && ` ${t.crossing} ≈${crossing.speed} tok/s/user.`}
       </span>
       <input
         className={styles.range}
