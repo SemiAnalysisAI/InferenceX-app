@@ -10,20 +10,20 @@ export const QUALITY_ARTIFACTS = [
   'wan22-hopper-quality',
   'wan22-v2-hopper-quality',
   'wan22-v2-blackwell-quality',
+  'wan22-v2-gb-quality',
   'wan22-v2-rubin-quality',
 ] as const;
 export type QualityArtifact = (typeof QUALITY_ARTIFACTS)[number];
 
 interface Reference {
   planId: string;
-  /** Hardware keys of the GPU generation a per-generation reference was run on. */
+  /** GPU models covered by the reference set. */
   hardware?: readonly string[];
 }
 
 /**
- * The workload each descriptor in video-quality.yml's matrix scores. Wan2.2 references are per
- * GPU generation: the engines draw initial noise with a CUDA generator whose output differs
- * across GPU generations.
+ * Match the descriptors in video-quality.yml. Wan2.2 can use different initial noise
+ * on GPU models of the same generation, so B200/B300 and GB200/GB300 have separate sets.
  */
 const REFERENCES: Record<QualityArtifact, Reference> = {
   'h3-quality': { planId: 'h3-native-engine-release-v2' },
@@ -36,6 +36,10 @@ const REFERENCES: Record<QualityArtifact, Reference> = {
   'wan22-v2-blackwell-quality': {
     planId: 'wan22-t2v-a14b-720p-shared-release-v1',
     hardware: ['b200', 'b300'],
+  },
+  'wan22-v2-gb-quality': {
+    planId: 'wan22-t2v-a14b-720p-shared-release-v1',
+    hardware: ['gb200', 'gb300'],
   },
   'wan22-v2-rubin-quality': {
     planId: 'wan22-t2v-a14b-720p-shared-release-v1',
@@ -64,7 +68,7 @@ export function storedHardwareKey(saved: StoredArtifact): string | null {
 
 /**
  * The Video Quality artifact that scores a stored result, chosen by the plan_id of its sealed
- * workload_plan and, for a per-generation reference, its hardware. Null when no descriptor covers
+ * workload_plan and, for a hardware-specific reference, its GPU model. Null when no descriptor covers
  * the plan and hardware.
  */
 export function qualityFamily(saved: StoredArtifact): QualityArtifact | null {
