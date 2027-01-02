@@ -195,6 +195,30 @@ describe('visual checks', () => {
     expect(coverage.map((row) => row.undiscovered)).toEqual([16, 1, 0]);
   });
 
+  it('limits frame scans and both coverage counts to the selected History IDs before batching', async () => {
+    await insertVideoPublication(sql, [
+      ...Array.from({ length: 17 }, (_, i) => artifact(i + 1)),
+      { ...artifact(18), sourceRunId: '101' },
+    ]);
+    const scope = '100.17,101.18';
+    const selected = await visualPublications(sql, rev, scope, null);
+    expect(selected.map((p) => p.artifactId)).toEqual([17, 18]);
+    await enrollVisual(sql, selected[0].id, rev, [a], null);
+    expect(await scanCoverage(sql, rev, scope)).toMatchObject({ undiscovered: 1, pending: 1 });
+    const counts = await visualRunCoverage(sql, rev, null, scope.split(','));
+    expect(counts.map((r) => [r.runId, r.enrolled, r.undiscovered])).toEqual([
+      ['100', 1, 0],
+      ['101', 0, 1],
+    ]);
+  });
+
+  it('rejects a partial or crossed selection and keeps History IDs out of paid checks', async () => {
+    await insertVideoPublication(sql, [artifact(1), { ...artifact(2), sourceRunId: '101' }]);
+    await expect(visualPublications(sql, rev, '100.1,100.2', null)).rejects.toThrow(/approval/);
+    await expect(visualPublications(sql, rev, '100.1,101', null)).rejects.toThrow(/History/);
+    await expect(visualPublications(sql, rev, '100.1', 2)).rejects.toThrow(/paid/);
+  });
+
   it('counts named-run enrollment and completion only through live v2 approval and index', async () => {
     await insertVideoPublication(sql, [artifact(1), { ...artifact(2), sourceRunId: '101' }]);
     const [first, second] = await visualPublications(sql, rev, '100,101', 5);

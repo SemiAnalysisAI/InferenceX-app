@@ -16,6 +16,7 @@ import {
   visualRunCoverage,
   visualSpending,
 } from '@semianalysisai/inferencex-db/queries/video-visual';
+import { isWithdrawnVideoArtifact } from '@/components/video-benchmark/points';
 import { limitedZip } from '@/lib/video/video-provenance';
 import { SCAN_REVISION, visualCandidates } from '@/lib/video/video-visual';
 import {
@@ -236,6 +237,13 @@ export async function checkVideoFrames(sql: Sql, config: Config) {
   const scanOnly = limit === null;
   if (!scanOnly && scope.startsWith('from:'))
     throw new Error('Private model checks require explicit source run IDs');
+  if (scanOnly && scope.includes('.')) {
+    for (const id of scope.split(',')) {
+      const [run, artifact] = id.split('.');
+      if (isWithdrawnVideoArtifact(run, Number(artifact)))
+        throw new Error(`Cannot scan withdrawn History entry ${id}`);
+    }
+  }
   const revision = scanOnly ? SCAN_REVISION : VISUAL_REVISION;
   const publications = await visualPublications(sql, revision, scope, limit);
   const work = new Map<string, ReturnType<typeof visualCandidates>>();
@@ -395,7 +403,8 @@ if (import.meta.main) {
     if (config.limit === null) {
       const coverage = await scanCoverage(sql, revision, config.scope);
       console.log('scan_coverage', coverage);
-      if (coverage.overdue || coverage.failed) process.exitCode = 1;
+      const excluded = config.scope.includes('.') && (coverage.skipped || coverage.withdrawn);
+      if (coverage.overdue || coverage.failed || excluded) process.exitCode = 1;
     } else {
       const spending = await visualSpending(sql);
       console.log('private_reservations', spending);
