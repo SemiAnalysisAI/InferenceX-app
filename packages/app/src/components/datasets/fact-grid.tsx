@@ -13,7 +13,7 @@ export function FactGrid({ items }: { items: readonly { label: string; value: st
             valueFirst
             label={item.label}
             value={item.value}
-            valueClassName={`text-xl font-semibold tracking-heading whitespace-normal wrap-anywhere sm:text-2xl ${index === 0 ? 'text-brand' : 'text-foreground'}`}
+            valueClassName={`text-xl font-semibold whitespace-normal wrap-anywhere sm:text-2xl ${index === 0 ? 'text-brand' : 'text-foreground'}`}
             className="last:odd:col-span-2 @md:last:odd:col-span-1"
           />
         ))}

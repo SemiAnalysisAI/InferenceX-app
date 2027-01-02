@@ -31,7 +31,7 @@ import styles from './trace.module.css';
 type Locale = 'en' | 'zh';
 
 const TICKS = [64_000, 128_000, 192_000, 256_000];
-const AXIS_DIVISIONS = CONTEXT_CAP / 8_000;
+const AXIS_DIVISIONS = CONTEXT_CAP / 32_000;
 
 function tokens(n: number): string {
   return n >= 1000 ? `${Number((n / 1000).toFixed(1))}k` : String(n);
@@ -39,6 +39,11 @@ function tokens(n: number): string {
 
 function requestNumber(n: number): string {
   return String(n).padStart(2, '0');
+}
+
+function windowRange(through: number): string {
+  if (through === 0) return '–';
+  return through === 1 ? '01' : `01–${requestNumber(through)}`;
 }
 
 /** Each stop is a replay step. A heavier tick indicates concurrent requests. */
@@ -99,10 +104,13 @@ const STRINGS = {
     stepTokens: (range: string) =>
       `Tokens · ${range.includes('–') ? 'Requests' : 'Request'} ${range}`,
     readout: { cached: 'Cached', fresh: 'Prefill', output: 'Decode', hit: 'Cache hit' },
-    axis: 'Context tokens per request',
+    axis: 'Total tokens per request',
     footnote: (first: number, last: number, total: number) =>
       `Requests ${first}–${last} of ${total} from one real session in the AgentX v1.0 256k dataset, with prompt content removed.`,
     open: 'Open trace',
+    traceTurn: (n: number) => `Turn ${n}`,
+    traceSubturn: (n: number, agents: number) =>
+      `${agents} ${agents === 1 ? 'agent' : 'agents'} · Subturn ${n}`,
     case: {
       steady: {
         name: 'Steady loop',
@@ -110,7 +118,7 @@ const STRINGS = {
         detail: 'The median v1.0 session serves 95.4% of its input from cache.',
         notes: [
           'Each request resends the whole conversation. What the server has already seen comes from KV cache.',
-          'Only new tool results and instructions are prefilled. This window serves 95.9% of its input from cache.',
+          'Only new tool results and instructions are prefilled.',
         ],
       },
       subagents: {
@@ -180,10 +188,12 @@ const STRINGS = {
     window: '窗口累计',
     stepTokens: (range: string) => `请求 ${range} 的 token 数`,
     readout: { cached: '缓存', fresh: '预填充', output: '解码', hit: '命中率' },
-    axis: '单请求 context token 数',
+    axis: '单个请求的 token 总数',
     footnote: (first: number, last: number, total: number) =>
       `AgentX v1.0 256k 数据集中一个真实会话的第 ${first}–${last} 个请求（共 ${total} 个），prompt 内容已移除。`,
     open: '查看该会话',
+    traceTurn: (n: number) => `第 ${n} 轮`,
+    traceSubturn: (n: number, agents: number) => `${agents} 个 subagent · 子轮次 ${n}`,
     case: {
       steady: {
         name: '稳定循环',
@@ -191,7 +201,7 @@ const STRINGS = {
         detail: 'v1.0 会话 cache 命中率的中位数为 95.4%。',
         notes: [
           '每个请求都会重新发送完整对话，服务端已处理过的部分直接从 KV cache 读取。',
-          '只有新的工具结果和指令需要 prefill。这段窗口 95.9% 的 input 来自 cache。',
+          '只有新的工具结果和指令需要 prefill。',
         ],
       },
       subagents: {
@@ -264,7 +274,7 @@ function Pattern({ replay }: { replay: Replay }) {
       viewBox={`0 0 ${replay.rows.length * 3} ${CONTEXT_CAP}`}
       preserveAspectRatio="none"
       aria-hidden="true"
-      className="h-5 w-6 min-w-5 @min-[20rem]:w-7 @min-[22rem]:w-9 @min-[25rem]:h-6 @min-[25rem]:w-16"
+      className="h-5 w-10 sm:h-6 sm:w-14 lg:h-8 lg:w-16"
       fill="none"
       strokeWidth="2"
     >
@@ -509,13 +519,26 @@ export function AgentXSessionReplay({ locale }: { locale: Locale }) {
   const first = replay.data.firstRequest;
   const prefix = locale === 'zh' ? '/zh' : '';
 
-  const stats = [
-    {
-      key: 'hit',
-      label: t.stats.hit,
-      value: frame.hit === null ? '–' : `${(frame.hit * 100).toFixed(1)}%`,
-      color: null,
-    },
+  // The trace numbers each agent independently. In the five published excerpts all
+  // requests before the window are main turns, and each parallel step groups equal
+  // subturn numbers. The replay's grouped ordinals are not trace request IDs.
+  const lane = replay.rows[firstIndex - 1].lane;
+  const earlierTurns = replay.rows.filter(
+    (row) => row.step < frame.step && row.lane === lane,
+  ).length;
+  const turn = lane === null ? first + earlierTurns : null;
+  const traceLabel =
+    turn === null ? t.traceSubturn(earlierTurns + 1, step.length) : t.traceTurn(turn);
+  // The trace URL uses zero-based main turns. A parallel step represents several
+  // agents, so leave it at the conversation overview instead of choosing one agent.
+  const tracePath = `${prefix}${AGENTX_ROUTE.path}/${REPLAY_DATASET}/conversations/${replay.data.convId}`;
+
+  // The hit rate is cumulative. During the carry phase, this request's input
+  // has not been counted yet. Parallel requests count as one playback step.
+  const windowLabel = `${t.window} ${windowRange(frame.fresh === null ? firstIndex - 1 : lastIndex)}`;
+  const hit = frame.hit === null ? '–' : `${(frame.hit * 100).toFixed(1)}%`;
+  const stepLabel = t.stepTokens(range);
+  const stepStats = [
     { key: 'cached', label: t.stats.cached, value: shown(frame.cached), color: SEG.cached },
     { key: 'fresh', label: t.stats.fresh, value: shown(frame.fresh), color: SEG.uncached },
     { key: 'output', label: t.stats.output, value: shown(frame.output), color: SEG.output },
@@ -541,29 +564,33 @@ export function AgentXSessionReplay({ locale }: { locale: Locale }) {
 
   return (
     <figure
-      className="@container min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1"
+      className="grid min-w-0 grid-cols-1 items-start gap-y-3 lg:grid-cols-[minmax(0,2.25fr)_minmax(18rem,1fr)] lg:grid-rows-[auto_auto_1fr] lg:gap-x-10 lg:gap-y-4"
       data-testid="agentx-session-replay"
       data-replay={frame.phase}
       data-replay-case={replay.key}
       data-replay-paused={paused ? '' : undefined}
     >
-      <div className={cn(styles.instrument, 'px-3 pt-3 pb-1 sm:px-5 sm:pt-4')}>
+      <div className="@container min-w-0 lg:row-span-3">
         <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-2">
-          <h2 className="text-base font-semibold tracking-heading sm:text-xl">
-            <span className="block text-xs font-medium tracking-normal text-muted-foreground">
-              {t.eyebrow}
-            </span>
+          <h2 className="text-lg leading-6 font-semibold sm:text-xl">
+            <span className="block text-xs font-medium text-muted-foreground">{t.eyebrow}</span>
             {copy.name}
           </h2>
-          <div className="flex items-center gap-1 text-xs font-medium tabular-nums text-muted-foreground">
+          <div className="flex items-center gap-1 text-sm font-medium text-muted-foreground">
             <IntentPrefetchLink
-              href={`${prefix}${AGENTX_ROUTE.path}/${REPLAY_DATASET}/conversations/${replay.data.convId}`}
+              href={turn === null ? tracePath : `${tracePath}?turn=${turn - 1}`}
+              prefetch={playing ? false : undefined}
               onClick={() => track('agentx_replay_session_opened', { case: replay.key })}
-              className="inline-flex min-h-11 items-center gap-1 text-brand hover:underline"
+              className="group inline-flex min-h-11 flex-col items-end justify-center text-brand"
               data-testid="agentx-session-replay-open"
             >
-              {t.open}
-              <ArrowRight aria-hidden="true" className="size-4" />
+              <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                {traceLabel}
+              </span>
+              <span className="inline-flex items-center gap-1 group-hover:underline">
+                {t.open}
+                <ArrowRight aria-hidden="true" className="size-4" />
+              </span>
             </IntentPrefetchLink>
             {reducedMotion ? null : (
               <Button
@@ -572,7 +599,7 @@ export function AgentXSessionReplay({ locale }: { locale: Locale }) {
                 aria-label={playing ? t.finish : t.replay}
                 title={playing ? t.finish : t.replay}
                 data-testid="agentx-session-replay-restart"
-                className="rounded-full text-foreground hover:bg-muted"
+                className="rounded-lg text-foreground hover:bg-muted"
                 onClick={() => {
                   track(playing ? 'agentx_replay_finished' : 'agentx_replay_restarted', {
                     case: replay.key,
@@ -586,46 +613,50 @@ export function AgentXSessionReplay({ locale }: { locale: Locale }) {
           </div>
         </div>
 
-        <div className="mt-3 grid grid-cols-[1.2fr_1.1fr_1fr_1fr] gap-x-1 border-t border-border pt-2 text-xs font-medium text-muted-foreground sm:grid-cols-4">
-          <span>{t.window}</span>
-          <span className="col-span-3 flex items-center gap-2 text-right tabular-nums before:h-px before:flex-1 before:bg-border">
-            {t.stepTokens(range)}
-          </span>
-        </div>
-        <dl className="mt-1 grid grid-cols-[1.2fr_1.1fr_1fr_1fr] items-end gap-x-1 sm:grid-cols-4">
-          {stats.map((stat) => (
-            <Stat
-              key={stat.key}
-              valueFirst
-              valueClassName={cn(
-                'font-semibold tracking-heading',
-                stat.key === 'hit'
-                  ? 'text-xl text-brand @min-[20rem]:text-2xl sm:text-4xl'
-                  : 'text-right text-sm @min-[20rem]:text-base sm:text-xl',
-              )}
-              value={stat.value}
-              label={
-                <span
-                  className={cn('flex items-center gap-1 text-xs', stat.color && 'justify-end')}
-                  title={stat.label}
-                >
-                  {stat.color && (
+        <div className="mt-3 grid grid-cols-[minmax(6rem,1fr)_minmax(0,2.75fr)] gap-x-2 border-y border-border py-3 text-xs font-medium tabular-nums @min-[21rem]:gap-x-4 @min-[32rem]:gap-x-6">
+          <div className="border-r border-border">
+            <p className="text-muted-foreground">{windowLabel}</p>
+            <dl aria-label={windowLabel} className="mt-1">
+              <Stat
+                valueFirst
+                value={hit}
+                valueClassName="text-xl leading-7 font-semibold text-brand @min-[21rem]:text-2xl @min-[21rem]:leading-8 @min-[32rem]:text-3xl @min-[32rem]:leading-9"
+                label={<span className="text-xs font-normal">{t.readout.hit}</span>}
+              />
+            </dl>
+          </div>
+          <div>
+            <p className="text-muted-foreground">{stepLabel}</p>
+            <dl aria-label={stepLabel} className="mt-1 grid grid-cols-[1.15fr_1.15fr_1fr] gap-x-1">
+              {stepStats.map((stat) => (
+                <Stat
+                  key={stat.key}
+                  valueFirst
+                  valueClassName="text-sm leading-7 font-semibold @min-[21rem]:text-base @min-[21rem]:leading-8 @min-[32rem]:text-2xl @min-[32rem]:leading-9"
+                  value={stat.value}
+                  label={
                     <span
-                      aria-hidden="true"
-                      className={cn(
-                        'size-2 shrink-0',
-                        stat.key === 'cached' && styles.cache,
-                        stat.key === 'output' && 'rounded-full',
-                      )}
-                      style={{ backgroundColor: stat.color }}
-                    />
-                  )}
-                  {t.readout[stat.key]}
-                </span>
-              }
-            />
-          ))}
-        </dl>
+                      className="flex items-center gap-1 text-xs font-normal"
+                      title={stat.label}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          'size-2 shrink-0',
+                          stat.key === 'cached' && styles.cache,
+                          stat.key === 'fresh' && styles.prefill,
+                          stat.key === 'output' && [styles.output, 'rounded-full'],
+                        )}
+                        style={{ backgroundColor: stat.color }}
+                      />
+                      {t.readout[stat.key]}
+                    </span>
+                  }
+                />
+              ))}
+            </dl>
+          </div>
+        </div>
 
         <p className="mt-4 ml-14 text-xs text-muted-foreground short:mt-1.5" aria-hidden="true">
           {t.axis}
@@ -655,13 +686,13 @@ export function AgentXSessionReplay({ locale }: { locale: Locale }) {
             <svg width="100%" height="8" className="overflow-visible">
               {Array.from({ length: AXIS_DIVISIONS + 1 }, (_, i) => {
                 const x = `${(i / AXIS_DIVISIONS) * 100}%`;
-                const major = i % 8 === 0;
+                const major = i % 2 === 0;
                 return (
                   <line
                     key={i}
                     x1={x}
                     x2={x}
-                    y1={major ? 0 : i % 4 === 0 ? 2 : 5}
+                    y1={major ? 0 : 4}
                     y2={8}
                     stroke="currentColor"
                     strokeOpacity={major ? 1 : 0.5}
@@ -672,7 +703,7 @@ export function AgentXSessionReplay({ locale }: { locale: Locale }) {
           </div>
           <ol
             ref={ref}
-            className="replay-rows relative [--row:0.875rem] short:[--row:0.625rem] lg:[--row:1rem]"
+            className="replay-rows relative [--row:0.875rem] short:[--row:0.75rem] lg:[--row:1.125rem]"
           >
             {replay.displayRows.map((row, index) => (
               <Row
@@ -714,7 +745,7 @@ export function AgentXSessionReplay({ locale }: { locale: Locale }) {
               max={replay.timeline.length}
               value={frame.step + 1}
               aria-label={`${t.eyebrow} · ${requestLabel}`}
-              aria-valuetext={`${requestLabel}. ${stats.map(({ label, value }) => `${label} ${value}`).join(', ')}`}
+              aria-valuetext={`${requestLabel}. ${traceLabel}. ${stepStats.map(({ label, value }) => `${label} ${value}`).join(', ')}. ${windowLabel}, ${t.stats.hit} ${hit}`}
               onChange={(event) => seek(event.currentTarget.valueAsNumber - 1)}
               onPointerUp={(event) => trackSeek(event.currentTarget.valueAsNumber - 1)}
               onKeyUp={(event) => {
@@ -732,8 +763,11 @@ export function AgentXSessionReplay({ locale }: { locale: Locale }) {
       <div
         role="group"
         aria-label={t.cases}
-        className="mt-3 grid grid-cols-6 gap-1 @min-[25rem]:grid-cols-5"
+        className="grid grid-cols-6 gap-x-0.5 border-y border-border min-[27rem]:grid-cols-5 lg:grid-cols-1 lg:gap-0 lg:border-t-0"
       >
+        <h3 className="col-span-full hidden border-b border-border pb-3 text-lg font-semibold lg:block">
+          {t.cases}
+        </h3>
         {REPLAYS.map((item, index) => {
           const selected = index === caseIndex;
           const pattern = t.case[item.key];
@@ -747,13 +781,17 @@ export function AgentXSessionReplay({ locale }: { locale: Locale }) {
               onClick={() => select(index)}
               className={cn(
                 styles.pattern,
-                'relative col-span-2 flex min-h-11 items-center justify-center gap-1 rounded-lg px-0.5 py-2 text-xs font-medium text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring @min-[25rem]:col-span-1 @min-[25rem]:flex-col',
-                index >= 3 && '@max-[25rem]:col-span-3',
+                'relative col-span-2 flex min-h-11 flex-col items-center justify-center gap-1 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring min-[27rem]:col-span-1 lg:grid lg:grid-cols-[auto_1fr] lg:gap-x-5 lg:gap-y-0 lg:border-b lg:border-border lg:px-4 lg:py-3 lg:text-left lg:text-sm lg:last:border-b-0',
+                index >= 3 && 'max-[27rem]:col-span-3',
               )}
             >
-              <Pattern replay={item} />
-              <span className="text-balance">{pattern.name}</span>
-              <span className="sr-only @min-[33rem]:not-sr-only">{pattern.share}</span>
+              <span className="lg:row-span-2">
+                <Pattern replay={item} />
+              </span>
+              <span className="text-balance wrap-anywhere">{pattern.name}</span>
+              <span className="sr-only font-normal text-muted-foreground sm:not-sr-only sm:text-xs">
+                {pattern.share}
+              </span>
               {selected && playing && (
                 <span
                   key={run}
@@ -766,11 +804,11 @@ export function AgentXSessionReplay({ locale }: { locale: Locale }) {
           );
         })}
       </div>
-      <p className="mt-3 min-h-15 text-sm leading-5 text-foreground sm:min-h-10">
+      <p className="min-h-15 text-sm leading-5 text-foreground sm:min-h-10 lg:leading-6">
         {copy.notes[replay.noteAt[frame.step]]}
       </p>
 
-      <figcaption className="mt-3 text-xs leading-5 text-muted-foreground">
+      <figcaption className="text-xs leading-5 text-muted-foreground">
         {t.footnote(first, first + replay.rows.length - 1, replay.data.totalRequests)} {copy.detail}
       </figcaption>
     </figure>

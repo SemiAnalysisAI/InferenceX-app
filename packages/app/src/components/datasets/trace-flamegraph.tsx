@@ -260,7 +260,8 @@ export function TraceFlamegraph({
                 className={cn(
                   'inline-block size-2.5',
                   l.key === 'cached' && styles.cache,
-                  l.key === 'output' && 'rounded-full',
+                  l.key === 'uncached' && styles.prefill,
+                  l.key === 'output' && [styles.output, 'rounded-full'],
                 )}
                 style={{ backgroundColor: l.color }}
               />
@@ -431,7 +432,7 @@ export function TraceFlamegraph({
 
                   <div
                     data-testid={`flamegraph-bar-${row.key}`}
-                    className="relative flex h-10 scroll-mt-48 cursor-crosshair items-center focus-visible:outline-2 focus-visible:outline-ring max-md:order-last max-md:basis-full md:h-7 md:flex-1"
+                    className="relative flex h-11 scroll-mt-48 cursor-crosshair items-center focus-visible:outline-2 focus-visible:outline-ring max-md:order-last max-md:basis-full md:h-7 md:flex-1"
                     role="meter"
                     tabIndex={0}
                     aria-label={row.label}
@@ -458,7 +459,7 @@ export function TraceFlamegraph({
                     onBlur={() => setTooltip(null)}
                   >
                     <div
-                      className={`flex overflow-hidden rounded-sm ${
+                      className={`flex overflow-hidden rounded-xs ${
                         row.isGroup ? 'h-2 opacity-80' : 'h-4'
                       }`}
                       style={{ width: `${widthPct}%` }}
@@ -471,7 +472,10 @@ export function TraceFlamegraph({
                         className={styles.prefill}
                         style={{ width: `${uw}%`, backgroundColor: SEG.uncached }}
                       />
-                      <div style={{ width: `${ow}%`, backgroundColor: SEG.output }} />
+                      <div
+                        className={styles.output}
+                        style={{ width: `${ow}%`, backgroundColor: SEG.output }}
+                      />
                     </div>
                   </div>
 

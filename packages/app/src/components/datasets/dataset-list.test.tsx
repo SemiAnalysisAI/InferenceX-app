@@ -79,6 +79,9 @@ describe('DatasetList', () => {
     await eventually(() => expect(list.calls).toHaveLength(1));
     await eventually(() => visibleText('cc-traces-weka (full)'));
     visibleText('cc-traces-weka (256k)');
+    expect($('a[href="/infx/agentx/cc-traces-weka-256k"] h3')?.parentElement?.textContent).toBe(
+      'cc-traces-weka (256k)',
+    );
     visibleText('1,234');
     visibleText('82%');
     visibleText('Request Shape');

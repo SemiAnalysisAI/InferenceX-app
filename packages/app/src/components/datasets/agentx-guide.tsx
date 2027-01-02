@@ -40,7 +40,7 @@ export function AgentXGuide({
           {back}
           {meta && <p className="text-xs text-muted-foreground">{meta}</p>}
         </div>
-        <Heading as="h1" level="page" className="text-balance">
+        <Heading as="h1" level="page" className="text-title text-balance">
           {title}
         </Heading>
         <p className="mt-3 text-base leading-reading text-muted-foreground">{lead}</p>

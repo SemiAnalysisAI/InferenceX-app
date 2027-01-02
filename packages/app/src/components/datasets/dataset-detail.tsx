@@ -27,7 +27,7 @@ import { track } from '@/lib/analytics/analytics';
 import { useSearchTracking } from '@/lib/analytics/use-search-tracking';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { CacheMeter } from './cache-meter';
-import { getDatasetDescription } from './dataset-description';
+import { datasetQualifier, getDatasetDescription } from './dataset-description';
 import { compact, formatPct, formatShare, localeNumber, perConversation } from './format';
 import { AGENTX_ROUTE } from '@/lib/routing/dashboard-routes';
 
@@ -241,8 +241,7 @@ export function DatasetDetail({
 
   const s = dataset.summary ?? {};
   const description = getDatasetDescription(dataset, locale);
-  const variantInTitle =
-    dataset.label.trim().split(/\s+/u).at(-1)?.toLowerCase() === dataset.variant?.toLowerCase();
+  const qualifier = datasetQualifier(dataset);
   const cd = dataset.chart_data ?? {};
   const models = Object.entries<number>(s.modelMix ?? {}).toSorted((a, b) => b[1] - a[1]);
   const mostTurns = models[0]?.[1] ?? 0;
@@ -257,7 +256,7 @@ export function DatasetDetail({
   }
 
   return (
-    <div className="mx-auto flex min-h-svh max-w-7xl flex-col gap-6 pt-2 pb-8">
+    <div className="mx-auto flex min-h-svh max-w-7xl flex-col gap-4 pt-2 pb-8 sm:gap-6">
       <div>
         <nav
           aria-label={dataset.label}
@@ -280,13 +279,11 @@ export function DatasetDetail({
           </a>
         </nav>
         <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3">
-          <Heading as="h1" level="page" className="wrap-anywhere">
+          <Heading as="h1" level="page" className="text-title text-balance wrap-anywhere">
             {dataset.label}
           </Heading>
           <div className="flex flex-wrap items-center gap-x-3 text-sm">
-            {!variantInTitle && (
-              <span className="wrap-anywhere text-muted-foreground">{dataset.variant}</span>
-            )}
+            {qualifier && <span className="wrap-anywhere text-muted-foreground">{qualifier}</span>}
             {dataset.hf_url && (
               <a
                 href={dataset.hf_url}
@@ -304,24 +301,24 @@ export function DatasetDetail({
         {description && (
           <p
             data-testid="dataset-description"
-            className="mt-2 max-w-measure text-sm leading-6 text-muted-foreground wrap-anywhere"
+            className="mt-1 max-w-measure text-sm leading-5 text-pretty text-muted-foreground wrap-anywhere sm:mt-2 sm:leading-6"
           >
             {description}
           </p>
         )}
       </div>
 
-      <div className="border-y border-border py-4">
-        <div className="grid gap-5 xl:grid-cols-2 xl:gap-8">
+      <div className="border-y border-border py-3 sm:py-4">
+        <div className="grid gap-4 xl:grid-cols-2 xl:gap-8">
           <section className="min-w-0" aria-labelledby="dataset-overview-group">
-            <h2 id="dataset-overview-group" className="mb-3 text-sm font-semibold">
+            <h2 id="dataset-overview-group" className="mb-2 text-base font-semibold">
               {t.overviewGroup}
             </h2>
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 sm:grid-cols-4">
               <Stat
                 label={t.conversations}
                 value={localeNumber(dataset.conversation_count, locale)}
-                valueClassName="font-semibold tracking-heading text-brand"
+                valueClassName="font-semibold text-brand"
               />
               <Stat
                 label={t.medianReqConvo}
@@ -335,10 +332,10 @@ export function DatasetDetail({
             </dl>
           </section>
           <section className="min-w-0" aria-labelledby="dataset-agent-mix-group">
-            <h2 id="dataset-agent-mix-group" className="mb-3 text-sm font-semibold">
+            <h2 id="dataset-agent-mix-group" className="mb-2 text-base font-semibold">
               {t.agentMixGroup}
             </h2>
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 sm:grid-cols-4">
               <Stat
                 label={t.medianSubagents}
                 value={perConversation(s.medianSubagentsPerTrace, locale)}
@@ -350,7 +347,7 @@ export function DatasetDetail({
               <Stat
                 label={t.cachedInput}
                 value={formatPct(s.cachedPct)}
-                valueClassName="font-semibold tracking-heading text-(--ix-series-a)"
+                valueClassName="font-semibold text-(--ix-series-a)"
                 detail={<CacheMeter fraction={s.cachedPct} />}
               />
               <Stat label={t.totalTokens} value={compact((s.totalIn ?? 0) + (s.totalOut ?? 0))} />

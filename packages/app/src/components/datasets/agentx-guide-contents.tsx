@@ -51,7 +51,7 @@ export function AgentXGuideContents({
   return (
     <nav
       aria-label={label}
-      className="self-start border-b border-border lg:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:border-b-0 lg:pt-3 lg:short:static"
+      className="self-start border-b border-border lg:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:border-b-0 lg:pt-3 lg:short:static lg:short:max-h-none"
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || !open) return;
         setOpen(false);
@@ -80,9 +80,9 @@ export function AgentXGuideContents({
               href={`#${section.id}`}
               aria-current={current === section.id ? 'location' : undefined}
               className={cn(
-                'flex min-h-11 items-baseline gap-3 py-2.5 text-sm leading-5 hover:text-brand hover:underline lg:border-l-2 lg:pl-4',
+                'flex min-h-11 items-baseline gap-3 py-2.5 text-sm leading-5 hover:text-brand hover:underline lg:border-l-2 lg:pr-2 lg:pl-4 lg:focus-visible:-outline-offset-2',
                 current === section.id
-                  ? 'border-brand bg-muted font-semibold text-foreground'
+                  ? 'border-brand bg-accent font-semibold text-foreground'
                   : 'border-border text-foreground',
               )}
               onClick={() => {

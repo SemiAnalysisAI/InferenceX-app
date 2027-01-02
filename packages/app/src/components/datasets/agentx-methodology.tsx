@@ -192,24 +192,24 @@ export function AgentXMethodology({ locale }: { locale: Locale }) {
       className="mx-auto max-w-7xl space-y-8 px-4 pt-1 pb-10 lg:px-8 lg:pt-6"
       data-testid="agentx-methodology"
     >
-      <div className="grid gap-4 lg:grid-cols-[2fr_3fr] lg:grid-rows-[auto_1fr] lg:gap-x-12">
-        <header className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 lg:block lg:pt-4">
-          <Heading as="h1" level="page" className="text-title tracking-heading lg:text-5xl">
+      <div className="grid min-w-0 grid-cols-1 gap-4 lg:gap-6">
+        <header className="flex min-w-0 flex-wrap items-center gap-x-2 border-b border-border pb-4 sm:gap-x-5">
+          <Heading as="h1" level="page" className="text-title">
             {t.title}
           </Heading>
-          <p className="mt-1 basis-full text-sm leading-5 text-balance text-muted-foreground max-lg:order-last lg:mt-4 lg:max-w-[28ch] lg:text-xl lg:leading-7">
+          <p className="text-sm leading-5 text-pretty text-muted-foreground max-lg:order-last max-lg:basis-full lg:text-base">
             {t.summary}
           </p>
           <nav
             aria-label={t.title}
-            className="flex flex-wrap gap-x-3 text-xs font-medium sm:gap-x-5 sm:text-sm lg:mt-4"
+            className="ml-auto flex flex-wrap gap-x-2 text-xs font-medium min-[23rem]:gap-x-3 min-[23rem]:text-sm sm:gap-x-5"
           >
             <AgentXMethodologyLink
               href="#datasets"
               prefetch={false}
               analyticsEvent="agentx_section_opened"
               analyticsTarget="datasets"
-              className="inline-flex min-h-11 items-center gap-1 text-brand hover:underline"
+              className="inline-flex min-h-11 items-center gap-1 text-muted-foreground hover:text-foreground hover:underline"
             >
               {t.datasets}
               <ArrowDown aria-hidden="true" className="hidden size-4 sm:block" />
@@ -219,7 +219,7 @@ export function AgentXMethodology({ locale }: { locale: Locale }) {
               prefetch={false}
               analyticsEvent="agentx_section_opened"
               analyticsTarget="guides"
-              className="inline-flex min-h-11 items-center gap-1 text-brand hover:underline"
+              className="inline-flex min-h-11 items-center gap-1 text-muted-foreground hover:text-foreground hover:underline"
             >
               {t.guides}
               <ArrowDown aria-hidden="true" className="hidden size-4 sm:block" />
@@ -237,30 +237,32 @@ export function AgentXMethodology({ locale }: { locale: Locale }) {
           </nav>
         </header>
         <AgentXSessionReplay locale={locale} />
-        <section className="border-t border-border pt-4 lg:col-start-1 lg:mt-2">
-          <h2 className="text-sm font-medium">{t.profileLabel}</h2>
+        <section className="grid grid-cols-1 gap-x-10 border-t border-border pt-5 lg:grid-cols-[minmax(0,2.25fr)_minmax(18rem,1fr)]">
+          <h2 className="text-lg font-semibold lg:col-span-2">{t.profileLabel}</h2>
           <FactGrid items={t.stats} />
-          <p className="mt-5 max-w-measure text-sm leading-6 text-muted-foreground">{t.intro}</p>
+          <p className="mt-4 max-w-measure text-sm leading-6 text-muted-foreground">{t.intro}</p>
         </section>
       </div>
 
-      <section id="datasets" className="scroll-mt-24 border-t border-border pt-5">
-        <Heading className="mb-4">{t.datasets}</Heading>
+      <section id="datasets" className="scroll-mt-24">
+        <Heading className="mb-3 font-semibold">{t.datasets}</Heading>
         <DatasetList />
       </section>
 
       <section id="guides" className="scroll-mt-24 border-t border-border pt-5">
-        <Heading>{t.guides}</Heading>
-        <AgentXMethodologyLink
-          href={`${locale === 'zh' ? '/zh' : ''}${AGENTX_ROUTE.path}/methodology`}
-          analyticsEvent="agentx_methodology_opened"
-          analyticsTarget="compact-overview"
-          data-testid="agentx-methodology-cta"
-          className="mb-4 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand hover:underline"
-        >
-          {t.methodologyCta}
-          <ArrowRight aria-hidden="true" className="size-4" />
-        </AgentXMethodologyLink>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3">
+          <Heading className="font-semibold">{t.guides}</Heading>
+          <AgentXMethodologyLink
+            href={`${locale === 'zh' ? '/zh' : ''}${AGENTX_ROUTE.path}/methodology`}
+            analyticsEvent="agentx_methodology_opened"
+            analyticsTarget="compact-overview"
+            data-testid="agentx-methodology-cta"
+            className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand hover:underline"
+          >
+            {t.methodologyCta}
+            <ArrowRight aria-hidden="true" className="size-4" />
+          </AgentXMethodologyLink>
+        </div>
         <div className="grid gap-6 lg:grid-cols-2 lg:gap-12">
           <AgentXQuickstartCallout locale={locale} wide />
           <div className="space-y-6">

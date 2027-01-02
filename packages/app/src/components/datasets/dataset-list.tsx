@@ -9,7 +9,7 @@ import { useDatasets, type DatasetRecord } from '@/hooks/api/use-datasets';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { CacheMeter } from './cache-meter';
-import { getDatasetDescription } from './dataset-description';
+import { datasetQualifier, getDatasetDescription } from './dataset-description';
 import { compact, formatPct, localeNumber, perConversation } from './format';
 import { AGENTX_ROUTE } from '@/lib/routing/dashboard-routes';
 
@@ -51,6 +51,7 @@ const STRINGS = {
 function DatasetCard({ d, locale }: { d: DatasetRecord; locale: 'en' | 'zh' }) {
   const t = STRINGS[locale];
   const description = getDatasetDescription(d, locale);
+  const qualifier = datasetQualifier(d);
   const s = d.summary ?? {};
   const cachedPct = formatPct(s.cachedPct);
   const prefix = locale === 'zh' ? '/zh' : '';
@@ -61,8 +62,10 @@ function DatasetCard({ d, locale }: { d: DatasetRecord; locale: 'en' | 'zh' }) {
       className="group row-span-5 grid min-w-0 grid-rows-subgrid gap-y-3 border-t border-border py-4 transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring"
     >
       <div className="flex items-baseline justify-between gap-2 wrap-anywhere">
-        <h3 className="text-lg font-semibold text-brand group-hover:underline">{d.label}</h3>
-        <span className="text-sm text-muted-foreground">{d.variant}</span>
+        <h3 className="text-lg font-semibold text-foreground group-hover:text-brand group-hover:underline">
+          {d.label}
+        </h3>
+        {qualifier && <span className="text-sm text-muted-foreground">{qualifier}</span>}
       </div>
       {description && (
         <p
@@ -77,13 +80,13 @@ function DatasetCard({ d, locale }: { d: DatasetRecord; locale: 'en' | 'zh' }) {
           size="lg"
           label={t.conversations}
           value={localeNumber(d.conversation_count, locale)}
-          valueClassName="font-semibold tracking-heading"
+          valueClassName="font-semibold"
         />
         <Stat
           size="lg"
           label={t.cachedInput}
           value={cachedPct}
-          valueClassName="font-semibold tracking-heading text-(--ix-series-a)"
+          valueClassName="font-semibold text-(--ix-series-a)"
           detail={<CacheMeter fraction={s.cachedPct} />}
         />
       </dl>

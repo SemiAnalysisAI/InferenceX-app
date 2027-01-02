@@ -12,13 +12,16 @@ import {
 
 import { stubMatchMedia } from '@/test/match-media-stub';
 
+import { REPLAY_DATASET } from './agentx-session-replay-cases';
 import { CONTEXT_CAP, LEAD_OUT_MS, REPLAYS } from './agentx-session-replay-model';
 import { AgentXSessionReplay } from './agentx-session-replay';
 
 const track = (() => vi.fn())();
 mock.module('@/lib/analytics/analytics', () => ({ track }));
 mock.module('@/components/ui/intent-prefetch-link', () => ({
-  IntentPrefetchLink: (props: ComponentProps<'a'>) => <a {...props} />,
+  IntentPrefetchLink: ({ prefetch, ...props }: ComponentProps<'a'> & { prefetch?: boolean }) => (
+    <a {...props} data-prefetch={prefetch} />
+  ),
 }));
 
 declare global {
@@ -32,6 +35,11 @@ let root: Root;
 let showRows: (ratio: number) => void;
 
 const figure = () => container.querySelector<HTMLElement>('figure')!;
+const readouts = () =>
+  [...figure().querySelectorAll('dl')].map((group) => [
+    group.getAttribute('aria-label'),
+    ...[...group.querySelectorAll('dd')].map((value) => value.textContent),
+  ]);
 const tabs = () => [
   ...container.querySelectorAll<HTMLButtonElement>('[data-testid=agentx-session-replay-case]'),
 ];
@@ -41,6 +49,8 @@ const show = (locale: 'en' | 'zh') =>
 const advance = (ms: number) => act(() => void advanceTimersByTime(ms));
 const replayButton = () =>
   container.querySelector<HTMLButtonElement>('[data-testid=agentx-session-replay-restart]')!;
+const openTrace = () =>
+  container.querySelector<HTMLAnchorElement>('[data-testid=agentx-session-replay-open]')!;
 function seek(step: number) {
   const input = container.querySelector<HTMLInputElement>('input[type="range"]')!;
   act(() => {
@@ -161,7 +171,7 @@ it('keeps the selected chart and session link after a replay, including when ski
   expect(figure().dataset.replayCase).toBe('subagents');
   expect(figure().dataset.replay).toBe('rest');
   expect(
-    container.querySelector(`a[href$="/conversations/${subagents.data.convId}"]`),
+    container.querySelector(`a[href$="/conversations/${subagents.data.convId}?turn=15"]`),
   ).not.toBeNull();
 });
 
@@ -178,8 +188,9 @@ it('plays a case from its start when its tab or the replay button is pressed', (
   advance(LEAD_OUT_MS);
   expect(figure().textContent).toContain('Request 01 / 20');
   expect(
-    container.querySelector(`a[href$="/conversations/${REPLAYS[4].data.convId}"]`),
+    container.querySelector(`a[href$="/conversations/${REPLAYS[4].data.convId}?turn=60"]`),
   ).not.toBeNull();
+  expect(openTrace().dataset.prefetch).toBe('false');
 
   advance(REPLAYS[4].duration - LEAD_OUT_MS);
   expect(figure().dataset.replay).toBe('rest');
@@ -213,6 +224,8 @@ it('is a still chart whose tabs switch cases when the reader prefers reduced mot
     subagents.data.steps.map((requests) => requests.length),
   );
   expect(slider.getAttribute('aria-valuetext')).toContain('请求 04–06 / 20');
+  expect(openTrace().textContent).toContain('3 个 subagent · 子轮次 1');
+  expect(slider.getAttribute('aria-valuetext')).toContain('3 个 subagent · 子轮次 1');
   expect(figure().textContent).toContain('请求 04–06 的 token 数');
   expect(slider.getAttribute('aria-valuetext')).toContain('104,704');
   expect(container.querySelectorAll('[data-current]')).toHaveLength(3);
@@ -232,6 +245,90 @@ it('stops playback at the selected completed request until the reader resumes', 
   advance(steady.loop);
   expect(figure().dataset.replay).toBe('rest');
   expect(slider.value).toBe('2');
+});
+
+it('matches the main-turn labels in the five source traces while retaining replay positions', () => {
+  stubMatchMedia({ '(prefers-reduced-motion: reduce)': true });
+  show('en');
+  // First and last main turns checked against each published conversation structure.
+  const endpoints = [
+    [4, 23],
+    [3, 16],
+    [43, 62],
+    [3, 22],
+    [61, 80],
+  ];
+  expect(tabs()).toHaveLength(endpoints.length);
+  for (const [i, tab] of tabs().entries()) {
+    act(() => tab.click());
+    expect(openTrace().textContent).toContain(`Turn ${endpoints[i][1]}`);
+    expect(figure().textContent).toContain('Request 20 / 20');
+    const path = `/infx/agentx/${REPLAY_DATASET}/conversations/${REPLAYS[i].data.convId}`;
+    expect(openTrace().getAttribute('href')).toBe(`${path}?turn=${endpoints[i][1] - 1}`);
+    seek(1);
+    expect(openTrace().textContent).toContain(`Turn ${endpoints[i][0]}`);
+    expect(openTrace().getAttribute('href')).toBe(`${path}?turn=${endpoints[i][0] - 1}`);
+  }
+});
+
+it('resumes the main trace numbering after the two groups of subagent requests', () => {
+  stubMatchMedia({ '(prefers-reduced-motion: reduce)': true });
+  show('en');
+  act(() => tabs()[1].click());
+  seek(3);
+  expect(openTrace().textContent).toContain('Turn 5');
+  seek(4);
+  expect(openTrace().textContent).toContain('3 agents · Subturn 1');
+  expect(openTrace().getAttribute('href')).toEndWith(`/conversations/${subagents.data.convId}`);
+  seek(5);
+  expect(openTrace().textContent).toContain('3 agents · Subturn 2');
+  const slider = seek(6);
+  expect(slider.getAttribute('aria-valuetext')).toContain('Request 10 / 20. Turn 6.');
+  expect(openTrace().textContent).toContain('Turn 6');
+  expect(openTrace().getAttribute('href')).toEndWith(
+    `/conversations/${subagents.data.convId}?turn=5`,
+  );
+});
+
+it('opens the matching turn from a Chinese replay, without renumbering the trace', () => {
+  stubMatchMedia({ '(prefers-reduced-motion: reduce)': true });
+  show('zh');
+  seek(7);
+  expect(openTrace().textContent).toContain('第 10 轮');
+  expect(openTrace().getAttribute('href')).toBe(
+    `/zh/infx/agentx/${REPLAY_DATASET}/conversations/${steady.data.convId}?turn=9`,
+  );
+});
+
+it('distinguishes the cumulative cache window from the tokens in the selected requests', () => {
+  stubMatchMedia({ '(prefers-reduced-motion: reduce)': true });
+  show('en');
+  expect(readouts()).toEqual([
+    ['Window 01–20', '95.9%'],
+    ['Tokens · Request 20', '146,304', '1,856', '116'],
+  ]);
+  seek(7);
+  expect(readouts()[0]).toEqual(['Window 01–07', '92.4%']);
+  expect(figure().textContent).not.toContain('95.9%');
+  act(() => tabs()[1].click());
+  seek(4);
+  expect(readouts()).toEqual([
+    ['Window 01–06', '62.4%'],
+    ['Tokens · Requests 04–06', '0', '104,704', '1,518'],
+  ]);
+  seek(1);
+  expect(readouts()[0][0]).toBe('Window 01');
+});
+
+it('counts newly drawn input in the window only once prefill begins', () => {
+  stubMatchMedia();
+  show('en');
+  showRows(1);
+  act(() => replayButton().click());
+  advance(LEAD_OUT_MS);
+  expect(figure().querySelector('dl')?.getAttribute('aria-label')).toBe('Window –');
+  advance(steady.timeline[0].prefill - LEAD_OUT_MS);
+  expect(figure().querySelector('dl')?.getAttribute('aria-label')).toBe('Window 01');
 });
 
 it('maps a tap on a grouped subagent row back to its chronological step and all parallel peers', () => {

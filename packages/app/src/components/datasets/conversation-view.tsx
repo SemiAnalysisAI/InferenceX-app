@@ -124,7 +124,7 @@ export function ConversationView({ slug, convId }: { slug: string; convId: strin
   const cachedPct = formatShare(data.total_cached, data.total_in);
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-5 pt-2 pb-10">
+    <div className="mx-auto flex max-w-6xl flex-col gap-4 pt-2 pb-10">
       <div>
         <nav
           aria-label={t.breadcrumbConversation}
@@ -144,10 +144,10 @@ export function ConversationView({ slug, convId }: { slug: string; convId: strin
             {slug}
           </IntentPrefetchLink>
         </nav>
-        <Heading as="h1" level="page">
+        <Heading as="h1" level="page" className="text-title">
           {t.breadcrumbConversation}
         </Heading>
-        <code className="mt-1.5 block select-all break-all text-sm tabular-nums text-muted-foreground max-[22.5rem]:text-xs">
+        <code className="mt-1.5 block select-all break-all text-xs tabular-nums text-muted-foreground sm:text-sm">
           {data.conv_id}
         </code>
         {data.models.length > 0 && (
@@ -157,7 +157,7 @@ export function ConversationView({ slug, convId }: { slug: string; convId: strin
         )}
       </div>
 
-      <dl className="grid grid-cols-2 gap-3 border-y border-border py-4 sm:grid-cols-3 lg:grid-cols-6">
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-2 border-y border-border py-3 sm:grid-cols-3 lg:grid-cols-6 lg:py-4">
         <Stat label={t.mainTurns} value={String(data.num_turns)} />
         <Stat label={t.subagentGroups} value={String(data.num_subagent_groups)} />
         <Stat
@@ -178,7 +178,7 @@ export function ConversationView({ slug, convId }: { slug: string; convId: strin
         <Stat
           label={t.cachedPct}
           value={cachedPct}
-          valueClassName="font-semibold tracking-heading text-(--ix-series-a)"
+          valueClassName="font-semibold text-(--ix-series-a)"
           detail={
             <CacheMeter
               fraction={data.total_in > 0 ? data.total_cached / data.total_in : undefined}
@@ -188,7 +188,7 @@ export function ConversationView({ slug, convId }: { slug: string; convId: strin
       </dl>
 
       <section aria-labelledby="flamegraph">
-        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-3">
           <h2 id="flamegraph" className="scroll-mt-24 text-lg font-semibold text-foreground">
             {t.flamegraph}
           </h2>
