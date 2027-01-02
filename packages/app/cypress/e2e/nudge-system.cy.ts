@@ -120,18 +120,6 @@ describe('2026 recap dialog', { testIsolation: true }, () => {
     waitForNewsIdle();
     cy.get(dialog).should('not.exist');
   });
-
-  it('gives way to the news dialog once the window ends', () => {
-    setRecapWindow('over');
-    cy.visit('/', {
-      onBeforeLoad(win) {
-        showRecap(win);
-        win.localStorage.removeItem(NEWS_KEY);
-      },
-    });
-    cy.get('[data-testid="launch-modal"]').should('be.visible');
-    cy.get(dialog).should('not.exist');
-  });
 });
 
 /**
@@ -243,6 +231,17 @@ function changeRun(search: string) {
 
 describe('Shared news dialog', { testIsolation: true }, () => {
   beforeEach(() => setRecapWindow('over'));
+
+  it('replaces the recap once its window ends', () => {
+    cy.visit('/', {
+      onBeforeLoad(win) {
+        showRecap(win);
+        win.localStorage.removeItem(NEWS_KEY);
+      },
+    });
+    cy.get('[data-testid="launch-modal"]').should('be.visible');
+    cy.get('[data-testid="recap-modal"]').should('not.exist');
+  });
 
   it('keeps the closed submission block in front of the dashboard', () => {
     cy.visit('/infx/inference?unofficialRun=46496439253', { onBeforeLoad: showLaunchModal });
