@@ -43,9 +43,9 @@ function TableLoading() {
   );
 }
 
-/** Use the measured plot width, including after a legend expands or the device rotates. */
+/** Keep 234 px for the lines after the 24/62 px margins, even at the narrowest phone width. */
 export const linePlotHeight = (width: number) =>
-  Math.min(440, Math.max(348, Math.round(width * 0.95)));
+  Math.min(440, Math.max(320, Math.round(width * 0.88)));
 
 /** The plot, table, and download always belong to the same measurement selection. */
 export function UbenchxChartFrame({

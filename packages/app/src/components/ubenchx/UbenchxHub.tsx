@@ -399,9 +399,9 @@ export function UbenchxHub(props: HubProps) {
   return (
     <section className={styles.hub}>
       <div className={styles.brandRow}>
-        <Heading as="h1" level="title" className="min-w-0 text-2xl leading-tight lg:text-title">
+        <Heading as="h1" level="page" className="min-w-0 text-title leading-tight">
           uBenchX{' '}
-          <span className="inline-flex items-baseline gap-2 align-baseline text-sm font-medium text-muted-foreground md:text-lg">
+          <span className="inline-flex items-baseline gap-2 align-baseline text-sm font-medium tracking-normal text-muted-foreground md:text-base">
             {t.title}
             <span className="text-xs font-normal text-muted-foreground">{t.beta}</span>
           </span>
@@ -425,7 +425,7 @@ export function UbenchxHub(props: HubProps) {
               className="w-full font-medium"
             >
               <SelectValue>
-                <span className="flex items-center gap-1.5">
+                <span className="flex min-w-0 items-center gap-1">
                   {active.icon}
                   {active.label}
                 </span>

@@ -6,7 +6,6 @@ import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useSt
 import { useCalculatorLegend } from './calculator-legend';
 
 import { DISPLAY_MODEL_TO_DB, HW_REGISTRY } from '@semianalysisai/inferencex-constants';
-import { tickStep } from 'd3';
 import { useTheme } from 'next-themes';
 import { isDarkTheme } from '@/lib/themes/themes';
 import { profitChartQualifier, profitChartTitle } from '@/lib/calculator/profit-chart-heading';
@@ -511,30 +510,6 @@ function InfoFold({
 
 function blurOnWheel(event: React.WheelEvent<HTMLInputElement>): void {
   event.currentTarget.blur();
-}
-
-// Subdivide the compact RangeField's major intervals. Start at the first
-// multiple inside the range, since minimum speed is rarely zero.
-function ProfitSpeedScale({ min, max }: { min: number; max: number }) {
-  if (!(max > min) || !Number.isFinite(max - min)) return null;
-  const unit = Math.max(1, tickStep(min, max, 3) / 20);
-  const first = Math.ceil(min / unit);
-  const count = Math.floor(max / unit) - first + 1;
-  const marks = Array.from({ length: count }, (_, index) => {
-    const tick = first + index;
-    const x = ((tick * unit - min) / (max - min)) * 100;
-    return `M${x} 24V${tick % 5 === 0 ? 6 : 14}`;
-  });
-  return (
-    <svg
-      aria-hidden="true"
-      className={styles.scale}
-      viewBox="0 0 100 24"
-      preserveAspectRatio="none"
-    >
-      <path d={marks.join('')} stroke="currentColor" vectorEffect="non-scaling-stroke" />
-    </svg>
-  );
 }
 
 function parsePositiveTarget(raw: string): number | null {
@@ -1662,68 +1637,68 @@ function ProfitEstimatorInner({
 
   const lead = leadingProfitRow(estimate.rows);
   const summary = (
-    <div className={styles.instrument}>
-      <div
-        ref={summaryRef}
-        tabIndex={-1}
-        className="min-w-0"
-        aria-live="polite"
-        aria-atomic="true"
-        aria-busy={loading || chartTarget !== targetValue}
-      >
-        {loading ? (
-          <>
-            <span className="sr-only">{t.loading}</span>
-            <ProfitSummarySkeleton />
-          </>
-        ) : pricingNotice ? (
-          <p className="text-sm text-muted-foreground" data-testid="profit-pricing-notice">
-            {pricingNotice}
-          </p>
-        ) : lead ? (
-          <ProfitSummary
-            row={lead}
-            basis={basis}
-            hardwareConfig={hardwareConfig}
-            precision={selectedPrecisions.length === 1 ? selectedPrecisions[0] : undefined}
-            model={selectedModel}
-            percentile={percentileLabel}
-            target={chartTarget}
-            utilization={utilization.value}
-            runDate={historyActive ? selectedRunDate : undefined}
-            locale={locale}
-          />
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            {pricing ? (hasData ? t.noCurrent : chartStrings.noData) : t.noPrices}
-          </p>
-        )}
-      </div>
-      <div className="flex items-center gap-2">
-        <SegmentedToggle<ProfitBasis>
-          role="group"
-          value={basis}
-          options={(['chip-hour', 'gw-year'] as const).map((value) => ({
-            value,
-            label: t.basisOptions[value],
-            testId: `profit-basis-${value}`,
-          }))}
-          onValueChange={handleBasisChange}
-          ariaLabel={t.basisLabel}
-          testId="profit-basis-toggle"
-          className={cn('flex-1 md:max-w-fit', styles.basis)}
-          buttonClassName="min-w-fit flex-1 md:min-h-8 md:px-3"
-          activeButtonClassName="bg-primary text-primary-foreground"
+    <div
+      ref={summaryRef}
+      tabIndex={-1}
+      className={styles.instrument}
+      aria-live="polite"
+      aria-atomic="true"
+      aria-busy={loading || chartTarget !== targetValue}
+    >
+      {loading ? (
+        <>
+          <span className="sr-only">{t.loading}</span>
+          <ProfitSummarySkeleton />
+        </>
+      ) : pricingNotice ? (
+        <p className="text-sm text-muted-foreground" data-testid="profit-pricing-notice">
+          {pricingNotice}
+        </p>
+      ) : lead ? (
+        <ProfitSummary
+          row={lead}
+          basis={basis}
+          hardwareConfig={hardwareConfig}
+          precision={selectedPrecisions.length === 1 ? selectedPrecisions[0] : undefined}
+          model={selectedModel}
+          percentile={percentileLabel}
+          target={chartTarget}
+          utilization={utilization.value}
+          runDate={historyActive ? selectedRunDate : undefined}
+          locale={locale}
         />
-        <InfoHelp
-          label={t.basisLabel}
-          value="profit-basis"
-          triggerClassName="max-md:size-11"
-          analyticsEvent="selector_help_opened"
-        >
-          {t.basisTooltip}
-        </InfoHelp>
-      </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {pricing ? (hasData ? t.noCurrent : chartStrings.noData) : t.noPrices}
+        </p>
+      )}
+    </div>
+  );
+  const basisControl = (
+    <div className={styles.basisControl}>
+      <SegmentedToggle<ProfitBasis>
+        role="group"
+        value={basis}
+        options={(['chip-hour', 'gw-year'] as const).map((value) => ({
+          value,
+          label: t.basisOptions[value],
+          testId: `profit-basis-${value}`,
+        }))}
+        onValueChange={handleBasisChange}
+        ariaLabel={t.basisLabel}
+        testId="profit-basis-toggle"
+        className={cn('flex-1 md:max-w-fit', styles.basis)}
+        buttonClassName="min-w-fit flex-1 md:min-h-8 md:px-3"
+        activeButtonClassName="bg-background text-foreground"
+      />
+      <InfoHelp
+        label={t.basisLabel}
+        value="profit-basis"
+        triggerClassName="max-md:size-11"
+        analyticsEvent="selector_help_opened"
+      >
+        {t.basisTooltip}
+      </InfoHelp>
     </div>
   );
 
@@ -1768,23 +1743,30 @@ function ProfitEstimatorInner({
       <section ref={controlsRef} data-testid="profit-controls">
         <Card className="relative z-30 rounded-none border-0 p-0 md:p-0">
           <div className="flex flex-col gap-3 max-[360px]:gap-2 sm:gap-4">
-            <DashboardSectionHeader
-              headingAs="h1"
-              title={
-                <>
-                  {t.title[basis]}
-                  <span className="ml-2 align-middle text-xs font-medium text-muted-foreground">
-                    {t.betaQualifier}
-                  </span>
-                </>
-              }
-              className="[&_[data-slot=button]]:border-transparent [&_[data-slot=button]]:text-brand [&_[data-slot=button]]:shadow-none"
-              description={t.description}
-              descriptionClassName="sr-only"
-              actions={<ShareButton description={t.shareDescription} />}
-            />
-
             <TooltipProvider>
+              <DashboardSectionHeader
+                headingAs="h1"
+                title={
+                  <>
+                    {t.title[basis]}
+                    <span className="ml-2 align-middle text-xs font-medium text-muted-foreground">
+                      {t.betaQualifier}
+                    </span>
+                  </>
+                }
+                className={styles.heading}
+                description={t.description}
+                descriptionClassName="sr-only"
+                actions={
+                  <>
+                    {basisControl}
+                    <ShareButton
+                      description={t.shareDescription}
+                      className="border-transparent shadow-none"
+                    />
+                  </>
+                }
+              />
               {summary}
               <div className="grid min-w-0 items-start gap-x-8 gap-y-4 max-[360px]:gap-y-2 lg:grid-cols-[minmax(0,1fr)_clamp(17rem,25vw,23rem)]">
                 <ControlPanel
@@ -1812,10 +1794,6 @@ function ProfitEstimatorInner({
                       label={t.targetAgenticLabel(percentileLabel)}
                       shortLabel={t.targetShort(percentileLabel)}
                       tooltip={t.targetAgenticTooltip(percentileLabel)}
-                    />
-                    <ProfitSpeedScale
-                      min={ranges.interactivity.min}
-                      max={ranges.interactivity.max}
                     />
                     <RangeField
                       className={styles.range}

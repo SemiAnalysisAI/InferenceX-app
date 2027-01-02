@@ -563,7 +563,7 @@ export function UbenchxContent() {
       current="mem-bw"
       comparison={{ count: viewResults.length, device: sizeRange }}
       chartControls={
-        <div className="flex min-w-0 flex-col gap-1">
+        <div className={styles.metric}>
           <LabelWithTooltip
             htmlFor="ubenchx-metric-select"
             label={t.yMetric}

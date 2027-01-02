@@ -11,7 +11,12 @@ import { cn } from '@/lib/shared/utils';
 
 import { formatProfitUsd, type ProfitBasis, type ProfitEstimatorRow } from './profit-estimator';
 import styles from './profit-estimator.module.css';
-import { buildProfitSegments, operatorMarginLabel, stackTopValue } from './ProfitEstimatorChart';
+import {
+  buildProfitSegments,
+  operatorMarginLabel,
+  profitEstimatorChartStrings,
+  stackTopValue,
+} from './ProfitEstimatorChart';
 import { PART_INK, PART_OPACITY, ProfitSwatch } from './ProfitPartsKey';
 
 const STRINGS = {
@@ -84,17 +89,21 @@ interface SummaryProps {
   runDate?: string;
 }
 
-// Each score spans one hundredth of the plotted stack. These are only
-// surface marks: boundaries between amounts are always drawn at full precision.
-const SCORES = Array.from({ length: 99 }, (_, i) => `M${i + 1} 0v96`).join('');
-
 export function ProfitSummarySkeleton() {
   return (
     <div aria-hidden="true" className={styles.summary}>
       <div className="min-w-0">
-        <Skeleton className="h-5 w-44 max-w-full" />
-        <Skeleton className={cn(styles.amount, 'mt-1 h-[1em] w-5/6')} />
-        <Skeleton className="mt-2 h-5 w-3/4" />
+        <dl className={styles.outcome}>
+          <Stat
+            label={<Skeleton className="h-5 w-40 max-w-full" />}
+            value={<Skeleton className={cn(styles.amount, 'h-[1em] w-5/6')} />}
+          />
+          <Stat
+            label={<Skeleton className="h-5 w-20" />}
+            value={<Skeleton className="h-[1em] w-20" />}
+          />
+        </dl>
+        <Skeleton className="mt-3 h-5 w-3/4" />
         <Skeleton className="mt-0.5 h-5 w-11/12" />
       </div>
       <div className="min-w-0">
@@ -106,7 +115,7 @@ export function ProfitSummarySkeleton() {
         </dl>
         <Skeleton className={styles.strip} />
         <dl className={styles.costs}>
-          {['tco', 'labCut', 'margin'].map((part) => (
+          {['tco', 'labCut', 'profit'].map((part) => (
             <Stat
               key={part}
               label={<Skeleton className="h-4 w-16" />}
@@ -133,25 +142,8 @@ function RevenueStrip({ row }: Pick<SummaryProps, 'row'>) {
 
   return (
     <svg aria-hidden="true" data-testid="profit-strip" className={styles.strip}>
-      <defs>
-        <linearGradient id={`${id}-finish`} x2="0" y2="1">
-          <stop stopColor="white" stopOpacity=".46" />
-          <stop offset=".08" stopColor="white" stopOpacity=".24" />
-          <stop offset=".42" stopColor="white" stopOpacity="0" />
-          <stop offset=".95" stopColor="#121418" stopOpacity=".2" />
-          <stop offset="1" stopColor="#121418" stopOpacity=".36" />
-        </linearGradient>
-        {row.profit > 0 && (
-          <linearGradient id={`${id}-copper`} x2="1" y2=".18">
-            <stop stopColor="var(--ix-signal)" stopOpacity=".58" />
-            <stop offset=".24" stopColor="var(--ix-signal)" stopOpacity=".97" />
-            <stop offset=".32" stopColor="#ff914b" stopOpacity=".88" />
-            <stop offset=".42" stopColor="var(--ix-signal)" stopOpacity=".95" />
-            <stop offset=".83" stopColor="var(--ix-signal)" stopOpacity=".38" />
-            <stop offset="1" stopColor="var(--ix-signal)" stopOpacity=".71" />
-          </linearGradient>
-        )}
-        {loss && (
+      {loss && (
+        <defs>
           <pattern
             id={`${id}-loss`}
             patternUnits="userSpaceOnUse"
@@ -162,54 +154,31 @@ function RevenueStrip({ row }: Pick<SummaryProps, 'row'>) {
             <rect width="6" height="6" fill="white" fillOpacity=".75" />
             <path d="M1 0v6" stroke={PART_INK.loss} strokeWidth="2" />
           </pattern>
-        )}
-      </defs>
+        </defs>
+      )}
       {segments.length === 0 && <rect width="100%" height="100%" fill="var(--muted)" />}
-      {segments.map(({ kind, y0, y1 }) => {
-        const x = position(kind === 'loss' ? row.revenue : y0);
-        const width = position(y1 - y0);
-        return (
-          <g key={kind}>
-            <rect
-              data-estimate-part={kind}
-              x={x}
-              width={width}
-              height="100%"
-              fill={kind === 'loss' ? `url(#${id}-loss)` : PART_INK[kind]}
-              fillOpacity={PART_OPACITY[kind]}
-            />
-            {kind === 'profit' && (
-              <rect x={x} width={width} height="100%" fill={`url(#${id}-copper)`} />
-            )}
-          </g>
-        );
-      })}
-      {total > 0 && (
-        <>
-          <rect width="100%" height="100%" fill={`url(#${id}-finish)`} />
-          <svg viewBox="0 0 100 100" width="100%" height="100%" preserveAspectRatio="none">
-            <path d={SCORES} stroke="white" strokeOpacity=".82" vectorEffect="non-scaling-stroke" />
-          </svg>
-          {row.tco > 0 && row.labCut > 0 && (
-            <line
-              x1={position(row.tco)}
-              x2={position(row.tco)}
-              y2="96%"
-              stroke="white"
-              strokeWidth="2"
-            />
-          )}
-          {row.profit !== 0 && (
-            <line
-              data-testid="profit-boundary"
-              x1={boundary}
-              x2={boundary}
-              y2="96%"
-              stroke={loss ? PART_INK.loss : 'white'}
-              strokeWidth="2"
-            />
-          )}
-        </>
+      {segments.map(({ kind, y0, y1 }) => (
+        <rect
+          key={kind}
+          data-estimate-part={kind}
+          x={position(kind === 'loss' ? row.revenue : y0)}
+          width={position(y1 - y0)}
+          height="100%"
+          fill={kind === 'loss' ? `url(#${id}-loss)` : PART_INK[kind]}
+          fillOpacity={PART_OPACITY[kind]}
+        />
+      ))}
+      {row.tco > 0 && row.labCut > 0 && (
+        <line x1={position(row.tco)} x2={position(row.tco)} y2="100%" stroke="var(--background)" />
+      )}
+      {total > 0 && row.profit !== 0 && (
+        <line
+          data-testid="profit-boundary"
+          x1={boundary}
+          x2={boundary}
+          y2="100%"
+          stroke={loss ? PART_INK.loss : 'var(--background)'}
+        />
       )}
     </svg>
   );
@@ -247,24 +216,37 @@ export function ProfitSummary({
   );
   const margin = operatorMarginLabel(row);
   const loss = row.profit < 0;
+  const net = loss ? 'loss' : 'profit';
   const resultInk = loss ? PART_INK.loss : row.profit > 0 ? PART_INK.profit : undefined;
   return (
     <div data-testid="profit-summary" className={cn(styles.summary, 'min-w-0 tabular-nums')}>
       <div className="min-w-0">
-        <p className="text-sm font-medium">{loss ? t.loss : row.profit > 0 ? t.profit : t.even}</p>
-        <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-2">
-          <span
-            data-testid="profit-amount"
-            className={cn(styles.amount, amount.length > 7 && styles.longAmount)}
-            style={{ color: resultInk }}
-          >
-            {amount}
-          </span>
-          <span className="text-sm font-medium whitespace-nowrap text-muted-foreground">
-            {t.unit[basis]}
-          </span>
-        </div>
-        <p className="mt-2 flex flex-wrap items-baseline gap-x-2 [overflow-wrap:anywhere]">
+        <dl className={styles.outcome} data-long-margin={margin.length > 7 || undefined}>
+          <Stat
+            label={loss ? t.loss : row.profit > 0 ? t.profit : t.even}
+            valueClassName="flex flex-wrap items-baseline gap-x-2 whitespace-normal"
+            value={
+              <>
+                <span
+                  data-testid="profit-amount"
+                  className={cn(styles.amount, amount.length > 7 && styles.longAmount)}
+                  style={{ color: resultInk }}
+                >
+                  {amount}
+                </span>
+                <span className="text-xs font-medium whitespace-nowrap text-muted-foreground sm:text-sm">
+                  {t.unit[basis]}
+                </span>
+              </>
+            }
+          />
+          <Stat
+            label={row.revenue === 0 ? t.noRevenue : t.margin}
+            valueClassName="whitespace-normal [overflow-wrap:anywhere]"
+            value={margin ? <span data-testid="profit-margin">{margin}</span> : '—'}
+          />
+        </dl>
+        <p className="mt-3 flex flex-wrap items-baseline gap-x-2 [overflow-wrap:anywhere]">
           <span className="text-base font-semibold text-balance">
             {config.label}{' '}
             {preview && (
@@ -277,7 +259,7 @@ export function ProfitSummary({
               </span>
             )}
           </span>{' '}
-          {detail && <span className="text-sm">{detail}</span>}
+          {detail && <span className="text-sm text-muted-foreground">{detail}</span>}
         </p>
         <p className="mt-0.5 text-sm text-muted-foreground">
           {getModelLabel(model)} · {percentile} {t.target} {target} tok/s/user
@@ -315,19 +297,11 @@ export function ProfitSummary({
           <Stat
             label={
               <span className="flex items-center gap-1.5">
-                {row.profit !== 0 && <ProfitSwatch part={loss ? 'loss' : 'profit'} />}
-                {row.revenue === 0 ? t.noRevenue : t.margin}
+                {row.profit !== 0 && <ProfitSwatch part={net} />}
+                {profitEstimatorChartStrings(locale)[net]}
               </span>
             }
-            value={
-              margin ? (
-                <span data-testid="profit-margin" style={{ color: resultInk }}>
-                  {margin}
-                </span>
-              ) : (
-                '—'
-              )
-            }
+            value={<span style={{ color: resultInk }}>{amount}</span>}
             valueClassName="whitespace-normal [overflow-wrap:anywhere]"
             size="sm"
           />

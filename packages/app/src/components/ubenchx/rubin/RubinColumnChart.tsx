@@ -24,7 +24,7 @@ export type RubinColumnEntry = HuaweiBandEntry;
 
 // Leave room for the six-digit Y ticks and three-line format labels on a 320 px phone.
 const MARGIN = { top: 26, right: 20, bottom: 56, left: 80 };
-const columnHeight = (width: number) => Math.min(480, Math.max(332, Math.round(width * 0.9)));
+const columnHeight = (width: number) => Math.min(480, Math.max(320, Math.round(width * 0.88)));
 
 /**
  * A chart of named groups along x (element formats) and values up y, with the marks drawn by the

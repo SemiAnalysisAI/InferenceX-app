@@ -8,7 +8,6 @@ import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
 
 import type { ProfitEstimatorRow } from './profit-estimator';
 import { ProfitAssumptions } from './ProfitAssumptions';
-import { ProfitPartsKey } from './ProfitPartsKey';
 import { leadingProfitRow, ProfitSummary, ProfitSummarySkeleton } from './ProfitSummary';
 
 const current: ProfitEstimatorRow = {
@@ -68,7 +67,7 @@ describe('ProfitSummary', () => {
   it('reserves the revenue strip and prices while the current estimate loads', () => {
     const { container } = render(<ProfitSummarySkeleton />);
     expect(container.firstElementChild?.getAttribute('aria-hidden')).toBe('true');
-    expect($$('[data-slot="stat"]')).toHaveLength(4);
+    expect($$('[data-slot="stat"]')).toHaveLength(6);
     expect($('[data-testid="profit-amount"]')).toBeNull();
     expect(container.textContent).toBe('');
   });
@@ -87,12 +86,18 @@ describe('ProfitSummary', () => {
       expect(container.textContent).toContain(text);
     }
     expect(container.textContent).toContain('60% utilization');
-    expect($$('dd').map((node) => node.textContent)).toEqual(['$6.00', '$3.00', '$1.50', '25.0%']);
-    expect($$('dt').map((node) => node.textContent)).toEqual([
+    expect(get('[data-testid="profit-margin"]').textContent).toBe('25.0%');
+    expect($$('[data-testid="profit-breakdown"] dd').map((node) => node.textContent)).toEqual([
+      '$6.00',
+      '$3.00',
+      '$1.50',
+      '$1.50',
+    ]);
+    expect($$('[data-testid="profit-breakdown"] dt').map((node) => node.textContent)).toEqual([
       'Revenue · 60% utilization',
       'Compute',
       'License fee',
-      'Profit margin',
+      'Profit',
     ]);
     expect(
       $$('[data-estimate-part]').map((node) => [
@@ -108,7 +113,7 @@ describe('ProfitSummary', () => {
     expect(get('[data-testid="profit-boundary"]').getAttribute('x1')).toBe('75%');
   });
 
-  it('keeps sub-percent amounts and uses the chart key for every positive segment', () => {
+  it('keeps sub-percent amounts and matches the three swatches to their own amounts', () => {
     const row = {
       ...current,
       revenue: 128,
@@ -117,25 +122,39 @@ describe('ProfitSummary', () => {
       labCut: 79.25,
       profit: 0.25,
     };
-    render(
-      <>
-        <ProfitSummary {...props} row={row} />
-        <ProfitPartsKey rows={[row]} />
-      </>,
-    );
-    expect(get('[data-estimate-part="profit"]').getAttribute('width')).toBe('0.1953125%');
-    const finish = get('[data-estimate-part="profit"] + rect');
-    expect(finish.getAttribute('x')).toBe('99.8046875%');
-    expect(finish.getAttribute('width')).toBe('0.1953125%');
+    render(<ProfitSummary {...props} row={row} />);
+    const profit = get('[data-estimate-part="profit"]');
+    expect(profit.getAttribute('x')).toBe('99.8046875%');
+    expect(profit.getAttribute('width')).toBe('0.1953125%');
     expect(get('[data-testid="profit-boundary"]').getAttribute('x1')).toBe('99.8046875%');
-    for (const part of ['tco', 'labCut', 'profit']) {
+    const keys = $$('[data-testid="profit-breakdown"] dt rect');
+    for (const [index, part] of ['tco', 'labCut', 'profit'].entries()) {
       const bar = get(`[data-estimate-part="${part}"]`);
-      const key = get(`[data-part="${part}"] rect`);
       for (const attribute of ['fill', 'fill-opacity']) {
         expect(bar.getAttribute(attribute)).not.toBeNull();
-        expect(bar.getAttribute(attribute)).toBe(key.getAttribute(attribute));
+        expect(bar.getAttribute(attribute)).toBe(keys[index]!.getAttribute(attribute));
       }
     }
+  });
+
+  it('uses the selected GW-year basis on both the headline and the entire breakdown', () => {
+    const row = {
+      ...current,
+      revenue: 6e9,
+      tco: 3e9,
+      grossMargin: 3e9,
+      labCut: 1.5e9,
+      profit: 1.5e9,
+    };
+    render(<ProfitSummary {...props} row={row} basis="gw-year" />);
+    expect(get('[data-testid="profit-amount"]').textContent).toBe('$1.5B');
+    expect(get('[data-testid="profit-margin"]').textContent).toBe('25.0%');
+    expect($$('[data-testid="profit-breakdown"] dd').map((node) => node.textContent)).toEqual([
+      '$6.0B',
+      '$3.0B',
+      '$1.5B',
+      '$1.5B',
+    ]);
   });
 
   it('draws a loss over the uncovered costs without adding it to total expenses', () => {
@@ -149,6 +168,8 @@ describe('ProfitSummary', () => {
     expect(loss.getAttribute('fill')).toBe(`url(#${get('pattern').id})`);
     expect(get('[data-testid="profit-boundary"]').getAttribute('x1')).toBe('75%');
     expect(get('[data-testid="profit-margin"]').textContent).toBe('-33.3%');
+    expect(get('[data-testid="profit-breakdown"]').textContent).toContain('Loss');
+    expect($$('[data-testid="profit-breakdown"] dd').at(-1)?.textContent).toBe('−$2.00');
     expect($('[data-estimate-part="profit"]')).toBeNull();
     expect($('linearGradient[id$="-copper"]')).toBeNull();
     expect(container.textContent).toContain('Hatching marks costs above revenue.');
@@ -222,6 +243,7 @@ describe('ProfitSummary', () => {
     const row = { ...current, revenue: 1, tco: 1001, labCut: 0, grossMargin: -1000, profit: -1000 };
     const { container, rerender } = render(<ProfitSummary {...props} row={row} />);
     expect(get('[data-testid="profit-margin"]').textContent).toBe('-100000.0%');
+    expect(get('[data-testid="profit-margin"]').closest('dl')?.dataset.longMargin).toBe('true');
     rerender(<ProfitSummary {...props} row={{ ...row, revenue: Number.MIN_VALUE }} />);
     expect(container.innerHTML).not.toMatch(/NaN|Infinity/u);
   });

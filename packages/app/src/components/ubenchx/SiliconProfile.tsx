@@ -80,7 +80,8 @@ function DieBreakdown({ hardware, t }: { hardware: ChipFamily; t: Words }) {
                 {t.die} {die}
               </span>
               <span>
-                <strong className="text-sm font-semibold">{count}</strong> {unit}
+                <strong className="font-semibold md:text-sm">{count}</strong>{' '}
+                <span className="max-md:sr-only">{unit}</span>
               </span>
             </span>
           );
@@ -96,17 +97,17 @@ function ComparisonPackages({ skyline, t }: { skyline: boolean; t: Words }) {
     <span className={styles.pair}>
       <span>
         <img alt="" src="/brand/b200.svg" width="180" height="180" />
-        B200 SXM
+        <span className="max-md:sr-only">B200 SXM</span>
       </span>
       {skyline ? (
         <span>
           <SiliconPackage hardware="rubin" description={packageDescription('rubin', t)} />
-          VR NVL72
+          <span className="max-md:sr-only">VR NVL72</span>
         </span>
       ) : (
         <span>
           <img alt="" src="/brand/mi355x.svg" width="180" height="180" />
-          MI355X
+          <span className="max-md:sr-only">MI355X</span>
         </span>
       )}
     </span>
@@ -187,14 +188,11 @@ export function SiliconProfile({
       href={`${locale === 'zh' ? '/zh' : ''}${profile.path}`}
     >
       <span className={styles.reading}>
-        <span className="text-xs text-balance tabular-nums text-muted-foreground">
-          {profile.device}
+        <span className={styles.device}>{profile.device}</span>
+        <span className={styles.count}>
+          <strong className="font-semibold tabular-nums">{profile.metric}</strong> {profile.unit}
         </span>
-        <span className="text-sm font-medium">
-          <strong className="font-semibold tracking-heading tabular-nums">{profile.metric}</strong>{' '}
-          {profile.unit}
-        </span>
-        <span className="inline-flex items-center gap-1 text-sm font-medium text-brand">
+        <span className={styles.destination}>
           {profile.link}
           <ArrowUpRight className="size-4" aria-hidden="true" />
         </span>

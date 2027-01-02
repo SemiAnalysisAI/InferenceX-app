@@ -1,11 +1,10 @@
 /* Every /ubx page already supplies its outer gutter. Keep the figures on that same axis. */
 .hub {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: 0.5rem 0.625rem;
+  gap: 0.5rem;
   min-width: 0;
-  padding-block: 0 0.125rem;
 }
 
 .brandRow {
@@ -17,9 +16,9 @@
   gap: 0.5rem;
 }
 
-@media (width < 22rem) {
+@media (width < 23rem) {
   .brandRow h1 {
-    font-size: var(--text-xl);
+    font-size: var(--text-2xl);
   }
 
   .brandRow h1 > span {
@@ -29,13 +28,14 @@
 }
 
 .profile {
-  --chip-size: clamp(5.5rem, 28vw, 7.5rem);
+  --chip-size: 6.25rem;
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
+  min-height: 2.75rem;
   border-radius: 0.5rem;
   outline-offset: 0.25rem;
 }
@@ -44,7 +44,7 @@
   outline: 2px solid var(--ring);
 }
 
-.profile:is(:hover, :focus-visible) .reading > :last-child {
+.profile:is(:hover, :focus-visible) .destination {
   text-decoration: underline;
   text-underline-offset: 0.25rem;
 }
@@ -57,13 +57,30 @@
   min-width: 0;
 }
 
-.reading strong {
-  color: var(--foreground);
-  line-height: 1.05;
-  font-size: var(--text-4xl);
+.device {
+  font-size: var(--text-xs);
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
 }
 
-.reading > :last-child {
+.count {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.count strong {
+  color: var(--foreground);
+  line-height: 1.05;
+  font-size: var(--text-title);
+}
+
+.destination {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--brand);
+  font-size: var(--text-sm);
+  font-weight: 500;
   line-height: 1.3;
 }
 
@@ -86,11 +103,6 @@
   min-width: 0;
   height: auto;
   aspect-ratio: 1;
-}
-
-.die > svg,
-.pair svg {
-  filter: drop-shadow(0 1.5px 1.5px rgb(0 0 0 / 19%));
 }
 
 /* The package's two leaders end at one quarter and three quarters of its height. */
@@ -128,8 +140,8 @@
 }
 
 :is(.hub, .result) [data-slot='info-help'] {
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 2.75rem;
+  height: 2.75rem;
   margin: -0.5rem -0.5rem -0.25rem;
 }
 
@@ -223,6 +235,13 @@
   align-items: start;
 }
 
+.metric {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
 /* Keep neighboring triggers aligned when a label wraps or one control has a hint. */
 @supports (grid-template-rows: subgrid) {
   .settings > div {
@@ -251,9 +270,14 @@
   white-space: normal;
 }
 
-.hardware [data-slot='select-trigger'] {
+.hub [data-slot='select-trigger'] {
+  gap: 0.25rem;
   background: var(--muted);
-  box-shadow: inset 0 1px 1px rgb(0 0 0 / 4%);
+}
+
+.hub [data-slot='select-trigger'][data-state='open'] {
+  border-color: var(--brand);
+  background: var(--background);
 }
 
 :is(.hub, .result) :is([data-slot='select-trigger'], [data-slot='info-help']):focus-visible {
@@ -306,6 +330,89 @@
 }
 
 @media (width < 48rem) {
+  /* One linked instrument label. Keep both die counts readable without
+     making the user scroll past a full package diagram to reach the plot. */
+  .profile {
+    grid-template-columns: auto minmax(0, 1fr) fit-content(46%);
+    grid-template-rows: auto auto;
+    align-content: center;
+    gap: 0.125rem 0.625rem;
+    line-height: 1.3;
+  }
+
+  .profile:has(.pair) {
+    grid-template-columns: auto minmax(0, 1fr) fit-content(38%);
+  }
+
+  .reading,
+  .die {
+    display: contents;
+  }
+
+  .die > svg,
+  .pair {
+    grid-column: 1;
+    grid-row: 1 / 3;
+    width: 2.75rem;
+  }
+
+  .pair {
+    width: 4.75rem;
+    gap: 0.125rem;
+  }
+
+  .device,
+  .count {
+    grid-column: 2;
+  }
+
+  .count,
+  .callouts {
+    grid-row: 1;
+  }
+
+  .count strong {
+    font-size: var(--text-base);
+  }
+
+  .destination,
+  .callouts {
+    grid-column: 3;
+    justify-self: end;
+    text-align: end;
+  }
+
+  .device,
+  .destination {
+    grid-row: 2;
+  }
+
+  .profile:has(.pair) .destination {
+    grid-row: 1 / 3;
+  }
+
+  .callouts {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: end;
+    gap: 0.125rem 0.625rem;
+    margin: 0;
+  }
+
+  .callouts > span {
+    display: flex;
+    gap: 0.25rem;
+  }
+
+  .settings > .metric {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-row: auto;
+    align-items: center;
+    column-gap: 1rem;
+  }
+
   /* Equal tap targets even when only one of the two names wraps. */
   .hardware,
   .config > .panel {
@@ -329,12 +436,30 @@
   }
 }
 
+@media (width < 23rem) {
+  .profile,
+  .profile:has(.pair) {
+    grid-template-columns: 0 minmax(0, 1fr) fit-content(48%);
+    column-gap: 0;
+  }
+
+  .die > svg,
+  .pair {
+    display: none;
+  }
+
+  .device,
+  .count {
+    padding-right: 0.25rem;
+  }
+}
+
 @media (width >= 48rem) {
   .hub {
     grid-template-columns: minmax(0, 1fr) minmax(18rem, 44%);
     align-items: center;
-    gap: 0.75rem 1.25rem;
-    padding-block: 0.75rem 0.375rem;
+    gap: 0.625rem 1.25rem;
+    padding-block: 0.25rem;
   }
 
   .brandRow {
@@ -342,7 +467,6 @@
   }
 
   .profile {
-    --chip-size: 6.25rem;
     grid-column: 2;
     grid-row: 1;
   }
@@ -411,16 +535,19 @@
 
 @media (width >= 80rem) {
   .hub {
-    grid-template-columns: minmax(0, 1fr) clamp(15.5rem, 20vw, 19rem);
-    gap: 0.75rem 2rem;
+    grid-template-columns: minmax(0, 1fr) clamp(15rem, 18vw, 18rem);
+    gap: 0.5rem 2rem;
   }
 
   .profile {
-    --chip-size: clamp(7.25rem, 8.8vw, 9rem);
+    --chip-size: clamp(6.5rem, 7.5vw, 8rem);
     grid-row: 1 / 4;
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     gap: 0.375rem;
+    padding-left: 1.25rem;
+    border-left: 1px solid var(--border);
+    border-radius: 0;
   }
 
   .hardware,
@@ -443,7 +570,7 @@
     gap: 0.125rem 0.75rem;
   }
 
-  .reading > :nth-child(2) {
+  .count {
     display: flex;
     grid-column: 1;
     grid-row: 1 / 3;
@@ -452,32 +579,20 @@
     font-size: var(--text-xs);
   }
 
-  .reading strong {
-    font-size: var(--text-3xl);
-  }
-
   .settings:has(> :nth-child(4)) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr);
   }
 }
 
-/* Extend the instrument into the page gutter. The plot keeps its full measured width. */
+/* The page gutter is also the plot gutter. D3 measures the space inside it. */
 .result {
-  --rim: 0.625rem;
   min-width: 0;
-  margin-inline: calc(-1 * var(--rim));
-  padding: 0.875rem calc(var(--rim) - 1px) 1rem;
-  border: 1px solid var(--border);
-  border-radius: 1.25rem;
-  background: var(--card);
-  box-shadow:
-    0 1px 3px rgb(24 24 23 / 4%),
-    0 8px 18px rgb(24 24 23 / 3%);
+  padding-block: 0.75rem 1rem;
+  border-top: 1px solid var(--border);
 }
 
 @media (width >= 64rem) {
   .result {
-    --rim: 1.125rem;
     padding-block: 1.25rem;
   }
 
@@ -510,7 +625,7 @@
   justify-content: space-between;
 }
 
-.result [data-slot='chart-actions'] [data-slot='button'] {
+.result [data-slot='chart-actions'] :is([data-slot='button'], [data-slot='popover-trigger']) {
   border: 0;
   color: var(--foreground);
   box-shadow: none;

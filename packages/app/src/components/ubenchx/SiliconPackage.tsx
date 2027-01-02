@@ -164,7 +164,11 @@ export function SiliconPackage({
       <path d="M61 90H119" stroke="#9aa4aa" strokeWidth="4" strokeDasharray="1.5 2" />
       {leaders &&
         [60, 120].map((y) => (
-          <g key={y} transform={y === 60 ? undefined : 'translate(0 180) scale(1 -1)'}>
+          <g
+            key={y}
+            className="max-md:hidden"
+            transform={y === 60 ? undefined : 'translate(0 180) scale(1 -1)'}
+          >
             <path d="M116 60H132L147 45H180" stroke="white" strokeWidth="3.5" />
             <path d="M116 60H132L147 45H180" stroke="var(--ix-series-b)" strokeWidth="1.5" />
             <circle

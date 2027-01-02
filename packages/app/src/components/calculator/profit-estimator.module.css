@@ -1,42 +1,109 @@
-.instrument,
-.summary {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+.heading,
+.heading > div,
+.basisControl {
   align-items: center;
-  gap: 0.75rem;
+}
+
+.heading h1 {
+  font-size: var(--text-title);
+  line-height: var(--text-title--line-height);
+}
+
+.basisControl {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.basis {
+  padding: 0.125rem;
+  background: var(--muted);
+}
+
+.basis > button {
+  border: 1px solid transparent;
+}
+
+.basis > button[aria-pressed='true'] {
+  border-color: var(--border-alt);
 }
 
 .instrument {
   min-width: 0;
-  margin-inline: -0.5rem;
-  padding: 0.875rem 0.75rem 0.75rem;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 1.25rem;
-  box-shadow:
-    0 1px 3px rgb(43 36 29 / 4%),
-    0 7px 18px rgb(43 36 29 / 3%);
+  padding-block: 0.25rem 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 1rem;
+}
+
+.outcome {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(40%);
+  gap: 0.25rem 0.75rem;
+}
+
+.outcome [data-slot='stat'] {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+}
+
+.outcome [data-slot='stat']:last-child {
+  text-align: right;
+}
+
+.outcome dt,
+.revenue dt {
+  font-size: var(--text-sm);
+  color: var(--foreground);
+}
+
+.outcome dd,
+.revenue dd,
+.costs dd {
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.outcome dd {
+  align-self: baseline;
+  font-size: var(--text-title);
 }
 
 .amount {
-  font-size: clamp(2.75rem, 14.5vw, 3.75rem);
-  font-weight: 620;
-  line-height: 1;
-  letter-spacing: -0.045em;
+  font-size: var(--text-5xl);
+  font-weight: 600;
+  letter-spacing: var(--tracking-heading);
   overflow-wrap: anywhere;
+  line-height: 1;
 }
 
 .longAmount {
-  font-size: clamp(2rem, 10vw, 2.75rem);
+  font-size: var(--text-4xl);
 }
 
-.strip {
-  display: block;
-  width: 100%;
-  height: 2.25rem;
-  margin-block: 0.4375rem 0.5rem;
-  border-radius: 0.1875rem;
-  overflow: hidden;
+/* Keep the sign and digits together even for high losses at low revenue. */
+.outcome[data-long-margin] [data-slot='stat']:last-child dd {
+  font-size: var(--text-xl);
+}
+
+@media (width < 30rem) {
+  .outcome[data-long-margin] {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.5rem;
+  }
+  .outcome[data-long-margin] [data-slot='stat']:last-child {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    column-gap: 0.75rem;
+    text-align: left;
+  }
 }
 
 .revenue [data-slot='stat'] {
@@ -46,9 +113,22 @@
   gap: 0.5rem;
 }
 
+.revenue dd {
+  font-size: var(--text-xl);
+}
+
+.strip {
+  display: block;
+  width: 100%;
+  height: 1rem;
+  margin-block: 0.625rem;
+  border-radius: 0.1875rem;
+  overflow: hidden;
+}
+
 .costs {
   display: grid;
-  grid-template-columns: 1fr 1fr 1.1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.25rem;
 }
 
@@ -68,98 +148,87 @@
   text-align: center;
 }
 
-.revenue dt {
-  font-size: var(--text-sm);
-  color: var(--foreground);
-}
-
-.revenue dd,
-.costs dd {
-  margin: 0;
-  font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -0.025em;
-}
-
-.revenue dd {
-  font-size: 1.375rem;
-}
-
 .costs dd {
   max-width: 100%;
-  font-size: 1.1875rem;
+  font-size: var(--text-lg);
   margin-top: 0.1875rem;
 }
 
-/* Keep the assumptions control in reach on narrow phones without taking
-   height from the slider, its number field or the model selector. */
-@media (width < 360px) {
-  .instrument {
-    padding: 0.625rem 0.5rem;
+@media (width < 23rem) {
+  .heading h1,
+  .outcome dd {
+    font-size: var(--text-2xl);
   }
 
-  .instrument,
-  .summary {
-    gap: 0.5rem;
+  .amount {
+    font-size: var(--text-4xl);
   }
 
-  .strip {
-    height: 2rem;
-    margin-block: 0.25rem;
+  .longAmount {
+    font-size: var(--text-3xl);
+    letter-spacing: normal;
   }
 
   .costs dd {
-    font-size: 1.0625rem;
+    font-size: var(--text-base);
   }
 
   .costs dt > span {
     gap: 0.25rem;
   }
 
-  .instrument .basis > button {
-    padding-inline: 0.5rem;
+  .basis > button {
+    padding-inline: 0.25rem;
   }
 }
 
-@media (width >= 40rem) {
-  .instrument {
-    margin-inline: 0;
-    padding: 1.25rem;
-    gap: 1rem;
+/* Below tablet width give the unit selector its own row under the title.
+   The share button stays on the title baseline in both languages. */
+@media (width < 54rem) {
+  .heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0.5rem;
+  }
+
+  .heading > div {
+    display: contents;
+  }
+
+  .basisControl {
+    grid-area: 2 / 1 / 3 / -1;
   }
 }
 
 @media (width >= 48rem) {
+  .instrument {
+    padding-block: 0.75rem 1.5rem;
+  }
+
   .summary {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-    gap: clamp(1.25rem, 3vw, 3rem);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: clamp(1.5rem, 4vw, 4rem);
   }
 
   .revenue dd {
-    font-size: 1.625rem;
+    font-size: var(--text-2xl);
   }
 
   .strip {
-    height: 3rem;
-    margin-block: 0.625rem;
+    height: 1.5rem;
+    margin-block: 0.75rem;
   }
 }
 
 @media (width >= 64rem) {
-  .instrument {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: clamp(1.5rem, 3vw, 3rem);
-    padding: clamp(1.25rem, 1.75vw, 1.75rem);
-  }
-}
-
-@media (width >= 75rem) {
-  .summary {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  .heading h1 {
+    font-size: var(--text-4xl);
+    letter-spacing: var(--tracking-heading);
+    line-height: 1.2;
   }
 
-  .amount:not(.longAmount) {
-    font-size: 4.25rem;
+  .outcome dd {
+    font-size: var(--text-4xl);
   }
 
   .costs dt {
@@ -167,38 +236,24 @@
   }
 
   .costs dd {
-    font-size: 1.375rem;
+    font-size: var(--text-xl);
   }
 }
 
-/* A shared recessed surface for choosing the unit and tuning the target. */
-.basis,
-.target input[type='number'] {
-  border-radius: calc(var(--radius) + 0.125rem);
-  border: 1px solid var(--border);
-  background: var(--muted);
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 5%);
-}
-
-.basis {
-  padding: 0.1875rem;
-}
-
-.basis > button {
-  border: 0;
-  border-radius: calc(var(--radius) - 0.0625rem);
-}
-
-.basis > button[aria-pressed='true'] {
-  box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
+@media (width >= 75rem) {
+  .amount:not(.longAmount) {
+    font-size: var(--text-6xl);
+  }
 }
 
 .target input[type='number'] {
+  background: var(--background);
+  border-color: var(--border-alt);
+  box-shadow: none;
   appearance: textfield;
   padding-inline: 0.5rem;
   text-align: center;
-  font-size: 1.125rem;
-  letter-spacing: -0.025em;
+  font-size: var(--text-lg);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -231,47 +286,29 @@
   display: contents;
 }
 
-/* The scale, native control and numeric ticks occupy one grid cell. Each
-   end of RangeTicks sits 8px in from the edge, half the native grip width. */
-.scale,
 .range > div {
   grid-area: 2 / 1;
 }
 
-.scale {
-  width: calc(100% - 16px);
-  height: 24px;
-  margin: 12px 8px 0;
-  pointer-events: none;
-  color: color-mix(in srgb, var(--ix-series-b) 50%, var(--background));
-}
-
+/* Each mark belongs to a labeled target. Keep the 16px thumb centered
+   over RangeTicks' 8px inset, including the exact range endpoints. */
 .range > div > div {
-  margin-top: -2px;
+  margin-top: -0.375rem;
 }
 
 .range > div > div span::before {
   content: '';
   position: absolute;
-  bottom: calc(100% + 6px);
+  bottom: calc(100% + 0.125rem);
   left: 50%;
   width: 1px;
-  height: 24px;
-  background: var(--foreground);
+  height: 0.3125rem;
+  background: var(--border-alt);
 }
 
 .target input[type='range'] {
-  position: relative;
-  z-index: 1;
   cursor: ew-resize;
   touch-action: pan-y pinch-zoom;
-  --range-fill: transparent;
-  --range-track: transparent;
-  --grip:
-    repeating-linear-gradient(90deg, #5e6065 0 1px, #17181a 1px 3px) center 8px / 9px 16px no-repeat,
-    linear-gradient(#484a4f, #1e2022 80%);
-  --tip: polygon(0% 0%, 100% 0%, 100% 88%, 74% 88%, 50% 100%, 26% 88%, 0 88%);
-  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 18%)) drop-shadow(0 3px 4px rgb(0 0 0 / 10%));
 }
 
 .target input[type='range']:focus-visible {
@@ -280,42 +317,20 @@
 }
 
 .target input[type='range']::-webkit-slider-thumb {
-  width: 16px;
-  height: 37px;
-  margin-top: -15.5px;
-  border: 0;
-  border-radius: 4px;
-  background: var(--grip);
-  clip-path: var(--tip);
-  transform: scaleX(1.18);
-  box-shadow: none;
+  box-shadow: 0 0 0 1px var(--brand);
 }
 
 .target input[type='range']::-moz-range-thumb {
-  width: 16px;
-  height: 37px;
-  border: 0;
-  border-radius: 4px;
-  background: var(--grip);
-  clip-path: var(--tip);
-  transform: scaleX(1.18);
-  box-shadow: none;
-}
-
-@media (width >= 48rem) {
-  .scale {
-    margin-top: 8px;
-  }
-
-  .range > div > div {
-    margin-top: 2px;
-  }
+  box-shadow: 0 0 0 1px var(--brand);
 }
 
 @media (forced-colors: active) {
   .target input[type='range'] {
-    --grip: ButtonText;
-    filter: none;
+    appearance: auto;
+  }
+
+  .basis > button[aria-pressed='true'] {
+    border-color: Highlight;
   }
 }
 
@@ -383,7 +398,6 @@
     grid-column: auto;
   }
 
-  .target .scale,
   .target .range > div {
     grid-area: 2 / 1 / 3 / -1;
     align-self: start;
@@ -391,7 +405,7 @@
 
   .target input[type='number'] {
     width: 4.75rem;
-    font-size: 1.25rem;
+    font-size: var(--text-xl);
   }
 }
 

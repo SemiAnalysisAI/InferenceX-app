@@ -9,13 +9,14 @@ import {
   LOSS_HATCH_BG_OPACITY,
   type ProfitSegmentKind,
   profitEstimatorChartStrings,
+  SEGMENT_OPACITY,
 } from './ProfitEstimatorChart';
 
 /** Top to bottom, including the hatched shortfall below the zero line. */
 const PARTS = ['profit', 'labCut', 'tco', 'loss'] as const;
 
-// Each chart bar takes its chip's own color. Deepen the two neutral shades
-// here and in the key so they stay distinct even with fine cuts in the ruler.
+// The single-chip summary uses copper for profit. The comparison plot
+// reserves hue for hardware and encodes each part by opacity instead.
 export const PART_INK = {
   tco: 'var(--ix-series-b)',
   labCut: 'var(--ix-series-b)',
@@ -24,25 +25,28 @@ export const PART_INK = {
 } as const;
 export const PART_OPACITY = { tco: 0.42, labCut: 0.87, profit: 1, loss: 1 } as const;
 
-export function ProfitSwatch({ part }: { part: ProfitSegmentKind }) {
+export function ProfitSwatch({
+  part,
+  chart = false,
+}: {
+  part: ProfitSegmentKind;
+  chart?: boolean;
+}) {
+  const ink = chart ? 'var(--ix-series-b)' : PART_INK[part];
+  const opacity = chart ? SEGMENT_OPACITY : PART_OPACITY;
   return (
-    <svg width="15" height="12" viewBox="0 0 15 12" className="shrink-0" aria-hidden="true">
+    <svg width="12" height="12" viewBox="0 0 12 12" className="shrink-0" aria-hidden="true">
       <rect
         x=".5"
         y=".5"
-        width="14"
+        width="11"
         height="11"
-        rx="1"
-        fill={PART_INK[part]}
-        fillOpacity={part === 'loss' ? LOSS_HATCH_BG_OPACITY : PART_OPACITY[part]}
-        stroke={PART_INK[part]}
-        strokeOpacity=".8"
+        rx="1.5"
+        fill={ink}
+        fillOpacity={part === 'loss' ? LOSS_HATCH_BG_OPACITY : opacity[part]}
+        stroke={chart && part !== 'profit' ? ink : 'none'}
       />
-      {part === 'loss' ? (
-        <path d="M0 6 6 0 M0 12 12 0 M6 12 15 3 M12 12 15 9" stroke={PART_INK.loss} />
-      ) : (
-        <path d="M5 0v12M10 0v12" stroke="var(--background)" />
-      )}
+      {part === 'loss' && <path d="M0 6 6 0 M.5 11.5 11.5 .5 M6 12 12 6" stroke={ink} />}
     </svg>
   );
 }
@@ -58,7 +62,7 @@ export function ProfitPartsKey({ rows }: { rows: readonly ProfitEstimatorRow[] }
     >
       {PARTS.filter((part) => drawn.has(part)).map((part) => (
         <div key={part} className="flex items-center gap-2" data-part={part}>
-          <ProfitSwatch part={part} />
+          <ProfitSwatch part={part} chart />
           <span>{t[part]}</span>
         </div>
       ))}
