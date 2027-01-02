@@ -115,6 +115,7 @@ export function benchmarkCsv({
           'best_per_sku 记录排名前应用的图表筛选条件。各读数可能来自不同的配置。',
           'date 表示官方快照日期或非官方测试日期。非官方测试跨多个日期时，此项留空。',
           'measurement_dates 表示目标速度对应的实测点日期。若读数为估算值，则列出相邻实测点的日期。',
+          'preview 和 baseline_preview 标记整条曲线是否包含预览数据。目标速度处的读数可能只用到已发布的数据。',
           `所选精度：${selectedPrecisions.join('|')}`,
           `当前可见的硬件标识：${visible.join('|')}`,
         ]
@@ -123,6 +124,7 @@ export function benchmarkCsv({
           'best_per_sku records the chart filter applied before ranking. Readings may come from different configurations.',
           'date is the official snapshot or the unofficial run date. It is blank for runs with multiple dates.',
           'measurement_dates are the test dates at or bracketing the target speed.',
+          'preview and baseline_preview flag the entire curve if any run is a preview. The value at the target speed may use only published runs.',
           `Selected precisions: ${selectedPrecisions.join('|')}`,
           `Visible hardware keys: ${visible.join('|')}`,
         ];

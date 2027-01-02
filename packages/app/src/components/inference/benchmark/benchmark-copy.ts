@@ -85,7 +85,6 @@ export const STRINGS = {
     tested: 'Test date',
     testSpeed: 'P90 speed',
     estimate: 'Estimate',
-    estimates: 'Estimates',
     multipleDates: 'Multiple dates',
     outOfRange: 'Outside the shared range',
     chips: 'Chips',
@@ -98,7 +97,9 @@ export const STRINGS = {
     split: 'Serving',
     prefill: 'prefill',
     decode: 'decode',
-    measured: 'Measured',
+    runValue: (units: string) => (units === 'tok/$' ? 'Calculated' : 'Measured'),
+    runDetails: 'Run details',
+    atTarget: 'At target',
     evidence: 'Test dates, chip counts and configurations can differ.',
     why: 'How estimates work',
     pairMethod:
@@ -204,7 +205,6 @@ export const STRINGS = {
     tested: '测试日期',
     testSpeed: 'P90 速度',
     estimate: '估算值',
-    estimates: '估算值',
     multipleDates: '多个日期',
     outOfRange: '超出共同实测范围',
     chips: '芯片数',
@@ -217,7 +217,9 @@ export const STRINGS = {
     split: '推理部署',
     prefill: '预填充',
     decode: '解码',
-    measured: '实测值',
+    runValue: (units: string) => (units === 'tok/$' ? '计算值' : '实测值'),
+    runDetails: '测试详情',
+    atTarget: '目标速度下',
     evidence: '测试日期、芯片数量和配置可能不同。',
     why: '估算方法',
     pairMethod:
@@ -240,6 +242,19 @@ export const STRINGS = {
 };
 
 export type Copy = (typeof STRINGS)['en'];
+
+/** Label a shared unit once. Mixed results need per-accelerator provenance. */
+export function sampleLabels(
+  samples: readonly { exact: boolean }[],
+  units: string,
+  t: (typeof STRINGS)['en' | 'zh'],
+) {
+  if (samples.every(({ exact }) => !exact)) {
+    return { mixed: false, unitLabel: units === t.measuredChip ? t.perChip : t.perDollar };
+  }
+  const mixed = samples.some(({ exact }) => !exact);
+  return { mixed, unitLabel: mixed ? units : `${t.atTarget} · ${units}` };
+}
 
 export function coverageChange(lost: number, added: number, locale: 'en' | 'zh') {
   if (locale === 'zh') {

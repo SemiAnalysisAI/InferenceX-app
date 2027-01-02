@@ -30,7 +30,7 @@ const defaults = {
   speed: 350,
   onSpeed: vi.fn(),
 };
-const shading = 'svg rect[fill^="url("]';
+const shading = 'svg g[clip-path] > g[clip-path] > rect';
 
 it('skips unsupported speeds for discrete input and respects the plotted window', () => {
   const onSpeed = vi.fn();
@@ -70,7 +70,11 @@ it('clips both halves of the comparison to the overlapping measured domain', () 
     expect(Number(area.getAttribute('x'))).toBeCloseTo(left + (320 - Number(ruler.min)) * pixels);
     expect(Number(area.getAttribute('width'))).toBeCloseTo((360 - 320) * pixels);
     expect(area.closest('g[clip-path]')?.parentElement?.hasAttribute('clip-path')).toBe(true);
-    expect(area.nextElementSibling?.getAttribute('d')).not.toMatch(/NaN|Infinity|null/u);
+    for (const group of [area.parentElement!, area.parentElement!.parentElement!]) {
+      const reference = group.getAttribute('clip-path')!;
+      const clip = get(`clipPath[id="${reference.slice(5, -1)}"]`);
+      expect(get('path', clip).getAttribute('d')).not.toMatch(/NaN|Infinity|null/u);
+    }
   }
 
   const later = {
@@ -92,9 +96,27 @@ it('uses the run color and separate dashes when comparing two results from an ov
   expect(
     $$('svg .dot-group > path:first-child').map((p) => p.getAttribute('stroke-dasharray')),
   ).toEqual(['6 3', '2 3']);
-  const colors = $$('svg stop').filter((stop) => stop.parentElement?.id.includes('-wash-'));
-  expect(colors).toHaveLength(6);
-  for (const stop of colors) expect(stop.getAttribute('stop-color')).toBe('var(--overlay-run-2)');
+  expect($$(shading).map((area) => area.getAttribute('fill'))).toEqual([
+    'var(--overlay-run-2)',
+    'var(--overlay-run-2)',
+  ]);
+});
+
+it('keeps circle and diamond readings at their real positions as the curves cross', () => {
+  const { rerender, container } = render(<BenchmarkPlot {...defaults} />);
+  const markers = () => $$('svg > :is(circle, path)[stroke-width][fill="var(--ix-bg)"]', container);
+  expect(markers().map((marker) => marker.nodeName)).toEqual(['circle', 'path']);
+  rerender(
+    <BenchmarkPlot {...defaults} curves={[subject, { ...baseline, points: subject.points }]} />,
+  );
+  const [circle, diamond] = markers();
+  expect(circle.nodeName).toBe('circle');
+  expect(diamond.nodeName).toBe('path');
+  expect(circle.getAttribute('stroke')).toBe('var(--ix-series-a)');
+  expect(diamond.getAttribute('stroke')).toBe('var(--ix-series-b)');
+  expect(diamond.getAttribute('transform')).toBe(
+    `translate(${circle.getAttribute('cx')},${circle.getAttribute('cy')})`,
+  );
 });
 
 it('shows the speed once on the ruler and restores its value when a drag is cancelled', () => {

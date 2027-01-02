@@ -20,6 +20,7 @@ function curve(hwKey: string, from: number, to: number, high: number, low: numbe
 
 const officialRows = [
   ...curve('b200_trt', 200, 600, 350, 300),
+  createMockInferenceData({ model, hwKey: 'b200_trt', framework: 'trt', x: 400, y: 325 }),
   ...curve('h200_trt', 200, 600, 250, 200),
   ...curve('h100_trt', 200, 600, 150, 100),
   ...curve('b300_vllm', 100, 120, 300, 270),
@@ -33,7 +34,7 @@ const overlayRows = [
   ...curve('h100_trt', 200, 600, 150, 100),
 ].map((row) => ({ ...row, run_url: run }));
 
-function Ranking({ initial }: { initial: BenchmarkSelection }) {
+function Ranking({ initial, loading = false }: { initial: BenchmarkSelection; loading?: boolean }) {
   const [selection, setSelection] = useState(initial);
   const overlay = initial.source === run;
   return (
@@ -44,7 +45,7 @@ function Ranking({ initial }: { initial: BenchmarkSelection }) {
         officialRows: initial.pair ? [] : officialRows,
         overlayRows: overlay ? overlayRows : [],
       }}
-      loading={false}
+      loading={loading}
       runIndexByUrl={overlay ? { [run]: 0 } : {}}
       selection={selection}
       onSelectionChange={setSelection}
@@ -53,18 +54,20 @@ function Ranking({ initial }: { initial: BenchmarkSelection }) {
   );
 }
 
+function rankingPage(pair: Pair | null, source: string, loading = false) {
+  return withProviders(<Ranking initial={{ pair, source, target: 350 }} loading={loading} />, {
+    inference: {
+      selectedModel: model,
+      selectedScenario: Scenario.AgenticTraces,
+      selectedYAxisMetric: 'y_tokensPerDollarH',
+      memoryBasis: pair ? 'by-use' : 'provisioned',
+    },
+    globalFilters: {},
+  });
+}
+
 function show(pair: Pair | null = null, source = 'official') {
-  render(
-    withProviders(<Ranking initial={{ pair, source, target: 350 }} />, {
-      inference: {
-        selectedModel: model,
-        selectedScenario: Scenario.AgenticTraces,
-        selectedYAxisMetric: 'y_tokensPerDollarH',
-        memoryBasis: pair ? 'by-use' : 'provisioned',
-      },
-      globalFilters: {},
-    }),
-  );
+  render(rankingPage(pair, source));
 }
 
 function colors(names: string[]) {
@@ -80,15 +83,19 @@ function colors(names: string[]) {
   });
 }
 
+function speedInput() {
+  return get<HTMLInputElement>('input[type=range]');
+}
+
 function speed(target: number) {
-  const slider = get<HTMLInputElement>('input[type=range]');
+  const slider = speedInput();
   slider.valueAsNumber = target;
   dispatch(slider, new Event('input', { bubbles: true }));
 }
 
 it('keeps plot labels, ranks and bars in sync across a drag and a subsequent direct edit', () => {
   show();
-  const slider = get<HTMLInputElement>('input[type=range]');
+  const slider = speedInput();
   const pointer = { bubbles: true, pointerId: 2, button: 0 };
   const palette = colors(['B200', 'H200', 'H100']);
   expect(new Set(palette).size).toBe(3);
@@ -100,6 +107,35 @@ it('keeps plot labels, ranks and bars in sync across a drag and a subsequent dir
   dispatch(slider, new PointerEvent('pointerup', pointer));
   speed(100);
   expect(colors(['B300', 'MI355X', 'TPU7x'])).toEqual(palette);
+});
+
+it('only marks the whole ranking as estimated when every value is interpolated', () => {
+  show();
+  const label = contains('span', 'Est. tok/$');
+  speed(400);
+  expect(label.textContent).toBe('tok/$');
+  const rows = $$('[data-testid="system-ranking"] li');
+  expect(rows[0].textContent).toContain('At target');
+  expect(rows[1].textContent).toContain('Estimate');
+  speed(200);
+  expect(label.textContent).toBe('At target · tok/$');
+});
+
+it('returns to the committed speed when a refresh removes the slider mid-drag', () => {
+  const view = render(rankingPage(null, 'official'));
+  speed(400);
+  dispatch(
+    speedInput(),
+    new PointerEvent('pointerdown', { bubbles: true, pointerId: 2, button: 0 }),
+  );
+  speed(110);
+  expect(speedInput().valueAsNumber).toBe(110);
+  view.rerender(rankingPage(null, 'official', true));
+  expect($$('input[type=range]')).toHaveLength(0);
+  view.rerender(rankingPage(null, 'official'));
+  expect(speedInput().valueAsNumber).toBe(400);
+  speed(350);
+  expect(speedInput().valueAsNumber).toBe(350);
 });
 
 it('uses catalog names on a fresh linked comparison with no by-use prices', () => {

@@ -453,6 +453,7 @@ export interface ScatterGraphProps {
   /** Resolved comparison carried from the summary to the full plot. */
   comparison?: ComparisonReadout;
   comparisonChartRef?: React.RefObject<D3ChartHandle | null>;
+  onComparisonReady?: () => void;
   /** Points Mean would show that the median or P90 leaves out for lack of a per-query split. */
   queryEnergyOmitted?: number;
   utilizationBaseline?: UtilizationBaseline;

@@ -9,6 +9,7 @@ import {
   formatValue,
   percent,
   readingsAt,
+  samplingAt,
   speedRanges,
   type Curve,
   type Match,
@@ -120,7 +121,7 @@ export function PairPicker({ selected, names, curves, speed, ranked, units, onVi
         </button>
       </div>
       <div className={styles.summary} aria-live="polite">
-        {best ? (
+        {best && target !== null ? (
           <>
             {alternate && (
               <p>
@@ -140,7 +141,7 @@ export function PairPicker({ selected, names, curves, speed, ranked, units, onVi
             {[best.subject, best.baseline].map((row) => (
               <div key={row.gpu} className={styles.estimate}>
                 <span>
-                  {row.name} {row.preview && <small>{t.preview}</small>}
+                  {row.name} {samplingAt(row, target).preview && <small>{t.preview}</small>}
                 </span>
                 <span>
                   {formatValue(row.value)} {units}

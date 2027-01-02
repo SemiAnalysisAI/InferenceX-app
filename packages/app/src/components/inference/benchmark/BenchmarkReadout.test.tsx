@@ -6,7 +6,7 @@ import { Model } from '@/lib/catalog/data-mappings';
 import { $$, get, render } from '@/test/dom';
 import { createMockInferenceData } from '@/test/mock-providers';
 import { BenchmarkReadout } from './BenchmarkReadout';
-import { comparisonReadout, isReadoutSeries } from './comparison-readout';
+import { comparisonLineWidth, comparisonReadout, isReadoutSeries } from './comparison-readout';
 import type { BenchmarkSelection } from './benchmark-data';
 
 const model = Model.DeepSeek_V4_1_Flash;
@@ -68,6 +68,55 @@ it('names only the source, hardware, precision and date that supplied the readin
   expect(isReadoutSeries(results, { ...row, hwKey: 'b200_vllm' }, true)).toBe(false);
   expect(isReadoutSeries(results, { ...row, curve_date: '2023-02-07' }, true)).toBe(false);
   expect(isReadoutSeries(results, { ...row, precision: 'bf16' }, true)).toBe(false);
+});
+
+it('names the subject and baseline with their signed difference when the pair is reversed', () => {
+  const settings = { metric: props.metric, memoryBasis: props.memoryBasis };
+  const { container, rerender } = render(
+    <BenchmarkReadout readout={resolveRows()!} {...settings} />,
+  );
+  const result = () => get('[aria-live="polite"]', get(selector, container)).textContent;
+  expect(result()).toContain('B200 vs MI355X −33.3%');
+  const reverse = { subject: pair.baseline, baseline: pair.subject };
+  rerender(
+    <BenchmarkReadout
+      readout={resolveRows({ ...props.selection, pair: reverse })!}
+      {...settings}
+    />,
+  );
+  expect(result()).toContain('MI355X vs B200 +50.0%');
+  rerender(
+    <BenchmarkReadout readout={resolveRows({ ...props.selection, pair: null })!} {...settings} />,
+  );
+  expect(result()).not.toContain('%');
+});
+
+it('emphasizes only the chosen pair from its actual source, leaving ordinary charts alone', () => {
+  const custom = resolveRows({ ...props.selection, source: run })!;
+  const [first] = overlayRows;
+  const baseline = comparisonLineWidth(undefined, first, true);
+  expect(comparisonLineWidth(custom, first, true)).toBeGreaterThan(baseline);
+  expect(comparisonLineWidth(custom, first, false)).toBeLessThan(baseline);
+  expect(comparisonLineWidth(custom, { ...first, precision: 'fp8' }, true)).toBeLessThan(baseline);
+  expect(comparisonLineWidth({ ...custom, pair: null }, first, true)).toBe(baseline);
+  expect(comparisonLineWidth(undefined, first, false)).toBe(2.5);
+});
+
+it('announces estimated and exact readings separately when only the first accelerator ran at the requested speed', () => {
+  const result = comparisonReadout(
+    props.selection,
+    { officialRows: [...officialRows, { ...officialRows[0], x: 400, y: 200 }], overlayRows: [] },
+    model,
+    {},
+  )!;
+  render(
+    <BenchmarkReadout readout={result} metric={props.metric} memoryBasis={props.memoryBasis} />,
+  );
+  const score = get('[aria-live="polite"]', get(selector)).textContent;
+  expect(score).toContain('tok/$');
+  expect(score).toContain('B200 200 At target');
+  expect(score).toContain('MI355X 300 Estimate');
+  expect(score).not.toContain('Est. tok/$');
 });
 
 it('omits an unavailable pair, missing run and targets outside measurement coverage', () => {

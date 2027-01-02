@@ -76,6 +76,8 @@ describe('accelerator benchmark CSV', () => {
       comparison: null,
     };
     const zh = benchmarkCsv({ ...options, locale: 'zh' });
+    expect(zh).toContain('整条曲线');
+    expect(benchmarkCsv(options)).toContain('preview and baseline_preview flag the entire curve');
     expect(zh).toContain('所选精度：fp4');
     expect(zh).toContain('筛选条件 vendors：NVIDIA');
     expect(zh).not.toContain('Each accelerator contributes');

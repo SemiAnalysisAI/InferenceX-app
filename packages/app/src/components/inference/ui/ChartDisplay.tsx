@@ -208,12 +208,19 @@ import { InferenceTcoBadges } from './InferenceTcoBadges';
 import { XAxisModeSelector } from './XAxisModeSelector';
 import ReplayLauncher, { type ReplayLauncherHandle } from '../replay/ReplayLauncher';
 
-import PowerTimelineLoader from './PowerTimelineLoader';
 import { FocusCurveGlow } from './focus-curve-glow';
 import { useFirstChartRenderTiming } from './use-first-chart-render-timing';
 import { useCenterOnEnter } from '@/hooks/useCenterOnEnter';
-import type { BenchmarkSelection } from '../benchmark/benchmark-data';
-import { comparisonReadout } from '../benchmark/comparison-readout';
+import { samplingAt, type BenchmarkSelection } from '../benchmark/benchmark-data';
+import { comparisonReadout, readoutAt } from '../benchmark/comparison-readout';
+import {
+  captureComparisonZoom,
+  frameCrowdedPair,
+  keepComparisonVisible,
+  reconcilePairFrame,
+  restoreComparisonZoom,
+  type ComparisonZoom,
+} from '../benchmark/comparison-zoom';
 import styles from './inference-workspace.module.css';
 import { bestPerRun } from '../benchmark/overlay-ranking';
 import { subscribeClientSearch, useClientSearch } from '@/hooks/useClientSearch';
@@ -249,6 +256,9 @@ const AcceleratorBenchmark = dynamic(
 const BenchmarkReadout = dynamic(() =>
   import('../benchmark/BenchmarkReadout').then((m) => m.BenchmarkReadout),
 );
+const TargetRunContext = dynamic(() =>
+  import('../benchmark/TargetRunContext').then((m) => m.TargetRunContext),
+);
 
 /** The table's rows: all-in metrics keep the points the chart cannot draw. */
 const tableRows = (source: Pick<OverlayData, 'data' | 'clippedData' | 'tableData'>) =>
@@ -273,6 +283,11 @@ const InferenceTable = dynamic(() => import('@/components/inference/ui/Inference
   loading: ChartViewSkeleton,
 });
 const GPUGraph = dynamic(() => import('./GPUGraph'), { loading: ChartViewSkeleton });
+// Embedded model charts don't need power trace requests. The dedicated
+// PowerX surface still prepares its initial reads in its own provider.
+const PowerTimelineLoader = dynamic(() => import('./PowerTimelineLoader'), {
+  loading: ChartViewSkeleton,
+});
 const PowerAnalysisPanels = dynamic(() => import('@/components/inference/ui/PowerAnalysisPanels'), {
   loading: ChartViewSkeleton,
 });
@@ -460,6 +475,9 @@ export default function ChartDisplay({
   const t = STRINGS[locale];
   const chartRootRef = useRef<HTMLDivElement>(null);
   const comparisonChartRef = useRef<D3ChartHandle>(null);
+  const framedPair = useRef(false);
+  const automaticFrame = useRef<{ scope: string; zoom: ComparisonZoom } | null>(null);
+  const tableZoom = useRef<{ scope: string; speed: number; zoom: ComparisonZoom } | null>(null);
   useFirstChartRenderTiming(chartRootRef);
   // An agentic detail page opened from this chart can then return with history.
   useEffect(() => {
@@ -772,6 +790,15 @@ export default function ChartDisplay({
   const replayHandlesRef = useRef<Record<number, ReplayLauncherHandle | null>>({});
   const getViewMode = (index: number): InferenceViewMode => viewModes[index] ?? 'chart';
   const handleViewModeChange = (index: number, value: InferenceViewMode) => {
+    // Table replaces the chart in the DOM. Remember a deliberate zoom only for
+    // this comparison, with its current axes, coverage and hardware selection.
+    if (index === 0 && value === 'table' && getViewMode(0) === 'chart') {
+      const zoom = targetScope && captureComparisonZoom(comparisonChartRef.current);
+      tableZoom.current =
+        targetScope && zoom && committedReadout
+          ? { scope: targetScope, speed: committedReadout.target, zoom }
+          : null;
+    }
     // The phone toolbar moves between captions. Keep focus on the figure that survives the move.
     if (powerXLayout) {
       const figure = chartRootRef.current?.querySelector<HTMLElement>(
@@ -1358,6 +1385,7 @@ export default function ChartDisplay({
           gpuCount: selectedOfficialHwTypes.size,
         })}
         mobileVisible
+        workspace={inferenceWorkspace}
         className={cn(
           'md:absolute md:z-10 md:mb-0',
           inferenceWorkspace ? 'md:right-0 md:top-0' : 'md:right-6 md:top-6',
@@ -1382,7 +1410,7 @@ export default function ChartDisplay({
             />
             {showRunDate && (
               <time className={styles.date} dateTime={selectedRunDate}>
-                {t.asOf}{' '}
+                <span className={styles.datePrefix}>{t.asOf} </span>
                 <span className="whitespace-nowrap">
                   {formatDisplayDate(selectedRunDate, locale)}
                 </span>
@@ -1745,11 +1773,125 @@ export default function ChartDisplay({
         : null,
     );
   }, [needsSummaryRows, visibleGraphs, overlayDataByChartType, visibleComparisonRows]);
-  const resolvedReadout = useMemo(
+  const committedReadout = useMemo(
     () => (readout ? comparisonReadout(readout, summaryRows, selectedModel, runIndexByUrl) : null),
     [readout, summaryRows, selectedModel, runIndexByUrl],
   );
-  const shareSelection = resolvedReadout && fp4Only ? readout : null;
+  const targetScope = committedReadout
+    ? JSON.stringify([
+        selectedModel,
+        selectedYAxisMetric,
+        memoryBasis,
+        readout?.source,
+        readout?.pair,
+        committedReadout.ranges,
+      ])
+    : null;
+  const [preview, setPreview] = useState<{ scope: string; target: number } | null>(null);
+  // A refresh can unmount the range with a pointer still down. Never replay an
+  // abandoned drag after the measurements return.
+  useLayoutEffect(() => {
+    if (preview && preview.scope !== targetScope) setPreview(null);
+    if (tableZoom.current && tableZoom.current.scope !== targetScope) tableZoom.current = null;
+  }, [preview, targetScope]);
+  useLayoutEffect(() => {
+    if (!fullControls) framedPair.current = false;
+  }, [fullControls]);
+  const restoreChartView = useCallback(() => {
+    const saved = tableZoom.current;
+    const chart = comparisonChartRef.current;
+    if (loading || refreshing || !chart?.getScales()) return;
+    const automatic = automaticFrame.current;
+    if (
+      automatic &&
+      !saved &&
+      !reconcilePairFrame(chart, automatic.zoom, automatic.scope === targetScope)
+    ) {
+      automaticFrame.current = null;
+    }
+    if (!committedReadout || !targetScope) return;
+    // A manual reset also leaves no saved transform. Never zoom again
+    // while editing speed, toggling Table, or resizing the workspace.
+    if (
+      !saved &&
+      !framedPair.current &&
+      committedReadout.pair &&
+      committedReadout.runIndex === null
+    ) {
+      framedPair.current = true;
+      const { target, results } = committedReadout;
+      const zoom = frameCrowdedPair(
+        chart,
+        target,
+        results.map((row) => row.value),
+        results.flatMap((row) => samplingAt(row, target).points),
+      );
+      if (zoom) automaticFrame.current = { scope: targetScope, zoom };
+      return;
+    }
+    if (!saved) return;
+    tableZoom.current = null;
+    if (saved.scope !== targetScope) return;
+    const zoom = restoreComparisonZoom(
+      chart,
+      saved.zoom,
+      saved.speed === committedReadout.target ? null : committedReadout.target,
+      committedReadout.results.map((row) => row.value),
+      automatic?.scope === targetScope ? automatic.zoom : undefined,
+    );
+    automaticFrame.current = zoom ? { scope: targetScope, zoom } : null;
+  }, [committedReadout, targetScope, loading, refreshing]);
+  // A cached chart can settle with unchanged rows. D3 won't redraw in that
+  // case, so also check here once the selected readings become available.
+  useLayoutEffect(restoreChartView, [restoreChartView]);
+  const resolvedReadout = useMemo(() => {
+    if (!committedReadout || preview?.scope !== targetScope) return committedReadout;
+    return readoutAt(committedReadout, preview.target) ?? committedReadout;
+  }, [committedReadout, preview, targetScope]);
+
+  function changeTarget(target: number, commit: boolean) {
+    if (!commit) {
+      if (targetScope) setPreview({ scope: targetScope, target });
+      return;
+    }
+    setPreview(null);
+    if (!readout || !committedReadout || readout.target === target) return;
+    const result = readoutAt(committedReadout, target);
+    if (!result) return;
+    if (getViewMode(0) === 'chart') {
+      const automatic = automaticFrame.current;
+      const zoom = keepComparisonVisible(
+        comparisonChartRef.current,
+        target,
+        result.results.map((item) => item.value),
+        automatic?.scope === targetScope ? automatic.zoom : undefined,
+      );
+      automaticFrame.current = zoom && targetScope ? { scope: targetScope, zoom } : null;
+    }
+    const next = { ...readout, target };
+    if (savedHref && fullControls) {
+      // Save speed and pricing together. The original metric may have no
+      // measurement coverage at the newly chosen speed.
+      const saved = new URL(savedHref, window.location.origin);
+      const params = comparisonSearch(saved.search, next, {
+        metric: selectedYAxisMetric,
+        memoryBasis,
+      });
+      setFullControls({
+        ...fullControls,
+        href: `${saved.pathname}?${params}`,
+      });
+    }
+    selectBenchmark(next);
+    track('inference_benchmark_speed_selected', { interactivity: target, model: selectedModel });
+  }
+  const shareSelection = committedReadout && fp4Only ? readout : null;
+  const comparisonColors = {
+    activeKeys: resolvedReadout
+      ? [...selectedOfficialHwTypes].filter((key) => hwTypesWithData.has(key))
+      : undefined,
+    highContrastKeys,
+  };
   const shareChart = useCallback(() => {
     const url = buildShareUrl();
     if (!shareSelection) return url;
@@ -2003,7 +2145,13 @@ export default function ChartDisplay({
                     const chartHeading = (
                       <>
                         <div
-                          className={`flex items-start gap-1 ${minimalChrome ? '' : 'md:pr-64'}`}
+                          className={cn(
+                            'flex items-start gap-1',
+                            !minimalChrome && 'md:pr-64',
+                            inferenceWorkspace &&
+                              getViewMode(graphIndex) === 'table' &&
+                              styles.tableHeading,
+                          )}
                         >
                           <Heading
                             as="h2"
@@ -2309,6 +2457,14 @@ export default function ChartDisplay({
                       return (
                         <>
                           {chartCaption}
+                          {graphIndex === 0 && resolvedReadout && (
+                            <TargetRunContext
+                              readout={resolvedReadout}
+                              {...comparisonColors}
+                              metric={selectedYAxisMetric}
+                              memoryBasis={memoryBasis}
+                            />
+                          )}
                           <InferenceTable
                             data={roleRows([...officialRows, ...overlayRows])}
                             chartDefinition={graph.chartDefinition}
@@ -2390,6 +2546,9 @@ export default function ChartDisplay({
                           }
                           plotHeight={powerXChartHeight ?? workspaceChartHeight}
                           comparison={resolvedReadout ?? undefined}
+                          onComparisonReady={
+                            committedReadout && graphIndex === 0 ? restoreChartView : undefined
+                          }
                           comparisonChartRef={
                             inferenceWorkspace && graphIndex === 0 ? comparisonChartRef : undefined
                           }
@@ -2755,14 +2914,14 @@ export default function ChartDisplay({
                         : undefined
                     }
                   />
-                  {resolvedReadout && (
+                  {committedReadout && resolvedReadout && (
                     <BenchmarkReadout
+                      key={targetScope}
                       readout={resolvedReadout}
+                      committed={committedReadout.target}
+                      onSpeed={changeTarget}
                       chartRef={getViewMode(0) === 'chart' ? comparisonChartRef : undefined}
-                      activeKeys={[...selectedOfficialHwTypes].filter((key) =>
-                        hwTypesWithData.has(key),
-                      )}
-                      highContrastKeys={highContrastKeys}
+                      {...comparisonColors}
                       metric={selectedYAxisMetric}
                       memoryBasis={memoryBasis}
                     />

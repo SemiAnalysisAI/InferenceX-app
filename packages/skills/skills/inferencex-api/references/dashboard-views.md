@@ -1093,6 +1093,12 @@ the ranked readings for `b200_dynamo-sglang` (Dec 23) and `mi355x_vllm` (Dec 21)
 were 289.5M and 207.7M tok/$ respectively. The same curves reversed order at
 `readAt=400` with estimates of 95.89M and 111.9M tok/$. Recheck unpinned results.
 
+The homepage estimates the **Crossover** speed only for one lead change between
+adjacent plotted samples or across one tied sample. The samples must have no gaps,
+and each accelerator must keep the same winning curve throughout the comparison.
+This estimate and the initial zoom for crowded official pairs in **Full controls**
+use the loaded curves without additional API requests.
+
 On desktop and phone, eligible AgentX visits to `/infx/inference` without a target
 default to 350 tok/s/user when covered. Links with unrelated chart filters open
 the full chart. **Full controls** opens chart settings. Match the chart’s `best` and
@@ -1108,6 +1114,14 @@ finite value. Only one curve per accelerator (`hwKey` before the first underscor
 receives a rank. Equal values sort by ascending `hwKey`, `precision` and `date` in
 code-unit order. Check preview flags. Compare official results, dates and unofficial
 runs in separate groups.
+
+**Chart** and **Table** in **Full controls** share the P90 target. To reproduce
+**Nearest measurements** for official results, use the selected pair’s ranked
+readings or `systemRank=1` if no pair was selected. Match each reading to
+`series[].points` by `hwKey`, `precision` and snapshot date (`curveDate ?? date`).
+Keep only `frontier=true` points. Use the exact `x = at` point if present, otherwise
+the closest point on each side. Compute the signed speed difference `x − at` in
+tok/s/user before rounding. Use `readings[].value` for the curve estimate.
 
 Compare the two accelerators’ best visible readings within one group. Their serving
 software may differ. For B200 versus MI355X, repeat the query with the URL-encoded
@@ -1168,6 +1182,11 @@ details are withheld return 400 for both, as they do for `serviceCompare` and `p
 289.5M 和 207.7M tok/$。改为 `readAt=400` 后两者排序反转，分别为 95.89M 和 111.9M tok/$。
 请重新核对未指定日期的结果。
 
+只有当图中采样点连续、每款加速器始终由同一条曲线给出最高读数，且两者的排名只反转一次时，
+首页才会估算「交叉点」的速度。
+反转前后的两个采样点须相邻，或中间仅有一个读数持平的采样点。若两款加速器的官方读数挤在图表底部，
+打开「全部设置」时图表可能会自动放大。两项功能都沿用已加载的曲线，无需额外调用 API。
+
 在桌面和移动设备上，从符合条件的 AgentX 入口 `/infx/inference` 直接进入且未指定目标速度时，
 若有数据覆盖则默认使用 350 tok/s/user。带无关图表筛选参数的链接会打开完整图表。
 可在「全部设置」中调整图表。复现筛选后的排名时，请沿用页面的 `best` 设置，
@@ -1180,6 +1199,12 @@ details are withheld return 400 for both, as they do for `serviceCompare` and `p
 按名次升序排列。第 1 名对应最高有效读数。每种加速器（`hwKey` 首个下划线前的部分）仅一条曲线入选。
 读数相同时，依次按 `hwKey`、`precision`、`date` 的字符编码升序排列。
 请核对预览标记，分开查看官方结果、各对比日期和各非官方运行。
+
+「全部设置」中的「图表」和「表格」共用同一个 P90 目标速度。要复现官方结果中的「相邻实测数据」，
+请先取所选两款加速器各自的入选读数。未选定对比对象时，取 `systemRank=1` 的读数。
+按 `hwKey`、`precision` 和快照日期（`curveDate ?? date`）在 `series[].points` 中找到对应的测量点，
+只保留 `frontier=true` 的点。若有 `x = at` 的点，就只取该点，否则取目标速度两侧各自最近的点。
+用未舍入的数值计算速度差 `x − at`（tok/s/user），保留正负号。曲线估算值取自 `readings[].value`。
 
 在同一组内比较两种加速器各自可见的最佳读数，允许使用不同的推理软件。对比 B200 与 MI355X 时，
 将 MI355X 入选读数的 `curve` 键做 URL 编码后，作为 `readBaseline` 加入同一请求。

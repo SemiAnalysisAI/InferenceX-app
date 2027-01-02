@@ -8,14 +8,14 @@ import { isPreviewResult } from '@/lib/benchmarks/preview-results';
 import { getGpuSpecs, hardwareBaseKey, type TcoBasis } from '@/lib/catalog/constants';
 import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
 import { chipLabel, mixedPoolHardware, mixedPoolLabel } from '@/lib/catalog/pool-specs';
-import { hiddenLayoutLabel, hidesParallelism } from '@/lib/catalog/serving-image';
+import { hiddenLayoutLabel, hidesDeployment, hidesParallelism } from '@/lib/catalog/serving-image';
 import { useLocale } from '@/lib/i18n/use-locale';
 import type { InferenceData } from '../types';
 import { comparisonEntryDate } from '../utils/comparisonEntry';
 import { pointParallelismLabel } from '../utils/parallelism-label';
 import { STRINGS } from './benchmark-copy';
 import {
-  bracket,
+  samplingAt,
   formatValue,
   percent,
   type Curve,
@@ -24,6 +24,7 @@ import {
   type Reading,
 } from './benchmark-data';
 import { ink } from './BenchmarkPlot';
+import { BenchmarkReadoutMark } from './BenchmarkReadoutMark';
 import styles from './benchmark.module.css';
 
 const DETAILS = {
@@ -45,7 +46,7 @@ const DETAILS = {
   },
 };
 
-function differences(a: Reading, b: Reading, locale: 'en' | 'zh') {
+export function differences(a: Reading, b: Reading, locale: 'en' | 'zh') {
   const t = DETAILS[locale];
   if (!a.framework || !b.framework || !a.precision || !b.precision) return t.unknown;
   if (a.framework !== b.framework)
@@ -53,11 +54,12 @@ function differences(a: Reading, b: Reading, locale: 'en' | 'zh') {
   return a.precision === b.precision ? null : t.precision;
 }
 
-function precision(row: Pick<Reading, 'precision'>) {
+export function precision(row: Pick<Reading, 'precision'>) {
   return getPrecisionLabel(row.precision as Precision);
 }
 
-function chipCount(point: InferenceData) {
+export function chipCount(point: InferenceData) {
+  if (hidesDeployment(point)) return null;
   const count = point.physicalChips ?? disaggDeploymentChips(point);
   return count !== undefined && Number.isInteger(count) && count > 0 ? count : null;
 }
@@ -98,10 +100,8 @@ export function ComparisonTable({
 }) {
   const locale = useLocale();
   const t = STRINGS[locale];
-  function testDate(row: Reading) {
-    const dates = new Set(
-      bracket(row.points, speed).map((p) => comparisonEntryDate(p.actualDate ?? p.date)),
-    );
+  function testDate(points: InferenceData[]) {
+    const dates = new Set(points.map((p) => comparisonEntryDate(p.actualDate ?? p.date)));
     if (dates.size > 1) return t.multipleDates;
     const [date] = dates;
     return date && displayDate(date, locale);
@@ -109,23 +109,30 @@ export function ComparisonTable({
   return (
     <>
       <dl className={styles.results}>
-        {[best.subject, best.baseline].map((row, i) => (
-          <div key={row.gpu}>
-            <dt>
-              <i aria-hidden="true" style={{ backgroundColor: ink(i, row.runIndex) }} />
-              <span>
-                {row.name} {row.preview && <small>{t.preview}</small>}
-                {best.subject.precision !== best.baseline.precision && (
-                  <small>{precision(row)}</small>
-                )}
-              </span>
-              <small className={styles.testDate}>{testDate(row)}</small>
-            </dt>
-            <dd>
-              {formatValue(row.value)} <small>{units}</small>
-            </dd>
-          </div>
-        ))}
+        {[best.subject, best.baseline]
+          .map((row) => samplingAt(row, speed))
+          .map(({ row, points, preview, exact }, i) => (
+            <div key={row.gpu}>
+              <dt>
+                <span className={styles.resultName}>
+                  <BenchmarkReadoutMark color={ink(i, row.runIndex)} baseline={i === 1} />
+                  <span>
+                    {row.name} {preview && <small>{t.preview}</small>}{' '}
+                    {best.subject.precision !== best.baseline.precision && (
+                      <small>{precision(row)}</small>
+                    )}
+                  </span>
+                </span>
+                <small className={styles.sample}>
+                  {exact ? t.runValue(units) : t.estimate}{' '}
+                  {points.length > 0 && <span>{testDate(points)}</span>}
+                </small>
+              </dt>
+              <dd>
+                {formatValue(row.value)} <small>{units}</small>
+              </dd>
+            </div>
+          ))}
       </dl>
       <button type="button" className={styles.link} onClick={() => onSelect(best)}>
         {t.measurements} <ChevronRight size={16} />
@@ -202,76 +209,11 @@ export function Rates({ tcoBasis, pair, curves, reference }: RatesProps) {
   );
 }
 
-interface DetailProps {
-  units: string;
-  speed: number;
-  rows: Reading[];
-  onPoint: (data: { point: InferenceData; row: Reading }) => void;
-}
-
-export function MeasurementRows({ units, speed, rows, onPoint }: DetailProps) {
-  const locale = useLocale();
-  const t = STRINGS[locale];
-  const mismatch = rows.length === 2 ? differences(rows[0], rows[1], locale) : null;
-  return (
-    <>
-      {mismatch && <p className={styles.note}>{mismatch}</p>}
-      {rows.map((row, index) => (
-        <section className={styles.measurements} key={index}>
-          <div className={styles.subHead}>
-            <strong>
-              {row.name}
-              {row.preview && ` · ${t.preview}`}
-            </strong>
-            <strong>
-              {formatValue(row.value)} {units}
-            </strong>
-          </div>
-          <p className={styles.secondary}>
-            {row.label} · {precision(row)} ·{' '}
-            {row.points.some((p) => p.x === speed) ? t.measured : t.estimate} {speed} tok/s/user
-          </p>
-          <div className={styles.measured}>
-            <span>tok/s/user</span>
-            <span>{units}</span>
-            <span>{t.chips}</span>
-            <span>{t.tested}</span>
-          </div>
-          {bracket(row.points, speed).map((point, i) => (
-            <button
-              type="button"
-              className={styles.measured}
-              key={i}
-              aria-label={[
-                row.name,
-                `${t.testSpeed} ${point.x.toFixed(2)} tok/s/user`,
-                `${t.measured} ${formatValue(point.y, 5)} ${units}`,
-                `${t.chips} ${chipCount(point) ?? '—'}`,
-                `${t.tested} ${displayDate(point.actualDate ?? point.date, locale)}`,
-              ].join(locale === 'zh' ? '，' : ', ')}
-              onClick={() => {
-                track('inference_benchmark_measurement_opened', {
-                  gpu: row.gpu,
-                  point_id: point.id,
-                });
-                onPoint({ point, row });
-              }}
-            >
-              <span>{point.x.toFixed(2)}</span>
-              <span>{formatValue(point.y, 5)}</span>
-              <span>{chipCount(point) ?? '—'}</span>
-              <span>
-                {displayDate(point.actualDate ?? point.date, locale)} <ChevronRight size={14} />
-              </span>
-            </button>
-          ))}
-        </section>
-      ))}
-      <p className={styles.note}>
-        {t.equal} {rows.length === 2 && t.evidence}
-      </p>
-    </>
-  );
+// Targets are whole numbers. Rounding a nearby measurement to the target
+// would make an interpolated result look like an exact measurement.
+export function measuredSpeed(x: number) {
+  const rounded = x.toFixed(2);
+  return !Number.isInteger(x) && Number.isInteger(Number(rounded)) ? String(x) : rounded;
 }
 
 export function PointDetails({
@@ -311,8 +253,8 @@ export function PointDetails({
       : hiddenLayoutLabel(point, chips)
     : pointParallelismLabel(point);
   const fields = [
-    [t.testSpeed, `${point.x.toFixed(2)} tok/s/user`],
-    [t.measured, `${formatValue(point.y, 6)} ${units}`],
+    [t.testSpeed, `${measuredSpeed(point.x)} tok/s/user`],
+    [t.runValue(units), `${formatValue(point.y, 6)} ${units}`],
     [t.ttft, ttft],
     [t.chips, chips ?? '—'],
     [t.split, split],

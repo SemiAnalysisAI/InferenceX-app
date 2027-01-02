@@ -62,8 +62,7 @@
   display: grid;
   min-width: 0;
   padding: 0.875rem 1rem 1rem;
-  border-radius: 1.125rem;
-  border: 1px solid var(--border);
+  border-radius: 0.75rem;
   background: var(--muted);
 }
 
@@ -77,7 +76,7 @@
 
 .selection > legend,
 .secondary [data-testid='inference-chart-configuration'] > legend,
-.controls:has(.workload dl) .fullLabel {
+.controls .fullLabel {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -127,10 +126,10 @@
 }
 
 .controls [data-slot='select-trigger'] {
-  border-radius: 0.625rem;
+  border-radius: var(--radius);
   border-color: var(--border-alt);
   background-color: var(--background);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 4%, transparent);
+  box-shadow: none;
 }
 
 .controls [data-slot='select-trigger']:hover:not(:disabled) {
@@ -161,10 +160,6 @@
 }
 
 .shortLabel {
-  display: none;
-}
-
-.controls:has(.workload dl) .shortLabel {
   display: inline;
 }
 
@@ -204,9 +199,14 @@
   font-weight: 600;
 }
 
+.chartActions {
+  justify-content: space-between;
+}
+
 .chartActions [role='tablist'] {
   border: 0;
   gap: 1rem;
+  flex-shrink: 0;
 }
 
 .chartActions [role='tab'] {
@@ -218,14 +218,15 @@
 }
 
 .chartActions [role='tab'][aria-selected='true'] {
-  color: var(--brand);
-  border-bottom-color: currentColor;
+  color: var(--foreground);
+  border-bottom-color: var(--brand);
 }
 
 .chartActions :is([data-testid='export-button'], [data-testid='zoom-reset-button']) {
   border: 0;
   box-shadow: none;
-  color: var(--brand);
+  color: var(--foreground);
+  border-radius: var(--radius);
 }
 
 .chartActions [data-testid='zoom-reset-button']:disabled {
@@ -248,6 +249,11 @@
 @media (width >= 48rem) {
   .workspace {
     gap: 0.625rem;
+  }
+
+  /* The tabs remain in place when the Reset button appears or disappears. */
+  .chartActions {
+    min-width: 14rem;
   }
 
   /* Leave room for the view and export actions even after notices are dismissed. */
@@ -275,8 +281,8 @@
   border: 0;
   background: none;
   box-shadow: none;
-  font-size: var(--text-3xl);
-  letter-spacing: var(--tracking-heading);
+  font-size: var(--text-title);
+  letter-spacing: var(--tracking-tight);
   font-weight: 600;
   line-height: 1.2;
   white-space: normal;
@@ -294,13 +300,10 @@
 
 .heading [data-testid='model-selector'] > svg {
   flex: none;
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 1.125rem;
+  height: 1.125rem;
   margin: 0;
-  padding: 0.125rem;
-  border-radius: 50%;
   color: var(--brand);
-  background: var(--accent);
   opacity: 1;
 }
 
@@ -377,7 +380,7 @@
     align-items: center;
     column-gap: 0.375rem;
     padding: 0.125rem 0.75rem;
-    border-radius: 0.875rem;
+    border-radius: 0.625rem;
   }
 
   .fields {
@@ -466,12 +469,13 @@
     content: attr(aria-label);
   }
 
-  .workspace figcaption > div:has(> .chartActions) {
-    margin-top: 0;
+  .chartActions {
+    margin-bottom: 0.375rem;
+    border-bottom: 1px solid var(--border);
   }
 
-  .chartActions {
-    margin-bottom: 0;
+  .tableHeading {
+    padding-block: 0.5rem 0.125rem;
   }
 
   .chartActions > div:first-child {
@@ -494,8 +498,12 @@
     font-size: var(--text-lg);
   }
 
-  .chartActions:has([data-testid='zoom-reset-button']:enabled) .date {
-    display: none;
+  .chartActions:has([data-testid='zoom-reset-button']:enabled) .datePrefix {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 
@@ -560,6 +568,10 @@
   .disclosure > svg:first-child,
   .chartActions [role='tab'] svg {
     display: none;
+  }
+  .chartActions,
+  .chartActions > div {
+    column-gap: 0.25rem;
   }
   .controls {
     padding-inline: 0.5rem;
@@ -647,7 +659,7 @@
     border-radius: 0.5rem;
     background: var(--background);
     border: 1px solid var(--border-alt);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 4%, transparent);
+    box-shadow: none;
   }
 
   .options {

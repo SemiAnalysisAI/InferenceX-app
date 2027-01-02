@@ -1,7 +1,7 @@
 'use client';
 
 import { curveMonotoneX, line, nice, ticks } from 'd3';
-import { Fragment, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { useLocale } from '@/lib/i18n/use-locale';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
@@ -108,52 +108,12 @@ function labelPositions(lines: LineData[], y: (v: number) => number, top: number
   return positions;
 }
 
-interface MeshKnot {
-  u: number;
-  v: number;
-  delta: number;
-  bow: number;
-}
-
-// Texture only the shared interval. These contours are decorative. Both the
-// fill and the mesh are clipped by the original two splines, even at crossings.
-function gapMesh(
-  a: readonly XY[],
-  b: readonly XY[],
-  from: number,
-  to: number,
-  x: (v: number) => number,
-  y: (v: number) => number,
-) {
-  if (a.length < 2 || b.length < 2) return null;
-  const start = Math.max(from, a[0].x, b[0].x);
-  const end = Math.min(to, a.at(-1)!.x, b.at(-1)!.x);
-  if (end <= start) return null;
-
-  const count = Math.max(1, Math.min(128, Math.ceil((x(end) - x(start)) / 5.5)));
-  const knots: MeshKnot[] = [];
-  let mesh = '';
-  for (let i = 0; i <= count; i++) {
-    const speed = i === count ? end : start + ((end - start) * i) / count;
-    const first = readCurveAt(a, speed);
-    const second = readCurveAt(b, speed);
-    if (first === null || second === null) return null;
-    const u = x(speed);
-    const v = y(first);
-    const delta = y(second) - v;
-    const bow = Math.sin((2 * Math.PI * i) / count) * Math.min(14, Math.abs(delta) / 4);
-    knots.push({ u, v, delta, bow });
-    mesh += `M${u} ${v}Q${u + bow} ${v + delta / 2} ${u} ${v + delta}`;
-  }
-  const rows = Math.min(14, Math.round(Math.max(...knots.map((p) => Math.abs(p.delta))) / 6));
-  for (let i = 1; i < rows; i++) {
-    const t = i / rows;
-    const contour = line<MeshKnot>()
-      .x((p) => p.u + 2 * t * (1 - t) * p.bow)
-      .y((p) => p.v + t * p.delta);
-    mesh += contour(knots) ?? '';
-  }
-  return { left: x(start), width: x(end) - x(start), mesh };
+function sharedInterval(lines: LineData[]) {
+  if (lines.length !== 2) return null;
+  const [a, b] = lines.map((row) => row.visible);
+  const start = Math.max(a[0].x, b[0].x);
+  const end = Math.min(a.at(-1)!.x, b.at(-1)!.x);
+  return end > start ? { start, end } : null;
 }
 
 interface Props {
@@ -207,14 +167,8 @@ export function BenchmarkPlot({
     top = 15,
     bottom = height - 37;
   const [low, high] = nice(minY, maxY > minY ? maxY : minY + 1, 4);
-  const x = useCallback(
-    (value: number) => left + ((value - from) / (to - from)) * (right - left),
-    [from, to, left, right],
-  );
-  const y = useCallback(
-    (value: number) => bottom + ((value - low) / (high - low)) * (top - bottom),
-    [bottom, high, low],
-  );
+  const x = (value: number) => left + ((value - from) / (to - from)) * (right - left);
+  const y = (value: number) => bottom + ((value - low) / (high - low)) * (top - bottom);
   const d = line<XY>()
     .x((p) => x(p.x))
     .y((p) => y(p.y))
@@ -228,6 +182,7 @@ export function BenchmarkPlot({
   const separation = Math.min(
     ...markers.flatMap((a, i) => markers.slice(i + 1).map((b) => Math.abs(a.y - b.y))),
   );
+  const diamond = separation < 5 ? 3 : Math.min(5.5, Math.max(2.75, (separation - 2) / 2));
   const marker = Math.max(left, Math.min(right, x(speed)));
   // Keep the readout within the plot even at the extremes of a wide domain.
   const grip = Math.max(29, 16 + String(speed).length * 4.5);
@@ -244,13 +199,7 @@ export function BenchmarkPlot({
     const samples = lines[index].points;
     return `${paths[index]}L${x(samples.at(-1)!.x)},${edge}H${x(samples[0].x)}Z`;
   }
-  const a = lines[0]?.points;
-  const b = lines[1]?.points;
-  const paired = pairMode && lines.length === 2;
-  const gap = useMemo(
-    () => (paired ? gapMesh(a, b, from, to, x, y) : null),
-    [paired, a, b, from, to, x, y],
-  );
+  const gap = pairMode ? sharedInterval(lines) : null;
   const rangeMin = Math.max(1, Math.floor(from));
   const rangeMax = Math.min(maximum, Math.max(rangeMin + 1, Math.ceil(to)));
   function endDrag(pointer: number | null, value: number) {
@@ -265,18 +214,6 @@ export function BenchmarkPlot({
           <clipPath id={clipId}>
             <rect x={left - 2.5} y={top - 3} width={right - left + 5} height={bottom - top + 6} />
           </clipPath>
-          <linearGradient
-            id={`${clipId}-cursor`}
-            gradientUnits="userSpaceOnUse"
-            x1={0}
-            x2={0}
-            y1={top - 6}
-            y2={bottom}
-          >
-            <stop stopColor="var(--ix-fg)" stopOpacity="0.15" />
-            <stop offset="0.55" stopColor="var(--ix-fg)" stopOpacity="0.75" />
-            <stop offset="1" stopColor="var(--ix-fg)" />
-          </linearGradient>
           {gap &&
             lines.map((row, i) => (
               <Fragment key={row.label + i}>
@@ -286,15 +223,6 @@ export function BenchmarkPlot({
                 <clipPath id={`${clipId}-lower-${i}`}>
                   <path d={closePath(i, bottom)} />
                 </clipPath>
-                <linearGradient id={`${clipId}-wash-${i}`} x2="1" y2="1">
-                  <stop stopColor={row.color} stopOpacity="0.58" />
-                  <stop
-                    offset="0.6"
-                    stopColor={row.color === INK[0] ? 'var(--ix-signal)' : row.color}
-                    stopOpacity="0.26"
-                  />
-                  <stop offset="1" stopColor={row.color} stopOpacity="0.44" />
-                </linearGradient>
               </Fragment>
             ))}
         </defs>
@@ -312,18 +240,12 @@ export function BenchmarkPlot({
               <g key={row.label + i} clipPath={`url(#${clipId}-upper-${1 - i})`}>
                 <g clipPath={`url(#${clipId}-lower-${i})`}>
                   <rect
-                    x={gap.left}
+                    x={x(gap.start)}
                     y={top}
-                    width={gap.width}
+                    width={x(gap.end) - x(gap.start)}
                     height={bottom - top}
-                    fill={`url(#${clipId}-wash-${i})`}
-                  />
-                  <path
-                    d={gap.mesh}
-                    fill="none"
-                    stroke="var(--ix-bg)"
-                    strokeOpacity=".6"
-                    strokeWidth=".6"
+                    fill={row.color}
+                    fillOpacity="0.13"
                   />
                 </g>
               </g>
@@ -355,8 +277,9 @@ export function BenchmarkPlot({
           x2={marker}
           y1={top - 6}
           y2={bottom + 6}
-          stroke={`url(#${clipId}-cursor)`}
-          strokeWidth="1.4"
+          stroke="var(--ix-fg)"
+          strokeOpacity="0.65"
+          strokeWidth="1.25"
         />
         {lines.map((row, i) => {
           const last = row.visible.at(-1)!;
@@ -418,12 +341,14 @@ export function BenchmarkPlot({
           );
         })}
         {markers.map((point, i) =>
-          point.slot === 1 && separation > 13 ? (
+          point.slot === 1 ? (
             <path
               key={i}
-              d={`M${marker} ${point.y - 5.5}l5.5 5.5-5.5 5.5-5.5-5.5Z`}
+              transform={`translate(${marker},${point.y})`}
+              d={`M0 -${diamond}L${diamond} 0 0 ${diamond} -${diamond} 0Z`}
               stroke={point.color}
-              strokeWidth="2.5"
+              strokeWidth={separation < 11 ? 1.8 : 2.2}
+              strokeLinejoin="round"
               fill="var(--ix-bg)"
             />
           ) : (

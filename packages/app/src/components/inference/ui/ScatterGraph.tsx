@@ -28,7 +28,7 @@ import {
 } from '@/components/inference/InferenceContext';
 import { usePerfRulerStore } from '@/components/inference/perf-ruler-store';
 import { comparisonSpeedGuide } from '../benchmark/comparison-speed-guide';
-import { isReadoutSeries } from '../benchmark/comparison-readout';
+import { comparisonLineWidth, isReadoutSeries } from '../benchmark/comparison-readout';
 import { useBenchmarkPresence } from '@/hooks/api/use-benchmark-presence';
 import { computeToggle } from '@/hooks/useTogglableSet';
 import { setsEqual } from '@/lib/shared/toggle-set';
@@ -715,6 +715,7 @@ const ScatterGraph = React.memo(
     plotHeight,
     comparison,
     comparisonChartRef,
+    onComparisonReady,
     queryEnergyOmitted = 0,
     utilizationBaseline,
     onUtilizationHiddenChange,
@@ -2891,6 +2892,12 @@ const ScatterGraph = React.memo(
       };
 
       const fitGradients = powerXEnergy && showGradientLabels;
+      const comparisonSeries = comparison?.results.map(({ source, hwKey, precision, date }) => [
+        source,
+        hwKey,
+        precision,
+        date,
+      ]);
       const rooflineLayer: CustomLayerConfig = {
         type: 'custom',
         key: 'rooflines',
@@ -2903,12 +2910,7 @@ const ScatterGraph = React.memo(
           hideLegend,
           pinLineLabels,
           comparison?.target,
-          comparison?.results.map(({ source, hwKey, precision, date }) => [
-            source,
-            hwKey,
-            precision,
-            date,
-          ]),
+          comparisonSeries,
         ]),
         render: (zoomGroup, ctx) => {
           const ir = interactionRef.current;
@@ -3021,7 +3023,7 @@ const ScatterGraph = React.memo(
             .attr('data-power-variant', (d) => d.variant || null)
             .attr('fill', 'none')
             .attr('stroke', (d) => d.stroke)
-            .attr('stroke-width', 2.5)
+            .attr('stroke-width', (d) => comparisonLineWidth(comparison, d.points[0], false))
             .attr(
               'stroke-dasharray',
               (d) =>
@@ -3563,6 +3565,14 @@ const ScatterGraph = React.memo(
       const updateOverlayLabels = (
         zoomGroup: d3.Selection<SVGGElement, unknown, null, undefined>,
       ) => {
+        zoomGroup
+          .selectAll<SVGPathElement, { points: InferenceData[] }>('.overlay-roofline-path')
+          .each(function (d) {
+            const width = String(comparisonLineWidth(comparison, d.points[0], true));
+            // Display-only label changes must not mutate unrelated paths.
+            if (this.getAttribute('stroke-width') !== width)
+              this.setAttribute('stroke-width', width);
+          });
         const overlayPoints = zoomGroup.selectAll<SVGGElement, InferenceData>(
           '.unofficial-overlay-pt',
         );
@@ -3610,7 +3620,13 @@ const ScatterGraph = React.memo(
         ? {
             type: 'custom',
             key: 'overlay',
-            displayIdentity: `${showPointLabels}:${useAdvancedLabels}:${showConcurrencyLabels}:${showGradientLabels}`,
+            displayIdentity: JSON.stringify([
+              showPointLabels,
+              useAdvancedLabels,
+              showConcurrencyLabels,
+              showGradientLabels,
+              comparisonSeries,
+            ]),
             render: (zoomGroup, ctx) => {
               const xScale = ctx.xScale as ContinuousScale;
               const yScale = ctx.yScale as ContinuousScale;
@@ -3654,7 +3670,6 @@ const ScatterGraph = React.memo(
                 .attr('data-curve-kind', showPowerEnvelope ? 'power-envelope' : 'pareto')
                 .attr('fill', 'none')
                 .attr('stroke', (d) => d.stroke)
-                .attr('stroke-width', 2)
                 .attr('data-power-variant', (d) => d.variant)
                 .attr('stroke-dasharray', (d) =>
                   d.variant
@@ -4364,7 +4379,11 @@ const ScatterGraph = React.memo(
             d3.axisLeft(yScale).ticks(10).tickFormat(logTickFormat(yScale)) as any,
           );
         } else if (workspaceLegend && ctx.renderedYScale) {
-          formatVisibleYTicks(ctx, ctx.renderedYScale as ContinuousScale);
+          // A data redraw after restoring the chart can supply the original
+          // scale while the axis is already zoomed. Exports own their scales.
+          const svg = ctx.surface !== 'export' && ctx.layout.svg.node();
+          const visible = svg ? currentZoomRenderContext(svg, ctx).yScale : ctx.renderedYScale;
+          formatVisibleYTicks(ctx, visible as ContinuousScale);
         }
       },
       [
@@ -4386,8 +4405,9 @@ const ScatterGraph = React.memo(
       (ctx: RenderContext) => {
         lastRenderCtxRef.current = ctx;
         onExportRender(ctx);
+        if (ctx.surface !== 'export') onComparisonReady?.();
       },
-      [onExportRender],
+      [onExportRender, onComparisonReady],
     );
 
     useLayoutEffect(() => {

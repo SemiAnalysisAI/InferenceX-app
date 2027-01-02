@@ -83,6 +83,9 @@ interface ChartButtonsProps {
   leadingControls?: ReactNode;
   className?: string;
   mobileVisible?: boolean;
+  /** The standalone inference workspace keeps the mode switch and download
+   * at opposite ends of a fixed toolbar as title and zoom controls change. */
+  workspace?: boolean;
   /** The `chart` property of export and zoom-reset events. Defaults to `chartId`. */
   analyticsChart?: string;
   /** Dashboard state sent with every export, CSV, MP4 and zoom-reset event, next to `chart`. */
@@ -105,6 +108,7 @@ export function ChartButtons({
   leadingControls,
   className,
   mobileVisible = true,
+  workspace = false,
   analyticsChart = chartId,
   analyticsContext,
 }: ChartButtonsProps) {
@@ -168,7 +172,24 @@ export function ChartButtons({
 
   const placeRef = useRef<HTMLDivElement>(null);
   const isMobile = useIsMobileViewport();
-  const slot = useTitleSlot(mobileVisible && isMobile, placeRef);
+  const slot = useTitleSlot(mobileVisible && isMobile && !workspace, placeRef);
+
+  const reset = !hideZoomReset && (
+    <Button
+      data-testid="zoom-reset-button"
+      variant="outline"
+      size="icon-xs"
+      disabled={hideImageExport || !zoomed}
+      aria-label={t.reset}
+      title={t.reset}
+      onClick={() => {
+        trackEvent('zoom_reset_button');
+        window.dispatchEvent(new CustomEvent(resetEventName));
+      }}
+    >
+      <RotateCcw size={16} />
+    </Button>
+  );
 
   const toolbar = (
     <div
@@ -185,6 +206,7 @@ export function ChartButtons({
         <div className="flex min-w-fit flex-wrap items-center gap-2">{leadingControls}</div>
       )}
       <div className="flex shrink-0 items-center gap-2">
+        {workspace && reset}
         <Popover
           open={popoverOpen}
           onOpenChange={(open) => {
@@ -262,22 +284,7 @@ export function ChartButtons({
             )}
           </PopoverContent>
         </Popover>
-        {!hideZoomReset && (
-          <Button
-            data-testid="zoom-reset-button"
-            variant="outline"
-            size="icon-xs"
-            // At the default view there is nothing to reset.
-            disabled={hideImageExport || !zoomed}
-            aria-label={t.reset}
-            onClick={() => {
-              trackEvent('zoom_reset_button');
-              window.dispatchEvent(new CustomEvent(resetEventName));
-            }}
-          >
-            <RotateCcw size={16} />
-          </Button>
-        )}
+        {!workspace && reset}
       </div>
     </div>
   );

@@ -6,7 +6,8 @@ import { getGpuSpecs } from '@/lib/catalog/constants';
 import { Model } from '@/lib/catalog/data-mappings';
 import { BenchmarkPlot } from './BenchmarkPlot';
 import { $$, click, contains, get, render } from '@/test/dom';
-import { ComparisonTable, MeasurementRows, PointDetails, Rates } from './BenchmarkDetails';
+import { ComparisonTable, PointDetails, Rates } from './BenchmarkDetails';
+import { TargetMeasurements } from './TargetMeasurements';
 import { compareAt, type Reading } from './benchmark-data';
 
 let locale: 'en' | 'zh' = 'en';
@@ -154,19 +155,20 @@ describe('accelerator benchmark evidence', () => {
   it('keeps the measurement date and chip count from the list through to the selected run', () => {
     const onPoint = vi.fn();
     const { rerender, container } = render(
-      <MeasurementRows rows={[subject]} speed={350} units="tok/$" onPoint={onPoint} />,
+      <TargetMeasurements rows={[subject]} speed={350} units="tok/$" onPoint={onPoint} />,
     );
     const [first, second] = $$('section button');
     expect(first.textContent).toContain('13 Nov 2026');
     expect(first.getAttribute('aria-label')).toBe(
-      'B300, P90 speed 300.00 tok/s/user, Measured 150 tok/$, Chips 12, Test date 13 Nov 2026',
+      'B300, P90 speed 300.00 tok/s/user, Calculated 150 tok/$, Chips 12, Test date 13 Nov 2026, Below target, −50.00 tok/s/user',
     );
     expect(second.textContent).toContain('23 Dec 2026');
     expect(container.textContent).not.toContain('~r');
-    expect(first.children[2].textContent).toBe('12');
+    expect(contains('span', '12', first).textContent).toBe('12');
     click(first);
     expect(onPoint).toHaveBeenCalledWith({ point, row: subject });
     rerender(<PointDetails point={point} row={subject} units="tok/$" />);
+    expect(contains('dt', 'Calculated').nextElementSibling?.textContent).toBe('150 tok/$');
     expect(contains('dt', 'Test date').nextElementSibling?.textContent).toBe('13 Nov 2026');
     expect(contains('dt', 'Chips').nextElementSibling?.textContent).toBe('12');
     expect(container.textContent).not.toContain('23 Dec 2026');
@@ -174,7 +176,9 @@ describe('accelerator benchmark evidence', () => {
 
   it('announces the units and the selected measurement in Chinese', () => {
     locale = 'zh';
-    render(<MeasurementRows rows={[subject]} speed={300} units="tok/s/chip" onPoint={vi.fn()} />);
+    render(
+      <TargetMeasurements rows={[subject]} speed={300} units="tok/s/chip" onPoint={vi.fn()} />,
+    );
     const label = get('section button').getAttribute('aria-label');
     expect(label).toContain('B300，P90 速度 300.00 tok/s/user，实测值 150 tok/s/chip，芯片数 12');
     expect(label).toContain('测试日期');
@@ -221,6 +225,41 @@ describe('accelerator benchmark evidence', () => {
     expect(get('a').getAttribute('href')).toBe(run_url);
     rerender(<PointDetails point={sample} row={{ ...row, runIndex: 0 }} units="tok/$" />);
     expect(container.textContent).not.toContain('Preview');
+    const stitched = { ...row, points: [sample, { ...sample, x: 400, run_url }] };
+    const best = { subject: stitched, baseline: { ...subject, preview: false }, change: 0 };
+    const summary = (speed: number) => (
+      <ComparisonTable speed={speed} best={best} units="tok/$" onSelect={vi.fn()} />
+    );
+    rerender(summary(350));
+    expect($$('dt')[0].textContent).toContain('Preview');
+    rerender(summary(400));
+    expect($$('dt')[0].textContent).not.toContain('Preview');
+  });
+
+  it('distinguishes an exact run from an estimate on the other accelerator', () => {
+    const testPoint = { ...point, hwKey: 'b200_vllm' };
+    const baseline = {
+      ...subject,
+      gpu: 'b200',
+      name: 'B200',
+      hwKey: testPoint.hwKey,
+      points: [testPoint, { ...testPoint, x: 350, y: 100 }],
+      value: 100,
+    };
+    const best = compareAt([subject, baseline], { subject: 'b300', baseline: 'b200' })!;
+    const summary = (units: string) => (
+      <ComparisonTable speed={350} best={best} units={units} onSelect={vi.fn()} />
+    );
+    const { container, rerender } = render(summary('tok/s/chip'));
+    const labels = () => $$('dt', container).map((label) => label.textContent);
+    expect(labels()[0]).toMatch(/B300.*Estimate.*Multiple dates/u);
+    expect(labels()[1]).toMatch(/B200.*Measured.*13 Nov 2026/u);
+    rerender(summary('tok/$'));
+    expect(labels()[1]).toMatch(/B200.*Calculated.*13 Nov 2026/u);
+    locale = 'zh';
+    rerender(summary('tok/s/chip'));
+    expect(labels()[0]).toContain('估算值');
+    expect(labels()[1]).toContain('实测值');
   });
 
   it('identifies accelerators and keeps the configurations inside the measurement sheet', () => {
@@ -236,7 +275,11 @@ describe('accelerator benchmark evidence', () => {
       value: 100,
       points: [],
     };
-    const best = compareAt([subject, baseline], { subject: 'b300', baseline: 'b200' })!;
+    const unreleased = {
+      ...subject,
+      points: subject.points.map((run) => ({ ...run, model: Model.MiniMax_M4 })),
+    };
+    const best = compareAt([unreleased, baseline], { subject: 'b300', baseline: 'b200' })!;
     const onSelect = vi.fn();
     const { container } = render(
       <ComparisonTable speed={350} best={best} units="tok/$" onSelect={onSelect} />,

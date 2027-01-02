@@ -1,5 +1,6 @@
 import { group as groupBy } from 'd3';
 import {
+  bracket,
   coversWholeSpeed,
   DEFAULT_SPEED,
   readingsAt,
@@ -49,6 +50,22 @@ export interface Curve {
 }
 
 export type Reading = Curve & { value: number };
+
+/** Exact readings use just one run. Between runs the monotone interpolator
+ * also uses the previous and following samples for the two endpoint slopes. */
+export function samplingAt(row: Reading, speed: number) {
+  const points = bracket(row.points, speed);
+  const previews = row.runIndex === null ? points.filter(isPreviewResult) : [];
+  const exact = points.some((point) => point.x === speed);
+  let preview = previews.length > 0;
+  if (!exact && !preview && row.runIndex === null && row.preview && points.length === 2) {
+    const first = row.points.indexOf(points[0]);
+    preview = [row.points[first - 1], row.points[first + 2]].some(
+      (point) => point && isPreviewResult(point),
+    );
+  }
+  return { row, points, previews, exact, preview };
+}
 
 // The selected official snapshot may be unrelated to an uploaded run.
 // A mixed overlay has no single date. Each curve retains its own date.

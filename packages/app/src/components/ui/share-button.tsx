@@ -139,7 +139,7 @@ export function ShareButton({
               value={url}
               aria-label={t.inputLabel}
               onFocus={(event) => event.currentTarget.select()}
-              className="border-input bg-background h-11 flex-1 min-w-0 rounded-md border px-2 font-mono text-base outline-none md:h-8 md:text-xs"
+              className="border-input bg-background h-11 flex-1 min-w-0 rounded-md border px-2 font-mono text-base md:h-8 md:text-xs"
             />
             <Button
               data-testid="share-copy-button"

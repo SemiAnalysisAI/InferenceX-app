@@ -1,4 +1,5 @@
 // @test-environment jsdom
+import { zoomTransform } from 'd3';
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { act, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
@@ -14,14 +15,19 @@ import { transformBenchmarkRows } from '@/lib/benchmarks/benchmark-transform';
 import type { ParetoDirection } from '@/lib/charts/chart-utils';
 import { Model, Precision, Scenario } from '@/lib/catalog/data-mappings';
 import {
+  clear,
   click,
   contains,
+  dispatch,
   eventually,
+  fakeLayout,
   get,
   hydrate,
   isVisible,
+  press,
   render,
   setViewport,
+  type,
 } from '@/test/dom';
 import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
 import {
@@ -269,11 +275,11 @@ const zhDashboard = (inference: ProviderOverrides['inference']) => (
   </PathnameContext.Provider>
 );
 
-function pairDashboard(overrides: ProviderOverrides['inference'] = {}) {
+function pairDashboard(overrides: ProviderOverrides['inference'] = {}, speeds = [300, 400]) {
   const model = Model.DeepSeek_V4_1_Flash;
   const hardware = ['b200_trt', 'mi355x_trt'];
   const data = hardware.flatMap((hwKey, index) =>
-    [300, 400].map((x) => createMockInferenceData({ model, hwKey, x, y: 500 - x + index * 10 })),
+    speeds.map((x) => createMockInferenceData({ model, hwKey, x, y: 500 - x + index * 10 })),
   );
   return dashboard(model, {
     loading: false,
@@ -286,8 +292,11 @@ function pairDashboard(overrides: ProviderOverrides['inference'] = {}) {
   });
 }
 
+const sheet = () => get('[data-testid="benchmark-sheet"]');
 const openPricing = () => click(get('button[aria-label^="Pricing & metric"]'));
 const confirmPricing = () => click(get('button[aria-label="Done"]'));
+const chartZoom = () =>
+  zoomTransform(get<SVGSVGElement>('[data-testid="scatter-graph"] [data-testid="d3-chart-svg"]')).k;
 
 describe('dashboard summary navigation', () => {
   const linked =
@@ -358,6 +367,136 @@ describe('dashboard summary navigation', () => {
     view.rerender(pairDashboard({ bestPerSku: false }));
     expect(document.querySelector(readout)).toBeNull();
     expect(get('a[data-testid="benchmark-restore"]').getAttribute('href')).toBe(linked);
+  });
+
+  it('keeps the chosen speed through Full controls, a shared link and the summary', async () => {
+    const before = window.history.length;
+    render(pairDashboard());
+    click(await eventually(() => get(controls)));
+    const field = () => get<HTMLInputElement>(`${readout} input[inputmode="numeric"]`);
+    click(get(`${readout} button[aria-label^="Set speed"]`));
+    clear(field());
+    type(field(), '375');
+    expect(window.location.search).toContain('i_speed=350');
+    press('Enter', field());
+    await eventually(() => expect(get(readout).textContent).toContain('B200 125'));
+    expect(get(readout).textContent).toContain('MI355X 135');
+    expect(window.location.pathname + window.location.search).toBe(
+      `${linked.replace('350', '375')}&i_full=1`,
+    );
+    expect(window.history.length).toBe(before);
+    expect(window.history.state).toEqual({ marker: 1 });
+    click(get(back));
+    await eventually(() => expect(get<HTMLInputElement>(slider).value).toBe('375'));
+    expect(window.location.pathname + window.location.search).toBe(linked.replace('350', '375'));
+  });
+
+  it('restores the last deliberate speed when a filter makes the linked comparison unavailable', async () => {
+    const view = render(pairDashboard());
+    click(await eventually(() => get(controls)));
+    click(get(`${readout} button[aria-label^="Set speed"]`));
+    const input = get<HTMLInputElement>(`${readout} input[inputmode="numeric"]`);
+    clear(input);
+    type(input, '305');
+    press('Enter', input);
+    await eventually(() => expect(window.location.search).toContain('i_speed=305'));
+    view.rerender(pairDashboard({ bestPerSku: false }));
+    expect(document.querySelector(readout)).toBeNull();
+    expect(get('a[data-testid="benchmark-restore"]').getAttribute('href')).toBe(
+      linked.replace('350', '305'),
+    );
+  });
+
+  for (const mode of ['chart', 'table']) {
+    it(`releases the automatic zoom after an offscreen ${mode} speed edit and a filter change`, async () => {
+      fakeLayout(900);
+      const model = Model.DeepSeek_V4_1_Flash;
+      const data = ['b200_trt', 'mi355x_trt'].flatMap((hwKey, index) =>
+        [25, 300, 400].map((x) =>
+          createMockInferenceData({ model, hwKey, x, y: (x === 25 ? 3000 : 500 - x) + index * 10 }),
+        ),
+      );
+      const graphs = [
+        { model, sequence: Scenario.AgenticTraces, chartDefinition: definition, data },
+      ];
+      const view = render(pairDashboard({ graphs }));
+      click(await eventually(() => get(controls)));
+      await eventually(() => expect(chartZoom()).toBeGreaterThan(1));
+      if (mode === 'table') click(get('[data-testid="inference-table-view-btn"]'));
+      const range = get<HTMLInputElement>(`${readout} input[type="range"]`);
+      range.valueAsNumber = 150;
+      dispatch(range, new Event('input', { bubbles: true }));
+      await eventually(() => expect(window.location.search).toContain('i_speed=150'));
+      if (mode === 'table') click(get('[data-testid="inference-chart-view-btn"]'));
+      await eventually(() => expect(chartZoom()).toBe(8));
+      view.rerender(pairDashboard({ graphs, bestPerSku: false }));
+      await eventually(() => expect(chartZoom()).toBe(1));
+    });
+  }
+
+  it('never revives a transient drag after the data refreshes', async () => {
+    const view = render(pairDashboard());
+    click(await eventually(() => get(controls)));
+    const range = get<HTMLInputElement>(`${readout} input[type="range"]`);
+    dispatch(range, new PointerEvent('pointerdown', { bubbles: true, pointerId: 2, button: 0 }));
+    range.valueAsNumber = 325;
+    dispatch(range, new Event('input', { bubbles: true }));
+    expect(get(readout).textContent).toContain('B200 175');
+    expect(window.location.search).toContain('i_speed=350');
+    view.rerender(pairDashboard({ refreshing: true }));
+    expect(document.querySelector(readout)).toBeNull();
+    view.rerender(pairDashboard());
+    expect(get(readout).textContent).toContain('B200 150');
+    expect(window.location.search).toContain('i_speed=350');
+  });
+
+  it('discards a pending drag when coverage narrows without an intermediate loading state', async () => {
+    const view = render(pairDashboard());
+    click(await eventually(() => get(controls)));
+    const range = () => get<HTMLInputElement>(`${readout} input[type="range"]`);
+    dispatch(range(), new PointerEvent('pointerdown', { bubbles: true, pointerId: 3, button: 0 }));
+    range().valueAsNumber = 375;
+    dispatch(range(), new Event('input', { bubbles: true }));
+    expect(get(readout).textContent).toContain('B200 125');
+    view.rerender(pairDashboard({}, [349.7, 350.3]));
+    expect(get(readout).textContent).toContain('350 tok/s/user');
+    expect(document.querySelector(`${readout} input[type="range"]`)).toBeNull();
+    view.rerender(pairDashboard());
+    expect(range().value).toBe('350');
+    range().valueAsNumber = 351;
+    dispatch(range(), new Event('input', { bubbles: true }));
+    await eventually(() => expect(window.location.search).toContain('i_speed=351'));
+  });
+
+  it('restores the metric that actually covers a newly selected speed', async () => {
+    const view = render(pairDashboard({}, [300, 360]));
+    click(await eventually(() => get(controls)));
+    const chip = { selectedYAxisMetric: 'y_tpPerGpu' };
+    view.rerender(pairDashboard(chip));
+    const field = get<HTMLInputElement>(`${readout} input[type="range"]`);
+    field.valueAsNumber = 395;
+    dispatch(field, new Event('input', { bubbles: true }));
+    await eventually(() => expect(window.location.search).toContain('i_speed=395'));
+    view.rerender(pairDashboard({ ...chip, logScale: true }));
+    const href = get<HTMLAnchorElement>('a[data-testid="benchmark-restore"]').href;
+    const params = new URL(href).searchParams;
+    expect(params.get('i_speed')).toBe('395');
+    expect(params.get('i_metric')).toBe('y_tpPerGpu');
+    expect(params.has('i_full')).toBe(false);
+  });
+
+  it('follows a refresh in the compact sheet and closes a replaced run', async () => {
+    const view = render(pairDashboard());
+    click(await eventually(() => contains('button', 'View measurements')));
+    expect(sheet().textContent).toContain('300.00');
+    view.rerender(pairDashboard({}, [315, 390]));
+    expect(sheet().textContent).not.toContain('300.00');
+    click(contains('section button', '315.00', sheet()));
+    expect(sheet().textContent).toContain('315.00 tok/s/user');
+    view.rerender(pairDashboard());
+    expect(document.querySelector('[data-testid="benchmark-sheet"]')).toBeNull();
+    view.rerender(pairDashboard({}, [315, 390]));
+    expect(document.querySelector('[data-testid="benchmark-sheet"]')).toBeNull();
   });
 
   it('keeps a direct visit clean until Full controls and restores the ranking on reload', async () => {
@@ -446,6 +585,33 @@ describe('dashboard summary navigation', () => {
     setViewport(375, 667);
     await eventually(() => expect(get(plot).getAttribute('height')).toBe('340'));
     expect(get(readout).textContent).toBe(before);
+    expect(window.location.search).toContain('i_speed=350');
+  });
+
+  it('keeps the phone toolbar and its focus in place while swapping the chart and measured runs', async () => {
+    setViewport(393, 852);
+    render(pairDashboard());
+    click(await eventually(() => get(controls)));
+    await eventually(() => get('[data-testid="scatter-graph"]'));
+    const chart = get<HTMLButtonElement>('[data-testid="inference-chart-view-btn"]');
+    const table = get<HTMLButtonElement>('[data-testid="inference-table-view-btn"]');
+    const download = get('[data-testid="export-button"]');
+    const toolbar = get('[data-slot="chart-actions"]');
+    const figure = get('[data-testid="chart-figure"]');
+    const expectToolbarFirst = (active: HTMLButtonElement) => {
+      expect(document.activeElement).toBe(active);
+      expect(active.getAttribute('aria-selected')).toBe('true');
+      expect(get('[data-testid="export-button"]')).toBe(download);
+      expect(
+        toolbar.compareDocumentPosition(get('h2', figure)) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    };
+    click(table);
+    await eventually(() => get('[data-testid="benchmark-runs"]'));
+    expectToolbarFirst(table);
+    click(chart);
+    await eventually(() => get('[data-testid="scatter-graph"]'));
+    expectToolbarFirst(chart);
     expect(window.location.search).toContain('i_speed=350');
   });
 

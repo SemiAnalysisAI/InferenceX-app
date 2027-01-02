@@ -226,6 +226,12 @@ At 300 tok/s/user, `b200_dynamo-sglang` (Dec 23) yielded an estimated 289.5M tok
 and `mi355x_vllm` (Dec 21) yielded 207.7M tok/$. With `readAt=400`, the order
 reversed at 95.89M and 111.9M tok/$ respectively. Unpinned results can change.
 
+The homepage estimates the **Crossover** speed only when the plotted samples show
+one lead change, with no gaps or switches in either accelerator’s winning curve.
+**Full controls** may zoom in on entry when both official readings fall in the
+bottom sixth of the plot, keeping the nearest tests visible without changing
+filters or making another API call.
+
 - For each target and source, filter to rows with `readings[].systemRank`. Rank 1 has
   the highest finite value. Each accelerator contributes at most one ranked reading.
   Find B200 and MI355X by the part of `hwKey` before the first underscore. Their
@@ -235,6 +241,11 @@ reversed at 95.89M and 111.9M tok/$ respectively. Unpinned results can change.
   precision, `curveDate ?? date` groups points for `frontier` and `readAt`. The
   point’s `date` and `runId` retain the actual test day and producing run. The
   homepage shows “Multiple dates” when the two neighboring tests ran on different days.
+- In **Full controls**, **Chart** and **Table** share the P90 target and ranked readings.
+  **Nearest measurements** shows the selected pair or, without a pair, the leader.
+  An exact match shows only that frontier point. Otherwise the table shows the nearest
+  frontier point on each side with its signed speed difference (`x − at`, in tok/s/user).
+  This display preserves the full table’s filters and adds no API field.
 - Pass the MI355X winner’s URL-encoded `curve` key as `readBaseline` in the same query.
   B200’s `ratioToBaseline − 1` gives the fractional change. If either value is unavailable
   or the baseline is nonpositive, omit the change. Estimates apply only inside each curve’s range.
@@ -283,12 +294,21 @@ reversed at 95.89M and 111.9M tok/$ respectively. Unpinned results can change.
 289.5M 和 207.7M tok/$。改为 `readAt=400` 后，排序反转，分别为 95.89M 和 111.9M tok/$。
 未指定日期的结果会随数据更新而变化。
 
+只有当图中采样点连续、每款加速器始终由同一条曲线给出最高读数，且两者的排名只反转一次时，
+首页才会估算「交叉点」的速度。
+打开「全部设置」时，若两款加速器的官方读数都落在图表底部六分之一的区域内，图表可能会自动放大，
+同时显示相邻实测点，无需额外调用 API，也不会改变筛选条件。
+
 - 对每个目标速度和来源，选出带 `readings[].systemRank` 的读数。每种加速器取最高有效读数，
   第 1 名数值最高。根据 `hwKey` 首个下划线之前的部分识别 B200 和 MI355X。
   两者可使用不同的推理软件。请核对预览标记，分开查看各非官方运行和各对比日期。
 - 同一快照可包含早先运行的测量点。在相同序列和精度下，按 `curveDate ?? date` 对测量点分组，
   用于计算 `frontier` 和 `readAt`。测量点的 `date` 和 `runId` 仍表示实际测试日期和来源运行。
   若估算所依据的两个测量点来自不同日期，首页会注明涉及多个测试日期。
+- 在「全部设置」中切换「图表」和「表格」时，P90 目标速度和各加速器的入选读数保持不变。
+  「相邻实测数据」列出所选两款加速器的实测点，未选定对比对象时只列出排名第一的加速器。
+  对每条入选曲线，若目标速度处有前沿实测点，就只显示该点。否则在目标速度两侧各取最近的前沿实测点，
+  并显示速度差 `x − at`（tok/s/user）。此功能不影响完整表格的筛选，也不增加 API 字段。
 - 将 MI355X 入选曲线的 `curve` 键做 URL 编码后，作为 `readBaseline` 加入同一请求。
   B200 的相对变化量为 `ratioToBaseline − 1`。任一读数缺失或基准不大于零时不计算变化。
   仅在各曲线的实测范围内估算。

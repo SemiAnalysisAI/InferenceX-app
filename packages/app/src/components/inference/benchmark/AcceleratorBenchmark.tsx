@@ -38,19 +38,14 @@ import { metricForCostTier } from '../metric-registry';
 import { rankSystems } from '../utils/system-readings';
 import type { InferenceData, InferencePricing } from '../types';
 import { PairPicker, PairSummary } from './BenchmarkComparison';
-import {
-  ComparisonTable,
-  Delta,
-  MeasurementRows,
-  PointDetails,
-  Rates,
-  displayDate,
-} from './BenchmarkDetails';
+import { ComparisonTable, Delta, PointDetails, Rates, displayDate } from './BenchmarkDetails';
+import { TargetMeasurements } from './TargetMeasurements';
 import { BenchmarkPlot, ink } from './BenchmarkPlot';
-import { coverageChange, STRINGS } from './benchmark-copy';
+import { coverageChange, sampleLabels, STRINGS } from './benchmark-copy';
 import {
   benchmarkCurves,
   bounds,
+  bracket,
   compareAt,
   formatValue,
   percent,
@@ -59,6 +54,7 @@ import {
   pricingFor,
   reversalAtTick,
   readingsAt,
+  samplingAt,
   speedRanges,
   startingSpeed,
   systems,
@@ -152,13 +148,15 @@ export function AcceleratorBenchmark({
   const [anchor, setAnchor] = useState<number | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [input, setInput] = useState('');
-  const [detail, setDetail] = useState<Reading[]>([]);
-  const [picked, setPicked] = useState<{ point: InferenceData; row: Reading } | null>(null);
+  const [detailGpus, setDetailGpus] = useState<string[]>([]);
+  const [picked, setPicked] = useState<InferenceData | null>(null);
   const [last, setLast] = useState<PricingSnapshot | null>(null);
   const [previous, setPrevious] = useState<PricingSnapshot | null>(null);
   const range = bounds(curves);
   const { min, max } = range ?? { min: 0, max: 0 };
   const committed = last?.speed ?? target ?? startingSpeed(curves);
+  // A refresh unmounts the plot before its pointer can commit or cancel.
+  if (loading && drag !== null) setDrag(null);
   const speed = drag ?? committed;
   const readings = readingsAt(curves, speed);
   const ranked = rankSystems(readings);
@@ -187,6 +185,18 @@ export function AcceleratorBenchmark({
         ? rankSystems(fallback)
         : ranked;
   const displayed = selected ? plotted : ranked;
+  // Keep the open sheet tied to the current results. Data can refresh in
+  // place without a change to the URL, price basis, speed or model.
+  const inspecting = panel === 'details' || panel === 'point';
+  const detail = inspecting ? displayed.filter((row) => detailGpus.includes(row.gpu)) : [];
+  const pointRow =
+    panel === 'point' && picked
+      ? detail.find((row) => bracket(row.points, speed).includes(picked))
+      : null;
+  if (inspecting && (detail.length !== detailGpus.length || (panel === 'point' && !pointRow))) {
+    setPanel(null);
+    setPicked(null);
+  }
   const warnings = benchmarkWarnings(displayed, selectedModel, locale, gap ? undefined : speed);
   const domain = selected ? comparisonDomain(curves, selected, committed) : null;
   const viewAnchor = anchor ?? domain?.anchor ?? committed;
@@ -216,10 +226,13 @@ export function AcceleratorBenchmark({
       ? ' · 已弃用'
       : ' · Deprecated'
     : '';
-  const meta = `AgentX · ${precision} · ${selected ? t.estimates : stamp}${status}`;
+  // Paired readings carry their own sampling method and run dates. The two
+  // systems can differ at the same target, including exact vs estimated.
+  const meta = `AgentX · ${precision}${selected ? '' : ` · ${stamp}`}${status}`;
   const byChip = pricing === 'chip';
   const units = byChip ? t.measuredChip : t.measuredDollar;
-  const estimate = byChip ? t.perChip : t.perDollar;
+  const samples = selected ? [] : ranked.map((row) => samplingAt(row, speed));
+  const { mixed, unitLabel } = sampleLabels(samples, units, t);
   const current = ranked[0];
   const prior = panel === 'price' || panel === 'rates' ? last : previous;
   const previousRanked = prior ? rankSystems(readingsAt(prior.curves, speed)) : [];
@@ -310,7 +323,7 @@ export function AcceleratorBenchmark({
   }
 
   function inspect(item: Match | Reading) {
-    setDetail('subject' in item ? [item.subject, item.baseline] : [item]);
+    setDetailGpus('subject' in item ? [item.subject.gpu, item.baseline.gpu] : [item.gpu]);
     open('details');
   }
 
@@ -429,7 +442,7 @@ export function AcceleratorBenchmark({
           method: t.why,
         }[panel];
   function pickTitle() {
-    return picked?.point.id ? `${t.point} ${picked.point.id}` : t.measured;
+    return picked?.id ? `${t.point} ${picked.id}` : t.runDetails;
   }
   const back = panel === 'point' ? 'details' : panel === 'rates' ? 'price' : null;
 
@@ -457,23 +470,11 @@ export function AcceleratorBenchmark({
           ) : (
             modelPicker
           )}
-          <div className={styles.meta}>
-            <span>
-              {selected && <span className={styles.compareModel}>{modelName}</span>}
-              {meta}
-            </span>
-            <button
-              data-testid="benchmark-full-controls"
-              type="button"
-              onClick={() => onFull(loading || !range ? null : { source, pair, target: committed })}
-              aria-label={t.full}
-              title={t.fullNote}
-            >
-              <SlidersHorizontal size={17} />
-              {t.full}
-            </button>
-          </div>
         </div>
+        <p className={styles.meta}>
+          {selected && <span className={styles.compareModel}>{modelName}</span>}
+          {meta}
+        </p>
         {!phoneViewport &&
           (selected ? (
             <button type="button" className={styles.compare} onClick={() => changePair(null)}>
@@ -482,6 +483,17 @@ export function AcceleratorBenchmark({
           ) : (
             compareAction
           ))}
+        <button
+          className={styles.settings}
+          data-testid="benchmark-full-controls"
+          type="button"
+          onClick={() => onFull(loading || !range ? null : { source, pair, target: committed })}
+          aria-label={t.full}
+          title={t.fullNote}
+        >
+          <SlidersHorizontal size={17} />
+          {t.full}
+        </button>
       </div>
       {activeFilters}
       {!bestPerSku && <p className={styles.note}>{t.visibleOnly}</p>}
@@ -622,7 +634,7 @@ export function AcceleratorBenchmark({
                   <button type="button" onClick={() => open('speed')} disabled={!range}>
                     {t.best} {locale === 'zh' ? '·' : t.at} {speed} <ChevronDown size={16} />
                   </button>
-                  <span>{estimate}</span>
+                  <span>{unitLabel}</span>
                 </div>
                 {ranked.length > 3 && (
                   <p className={styles.plotKey}>
@@ -632,7 +644,7 @@ export function AcceleratorBenchmark({
                   </p>
                 )}
                 <ol className={styles.ranking} data-testid="system-ranking">
-                  {ranked.map((item, i) => (
+                  {samples.map(({ row: item, preview, exact }, i) => (
                     <li key={item.gpu}>
                       <button type="button" className={styles.system} onClick={() => inspect(item)}>
                         <span
@@ -644,10 +656,15 @@ export function AcceleratorBenchmark({
                           {i + 1}
                         </span>
                         <span className={styles.name}>
-                          {item.name} {item.preview && <em>{t.preview}</em>}
+                          {item.name} {preview && <em>{t.preview}</em>}
                           <small>
-                            {HW_REGISTRY[item.gpu]?.vendor}
-                            {selectedPrecisions.length > 1 && ` · ${item.precision.toUpperCase()}`}
+                            {[
+                              HW_REGISTRY[item.gpu]?.vendor,
+                              selectedPrecisions.length > 1 && item.precision.toUpperCase(),
+                              mixed && (exact ? t.atTarget : t.estimate),
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
                           </small>
                         </span>
                         <span className={styles.score}>{formatValue(item.value)}</span>
@@ -813,7 +830,7 @@ export function AcceleratorBenchmark({
                           {[comparison.subject, comparison.baseline].map((row) => (
                             <div className={styles.estimate} key={row.gpu}>
                               <span>
-                                {row.name} {row.preview && t.preview}
+                                {row.name} {samplingAt(row, speed).preview && t.preview}
                               </span>
                               <span>
                                 {formatValue(row.value)} {units}
@@ -828,7 +845,7 @@ export function AcceleratorBenchmark({
                       <>
                         <div className={styles.subHead}>
                           <strong>
-                            {current.name} {current.preview && ` · ${t.preview}`}
+                            {current.name} {samplingAt(current, speed).preview && ` · ${t.preview}`}
                           </strong>
                           <strong>
                             {formatValue(current.value)} {units}
@@ -941,22 +958,25 @@ export function AcceleratorBenchmark({
                         {detail[0].name} {t.vs} {detail[1].name}
                       </strong>
                       <strong>
-                        {t.estimate} <Delta change={detail[0].value / detail[1].value - 1} />
+                        {detail.every((row) => row.points.some((p) => p.x === speed))
+                          ? t.atTarget
+                          : t.estimate}{' '}
+                        <Delta change={detail[0].value / detail[1].value - 1} />
                       </strong>
                     </div>
                   )}
-                  <MeasurementRows
+                  <TargetMeasurements
                     rows={detail}
                     speed={speed}
                     units={units}
                     onPoint={(item) => {
-                      setPicked(item);
+                      setPicked(item.point);
                       open('point');
                     }}
                   />
                 </>
               )}
-              {panel === 'point' && picked && <PointDetails {...picked} units={units} />}
+              {picked && pointRow && <PointDetails point={picked} row={pointRow} units={units} />}
               {panel === 'method' && (
                 <div className={styles.explanation}>
                   <p>{t.definition}</p>
