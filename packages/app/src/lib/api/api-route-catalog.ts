@@ -2008,7 +2008,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/video-visual.ts',
-    sourceSha256: '747b26023c6c0e1f30bb49c192ee3eb684c2b193010e42bf0af44e2d9f51183e',
+    sourceSha256: '036fe59b7103a4b2f0d70d3c5a054a3b1917c9be5a1a035932002e11a0725561',
     reviewArea: {
       en: 'Public reads select only unmetered frame scans.',
       zh: '公开查询只读取不产生模型调用的逐帧检查。',

@@ -49,17 +49,50 @@ const ready = (tx: TransactionSql) => tx`
   (attempts = 0 OR (attempts = 1 AND updated_at < now() - interval '5 minutes'))
 `;
 
+// History IDs keep a mixed run's other artifacts out of the batch and its coverage counts.
+async function visualSelection(sql: Sql | TransactionSql, scope: string, paid: boolean) {
+  if (scope.includes('.')) {
+    if (paid) throw new Error('History IDs cannot select paid model checks');
+    const ids = scope.split(',');
+    if (!ids.every((id) => /^[1-9]\d{0,14}\.[1-9]\d{0,14}$/u.test(id)))
+      throw new Error('Expected a list of run.artifact History IDs');
+    const rows = await sql`
+      SELECT a.id, a.source_run_id
+      FROM vgx_artifacts a
+      JOIN vgx_documents approval ON approval.artifact = a.id AND approval.kind = 'approval'
+        AND approval.doc->>'version' = '2'
+      JOIN vgx_documents idx ON idx.artifact = a.id AND idx.kind = 'index'
+      WHERE a.receipt_version = 2
+        AND (a.source_run_id::text || '.' || a.artifact_id::text) = ANY(${ids}::text[])
+    `;
+    if (rows.length !== ids.length)
+      throw new Error('Each History ID needs a unique publication with v2 approval and index');
+    return {
+      floor: null,
+      runs: rows.map((row) => String(row.source_run_id)),
+      filter: sql`a.id = ANY(${rows.map((row) => row.id)}::bigint[])`,
+    };
+  }
+
+  const floor = scope.startsWith('from:') ? scope.slice(5) : null;
+  const runs = floor === null ? scope.split(',') : [];
+  if (!(floor === null ? runs : [floor]).every((id) => /^[1-9]\d{0,14}$/u.test(id)))
+    throw new Error('Expected source run IDs or from:<first source run ID>');
+  return {
+    floor,
+    runs,
+    filter: sql`(a.source_run_id >= ${floor}::bigint OR a.source_run_id = ANY(${runs}::bigint[]))`,
+  };
+}
+
 export function visualPublications(
   sql: Sql,
   revision: string,
   scope: string,
   limit: number | null,
 ): Promise<VisualPublication[]> {
-  const floor = scope.startsWith('from:') ? scope.slice(5) : null;
-  const runs = floor === null ? scope.split(',') : [];
-  if (!(floor === null ? runs : [floor]).every((id) => /^[1-9]\d{0,14}$/u.test(id)))
-    throw new Error('Expected source run IDs or from:<first source run ID>');
   return sql.begin('isolation level read committed', async (tx) => {
+    const { floor, filter } = await visualSelection(tx, scope, limit !== null);
     const canWork = limit === null || (await remaining(tx, limit)) > 0;
     if (limit !== null) {
       // A crashed worker may already have sent the request. Never retry an unknown outcome.
@@ -78,8 +111,7 @@ export function visualPublications(
       FROM vgx_artifacts a
       JOIN vgx_documents d ON d.artifact = a.id AND d.kind = 'approval'
       LEFT JOIN vgx_visual_publications p ON p.artifact = a.id AND p.revision = ${revision}
-      WHERE a.receipt_version = 2
-        AND (a.source_run_id >= ${floor}::bigint OR a.source_run_id = ANY(${runs}::bigint[]))
+      WHERE a.receipt_version = 2 AND ${filter}
         AND (p.artifact IS NULL OR (${canWork} AND EXISTS (
           SELECT 1 FROM vgx_visual_jobs WHERE input_sha256 = ANY(p.inputs) AND ${ready(tx)}
         )))
@@ -98,8 +130,9 @@ export async function visualRunCoverage(
   sql: Sql,
   revision: string,
   model: string | null,
-  runs: string[],
+  names: string[],
 ) {
+  const { runs, filter } = await visualSelection(sql, names.join(','), model !== null);
   const rows = await sql`
     WITH expected AS (SELECT DISTINCT unnest(${runs}::bigint[]) AS run_id),
     qualified AS (
@@ -109,7 +142,7 @@ export async function visualRunCoverage(
         AND approval.doc->>'version' = '2'
       JOIN vgx_documents idx ON idx.artifact = a.id AND idx.kind = 'index'
       LEFT JOIN vgx_visual_publications p ON p.artifact = a.id AND p.revision = ${revision}
-      WHERE a.receipt_version = 2 AND a.source_run_id = ANY(${runs}::bigint[])
+      WHERE a.receipt_version = 2 AND ${filter}
     )
     SELECT e.run_id::text AS run_id,
       count(q.source_run_id) FILTER (WHERE q.artifact IS NULL)::int AS undiscovered,
@@ -208,7 +241,7 @@ export async function finishScan(sql: Sql, input: string, result: unknown) {
 }
 
 export async function scanCoverage(sql: Sql, revision: string, scope: string) {
-  const floor = scope.startsWith('from:') ? scope.slice(5) : null;
+  const { filter } = await visualSelection(sql, scope, false);
   const [coverage] = await sql`
     SELECT count(DISTINCT a.id) FILTER (WHERE p.artifact IS NULL)::int AS undiscovered,
       count(DISTINCT a.id) FILTER (WHERE cardinality(p.inputs) = 0)::int AS skipped,
@@ -222,9 +255,7 @@ export async function scanCoverage(sql: Sql, revision: string, scope: string) {
     JOIN vgx_documents d ON d.artifact = a.id AND d.kind = 'approval'
     LEFT JOIN vgx_visual_publications p ON p.artifact = a.id AND p.revision = ${revision}
     LEFT JOIN vgx_visual_jobs j ON j.input_sha256 = ANY(p.inputs) AND NOT j.billable
-    WHERE a.receipt_version = 2
-      AND (a.source_run_id >= ${floor}::bigint
-        OR a.source_run_id = ANY(${floor ? [] : scope.split(',')}::bigint[]))
+    WHERE a.receipt_version = 2 AND ${filter}
   `;
   return coverage;
 }

@@ -462,7 +462,11 @@ The optional [worker](../.github/workflows/video-visual.yml) checks original MP4
 ### Frame scan
 
 1. Apply the VideoGenX migrations through ingest or `bun run --cwd packages/db src/migrate-videogenx.ts --yes` with the direct write connection. Verify migrations 003 and 004 and matching approval and index documents before enabling the worker.
-2. Set `VGX_VISUAL_RUNS` to comma-separated source run IDs and `VGX_VISUAL_ENABLED=1` in Actions. Leave `VGX_VISUAL_SHADOW_RUNS` unset. The hourly job also accepts a dispatch on main. The scan needs only `DATABASE_VIDEOGENX_WRITE_URL`. Supported plans are H3 shared release-v2 and Wan 720p and 480p.
+2. Set `VGX_VISUAL_ENABLED=1` in Actions and leave `VGX_VISUAL_SHADOW_RUNS` unset. The hourly job also accepts a dispatch on main. The scan needs only `DATABASE_VIDEOGENX_WRITE_URL`. Supported plans are H3 shared release-v2 and Wan 720p and 480p. Choose one format for `VGX_VISUAL_RUNS`.
+
+   - For whole runs, list comma-separated source run IDs.
+   - For individual results, copy the History IDs, such as `100.17,101.18` (source run and artifact). Each entry needs a unique v2 approval and index. A missing, repeated or withdrawn entry stops the batch before scanning. Both coverage reports count only the selection. Skipped publications or withdrawn inputs fail the selected batch. Paid checks accept only whole runs.
+
 3. Inspect `scan_coverage`. Undiscovered and skipped counts are publications. All other counts are distinct inputs. One invocation can discover 16 publications and process 80 originals. Named runs share the batch. A run awaiting discovery does not stop scans for other runs. Check that the cohort is complete before making a coverage claim. A failure or a pending scan older than 24 hours fails the job.
 4. On a restricted deployment with `DATABASE_VIDEOGENX_READONLY_URL`, set `VGX_VISUAL_PUBLIC=1`. The player reads the scans after its clips, with `format=scans`; a read that fails or takes over 3 seconds returns none. Match the measurements and seek times on the player and overview API. Verify withdrawal before enabling public reads. To scan new releases automatically, use `VGX_VISUAL_RUNS=from:<first-source-run-id>`. A historical backfill retains its original run ID.
 
