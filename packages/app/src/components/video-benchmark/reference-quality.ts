@@ -33,7 +33,7 @@ export interface ClipQuality {
     model_revision: string;
     implementation: ReferenceImplementation;
     diffusers_revision: string;
-    /** Hardware keys of the GPU generation a per-generation reference (Wan2.2) was run on. */
+    /** GPU models covered by the reference set. */
     hardware?: string[];
     denoising_updates: number;
     sigma_points: number;
@@ -356,7 +356,7 @@ export function verifiedQuality(
     'reference implementation/schedule',
   );
   const cases = rows(at(descriptor, 'cases'));
-  // A per-GPU-generation descriptor (Wan2.2) names the hardware keys its reference covers.
+  // A Wan2.2 descriptor lists the GPU models its reference covers.
   const covered = at(descriptor, 'hardware');
   const ours = (item: Json) =>
     at(item, 'candidate', 'run_id') === saved.runId &&

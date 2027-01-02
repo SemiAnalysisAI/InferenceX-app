@@ -1829,19 +1829,20 @@ are null. A clip the scorer listed without comparing carries `unscored: { reason
 `invalid_candidate`, `checksum_mismatch`, `no_reference`, `settings_mismatch` (with the
 differing plan or case fields), or `unreadable` when the scorer could not read the artifact.
 
-Published pairs come from the trusted Video Quality artifact of the bundle's workload, chosen by
-its `workload_plan.plan_id` and, for Wan2.2, GPU generation (`h3-quality` for
-`h3-native-engine-release-v2`, `h3-v2-release-v2-quality` for `h3-shared-release-v2`,
-`wan22-hopper-quality` on H100/H200 for
-`wan22-t2v-a14b-release-v1`. For `wan22-t2v-a14b-720p-shared-release-v1`, the families are
-`wan22-v2-hopper-quality` on H100/H200, `wan22-v2-blackwell-quality` on B200/B300 and
-`wan22-v2-rubin-quality` on VR200, none for any other plan or hardware), attached once at publication.
+At publication, each bundle gets its pairs from the trusted Video Quality artifact
+matching its `workload_plan.plan_id` and, for Wan2.2, its GPU model.
 
-A Wan2.2 reference
-is the official Diffusers pipeline run on the same GPU generation with the engines'
-CUDA-generator noise; its `reference.hardware`
-lists the covered hardware keys, and the reference `url` is the stored copy of the
-public release MP4. A named run absent from History gets its pairs and reasons read live,
+- H3 uses `h3-quality` for `h3-native-engine-release-v2` and `h3-v2-release-v2-quality` for `h3-shared-release-v2`.
+- `wan22-t2v-a14b-release-v1` uses `wan22-hopper-quality` on H100/H200.
+- `wan22-t2v-a14b-720p-shared-release-v1` uses `wan22-v2-hopper-quality` on H100/H200,
+  `wan22-v2-blackwell-quality` on B200/B300, `wan22-v2-gb-quality` on GB200/GB300
+  and `wan22-v2-rubin-quality` on VR200.
+
+Other combinations have no quality artifact. For Wan2.2, `reference.hardware` lists the GPU
+models covered by the official Diffusers reference. Its `url` points to the stored copy
+of the public release MP4.
+
+A named run absent from History gets its pairs and reasons read live,
 without media, so its clip `url` is null and its reference `url` is empty. `qualityStatus=unjudged` and `releaseQualified=false` remain explicit.
 No threshold, semantic score or cohort average is implied.
 
@@ -1859,12 +1860,12 @@ filesystem paths, raw decoder error text and reference arrays are excluded.
 
 已发布的配对来自 InferenceX Video Quality 工作流为结果包工作负载上传的可信质量产物，按 `workload_plan.plan_id` 选择。
 
-H3 的 `h3-native-engine-release-v2` 读取 `h3-quality`，`h3-shared-release-v2` 读取 `h3-v2-release-v2-quality`。Wan2.2 还按 GPU 代际选择。
+H3 的 `h3-native-engine-release-v2` 读取 `h3-quality`，`h3-shared-release-v2` 读取 `h3-v2-release-v2-quality`。Wan2.2 还按 GPU 型号选择。
 
 - `wan22-t2v-a14b-release-v1` 在 H100/H200 上读取 `wan22-hopper-quality`。
-- `wan22-t2v-a14b-720p-shared-release-v1` 在 H100/H200 上读取 `wan22-v2-hopper-quality`，在 B200/B300 上读取 `wan22-v2-blackwell-quality`，在 VR200 上读取 `wan22-v2-rubin-quality`。
+- `wan22-t2v-a14b-720p-shared-release-v1` 在 H100/H200 上读取 `wan22-v2-hopper-quality`，在 B200/B300 上读取 `wan22-v2-blackwell-quality`，在 GB200/GB300 上读取 `wan22-v2-gb-quality`，在 VR200 上读取 `wan22-v2-rubin-quality`。
 
-其他组合不读取质量产物。Wan2.2 参考视频由官方 Diffusers pipeline 在同代 GPU 上使用和引擎相同的 CUDA generator 噪声生成。`reference.hardware` 列出适用硬件。发布时一次性附加配对，参考视频 URL 指向公开 release MP4 的存储副本。
+其他组合不读取质量产物。`reference.hardware` 列出 Wan2.2 官方 Diffusers 参考视频适用的 GPU 型号。发布时一次性附加配对，参考视频 URL 指向公开 release MP4 的存储副本。
 
 History 中没有的指定运行实时读取配对和未评分原因，不含媒体，因此视频 url 为 null，参考 url 为空字符串。PSNR 使用全部解码 RGB24 像素和帧。
 
