@@ -106,14 +106,14 @@ reference descriptor to its own run, each holding `quality.json`, the descriptor
 `h3-v2-release-v2-quality-<run>-<attempt>` (`h3-v2-release-v2.json`, MiniMax-H3 `release-v2`),
 and the Wan2.2 families below. Append `-quality-<run>-<attempt>` to the descriptor stem for the artifact name.
 
-| Wan2.2 workload | H100 and H200     | B200 and B300        | GB200 and GB300 | VR200            |
-| --------------- | ----------------- | -------------------- | --------------- | ---------------- |
-| 480p            | `wan22-hopper`    | None                 | None            | None             |
-| 720p            | `wan22-v2-hopper` | `wan22-v2-blackwell` | `wan22-v2-gb`   | `wan22-v2-rubin` |
+| Wan2.2 workload | H100 and H200     | B200 and B300        | GB200 and GB300 | RTX PRO 6000          | VR200            |
+| --------------- | ----------------- | -------------------- | --------------- | --------------------- | ---------------- |
+| 480p            | `wan22-hopper`    | None                 | None            | None                  | None             |
+| 720p            | `wan22-v2-hopper` | `wan22-v2-blackwell` | `wan22-v2-gb`   | `wan22-v2-rtx6000pro` | `wan22-v2-rubin` |
 
 Wan2.2 uses official Diffusers references matched by GPU model. Even within
-Blackwell, B200/B300 and GB200/GB300 use separate sets because the same seed
-can produce different initial noise.
+Blackwell, the same seed can produce different initial noise. B200/B300,
+GB200/GB300 and RTX PRO 6000 each use a separate set.
 
 A Wan2.2 descriptor lists the hardware keys it covers in `hardware`, and its
 scorer lists only bundles whose runner SKU is among them.
@@ -190,7 +190,7 @@ not, is reused for 5 minutes.
 
 每个描述文件只为一个工作负载计划评分：`h3-quality-<run>-<attempt>`（`h3-v2.json`，MiniMax-H3 `release-v1`）、`h3-v2-release-v2-quality-<run>-<attempt>`（`h3-v2-release-v2.json`，MiniMax-H3 `release-v2`）以及上表中对应的 Wan2.2 描述文件名加上 `-quality-<run>-<attempt>`。
 
-Wan2.2 按 GPU 型号选择官方 Diffusers 参考视频。B200/B300 和 GB200/GB300 同属 Blackwell，但相同的 seed 可能产生不同的初始噪声，因此两组使用各自的参考视频。
+Wan2.2 按 GPU 型号选择官方 Diffusers 参考视频。同属 Blackwell 的 GPU 使用相同的 seed 也可能产生不同的初始噪声。因此 B200/B300、GB200/GB300 和 RTX PRO 6000 各用一套参考视频。
 
 Wan2.2 描述文件在 `hardware` 中列出所覆盖的硬件 key，评分器只列出 runner SKU 在其中的结果包。
 

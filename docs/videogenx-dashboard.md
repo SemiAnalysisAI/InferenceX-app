@@ -368,9 +368,9 @@ The address bar names each selection the way the rest of the site does; the API 
     - `h3-quality` for `h3-native-engine-release-v2` (H3 `release-v1`) on every GPU;
     - `h3-v2-release-v2-quality` for `h3-shared-release-v2` (H3 `release-v2`) on every GPU;
     - `wan22-hopper-quality` on H100 and H200 for `wan22-t2v-a14b-release-v1` (Wan2.2 480p).
-    - `wan22-v2-hopper-quality` on H100 and H200, `wan22-v2-blackwell-quality` on B200 and B300, `wan22-v2-gb-quality` on GB200 and GB300 or `wan22-v2-rubin-quality` on VR200 for `wan22-t2v-a14b-720p-shared-release-v1` (Wan2.2 720p).
+    - `wan22-v2-hopper-quality` on H100 and H200, `wan22-v2-blackwell-quality` on B200 and B300, `wan22-v2-gb-quality` on GB200 and GB300, `wan22-v2-rtx6000pro-quality` on RTX PRO 6000 or `wan22-v2-rubin-quality` on VR200 for `wan22-t2v-a14b-720p-shared-release-v1` (Wan2.2 720p).
   - Any other plan or hardware reads none, so its clips show no PSNR.
-  - The reference help note lists the GPU models covered by the official Wan2.2 Diffusers reference. B200/B300 and GB200/GB300 use separate sets.
+  - The reference help note lists the GPU models covered by the official Wan2.2 Diffusers reference. B200/B300, GB200/GB300 and RTX PRO 6000 each use a separate set.
 - The plan's `model_id`, `model_revision`, `generation` and `fairness` must equal the descriptor's. The reference is the descriptor case with the same prompt, seed and case settings.
 - Matching is per plan field and per case, not by plan hash, so an edit to another case does not unpair a clip. Both `plan_sha256` values are kept as provenance.
 - A skipped clip shows `invalid_candidate`, `checksum_mismatch`, `no_reference` or `settings_mismatch` in place of PSNR. Every clip of an artifact the scorer could not read shows `unreadable`.
@@ -864,9 +864,9 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
     - `h3-native-engine-release-v2`（H3 `release-v1`）在所有 GPU 上读取 `h3-quality`；
     - `h3-shared-release-v2`（H3 `release-v2`）在所有 GPU 上读取 `h3-v2-release-v2-quality`；
     - `wan22-t2v-a14b-release-v1`（Wan2.2 480p）在 H100 和 H200 上读取 `wan22-hopper-quality`；
-    - `wan22-t2v-a14b-720p-shared-release-v1`（Wan2.2 720p）在 H100 和 H200 上读取 `wan22-v2-hopper-quality`，在 B200 和 B300 上读取 `wan22-v2-blackwell-quality`，在 GB200 和 GB300 上读取 `wan22-v2-gb-quality`，在 VR200 上读取 `wan22-v2-rubin-quality`。
+    - `wan22-t2v-a14b-720p-shared-release-v1`（Wan2.2 720p）在 H100 和 H200 上读取 `wan22-v2-hopper-quality`，在 B200 和 B300 上读取 `wan22-v2-blackwell-quality`，在 GB200 和 GB300 上读取 `wan22-v2-gb-quality`，在 RTX PRO 6000 上读取 `wan22-v2-rtx6000pro-quality`，在 VR200 上读取 `wan22-v2-rubin-quality`。
   - 其他计划或硬件不读取任何产物，其视频不显示 PSNR。
-  - Wan2.2 官方 Diffusers 参考视频的说明列出适用的 GPU 型号。B200/B300 和 GB200/GB300 各用一套参考视频。
+  - Wan2.2 官方 Diffusers 参考视频的说明列出适用的 GPU 型号。B200/B300、GB200/GB300 和 RTX PRO 6000 各用一套参考视频。
 - 计划中的 `model_id`、`model_revision`、`generation` 和 `fairness` 必须与描述文件一致。参考是描述文件中 prompt、seed 和用例配置都相同的用例。
 - 按计划字段和用例逐项匹配，而不是按计划哈希，因此修改其他用例不会让视频失去配对。两侧的 `plan_sha256` 都保留作溯源。
 - 跳过的视频在 PSNR 位置显示 `invalid_candidate`、`checksum_mismatch`、`no_reference` 或 `settings_mismatch`。评分器无法读取的产物，其所有视频都显示 `unreadable`。

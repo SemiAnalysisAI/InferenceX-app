@@ -11,6 +11,7 @@ export const QUALITY_ARTIFACTS = [
   'wan22-v2-hopper-quality',
   'wan22-v2-blackwell-quality',
   'wan22-v2-gb-quality',
+  'wan22-v2-rtx6000pro-quality',
   'wan22-v2-rubin-quality',
 ] as const;
 export type QualityArtifact = (typeof QUALITY_ARTIFACTS)[number];
@@ -40,6 +41,10 @@ const REFERENCES: Record<QualityArtifact, Reference> = {
   'wan22-v2-gb-quality': {
     planId: 'wan22-t2v-a14b-720p-shared-release-v1',
     hardware: ['gb200', 'gb300'],
+  },
+  'wan22-v2-rtx6000pro-quality': {
+    planId: 'wan22-t2v-a14b-720p-shared-release-v1',
+    hardware: ['rtx6000pro'],
   },
   'wan22-v2-rubin-quality': {
     planId: 'wan22-t2v-a14b-720p-shared-release-v1',
