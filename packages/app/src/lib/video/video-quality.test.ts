@@ -161,6 +161,17 @@ describe('quality family', () => {
       () => wan22QualityFixture('NVIDIA GB300', 'wan22-v2').stored,
     ],
     [
+      'wan22-v2-rtx6000pro-quality',
+      'an RTX PRO 6000 720p Wan2.2 bundle',
+      () => wan22QualityFixture('NVIDIA RTX PRO 6000 Blackwell Server Edition', 'wan22-v2').stored,
+    ],
+    [null, 'an RTX PRO 6000 480p Wan2.2 bundle', () => wan22QualityFixture('RTX PRO 6000').stored],
+    [
+      null,
+      'an RTX 5090 720p Wan2.2 bundle',
+      () => wan22QualityFixture('NVIDIA GeForce RTX 5090', 'wan22-v2').stored,
+    ],
+    [
       'wan22-v2-rubin-quality',
       'a Rubin 720p Wan2.2 bundle',
       () => wan22QualityFixture('Vera Rubin NVL72', 'wan22-v2').stored,

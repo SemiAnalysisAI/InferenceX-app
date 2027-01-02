@@ -1835,8 +1835,8 @@ matching its `workload_plan.plan_id` and, for Wan2.2, its GPU model.
 - H3 uses `h3-quality` for `h3-native-engine-release-v2` and `h3-v2-release-v2-quality` for `h3-shared-release-v2`.
 - `wan22-t2v-a14b-release-v1` uses `wan22-hopper-quality` on H100/H200.
 - `wan22-t2v-a14b-720p-shared-release-v1` uses `wan22-v2-hopper-quality` on H100/H200,
-  `wan22-v2-blackwell-quality` on B200/B300, `wan22-v2-gb-quality` on GB200/GB300
-  and `wan22-v2-rubin-quality` on VR200.
+  `wan22-v2-blackwell-quality` on B200/B300, `wan22-v2-gb-quality` on GB200/GB300,
+  `wan22-v2-rtx6000pro-quality` on RTX PRO 6000 and `wan22-v2-rubin-quality` on VR200.
 
 Other combinations have no quality artifact. For Wan2.2, `reference.hardware` lists the GPU
 models covered by the official Diffusers reference. Its `url` points to the stored copy
@@ -1863,7 +1863,7 @@ filesystem paths, raw decoder error text and reference arrays are excluded.
 H3 的 `h3-native-engine-release-v2` 读取 `h3-quality`，`h3-shared-release-v2` 读取 `h3-v2-release-v2-quality`。Wan2.2 还按 GPU 型号选择。
 
 - `wan22-t2v-a14b-release-v1` 在 H100/H200 上读取 `wan22-hopper-quality`。
-- `wan22-t2v-a14b-720p-shared-release-v1` 在 H100/H200 上读取 `wan22-v2-hopper-quality`，在 B200/B300 上读取 `wan22-v2-blackwell-quality`，在 GB200/GB300 上读取 `wan22-v2-gb-quality`，在 VR200 上读取 `wan22-v2-rubin-quality`。
+- `wan22-t2v-a14b-720p-shared-release-v1` 在 H100/H200 上读取 `wan22-v2-hopper-quality`，在 B200/B300 上读取 `wan22-v2-blackwell-quality`，在 GB200/GB300 上读取 `wan22-v2-gb-quality`，在 RTX PRO 6000 上读取 `wan22-v2-rtx6000pro-quality`，在 VR200 上读取 `wan22-v2-rubin-quality`。
 
 其他组合不读取质量产物。`reference.hardware` 列出 Wan2.2 官方 Diffusers 参考视频适用的 GPU 型号。发布时一次性附加配对，参考视频 URL 指向公开 release MP4 的存储副本。
 
