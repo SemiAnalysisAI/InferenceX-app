@@ -405,6 +405,7 @@ export default function InferenceTable({
         columns={columns}
         testId="inference-results-table"
         analyticsPrefix="inference_table"
+        scrollLabel={locale === 'zh' ? '推理测试结果' : 'Inference results'}
       />
       {reproducePoint === null ? null : (
         <ReproduceDrawer

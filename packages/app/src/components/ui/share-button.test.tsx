@@ -43,6 +43,16 @@ afterEach(() => {
 });
 
 describe('ShareButton', () => {
+  it('shows view-specific sharing limits in place of the default description', async () => {
+    const description = 'Custom prices are omitted. Export CSV to share the estimate.';
+    renderUi(<ShareButton description={description} />);
+    act(() => container.querySelector<HTMLButtonElement>('[data-testid="share-button"]')?.click());
+    await settle();
+    const notice = document.querySelector('[data-testid="share-popover"]')?.textContent;
+    expect(notice).toContain(description);
+    expect(notice).not.toContain('current selections and filters');
+  });
+
   it('renders Chinese trigger, dialog chrome, and accessible input name on a Chinese route', async () => {
     localeState.pathname = '/zh/infx/inference';
     renderUi(<ShareButton />);

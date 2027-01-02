@@ -2,6 +2,7 @@ import {
   bars,
   chart,
   chartSvg,
+  openProfitAssumptions,
   pickChip,
   stubOpenRouter,
   suppressNudges,
@@ -14,6 +15,8 @@ import {
 } from '../support/profit-fixtures';
 
 const scroller = () => chart().find('[data-chart-scroll]');
+const amount = () => cy.get('[data-testid="profit-amount"]');
+const rate = () => cy.get('#profit-custom-cost-b200');
 
 function unlockPowerGate(win: Cypress.AUTWindow): void {
   suppressNudges(win);
@@ -56,7 +59,9 @@ describe('Profit estimator power option', { testIsolation: true }, () => {
     });
     const label = 'Full-chassis extrapolation';
     cy.get('#profit-target').should('have.value', '150');
-    cy.get('[data-testid="profit-benchmark-panel"] #profit-power').should('be.visible');
+    cy.get('#profit-power').should('not.be.visible');
+    openProfitAssumptions();
+    cy.get('[data-testid="profit-secondary-controls"] #profit-power').should('be.visible');
     cy.get('#profit-cache-hit').should('not.exist');
     chart().find('text.revenue-label').should('have.length', 4);
     chart()
@@ -123,7 +128,8 @@ describe('Profit estimator power option', { testIsolation: true }, () => {
     cy.get('body').type(
       '{uparrow}{uparrow}{downarrow}{downarrow}{leftarrow}{rightarrow}{leftarrow}{rightarrow}BA',
     );
-    cy.get('#profit-power').should('contain', 'Compare both');
+    openProfitAssumptions();
+    cy.get('#profit-power').should('be.visible').and('contain', 'Compare both');
     chart().find('text.revenue-label').should('have.length', 7);
     cy.window().then((win) => {
       win.localStorage.removeItem('inferencex-feature-gate-konami-v1');
@@ -192,7 +198,8 @@ describe('Profit estimator power option', { testIsolation: true }, () => {
       onBeforeLoad: unlockPowerGate,
     });
     cy.wait('@power-rows').its('request.query').should('not.have.property', 'view');
-    cy.get('#profit-power').should('contain', 'Compare both');
+    openProfitAssumptions();
+    cy.get('#profit-power').should('be.visible').and('contain', 'Compare both');
     cy.get('#profit-target').should('have.value', '60');
     chart().find('text.revenue-label').should('have.length', 7);
     chart().should('contain', 'B200').and('contain', 'B300').and('contain', 'MI355X');
@@ -291,6 +298,7 @@ describe('Profit estimator power option', { testIsolation: true }, () => {
     stubOpenRouter();
     cy.visit('/infx/profit-estimator-per-gigawatt', { onBeforeLoad: unlockPowerGate });
     bars().its('length').should('be.greaterThan', 0);
+    openProfitAssumptions();
     chart()
       .invoke('text')
       .then((original) => {
@@ -312,18 +320,74 @@ describe('Profit estimator power option', { testIsolation: true }, () => {
 describe('Profit Estimator — responsive control panels', () => {
   beforeEach(stubOpenRouter);
 
-  for (const route of ['/infx/profit-estimator']) {
-    for (const width of [375, 768, 1280]) {
+  it('keeps the last editable chip rate available when its bar disappears', () => {
+    cy.viewport(393, 852);
+    cy.intercept('GET', '/api/v1/benchmarks*', {
+      body: profitBenchmarkRows().filter((row) => row.hardware === 'b200'),
+    });
+    cy.visit('/infx/profit-estimator', { onBeforeLoad: suppressNudges });
+    chart().find('rect.bar-tco').should('have.length', 1);
+    amount().should('be.visible');
+    openProfitAssumptions();
+    rate().clear().blur();
+    chart().should('not.exist');
+    amount().should('not.exist');
+    rate().should('be.visible').type('3').blur();
+    chart().find('rect.bar-tco').should('have.length', 1);
+    cy.get('#profit-utilization').clear().type('0').blur();
+    amount().should('have.text', '−$3.00');
+    cy.get('[data-testid="profit-summary"]').should('contain.text', 'Smallest estimated loss');
+    cy.get('#profit-utilization').clear().type('60').blur();
+    cy.contains('button', 'View estimate').click();
+    cy.get('#profit-target').clear().type('80').blur();
+    cy.get('[data-testid="profit-summary"]')
+      .should('contain.text', 'P90 target 80 tok/s/user')
+      .and('contain.text', 'B200');
+    chart()
+      .find('rect.bar-tco')
+      .should(($bars) => {
+        const bar = $bars[0] as unknown as { __data__: { row: { profit: number } } };
+        const { profit } = bar.__data__.row;
+        const expected = `${profit < 0 ? '−' : ''}$${Math.abs(profit).toFixed(2)}`;
+        expect(Cypress.$('[data-testid="profit-amount"]').text()).to.equal(expected);
+      });
+  });
+
+  for (const [route, unit] of [
+    ['/infx/profit-estimator', 'per GPU-hour'],
+    ['/infx/profit-estimator-per-gigawatt', 'per GW-year'],
+  ] as const) {
+    for (const width of [320, 375, 768, 1280]) {
       it(`keeps benchmark and pricing controls grouped on ${route} at ${width}px`, () => {
         cy.viewport(width, 1000);
         cy.visit(route, { onBeforeLoad: suppressNudges });
         chart().should('exist');
-        if (width < 768) {
-          cy.get('[data-testid="profit-secondary-controls"] > button').click();
-          cy.get('[data-testid="profit-secondary-controls"] #profit-price-source').should(
-            'be.visible',
-          );
+        cy.get('[data-testid="profit-summary"]')
+          .should('contain.text', unit)
+          .and('contain.text', 'P90 target 60 tok/s/user')
+          .and(($summary) => {
+            const bounds = $summary[0].getBoundingClientRect();
+            expect(bounds.left).to.be.at.least(0);
+            expect(bounds.right).to.be.at.most(width);
+            expect(bounds.bottom, 'estimate is visible on first load').to.be.lessThan(700);
+          });
+        cy.get('[data-testid="profit-secondary-controls"] > button')
+          .should('contain.text', 'Edit assumptions')
+          .and('contain.text', 'Moonshot list price');
+        cy.get('[data-testid="profit-pricing-panel"]').should('not.be.visible');
+        cy.get('[data-testid="profit-measured-only"]').should('be.visible').and('be.checked');
+        if (width >= 1024) {
+          chart().should(($plot) => {
+            expect(
+              $plot[0].getBoundingClientRect().top,
+              'chart starts above the fold',
+            ).to.be.lessThan(700);
+          });
         }
+        openProfitAssumptions();
+        cy.get('[data-testid="profit-secondary-controls"] #profit-price-source').should(
+          'be.visible',
+        );
         cy.get('#profit-cache-hit, [data-testid="profit-cache-hit-selector"]').should('not.exist');
         cy.get('[data-testid="profit-benchmark-panel"]').within(() => {
           cy.get('legend').should('have.text', 'Benchmark Config');
@@ -335,20 +399,38 @@ describe('Profit Estimator — responsive control panels', () => {
           const model = bounds('#profit-model');
           const target = bounds('#profit-target');
           const benchmark = bounds('[data-testid="profit-benchmark-panel"]');
+          const measured = bounds('[data-testid="profit-measured-only"]');
+          const toggle = bounds('[data-testid="profit-secondary-controls"] > button');
+          const cost = bounds('#profit-cost');
           const pricing = bounds('#profit-price-source');
           if (width >= 768) {
             expect(Math.abs(model.bottom - target.bottom), 'model/target aligned').to.be.lessThan(
               2,
             );
             expect(target.left, 'target beside model').to.be.greaterThan(model.right);
-            expect(benchmark.right - target.right, 'no empty benchmark column').to.be.lessThan(24);
+            expect(measured.left, 'measured runs beside target').to.be.greaterThan(target.right);
+            expect(
+              Math.abs(measured.top + measured.height / 2 - target.top - target.height / 2),
+              'checkbox aligned',
+            ).to.be.lessThan(2);
+            expect(pricing.left, 'selling price beside cost').to.be.greaterThan(cost.right);
+            expect(Math.abs(pricing.top - cost.top), 'price selectors aligned').to.be.lessThan(2);
           } else {
             expect(target.top, 'target below model').to.be.greaterThan(model.bottom);
-            expect(pricing.top, 'pricing below target').to.be.greaterThan(target.bottom);
+            expect(cost.top, 'cost below target').to.be.greaterThan(target.bottom);
+            expect(pricing.top, 'selling price below cost').to.be.greaterThan(cost.bottom);
           }
-          if (width >= 1280) {
-            expect(Math.abs(target.bottom - pricing.bottom), 'pricing aligned').to.be.lessThan(2);
-            expect(pricing.left, 'pricing beside benchmark').to.be.greaterThan(benchmark.right);
+          if (width >= 1024) {
+            expect(toggle.left, 'assumptions beside benchmark').to.be.greaterThan(benchmark.right);
+            expect(toggle.top).to.be.lessThan(target.bottom);
+            expect(toggle.bottom).to.be.greaterThan(target.top);
+            const utilization = bounds('#profit-utilization');
+            expect(
+              Math.abs(pricing.top - utilization.top),
+              'prices and percentages aligned',
+            ).to.be.lessThan(2);
+          } else {
+            expect(toggle.top, 'assumptions below benchmark').to.be.greaterThan(benchmark.bottom);
           }
           const history = bounds('[data-testid="profit-history-panel"]');
           const chip = bounds('#profit-history-gpu');
@@ -358,24 +440,25 @@ describe('Profit Estimator — responsive control panels', () => {
           cy.get('legend').should('have.text', 'Pricing Config');
           cy.get('#profit-price-source').click();
         });
-        cy.get('[data-testid="result-context-utilization"] #profit-utilization').should(
+        cy.get('[data-testid="profit-utilization-control"] #profit-utilization').should(
           'have.value',
           '60',
         );
-        cy.get('[data-testid="result-context-license-fee"] #profit-lab-cut').should(
-          'have.value',
-          '30',
-        );
+        cy.get('[data-testid="profit-lab-cut-control"] #profit-lab-cut').should('have.value', '30');
         cy.contains('[role="option"]', 'Custom $/M tok').click();
         cy.get('#profit-price-source').should('have.focus');
         cy.get('[data-testid="profit-pricing-panel"] [data-testid="profit-custom-prices"]')
           .find('input')
           .should('have.length', 3);
-        cy.get('[data-testid="profit-pricing-panel"] #profit-cost').should('not.exist');
-        cy.get('[data-testid="profit-footer"] [data-testid="profit-tco-badge"] input').should(
-          'have.length.greaterThan',
-          0,
-        );
+        cy.get('[data-testid="profit-pricing-panel"] #profit-cost').should('be.visible');
+        cy.get('[data-testid="profit-secondary-controls"] [data-testid="profit-tco-badge"] input')
+          .should('have.length.greaterThan', 0)
+          .each(($rate) => {
+            const bounds = $rate[0].getBoundingClientRect();
+            expect(bounds.left).to.be.at.least(0);
+            expect(bounds.right).to.be.at.most(width);
+            expect(bounds.height).to.be.at.least(width < 768 ? 44 : 36);
+          });
         cy.get('[data-testid="profit-controls"]').should(($controls) => {
           const benchmark = $controls
             .find('[data-testid="profit-benchmark-panel"]')[0]!
@@ -383,16 +466,9 @@ describe('Profit Estimator — responsive control panels', () => {
           const pricing = $controls
             .find('[data-testid="profit-pricing-panel"]')[0]!
             .getBoundingClientRect();
-          if (width >= 1280) {
-            expect(pricing.top - benchmark.bottom, 'custom prices on a full row').to.be.at.least(
-              15,
-            );
-            expect(Math.abs(benchmark.width - pricing.width), 'full-width pricing').to.be.lessThan(
-              2,
-            );
-          } else {
-            expect(pricing.top - benchmark.bottom, 'stacked panels').to.be.at.least(15);
-          }
+          const controls = $controls[0].getBoundingClientRect();
+          expect(pricing.top - benchmark.bottom, 'custom prices on a full row').to.be.at.least(15);
+          expect(Math.abs(controls.width - pricing.width), 'full-width pricing').to.be.lessThan(2);
           for (const panel of $controls.find('fieldset')) {
             const bounds = panel.getBoundingClientRect();
             expect(bounds.left).to.be.at.least(0);
@@ -410,7 +486,7 @@ describe('Profit Estimator — responsive control panels', () => {
           }
         });
         cy.get('#profit-utilization').clear().type('50').blur();
-        cy.get('[data-testid="result-context-utilization"] .export-only').should(
+        cy.get('[data-testid="profit-footer"] [data-testid="result-context-utilization"]').should(
           'have.text',
           '50%',
         );
@@ -430,6 +506,16 @@ describe('Profit Estimator — responsive control panels', () => {
             expect(dates.top, 'date range below chip').to.be.greaterThan(chip.bottom);
           }
         });
+        cy.contains('button', 'View estimate').click();
+        cy.focused().find('[data-testid="profit-summary"]').should('be.visible');
+        cy.get('#profit-cost').should('not.be.visible');
+        cy.get('[data-testid="profit-secondary-controls"] > button').should(
+          'contain.text',
+          'changed',
+        );
+        openProfitAssumptions();
+        cy.get('#profit-utilization').should('be.visible').and('have.value', '50');
+        cy.get('#profit-history-gpu').should('contain.text', 'GB300');
       });
     }
   }

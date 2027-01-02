@@ -1,15 +1,12 @@
+import type { ReactNode } from 'react';
 import { Info } from 'lucide-react';
 
-import {
-  shownPreviews,
-  type OFFICIAL_PREVIEW_SERIES,
-  type ShownSeries,
-} from '@/lib/benchmarks/official-preview';
+import { shownPreviews, type ShownSeries } from '@/lib/benchmarks/official-preview';
 import type { Locale } from '@/lib/i18n/i18n';
 
 interface OfficialPreviewNoticeProps {
-  text: (typeof OFFICIAL_PREVIEW_SERIES)[number]['strings'][Locale];
-  testId: string;
+  text: { title: string; description: ReactNode };
+  testId?: string;
   variant?: OfficialPreviewNoticeVariant;
 }
 
@@ -61,7 +58,7 @@ interface OfficialPreviewNoticesProps {
   variant?: OfficialPreviewNoticeVariant;
 }
 
-/** One notice for each preview among the series a page shows. */
+/** Calculator captions share the validation caveat. Accuracy warnings always stand alone. */
 export function OfficialPreviewNotices({
   series,
   model,
@@ -70,12 +67,40 @@ export function OfficialPreviewNotices({
   locale,
   variant,
 }: OfficialPreviewNoticesProps) {
-  return shownPreviews(series, model, scenario, precisions).map(({ id, strings }) => (
-    <OfficialPreviewNotice
-      key={id}
-      text={strings[locale]}
-      testId={`${id}-notice`}
-      variant={variant}
-    />
-  ));
+  const previews = shownPreviews(series, model, scenario, precisions);
+  const standard = previews.flatMap(({ id, strings }) =>
+    'name' in strings ? [{ id, name: strings.name, text: strings[locale] }] : [],
+  );
+  return previews.map(({ id, strings }) => {
+    if (variant === 'inline' && standard.length > 1 && 'name' in strings) {
+      if (id !== standard[0].id) return null;
+      const { title, chartDetail } = standard[0].text;
+      const description = (
+        <>
+          {standard.map((entry, index) => (
+            <span key={entry.id}>
+              {index > 0 && (locale === 'zh' ? '、' : ', ')}
+              <span
+                data-testid={`${entry.id}-notice`}
+                className="inline-block font-medium text-foreground"
+              >
+                {entry.name}
+              </span>
+            </span>
+          ))}
+          {locale === 'zh' ? '。' : '. '}
+          {chartDetail}
+        </>
+      );
+      return <OfficialPreviewNotice key={id} text={{ title, description }} variant={variant} />;
+    }
+    return (
+      <OfficialPreviewNotice
+        key={id}
+        text={strings[locale]}
+        testId={`${id}-notice`}
+        variant={variant}
+      />
+    );
+  });
 }

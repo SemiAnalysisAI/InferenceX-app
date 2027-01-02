@@ -19,7 +19,11 @@ import { GlobalFilterSelectionContext } from '@/providers/GlobalFilterContext';
 import { Button } from './button';
 import { Popover, PopoverContent, PopoverTrigger } from './popover';
 
-export function ShareButton({ className }: { className?: string } = {}) {
+export function ShareButton({
+  className,
+  description,
+  getUrl = buildShareUrl,
+}: { className?: string; description?: string; getUrl?: () => string } = {}) {
   const locale = useLocale();
   const t = {
     en: {
@@ -61,17 +65,17 @@ export function ShareButton({ className }: { className?: string } = {}) {
 
   useEffect(() => {
     if (!open) return;
-    const next = buildShareUrl();
+    const next = getUrl();
     setUrl(next);
     setCopied(false);
     queueMicrotask(() => {
       inputRef.current?.focus();
       inputRef.current?.select();
     });
-  }, [open]);
+  }, [open, getUrl]);
 
   const handleCopy = useCallback(async () => {
-    const target = url || buildShareUrl();
+    const target = url || getUrl();
     track('share_link_copied', { ...shareAnalyticsProperties(), ...modelProperties });
 
     try {
@@ -89,7 +93,7 @@ export function ShareButton({ className }: { className?: string } = {}) {
     clearTimeout(copiedTimerRef.current);
     copiedTimerRef.current = setTimeout(() => setCopied(false), 2000);
     window.dispatchEvent(new CustomEvent('inferencex:action'));
-  }, [url, modelProperties]);
+  }, [url, modelProperties, getUrl]);
 
   return (
     <Popover
@@ -125,7 +129,7 @@ export function ShareButton({ className }: { className?: string } = {}) {
         <div className="space-y-3">
           <div>
             <h4 className="text-sm font-medium">{t.title}</h4>
-            <p className="text-muted-foreground text-xs mt-0.5">{t.description}</p>
+            <p className="text-muted-foreground text-xs mt-0.5">{description ?? t.description}</p>
           </div>
           <div className="flex items-center gap-1.5">
             <input
@@ -135,7 +139,7 @@ export function ShareButton({ className }: { className?: string } = {}) {
               value={url}
               aria-label={t.inputLabel}
               onFocus={(event) => event.currentTarget.select()}
-              className="border-input bg-background h-11 flex-1 min-w-0 rounded-md border px-2 font-mono text-base outline-none md:h-8 md:text-xs"
+              className="border-input bg-background h-11 flex-1 min-w-0 rounded-md border px-2 font-mono text-base md:h-8 md:text-xs"
             />
             <Button
               data-testid="share-copy-button"

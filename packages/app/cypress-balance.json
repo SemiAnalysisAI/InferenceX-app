@@ -571,14 +571,14 @@
       },
       {
         "shard": 4,
-        "duration": 14263,
+        "duration": 14260,
         "specs": [
           "cypress/component/chart-selectors.cy.tsx",
           "cypress/component/chart-buttons.cy.tsx",
           "cypress/component/gpu-graph.cy.tsx",
           "cypress/component/powerx-point-details.cy.tsx",
           "cypress/component/profit-estimator-chart.cy.tsx",
-          "cypress/component/autumn-leaves-gutter.cy.tsx"
+          "cypress/component/video-workload-size.cy.tsx"
         ]
       },
       {

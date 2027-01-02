@@ -1,8 +1,10 @@
 'use client';
 
 import { ArrowRight, X } from 'lucide-react';
+import { usePathname } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { useClientPathname } from '@/hooks/useClientPathname';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { localePath, type Locale } from '@/lib/i18n/i18n';
@@ -14,6 +16,7 @@ import {
   markShown,
 } from '@/lib/nudges/persistence';
 import { dismissesOnAction } from '@/lib/nudges/policy';
+import { usesInlineHelpOnly } from '@/lib/nudges/inline-help';
 import { ACTIVE_NUDGES } from '@/lib/nudges/registry';
 import type { NudgeAction, NudgeDefinition, NudgeScope, NudgeTrigger } from '@/lib/nudges/types';
 import {
@@ -58,10 +61,29 @@ interface NudgeEngineProps {
   modalBodies?: Record<string, ReactNode>;
 }
 
-export function NudgeEngine({ scope, onlyIds, modalBodies }: NudgeEngineProps) {
+export function NudgeEngine(props: NudgeEngineProps) {
+  const pathname = useClientPathname(usePathname() ?? '');
+  const inlineOnly = props.scope === 'dashboard' && usesInlineHelpOnly(pathname);
+  // A shared layout survives navigation. Cancel queued prompts and remove an open toast
+  // when the policy changes without treating either as a reader dismissal.
+  return <NudgeSession key={inlineOnly ? 'inline' : 'all'} {...props} inlineOnly={inlineOnly} />;
+}
+
+function NudgeSession({
+  scope,
+  onlyIds,
+  modalBodies,
+  inlineOnly,
+}: NudgeEngineProps & { inlineOnly: boolean }) {
   const scopeNudges = useMemo(
-    () => ACTIVE_NUDGES.filter((n) => n.scope === scope && (!onlyIds || onlyIds.includes(n.id))),
-    [scope, onlyIds],
+    () =>
+      ACTIVE_NUDGES.filter(
+        (n) =>
+          n.scope === scope &&
+          (!inlineOnly || n.type === 'inline') &&
+          (!onlyIds || onlyIds.includes(n.id)),
+      ),
+    [scope, onlyIds, inlineOnly],
   );
 
   const initialBanners = useMemo(
@@ -117,6 +139,8 @@ export function NudgeEngine({ scope, onlyIds, modalBodies }: NudgeEngineProps) {
     // A PNG download can trigger a delayed star prompt while its Neon action is still open.
     // Skip this trigger before consuming the prompt's session allowance.
     if (def.type === 'toast' && document.querySelector('[data-block-nudge-toasts]')) return;
+    // A compact result can already be presenting an opening or a measurement sheet.
+    if (def.type === 'modal' && document.querySelector('[data-block-nudge-modals]')) return;
     if (
       def.type === 'inline' &&
       !isNudgeSlotMounted(def.content.slot ?? '') &&

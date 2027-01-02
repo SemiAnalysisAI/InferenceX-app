@@ -32,7 +32,59 @@ const measurements = (offset: number, runUrl?: string): InferenceData[] => [
   { ...point('h100', 'fp8', 30, 700 + offset, 4), power_tier: 'certified', run_url: runUrl },
 ];
 
+const legendPointCount = (hw: string) =>
+  legendState.current!.legendItems.find((item: { hw: string }) => item.hw === hw).pointCount;
+
 describe('ScatterGraph unofficial overlays', () => {
+  it('counts the rows for each visible precision and overlay run using the point-table filters', () => {
+    const urls = [
+      'https://github.com/o/r/actions/runs/123',
+      'https://github.com/o/r/actions/runs/456',
+    ];
+    inferenceState.current = {
+      ...baseInferenceState(),
+      selectedYAxisMetric: 'y_measuredAvgPower',
+      hideNonOptimal: true,
+    };
+    overlayState.current = {
+      ...baseOverlayState(),
+      isUnofficialRun: true,
+      activeOverlayHwTypes: new Set(['h100']),
+      allOverlayHwTypes: new Set(['h100']),
+      runIndexByUrl: { [urls[0]]: 0, [urls[1]]: 1 },
+      unofficialRunInfos: urls.map((url, index) => ({
+        id: index === 0 ? '123' : '456',
+        branch: `power-${index}`,
+        url,
+      })),
+    };
+    const { rerender, unmount } = mountChart({
+      workspaceLegend: true,
+      chartDefinition: chartDefinitions[0],
+      data: [...measurements(0), point('h100', 'fp4', 40, 600, 4)],
+      overlayData: {
+        data: [...measurements(-100, urls[0]), ...measurements(100, urls[1]).slice(0, 1)],
+        hardwareConfig: { h100: { ...HARDWARE_CONFIG.h100, suffix: '' } },
+        label: 'power comparison',
+      },
+    });
+    expect(legendPointCount('h100')).toBe(2);
+    expect(legendPointCount('overlay-run-123')).toBe(2);
+    inferenceState.current = { ...inferenceState.current, hideNonOptimal: false };
+    rerender();
+    expect(legendPointCount('h100')).toBe(3);
+    expect(legendPointCount('overlay-run-123')).toBe(3);
+    expect(legendPointCount('overlay-run-456')).toBe(1);
+    inferenceState.current = { ...inferenceState.current, selectedPrecisions: ['fp4', 'fp8'] };
+    rerender();
+    expect(legendPointCount('h100')).toBe(4);
+    overlayState.current = { ...overlayState.current, activeOverlayHwTypes: new Set<string>() };
+    rerender();
+    expect(legendPointCount('overlay-run-123')).toBe(0);
+    expect(legendPointCount('overlay-run-456')).toBe(0);
+    unmount();
+  });
+
   it('keeps Neon selections independent for official hardware and an overlay of the same GPU', () => {
     const url = 'https://github.com/o/r/actions/runs/123';
     const toggle = vi.fn();

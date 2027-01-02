@@ -219,6 +219,37 @@ describe('D3Chart data phase while zoomed', () => {
     expect(point.getAttribute('cy')).not.toBe(cy);
   });
 
+  it('keeps the zoomed domains when the available width and height change independently', async () => {
+    const chart = lineChart(undefined);
+    const domains: number[][] = [];
+    const sizes: number[][] = [];
+    const props: D3ChartProps<Datum> = {
+      ...chart,
+      zoom: { enabled: true, axes: 'both', preserveViewOnResize: true },
+      onRender: ({ width, height }) => sizes.push([width, height]),
+      onExportRender: ({ xScale, yScale }) => {
+        domains.push([...xScale.domain(), ...yScale.domain()].map(Number));
+      },
+    };
+    draw(props);
+    await zoomIn();
+    exportedPointPosition();
+    const [left, right, bottom, top] = domains[0];
+    expect(right - left).toBeLessThan(5);
+    expect(top - bottom).toBeLessThan(50);
+
+    draw({ ...props, margin: { top: 12, right: 400, bottom: 75, left: 40 } });
+    expect(sizes.at(-1)).toEqual([360, 313]);
+    exportedPointPosition();
+    draw(props);
+    expect(sizes.at(-1)).toEqual(sizes[0]);
+    exportedPointPosition();
+    expect(domains).toHaveLength(3);
+    for (const domain of domains.slice(1)) {
+      domain.forEach((value, i) => expect(value).toBeCloseTo(domains[0][i], 8));
+    }
+  });
+
   it('leaves roofline geometry to its zoom handler', async () => {
     draw(lineChart(undefined, 'two words'));
     const basePath = container.querySelector('.roofline-path')!.getAttribute('d');
@@ -277,6 +308,26 @@ describe('D3Chart log axis without a zoom', () => {
 });
 
 describe('D3Chart PNG export', () => {
+  it('passes the zoom of the exported axes to layers that lay out labels from scratch', async () => {
+    const zooms: number[] = [];
+    draw({
+      ...lineChart(undefined),
+      onExportRender: ({ sourceZoom, xScale, yScale }) => {
+        const [left, right] = xScale.domain().map(Number);
+        const [bottom, top] = yScale.domain().map(Number);
+        expect(sourceZoom).toBeCloseTo(5 / (right - left));
+        expect(sourceZoom).toBeCloseTo(50 / (top - bottom));
+        zooms.push(sourceZoom ?? 0);
+      },
+    });
+    exportedPointPosition();
+    await zoomIn();
+    exportedPointPosition();
+    expect(zooms).toHaveLength(2);
+    expect(zooms[0]).toBe(1);
+    expect(zooms[1]).toBeGreaterThan(1);
+  });
+
   it('draws the clone at the live zoom', async () => {
     draw(lineChart(undefined));
     const [cx, cy] = exportedPointPosition();

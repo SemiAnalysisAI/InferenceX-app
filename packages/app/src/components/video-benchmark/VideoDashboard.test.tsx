@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'bun:test';
 
-import { ThemeProvider } from '@/components/ui/theme-provider';
+import { ThemeProvider } from 'next-themes';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { APP_THEMES } from '@/lib/themes/themes';
 import {

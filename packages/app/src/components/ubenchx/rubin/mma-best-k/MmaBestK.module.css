@@ -1,0 +1,144 @@
+.reading {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  column-gap: 0.5rem;
+  margin-top: 0.125rem;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+.context {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.125rem 0.5rem;
+  margin-bottom: 0.25rem;
+}
+
+.reading .context [data-slot='select-trigger'] {
+  min-height: 2.75rem;
+  padding: 0;
+  gap: 0.375rem;
+  border: 0;
+  background: transparent;
+  border-radius: 0.25rem;
+}
+
+/* The sparse format includes its preliminary status, even with the reference hidden. */
+.reading .context [data-slot='select-value'] {
+  -webkit-line-clamp: unset;
+  text-align: start;
+  white-space: normal;
+}
+
+.context svg {
+  color: var(--brand);
+}
+
+.choices {
+  max-width: calc(100vw - 1.5rem);
+}
+
+.choices [role='option'] {
+  min-height: 2.75rem;
+  white-space: normal;
+}
+
+.rate {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.rate strong {
+  font-weight: 600;
+  font-size: var(--text-2xl);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.share {
+  position: relative;
+  justify-self: end;
+  justify-items: end;
+}
+
+/* Keep the meter with its percentage, separate from the chart's K colors. */
+.scale {
+  position: absolute;
+  inset: calc(100% + 0.25rem) 0 auto;
+  height: 2px;
+  background: var(--border);
+}
+
+.scale > span {
+  display: block;
+  height: 100%;
+  background: var(--brand);
+}
+
+.reading:not(:has(.share)) {
+  grid-template-columns: minmax(0, 1fr) max-content;
+  column-gap: 1.5rem;
+}
+
+.reading:not(:has(.share)) .context {
+  grid-column: auto;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-bottom: 0;
+}
+
+/* At lg the interactive legend sits alongside the bars. Below lg it is below the plot. */
+.keys {
+  display: flex;
+  grid-column: 1 / -1;
+  max-width: 24rem;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.5rem;
+  margin-top: 0.875rem;
+  font-size: var(--text-2xs);
+}
+
+.keys > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+
+@media (width >= 64rem) {
+  .keys {
+    display: none;
+  }
+}
+
+@media (width >= 40rem) {
+  .reading {
+    grid-template-columns: minmax(8rem, max-content) repeat(3, minmax(max-content, 1fr));
+    column-gap: 2rem;
+    max-width: 41rem;
+    margin-top: 1rem;
+  }
+
+  .context {
+    grid-column: auto;
+    flex-direction: column;
+    align-items: flex-start;
+    margin-bottom: 0;
+  }
+
+  .rate strong {
+    font-size: var(--text-title);
+  }
+
+  .reading:not(:has(.share)) {
+    grid-template-columns: auto max-content;
+    justify-content: start;
+  }
+}

@@ -437,6 +437,7 @@ export function MatmulPerformanceContent() {
       <UbenchxHub
         hardware="trainium3"
         current={TEST}
+        chartSummary={[t.metrics[metric], t.workloads[workload]]}
         chartControls={
           <>
             <Trn3Select

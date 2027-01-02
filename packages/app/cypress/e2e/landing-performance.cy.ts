@@ -1,3 +1,5 @@
+import { landingBenchmarkFixture } from '../support/landing-benchmark-fixture';
+
 type LayoutShiftEntry = PerformanceEntry & {
   hadRecentInput: boolean;
   value: number;
@@ -12,20 +14,35 @@ type LayoutShiftWindow = Cypress.AUTWindow & {
 
 function observeLayoutShifts(win: Cypress.AUTWindow) {
   let clsScore = 0;
-  const observer = new win.PerformanceObserver((list) => {
-    for (const entry of list.getEntries() as LayoutShiftEntry[]) {
+  function record(entries: PerformanceEntry[]) {
+    for (const entry of entries as LayoutShiftEntry[]) {
       if (!entry.hadRecentInput) clsScore += entry.value;
     }
-  });
+  }
+  const observer = new win.PerformanceObserver((list) => record(list.getEntries()));
   observer.observe({ type: 'layout-shift', buffered: true });
 
   (win as LayoutShiftWindow).__landingCls = {
-    disconnect: () => observer.disconnect(),
+    disconnect: () => {
+      record(observer.takeRecords());
+      observer.disconnect();
+    },
     score: () => clsScore,
   };
 }
 
+function interceptLandingBenchmark() {
+  cy.intercept('GET', '/api/v1/views/inference*', {
+    body: landingBenchmarkFixture().view,
+  }).as('acceleratorView');
+}
+
 function expectLowCls() {
+  // Include the swap from the prerendered placeholder to the measured comparison.
+  cy.wait('@acceleratorView');
+  cy.get('[data-testid="open-accelerator-comparison"]').should('be.visible');
+  cy.get('[data-testid="landing-accelerators"] dl').should('contain.text', '18M');
+  cy.document().then((doc) => doc.fonts.ready);
   cy.window()
     .then(
       (win) =>
@@ -80,8 +97,12 @@ describe('Landing page performance', () => {
             expect(copies[index].querySelector('img')!.getAttribute('alt')).to.equal('');
           }
           const hero = root.querySelector('[data-testid="compare-agentx-primary"]')!;
-          expect(card.getBoundingClientRect().bottom).to.be.at.most(
-            hero.getBoundingClientRect().top,
+          const news = root.querySelector('[data-testid="landing-latest-news"]')!;
+          expect(hero.getBoundingClientRect().bottom, 'benchmarks above supporters').to.be.at.most(
+            card.getBoundingClientRect().top,
+          );
+          expect(card.getBoundingClientRect().bottom, 'supporters above news').to.be.at.most(
+            news.getBoundingClientRect().top,
           );
           const more = card.querySelector<HTMLAnchorElement>(supportersLink)!;
           expect(more.pathname).to.equal(path === '/' ? '/quotes' : '/zh/quotes');
@@ -115,7 +136,9 @@ describe('Landing page performance', () => {
       expect(last.right).to.be.at.most(viewport.right + 1);
     });
     cy.press(Cypress.Keyboard.Keys.TAB);
-    cy.get('[data-testid="compare-agentx-revenue-calculator-link"]').should('have.focus');
+    cy.get('[data-testid="landing-latest-news"] [data-testid="news-feed-prompt"]').should(
+      'have.focus',
+    );
   });
 
   it('opens the localized Google quote from the focused logo', () => {
@@ -135,9 +158,12 @@ describe('Landing page performance', () => {
 
   it('does not shift when client JavaScript hydrates after first paint', () => {
     cy.viewport(412, 823);
+    interceptLandingBenchmark();
     cy.request('/')
       .its('body')
       .should('contain', 'InferenceX supporters')
+      .and('contain', 'Accelerator benchmarks')
+      .and('contain', 'data-testid="landing-accelerators"')
       .and('contain', 'href="/quotes#quote-minimax"')
       .and('not.contain', 'data-testid="launch-banner"')
       .and('not.contain', 'data-banner-variant=')
@@ -171,6 +197,7 @@ describe('Landing page performance', () => {
 
   it('ignores an old banner dismissal without shifting content', () => {
     cy.viewport(412, 823);
+    interceptLandingBenchmark();
     cy.visit('/', {
       onBeforeLoad(win) {
         win.localStorage.setItem('inferencex-trainium3-glm-5-2-banner-dismissed', '1');
@@ -182,6 +209,28 @@ describe('Landing page performance', () => {
     cy.get('[data-testid="launch-banner"]').should('not.exist');
     cy.get(supportersLink).find('span:visible').should('have.text', 'Supporters');
     expectLowCls();
+  });
+
+  it('reserves the desktop comparison and its localized notes while data loads', () => {
+    const hero = '[data-testid="landing-accelerators"]';
+    const response = Promise.withResolvers<void>();
+    cy.viewport(1440, 1080);
+    cy.intercept('GET', '/api/v1/views/inference*', async (request) => {
+      await response.promise;
+      request.reply({ body: landingBenchmarkFixture().view });
+    }).as('acceleratorView');
+    cy.visit('/zh', { onBeforeLoad: observeLayoutShifts });
+    cy.get(`${hero} [role="status"]`).should('be.visible').and('contain.text', '正在加载基准测试');
+    cy.get(hero)
+      .should('contain.text', '主机内存按配置计费')
+      .then(($hero) => {
+        const pendingHeight = $hero[0].getBoundingClientRect().height;
+        response.resolve();
+        expectLowCls();
+        cy.get(hero).should(($loaded) => {
+          expect($loaded[0].getBoundingClientRect().height).to.be.closeTo(pendingHeight, 3);
+        });
+      });
   });
 
   it('loads the supporter images without extra logo variants on mobile', () => {
@@ -219,7 +268,7 @@ describe('Landing page performance', () => {
     });
   });
 
-  it('preloads only the default font and no supporter logos', () => {
+  it('uses system fonts and preloads neither fonts nor supporter logos', () => {
     cy.request('/').then((response) => {
       const linkHeader = String(response.headers.link ?? '');
       const body = String(response.body ?? '');
@@ -233,9 +282,9 @@ describe('Landing page performance', () => {
       };
 
       for (const entry of linkHeader.split(',')) {
-        if (!/\brel=preload\b/u.test(entry)) continue;
+        if (!/\brel="?preload\b/u.test(entry)) continue;
         add(
-          entry.match(/\bas="(?<as>[^"]+)"/u)?.groups?.as,
+          entry.match(/\bas="?(?<as>[^";\s]+)/u)?.groups?.as,
           entry.match(/<(?<url>[^>]+)>/u)?.groups?.url,
         );
       }
@@ -247,7 +296,7 @@ describe('Landing page performance', () => {
         );
       }
 
-      expect([...fonts]).to.have.length(1);
+      expect([...fonts]).to.have.length(0);
       expect([...logos]).to.have.length(0);
     });
   });

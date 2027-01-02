@@ -13,6 +13,7 @@ import { ResultContext, sourceLinkClassName } from '@/components/ui/result-conte
 import { heatmapDataUrl } from '../../heatmap-image';
 import { MethodologyFold } from '../../MethodologyFold';
 import { UbenchxHub } from '../../UbenchxHub';
+import styles from '../../ubenchx.module.css';
 import { coreProfileCsvTable } from './csv';
 import { ASCEND_CORE_MEMORY_PROFILE, type CoreProfilePanel } from './result';
 
@@ -144,14 +145,18 @@ function Panel({ panel, max, text }: { panel: CoreProfilePanel; max: number; tex
     });
   };
   return (
-    <section ref={panelRef} className="space-y-2 min-w-0" data-testid={id}>
-      <h3 className="text-sm font-medium">
+    <section
+      ref={panelRef}
+      className="min-w-0 space-y-2 border-t border-border pt-3"
+      data-testid={id}
+    >
+      <h3 className="text-base font-semibold">
         {panel.coreType === 'cube' ? 'Cube' : 'Vector'} · {text[panel.launchMode]}
       </h3>
       <svg
         ref={svgRef}
         viewBox="0 0 420 420"
-        className="w-full max-w-md"
+        className="w-full max-w-lg"
         role="img"
         tabIndex={0}
         aria-label={`${panel.coreType}, ${text[panel.launchMode]}, ${text.units}`}
@@ -312,7 +317,7 @@ function AscendCoreProfiles() {
             hidePngAspectRatio
             onExportCsv={csv}
             exportFileName={`InferenceX_${ID}`}
-            className="md:absolute md:right-6 md:top-6 md:z-10 md:mb-0"
+            className="md:absolute md:z-10 md:mb-0"
           />
           <div id={ID} data-export-width="live" className="min-w-0">
             <figcaption className="md:pr-24">
@@ -321,23 +326,25 @@ function AscendCoreProfiles() {
                 <HeadingQualifier>{t.subtitle}</HeadingQualifier>
               </Heading>
             </figcaption>
-            <div className="mt-3 space-y-6">
-              <p className="text-sm text-muted-foreground">{t.limits}</p>
-              <div className="space-y-1 max-w-lg">
-                <p className="text-sm">{t.units}</p>
-                <div
-                  className="h-4 rounded-sm"
-                  style={{
-                    background: `linear-gradient(to right, ${Array.from({ length: 11 }, (_, i) => `${d3.interpolateReds(i / 10)} ${i * 10}%`).join(', ')})`,
-                  }}
-                />
-                <div className="flex justify-between text-xs tabular-nums">
-                  <span>0</span>
-                  <span>{result.colorLimits[1].toFixed(2)}</span>
+            <div className="mt-3 space-y-4">
+              <div className="grid gap-3 lg:grid-cols-2 lg:gap-8">
+                <div className="max-w-lg space-y-1.5">
+                  <p className="text-sm">{t.units}</p>
+                  <div
+                    className="h-4 rounded-sm"
+                    style={{
+                      background: `linear-gradient(to right, ${Array.from({ length: 11 }, (_, i) => `${d3.interpolateReds(i / 10)} ${i * 10}%`).join(', ')})`,
+                    }}
+                  />
+                  <div className="flex justify-between text-xs tabular-nums">
+                    <span>0</span>
+                    <span>{result.colorLimits[1].toFixed(2)}</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{t.sharedScale}</p>
                 </div>
-                <p className="text-xs text-muted-foreground">{t.sharedScale}</p>
+                <p className="max-w-prose text-sm leading-5 text-muted-foreground">{t.limits}</p>
               </div>
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+              <div className="grid min-w-0 grid-cols-1 gap-6 sm:grid-cols-2 lg:gap-8">
                 {result.panels.map((panel) => (
                   <Panel key={panel.condition} panel={panel} max={result.colorLimits[1]} text={t} />
                 ))}
@@ -353,9 +360,12 @@ function AscendCoreProfiles() {
               </div>
               <div
                 className="no-export mt-3 overflow-x-auto"
+                role="region"
+                aria-label={t.hardware}
+                tabIndex={0}
                 data-testid="core-profile-device-specs"
               >
-                <table className="w-full text-left text-xs text-muted-foreground tabular-nums">
+                <table className={styles.specs}>
                   <thead>
                     <tr className={TABLE_HEAD_ROW_STYLE}>
                       {[t.device, t.hardware, t.driver, t.runtime].map((header) => (
@@ -409,7 +419,7 @@ export function CoreMemoryProfileContent() {
   return (
     <div className="flex flex-col gap-4">
       <UbenchxHub hardware="huawei" current={TEST} />
-      <section data-testid="ascend-core-profiles">
+      <section className={styles.result} data-testid="ascend-core-profiles">
         <AscendCoreProfiles />
       </section>
     </div>

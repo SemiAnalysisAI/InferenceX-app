@@ -1,12 +1,12 @@
 'use client';
 
-import { ArrowLeft, ArrowRight } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { ArrowDown, ArrowLeft, ArrowRight, ChevronDown } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
 
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { ExternalLinkIcon } from '@/components/ui/external-link-icon';
+import { Heading } from '@/components/ui/heading';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -26,7 +26,8 @@ import {
 import { track } from '@/lib/analytics/analytics';
 import { useSearchTracking } from '@/lib/analytics/use-search-tracking';
 import { useLocale } from '@/lib/i18n/use-locale';
-import { getDatasetDescription } from './dataset-description';
+import { CacheMeter } from './cache-meter';
+import { datasetQualifier, getDatasetDescription } from './dataset-description';
 import { compact, formatPct, formatShare, localeNumber, perConversation } from './format';
 import { AGENTX_ROUTE } from '@/lib/routing/dashboard-routes';
 
@@ -146,6 +147,7 @@ export function DatasetDetail({
 }) {
   const { data: dataset, isLoading, isError, refetch } = useDataset(slug, initialDataset);
   const [searchInput, setSearchInput] = useState('');
+  const conversationsRef = useRef<HTMLElement>(null);
   useSearchTracking('datasets_conversations_searched', searchInput, { slug });
   const [{ search, sort, page }, setConversationQuery] = useState({
     search: '',
@@ -239,31 +241,56 @@ export function DatasetDetail({
 
   const s = dataset.summary ?? {};
   const description = getDatasetDescription(dataset, locale);
+  const qualifier = datasetQualifier(dataset);
   const cd = dataset.chart_data ?? {};
+  const models = Object.entries<number>(s.modelMix ?? {}).toSorted((a, b) => b[1] - a[1]);
+  const mostTurns = models[0]?.[1] ?? 0;
   const total = convs?.total ?? 0;
   const pageCount = Math.ceil(total / PAGE);
+  function changePage(direction: 'prev' | 'next') {
+    const next = direction === 'prev' ? Math.max(0, page - 1) : Math.min(pageCount - 1, page + 1);
+    track('datasets_conversations_page_changed', { direction, page: next });
+    setConversationQuery((current) => ({ ...current, page: next }));
+    conversationsRef.current?.focus({ preventScroll: true });
+    conversationsRef.current?.scrollIntoView?.({ block: 'start' });
+  }
 
   return (
-    <div className="min-h-svh flex flex-col gap-6">
+    <div className="mx-auto flex min-h-svh max-w-7xl flex-col gap-4 pt-2 pb-8 sm:gap-6">
       <div>
-        <IntentPrefetchLink
-          href={`${prefix}${AGENTX_ROUTE.path}`}
-          className="inline-flex min-h-8 items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+        <nav
+          aria-label={dataset.label}
+          className="flex flex-wrap items-center justify-between gap-x-3"
         >
-          <ArrowLeft aria-hidden="true" className="size-4" />
-          {t.breadcrumbDatasets}
-        </IntentPrefetchLink>
-        <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2">
-          <h1 className="text-2xl font-semibold text-foreground">{dataset.label}</h1>
-          <div className="flex items-center gap-2 text-sm">
-            <span className="font-mono text-muted-foreground">{dataset.variant}</span>
+          <IntentPrefetchLink
+            href={`${prefix}${AGENTX_ROUTE.path}`}
+            className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            {t.breadcrumbDatasets}
+          </IntentPrefetchLink>
+          <a
+            href="#conversations"
+            onClick={() => track('datasets_conversations_opened', { slug })}
+            className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand hover:underline"
+          >
+            {t.conversations}
+            <ArrowDown className="size-4" aria-hidden="true" />
+          </a>
+        </nav>
+        <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3">
+          <Heading as="h1" level="page" className="text-title text-balance wrap-anywhere">
+            {dataset.label}
+          </Heading>
+          <div className="flex flex-wrap items-center gap-x-3 text-sm">
+            {qualifier && <span className="wrap-anywhere text-muted-foreground">{qualifier}</span>}
             {dataset.hf_url && (
               <a
                 href={dataset.hf_url}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => track('datasets_hf_link_clicked', { slug })}
-                className="group text-brand hover:underline"
+                className="group inline-flex min-h-11 items-center text-brand hover:underline"
               >
                 {t.viewOnHf}
                 <ExternalLinkIcon aria-hidden="true" />
@@ -274,26 +301,24 @@ export function DatasetDetail({
         {description && (
           <p
             data-testid="dataset-description"
-            className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground"
+            className="mt-1 max-w-measure text-sm leading-5 text-pretty text-muted-foreground wrap-anywhere sm:mt-2 sm:leading-6"
           >
             {description}
           </p>
         )}
       </div>
 
-      <Card className="p-4">
-        <div className="grid gap-4 lg:grid-cols-[1.1fr_1fr]">
+      <div className="border-y border-border py-3 sm:py-4">
+        <div className="grid gap-4 xl:grid-cols-2 xl:gap-8">
           <section className="min-w-0" aria-labelledby="dataset-overview-group">
-            <h2
-              id="dataset-overview-group"
-              className="mb-2 text-xs font-medium text-muted-foreground"
-            >
+            <h2 id="dataset-overview-group" className="mb-2 text-base font-semibold">
               {t.overviewGroup}
             </h2>
-            <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-2">
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 sm:grid-cols-4">
               <Stat
                 label={t.conversations}
                 value={localeNumber(dataset.conversation_count, locale)}
+                valueClassName="font-semibold text-brand"
               />
               <Stat
                 label={t.medianReqConvo}
@@ -307,13 +332,10 @@ export function DatasetDetail({
             </dl>
           </section>
           <section className="min-w-0" aria-labelledby="dataset-agent-mix-group">
-            <h2
-              id="dataset-agent-mix-group"
-              className="mb-2 text-xs font-medium text-muted-foreground"
-            >
+            <h2 id="dataset-agent-mix-group" className="mb-2 text-base font-semibold">
               {t.agentMixGroup}
             </h2>
-            <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-2">
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 sm:grid-cols-4">
               <Stat
                 label={t.medianSubagents}
                 value={perConversation(s.medianSubagentsPerTrace, locale)}
@@ -322,33 +344,56 @@ export function DatasetDetail({
                 label={t.meanSubagents}
                 value={perConversation(s.meanSubagentsPerTrace, locale)}
               />
-              <Stat label={t.cachedInput} value={formatPct(s.cachedPct)} />
+              <Stat
+                label={t.cachedInput}
+                value={formatPct(s.cachedPct)}
+                valueClassName="font-semibold text-(--ix-series-a)"
+                detail={<CacheMeter fraction={s.cachedPct} />}
+              />
               <Stat label={t.totalTokens} value={compact((s.totalIn ?? 0) + (s.totalOut ?? 0))} />
             </dl>
           </section>
         </div>
-        {s.modelMix && Object.keys(s.modelMix).length > 0 && (
-          <div className="mt-4 border-t border-border/20 pt-3">
-            <div className="mb-1.5 text-xs font-medium text-muted-foreground">{t.modelMix}</div>
-            <div className="flex flex-wrap gap-2">
-              {Object.entries(s.modelMix)
-                .toSorted((a, b) => b[1] - a[1])
-                .map(([model, count]) => (
-                  <span
-                    key={model}
-                    className="rounded-md border border-border/30 px-2 py-0.5 text-xs text-foreground"
-                  >
-                    {model} <span className="text-muted-foreground">{compact(count)}</span>
-                  </span>
-                ))}
-            </div>
-          </div>
+        {models.length > 0 && (
+          <details
+            className="group mt-4 border-t border-border"
+            onToggle={(event) =>
+              track('datasets_model_mix_toggled', { slug, enabled: event.currentTarget.open })
+            }
+          >
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium text-brand [&::-webkit-details-marker]:hidden">
+              {t.modelMix}
+              <span className="ml-auto text-xs font-normal tabular-nums text-muted-foreground">
+                {t.modelSuffix(models.length)}
+              </span>
+              <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <dl className="grid gap-y-2 text-xs sm:text-sm">
+              {models.map(([model, count]) => (
+                <div
+                  key={model}
+                  className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[15rem_1fr]"
+                >
+                  <dt className="wrap-anywhere">{model}</dt>
+                  <dd className="flex items-center gap-3 tabular-nums">
+                    <span className="h-1.5 flex-1 bg-muted" aria-hidden="true">
+                      <span
+                        className="block h-full bg-brand"
+                        style={{ width: mostTurns ? `${(count / mostTurns) * 100}%` : '0%' }}
+                      />
+                    </span>
+                    <span className="min-w-12 text-right">{localeNumber(count, locale)}</span>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </details>
         )}
-      </Card>
+      </div>
 
-      <section className="flex flex-col gap-3">
+      <section id="distributions" className="flex scroll-mt-24 flex-col gap-3">
         <h2 className="text-lg font-semibold text-foreground">{t.distributions}</h2>
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-x-10 gap-y-5 lg:grid-cols-2">
           <DistributionCard
             title={t.inputTokensPerTurn}
             unit="tokens"
@@ -357,12 +402,14 @@ export function DatasetDetail({
           />
           <DistributionCard
             title={t.outputTokensPerTurn}
+            segment="output"
             unit="tokens"
             scale="log"
             distribution={cd.outputTokensPerTurn}
           />
           <DistributionCard
             title={t.uncachedInputPerReq}
+            segment="uncached"
             unit="tokens"
             scale="log"
             distribution={cd.uncachedInputTokensPerTurn}
@@ -381,6 +428,7 @@ export function DatasetDetail({
           />
           <DistributionCard
             title={t.subagentOsl}
+            segment="output"
             subtitle={t.subagentOslSub}
             unit="tokens"
             scale="log"
@@ -388,6 +436,7 @@ export function DatasetDetail({
           />
           <DistributionCard
             title={t.cachedFraction}
+            segment="cached"
             unit=""
             distribution={cd.cachedFractionPerTurn}
             formatValue={formatPct}
@@ -395,20 +444,30 @@ export function DatasetDetail({
         </div>
       </section>
 
-      <section className="flex flex-col gap-3">
+      <section
+        id="conversations"
+        ref={conversationsRef}
+        tabIndex={-1}
+        aria-labelledby="conversations-heading"
+        className="flex min-w-0 scroll-mt-24 flex-col gap-3 border-t border-border pt-5"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-foreground">
+          <h2 id="conversations-heading" className="text-lg font-semibold text-foreground">
             {t.conversations}{' '}
-            <span className="text-sm font-normal text-muted-foreground">({total})</span>
+            {convs && (
+              <span className="text-sm font-normal tabular-nums text-muted-foreground">
+                ({localeNumber(total, locale)})
+              </span>
+            )}
           </h2>
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+          <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-2 sm:w-auto">
             <Input
-              type="text"
+              type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder={t.searchPlaceholder}
               aria-label={t.searchAria}
-              className="w-full px-2 sm:w-40"
+              className="w-full min-w-0 px-2 sm:w-52"
             />
             <Select
               value={sort}
@@ -421,7 +480,7 @@ export function DatasetDetail({
                 track('datasets_conversations_sorted', { mode: v });
               }}
             >
-              <SelectTrigger className="w-full sm:w-[12rem]" aria-label={t.sortAria}>
+              <SelectTrigger className="w-auto sm:w-[12rem]" aria-label={t.sortAria}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -435,76 +494,92 @@ export function DatasetDetail({
           </div>
         </div>
 
-        <Card className="overflow-hidden p-0 md:p-0">
-          <div className="overflow-x-auto" data-testid="dataset-conversations-table-scroll">
-            <table className="w-full min-w-[40rem] text-sm">
-              <thead className="border-b border-border/20 bg-muted/30 text-xs text-muted-foreground">
-                <tr>
-                  <th className="px-3 py-2 text-left font-medium">{t.thConversation}</th>
-                  <th className="px-3 py-2 text-right font-medium">{t.thTurns}</th>
-                  <th className="px-3 py-2 text-right font-medium">{t.thSubagents}</th>
-                  <th className="px-3 py-2 text-right font-medium">{t.thInput}</th>
-                  <th className="px-3 py-2 text-right font-medium">{t.thOutput}</th>
-                  <th className="px-3 py-2 text-right font-medium">{t.thCached}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(convs?.items ?? []).map((c) => {
-                  const cachedPct = formatShare(c.total_cached, c.total_in);
-                  return (
-                    <tr
-                      key={c.conv_id}
-                      className="border-b border-border/20 last:border-0 hover:bg-accent/40"
-                    >
-                      <td className="px-3 py-2">
-                        <IntentPrefetchLink
-                          href={`${prefix}${AGENTX_ROUTE.path}/${slug}/conversations/${encodeURIComponent(c.conv_id)}`}
-                          onClick={() => track('datasets_conversation_clicked', { slug })}
-                          className="font-mono text-xs text-brand hover:underline"
+        <div data-testid="dataset-conversations-table-scroll">
+          <table
+            className="w-full text-sm max-md:block"
+            aria-labelledby="conversations-heading"
+            aria-busy={paginationPending}
+          >
+            <thead className="border-b border-border bg-muted text-xs text-muted-foreground max-md:sr-only">
+              <tr>
+                <th className="px-3 py-2 text-left font-medium">{t.thConversation}</th>
+                <th className="px-3 py-2 text-right font-medium">{t.thTurns}</th>
+                <th className="px-3 py-2 text-right font-medium">{t.thSubagents}</th>
+                <th className="px-3 py-2 text-right font-medium">{t.thInput}</th>
+                <th className="px-3 py-2 text-right font-medium">{t.thOutput}</th>
+                <th className="px-3 py-2 text-right font-medium">{t.thCached}</th>
+              </tr>
+            </thead>
+            <tbody className="max-md:block">
+              {(convs?.items ?? []).map((c) => {
+                const cachedPct = formatShare(c.total_cached, c.total_in);
+                return (
+                  <tr
+                    key={c.conv_id}
+                    className="relative border-b border-border hover:bg-accent/40 focus-within:bg-accent/40 max-md:grid max-md:grid-cols-[0.8fr_1.3fr_repeat(3,1fr)] max-md:gap-x-1 max-md:pb-3"
+                  >
+                    <td className="col-span-full min-w-0 md:px-3">
+                      <IntentPrefetchLink
+                        href={`${prefix}${AGENTX_ROUTE.path}/${slug}/conversations/${encodeURIComponent(c.conv_id)}`}
+                        onClick={() => track('datasets_conversation_clicked', { slug })}
+                        className="inline-flex min-h-11 max-w-full items-center gap-2 py-2 font-mono text-xs text-brand hover:underline max-md:after:absolute max-md:after:inset-0"
+                      >
+                        <span className="wrap-anywhere">{c.conv_id}</span>
+                        <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+                      </IntentPrefetchLink>
+                      {c.models.length > 0 && (
+                        <span className="ml-2 text-xs text-muted-foreground">
+                          {t.modelSuffix(c.models.length)}
+                        </span>
+                      )}
+                    </td>
+                    {[
+                      [t.thTurns, c.num_turns],
+                      [t.thSubagents, c.num_subagent_groups],
+                      [t.thInput, compact(c.total_in)],
+                      [t.thOutput, compact(c.total_out)],
+                      [t.thCached, cachedPct],
+                    ].map(([label, value]) => (
+                      <td
+                        key={label}
+                        className="min-w-0 tabular-nums wrap-anywhere md:px-3 md:py-2 md:text-right"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="block text-xs text-muted-foreground md:hidden"
                         >
-                          {c.conv_id.slice(0, 20)}…
-                        </IntentPrefetchLink>
-                        {c.models.length > 0 && (
-                          <span className="ml-2 text-2xs text-muted-foreground">
-                            {t.modelSuffix(c.models.length)}
-                          </span>
-                        )}
+                          {label}
+                        </span>
+                        {value}
                       </td>
-                      <td className="px-3 py-2 text-right tabular-nums">{c.num_turns}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{c.num_subagent_groups}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{compact(c.total_in)}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{compact(c.total_out)}</td>
-                      <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
-                        {cachedPct}
-                      </td>
-                    </tr>
-                  );
-                })}
-                {isFetching && !convs && (
-                  <tr>
-                    <td colSpan={6} className="px-3 py-8 text-center text-xs text-muted-foreground">
-                      {t.loadingConversations}
-                    </td>
+                    ))}
                   </tr>
-                )}
-                {conversationsError && !convs && (
-                  <tr>
-                    <td colSpan={6} className="px-3 py-8 text-center text-xs text-destructive">
-                      {t.conversationsError}
-                    </td>
-                  </tr>
-                )}
-                {!isFetching && !conversationsError && (convs?.items.length ?? 0) === 0 && (
-                  <tr>
-                    <td colSpan={6} className="px-3 py-8 text-center text-xs text-muted-foreground">
-                      {t.noMatch}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </Card>
+                );
+              })}
+              {isFetching && !convs && (
+                <tr>
+                  <td colSpan={6} className="px-3 py-8 text-center text-xs text-muted-foreground">
+                    {t.loadingConversations}
+                  </td>
+                </tr>
+              )}
+              {conversationsError && !convs && (
+                <tr>
+                  <td colSpan={6} className="px-3 py-8 text-center text-xs text-destructive">
+                    {t.conversationsError}
+                  </td>
+                </tr>
+              )}
+              {!isFetching && !conversationsError && (convs?.items.length ?? 0) === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-3 py-8 text-center text-xs text-muted-foreground">
+                    {t.noMatch}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
 
         {pageCount > 1 && (
           <div className="flex items-center justify-center gap-3 text-sm">
@@ -513,16 +588,12 @@ export function DatasetDetail({
               variant="outline"
               size="xs"
               disabled={paginationPending || page === 0}
-              onClick={() => {
-                const next = Math.max(0, page - 1);
-                track('datasets_conversations_page_changed', { direction: 'prev', page: next });
-                setConversationQuery((current) => ({ ...current, page: next }));
-              }}
+              onClick={() => changePage('prev')}
             >
               <ArrowLeft aria-hidden="true" />
               {t.prev}
             </Button>
-            <span className="text-muted-foreground tabular-nums">
+            <span aria-live="polite" className="text-center text-muted-foreground tabular-nums">
               {t.pageOf(page + 1, pageCount)}
             </span>
             <Button
@@ -530,11 +601,7 @@ export function DatasetDetail({
               variant="outline"
               size="xs"
               disabled={paginationPending || page >= pageCount - 1}
-              onClick={() => {
-                const next = Math.min(pageCount - 1, page + 1);
-                track('datasets_conversations_page_changed', { direction: 'next', page: next });
-                setConversationQuery((current) => ({ ...current, page: next }));
-              }}
+              onClick={() => changePage('next')}
             >
               {t.next}
               <ArrowRight aria-hidden="true" />

@@ -18,25 +18,30 @@ const intersects = (a: Box, b: Box): boolean =>
 const OVERLAY_WIDTHS = [768, 880, 1024, 1280] as const;
 const FLOW_WIDTH = 500;
 
-function assertHeaderClearsToolbar(width: number) {
+function assertToolbarClearance(width: number, view: 'chart' | 'table') {
   cy.viewport(width, 900);
+  // In chart mode the axes carry the title. The h2 remains for assistive technology.
+  const content = view === 'chart' ? 'svg[data-testid="d3-chart-svg"]' : 'h2';
   cy.get('[data-testid="chart-figure"]')
     .first()
     .within(() => {
       cy.get('.export-buttons').should('be.visible');
-      cy.get('h2').should('be.visible');
-      cy.get('.export-buttons').then(($toolbar) => {
-        const toolbar = boxOf($toolbar);
-        cy.get('h2').then(($title) => {
-          const title = boxOf($title);
+      cy.get('h2').should('not.be.empty');
+      cy.get(content)
+        .first()
+        .should('be.visible')
+        .and(($content) => {
+          const target = boxOf($content);
+          const toolbar = boxOf(
+            $content.closest('[data-testid="chart-figure"]').find('.export-buttons'),
+          );
           expect(
-            intersects(title, toolbar),
-            `title ${JSON.stringify(title)} must not intersect toolbar ${JSON.stringify(
+            intersects(target, toolbar),
+            `${content} ${JSON.stringify(target)} must not intersect toolbar ${JSON.stringify(
               toolbar,
             )} at ${width}px`,
           ).to.eq(false);
         });
-      });
     });
 }
 
@@ -52,13 +57,13 @@ describe('chart header toolbar overlap', () => {
   });
 
   for (const width of OVERLAY_WIDTHS) {
-    it(`chart view: title and toolbar do not overlap at ${width}px`, () => {
-      assertHeaderClearsToolbar(width);
+    it(`chart view: plot and toolbar do not overlap at ${width}px`, () => {
+      assertToolbarClearance(width, 'chart');
     });
   }
 
-  it(`chart view: title and toolbar do not overlap at ${FLOW_WIDTH}px (normal-flow toolbar)`, () => {
-    assertHeaderClearsToolbar(FLOW_WIDTH);
+  it(`chart view: plot and toolbar do not overlap at ${FLOW_WIDTH}px (normal-flow toolbar)`, () => {
+    assertToolbarClearance(FLOW_WIDTH, 'chart');
   });
 
   it('table view: title and toolbar do not overlap across widths', () => {
@@ -69,7 +74,7 @@ describe('chart header toolbar overlap', () => {
       .click();
     cy.get('[data-testid="chart-figure"]').first().find('table').should('be.visible');
     for (const width of [...OVERLAY_WIDTHS, FLOW_WIDTH]) {
-      assertHeaderClearsToolbar(width);
+      assertToolbarClearance(width, 'table');
     }
     cy.get('[data-testid="chart-figure"]')
       .first()

@@ -93,7 +93,7 @@ export function dieSharingGroupsTests() {
       cy.contains('h2', 'Ascend 950PR die sharing groups')
         .should('be.visible')
         .and('not.contain', 'digitized');
-      cy.contains('legend', 'Chart config').should('not.exist');
+      cy.get('#ubenchx-controls').should('not.exist');
 
       cy.get(CELLS).should('have.length', 36);
       cy.get(`[data-testid="${ID}-cpu"]`).should('have.length', 4);

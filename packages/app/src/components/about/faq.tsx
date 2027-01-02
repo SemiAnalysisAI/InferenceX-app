@@ -1,9 +1,5 @@
 import type { FaqItem } from './faq-shared';
-import {
-  ARTICLE_H2_CLASS,
-  READING_LINK_CLASS,
-  READING_SECTION_CLASS,
-} from '@/components/ui/reading-layout';
+import { ARTICLE_H2_CLASS, READING_LINK_CLASS } from '@/components/ui/reading-layout';
 import { cn } from '@/lib/shared/utils';
 
 import { FaqQuestionLink } from './faq-question-link';
@@ -28,16 +24,22 @@ export function buildFaqJsonLd(items: readonly FaqItem[], inLanguage?: string) {
 
 export function FaqList({ title, items }: { title: string; items: readonly FaqItem[] }) {
   return (
-    <section className={READING_SECTION_CLASS}>
-      <h2 className={cn(ARTICLE_H2_CLASS, 'mb-6')}>{title}</h2>
-      <dl className="divide-y divide-border/30">
+    <section
+      id="faq"
+      aria-labelledby="faq-title"
+      className="scroll-mt-24 border-t border-border pt-6 md:pt-8"
+    >
+      <h2 id="faq-title" className={cn(ARTICLE_H2_CLASS, 'mb-4')}>
+        {title}
+      </h2>
+      <dl className="divide-y divide-border">
         {items.map((item) => (
           <div
             id={item.id}
             key={item.id}
-            className="flex scroll-mt-24 flex-col gap-2 py-5 first:pt-0 last:pb-0"
+            className="flex scroll-mt-24 flex-col gap-1 py-4 first:pt-0 last:pb-0 target:[&_dt]:text-brand-fill md:gap-2 md:py-5"
           >
-            <dt className="min-w-0 font-semibold">
+            <dt className="min-w-0 leading-snug font-semibold">
               <FaqQuestionLink id={item.id} question={item.question} />
             </dt>
             <dd className="min-w-0 leading-reading text-foreground">
@@ -60,7 +62,12 @@ export function FaqList({ title, items }: { title: string; items: readonly FaqIt
                 </p>
               )}
               {item.list && (
-                <ul className="mt-3 ml-5 list-disc space-y-2 first:mt-0">
+                <ul
+                  className={cn(
+                    'mt-3 ml-5 list-disc space-y-2 marker:text-muted-foreground first:mt-0',
+                    item.id === 'faq-models' && 'sm:columns-2 sm:gap-8 [&_li]:break-inside-avoid',
+                  )}
+                >
                   {item.list.map((listItem) => (
                     <li key={listItem}>{listItem}</li>
                   ))}

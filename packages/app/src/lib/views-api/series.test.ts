@@ -683,6 +683,16 @@ describe('buildInferenceSeries', () => {
       true,
       true,
     ]);
+
+    // An explicit as-of date draws the two configurations on a single snapshot.
+    const curveDate = '2026-03-02';
+    const pinned = buildInferenceSeries(rows, { ...BASE_OPTIONS, curveDate });
+    expect(pinned.series[0].points).toMatchObject([
+      { date: '2026-02-01', curveDate, frontier: false },
+      { date: '2026-03-01', curveDate, frontier: true },
+    ]);
+    expect(pinned.curves).toHaveLength(1);
+    expect(pinned.curves[0].date).toBe(curveDate);
   });
 
   it('builds one frontier per precision for configs of one GPU', () => {

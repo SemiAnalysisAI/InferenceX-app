@@ -13,7 +13,7 @@ const twMerge = extendTailwindMerge({
       container: ['measure'],
       leading: ['reading'],
       text: ['title'],
-      tracking: ['eyebrow', 'heading'],
+      tracking: ['heading'],
     },
   },
 });

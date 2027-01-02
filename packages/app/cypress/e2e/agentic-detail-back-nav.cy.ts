@@ -136,26 +136,31 @@ function interceptChart(): void {
     const model = dbKeyFor[new URL(request.url).searchParams.get('model') ?? ''];
     request.reply({ body: benchmarks.filter((b) => b.model === model) });
   }).as('benchmarks');
-  interceptBenchmarkPresence({ trace: tracedIds });
+  interceptBenchmarkPresence({ trace: tracedIds }).as('tracePresence');
   interceptDetailPage();
 }
 
 function visitChart(path: string): void {
   interceptChart();
   const separator = path.includes('?') ? '&' : '?';
-  cy.visit(`${path}${separator}g_model=DeepSeek-V4-Pro`, {
+  cy.visit(`${path}${separator}g_model=DeepSeek-V4-Pro&i_seq=agentic-traces&i_prec=fp4`, {
     onBeforeLoad(win) {
       win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
     },
   });
-  cy.get('[data-testid="inference-chart-display"]').should('exist');
+  // A legacy g_model link opens the full chart directly, including on a phone.
+  cy.get('[data-testid="inference-chart-display"]').should('be.visible');
+  cy.get('[data-testid="chart-legend"]').should('exist');
+  cy.wait('@tracePresence');
 }
 
 function selectTargetModel(): void {
   cy.get('[data-testid="model-selector"]').should('contain.text', 'DeepSeek V4 Pro');
   cy.get('[data-testid="model-selector"]').click();
-  cy.contains('[role="option"]', TARGET_MODEL_LABEL).click();
+  // "Kimi K3" also matches Kimi K3.1 Pro, which has no rows in this fixture.
+  cy.contains('[role="option"]', 'Kimi K3 2.8T').click();
   cy.get('[data-testid="model-selector"]').should('contain.text', TARGET_MODEL_LABEL);
+  cy.location('pathname').should('match', /\/infx\/inference\/kimi-k3$/u);
   // The selector shows the pick at once, while the chart still shows the old model. The heading
   // reads the committed model, so the chart has switched once it names the pick.
   cy.get('[data-testid="inference-page-heading"]').should('contain.text', TARGET_MODEL_LABEL);
@@ -166,7 +171,9 @@ function soloLegendSeries(): void {
     'have.length.greaterThan',
     1,
   );
-  cy.contains('[data-testid="chart-legend"] label', SOLO_HW_LABEL).click();
+  cy.get(`[data-testid="chart-legend"] label[for="checkbox-${SOLO_HW_KEY}"]`)
+    .should('contain.text', SOLO_HW_LABEL)
+    .click({ scrollBehavior: 'center' });
   cy.get('[data-testid="chart-legend"] ul input[type="checkbox"]:checked').should('have.length', 1);
 }
 
@@ -201,7 +208,7 @@ function openPointDetail(): void {
 }
 
 const backControl = (locale: 'en' | 'zh') =>
-  cy.contains('button', locale === 'zh' ? '返回' : 'Back');
+  cy.contains('button', locale === 'zh' ? /^\s*返回\s*$/u : /^\s*Back\s*$/u);
 const chartLink = (locale: 'en' | 'zh') =>
   cy.contains('a', locale === 'zh' ? '推理图表' : 'Inference chart');
 
@@ -281,7 +288,7 @@ function stepToSibling(): void {
 function rememberChartPath(): void {
   cy.location('pathname')
     .should('not.match', /\/agentic\//u)
-    .as('chartPath');
+    .as('chartPath', { type: 'static' });
 }
 
 /** The Inference tab a chart path belongs to, with or without its model segment. */

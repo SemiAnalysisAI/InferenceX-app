@@ -166,6 +166,7 @@ export function MmaInFlightContent() {
       <UbenchxHub
         hardware="blackwell"
         current={TEST}
+        chartSummary={[t.precisions[precision], t.modes[mode], t.metrics[metric]]}
         chartControls={
           <>
             <Trn3Select

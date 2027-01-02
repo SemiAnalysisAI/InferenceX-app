@@ -9,7 +9,7 @@ import {
 import InferenceChartDisplay from '@/components/inference/ui/ChartDisplay';
 import { defaultInferenceXAxisMode } from '@/components/inference/utils/model-defaults';
 import { buttonVariants } from '@/components/ui/button';
-import { READING_CAPTION_CLASS, READING_DEK_CLASS } from '@/components/ui/reading-layout';
+import { READING_CAPTION_CLASS, READING_TEXT_CLASS } from '@/components/ui/reading-layout';
 import { SavedUrlStateContext } from '@/hooks/useUrlState';
 import type { Model } from '@/lib/catalog/data-mappings';
 import type { Locale } from '@/lib/i18n/i18n';
@@ -42,8 +42,10 @@ function DashboardLink({ href, locale }: Pick<ChartProps, 'href' | 'locale'>) {
       data-news-event="news_dashboard_clicked"
       href={query.size > 0 ? `${path}?${query}` : path}
       className={cn(
-        buttonVariants({ variant: 'brand', size: 'lg' }),
-        'float-right mb-2 ml-4 min-h-11 max-sm:h-auto max-sm:w-28 max-sm:whitespace-normal max-sm:has-[>svg]:px-2 max-sm:text-center sm:mb-0 sm:ml-6',
+        buttonVariants({ size: 'lg' }),
+        'float-right mb-2 ml-4 min-h-11 rounded-[0.625rem] shadow-none sm:mb-0 sm:ml-6',
+        'max-sm:h-auto max-sm:whitespace-normal max-sm:has-[>svg]:px-2 max-sm:text-center',
+        'max-[23rem]:order-last max-[23rem]:m-0 max-[23rem]:mt-4 max-[23rem]:w-full min-[23rem]:max-sm:w-32',
       )}
     >
       <span className="text-balance">
@@ -61,17 +63,19 @@ export function NewsChart({ href, locale, caption, summary, model }: ChartProps)
       <UnofficialRunProvider showBanner={false}>
         <GlobalFilterProvider initialModel={model}>
           <InferenceProvider activeTab="inference" minimalChrome quietEngineResolution>
-            <figure className="min-w-0 space-y-3" data-testid="news-chart">
+            <figure className="min-w-0 space-y-4 lg:space-y-5" data-testid="news-chart">
               <InferenceChartDisplay embedded headerLevel="card" hideHeading hideLegend />
               <NewsAxes />
-              <figcaption className="flow-root">
+              <figcaption className="flow-root wrap-anywhere max-[23rem]:flex max-[23rem]:flex-col">
                 <DashboardLink href={href} locale={locale} />
                 {summary && (
-                  <p data-testid="news-subtitle" className={READING_DEK_CLASS}>
+                  <p data-testid="news-subtitle" className={READING_TEXT_CLASS}>
                     {summary}
                   </p>
                 )}
-                <p className={cn(READING_CAPTION_CLASS, 'mt-2')}>{caption}</p>
+                <p className={cn(READING_CAPTION_CLASS, 'mt-2 max-w-measure leading-6')}>
+                  {caption}
+                </p>
               </figcaption>
             </figure>
           </InferenceProvider>

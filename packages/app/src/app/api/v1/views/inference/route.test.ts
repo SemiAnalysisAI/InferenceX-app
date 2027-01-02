@@ -3,6 +3,11 @@ import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 
 import {
+  benchmarkCurves,
+  compareAt,
+  readingsAt,
+} from '@/components/inference/benchmark/benchmark-data';
+import {
   POWERX_ROLES,
   powerXRolePools,
   resolvePowerXRole,
@@ -14,6 +19,17 @@ import {
   getEqualServiceSources,
 } from '@/components/inference/utils/equal-service-comparison';
 import { expandPowerCompareSeries } from '@/components/inference/utils/power-compare';
+import {
+  rankSystems,
+  readCurveAt,
+  relativeChange,
+} from '@/components/inference/utils/system-readings';
+import type { CurveReading } from '@/lib/views-api/curve-readings';
+import {
+  landingReadings,
+  landingSnapshot,
+  landingTestDate,
+} from '@/components/landing/accelerator-data';
 import { buildOpenApiDocument } from '@/lib/api/api-documentation';
 import { transformBenchmarkRows } from '@/lib/benchmarks/benchmark-transform';
 import { applyByUseMemoryCost } from '@/lib/benchmarks/memory-basis';
@@ -1621,6 +1637,13 @@ const pointAt = (hardware: string, conc: number, x: number, tput: number, extra 
     metrics: { ...makeRow().metrics, median_intvty: x, tput_per_gpu: tput },
     ...extra,
   });
+const agenticCurve = (hardware: string, framework: string, slow: number, fast: number) =>
+  [slow, fast].map((tput, i) => ({
+    ...agenticRow({ tput_per_gpu: tput, p90_full_response_itl: 1 / (300 + 100 * i) }),
+    hardware,
+    framework,
+    conc: i === 0 ? 64 : 16,
+  }));
 const lowPower = { ...power, median_intvty: 60, avg_power_w: 400, avg_total_gpu_power_w: 3200 };
 const errorParam = async (path: string) => {
   const response = await GET(request(path));
@@ -1632,6 +1655,12 @@ const m4Url = (params: string) =>
   `/api/v1/views/inference?model=MiniMax-M4&scenario=8k/1k&${params}`;
 
 describe('chart annotations, readings and configuration filters', () => {
+  const validate = new Ajv2020({
+    strict: false,
+    allErrors: true,
+    validateFormats: false,
+  }).compile(buildOpenApiDocument().components.schemas.InferenceView);
+
   it('returns the known issues of the drawn points, and none for other runs', async () => {
     const affected = 'https://github.com/org/repo/actions/runs/21726915223';
     const gb300 = { framework: 'dynamo-trt', spec_method: 'mtp', disagg: true };
@@ -1714,6 +1743,197 @@ describe('chart annotations, readings and configuration filters', () => {
     expect(plain.params).not.toHaveProperty('readAt');
   });
 
+  it('ranks one framework per GPU at each speed, independently for an unofficial run', async () => {
+    const source = 'https://github.com/org/repo/actions/runs/888';
+    const official = [
+      pointAt('b200', 64, 20, 4000),
+      pointAt('b200', 16, 60, 2000),
+      pointAt('b200', 64, 20, 3500, { framework: 'vllm' }),
+      pointAt('b200', 16, 60, 2900, { framework: 'vllm' }),
+      pointAt('h200', 64, 20, 2400),
+      pointAt('h200', 16, 40, 1000),
+    ];
+    mockGetLatestBenchmarks.mockResolvedValue(official);
+    mockUnofficialRun.mockResolvedValue(
+      Response.json({
+        benchmarks: [
+          pointAt('b200', 64, 20, 5000, { run_url: source }),
+          pointAt('b200', 16, 60, 4000, { run_url: source }),
+        ],
+      }),
+    );
+    const body = await getResponse(
+      viewsUrl('xmode=interactivity&metric=tpPerGpu&best=false&readAt=20,40,60&unofficialrun=888'),
+    );
+    const rows: CurveReading[] = body.readings;
+    const positions = (at: number, name: string) =>
+      rows
+        .filter((row) => row.at === at && row.source === name && row.systemRank !== undefined)
+        .toSorted((a, b) => a.systemRank! - b.systemRank!)
+        .map(({ hwKey, systemRank }) => [hwKey, systemRank]);
+    expect(positions(20, 'official')).toEqual([
+      ['b200_trt', 1],
+      ['h200_trt', 2],
+    ]);
+    expect(positions(40, 'official')).toEqual([
+      ['b200_vllm', 1],
+      ['h200_trt', 2],
+    ]);
+    expect(positions(60, 'official')).toEqual([['b200_vllm', 1]]);
+    expect(positions(40, source)).toEqual([['b200_trt', 1]]);
+    expect(rows.find((row) => row.at === 60 && row.hwKey === 'h200_trt')).toMatchObject({
+      value: null,
+    });
+    expect(rows).toHaveLength(12);
+    const filtered = await getResponse(
+      viewsUrl('xmode=interactivity&metric=tpPerGpu&best=false&readAt=40&gpus=h200_trt'),
+    );
+    expect(filtered.readings).toHaveLength(1);
+    expect(filtered.readings[0]).toMatchObject({ hwKey: 'h200_trt', systemRank: 1 });
+    validate(body);
+    expect(validate.errors).toBeNull();
+  });
+
+  it('uses one stitched frontier for the landing page, the dashboard and readAt', async () => {
+    const date = '2026-03-02';
+    const [slow, fast] = agenticCurve('b200', 'dynamo-sglang', 1800, 1400);
+    const rows = [
+      slow,
+      // Behind the later 400 tok/s/user result, but on the earlier run's own frontier.
+      {
+        ...slow,
+        id: nextId++,
+        conc: 32,
+        metrics: { ...slow.metrics, tput_per_gpu: 1300, p90_full_response_itl: 1 / 350 },
+      },
+      { ...fast, date, run_url: 'https://github.com/org/repo/actions/runs/778' },
+    ].map((row) => ({ ...row, curve_date: date, curve_workflow_run_id: 778 }));
+    mockGetLatestBenchmarks.mockResolvedValue(rows);
+    const model = 'DeepSeek-V4.1-Flash';
+    const url = `/api/v1/views/inference?model=${model}&scenario=agentic-traces&precisions=fp4&percentile=p90&xmode=interactivity&metric=y_tokensPerDollarH&best=true&readAt=350`;
+    const body = await getResponse(`${url}&optimal=true`);
+    validate(body);
+    expect(validate.errors).toBeNull();
+    expect(body.series).toHaveLength(1);
+    const points = body.series[0].points;
+    expect(points).toHaveLength(2);
+    expect(points[0]).toMatchObject({ date: slow.date, curveDate: date, runId: 777, x: 300 });
+    expect(points[1]).toMatchObject({ date, runId: 778, x: 400 });
+    expect(points[1]).not.toHaveProperty('curveDate');
+    const all = await getResponse(`${url}&optimal=false`);
+    expect(all.series[0].points[1]).toMatchObject({ frontier: false, curveDate: date });
+    expect(all.readings).toEqual(body.readings);
+
+    const officialRows = pagePoint(rows, 'total').map((point) => ({
+      ...point,
+      x: point.p90_intvty!,
+      y: point.tokensPerDollarH!.y,
+    }));
+    const curves = benchmarkCurves({ officialRows, overlayRows: [] }, model, {});
+    const dashboard = readingsAt(curves, 350);
+    const landing = landingReadings(landingSnapshot(body).curves, 350);
+    expect(landing).toHaveLength(1);
+    expect(landing[0].points.map((p) => p.run_url)).toEqual(['/runs/777', '/runs/778']);
+    expect(dashboard).toHaveLength(1);
+    expect(landing[0].value).toBeCloseTo((points[0].y + points[1].y) / 2, 6);
+    expect(landing[0].value).toBeCloseTo(dashboard[0].value, 6);
+    expect(landingTestDate(landing[0], 350)).toBeNull();
+    expect(body.readings[0]).toMatchObject({ date, systemRank: 1 });
+    expect(body.readings[0].value).toBeCloseTo(landing[0].value, 6);
+  });
+
+  it('matches the visible B300 and B200 readings at 350 tok/s/user', async () => {
+    const model = 'DeepSeek-V4.1-Flash';
+    const visible = [
+      ...agenticCurve('b300', 'dynamo-sglang', 1600, 1200),
+      ...agenticCurve('b200', 'dynamo-sglang', 1800, 1400),
+    ];
+    // The faster vLLM curve is absent from the resolved legend and must never win on the phone.
+    mockGetLatestBenchmarks.mockResolvedValue([
+      ...visible,
+      ...agenticCurve('b300', 'vllm', 9000, 7000),
+    ]);
+    const officialRows = pagePoint(visible, 'total').map((point) => ({
+      ...point,
+      x: point.p90_intvty!,
+      y: point.tokensPerDollarH!.y,
+    }));
+    const curves = benchmarkCurves({ officialRows, overlayRows: [] }, model, {});
+    const phone = readingsAt(curves, 350);
+    const ranked = rankSystems(phone);
+    expect(ranked.map((item) => item.hwKey)).toEqual(['b200_dynamo-sglang', 'b300_dynamo-sglang']);
+    const comparison = compareAt(phone, { subject: 'b300', baseline: 'b200' });
+    expect(comparison?.subject).toBe(ranked[1]);
+    expect(comparison?.baseline).toBe(ranked[0]);
+
+    const url = `/api/v1/views/inference?model=${model}&scenario=agentic-traces&precisions=fp4&percentile=p90&xmode=interactivity&metric=y_tokensPerDollarH&memoryBasis=provisioned&gpus=b300_dynamo-sglang,b200_dynamo-sglang&best=true`;
+    const body = await getResponse(`${url}&readAt=350&readBaseline=b200_dynamo-sglang`);
+    const rows: CurveReading[] = body.readings;
+    expect(rows).toHaveLength(2);
+    for (const [index, winner] of ranked.entries()) {
+      const api = rows.find((row) => row.hwKey === winner.hwKey)!;
+      expect(api.systemRank).toBe(index + 1);
+      expect(api.value!).toBeCloseTo(winner.value, 6);
+    }
+    const subject = rows.find((row) => row.hwKey === 'b300_dynamo-sglang')!;
+    expect(subject.ratioToBaseline! - 1).toBeCloseTo(comparison!.change, 9);
+
+    const csv: string = await getResponse(`${url}&format=csv`, 'text');
+    const [header, ...points] = csv.trim().split('\r\n');
+    const x = header.split(',').indexOf('x');
+    expect(points.map((row) => Number(row.split(',')[x])).toSorted()).toEqual([300, 300, 400, 400]);
+  });
+
+  // The stateless API can return both engine families on one SKU. This fixture exercises
+  // unrestricted API selection, outside the guarded official dashboard.
+  it('ranks both engines in an API-only best=false query across prices and throughput', async () => {
+    const curves = [
+      agenticCurve('b200', 'sglang', 4000, 2000),
+      agenticCurve('b200', 'vllm', 3500, 2900),
+      agenticCurve('h200', 'sglang', 1400, 1000),
+    ];
+    mockGetLatestBenchmarks.mockResolvedValue(curves.flat());
+    const cases = [
+      ['tokensPerDollarH', 'provisioned'],
+      ['tokensPerDollarH', 'by-use'],
+      ['tokensPerDollarR', 'provisioned'],
+      ['tpPerGpu', 'provisioned'],
+    ] as const;
+    for (const [metric, basis] of cases) {
+      const query = `xmode=interactivity&precisions=fp4&percentile=p90&best=false&metric=y_${metric}&memoryBasis=${basis}&readAt=350&readBaseline=h200_sglang`;
+      const body = await getResponse(
+        `/api/v1/views/inference?model=DeepSeek-V4.1-Flash&scenario=agentic-traces&${query}`,
+      );
+      const rows: CurveReading[] = body.readings;
+      const candidates = curves.map((input) => {
+        const points = pagePoint(input, 'total', basis);
+        const samples = points
+          .map((point) => ({ x: point.p90_intvty!, y: point[metric]!.y }))
+          .toSorted((a, b) => a.x - b.x);
+        return {
+          source: 'official',
+          hwKey: String(points[0].hwKey),
+          precision: 'fp4',
+          date: input[0].date,
+          value: readCurveAt(samples, 350),
+        };
+      });
+      const ranked = rankSystems(candidates);
+      expect(ranked.map((row) => row.hwKey)).toEqual(['b200_vllm', 'h200_sglang']);
+      for (const [index, winner] of ranked.entries()) {
+        const row = rows.find((item) => item.hwKey === winner.hwKey)!;
+        expect(row.systemRank).toBe(index + 1);
+        expect(row.value!).toBeCloseTo(winner.value!, 6);
+      }
+      const common = rows.find((row) => row.hwKey === 'b200_sglang')!;
+      expect(common).not.toHaveProperty('systemRank');
+      expect(common.ratioToBaseline! - 1).toBeCloseTo(
+        relativeChange(candidates[0].value, candidates[2].value)!,
+        9,
+      );
+    }
+  });
+
   it('compares power parts at an interactivity with the function the Breakdown tab uses', async () => {
     const rows = [
       makeRow({ id: 81, conc: 64, metrics: { ...power, median_intvty: 20 } }),
@@ -1772,6 +1992,7 @@ describe('chart annotations, readings and configuration filters', () => {
       'official',
       runUrl,
     ]);
+    expect(body.readings[0]).not.toHaveProperty('systemRank');
     const rows = body.breakdownComparison.rows
       .filter((row: { hwKey: string }) => row.hwKey === 'h200_trt')
       .map((row: { key: string; runUrl: string | null }) => [row.key, row.runUrl]);
@@ -1842,11 +2063,6 @@ describe('chart annotations, readings and configuration filters', () => {
     expect(body.breakdownComparison.rows).toHaveLength(1);
     expect(body.powerBreakdowns).toHaveLength(1);
     expect(JSON.stringify(body)).not.toMatch(layout);
-    const validate = new Ajv2020({
-      strict: false,
-      allErrors: true,
-      validateFormats: false,
-    }).compile(buildOpenApiDocument().components.schemas.InferenceView);
     validate(body);
     expect(validate.errors).toBeNull();
     for (const param of ['serviceCompare', 'powerFit', 'currentConfig', 'baselineConfig']) {

@@ -620,7 +620,7 @@ export function DesktopOverviewMatrix({
           ))}
           <col className="w-[12%]" />
         </colgroup>
-        <thead className="sticky top-14 z-20 bg-card [container-type:scroll-state]">
+        <thead className="sticky top-14 z-20 bg-card [container-type:scroll-state] lg:top-16">
           <tr className="text-xs text-muted-foreground">
             <th
               scope="col"

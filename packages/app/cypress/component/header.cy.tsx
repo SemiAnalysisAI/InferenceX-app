@@ -3,10 +3,11 @@ import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 
 import { Header } from '@/components/header/header';
+import benchmarkStyles from '@/components/inference/benchmark/benchmark.module.css';
 import { ThemeProvider } from '@/components/ui/theme-provider';
 import { registerAnalyticsClient } from '@/lib/analytics/analytics';
-import { APP_THEMES } from '@/lib/themes/themes';
 import { createMockRouter } from '../support/mock-router';
+import { assertLightSite, changeSavedTheme } from '../support/theme';
 
 const cssAnchor = document.createElement('noscript');
 cssAnchor.id = '__next_css__DO_NOT_USE__';
@@ -21,8 +22,8 @@ const MIN_TOUCH_PX = 44;
 const EPSILON = 0.5;
 const DASHBOARD_PATH = '/infx/inference/deepseek-v41-flash';
 const HEADER_LABELS = {
-  en: ['Home', 'Dashboard', 'UBenchX', 'AgentX', 'About'],
-  zh: ['首页', '仪表板', 'UBenchX', 'AgentX', '关于'],
+  en: ['Home', 'Dashboard', 'UBenchX', 'AgentX', 'News', 'About', 'Supporters'],
+  zh: ['首页', '仪表板', 'UBenchX', 'AgentX', '动态', '关于', '支持者'],
 };
 
 function checkOrder(selector: string, expected: string[]) {
@@ -43,12 +44,7 @@ describe('Header', () => {
       <AppRouterContext.Provider value={mockRouter}>
         <PathnameContext.Provider value={pathname}>
           <QueryClientProvider client={queryClient}>
-            <ThemeProvider
-              attribute="class"
-              defaultTheme="light"
-              themes={APP_THEMES}
-              disableTransitionOnChange
-            >
+            <ThemeProvider>
               <Header />
             </ThemeProvider>
           </QueryClientProvider>
@@ -65,8 +61,10 @@ describe('Header', () => {
 
   it('keeps the sticky header opaque enough that content cannot show through', () => {
     cy.get('[data-testid="header"]').should(($el) => {
-      const { backdropFilter } = getComputedStyle($el[0]);
-      expect(backdropFilter, 'computed backdrop-filter').to.contain('blur(');
+      const style = getComputedStyle($el[0]);
+      expect(style.backgroundColor, 'opaque white canvas').to.equal('rgb(255, 255, 255)');
+      expect(style.opacity, 'fully opaque').to.equal('1');
+      expect(style.position, 'stays in view').to.equal('sticky');
     });
   });
 
@@ -191,7 +189,8 @@ describe('Header', () => {
       cy.contains('a', 'AgentX').should('be.visible').and('have.attr', 'href', '/infx/agentx');
       cy.contains('a', 'Comparisons').should('not.exist');
       cy.contains('a', 'Articles').should('not.exist');
-      cy.contains('a', 'Supporters').should('not.exist');
+      cy.contains('a', 'News').should('be.visible').and('have.attr', 'href', '/news');
+      cy.contains('a', 'Supporters').should('be.visible').and('have.attr', 'href', '/quotes');
       cy.contains('a', 'Telemetry').should('not.exist');
     });
   });
@@ -233,10 +232,52 @@ describe('Header', () => {
       .and('have.attr', 'aria-expanded', 'false');
   });
 
+  function mountCompactHeader() {
+    cy.viewport(390, 844);
+    mountHeader(DASHBOARD_PATH);
+    cy.get('#mobile-benchmark-actions').then(($slot) => {
+      const bar = $slot[0].ownerDocument.createElement('div');
+      bar.className = benchmarkStyles.bar;
+      $slot[0].append(bar);
+    });
+  }
+
+  it('restores visible focus after interacting with search from the compact menu', () => {
+    mountCompactHeader();
+    const toggle = '[data-testid="mobile-menu-toggle"]';
+    cy.get(toggle).click();
+    cy.get('[data-testid="site-search-toggle"]').click();
+    cy.get('[data-testid="site-search-dialog"] input').click().type('{esc}');
+    cy.get('[data-testid="site-search-dialog"]').should('not.exist');
+    cy.get(toggle)
+      .should('be.visible')
+      .and('be.focused')
+      .and('have.attr', 'aria-expanded', 'false');
+  });
+
+  it('keeps one set of tools ahead of the links inside the compact benchmark menu', () => {
+    mountCompactHeader();
+    const toggle = '[data-testid="mobile-menu-toggle"]';
+    cy.get('[data-testid="site-search-toggle"]').should('not.be.visible');
+    cy.get('[data-testid="language-toggle"]').should('not.be.visible');
+    cy.get(toggle).click().should('be.focused');
+    cy.get('[data-testid="theme-toggle"]').should('not.exist');
+    for (const control of ['site-search-toggle', 'language-toggle']) {
+      cy.press(Cypress.Keyboard.Keys.TAB);
+      cy.get(`[data-testid="${control}"]`).should('have.length', 1).and('be.focused');
+    }
+    cy.press(Cypress.Keyboard.Keys.TAB);
+    cy.get('[data-testid="mobile-menu"] a').first().should('be.focused');
+    cy.get('[data-testid="language-toggle"]').focus().type('{esc}');
+    cy.get(toggle).should('be.focused').and('have.attr', 'aria-expanded', 'false');
+    cy.get('[data-testid="site-search-toggle"]').should('not.be.visible');
+    cy.get('[data-testid="language-toggle"]').should('not.be.visible');
+  });
+
   for (const width of [390, 1440]) {
     it(`shows a focus outline as Tab moves across the header actions at ${width}px`, () => {
       cy.viewport(width, 844);
-      const actions = ['site-search-toggle', 'language-toggle', 'theme-toggle'];
+      const actions = ['site-search-toggle', 'language-toggle'];
       if (width === 390) actions.push('mobile-menu-toggle');
 
       const precedingLink = width === 390 ? 'header-brand' : 'header-star-button';
@@ -255,17 +296,14 @@ describe('Header', () => {
     });
   }
 
-  it('uses the same resting icon color and shape for all three header utilities in light and dark', () => {
+  it('keeps header utilities consistent when another tab changes the saved theme', () => {
     cy.viewport(390, 844);
     for (const theme of ['light', 'dark']) {
-      cy.get('[data-testid="theme-toggle"]').should(
-        'have.attr',
-        'aria-label',
-        `Switch theme (currently ${theme} mode)`,
-      );
+      changeSavedTheme(theme);
+      assertLightSite(theme);
       cy.get('[data-testid="language-toggle"]').then(($language) => {
         const language = getComputedStyle($language[0]);
-        for (const selector of ['theme-toggle', 'mobile-menu-toggle']) {
+        for (const selector of ['site-search-toggle', 'mobile-menu-toggle']) {
           cy.get(`[data-testid="${selector}"]`).should(($control) => {
             const style = getComputedStyle($control[0]);
             expect(style.color, `${theme}: ${selector} color`).to.equal(language.color);
@@ -275,9 +313,6 @@ describe('Header', () => {
           });
         }
       });
-      if (theme === 'light') {
-        cy.get('[data-testid="theme-toggle"]').click();
-      }
     }
   });
 
@@ -325,6 +360,11 @@ describe('Header', () => {
 
   it('keeps every primary link inside the header at the desktop nav breakpoint', () => {
     cy.viewport(1120, 720);
+    cy.get('[data-testid="nav-link-about"]')
+      .closest('nav')
+      .should(($nav) => {
+        expect($nav[0].scrollWidth, 'uncropped links').to.be.at.most($nav[0].clientWidth);
+      });
     cy.get('[data-testid="header"]').then(($header) => {
       const header = $header[0];
       const bounds = header.getBoundingClientRect();
@@ -354,7 +394,6 @@ describe('Header', () => {
           '[data-testid="header-brand"]',
           '[data-testid="site-search-toggle"]',
           '[data-testid="language-toggle"]',
-          '[data-testid="theme-toggle"]',
           '[data-testid="mobile-menu-toggle"]',
         ];
         selectors.forEach((selector) => {
@@ -375,16 +414,12 @@ describe('Header', () => {
     });
 
     it('gives the icon controls a 44px touch target in both dimensions', () => {
-      [
-        '[data-testid="site-search-toggle"]',
-        '[data-testid="theme-toggle"]',
-        '[data-testid="mobile-menu-toggle"]',
-      ].forEach((selector) => {
-        rectOf(selector).then((rect) => {
+      for (const selector of ['site-search-toggle', 'mobile-menu-toggle']) {
+        rectOf(`[data-testid="${selector}"]`).then((rect) => {
           expect(rect.width, `${selector} width`).to.be.at.least(MIN_TOUCH_PX - EPSILON);
           expect(rect.height, `${selector} height`).to.be.at.least(MIN_TOUCH_PX - EPSILON);
         });
-      });
+      }
     });
 
     it('still opens the menu and exposes its links', () => {
@@ -394,7 +429,7 @@ describe('Header', () => {
         HEADER_LABELS.en.forEach((label) => {
           cy.contains('a', label).should('be.visible');
         });
-        ['Comparisons', 'Articles', 'Supporters', 'Telemetry'].forEach((label) => {
+        ['Comparisons', 'Articles', 'Telemetry'].forEach((label) => {
           cy.contains('a', label).should('not.exist');
         });
       });

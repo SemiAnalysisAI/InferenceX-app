@@ -4,6 +4,8 @@ import { useMemo } from 'react';
 
 import { type DataTableColumn, DataTable } from '@/components/ui/data-table';
 
+import styles from './ubenchx.module.css';
+
 type Cell = string | number | boolean | null | undefined;
 
 /** The table behind a chart: the one its CSV export writes. */
@@ -27,6 +29,8 @@ export function ubenchxTableColumns(table: UbenchxTable): DataTableColumn<readon
     );
     return {
       header,
+      // Keep the series or hardware identity visible while inspecting distant CSV columns.
+      pinned: index === 0 && table.headers.length > 1,
       align: numeric ? 'right' : 'left',
       className: 'whitespace-nowrap tabular-nums',
       cell: (row) => formatUbenchxCell(row[index]),
@@ -44,6 +48,7 @@ export function UbenchxDataTable({ table, testId }: { table: UbenchxTable; testI
     <DataTable
       data={table.rows as (readonly Cell[])[]}
       columns={columns}
+      tableClassName={styles.measurements}
       testId={testId}
       analyticsPrefix="ubenchx_table"
     />

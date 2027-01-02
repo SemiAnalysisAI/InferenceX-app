@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 
 import { AgentXMethodology } from '@/components/datasets/agentx-methodology';
-import { DatasetList } from '@/components/datasets/dataset-list';
 import { JsonLd } from '@/components/seo/json-ld';
 import { enAlternates } from '@/lib/i18n/i18n';
 import { SITE_URL } from '@semianalysisai/inferencex-constants';
@@ -35,16 +34,7 @@ export default function AgentXPage() {
   return (
     <main className="relative">
       <JsonLd data={jsonLd} />
-      <div className="container mx-auto flex flex-col gap-6 px-4 lg:px-8">
-        <section>
-          <AgentXMethodology locale="en" />
-        </section>
-
-        <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold text-foreground">Datasets</h2>
-          <DatasetList />
-        </section>
-      </div>
+      <AgentXMethodology locale="en" />
     </main>
   );
 }

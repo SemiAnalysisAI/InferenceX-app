@@ -24,7 +24,7 @@ export function MethodologyFold({
         open={open}
         aria-controls={bodyId}
         data-testid={`${testId}-methodology-toggle`}
-        className="text-xs font-medium"
+        className="min-h-11 text-sm font-medium text-brand max-md:after:inset-y-0 md:min-h-9"
         onClick={() => {
           setOpen((prev) => !prev);
           track('ubenchx_methodology_toggled', { enabled: !open, test: testId });
@@ -33,7 +33,7 @@ export function MethodologyFold({
         {title}
       </DisclosureToggle>
       {open && (
-        <div id={bodyId} className="mt-1.5 space-y-1.5">
+        <div id={bodyId} className="mt-1 space-y-3 text-sm leading-6">
           {children}
         </div>
       )}

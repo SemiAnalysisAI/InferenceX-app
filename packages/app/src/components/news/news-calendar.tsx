@@ -71,11 +71,12 @@ function MonthGrid({
       <header
         aria-live={announce ? 'polite' : undefined}
         aria-atomic={announce || undefined}
-        className="flex min-h-11 flex-col items-center justify-center px-11 sm:min-h-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-2 sm:px-0"
+        className={cn(
+          'flex min-h-11 flex-wrap content-center items-baseline justify-center gap-x-2 px-11 sm:min-h-0 sm:justify-between sm:px-0',
+          announce && 'lg:min-h-11 lg:justify-center lg:px-10',
+        )}
       >
-        <h2 className="text-base font-semibold text-foreground sm:text-sm">
-          {monthLabel(month, locale)}
-        </h2>
+        <h2 className="text-sm font-semibold text-foreground">{monthLabel(month, locale)}</h2>
         <span className="text-xs text-muted-foreground tabular-nums">{t.count(grid.total)}</span>
       </header>
       <table className="w-full table-fixed border-separate border-spacing-0 text-center">
@@ -108,7 +109,7 @@ function MonthGrid({
                   </>
                 );
                 const cellClass =
-                  'flex h-11 flex-col items-center justify-center gap-0.5 rounded-md text-sm sm:h-7 sm:gap-0 sm:text-xs sm:pointer-coarse:h-10';
+                  'flex h-11 flex-col items-center justify-center gap-0.5 rounded-md text-sm sm:h-7 sm:gap-0 sm:text-xs sm:pointer-coarse:h-11';
                 return (
                   <td key={col}>
                     {count > 0 ? (
@@ -134,13 +135,14 @@ function MonthGrid({
                         data-count={count}
                         className={cn(
                           cellClass,
-                          'font-medium text-foreground transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground',
+                          'font-semibold text-brand hover:bg-brand/20 focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground',
+                          count >= 3 ? 'bg-brand/10' : count === 2 ? 'bg-brand/5' : '',
                         )}
                       >
                         {content}
                       </a>
                     ) : (
-                      <span className={cn(cellClass, 'text-muted-foreground/80')}>{content}</span>
+                      <span className={cn(cellClass, 'text-muted-foreground')}>{content}</span>
                     )}
                   </td>
                 );
@@ -192,7 +194,7 @@ export function NewsCalendar({
       role="group"
       aria-label={t.label}
       data-testid="news-calendar"
-      className="relative flex touch-pan-y touch-pinch-zoom items-start rounded-xl border border-border/30 bg-card p-2 sm:gap-4 sm:px-4"
+      className="relative flex touch-pan-y touch-pinch-zoom items-start border-t border-border pb-1 sm:gap-3 sm:py-2 lg:pt-0"
       onTouchStart={(event) => {
         const touch = event.touches[0];
         touchStart.current =
@@ -228,23 +230,23 @@ export function NewsCalendar({
         variant="ghost"
         size="icon"
         aria-label={t.previous}
-        className="max-sm:absolute max-sm:top-2 max-sm:left-2"
+        className="top-0 left-0 max-sm:absolute lg:absolute lg:min-h-11"
         disabled={end <= first}
         onClick={() => moveMonth(-1, 'button')}
         data-testid="news-calendar-previous"
       >
         <ChevronLeft aria-hidden="true" className="size-4" />
       </Button>
-      <div className="flex min-w-0 flex-1 gap-6">
-        <MonthGrid month={months[0]} {...gridProps} className="max-lg:hidden" />
-        <MonthGrid month={months[1]} {...gridProps} className="max-sm:hidden" />
+      <div className="flex min-w-0 flex-1 gap-6 sm:max-lg:flex-row-reverse lg:flex-col">
         <MonthGrid month={months[2]} {...gridProps} announce />
+        <MonthGrid month={months[1]} {...gridProps} className="max-sm:hidden" />
+        <MonthGrid month={months[0]} {...gridProps} className="max-lg:hidden" />
       </div>
       <Button
         variant="ghost"
         size="icon"
         aria-label={t.next}
-        className="max-sm:absolute max-sm:top-2 max-sm:right-2"
+        className="top-0 right-0 max-sm:absolute lg:absolute lg:min-h-11"
         disabled={end >= last}
         onClick={() => moveMonth(1, 'button')}
         data-testid="news-calendar-next"

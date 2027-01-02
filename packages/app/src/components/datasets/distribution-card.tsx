@@ -9,6 +9,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useResponsiveChartDimensions } from '@/hooks/useResponsiveChartDimensions';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { compact, localeNumber } from './format';
+import { SEG } from './trace-palette';
 
 const STRINGS = {
   en: {
@@ -33,6 +34,8 @@ interface DistributionCardProps {
   title: string;
   subtitle?: string;
   unit: string;
+  /** Only colour distributions that describe one part of the request. */
+  segment?: keyof typeof SEG;
   distribution?: Distribution;
   scale?: 'log' | 'linear';
   formatValue?: (v: number) => string;
@@ -40,11 +43,18 @@ interface DistributionCardProps {
 
 const PHONE_PAD = { top: 8, right: 4, bottom: 44, left: 4 };
 const DESKTOP_PAD = { top: 12, right: 16, bottom: 48, left: 52 };
+const PERCENTILES = [
+  { key: 'median', label: 'p50', color: 'var(--ix-series-a)', dash: '8 2' },
+  { key: 'p75', label: 'p75', color: 'var(--ix-series-c)', dash: '2 3' },
+  { key: 'p90', label: 'p90', color: 'var(--muted-foreground)', dash: '6 3 1 3' },
+  { key: 'p95', label: 'p95', color: 'var(--ix-series-b)', dash: '4 2' },
+] as const;
 
 export function DistributionCard({
   title,
   subtitle,
   unit,
+  segment,
   distribution,
   scale = 'linear',
   formatValue = compact,
@@ -82,11 +92,9 @@ export function DistributionCard({
 
   if (!computed) {
     return (
-      <Card className="p-4">
-        <div className="mb-1 text-sm font-medium text-foreground">{title}</div>
-        <div className="grid h-[240px] place-items-center text-xs text-muted-foreground">
-          {t.noData}
-        </div>
+      <Card className="flex-row flex-wrap items-baseline justify-between gap-2 rounded-none border-0 border-t border-border px-0 py-3 md:px-0 md:py-3">
+        <h3 className="text-sm font-medium text-foreground">{title}</h3>
+        <span className="text-xs text-muted-foreground">{t.noData}</span>
       </Card>
     );
   }
@@ -94,18 +102,12 @@ export function DistributionCard({
   const { bins, maxCount, innerW, innerH, n, barW, valueToX } = computed;
   const stats = distribution?.stats;
 
-  const guides: { label: string; value: number; color: string }[] = stats
-    ? [
-        { label: 'p50', value: stats.median, color: '#3b82f6' },
-        ...(typeof stats.p75 === 'number'
-          ? [{ label: 'p75', value: stats.p75, color: '#22c55e' }]
-          : []),
-        { label: 'p90', value: stats.p90, color: '#f59e0b' },
-        ...(typeof stats.p95 === 'number'
-          ? [{ label: 'p95', value: stats.p95, color: '#ef4444' }]
-          : []),
-      ]
-    : [];
+  const guides = PERCENTILES.flatMap((guide) => {
+    const value = stats?.[guide.key];
+    return typeof value === 'number' ? [{ ...guide, value }] : [];
+  });
+  const rangeValue = (value: number) =>
+    formatValue === compact ? localeNumber(value, locale) : formatValue(value);
 
   const tickIdxs = [...new Set([0, Math.floor(n / 3), Math.floor((2 * n) / 3), n - 1])];
 
@@ -116,7 +118,7 @@ export function DistributionCard({
       {
         color: 'currentColor',
         label: t.range,
-        value: `${formatValue(b.x0)}–${formatValue(b.x1)} ${localizedUnit}`,
+        value: `${rangeValue(b.x0)}–${rangeValue(b.x1)} ${localizedUnit}`.trim(),
       },
       { color: 'currentColor', label: t.count, value: localeNumber(b.count, locale) },
     ];
@@ -124,42 +126,41 @@ export function DistributionCard({
   };
 
   return (
-    <Card className="p-4">
-      <div className="mb-0.5 flex items-baseline justify-between gap-2">
-        <span className="text-sm font-medium text-foreground">{title}</span>
+    <Card className="rounded-none border-0 border-t border-border p-0 pt-3 md:p-0 md:pt-3">
+      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2">
+        <h3 className="text-base font-medium text-foreground">{title}</h3>
         {scale === 'log' && (
-          <span className="text-xs text-muted-foreground font-medium">{t.logScale}</span>
+          <span className="text-xs font-medium text-muted-foreground">{t.logScale}</span>
         )}
       </div>
       {subtitle && <div className="mb-1 text-xs text-muted-foreground">{subtitle}</div>}
       {stats && (
-        <div className="mb-2 text-xs text-muted-foreground">
-          n={localeNumber(stats.count, locale)} ·{' '}
-          <span className="md:hidden">
-            {t.max} {formatValue(stats.max)} {localizedUnit}
-          </span>
-          <span className="max-md:mt-2 max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:gap-y-1 max-md:tabular-nums sm:max-md:grid-cols-4">
+        <div className="mb-2 text-xs tabular-nums text-muted-foreground">
+          n={localeNumber(stats.count, locale)} · {t.max} {formatValue(stats.max)} {localizedUnit}
+          <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-4">
             {guides.map((g) => (
-              <span key={g.label} className="max-md:flex max-md:items-center max-md:gap-1.5">
-                <span
-                  aria-hidden="true"
-                  className="w-4 shrink-0 border-t-2 border-dashed md:hidden"
-                  style={{ borderColor: g.color }}
-                />
+              <span key={g.label} className="flex items-center gap-1.5 text-foreground">
+                <svg aria-hidden="true" width="16" height="4" className="shrink-0">
+                  <line
+                    x1="0"
+                    x2="16"
+                    y1="2"
+                    y2="2"
+                    stroke={g.color}
+                    strokeWidth="2"
+                    strokeDasharray={g.dash}
+                  />
+                </svg>
                 {g.label} {formatValue(g.value)}
-                <span className="max-md:hidden"> · </span>
               </span>
             ))}
-          </span>
-          <span className="max-md:hidden">
-            {t.max} {formatValue(stats.max)} {localizedUnit}
-          </span>
+          </div>
         </div>
       )}
       {/* Reserve the phone plot before hydration without showing the desktop SVG. */}
       <div
         ref={setContainerRef}
-        className={`w-full text-muted-foreground max-md:h-[180px] ${mobile ? '' : 'max-md:invisible'}`}
+        className={`w-full text-muted-foreground max-md:h-[180px] [&_[role=tooltip]]:shadow-none max-md:[&_[role=tooltip]]:inset-x-0! max-md:[&_[role=tooltip]]:mx-0! ${mobile ? '' : 'max-md:invisible'}`}
       >
         {innerW > 0 && (
           <ChartHover
@@ -182,11 +183,13 @@ export function DistributionCard({
               return (
                 <rect
                   key={i}
+                  data-bin-count={b.count}
                   x={x}
                   y={y}
                   width={Math.max(0, barW - 1)}
                   height={h}
-                  className="fill-primary/55"
+                  fill={segment ? SEG[segment] : 'var(--ix-series-b)'}
+                  fillOpacity={0.4}
                 />
               );
             })}
@@ -202,7 +205,7 @@ export function DistributionCard({
                   y2={pad.top + innerH}
                   stroke={g.color}
                   strokeWidth={2}
-                  strokeDasharray="5 3"
+                  strokeDasharray={g.dash}
                   opacity={0.95}
                 />
               );
@@ -224,9 +227,9 @@ export function DistributionCard({
                   key={i}
                   x={x}
                   y={pad.top + innerH + 14}
-                  fontSize={mobile ? 12 : 11}
+                  fontSize={mobile ? 12 : 15}
                   fill="currentColor"
-                  opacity={mobile ? 0.85 : 0.7}
+                  opacity={0.85}
                   textAnchor={anchor}
                 >
                   {formatValue(bins[i].x0)}
@@ -237,31 +240,13 @@ export function DistributionCard({
               data-testid="distribution-unit"
               x={width / 2}
               y={height - 16}
-              fontSize={mobile ? 12 : 11}
+              fontSize={mobile ? 12 : 15}
               fill="currentColor"
-              opacity={mobile ? 0.8 : 0.55}
+              opacity={0.8}
               textAnchor="middle"
             >
               {localizedUnit}
             </text>
-
-            {!mobile &&
-              guides.map((g, i) => (
-                <g key={g.label} transform={`translate(${pad.left + i * 110}, ${pad.top})`}>
-                  <line
-                    x1={0}
-                    x2={12}
-                    y1={4}
-                    y2={4}
-                    stroke={g.color}
-                    strokeWidth={2}
-                    strokeDasharray="5 3"
-                  />
-                  <text x={16} y={7} fontSize={10} fill="currentColor" opacity={0.85}>
-                    {g.label} {formatValue(g.value)}
-                  </text>
-                </g>
-              ))}
           </ChartHover>
         )}
       </div>

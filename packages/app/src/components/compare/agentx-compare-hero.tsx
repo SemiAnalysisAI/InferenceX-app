@@ -1,7 +1,6 @@
 import { ArrowRight, ChevronRight } from 'lucide-react';
 
 import { Card } from '@/components/ui/card';
-import { MinecraftSplash } from '@/components/minecraft/minecraft-splash';
 import { NewBadge } from '@/components/ui/new-badge';
 import {
   agentxDashboardHref,
@@ -454,114 +453,6 @@ export function VendorMark({
   );
 }
 
-// Square Amazon mark for the results list; the logo row above uses the wordmark.
-// From https://cdn.jsdelivr.net/npm/simple-icons/icons/amazon.svg (Simple Icons).
-const AMAZON_RESULT_MARK = {
-  name: 'Amazon',
-  viewBox: '0 0 24 24',
-  width: 24,
-  height: 24,
-  paths: [
-    {
-      d: 'M6.61 11.802c0-1.005.247-1.863.743-2.577.495-.71 1.17-1.25 2.04-1.615.796-.335 1.756-.575 2.912-.72.39-.046 1.033-.103 1.92-.174v-.37c0-.93-.105-1.558-.3-1.875-.302-.43-.78-.65-1.44-.65h-.182c-.48.046-.896.196-1.246.46-.35.27-.575.63-.675 1.096-.06.3-.206.465-.435.51l-2.52-.315c-.248-.06-.372-.18-.372-.39 0-.046.007-.09.022-.15.247-1.29.855-2.25 1.82-2.88.976-.616 2.1-.975 3.39-1.05h.54c1.65 0 2.957.434 3.888 1.29.135.15.27.3.405.48.12.165.224.314.283.45.075.134.15.33.195.57.06.254.105.42.135.51.03.104.062.3.076.615.01.313.02.493.02.553v5.28c0 .376.06.72.165 1.036.105.313.21.54.315.674l.51.674c.09.136.136.256.136.36 0 .12-.06.226-.18.314-1.2 1.05-1.86 1.62-1.963 1.71-.165.135-.375.15-.63.045a6.062 6.062 0 01-.526-.496l-.31-.347a9.391 9.391 0 01-.317-.42l-.3-.435c-.81.886-1.603 1.44-2.4 1.665-.494.15-1.093.227-1.83.227-1.11 0-2.04-.343-2.76-1.034-.72-.69-1.08-1.665-1.08-2.94l-.05-.076zM10.363 11.364c0 .566.14 1.02.425 1.364.285.34.675.512 1.155.512.045 0 .106-.007.195-.02.09-.016.134-.023.166-.023.614-.16 1.08-.553 1.424-1.178.165-.28.285-.58.36-.91.09-.32.12-.59.135-.8.015-.195.015-.54.015-1.005v-.54c-.84 0-1.484.06-1.92.18-1.275.36-1.92 1.17-1.92 2.43l-.035-.02z',
-      fill: 'currentColor',
-    },
-    {
-      d: 'M0.045 18.02c.072-.116.187-.124.348-.022 3.636 2.11 7.594 3.166 11.87 3.166 2.852 0 5.668-.533 8.447-1.595l.315-.14c.138-.06.234-.1.293-.13.226-.088.39-.046.525.13.12.174.09.336-.12.48-.256.19-.6.41-1.006.654-1.244.743-2.64 1.316-4.185 1.726a17.617 17.617 0 01-10.951-.577 17.88 17.88 0 01-5.43-3.35c-.1-.074-.151-.15-.151-.22 0-.047.021-.09.051-.13zM19.525 18.391c.03-.06.075-.11.132-.17.362-.243.714-.41 1.05-.5a8.094 8.094 0 011.612-.24c.14-.012.28 0 .41.03.65.06 1.05.168 1.172.33.063.09.099.228.099.39v.15c0 .51-.149 1.11-.424 1.8-.278.69-.664 1.248-1.156 1.68-.073.06-.14.09-.197.09-.03 0-.06 0-.09-.012-.09-.044-.107-.12-.064-.24.54-1.26.806-2.143.806-2.64 0-.15-.03-.27-.087-.344-.145-.166-.55-.257-1.224-.257-.243 0-.533.016-.87.046-.363.045-.7.09-1 .135-.09 0-.148-.014-.18-.044-.03-.03-.036-.047-.02-.077 0-.017.006-.03.02-.063v-.06z',
-      fill: '#FF9900',
-    },
-  ],
-} as const;
-
-const LANDING_HIDDEN_LEDGER_MODELS: ReadonlySet<string> = new Set([
-  // Already linked from the Google TPU row in LANDING_HARDWARE_RESULTS.
-  'kimi-k31-pro',
-  'muse-spark-open',
-  'deepseek-v4',
-  'qwen-3-8-flash-next',
-  'qwen-3-5',
-  'minimax-m3',
-  'kimi-k3',
-  'glm-5-3',
-  // Removed from the landing hero on request; still listed on /compare.
-  'deepseek-v41-flash',
-]);
-
-const LANDING_HARDWARE_RESULTS = [
-  {
-    id: 'jalapeno',
-    vendor: 'OpenAI',
-    title: 'OpenAI Jalapeño',
-    titleZh: 'OpenAI Jalapeño',
-    subtitle: 'Muse Spark Open · 816B Parameters · AgentX',
-    subtitleZh: 'Muse Spark Open · 8160 亿参数 · AgentX',
-    href: `${getDashboardRoute('inference').path}/muse-spark-open?i_seq=agentic-traces&i_prec=fp4&i_xmode=e2e`,
-    model: 'muse-spark-open',
-    analyticsEvent: 'landing_jalapeno_results_clicked',
-    isNew: true,
-  },
-  {
-    id: 'huawei',
-    vendor: 'Huawei',
-    title: 'Huawei Ascend 950PR',
-    titleZh: '华为 Ascend 950PR',
-    subtitle: 'Core and Memory Profiles · uBenchX',
-    subtitleZh: '核心与内存性能剖析 · uBenchX',
-    href: '/ubx/huawei/core-memory-profile',
-    model: 'ascend950pr',
-    analyticsEvent: 'landing_huawei_results_clicked',
-    isNew: true,
-  },
-  {
-    id: 'trainium-glm-5-2',
-    vendor: 'Amazon',
-    title: 'Amazon Trainium3',
-    titleZh: 'Amazon Trainium3',
-    subtitle: 'GLM 5.2 · 744B Parameters · AgentX',
-    subtitleZh: 'GLM 5.2 · 7440 亿参数 · AgentX',
-    href: `${getDashboardRoute('inference').path}/glm-5-3`,
-    model: 'glm-5-3',
-    analyticsEvent: 'landing_trainium_results_clicked',
-    isNew: true,
-  },
-  {
-    id: 'tpu-kimi-k31-pro',
-    vendor: 'Google',
-    title: 'Google TPU',
-    titleZh: 'Google TPU',
-    subtitle: 'Kimi K3.1 Pro · 2.8T Parameters · AgentX',
-    subtitleZh: 'Kimi K3.1 Pro · 2.8 万亿参数 · AgentX',
-    // Opens the vLLM graph with every SKU's curve on, so TPUv7 shows next to the GPUs.
-    href: `${getDashboardRoute('inference').path}/kimi-k31-pro?g_model=Kimi-K3.1-Pro&g_engine=vllm&i_seq=agentic-traces&i_best=0&i_active=b200_dynamo-vllm%2Cb300_dynamo-vllm%2Cgb200_vllm%2Cgb300_dynamo-vllm%2Cmi355x_tokenspeed%2Cmi355x_vllm%2Ctpuv7_vllm%2Cvr200_dynamo-vllm`,
-    model: 'kimi-k31-pro',
-    analyticsEvent: 'landing_tpu_results_clicked',
-    isNew: true,
-  },
-  {
-    id: 'rubin-mma-best-k',
-    vendor: 'NVIDIA',
-    title: 'Vera Rubin NVL72',
-    titleZh: 'Vera Rubin NVL72',
-    subtitle: 'MMA FLOPs per Cycle · uBenchX',
-    subtitleZh: '每周期 MMA FLOPs · uBenchX',
-    href: '/ubx/rubin/mma-best-k',
-    model: 'rubin',
-    analyticsEvent: 'landing_rubin_results_clicked',
-  },
-  {
-    id: 'mi355x-ergo',
-    vendor: 'AMD',
-    title: 'AMD MI355X',
-    titleZh: 'AMD MI355X',
-    subtitle: 'Ergo · 1.1T Parameters · AgentX',
-    subtitleZh: 'Ergo · 1.1 万亿参数 · AgentX',
-    href: `${getDashboardRoute('inference').path}/amazon-ergo`,
-    model: 'amazon-ergo',
-    analyticsEvent: 'landing_mi355x_ergo_results_clicked',
-    isNew: true,
-  },
-] as const;
-
 const MODEL_SIZE_SUFFIX = /\s(?<amount>\d+(?:\.\d+)?)(?<unit>[BT])$/;
 
 function ledgerTitle(label: string): string {
@@ -582,8 +473,6 @@ const STRINGS = {
     title: 'Accelerator System Performance',
     description:
       'Long-Context, Multi-Turn Inference Performance on Amazon Trainium3 UltraServer PDS, Google TPUv7 Ironwood, OpenAI Jalapeño, SambaNova SN50, Rubin NVL72, MI355X, GB300 NVL72, GB200 NVL72, B200, H200, H100 and RTX Pro. TPUv8i and MI455X UALoE72 are next.',
-    landingDescription:
-      'InferenceX is the open standard for Accelerator System Benchmarking that is endorsed by almost all major buyers & renters of compute globally. We compare accelerator systems on agentic inference workloads as well as on networking, cycle-level microarchitecture, agentic tool calls, kernels, etc.',
     revenueCalculator: 'Token Revenue Calculator',
     dashboard: 'Dashboard',
     ledgerTitle: 'Models with AgentX Results',
@@ -594,8 +483,6 @@ const STRINGS = {
     title: '加速器系统性能',
     description:
       '比较不同硬件平台在长上下文、多轮智能体工作负载下的推理性能，覆盖 Amazon Trainium3 UltraServer PDS、Google TPUv7 Ironwood、OpenAI Jalapeño、SambaNova SN50、Rubin NVL72、MI355X、GB300 NVL72、GB200 NVL72、B200、H200、H100 和 RTX Pro，即将支持 TPUv8i 与 MI455X UALoE72。',
-    landingDescription:
-      'InferenceX 是加速器系统基准测试的开放标准，获得全球几乎所有主要算力买家和租用方的认可。我们在智能体推理工作负载上比较加速器系统，也覆盖网络、周期级微架构、智能体工具调用、内核等方面。',
     revenueCalculator: 'Token 收入计算器',
     dashboard: '仪表板',
     ledgerTitle: '已发布 AgentX 结果的模型',
@@ -607,55 +494,45 @@ const STRINGS = {
 export function AgentXCompareHero({
   locale,
   headingLevel = 'h1',
-  surface = 'compare',
 }: {
   locale: 'en' | 'zh';
   headingLevel?: 'h1' | 'h2';
-  surface?: 'compare' | 'landing';
 }) {
   const t = STRINGS[locale];
   const prefix = locale === 'zh' ? '/zh' : '';
   const Heading = headingLevel;
-  const ledgerModels =
-    surface === 'landing'
-      ? FEATURED_AGENTX_MODELS.filter((model) => !LANDING_HIDDEN_LEDGER_MODELS.has(model.slug))
-      : FEATURED_AGENTX_MODELS;
+  const ledgerModels = FEATURED_AGENTX_MODELS;
 
   return (
     <section data-testid="compare-agentx-primary">
       <Card className="overflow-hidden p-0 md:p-0">
         <div className="grid lg:grid-cols-[minmax(0,1.15fr)_minmax(19rem,0.85fr)]">
           <div className="flex flex-col justify-center p-6 md:p-8 lg:p-10">
-            <div className="relative">
-              <Heading className="max-w-2xl text-3xl font-semibold text-foreground lg:text-4xl lg:tracking-heading">
-                {t.title}
-              </Heading>
-              {surface === 'landing' && <MinecraftSplash />}
-            </div>
+            <Heading className="max-w-2xl text-3xl font-semibold text-foreground lg:text-4xl lg:tracking-heading">
+              {t.title}
+            </Heading>
             <p className="mt-4 max-w-3xl text-base leading-7 text-muted-foreground">
-              {surface === 'landing' ? t.landingDescription : t.description}
+              {t.description}
             </p>
-            {surface !== 'landing' && (
-              <div
-                aria-hidden="true"
-                data-testid="compare-agentx-vendor-marks"
-                className="mt-6 grid grid-cols-3 items-center gap-x-4 gap-y-4 text-foreground sm:flex sm:flex-wrap sm:gap-x-6 sm:gap-y-2"
-              >
-                {VENDOR_MARKS.filter((mark) => mark.name !== 'Huawei').map((mark) => (
-                  <VendorMark
-                    key={mark.name}
-                    mark={mark}
-                    className="h-auto max-w-full shrink-0 justify-self-center"
-                  />
-                ))}
-              </div>
-            )}
+            <div
+              aria-hidden="true"
+              data-testid="compare-agentx-vendor-marks"
+              className="mt-6 grid grid-cols-3 items-center gap-x-4 gap-y-4 text-foreground sm:flex sm:flex-wrap sm:gap-x-6 sm:gap-y-2"
+            >
+              {VENDOR_MARKS.filter((mark) => mark.name !== 'Huawei').map((mark) => (
+                <VendorMark
+                  key={mark.name}
+                  mark={mark}
+                  className="h-auto max-w-full shrink-0 justify-self-center"
+                />
+              ))}
+            </div>
             <div className="mt-6 flex flex-wrap gap-3">
               <CompareIndexTrackedLink
                 data-testid="compare-agentx-revenue-calculator-link"
                 href={`${prefix}${getDashboardRoute('profit-estimator-per-gigawatt').path}`}
                 analyticsEvent="compare_agentx_revenue_calculator_clicked"
-                analyticsSurface={surface}
+                analyticsSurface="compare"
                 appNavigation
                 className="group motion-press inline-flex min-h-11 items-center gap-2 rounded-md bg-brand-fill px-5 py-2.5 font-medium text-primary-foreground transition-colors hover:bg-brand-fill/90 max-[479px]:w-full max-[479px]:justify-center"
               >
@@ -670,7 +547,7 @@ export function AgentXCompareHero({
                 href={agentxDashboardHref(locale, FEATURED_AGENTX_MODELS[0])}
                 analyticsEvent="compare_agentx_dashboard_clicked"
                 analyticsTarget={FEATURED_AGENTX_MODELS[0].slug}
-                analyticsSurface={surface}
+                analyticsSurface="compare"
                 appNavigation
                 className="group motion-press inline-flex min-h-11 items-center gap-2 rounded-md border border-border px-5 py-2.5 font-medium text-foreground transition-colors hover:bg-muted max-[479px]:w-full max-[479px]:justify-center"
               >
@@ -684,69 +561,6 @@ export function AgentXCompareHero({
           </div>
 
           <div className="border-t border-border/30 bg-muted/20 lg:border-t-0 lg:border-l">
-            {surface === 'landing' && (
-              <div
-                className={`divide-y divide-border/20${ledgerModels.length > 0 ? ' border-b border-border/20' : ''}`}
-              >
-                {LANDING_HARDWARE_RESULTS.map((result) => {
-                  const mark =
-                    result.vendor === AMAZON_RESULT_MARK.name
-                      ? AMAZON_RESULT_MARK
-                      : VENDOR_MARKS.find((vendor) => vendor.name === result.vendor);
-                  return (
-                    <CompareIndexTrackedLink
-                      key={result.id}
-                      data-testid={`landing-${result.id}-results-link`}
-                      href={`${prefix}${result.href}`}
-                      analyticsEvent={result.analyticsEvent}
-                      analyticsTarget={result.model}
-                      analyticsSurface={surface}
-                      appNavigation
-                      className="group flex min-h-14 items-center justify-between gap-4 px-5 py-3 transition-colors hover:bg-muted/60 focus-visible:outline-none"
-                    >
-                      <span className="flex min-w-0 items-center gap-3">
-                        <svg
-                          data-testid={`landing-${result.id}-${result.vendor.toLowerCase()}-logo`}
-                          xmlns="http://www.w3.org/2000/svg"
-                          viewBox={mark!.viewBox}
-                          width={32}
-                          height={32}
-                          aria-hidden="true"
-                          className="size-8 shrink-0 text-foreground"
-                        >
-                          {mark!.paths.map((path) => (
-                            <path key={path.d} d={path.d} fill={path.fill} />
-                          ))}
-                        </svg>
-                        <span className="min-w-0">
-                          <span className="flex items-center gap-2 text-sm font-medium leading-tight text-foreground">
-                            {locale === 'zh' ? result.titleZh : result.title}
-                            {'isNew' in result && result.isNew && (
-                              <NewBadge data-new-badge={`landing-${result.id}`} glimmer>
-                                {t.newModel}
-                              </NewBadge>
-                            )}
-                          </span>
-                          <span className="mt-1 block text-xs text-muted-foreground">
-                            {locale === 'zh' && 'subtitleZh' in result
-                              ? result.subtitleZh
-                              : result.subtitle}
-                          </span>
-                        </span>
-                      </span>
-                      <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground group-hover:text-brand">
-                        <span className="max-sm:sr-only">{t.modelAction}</span>
-                        <ArrowRight
-                          aria-hidden="true"
-                          className="size-3.5 max-sm:hidden motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:translate-x-0.5"
-                        />
-                        <ChevronRight aria-hidden="true" className="size-5 sm:hidden" />
-                      </span>
-                    </CompareIndexTrackedLink>
-                  );
-                })}
-              </div>
-            )}
             {ledgerModels.length > 0 && (
               <nav aria-label={t.ledgerTitle} className="divide-y divide-border/20">
                 {ledgerModels.map((model) => (
@@ -756,7 +570,7 @@ export function AgentXCompareHero({
                     href={agentxDashboardHref(locale, model)}
                     analyticsEvent="compare_agentx_model_clicked"
                     analyticsTarget={model.slug}
-                    analyticsSurface={surface}
+                    analyticsSurface="compare"
                     appNavigation
                     className="group flex min-h-14 items-center justify-between gap-4 px-5 py-3 transition-colors hover:bg-muted/60 focus-visible:outline-none"
                   >

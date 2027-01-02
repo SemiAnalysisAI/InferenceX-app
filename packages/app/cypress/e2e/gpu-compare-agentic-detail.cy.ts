@@ -1,5 +1,11 @@
-import { availabilityBody, interceptBenchmarkPresence, unlockAgenticGate } from '../support/e2e';
+import {
+  availabilityBody,
+  expectNoPageOverflow,
+  interceptBenchmarkPresence,
+  unlockAgenticGate,
+} from '../support/e2e';
 import { agenticMetrics } from '../support/agentic-fixtures';
+import { b300Rows, interceptOverlayRun, OVERLAY_RUN_ID } from '../support/overlay-fixtures';
 
 const DEFAULT_MODEL_DB_KEY = 'dsv4';
 const AGENTIC_DATE = '2026-06-12';
@@ -97,6 +103,167 @@ const neverBothEngines = ($inputs: JQuery<HTMLElement>) => {
   expect(ids.includes('b200_sglang') && ids.includes('b200_vllm')).to.equal(false);
 };
 
+// Narrow axes may not label 350. Interpolate its position from the visible ticks.
+function checkSpeedGuide(svg: Element) {
+  const ticks = [...svg.querySelectorAll<SVGGElement>('.x-axis .tick')];
+  expect(ticks.length).to.be.at.least(2);
+  const first = ticks[0]!;
+  const last = ticks.at(-1)!;
+  const pixelsPerToken =
+    (last.getCTM()!.e - first.getCTM()!.e) / (Number(last.textContent) - Number(first.textContent));
+  const x = first.getCTM()!.e + (350 - Number(first.textContent)) * pixelsPerToken;
+  const guide = svg.querySelector<SVGGElement>('g.comparison-guide')!;
+  expect(guide.textContent).to.eq('350');
+  expect(guide.getCTM()!.e, 'guide at 350 tok/s/user').to.be.closeTo(x, 1);
+  return pixelsPerToken;
+}
+
+describe('Phone AgentX comparison', () => {
+  const ranking = '[data-testid="system-ranking"]';
+  const sheet = '[data-testid="benchmark-sheet"]';
+  const benchmark = '[data-testid="accelerator-benchmark"]';
+
+  it('ranks at one speed, recomputes a swapped comparison and keeps the chosen metric in Full controls', () => {
+    // The two straight lines give 12k and 8k tok/s/chip halfway between their measurements.
+    const rows = [
+      ...b300Rows(null, 'b300', [
+        [8, 300, 14000, 24],
+        [4, 400, 10000, 18],
+      ]),
+      ...b300Rows(null, 'b200', [
+        [8, 300, 10000, 24],
+        [4, 400, 6000, 18],
+      ]),
+    ].map((row) => ({ ...row, model: 'dsv41flash', date: '2026-09-12' }));
+    cy.intercept('GET', '/api/v1/availability/compact', { body: availabilityBody(rows) });
+    cy.intercept('GET', '/api/v1/benchmarks*', { body: rows });
+    interceptBenchmarkPresence();
+    cy.viewport(390, 844);
+    cy.visit('/infx/inference/deepseek-v41-flash', {
+      onBeforeLoad: dismissPromptsWithGateLocked,
+    });
+    cy.get(`${ranking} li`).should('have.length', 2);
+    cy.get(`${benchmark} input[type="range"]`).should('have.value', '350');
+
+    const price = `${benchmark} button[aria-label^="Pricing & metric"]`;
+    cy.get(price).click({ scrollBehavior: 'center' });
+    cy.contains(`${sheet} button`, 'Cloud rental').click();
+    cy.contains(`${sheet} button`, 'Cloud rental').should('have.attr', 'aria-pressed', 'true');
+    cy.get(`${sheet} button[aria-label="Cancel"]`).click();
+    cy.get(price).should('contain.text', 'Owned · Provisioned').click({ scrollBehavior: 'center' });
+    cy.contains(`${sheet} button`, 'Throughput per chip').click();
+    cy.get(`${sheet} [aria-live="polite"]`).should('contain.text', '12k tok/s/chip');
+    cy.get(`${sheet} button[aria-label="Done"]`).click();
+    cy.get(`${ranking} li`).first().should('contain.text', 'B300').and('contain.text', '12k');
+    cy.get(`${ranking} li`).last().should('contain.text', 'B200').and('contain.text', '8k');
+    expectNoPageOverflow();
+
+    cy.contains('button', /^Compare$/u).click();
+    cy.get(sheet).should('contain.text', '+50.0%');
+    cy.get(`${sheet} button[aria-label="Swap accelerators"]`).click();
+    cy.get(sheet).should('contain.text', '−33.3%');
+    cy.contains(`${sheet} button`, 'View comparison').click();
+    cy.get(benchmark)
+      .should('contain.text', 'B200 vs B300')
+      .and('contain.text', 'Compared with B300');
+    cy.get(`${benchmark} dl`)
+      .should('contain.text', 'B300')
+      .and('contain.text', 'B200')
+      .and('not.contain.text', 'SGLang')
+      .and('not.contain.text', 'vLLM');
+    cy.contains(`${benchmark} button`, 'View measurements').click({ scrollBehavior: 'center' });
+    cy.get(`${sheet} section`).should('have.length', 2);
+    cy.get(`${sheet} section`)
+      .first()
+      .should('contain.text', 'B200')
+      .and('contain.text', '8k tok/s/chip');
+    cy.get(`${sheet} section`)
+      .last()
+      .should('contain.text', 'B300')
+      .and('contain.text', '12k tok/s/chip');
+    cy.get(`${sheet} button[aria-label="Close"]`).click();
+    expectNoPageOverflow();
+
+    cy.get(`${benchmark} button[aria-label="Full controls"]`).click({ scrollBehavior: 'center' });
+    cy.get(benchmark).should('not.exist');
+    cy.get('[data-testid="benchmark-back"]').should('have.focus');
+    cy.get('[data-testid="model-selector"]').should('be.visible');
+    cy.get('[data-testid="precision-multiselect"]').should('be.visible');
+    cy.get('[data-testid="inference-secondary-controls"] > button').should(
+      'have.attr',
+      'aria-expanded',
+      'false',
+    );
+    cy.get('[data-testid="inference-run-context"]').should('not.be.visible');
+    cy.get('#chart-0 [data-testid="d3-chart-svg"]').should(($svg) => {
+      const rect = $svg[0].getBoundingClientRect();
+      const viewportHeight = $svg[0].ownerDocument.documentElement.clientHeight;
+      const visible = Math.min(rect.bottom, viewportHeight) - Math.max(rect.top, 0);
+      expect(visible, 'visible plot height without scrolling').to.be.greaterThan(200);
+    });
+    cy.get('#chart-0 [data-testid="inference-secondary-controls"]').should('not.exist');
+    cy.get('#chart-0 h2 .export-only').should('contain.text', 'DeepSeek V4.1 Flash');
+    cy.get('[data-testid="chart-figure"] h2').should('contain.text', 'Token Throughput per Chip');
+    const readout = '[data-testid="benchmark-readout"]';
+    cy.get(readout)
+      .should('contain.text', 'B200 8k')
+      .and('contain.text', 'B300 12k')
+      .and('contain.text', 'Est. tok/s/chip');
+    cy.get('#chart-0 [data-series-state="active"] input').should(($series) => {
+      expect([...$series].map((row) => row.id)).to.deep.equal([
+        'checkbox-b200_sglang',
+        'checkbox-b300_sglang',
+      ]);
+    });
+    const chart = '#chart-0 [data-testid="d3-chart-svg"]';
+    const reset = '[data-testid="zoom-reset-button"]';
+    cy.get(chart)
+      .should(($svg) => {
+        checkSpeedGuide($svg[0]!);
+      })
+      .then(($svg) => {
+        const initial = checkSpeedGuide($svg[0]!);
+        cy.get(`${readout} button[aria-label="Zoom to 350 tok/s/user"]`).click({
+          scrollBehavior: 'center',
+        });
+        cy.get(reset).should('be.enabled');
+        cy.get(chart).should(($zoomed) => {
+          expect(checkSpeedGuide($zoomed[0]!)).to.be.greaterThan(initial);
+        });
+        cy.get(reset).click({ scrollBehavior: 'center' });
+        cy.get(reset).should('be.disabled');
+        cy.get(chart).should(($reset) => {
+          expect(checkSpeedGuide($reset[0]!)).to.be.closeTo(initial, 0.001);
+        });
+      });
+    expectNoPageOverflow();
+    cy.contains('button', 'Back to comparison').click({ scrollBehavior: 'center' });
+    cy.get('[data-testid="benchmark-full-controls"]').should('have.focus');
+    cy.get(price).should('contain.text', 'Total tok/s/chip');
+    cy.get(benchmark)
+      .should('contain.text', 'B200 vs B300')
+      .and('contain.text', 'B200 trails by 33.3%');
+    cy.get('button[aria-label="Rankings"]').click();
+    cy.get(`${ranking} li`).should('have.length', 2);
+  });
+
+  it('keeps official and unofficial rankings separate on a narrow Chinese page', () => {
+    interceptOverlayRun({ overlayHardware: 'b200' });
+    cy.viewport(375, 812);
+    cy.visit(`/zh/infx/inference/deepseek-v4?unofficialrun=${OVERLAY_RUN_ID}`, {
+      onBeforeLoad: dismissPromptsWithGateLocked,
+    });
+    cy.wait('@unofficialRun');
+    cy.get(ranking).should('contain.text', 'B300').and('not.contain.text', 'B200');
+    cy.contains(`${benchmark} button`, '非官方 1').click({ scrollBehavior: 'center' });
+    cy.get(ranking).should('contain.text', 'B200').and('not.contain.text', 'B300');
+    cy.contains('button', /^对比$/u).should('be.disabled');
+    cy.contains(`${benchmark} button`, /^官方$/u).click({ scrollBehavior: 'center' });
+    cy.get(ranking).should('contain.text', 'B300').and('not.contain.text', 'B200');
+    expectNoPageOverflow();
+  });
+});
+
 describe('GPU comparison agentic point detail', () => {
   it('exposes the per-point charts as a normal browser link', () => {
     cy.intercept('GET', '/api/v1/availability/compact', {
@@ -113,6 +280,9 @@ describe('GPU comparison agentic point detail', () => {
     });
 
     cy.wait('@agenticAvailability');
+    cy.get('[data-testid="inference-secondary-controls"] > button')
+      .should(($toggle) => expect($toggle).to.have.attr('aria-expanded', 'false'))
+      .click({ scrollBehavior: 'center' });
     cy.get('[data-testid="gpu-multiselect"] [role="combobox"]').click({ scrollBehavior: 'center' });
     cy.get('[role="option"]').first().click();
     cy.get('body').type('{esc}');

@@ -12,6 +12,7 @@ import {
   focus,
   get,
   isVisible,
+  press,
   render,
 } from '@/test/dom';
 
@@ -118,5 +119,27 @@ describe('TraceFlamegraph', () => {
       expect(isVisible(tooltip)).toBe(true);
       expect(tooltip.textContent).toContain('Cached prefix600');
     });
+  });
+
+  it('lets touch and keyboard users inspect exact values and dismiss the readout', () => {
+    render(<TraceFlamegraph structure={structure} />);
+    const first = get('[data-testid="flamegraph-bar-t-0"]');
+    const second = get('[data-testid="flamegraph-bar-t-1"]');
+    dispatch(second, new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }));
+    expect(document.activeElement).toBe(second);
+    expect(get('[role="tooltip"]').textContent).toContain('Cached prefix1,500');
+    expect(second.getAttribute('aria-valuetext')).toContain('Cached prefix: 1,500');
+    press('Escape', second);
+    expect($('[role="tooltip"]')).toBeNull();
+    expect(second.getAttribute('aria-describedby')).toBeNull();
+    press('ArrowUp', second);
+    expect(document.activeElement).toBe(first);
+    expect(get('[role="tooltip"]').textContent).toContain('Turn 1');
+    press('ArrowDown', first);
+    expect(document.activeElement).toBe(second);
+    dispatch(window, new Event('scroll'));
+    expect($('[role="tooltip"]')).toBeNull();
+    press('Enter', second);
+    expect(get('[role="tooltip"]').textContent).toContain('Turn 2');
   });
 });

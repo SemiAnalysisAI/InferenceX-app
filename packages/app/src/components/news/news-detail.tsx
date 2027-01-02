@@ -8,8 +8,8 @@ import { buttonVariants } from '@/components/ui/button';
 import { Heading } from '@/components/ui/heading';
 import {
   READING_BACK_LINK_CLASS,
-  READING_DEK_CLASS,
   READING_PAGE_CLASS,
+  READING_TEXT_CLASS,
 } from '@/components/ui/reading-layout';
 import { analyticsPlacement } from '@/lib/analytics/placement';
 import { formatBlogDate } from '@/lib/blog/blog';
@@ -37,6 +37,7 @@ import { NewsAbout } from './news-about';
 import { NewsChart } from './news-chart-lazy';
 import { NewsClickTracking } from './news-click-tracking';
 import { NewsLogo } from './news-logo';
+import { NewsResultLead, resultLead } from './news-result-lead';
 import { NewsSupporters } from './news-supporters';
 
 export interface NewsPageProps {
@@ -118,38 +119,58 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
       ? getInferenceModelBySlug(DEFAULT_INFERENCE_MODEL_SLUG)?.model
       : inferenceModelForPathname(target);
   const chartModel = href && model && isModelVisible(model) ? model : null;
+  const lead = chartModel ? resultLead(entry, locale) : null;
   return (
     <NewsClickTracking
       as="main"
       {...analyticsPlacement('news_detail')}
       data-news-entry={entry.id}
-      className={cn(READING_PAGE_CLASS, 'pt-3 pb-12')}
+      className={cn(READING_PAGE_CLASS, 'px-4 pt-1 pb-12')}
       data-testid="news-detail"
     >
-      <article className="flex min-w-0 flex-col gap-3">
-        <header className="flex flex-col gap-2">
+      <article className="flex min-w-0 flex-col gap-4 lg:gap-6">
+        <header className="flex min-w-0 flex-col">
           <div
-            className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground"
+            className="flex flex-wrap items-center justify-between gap-x-3 text-sm text-muted-foreground max-[23rem]:pb-2"
             data-testid="news-topic"
           >
             <Link
               href={`${localePath('/news', locale)}#${entry.id}`}
               data-news-event="news_back_clicked"
-              className={READING_BACK_LINK_CLASS}
+              className={cn(READING_BACK_LINK_CLASS, 'min-h-11 font-medium text-brand')}
             >
               <ArrowLeft className="size-4" aria-hidden />
               {t.back}
             </Link>
-            <span className="h-4 border-l" aria-hidden />
-            <NewsLogo {...newsLogos(entry)} className="size-7 [&>img]:size-5" />
-            <span className="font-medium text-foreground">{NEWS_TAGS[entry.tag][locale]}</span>
-            <time dateTime={entry.date}>{formatBlogDate(entry.date, locale)}</time>
+            <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm">
+              <NewsLogo
+                {...newsLogos(entry)}
+                className="size-6 bg-transparent ring-0 [&>img]:size-5"
+              />
+              <span>{NEWS_TAGS[entry.tag][locale]}</span>
+              <time dateTime={entry.date} className="border-l border-border pl-3 tabular-nums">
+                {formatBlogDate(entry.date, locale)}
+              </time>
+            </div>
           </div>
           <NewsSupporters locale={locale} />
-          <Heading as="h1" level="title" className="text-balance">
-            {title}
-          </Heading>
-          {!chartModel && <p className={READING_DEK_CLASS}>{summary}</p>}
+          <div
+            className={cn(
+              'mt-4 grid items-center gap-4 lg:mt-6',
+              lead && 'lg:grid-cols-[minmax(0,1fr)_31rem] lg:gap-10',
+            )}
+          >
+            <Heading
+              as="h1"
+              level="page"
+              className="max-w-5xl text-2xl leading-tight text-balance wrap-anywhere sm:text-title lg:text-4xl"
+            >
+              {lead?.headline ?? title}
+              {lead && <span className="sr-only">{title.slice(lead.headline.length)}</span>}
+            </Heading>
+            {lead && <NewsResultLead data={lead} locale={locale} />}
+          </div>
+          {!chartModel && <p className={cn(READING_TEXT_CLASS, 'mt-3 wrap-anywhere')}>{summary}</p>}
         </header>
         {href &&
           (chartModel ? (
@@ -162,7 +183,10 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
             />
           ) : (
             <a
-              className={cn(buttonVariants({ variant: 'brand', size: 'lg' }), 'self-start')}
+              className={cn(
+                buttonVariants({ size: 'lg' }),
+                'min-h-11 self-start rounded-[0.625rem] shadow-none',
+              )}
               href={href}
               data-news-event="news_cta_clicked"
             >

@@ -117,6 +117,11 @@ describe('Parallelism labels in standard controls', () => {
         },
       });
       cy.get('[data-testid="scenario-selector"]').should('contain.text', 'Agentic');
+      if (width === 375) {
+        cy.get('[data-testid="legend-display-toggle"]')
+          .should('have.attr', 'aria-expanded', 'false')
+          .click();
+      }
       cy.get('[data-testid="legend-advanced-toggle"]').should(
         'have.attr',
         'aria-expanded',
@@ -331,35 +336,50 @@ describe('X-axis mode URL param', () => {
   });
 });
 
+// Inference serializes the current selection when Share opens.
+function expectSharedScenario(scenario: string) {
+  cy.get('[data-testid="share-button"]').click({ scrollBehavior: 'center' });
+  cy.get('[data-testid="share-url-input"]').should(($input) => {
+    const link = new URL(String($input.val()));
+    expect(link.searchParams.get('i_seq')).to.equal(scenario);
+  });
+  cy.press(Cypress.Keyboard.Keys.ESC);
+  cy.get('[data-testid="share-url-input"]').should('not.exist');
+}
+
 describe('Default scenario', () => {
-  for (const width of [1280, 375]) {
+  for (const width of [1280, 375, 320]) {
     it(`keeps the labeled scenario field discoverable at ${width}px and recovers from empty data`, () => {
       interceptAgenticData();
-      // The bare route opens Kimi K3.1 Pro, whose default graph is SGLang; the fixture rows run
-      // vLLM, so open the vLLM graph.
-      cy.visit('/infx/inference?g_engine=vllm', {
+      cy.viewport(width, 800);
+      cy.visit('/infx/inference/deepseek-v4', {
         onBeforeLoad(win) {
           win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
         },
+      });
+      cy.contains('[data-testid="benchmark-full-controls"]', 'Full controls').click({
+        scrollBehavior: 'center',
       });
       cy.get('[data-testid="scenario-selector"]').should('contain.text', 'Agentic');
       cy.get('[data-testid="selected-option-help-agentic-traces"]').should('exist');
       cy.get('[data-testid="chart-figure"]').should('have.length.at.least', 1);
       cy.get('[data-testid="chart-figure"] h2').should('contain.text', 'P90');
 
-      cy.viewport(width, 800);
       interceptAgenticData();
-      cy.visit('/infx/inference?g_engine=vllm');
-      cy.get('fieldset [data-testid="scenario-selector"]').should('not.exist');
-      cy.get('#chart-0').should(($chart) => {
-        const plot = $chart[0]!.querySelector('[data-testid="d3-chart-svg"]')!;
-        const selector = $chart[0]!.querySelector('[data-testid="scenario-selector"]')!;
-        expect(selector.getBoundingClientRect().top, 'Scenario below plot').to.be.at.least(
-          plot.getBoundingClientRect().bottom,
+      cy.visit('/infx/inference/deepseek-v4?g_engine=vllm');
+      cy.get('[data-testid="inference-workload"] #scenario-select').should('be.visible');
+      cy.get('#chart-0 [data-testid="scenario-selector"]').should('not.exist');
+      cy.get('#chart-0 h2 .chart-heading-context.export-only').should('contain.text', 'Agentic');
+      cy.get('[data-inference-workspace]').should(($workspace) => {
+        const plot = $workspace[0]!.querySelector('#chart-0 [data-testid="d3-chart-svg"]')!;
+        const selector = $workspace[0]!.querySelector('[data-testid="scenario-selector"]')!;
+        expect(selector.getBoundingClientRect().bottom, 'Scenario above plot').to.be.at.most(
+          plot.getBoundingClientRect().top,
         );
       });
       cy.get('[data-testid="scenario-selector"]')
-        .should('be.visible')
+        .should('have.length', 1)
+        .and('be.visible')
         .and('contain.text', 'Agentic');
       cy.get('[data-testid="scenario-selector"]').should(($selector) => {
         const label = $selector[0]!.querySelector('span')!;
@@ -371,7 +391,7 @@ describe('Default scenario', () => {
           'help does not overlap the label',
         ).to.be.at.least(label.getBoundingClientRect().right);
       });
-      // The footer control keeps its label for screen readers and exports, not on screen.
+      // Its label still names the compact picker for assistive technology.
       cy.get('label[for="scenario-select"]')
         .should('have.class', 'sr-only')
         .and('contain.text', 'Scenario');
@@ -381,20 +401,29 @@ describe('Default scenario', () => {
       });
       cy.contains('[data-select-option]', '8K / 1K').click();
       cy.contains('No measurements to plot for this selection.').should('be.visible');
+      expectSharedScenario('8k/1k');
       cy.get('[data-testid="scenario-selector"]')
-        .should('contain.text', '8K / 1K')
+        .should('have.length', 1)
+        .and('contain.text', '8K / 1K')
         .click('right', { scrollBehavior: 'center' });
       cy.contains('[data-select-option]', 'Agentic').click();
       cy.get('[data-testid="chart-figure"] h2').should('contain.text', 'Agentic');
       cy.get('[data-testid="scenario-selector"]').should('contain.text', 'Agentic');
+      expectSharedScenario('agentic-traces');
     });
   }
 
   it('keeps 8K / 1K when the link asks for it explicitly', () => {
     interceptAgenticData();
-    cy.visit('/zh/infx/inference');
+    cy.visit('/zh/infx/inference/deepseek-v4?utm_source=research');
+    cy.contains('[data-testid="benchmark-full-controls"]', '全部设置').click({
+      scrollBehavior: 'center',
+    });
     cy.get('label[for="scenario-select"]').should('have.class', 'sr-only').and('have.text', '场景');
-    cy.get('[data-testid="result-context"] [data-testid="scenario-selector"]').should('be.visible');
+    cy.get('[data-testid="inference-workload"] [data-testid="scenario-selector"]').should(
+      'be.visible',
+    );
+    cy.get('[data-testid="result-context"] [data-testid="scenario-selector"]').should('not.exist');
     cy.get('h2 [data-testid="scenario-selector"]').should('not.exist');
 
     interceptFixedSequenceData();

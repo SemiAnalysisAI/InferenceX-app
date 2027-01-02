@@ -10,8 +10,8 @@ export default function manifest(): MetadataRoute.Manifest {
       'Open-source agentic inference benchmark. Compare the AgentX scenario and fixed-sequence serving performance across NVIDIA, AMD, and more.',
     start_url: '/',
     display: 'standalone',
-    background_color: '#09090b',
-    theme_color: '#09090b',
+    background_color: '#ffffff',
+    theme_color: '#ffffff',
     icons: [
       { src: '/favicon-192.webp', sizes: '192x192', type: 'image/webp' },
       { src: '/apple-touch-icon.webp', sizes: '180x180', type: 'image/webp' },

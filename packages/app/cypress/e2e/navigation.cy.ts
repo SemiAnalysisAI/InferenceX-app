@@ -1,4 +1,3 @@
-import { setRecapWindow } from '../support/recap-clock';
 import { expectHwKeyPoints, type ScatterPoint } from '../support/scatter-points';
 import { interceptPreviewSnapshots } from '../support/preview-snapshot-fixtures';
 
@@ -243,15 +242,19 @@ describe('First-load navigation', () => {
     cy.location('pathname').should('eq', '/infx/agentx');
   });
 
-  it('leads the landing page with the AgentX hero and its two CTAs', () => {
+  it('opens inference from the landing page without an intervening dialog', () => {
+    cy.get('[data-testid="compare-agentx-dashboard-link"]').click();
+    cy.location('pathname').should('eq', '/infx/inference/deepseek-v41-flash');
+    cy.get('[data-testid="launch-modal"]').should('not.exist');
+  });
+
+  it('opens the token revenue calculator from the landing page', () => {
     cy.get('[data-testid="compare-agentx-revenue-calculator-link"]').click();
     cy.location('pathname').should('eq', '/infx/profit-estimator-per-gigawatt');
   });
 });
 
 describe('Paused Trainium3 launch banner', { testIsolation: true }, () => {
-  beforeEach(() => setRecapWindow('over'));
-
   for (const locale of ['', '/zh']) {
     for (const variant of ['ubenchx', 'operatorx']) {
       it(`leaves the banner off ${locale || '/'} for the saved ${variant} arm`, () => {
@@ -261,10 +264,8 @@ describe('Paused Trainium3 launch banner', { testIsolation: true }, () => {
             win.localStorage.removeItem('inferencex-landing-news-modal-dismissed');
           },
         });
-        cy.get('[data-testid="launch-modal"] h2').should(
-          'have.text',
-          locale ? '最新动态' : 'Latest News',
-        );
+        cy.get(`main a[href^="${locale}/infx/inference"]:visible`).should('exist');
+        cy.get('[data-testid="launch-modal"]').should('not.exist');
         cy.get('[data-testid="launch-banner"]').should('not.exist');
         cy.get('html').should('not.have.attr', 'data-landing-banner-variant');
         cy.window()

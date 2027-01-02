@@ -1,15 +1,12 @@
 'use client';
 
-import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { track } from '@/lib/analytics/analytics';
 import { analyticsPlacement, placementFor } from '@/lib/analytics/placement';
 
 import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
-import { ModeToggle } from '@/components/ui/mode-toggle';
 import { HEADER_ACTION_STYLE } from '@/components/ui/control-styles';
-import { MinecraftTogglesLazy } from '@/components/minecraft/minecraft-toggles-lazy';
 import {
   AGENTX_ROUTE,
   DASHBOARD_ROUTES,
@@ -17,10 +14,11 @@ import {
   getDashboardRoute,
 } from '@/lib/routing/dashboard-routes';
 import { useClientPathname } from '@/hooks/useClientPathname';
+import { MOBILE_VIEWPORT_QUERY } from '@/hooks/useMediaQuery';
 import { isEmbedPathname } from '@/lib/embed/embed-route';
 import { hasZhSibling, isZhPathname, ZH_PREFIX, zhPath } from '@/lib/i18n/i18n';
 import { stayOnPage } from '@/lib/routing/client-navigation';
-import { NAV_LABELS_ZH, type HeaderNavHref } from '@/lib/routing/tab-meta-zh';
+import { NAV_LABELS_ZH, type HeaderNavHref } from '@/lib/routing/dashboard-labels';
 import { cn } from '@/lib/shared/utils';
 
 import { GitHubStars } from './GithubStars';
@@ -63,7 +61,14 @@ const NAV_LINKS: readonly NavLink[] = [
     testId: 'nav-link-agentx',
     event: 'header_agentx_clicked',
   },
+  { href: '/news', label: 'News', testId: 'nav-link-news', event: 'header_news_clicked' },
   { href: '/about', label: 'About', testId: 'nav-link-about', event: 'header_about_clicked' },
+  {
+    href: '/quotes',
+    label: 'Supporters',
+    testId: 'nav-link-supporters',
+    event: 'header_supporters_clicked',
+  },
 ] as const;
 
 function isActive(pathname: string, href: string): boolean {
@@ -113,7 +118,11 @@ function LanguageToggle({
 export const Header = () => {
   const pathname = usePathname() ?? '/';
   const router = useRouter();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [menu, setMenu] = useState<'header' | 'benchmark' | null>(null);
+  const mobileMenuOpen = menu !== null;
+  const benchmarkMenu = menu === 'benchmark';
+  const benchmarkSlot = useRef<HTMLDivElement>(null);
+  const toolsRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
@@ -129,82 +138,117 @@ export const Header = () => {
       displayHref: isZh && hasZhSibling(link.href) ? zhPath(path) : path,
       active,
       colors: active
-        ? 'text-foreground bg-muted/60'
-        : 'text-muted-foreground hover:text-foreground hover:bg-muted/40',
+        ? 'text-brand bg-accent'
+        : 'text-muted-foreground hover:text-foreground hover:bg-muted',
     };
   });
 
   useEffect(() => {
-    setMobileMenuOpen(false);
+    setMenu(null);
   }, [pathname]);
 
   const dismissMenuAndFocusToggle = useCallback(() => {
-    setMobileMenuOpen(false);
+    setMenu(null);
     toggleRef.current?.focus({ preventScroll: true });
   }, []);
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
+    const insideMenu = (target: EventTarget | null) =>
+      target instanceof Node &&
+      (menuRef.current?.contains(target) || (benchmarkMenu && toolsRef.current?.contains(target)));
+    const close = () => setMenu(null);
     const handleClick = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMobileMenuOpen(false);
-      }
+      if (!insideMenu(e.target)) close();
     };
     const handleKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
-      if (e.target instanceof Node && menuRef.current?.contains(e.target)) {
-        dismissMenuAndFocusToggle();
-      } else {
-        setMobileMenuOpen(false);
-      }
+      if (insideMenu(e.target)) dismissMenuAndFocusToggle();
+      else close();
     };
+    const phone = window.matchMedia(MOBILE_VIEWPORT_QUERY);
+    phone.addEventListener('change', close);
     document.addEventListener('mousedown', handleClick);
     document.addEventListener('keydown', handleKey);
     return () => {
+      phone.removeEventListener('change', close);
       document.removeEventListener('mousedown', handleClick);
       document.removeEventListener('keydown', handleKey);
     };
-  }, [mobileMenuOpen, dismissMenuAndFocusToggle]);
+  }, [mobileMenuOpen, benchmarkMenu, dismissMenuAndFocusToggle]);
 
   const toggleMenu = useCallback(() => {
-    setMobileMenuOpen((prev) => !prev);
+    const placement = benchmarkSlot.current?.childElementCount ? 'benchmark' : 'header';
+    setMenu((previous) => (previous ? null : placement));
     track('header_mobile_menu_toggled', { placement: 'header' });
   }, []);
 
   if (isEmbedPathname(pathname)) return null;
 
+  const links = mobileMenuOpen && (
+    <nav
+      id={menuId}
+      aria-label={menuLabel}
+      data-testid="mobile-menu"
+      {...analyticsPlacement('header_mobile')}
+      className="motion-pop-in fixed inset-x-3 top-[3.75rem] z-50 flex max-h-[calc(100dvh-4.5rem)] flex-col overflow-y-auto overscroll-contain rounded-xl border border-border/30 bg-popover p-1.5 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:min-w-40 sm:rounded-md sm:p-1 min-[1120px]:hidden"
+    >
+      {navLinks.map(({ href, displayHref, label, event, active, colors }) => (
+        <IntentPrefetchLink
+          key={href}
+          href={displayHref}
+          router={href === getDashboardRoute('inference').path ? router : undefined}
+          prefetch={active ? false : undefined}
+          aria-current={active ? 'page' : undefined}
+          className={cn(
+            'flex items-center min-h-12 px-4 rounded-md text-base font-medium transition-colors sm:min-h-11 sm:px-3 sm:rounded-sm sm:text-sm',
+            colors,
+          )}
+          onClick={(e) => {
+            track(event, { placement: placementFor(e.currentTarget) });
+            if (stayOnPage(e, pathname, displayHref)) dismissMenuAndFocusToggle();
+          }}
+        >
+          <span>{label}</span>
+        </IntentPrefetchLink>
+      ))}
+    </nav>
+  );
+
+  // One search shortcut and one set of tools. On a phone the benchmark moves
+  // them into the menu. Keep their DOM order in step with the visible order.
+  const tools = (
+    <div key="tools" ref={toolsRef} data-slot="navigation-surface" className="contents">
+      <div data-slot="header-tools" className="contents">
+        <SiteSearchButton fallbackFocus={toggleRef} />
+        <LanguageToggle pathname={pathname} router={router} />
+      </div>
+      {benchmarkMenu && links}
+    </div>
+  );
+
   return (
     <header
       data-testid="header"
       {...analyticsPlacement('header')}
-      className="vt-site-header sticky top-0 z-50 border-b border-border/30 mb-4 bg-background/95 backdrop-blur-md"
+      className="vt-site-header sticky top-0 z-50 border-b border-border mb-4 bg-background"
     >
-      <div className="container mx-auto px-4 lg:px-8">
-        <div className="flex h-14 items-center gap-2 sm:gap-6">
+      <div className="container mx-auto px-4 max-[320px]:px-2 lg:px-8">
+        <div className="flex h-14 items-center gap-2 max-[375px]:gap-1 sm:gap-4 lg:h-16 xl:gap-6">
           <IntentPrefetchLink
             href={isZh ? '/zh' : '/'}
             prefetch={false}
             data-testid="header-brand"
             className="flex items-center min-h-11 gap-2 shrink-0"
           >
-            <InferenceXWordmark christmas />
-            <span className="hidden sm:flex items-center gap-1.5 text-xs text-muted-foreground">
-              {isZh ? '来自' : 'by'}
-              <Image
-                src="/brand/logo-color.webp"
-                alt={isZh ? 'SemiAnalysis 标志' : 'SemiAnalysis logo'}
-                width={90}
-                height={27}
-                className="inline h-auto lg:w-28"
-              />
-            </span>
+            <InferenceXWordmark />
           </IntentPrefetchLink>
 
           <nav
-            className="hidden min-w-0 items-center gap-1 overflow-hidden min-[1120px]:flex"
+            className="hidden h-full min-w-0 items-stretch gap-1 overflow-hidden min-[1120px]:flex xl:ml-4"
             {...analyticsPlacement('header_desktop')}
           >
-            {navLinks.map(({ href, displayHref, label, testId, event, active, colors }) => (
+            {navLinks.map(({ href, displayHref, label, testId, event, active }) => (
               <IntentPrefetchLink
                 key={href}
                 data-testid={testId}
@@ -213,8 +257,10 @@ export const Header = () => {
                 prefetch={active ? false : undefined}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors',
-                  colors,
+                  'relative inline-flex items-center px-2 xl:px-3 text-sm font-medium transition-colors focus-visible:outline-offset-[-3px]',
+                  active
+                    ? 'text-brand after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:bg-current'
+                    : 'text-muted-foreground hover:text-foreground',
                 )}
                 onClick={(e) => {
                   track(event, { placement: placementFor(e.currentTarget) });
@@ -226,17 +272,16 @@ export const Header = () => {
             ))}
           </nav>
 
+          <div
+            ref={benchmarkSlot}
+            id="mobile-benchmark-actions"
+            className="min-w-0 grow empty:hidden"
+          />
           <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-2">
-            <span className="hidden sm:flex">
+            <span className="hidden sm:flex" data-slot="header-stars">
               <GitHubStars owner="SemiAnalysisAI" repo="InferenceX" />
             </span>
-            <SiteSearchButton />
-            <LanguageToggle pathname={pathname} router={router} />
-            <span data-theme-toggles className="hidden items-center gap-2 sm:flex">
-              <MinecraftTogglesLazy />
-            </span>
-            <ModeToggle />
-
+            {!benchmarkMenu && tools}
             <div ref={menuRef} className="relative min-[1120px]:hidden">
               <button
                 ref={toggleRef}
@@ -316,42 +361,9 @@ export const Header = () => {
                   className="fixed inset-x-0 top-14 h-[100dvh] z-40 cursor-default bg-black/40 animate-in fade-in-0 duration-150 sm:hidden"
                 />
               )}
-              {mobileMenuOpen && (
-                <nav
-                  id={menuId}
-                  aria-label={menuLabel}
-                  data-testid="mobile-menu"
-                  {...analyticsPlacement('header_mobile')}
-                  className="motion-pop-in fixed inset-x-3 top-[3.75rem] z-50 flex max-h-[calc(100dvh-4.5rem)] flex-col overflow-y-auto overscroll-contain rounded-xl border border-border/30 bg-popover p-1.5 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:min-w-40 sm:rounded-md sm:p-1"
-                >
-                  {navLinks.map(({ href, displayHref, label, event, active, colors }) => (
-                    <IntentPrefetchLink
-                      key={href}
-                      href={displayHref}
-                      router={href === getDashboardRoute('inference').path ? router : undefined}
-                      prefetch={active ? false : undefined}
-                      aria-current={active ? 'page' : undefined}
-                      className={cn(
-                        'flex items-center min-h-12 px-4 rounded-md text-base font-medium transition-colors sm:min-h-11 sm:px-3 sm:rounded-sm sm:text-sm',
-                        colors,
-                      )}
-                      onClick={(e) => {
-                        track(event, { placement: placementFor(e.currentTarget) });
-                        if (stayOnPage(e, pathname, displayHref)) dismissMenuAndFocusToggle();
-                      }}
-                    >
-                      <span>{label}</span>
-                    </IntentPrefetchLink>
-                  ))}
-                  <span
-                    data-theme-toggles
-                    className="mt-1 flex items-center gap-2 border-t border-border/30 px-3 pt-2 pb-1 empty:hidden sm:hidden"
-                  >
-                    <MinecraftTogglesLazy />
-                  </span>
-                </nav>
-              )}
+              {!benchmarkMenu && links}
             </div>
+            {benchmarkMenu && tools}
           </div>
         </div>
       </div>

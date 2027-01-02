@@ -52,6 +52,7 @@ import type {
   InferenceDataContextType,
   InferenceDisplayContextType,
   InferenceFiltersContextType,
+  InferencePricing,
   PowerCompare,
   TokenRevenuePriceSource,
 } from '@/components/inference/types';
@@ -423,6 +424,7 @@ export function InferenceProvider({
   const [hasExplicitRunSelection, setHasExplicitRunSelection] = useState(() =>
     Boolean(getUrlParam('g_rundate') || getUrlParam('g_runid')),
   );
+  const runPinned = hasExplicitRunSelection || selectedRunDateRev !== 0;
   const selectRunManually = useCallback(
     (runId: string) => {
       setHasExplicitRunSelection(true);
@@ -888,6 +890,11 @@ export function InferenceProvider({
   // Only AgentX points declare their offload pools, so the by-use basis applies there alone.
   const memoryBasis: MemoryBasis =
     effectiveScenario === Scenario.AgenticTraces ? requestedMemoryBasis : 'provisioned';
+  // The price sheet previews the same official and overlay calculations as the chart.
+  // Share state, presets and saved rulers continue to read the committed settings.
+  const [pricingPreview, setPricingPreview] = useState<InferencePricing | null>(null);
+  const chartMetric = pricingPreview?.metric ?? selectedYAxisMetric;
+  const chartMemoryBasis = pricingPreview?.memoryBasis ?? memoryBasis;
   const [videoXAxisMetric, setVideoXAxisMetric] = useState<VideoPowerXXMetric>(() => {
     const value = getUrlParam('i_vx');
     return isVideoPowerXXMetric(value) ? value : VIDEO_POWERX_DEFAULT_X;
@@ -923,7 +930,7 @@ export function InferenceProvider({
     selectedModel,
     effectiveScenario,
     effectivePrecisions,
-    selectedYAxisMetric,
+    chartMetric,
     selectedXAxisMetric,
     selectedE2eXAxisMetric,
     selectedGPUs,
@@ -946,18 +953,14 @@ export function InferenceProvider({
     chartQueryScope,
     seedRows,
     tcoBasis,
-    activeTab === 'inference' &&
-      !autoSelectAllGpus &&
-      !isUnofficialRunRequested &&
-      !hasExplicitRunSelection &&
-      selectedRunDateRev === 0,
+    activeTab === 'inference' && !autoSelectAllGpus && !isUnofficialRunRequested && !runPinned,
     powerCompare,
     fixedSequenceStatistic,
-    tokenBasisForMetric(selectedYAxisMetric, tokenBasis),
+    tokenBasisForMetric(chartMetric, tokenBasis),
     isActive && !scenarioResolved && !effectiveRunDate && !seedRows,
     chipBasis,
     selectedDrafter,
-    memoryBasis,
+    chartMemoryBasis,
     utilization,
     videoChartSelection,
   );
@@ -1453,9 +1456,7 @@ export function InferenceProvider({
       ? new Set(tableCandidates.map(extractHwKey))
       : hwTypesWithData;
     const direction =
-      graph.chartDefinition[
-        `${selectedYAxisMetric}_roofline` as keyof typeof graph.chartDefinition
-      ];
+      graph.chartDefinition[`${chartMetric}_roofline` as keyof typeof graph.chartDefinition];
     if (
       direction !== 'upper_right' &&
       direction !== 'upper_left' &&
@@ -1467,14 +1468,7 @@ export function InferenceProvider({
     const best = bestSeriesPerSku(skuColumns(graph.data), direction, effectivePrecisions);
     if (best.size === 0) return unrankedHwTypes;
     return tableCandidates ? withUnrankedSkus(best, graph.data, tableCandidates) : best;
-  }, [
-    graphs,
-    hwTypesWithData,
-    selectedXAxisMode,
-    selectedYAxisMetric,
-    effectivePrecisions,
-    extractHwKey,
-  ]);
+  }, [graphs, hwTypesWithData, selectedXAxisMode, chartMetric, effectivePrecisions, extractHwKey]);
 
   const openingHwTypes = useMemo(
     () => new Set(selectedModel === initialBenchmarkModel ? quotedHwTypes : undefined),
@@ -1976,7 +1970,8 @@ export function InferenceProvider({
       i_gradlabel: showGradientLabels ? '1' : '',
       i_frontier: showParetoFrontier ? (paretoFrontierPlayful ? '2' : '1') : '',
       i_linelabel: serializedLabelState.i_linelabel,
-      i_active: iActiveStr,
+      // Repricing can temporarily change the best visible series for a chip.
+      ...(!pricingPreview && { i_active: iActiveStr }),
       i_vendor: quickFilterVendors.join(','),
       i_fw: quickFilterFrameworks.join(','),
       i_disagg: quickFilterDeployment.join(','),
@@ -2029,6 +2024,7 @@ export function InferenceProvider({
       showParetoFrontier,
       paretoFrontierPlayful,
       showLineLabels,
+      pricingPreview,
       iActiveStr,
       quickFilterVendors,
       quickFilterFrameworks,
@@ -2202,6 +2198,7 @@ export function InferenceProvider({
       userCosts,
       selectedRunDate,
       selectedRunId: effectiveSelectedRunId,
+      runPinned,
       userPowers,
       activePresetId,
       presetGuardRef,
@@ -2225,6 +2222,7 @@ export function InferenceProvider({
       userCosts,
       selectedRunDate,
       effectiveSelectedRunId,
+      runPinned,
       userPowers,
       activePresetId,
       compareGpuPair,
@@ -2235,7 +2233,7 @@ export function InferenceProvider({
 
   const displayValue = useMemo<InferenceDisplayContextType>(
     () => ({
-      selectedYAxisMetric,
+      selectedYAxisMetric: chartMetric,
       tokenRevenuePriceSource,
       tokenRevenuePricing,
       openRouterModelId,
@@ -2247,7 +2245,7 @@ export function InferenceProvider({
       selectedXAxisMode,
       fixedSequenceStatistic,
       tokenBasis,
-      memoryBasis,
+      memoryBasis: chartMemoryBasis,
       utilization,
       defaultXAxisMode,
       video,
@@ -2277,7 +2275,7 @@ export function InferenceProvider({
       showLineLabels,
     }),
     [
-      selectedYAxisMetric,
+      chartMetric,
       tokenRevenuePriceSource,
       tokenRevenuePricing,
       openRouterModelId,
@@ -2289,7 +2287,7 @@ export function InferenceProvider({
       selectedXAxisMode,
       fixedSequenceStatistic,
       tokenBasis,
-      memoryBasis,
+      chartMemoryBasis,
       utilization,
       defaultXAxisMode,
       video,
@@ -2338,6 +2336,7 @@ export function InferenceProvider({
     setFixedSequenceStatistic,
     setTokenBasis,
     setMemoryBasis,
+    setPricingPreview,
     setUtilization,
     setSelectedXAxisMetric,
     setSelectedXAxisMode: handleSetXAxisMode,

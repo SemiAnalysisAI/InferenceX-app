@@ -2,15 +2,11 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'bun:test';
-import { APP_THEMES } from './themes/themes';
+import { APP_THEMES, RETIRED_THEME_COLORS } from './themes/themes';
 
 const src = path.resolve(import.meta.dirname, '..');
-const optionalThemes = APP_THEMES.filter((theme) => !['light', 'dark', 'system'].includes(theme));
+const optionalThemes = Object.keys(RETIRED_THEME_COLORS);
 const optionalDirectory = new RegExp(`^components/(?:${optionalThemes.join('|')})/`);
-const wrappers = new Set([
-  'components/minecraft/minecraft-splash.tsx',
-  'components/minecraft/minecraft-toggles-lazy.tsx',
-]);
 const engine = /^(?:three|@react-three\/[^/]+|@dimforge\/rapier[^/]*)(?:\/|$)/;
 const optionalAsset = new RegExp(
   `(?:/decorative/(?:${optionalThemes.join('|')})/|minecraft-click\\.mp3|Monocraft-|Pricedown|ChaletComprime|Excalifont-|Lego-|Ghibli-|Simpsons-|SouthPark-|Csgo-|OrangeChicken-)`,
@@ -114,8 +110,7 @@ describe('optional theme import boundary', () => {
       if (seen.has(file)) continue;
       seen.add(file);
       const relative = path.relative(src, file).replaceAll(path.sep, '/');
-      if (optionalDirectory.test(relative) && !wrappers.has(relative))
-        violations.push(chain.join(' → '));
+      if (optionalDirectory.test(relative)) violations.push(chain.join(' → '));
       const text = readFileSync(file, 'utf8');
       const dependencies = file.endsWith('.css')
         ? [...text.matchAll(/@import\s+['"](?<url>[^'"]+)['"]/g)].map((match) => match.groups!.url)
@@ -131,10 +126,11 @@ describe('optional theme import boundary', () => {
           queue.push({ file: resolved, chain: [...chain, path.relative(src, resolved)] });
       }
     }
-    expect(seen.has(path.join(src, 'components/effects/easter-egg-theme-lazy.tsx'))).toBe(true);
+    expect(seen.has(path.join(src, 'components/ui/theme-provider.tsx'))).toBe(true);
+    expect(seen.has(path.join(src, 'components/ui/mode-toggle.tsx'))).toBe(false);
+    expect(seen.has(path.join(src, 'lib/themes/theme-prepaint.ts'))).toBe(false);
+    expect(APP_THEMES).toEqual(['light', 'dark']);
     expect(seen.has(path.join(src, 'app/globals.css'))).toBe(true);
-    expect(violations, 'Move these imports behind an explicit theme/game activation gate').toEqual(
-      [],
-    );
+    expect(violations, 'Keep decorative assets and engines out of the page graph').toEqual([]);
   });
 });

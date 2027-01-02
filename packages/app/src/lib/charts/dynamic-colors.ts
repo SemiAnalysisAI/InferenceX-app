@@ -72,9 +72,21 @@ function sortPairedByChip(keys: string[]): void {
   );
 }
 
+/** Alternate between halves of the vendor hue band so adjacent chips differ in hue
+ * as well as lightness. Keep the lightest line distinct against the white plot. */
+function workspaceSeriesColor(vendor: 'nvidia' | 'amd', index: number, count: number): string {
+  const slot = index % 2 === 0 ? index / 2 : Math.ceil(count / 2) + (index - 1) / 2;
+  const fraction = (slot + 0.5) / count;
+  const hue = vendor === 'nvidia' ? 170 - 36 * fraction : 12 + 26 * fraction;
+  const lightness = count === 1 ? 0.5 : 0.6 - (index / (count - 1)) * 0.22;
+  const chroma = gamutChroma(lightness, vendor === 'nvidia' ? 0.115 : 0.165, hue);
+  return `oklch(${lightness.toFixed(3)} ${chroma.toFixed(3)} ${hue.toFixed(1)})`;
+}
+
 export function generateVendorColors(
   activeKeys: string[],
   theme: 'light' | 'dark',
+  { workspacePalette = false }: { workspacePalette?: boolean } = {},
 ): Record<string, string> {
   const result: Record<string, string> = {};
 
@@ -95,6 +107,10 @@ export function generateVendorColors(
     const zone = VENDOR_OKLCH_ZONES[vendor];
     const chroma = zone.chroma[theme];
     const count = keys.length;
+    if (workspacePalette && theme === 'light' && (vendor === 'nvidia' || vendor === 'amd')) {
+      for (let i = 0; i < count; i++) result[keys[i]] = workspaceSeriesColor(vendor, i, count);
+      continue;
+    }
     if (vendor === 'huawei' && count === 1) {
       result[keys[0]] = HUAWEI_CHART_COLORS[theme];
       continue;
@@ -321,7 +337,7 @@ function gamutChroma(l: number, c: number, h: number): number {
   return lo;
 }
 
-function oklchLuminance(l: number, c: number, h: number): number {
+export function oklchLuminance(l: number, c: number, h: number): number {
   const [r, g, b] = oklchToLinearSrgb(l, c, h).map((channel) => Math.min(1, Math.max(0, channel)));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }

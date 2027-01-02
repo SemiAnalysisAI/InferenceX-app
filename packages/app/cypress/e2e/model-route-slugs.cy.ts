@@ -201,6 +201,14 @@ describe('Per-model dashboard routes', () => {
       cy.visit(`${locale}/infx/inference`, visitOptions);
       cy.location('pathname').should('eq', `${locale}/infx/inference/deepseek-v41-flash`);
       cy.get('[data-testid="model-selector"]').should('contain.text', 'DeepSeek V4.1 Flash');
+      cy.get('[data-testid="system-ranking"]')
+        .should('contain.text', 'B200')
+        .and('contain.text', 'GB300');
+      cy.contains(
+        '[data-testid="benchmark-full-controls"]',
+        locale ? '全部设置' : 'Full controls',
+      ).click({ scrollBehavior: 'center' });
+      cy.get('[data-testid="benchmark-back"]').should('have.focus');
       cy.scatterPoints().should('have.length.greaterThan', 0);
       cy.get('[data-testid="model-selector"]').click();
       cy.get('[role="option"]').first().should('contain.text', 'DeepSeek V4.1 Flash');
@@ -223,6 +231,8 @@ describe('Per-model dashboard routes', () => {
       cy.visit(`${locale}/infx/inference${query}`, visitOptions);
       cy.location('pathname').should('eq', `${locale}/infx/inference/deepseek-v41-flash`);
       cy.get('[data-testid="model-selector"]').should('contain.text', 'DeepSeek V4.1 Flash');
+      cy.get('[data-testid="precision-multiselect"]').should('contain.text', 'FP4');
+      cy.get('[data-testid="system-ranking"]').should('not.exist');
       cy.get('[data-testid="inference-page-heading"]').should(
         'contain.text',
         'DeepSeek V4.1 Flash',
@@ -510,6 +520,7 @@ describe('Model-local manual legend selection', () => {
     cy.get('[data-testid="nav-link-dashboard"]').click();
     cy.location('pathname').should('eq', '/infx/inference/deepseek-v41-flash');
     cy.get('[data-testid="model-selector"]').should('contain.text', FLASH);
+    cy.get('[data-testid="benchmark-full-controls"]').click({ scrollBehavior: 'center' });
     expectBestPerSku(true);
     cy.get(checked).should('have.length.greaterThan', 1);
 

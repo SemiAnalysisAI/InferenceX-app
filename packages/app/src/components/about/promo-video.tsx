@@ -34,7 +34,7 @@ export function PromoVideo() {
   }
 
   return (
-    <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-border/30 bg-black">
+    <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-black">
       <video
         ref={videoRef}
         className="size-full"
@@ -59,10 +59,10 @@ export function PromoVideo() {
           type="button"
           onClick={handlePlay}
           aria-label={t.play}
-          className="group absolute inset-0 flex cursor-pointer items-center justify-center bg-black/20 transition-colors hover:bg-black/10"
+          className="group absolute inset-0 flex cursor-pointer items-center justify-center bg-black/20 hover:bg-black/10 focus-visible:-outline-offset-4 focus-visible:outline-white"
         >
-          <span className="flex size-16 items-center justify-center rounded-full bg-background shadow-sm transition-colors group-hover:bg-muted md:size-20">
-            <Play className="ml-1 size-7 fill-foreground text-foreground md:size-8" />
+          <span className="flex size-12 items-center justify-center rounded-full bg-background group-hover:bg-muted md:size-16">
+            <Play aria-hidden className="ml-1 size-5 fill-foreground text-foreground md:size-6" />
           </span>
         </button>
       )}

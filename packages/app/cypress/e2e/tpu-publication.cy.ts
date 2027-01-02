@@ -105,16 +105,21 @@ describe('TPU publication preview', () => {
       cy.visit(`/infx/inference?${query}`);
       cy.wait('@tpuPreview');
       openChartControls();
-      cy.contains('legend', 'Benchmark Config').should('be.visible');
-      cy.contains('legend', 'Chart Config').should('be.visible');
-      cy.get('[data-testid="fixed-sequence-statistic-selector"]').then(($statistic) => {
-        cy.get('[data-testid="x-axis-mode-selector"]').should(($axis) => {
-          expect($axis[0].getBoundingClientRect().width).to.be.closeTo(
-            $statistic[0].getBoundingClientRect().width,
-            1,
-          );
+      cy.contains('legend', 'Benchmark Config').should('exist');
+      cy.contains('legend', 'Chart Config').should('exist');
+      cy.get('[data-testid="inference-workload"]').should('be.visible');
+      cy.get('[data-testid="fixed-sequence-statistic-selector"]')
+        .should('be.visible')
+        .then(($statistic) => {
+          cy.get('[data-testid="x-axis-mode-selector"]')
+            .should('be.visible')
+            .and(($axis) => {
+              expect($axis[0].getBoundingClientRect().width).to.be.closeTo(
+                $statistic[0].getBoundingClientRect().width,
+                1,
+              );
+            });
         });
-      });
       cy.get('[data-testid="inference-chart-configuration"]').within(() => {
         cy.get('[data-testid="tco-basis-toggle"]').should('not.exist');
       });
@@ -145,7 +150,7 @@ describe('TPU publication preview', () => {
           .should('have.text', 'External')
           .and('not.be.visible');
       });
-      cy.get('[data-testid="chart-figure"] svg')
+      cy.get('[data-testid="chart-figure"] svg[data-testid="d3-chart-svg"]')
         .first()
         .then(($plot) => {
           cy.get('[data-testid="tco-basis-toggle"]').should(($toggle) => {

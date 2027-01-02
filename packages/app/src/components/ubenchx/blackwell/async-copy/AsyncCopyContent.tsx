@@ -207,6 +207,11 @@ export function AsyncCopyContent() {
       result={ASYNC_COPY_RESULT}
       chartId={CHART}
       aria={t.aria}
+      chartSummary={[
+        t.configs[config],
+        shared.metrics[metric],
+        ...(controls.grouping ? [t.groupings[grouping]] : []),
+      ]}
       leadingControls={
         <Trn3Select
           id={`${CHART}-config`}

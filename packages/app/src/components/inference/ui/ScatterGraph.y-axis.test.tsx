@@ -1,5 +1,9 @@
 // @test-environment jsdom
 import { describe, expect, it, mock } from 'bun:test';
+import { act, createRef } from 'react';
+import { stubGlobal } from '@/test/helpers';
+import { zoomIdentity } from 'd3';
+import type { D3ChartHandle } from '@/lib/d3-chart/D3Chart/types';
 
 import {
   HARDWARE_CONFIG,
@@ -26,6 +30,44 @@ const topYTick = (container: HTMLElement) =>
   );
 
 const percentTdp = [point('b200', 'fp8', 30, 96.6, 8), point('b200', 'fp8', 200, 41.7, 8)];
+
+it('keeps the visible units when the comparison remounts with a saved zoom', () => {
+  const frames: FrameRequestCallback[] = [];
+  stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
+  stubGlobal('cancelAnimationFrame', () => {});
+  const chart = createRef<D3ChartHandle>();
+  const data = [
+    point('b200', 'fp8', 30, 3_000_000_000, 8),
+    point('b200', 'fp8', 500, 180_000_000, 8),
+  ];
+  let restored = false;
+  const props = {
+    data,
+    workspaceLegend: true,
+    comparisonChartRef: chart,
+    onComparisonReady: () => {
+      const scale = chart.current?.getScales()?.yScale;
+      if (!scale || restored) return;
+      restored = true;
+      const height = Math.max(...scale.range().map(Number));
+      chart.current!.zoomTo!(zoomIdentity.translate(0, -7 * height).scale(8));
+    },
+  };
+  const { container, rerender, unmount } = mountChart(props);
+  try {
+    expect(restored).toBe(true);
+    act(() => {
+      while (frames.length > 0) frames.shift()!(0);
+    });
+    props.data = [...data, point('b200', 'fp8', 400, 200_000_000, 8)];
+    rerender();
+    const ticks = [...container.querySelectorAll('.y-axis .tick text')].map((t) => t.textContent);
+    expect(ticks).toContain('300M');
+    expect(ticks.some((t) => t?.endsWith('B'))).toBe(false);
+  } finally {
+    unmount();
+  }
+});
 
 describe('ScatterGraph % TDP y-axis', () => {
   it('stops at 100% when every point is at or below TDP', () => {

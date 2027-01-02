@@ -64,6 +64,13 @@ describe('labelOpacityForActiveState with ?unofficialrun= overlays', () => {
 });
 
 describe('labelOpacityForHover', () => {
+  it('reveals a reserved name only during focus on its own series', () => {
+    const row = { hwKey: 'b300_sglang', visible: '0', focusLabel: '1' };
+    expect(labelOpacityForHover(row, 'b300_sglang')).toBe(1);
+    expect(labelOpacityForHover(row, 'h100_vllm')).toBe(0);
+    expect(labelOpacityForActiveState(row, new Set(['b300_sglang']), ['fp4'])).toBe(0);
+  });
+
   it('lights up the kept label for the hovered hardware', () => {
     expect(labelOpacityForHover({ hwKey: 'b300_sglang', visible: '1' }, 'b300_sglang')).toBe(1);
   });

@@ -209,7 +209,8 @@ export function mmaInFlightTests() {
       expectXTicks(CHART, DEPTHS);
       cy.visit(blackwellPath(SLUG, 'zh'), dismissStarModal);
       chartPoints(CHART).should('have.length', 60);
-      cy.get(`[data-testid="${METRIC}"]`).should('contain', THROUGHPUT);
+      cy.get('[data-testid="ubenchx-chart-controls"]').should('contain', THROUGHPUT).click();
+      cy.get(`[data-testid="${METRIC}"]`).should('be.visible').and('contain', THROUGHPUT);
     });
   });
 }

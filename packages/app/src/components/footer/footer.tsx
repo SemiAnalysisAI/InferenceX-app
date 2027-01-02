@@ -1,6 +1,5 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
@@ -17,7 +16,7 @@ import { AGENTX_ROUTE, getDashboardRoute } from '@/lib/routing/dashboard-routes'
 const STRINGS = {
   en: {
     description:
-      'Continuous open-source AI accelerator system benchmarking. Real-world, reproducible, auditable performance data trusted by trillion dollar AI infrastructure operators like OpenAI, Meta, Oracle, Microsoft, etc.',
+      'InferenceX is an open-source benchmark from SemiAnalysis. Compare inference speed, throughput and cost across accelerators.',
     semianalysis: 'SemiAnalysis',
     mainSite: 'Main Site',
     newsletter: 'Newsletter',
@@ -62,7 +61,7 @@ const STRINGS = {
   },
   zh: {
     description:
-      'InferenceX 持续开展开源的 AI 加速器系统基准测试，发布来自真实环境、可复现、可审计的性能数据，并获得 OpenAI、Meta、Oracle、Microsoft 等万亿美元级 AI 基础设施运营方的信赖。',
+      'InferenceX 是 SemiAnalysis 推出的开源基准测试，可用于比较不同加速器的推理速度、吞吐量和成本。',
     semianalysis: 'SemiAnalysis',
     mainSite: 'SemiAnalysis 官网',
     newsletter: '订阅通讯',
@@ -235,14 +234,16 @@ export const Footer = () => {
               data-testid="footer-brand-link"
               target="_blank"
               href="https://semianalysis.com/"
-              className="inline-block w-45 h-13.5"
+              className="inline-flex min-h-11 w-36 items-center"
             >
-              <Image
-                width={180}
-                height={54}
+              <img
+                loading="lazy"
+                decoding="async"
+                width={1476}
+                height={441}
                 src="/brand/logo-color.webp"
                 alt={t.logoAlt}
-                className="h-auto"
+                className="h-auto w-full"
               />
             </Link>
             <p

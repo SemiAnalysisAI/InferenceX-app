@@ -67,6 +67,26 @@ describe('public page coverage', () => {
     }
   });
 
+  it.each(['en', 'zh'])(
+    'publishes the landing comparison and supporting reads in %s',
+    async (locale) => {
+      const response = await GET(new Request(`https://example.org/api/v1/site?locale=${locale}`));
+      expect(response.status).toBe(200);
+      const { pages, params } = await response.json();
+      expect(params.locale).toBe(locale);
+      // Both languages use the canonical English path pattern.
+      expect(pages).toContainEqual({
+        pattern: '/',
+        reads: [
+          '/api/v1/news',
+          '/api/v1/views/compare',
+          '/api/v1/views/submissions',
+          '/api/v1/views/inference',
+        ],
+      });
+    },
+  );
+
   it('maps pages only to public GETs and keeps all public parameters discoverable', async () => {
     const response = await GET(new Request('https://example.org/api/v1/site?locale=zh'));
     expect(response.status).toBe(200);

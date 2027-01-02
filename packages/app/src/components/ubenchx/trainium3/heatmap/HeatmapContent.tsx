@@ -11,6 +11,7 @@ import { exportToCsv } from '@/lib/export/csv-export';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import { UbenchxHub } from '../../UbenchxHub';
+import styles from '../../ubenchx.module.css';
 import { offScaleLatencyRange, TOPOLOGY_EXTRAS, type HeatmapKind } from '../topology/measure';
 import { STRINGS, type TopologyStrings } from '../topology/strings';
 import { RampLegend } from '../topology/TopologyLegend';
@@ -56,7 +57,7 @@ function HeatmapKey({ t, kind }: { t: TopologyStrings; kind: HeatmapKind }) {
   const texts: Partial<Record<KeyMark, string>> = t.heatmapKeyTexts[kind];
   return (
     // `!` holds the size in the PNG export, which sets every span to 14 px.
-    <ul className="space-y-1.5 text-xs leading-4 [&_span]:text-xs!" data-testid={`${ID}-key`}>
+    <ul className="space-y-2.5 text-sm leading-5 [&_span]:text-sm!" data-testid={`${ID}-key`}>
       {KEY_MARKS.filter((mark) => texts[mark] !== undefined).map((mark) => (
         <li key={mark} className="flex items-start gap-2" data-mark={mark}>
           <KeySwatch mark={mark} />
@@ -112,7 +113,7 @@ export function HeatmapContent() {
         }
       />
 
-      <section>
+      <section className={styles.result}>
         <figure className="relative min-w-0" data-testid={`${ID}-figure`}>
           <Card className="relative">
             <ChartButtons
@@ -122,7 +123,7 @@ export function HeatmapContent() {
               hidePngAspectRatio
               onExportCsv={csv}
               exportFileName={`InferenceX_${ID}_${kind}`}
-              className="md:absolute md:right-6 md:top-6 md:z-10 md:mb-0"
+              className="md:absolute md:z-10 md:mb-0"
             />
             <div id={ID} data-export-width="live" className="min-w-0">
               <figcaption className="md:pr-24">
@@ -132,7 +133,7 @@ export function HeatmapContent() {
                 </Heading>
               </figcaption>
 
-              <div className="mt-4 grid min-w-0 items-start gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,40rem)_minmax(0,1fr)]">
+              <div className="mt-3 grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,40rem)_minmax(0,1fr)] lg:gap-8">
                 <div className="min-w-0">
                   <HeatmapMatrix
                     key={kind}
@@ -156,7 +157,10 @@ export function HeatmapContent() {
                     {t.heatmapInstructions}
                   </p>
                 </div>
-                <div className="min-w-0 space-y-4" data-testid={`${ID}-legend`}>
+                <div
+                  className="min-w-0 space-y-5 border-t border-border pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-5"
+                  data-testid={`${ID}-legend`}
+                >
                   <div className="grid gap-3" data-testid={`${ID}-scales`}>
                     {kind === 'chip' ? (
                       <RampLegend

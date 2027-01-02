@@ -1,11 +1,11 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { ArrowLeftRight, ChevronDown, SlidersHorizontal } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-import { Card } from '@/components/ui/card';
 import { ControlPanel } from '@/components/ui/control-panel';
-import { DashboardSectionHeader } from '@/components/ui/dashboard-section-header';
+import { Heading } from '@/components/ui/heading';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 import {
@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { ShareButton } from '@/components/ui/share-button';
+import { MOBILE_VIEWPORT_QUERY, useMediaQuery } from '@/hooks/useMediaQuery';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 
@@ -43,15 +44,15 @@ import {
   trainium3MenuTests,
   trainium3TestPath,
 } from './trainium3/tests';
+import { type Comparison, SiliconProfile } from './SiliconProfile';
+import styles from './ubenchx.module.css';
 
 const STRINGS = {
   en: {
-    title: 'uBenchX Microbenchmarks',
+    title: 'Microbenchmarks',
     beta: 'Beta',
-    subtitle:
-      'Low-level accelerator microbenchmarks measuring fundamental hardware characteristics',
     controls: 'Benchmark Config',
-    chartControls: 'Chart config',
+    chartControls: 'Chart controls',
     test: 'Microbenchmark',
     testTooltip: 'The uBenchX microbenchmark to display.',
     memBwTitle: 'HBM Bandwidth',
@@ -110,11 +111,10 @@ const STRINGS = {
     crossHardware: 'Cross-hardware',
   },
   zh: {
-    title: 'uBenchX 微基准测试',
+    title: '微基准测试',
     beta: 'Beta',
-    subtitle: '底层加速器微基准测试，测量基础硬件特性',
     controls: '基准测试配置',
-    chartControls: '图表配置',
+    chartControls: '图表设置',
     test: '微基准测试',
     testTooltip: '要显示的 uBenchX 微基准测试。',
     memBwTitle: 'HBM 带宽',
@@ -173,9 +173,9 @@ const STRINGS = {
       // zh pending: translated in the final pass.
       'aicpu-offload': 'AICPU vs Host CPU',
     },
-    set: 'Benchmark set',
+    set: '基准测试组',
     setTooltip:
-      'Cross-hardware compares accelerators on the same microbenchmarks. A hardware set is a deeper group of microbenchmarks for one accelerator.',
+      '选择 Cross-hardware，可比较不同加速器在同一微基准测试下的表现。选择单个加速器，可查看该硬件的详细测试。',
     crossHardware: 'Cross-hardware',
   },
 } as const;
@@ -264,68 +264,32 @@ export const UBENCHX_DEFAULT_SET: UbenchxHardware = 'all';
 
 const SET_LOGO_CLASS = 'h-4 w-auto shrink-0 object-contain';
 
-/**
- * The pressed segment of the set switch. In the light and the dark theme its shade is lighter
- * than the app's other pressed segments, so that a logo in its maker's colors stands out on it:
- * on the usual light-theme gray the Amazon orange is about as bright as its background. The
- * other themes keep the usual shade.
- */
-const SET_ACTIVE_CLASS =
-  'bg-muted text-foreground dark:bg-input [html.light_&]:bg-muted/50 [html.dark_&]:bg-white/25';
-
-/** One logo as two files: the theme shows the one for its surface. */
-function SetLogoPair({ files }: { files: SetLogoFiles }) {
-  return (
-    <>
-      <img
-        src={`/logos/${files.light}`}
-        alt=""
-        aria-hidden="true"
-        className={`inline-block dark:hidden ${SET_LOGO_CLASS}`}
-      />
-      <img
-        src={`/logos/${files.dark}`}
-        alt=""
-        aria-hidden="true"
-        className={`hidden dark:inline-block ${SET_LOGO_CLASS}`}
-      />
-    </>
-  );
-}
-
-/**
- * The maker's logo of an accelerator set. It is decoration: the button is named by its label.
- * The files are read straight from `/logos`, so the hub does not load the logo catalog. A logo
- * with a `selected` pair shows that pair while its button is pressed, so the logo takes its
- * maker's colors as soon as the set is clicked, and the plain pair otherwise.
- */
-function SetLogo({ logo }: { logo: string | (SetLogoFiles & { selected?: SetLogoFiles }) }) {
+/** Brand colors mark the selected set. Only the light artwork is needed on the website. */
+function SetLogo({
+  logo,
+  selected,
+}: {
+  logo: string | (SetLogoFiles & { selected?: SetLogoFiles });
+  selected: boolean;
+}) {
   if (typeof logo === 'string') {
-    // Keep the image's theme filter intact. Only the unselected mark is monochrome.
     return (
-      <span className="inline-flex size-4 shrink-0 in-aria-[pressed=false]:brightness-0 dark:in-aria-[pressed=false]:invert">
+      <span className={`inline-flex size-4 shrink-0 ${selected ? '' : 'brightness-0'}`}>
         <img src={`/logos/${logo}`} alt="" aria-hidden="true" className="size-4" />
       </span>
     );
   }
-  if (logo.selected === undefined) return <SetLogoPair files={logo} />;
-  return (
-    <>
-      <span className="contents in-aria-pressed:hidden">
-        <SetLogoPair files={logo} />
-      </span>
-      <span className="hidden in-aria-pressed:contents">
-        <SetLogoPair files={logo.selected} />
-      </span>
-    </>
-  );
+  const file = selected && logo.selected ? logo.selected.light : logo.light;
+  return <img src={`/logos/${file}`} alt="" aria-hidden="true" className={SET_LOGO_CLASS} />;
 }
 
 type HubProps = {
   controls?: ReactNode;
   chartControls?: ReactNode;
+  /** Multi-field views show these selected values above the plot while the phone controls are closed. */
+  chartSummary?: readonly string[];
 } & (
-  | { hardware?: 'all'; current: UbenchxTestSlug }
+  | { hardware?: 'all'; current: UbenchxTestSlug; comparison: Comparison }
   | { hardware: 'trainium3'; current: Trainium3TestSlug }
   | { hardware: 'blackwell'; current: BlackwellTestSlug }
   | { hardware: 'rubin'; current: RubinTestSlug }
@@ -398,16 +362,33 @@ function setMenu(
   return null;
 }
 
-export function UbenchxHub({
-  hardware = UBENCHX_DEFAULT_SET,
-  current,
-  controls,
-  chartControls,
-}: HubProps) {
+export function UbenchxHub(props: HubProps) {
+  const { hardware = UBENCHX_DEFAULT_SET, current, controls, chartControls, chartSummary } = props;
   const locale = useLocale();
   const router = useRouter();
   const t = STRINGS[locale];
   const prefix = locale === 'zh' ? '/zh' : '';
+  const phone = useMediaQuery(MOBILE_VIEWPORT_QUERY, true);
+  const [expanded, setExpanded] = useState(false);
+  const options = UBENCHX_SETS.map((set) => ({
+    value: set.key,
+    label: 'label' in set ? set.label : t.crossHardware,
+    icon:
+      'logo' in set ? (
+        <SetLogo logo={set.logo} selected={hardware === set.key} />
+      ) : (
+        <ArrowLeftRight aria-hidden="true" className="size-4 shrink-0" />
+      ),
+    testId: `ubenchx-set-${set.key}`,
+  }));
+  const active = options.find((option) => option.value === hardware)!;
+  const chooseSet = (value: string) => {
+    if (value === hardware) return;
+    const target = UBENCHX_SETS.find((set) => set.key === value);
+    if (!target) return;
+    track('ubenchx_hardware_selected', { gpu: target.key });
+    router.push(`${prefix}${target.path}`);
+  };
   const menu = setMenu(hardware, current, t);
   const currentTitle = menu
     ? [...menu.sections.flatMap((section) => section.tests), ...(menu.standalone ?? [])].find(
@@ -416,111 +397,162 @@ export function UbenchxHub({
     : t[UBENCHX_TESTS.find((test) => test.slug === current)!.titleKey];
 
   return (
-    <section>
-      <Card>
-        <div className="flex flex-col gap-4">
-          <DashboardSectionHeader
-            headingAs="h1"
-            title={t.title}
-            qualifier={t.beta}
-            description={t.subtitle}
-            actions={<ShareButton />}
-          />
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-            <LabelWithTooltip htmlFor="ubenchx-set-toggle" label={t.set} tooltip={t.setTooltip} />
-            <SegmentedToggle<UbenchxHardware>
+    <section className={styles.hub}>
+      <div className={styles.brandRow}>
+        <Heading as="h1" level="page" className="min-w-0 text-title leading-tight">
+          uBenchX{' '}
+          <span className="inline-flex items-baseline gap-2 align-baseline text-sm font-medium tracking-normal text-muted-foreground md:text-base">
+            {t.title}
+            <span className="text-xs font-normal text-muted-foreground">{t.beta}</span>
+          </span>
+        </Heading>
+        <ShareButton className="shrink-0 border-transparent text-foreground shadow-none hover:text-brand [&_svg]:size-4" />
+      </div>
+      <SiliconProfile
+        hardware={hardware}
+        current={current}
+        comparison={'comparison' in props ? props.comparison : undefined}
+      />
+      <div className={styles.hardware}>
+        <LabelWithTooltip htmlFor="ubenchx-set-toggle" label={t.set} tooltip={t.setTooltip} />
+        {phone ? (
+          <Select value={hardware} onValueChange={chooseSet}>
+            <SelectTrigger
               id="ubenchx-set-toggle"
-              testId="ubenchx-set-toggle"
-              ariaLabel={t.set}
-              role="group"
-              size="default"
-              buttonClassName="px-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-              activeButtonClassName={SET_ACTIVE_CLASS}
-              value={hardware}
-              options={UBENCHX_SETS.map((set) => ({
-                value: set.key,
-                label: 'label' in set ? set.label : t.crossHardware,
-                icon: 'logo' in set ? <SetLogo logo={set.logo} /> : undefined,
-                testId: `ubenchx-set-${set.key}`,
-              }))}
-              onValueChange={(value) => {
-                if (value === hardware) return;
-                track('ubenchx_hardware_selected', { gpu: value });
-                router.push(`${prefix}${UBENCHX_SETS.find((set) => set.key === value)!.path}`);
-              }}
-            />
-          </div>
-          <div
-            className={`grid min-w-0 items-start gap-x-6 gap-y-4 ${chartControls === undefined ? '' : 'lg:grid-cols-2'}`}
-          >
-            <ControlPanel legend={t.controls}>
-              <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
-                <div
-                  // Beside a chart panel the Blackwell names are too long for half of this one.
-                  className={`flex min-w-0 flex-col space-y-1.5 ${hardware === 'blackwell' && controls === undefined && chartControls !== undefined ? 'sm:col-span-2' : ''}`}
+              data-testid="ubenchx-set-toggle"
+              data-hardware={hardware}
+              aria-label={`${t.set}, ${active.label}`}
+              className="w-full font-medium"
+            >
+              <SelectValue>
+                <span className="flex min-w-0 items-center gap-1">
+                  {active.icon}
+                  {active.label}
+                </span>
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent className={styles.options} collisionPadding={12}>
+              {options.map((option) => (
+                <SelectItem
+                  key={option.value}
+                  value={option.value}
+                  textValue={option.label}
+                  data-testid={option.testId}
                 >
-                  <LabelWithTooltip
-                    htmlFor="ubenchx-test-select"
-                    label={t.test}
-                    tooltip={t.testTooltip}
-                  />
-                  <Select
-                    value={current}
-                    onValueChange={(value) => {
-                      if (value === current) return;
-                      track('ubenchx_test_selected', { test: value });
-                      router.push(`${prefix}${menu ? menu.path(value) : `/ubx/${value}`}`);
-                    }}
-                  >
-                    <SelectTrigger
-                      id="ubenchx-test-select"
-                      data-testid="ubenchx-test-select"
-                      className="w-full"
-                    >
-                      <SelectValue>{currentTitle}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {menu
-                        ? [
-                            ...menu.sections.map((section) =>
-                              section.tests.length === 0 ? null : (
-                                <SelectGroup key={section.key}>
-                                  <SelectLabel>{section.title}</SelectLabel>
-                                  {section.tests.map((test) => (
-                                    // A view stands a step in from the name of its section.
-                                    <SelectItem key={test.slug} value={test.slug} className="pl-4">
-                                      {test.title}
-                                    </SelectItem>
-                                  ))}
-                                </SelectGroup>
-                              ),
-                            ),
-                            // A view of its own starts where the section names start.
-                            ...(menu.standalone ?? []).map((test) => (
-                              <SelectItem key={test.slug} value={test.slug} data-standalone="true">
+                  {option.icon}
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : (
+          <SegmentedToggle<UbenchxHardware>
+            id="ubenchx-set-toggle"
+            testId="ubenchx-set-toggle"
+            ariaLabel={t.set}
+            role="group"
+            size="default"
+            className={styles.sets}
+            buttonClassName="focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            activeButtonClassName="bg-accent font-semibold text-foreground"
+            inactiveButtonClassName="text-muted-foreground hover:bg-muted hover:text-foreground"
+            value={hardware}
+            options={options}
+            onValueChange={chooseSet}
+          />
+        )}
+      </div>
+      <div className={styles.config}>
+        <ControlPanel className={styles.panel} legend={t.controls}>
+          <div className="flex min-w-0 flex-col gap-1">
+            <LabelWithTooltip
+              htmlFor="ubenchx-test-select"
+              label={t.test}
+              tooltip={t.testTooltip}
+            />
+            <Select
+              value={current}
+              onValueChange={(value) => {
+                if (value === current) return;
+                track('ubenchx_test_selected', { test: value });
+                router.push(`${prefix}${menu ? menu.path(value) : `/ubx/${value}`}`);
+              }}
+            >
+              <SelectTrigger
+                id="ubenchx-test-select"
+                data-testid="ubenchx-test-select"
+                className="w-full font-semibold md:text-base"
+              >
+                <SelectValue>{currentTitle}</SelectValue>
+              </SelectTrigger>
+              <SelectContent className={styles.options} collisionPadding={12}>
+                {menu
+                  ? [
+                      ...menu.sections.map((section) =>
+                        section.tests.length === 0 ? null : (
+                          <SelectGroup key={section.key}>
+                            <SelectLabel>{section.title}</SelectLabel>
+                            {section.tests.map((test) => (
+                              // A view stands a step in from the name of its section.
+                              <SelectItem key={test.slug} value={test.slug} className="pl-4">
                                 {test.title}
                               </SelectItem>
-                            )),
-                          ]
-                        : UBENCHX_TESTS.map((test) => (
-                            <SelectItem key={test.slug} value={test.slug}>
-                              {t[test.titleKey]}
-                            </SelectItem>
-                          ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                {controls}
-              </div>
-            </ControlPanel>
-            {chartControls !== undefined && (
-              <ControlPanel legend={t.chartControls}>
-                <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">{chartControls}</div>
-              </ControlPanel>
-            )}
+                            ))}
+                          </SelectGroup>
+                        ),
+                      ),
+                      // A view of its own starts where the section names start.
+                      ...(menu.standalone ?? []).map((test) => (
+                        <SelectItem key={test.slug} value={test.slug} data-standalone="true">
+                          {test.title}
+                        </SelectItem>
+                      )),
+                    ]
+                  : UBENCHX_TESTS.map((test) => (
+                      <SelectItem key={test.slug} value={test.slug}>
+                        {t[test.titleKey]}
+                      </SelectItem>
+                    ))}
+              </SelectContent>
+            </Select>
           </div>
-        </div>
-      </Card>
+          {controls}
+        </ControlPanel>
+        {chartControls !== undefined && (
+          <div className="col-span-full min-w-0 md:col-auto">
+            {phone && chartSummary && (
+              <button
+                type="button"
+                data-testid="ubenchx-chart-controls"
+                aria-expanded={expanded}
+                aria-controls="ubenchx-controls"
+                className={styles.disclosure}
+                onClick={() => setExpanded((open) => !open)}
+              >
+                <SlidersHorizontal className="size-4" aria-hidden="true" />
+                <span>{t.chartControls}</span>
+                <ChevronDown
+                  aria-hidden="true"
+                  className={`size-4 ${expanded ? 'rotate-180' : ''}`}
+                />
+                {!expanded && (
+                  <span className="col-span-full text-xs font-normal leading-4 text-muted-foreground">
+                    {chartSummary.join(' · ')}
+                  </span>
+                )}
+              </button>
+            )}
+            <ControlPanel
+              id="ubenchx-controls"
+              className={styles.panel}
+              legend={t.chartControls}
+              hidden={phone && chartSummary !== undefined && !expanded}
+            >
+              <div className={styles.settings}>{chartControls}</div>
+            </ControlPanel>
+          </div>
+        )}
+      </div>
     </section>
   );
 }

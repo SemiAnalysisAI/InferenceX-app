@@ -101,6 +101,23 @@ describe('pointDetailHref', () => {
 });
 
 describe('buildLegendPointsRows', () => {
+  it('keeps the actual run date and both remapped graph coordinates, including zero', () => {
+    const rows = buildLegendPointsRows(
+      [
+        pt({ conc: 1, x: 396.825, y: 98320997, date: '2026-12-23', actualDate: '2026-12-21~r123' }),
+        pt({ conc: 2, x: 0, y: 0 }),
+        pt({ conc: 3, x: Infinity, y: NaN }),
+      ],
+      false,
+    );
+
+    expect(rows[0]).toMatchObject({ plotX: 396.825, plotY: 98320997, testDate: '2026-12-21' });
+    expect(rows[1]).toMatchObject({ plotX: 0, plotY: 0 });
+    expect(rows[2]).toMatchObject({ plotX: null, plotY: null });
+    expect(sortLegendPointsRows(rows, 'plotY', 'asc').map((r) => r.conc)).toEqual([2, 1, 3]);
+    expect(buildLegendPointsRows([pt()], true)[0].testDate).toBeNull();
+  });
+
   it('maps official point fields onto table rows', () => {
     const rows = buildLegendPointsRows(
       [pt({ benchmark_type: 'agentic_traces', id: 1, ep: 8, dp_attention: true })],

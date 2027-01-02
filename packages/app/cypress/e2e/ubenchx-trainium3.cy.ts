@@ -1,5 +1,6 @@
 import { TRAINIUM3_TEST_SLUGS } from '@/components/ubenchx/trainium3/tests';
 
+import { assertLightSite } from '../support/theme';
 import {
   SET_LABELS,
   SET_TOGGLE,
@@ -79,8 +80,7 @@ describe('Trainium3 microbenchmark set', () => {
     cy.get('body').type('{esc}');
   });
 
-  it('gives the selected set a lighter shade than the usual pressed segment, in the light and the dark theme', () => {
-    // Light last, so the tests after this one run in the default theme again.
+  it('marks the selected set with an underline, heavier text and the same accent for both saved themes', () => {
     for (const theme of ['dark', 'light'] as const) {
       cy.visit('/ubx/trainium3/hbm-bandwidth', {
         onBeforeLoad(win) {
@@ -88,7 +88,7 @@ describe('Trainium3 microbenchmark set', () => {
           win.localStorage.setItem('theme', theme);
         },
       });
-      cy.get('html').should('have.class', theme);
+      assertLightSite(theme);
       assertTrainium3Logo(true);
       setSegment('trainium3')
         .should('have.attr', 'aria-pressed', 'true')
@@ -104,14 +104,16 @@ describe('Trainium3 microbenchmark set', () => {
             card,
             view.getComputedStyle($pressed[0]).backgroundColor,
           );
-          // The shade of every other pressed segment of the app in this theme.
-          const usual = brightnessOver(doc, card, token(theme === 'light' ? '--muted' : '--input'));
-          expect(selected, 'lighter than the usual pressed segment').to.be.greaterThan(usual + 10);
-          // Still a shade of its own, apart from the card the unpressed segment shows.
-          expect(Math.abs(selected - surface), 'apart from the card').to.be.greaterThan(20);
           const idle = doc.querySelector('[data-testid="ubenchx-set-all"]')!;
+          const activeStyle = view.getComputedStyle($pressed[0]);
+          const idleStyle = view.getComputedStyle(idle);
+          expect(selected, 'accent fill').to.equal(brightnessOver(doc, card, token('--accent')));
+          expect(selected, 'distinct from the card surface').to.be.lessThan(surface);
+          expect(activeStyle.textDecorationLine).to.equal('underline');
+          expect(idleStyle.textDecorationLine).to.equal('none');
+          expect(Number(activeStyle.fontWeight)).to.be.greaterThan(Number(idleStyle.fontWeight));
           expect(
-            brightnessOver(doc, card, view.getComputedStyle(idle).backgroundColor),
+            brightnessOver(doc, card, idleStyle.backgroundColor),
             'the unpressed segment has no shade',
           ).to.equal(surface);
         });
@@ -131,19 +133,8 @@ describe('Trainium3 microbenchmark set', () => {
     setSegment('all').should('have.attr', 'aria-pressed', 'true');
   });
 
-  it('switches sets from the keyboard and fits a phone screen', () => {
-    cy.viewport(390, 844);
+  it('switches sets from the desktop keyboard', () => {
     cy.visit('/ubx/tpc-skyline', dismiss);
-    assertSelectedSet('all');
-    // Every segment is on the first screen, inside its width, as a 44 px touch target.
-    cy.get(`${SET_TOGGLE} button`).each(($segment) => {
-      const box = $segment[0].getBoundingClientRect();
-      expect(box.left).to.be.at.least(0);
-      expect(box.right).to.be.at.most(390);
-      expect(box.bottom).to.be.at.most(844);
-      expect(box.height).to.be.at.least(44);
-    });
-    // Real key presses: Tab moves from one segment to the next, Space activates the focused one.
     setSegment('rubin').focus();
     cy.press(Cypress.Keyboard.Keys.TAB);
     cy.focused().should('have.attr', 'data-testid', 'ubenchx-set-trainium3');
@@ -154,7 +145,43 @@ describe('Trainium3 microbenchmark set', () => {
     cy.press(Cypress.Keyboard.Keys.SPACE);
     cy.location('pathname').should('equal', '/ubx/mem-bw');
     assertSelectedSet('all');
+  });
+
+  it('shows the current set in a compact phone menu and supports keyboard and touch', () => {
+    cy.viewport(390, 844);
+    cy.visit('/ubx/tpc-skyline', dismiss);
+    cy.get(SET_TOGGLE)
+      .should('have.attr', 'role', 'combobox')
+      .and('have.attr', 'data-hardware', 'all')
+      .and('contain', 'Cross-hardware');
+    cy.get(SET_TOGGLE).focus();
+    cy.press(Cypress.Keyboard.Keys.ENTER);
+    cy.get('[role="listbox"] [role="option"]').should(($options) => {
+      expect([...$options].map((option) => option.textContent?.trim())).to.deep.equal([
+        ...SET_LABELS,
+      ]);
+      for (const option of $options) {
+        const box = option.getBoundingClientRect();
+        expect(box.left).to.be.at.least(0);
+        expect(box.right).to.be.at.most(390);
+        expect(box.bottom).to.be.at.most(844);
+        expect(box.height).to.be.at.least(44);
+      }
+    });
+    setSegment('all').should('have.attr', 'data-state', 'checked');
+    cy.press(Cypress.Keyboard.Keys.HOME);
+    setSegment('rubin').should('be.focused');
+    cy.press(Cypress.Keyboard.Keys.DOWN);
+    setSegment('trainium3').should('be.focused');
+    cy.press(Cypress.Keyboard.Keys.ENTER);
+    cy.location('pathname').should('equal', '/ubx/trainium3/matmul-performance');
+    cy.get(SET_TOGGLE).should('contain', 'Trainium3').find('img').should('be.visible');
+    cy.get(SET_TOGGLE).click();
+    setSegment('all').click();
+    cy.location('pathname').should('equal', '/ubx/mem-bw');
+    cy.get(SET_TOGGLE).should('contain', 'Cross-hardware');
     cy.viewport(1280, 720);
+    assertSelectedSet('all');
   });
 
   it('opens Matmul Performance from both bare Trainium3 paths', () => {
@@ -164,7 +191,7 @@ describe('Trainium3 microbenchmark set', () => {
     }
   });
 
-  it('shows the attribution and the source links under a Trainium3 view: no notes and no methodology fold', () => {
+  it('shows Trainium3 sources below each measured chart and puts run details on Collectives only', () => {
     for (const slug of TRAINIUM3_TEST_SLUGS) {
       cy.visit(`/ubx/trainium3/${slug}`, dismiss);
       const sources = `[data-testid="trainium3-${slug}-sources"]`;
@@ -187,8 +214,24 @@ describe('Trainium3 microbenchmark set', () => {
           });
       }
       cy.get('[data-testid$="-notes"]').should('not.exist');
-      cy.get('[data-testid$="-methodology-toggle"]').should('not.exist');
-      cy.get('[data-testid$="-methodology"]').should('not.exist');
+      if (slug === 'collectives') {
+        cy.get('[data-testid$="-methodology"]')
+          .should('have.length', 1)
+          .and('have.attr', 'data-testid', 'trainium3-collectives-methodology');
+        cy.get('[data-testid$="-methodology-toggle"]')
+          .should('have.length', 1)
+          .and('contain', 'Run details')
+          .and('have.attr', 'aria-expanded', 'false');
+        cy.get('[data-testid="trainium3-collectives-methodology-toggle"]').click({
+          scrollBehavior: 'center',
+        });
+        cy.contains('[data-testid="trainium3-collectives-methodology"] li', 'nccom-test').should(
+          'be.visible',
+        );
+      } else {
+        cy.get('[data-testid$="-methodology-toggle"]').should('not.exist');
+        cy.get('[data-testid$="-methodology"]').should('not.exist');
+      }
     }
   });
 

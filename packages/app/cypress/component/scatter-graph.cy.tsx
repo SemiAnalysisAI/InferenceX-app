@@ -11,6 +11,7 @@ import ChartDisplay from '@/components/inference/ui/ChartDisplay';
 import { PowerXSurfaceProvider } from '@/components/inference/ui/powerx-surface-provider';
 import chartDefinitions from '@/components/inference/metric-registry';
 import { mountWithProviders } from '../support/test-utils';
+import { expectObservedChartWidth } from '../support/chart-width';
 import { expandLegendAdvanced } from '../support/legend-advanced';
 import {
   clickScatterPoint,
@@ -184,6 +185,7 @@ describe('ScatterGraph', () => {
       },
     );
     cy.scatterPoints('#zoom-hint').should('have.length', 2);
+    expectObservedChartWidth('zoom-hint');
     cy.get('#zoom-hint [data-testid="chart-instructions"]')
       .should('be.visible')
       .and('have.text', 'Shift+Scroll to zoom · Drag to pan · Double-click to reset')
@@ -195,7 +197,8 @@ describe('ScatterGraph', () => {
         const yDomain = svg.querySelector('.y-axis > .domain')!.getBoundingClientRect();
         expect(hint.bottom).to.be.at.most(yDomain.top);
         expect(yDomain.top - hint.bottom).to.be.lessThan(8);
-        expect(hint.right).to.be.at.most(xDomain.right);
+        // The wrapper rounds its CSS inset to the nearest pixel. SVG keeps fractional bounds.
+        expect(hint.right - xDomain.right).to.be.at.most(0.5);
         expect(xDomain.right - hint.right).to.be.lessThan(20);
         expect(doc.elementFromPoint(hint.left + 4, hint.top + 4)).not.to.equal($hint[0]);
       });
@@ -2002,7 +2005,7 @@ describe('ScatterGraph', () => {
 
     expectCurvesIntact();
     expandLegendAdvanced();
-    cy.get('#scatter-perf-ruler').click({ force: true });
+    cy.get('#scatter-perf-ruler').click({ scrollBehavior: 'center' });
     placeRuler();
 
     cy.get('[data-testid="change-y-metric"]').click();
@@ -3157,8 +3160,9 @@ describe('Power envelopes', () => {
       );
     }
     mountWithProviders(<PowerRulerHarness />);
+    expectObservedChartWidth('power-ruler');
     expandLegendAdvanced();
-    cy.get('#scatter-perf-ruler').click({ force: true });
+    cy.get('#scatter-perf-ruler').click({ scrollBehavior: 'center' });
     cy.get('#power-ruler .perf-ruler-hit').should('have.length', 3);
     cy.scatterPoints('#power-ruler')
       .should((points) => expect(points).to.not.be.empty)
@@ -3192,7 +3196,7 @@ describe('Power envelopes', () => {
     expectBoundaryRuler();
     cy.get('#power-ruler .roofline-path, #power-ruler .overlay-roofline-path').then(($paths) => {
       const geometry = [...$paths].map((path) => path.getAttribute('d'));
-      cy.get('#scatter-hide-non-optimal').click({ force: true });
+      cy.get('#scatter-hide-non-optimal').click({ scrollBehavior: 'center' });
       cy.get('#power-ruler .roofline-path, #power-ruler .overlay-roofline-path').should(
         ($current) => {
           expect([...$current].map((path) => path.getAttribute('d'))).to.deep.equal(geometry);
@@ -3219,9 +3223,9 @@ describe('Power envelopes', () => {
         cy.get('#power-ruler .roofline-path').invoke('attr', 'd').should('not.equal', before);
       });
     expectBoundaryRuler();
-    cy.get('#scatter-perf-ruler').click({ force: true });
+    cy.get('#scatter-perf-ruler').click({ scrollBehavior: 'center' });
     cy.get('#power-ruler .perf-ruler').should('not.exist');
-    cy.get('#scatter-perf-ruler').click({ force: true });
+    cy.get('#scatter-perf-ruler').click({ scrollBehavior: 'center' });
     cy.get('#power-ruler .perf-ruler-hit').eq(0).click({ force: true });
     cy.get('#power-ruler .perf-ruler-hit').eq(2).click({ force: true });
     cy.get(`#${chartId} .perf-ruler .pr-text-ratio`).should('have.text', '4.00x');
@@ -3241,11 +3245,12 @@ describe('Power envelopes', () => {
 
   it('colors measured-power boundaries by configuration without changing their geometry', () => {
     mountWithProviders(<PowerHarness />, { unofficial: {} });
+    expectObservedChartWidth('power-sweep');
     cy.get('#scatter-gradient-labels').should('have.attr', 'data-state', 'unchecked');
     cy.get('#power-sweep .roofline-path')
       .invoke('attr', 'd')
       .then((boundary) => {
-        cy.get('#scatter-gradient-labels').click({ force: true });
+        cy.get('#scatter-gradient-labels').click({ scrollBehavior: 'center' });
         cy.get('#power-sweep .roofline-path')
           .should('have.attr', 'd', boundary)
           .and('have.attr', 'stroke')
@@ -3259,14 +3264,14 @@ describe('Power envelopes', () => {
             2,
           );
         });
-        cy.get('#scatter-hide-non-optimal').click({ force: true });
+        cy.get('#scatter-hide-non-optimal').click({ scrollBehavior: 'center' });
         expectVisiblePointCount('#power-sweep', 4);
         cy.get('#power-sweep .roofline-path').should('have.attr', 'd', boundary);
         cy.get('#power-sweep .parallelism-label').should('not.contain.text', 'TP8');
-        cy.get('#scatter-hide-non-optimal').click({ force: true });
+        cy.get('#scatter-hide-non-optimal').click({ scrollBehavior: 'center' });
         expectVisiblePointCount('#power-sweep', 3);
         cy.get('#power-sweep .roofline-path').should('have.attr', 'd', boundary);
-        cy.get('#scatter-gradient-labels').click({ force: true });
+        cy.get('#scatter-gradient-labels').click({ scrollBehavior: 'center' });
         cy.get('#power-sweep .roofline-path')
           .should('have.attr', 'd', boundary)
           .and('have.attr', 'stroke')
@@ -3274,7 +3279,7 @@ describe('Power envelopes', () => {
         cy.get('#power-sweep .parallelism-label').should('not.exist');
         expectVisiblePointCount('#power-sweep', 3);
       });
-    cy.get('#scatter-gradient-labels').click({ force: true });
+    cy.get('#scatter-gradient-labels').click({ scrollBehavior: 'center' });
     for (const [, label] of powerMetrics) {
       cy.contains('button', label).click();
       cy.get('#scatter-gradient-labels').should('have.attr', 'data-state', 'checked');
@@ -3317,10 +3322,10 @@ describe('Power envelopes', () => {
           cy.get('#power-sweep .roofline-path')
             .invoke('attr', 'd')
             .then((zoomedPath) => {
-              cy.get('#scatter-gradient-labels').click({ force: true });
+              cy.get('#scatter-gradient-labels').click({ scrollBehavior: 'center' });
               cy.get('#power-sweep .parallelism-label').should('not.exist');
               cy.get('#power-sweep .roofline-path').should('have.attr', 'd', zoomedPath);
-              cy.get('#scatter-gradient-labels').click({ force: true });
+              cy.get('#scatter-gradient-labels').click({ scrollBehavior: 'center' });
               cy.get('#power-sweep .roofline-path')
                 .should('have.attr', 'd', zoomedPath)
                 .and('have.attr', 'stroke')
@@ -3342,7 +3347,7 @@ describe('Power envelopes', () => {
 
   it('keeps a single-configuration power boundary solid with its configuration label', () => {
     mountWithProviders(<PowerHarness singleConfiguration />, { unofficial: {} });
-    cy.get('#scatter-gradient-labels').click({ force: true });
+    cy.get('#scatter-gradient-labels').click({ scrollBehavior: 'center' });
     cy.get('#power-sweep .roofline-path')
       .should('have.attr', 'stroke')
       .and('not.match', /^url\(/u);
@@ -3359,6 +3364,7 @@ describe('Power envelopes', () => {
 
   it('keeps a fixed measured-power boundary while Optimal Only changes measurement visibility', () => {
     mountWithProviders(<PowerHarness />, { unofficial: {} });
+    expectObservedChartWidth('power-sweep');
     cy.get('#power-sweep .roofline-path[data-curve-kind="power-envelope"]').should(
       'have.length',
       1,
@@ -3379,13 +3385,13 @@ describe('Power envelopes', () => {
     cy.get('#power-sweep .roofline-path')
       .invoke('attr', 'd')
       .then((boundary) => {
-        cy.get('#scatter-hide-non-optimal').click({ force: true });
+        cy.get('#scatter-hide-non-optimal').click({ scrollBehavior: 'center' });
         cy.scatterPoints('#power-sweep').should((points) => {
           expect(points).to.have.length(4);
           for (const point of points) expect(point.opacity, point.key).to.equal(1);
         });
         cy.get('#power-sweep .roofline-path').should('have.attr', 'd', boundary);
-        cy.get('#scatter-hide-non-optimal').click({ force: true });
+        cy.get('#scatter-hide-non-optimal').click({ scrollBehavior: 'center' });
         expectVisiblePointCount('#power-sweep', 3);
         cy.get('#power-sweep .roofline-path').should('have.attr', 'd', boundary);
       });
@@ -3489,6 +3495,7 @@ describe('Power envelopes', () => {
           runIndexByUrl: { [runUrl]: 0, '101': 0, [secondRunUrl]: 1, '102': 1 },
         },
       });
+      expectObservedChartWidth('power-overlay');
       const officialSelector = '#power-overlay .roofline-path[data-curve-kind="power-envelope"]';
       const overlaySelector =
         '#power-overlay .overlay-roofline-path[data-curve-kind="power-envelope"]';
@@ -3522,7 +3529,7 @@ describe('Power envelopes', () => {
       assertEnvelopes();
       cy.get(`${officialSelector}, ${overlaySelector}`).then(($paths) => {
         const geometry = [...$paths].map((path) => path.getAttribute('d'));
-        cy.get('#scatter-hide-non-optimal').click({ force: true });
+        cy.get('#scatter-hide-non-optimal').click({ scrollBehavior: 'center' });
         expectVisiblePointCount('#power-overlay', 9);
         cy.get('#power-overlay .unofficial-overlay-pt')
           .filter((_, element) => element.style.opacity !== '0')
@@ -3530,7 +3537,7 @@ describe('Power envelopes', () => {
         cy.get(`${officialSelector}, ${overlaySelector}`).should(($current) => {
           expect([...$current].map((path) => path.getAttribute('d'))).to.deep.equal(geometry);
         });
-        cy.get('#scatter-hide-non-optimal').click({ force: true });
+        cy.get('#scatter-hide-non-optimal').click({ scrollBehavior: 'center' });
         expectVisiblePointCount('#power-overlay', 6);
         cy.get('#power-overlay .unofficial-overlay-pt')
           .filter((_, element) => element.style.opacity !== '0')

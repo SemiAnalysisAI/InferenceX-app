@@ -1,29 +1,31 @@
 'use client';
 
-import {
-  ThemeProvider as NextThemesProvider,
-  useTheme,
-  type ThemeProviderProps,
-} from 'next-themes';
-import * as React from 'react';
+import { usePathname } from 'next/navigation';
+import { ThemeProvider as NextThemesProvider } from 'next-themes';
+import type { ReactNode } from 'react';
 
-const RETIRED_THEMES = ['kart', 'doom', 'halo'];
+import { isEmbedPathname } from '@/lib/embed/embed-route';
+import { APP_THEMES, RETIRED_THEME_COLORS } from '@/lib/themes/themes';
 
-function RetiredThemeMigration() {
-  const { theme, setTheme } = useTheme();
+// A saved class applied during hydration must be removed when EmbedFrame sets its own palette.
+const EMBED_THEME_CLASSES = [...APP_THEMES, 'system', ...Object.keys(RETIRED_THEME_COLORS)];
 
-  React.useEffect(() => {
-    document.documentElement.classList.remove(...RETIRED_THEMES);
-    if (theme && RETIRED_THEMES.includes(theme)) setTheme('dark');
-  }, [theme, setTheme]);
-
-  return null;
-}
-
-export function ThemeProvider({ children, ...props }: ThemeProviderProps) {
+export function ThemeProvider({ children }: { children: ReactNode }) {
+  const embed = isEmbedPathname(usePathname());
+  // forcedTheme fixes the DOM, but useTheme().resolvedTheme still reads storage.
+  // Isolate the site from the legacy key and reset that state when leaving an embed.
+  const storageKey = embed ? 'theme' : 'inferencex-site-light';
   return (
-    <NextThemesProvider {...props}>
-      <RetiredThemeMigration />
+    <NextThemesProvider
+      key={storageKey}
+      attribute="class"
+      defaultTheme="light"
+      forcedTheme={embed ? undefined : 'light'}
+      storageKey={storageKey}
+      themes={embed ? EMBED_THEME_CLASSES : APP_THEMES}
+      enableSystem={false}
+      disableTransitionOnChange
+    >
       {children}
     </NextThemesProvider>
   );

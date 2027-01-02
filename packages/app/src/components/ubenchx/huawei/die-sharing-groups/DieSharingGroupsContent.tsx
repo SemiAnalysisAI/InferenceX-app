@@ -11,6 +11,7 @@ import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
 
 import { UbenchxHub } from '../../UbenchxHub';
+import styles from '../../ubenchx.module.css';
 import { trainium3SeriesColor } from '../../trainium3/palette';
 import { Trn3Footer } from '../../trainium3/Trn3Footer';
 import { useTrainium3Theme } from '../../trainium3/use-trainium3-theme';
@@ -127,7 +128,7 @@ function groupBlocks(grid: DieGrid) {
 function CellCard({ t, cell, color }: { t: Strings; cell: DieSubsystem; color: string }) {
   return (
     <div
-      className="pointer-events-none absolute z-20 w-max max-w-64 -translate-x-1/2 rounded-md border border-border bg-popover p-2.5 text-xs leading-4 text-popover-foreground shadow-md"
+      className="pointer-events-none absolute z-20 w-max max-w-52 -translate-x-1/2 rounded-lg border border-foreground/30 bg-popover p-3 text-sm leading-5 text-popover-foreground"
       style={{
         left: `clamp(6.5rem, ${((cell.column + 0.5) / DIE_SHARING_LAYOUT.columns) * 100}%, calc(100% - 6.5rem))`,
         top: `calc(${((cell.row + 1) / DIE_SHARING_LAYOUT.rows) * 100}% + 2px)`,
@@ -191,12 +192,12 @@ function Die({
 
   return (
     <section
-      className="min-w-0 rounded-md border border-border bg-muted/30 p-2.5 sm:p-4"
+      className="min-w-0 rounded-lg bg-muted p-2.5 sm:p-4"
       aria-label={`${t.die(grid.die)}: ${t.observed(grid.observed.cube, grid.observed.vector)}`}
       data-testid={`${ID}-die-${grid.die}`}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-        <h3 className="text-sm font-semibold">{t.die(grid.die)}</h3>
+        <h3 className="text-base font-semibold">{t.die(grid.die)}</h3>
         <p className="text-xs text-muted-foreground">
           {t.observed(grid.observed.cube, grid.observed.vector)}
         </p>
@@ -362,7 +363,7 @@ export function DieSharingGroupsContent() {
     <div className="flex flex-col gap-4" role="group" aria-label={t.aria}>
       <UbenchxHub hardware="huawei" current={TEST} />
 
-      <section>
+      <section className={styles.result}>
         <figure className="relative min-w-0" data-testid={`${ID}-figure`}>
           <Card className="relative">
             <ChartButtons
@@ -372,7 +373,7 @@ export function DieSharingGroupsContent() {
               hidePngAspectRatio
               onExportCsv={csv}
               exportFileName={`InferenceX_${ID}`}
-              className="md:absolute md:right-6 md:top-6 md:z-10 md:mb-0"
+              className="md:absolute md:z-10 md:mb-0"
             />
             <div id={ID} data-export-width="live" className="min-w-0">
               <figcaption className="md:pr-24">
@@ -384,7 +385,7 @@ export function DieSharingGroupsContent() {
 
               <div className="mt-4 min-w-0 space-y-4">
                 <div
-                  className="flex flex-wrap items-center gap-x-2 gap-y-1.5"
+                  className="flex flex-wrap items-center gap-2 [&_button]:min-h-11 md:[&_button]:min-h-8"
                   role="group"
                   aria-label={t.legend}
                   data-testid={`${ID}-legend`}

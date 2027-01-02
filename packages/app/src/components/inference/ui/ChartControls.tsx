@@ -1,6 +1,8 @@
 'use client';
 
 import { ControlPanel } from '@/components/ui/control-panel';
+import { ChevronDown, History, SlidersHorizontal } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { type ReactNode, useEffect, useId, useMemo, useState } from 'react';
 
 import { useSelectedDrafter, useSetSelectedModelDrafter } from '@/providers/GlobalFilterContext';
@@ -22,7 +24,7 @@ import {
   ScenarioSelector,
   PrecisionSelector,
 } from '@/components/ui/chart-selectors';
-import { DateRangePicker } from '@/components/ui/date-range-picker';
+import { CONTROL_HEIGHT } from '@/components/ui/control-styles';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import { MultiSelect } from '@/components/ui/multi-select';
 import {
@@ -60,6 +62,7 @@ import {
 } from '@/components/inference/token-revenue';
 import { useOpenDropdown } from '@/hooks/useOpenDropdown';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
+import { InferenceScenarioSelector } from './InferenceScenarioSelector';
 import { ModelArchitectureInfoLink } from './ModelArchitectureInfoLink';
 import { MetricExplanation } from './metric-explanation-lazy';
 import { MeasuredMetricControls } from './MeasuredMetricControls';
@@ -79,6 +82,7 @@ import { TokenBasisToggle } from './TokenBasisToggle';
 import {
   Scenario,
   type Model,
+  getScenarioLabel,
   MODEL_OPTIONS,
   isModelVisible,
   isRegisteredModel,
@@ -86,6 +90,18 @@ import {
 } from '@/lib/catalog/data-mappings';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { DEFAULT_Y_AXIS_METRIC } from '@/lib/routing/url-state';
+import styles from './inference-workspace.module.css';
+
+// Comparing historical runs is optional. Keep the chart and run-date selector
+// immediately available, and load the range calendar only after a GPU is chosen.
+const DateRangePicker = dynamic(
+  () => import('@/components/ui/date-range-picker').then((module) => module.DateRangePicker),
+  {
+    loading: () => (
+      <div aria-busy="true" className={cn(CONTROL_HEIGHT.default, 'rounded-md bg-muted')} />
+    ),
+  },
+);
 
 // A model pick moves the page to the model's path, where the path names the model instead.
 const MODEL_ROUTE_DROPPED_PARAMS = ['g_model'];
@@ -134,6 +150,9 @@ const STRINGS = {
         : `Uncached input $${input}/M tok · Cached input $${cached}/M tok · Output $${output}/M tok`,
     viewOpenRouter: 'View OpenRouter pricing',
     secondaryControls: 'More chart controls',
+    shortControls: 'Controls',
+    runHistory: 'Runs & history',
+    workload: 'Workload',
     changed: 'changed',
   },
   zh: {
@@ -177,6 +196,9 @@ const STRINGS = {
         : `未缓存输入 $${input}/百万 token · 缓存输入 $${cached}/百万 token · 输出 $${output}/百万 token`,
     viewOpenRouter: '查看 OpenRouter 定价',
     secondaryControls: '更多图表设置',
+    shortControls: '设置',
+    runHistory: '运行记录与历史对比',
+    workload: '工作负载',
     changed: '项已更改',
   },
 } as const;
@@ -223,6 +245,13 @@ export function ChartConfigPanel({
 }
 
 interface ChartControlsProps {
+  /** The standalone inference dashboard owns a compact row above its plot. */
+  workspace?: boolean;
+  workspaceHeader?: (modelPicker: ReactNode) => ReactNode;
+  /** Comparison results travel with the date and chip pickers in the standalone view. */
+  historyDetails?: ReactNode;
+  /** Keep model routing, engine selection and prefetch identical in the phone heading. */
+  modelOnly?: boolean;
   scenarioInFooter?: boolean;
   hideGpuComparison?: boolean;
   tcoSource?: 'inference' | 'historical';
@@ -236,7 +265,104 @@ interface ChartControlsProps {
   modelDetails?: ReadonlyMap<string, ReactNode>;
 }
 
+/** Keep the selectors mounted when collapsed, including any pending run selection. */
+function SecondaryControls({
+  workspace,
+  mobile,
+  count,
+  historyControls,
+  historyDetails,
+  children,
+}: {
+  workspace: boolean;
+  mobile: boolean;
+  count: number;
+  historyControls: ReactNode;
+  historyDetails?: ReactNode;
+  children: ReactNode;
+}) {
+  const locale = useLocale();
+  const t = STRINGS[locale];
+  const { selectedGPUs, selectedRunDate, runPinned, selectedModel } = useInferenceFilters();
+  const [expanded, setExpanded] = useState<boolean | null>(null);
+  const panelId = useId();
+  const testId = 'inference-secondary-controls';
+  if (!workspace) {
+    return (
+      <MobileControlSection
+        label={t.secondaryControls}
+        count={count}
+        countLabel={t.changed}
+        testId={testId}
+      >
+        {children}
+        {historyControls}
+      </MobileControlSection>
+    );
+  }
+
+  const comparing = selectedGPUs.length > 0;
+  const open = expanded ?? (!mobile && comparing);
+  const Icon = mobile ? SlidersHorizontal : History;
+  const pinnedDate = !comparing && runPinned && selectedRunDate;
+  const mobileLabel =
+    count > 0 ? `${t.secondaryControls} (${count} ${t.changed})` : t.secondaryControls;
+  return (
+    <div className={styles.secondary} data-testid={testId}>
+      {!mobile && children}
+      <button
+        type="button"
+        className={styles.disclosure}
+        title={mobile ? mobileLabel : undefined}
+        aria-label={mobile ? mobileLabel : undefined}
+        aria-controls={panelId}
+        aria-expanded={open}
+        onClick={() => {
+          setExpanded(!open);
+          track('selector_secondary_controls_toggled', { section: testId, enabled: !open });
+        }}
+      >
+        <Icon aria-hidden="true" size={17} />
+        <span>
+          {mobile ? (
+            <>
+              <span className={styles.fullLabel}>{t.secondaryControls}</span>
+              <span aria-hidden="true" className={styles.shortLabel}>
+                {t.shortControls}
+              </span>
+            </>
+          ) : (
+            t.runHistory
+          )}
+        </span>
+        {pinnedDate && !mobile ? (
+          <time dateTime={pinnedDate}>{pinnedDate}</time>
+        ) : mobile && count > 0 ? (
+          <span className={styles.changes}>
+            {count} <span className="sr-only">{t.changed}</span>
+          </span>
+        ) : null}
+        <ChevronDown aria-hidden="true" size={16} />
+      </button>
+      <div id={panelId} className={styles.options} hidden={!open}>
+        {mobile && children}
+        <div className={styles.history}>{historyControls}</div>
+        {historyDetails}
+        {mobile && (
+          <div className={styles.architecture}>
+            <ModelArchitectureInfoLink model={selectedModel} locale={locale} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function ChartControls({
+  workspace = false,
+  workspaceHeader,
+  historyDetails,
+  modelOnly = false,
   scenarioInFooter = false,
   hideGpuComparison = false,
   tcoSource = 'inference',
@@ -468,7 +594,7 @@ export default function ChartControls({
     selectedScenario === Scenario.AgenticTraces &&
     countsInputTokens(selectedYAxisMetric);
 
-  const scenarioSelector = !scenarioInFooter && (
+  const scenarioSelector = !scenarioInFooter && !workspaceHeader && (
     <div className="min-w-0">
       <ScenarioSelector
         value={selectedScenario}
@@ -483,7 +609,7 @@ export default function ChartControls({
     </div>
   );
 
-  const phoneModel = powerXSurface && isMobile;
+  const phoneModel = modelOnly || ((powerXSurface || workspace) && isMobile);
   const workload = video
     ? video.workloads.length > 1 && <VideoWorkloadSelector />
     : availableScenarios.length > 1 && scenarioSelector;
@@ -498,12 +624,15 @@ export default function ChartControls({
       onOptionIntent={handleModelIntent}
       availableModels={selectableModels}
       data-testid="model-selector"
-      heading={phoneModel}
+      heading={phoneModel || Boolean(workspaceHeader)}
       trailing={
-        <>
-          {phoneModel && drafterHelp}
-          <ModelArchitectureInfoLink model={selectedModel} locale={locale} />
-        </>
+        !modelOnly &&
+        !(workspace && isMobile) && (
+          <>
+            {phoneModel && drafterHelp}
+            <ModelArchitectureInfoLink model={selectedModel} locale={locale} />
+          </>
+        )
       }
       newModels={AGENTX_NEW_MODEL_DISPLAY_NAMES}
       modelDetails={modelDetails}
@@ -552,7 +681,7 @@ export default function ChartControls({
         <div
           className={cn(
             'min-w-0',
-            powerXSurface ? 'lg:col-span-8' : 'lg:order-last lg:col-span-12',
+            !workspace && (powerXSurface ? 'lg:col-span-8' : 'lg:order-last lg:col-span-12'),
             // PowerX's run context shares its row with Compare history, so the date and run
             // fields share the width and Changelog keeps the far right, as on Infx.
             powerXSurface &&
@@ -615,6 +744,8 @@ export default function ChartControls({
     </>
   );
 
+  if (modelOnly) return <TooltipProvider>{modelSelector}</TooltipProvider>;
+
   if (powerXSurface) {
     return (
       <TooltipProvider>
@@ -656,22 +787,56 @@ export default function ChartControls({
 
   return (
     <TooltipProvider>
-      <div className="grid min-w-0 items-start gap-x-6 gap-y-4 lg:grid-cols-12">
-        <ControlPanel legend={t.benchmarkControls} className="lg:col-span-12">
+      {workspaceHeader?.(<div className={styles.model}>{modelSelector}</div>)}
+      <div
+        className={
+          workspace ? styles.controls : 'grid min-w-0 items-start gap-x-6 gap-y-4 lg:grid-cols-12'
+        }
+      >
+        <ControlPanel
+          legend={t.benchmarkControls}
+          className={workspace ? styles.selection : 'lg:col-span-12'}
+        >
           <div
-            className={`grid min-w-0 grid-cols-2 items-start gap-3 ${scenarioInFooter ? 'md:grid-cols-3' : 'md:grid-cols-4'}`}
+            className={
+              workspace
+                ? styles.fields
+                : `grid min-w-0 grid-cols-2 items-start gap-3 ${scenarioInFooter ? 'md:grid-cols-3' : 'md:grid-cols-4'}`
+            }
           >
-            <div className="min-w-0 col-span-2">{modelSelector}</div>
-            {!isMobile && <div className="hidden md:contents">{scenarioSelector}</div>}
-            <div className="min-w-0 col-span-2 md:col-span-1">{precisionSelector}</div>
+            {workspaceHeader ? (
+              <div className={styles.workload} data-testid="inference-workload">
+                <span className={styles.workloadLabel}>{t.workload}</span>
+                {availableScenarios.length > 1 ? (
+                  <dl>
+                    <InferenceScenarioSelector variant="caption" />
+                  </dl>
+                ) : selectedScenario === Scenario.AgenticTraces ? (
+                  'AgentX'
+                ) : (
+                  getScenarioLabel(selectedScenario, locale)
+                )}
+              </div>
+            ) : (
+              <div className={workspace ? styles.model : 'min-w-0 col-span-2'}>{modelSelector}</div>
+            )}
+            {!isMobile && scenarioSelector && (
+              <div className="hidden md:contents">{scenarioSelector}</div>
+            )}
+            {(!workspace || availablePrecisions.length > 0) && (
+              <div className={workspace ? styles.precision : 'min-w-0 col-span-2 md:col-span-1'}>
+                {precisionSelector}
+              </div>
+            )}
           </div>
         </ControlPanel>
 
-        <MobileControlSection
-          label={t.secondaryControls}
+        <SecondaryControls
+          workspace={workspace}
+          mobile={isMobile}
           count={secondaryCount}
-          countLabel={t.changed}
-          testId="inference-secondary-controls"
+          historyControls={historyControls}
+          historyDetails={historyDetails}
         >
           {isMobile && scenarioSelector && (
             <div className="grid min-w-0 grid-cols-2 items-start gap-3 md:hidden">
@@ -803,9 +968,7 @@ export default function ChartControls({
 
             {xAxisScale}
           </ChartConfigPanel>
-
-          {historyControls}
-        </MobileControlSection>
+        </SecondaryControls>
         {trailingPanel && <div className="min-w-0 lg:col-span-7">{trailingPanel}</div>}
       </div>
     </TooltipProvider>

@@ -1,6 +1,11 @@
+// @test-environment jsdom
 import { describe, expect, it } from 'bun:test';
+import { createElement } from 'react';
 
+import { refreshUrlParams } from '@/lib/routing/url-state';
+import { $$, click, contains, get, isVisible, render, setViewport, type } from '@/test/dom';
 import {
+  CalculatorControlLayout,
   getChartTitleZh,
   formatCalculatorComparison,
   resolveCalculatorBarSelection,
@@ -8,6 +13,75 @@ import {
   resolveCalculatorTargetInputValue,
   resolveCalculatorVisibility,
 } from '@/components/calculator/ThroughputCalculatorDisplay';
+
+const trigger = () => get('[data-testid="calculator-secondary-controls"] > button');
+const mount = (locale: 'en' | 'zh') =>
+  render(
+    createElement(CalculatorControlLayout, {
+      locale,
+      summary: 'AgentX · FP4',
+      changed: 0,
+      model: createElement('button', { id: 'model' }),
+      workload: createElement('button', { id: 'precision' }),
+      pricing: createElement('button', { id: 'pricing' }),
+      metric: createElement('button', { id: 'metric' }),
+      targetLabel: 'Interactivity',
+      targetField: createElement('input', { id: 'target', type: 'range' }),
+      limit: createElement('input', { id: 'limit', type: 'checkbox' }),
+      budget: createElement('input', { id: 'budget', type: 'number' }),
+    }),
+  );
+
+describe('calculator controls', () => {
+  it('keeps the target and metric available while preserving budget edits across collapse and resize', () => {
+    setViewport(393, 852);
+    mount('en');
+    expect(trigger().textContent).toContain('AgentX · FP4');
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+    for (const id of ['model', 'metric', 'target']) expect(isVisible(get(`#${id}`))).toBe(true);
+    for (const id of ['pricing', 'precision', 'limit', 'budget']) {
+      expect(isVisible(get(`#${id}`))).toBe(false);
+    }
+    click(trigger());
+    expect(trigger().getAttribute('aria-expanded')).toBe('true');
+    const budget = get<HTMLInputElement>('#budget');
+    for (const id of trigger().getAttribute('aria-controls')!.split(' ')) {
+      expect(isVisible(document.querySelector(`[id="${id}"]`))).toBe(true);
+    }
+    type(budget, '25');
+    click(contains('button', 'View results'));
+    expect(document.activeElement).toBe(trigger());
+    expect(isVisible(budget)).toBe(false);
+    setViewport(1280, 900);
+    expect(isVisible(trigger())).toBe(false);
+    for (const id of ['model', 'metric', 'target', 'pricing', 'precision', 'limit', 'budget']) {
+      expect($$(`#${id}`)).toHaveLength(1);
+      expect(isVisible(get(`#${id}`))).toBe(true);
+    }
+    expect(get('#budget')).toBe(budget);
+    expect(budget.value).toBe('25');
+  });
+
+  it('opens a linked cost ceiling on a Chinese phone view', () => {
+    const original = window.location.href;
+    try {
+      window.history.replaceState(null, '', '/zh/infx/calculator?c_costcap=0.5');
+      refreshUrlParams();
+      setViewport(320, 640);
+      mount('zh');
+      expect(trigger().textContent).toContain('成本上限');
+      expect(trigger().getAttribute('aria-expanded')).toBe('true');
+      expect(isVisible(get('#budget'))).toBe(true);
+      click(contains('button', '查看结果'));
+      expect(isVisible(get('#target'))).toBe(true);
+      expect(isVisible(get('#budget'))).toBe(false);
+    } finally {
+      window.history.replaceState(null, '', '/infx/calculator?c_costcap=');
+      refreshUrlParams();
+      window.history.replaceState(null, '', original);
+    }
+  });
+});
 
 describe('calculator Chinese chart titles', () => {
   it('describes power efficiency as token throughput per all-in provisioned megawatt', () => {

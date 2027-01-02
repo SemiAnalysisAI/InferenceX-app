@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" fill="none">
+  <!-- Stylized top view. Eight XCDs and eight HBM stacks. -->
+  <defs>
+    <linearGradient id="mi355x-metal" x2="0.94" y2="0.4">
+      <stop stop-color="#171b21" offset="0.00"/>
+      <stop stop-color="#434e57" offset="0.17"/>
+      <stop stop-color="#292f35" offset="0.33"/>
+      <stop stop-color="#171c21" offset="0.50"/>
+      <stop stop-color="#3a4046" offset="0.67"/>
+      <stop stop-color="#20252a" offset="0.83"/>
+      <stop stop-color="#151b22" offset="1.00"/>
+    </linearGradient>
+    <linearGradient id="mi355x-die" x1="0" y1="0.25" x2="1" y2=".8">
+      <stop stop-color="#473d35" offset="0.00"/>
+      <stop stop-color="#988778" offset="0.17"/>
+      <stop stop-color="#eae8e1" offset="0.33"/>
+      <stop stop-color="#a3998d" offset="0.50"/>
+      <stop stop-color="#76675c" offset="0.67"/>
+      <stop stop-color="#c5b9aa" offset="0.83"/>
+      <stop stop-color="#8e8172" offset="1.00"/>
+    </linearGradient>
+    <linearGradient id="mi355x-hbm" x2="0.94" y2="0.4">
+      <stop stop-color="#48545c" offset="0.00"/>
+      <stop stop-color="#616c73" offset="0.50"/>
+      <stop stop-color="#3a454d" offset="1.00"/>
+    </linearGradient>
+    <linearGradient id="mi355x-edge-light" x2="0.42" y2="1">
+      <stop stop-color="#ffffff" offset="0.00"/>
+      <stop stop-color="#a3abb1" offset="0.33"/>
+      <stop stop-color="#ffffff" offset="0.67"/>
+      <stop stop-color="#7d8790" offset="1.00"/>
+    </linearGradient>
+    <filter id="mi355x-shadow" x="-15%" y="-15%" width="130%" height="140%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="2.8"/>
+    </filter>
+    <path id="mi355x-outline" d="M16 10H164L170 16V164L164 170H16L10 164V16Z"/>
+    <g id="mi355x-pad">
+      <circle r="2.3" fill="#171e24" stroke="url(#mi355x-edge-light)" stroke-width="1.25"/>
+      <circle r="1.15" fill="#c6b599"/>
+    </g>
+    <g id="mi355x-edge">
+      <path d="M36 20H72M108 20H144" stroke="#23292d" stroke-width="5" stroke-dasharray="1 3"/>
+      <path d="M37 20H73M109 20H145" stroke="#8e9aa4" stroke-width="5" stroke-dasharray="1 3"/>
+      <path d="M28 20H30M20 28V30" stroke="#c6b599" stroke-width="2.35"/>
+      <path d="M80 20H91M93 20H96M98 20H100" stroke="#23292d" stroke-width="2"/>
+    </g>
+    <g id="mi355x-mem">
+      <rect width="22" height="22" fill="url(#mi355x-hbm)" stroke="#11181f" stroke-width="1.3"/>
+      <path d="M0 22V0H22" stroke="#aab2ba" stroke-width=".9"/>
+      <path d="M2 5H20M2 16H20" stroke="#20272e" stroke-width="7" stroke-dasharray="3 1" opacity=".45"/>
+      <path d="M2 10H20M11 2V20" stroke="#222b33" opacity=".6"/>
+    </g>
+    <g id="mi355x-xcd">
+      <rect width="28" height="22" stroke="#121b22" stroke-width="1.5"/>
+      <path d="M0 22V0H28M26 2V20H2" stroke="#fffaf4" stroke-width=".7" opacity=".8"/>
+      <path d="M3 6H25M3 16H25" stroke="#fbf7f2" stroke-width="6" stroke-dasharray="5 1" opacity=".33"/>
+      <path d="M3 11H25" stroke="#716254" stroke-width="1.2" opacity=".5"/>
+    </g>
+  </defs>
+  <use href="#mi355x-outline" fill="#121c26" opacity=".24" transform="translate(0 3.2)" filter="url(#mi355x-shadow)"/>
+  <use href="#mi355x-outline" fill="#343b42" transform="translate(0 1.6)"/>
+  <use href="#mi355x-outline" fill="url(#mi355x-metal)" stroke="#595f64" stroke-width="1.2"/>
+  <path d="M11 163V17L17 11H163L169 17" stroke="url(#mi355x-edge-light)"/>
+  <path d="M30 28H150L154 32V148L150 152H30L26 148V32Z" fill="#171e24" stroke="url(#mi355x-edge-light)" stroke-width="1.3"/>
+  <path d="M36 31H144M36 149H144" stroke="#a9b6bd" stroke-dasharray="2 1" stroke-width="2.2"/>
+  <path d="M87 32H93M87 148H93" stroke="#11212b" stroke-width="1.2" opacity=".34"/>
+  <rect x="29" y="36" width="122" height="108" fill="#171e24" stroke="#828e96" stroke-width="1"/>
+  <use href="#mi355x-edge"/>
+  <use href="#mi355x-edge" transform="rotate(90 90 90)"/>
+  <use href="#mi355x-edge" transform="rotate(180 90 90)"/>
+  <use href="#mi355x-edge" transform="rotate(270 90 90)"/>
+  <path fill="#b59766" d="M14 14H24L14 24Z"/>
+  <use href="#mi355x-pad" x="161" y="19"/>
+  <use href="#mi355x-pad" x="19" y="161"/>
+  <use href="#mi355x-pad" x="161" y="161"/>
+  <use href="#mi355x-mem" x="32" y="40"/>
+  <use href="#mi355x-mem" x="32" y="66"/>
+  <use href="#mi355x-mem" x="32" y="92"/>
+  <use href="#mi355x-mem" x="32" y="118"/>
+  <use href="#mi355x-mem" x="126" y="40"/>
+  <use href="#mi355x-mem" x="126" y="66"/>
+  <use href="#mi355x-mem" x="126" y="92"/>
+  <use href="#mi355x-mem" x="126" y="118"/>
+  <rect x="60" y="40" width="60" height="100" fill="url(#mi355x-die)"/>
+  <path d="M90 40V140M60 64H120M60 116H120M60 90H120" stroke="#141a21" stroke-width="4.5"/>
+  <use href="#mi355x-xcd" x="60" y="40"/>
+  <use href="#mi355x-xcd" x="60" y="66"/>
+  <use href="#mi355x-xcd" x="60" y="92"/>
+  <use href="#mi355x-xcd" x="60" y="118"/>
+  <use href="#mi355x-xcd" x="92" y="40"/>
+  <use href="#mi355x-xcd" x="92" y="66"/>
+  <use href="#mi355x-xcd" x="92" y="92"/>
+  <use href="#mi355x-xcd" x="92" y="118"/>
+</svg>

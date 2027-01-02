@@ -5,6 +5,7 @@ import { describe, expect, it, vi, mock } from 'bun:test';
 import type { InferenceData } from '@/components/inference/types';
 import { renderOffloadHalo } from '@/components/inference/utils/offload-halo';
 import { IdBitset } from '@/lib/benchmarks/benchmark-presence';
+import { stubMatchMedia } from '@/test/match-media-stub';
 
 import {
   POINTS,
@@ -160,6 +161,25 @@ describe('ScatterGraph toggle decoration', () => {
       null,
     ]);
     unmount();
+  });
+
+  it('keeps hover and point details on the measurements when Full controls adds a speed guide layer', () => {
+    const matchMedia = window.matchMedia;
+    stubMatchMedia({ '(hover: hover)': true, '(pointer: fine)': true });
+    const { container, unmount } = mountChart({ workspaceLegend: true });
+    try {
+      const [target] = scatterPoints(container, 'b200');
+      expect(target.interactive).toBe(true);
+      dispatchAtPoint(container, 'mousemove', target);
+      const ruler = container.querySelector('.vertical-ruler');
+      expect(ruler).not.toBeNull();
+      expect(Number(ruler!.getAttribute('x1'))).toBeCloseTo(target.x, 1);
+      dispatchAtPoint(container, 'click', target);
+      expect(container.querySelector('[data-testid="point-details-panel"]')).not.toBeNull();
+    } finally {
+      unmount();
+      window.matchMedia = matchMedia;
+    }
   });
 
   it('reads current trace availability without changing metric identity', () => {

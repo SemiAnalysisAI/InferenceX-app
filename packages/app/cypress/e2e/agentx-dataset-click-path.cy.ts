@@ -101,7 +101,10 @@ function runClickJourney(prefix: '' | '/zh'): void {
     .should('be.visible')
     .click();
   cy.location('pathname').should('eq', conversationHref);
-  cy.get('h1').should('have.text', CONVERSATION_ID);
+  cy.get('h1')
+    .should('be.visible')
+    .and('have.text', prefix === '/zh' ? '对话轨迹' : 'Conversation trace');
+  cy.contains('code', CONVERSATION_ID).should('be.visible').and('have.text', CONVERSATION_ID);
   cy.get('[data-rowkey="t-0"]').should('exist');
   cy.get('[data-testid="flamegraph-bar-t-0"]').should('have.attr', 'role', 'meter');
   expectNoPageOverflow();

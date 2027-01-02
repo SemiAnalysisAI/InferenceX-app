@@ -164,6 +164,10 @@ export function TmaContent() {
       result={TMA_RESULT}
       chartId={CHART}
       aria={t.aria}
+      chartSummary={[
+        shared.metrics[metric],
+        ...(connections.length > 0 ? [t.connections[connection]] : []),
+      ]}
       metric={{
         value: metric,
         options: blackwellLoadMetricOptions(shared),

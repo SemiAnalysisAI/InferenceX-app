@@ -1,16 +1,18 @@
-import { APP_THEMES } from '../../src/lib/themes/themes';
+export function assertLightSite(saved: string | null): void {
+  cy.get('html').should('have.class', 'light').and('not.have.class', 'dark');
+  cy.get('html[data-inferencex-embed], html[data-inferencex-skin]').should('not.exist');
+  cy.get('html')
+    .should('have.css', 'color-scheme')
+    .and('match', /^(?:only )?light$/);
+  cy.get('[data-testid="theme-toggle"], [data-testid="theme-menu"]').should('not.exist');
+  cy.window().should((win) => expect(win.localStorage.getItem('theme')).to.equal(saved));
+}
 
-export function cycleToTheme(theme: string, remaining = APP_THEMES.length): void {
-  expect(APP_THEMES, 'registered target theme').to.include(theme);
-  cy.get('[data-testid="theme-toggle"]')
-    .should('have.attr', 'aria-label')
-    .and('match', /currently|当前/);
-  cy.get('html').then(($html) => {
-    if ($html.hasClass(theme)) return;
-    expect(remaining, `clicks left to reach ${theme}`).to.be.greaterThan(0);
-    const current = APP_THEMES.find((candidate) => $html.hasClass(candidate));
-    cy.get('[data-testid="theme-toggle"]').click();
-    if (current) cy.get('html').should('not.have.class', current);
-    cycleToTheme(theme, remaining - 1);
+/** Simulate a second tab running an older release or displaying an embedded chart. */
+export function changeSavedTheme(theme: string): void {
+  cy.window().then((win) => {
+    const oldValue = win.localStorage.getItem('theme');
+    win.localStorage.setItem('theme', theme);
+    win.dispatchEvent(new win.StorageEvent('storage', { key: 'theme', oldValue, newValue: theme }));
   });
 }

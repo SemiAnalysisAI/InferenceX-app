@@ -1,4 +1,4 @@
-import { interceptOpenRouterPricing } from '../support/profit-estimator';
+import { interceptOpenRouterPricing, openProfitAssumptions } from '../support/profit-estimator';
 import { interceptProfitData } from '../support/profit-fixtures';
 
 function suppressNudges(win: Cypress.AUTWindow): void {
@@ -10,6 +10,18 @@ describe('Profit estimator route parameters', { testIsolation: true }, () => {
   beforeEach(() => {
     interceptProfitData();
     interceptOpenRouterPricing({ data: [] });
+  });
+
+  it('offers downloads only when the target has a result to export', () => {
+    cy.visit('/infx/profit-estimator/deepseek-v4/target/24', { onBeforeLoad: suppressNudges });
+    const download = '[data-testid="profit-figure"] [data-testid="export-button"]';
+    cy.get(download).should('be.enabled');
+    cy.get('[data-testid="profit-target-input"]').clear().type('9999').blur();
+    cy.get('[data-testid="profit-no-data"]').should('be.visible');
+    cy.get(download).should('not.exist');
+    cy.get('[data-testid="profit-target-input"]').clear().type('24').blur();
+    cy.get('[data-testid="profit-estimator-chart"]').should('exist');
+    cy.get(download).should('be.enabled');
   });
 
   for (const [prefix, tab] of [
@@ -50,6 +62,10 @@ describe('Profit estimator route parameters', { testIsolation: true }, () => {
       cy.get(`a[href="${translated}"]`).should('exist');
       cy.document().its('documentElement.dataset.routeSentinel').should('eq', 'same-document');
       cy.get('[data-testid="share-button"]').click();
+      cy.get('[data-testid="share-popover"]').should(
+        'contain.text',
+        prefix ? '如需分享当前估算结果，请导出 CSV' : 'Export CSV to share your estimate',
+      );
       cy.get('[data-testid="share-url-input"]')
         .invoke('val')
         .should((value) => {
@@ -152,6 +168,7 @@ describe('Profit estimator route parameters', { testIsolation: true }, () => {
     const base = '/infx/profit-estimator/deepseek-v4/target/24';
     cy.visit(base, { onBeforeLoad: suppressNudges });
     cy.get('[data-testid="profit-estimator-chart"]').should('contain.text', 'H200');
+    openProfitAssumptions();
     cy.get('[data-testid="profit-precision-selector"]').should('contain.text', 'FP8').click();
     cy.contains('[role="option"]', /^FP8$/u).click();
     cy.get('body').type('{esc}');
@@ -159,6 +176,7 @@ describe('Profit estimator route parameters', { testIsolation: true }, () => {
     cy.get('[data-testid="profit-estimator-chart"]').should('contain.text', 'B200');
     cy.location('pathname').should('eq', `${base}/precision/fp4`);
     cy.reload();
+    openProfitAssumptions();
     cy.get('[data-testid="profit-precision-selector"]').should('not.contain.text', 'FP8');
     cy.get('[data-testid="profit-estimator-chart"]').should('not.contain.text', 'H200');
   });

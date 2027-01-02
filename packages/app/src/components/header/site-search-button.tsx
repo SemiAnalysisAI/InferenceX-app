@@ -1,7 +1,7 @@
 'use client';
 
 import { Search } from 'lucide-react';
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { type RefObject, Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 
 import { HEADER_ACTION_STYLE } from '@/components/ui/control-styles';
 import { track } from '@/lib/analytics/analytics';
@@ -27,7 +27,11 @@ function saveDataEnabled(): boolean {
   return connection?.saveData === true;
 }
 
-export function SiteSearchButton() {
+export function SiteSearchButton({
+  fallbackFocus,
+}: {
+  fallbackFocus?: RefObject<HTMLButtonElement | null>;
+}) {
   const locale = useLocale();
   const strings = STRINGS[locale];
   const [open, setOpen] = useState(false);
@@ -88,7 +92,13 @@ export function SiteSearchButton() {
       </button>
       {mounted && (
         <Suspense fallback={null}>
-          <SiteSearchDialog open={open} onOpenChange={setOpen} locale={locale} trigger={trigger} />
+          <SiteSearchDialog
+            open={open}
+            onOpenChange={setOpen}
+            locale={locale}
+            trigger={trigger}
+            fallbackFocus={fallbackFocus}
+          />
         </Suspense>
       )}
     </>

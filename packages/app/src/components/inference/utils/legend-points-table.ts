@@ -4,6 +4,7 @@ import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import type { Locale } from '@/lib/i18n/i18n';
 
 import type { InferenceData } from '@/components/inference/types';
+import { comparisonEntryDate } from '@/components/inference/utils/comparisonEntry';
 import { fmt, getPointLabel } from '@/components/inference/utils/tooltipUtils';
 
 export interface LegendPointsTableRow {
@@ -12,6 +13,9 @@ export interface LegendPointsTableRow {
   parallelism: string;
   precision: string;
   offload: string | null;
+  plotX: number | null;
+  plotY: number | null;
+  testDate: string | null;
   tputPerGpu: number | null;
   p90Intvty: number | null;
   p90Ttft: number | null;
@@ -21,8 +25,12 @@ export interface LegendPointsTableRow {
 
 export type LegendPointsSortKey =
   | 'conc'
+  | 'precision'
   | 'parallelism'
   | 'offload'
+  | 'plotX'
+  | 'plotY'
+  | 'testDate'
   | 'tputPerGpu'
   | 'p90Intvty'
   | 'p90Ttft';
@@ -57,6 +65,11 @@ export function buildLegendPointsRows(
         parallelism: getPointLabel(d),
         precision: d.precision,
         offload: d.offload_mode ? d.offload_mode.toUpperCase() : null,
+        // Use the remapped coordinates supplied to the graph. The raw fields
+        // alone cannot account for changes of axis, price or host-memory basis.
+        plotX: Number.isFinite(d.x) ? d.x : null,
+        plotY: Number.isFinite(d.y) ? d.y : null,
+        testDate: isOverlay ? null : comparisonEntryDate(d.actualDate || d.date || '') || null,
         tputPerGpu: num(d.tput_per_gpu),
         p90Intvty: num(d.p90_intvty),
         p90Ttft: num(d.p90_ttft),

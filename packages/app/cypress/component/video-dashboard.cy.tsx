@@ -8,7 +8,7 @@ import type {
 import type { VideoPoint } from '@/components/video-benchmark/metrics';
 import { videoPoints } from '@/components/video-benchmark/points';
 import type { ResultsEvidence } from '@/components/video-benchmark/results-evidence';
-import { ThemeProvider } from '@/components/ui/theme-provider';
+import { ThemeProvider } from 'next-themes';
 import { generateVendorColors, whiteTextFill } from '@/lib/charts/dynamic-colors';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import {

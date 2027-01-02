@@ -1,7 +1,14 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  MoveHorizontal,
+} from 'lucide-react';
 
 import { useUnofficialDomain } from '@/hooks/useUnofficialDomain';
 import { track } from '@/lib/analytics/analytics';
@@ -85,6 +92,8 @@ interface DataTableProps<T> {
   rowGroupAttributes?: (row: T) => RowAttributes;
   /** Extra classes for the scroll box, e.g. a max height. */
   scrollClassName?: string;
+  /** Name a wide table's keyboard-scrollable region and show its column count on phones. */
+  scrollLabel?: string;
   /** Extra classes for the table, e.g. a min width. */
   tableClassName?: string;
 }
@@ -127,6 +136,7 @@ const STRINGS = {
     preset: 'Columns',
     keyPreset: 'Key metrics',
     allPreset: 'All data',
+    columnCount: (n: number) => `${n} ${n === 1 ? 'column' : 'columns'}`,
   },
   zh: {
     noData: '当前筛选条件下没有可用数据',
@@ -144,6 +154,7 @@ const STRINGS = {
     preset: '列显示',
     keyPreset: '关键指标',
     allPreset: '全部数据',
+    columnCount: (n: number) => `${n} 列`,
   },
 } as const;
 
@@ -161,6 +172,7 @@ export function DataTable<T>({
   rowGroupKey,
   rowGroupAttributes,
   scrollClassName,
+  scrollLabel,
   tableClassName,
 }: DataTableProps<T>) {
   const locale = useLocale();
@@ -280,6 +292,7 @@ export function DataTable<T>({
           return (
             <td
               key={columns.indexOf(col)}
+              data-column={col.id}
               colSpan={span > 1 ? span : undefined}
               rowSpan={grouped && groupSize > 1 ? groupSize : undefined}
               className={`px-3 py-2 ${ALIGN_CLASSES[col.align ?? 'left']} ${col.align === 'right' || col.align === 'center' ? 'tabular-nums' : ''} ${col.className ?? ''} ${col.pinned ? 'sticky left-0 z-1 border-r border-border/50 bg-card md:border-r-0' : ''}`}
@@ -303,7 +316,10 @@ export function DataTable<T>({
   }
 
   return (
-    <div data-testid={testId} className="mt-3 w-full min-w-0 max-w-full">
+    <div
+      data-testid={testId}
+      className={cn('mt-3 w-full min-w-0 max-w-full', scrollLabel && '@container')}
+    >
       {(searchable || hasPresets) && (
         <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
           {searchable && (
@@ -321,8 +337,17 @@ export function DataTable<T>({
             />
           )}
           {hasPresets && (
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">{t.preset}</span>
+            <div
+              className={cn(
+                'flex items-center gap-2',
+                scrollLabel && 'max-sm:w-full max-sm:flex-wrap',
+              )}
+            >
+              <span
+                className={cn('text-xs text-muted-foreground', scrollLabel && 'max-sm:sr-only')}
+              >
+                {t.preset}
+              </span>
               <SegmentedToggle<TablePreset>
                 value={preset}
                 options={
@@ -339,12 +364,27 @@ export function DataTable<T>({
                 testId="data-table-preset"
                 role="group"
               />
+              {scrollLabel && (
+                <span className="ml-auto flex items-center gap-1 text-xs text-muted-foreground sm:hidden">
+                  <MoveHorizontal aria-hidden="true" className="size-4" />
+                  {t.columnCount(visibleColumns.length)}
+                </span>
+              )}
             </div>
           )}
         </div>
       )}
 
-      <div className={cn('overflow-x-auto relative', scrollClassName)}>
+      <div
+        className={cn(
+          'overflow-x-auto relative',
+          scrollLabel && 'focus-visible:outline-2 focus-visible:outline-ring',
+          scrollClassName,
+        )}
+        role={scrollLabel ? 'region' : undefined}
+        aria-label={scrollLabel}
+        tabIndex={scrollLabel ? 0 : undefined}
+      >
         {watermark && isUnofficialDomain === false && (
           <div
             className="absolute inset-0 pointer-events-none flex items-center justify-center"
@@ -376,6 +416,7 @@ export function DataTable<T>({
                 return (
                   <th
                     key={i}
+                    data-column={col.id}
                     className={`${TABLE_HEAD_CELL_STYLE} py-2 px-3 ${ALIGN_CLASSES[col.align ?? 'left']} ${col.className ?? ''} ${col.pinned ? 'sticky left-0 z-2 border-r border-border/50 bg-card md:border-r-0' : ''} ${sortable ? 'group/sort cursor-pointer select-none hover:text-foreground transition-colors' : ''}`}
                     tabIndex={sortable ? 0 : undefined}
                     onClick={sortable ? () => handleSort(i) : undefined}
@@ -416,14 +457,19 @@ export function DataTable<T>({
                   colSpan={visibleColumns.length}
                   className="py-8 text-center text-sm text-muted-foreground"
                 >
-                  <div className="flex flex-col items-center gap-2">
-                    <span>
+                  <div
+                    className={cn(
+                      'flex flex-col items-center gap-2',
+                      scrollLabel && 'sticky left-0 w-[100cqi] px-3',
+                    )}
+                  >
+                    <span role="status" className="max-w-full wrap-anywhere">
                       {t.noResults} &quot;{search}&quot;
                     </span>
                     <button
                       type="button"
                       onClick={clearSearch}
-                      className="text-sm text-foreground underline underline-offset-4 hover:text-muted-foreground"
+                      className="min-h-11 text-sm text-foreground underline underline-offset-4 hover:text-muted-foreground md:min-h-8"
                       aria-label={t.clearSearch}
                       data-testid="data-table-empty-clear-search"
                     >

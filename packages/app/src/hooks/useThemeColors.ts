@@ -8,6 +8,9 @@ import { generateVendorColors } from '@/lib/charts/dynamic-colors';
 export interface UseThemeColorsOptions {
   highContrast: boolean;
 
+  /** Use the light inference dashboard's vendor ramps on its interactive chart. */
+  workspacePalette?: boolean;
+
   identifiers?: string[];
 
   activeKeys?: string[];
@@ -34,7 +37,14 @@ export interface UseThemeColorsResult {
 }
 
 export function useThemeColors(options: UseThemeColorsOptions): UseThemeColorsResult {
-  const { highContrast, identifiers = [], activeKeys, hcKeys, hcVendorKeyFor } = options;
+  const {
+    highContrast,
+    identifiers = [],
+    activeKeys,
+    hcKeys,
+    hcVendorKeyFor,
+    workspacePalette,
+  } = options;
   const { resolvedTheme } = useTheme();
 
   const [themeColors, setThemeColors] = useState<ThemeColors>(() => getChartThemeColors());
@@ -73,8 +83,10 @@ export function useThemeColors(options: UseThemeColorsOptions): UseThemeColorsRe
   const vendorColorMap = useMemo(() => {
     if (!activeKeys || activeKeys.length === 0) return null;
     const theme = isDarkTheme(resolvedTheme) ? 'dark' : 'light';
-    return generateVendorColors(activeKeys, theme);
-  }, [activeKeys, resolvedTheme]);
+    return generateVendorColors(activeKeys, theme, {
+      workspacePalette: workspacePalette && !highContrast,
+    });
+  }, [activeKeys, resolvedTheme, workspacePalette, highContrast]);
 
   const resolveColor = useCallback(
     (identifier: string, hardwareKey?: string): string => {

@@ -15,6 +15,7 @@ import {
 } from '@/lib/d3-chart/tooltip-placement';
 import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { Card } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
 import { ChartButtons } from '@/components/ui/chart-buttons';
 import { TABLE_HEAD_CELL_STYLE, TABLE_HEAD_ROW_STYLE } from '@/components/ui/control-styles';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
@@ -25,6 +26,8 @@ import { heatmapDataUrl } from './heatmap-image';
 import { SM_L2_RUNS } from './sm-l2-data';
 import { smL2CsvTable, transformSmL2Run, type SmL2ViewResult } from './sm-l2-transform';
 import { MethodologyFold } from './MethodologyFold';
+import { moveMatrixCell, type MatrixCell } from './matrix-navigation';
+import styles from './ubenchx.module.css';
 
 const STRINGS = {
   en: {
@@ -49,6 +52,8 @@ const STRINGS = {
     driver: 'Driver',
     container: 'Container',
     aria: 'uBenchX SM-SM L2 latency difference heatmap',
+    navigate:
+      'Use arrow keys to inspect cells, Home or End to jump across a row, and Escape to clear.',
     sameDie: 'same die',
     differentDie: 'different die',
     mean: 'mean',
@@ -78,6 +83,7 @@ const STRINGS = {
     driver: '驱动',
     container: '容器',
     aria: 'uBenchX SM 间 L2 延迟差异热力图',
+    navigate: '用方向键查看相邻单元格，按 Home 或 End 跳到行首或行尾，按 Esc 清除选择。',
     sameDie: '同 die',
     differentDie: '跨 die',
     mean: '平均',
@@ -115,7 +121,8 @@ function SmL2HeatmapChart({
   const t = STRINGS[locale];
   const svgRef = useRef<SVGSVGElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
-  const [pinnedCell, setPinnedCell] = useState<{ i: number; j: number } | null>(null);
+  const pinned = useRef<MatrixCell | null>(null);
+  const readout = useRef<HTMLOutputElement | null>(null);
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
@@ -308,7 +315,7 @@ function SmL2HeatmapChart({
       .attr('fill', 'transparent')
       .style('cursor', 'crosshair');
 
-    const showTooltip = (i: number, j: number, pinned: boolean) => {
+    const showTooltip = (i: number, j: number, isPinned: boolean) => {
       const tooltip = tooltipRef.current;
       if (!tooltip) return;
 
@@ -324,12 +331,12 @@ function SmL2HeatmapChart({
           metrics: [{ value: val.toFixed(1), label: t.cycles }],
           summary: `${t.tooltipSm} (${t.tooltipRow}) ${t.tooltipGpc} ${infoI.gpc} · ${t.tooltipDie} ${infoI.die} · ${t.tooltipSm} (${t.tooltipCol}) ${t.tooltipGpc} ${infoJ.gpc} · ${t.tooltipDie} ${infoJ.die}`,
         },
-        { pinned, maxWidth: 260 },
+        { pinned: isPinned, maxWidth: 260 },
       );
       tooltip.style.display = 'block';
     };
 
-    const positionTooltip = (event: MouseEvent) => {
+    const positionTooltip = (event: Pick<MouseEvent, 'clientX' | 'clientY'>) => {
       const tooltip = tooltipRef.current;
       if (!tooltip) return;
       const root = document.documentElement;
@@ -372,10 +379,57 @@ function SmL2HeatmapChart({
         .attr('opacity', 0.6);
     };
 
-    if (pinnedCell) drawCrosshair(pinnedCell.i, pinnedCell.j);
+    if (pinned.current) drawCrosshair(pinned.current.i, pinned.current.j);
+
+    const inspect = (cell: MatrixCell, event?: MouseEvent) => {
+      pinned.current = cell;
+      const { i, j } = cell;
+      drawCrosshair(i, j);
+      showTooltip(i, j, true);
+      if (event) {
+        positionTooltip(event);
+      } else {
+        // Keep the keyboard cursor visible even when a dense matrix is wider than the screen.
+        const x = marginLeft + (j + 0.5) * cellSize;
+        const y = marginTop + (i + 0.5) * cellSize;
+        if (x < container.scrollLeft || x > container.scrollLeft + container.clientWidth) {
+          container.scrollLeft = x - container.clientWidth / 2;
+        }
+        const plot = svgRef.current!;
+        const cellY = plot.getBoundingClientRect().top + y;
+        const header = stickyHeaderBottom();
+        if (cellY < header + cellSize || cellY > window.innerHeight - cellSize) {
+          window.scrollBy({ top: cellY - (window.innerHeight + header) / 2, behavior: 'instant' });
+        }
+        const frame = plot.getBoundingClientRect();
+        positionTooltip({ clientX: frame.left + x, clientY: frame.top + y });
+      }
+      if (readout.current) {
+        readout.current.textContent = `${t.tooltipSm} ${result.smInfo[i].sm} × ${result.smInfo[j].sm}, ${result.matrix[i][j].toFixed(1)} ${t.cycles}`;
+      }
+    };
+
+    const clear = () => {
+      pinned.current = null;
+      crosshairG.selectAll('*').remove();
+      if (tooltipRef.current) tooltipRef.current.style.display = 'none';
+      if (readout.current) readout.current.textContent = '';
+    };
+
+    d3.select(container).on('keydown.matrix', (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key === 'Escape') {
+        clear();
+        return;
+      }
+      const cell = moveMatrixCell(event.key, pinned.current, n);
+      if (!cell) return;
+      event.preventDefault();
+      inspect(cell);
+    });
 
     overlay.on('mousemove', (event: MouseEvent) => {
-      if (pinnedCell) return;
+      if (pinned.current) return;
       const [mx, my] = d3.pointer(event);
       const i = Math.floor(my / cellSize);
       const j = Math.floor(mx / cellSize);
@@ -386,7 +440,7 @@ function SmL2HeatmapChart({
     });
 
     overlay.on('mouseleave', () => {
-      if (pinnedCell) return;
+      if (pinned.current) return;
       crosshairG.selectAll('*').remove();
       const tooltip = tooltipRef.current;
       if (tooltip) tooltip.style.display = 'none';
@@ -397,44 +451,47 @@ function SmL2HeatmapChart({
       const i = Math.floor(my / cellSize);
       const j = Math.floor(mx / cellSize);
       if (i < 0 || i >= n || j < 0 || j >= n) return;
-      setPinnedCell({ i, j });
-      showTooltip(i, j, true);
-      positionTooltip(event);
-      drawCrosshair(i, j);
+      inspect({ i, j }, event);
       track('ubenchx_sm_l2_cell_clicked', {
         sm_row: result.smInfo[i].sm,
         sm_col: result.smInfo[j].sm,
       });
     });
-  }, [n, colorScale, cellsHref, result, t, pinnedCell, roundColorTicks, blockMeansMax, colorMax]);
+    const outside = (event: MouseEvent) => {
+      if (pinned.current && !container.contains(event.target as Node)) clear();
+    };
+    document.addEventListener('click', outside);
+    d3.select(container).on('blur.matrix', clear);
+    return () => {
+      document.removeEventListener('click', outside);
+      d3.select(container).on('.matrix', null);
+    };
+  }, [n, colorScale, cellsHref, result, t, roundColorTicks, blockMeansMax, colorMax]);
 
   useEffect(() => {
-    drawChart();
-    const handleResize = () => drawChart();
+    let dispose = drawChart();
+    const handleResize = () => {
+      dispose?.();
+      dispose = drawChart();
+    };
     window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    return () => {
+      dispose?.();
+      window.removeEventListener('resize', handleResize);
+    };
   }, [drawChart]);
 
-  useEffect(() => {
-    if (!pinnedCell) return;
-    const handler = (e: MouseEvent) => {
-      const svgEl = svgRef.current;
-      const target = e.target as Node;
-      // The pinning click redraws the cells, so its target is already detached when this runs.
-      if (!target.isConnected) return;
-      if (svgEl && !svgEl.contains(target)) {
-        setPinnedCell(null);
-        const tooltip = tooltipRef.current;
-        if (tooltip) tooltip.style.display = 'none';
-      }
-    };
-    document.addEventListener('click', handler);
-    return () => document.removeEventListener('click', handler);
-  }, [pinnedCell]);
-
   return (
-    <div className="relative w-full overflow-x-auto" data-testid="sm-l2-heatmap" data-chart-scroll>
-      <svg ref={svgRef} className="block" />
+    <div
+      className="relative w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-ring"
+      data-testid="sm-l2-heatmap"
+      data-chart-scroll
+      tabIndex={0}
+      role="region"
+      aria-label={`${t.aria}. ${t.navigate}`}
+    >
+      <svg ref={svgRef} className="mx-auto block" />
+      <output className="sr-only no-export" aria-live="polite" ref={readout} />
       {mounted &&
         createPortal(
           <div
@@ -495,7 +552,7 @@ export function SmL2Content({
   );
 
   if (results.length === 0) {
-    return <p className="text-sm text-muted-foreground">{t.noData}</p>;
+    return <EmptyState bare>{t.noData}</EmptyState>;
   }
 
   return (
@@ -503,7 +560,7 @@ export function SmL2Content({
       {results.map(({ key, view }) => {
         const chartId = `sm-l2-${key.toLowerCase().replaceAll(/[^a-z0-9]+/gu, '-')}`;
         return (
-          <section key={key} className="space-y-4">
+          <section key={key} className={styles.result}>
             <figure className="relative min-w-0">
               <Card className="relative">
                 <ChartButtons
@@ -520,7 +577,7 @@ export function SmL2Content({
                     track('ubenchx_csv_exported', { test: 'sm-l2-distance' });
                   }}
                   exportFileName={`InferenceX_${chartId}`}
-                  className="md:absolute md:right-6 md:top-6 md:z-10 md:mb-0"
+                  className="md:absolute md:z-10 md:mb-0"
                 />
                 <div id={chartId} data-export-width="live" className="min-w-0">
                   <figcaption className="md:pr-24">
@@ -529,6 +586,30 @@ export function SmL2Content({
                       <HeadingQualifier>{subtitle}</HeadingQualifier>
                     </Heading>
                   </figcaption>
+                  <dl className="mt-3 grid grid-cols-3 gap-2 border-y border-border py-3 sm:gap-4">
+                    {(
+                      [
+                        [t.statsIntraGpc, view.stats.intraGpcMean],
+                        [t.statsInterGpc, view.stats.interGpcSameDieMean],
+                        [t.statsCrossDie, view.stats.crossDieMean],
+                      ] as const
+                    ).map(([label, value]) => (
+                      <Stat
+                        key={label}
+                        label={label}
+                        className="flex flex-col justify-between"
+                        valueClassName="text-base font-semibold text-brand sm:text-xl"
+                        value={
+                          <>
+                            {value.toFixed(1)}{' '}
+                            <span className="text-xs font-normal text-muted-foreground sm:text-sm">
+                              {t.cycles}
+                            </span>
+                          </>
+                        }
+                      />
+                    ))}
+                  </dl>
                   <div className="mt-3">
                     <SmL2HeatmapChart
                       result={view}
@@ -537,18 +618,6 @@ export function SmL2Content({
                       blockMeansMax={blockMeansMax}
                     />
                   </div>
-
-                  <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
-                    {(
-                      [
-                        [t.statsIntraGpc, view.stats.intraGpcMean],
-                        [t.statsInterGpc, view.stats.interGpcSameDieMean],
-                        [t.statsCrossDie, view.stats.crossDieMean],
-                      ] as const
-                    ).map(([label, value]) => (
-                      <Stat key={label} label={label} value={`${value.toFixed(1)} ${t.cycles}`} />
-                    ))}
-                  </dl>
                   <div className="mt-3">
                     <ResultContext
                       locale={locale}
@@ -566,8 +635,11 @@ export function SmL2Content({
                           <div
                             className="no-export mt-3 overflow-x-auto"
                             data-testid="sm-l2-device-specs"
+                            role="region"
+                            aria-label={t.hardware}
+                            tabIndex={0}
                           >
-                            <table className="w-full text-left text-xs text-muted-foreground tabular-nums">
+                            <table className={styles.specs}>
                               <thead>
                                 <tr className={TABLE_HEAD_ROW_STYLE}>
                                   {[t.device, t.hardware, t.driver, 'CUDA', t.container].map(

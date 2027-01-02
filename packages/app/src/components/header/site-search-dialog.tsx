@@ -84,11 +84,13 @@ export default function SiteSearchDialog({
   open,
   onOpenChange,
   trigger,
+  fallbackFocus,
   locale,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   trigger: RefObject<HTMLButtonElement | null>;
+  fallbackFocus?: RefObject<HTMLButtonElement | null>;
   locale: Locale;
 }) {
   const strings = STRINGS[locale];
@@ -215,6 +217,11 @@ export default function SiteSearchDialog({
             (opener.current?.isConnected ? opener.current : trigger.current)?.focus({
               preventScroll: true,
             });
+            // A pointer interaction in the dialog can close the compact navigation.
+            // Its trigger stays connected but can no longer take focus.
+            if (document.activeElement === document.body) {
+              fallbackFocus?.current?.focus({ preventScroll: true });
+            }
           }
         }}
       >

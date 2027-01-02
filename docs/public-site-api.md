@@ -86,7 +86,8 @@ with an `accelerator`, the filters use the selected systems on that chip.
 
 | Page family                                                                                                         | Read and selection                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Landing, news, RSS                                                                                                  | `/api/v1/news` shares stable IDs with RSS. The landing modal shows the first five unfiltered `entries` and links to each detail page. Filter by exact `tag` or `id`, and comma-separated `engine` and `vendor` keys from `options`. Unknown engine/vendor keys drop out as on the page. Within a facet any selected value matches; the two facets must both match. Snapshot facets describe only the featured system. Use the comparison and submissions views for the other landing cards. |
+| Landing comparison, `/` and `/zh`                                                                                   | `/api/v1/views/inference` supplies official AgentX curves for both accelerators.                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Landing, news, RSS                                                                                                  | `/api/v1/news` shares stable IDs with RSS. The landing page lists the first five unfiltered `entries` and links to each detail page. Filter by exact `tag` or `id`, and comma-separated `engine` and `vendor` keys from `options`. Unknown engine/vendor keys drop out as on the page. Within a facet, any selected value matches. The two facets must both match. Snapshot facets describe only the featured system. Use the comparison and submissions views for the other landing cards. |
 | News detail, `/news/[slug]` and `/zh/news/[slug]`                                                                   | `/api/v1/news/{slug}` takes a permanent list ID. Both translations and detail URLs are included. Follow `entry.savedChartApiUrl` for a snapshot or comparison.                                                                                                                                                                                                                                                                                                                              |
 | Blog, hardware results, model profiles                                                                              | `/api/v1/content?section=blog`, `hardware` or `model`. Use `tag` for exact blog tags. Pass a returned `path` instead of list filters for the full text in `detail.mdx`, without frontmatter. The English publication date controls both languages for articles and hardware results, including in development. Model pages flag English body fallback with `contentLocale`. The model-architectures view supplies architecture inputs.                                                      |
 | Glossary                                                                                                            | `section=glossary` with substring `q`, exact `category` key, and English-only `letter=A` through `Z`. Detail includes definitions and related terms. Group order is presentation only.                                                                                                                                                                                                                                                                                                      |
@@ -169,6 +170,158 @@ The inference view also returns or accepts what the chart's notices and controls
 
 `readAt` 与 `breakdownAt` 仅支持 JSON。CSV 不含上述提示。
 
+### Accelerator comparison
+
+The homepage (`/` and `/zh`) compares official AgentX results for DeepSeek V4.1 Flash
+at FP4. When both curves cover 300 tok/s/user at P90, the opening pair is B200 versus
+MI355X. Both homepage actions carry the selected speed into the dashboard. A direct
+dashboard visit without a target defaults to 350 tok/s/user when covered.
+
+**All accelerators** opens the ranking at the selected speed.
+
+`/infx/inference/deepseek-v41-flash?i_speed=300&i_prec=fp4&i_seq=agentic-traces`
+
+**Open comparison** adds the accelerator keys in subject, baseline order.
+
+`/infx/inference/deepseek-v41-flash?i_accelerators=b200%2Cmi355x&i_speed=300&i_prec=fp4&i_seq=agentic-traces`
+
+`i_speed` is a positive whole number in tok/s/user. A ranking link requires both
+`i_prec=fp4` and `i_seq=agentic-traces`. Older links with two distinct accelerator
+keys in `i_accelerators` and a speed still work without those pins. With both pins,
+returning to the ranking removes only `i_accelerators`. The URL keeps the selected
+speed, metric and memory basis across reloads and omits default pricing values.
+
+Opening **Full controls** on a pinned official FP4 AgentX comparison or ranking
+adds `i_full=1`. Reloading or sharing the link keeps the selected P90 target.
+**Share** also preserves display choices such as hidden framework labels.
+Returning to the comparison or ranking removes `i_full` and chart-only display flags.
+These flags apply only to the browser. The API still uses `readAt` for the target.
+
+On a direct visit without a target, changing the speed alone leaves the URL
+unchanged. On the unfiltered official FP4 AgentX ranking, choosing a pair or
+opening **Full controls** saves the speed and workload in the URL when the
+dashboard can reproduce the selection. Custom comparisons stay local.
+
+| Selection           | Added to the browser link     | API settings                                        |
+| ------------------- | ----------------------------- | --------------------------------------------------- |
+| Owned, provisioned  | None                          | `metric=y_tokensPerDollarH&memoryBasis=provisioned` |
+| Owned, by use       | `i_mem=by-use`                | `metric=y_tokensPerDollarH&memoryBasis=by-use`      |
+| Cloud rental        | `i_metric=y_tokensPerDollarR` | `metric=y_tokensPerDollarR&memoryBasis=provisioned` |
+| Throughput per chip | `i_metric=y_tpPerGpu`         | `metric=y_tpPerGpu&memoryBasis=provisioned`         |
+
+Links with unrelated chart filters, unsupported combinations or an anchor open
+the full chart. To reproduce the comparison through the API, request the curves
+with an explicit `readAt` target.
+
+`GET /api/v1/views/inference?model=DeepSeek-V4.1-Flash&scenario=agentic-traces&precisions=fp4&percentile=p90&xmode=interactivity&metric=y_tokensPerDollarH&tokenBasis=total&tcoBasis=external&memoryBasis=provisioned&best=true&optimal=true&readAt=300`
+
+**Best per SKU** (`best=true`) scores each candidate’s entire measured Pareto
+frontier by the area it dominates. It keeps the winning curve for each SKU and
+also retains eligible TileRT curves. At the selected P90 speed, only displayed
+curves covering that speed compete for `systemRank`. Use `best=false` only when
+the intent is to include all software configurations matching the filters.
+
+For example, in the 2026-12-23 snapshot the request above returned 15 curves.
+At 300 tok/s/user, `b200_dynamo-sglang` (Dec 23) yielded an estimated 289.5M tok/$
+and `mi355x_vllm` (Dec 21) yielded 207.7M tok/$. With `readAt=400`, the order
+reversed at 95.89M and 111.9M tok/$ respectively. Unpinned results can change.
+
+The homepage estimates the **Crossover** speed only when the plotted samples show
+one lead change, with no gaps or switches in either accelerator’s winning curve.
+**Full controls** may zoom in on entry when both official readings fall in the
+bottom sixth of the plot, keeping the nearest tests visible without changing
+filters or making another API call.
+
+- For each target and source, filter to rows with `readings[].systemRank`. Rank 1 has
+  the highest finite value. Each accelerator contributes at most one ranked reading.
+  Find B200 and MI355X by the part of `hwKey` before the first underscore. Their
+  serving software can differ. Check preview flags and keep unofficial runs and
+  comparison dates separate.
+- A snapshot can include measurements from earlier runs. Within each series and
+  precision, `curveDate ?? date` groups points for `frontier` and `readAt`. The
+  point’s `date` and `runId` retain the actual test day and producing run. The
+  homepage shows “Multiple dates” when the two neighboring tests ran on different days.
+- In **Full controls**, **Chart** and **Table** share the P90 target and ranked readings.
+  **Nearest measurements** shows the selected pair or, without a pair, the leader.
+  An exact match shows only that frontier point. Otherwise the table shows the nearest
+  frontier point on each side with its signed speed difference (`x − at`, in tok/s/user).
+  This display preserves the full table’s filters and adds no API field.
+- Pass the MI355X winner’s URL-encoded `curve` key as `readBaseline` in the same query.
+  B200’s `ratioToBaseline − 1` gives the fractional change. If either value is unavailable
+  or the baseline is nonpositive, omit the change. Estimates apply only inside each curve’s range.
+- On desktop and phone, eligible AgentX visits to `/infx/inference` open the accelerator
+  ranking. Use **Full controls** for chart settings. To match a filtered dashboard,
+  pass every visible `hwKey` in `gpus` and match the chart’s `best`, model, scenario,
+  precision, percentile, date or run, `tcoBasis` and `memoryBasis`. The official dashboard
+  keeps vLLM and SGLang separate on the same SKU. The stateless API can return both.
+- Ownership, rental and throughput use `tokensPerDollarH`, `tokensPerDollarR` and
+  `tpPerGpu` respectively. The dashboard’s accelerator CSV exports estimates at the
+  selected speed and includes `change_fraction` for comparisons. Its `best_per_sku`
+  flag describes the initial chart filter. The export identifies the visible
+  configurations, snapshot, curve dates and test days used for each estimate.
+  API `format=csv`
+  exports measured points. Request JSON for `readAt`.
+
+### 加速器对比
+
+首页（`/` 和 `/zh`）使用 DeepSeek V4.1 Flash 的 FP4 官方 AgentX 结果。
+当两条曲线都覆盖 P90 交互速度 300 tok/s/user 时，默认对比 B200 与 MI355X。
+不指定目标速度直接进入仪表板时，若有数据覆盖则默认使用 350 tok/s/user。
+首页的「全部加速器」和「查看对比」都沿用所选速度。`i_speed` 为正整数，单位为 tok/s/user。
+排名链接须同时指定 `i_prec=fp4` 和 `i_seq=agentic-traces`。对比链接另用 `i_accelerators`
+依次指定对比对象和基准。旧版对比链接只要指定两个不同的加速器键和速度，仍可省略精度和场景。
+已固定精度和场景时，从对比页返回排名只会移除 `i_accelerators`。重新加载页面后，
+仍保留所选速度、指标和内存口径。链接省略默认的自有成本和预配内存参数。仅自有成本支持
+`i_mem=by-use`。租赁成本使用 `i_metric=y_tokensPerDollarR`，单芯片吞吐量使用
+`i_metric=y_tpPerGpu`。带无关图表筛选参数、不支持的组合或锚点的链接会打开完整图表。
+用接口复现时，按上例用 `readAt` 显式指定目标速度。
+
+如果官方 FP4 AgentX 对比或排名链接已指定目标速度，打开「全部设置」后，网址会加上 `i_full=1`。
+刷新页面或分享链接后，图表仍会标出所选的 P90 目标速度。分享链接也会保留隐藏框架名称等显示设置。
+返回对比页或排名页后，网址会移除 `i_full` 和图表专用的显示参数。
+这些参数仅用于网页，调用 API 时仍用 `readAt` 指定目标速度。
+
+直接进入未指定速度的排名页时，仅调整速度不会改写网址。在未筛选的官方 FP4 AgentX 排名中，
+选定两款加速器或打开「全部设置」后，若能完整还原测试条件，页面会将目标速度和工作负载写入网址。
+自定义配置的对比仅在本地生效。
+
+「每个 SKU 仅显示最佳配置」（`best=true`）按整条实测帕累托前沿支配的面积计分。
+每个 SKU 选取得分最高的曲线，并保留符合条件的 TileRT 曲线。仅在覆盖所选 P90 速度的
+可见曲线中计算 `systemRank`。需要纳入所有符合筛选条件的软件配置时，才使用 `best=false`。
+
+以 2026 年 12 月 23 日的快照为例，上述请求返回 15 条曲线。速度为 300 tok/s/user 时，
+`b200_dynamo-sglang`（12 月 23 日）和 `mi355x_vllm`（12 月 21 日）的估算值分别为
+289.5M 和 207.7M tok/$。改为 `readAt=400` 后，排序反转，分别为 95.89M 和 111.9M tok/$。
+未指定日期的结果会随数据更新而变化。
+
+只有当图中采样点连续、每款加速器始终由同一条曲线给出最高读数，且两者的排名只反转一次时，
+首页才会估算「交叉点」的速度。
+打开「全部设置」时，若两款加速器的官方读数都落在图表底部六分之一的区域内，图表可能会自动放大，
+同时显示相邻实测点，无需额外调用 API，也不会改变筛选条件。
+
+- 对每个目标速度和来源，选出带 `readings[].systemRank` 的读数。每种加速器取最高有效读数，
+  第 1 名数值最高。根据 `hwKey` 首个下划线之前的部分识别 B200 和 MI355X。
+  两者可使用不同的推理软件。请核对预览标记，分开查看各非官方运行和各对比日期。
+- 同一快照可包含早先运行的测量点。在相同序列和精度下，按 `curveDate ?? date` 对测量点分组，
+  用于计算 `frontier` 和 `readAt`。测量点的 `date` 和 `runId` 仍表示实际测试日期和来源运行。
+  若估算所依据的两个测量点来自不同日期，首页会注明涉及多个测试日期。
+- 在「全部设置」中切换「图表」和「表格」时，P90 目标速度和各加速器的入选读数保持不变。
+  「相邻实测数据」列出所选两款加速器的实测点，未选定对比对象时只列出排名第一的加速器。
+  对每条入选曲线，若目标速度处有前沿实测点，就只显示该点。否则在目标速度两侧各取最近的前沿实测点，
+  并显示速度差 `x − at`（tok/s/user）。此功能不影响完整表格的筛选，也不增加 API 字段。
+- 将 MI355X 入选曲线的 `curve` 键做 URL 编码后，作为 `readBaseline` 加入同一请求。
+  B200 的相对变化量为 `ratioToBaseline − 1`。任一读数缺失或基准不大于零时不计算变化。
+  仅在各曲线的实测范围内估算。
+- 在桌面和移动设备上，满足条件的 AgentX 入口 `/infx/inference` 默认显示加速器排名。
+  可在「全部设置」中调整图表。复现筛选后的排名时，请将所有可见的 `hwKey` 传给 `gpus`，
+  并沿用页面的 `best`、模型、场景、精度、分位数、日期或运行、`tcoBasis` 和 `memoryBasis`。
+  官方仪表板不会同时显示同一 SKU 的 vLLM 和 SGLang 曲线。无状态接口可以同时返回两者。
+- 自有成本、租赁成本和吞吐量分别对应 `tokensPerDollarH`、`tokensPerDollarR` 和 `tpPerGpu`。
+  仪表板的加速器 CSV 导出所选速度处的估算值，对比时还包含相对变化量 `change_fraction`。
+  `best_per_sku` 表示图表是否先按 SKU 筛选最佳配置。导出文件还会注明可见配置、快照、
+  曲线日期和每个估算值所依据的实测日期。
+  接口的 `format=csv` 导出实测点。查询 `readAt` 时请使用 JSON。
+
 News returns the displayed `logo` and optional corner `badge` as absolute URLs.
 For `new-model` entries, `logo` is the announcement's own logo and `badge` is always null.
 The nullable `accelerator` key identifies a new model's first chip when recorded.
@@ -188,6 +341,13 @@ The PowerX tutorial redirects locked visitors and is not a publicly released
 guide. The directory does not enumerate internal handlers, notifications,
 unofficial artifacts, uploads or cache administration. Site search, layout,
 navigation and share buttons do not add measurements.
+
+The website uses a light palette. Embedded charts still accept a host-selected
+light or dark palette and skin. These choices affect only presentation. Both
+surfaces use the same data, filters and API parameters.
+
+网站统一使用浅色主题。嵌入图表的页面仍可为图表指定浅色或深色主题及界面样式。
+这些设置仅影响显示效果，网站和嵌入图表使用相同的数据、筛选条件和 API 参数。
 
 On the inference dashboard, Advanced → Neon is a visual annotation. The link
 stores the switch in `i_neon=1` and the highlighted legend keys in

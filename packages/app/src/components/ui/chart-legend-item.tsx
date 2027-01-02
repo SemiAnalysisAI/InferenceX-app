@@ -1,4 +1,4 @@
-import { Plus, Table2, X } from 'lucide-react';
+import { Check, Plus, Table2, X } from 'lucide-react';
 import React from 'react';
 
 import { measureTextWidth, useFontsVersion } from '@/lib/d3-chart/dynamic-margins';
@@ -16,6 +16,8 @@ const STRINGS = {
     show: (label: string) => `Show ${label}`,
     showOnly: (label: string) => `Show only ${label}`,
     showAllPoints: (label: string) => `Show all ${label} data points`,
+    showCount: (label: string, count: number) =>
+      `View ${count} ${count === 1 ? 'point' : 'points'} for ${label}`,
   },
   zh: {
     selectionHelp:
@@ -25,6 +27,7 @@ const STRINGS = {
     show: (label: string) => `显示 ${label}`,
     showOnly: (label: string) => `只显示 ${label}`,
     showAllPoints: (label: string) => `显示${label}的全部数据点`,
+    showCount: (label: string, count: number) => `查看 ${label} 的 ${count} 个数据点`,
   },
 } as const;
 
@@ -32,6 +35,10 @@ export interface CommonLegendItemProps {
   name: string;
   hw?: string;
   label: string;
+  /** The inference workspace splits the hardware and engine and links the table's row count. */
+  workspace?: boolean;
+  seriesName?: string;
+  pointCount?: number;
   /**
    * The name assistive technology reads for the item, its hide control and its points control,
    * when the visible label alone does not identify it (e.g. the same label under two sections).
@@ -111,6 +118,9 @@ function LegendRow({
   shown,
   name,
   label,
+  workspace,
+  seriesName,
+  pointCount,
   accessibleLabel: fullName,
   oneLine,
   color,
@@ -150,9 +160,53 @@ function LegendRow({
   const accessibleLabel =
     shown && fullName && !fullName.startsWith(shown) ? `${shown} · ${fullName}` : fullName;
 
+  const suffix =
+    workspace && seriesName && label.startsWith(`${seriesName} `)
+      ? label.slice(seriesName.length + 1)
+      : '';
+  const inParentheses = suffix.startsWith('(') && suffix.endsWith(')');
+  const pointsLabel =
+    workspace && pointCount !== undefined
+      ? t.showCount(accessibleLabel ?? label, pointCount)
+      : t.showAllPoints(accessibleLabel ?? label);
+  const marker = workspace && !lineDasharray && !swatch;
+  const showSelectionHelp = Boolean(
+    oneLine || (marker && neonSelected === undefined && !hw?.startsWith('overlay-run-')),
+  );
+  const remove = canRemove && (
+    <button
+      type="button"
+      data-legend-remove=""
+      aria-label={t.hide(accessibleLabel ?? label, Boolean(oneLine))}
+      title={t.hide((oneLine && fullName) || label, Boolean(oneLine))}
+      className={
+        workspace
+          ? 'no-export inline-grid size-11 shrink-0 place-items-center rounded-md'
+          : 'no-export inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-foreground pointer-coarse:max-md:h-8 pointer-coarse:max-md:w-11 pointer-fine:absolute pointer-fine:top-1/2 pointer-fine:left-0 pointer-fine:-translate-y-1/2 pointer-fine:opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground'
+      }
+      onClick={() => {
+        // The hide button disappears when the series is deselected.
+        checkbox.current?.focus({ preventScroll: true });
+        onHoverEnd?.();
+        onRemove!(hw || name);
+      }}
+    >
+      {marker ? (
+        <span
+          className="relative inline-grid size-5 place-items-center rounded-full border-3"
+          style={{ borderColor: color }}
+        >
+          <Check size={12} strokeWidth={2.5} aria-hidden="true" />
+        </span>
+      ) : (
+        <X size={14} strokeWidth={workspace ? 2 : 4} aria-hidden="true" />
+      )}
+    </button>
+  );
   const Label = staticKey ? 'span' : 'label';
   const content = (
     <>
+      {workspace && remove}
       {!staticKey && (
         <input
           ref={checkbox}
@@ -169,11 +223,13 @@ function LegendRow({
               : `${accessibleLabel ?? label} · ${locale === 'zh' ? '霓虹高亮' : 'Neon'}`
           }
           aria-disabled={isBlocked || undefined}
-          aria-describedby={isBlocked ? blockedReasonId : oneLine ? `${id}-help` : undefined}
+          aria-describedby={
+            isBlocked ? blockedReasonId : showSelectionHelp ? `${id}-help` : undefined
+          }
           className="sr-only peer"
         />
       )}
-      {!staticKey && oneLine && (
+      {!staticKey && showSelectionHelp && (
         <span className="sr-only" id={`${id}-help`}>
           {t.selectionHelp}
         </span>
@@ -202,6 +258,7 @@ function LegendRow({
         data-blocked={isBlocked || undefined}
       >
         <span
+          data-series-key={marker ? (canRemove ? 'removable' : 'fixed') : undefined}
           className={cn(
             'relative inline-flex h-3 items-center justify-center mr-2 flex-shrink-0',
             neonSelected && 'drop-shadow-[0_0_3px_var(--series-glow)]',
@@ -281,37 +338,43 @@ function LegendRow({
             !isActive && 'opacity-75',
           )}
         >
-          {oneLine ? shown : <LegendLabel label={label} />}
+          {oneLine ? (
+            shown
+          ) : suffix ? (
+            <>
+              {seriesName}{' '}
+              <span data-series-engine="">
+                {inParentheses && <span className="hidden export-only">(</span>}
+                <LegendLabel label={inParentheses ? suffix.slice(1, -1) : suffix} />
+                {inParentheses && <span className="hidden export-only">)</span>}
+              </span>
+            </>
+          ) : (
+            <LegendLabel label={label} />
+          )}
         </span>
       </Label>
       {!staticKey && onShowPoints && (
         <button
           type="button"
           data-testid={`legend-points-${hw || name}`}
-          aria-label={t.showAllPoints(accessibleLabel ?? label)}
+          aria-label={pointsLabel}
+          title={workspace ? pointsLabel : undefined}
           onClick={() => onShowPoints(hw || name)}
-          className="no-export ml-auto inline-flex h-8 w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-opacity hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground active:bg-muted md:size-6 md:rounded-sm md:opacity-75 md:group-hover/row:opacity-100 md:focus-visible:opacity-100"
+          className={
+            workspace
+              ? 'no-export ml-auto inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md font-medium text-brand tabular-nums hover:bg-accent hover:underline'
+              : 'no-export ml-auto inline-flex h-8 w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-opacity hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground active:bg-muted md:size-6 md:rounded-sm md:opacity-75 md:group-hover/row:opacity-100 md:focus-visible:opacity-100'
+          }
         >
-          <Table2 size={16} aria-hidden="true" />
+          {workspace && pointCount !== undefined ? (
+            pointCount.toLocaleString('en-US')
+          ) : (
+            <Table2 size={16} aria-hidden="true" />
+          )}
         </button>
       )}
-      {canRemove && (
-        <button
-          type="button"
-          data-legend-remove=""
-          aria-label={t.hide(accessibleLabel ?? label, Boolean(oneLine))}
-          title={t.hide((oneLine && fullName) || label, Boolean(oneLine))}
-          className="no-export inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-foreground pointer-coarse:max-md:h-8 pointer-coarse:max-md:w-11 pointer-fine:absolute pointer-fine:top-1/2 pointer-fine:left-0 pointer-fine:-translate-y-1/2 pointer-fine:opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
-          onClick={() => {
-            // The hide button disappears when the series is deselected.
-            checkbox.current?.focus({ preventScroll: true });
-            onHoverEnd?.();
-            onRemove!(hw || name);
-          }}
-        >
-          <X size={14} strokeWidth={4} aria-hidden="true" />
-        </button>
-      )}
+      {!workspace && remove}
     </>
   );
 
@@ -330,14 +393,14 @@ function LegendRow({
       key={hw || name}
       className={wrapperClassName}
       onFocus={
-        oneLine && !staticKey && isActive && onHover
+        (workspace || oneLine) && !staticKey && isActive && onHover
           ? (event) => {
               if (!event.currentTarget.contains(event.relatedTarget)) onHover(hw || name);
             }
           : undefined
       }
       onBlur={
-        oneLine && !staticKey && isActive && onHoverEnd
+        (workspace || oneLine) && !staticKey && isActive && onHoverEnd
           ? (event) => {
               if (!event.currentTarget.contains(event.relatedTarget)) onHoverEnd();
             }

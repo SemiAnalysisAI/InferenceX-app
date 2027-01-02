@@ -292,7 +292,7 @@ export function Topology3D({
           className="no-export pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-14"
           data-testid="trainium3-topology-wheel-hint"
         >
-          <span className="rounded-md bg-black/75 px-3 py-1.5 text-center text-xs font-medium text-white">
+          <span className="rounded-lg bg-card px-3 py-1.5 text-center text-xs font-medium text-card-foreground">
             {t.wheelHint}
           </span>
         </p>

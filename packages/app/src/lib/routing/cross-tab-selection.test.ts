@@ -24,6 +24,26 @@ const inferenceLive = () =>
 describe('cross-tab selection', () => {
   beforeEach(() => resetCrossTabSelection());
 
+  it('drops the old guide on an explicit model, hardware or precision pick in Token profit', () => {
+    for (const [key, value] of [
+      ['g_model', 'Kimi-K3'],
+      ['i_active', 'b200_sglang'],
+      ['i_prec', 'fp8'],
+    ] as const) {
+      resetCrossTabSelection();
+      const pins = new URLSearchParams(
+        'g_model=DeepSeek-V4.1-Flash&i_prec=fp4&i_seq=agentic-traces&i_full=1&i_accelerators=b200%2Cmi355x&i_speed=400',
+      );
+      const profit = crossTabParams('inference', 'profit', pins);
+      recordProfitPick(key, value);
+      const next = crossTabParams('profit', 'inference', profit);
+      expect(next.has('i_accelerators')).toBe(false);
+      expect(next.has('i_speed')).toBe(false);
+      expect(next.has('i_full')).toBe(false);
+      expect(next.get(key)).toBe(value);
+    }
+  });
+
   it('maps only inference and the profit estimators', () => {
     expect(selectionTabKind('inference')).toBe('inference');
     expect(selectionTabKind('profit-estimator')).toBe('profit');

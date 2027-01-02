@@ -148,17 +148,55 @@ describe('Dataset distribution percentiles', () => {
     }
   });
 
-  it('keeps the conversation table reachable through internal scrolling on mobile', () => {
-    cy.viewport(390, 844);
-    cy.visit('/zh/infx/agentx/test-dataset', { onBeforeLoad: unlockAgenticGate });
-
-    cy.get('[data-testid="dataset-conversations-table-scroll"]').should(($scroll) => {
-      const element = $scroll[0];
-      expect(getComputedStyle(element).overflowX).to.eq('auto');
-      expect(element.scrollWidth).to.be.greaterThan(element.clientWidth);
+  for (const prefix of ['', '/zh']) {
+    it(`fits a full conversation ID and all five metrics on mobile (${prefix || 'en'})`, () => {
+      const id = '00ca01c4aaeccee751ae6285beb54dea262f';
+      cy.intercept('GET', '/api/v1/datasets/test-dataset/conversations*', {
+        body: {
+          total: 1,
+          items: [
+            {
+              conv_id: id,
+              num_turns: 30,
+              num_subagent_groups: 3,
+              total_in: 15000,
+              total_out: 2000,
+              total_cached: 9000,
+              models: ['model-a'],
+            },
+          ],
+        },
+      });
+      cy.viewport(320, 844);
+      cy.visit(`${prefix}/infx/agentx/test-dataset`, { onBeforeLoad: unlockAgenticGate });
+      cy.get('a[href="#conversations"]').click();
+      cy.get('[data-testid="dataset-conversations-table-scroll"]').within(() => {
+        cy.get('a')
+          .should('be.visible')
+          .and('have.text', id)
+          .and('have.attr', 'href', `${prefix}/infx/agentx/test-dataset/conversations/${id}`);
+        cy.get('tbody td').should('have.length', 6);
+        ['30', '3', '15.0k', '2.0k', '60%'].forEach((value, index) => {
+          cy.get('tbody td')
+            .eq(index + 1)
+            .should('be.visible')
+            .and('contain.text', value);
+        });
+      });
+      for (const width of [320, 390, 440]) {
+        cy.viewport(width, 844);
+        cy.get('[data-testid="dataset-conversations-table-scroll"]').should(([$table]) => {
+          expect($table.scrollWidth).to.be.at.most($table.clientWidth);
+          const rect = $table.getBoundingClientRect();
+          for (const cell of $table.querySelectorAll('tbody td')) {
+            expect(cell.getBoundingClientRect().right).to.be.at.most(rect.right + 1);
+            expect(cell.scrollWidth).to.be.at.most(cell.clientWidth);
+          }
+        });
+        expectNoPageOverflow();
+      }
     });
-    expectNoPageOverflow();
-  });
+  }
 });
 
 describe('Dataset detail loading stability', () => {

@@ -451,6 +451,7 @@ export function IntraLncCommunicationContent() {
       <UbenchxHub
         hardware="trainium3"
         current={TEST}
+        chartSummary={[t.comparisons[comparison], t.metrics[metric]]}
         chartControls={
           <>
             <Trn3Select

@@ -231,7 +231,7 @@ async function open(url: string) {
             path === '/' ? null : (
               <>
                 <TabNav />
-                {path === '/infx/inference' ? (
+                {path === '/infx/inference' || path.startsWith('/infx/inference/') ? (
                   <InferencePage />
                 ) : path.startsWith('/infx/profit-estimator') ? (
                   <ProfitPage key={path} />
@@ -338,6 +338,30 @@ describe('TabNav link to the profit estimator', () => {
 });
 
 describe('TabNav switching between inference and the profit estimator', () => {
+  for (const full of [false, true]) {
+    it(`preserves a pinned ${full ? 'chart' : 'comparison'} through a visit to Token profit`, async () => {
+      const path = '/infx/inference/deepseek-v41-flash';
+      setInferenceNavigationModel('DeepSeek-V4.1-Flash');
+      const link =
+        'i_accelerators=b200%2Cmi355x&i_speed=400&i_prec=fp4&i_seq=agentic-traces&i_mem=by-use';
+      await open(`${path}?${link}${full ? '&i_full=1' : ''}`);
+      if (full) await act(() => pages.inference!.sync({ i_frameworklabel: '0' }));
+      await settleWrites();
+      await clickTab('profit-estimator');
+      await arrive();
+      expect(location.search).not.toContain('i_speed');
+      expect(location.search).not.toContain('i_accelerators');
+      await clickTab('inference');
+      await arrive();
+      expect(location.pathname).toBe(path);
+      const returned = new URLSearchParams(location.search);
+      for (const [key, value] of new URLSearchParams(link)) expect(returned.get(key)).toBe(value);
+      expect(returned.get('i_full')).toBe(full ? '1' : null);
+      expect(returned.get('i_frameworklabel')).toBe(full ? '0' : null);
+      expect(returned.has('g_model')).toBe(false);
+    });
+  }
+
   it('opens inference with its restored options when the profit estimator re-renders while it loads', async () => {
     await open('/infx/inference?g_model=Kimi-K3');
     await act(() => pages.inference!.sync({ i_log: '1', i_metric: 'y_costh' }));
@@ -461,7 +485,7 @@ describe('TabNav switching between inference and the profit estimator', () => {
 
     await clickTab('profit-estimator');
     expect(location.pathname).toBe('/infx/inference');
-    expect(markedTabs()).toEqual(['Profit Estimator', 'Profit Estimator']);
+    expect(markedTabs()).toEqual(['Token profit', 'Token profit']);
 
     await arrive();
     expect(location.pathname).toBe('/infx/profit-estimator');

@@ -1,3 +1,5 @@
+import { assertLightSite } from '../support/theme';
+
 describe('Page Load & Navigation', () => {
   it('page renders without JavaScript errors', () => {
     const errors: string[] = [];
@@ -72,18 +74,16 @@ describe('Page Load & Navigation', () => {
   });
 });
 
-describe('Theme Toggle', () => {
-  it('theme persists across page reload (localStorage)', () => {
-    cy.window().then((win) => {
-      win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
-      win.localStorage.setItem('theme', 'light');
+describe('Site appearance', () => {
+  it('stays light across reloads without overwriting a saved dark preference', () => {
+    cy.visit('/', {
+      onBeforeLoad(win) {
+        win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
+        win.localStorage.setItem('theme', 'dark');
+      },
     });
-    cy.visit('/');
-    cy.get('[data-testid="theme-toggle"]')
-      .should('have.attr', 'aria-label', 'Switch theme (currently light mode)')
-      .click();
-    cy.get('html').should('have.class', 'dark');
+    assertLightSite('dark');
     cy.reload();
-    cy.get('html').should('have.class', 'dark');
+    assertLightSite('dark');
   });
 });

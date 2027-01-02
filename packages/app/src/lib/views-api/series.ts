@@ -68,8 +68,6 @@ import {
 } from '@/lib/benchmarks/benchmark-transform';
 import { modelSystemPower } from '@/lib/power/modeled-system-power';
 import {
-  isFrontierEligible,
-  paretoFrontForDirection,
   paretoMaximizesX,
   remapInferencePoint,
   type ParetoDirection,
@@ -172,7 +170,10 @@ export interface InferenceSeriesPoint {
   readonly concurrency: number;
   readonly topologyKey: string;
   readonly tp: number;
+  /** Day the producing run measured this point. */
   readonly date: string;
+  /** Snapshot used to group the plotted curve, when different from the test day. */
+  readonly curveDate?: string;
   readonly runId?: number;
   readonly frontier: boolean;
   readonly bestPerSku: boolean;
@@ -534,7 +535,14 @@ function buildSeries(
       ? flipRooflineDirection(configuredDirection)
       : (configuredDirection ?? null);
 
-  // 7. Frontier flags, scoped per (hwKey, precision, date) like ScatterGraph.
+  // 7. Group by the plotted snapshot, including older points stitched into it.
+  // Use the same date for frontier membership and readAt without changing the producer.
+  const plottedDate = (point: InferenceData) => options.curveDate ?? point.curve_date ?? point.date;
+  const pointDates = (point: InferenceData) => {
+    const date = point.date ?? '';
+    const curveDate = plottedDate(point);
+    return curveDate === date ? { date } : { date, curveDate };
+  };
   // Measured power represents load demand, so retain its upper boundary.
   const isMeasuredPower = isPowerCurveMetric(metricConfigKey);
   const maximizePowerX = direction !== null && paretoMaximizesX(direction);
@@ -545,19 +553,19 @@ function buildSeries(
     : direction;
   const frontierPoints = new Set<InferenceData>();
   if (direction) {
-    const frontierFn = paretoFrontForDirection(direction);
     const byHwDate = new Map<string, InferenceData[]>();
     let openBucket: InferenceData[] | undefined;
     let openBucketPoint: InferenceData | undefined;
     for (const point of mapped) {
+      const date = plottedDate(point);
       if (
         !openBucket ||
         point.hwKey !== openBucketPoint!.hwKey ||
         point.precision !== openBucketPoint!.precision ||
-        point.date !== openBucketPoint!.date ||
+        date !== plottedDate(openBucketPoint!) ||
         pointPowerRole(point) !== pointPowerRole(openBucketPoint!)
       ) {
-        const key = `${point.hwKey}|${point.precision}|${point.date}|${pointPowerRole(point) ?? ''}`;
+        const key = `${point.hwKey}|${point.precision}|${date}|${pointPowerRole(point) ?? ''}`;
         openBucket = byHwDate.get(key);
         if (!openBucket) {
           openBucket = [];
@@ -570,7 +578,7 @@ function buildSeries(
     for (const bucket of byHwDate.values()) {
       const frontier = isMeasuredPower
         ? upperPowerEnvelope(bucket, direction)
-        : frontierFn(bucket.filter(isFrontierEligible));
+        : chartFrontier(bucket, direction);
       for (const point of frontier) {
         frontierPoints.add(point);
       }
@@ -621,7 +629,7 @@ function buildSeries(
     const deployments = new Set(kept.map((point) => pointDeploymentMode(point)));
     const label = hardwareLegendLabel(hwKey, sample.model, allPoints);
     curves.push(
-      ...drawnCurves(allPoints, metricConfigKey, direction, options.curveDate).map((curve) => ({
+      ...drawnCurves(allPoints, metricConfigKey, direction, plottedDate).map((curve) => ({
         ...curve,
         hwKey,
         powerRole: pool,
@@ -658,7 +666,7 @@ function buildSeries(
             concurrency: point.conc ?? 0,
             topologyKey: pointTopologyKey(point),
             tp: point.tp ?? 0,
-            date: point.date ?? '',
+            ...pointDates(point),
             ...(runId === undefined ? {} : { runId }),
             frontier: frontierPoints.has(point),
             bestPerSku: seriesIsBest,
@@ -703,7 +711,7 @@ function buildSeries(
             concurrency: point.conc ?? 0,
             topologyKey: pointTopologyKey(point),
             tp: point.tp ?? 0,
-            date: point.date ?? '',
+            ...pointDates(point),
             ...(runIdFromUrl(point.run_url) === undefined
               ? {}
               : { runId: runIdFromUrl(point.run_url) }),
@@ -775,14 +783,13 @@ function drawnCurves(
   points: readonly InferenceData[],
   metric: MetricConfigKey,
   direction: ParetoDirection | null,
-  curveDate: string | undefined,
+  plottedDate: (point: InferenceData) => string,
 ): Pick<InferenceCurve, 'precision' | 'date' | 'points'>[] {
   if (!direction) return [];
-  // The chart plots a stitched curve at its own date, not at each point's run date.
-  const dated = points.map((point) => ({
-    ...point,
-    date: curveDate ?? point.curve_date ?? point.date,
-  }));
+  const dated = points.map((point) => {
+    const date = plottedDate(point);
+    return date === point.date ? point : { ...point, date };
+  });
   return [...Map.groupBy(dated, scatterSeriesKey).values()].flatMap((bucket) =>
     [...displayedCurvesByDate(bucket, metric, direction)].map(([date, samples]) => ({
       precision: samples[0]?.precision ?? bucket[0].precision,

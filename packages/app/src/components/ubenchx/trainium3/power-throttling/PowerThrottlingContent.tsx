@@ -485,6 +485,7 @@ export function PowerThrottlingContent() {
       <UbenchxHub
         hardware="trainium3"
         current={TEST}
+        chartSummary={[t.profileOptions[clock], t.metricOptions[metric], t.scopeOptions[scope]]}
         chartControls={
           <>
             <Trn3Select

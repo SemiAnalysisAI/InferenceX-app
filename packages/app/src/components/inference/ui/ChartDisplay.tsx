@@ -3,18 +3,28 @@ import { hidesDeployment } from '@/lib/catalog/serving-image';
 import { isVideoModelId } from '@/components/video-benchmark/models';
 import {
   CHIP_BASIS_METRICS,
+  DEFAULT_CHIP_BASIS,
   chipBasisApplies,
   chipBasisCsvNote,
   type ChipBasis,
 } from '@/lib/benchmarks/chip-basis';
-import { applyByUseMemoryCost } from '@/lib/benchmarks/memory-basis';
+import { applyByUseMemoryCost, type MemoryBasis } from '@/lib/benchmarks/memory-basis';
 import { DISPLAY_MODEL_TO_DB, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 import { track } from '@/lib/analytics/analytics';
 import { selectionAnalyticsContext } from '@/lib/analytics/selection-context';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
-import { BarChart3, Sparkles, Table2 } from 'lucide-react';
+import { ArrowLeft, BarChart3, RotateCcw, Sparkles, Table2 } from 'lucide-react';
 import { BottomToast } from '@/components/ui/bottom-toast';
 import { isDismissed, markShown } from '@/lib/nudges/persistence';
 
@@ -34,6 +44,7 @@ import {
   shownQueryEnergyOmitted,
 } from '@/components/inference/measured-metric-config';
 import {
+  buildShareUrl,
   DEFAULT_Y_AXIS_METRIC,
   readUrlParams,
   setLiveAddressBar,
@@ -81,6 +92,7 @@ import { dataRunsForDate } from '@/components/inference/utils/runEnumeration';
 import { matchesQuickFilters } from '@/components/inference/utils/quickFilters';
 import { bestSeriesPerSku, skuColumns } from '@/components/inference/utils/best-series-per-sku';
 import ScatterGraph from '@/components/inference/ui/ScatterGraph';
+import type { D3ChartHandle } from '@/lib/d3-chart/D3Chart/types';
 import { POWERX_VOCAB } from '@/components/inference/powerx/powerx-strings';
 import type { PowerBreakdownView } from './PowerBreakdownPanel';
 import {
@@ -103,7 +115,7 @@ import {
 import { powerXCoveredRangeOfRows } from '@/components/inference/powerx/powerx-compare-at';
 import { POWERX_LEGEND_NOTICE_QUERY } from '@/components/inference/powerx/PowerXChartNotices';
 import { surfaceMetricText } from '@/components/inference/powerx/powerx-gpu-wording';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { MOBILE_VIEWPORT_QUERY, useMediaQuery } from '@/hooks/useMediaQuery';
 import { Card } from '@/components/ui/card';
 import { ChartButtons } from '@/components/ui/chart-buttons';
 import { ShareButton } from '@/components/ui/share-button';
@@ -127,6 +139,7 @@ import {
   type ParetoDirection,
 } from '@/lib/charts/chart-utils';
 import { exportToCsv } from '@/lib/export/csv-export';
+import { formatDisplayDate } from '@/lib/shared/display-date';
 import { knownIssueCsvNote, matchKnownConfigIssues } from '@/lib/benchmarks/known-issues';
 import {
   calculateCostsForGpus,
@@ -142,11 +155,12 @@ import {
 } from '@/providers/unofficial-run-provider';
 import {
   type Model,
-  type Precision,
+  Precision,
   Scenario,
   getModelLabel,
   getPrecisionLabel,
   getScenarioLabel,
+  isBestPerSkuDefaultOff,
   isModelDeprecated,
   isRegisteredModel,
   scenarioKind,
@@ -157,7 +171,7 @@ import {
 } from '@/hooks/api/use-comparison-changelogs';
 import { supportsPointTokenMetric } from '@/components/inference/hooks/useChartData';
 import { useResidentSequenceLengths } from '@/hooks/api/use-resident-sequence-lengths';
-import { getHardwareConfig, isKnownGpu } from '@/lib/catalog/constants';
+import { DEFAULT_TCO_BASIS, getHardwareConfig, isKnownGpu } from '@/lib/catalog/constants';
 import { mixedPoolHardware } from '@/lib/catalog/pool-specs';
 import { plottedChipBases } from '@/components/ui/editable-tco-badges';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
@@ -192,14 +206,59 @@ import { TcoBasisCaption } from './TcoBasisCaption';
 import { MemoryBasisCaption, memoryBasisCsvNote } from './MemoryBasisCaption';
 import { InferenceTcoBadges } from './InferenceTcoBadges';
 import { XAxisModeSelector } from './XAxisModeSelector';
-import CustomPowers from './CustomPowers';
 import ReplayLauncher, { type ReplayLauncherHandle } from '../replay/ReplayLauncher';
 
-import PowerTimelineLoader from './PowerTimelineLoader';
-import WorkflowInfoDisplay from './WorkflowInfoDisplay';
 import { FocusCurveGlow } from './focus-curve-glow';
 import { useFirstChartRenderTiming } from './use-first-chart-render-timing';
 import { useCenterOnEnter } from '@/hooks/useCenterOnEnter';
+import { samplingAt, type BenchmarkSelection } from '../benchmark/benchmark-data';
+import { comparisonReadout, readoutAt } from '../benchmark/comparison-readout';
+import {
+  captureComparisonZoom,
+  frameCrowdedPair,
+  keepComparisonVisible,
+  reconcilePairFrame,
+  restoreComparisonZoom,
+  type ComparisonZoom,
+} from '../benchmark/comparison-zoom';
+import styles from './inference-workspace.module.css';
+import { bestPerRun } from '../benchmark/overlay-ranking';
+import { subscribeClientSearch, useClientSearch } from '@/hooks/useClientSearch';
+import { replaceClientSearch } from '@/lib/routing/client-navigation';
+import {
+  BENCHMARK_SPEED_PARAM,
+  benchmarkEntry,
+  comparisonParams,
+  comparisonSearch,
+  fullControlsShareUrl,
+  fullControlsSearch,
+  summarySearch,
+  supportsComparisonPricing,
+} from '../benchmark/benchmark-entry';
+import { supportsSystemRanking } from '../utils/system-readings';
+
+// Anchor navigation can leave the query unchanged. The shared subscription covers
+// Back/Forward and shallow navigation; the browser also emits hashchange for links.
+function subscribeChartFragment(notify: () => void) {
+  const unsubscribe = subscribeClientSearch(notify);
+  window.addEventListener('hashchange', notify);
+  return () => {
+    unsubscribe();
+    window.removeEventListener('hashchange', notify);
+  };
+}
+const ignoreFragment = () => () => {};
+
+const AcceleratorBenchmark = dynamic(
+  () => import('../benchmark/AcceleratorBenchmark').then((m) => m.AcceleratorBenchmark),
+  { loading: ChartViewSkeleton },
+);
+const BenchmarkReadout = dynamic(() =>
+  import('../benchmark/BenchmarkReadout').then((m) => m.BenchmarkReadout),
+);
+const TargetRunContext = dynamic(() =>
+  import('../benchmark/TargetRunContext').then((m) => m.TargetRunContext),
+);
 
 /** The table's rows: all-in metrics keep the points the chart cannot draw. */
 const tableRows = (source: Pick<OverlayData, 'data' | 'clippedData' | 'tableData'>) =>
@@ -211,10 +270,24 @@ const ReproduceLinkHost = dynamic(
     ),
   { ssr: false },
 );
+// Only download the power editor when the chart uses custom power values.
+const CustomPowers = dynamic(() => import('./CustomPowers'));
+// The ranking, comparison and multi-run views don't render a single-run
+// calendar. Keep it independent of the plot, including on embedded charts.
+const WorkflowInfoDisplay = dynamic(() => import('./WorkflowInfoDisplay'), {
+  loading: () => (
+    <div aria-busy="true" className="h-24 rounded-lg border border-border/70 bg-muted/10" />
+  ),
+});
 const InferenceTable = dynamic(() => import('@/components/inference/ui/InferenceTable'), {
   loading: ChartViewSkeleton,
 });
 const GPUGraph = dynamic(() => import('./GPUGraph'), { loading: ChartViewSkeleton });
+// Embedded model charts don't need power trace requests. The dedicated
+// PowerX surface still prepares its initial reads in its own provider.
+const PowerTimelineLoader = dynamic(() => import('./PowerTimelineLoader'), {
+  loading: ChartViewSkeleton,
+});
 const PowerAnalysisPanels = dynamic(() => import('@/components/inference/ui/PowerAnalysisPanels'), {
   loading: ChartViewSkeleton,
 });
@@ -253,6 +326,11 @@ const NEON_TIP_KEY = 'inferencex-neon-export-tip';
 const STRINGS = {
   en: {
     inferencePerformance: 'Inference Performance',
+    fullControls: 'Full controls',
+    backToComparison: 'Back to comparison',
+    backToAccelerators: 'Back to accelerators',
+    restoreComparison: 'Restore comparison',
+    restoreRanking: 'Restore ranking',
     neonTitle: 'Highlight a curve',
     neonTip: 'Turn on Neon in Advanced, then select a curve to make it glow in your next PNG.',
     neonAction: 'Enable Neon',
@@ -265,6 +343,7 @@ const STRINGS = {
         ? `Input $${input}/M tok · Output $${output}/M tok`
         : `Uncached $${input}/M tok · Cached $${cached}/M tok · Output $${output}/M tok`,
     updated: 'Updated:',
+    asOf: 'As of',
     m4SplitDisclaimer:
       'MiniMax M4 previews use different speculative decoding settings. We show SGLang and vLLM separately because the results do not isolate engine performance.',
     engineSplitDisclaimer:
@@ -291,6 +370,11 @@ const STRINGS = {
   },
   zh: {
     inferencePerformance: '推理性能',
+    fullControls: '全部设置',
+    backToComparison: '返回系统对比',
+    backToAccelerators: '返回加速器排名',
+    restoreComparison: '恢复原始对比',
+    restoreRanking: '恢复原始排名',
     neonTitle: '突出显示曲线',
     neonTip: '在“高级”中开启霓虹高亮，再点选曲线。下次导出 PNG 时，所选曲线会发光。',
     neonAction: '开启霓虹高亮',
@@ -303,6 +387,7 @@ const STRINGS = {
         ? `输入 $${input}/百万 token · 输出 $${output}/百万 token`
         : `未缓存 $${input}/百万 token · 缓存 $${cached}/百万 token · 输出 $${output}/百万 token`,
     updated: '更新时间：',
+    asOf: '截至',
     m4SplitDisclaimer:
       'MiniMax M4 的两组预览结果使用不同的推测解码设置，性能差异不能单独归因于引擎，因此分图显示 SGLang 和 vLLM。',
     engineSplitDisclaimer:
@@ -389,6 +474,10 @@ export default function ChartDisplay({
   const locale = useLocale();
   const t = STRINGS[locale];
   const chartRootRef = useRef<HTMLDivElement>(null);
+  const comparisonChartRef = useRef<D3ChartHandle>(null);
+  const framedPair = useRef(false);
+  const automaticFrame = useRef<{ scope: string; zoom: ComparisonZoom } | null>(null);
+  const tableZoom = useRef<{ scope: string; speed: number; zoom: ComparisonZoom } | null>(null);
   useFirstChartRenderTiming(chartRootRef);
   // An agentic detail page opened from this chart can then return with history.
   useEffect(() => {
@@ -406,6 +495,9 @@ export default function ChartDisplay({
     selectedModel,
     selectedScenario,
     selectedRunDate,
+    selectedRunId,
+    runPinned,
+    activePresetId,
     activeHwTypes,
     bestPerSku,
     requestedHwTypes,
@@ -425,6 +517,7 @@ export default function ChartDisplay({
     selectedPercentile,
     fixedSequenceStatistic,
     selectedXAxisMode,
+    defaultXAxisMode,
     tokenRevenuePricing,
     showLineLabels,
     showOffloadingLabel,
@@ -439,6 +532,7 @@ export default function ChartDisplay({
     memoryBasis,
     utilization,
     highContrast,
+    logScale,
     hideNonOptimal,
     video,
   } = useInferenceDisplay();
@@ -468,8 +562,8 @@ export default function ChartDisplay({
     setShowNeonTip(true);
     track('inference_neon_export_tip_shown');
   };
-  // URL-driven metric state differs between server and client; render PowerX chrome after mount.
-  const [powerXMounted, setPowerXMounted] = useState(false);
+  // Resolve address-bar state after hydration and after Next commits the destination URL.
+  const [clientReady, setClientReady] = useState(false);
   // Only a reproduce link needs the drawer host. Chart actions load their own drawer.
   const [linkedDrawer] = useState(
     () =>
@@ -484,7 +578,7 @@ export default function ChartDisplay({
     setPowerXBreakdownView(next);
     writeUrlParams({ i_pbview: next });
   }, []);
-  useEffect(() => setPowerXMounted(true), []);
+  useLayoutEffect(() => setClientReady(true), []);
   const selectedMeasuredConfig = getMeasuredMetricConfig(selectedYAxisMetric);
   const selectedPowerBasis = selectedMeasuredConfig?.basis;
   // The PowerX tab always shows a power metric; land on measured J per output token.
@@ -523,7 +617,29 @@ export default function ChartDisplay({
     [setPowerRole, setPowerXActivePoint],
   );
   const powerXHeadroom = powerXSurface && powerXShowsHeadroom(selectedYAxisMetric, powerCompare);
-  const phoneViewport = useMediaQuery('(max-width: 767px)');
+  const phoneViewport = useMediaQuery(MOBILE_VIEWPORT_QUERY);
+  const search = useClientSearch();
+  const hash = useSyncExternalStore(
+    centerOnEnter ? subscribeChartFragment : ignoreFragment,
+    () => window.location.hash,
+    () => '',
+  );
+  const summaryEntry = useMemo(() => {
+    if (!clientReady || !centerOnEnter) return null;
+    return benchmarkEntry({ pathname: window.location.pathname, hash, search }, phoneViewport);
+  }, [centerOnEnter, clientReady, hash, phoneViewport, search]);
+  const [fullControls, setFullControls] = useState<{
+    scope: string;
+    filters: string;
+    href: string | null;
+    ranking: boolean;
+  } | null>(null);
+  const focusAfterSwitch = useRef(false);
+  // Keep the speed and pair through a trip to full controls or a viewport change.
+  const [summarySelection, setSummarySelection] = useState<{
+    scope: string;
+    value: BenchmarkSelection;
+  } | null>(null);
   const belowLgViewport = useMediaQuery('(max-width: 1023px)');
   const narrowViewport = useMediaQuery(POWERX_LEGEND_NOTICE_QUERY);
   const powerXChartHeight = powerXSurface
@@ -544,10 +660,25 @@ export default function ChartDisplay({
   const powerXTab = powerXViewFor(selectedYAxisMetric, powerCompare);
   // PowerX v2 owns the page frame; embeds and minimal chrome keep the shared layout.
   const powerXLayout = powerXSurface && !embedded && !minimalChrome;
+  // Only the model dashboard opts into this layout. Compare pages also mount a full chart.
+  const inferenceWorkspace = centerOnEnter && !powerXSurface && !embedded && !minimalChrome;
+  // The width-based default can put the x-axis below a phone's browser chrome.
+  // Reserve space for the readout without scaling down the type or hit targets.
+  const smallPhone = useMediaQuery('(max-height: 719px)');
+  const shortPhone = useMediaQuery('(max-height: 799px)');
+  const shortDisplay = useMediaQuery('(max-height: 839px)');
+  const tallDisplay = useMediaQuery('(min-height: 980px)');
+  let workspaceChartHeight: number | undefined;
+  if (inferenceWorkspace && phoneViewport && shortPhone) {
+    workspaceChartHeight = smallPhone ? 340 : 372;
+  } else if (inferenceWorkspace && !belowLgViewport && !tallDisplay) {
+    workspaceChartHeight = shortDisplay ? 408 : 500;
+  }
+  const scenarioInFooter = !powerXSurface && !embedded && !minimalChrome && !inferenceWorkspace;
   // The tab strip follows the stored selection, even when a GPU role changes the plotted metric.
   const powerXPanelId = useId();
   const activeView =
-    powerXLayout && powerXMounted
+    powerXLayout && clientReady
       ? powerXViewFor(powerXSelection.metric, powerXSelection.compare)
       : null;
   const uncachedEnergy =
@@ -659,6 +790,15 @@ export default function ChartDisplay({
   const replayHandlesRef = useRef<Record<number, ReplayLauncherHandle | null>>({});
   const getViewMode = (index: number): InferenceViewMode => viewModes[index] ?? 'chart';
   const handleViewModeChange = (index: number, value: InferenceViewMode) => {
+    // Table replaces the chart in the DOM. Remember a deliberate zoom only for
+    // this comparison, with its current axes, coverage and hardware selection.
+    if (index === 0 && value === 'table' && getViewMode(0) === 'chart') {
+      const zoom = targetScope && captureComparisonZoom(comparisonChartRef.current);
+      tableZoom.current =
+        targetScope && zoom && committedReadout
+          ? { scope: targetScope, speed: committedReadout.target, zoom }
+          : null;
+    }
     // The phone toolbar moves between captions. Keep focus on the figure that survives the move.
     if (powerXLayout) {
       const figure = chartRootRef.current?.querySelector<HTMLElement>(
@@ -733,7 +873,7 @@ export default function ChartDisplay({
     [chipBasis, setChipBasis],
   );
 
-  const overlayDataByChartType = useMemo(() => {
+  const rawOverlays = useMemo(() => {
     if (!unofficialRunInfo || !getOverlayData) {
       return { e2e: null, interactivity: null, queryMean: null };
     }
@@ -860,6 +1000,29 @@ export default function ChartDisplay({
     chipBasis,
     compareGpuPair,
   ]);
+  const perRun = useMemo(() => {
+    if (
+      !bestPerSku ||
+      !rawOverlays.interactivity ||
+      selectedScenario !== Scenario.AgenticTraces ||
+      selectedXAxisMode !== 'interactivity' ||
+      !supportsSystemRanking(selectedYAxisMetric)
+    )
+      return null;
+    return bestPerRun(rawOverlays.interactivity, selectedPrecisions, quickFilters);
+  }, [
+    bestPerSku,
+    rawOverlays,
+    quickFilters,
+    selectedScenario,
+    selectedXAxisMode,
+    selectedYAxisMetric,
+    selectedPrecisions,
+  ]);
+  const overlayDataByChartType = useMemo(
+    () => (perRun ? { ...rawOverlays, interactivity: perRun.overlay } : rawOverlays),
+    [rawOverlays, perRun],
+  );
   const unregisteredOverlayHardware = useMemo(() => {
     const bases = new Set<string>();
     for (const overlay of [overlayDataByChartType.e2e, overlayDataByChartType.interactivity]) {
@@ -872,7 +1035,7 @@ export default function ChartDisplay({
 
   const overlayScope = useMemo(() => {
     const eligibleKeys = new Set<string>();
-    for (const overlay of [overlayDataByChartType.e2e, overlayDataByChartType.interactivity]) {
+    for (const overlay of [rawOverlays.e2e, rawOverlays.interactivity]) {
       const points = [
         ...(overlay?.tableData ?? overlay?.data ?? []),
         ...(overlay?.clippedData ?? []).map((entry) => entry.point),
@@ -889,7 +1052,7 @@ export default function ChartDisplay({
       }
     }
     return eligibleKeys;
-  }, [overlayDataByChartType, selectedPrecisions, quickFilters]);
+  }, [rawOverlays, selectedPrecisions, quickFilters]);
   const officialScope = useMemo(() => {
     const eligibleKeys = new Set<string>();
     for (const graph of graphs) {
@@ -928,11 +1091,9 @@ export default function ChartDisplay({
     }
     const overlay = overlayDataByChartType[wantedType];
     const officialBest = bestSeriesPerSku(skuColumns(graph.data), direction, selectedPrecisions);
-    const overlayBest = bestSeriesPerSku(
-      skuColumns(overlay?.data ?? []),
-      direction,
-      selectedPrecisions,
-    );
+    const overlayBest =
+      perRun?.keys ??
+      bestSeriesPerSku(skuColumns(overlay?.data ?? []), direction, selectedPrecisions);
     return {
       official: officialBest.size > 0 ? officialBest : officialScope,
       overlay: overlayBest.size > 0 ? overlayBest : overlayScope,
@@ -942,6 +1103,7 @@ export default function ChartDisplay({
     graphs,
     officialScope,
     overlayDataByChartType,
+    perRun,
     overlayScope,
     selectedXAxisMode,
     selectedYAxisMetric,
@@ -1207,6 +1369,12 @@ export default function ChartDisplay({
     const isGpuComparison =
       selectedGPUs.length > 0 &&
       ((selectedDateRange.startDate && selectedDateRange.endDate) || selectedDates.length > 0);
+    const showRunDate =
+      inferenceWorkspace &&
+      phoneViewport &&
+      !isGpuComparison &&
+      !isUnofficialRun &&
+      /^\d{4}-\d{2}-\d{2}$/u.test(selectedRunDate);
     return (
       <ChartButtons
         chartId={`chart-${graphIndex}`}
@@ -1217,7 +1385,13 @@ export default function ChartDisplay({
           gpuCount: selectedOfficialHwTypes.size,
         })}
         mobileVisible
-        className={`md:absolute md:right-6 md:top-6 md:z-10 md:mb-0 ${powerXLayout ? 'max-md:justify-between' : ''}`}
+        workspace={inferenceWorkspace}
+        className={cn(
+          'md:absolute md:z-10 md:mb-0',
+          inferenceWorkspace ? 'md:right-0 md:top-0' : 'md:right-6 md:top-6',
+          (inferenceWorkspace || powerXLayout) && 'max-md:justify-between',
+          inferenceWorkspace && styles.chartActions,
+        )}
         analyticsPrefix={
           isTimelineMode
             ? 'gpu_timeseries'
@@ -1226,13 +1400,23 @@ export default function ChartDisplay({
               : 'interactivity'
         }
         leadingControls={
-          <SegmentedToggle
-            value={getViewMode(graphIndex)}
-            options={viewModeOptions}
-            onValueChange={(v) => handleViewModeChange(graphIndex, v)}
-            ariaLabel={t.viewMode}
-            testId={`inference-view-toggle-${graphIndex}`}
-          />
+          <>
+            <SegmentedToggle
+              value={getViewMode(graphIndex)}
+              options={viewModeOptions}
+              onValueChange={(v) => handleViewModeChange(graphIndex, v)}
+              ariaLabel={t.viewMode}
+              testId={`inference-view-toggle-${graphIndex}`}
+            />
+            {showRunDate && (
+              <time className={styles.date} dateTime={selectedRunDate}>
+                <span className={styles.datePrefix}>{t.asOf} </span>
+                <span className="whitespace-nowrap">
+                  {formatDisplayDate(selectedRunDate, locale)}
+                </span>
+              </time>
+            )}
+          </>
         }
         hideImageExport={getViewMode(graphIndex) === 'table'}
         onExportPng={
@@ -1241,8 +1425,10 @@ export default function ChartDisplay({
             : undefined
         }
         setIsLegendExpanded={setIsLegendExpanded}
-        // The legend carries preview and issue notices on narrow plots and the Energy view.
+        // The label layout may omit crowded series. Keep the key for the full dashboard.
+        // PowerX also carries preview and issue notices in the legend on narrow plots and Energy.
         hideLegendOnExport={
+          !inferenceWorkspace &&
           showLineLabels &&
           !(powerXSurface && (narrowViewport || powerXTab === 'energy') && !isTimelineMode)
         }
@@ -1376,15 +1562,360 @@ export default function ChartDisplay({
     [powerXTab, visibleGraphs],
   );
 
+  const summaryScope = JSON.stringify([selectedModel, Object.entries(runIndexByUrl)]);
+  // A late workflow response resolves the latest run without changing the reader's choice.
+  // Reset drafts and Undo only when the underlying result scope changes.
+  const pinnedRunId = runPinned ? selectedRunId : null;
+  const resultScope = JSON.stringify([
+    summaryScope,
+    quickFilters,
+    selectedPrecisions,
+    runPinned ? selectedRunDate : null,
+    pinnedRunId,
+  ]);
+  const comparison = summaryEntry?.comparison;
+  const linkedSelection = comparison?.model === selectedModel ? comparison.selection : null;
+  const selection =
+    linkedSelection ?? (summarySelection?.scope === summaryScope ? summarySelection.value : null);
+  const fp4Only = selectedPrecisions.length === 1 && selectedPrecisions[0] === Precision.FP4;
+
+  function commitPricing(metric: string, basis: MemoryBasis) {
+    if (!linkedSelection) return;
+    const params = comparisonSearch(search, linkedSelection, { metric, memoryBasis: basis });
+    if (params.toString() !== new URLSearchParams(search).toString()) replaceClientSearch(params);
+  }
+
+  // Pin an explicit action only when another reader can reproduce this exact ranking.
+  function rankingLinkParams(value: BenchmarkSelection) {
+    if (
+      !fp4Only ||
+      runPinned ||
+      selectedDateRange.startDate ||
+      selectedDateRange.endDate ||
+      isUnofficialRunRequested ||
+      activePresetId ||
+      requestedHwTypes ||
+      compareGpuPair ||
+      userCosts ||
+      defaultXAxisMode !== 'interactivity' ||
+      !hideNonOptimal ||
+      !bestPerSku ||
+      isBestPerSkuDefaultOff(selectedModel, selectedScenario) ||
+      Object.values(quickFilters).some((values) => values?.length)
+    )
+      return null;
+    return comparisonParams(window.location, value, {
+      model: selectedModel,
+      metric: selectedYAxisMetric,
+      memoryBasis,
+    });
+  }
+
+  function selectBenchmark(value: BenchmarkSelection) {
+    if (comparison) {
+      const params = comparisonSearch(search, value);
+      if (params.toString() !== new URLSearchParams(search).toString()) replaceClientSearch(params);
+      // A linked ranking or pair lives in the address bar. Only keep a local
+      // target when leaving an older pair without a pinned workload.
+      if (params.has(BENCHMARK_SPEED_PARAM)) return;
+    } else if (value.pair && !selection?.pair) {
+      const params = rankingLinkParams(value);
+      if (params) {
+        setSummarySelection(null);
+        replaceClientSearch(params);
+        return;
+      }
+    }
+    setSummarySelection({ scope: summaryScope, value });
+  }
+
+  const precisionMismatch = comparison?.pinnedPrecision && !fp4Only;
+  const compactAvailable = Boolean(
+    summaryEntry &&
+    !precisionMismatch &&
+    !powerXSurface &&
+    !embedded &&
+    !minimalChrome &&
+    !video &&
+    selectedGPUs.length === 0 &&
+    selectedDates.length === 0 &&
+    !error &&
+    tokenBasis === 'total' &&
+    selectedXAxisMode === 'interactivity' &&
+    selectedPercentile === 'p90' &&
+    selectedScenario === Scenario.AgenticTraces &&
+    !selectedDrafter &&
+    !unregisteredOverlayHardware &&
+    chipBasis === DEFAULT_CHIP_BASIS &&
+    tcoBasis === DEFAULT_TCO_BASIS &&
+    utilization === UTILIZATION_DEFAULT &&
+    !logScale &&
+    supportsSystemRanking(selectedYAxisMetric) &&
+    !hidesDeployment({ model: selectedModel }) &&
+    visibleGraphs.length <= 1,
+  );
+  // Only price, pair and speed can be represented by the short landing link.
+  // Keep a way back to the original result after editing other chart settings.
+  const filterScope = comparison
+    ? JSON.stringify([
+        selectedPrecisions,
+        runPinned ? selectedRunDate : null,
+        pinnedRunId,
+        selectedDateRange,
+        quickFilters,
+        bestPerSku,
+        hideNonOptimal,
+        requestedHwTypes && [...requestedHwTypes].toSorted(),
+        !bestPerSku && [...activeHwTypes].toSorted(),
+        compareGpuPair,
+        userCosts,
+      ])
+    : '';
+  const savedHref = fullControls?.scope === summaryScope ? fullControls.href : null;
+  const restoreHref =
+    savedHref &&
+    (!comparison ||
+      !compactAvailable ||
+      fullControls?.filters !== filterScope ||
+      !supportsComparisonPricing(selectedYAxisMetric, memoryBasis))
+      ? savedHref
+      : null;
+
+  useLayoutEffect(() => {
+    // A model pick rewrites the pathname without remounting the chart.
+    if (summarySelection && summarySelection.scope !== summaryScope) setSummarySelection(null);
+    if (fullControls?.href && fullControls.scope !== summaryScope) {
+      setFullControls({ ...fullControls, href: null });
+    }
+    if (!comparison || window.location.search !== search) return;
+    if (comparison.model !== selectedModel || (restoreHref && scenarioResolved && !error)) {
+      replaceClientSearch(comparisonSearch(search, null));
+    } else if (savedHref && scenarioResolved && !error) {
+      // Full controls commit immediately. The summary's price sheet commits only on Done or Undo.
+      const params = comparisonSearch(search, comparison.selection, {
+        metric: selectedYAxisMetric,
+        memoryBasis,
+      });
+      if (params.toString() !== new URLSearchParams(search).toString()) replaceClientSearch(params);
+    }
+  }, [
+    comparison,
+    error,
+    fullControls,
+    memoryBasis,
+    restoreHref,
+    savedHref,
+    scenarioResolved,
+    search,
+    selectedModel,
+    selectedYAxisMetric,
+    summaryScope,
+    summarySelection,
+  ]);
+
+  // A shared chart arrives without a local visit to the summary. Save the same
+  // return destination and filter snapshot that the Full controls button saves.
+  useLayoutEffect(() => {
+    if (
+      !comparison?.full ||
+      fullControls ||
+      !compactAvailable ||
+      !scenarioResolved ||
+      !linkedSelection
+    )
+      return;
+    setFullControls({
+      scope: summaryScope,
+      filters: filterScope,
+      href: `${window.location.pathname}?${summarySearch(search)}`,
+      ranking: linkedSelection.pair === null,
+    });
+  }, [
+    comparison,
+    fullControls,
+    compactAvailable,
+    scenarioResolved,
+    linkedSelection,
+    summaryScope,
+    filterScope,
+    search,
+  ]);
+  const compact = compactAvailable && !fullControls && !comparison?.full;
+  useLayoutEffect(() => {
+    if (!focusAfterSwitch.current) return;
+    focusAfterSwitch.current = false;
+    const target = compact ? 'benchmark-full-controls' : 'benchmark-back';
+    chartRootRef.current?.querySelector<HTMLButtonElement>(`[data-testid="${target}"]`)?.focus();
+  }, [compact]);
+  // Show a target only after the reader opens Full controls from the summary.
+  // A saved link takes precedence once the chart no longer represents that selection.
+  const readout =
+    fullControls?.scope === summaryScope &&
+    compactAvailable &&
+    !restoreHref &&
+    scenarioResolved &&
+    !loading &&
+    !refreshing &&
+    supportsComparisonPricing(selectedYAxisMetric, memoryBasis)
+      ? selection
+      : null;
+  const needsSummaryRows = compact || readout !== null;
+  const summaryRows = useMemo(() => {
+    const graph = visibleGraphs[0];
+    if (!needsSummaryRows || !graph) return { officialRows: [], overlayRows: [] };
+    const overlay = overlayDataByChartType[graph.chartDefinition.chartType];
+    // Share the resolved legend, including same-SKU engine exclusions, with the full
+    // chart. Rank only eligible series at the cursor, never hidden alternatives.
+    return visibleComparisonRows(
+      [...graph.data, ...(graph.clippedData ?? []).map((entry) => entry.point)],
+      overlay
+        ? { data: [...overlay.data, ...(overlay.clippedData ?? []).map((entry) => entry.point)] }
+        : null,
+    );
+  }, [needsSummaryRows, visibleGraphs, overlayDataByChartType, visibleComparisonRows]);
+  const committedReadout = useMemo(
+    () => (readout ? comparisonReadout(readout, summaryRows, selectedModel, runIndexByUrl) : null),
+    [readout, summaryRows, selectedModel, runIndexByUrl],
+  );
+  const targetScope = committedReadout
+    ? JSON.stringify([
+        selectedModel,
+        selectedYAxisMetric,
+        memoryBasis,
+        readout?.source,
+        readout?.pair,
+        committedReadout.ranges,
+      ])
+    : null;
+  const [preview, setPreview] = useState<{ scope: string; target: number } | null>(null);
+  // A refresh can unmount the range with a pointer still down. Never replay an
+  // abandoned drag after the measurements return.
+  useLayoutEffect(() => {
+    if (preview && preview.scope !== targetScope) setPreview(null);
+    if (tableZoom.current && tableZoom.current.scope !== targetScope) tableZoom.current = null;
+  }, [preview, targetScope]);
+  useLayoutEffect(() => {
+    if (!fullControls) framedPair.current = false;
+  }, [fullControls]);
+  const restoreChartView = useCallback(() => {
+    const saved = tableZoom.current;
+    const chart = comparisonChartRef.current;
+    if (loading || refreshing || !chart?.getScales()) return;
+    const automatic = automaticFrame.current;
+    if (
+      automatic &&
+      !saved &&
+      !reconcilePairFrame(chart, automatic.zoom, automatic.scope === targetScope)
+    ) {
+      automaticFrame.current = null;
+    }
+    if (!committedReadout || !targetScope) return;
+    // A manual reset also leaves no saved transform. Never zoom again
+    // while editing speed, toggling Table, or resizing the workspace.
+    if (
+      !saved &&
+      !framedPair.current &&
+      committedReadout.pair &&
+      committedReadout.runIndex === null
+    ) {
+      framedPair.current = true;
+      const { target, results } = committedReadout;
+      const zoom = frameCrowdedPair(
+        chart,
+        target,
+        results.map((row) => row.value),
+        results.flatMap((row) => samplingAt(row, target).points),
+      );
+      if (zoom) automaticFrame.current = { scope: targetScope, zoom };
+      return;
+    }
+    if (!saved) return;
+    tableZoom.current = null;
+    if (saved.scope !== targetScope) return;
+    const zoom = restoreComparisonZoom(
+      chart,
+      saved.zoom,
+      saved.speed === committedReadout.target ? null : committedReadout.target,
+      committedReadout.results.map((row) => row.value),
+      automatic?.scope === targetScope ? automatic.zoom : undefined,
+    );
+    automaticFrame.current = zoom ? { scope: targetScope, zoom } : null;
+  }, [committedReadout, targetScope, loading, refreshing]);
+  // A cached chart can settle with unchanged rows. D3 won't redraw in that
+  // case, so also check here once the selected readings become available.
+  useLayoutEffect(restoreChartView, [restoreChartView]);
+  const resolvedReadout = useMemo(() => {
+    if (!committedReadout || preview?.scope !== targetScope) return committedReadout;
+    return readoutAt(committedReadout, preview.target) ?? committedReadout;
+  }, [committedReadout, preview, targetScope]);
+
+  function changeTarget(target: number, commit: boolean) {
+    if (!commit) {
+      if (targetScope) setPreview({ scope: targetScope, target });
+      return;
+    }
+    setPreview(null);
+    if (!readout || !committedReadout || readout.target === target) return;
+    const result = readoutAt(committedReadout, target);
+    if (!result) return;
+    if (getViewMode(0) === 'chart') {
+      const automatic = automaticFrame.current;
+      const zoom = keepComparisonVisible(
+        comparisonChartRef.current,
+        target,
+        result.results.map((item) => item.value),
+        automatic?.scope === targetScope ? automatic.zoom : undefined,
+      );
+      automaticFrame.current = zoom && targetScope ? { scope: targetScope, zoom } : null;
+    }
+    const next = { ...readout, target };
+    if (savedHref && fullControls) {
+      // Save speed and pricing together. The original metric may have no
+      // measurement coverage at the newly chosen speed.
+      const saved = new URL(savedHref, window.location.origin);
+      const params = comparisonSearch(saved.search, next, {
+        metric: selectedYAxisMetric,
+        memoryBasis,
+      });
+      setFullControls({
+        ...fullControls,
+        href: `${saved.pathname}?${params}`,
+      });
+    }
+    selectBenchmark(next);
+    track('inference_benchmark_speed_selected', { interactivity: target, model: selectedModel });
+  }
+  const shareSelection = committedReadout && fp4Only ? readout : null;
+  const comparisonColors = {
+    activeKeys: resolvedReadout
+      ? [...selectedOfficialHwTypes].filter((key) => hwTypesWithData.has(key))
+      : undefined,
+    highContrastKeys,
+  };
+  const shareChart = useCallback(() => {
+    const url = buildShareUrl();
+    if (!shareSelection) return url;
+    return fullControlsShareUrl(url, shareSelection, {
+      model: selectedModel,
+      metric: selectedYAxisMetric,
+      memoryBasis,
+    });
+  }, [shareSelection, selectedModel, selectedYAxisMetric, memoryBasis]);
+
   const displayGraphs = isFirstLoad
     ? [
-        <Card key="skeleton-0">
+        <Card key="skeleton-0" className={inferenceWorkspace ? 'border-0 p-0 md:p-0' : undefined}>
           <ChartCardSkeleton />
         </Card>,
       ]
     : visibleGraphs.length === 0
       ? [
-          <EmptyState key="empty-0" data-testid="chart-empty-state" className="min-h-80">
+          <EmptyState
+            key="empty-0"
+            data-testid="chart-empty-state"
+            bare={inferenceWorkspace}
+            className="min-h-80"
+          >
             {selectedPowerBasis === 'utility-modeled'
               ? ALL_IN_MEASURED_EMPTY[locale]
               : t.noChartData}
@@ -1559,7 +2090,10 @@ export default function ChartDisplay({
                       width its rows have on screen. */}
                 <Card
                   data-coach-mark-root=""
-                  className="relative"
+                  className={cn(
+                    'relative',
+                    inferenceWorkspace && 'rounded-none border-0 p-0 md:p-0',
+                  )}
                   id={powerXBreakdownOnly ? `chart-${graphIndex}` : undefined}
                   data-export-width={powerXBreakdownOnly ? 'live' : undefined}
                 >
@@ -1583,21 +2117,62 @@ export default function ChartDisplay({
                           uncachedEnergy,
                         )
                       : null;
+                    const qualifier = (() => {
+                      // Neither the trace nor the Breakdown bars plot against x.
+                      if (isPowerTimeline || powerXBreakdownOnly) return null;
+                      if (!isAgenticScenario) {
+                        const heading = String(graph.chartDefinition.heading);
+                        if (locale !== 'zh') return heading;
+                        return graph.chartDefinition.headingZh ?? zhHeading(heading);
+                      }
+                      const xField = graph.chartDefinition.x_scale_field;
+                      if (xField?.endsWith('_ttft')) {
+                        const percentile = xField.replace(/_ttft$/u, '');
+                        return t.vsTtft(
+                          percentile === 'median' ? 'Median' : percentile.toUpperCase(),
+                        );
+                      }
+                      if (xField?.endsWith('_e2el')) {
+                        return t.vsE2eLatency(selectedPercentile.toUpperCase());
+                      }
+                      const configured = graph.chartDefinition.heading;
+                      return locale === 'zh' ? zhHeading(String(configured)) : configured;
+                    })();
+                    // The picker already names the model. Keep the full context in exports
+                    // and make an unregistered model explicit everywhere.
+                    const compactTitle = inferenceWorkspace && isRegisteredModel(graph.model);
+                    const modelLogo = <ModelLogo model={graph.model as Model} className="size-6" />;
                     const chartHeading = (
                       <>
                         <div
-                          className={`flex items-start gap-1 ${minimalChrome ? '' : 'md:pr-64'}`}
+                          className={cn(
+                            'flex items-start gap-1',
+                            !minimalChrome && 'md:pr-64',
+                            inferenceWorkspace &&
+                              getViewMode(graphIndex) === 'table' &&
+                              styles.tableHeading,
+                          )}
                         >
                           <Heading
                             as="h2"
                             level="card"
                             className={cn(
                               powerXLayout && 'powerx-heading',
+                              inferenceWorkspace && 'text-lg md:text-xl',
+                              compactTitle &&
+                                getViewMode(graphIndex) === 'chart' &&
+                                styles.plotHeading,
                               hideHeading && 'sr-only',
                             )}
-                            logo={<ModelLogo model={graph.model as Model} className="size-6" />}
+                            logo={compactTitle ? undefined : modelLogo}
                           >
-                            <span className="chart-heading-context">
+                            <span
+                              className={cn(
+                                'chart-heading-context',
+                                compactTitle && 'export-only hidden',
+                              )}
+                            >
+                              {compactTitle && <>{modelLogo} </>}
                               {getModelLabel(graph.model as Model)}
                               {!isRegisteredModel(graph.model) && !isVideoModelId(graph.model) && (
                                 <span data-testid="unregistered-model-label">
@@ -1636,29 +2211,14 @@ export default function ChartDisplay({
                               </span>
                             )}
                             <HeadingQualifier>
-                              {(() => {
-                                // Neither the trace nor the Breakdown bars plot against x.
-                                if (isPowerTimeline || powerXBreakdownOnly) return null;
-                                if (!isAgenticScenario) {
-                                  const heading = String(graph.chartDefinition.heading);
-                                  if (locale !== 'zh') return heading;
-                                  return graph.chartDefinition.headingZh ?? zhHeading(heading);
-                                }
-                                const xField = graph.chartDefinition.x_scale_field;
-                                if (xField?.endsWith('_ttft')) {
-                                  const percentile = xField.replace(/_ttft$/u, '');
-                                  return t.vsTtft(
-                                    percentile === 'median' ? 'Median' : percentile.toUpperCase(),
-                                  );
-                                }
-
-                                if (xField?.endsWith('_e2el')) {
-                                  return t.vsE2eLatency(selectedPercentile.toUpperCase());
-                                }
-
-                                const configured = graph.chartDefinition.heading;
-                                return locale === 'zh' ? zhHeading(String(configured)) : configured;
-                              })()}
+                              {compactTitle ? (
+                                <>
+                                  {qualifier}
+                                  <span className="no-export"> · {workload}</span>
+                                </>
+                              ) : (
+                                qualifier
+                              )}
                             </HeadingQualifier>
                           </Heading>
                           {!phoneViewport && drafterHelp}
@@ -1699,7 +2259,7 @@ export default function ChartDisplay({
                         <ResultContext
                           locale={locale}
                           scenario={
-                            !powerXSurface && !embedded && !minimalChrome ? (
+                            scenarioInFooter ? (
                               <InferenceScenarioSelector
                                 variant="caption"
                                 id={
@@ -1803,6 +2363,7 @@ export default function ChartDisplay({
                                 bases={footerCostBases}
                                 values={costAssumptions.values}
                                 editable={costAssumptions.editable}
+                                showEditHint={inferenceWorkspace}
                               />
                             ) : undefined
                           }
@@ -1896,6 +2457,14 @@ export default function ChartDisplay({
                       return (
                         <>
                           {chartCaption}
+                          {graphIndex === 0 && resolvedReadout && (
+                            <TargetRunContext
+                              readout={resolvedReadout}
+                              {...comparisonColors}
+                              metric={selectedYAxisMetric}
+                              memoryBasis={memoryBasis}
+                            />
+                          )}
                           <InferenceTable
                             data={roleRows([...officialRows, ...overlayRows])}
                             chartDefinition={graph.chartDefinition}
@@ -1956,6 +2525,7 @@ export default function ChartDisplay({
                           overlayData={footerOverlay ?? undefined}
                           runNumbering={runNumbering}
                           hideLegend={hideLegend}
+                          workspaceLegend={inferenceWorkspace}
                         />
                       );
                     const renderScatter = (caption: React.ReactNode) => (
@@ -1974,11 +2544,19 @@ export default function ChartDisplay({
                           overlayData={
                             overlayDataByChartType[graph.chartDefinition.chartType] ?? undefined
                           }
-                          plotHeight={powerXChartHeight}
+                          plotHeight={powerXChartHeight ?? workspaceChartHeight}
+                          comparison={resolvedReadout ?? undefined}
+                          onComparisonReady={
+                            committedReadout && graphIndex === 0 ? restoreChartView : undefined
+                          }
+                          comparisonChartRef={
+                            inferenceWorkspace && graphIndex === 0 ? comparisonChartRef : undefined
+                          }
                           utilizationBaseline={graph.utilizationBaseline}
                           onUtilizationHiddenChange={reportUtilizationHidden}
                           queryEnergyOmitted={queryEnergyOmitted}
                           hideLegend={hideLegend}
+                          workspaceLegend={inferenceWorkspace}
                         />
                       </div>
                     );
@@ -2068,13 +2646,151 @@ export default function ChartDisplay({
         });
 
   useCenterOnEnter(chartRootRef, '[data-testid="chart-figure"]', {
-    enabled: centerOnEnter && !embedded && !minimalChrome && !powerXSurface,
+    enabled:
+      clientReady &&
+      centerOnEnter &&
+      !embedded &&
+      !minimalChrome &&
+      !powerXSurface &&
+      !compact &&
+      !fullControls,
     ready: !isFirstLoad && visibleGraphs.length > 0,
     // Half the gap-4 between the controls card and the chart.
     topPadding: 8,
   });
 
+  // A static model page cannot see the incoming filter query or viewport. Avoid
+  // showing the full chart controls briefly while the destination is resolving.
+  if (
+    centerOnEnter &&
+    (!clientReady || (summaryEntry && !fullControls && !scenarioResolved && !error))
+  ) {
+    return (
+      <div ref={chartRootRef} data-testid="inference-chart-display" aria-busy="true">
+        <ChartCardSkeleton />
+      </div>
+    );
+  }
+
+  if (compact) {
+    return (
+      <div
+        ref={chartRootRef}
+        data-testid="inference-chart-display"
+        data-block-nudge-toasts=""
+        data-block-nudge-modals=""
+      >
+        <AcceleratorBenchmark
+          key={resultScope}
+          phoneViewport={phoneViewport}
+          selection={selection}
+          onSelectionChange={selectBenchmark}
+          onPricingCommit={commitPricing}
+          activeFilters={<ActiveQuickFilters />}
+          rows={summaryRows}
+          runIndexByUrl={runIndexByUrl}
+          loading={isFirstLoad || isRefetching}
+          modelPicker={<ChartControls modelOnly />}
+          onFull={(committed) => {
+            track('inference_benchmark_full_controls_opened', { model: selectedModel });
+            focusAfterSwitch.current = true;
+            // A direct visit starts without a speed in the URL. Use the shared
+            // chart path so Reload and Back restore the same ranking and target.
+            if (!comparison && committed && !committed.pair) {
+              const ranking = rankingLinkParams(committed);
+              const full = ranking && fullControlsSearch(ranking);
+              if (full) {
+                setSummarySelection(null);
+                replaceClientSearch(full);
+                return;
+              }
+            }
+            if (!linkedSelection && committed) {
+              setSummarySelection({ scope: summaryScope, value: committed });
+            }
+            setFullControls({
+              scope: summaryScope,
+              filters: filterScope,
+              href: linkedSelection ? `${window.location.pathname}${search}` : null,
+              ranking: linkedSelection?.pair === null,
+            });
+            const fullSearch = linkedSelection && fullControlsSearch(search);
+            if (fullSearch) replaceClientSearch(fullSearch);
+          }}
+        />
+      </div>
+    );
+  }
+
   const neonTipVisible = showNeonTip && !neonEnabled && neonAvailable;
+  const backLabel = selection?.pair ? t.backToComparison : t.backToAccelerators;
+  const renderWorkspaceHeader = (modelPicker: React.ReactNode) => (
+    <header className={styles.heading}>
+      {restoreHref ? (
+        <a
+          href={restoreHref}
+          data-testid="benchmark-restore"
+          className={styles.restore}
+          onClick={() => track('inference_benchmark_summary_opened', { model: selectedModel })}
+        >
+          <RotateCcw size={16} aria-hidden="true" />
+          {fullControls?.ranking ? t.restoreRanking : t.restoreComparison}
+        </a>
+      ) : (
+        compactAvailable && (
+          <button
+            type="button"
+            data-testid="benchmark-back"
+            className={styles.back}
+            title={backLabel}
+            onClick={() => {
+              track('inference_benchmark_summary_opened', { model: selectedModel });
+              focusAfterSwitch.current = true;
+              if (comparison?.full) replaceClientSearch(summarySearch(search));
+              setFullControls(null);
+            }}
+          >
+            <ArrowLeft size={18} aria-hidden="true" />
+            <span>{backLabel}</span>
+          </button>
+        )
+      )}
+      <Heading as="h2" level={headerLevel} className="sr-only">
+        {fullControls ? t.fullControls : t.inferencePerformance}
+      </Heading>
+      {modelPicker}
+      <ShareButton className={styles.share} getUrl={shareChart} />
+    </header>
+  );
+  const comparisonChangelog = selectedGPUs.length > 0 && (
+    <ComparisonChangelog
+      changelogs={changelogs}
+      selectedGPUs={selectedGPUs}
+      selectedPrecisions={selectedPrecisions}
+      modelDbKeys={modelDbKeys}
+      selectedScenario={selectedScenario}
+      defaultExpanded={!embedded}
+      loading={changelogsLoading}
+      retry={retryChangelogs}
+      deferred={!changelogsEnabled}
+      onExpandedChange={(expanded) => {
+        if (expanded) setChangelogOpened(true);
+      }}
+      totalDatesQueried={totalDatesQueried}
+      selectedDates={selectedDates}
+      selectedDateRange={selectedDateRange}
+      onAddDate={(date) => {
+        setSelectedDates((prev) => (prev.includes(date) ? prev : [...prev, date]));
+      }}
+      onRemoveDate={(date) => {
+        setSelectedDates((prev) => prev.filter((d) => d !== date));
+      }}
+      onAddAllDates={(dates) => {
+        setSelectedDates((prev) => [...new Set([...prev, ...dates])]);
+      }}
+      firstAvailableDate={dateRangeAvailableDates[0]}
+    />
+  );
   return (
     <div
       ref={chartRootRef}
@@ -2082,9 +2798,25 @@ export default function ChartDisplay({
       data-testid="inference-chart-display"
       // PowerX phones: globals.css enlarges shared chart chrome under this marker.
       data-powerx-surface={powerXLayout ? '' : undefined}
-      className="flex flex-col gap-4"
+      data-inference-workspace={inferenceWorkspace ? '' : undefined}
+      className={inferenceWorkspace ? styles.workspace : 'flex flex-col gap-4'}
     >
       <FocusCurveGlow />
+      {!fullControls &&
+        comparison &&
+        scenarioResolved &&
+        !error &&
+        (precisionMismatch || selectedScenario !== Scenario.AgenticTraces) && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {precisionMismatch
+              ? locale === 'zh'
+                ? '当前无法进行这组 FP4 对比。下方图表显示可用的配置。'
+                : 'This FP4 comparison is unavailable. The chart below shows the available configurations.'
+              : locale === 'zh'
+                ? '当前无法进行这组 AgentX 对比。下方图表显示可用的工作负载。'
+                : 'This AgentX comparison is unavailable. The chart below shows the available workloads.'}
+          </p>
+        )}
       {neonTipVisible && (
         <BottomToast
           testId="neon-export-tip"
@@ -2105,11 +2837,16 @@ export default function ChartDisplay({
       )}
       {!minimalChrome && (
         <section className="relative z-20">
-          <Card className={powerXLayout ? 'p-3 md:p-4' : undefined}>
-            <div className="flex flex-col gap-4">
+          <Card
+            className={cn(
+              powerXLayout && 'p-3 md:p-4',
+              inferenceWorkspace && 'rounded-none border-0 p-0 md:p-0',
+            )}
+          >
+            <div className={cn('flex flex-col', inferenceWorkspace ? 'md:gap-4' : 'gap-4')}>
               {!embedded && (
                 <>
-                  {powerXLayout ? (
+                  {inferenceWorkspace ? null : powerXLayout ? (
                     <DashboardSectionHeader
                       headingAs="h1"
                       title={POWERX_VOCAB[locale].title}
@@ -2131,7 +2868,10 @@ export default function ChartDisplay({
                     </p>
                   )}
                   <ChartControls
-                    scenarioInFooter={!powerXSurface}
+                    workspace={inferenceWorkspace}
+                    workspaceHeader={inferenceWorkspace ? renderWorkspaceHeader : undefined}
+                    historyDetails={inferenceWorkspace && comparisonChangelog}
+                    scenarioInFooter={scenarioInFooter}
                     drafterHelp={drafterHelp}
                     showXAxisMode
                     // Run date and Compare history pick benchmark runs; the video scenario reads
@@ -2143,7 +2883,7 @@ export default function ChartDisplay({
                     }
                     hideGpuComparison={video !== null}
                     powerXControls={
-                      powerXLayout && powerXMounted
+                      powerXLayout && clientReady
                         ? (slots) => (
                             <PowerXChartConfig
                               panelId={powerXPanelId}
@@ -2174,6 +2914,18 @@ export default function ChartDisplay({
                         : undefined
                     }
                   />
+                  {committedReadout && resolvedReadout && (
+                    <BenchmarkReadout
+                      key={targetScope}
+                      readout={resolvedReadout}
+                      committed={committedReadout.target}
+                      onSpeed={changeTarget}
+                      chartRef={getViewMode(0) === 'chart' ? comparisonChartRef : undefined}
+                      {...comparisonColors}
+                      metric={selectedYAxisMetric}
+                      memoryBasis={memoryBasis}
+                    />
+                  )}
                 </>
               )}
               {embedded && (
@@ -2182,35 +2934,7 @@ export default function ChartDisplay({
                 </div>
               )}
               {embedded && selectedGPUs.length === 0 && <WorkflowInfoDisplay />}
-              {selectedGPUs.length > 0 && (
-                <ComparisonChangelog
-                  changelogs={changelogs}
-                  selectedGPUs={selectedGPUs}
-                  selectedPrecisions={selectedPrecisions}
-                  modelDbKeys={modelDbKeys}
-                  selectedScenario={selectedScenario}
-                  defaultExpanded={!embedded}
-                  loading={changelogsLoading}
-                  retry={retryChangelogs}
-                  deferred={!changelogsEnabled}
-                  onExpandedChange={(expanded) => {
-                    if (expanded) setChangelogOpened(true);
-                  }}
-                  totalDatesQueried={totalDatesQueried}
-                  selectedDates={selectedDates}
-                  selectedDateRange={selectedDateRange}
-                  onAddDate={(date) => {
-                    setSelectedDates((prev) => (prev.includes(date) ? prev : [...prev, date]));
-                  }}
-                  onRemoveDate={(date) => {
-                    setSelectedDates((prev) => prev.filter((d) => d !== date));
-                  }}
-                  onAddAllDates={(dates) => {
-                    setSelectedDates((prev) => [...new Set([...prev, ...dates])]);
-                  }}
-                  firstAvailableDate={dateRangeAvailableDates[0]}
-                />
-              )}
+              {!inferenceWorkspace && comparisonChangelog}
             </div>
           </Card>
         </section>
@@ -2225,7 +2949,7 @@ export default function ChartDisplay({
       {!embedded && (!powerXSurface || linkedDrawer) && <ReproduceLinkHost />}
       <div
         className="motion-stale flex flex-col gap-4"
-        id={powerXLayout && powerXMounted ? powerXPanelId : undefined}
+        id={powerXLayout && clientReady ? powerXPanelId : undefined}
         role={activeView ? 'tabpanel' : undefined}
         aria-labelledby={activeView ? `${powerXPanelId}-tab-${activeView}` : undefined}
         data-stale={isRefetching || undefined}
@@ -2243,7 +2967,7 @@ export default function ChartDisplay({
         ) : (
           displayGraphs
         )}
-        {!powerXSurface && !embedded && !minimalChrome && visibleGraphs.length === 0 && (
+        {scenarioInFooter && visibleGraphs.length === 0 && (
           <ResultContext
             locale={locale}
             layout="footer"

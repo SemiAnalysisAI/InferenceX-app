@@ -37,6 +37,7 @@ import {
 } from '@/components/inference/utils/power-breakdown';
 import { buildPowerFits } from '@/components/inference/utils/power-fit';
 import { resolveServiceField } from '@/components/inference/utils/resolveXAxisField';
+import { supportsSystemRanking } from '@/components/inference/utils/system-readings';
 import { pointTopologyKey } from '@/components/inference/utils/topology-filter';
 import type {
   InferenceData,
@@ -724,6 +725,7 @@ export function GET(request: NextRequest) {
             readAt,
             readBaseline ?? null,
             readingScale(allScopes, data.result.metric.configKey, data.result.xAxis.field),
+            xmode === 'interactivity' && supportsSystemRanking(data.result.metric.configKey),
           );
     const comparisons = built.comparisons.map(publicScope);
     const overlays = built.overlays.map(publicScope);

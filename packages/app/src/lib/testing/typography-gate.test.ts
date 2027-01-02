@@ -28,7 +28,7 @@ describe('scanSource', () => {
   });
 
   it('flags arbitrary tracking but not the named tokens', () => {
-    const source = '"tracking-[0.16em] tracking-eyebrow tracking-heading tracking-widest"';
+    const source = '"tracking-[0.16em] tracking-tight tracking-heading tracking-widest"';
     const violations = scanSource('src/components/foo.tsx', source);
     expect(violations).toHaveLength(1);
     expect(violations[0].match).toBe('tracking-[0.16em]');

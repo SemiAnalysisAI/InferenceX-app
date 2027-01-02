@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useImperativeHandle, useRef } from 'react';
+import { select } from 'd3';
 
 import { D3ChartWrapper } from '@/components/ui/d3-chart-wrapper';
 import { useChartTooltipHandlers } from '@/hooks/useChartTooltipHandlers';
@@ -56,7 +57,7 @@ function D3ChartInner<T>(
 
   const { dimensions, setContainerRef } = useResponsiveChartDimensions({ height });
 
-  const { zoomTransformRef, setupZoom } = useChartZoom({
+  const { zoomRef, zoomTransformRef, setupZoom } = useChartZoom({
     resetEventName: zoomConfig?.resetEventName ?? `d3chart_zoom_reset_${chartId}`,
     defaultZoomK: zoomConfig?.defaultZoomK,
     scaleExtent: zoomConfig?.scaleExtent ?? [1, 20],
@@ -90,6 +91,13 @@ function D3ChartInner<T>(
       getSvgElement: () => svgRef.current,
       getTooltipElement: () => tooltipRef.current,
       getScales: () => scalesRef.current,
+      zoomTo: (transform) => {
+        const zoom = zoomRef.current;
+        const svg = svgRef.current;
+        if (!svg || !zoom || !zoomConfig?.enabled) return;
+        dismissTooltip();
+        select(svg).interrupt('zoom').call(zoom.transform, transform);
+      },
     }),
     [
       dismissTooltip,
@@ -98,6 +106,8 @@ function D3ChartInner<T>(
       pinnedPointIsOverlay,
       isPinned,
       pinTooltip,
+      zoomRef,
+      zoomConfig?.enabled,
     ],
   );
 

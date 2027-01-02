@@ -98,7 +98,7 @@ For a shareable accelerator link, look up `section=chips` and use the returned
 localized `url`. Basic profiles include `hwKey`, `vendor`, `arch`, rated `tdp`
 in watts (nullable) and `relatedBenchmarks`. A profile alone proves no run.
 
-For the landing news modal, read the first five `entries` from unfiltered
+For the homepage news list, read the first five `entries` from unfiltered
 `/api/v1/news` (add `?locale=zh` for Chinese). Use each permanent `id` as
 `slug` in `GET /api/v1/news/{slug}`, for example
 `/api/v1/news/2026-12-08-sglang-1-0-glm-53-flash-mi325x`. The response includes

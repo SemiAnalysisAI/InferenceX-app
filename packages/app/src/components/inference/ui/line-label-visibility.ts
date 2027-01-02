@@ -3,13 +3,14 @@ export interface LabelAttrs {
   lineKey?: string;
   precision?: string;
   visible?: string;
+  focusLabel?: string;
 }
 
 const renderKept = (attrs: LabelAttrs): boolean => attrs.visible !== '0';
 
 export const labelOpacityForHover = (attrs: LabelAttrs, hoveredHwKey: string): 0 | 1 => {
   if (!attrs.hwKey) return 0;
-  if (!renderKept(attrs)) return 0;
+  if (!renderKept(attrs) && attrs.focusLabel !== '1') return 0;
   return attrs.hwKey === hoveredHwKey ? 1 : 0;
 };
 

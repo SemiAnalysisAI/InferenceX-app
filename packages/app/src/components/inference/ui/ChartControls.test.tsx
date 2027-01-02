@@ -78,11 +78,13 @@ it('shows just the two axis pickers on fixed-sequence news charts', () => {
   });
   expect($('[data-testid="fixed-sequence-statistic-selector"]')).toBeNull();
   const panel = testId('inference-chart-configuration');
-  expect(panel.closest('[data-slot="card"]')).not.toBeNull();
+  expect(panel.querySelectorAll('[role="combobox"]')).toHaveLength(2);
   expect(panel.matches('fieldset[data-slot="control-panel"]')).toBe(true);
   expect(panel.querySelector('legend')?.textContent).toBe('Chart Config');
   expect(panel.contains(testId('x-axis-mode-selector'))).toBe(true);
   expect(panel.contains(testId('yaxis-metric-selector'))).toBe(true);
+  expect($('[data-testid="model-selector"]')).toBeNull();
+  expect($('[data-testid="inference-run-context"]')).toBeNull();
   expect($('[data-testid="gpu-multiselect"]')).toBeNull();
   expect(isVisible(testId('x-axis-mode-selector'))).toBe(true);
   expect(isVisible(testId('yaxis-metric-selector'))).toBe(true);
@@ -251,6 +253,105 @@ const expectBasisSwitch = () => {
   expect(stubs.setTcoBasis_global.mock.calls[0]).toEqual(['internal']);
 };
 
+const disclosure = () => get('[data-testid="inference-secondary-controls"] > button');
+const mountWorkspace = (inference: ProviderOverrides['inference'] = {}) =>
+  mount(
+    <InferenceChartControls
+      workspace
+      workspaceHeader={(modelPicker) => <header>{modelPicker}</header>}
+      showXAxisMode
+      runContext={inference?.selectedGPUs?.length ? undefined : <WorkflowInfoDisplay />}
+    />,
+    { inference, globalFilters: {}, unofficial: {} },
+  );
+
+describe('Standalone inference controls', () => {
+  it('keeps model, workload and precision visible while the phone disclosure controls axes and runs', async () => {
+    setViewport(320, 700);
+    mountWorkspace();
+    const trigger = disclosure();
+    const panel = document.querySelector(`[id="${trigger.getAttribute('aria-controls')}"]`);
+    expect(trigger.textContent).toContain('More chart controls');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    for (const id of ['model-selector', 'scenario-selector', 'precision-multiselect']) {
+      expect($$(`[data-testid="${id}"]`)).toHaveLength(1);
+      expect(isVisible(testId(id))).toBe(true);
+      expect(panel?.contains(testId(id))).toBe(false);
+    }
+    for (const id of ['x-axis-mode-selector', 'yaxis-metric-selector', 'inference-run-context']) {
+      expect(panel?.contains(testId(id))).toBe(true);
+      expect(isVisible(testId(id))).toBe(false);
+    }
+    click(trigger);
+    expect(isVisible(testId('gpu-multiselect'))).toBe(true);
+    expect(isVisible(testId('inference-run-context'))).toBe(true);
+    await openMenu('x-axis-mode-selector');
+    click(testId('x-axis-mode-ttft'));
+    expect(stubs.setSelectedXAxisMode).toHaveBeenCalledExactlyOnceWith('ttft');
+    click(trigger);
+    expect(isVisible(panel)).toBe(false);
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('selects a workload from the primary row without opening secondary settings', async () => {
+    setViewport(375, 812);
+    mountWorkspace();
+    const picker = testId('scenario-selector');
+    expect(testId('inference-workload').contains(picker)).toBe(true);
+    expect(picker.textContent).toContain('8K / 1K');
+    await openMenu('scenario-selector');
+    click(contains('[data-select-option]', '1K / 1K'));
+    expect(stubs.setSelectedScenario).toHaveBeenCalledExactlyOnceWith(Scenario.OneK_OneK);
+    expect(disclosure().getAttribute('aria-expanded')).toBe('false');
+    setViewport(1280, 800);
+    expect(testId('scenario-selector')).toBe(picker);
+    expect($$('#scenario-select')).toHaveLength(1);
+  });
+
+  it('shows the sole workload without suggesting other choices', () => {
+    mountWorkspace({
+      availableScenarios: [Scenario.AgenticTraces],
+      selectedScenario: Scenario.AgenticTraces,
+    });
+    expect(testId('inference-workload').textContent).toContain('AgentX');
+    expect($('[data-testid="scenario-selector"]')).toBeNull();
+  });
+
+  it('leaves both axes editable on desktop and retains a pinned run across viewport changes', () => {
+    mountWorkspace({ runPinned: true, selectedRunDate: '2025-03-01' });
+    const run = testId('inference-run-context');
+    expect(disclosure().textContent).toContain('2025-03-01');
+    expect(isVisible(run)).toBe(false);
+    expect(isVisible(testId('x-axis-mode-selector'))).toBe(true);
+    expect(isVisible(testId('yaxis-metric-selector'))).toBe(true);
+    click(disclosure());
+    setViewport(390, 844);
+    expect(disclosure().getAttribute('aria-expanded')).toBe('true');
+    expect(testId('inference-run-context')).toBe(run);
+    expect(isVisible(run)).toBe(true);
+    click(disclosure());
+    expect(isVisible(testId('yaxis-metric-selector'))).toBe(false);
+    setViewport(1280, 800);
+    expect(isVisible(testId('yaxis-metric-selector'))).toBe(true);
+    expect($$('#y-axis-select')).toHaveLength(1);
+    expect(isVisible(run)).toBe(false);
+    expect(stubs.setSelectedRunDate).not.toHaveBeenCalled();
+  });
+
+  it('opens a linked desktop comparison and keeps the chosen chips when closed', () => {
+    mountWorkspace({ selectedGPUs: ['h100', 'h200'] });
+    expect(disclosure().getAttribute('aria-expanded')).toBe('true');
+    expect(isVisible(contains('Comparison Date Range'))).toBe(true);
+    const chips = testId('gpu-multiselect');
+    click(disclosure());
+    expect(isVisible(chips)).toBe(false);
+    click(disclosure());
+    expect(chips.textContent).toContain('H100');
+    expect(chips.textContent).toContain('H200');
+    expect(stubs.setSelectedGPUs).not.toHaveBeenCalled();
+  });
+});
+
 describe('Inference ChartControls with a feature-gated model', () => {
   useFeatureGatedModel(Model.GLM_5_3_Flash);
 
@@ -357,15 +458,16 @@ describe('Inference ChartControls infrastructure tokens per dollar', () => {
 });
 
 describe('Inference ChartControls with GPUs selected', () => {
-  it('shows the date range picker when GPUs are selected', () => {
+  it('shows the date range picker when GPUs are selected', async () => {
     mount(<InferenceChartControls showXAxisMode />, {
       unofficial: {},
       inference: { selectedGPUs: ['h100'], selectedDateRange: { startDate: '', endDate: '' } },
     });
     expect(isVisible(contains('Comparison Date Range'))).toBe(true);
+    expect(isVisible(await eventually(() => contains('button', 'Select date range')))).toBe(true);
   });
 
-  it('leaves the optional date range unflagged for a selected current config', () => {
+  it('leaves the optional date range unflagged for a selected current config', async () => {
     mount(<InferenceChartControls showXAxisMode />, {
       unofficial: {},
       inference: {
@@ -374,12 +476,12 @@ describe('Inference ChartControls with GPUs selected', () => {
         selectedDates: [],
       },
     });
-    const picker = contains('button', 'Select date range');
+    const picker = await eventually(() => contains('button', 'Select date range'));
     expect(picker.classList.contains('animate-pulse')).toBe(false);
     expect(picker.classList.contains('border-red-500')).toBe(false);
   });
 
-  it('leaves the date range unflagged when exact comparison entries are pinned', () => {
+  it('leaves the date range unflagged when exact comparison entries are pinned', async () => {
     mount(<InferenceChartControls showXAxisMode />, {
       unofficial: {},
       inference: {
@@ -388,7 +490,8 @@ describe('Inference ChartControls with GPUs selected', () => {
         selectedDates: ['2026-08-07', '2026-07-09~r27489075807'],
       },
     });
-    expect(contains('button', 'Select date range').classList.contains('animate-pulse')).toBe(false);
+    const picker = await eventually(() => contains('button', 'Select date range'));
+    expect(picker.classList.contains('animate-pulse')).toBe(false);
   });
 });
 

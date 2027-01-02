@@ -18,6 +18,16 @@ const footer = () => (
 );
 
 describe('Footer', () => {
+  it('shows the official color logo without requiring hover or focus', () => {
+    render(footer());
+    const link = get('[data-testid="footer-brand-link"]');
+    const logo = get('[data-testid="footer-brand-link"] img');
+    expect(logo.getAttribute('src')).toBe('/brand/logo-color.webp');
+    for (const element of [link, logo]) {
+      expect(element.classList.contains('grayscale')).toBe(false);
+    }
+  });
+
   it('keeps a page stored last year in place', () => {
     setSystemTime(new Date('2026-12-31T12:00:00Z'));
     const container = document.createElement('div');

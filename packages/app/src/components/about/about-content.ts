@@ -8,13 +8,12 @@ export const ABOUT_CONTENT = {
     summary:
       'InferenceX benchmarks agentic and fixed-sequence inference across accelerators and serving stacks. AgentX is its long-context, multi-turn coding scenario.',
     heading:
-      'Open-Source Continuous Agentic Inference Benchmark Trusted by Operators of Trillion-Dollar, GigaWatt-Scale Token Factories',
+      'We run the same workloads on different accelerators to measure how fast they serve tokens and what those tokens cost.',
     intro:
-      'Software development and model releases move fast. Static benchmarks quickly become obsolete, and participants often submit software images purpose-built for the benchmark itself which do not reflect real world performance.',
+      'Interactivity is the token rate one user sees. Throughput is the total token rate across requests. Serving more requests at once can increase throughput while slowing down each user’s response.',
     description:
-      ' (formerly InferenceMAX) is our independent, vendor neutral, reproducible benchmark. It measures both fixed-sequence serving and AgentX, our long-context, multi-turn agentic coding workload, across AI accelerators and serving stacks available to the ML community.',
-    adoption:
-      'Our open data and insights are widely adopted by the ML community, capacity planning strategy teams at trillion dollar token factories and AI Labs, and at multiple billion dollar NeoClouds. Learn more in our articles:',
+      ' (formerly InferenceMAX) is an independent, vendor-neutral benchmark. We test fixed input and output lengths and use AgentX to replay long, multi-turn coding sessions.',
+    adoption: 'For the test design and changes between releases, read',
     articles: [
       {
         href: '/blog/inferencemax-open-source-inference-benchmarking',
@@ -28,23 +27,23 @@ export const ABOUT_CONTENT = {
     reproducibility: {
       title: 'Reproducibility',
       intro:
-        'Every data point on the dashboard is the output of a public GitHub Actions workflow run. The recipe, logs, artifacts, and the resulting database row are all linked end to end, so anyone can audit, rerun, or fork a benchmark.',
+        'For public runs, you can follow a measurement back to the code and hardware that produced it. Start with a measured point on the inference chart.',
       steps: [
         {
-          title: 'Recipe in repo.',
-          body: 'Every combination of hardware, framework, model, and precision is a shell script committed to the public repo. The exact image, command line, and parallelism are pinned in source.',
+          title: 'Find the run.',
+          body: 'Open the point details and follow the link to the GitHub Actions run when available. The link identifies the run and the revision of the benchmark code.',
         },
         {
-          title: 'Run on real hardware.',
-          body: 'GitHub Actions schedules the workflow on the actual target accelerator (NVIDIA, AMD, etc.) and streams the full job log publicly while it runs.',
+          title: 'Check the configuration.',
+          body: 'At that revision, look up the recipe for the accelerator, model, framework and precision. Check the container image, command and parallelism settings.',
         },
         {
-          title: 'Artifacts uploaded.',
-          body: 'Request latencies, token counts, chip power telemetry, and evaluation samples are attached to the run page. GitHub Actions retains them for 90 days.',
+          title: 'Inspect the measurements.',
+          body: 'Open the job log and any attached artifacts. Depending on the run, these can include request latencies, token counts, chip power readings and evaluation samples. Older artifacts may have expired.',
         },
         {
-          title: 'Ingested into the dashboard.',
-          body: 'Successful runs are loaded into the database and surfaced here. Every chart tooltip carries a direct link back to the GitHub Actions run that produced the point. Click any point to audit the source.',
+          title: 'Compare like for like.',
+          body: 'Match the workload and concurrency before comparing results. The speed selector can estimate values between measurements. Use the original points to verify a run.',
         },
       ],
       links: [
@@ -67,13 +66,12 @@ export const ABOUT_CONTENT = {
     title: '关于 InferenceX',
     summary:
       'InferenceX 对各类加速器和服务栈上的智能体推理与固定序列 AI 推理进行基准测试。AgentX 是其中的长上下文、多轮编码场景。',
-    heading: '持续运行的开源智能体推理基准测试，受到万亿美元级、吉瓦规模 Token 工厂运营方的信赖',
+    heading: '我们在不同加速器上运行相同的工作负载，衡量生成 token 的速度与成本。',
     intro:
-      '软件开发和模型发布的节奏极快。静态基准测试很快就会过时；参与者提交的软件镜像往往是为基准测试专门构建的，无法反映真实应用场景中的性能。',
+      '交互速度衡量单个用户每秒收到多少个 token，吞吐量则衡量所有请求合计每秒处理多少个 token。并发请求增多时，总吞吐量可能提高，但每位用户收到回复的速度可能变慢。',
     description:
-      '（原名 InferenceMAX）是我们建立的独立、厂商中立且可复现的基准测试平台。它覆盖 ML 社区实际可用的各类 AI 加速器和服务栈，测试固定序列推理服务以及 AgentX 长上下文、多轮智能体编码工作负载。',
-    adoption:
-      '我们的开放数据与洞察已被 ML 社区广泛采用，用户包括万亿美元级 Token 工厂和 AI 实验室中负责容量规划与战略的团队，以及多家价值数十亿美元的 NeoCloud。更多详情请参阅以下文章：',
+      '（原名 InferenceMAX）是一项独立、中立的基准测试。我们既测试固定输入和输出长度的请求，也通过 AgentX 回放长上下文的多轮编程会话。',
+    adoption: '有关测试方法和各版本的变化，请参阅',
     articles: [
       {
         href: '/zh/blog/inferencemax-open-source-inference-benchmarking',
@@ -86,24 +84,23 @@ export const ABOUT_CONTENT = {
     ],
     reproducibility: {
       title: '可复现性',
-      intro:
-        '仪表板上的每个数据点都由公开的 GitHub Actions 工作流生成。测试配置、日志、产物及其对应的数据库记录彼此关联，任何人都可以核查结果来源、重新运行测试，或基于现有配置创建新的基准测试。',
+      intro: '要核查公开测试的结果，可以从推理图表中的实测数据点出发，追溯测试所用的代码和硬件。',
       steps: [
         {
-          title: '测试配置已提交到仓库。',
-          body: '每组硬件、框架、模型和精度组合都对应一个提交到公开仓库的 shell 脚本。脚本中固定了所用镜像、命令行参数和并行度。',
+          title: '查找运行记录。',
+          body: '打开实测点详情。如果其中有 GitHub Actions 链接，点击即可查看对应的运行记录和测试代码版本。',
         },
         {
-          title: '在真实硬件上运行。',
-          body: 'GitHub Actions 将工作流调度到实际的目标加速器（NVIDIA、AMD 等）上，并在运行过程中公开流式输出完整的任务日志。',
+          title: '核对测试配置。',
+          body: '在对应版本中找到与加速器、模型、框架和精度匹配的测试脚本，核对容器镜像、命令行参数和并行设置。',
         },
         {
-          title: '上传产物。',
-          body: '请求延迟、token 计数、芯片 功耗遥测数据和评估样本均附加到运行页面。GitHub Actions 保留这些产物 90 天。',
+          title: '查看测量数据。',
+          body: '检查任务日志和所附文件。根据测试类型，文件可能包含请求延迟、token 数量、芯片功耗读数和评估样本。较早的文件可能已过期。',
         },
         {
-          title: '将结果导入仪表板。',
-          body: '运行成功后，结果将写入数据库并在仪表板中展示。每个图表的提示框都提供对应的 GitHub Actions 运行记录链接。点击任意数据点即可核查其来源。',
+          title: '按相同条件比较。',
+          body: '比较前先确认工作负载和并发数一致。选择交互速度时，图表可能会在相邻实测点之间估算数值。核查测试结果时，请使用原始实测点。',
         },
       ],
       links: [

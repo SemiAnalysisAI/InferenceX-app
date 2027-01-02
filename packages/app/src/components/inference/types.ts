@@ -2,6 +2,8 @@ import type React from 'react';
 import type { PowerAudit, WorkerPower } from '@semianalysisai/inferencex-db/queries/benchmarks';
 
 import type { HardwareEntry } from '@/lib/catalog/constants';
+import type { D3ChartHandle } from '@/lib/d3-chart/D3Chart/types';
+import type { ComparisonReadout } from './benchmark/comparison-readout';
 import type { ServerCounterStatus } from '@/lib/benchmarks/server-evidence';
 import type { Model, Scenario } from '@/lib/catalog/data-mappings';
 import type { ActiveTokenEnergy } from '@/lib/power/active-token-energy';
@@ -434,6 +436,8 @@ export interface ScatterGraphProps {
    * more curves than it can label keeps the legend.
    */
   hideLegend?: boolean;
+  /** Use the responsive series and display controls on the inference dashboard. */
+  workspaceLegend?: boolean;
   onShowTable?: () => void;
   showAllHardwareTypes?: boolean;
   hardwareConfigOverride?: HardwareConfig;
@@ -446,6 +450,10 @@ export interface ScatterGraphProps {
   runNumbering?: Map<string, number>;
   /** Plot height in px; the default is the shared 600 px chart height. */
   plotHeight?: number;
+  /** Resolved comparison carried from the summary to the full plot. */
+  comparison?: ComparisonReadout;
+  comparisonChartRef?: React.RefObject<D3ChartHandle | null>;
+  onComparisonReady?: () => void;
   /** Points Mean would show that the median or P90 leaves out for lack of a per-query split. */
   queryEnergyOmitted?: number;
   utilizationBaseline?: UtilizationBaseline;
@@ -528,6 +536,8 @@ export interface InferenceFiltersContextType {
   userCosts: Record<string, number | undefined> | null;
   selectedRunDate: string;
   selectedRunId: string;
+  /** True for a requested date or run, not the latest run resolved from workflow data. */
+  runPinned: boolean;
   userPowers: Record<string, number | undefined> | null;
   activePresetId: string | null;
   presetGuardRef: React.RefObject<boolean>;
@@ -593,6 +603,11 @@ export interface InferenceDisplayContextType {
   paretoFrontierPlayful: boolean;
 }
 
+export interface InferencePricing {
+  metric: string;
+  memoryBasis: MemoryBasis;
+}
+
 export interface InferenceActionsContextType {
   toggleActiveDate: (date: string) => void;
   removeActiveDate: (date: string) => void;
@@ -618,6 +633,8 @@ export interface InferenceActionsContextType {
   setFixedSequenceStatistic: (statistic: FixedSequenceStatistic) => void;
   setTokenBasis: (basis: TokenBasis) => void;
   setMemoryBasis: (basis: MemoryBasis) => void;
+  /** Recalculate visible results while keeping the saved chart settings intact. */
+  setPricingPreview: (preview: InferencePricing | null) => void;
   setUtilization: (utilization: number) => void;
   setSelectedXAxisMetric: (metric: string | null) => void;
   setSelectedXAxisMode: (mode: XAxisMode) => void;

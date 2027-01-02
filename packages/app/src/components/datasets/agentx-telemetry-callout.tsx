@@ -1,9 +1,7 @@
 import { ArrowRight } from 'lucide-react';
 
-import { buttonVariants } from '@/components/ui/button';
 import { getTelemetryGuide } from '@/lib/agentx/agentx-telemetry-zh';
 import type { Locale } from '@/lib/i18n/i18n';
-import { cn } from '@/lib/shared/utils';
 
 import { AgentXTelemetryLink } from './agentx-telemetry-link';
 import { AGENTX_ROUTE } from '@/lib/routing/dashboard-routes';
@@ -27,7 +25,6 @@ export function AgentXTelemetryCallout({ locale }: { locale: Locale }) {
   return (
     <section aria-labelledby="agentx-telemetry-title" data-testid="agentx-telemetry-callout">
       <div>
-        <p className="mb-2 text-xs font-medium text-muted-foreground">{guide.eyebrow}</p>
         <h2 id="agentx-telemetry-title" className="text-lg font-semibold text-foreground">
           {guide.title}
         </h2>
@@ -38,10 +35,10 @@ export function AgentXTelemetryCallout({ locale }: { locale: Locale }) {
           analyticsEvent="agentx_telemetry_opened"
           analyticsTarget="agentx-callout"
           data-testid="agentx-telemetry-cta"
-          className={cn(buttonVariants({ variant: 'outline' }), 'mt-4')}
+          className="mt-1 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand hover:underline"
         >
           {guide.ui.readMore}
-          <ArrowRight aria-hidden="true" />
+          <ArrowRight className="size-4" aria-hidden="true" />
         </AgentXTelemetryLink>
       </div>
     </section>

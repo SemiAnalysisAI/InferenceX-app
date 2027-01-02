@@ -1,13 +1,10 @@
 import { ArrowRight } from 'lucide-react';
 
-import { badgeVariants } from '@/components/ui/badge';
-import { buttonVariants } from '@/components/ui/button';
 import {
   getLocalizedFrameworks,
   getOptimizationsOverview,
 } from '@/lib/agentx/agentx-optimizations-zh';
 import type { Locale } from '@/lib/i18n/i18n';
-import { cn } from '@/lib/shared/utils';
 
 import { AgentXOptimizationsLink } from './agentx-optimizations-link';
 import { AGENTX_ROUTE } from '@/lib/routing/dashboard-routes';
@@ -23,7 +20,6 @@ export function AgentXOptimizationsCallout({ locale }: { locale: Locale }) {
       data-testid="agentx-optimizations-callout"
     >
       <div>
-        <p className="mb-2 text-xs font-medium text-muted-foreground">{overview.eyebrow}</p>
         <h2 id="agentx-optimizations-title" className="text-lg font-semibold text-foreground">
           {overview.title}
         </h2>
@@ -34,13 +30,13 @@ export function AgentXOptimizationsCallout({ locale }: { locale: Locale }) {
           analyticsEvent="agentx_optimizations_opened"
           analyticsTarget="agentx-callout"
           data-testid="agentx-optimizations-cta"
-          className={cn(buttonVariants({ variant: 'outline' }), 'mt-4')}
+          className="mt-1 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand hover:underline"
         >
           {overview.ui.readMore}
-          <ArrowRight aria-hidden="true" />
+          <ArrowRight className="size-4" aria-hidden="true" />
         </AgentXOptimizationsLink>
 
-        <ul className="mt-4 flex flex-wrap gap-2">
+        <ul className="mt-2 grid grid-cols-2 gap-x-4 border-t border-border sm:grid-cols-3">
           {frameworks.map((framework) => (
             <li key={framework.slug}>
               <AgentXOptimizationsLink
@@ -49,9 +45,10 @@ export function AgentXOptimizationsCallout({ locale }: { locale: Locale }) {
                 analyticsTarget={framework.slug}
                 data-testid="agentx-optimizations-framework-link"
                 data-framework={framework.slug}
-                className={cn(badgeVariants(), 'min-h-6 font-normal')}
+                className="flex min-h-11 items-center justify-between gap-1 text-sm font-medium text-foreground hover:text-brand hover:underline"
               >
                 {framework.name}
+                <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               </AgentXOptimizationsLink>
             </li>
           ))}

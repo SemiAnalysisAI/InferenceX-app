@@ -14,6 +14,7 @@ import {
   generateGpuDateColors,
   generateVendorColors,
   getVendor,
+  oklchLuminance,
   VENDOR_LABELS,
 } from './dynamic-colors';
 
@@ -206,6 +207,10 @@ describe('TPUv7 vendor colors', () => {
 });
 
 function luminance(css: string): number {
+  if (css.startsWith('oklch(')) {
+    const [l, c, h] = css.slice(6, -1).split(' ').map(Number);
+    return oklchLuminance(l, c, h);
+  }
   const c = rgb(css);
   const values = [c.r, c.g, c.b]
     .map((v) => v / 255)
@@ -218,6 +223,43 @@ function contrastAgainst(color: string, background: string): number {
     b = luminance(background);
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
+
+describe('light dashboard series', () => {
+  const workspace = { workspacePalette: true };
+
+  it.each([1, 2, 3, 5, 10, 15, 34])('distinguishes %i series per vendor on white', (count) => {
+    for (const vendor of ['nvidia', 'amd']) {
+      const keys = Array.from({ length: count }, (_, i) => `${vendor}_series-${i}`);
+      const colors = generateVendorColors(keys, 'light', workspace);
+      expect(generateVendorColors(keys.toReversed(), 'light', workspace)).toEqual(colors);
+      const ramp = Object.values(colors);
+      expect(new Set(ramp).size).toBe(count);
+      const { start, end } = VENDOR_OKLCH_ZONES[vendor];
+      for (const [i, color] of ramp.entries()) {
+        expect(contrastAgainst(color, '#ffffff')).toBeGreaterThanOrEqual(3);
+        expect(hueOf(color)).toBeGreaterThanOrEqual(start);
+        expect(hueOf(color)).toBeLessThanOrEqual(end);
+        if (i > 0) {
+          expect(lightnessOf(color)).toBeLessThan(lightnessOf(ramp[i - 1]));
+          expect(Math.abs(hueOf(color) - hueOf(ramp[i - 1]))).toBeGreaterThan(8);
+        }
+      }
+    }
+  });
+
+  it('preserves the base palette outside the workspace and other vendors inside it', () => {
+    const other = ['trn3_vllm', 'ascend950pr', 'tpuv7_vllm', 'jalapeno_teacup', 'mystery'];
+    const keys = ['gb300_dynamo-vllm', 'b300_sglang', 'mi355x_vllm', ...other];
+    const standard = generateVendorColors(keys, 'light');
+    const dashboard = generateVendorColors(keys, 'light', workspace);
+    for (const key of other) expect(dashboard[key]).toBe(standard[key]);
+    expect(dashboard.b300_sglang).not.toBe(standard.b300_sglang);
+    expect(dashboard.mi355x_vllm).not.toBe(standard.mi355x_vllm);
+    expect(generateVendorColors(keys, 'dark', workspace)).toEqual(
+      generateVendorColors(keys, 'dark'),
+    );
+  });
+});
 
 describe('Huawei shared identity colors', () => {
   it('recognizes canonical, display, SKU and framework keys without catching unrelated words', () => {

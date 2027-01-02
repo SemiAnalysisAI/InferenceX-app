@@ -1,6 +1,7 @@
 import type { OperatorXRawBundle } from '@semianalysisai/inferencex-db/operatorx/bundle';
 import { buildComparison, comparisonView } from '@semianalysisai/inferencex-db/operatorx/compare';
 import { normalizeBundle } from '@semianalysisai/inferencex-db/operatorx/normalize';
+import { assertLightSite, changeSavedTheme } from '../support/theme';
 
 const shape = (m: number) => ({
   type: 'gemm',
@@ -284,12 +285,17 @@ it('shows median and best bars across the row above metric vs size at /', () => 
         const label = getComputedStyle(
           $ticks[0].ownerDocument.querySelector('.summary-median-label')!,
         );
-        expect(tick.fontFamily).to.contain('DM Sans').and.equal(label.fontFamily);
+        const page = getComputedStyle($ticks[0].ownerDocument.body);
+        expect(tick.fontFamily).to.equal(page.fontFamily).and.equal(label.fontFamily);
         expect(tick.fontSize).to.equal(label.fontSize);
       });
       cy.get('.x-axis .tick text')
         .first()
-        .should(($tick) => expect(getComputedStyle($tick[0]).fontFamily).to.contain('DM Sans'));
+        .should(($tick) =>
+          expect(getComputedStyle($tick[0]).fontFamily).to.equal(
+            getComputedStyle($tick[0].ownerDocument.body).fontFamily,
+          ),
+        );
     });
   cy.get('#opx-summary-normalized').click();
   cy.get('[data-testid="operatorx-roofline-summary"] .summary-row')
@@ -512,7 +518,7 @@ const bandwidthPoints = () =>
         (element as unknown as { __data__: { gpuKey: string } }).__data__.gpuKey === 'Huawei 950PR',
     );
 
-it('uses shared Huawei colors in OperatorX and uBenchX across a live theme switch', () => {
+it('keeps Huawei colors consistent across OperatorX and uBenchX when another tab changes theme', () => {
   const ascend = normalizeBundle(run('201', 'ascend950pr-external', [64, 128]));
   const nvidia = normalizeBundle(run('202', 'h200-dgxc', [64, 128]));
   for (const dataset of [ascend, nvidia]) {
@@ -546,24 +552,25 @@ it('uses shared Huawei colors in OperatorX and uBenchX across a live theme switc
     .find('.rounded-full')
     .first()
     .should('have.css', 'background-color', 'rgb(148, 106, 0)');
-  cy.get('[data-testid="theme-toggle"]').click();
-  cy.get('html').should('have.class', 'dark');
-  operatorPoints().first().should('have.css', 'fill', 'rgb(235, 192, 74)');
+  changeSavedTheme('dark');
+  assertLightSite('dark');
+  operatorPoints().first().should('have.css', 'fill', 'rgb(148, 106, 0)');
   cy.contains('[data-testid="operatorx-coverage"] li', '950PR')
     .find('.rounded-full')
     .first()
-    .should('have.css', 'background-color', 'rgb(235, 192, 74)');
+    .should('have.css', 'background-color', 'rgb(148, 106, 0)');
 
   cy.visit('/ubx/mem-bw', visitOptions);
   bandwidthPoints().first().should('have.css', 'fill', 'rgb(148, 106, 0)');
-  cy.get('[data-testid="theme-toggle"]').click();
-  bandwidthPoints().first().should('have.css', 'fill', 'rgb(235, 192, 74)');
+  changeSavedTheme('dark');
+  assertLightSite('dark');
+  bandwidthPoints().first().should('have.css', 'fill', 'rgb(148, 106, 0)');
   bandwidthPoints().eq(20).trigger('mouseenter', { force: true });
   cy.get('[data-chart-tooltip="ubenchx-mbu"]')
     .should('contain', 'Huawei 950PR')
     .find('span')
     .first()
-    .should('have.css', 'background-color', 'rgb(235, 192, 74)');
+    .should('have.css', 'background-color', 'rgb(148, 106, 0)');
 });
 
 it('reopens shared roofline and summary controls independently', () => {

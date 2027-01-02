@@ -21,6 +21,7 @@ for (const path of ['/news', '/zh/news']) {
     });
     const session = await page.context().newCDPSession(page);
     await page.goto(path);
+    const trigger = page.getByTestId('news-calendar-trigger');
     const calendar = page.getByTestId('news-calendar');
     const grid = calendar.locator('section:visible');
     const day = grid.getByRole('link').first();
@@ -52,6 +53,9 @@ for (const path of ['/news', '/zh/news']) {
       );
     }
 
+    await trigger.waitFor();
+    assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+    await trigger.tap();
     await calendar.waitFor();
     await page.evaluate(() => document.fonts.ready);
     await calendar.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
@@ -100,5 +104,7 @@ for (const path of ['/news', '/zh/news']) {
     const href = await day.getAttribute('href');
     await day.tap();
     await page.waitForURL((url) => url.hash === href);
+    await calendar.waitFor({ state: 'hidden' });
+    assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
   });
 }
