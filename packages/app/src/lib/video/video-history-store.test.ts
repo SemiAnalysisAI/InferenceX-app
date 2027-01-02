@@ -453,7 +453,8 @@ describe('projection versions', () => {
       // Withdrawals apply only when reading results from the recorded entries.
       // Reference family selection affects the separate quality attachment, not History entries.
       // GB300 and RTX PRO 6000 joined the dashboard list, which only filters recorded entries.
-      sources: '4ea8a129cb444a67aba62ac7cac79aa774801d69a892817286079f8e5072d7a3',
+      // GB200 and GB300 use a new quality attachment. History entries still omit quality.
+      sources: '85d8ba7e041b78fd017b5886c52110d22c654cc1e544c2aa34e868073804bb94',
     });
   });
 
