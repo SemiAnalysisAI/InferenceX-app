@@ -29,6 +29,24 @@ describe('News article detail', () => {
       expect(header).toContain(
         locale === 'zh' ? 'P90 单用户速度 · 1 个请求' : 'P90 user speed · 1 request',
       );
+      const { title } = getAllNews().find(
+        (item) => item.id === '2026-12-29-glm-54-mi355x-tokenspeed',
+      )![locale];
+      expect(get('article h1').textContent).toBe(title);
+      const readings = get('article header [data-testid="news-lead-results"]');
+      const [throughput, speed] = [...readings.children];
+      expect(throughput.querySelector('dt')?.textContent).toContain('48');
+      expect(throughput.querySelector('dd')?.textContent).toContain(
+        locale === 'zh' ? '1.71 万' : '17.1K',
+      );
+      expect(throughput.querySelector('dd')?.textContent).toContain(
+        locale === 'zh' ? 'tok/s' : 'total tok/s per GPU',
+      );
+      expect(speed.querySelector('dt')?.textContent).toContain(
+        locale === 'zh' ? '1 个请求' : '1 request',
+      );
+      expect(speed.querySelector('dd')?.textContent).toContain('226');
+      expect(speed.querySelector('dd')?.textContent).toContain('tok/s/user');
     });
 
     it(`keeps the ${locale} archive anchor, article and benchmark references together`, () => {

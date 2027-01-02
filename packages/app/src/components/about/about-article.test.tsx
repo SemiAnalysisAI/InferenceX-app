@@ -73,6 +73,18 @@ for (const locale of ['en', 'zh'] as const) {
       expect(countFor('faq-frameworks-configurations')).toBe(
         String(GENERATED_FAQ_DATA.frameworkNames.length),
       );
+      const coverage = page.querySelector('header dl')!;
+      expect(coverage.getAttribute('aria-labelledby')).toBe(page.querySelector('header h2')?.id);
+      const readings = [...coverage.querySelectorAll('dd')];
+      expect(readings).toHaveLength(3);
+      for (const reading of readings) {
+        const ticks = reading.querySelector('svg[aria-hidden="true"]')!;
+        expect(ticks.querySelectorAll('rect')).toHaveLength(Number(reading.textContent));
+      }
+      expect(
+        new Set(readings.map((reading) => reading.querySelector('svg')?.getAttribute('viewBox')))
+          .size,
+      ).toBe(1);
       const frameworks = page.querySelector('#faq-frameworks-configurations li')?.textContent;
       for (const name of GENERATED_FAQ_DATA.frameworkNames) expect(frameworks).toContain(name);
     });

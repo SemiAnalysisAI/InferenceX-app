@@ -1,10 +1,9 @@
 import { ExternalLinkIcon } from '@/components/ui/external-link-icon';
 import { Heading } from '@/components/ui/heading';
-import { READING_PAGE_CLASS } from '@/components/ui/reading-layout';
+import { READING_PAGE_CLASS, READING_TOP_CLASS } from '@/components/ui/reading-layout';
 import { localeTag, type Locale } from '@/lib/i18n/i18n';
 import { cn } from '@/lib/shared/utils';
 
-import { EngravedQuote } from './engraved-quote';
 import { CompanyLogo } from './quote-utils';
 import { QUOTES, orgAnchorId, type Quote } from './quotes-data';
 import { SUPPORTER_GROUPS } from './supporter-groups';
@@ -48,7 +47,7 @@ function featuredText(text: string, locale: Locale) {
   return (
     <>
       {text.slice(0, start)}
-      <strong className="my-3 block text-xl leading-snug font-medium text-pretty text-foreground md:my-4 md:text-2xl md:leading-snug lg:text-title lg:leading-snug">
+      <strong className="my-3 block text-xl leading-snug font-medium text-pretty text-foreground md:my-4 md:text-2xl md:leading-snug">
         {text.slice(start, end + 1)}
       </strong>
       {text.slice(end + 1)}
@@ -68,24 +67,14 @@ function SupporterQuote({ quote, index, locale }: { quote: Quote; index: number;
       tabIndex={-1}
       aria-labelledby={authorId}
       className={cn(
-        'grid min-w-0 scroll-mt-20 gap-4 wrap-anywhere lg:grid-cols-[minmax(12rem,16rem)_minmax(0,var(--container-measure))] lg:justify-between lg:gap-x-10',
-        featured
-          ? '-mx-5 grid-cols-[auto_minmax(0,1fr)] items-center gap-y-3 border-y border-border bg-muted/65 px-5 py-4 sm:-mx-6 sm:px-6 sm:py-8 lg:-mx-8 lg:content-center lg:gap-y-4 lg:px-8 lg:py-9'
-          : 'scroll-mt-32 items-start border-t border-border py-6 md:py-8',
+        'grid min-w-0 scroll-mt-32 items-start gap-4 border-t border-border py-6 wrap-anywhere md:py-8 lg:grid-cols-[minmax(12rem,16rem)_minmax(0,var(--container-measure))] lg:justify-between lg:gap-x-10',
+        featured && 'scroll-mt-20 border-b lg:py-10',
       )}
     >
-      {featured && <EngravedQuote />}
-      <footer
-        className={cn(
-          'flex min-w-0 items-center gap-3',
-          featured
-            ? 'justify-self-end lg:row-start-2 lg:self-start lg:justify-self-start'
-            : 'lg:flex-col lg:items-start lg:gap-3',
-        )}
-      >
+      <footer className="flex min-w-0 items-center gap-3 lg:flex-col lg:items-start">
         <CompanyLogo org={org} logo={logo} />
         <div className="relative flex min-h-11 min-w-0 flex-col justify-center">
-          <div id={authorId} className="text-base leading-snug font-semibold">
+          <div id={authorId} className="text-base leading-snug font-semibold lg:text-lg">
             {link ? (
               <a
                 href={link}
@@ -105,22 +94,16 @@ function SupporterQuote({ quote, index, locale }: { quote: Quote; index: number;
           )}
         </div>
       </footer>
-      <blockquote
-        className={
-          featured
-            ? 'col-span-2 lg:col-span-1 lg:col-start-2 lg:row-span-2 lg:row-start-1'
-            : undefined
-        }
-      >
+      <blockquote>
         <p
           className={cn(
-            'text-base text-pretty text-foreground lg:text-lg',
-            featured ? 'leading-6 lg:leading-7' : 'leading-reading lg:leading-reading',
+            'text-base leading-reading text-pretty lg:text-lg lg:leading-reading',
+            featured && 'text-muted-foreground',
           )}
         >
-          <span className={featured ? 'sr-only' : undefined}>&ldquo;</span>
+          <span className="text-brand-fill lg:float-left lg:-ml-3">&ldquo;</span>
           {featured ? featuredText(text, locale) : text}
-          <span className={featured ? 'sr-only' : undefined}>&rdquo;</span>
+          <span className="text-brand-fill">&rdquo;</span>
         </p>
       </blockquote>
     </article>
@@ -133,13 +116,13 @@ export function QuotesContent({ locale = 'en' }: { locale?: Locale } = {}) {
   return (
     <main
       lang={localeTag(locale)}
-      className={cn(READING_PAGE_CLASS, 'pt-2 pb-8 max-lg:max-w-3xl md:pt-6')}
+      className={cn(READING_PAGE_CLASS, READING_TOP_CLASS, 'px-4 pb-8 max-lg:max-w-3xl')}
     >
       <header className="grid items-center gap-x-4 pb-2 md:pb-5 lg:flex lg:justify-between">
-        <Heading as="h1" level="reading" className="text-title lg:text-4xl">
+        <Heading as="h1" level="page" className="text-title text-balance">
           {t.heading}
         </Heading>
-        <div className="flex flex-wrap items-center justify-between gap-x-3 sm:justify-start sm:gap-x-6">
+        <div className="flex flex-wrap items-center gap-x-5 sm:gap-x-6">
           <SupporterIndexLink target="supporter-wall">{t.index}</SupporterIndexLink>
           {remaining.length > 0 && (
             <SupporterIndexLink target="supporter-statements">

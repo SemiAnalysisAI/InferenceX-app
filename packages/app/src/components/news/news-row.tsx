@@ -180,13 +180,13 @@ export function NewsRow({
       <div
         className={cn(
           'flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground sm:text-sm',
-          lead && 'col-span-full justify-between',
+          lead && 'col-span-full',
         )}
       >
         <time dateTime={entry.date} className="font-medium tabular-nums">
           {formatBlogDate(entry.date, locale)}
         </time>
-        <span className="inline-flex items-center gap-3">
+        <span className="inline-flex items-center gap-2.5">
           <NewsLogo {...logos} className="size-6 bg-transparent ring-0 [&>img]:size-5" />
           <span>
             {readings && 'AgentX · '}
@@ -201,7 +201,7 @@ export function NewsRow({
           className={cn(
             'text-pretty group-hover:text-brand',
             lead
-              ? 'text-title leading-tight text-balance sm:text-4xl sm:tracking-heading'
+              ? 'text-2xl leading-tight text-balance sm:text-3xl'
               : 'text-lg leading-snug sm:text-xl',
           )}
         >
@@ -212,7 +212,12 @@ export function NewsRow({
             headline={readings?.headline}
           />
         </Heading>
-        {readings && <NewsResultLead data={readings} locale={locale} />}
+        {readings && (
+          // The complete headline and original summary are already exposed to screen readers.
+          <div aria-hidden="true" className="mt-4 mb-3 sm:mt-5 sm:mb-4">
+            <NewsResultLead data={readings} locale={locale} />
+          </div>
+        )}
         {summary && (
           <p className="mt-1.5 text-sm leading-6 text-pretty text-muted-foreground sm:text-base">
             {readings && (
@@ -225,10 +230,13 @@ export function NewsRow({
       {readings ? (
         <span
           aria-hidden="true"
-          className="col-span-full inline-flex min-h-11 items-center gap-2 justify-self-start rounded-xl bg-brand-fill px-4 text-sm font-medium text-primary-foreground group-hover:bg-brand-fill/90"
+          className="col-span-full inline-flex min-h-11 items-center gap-3 justify-self-start rounded-[0.625rem] bg-primary px-4 text-sm font-medium text-primary-foreground group-hover:bg-primary/90"
         >
           {STRINGS[locale].benchmark}
-          <ArrowRight aria-hidden className="size-4" />
+          <ArrowRight
+            aria-hidden
+            className="size-4 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5"
+          />
         </span>
       ) : (
         <EntryAction

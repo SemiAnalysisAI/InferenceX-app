@@ -42,8 +42,8 @@ function DashboardLink({ href, locale }: Pick<ChartProps, 'href' | 'locale'>) {
       data-news-event="news_dashboard_clicked"
       href={query.size > 0 ? `${path}?${query}` : path}
       className={cn(
-        buttonVariants({ variant: 'brand', size: 'lg' }),
-        'float-right mb-2 ml-4 min-h-11 sm:mb-0 sm:ml-6',
+        buttonVariants({ size: 'lg' }),
+        'float-right mb-2 ml-4 min-h-11 rounded-[0.625rem] shadow-none sm:mb-0 sm:ml-6',
         'max-sm:h-auto max-sm:whitespace-normal max-sm:has-[>svg]:px-2 max-sm:text-center',
         'max-[23rem]:order-last max-[23rem]:m-0 max-[23rem]:mt-4 max-[23rem]:w-full min-[23rem]:max-sm:w-32',
       )}

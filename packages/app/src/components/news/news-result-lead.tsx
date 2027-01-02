@@ -3,14 +3,16 @@ import type { NewsEntry } from '@/lib/news/news';
 
 const STRINGS = {
   en: {
-    throughput: 'Total throughput',
+    throughput: 'Throughput',
+    throughputUnit: 'total tok/s per GPU',
     speed: 'P90 user speed',
     requests: (count: number) => (count === 1 ? '1 request' : `${count} concurrent requests`),
   },
   zh: {
     throughput: '单卡总吞吐量',
+    throughputUnit: 'tok/s',
     speed: 'P90 单用户速度',
-    requests: (count: number) => `${count} 个并发请求`,
+    requests: (count: number) => (count === 1 ? '1 个请求' : `${count} 个并发请求`),
   },
 } as const;
 
@@ -43,43 +45,27 @@ export function resultLead(entry: NewsEntry, locale: Locale) {
 
 type Readings = NonNullable<ReturnType<typeof resultLead>>;
 
-/** The two grids encode request counts on the same scale, never unlike output units. */
+/** Keep this count beside the request label. The two output rates have different units. */
 function RequestGrid({ count, total }: { count: number; total: number }) {
   const columns = Math.min(total, 12);
   const rows = Math.ceil(total / columns);
   return (
-    <svg viewBox={`0 0 ${columns * 16} ${rows * 13}`} className="my-3 w-full">
-      {Array.from({ length: total }, (_, index) => {
-        const active = index < count;
-        return (
-          <g
-            key={index}
-            transform={`translate(${(index % columns) * 16} ${Math.floor(index / columns) * 13})`}
-          >
-            <rect
-              x="0.5"
-              y="0.5"
-              width="13"
-              height="10"
-              rx="1.75"
-              fill="currentColor"
-              fillOpacity={active ? 1 : 0.045}
-              stroke="currentColor"
-              strokeOpacity={active ? 1 : 0.18}
-              strokeWidth="0.75"
-            />
-            {active && (
-              <path
-                d="M2 8.5V2H12M4 8.5V4H12"
-                stroke="white"
-                strokeOpacity="0.4"
-                strokeWidth="0.75"
-                fill="none"
-              />
-            )}
-          </g>
-        );
-      })}
+    <svg
+      aria-hidden
+      width={columns * 4}
+      height={rows * 4}
+      viewBox={`0 0 ${columns * 4} ${rows * 4}`}
+      className="shrink-0 text-brand-fill max-[23rem]:hidden"
+    >
+      {Array.from({ length: total }, (_, index) => (
+        <g
+          key={index}
+          transform={`translate(${(index % columns) * 4} ${Math.floor(index / columns) * 4})`}
+        >
+          <rect width="3" height="3" fill="var(--border)" />
+          {index < count && <path d="M0 0h3v3H0z" fill="currentColor" />}
+        </g>
+      ))}
     </svg>
   );
 }
@@ -87,36 +73,38 @@ function RequestGrid({ count, total }: { count: number; total: number }) {
 export function NewsResultLead({ data, locale }: { data: Readings; locale: Locale }) {
   const t = STRINGS[locale];
   return (
-    <div
-      aria-hidden="true"
+    <dl
       data-testid="news-lead-results"
-      className="my-5 grid grid-cols-2 gap-x-5 sm:my-6 sm:gap-x-10"
+      className="divide-y divide-border border-y border-border tabular-nums"
     >
       {[
         {
           count: data.requests,
           metric: t.throughput,
           value: data.throughput,
-          unit: 'tok/s per GPU',
+          unit: t.throughputUnit,
         },
         { count: 1, metric: t.speed, value: data.speed, unit: 'tok/s/user' },
       ].map(({ count, metric, value, unit }) => (
-        <div
-          key={metric}
-          className="row-span-5 grid grid-rows-subgrid"
-          style={{ color: count === 1 ? 'var(--ix-series-b)' : 'var(--ix-series-a)' }}
-        >
-          <div className="text-sm font-semibold text-foreground sm:text-base">{metric}</div>
-          <div className="mt-2 text-4xl leading-none font-semibold tracking-heading tabular-nums sm:text-5xl xl:text-6xl">
-            {value}
-          </div>
-          <div className="mt-1.5 text-xs font-medium sm:text-sm">{unit}</div>
-          <RequestGrid count={count} total={data.requests} />
-          <div className="text-xs font-medium text-muted-foreground tabular-nums sm:text-sm">
-            {t.requests(count)}
-          </div>
+        <div key={metric} className="flex items-center justify-between gap-3 py-3 sm:py-4">
+          <dt className="flex min-w-0 items-center gap-3 sm:gap-5">
+            <RequestGrid count={count} total={data.requests} />
+            <span>
+              <span className="block text-sm font-semibold sm:text-base">{metric}</span>
+              <span className="sr-only"> · </span>
+              <span className="block text-xs text-muted-foreground sm:text-sm">
+                {t.requests(count)}
+              </span>
+            </span>
+          </dt>
+          <dd className="grid shrink-0 items-baseline text-right sm:grid-cols-[auto_9rem] sm:gap-x-3">
+            <span className="text-title leading-none font-semibold sm:text-3xl">{value}</span>
+            <span className="mt-1 text-xs text-muted-foreground sm:mt-0 sm:text-left sm:text-sm">
+              {unit}
+            </span>
+          </dd>
         </div>
       ))}
-    </div>
+    </dl>
   );
 }

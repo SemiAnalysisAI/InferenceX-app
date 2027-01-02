@@ -236,7 +236,7 @@ export function NewsFilters({
             aria-expanded={panel === 'calendar'}
             aria-controls={`${listId}-calendar`}
             title={t.activity}
-            className="min-h-11 min-w-0 justify-between rounded-xl aria-expanded:border-brand aria-expanded:bg-accent"
+            className="min-h-11 min-w-0 justify-between rounded-lg shadow-none aria-expanded:border-brand aria-expanded:bg-accent"
             onClick={() => toggle('calendar')}
           >
             <CalendarDays aria-hidden className="size-4" />
@@ -255,7 +255,7 @@ export function NewsFilters({
             data-testid="news-filters-trigger"
             aria-expanded={panel === 'filters'}
             aria-controls={`${listId}-filters`}
-            className="min-h-11 rounded-xl aria-expanded:border-brand aria-expanded:bg-accent"
+            className="min-h-11 rounded-lg shadow-none aria-expanded:border-brand aria-expanded:bg-accent"
             onClick={() => toggle('filters')}
           >
             <SlidersHorizontal aria-hidden className="size-4" />

@@ -15,7 +15,6 @@ import { localeTag, type Locale, ZH_LANG_TAG } from '@/lib/i18n/i18n';
 import { cn } from '@/lib/shared/utils';
 
 import { AboutAnchor } from './about-anchor';
-import styles from './about-article.module.css';
 import { ABOUT_CONTENT } from './about-content';
 import { AgentXFaq } from './agentx-faq';
 import { buildFaqJsonLd, FaqList } from './faq';
@@ -49,6 +48,9 @@ const STRINGS = {
   },
 } as const;
 
+// One tick per item in the linked list. Group in fives on a common scale.
+const tickX = (index: number) => index * 5 + Math.floor(index / 5) * 2;
+
 function BenchmarkCoverage({ locale }: { locale: Locale }) {
   const t = STRINGS[locale];
   const facts = [
@@ -60,51 +62,49 @@ function BenchmarkCoverage({ locale }: { locale: Locale }) {
       value: GENERATED_FAQ_DATA.frameworkNames.length,
     },
   ];
-  const grid = Math.max(5, Math.ceil(Math.sqrt(Math.max(...facts.map((fact) => fact.value)))));
+  const width = tickX(Math.max(...facts.map((fact) => fact.value), 1) - 1) + 3;
   return (
-    <dl aria-label={t.coverage} className={styles.coverage}>
-      {facts.map(({ target, label, value }) => (
-        <Stat
-          key={target}
-          className="group relative"
-          size="lg"
-          valueFirst
-          valueClassName="flex items-center gap-2 text-3xl font-semibold tracking-heading sm:gap-3 sm:text-4xl"
-          value={
-            <>
-              {value}
-              <svg
-                viewBox={`0 0 ${grid * 6} ${grid * 6}`}
-                width="30"
-                height="30"
-                aria-hidden="true"
+    <div>
+      <h2 id="coverage-title" className="mb-2 text-sm font-medium text-muted-foreground">
+        {t.coverage}
+      </h2>
+      <dl
+        aria-labelledby="coverage-title"
+        className="grid grid-cols-[max-content_minmax(0,1fr)_max-content] gap-x-4 border-y border-border sm:gap-x-6"
+      >
+        {facts.map(({ target, label, value }) => (
+          <Stat
+            key={target}
+            className="group relative col-span-full grid min-h-11 grid-cols-subgrid items-center border-b border-border last:border-0"
+            label={
+              <AboutAnchor
+                target={target}
+                className="flex items-center gap-1.5 text-sm font-medium text-foreground underline-offset-4 after:absolute after:inset-0 group-hover:text-brand-fill group-hover:underline"
               >
-                {Array.from({ length: value }, (_, index) => (
-                  <rect
-                    key={index}
-                    x={(index % grid) * 6}
-                    y={(grid - 1 - Math.floor(index / grid)) * 6}
-                    width="4.5"
-                    height="4.5"
-                    rx="1"
-                    fill="currentColor"
-                  />
-                ))}
-              </svg>
-            </>
-          }
-          label={
-            <AboutAnchor
-              target={target}
-              className="inline-flex items-center gap-1 font-medium text-muted-foreground after:absolute after:inset-0 group-hover:text-brand-fill group-hover:underline"
-            >
-              {label}
-              <ArrowDown aria-hidden className="size-3.5 shrink-0 text-brand-fill" />
-            </AboutAnchor>
-          }
-        />
-      ))}
-    </dl>
+                {label}
+                <ArrowDown aria-hidden className="size-3.5 text-brand-fill" />
+              </AboutAnchor>
+            }
+            valueClassName="col-span-2 mt-0 grid grid-cols-subgrid items-center text-right text-xl font-semibold"
+            value={
+              <>
+                <svg
+                  viewBox={`0 0 ${width} 16`}
+                  preserveAspectRatio="none"
+                  className="h-4 w-full text-brand-fill"
+                  aria-hidden="true"
+                >
+                  {Array.from({ length: value }, (_, index) => (
+                    <rect key={index} x={tickX(index)} width="3" height="16" fill="currentColor" />
+                  ))}
+                </svg>
+                <span>{value}</span>
+              </>
+            }
+          />
+        ))}
+      </dl>
+    </div>
   );
 }
 
@@ -167,32 +167,34 @@ export function AboutArticle({ locale }: { locale: Locale }) {
       className={cn(
         READING_PAGE_CLASS,
         READING_TOP_CLASS,
-        'grid grid-cols-[minmax(0,var(--container-measure))] justify-center pb-8 lg:grid-cols-[minmax(0,var(--container-measure))_12rem] lg:justify-between lg:gap-x-10',
+        'grid grid-cols-[minmax(0,var(--container-measure))] justify-center px-4 pb-8 lg:grid-cols-[minmax(0,var(--container-measure))_12rem] lg:justify-between lg:gap-x-10',
       )}
     >
       <JsonLd data={buildFaqJsonLd(faq, locale === 'zh' ? ZH_LANG_TAG : undefined)} />
-      <header id="about" className={cn(styles.cover, 'scroll-mt-24 lg:col-span-2')}>
-        <div className={styles.inscription}>
-          <Heading as="h1" level="display" className="lg:text-6xl">
+      <header
+        id="about"
+        className="grid scroll-mt-24 items-center gap-6 lg:col-span-2 lg:grid-cols-[minmax(0,1fr)_23rem] lg:gap-x-16 lg:border-b lg:border-border lg:pb-10"
+      >
+        <div>
+          <Heading as="h1" level="page" className="text-title">
             {about.title}
           </Heading>
-          <p className="mt-3 text-lg leading-snug text-pretty text-muted-foreground lg:mt-5 lg:text-xl">
+          <p className="mt-3 max-w-lg text-lg leading-snug text-pretty text-muted-foreground lg:mt-4 lg:text-xl">
             {about.heading}
           </p>
         </div>
-        <div aria-hidden="true" className={styles.silicon} />
         <BenchmarkCoverage locale={locale} />
       </header>
       <nav
         aria-label={t.contents}
-        className="mt-2 flex flex-wrap items-center gap-x-4 text-sm sm:gap-x-5 lg:sticky lg:top-24 lg:col-start-2 lg:row-start-2 lg:mt-10 lg:flex-col lg:items-stretch lg:self-start lg:border-l lg:border-border lg:pl-5"
+        className="mt-1 flex flex-wrap items-center gap-x-4 text-sm sm:gap-x-5 lg:sticky lg:top-24 lg:col-start-2 lg:row-start-2 lg:mt-10 lg:flex-col lg:items-stretch lg:self-start lg:border-l lg:border-border lg:pl-5"
       >
         <span className="hidden font-semibold lg:mb-2 lg:block">{t.contents}</span>
         {contents.map(({ target, label }) => (
           <AboutAnchor
             key={target}
             target={target}
-            className="inline-flex min-h-11 items-center font-medium text-brand-fill underline decoration-brand-fill/30 underline-offset-4 hover:decoration-brand-fill lg:min-h-10"
+            className="inline-flex min-h-11 min-w-11 items-center font-medium text-brand-fill underline decoration-brand-fill/30 underline-offset-4 hover:decoration-brand-fill"
           >
             {label}
           </AboutAnchor>
@@ -204,7 +206,7 @@ export function AboutArticle({ locale }: { locale: Locale }) {
           'mt-5 min-w-0 space-y-7 wrap-anywhere md:mt-10 md:space-y-10 lg:col-start-1 lg:row-start-2',
         )}
       >
-        <div className="space-y-5">
+        <div className="space-y-4">
           <h2 className={ARTICLE_H2_CLASS}>{t.purpose}</h2>
           <p>
             <strong className="font-semibold">InferenceX&trade;</strong>

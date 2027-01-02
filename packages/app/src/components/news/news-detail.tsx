@@ -37,7 +37,7 @@ import { NewsAbout } from './news-about';
 import { NewsChart } from './news-chart-lazy';
 import { NewsClickTracking } from './news-click-tracking';
 import { NewsLogo } from './news-logo';
-import { resultLead } from './news-result-lead';
+import { NewsResultLead, resultLead } from './news-result-lead';
 import { NewsSupporters } from './news-supporters';
 
 export interface NewsPageProps {
@@ -129,9 +129,9 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
       data-testid="news-detail"
     >
       <article className="flex min-w-0 flex-col gap-4 lg:gap-6">
-        <header className="flex min-w-0 flex-col gap-3 lg:gap-4">
+        <header className="flex min-w-0 flex-col">
           <div
-            className="flex flex-wrap items-center justify-between gap-x-3 text-sm text-muted-foreground"
+            className="flex flex-wrap items-center justify-between gap-x-3 text-sm text-muted-foreground max-[23rem]:pb-2"
             data-testid="news-topic"
           >
             <Link
@@ -154,26 +154,23 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
             </div>
           </div>
           <NewsSupporters locale={locale} />
-          <Heading
-            as="h1"
-            level="page"
-            className="max-w-5xl text-2xl leading-tight text-balance wrap-anywhere sm:text-title lg:text-4xl"
+          <div
+            className={cn(
+              'mt-4 grid items-center gap-4 lg:mt-6',
+              lead && 'lg:grid-cols-[minmax(0,1fr)_31rem] lg:gap-10',
+            )}
           >
-            {title}
-          </Heading>
-          {lead && (
-            <p className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground">
-              <span>
-                {locale === 'zh'
-                  ? `总吞吐量 · ${lead.requests} 个并发请求`
-                  : `Throughput · ${lead.requests} concurrent requests`}
-              </span>
-              <span>
-                {locale === 'zh' ? 'P90 单用户速度 · 1 个请求' : 'P90 user speed · 1 request'}
-              </span>
-            </p>
-          )}
-          {!chartModel && <p className={cn(READING_TEXT_CLASS, 'wrap-anywhere')}>{summary}</p>}
+            <Heading
+              as="h1"
+              level="page"
+              className="max-w-5xl text-2xl leading-tight text-balance wrap-anywhere sm:text-title lg:text-4xl"
+            >
+              {lead?.headline ?? title}
+              {lead && <span className="sr-only">{title.slice(lead.headline.length)}</span>}
+            </Heading>
+            {lead && <NewsResultLead data={lead} locale={locale} />}
+          </div>
+          {!chartModel && <p className={cn(READING_TEXT_CLASS, 'mt-3 wrap-anywhere')}>{summary}</p>}
         </header>
         {href &&
           (chartModel ? (
@@ -186,7 +183,10 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
             />
           ) : (
             <a
-              className={cn(buttonVariants({ variant: 'brand', size: 'lg' }), 'self-start')}
+              className={cn(
+                buttonVariants({ size: 'lg' }),
+                'min-h-11 self-start rounded-[0.625rem] shadow-none',
+              )}
               href={href}
               data-news-event="news_cta_clicked"
             >

@@ -98,7 +98,7 @@ function LogoTile({ item, jumpTo }: { item: WallLogo; jumpTo: (org: string) => s
             track('quotes_logo_clicked', { org: quoteOrg });
             scrollToOrg(quoteOrg);
           }}
-          className={`${LOGO_ITEM} cursor-pointer rounded-lg font-medium text-foreground underline decoration-border-alt underline-offset-2 hover:bg-muted hover:text-brand-fill hover:underline hover:decoration-brand-fill focus-visible:text-brand-fill focus-visible:underline focus-visible:ring-2 focus-visible:ring-brand active:bg-muted lg:no-underline`}
+          className={`${LOGO_ITEM} cursor-pointer rounded-lg font-medium text-foreground underline decoration-border-alt underline-offset-4 hover:bg-muted hover:text-brand-fill hover:decoration-brand-fill focus-visible:text-brand-fill focus-visible:ring-2 focus-visible:ring-brand active:bg-muted`}
           aria-controls={orgAnchorId(quoteOrg)}
           title={jumpTo(quoteOrg)}
           aria-label={
@@ -129,11 +129,11 @@ export function SupporterLogoWall({
       id="supporter-wall"
       aria-labelledby="supporter-wall-heading"
       data-testid="supporter-logo-wall"
-      className="mb-5 scroll-mt-20 border-b border-border pt-5 md:mb-8 md:pt-8"
+      className="mb-5 scroll-mt-20 border-b border-border pt-6 md:mb-8 md:pt-8"
     >
       <h2
         id="supporter-wall-heading"
-        className="text-lg font-semibold text-balance md:pb-2 md:text-2xl"
+        className="text-lg font-semibold text-balance md:pb-2 md:text-xl"
       >
         {t.heading}
       </h2>
@@ -148,7 +148,7 @@ export function SupporterLogoWall({
             >
               <h3
                 id={labelId}
-                className="text-sm leading-snug font-semibold text-brand-fill lg:mt-1.5 lg:flex lg:min-h-14 lg:items-center lg:text-base"
+                className="text-sm leading-snug font-medium text-brand-fill lg:mt-1.5 lg:flex lg:min-h-14 lg:items-center lg:text-base"
               >
                 {group.label[locale]}
               </h3>
